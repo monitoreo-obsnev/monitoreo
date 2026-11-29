@@ -5,7 +5,9 @@
 ITEMS are the results of the tools, in the order of the report: {'tool', 'args', 'result'} with the arguments of the
 call and its answer (the dictionary of the MCP server or of monitoreo.services), and optionally 'image' (a PNG file
 or its data as a data: URL) when the answer does not name its chart or preview, and 'table': False to leave out its
-table of values. Everything in the report comes from
+table of values. By default it has everything: each result with its chart or map, its table of values and how it was
+computed, and a section of the data and methods of all of them (methods=False leaves it out). Everything in the report
+comes from
 them and from the catalog: it has no text written by a language model, nor an interpretation of the results. The
 charts, maps and logos are embedded in the file, so it can be moved, sent and opened without connection; long tables
 go to an annex at the end. It ends with the references of the results (monitoreo.references: those of their variables,
@@ -268,22 +270,23 @@ a { color: var(--accent); word-break: break-word; }
 """
 
 
-def write(items, path=None, title=None, question=None, project=None, names=None, date=None, shared=False):
+def write(items, path=None, title=None, question=None, project=None, names=None, date=None, shared=False,
+          methods=True):
 	"""Write the report of ITEMS (see the module) to PATH (default: a file in ~/MonitorEO/informes named after the
 	title and the time). QUESTION is that of the user, PROJECT the Google Cloud project that computed the results (or
-	SHARED: the shared account of MonitorEO) and NAMES the names of the protected areas by their WDPA ID. Returns the
-	path."""
+	SHARED: the shared account of MonitorEO), NAMES the names of the protected areas by their WDPA ID and METHODS
+	whether it has the section of the data and methods. Returns the path."""
 	title = title or 'MonitorEO report'
 	if not path:
 		os.makedirs(FOLDER, exist_ok=True)
 		path = os.path.join(FOLDER, f'{slug(title)[:60] or "report"}_{dt.datetime.now():%Y%m%d-%H%M%S}.html')
-	text = html_report(items, title, question, project, names, date, shared)
+	text = html_report(items, title, question, project, names, date, shared, methods)
 	with open(path, 'w', encoding='utf-8') as f:
 		f.write(text)
 	return path
 
 
-def html_report(items, title, question=None, project=None, names=None, date=None, shared=False):
+def html_report(items, title, question=None, project=None, names=None, date=None, shared=False, methods=True):
 	"""The HTML of the report (see write)."""
 	date = date or dt.date.today()
 	a = services.about('en')
@@ -309,6 +312,8 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 		out.append(f'<div class="question"><b>Question:</b> {_e(question)}</div>')
 	out.append('<p class="note">This report gathers the results of the computations and how they were obtained, '
 	           'without interpreting them. Their interpretation is up to technical staff.</p>')
+	if methods:
+		out.append(methods_section(items, names or {}, project, shared))
 	out += sections
 	if refs:
 		out.append('<section class="result"><h2>References</h2><ol class="references">' + ''.join(
@@ -324,6 +329,47 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 	out.append('<button class="print noprint" onclick="window.print()">Print or save as PDF</button>')
 	out.append('</main></body></html>')
 	return '\n'.join(out)
+
+
+# what the section of the data and methods gathers of the facts of the results (item_facts), in this order
+METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixels of the region', 'Discarded pixels',
+                'Landsat 5 and 7 harmonized', 'Landsat 7', 'Topographic correction', 'Pixel size of the computation',
+                'Minimum coverage', 'Step', 'Temporal metric', 'Temporal aggregation', 'Spatial statistic', 'Method',
+                'Trend test', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
+
+
+def methods_section(items, names=None, project=None, shared=False):
+	"""The section of the data and methods of the report: where it was computed and, for each kind of fact of how
+	the results were computed (METHOD_FACTS: variables, sensors, data, pixel filters, metrics, methods, tests), its
+	different texts, each with the numbers of the results that it applies to. Only facts of the results (item_facts),
+	no text of a language model."""
+	found = {}  # {label: {text: [numbers of the results]}}, in the order of the results
+	for n, item in enumerate(items, 1):
+		args, result = item.get('args') or {}, item.get('result')
+		facts = item_facts(item['tool'], args, result if isinstance(result, dict) else None, names or {})
+		for label, text in facts:
+			if label in METHOD_FACTS and text:
+				numbers = found.setdefault(label, {}).setdefault(str(text), [])
+				if n not in numbers:
+					numbers.append(n)
+	where = (f'with the project {_e(project)}' if project else 'with the shared account of MonitorEO' if shared
+	         else '')
+	out = ['<section class="result methods"><h2>Data and methods</h2>',
+	       '<p>The results were computed with MonitorEO in Google Earth Engine' + (f' {where}' if where else '') +
+	       ', from the data named below. Each '
+	       'result below repeats how it was computed, with its references (at the end) and the code to reproduce it '
+	       'in Python.</p>']
+	several = len(items) > 1
+	rows = []
+	for label in METHOD_FACTS:
+		for text, numbers in (found.get(label) or {}).items():
+			which = (f' (result{"s" if len(numbers) > 1 else ""} {", ".join(map(str, numbers))})'
+			         if several and len(numbers) < len(items) else '')
+			rows.append(f'<dt>{_e(label)}</dt><dd>{_e(text)}{which}</dd>')
+	if rows:
+		out.append('<dl>' + ''.join(rows) + '</dl>')
+	out.append('</section>')
+	return ''.join(out)
 
 
 def item_references(tool, args, result=None, date=None):

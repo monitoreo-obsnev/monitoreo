@@ -3019,3 +3019,58 @@ def test_the_big_models_read_the_recipes_whole(monkeypatch):
 
 async def _drain(gen):
 	return [e async for e in gen]
+
+
+def test_report_has_everything_by_default(tmp_path, monkeypatch):
+	# Create report puts every result with its table of values and the section of the data and methods, without the
+	# user choosing; what the user asks in the chat (the tool report_contents) changes it, and New request forgets it
+	monkeypatch.setattr(report, 'FOLDER', str(tmp_path / 'informes'))
+	a = FakeAssistant({**assistant.DEFAULTS, 'project': 'p'})
+	assert assistant.REPORT_TOOL['function']['name'] == 'report_contents'
+	evi = {**ARGS, 'variable': 'EVI'}
+	a.results = [{'id': 1, 'tool': 'time_series', 'args': ARGS, 'result': SERIES, 'image': None, 'title': 'NDVI'},
+	             {'id': 2, 'tool': 'time_series', 'args': evi, 'result': {**SERIES, 'title': 'EVI'}, 'image': None,
+	              'title': 'EVI'}]
+
+	def written(**kw):
+		return open(a.write_report('Report', **kw), encoding='utf-8').read()
+
+	html = written()
+	assert html.count('<th>Date</th>') == 2  # the tables of both
+	assert '<h2>1. NDVI</h2>' in html and '<h2>2. EVI</h2>' in html
+	assert '<h2>Data and methods</h2>' in html
+	methods = html.split('<h2>Data and methods</h2>')[1].split('</section>')[0]
+	assert 'with the project p' in methods and '<dt>Method</dt>' in methods and '<dt>Sensor</dt>' in methods
+	assert 'Normalized Difference Vegetation Index (NDVI) (result 1)' in methods  # each text, with its results
+	assert html.index('Data and methods') < html.index('<h2>1. NDVI</h2>')
+
+	async def ask(args):
+		return [e async for e in a.run_tool({'name': 'report_contents', 'arguments': args})]
+
+	events = asyncio.run(ask({'results': [2], 'tables': False, 'methods': False}))
+	assert events == [{'type': 'report_contents',
+	                   'choice': {'results': [2], 'exclude': [], 'tables': False, 'methods': False}}]
+	assert a.messages[-1]['content'].startswith('The report will have the results 2, without their tables of values, '
+	                                            'without the section of the data and methods.')
+	html = written()
+	assert '<h2>1. EVI</h2>' in html and 'NDVI</h2>' not in html
+	assert '<th>Date</th>' not in html and 'Data and methods' not in html
+	asyncio.run(ask({'exclude': ['1', 9]}))  # as text too; a result that does not exist is said to the model
+	assert 'Results 9 do not exist' in a.messages[-1]['content']
+	html = written()
+	assert '<h2>1. EVI</h2>' in html and html.count('<th>Date</th>') == 1 and 'Data and methods' in html
+	assert asyncio.run(ask({'everything': True}))[0]['choice'] is None
+	assert written().count('<th>Date</th>') == 2
+	asyncio.run(ask({'results': '2, 1', 'exclude': None, 'tables': None, 'methods': None, 'everything': None}))
+	assert a.report_choice == {'results': [2, 1], 'exclude': [], 'tables': True, 'methods': True}  # null: not given
+	asyncio.run(ask({'results': [9]}))
+	with pytest.raises(ValueError, match='asked for in the chat'):
+		a.write_report('Report')
+	asyncio.run(ask({'tables': 'false'}))
+	assert a.report_choice['tables'] is False
+	assert written(tables={1}).count('<th>Date</th>') == 1  # the page (or a caller) can still decide
+	a.reset()
+	assert a.report_choice is None
+	a.results = []
+	with pytest.raises(ValueError):
+		a.write_report('Report')
