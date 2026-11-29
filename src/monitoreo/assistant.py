@@ -174,6 +174,23 @@ DOCUMENT_TOOL = {'type': 'function', 'function': {  # answered by the assistant 
 		'search': {'type': 'string', 'description': 'Words to find in the document (e.g. "NDVI 2018 plots"): gives the '
 		                                            'passages with them instead of a part'}},
 		'required': ['document']}}}
+REPORT_TOOL = {'type': 'function', 'function': {  # answered by the assistant: what Create report puts in the report
+	'name': 'report_contents',
+	'description': 'Chooses what goes into the report that the user creates with the button Create report. Without '
+	               'it, the report has everything: every result with its chart or map, its table of values, how it '
+	               'was computed and its references, and a section of the data and methods. Call it only when the user '
+	               'asks in the chat for a report with less (only some results, without some of them, without the '
+	               'tables of values, without the section of the data and methods), or to go back to everything.',
+	'parameters': {'type': 'object', 'properties': {
+		'results': {'type': 'array', 'items': {'type': 'integer'},
+		            'description': 'The numbers of the only results that go in the report (default: all)'},
+		'exclude': {'type': 'array', 'items': {'type': 'integer'},
+		            'description': 'The numbers of the results that do not go in the report'},
+		'tables': {'type': 'boolean', 'description': 'Whether the results have their tables of values (default true)'},
+		'methods': {'type': 'boolean',
+		            'description': 'Whether it has the section of the data and methods (default true)'},
+		'everything': {'type': 'boolean', 'description': 'true: back to the whole report (the other arguments are '
+		                                                 'ignored)'}}}}}
 OTHER_TOOLS = [  # what the assistant does not do, by the words of the request (without accents), and who does it
 	(r'automat|periodic|se repit|repetir|repeat|script|program(ar|acion)|cuaderno|notebook|en lote|\bbatch|schedul|'
 	 r'\bcron\b|\b[2-9]\d (parques|espacios|zonas|sitios|regiones|parks|protected areas|areas|sites|regions|zones)',
@@ -193,6 +210,7 @@ OTHER_TOOLS = [  # what the assistant does not do, by the words of the request (
 	 'publishing reports for anyone to see (its administrators do it)', WIKI + 'Results-viewer'),
 ]
 LABELS = {'manual': 'Looking in the manual of MonitorEO', 'read_document': 'Reading the document «{document}»',
+          'report_contents': 'Choosing the contents of the report',
           'list_variables': 'Looking at the variables of the catalog',
           'describe_variable': 'Looking at the description of {variable}',
           'find_protected_areas': 'Searching for protected areas named «{text}»',
@@ -543,14 +561,17 @@ their text, not their images (a scanned PDF has no text), and a long one in part
 at the top, where × removes one, and they stay for the next requests. Their text goes to the language model: with a \
 model of the cloud, to its company.
 - Each result is a card: the chart or the map, the first rows of the table (See the N rows), See on the map, How it \
-is computed (what was really computed), Download CSV or Download TIF, and In the report.
+is computed (what was really computed), and Download CSV or Download TIF.
 - The map: Map chooses the map of a result; Date, the map of each year, month or 16 days of it; Base map and Opacity; \
 Query pixel gives the value of a pixel and its time series (Keep the series as a result); in trend maps, Significant \
 pixels only (p < 0.05); in maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS, Layer shows the \
 Index, the True colour (RGB) of the same images and dates, or Both (the index over its true colour); Add this view to \
 the report saves what is seen.
-- Create report (N): a single HTML file, saved in the folder MonitorEO/informes, with the results marked In the \
-report (their sheet, chart or map), to print or save as PDF. New request starts another conversation; the files stay \
+- Create report (N): a single HTML file, saved in the folder MonitorEO/informes, to print or save as PDF. By \
+default it has everything, without the user choosing: every result with its chart or map, its table of values, how \
+it was computed and its references, and a section of the data and methods. If the user asks in the chat for a report \
+with less (only some results, without the tables...), call report_contents and tell them to press Create report. \
+New request starts another conversation; the files stay \
 in the folder MonitorEO."""}
 BIG_MANUAL = {'k': 5, 'max_chars': 3000}  # sections of the manual for the big models (3 of 1800 for the small ones)
 BIG_ADVICE = 16000  # characters of the answer of an advice tool for the big models (MAX_ADVICE for the small ones)
@@ -1595,6 +1616,7 @@ class Assistant:
 		self.interrupted = False  # whether the user stopped the last answer (the model is told with the next message)
 		self.quota_warned = set()  # the warnings of restricted mode of Earth Engine shown in this conversation (run_tool)
 		self.quota_note = None  # one of them for the model, with the answer of the tool that brought it (_tool_message)
+		self.report_choice = None  # what the user asked in the chat for the report (report_contents); None: everything
 
 	def running(self):
 		"""Whether a message is being answered."""
@@ -1739,7 +1761,8 @@ class Assistant:
 				async with ClientSession(read, write) as session:
 					await session.initialize()
 					listed = await session.list_tools()
-					self.tools = model_tools([_json(t) for t in listed.tools]) + [MANUAL_TOOL, DOCUMENT_TOOL]
+					self.tools = model_tools([_json(t) for t in listed.tools]) + [MANUAL_TOOL, DOCUMENT_TOOL,
+					                                                                       REPORT_TOOL]
 					self.session, self.session_closed, self.answered = session, asyncio.Event(), None
 					closed = self.session_closed
 					self.server_ready.set()
@@ -1937,6 +1960,11 @@ class Assistant:
 		if name == 'read_document':
 			async for event in self.read_document(call.get('arguments')):
 				yield event
+			return
+		if name == 'report_contents':
+			text = self.choose_report(call.get('arguments'))
+			self._tool_message(name, text)
+			yield {'type': 'report_contents', 'choice': self.report_choice}  # None: everything
 			return
 		if name not in ADVICE + RESULTS + TASKS:
 			self._tool_message(name, f'Error: there is no tool {name}.')
@@ -2483,15 +2511,76 @@ class Assistant:
 		result['url'] = json.loads(texts[0])['url']
 		return result['url']
 
-	def write_report(self, title, ids=None, tables=()):
-		"""Write the report of the results IDS (default: all), with the tables of values of those in TABLES, and
-		return its path."""
-		items = [{**r, 'table': r['id'] in tables} for r in self.results if ids is None or r['id'] in ids]
+	def choose_report(self, args):
+		"""Answer a call of report_contents (ARGS, maybe as JSON text): keep what the user asked for the report
+		(report_choice) and return the answer for the model."""
+		if isinstance(args, str):
+			try:
+				args = json.loads(args or '{}')
+			except ValueError:
+				args = {}
+		args = args if isinstance(args, dict) else {}
+		args = {k: v for k, v in args.items() if v is not None}  # (some models send null for what they do not give)
+		def numbers(value):
+			if isinstance(value, str):  # '1, 2'
+				value = [v for v in re.split(r'[,;\s]+', value) if v]
+			value = value if isinstance(value, list) else [value] if value not in (None, '') else []
+			out = []
+			for v in value:
+				with contextlib.suppress(TypeError, ValueError):
+					out.append(int(v))
+			return out
+		def flag(value):
+			return value if isinstance(value, bool) else \
+				str(value).strip().lower() not in ('false', '0', 'no', '', 'none', 'null')
+		if flag(args.get('everything', False)):
+			self.report_choice = None
+		else:
+			choice = {'results': numbers(args.get('results')) or None, 'exclude': numbers(args.get('exclude')),
+			          'tables': flag(args.get('tables', True)), 'methods': flag(args.get('methods', True))}
+			self.report_choice = None if choice == {'results': None, 'exclude': [], 'tables': True, 'methods': True} \
+				else choice
+		known = {r['id'] for r in self.results}
+		asked = set((self.report_choice or {}).get('results') or []) | set((self.report_choice or {}).get('exclude') or [])
+		missing = sorted(asked - known)
+		return ('The report will have ' + self.report_text() + '. The user creates it with the button Create report.'
+		        + (f' Results {", ".join(map(str, missing))} do not exist (yet): the results are '
+		           f'{", ".join(map(str, sorted(known))) or "none so far"}.' if missing else ''))
+
+	def report_text(self):
+		"""What the report will have (report_choice), in words for the user and the model."""
+		c = self.report_choice
+		if not c:
+			return 'every result, with its chart or map, its table of values, how it was computed and its ' \
+			       'references, and the section of the data and methods'
+		which = (f'the results {", ".join(map(str, c["results"]))}' if c.get('results') else 'every result')
+		if c.get('exclude'):
+			which += f' except {", ".join(map(str, c["exclude"]))}'
+		return which + (', with their tables of values' if c.get('tables', True) else ', without their tables of values') \
+			+ (', and the section of the data and methods' if c.get('methods', True) else
+			   ', without the section of the data and methods')
+
+	def write_report(self, title, ids=None, tables=None, methods=None):
+		"""Write the report and return its path: by default everything (every result, with its table of values, and
+		the section of the data and methods), or what the user asked for in the chat (report_choice); IDS, TABLES (the
+		numbers of the results with their tables) and METHODS, if given, decide instead."""
+		c = self.report_choice or {}
+		if ids is None:
+			ids = c.get('results') or [r['id'] for r in self.results]
+			ids = [i for i in ids if i not in (c.get('exclude') or [])]
+		if tables is None:
+			tables = ids if c.get('tables', True) else ()
+		if methods is None:
+			methods = c.get('methods', True)
+		items = [{**r, 'table': r['id'] in tables} for r in self.results if r['id'] in ids]
+		if not items and self.results and c:
+			raise ValueError('none of the results asked for in the chat is in the report (' + self.report_text() +
+			                 '): ask in the chat for other results, or for the whole report')
 		if not items:
 			raise ValueError('there are no results for the report')
 		return report.write(items, title=title or self.question, question=self.question,
 		                    project=self.settings.get('project'), shared=not self.settings.get('project'),
-		                    names=self.all_names())
+		                    names=self.all_names(), methods=methods)
 
 	async def ask_model(self):
 		"""The next message of the model, and the providers that failed before the one that answered, [(provider,
@@ -3336,8 +3425,9 @@ def make_app(assistant, token, port):
 
 	async def make_report(request):
 		body = await request.json()
+		tables = body.get('tables')
 		path = await asyncio.to_thread(assistant.write_report, body.get('title'), body.get('ids'),
-		                               set(body.get('tables') or []))
+		                               None if tables is None else set(tables), body.get('methods'))
 		webbrowser.open(pathlib.Path(path).resolve().as_uri())
 		return JSONResponse({'path': path, 'url': _file_url(path)})
 

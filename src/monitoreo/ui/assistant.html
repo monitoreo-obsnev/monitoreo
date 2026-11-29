@@ -320,9 +320,11 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 <dialog id="reportDialog">
   <form method="dialog">
     <label>Title of the report<input id="reportTitle" required></label>
-    <p class="muted">It has the results marked «In the report» (and their table of values, those with «Table in the
-      report» marked). It is saved in the folder MonitorEO/informes and opened in the browser, where it can be printed
-      or saved as PDF.</p>
+    <p class="muted" id="reportContents">It has every result, with its chart or map, its table of values, how it was
+      computed and its references, and a section of the data and methods. To leave something out, ask for it in the
+      chat.</p>
+    <p class="muted">It is saved in the folder MonitorEO/informes and opened in the browser, where it can be printed or
+      saved as PDF.</p>
     <menu><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Create</button></menu>
   </form>
 </dialog>
@@ -347,6 +349,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 <script>
 const token = new URLSearchParams(location.search).get('t') || '';
 const $ = id => document.getElementById(id);
+let reportChoice = null;  // what the user asked in the chat for the report (see reportText); null: everything
 let state = {}, busy = false, question = null, userLang = null;  // that of the last message of the user that tells
 
 function el(tag, attrs = {}, ...children) {
@@ -487,14 +490,15 @@ const ES = {
   'Compare with': 'Comparar con', 'Position of the line between the two maps': 'Posición de la línea entre los dos mapas',
   'The results and their maps appear here.': 'Los resultados y sus mapas aparecen aquí.',
   'Title of the report': 'Título del informe',
-  'It has the results marked «In the report» (and their table of values, those with «Table in the report» marked). It is saved in the folder MonitorEO/informes and opened in the browser, where it can be printed or saved as PDF.':
-    'Tiene los resultados marcados «En el informe» (y su tabla de valores, los que tienen marcada «Tabla en el informe»). Se guarda en la carpeta MonitorEO/informes y se abre en el navegador, donde se puede imprimir o guardar en PDF.',
+  'It has every result, with its chart or map, its table of values, how it was computed and its references, and a section of the data and methods. To leave something out, ask for it in the chat.':
+    'Tiene todos los resultados, con su gráfica o mapa, su tabla de valores, cómo se calcularon y sus referencias, y una sección de datos y métodos. Para dejar algo fuera, pídelo en el chat.',
+  'It is saved in the folder MonitorEO/informes and opened in the browser, where it can be printed or saved as PDF.':
+    'Se guarda en la carpeta MonitorEO/informes y se abre en el navegador, donde se puede imprimir o guardar en PDF.',
   'Cancel': 'Cancelar', 'Create': 'Crear', 'Logs': 'Registros',
   'Study areas:': 'Zonas de estudio:', 'Documents:': 'Documentos:',
   'CSV table': 'Tabla CSV', 'TSV table': 'Tabla TSV', 'Excel workbook': 'Libro de Excel',
   'OpenDocument spreadsheet': 'Hoja de cálculo OpenDocument',
   'How it is computed': 'Cómo se calcula', 'How to cite it': 'Cómo citarlo', 'See on the map': 'Ver en el mapa',
-  'In the report': 'En el informe', 'Table in the report': 'Tabla en el informe',
   'Variable': 'Variable', 'Sensor': 'Sensor', 'Region': 'Región', 'Step': 'Paso', 'Data': 'Datos',
   'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región',
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
@@ -518,7 +522,7 @@ const ES = {
   'its manual': 'su manual', 'From the manual: ': 'Del manual: ', ' (with its map)': ' (con su mapa)',
   'Wait until what is running ends, or stop it with the button Stop.': 'Espera a que termine lo que está en marcha, o páralo con el botón Parar.',
   'Your message goes as soon as the documents are read.': 'Tu mensaje se envía en cuanto se lean los documentos.',
-  'There are no results marked for the report.': 'No hay resultados marcados para el informe.',
+  'There are no results for the report yet.': 'Todavía no hay resultados para el informe.',
   'Open it again': 'Abrirlo de nuevo', 'Wait until the request ends to update.': 'Espera a que termine la petición para actualizar.',
   'Updating MonitorEO…': 'Actualizando MonitorEO…', 'Restarting the assistant…': 'Reiniciando el asistente…',
   'The assistant has not started again: open it again from the Desktop.': 'El asistente no se ha vuelto a iniciar: ábrelo de nuevo desde el Escritorio.',
@@ -603,6 +607,15 @@ const PATTERNS = [
   [/^Oceans and seas named «(.+)»$/, 'Océanos y mares llamados «$1»'],
   [/^When what is running ends, it will be computed with (.+)\.$/, 'Cuando termine lo que está en marcha, se calculará con $1.'],
   [/^When what is running ends, it will be computed over (.+)\.$/, 'Cuando termine lo que está en marcha, se calculará sobre $1.'],
+  [/^(As asked in the chat, it has|The report will have) (.+)\.$/, (m, lead, what) =>
+    (lead === 'The report will have' ? 'El informe tendrá ' : 'Como se pidió en el chat, tiene ') + [
+      [/^every result, with its chart or map, its table of values, how it was computed and its references, and the section of the data and methods$/,
+       'todos los resultados, con su gráfica o mapa, su tabla de valores, cómo se calcularon y sus referencias, y la sección de datos y métodos'],
+      [/^the results /, 'los resultados '], [/^every result/, 'todos los resultados'], [/ except /, ' excepto '],
+      [/, with their tables of values/, ', con sus tablas de valores'], [/, without their tables of values/, ', sin sus tablas de valores'],
+      [/, and the section of the data and methods$/, ', y la sección de datos y métodos'],
+      [/, without the section of the data and methods$/, ', sin la sección de datos y métodos'],
+    ].reduce((t, [re, to]) => t.replace(re, to), what) + '.'],
   [/^See the (.+) rows$/, 'Ver las $1 filas'], [/^See only the first (\d+)$/, 'Ver solo las $1 primeras'],
   [/^… and (.+) rows more in the report and in the CSV\.$/, '… y $1 filas más en el informe y en el CSV.'],
   [/^Click on the map to see (.+) \(computed in Google Earth Engine\)\.$/, (m, w) => `Pulsa en el mapa para ver ${tr(w)} (se calcula en Google Earth Engine).`],
@@ -1331,12 +1344,8 @@ function legendItems(lg) {
 }
 
 function resultCard(e) {
-  const check = el('input', {type: 'checkbox', 'data-id': e.id});
-  check.checked = true;
   const card = el('article', {class: 'card', 'data-result': e.id},
-    el('div', {class: 'head'}, el('h3', {text: `${e.id}. ${e.title}`}),
-       el('span', {class: 'muted'}, el('label', {}, check, ' In the report'), e.table ? ' · ' : '',
-          e.table ? el('label', {}, el('input', {type: 'checkbox', 'data-table': e.id}), ' Table in the report') : '')));
+    el('div', {class: 'head'}, el('h3', {text: `${e.id}. ${e.title}`})));
   // a file of the results (the GIF of an animation) is served with the token, as the links to download them
   if (e.image) card.append(el('img', {src: e.image.startsWith('/files/') ? fileUrl(e.image) : e.image, alt: e.title}));
   if (e.legend) card.append(el('div', {class: e.legend.classes ? 'legend classes' : 'legend'}, ...legendItems(e.legend)));
@@ -1859,7 +1868,7 @@ function show(e) {
     dropPending();
     $('chat').replaceChildren($('intro'));
     $('intro').hidden = false;
-    question = running = userLang = null;
+    question = running = userLang = reportChoice = null;
     $('nres').textContent = $('nres2').textContent = 0;
     $('results').replaceChildren($('noresults'));
     $('noresults').hidden = false;
@@ -1870,6 +1879,10 @@ function show(e) {
   else if (e.type === 'units') $('chat').append(unitsCard(e));
   else if (e.type === 'seas') $('chat').append(seasCard(e));
   else if (e.type === 'notice') notice(e.text);
+  else if (e.type === 'report_contents') {  // what the user asked in the chat for the report (null: everything)
+    reportChoice = e.choice || null;
+    notice('The report will have ' + reportText(reportChoice) + '.');
+  }
   else if (e.type === 'layers') renderLayers(e.layers);  // a study area made by a result: the perimeter of a fire
   else if (e.type === 'quota_warning') notice('⚠ ' + e.text, true);  // Earth Engine in restricted mode: it is slow
   else if (e.type === 'data_warning') notice('⚠ ' + e.text, true);  // days of the period without images of its data
@@ -1952,19 +1965,30 @@ $('reset').onclick = async () => {
   catch (e) { return notice(e.message, true); }  // the page clears with its event
 };
 
+// the report has everything (every result with its table of values, and the data and methods), or what the user
+// asked for in the chat (the tool report_contents of the model: its event sets reportChoice)
+function reportText(c) {  // what the report has, in words (as Assistant.report_text; translated by PATTERNS)
+  if (!c) return 'every result, with its chart or map, its table of values, how it was computed and its references, ' +
+                 'and the section of the data and methods';
+  let out = c.results && c.results.length ? 'the results ' + c.results.join(', ') : 'every result';
+  if (c.exclude && c.exclude.length) out += ' except ' + c.exclude.join(', ');
+  out += c.tables === false ? ', without their tables of values' : ', with their tables of values';
+  return out + (c.methods === false ? ', without the section of the data and methods' :
+                ', and the section of the data and methods');
+}
 $('report').onclick = () => {
-  const ids = [...document.querySelectorAll('input[data-id]:checked')].map(c => Number(c.dataset.id));
-  if (!ids.length) return notice('There are no results marked for the report.', true);
+  if (!document.querySelector('[data-result]')) return notice('There are no results for the report yet.', true);
+  $('reportContents').textContent = reportChoice ? 'As asked in the chat, it has ' + reportText(reportChoice) + '.' :
+    'It has every result, with its chart or map, its table of values, how it was computed and its references, and a ' +
+    'section of the data and methods. To leave something out, ask for it in the chat.';
   $('reportTitle').value = $('reportTitle').value || question || '';
   $('reportDialog').showModal();
 };
 
 $('reportDialog').onclose = async () => {
   if ($('reportDialog').returnValue !== 'ok') return;
-  const ids = [...document.querySelectorAll('input[data-id]:checked')].map(c => Number(c.dataset.id));
-  const tables = [...document.querySelectorAll('input[data-table]:checked')].map(c => Number(c.dataset.table));
   try {
-    const r = await api('/api/report', {title: $('reportTitle').value, ids, tables});
+    const r = await api('/api/report', {title: $('reportTitle').value});
     const div = el('div', {class: 'notice'}, 'Report saved in ', el('code', {text: r.path}),
                    ' and opened in the browser. ');
     if (r.url) div.append(el('a', {href: fileUrl(r.url), target: '_blank', rel: 'noopener', text: 'Open it again'}));
