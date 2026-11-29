@@ -112,6 +112,9 @@ img { max-width: 100%; }
 .site-header nav { margin-left: auto; display: flex; gap: 16px; font-size: 14px; }
 .site-header nav a { color: var(--ink-2); text-decoration: none; }
 .site-header nav a:hover { color: var(--ink); text-decoration: underline; }
+.site-header .langs { display: inline-flex; gap: 6px; align-items: baseline; padding-left: 16px; border-left: 1px solid var(--border); }
+.site-header .langs .sep { color: var(--muted); }
+.site-header .langs a[aria-current="true"] { color: var(--ink); font-weight: 600; }
 
 .intro { padding: 36px 0 20px; }
 .intro h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.15; margin: 0 0 10px; letter-spacing: -0.02em; }

@@ -6,17 +6,19 @@
 'use strict';
 
 MO.map = (() => {
-	const {el} = MO;
+	const {el, L} = MO;
+	const T = MO.L;  // L is also the legend of a band below
 	const images = new Map();
 	const maps = [];  // the maps of the page (to inspect them from the console)
 	const NOT_SIGNIFICANT = '#c9c8c2';
 	const BASEMAPS = [
-		['osm', 'Map (OpenStreetMap)', () => new ol.source.OSM()],
-		['pnoa', 'PNOA orthophoto (Spain)', () => new ol.source.XYZ({
+		['osm', L('Map (OpenStreetMap)', 'Mapa (OpenStreetMap)'), () => new ol.source.OSM()],
+		['pnoa', L('PNOA orthophoto (Spain)', 'Ortofoto PNOA (España)'), () => new ol.source.XYZ({
 			url: 'https://www.ign.es/wmts/pnoa-ma?request=GetTile&service=WMTS&VERSION=1.0.0&Layer=OI.OrthoimageCoverage' +
 				'&Style=default&Format=image/jpeg&TileMatrixSet=GoogleMapsCompatible&TileMatrix={z}&TileRow={y}&TileCol={x}',
-			attributions: 'PNOA orthophoto © Instituto Geográfico Nacional (Spain)', maxZoom: 19})],
-		['none', 'No base map', null],
+			attributions: L('PNOA orthophoto © Instituto Geográfico Nacional (Spain)', 'Ortofoto PNOA © Instituto Geográfico Nacional (España)'),
+			maxZoom: 19})],
+		['none', L('No base map', 'Sin mapa de fondo'), null],
 	];
 
 	const rgba = (hex, a = 1) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(a);
@@ -60,17 +62,18 @@ MO.map = (() => {
 				el('div', {class: 'legend-bar', style: `background:linear-gradient(to right,${L.palette.join(',')})`}),
 				el('div', {class: 'legend-ticks'}, ticks.map((v, i) => el('span', {}, band.name === 'p_value' && i === 0 ? '0' : label(v, i))))));
 			// how the range of the colours was computed (percentiles 1 and 99 of the values, or given by the user)
-			if (L.how) items.push(el('div', {class: 'legend-how'}, `Colours: ${L.how}`));
+			if (L.how) items.push(el('div', {class: 'legend-how'}, `${T('Colours', 'Colores')}: ${L.how}`));
 		}
 		if (dim && result.significance) {
 			items.push(el('span', {class: 'legend-item'}, el('span', {class: 'swatch', style: `background:${NOT_SIGNIFICANT}`}),
-				`No significant trend (p ≥ ${MO.num(result.significance.alpha)})`));
+				T(`No significant trend (p ≥ ${MO.num(result.significance.alpha)})`,
+					`Sin tendencia significativa (p ≥ ${MO.num(result.significance.alpha)})`)));
 		}
 		box.replaceChildren(...items);
 	}
 
 	function format(band, v) {
-		if (v === null || v === undefined || Number.isNaN(v)) return 'no data';
+		if (v === null || v === undefined || Number.isNaN(v)) return L('no data', 'sin datos');
 		if (band.legend.type === 'categories') {
 			const c = band.legend.classes.find((x) => x.value === Math.round(v));
 			return c ? c.label : MO.num(v);
@@ -81,7 +84,7 @@ MO.map = (() => {
 		}
 		if (band.name === 'p_value') return MO.pValue(v);
 		if (band.name === 'n') return MO.num(v);
-		// 'por año': the unit of a band of a report published by an older version, in Spanish
+		// 'per year' and 'por año': a unit that is not one
 		return MO.num(v, 3) + (band.unit && !['per year', 'por año'].includes(band.unit) ? ` ${band.unit}` : '');
 	}
 
@@ -103,7 +106,8 @@ MO.map = (() => {
 	function render(container, result, base) {
 		const url = new URL(base + result.cog, location.href).href;
 		if (!window.ol || !window.proj4 || !window.GeoTIFF) {
-			container.append(el('p', {class: 'map-error'}, 'The libraries of the map could not be loaded (OpenLayers, proj4, geotiff.js).'));
+			container.append(el('p', {class: 'map-error'}, L('The libraries of the map could not be loaded (OpenLayers, proj4, geotiff.js).',
+				'No se pudieron cargar las bibliotecas del mapa (OpenLayers, proj4, geotiff.js).')));
 			return;
 		}
 		if (!ol.proj.get(result.crs)) {
@@ -119,7 +123,7 @@ MO.map = (() => {
 		// the base map that the report chose for this map (basemap of publish: osm, pnoa or none), or OpenStreetMap
 		const initial = BASEMAPS.find((b) => b[0] === result.basemap) || BASEMAPS[0];
 		const background = new ol.layer.Tile({source: initial[2] ? initial[2]() : null, visible: Boolean(initial[2])});
-		const target = el('div', {class: 'map', role: 'region', 'aria-label': `Map: ${result.title}`});
+		const target = el('div', {class: 'map', role: 'region', 'aria-label': `${L('Map', 'Mapa')}: ${result.title}`});
 		const box = el('div', {class: 'legend'});
 		const popup = el('div', {class: 'popup'});
 		const overlay = new ol.Overlay({element: popup, positioning: 'bottom-center', offset: [0, -12], autoPan: {animation: {duration: 200}}});
@@ -129,7 +133,8 @@ MO.map = (() => {
 		// the swipe: another band of the same file on the left of a line, drawn only there (scissor of WebGL)
 		let left = null;
 		const swipe = el('input', {id: `${id}-swipe`, type: 'range', min: 0, max: 100, step: 1, value: 50, disabled: true,
-			'aria-label': 'Position of the line between the two layers', oninput: () => map && map.render()});
+			'aria-label': L('Position of the line between the two layers', 'Posición de la línea entre las dos capas'),
+			oninput: () => map && map.render()});
 		const compared = new ol.layer.WebGLTile({source, style: style(result, band, false), opacity: 0.9, visible: false});
 		compared.on('prerender', (e) => {
 			const gl = e.context, size = map.getSize();
@@ -141,7 +146,7 @@ MO.map = (() => {
 		});
 		compared.on('postrender', (e) => e.context.disable(e.context.SCISSOR_TEST));
 		if (result.bands.length > 1) {
-			controls.append(el('div', {class: 'field grow'}, el('label', {for: `${id}-band`}, 'Layer'),
+			controls.append(el('div', {class: 'field grow'}, el('label', {for: `${id}-band`}, L('Layer', 'Capa')),
 				el('select', {id: `${id}-band`, onchange: (e) => {
 					band = result.bands.find((b) => b.name === e.target.value);
 					layer.setStyle(style(result, band, dim));
@@ -149,7 +154,7 @@ MO.map = (() => {
 				}}, result.bands.map((b) => el('option', {value: b.name, selected: b.name === band.name}, b.unit ? `${b.label} (${b.unit})` : b.label)))));
 		}
 		if (result.bands.length > 1) {
-			controls.append(el('div', {class: 'field'}, el('label', {for: `${id}-left`}, 'Compare with (left)'),
+			controls.append(el('div', {class: 'field'}, el('label', {for: `${id}-left`}, L('Compare with (left)', 'Comparar con (izquierda)')),
 				el('select', {id: `${id}-left`, onchange: (e) => {
 					left = result.bands.find((b) => b.name === e.target.value) || null;
 					compared.setVisible(Boolean(left));
@@ -158,29 +163,31 @@ MO.map = (() => {
 					map && map.render();
 				}}, [el('option', {value: ''}, '—')].concat(result.bands.map((b) => el('option', {value: b.name},
 					b.unit ? `${b.label} (${b.unit})` : b.label))))),
-				el('div', {class: 'field grow'}, el('label', {for: `${id}-swipe`}, 'Line'), swipe));
+				el('div', {class: 'field grow'}, el('label', {for: `${id}-swipe`}, L('Line', 'Línea')), swipe));
 		}
 		if (result.significance) {
 			controls.append(el('label', {class: 'check'}, el('input', {type: 'checkbox', checked: dim, onchange: (e) => {
 				dim = e.target.checked;
 				layer.setStyle(style(result, band, dim));
 				legend(box, result, band, dim);
-			}}), `Gray where the trend is not significant (p ≥ ${MO.num(result.significance.alpha)})`));
+			}}), L(`Gray where the trend is not significant (p ≥ ${MO.num(result.significance.alpha)})`,
+				`En gris donde la tendencia no es significativa (p ≥ ${MO.num(result.significance.alpha)})`)));
 		}
 		controls.append(
-			el('div', {class: 'field'}, el('label', {for: `${id}-base`}, 'Base map'),
+			el('div', {class: 'field'}, el('label', {for: `${id}-base`}, L('Base map', 'Mapa de fondo')),
 				el('select', {id: `${id}-base`, onchange: (e) => {
 					const make = BASEMAPS.find((b) => b[0] === e.target.value)[2];
 					background.setVisible(Boolean(make));
 					if (make) background.setSource(make());
 				}}, BASEMAPS.map(([v, label]) => el('option', {value: v, selected: v === initial[0]}, label)))),
-			el('div', {class: 'field'}, el('label', {for: `${id}-opacity`}, 'Opacity'),
+			el('div', {class: 'field'}, el('label', {for: `${id}-opacity`}, L('Opacity', 'Opacidad')),
 				el('input', {id: `${id}-opacity`, type: 'range', min: 0, max: 1, step: 0.05, value: 0.9,
 					oninput: (e) => { layer.setOpacity(Number(e.target.value)); compared.setOpacity(Number(e.target.value)); }})));
 		container.append(controls, target, box,
-			el('p', {class: 'map-note'}, 'Click on the map to see the values of all the layers at that pixel; zoom in with the buttons or with Ctrl (⌘) and the mouse wheel' +
-				(result.resolution ? ` (pixels of ${MO.num(result.resolution)} m` : '') +
-				(result.images ? `; mean of ${result.images} images)` : result.resolution ? ')' : '') + '.'));
+			el('p', {class: 'map-note'}, L('Click on the map to see the values of all the layers at that pixel; zoom in with the buttons or with Ctrl (⌘) and the mouse wheel',
+				'Haz clic en el mapa para ver los valores de todas las capas en ese píxel; acerca con los botones o con Ctrl (⌘) y la rueda del ratón') +
+				(result.resolution ? L(` (pixels of ${MO.num(result.resolution)} m`, ` (píxeles de ${MO.num(result.resolution)} m`) : '') +
+				(result.images ? L(`; mean of ${result.images} images)`, `; media de ${result.images} imágenes)`) : result.resolution ? ')' : '') + '.'));
 		legend(box, result, band, dim);
 
 		const extent = ol.proj.transformExtent(result.bounds, 'EPSG:4326', 'EPSG:3857');
@@ -195,13 +202,16 @@ MO.map = (() => {
 				// the wheel scrolls the page; with Ctrl or ⌘ it zooms the map
 				interactions: ol.interaction.defaults.defaults({mouseWheelZoom: false}).extend([
 					new ol.interaction.MouseWheelZoom({condition: ol.events.condition.platformModifierKeyOnly})]),
-				controls: ol.control.defaults.defaults({attributionOptions: {collapsible: true},
-					zoomOptions: {zoomInTipLabel: 'Zoom in', zoomOutTipLabel: 'Zoom out'}}).extend([
-					new ol.control.ZoomToExtent({extent, label: '⤢', tipLabel: 'Show the whole map'}),
-					new ol.control.ScaleLine({units: 'metric'}), new ol.control.FullScreen({tipLabel: 'Full screen'})]),
+				controls: ol.control.defaults.defaults({
+					zoomOptions: {zoomInTipLabel: L('Zoom in', 'Acercar'), zoomOutTipLabel: L('Zoom out', 'Alejar')},
+					rotateOptions: {tipLabel: L('Reset rotation', 'Restablecer la rotación')},
+					attributionOptions: {collapsible: true, tipLabel: L('Attributions', 'Atribuciones')}}).extend([
+					new ol.control.ZoomToExtent({extent, label: '⤢', tipLabel: L('Show the whole map', 'Mostrar todo el mapa')}),
+					new ol.control.ScaleLine({units: 'metric'}), new ol.control.FullScreen({tipLabel: L('Full screen', 'Pantalla completa')})]),
 			});
 		} catch (e) {
-			target.replaceChildren(el('p', {class: 'map-error'}, `This browser cannot draw the map (WebGL): ${e.message}`));
+			target.replaceChildren(el('p', {class: 'map-error'}, L(`This browser cannot draw the map (WebGL): ${e.message}`,
+				`Este navegador no puede dibujar el mapa (WebGL): ${e.message}`)));
 			return;
 		}
 		// fit the map when it gets its size (the page adds it to the document later, which OpenLayers does not see)
@@ -225,7 +235,8 @@ MO.map = (() => {
 				values = await query(url, result, e.coordinate);
 			} catch (err) {
 				values = undefined;
-				popup.replaceChildren(el('button', {class: 'close', 'aria-label': 'Close', onclick: close}, '×'), `Cannot read the pixel: ${err.message}`);
+				popup.replaceChildren(el('button', {class: 'close', 'aria-label': L('Close', 'Cerrar'), onclick: close}, '×'),
+					L(`Cannot read the pixel: ${err.message}`, `No se puede leer el píxel: ${err.message}`));
 				overlay.setPosition(e.coordinate);
 				return;
 			}
@@ -235,10 +246,11 @@ MO.map = (() => {
 			}
 			const [lon, lat] = ol.proj.toLonLat(e.coordinate);
 			popup.replaceChildren(
-				el('button', {class: 'close', 'aria-label': 'Close', onclick: close}, '×'),
+				el('button', {class: 'close', 'aria-label': L('Close', 'Cerrar'), onclick: close}, '×'),
 				el('table', {}, result.bands.map((b, i) => el('tr', {class: b.name === band.name ? 'current' : null},
 					el('td', {}, b.label), el('td', {}, format(b, values[i]))))),
-				el('div', {class: 'where'}, `${lat.toFixed(5)}, ${lon.toFixed(5)}`));
+				// latitude and longitude (in Spanish with decimal commas, separated by a semicolon)
+				el('div', {class: 'where'}, `${MO.coord(lat)}${L(', ', '; ')}${MO.coord(lon)}`));
 			overlay.setPosition(e.coordinate);
 		});
 		map.on('pointermove', (e) => {

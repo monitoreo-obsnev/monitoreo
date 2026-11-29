@@ -9,6 +9,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import threading
 
 import pytest
@@ -453,7 +454,7 @@ def test_specs_and_services(outputs):
 	assert [s['id'] for s, _ in specs] == ['uno', 'dos'] and specs[0][1] == str(outputs)
 	assert str(specs[0][0]['published']) == '2026-10-29' and str(specs[1][0]['published']) == '2026-11-01'
 	res = services.publish_report(str(outputs / 'publicar.yaml'), str(outputs / 'site'), log='')
-	assert [r['id'] for r in res['reports']] == ['uno', 'dos'] and res['reports'][1]['page'] == 'report.html?id=dos'
+	assert [r['id'] for r in res['reports']] == ['uno', 'dos'] and res['reports'][1]['page'] == 'report.html?id=dos&lang=en'
 	assert services.check_site(str(outputs / 'site')) == []
 	assert services.remove_report('uno', str(outputs / 'site'))['removed'] == 'uno'
 
@@ -552,6 +553,407 @@ def test_texts():
 		'Map of the trend of July of NDSI (MODIS), 2001-2005 (March to May)'
 	assert publish.default_title('burn_severity', dict(args, sensor='Sentinel-2')) == \
 		'Burn severity (dNBR of Sentinel-2): before, 2001-2005; after, 2020-2024'
+
+
+def test_texts_in_spanish():
+	"""The texts that publish writes, in Spanish for a report with lang es."""
+	assert publish.period_text('2001-01-01', '2024-12-31', 'es') == '2001-2024'
+	assert publish.period_text('2023-05-15', '2023-08-14', 'es') == '15 may 2023 - 14 ago 2023'
+	assert publish.season_text(['06-01', '08-31'], 'es') == ' (junio a agosto)'
+	assert publish.season_text(['05-15', '08-14'], 'es') == ' (15 de mayo a 14 de agosto)'
+	assert publish.unit_text('[ºC]', per_year=True, lang='es') == '°C/año'
+	assert publish.unit_text('', per_year=True, lang='es') == 'por año'
+	assert publish.unit_text('[mm/day]', lang='es') == 'mm/día' and publish.unit_text('[day of year]', lang='es') == \
+		'día del año'
+	lic = publish.license_of(None, 'es')
+	assert lic['url'].endswith('/deed.es') and lic['text'].startswith('se pueden copiar')
+	args = {'variable': 'NDSI', 'sensor': 'Modis', 'start': '2001-01-01', 'end': '2005-12-31',
+	        'other_start': '2020-01-01', 'other_end': '2024-12-31', 'season': ['03-01', '05-31']}
+	assert publish.default_title('download_comparison', args, 'es') == \
+		'Mapa de la diferencia de NDSI (MODIS): 2020-2024 menos 2001-2005 (marzo a mayo)'
+	assert publish.default_title('compare_series', args, 'es') == \
+		'NDSI (MODIS) por mes: 2020-2024 comparado con 2001-2005 (marzo a mayo)'
+	assert publish.default_title('time_series', dict(args, step='16-day'), 'es') == \
+		'Serie temporal de 16 días de NDSI (MODIS), 2001-2005 (marzo a mayo)'
+	assert publish.default_title('trend_table', dict(args, step='monthly'), 'es') == \
+		'Tendencia de cada mes de NDSI (MODIS), 2001-2005 (marzo a mayo)'
+	assert publish.default_title('download_trend', dict(args, step='monthly', part=7), 'es') == \
+		'Mapa de la tendencia de julio de NDSI (MODIS), 2001-2005 (marzo a mayo)'
+	assert publish.default_title('burn_severity', dict(args, sensor='Sentinel-2'), 'es') == \
+		'Severidad del incendio (dNBR de Sentinel-2): antes, 2001-2005; después, 2020-2024'
+	assert publish.default_title('time_series', dict(args, step='monthly', doy=True, interannual='p90'), 'es') == \
+		'Perfil mensual de NDSI (MODIS) por día del año, 2001-2005 (marzo a mayo): percentil 90 de los años'
+	assert publish.default_title('region_stats', dict(args, zones={'variable': 'ELEVATION', 'sensor': 'Copernicus'}),
+	                             'es') == 'Estadísticas de NDSI (MODIS) por bandas de ELEVATION (Copernicus), 2001-2005 (marzo a mayo)'
+	assert publish.breaks_legend([0.05, 0.1], lang='es')['classes'][0]['label'] == 'menos de 0,05'
+	assert [c['label'] for c in publish._severity_legend('RdNBR', 'es')['classes']] == \
+		['Sin cambios', 'Severidad baja', 'Severidad moderada', 'Severidad alta']
+	assert publish.stretch_text_es({'method': 'percentiles', 'percentiles': [2, 98]}) == \
+		'estirado entre los percentiles 2 y 98 de los valores del mapa sobre la región'
+	assert publish._ylabel_text('Snow Cover Frequency (SCF) [%]', {'variable': 'SCF', 'sensor': 'Modis'}, 'es') == \
+		'Frecuencia de nieve [%]'
+	assert publish._frame_text('May 2021', 'es') == 'mayo de 2021'
+	assert publish._frame_text('2021-05-01 to 2021-05-16', 'es') == '2021-05-01 a 2021-05-16'
+	assert publish.period_text('2023-09-15', '2023-12-14', 'es') == '15 sept 2023 - 14 dic 2023'
+	assert publish._over_es('the values of each frame over the region') == 'los valores de cada fotograma sobre la región'
+	# the same abbreviations of the months as the viewer
+	common = open(os.path.join(publish.VIEWER, 'assets', 'common.js'), encoding='utf-8').read()
+	es, en = re.search(r"const MONTHS = es \? (\[[^\]]*\]) :\s*(\[[^\]]*\]);", common).groups()
+	assert json.loads(es.replace("'", '"')) == publish.MONTHS_SHORT['es']
+	assert json.loads(en.replace("'", '"')) == publish.MONTHS_SHORT['en']
+	with pytest.raises(ValueError, match='language'):
+		publish.lang_of('fr')
+
+
+# the texts that publish writes in English, which a report in Spanish has none of (and the other way round)
+ENGLISH = ('Map of the annual trend', 'Annual trend of', "Sen's slope", 'Mann-Kendall p-value', 'per year',
+           'Years with data', 'Map (GeoTIFF)', 'Table (CSV)', '"Trend"', '"Time series"', 'they can be copied',
+           'stretched between', 'symmetric around', 'Enhanced Vegetation Index', 'Value of the Sen line',
+           'deed.en', 'Kendall\'s τ', 'Mann-Kendall Z', '"unit": "years"', 'University of Granada')
+SPANISH = ('Mapa de la tendencia anual', 'Tendencia anual de', 'Pendiente de Sen', 'Valor p de Mann-Kendall', 'por año',
+           'Años con datos', 'Mapa (GeoTIFF)', 'Tabla (CSV)', '"Tendencia"', '"Serie temporal"', 'se pueden copiar',
+           'estirado entre', 'simétrico alrededor', 'Índice de Vegetación Mejorado', 'Valor de la recta de Sen',
+           'deed.es', 'τ de Kendall', 'Z de Mann-Kendall', '"unit": "años"', 'Universidad de Granada')
+
+
+def _texts(report):
+	"""The texts of a report.json that publish writes (without the references, the credits, the calls and the paths)."""
+	r = json.loads(json.dumps(report))
+	for k in ('references', 'credits'):
+		r.pop(k, None)
+	for x in r['results']:
+		x.pop('call', None)
+	return json.dumps(r, ensure_ascii=False)
+
+
+def test_two_languages(outputs):
+	"""The two languages of a report: two specs with the same id and different lang, in one folder, sharing the files of
+	their results; each with its texts in its language, one entry each in the catalogue, and publishing or removing one
+	keeps the other one and its files."""
+	site = outputs / 'site'
+	en = publish.publish(_spec(title='Has the greenness changed since 2001?', summary='EVI goes up.', authors=None,
+	                           results=[{'answer': 'data/map.json'}, {'answer': 'data/series.json'},
+	                                    {'answer': 'data/trend.json'}]), site, outputs, log='')
+	es = publish.publish(_spec(lang='es', authors=None, results=[{'answer': 'data/map.json'},
+	                                                             {'answer': 'data/series.json'},
+	                                                             {'answer': 'data/trend.json'}]), site, outputs, log='')
+	folder = site / 'reports' / en['id']
+	assert (en['lang'], es['lang']) == ('en', 'es') and en['id'] == es['id']
+	assert json.loads((folder / 'report.json').read_text(encoding='utf-8')) == en
+	assert json.loads((folder / 'report.es.json').read_text(encoding='utf-8')) == es
+	assert [f['path'] for f in en['files']] == [f['path'] for f in es['files']]  # the same files
+	assert (en['thumbnail'], es['thumbnail']) == ('thumbnail.png', 'thumbnail.es.png')  # each its own image
+	# the texts of each one, in its language
+	m, series, trend = es['results']
+	assert m['title'] == 'Mapa de la tendencia anual de EVI (MODIS), 2001-2024'
+	assert trend['title'] == 'Tendencia anual de EVI (MODIS), 2001-2024' and trend['slope_unit'] == 'por año'
+	assert series['title'] == 'Serie temporal anual de EVI (MODIS), 2001-2024' and series['sen'][0]['period'] == '2001-2024'
+	bands = {b['name']: b for b in m['bands']}
+	assert (bands['slope']['label'], bands['slope']['unit'], bands['n']['unit']) == ('Pendiente de Sen', 'por año', 'años')
+	assert bands['z']['legend']['how'].startswith('simétrico alrededor de 0') and bands['z']['label'] == 'Z de Mann-Kendall'
+	assert {b['name']: b['label'] for b in en['results'][0]['bands']}['z'] == 'Mann-Kendall Z'
+	# the z of a comparison of periods is its standardized anomaly
+	assert publish.band_text('z', ['difference', 'reference', 'other', 'z'])[0].startswith('Standardized anomaly (z)')
+	assert publish.band_text('z', ['difference', 'z'], 'es')[0].startswith('Anomalía estandarizada (z)')
+	assert [a['name'] for a in es['analyses']] == ['Tendencia', 'Serie temporal']
+	assert es['variables'][0]['name'] == 'Índice de Vegetación Mejorado' and es['authors'] == ['OBSNEV - Universidad de Granada']
+	assert es['files'][0]['title'] == f"Mapa (GeoTIFF): {m['title']}" and es['license']['url'].endswith('deed.es')
+	assert m['manual'][0]['title'].startswith('EVI: índice de vegetación mejorado')
+	assert m['manual'][0]['url'] == wiki.variable_section('EVI')['url_es']
+	for text in ENGLISH:
+		assert text in _texts(en), text
+		assert text not in _texts(es), text
+	for text in SPANISH:
+		assert text in _texts(es), text
+		assert text not in _texts(en), text
+
+	# the catalogue: an entry for each id and language, with its path
+	cat = json.loads((site / 'catalog.json').read_text(encoding='utf-8'))
+	assert [(r['id'], r['lang'], r['path']) for r in cat['reports']] == [
+		(en['id'], 'en', f"reports/{en['id']}/report.json"), (en['id'], 'es', f"reports/{en['id']}/report.es.json")]
+	assert [a['name'] for a in cat['reports'][1]['analyses']] == ['Tendencia', 'Serie temporal']
+	assert cat['about_by_lang']['es']['description'].startswith('MonitorEO-OBSNEV es una herramienta')
+	assert cat['about_by_lang']['en'] == cat['about'] and cat['license_by_lang']['es']['url'].endswith('deed.es')
+	assert publish.check_site(site) == []
+
+	# published again in English, with fewer results: the Spanish one and its files stay
+	publish.publish(_spec(title='Has the greenness changed since 2001?', results=[{'answer': 'data/series.json'}],
+	                      downloads=None), site, outputs, log='')
+	assert json.loads((folder / 'report.es.json').read_text(encoding='utf-8')) == es
+	assert all((folder / f['path']).is_file() for f in es['files']) and publish.check_site(site) == []
+	# removing one language: the other one stays, with its files; the files of none, gone
+	publish.publish(_spec(title='Has the greenness changed since 2001?', authors=None,
+	                      results=[{'answer': 'data/map.json'}, {'answer': 'data/series.json'},
+	                               {'answer': 'data/trend.json'}]), site, outputs, log='')
+	publish.remove(en['id'], site, 'es')
+	assert not (folder / 'report.es.json').exists() and (folder / 'report.json').is_file()
+	assert all(os.listdir(d) for d, _, _ in os.walk(folder))  # no folder left empty
+	assert publish.check_site(site) == [] and (folder / 'files' / 'informe.pdf').is_file()
+	assert [r['lang'] for r in json.loads((site / 'catalog.json').read_text(encoding='utf-8'))['reports']] == ['en']
+	with pytest.raises(ValueError, match='there is no report'):
+		publish.remove(en['id'], site, 'es')
+	publish.publish(_spec(lang='es'), site, outputs, log='')
+	services.tag_report(en['id'], ['Fuego'], str(site))  # the tags: of every language
+	assert json.loads((folder / 'report.es.json').read_text(encoding='utf-8'))['tags'] == ['Fuego']
+	assert json.loads((folder / 'report.json').read_text(encoding='utf-8'))['tags'] == ['Fuego']
+	assert publish.publish(_spec(lang='es'), site, outputs, log='')['tags'] == ['Fuego']  # kept
+	publish.remove(en['id'], site)
+	assert not folder.exists() and publish.update_catalog(site)['reports'] == []
+	with pytest.raises(ValueError, match='language'):
+		publish.publish(_spec(lang='fr'), site, outputs, log='')
+	# a report in a language without id: its id comes from its title, so it is not the other language of any report
+	spec = _spec(lang='es')
+	del spec['id']
+	with pytest.warns(UserWarning, match='has no id'):
+		publish.publish(spec, site, outputs, log='')
+
+
+def test_images_of_each_language(outputs):
+	"""The images with texts of a report (its thumbnail, its figures, its downloads) can be different in each language:
+	each language keeps its own, in another file (thumbnail.es.png), and publishing the other language keeps it."""
+	import numpy as np
+	site = outputs / 'site'
+	for lang, value in (('en', 50), ('es', 200)):
+		d = outputs / lang
+		d.mkdir()
+		rgba = np.full((10, 16, 4), value, dtype='uint8')
+		mem = gdal.GetDriverByName('MEM').Create('', 16, 10, 4, gdal.GDT_Byte)
+		for i in range(4):
+			mem.GetRasterBand(i + 1).WriteArray(rgba[..., i])
+		gdal.GetDriverByName('PNG').CreateCopy(str(d / 'cover.png'), mem)
+		(d / 'figure.png').write_bytes(open(d / 'cover.png', 'rb').read())
+		(d / 'informe.pdf').write_bytes(f'%PDF-1.4 {lang}'.encode())
+
+	def spec(lang):
+		return _spec(lang=lang, thumbnail=f'{lang}/cover.png', results=[
+			{'answer': 'data/series.json'}, {'file': f'{lang}/figure.png', 'title': 'Figure'}],
+			downloads=[{'path': f'{lang}/informe.pdf', 'title': 'PDF'}])
+
+	en = publish.publish(spec('en'), site, outputs, log='')
+	es = publish.publish(spec('es'), site, outputs, log='')
+	folder = site / 'reports' / en['id']
+	assert en['thumbnail'] == 'thumbnail.png' and es['thumbnail'] == 'thumbnail.es.png'
+	fig_en, fig_es = en['results'][1]['file'], es['results'][1]['file']
+	assert (fig_en, fig_es) == ('files/figure.png', 'files/figure.es.png')
+	assert en['results'][0]['csv'] == es['results'][0]['csv']  # the same data: one file
+	assert 'files/informe.es.pdf' in [f['path'] for f in es['files']]
+	assert (folder / 'files' / 'informe.es.pdf').read_bytes() == b'%PDF-1.4 es'
+	cat = json.loads((site / 'catalog.json').read_text(encoding='utf-8'))
+	assert {r['lang']: r['thumbnail'] for r in cat['reports']} == {
+		'en': f"reports/{en['id']}/thumbnail.png", 'es': f"reports/{en['id']}/thumbnail.es.png"}
+	# English published again: the Spanish files stay, and are still those of Spanish
+	en2 = publish.publish(spec('en'), site, outputs, log='')
+	assert en2['thumbnail'] == 'thumbnail.png' and en2['results'][1]['file'] == 'files/figure.png'
+	assert (folder / 'files' / 'figure.es.png').read_bytes() == (outputs / 'es' / 'figure.png').read_bytes()
+	assert (folder / 'thumbnail.es.png').is_file() and (folder / 'files' / 'informe.pdf').read_bytes() == b'%PDF-1.4 en'
+	assert publish.check_site(site) == []
+	# Spanish published again: its own files again, the English ones untouched
+	es2 = publish.publish(spec('es'), site, outputs, log='')
+	assert es2['thumbnail'] == 'thumbnail.es.png' and es2['results'][1]['file'] == 'files/figure.es.png'
+	assert (folder / 'files' / 'figure.png').read_bytes() == (outputs / 'en' / 'figure.png').read_bytes()
+	assert publish.check_site(site) == []
+
+
+def test_the_charts_of_the_tools_in_another_language(outputs):
+	"""The PNG of a chart drawn by a tool has its texts in English: a report in English offers it to download, one in
+	Spanish does not (the viewer draws the chart from its CSV), unless its spec gives a PNG (png)."""
+	out = outputs / 'mcp_out'
+	for path, value in ((out / 'series_chart.png', 30), (outputs / 'serie_es.png', 220)):
+		mem = gdal.GetDriverByName('MEM').Create('', 12, 8, 3, gdal.GDT_Byte)
+		for i in range(3):
+			mem.GetRasterBand(i + 1).Fill(value)
+		gdal.GetDriverByName('PNG').CreateCopy(str(path), mem)
+	csv_ = str(out / 'EVI_Modis_annual_mean_2001-01-01_2024-12-31_20261028-233410.csv')
+	item = {'tool': 'time_series', 'args': SERIES_ARGS, 'result': {'csv': csv_, 'chart': str(out / 'series_chart.png'),
+	                                                                'unit': '[unitless]'}}
+	site = outputs / 'site'
+	en = publish.publish(_spec(results=[item], downloads=None), site, outputs, log='')
+	assert en['results'][0]['png'] == 'files/series_chart.png' and en['thumbnail'] == 'thumbnail.png'
+	es = publish.publish(_spec(lang='es', results=[item], downloads=None), site, outputs, log='')
+	assert es['results'][0]['png'] is None and [f['type'] for f in es['files']] == ['CSV']
+	assert es['thumbnail'] is None  # not the chart in English either
+	assert not (site / 'reports' / en['id'] / 'thumbnail.es.png').exists()
+	assert publish.check_site(site) == [] and (site / 'reports' / en['id'] / 'files' / 'series_chart.png').is_file()
+	es = publish.publish(_spec(lang='es', results=[dict(item, png='serie_es.png')], downloads=None), site, outputs,
+	                     log='')
+	png = es['results'][0]['png']
+	assert png == 'files/serie_es.png' and next(f for f in es['files'] if f['path'] == png)['title'].startswith(
+		'Gráfico (PNG): ')
+	assert (site / 'reports' / en['id'] / png).read_bytes() == (outputs / 'serie_es.png').read_bytes()
+	assert publish.check_site(site) == []
+
+
+def test_labels(outputs):
+	"""labels: the names that the viewer shows of the regions or zones of the charts (as their CSV names them, e.g. the
+	regions of the calls), of the report and of each result, without changing the files."""
+	site = outputs / 'site'
+	r = publish.publish(_spec(labels={'Sierra Nevada': 'Sierra Nevada (park)', 'control': 'Control'}, results=[
+		{'answer': 'data/map.json'}, {'answer': 'data/series.json', 'labels': {'Sierra Nevada': 'The park'}},
+		{'answer': 'data/trend.json'}]), site, outputs, log='')
+	m, series, trend = r['results']
+	assert 'region_labels' not in m  # a map has no regions to name
+	assert series['region_labels'] == {'Sierra Nevada': 'The park', 'control': 'Control'}
+	assert trend['region_labels'] == {'Sierra Nevada': 'Sierra Nevada (park)', 'control': 'Control'}
+	folder = site / 'reports' / r['id']
+	assert 'Sierra Nevada,' in (folder / series['csv']).read_text(encoding='utf-8')  # the data as they were
+	assert publish.check_site(site) == []
+	bad = json.loads(json.dumps(r))
+	bad['results'][1]['region_labels'] = ['The park']
+	assert any('region_labels is a dictionary' in x for x in publish.check_report(bad, str(folder)))
+	with pytest.raises(ValueError, match='labels'):
+		publish.publish(_spec(id='otro', labels={'a': '<b>x</b>'}), site, outputs, log='')
+	with pytest.raises(ValueError, match='labels'):
+		publish.publish(_spec(id='otro', results=[{'answer': 'data/series.json', 'labels': ['x']}]), site, outputs,
+		                log='')
+	assert not (site / 'reports' / 'otro').exists()
+
+
+LABELS_VIEWER = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8')), specs = [];
+function element() {
+	return {append: function () {}, replaceChildren: function () {}, addEventListener: function () {},
+		setAttribute: function () {}, clientWidth: 800};
+}
+global.Node = function () {};
+global.document = {createElement: element, documentElement: {}};
+global.getComputedStyle = function () { return {getPropertyValue: function () { return '#336699'; }, colorScheme: 'light'}; };
+global.window = {matchMedia: function () { return {addEventListener: function () {}}; }};
+global.vegaEmbed = function (box, spec) { specs.push(spec); return Promise.resolve({}); };
+global.vega = {read: function (text) {
+	var lines = text.trim().split('\n'), head = lines[0].split(',');
+	return lines.slice(1).map(function (l) { var r = {}; l.split(',').forEach(function (v, i) { r[head[i]] = v; }); return r; });
+}};
+global.fetch = function () { return Promise.resolve({ok: true, text: function () { return Promise.resolve(input.csv); }}); };
+['common.js', 'charts.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), 'utf8'), {filename: f});
+});
+vm.runInThisContext('MO').chart.render(element(), input.result, '').then(function (res) {
+	var rule = specs[0].layer.find(function (l) { return l.transform && l.transform.length; });
+	process.stdout.write(JSON.stringify({series: [...new Set(specs[0].data.values.map(function (d) { return d.serie; }))],
+		regions: res.rows.map(function (r) { return r.region; }), keys: specs[0].data.values.map(function (d) { return d.rk; }),
+		pivot: rule.transform[0], tooltip: rule.encoding.tooltip}));
+});
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_viewer_shows_the_labels():
+	"""The viewer (charts.js in Node) names the regions of a chart as its labels say, not as its CSV names them."""
+	import subprocess
+	rows = ''.join(f'{region},{y}-01-01,{v}\n' for region, v in (('pinar_denso', 0.5), ('control', 0.4))
+	               for y in (2020, 2021))
+	result = {'chart': 'series', 'csv': 'x.csv', 'step': 'annual', 'id': 'r1',
+	          'region_labels': {'pinar_denso': 'Dense pine forest', 'control': 'Control'}}
+	assets = os.path.join(publish.VIEWER, 'assets')
+	run = subprocess.run(['node', '-e', LABELS_VIEWER, assets], input=json.dumps({'csv': 'region,date,value\n' + rows,
+	                                                                               'result': result}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['series'] == ['Dense pine forest', 'Control']
+	assert set(out['regions']) == {'Dense pine forest', 'Control'}
+	# names with dots or quotes: the columns of the tooltip of the regions are keys (r0, r1), the names their titles
+	result['region_labels'] = {'pinar_denso': 'P. nat.', 'control': 'Ram\'s "Head" [x]\\'}
+	run = subprocess.run(['node', '-e', LABELS_VIEWER, assets], input=json.dumps({'csv': 'region,date,value\n' + rows,
+	                                                                               'result': result}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['pivot'] == {'pivot': 'rk', 'value': 'value', 'groupby': ['t']} and set(out['keys']) == {'r0', 'r1'}
+	assert [(x['field'], x['title']) for x in out['tooltip'][1:]] == [('r0', 'P. nat.'), ('r1', 'Ram\'s "Head" [x]\\')]
+
+
+def test_images_with_english_texts(tmp_path):
+	"""In a report in Spanish the images that the tools draw with English texts are still shown (the Sankey diagram of
+	the changes of a land cover, the animations, the figures of maps), with a warning while publishing; the PNG charts
+	of the other tools are not offered."""
+	image = pytest.importorskip('PIL.Image')
+	png, gif = tmp_path / 'sankey.png', tmp_path / 'anim.gif'
+	image.new('RGB', (40, 20), 'white').save(png)
+	image.new('RGB', (40, 20), 'white').save(gif)
+	figure = tmp_path / 'figure.png'
+	image.new('RGB', (40, 20), 'white').save(figure)
+	csv_ = tmp_path / 'changes.csv'
+	csv_.write_text('region,from_label,to_label,ha,percent\npark,311 Broad-leaved forest,324 Transitional,30,30\n',
+	                encoding='utf-8')
+	changes = {'region': {'wdpa_id': 1}, 'landcover': 'corine', 'year': 2006, 'other_year': 2018}
+	anim = {'region': {'wdpa_id': 1}, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2020-01-01',
+	        'end': '2022-12-31', 'step': 'annual'}
+	spec = {'lang': 'es', 'title': 'Cambios', 'summary': 'S', 'region': {'name': 'Sierra Nevada'}, 'results': [
+		{'tool': 'area_by_class', 'args': changes, 'title': 'Cambios de CORINE',
+		 'result': {'mode': 'transitions', 'csv': str(csv_), 'chart': str(png), 'classes': [
+			 {'class': 'trees', 'label': 'Trees', 'colour': '1a9641'}]}},
+		{'tool': 'timelapse', 'args': anim, 'result': {'file': str(gif), 'frames': [{'label': 'May 2021'}]}},
+		{'tool': 'map_figure', 'args': anim, 'result': {'file': str(figure)}}]}
+	folder = tmp_path / 'report'
+	folder.mkdir()
+	with pytest.warns(publish.EnglishTextWarning) as caught:
+		rep = publish.build(spec, 'cambios', str(tmp_path), [], None, str(folder))
+	texts = ' | '.join(str(w.message) for w in caught)
+	assert 'Cambios de CORINE: the Sankey diagram' in texts and 'its animation' in texts and 'its figure' in texts
+	sankey, animation, fig = rep['results']
+	assert sankey['chart'] == 'transitions' and sankey['png'] == 'files/sankey.png'  # still shown
+	assert animation['frames'] == ['mayo de 2021']
+	assert fig['kind'] == 'figure' and publish.check_report(rep, str(folder)) == []
+	import warnings
+	with warnings.catch_warnings():  # in English, no warning
+		warnings.simplefilter('error', publish.EnglishTextWarning)
+		folder2 = tmp_path / 'report2'
+		folder2.mkdir()
+		publish.build(dict(spec, lang='en'), 'changes', str(tmp_path), [], None, str(folder2))
+
+
+def test_languages_in_specs_and_checks(outputs):
+	"""A top-level lang applies to every report of a YAML; the checks of the catalogue know the languages, and a site
+	published before them (no lang) is still right."""
+	(outputs / 'publicar.yaml').write_text(
+		'lang: es\npublished: 2026-10-29\nfiles: mcp_out\n'
+		'reports:\n'
+		'  - {id: uno, title: Uno, summary: S, region: {name: Sierra Nevada}, results: [{answer: data/series.json}]}\n'
+		'  - {id: uno, lang: en, title: One, summary: S, region: {name: Sierra Nevada},\n'
+		'     results: [{answer: data/series.json}]}\n', encoding='utf-8')
+	assert [s['lang'] for s, _ in publish.read_specs(str(outputs / 'publicar.yaml'))] == ['es', 'en']
+	site = outputs / 'site'
+	res = services.publish_report(str(outputs / 'publicar.yaml'), str(site), log='')
+	assert [(r['id'], r['lang'], r['page']) for r in res['reports']] == [
+		('uno', 'es', 'report.html?id=uno&lang=es'), ('uno', 'en', 'report.html?id=uno&lang=en')]
+	cat = json.loads((site / 'catalog.json').read_text(encoding='utf-8'))
+	assert publish.check_catalog(cat, str(site)) == [] and publish.check_site(site) == []
+	bad = json.loads(json.dumps(cat))
+	en, es = sorted(bad['reports'], key=lambda r: r['lang'])
+	es['lang'] = 'fr'
+	en['path'] = 'reports/uno/report.es.json'
+	problems = ' | '.join(publish.check_catalog(bad, str(site)))
+	assert 'lang is one of en, es' in problems and 'path is reports/<id>/report.json' in problems
+	bad = json.loads(json.dumps(cat))
+	bad['reports'][1]['lang'] = bad['reports'][0]['lang']
+	assert any('one entry for each id and language' in p for p in publish.check_catalog(bad))
+	# a site published before the languages: no lang in the catalogue nor in the report.json, all in English
+	services.remove_report('uno', str(site), 'es')
+	old = json.loads((site / 'catalog.json').read_text(encoding='utf-8'))
+	for r in old['reports']:
+		del r['lang']
+	(site / 'catalog.json').write_text(json.dumps(old), encoding='utf-8')
+	path = site / 'reports' / 'uno' / 'report.json'
+	report = json.loads(path.read_text(encoding='utf-8'))
+	del report['lang']
+	path.write_text(json.dumps(report), encoding='utf-8')
+	assert publish.check_site(site) == []
+	# a report.json in another language than its file says
+	report['lang'] = 'es'
+	path.write_text(json.dumps(report), encoding='utf-8')
+	assert any('it is not that of' in p for p in publish.check_site(site))
+	from monitoreo import cli
+	report['lang'] = 'en'
+	path.write_text(json.dumps(report), encoding='utf-8')
+	publish.publish(dict(publish.read_specs(str(outputs / 'publicar.yaml'))[0][0], lang='es'), site, outputs, log='')
+	with pytest.raises(SystemExit):
+		cli.main(['publish', '--site', str(site), '--remove', 'uno', '--lang', 'fr'])
+	with pytest.raises(SystemExit, match='--lang goes with --remove'):
+		cli.main(['publish', '--site', str(site), '--lang', 'es'])
+	assert cli.main(['publish', '--site', str(site), '--remove', 'uno', '--lang', 'es']) in (None, 0)
+	assert [r['lang'] for r in publish.update_catalog(site)['reports']] == ['en']
 
 
 def test_rdnbr(tmp_path):
@@ -677,3 +1079,12 @@ def test_viewer_files():
 		else:
 			assert os.path.isfile(os.path.join(publish.VIEWER, src)), src
 	assert html.count('<html lang="en">') == 2 and 'wiki/Results-viewer"' in html
+	# in Spanish too: the texts of the pages (data-es) and the manual in Spanish; the switch and the language of the
+	# page in common.js, the reports of the catalogue in that language and that of the report page
+	assert html.count('data-es-href="https://github.com/monitoreo-obsnev/monitoreo/wiki/Visor-de-resultados"') == 2
+	assert html.count('data-es="Resultados"') == 2 and 'data-keep-lang' in html
+	js = {p: open(os.path.join(publish.VIEWER, 'assets', p), encoding='utf-8').read()
+	      for p in ('common.js', 'catalog.js', 'report.js', 'charts.js', 'map.js')}
+	assert "get('lang')" in js['common.js'] and 'localStorage' in js['common.js'] and 'languageSwitch' in js['common.js']
+	assert "(r.lang || 'en') === MO.lang" in js['catalog.js'] and 'report.${k}.json' in js['report.js']
+	assert all("L('" in s for s in js.values())  # their texts in both languages: L('English', 'Español')

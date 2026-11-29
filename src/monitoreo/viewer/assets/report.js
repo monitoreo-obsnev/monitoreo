@@ -1,26 +1,50 @@
-// A report (report.html?id=<id>): its texts, a map or a chart for each result with its downloads, the call that
-// produced it and the numbers of its references, the downloads of the report, its references and how to cite it.
+// A report (report.html?id=<id>&lang=<lang>): its texts, a map or a chart for each result with its downloads, the call
+// that produced it and the numbers of its references, the downloads of the report, its references and how to cite it.
+// The report in the language of the page (reports/<id>/report.json in English, report.<lang>.json in another one); if
+// it is not published in that language, the page says so, with links to the catalogue and to the other language.
 'use strict';
 
 (async () => {
-	const {el} = MO;
+	const {el, L} = MO;
 	const main = document.getElementById('report');
 	const id = new URLSearchParams(location.search).get('id') || '';
-	MO.json('catalog.json').then((c) => MO.footer(c.about, c.license)).catch(() => {});
+	MO.json('catalog.json').then((c) => MO.footer(c)).catch(() => {});
+	const back = () => el('a', {href: MO.href('./')}, L('Go to the catalog of results', 'Ir al catálogo de resultados'));
 	if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
-		MO.fail(main, 'No report given: go back to the catalog and choose one.');
+		main.replaceChildren(el('div', {class: 'error', role: 'alert'},
+			L('No report given: go back to the catalog and choose one. ', 'No se ha indicado ningún informe: vuelve al catálogo y elige uno. '),
+			back()));
 		return;
 	}
 	const base = `reports/${id}/`;
+	const fileOf = (k) => k === 'en' ? 'report.json' : `report.${k}.json`;
 	let report;
 	try {
-		report = await MO.json(`${base}report.json`);
+		report = await MO.json(base + fileOf(MO.lang));
 	} catch (e) {
-		MO.fail(main, `The report “${id}” does not exist or cannot be read (${e.message}).`);
+		// not in this language: is it in another one?
+		const others = [];
+		for (const k of MO.LANGS.filter((x) => x !== MO.lang)) {
+			try {
+				await MO.json(base + fileOf(k));
+				others.push(k);
+			} catch (err) { /* not in K either */ }
+		}
+		// the language came only from the browser (an old link without lang): the report in the language it has
+		if (others.length && MO.langSource === 'browser') {
+			location.replace(MO.href(location.href, others[0]));
+			return;
+		}
+		main.replaceChildren(el('div', {class: 'error', role: 'alert'}, others.length ?
+			[L(`This report is not available in English. `, 'Este informe no está disponible en español. '),
+				others.map((k) => el('a', {href: MO.href(location.href, k), hreflang: k},
+					k === 'es' ? 'Read it in Spanish' : 'Leerlo en inglés')), ' · ', back()] :
+			[L(`The report “${id}” does not exist or cannot be read (${e.message}). `,
+				`El informe «${id}» no existe o no se puede leer (${e.message}). `), back()]));
 		return;
 	}
 	const region = report.region || {};
-	document.title = `${report.title} · ${region.name || ''} · Results of MonitorEO`;
+	document.title = `${report.title} · ${region.name || ''} · ${L('Results of MonitorEO', 'Resultados de MonitorEO')}`;
 	const files = new Map((report.files || []).map((f) => [f.path, f]));
 	const link = (path, label, attrs) => MO.safePath(path)
 		? el('a', Object.assign({class: 'button small', href: base + path, download: path.split('/').pop()}, attrs || {}),
@@ -29,30 +53,31 @@
 
 	// head: region, title, its short answer (summary) right below it, facts
 	const facts = [
-		['Area', [region.full_name || region.name,
+		[L('Area', 'Zona'), [region.full_name || region.name,
 			region.wdpa_id && [' · ', el('a', {href: `https://www.protectedplanet.net/${encodeURIComponent(region.wdpa_id)}`}, `WDPA ${region.wdpa_id}`)]]],
-		region.area_km2 && ['Surface area', `${MO.num(region.area_km2)} km²`],
-		['Variables', (report.variables || []).map((v, i) => [i ? '; ' : '', v.sensor ? `${v.variable} from ${v.sensor}` : v.variable, v.name ? ` (${v.name})` : ''])],
-		report.periods?.length && ['Periods', report.periods.map(MO.period).join('; ')],
-		['Analyses', (report.analyses || []).map(MO.analysis).join(', ')],
-		['Published', MO.date(report.published)],
-		['Authors', (report.authors || []).join('; ')],
-		report.collection && ['Collection', report.collection],
+		region.area_km2 && [L('Surface area', 'Superficie'), `${MO.num(region.area_km2)} km²`],
+		['Variables', (report.variables || []).map((v, i) => [i ? '; ' : '', v.sensor ? `${v.variable} ${L('from', 'de')} ${v.sensor}` : v.variable, v.name ? ` (${v.name})` : ''])],
+		report.periods?.length > 0 && [L('Periods', 'Periodos'), report.periods.map(MO.period).join('; ')],
+		[L('Analyses', 'Análisis'), (report.analyses || []).map(MO.analysis).join(', ')],
+		[L('Published', 'Publicado'), MO.date(report.published)],
+		[L('Authors', 'Autores'), (report.authors || []).join('; ')],
+		report.collection && [L('Collection', 'Colección'), report.collection],
 		// its tags, each a link to the catalogue of the reports with that tag
-		report.tags?.length && ['Tags', el('span', {class: 'tags'}, report.tags.map((t) =>
-			el('a', {class: 'chip tag', href: `./?tag=${encodeURIComponent(t)}`, title: `The reports with the tag ${t}`}, t)))],
-		report.license && ['License', MO.license(report.license)],
+		report.tags?.length > 0 && [L('Tags', 'Etiquetas'), el('span', {class: 'tags'}, report.tags.map((t) =>
+			el('a', {class: 'chip tag', href: MO.href(`./?tag=${encodeURIComponent(t)}`),
+				title: L(`The reports with the tag ${t}`, `Los informes con la etiqueta ${t}`)}, t)))],
+		report.license && [L('License', 'Licencia'), MO.license(report.license)],
 	].filter(Boolean);
 	const head = el('header', {class: 'report-head'},
-		el('a', {class: 'back', href: './'}, '← Catalog of results'),
+		el('a', {class: 'back', href: MO.href('./')}, L('← Catalog of results', '← Catálogo de resultados')),
 		el('div', {class: 'kicker'}, region.name || ''),
 		el('h1', {}, report.title),
 		report.summary && el('p', {class: 'lead'}, report.summary),
 		el('dl', {class: 'facts'}, facts.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, v)))));
 
 	const parts = [head];
-	if (report.question && report.question !== report.title) parts.push(el('p', {}, el('strong', {}, 'Question: '), report.question));
-	if (report.answer) parts.push(el('section', {class: 'prose'}, el('h2', {}, 'Answer'), MO.paragraphs(report.answer)));
+	if (report.question && report.question !== report.title) parts.push(el('p', {}, el('strong', {}, L('Question: ', 'Pregunta: ')), report.question));
+	if (report.answer) parts.push(el('section', {class: 'prose'}, el('h2', {}, L('Answer', 'Respuesta')), MO.paragraphs(report.answer)));
 
 	// results
 	const pending = [];
@@ -66,24 +91,26 @@
 			if (r.image && MO.safePath(r.image)) {
 				content.append(el('figure', {class: 'animation'}, el('img', {src: base + r.image, alt: r.title, loading: 'lazy'})));
 			}
-			tools.append(...[link(r.file, 'Download the figure')].filter(Boolean));
+			tools.append(...[link(r.file, L('Download the figure', 'Descargar la figura'))].filter(Boolean));
 		} else if (r.kind === 'animation' && MO.safePath(r.gif)) {
 			// an animation (a timelapse): the GIF of Earth Engine with its dates, title, colour ramp and credits on it
 			content.append(el('figure', {class: 'animation'},
-				el('img', {src: base + r.gif, alt: `${r.title}: a frame per time step` +
-					(r.frames?.length ? ` (${r.frames[0]} to ${r.frames[r.frames.length - 1]})` : ''), loading: 'lazy'})));
-			tools.append(...[link(r.gif, 'Download the GIF'), r.mp4 && link(r.mp4, 'Video (MP4)')].filter(Boolean));
+				el('img', {src: base + r.gif, alt: `${r.title}: ${L('a frame per time step', 'un fotograma por paso de tiempo')}` +
+					(r.frames?.length ? ` (${r.frames[0]} ${L('to', 'a')} ${r.frames[r.frames.length - 1]})` : ''), loading: 'lazy'})));
+			tools.append(...[link(r.gif, L('Download the GIF', 'Descargar el GIF')), r.mp4 && link(r.mp4, L('Video (MP4)', 'Vídeo (MP4)'))].filter(Boolean));
 		} else if (r.kind === 'map' && MO.safePath(r.cog)) {
 			try {
 				MO.map.render(content, r, base);
 			} catch (e) {
-				content.append(el('p', {class: 'map-error'}, `Cannot draw the map: ${e.message}`));
+				content.append(el('p', {class: 'map-error'}, L(`Cannot draw the map: ${e.message}`, `No se puede dibujar el mapa: ${e.message}`)));
 			}
-			tools.append(...[link(r.cog, 'Download the GeoTIFF', {title: 'Cloud Optimized GeoTIFF, with all the layers'})].filter(Boolean));
+			tools.append(...[link(r.cog, L('Download the GeoTIFF', 'Descargar el GeoTIFF'),
+				{title: L('Cloud Optimized GeoTIFF, with all the layers', 'Cloud Optimized GeoTIFF, con todas las capas')})].filter(Boolean));
 		} else if (r.kind === 'chart' && MO.safePath(r.csv)) {
 			const tableBox = el('div');
 			let table = null;
-			const toggle = el('button', {class: 'button small', type: 'button', 'aria-expanded': 'false', disabled: true}, 'Show the table');
+			const show = L('Show the table', 'Mostrar la tabla'), hide = L('Hide the table', 'Ocultar la tabla');
+			const toggle = el('button', {class: 'button small', type: 'button', 'aria-expanded': 'false', disabled: true}, show);
 			pending.push(MO.chart.render(content, r, base).then((res) => {
 				toggle.disabled = false;
 				toggle.addEventListener('click', () => {
@@ -91,61 +118,69 @@
 					if (!table) table = res.table();
 					tableBox.replaceChildren(...(open ? [] : [table]));
 					toggle.setAttribute('aria-expanded', String(!open));
-					toggle.textContent = open ? 'Show the table' : 'Hide the table';
+					toggle.textContent = open ? show : hide;
 				});
-			}).catch((e) => content.append(el('p', {class: 'map-error'}, `Cannot draw the chart: ${e.message}`))));
+			}).catch((e) => content.append(el('p', {class: 'map-error'}, L(`Cannot draw the chart: ${e.message}`,
+				`No se puede dibujar el gráfico: ${e.message}`)))));
 			content.append(tableBox);
 			// a result that is only a table (the RBR) is shown already: no button to show it again
-			tools.append(...[r.chart !== 'table' && toggle, link(r.csv, 'Download the CSV'), r.png && link(r.png, 'Chart (PNG)')].filter(Boolean));
+			tools.append(...[r.chart !== 'table' && toggle, link(r.csv, L('Download the CSV', 'Descargar el CSV')),
+				r.png && link(r.png, L('Chart (PNG)', 'Gráfico (PNG)'))].filter(Boolean));
 		}
 		section.append(tools);
 		if (r.manual?.length) {  // what each variable is: its section of the manual (the wiki)
-			section.append(el('p', {class: 'result-refs'}, 'What it is (manual): ', r.manual.map((m, i) =>
-				[i ? ' · ' : '', el('a', {href: m.url, target: '_blank', rel: 'noopener'}, m.title)])));
+			// the section in the language of the page (the url of the report is in its language; url_es, in Spanish)
+			section.append(el('p', {class: 'result-refs'}, L('What it is (manual): ', 'Qué es (manual): '), r.manual.map((m, i) =>
+				[i ? ' · ' : '', el('a', {href: (MO.es && m.url_es) || m.url, target: '_blank', rel: 'noopener'}, m.title)])));
 		}
 		if (r.references?.length && report.references?.length) {
-			section.append(el('p', {class: 'result-refs'}, 'References: ', r.references.map((n, i) =>
+			section.append(el('p', {class: 'result-refs'}, L('References: ', 'Referencias: '), r.references.map((n, i) =>
 				[i ? ', ' : '', el('a', {href: `#ref-${n}`}, `[${n}]`)])));
 		}
 		if (r.call) {
 			const args = JSON.stringify(r.call.args, null, 1);
 			section.append(el('details', {class: 'call'},
-				el('summary', {}, 'How it was computed'),
-				el('p', {}, 'With the tool ', el('code', {}, r.call.tool), ' of MonitorEO (MCP server, QGIS plugin, Python and R). In Python:'),
-				el('pre', {}, `import monitoreo.services as mo\nmo.init('<Google Cloud project>')\n${r.call.python}`),
-				el('p', {}, 'Arguments of the call (JSON):'),
+				el('summary', {}, L('How it was computed', 'Cómo se calculó')),
+				el('p', {}, L('With the tool ', 'Con la herramienta '), el('code', {}, r.call.tool),
+					L(' of MonitorEO (MCP server, QGIS plugin, Python and R). In Python:',
+						' de MonitorEO (servidor MCP, complemento de QGIS, Python y R). En Python:')),
+				el('pre', {}, `import monitoreo.services as mo\nmo.init('<${L('Google Cloud project', 'proyecto de Google Cloud')}>')\n${r.call.python}`),
+				el('p', {}, L('Arguments of the call (JSON):', 'Argumentos de la llamada (JSON):')),
 				el('pre', {}, args)));
 		}
 		parts.push(section);
 	}
 
-	if (report.method) parts.push(el('section', {class: 'prose'}, el('h2', {}, 'Method'), MO.paragraphs(report.method)));
+	if (report.method) parts.push(el('section', {class: 'prose'}, el('h2', {}, L('Method', 'Método')), MO.paragraphs(report.method)));
 	for (const s of report.sections || []) parts.push(el('section', {class: 'prose'}, el('h2', {}, s.title), MO.paragraphs(s.text)));
 
 	// downloads
 	const rows = (report.files || []).filter((f) => MO.safePath(f.path)).map((f) => el('tr', {},
 		el('td', {}, f.title), el('td', {class: 'type'}, f.type || ''), el('td', {class: 'size'}, MO.bytes(f.bytes)),
 		el('td', {class: 'get'}, el('a', {class: 'button small', href: base + f.path, download: f.path.split('/').pop(),
-			'aria-label': `Download ${f.title}`}, 'Download'))));
-	rows.push(el('tr', {}, el('td', {}, 'Description of the report and of each result, with their calls (report.json)'),
+			'aria-label': L(`Download ${f.title}`, `Descargar ${f.title}`)}, L('Download', 'Descargar')))));
+	const json = fileOf(MO.lang);
+	rows.push(el('tr', {}, el('td', {}, L(`Description of the report and of each result, with their calls (${json})`,
+		`Descripción del informe y de cada resultado, con sus llamadas (${json})`)),
 		el('td', {class: 'type'}, 'JSON'), el('td', {class: 'size'}, ''),
-		el('td', {class: 'get'}, el('a', {class: 'button small', href: `${base}report.json`}, 'Open'))));
-	parts.push(el('section', {class: 'block'}, el('h2', {}, 'Downloads'), el('table', {class: 'downloads'}, el('tbody', {}, rows))));
+		el('td', {class: 'get'}, el('a', {class: 'button small', href: base + json}, L('Open', 'Abrir')))));
+	parts.push(el('section', {class: 'block'}, el('h2', {}, L('Downloads', 'Descargas')), el('table', {class: 'downloads'}, el('tbody', {}, rows))));
 
 	// references of the results (their variables, data and methods, Earth Engine and MonitorEO) and credits of the data
 	if (report.references?.length) {
-		parts.push(el('section', {class: 'prose references'}, el('h2', {}, 'References'),
+		parts.push(el('section', {class: 'prose references'}, el('h2', {}, L('References', 'Referencias')),
 			el('ol', {}, report.references.map((ref, i) => el('li', {id: `ref-${i + 1}`}, ref.citation,
 				ref.url && /^https?:\/\//.test(ref.url) ? [' ', el('a', {href: ref.url}, ref.url)] : ''))),
-			report.credits?.length && el('p', {class: 'credits'}, report.credits.join(' · '))));
+			report.credits?.length > 0 && el('p', {class: 'credits'}, report.credits.join(' · '))));
 	}
 
 	const url = location.href.split('#')[0];
-	parts.push(el('section', {class: 'prose'}, el('h2', {}, 'How to cite'),
+	parts.push(el('section', {class: 'prose'}, el('h2', {}, L('How to cite', 'Cómo citar')),
 		el('p', {}, `${(report.authors || []).join('; ')} (${report.published.slice(0, 4)}). ${region.full_name || region.name}: ` +
-			`${report.title} Results of MonitorEO-OBSNEV, ${MO.date(report.published)}. `, el('a', {href: url}, url)),
-		report.license && el('p', {}, 'The data and maps of this report are published under the license ', MO.license(report.license),
-			report.license.text ? `: ${report.license.text}` : '.')));
+			`${report.title} ${L('Results of MonitorEO-OBSNEV', 'Resultados de MonitorEO-OBSNEV')}, ${MO.date(report.published)}. `, el('a', {href: url}, url)),
+		report.license && el('p', {}, L('The data and maps of this report are published under the license ',
+			'Los datos y mapas de este informe se publican con la licencia '), MO.license(report.license),
+		report.license.text ? `: ${report.license.text}` : '.')));
 
 	main.replaceChildren(...parts);
 	if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

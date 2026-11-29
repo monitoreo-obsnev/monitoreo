@@ -3,57 +3,57 @@
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>Results of MonitorEO</title>
-	<meta name="description" content="Catalog of the monitoring analyses with satellite data published by the Sierra Nevada Global Change Observatory (OBSNEV, University of Granada) with MonitorEO-OBSNEV.">
+	<title data-es="Resultados de MonitorEO">Results of MonitorEO</title>
+	<meta name="description" content="Catalog of the monitoring analyses with satellite data published by the Sierra Nevada Global Change Observatory (OBSNEV, University of Granada) with MonitorEO-OBSNEV." data-es-content="Catálogo de los análisis de seguimiento con datos de satélite publicados por el Observatorio de Cambio Global de Sierra Nevada (OBSNEV, Universidad de Granada) con MonitorEO-OBSNEV.">
 	<link rel="stylesheet" href="assets/viewer.css">
 </head>
 <body>
 	<header class="site-header">
 		<div class="wrap">
-			<a class="brand" href="./"><span class="brand-mark" aria-hidden="true">M</span><strong>MonitorEO</strong><span>Results</span></a>
-			<nav aria-label="Links">
-				<a href="https://github.com/monitoreo-obsnev/monitoreo/wiki/Results-viewer">Manual</a>
-				<a href="https://github.com/monitoreo-obsnev/monitoreo">Code</a>
+			<a class="brand" href="./" data-keep-lang><span class="brand-mark" aria-hidden="true">M</span><strong>MonitorEO</strong><span data-es="Resultados">Results</span></a>
+			<nav aria-label="Links" data-es-aria-label="Enlaces">
+				<a href="https://github.com/monitoreo-obsnev/monitoreo/wiki/Results-viewer" data-es-href="https://github.com/monitoreo-obsnev/monitoreo/wiki/Visor-de-resultados">Manual</a>
+				<a href="https://github.com/monitoreo-obsnev/monitoreo" data-es="Código">Code</a>
 			</nav>
 		</div>
 	</header>
 
 	<main class="wrap">
 		<section class="intro">
-			<h1>Monitoring results with satellite data</h1>
-			<p>Analyses published by the Sierra Nevada Global Change Observatory (OBSNEV, University of Granada) with MonitorEO-OBSNEV: trends, comparisons of periods, time series and maps of greenness, snow, temperature or fires. Choose a report to see its maps, charts and data.</p>
+			<h1 data-es="Resultados de seguimiento con datos de satélite">Monitoring results with satellite data</h1>
+			<p data-es="Análisis publicados por el Observatorio de Cambio Global de Sierra Nevada (OBSNEV, Universidad de Granada) con MonitorEO-OBSNEV: tendencias, comparaciones de periodos, series temporales y mapas del verdor, la nieve, la temperatura o los incendios. Elige un informe para ver sus mapas, gráficos y datos.">Analyses published by the Sierra Nevada Global Change Observatory (OBSNEV, University of Granada) with MonitorEO-OBSNEV: trends, comparisons of periods, time series and maps of greenness, snow, temperature or fires. Choose a report to see its maps, charts and data.</p>
 		</section>
 
-		<form class="filters" id="filters" role="search" aria-label="Filter the reports">
+		<form class="filters" id="filters" role="search" aria-label="Filter the reports" data-es-aria-label="Filtrar los informes">
 			<div class="field search">
-				<label for="q">Search</label>
-				<input id="q" name="q" type="search" placeholder="Park, variable, question…" autocomplete="off">
+				<label for="q" data-es="Buscar">Search</label>
+				<input id="q" name="q" type="search" placeholder="Park, variable, question…" data-es-placeholder="Parque, variable, pregunta…" autocomplete="off">
 			</div>
 			<div class="field">
-				<label for="area">Area</label>
-				<select id="area" name="area"><option value="">All</option></select>
+				<label for="area" data-es="Zona">Area</label>
+				<select id="area" name="area"><option value="" data-es="Todas">All</option></select>
 			</div>
 			<div class="field">
 				<label for="variable">Variable</label>
-				<select id="variable" name="variable"><option value="">All</option></select>
+				<select id="variable" name="variable"><option value="" data-es="Todas">All</option></select>
 			</div>
 			<div class="field">
-				<label for="analysis">Analysis</label>
-				<select id="analysis" name="analysis"><option value="">All</option></select>
+				<label for="analysis" data-es="Análisis">Analysis</label>
+				<select id="analysis" name="analysis"><option value="" data-es="Todos">All</option></select>
 			</div>
 			<div class="field">
-				<label for="year">Year of the data</label>
-				<select id="year" name="year"><option value="">All</option></select>
+				<label for="year" data-es="Año de los datos">Year of the data</label>
+				<select id="year" name="year"><option value="" data-es="Todos">All</option></select>
 			</div>
 			<div class="field">
-				<label for="tag">Tag</label>
-				<select id="tag" name="tag"><option value="">All</option></select>
+				<label for="tag" data-es="Etiqueta">Tag</label>
+				<select id="tag" name="tag"><option value="" data-es="Todas">All</option></select>
 			</div>
-			<button class="button" type="reset">Clear</button>
+			<button class="button" type="reset" data-es="Borrar">Clear</button>
 		</form>
 
 		<p class="count" id="count" aria-live="polite"></p>
-		<div class="cards" id="cards"><p class="loading">Loading the catalog…</p></div>
+		<div class="cards" id="cards"><p class="loading" data-es="Cargando el catálogo…">Loading the catalog…</p></div>
 	</main>
 
 	<footer class="site-footer"><div class="wrap"></div></footer>

@@ -6,21 +6,29 @@ A site is a folder:
 
     index.html, report.html, assets/   the viewer (copied from the folder viewer of this package at each publication)
     catalog.json                       the reports, made again from their report.json at each publication
-    reports/<id>/report.json           a report: texts, region, variables, periods, results, files (see check_report)
+    reports/<id>/report.json           a report in English: texts, region, variables, periods, results, files (see
+                                       check_report); report.es.json, the same report in Spanish
     reports/<id>/maps/*.tif            its GeoTIFFs as COG (gdal_translate -of COG), with overviews
     reports/<id>/data/*.csv            its tables
     reports/<id>/files/*               the charts of the tools (PNG) and the other downloads (PDF, figures)
-    reports/<id>/thumbnail.png         its image in the catalogue
+    reports/<id>/thumbnail.png         its image in the catalogue (thumbnail.es.png, that of the report in Spanish)
 
 Serve it with any web server that answers HTTP range requests (GitHub Pages, nginx, Apache) or, on this computer,
 with serve(). The viewer only reads files: it has no accounts and no forms, so whoever can write in the site (push to
 its GitHub repository, rsync to its server) is who publishes. Publishing needs GDAL (osgeo).
 
-A report is described by a dictionary or a YAML file (read_specs). The viewer and the texts made by this module
-(default titles, labels of the bands, names of the files) are in English; the texts of a report are shown as they are
-written, in their language:
+A report is described by a dictionary or a YAML file (read_specs). It is in one language, lang: English (en, the
+default) or Spanish (es). The two languages of a report are two specs with the same id: they share the files of
+their results (the same data, maps and tables), and each one has its own report.json (reports/<id>/report.json in
+English, reports/<id>/report.<lang>.json in another language), its image in the catalogue (thumbnail.png,
+thumbnail.<lang>.png) and, if they differ, its own figures and downloads; publishing one language keeps the other one
+and its files. The
+texts made by this module (default titles, labels of the bands, legends, units, names of the analyses and of the
+files, periods, licence) are in the language of the report, and the viewer shows each one in its language, with a
+switch between them; the texts of a report are shown as they are written:
 
     id: 2026-10-sierra-nevada            # lowercase letters, digits and hyphens (default: from the title)
+    lang: es                             # en (default) or es
     title: In which part of the year has the greenness changed since 2001, and where?
     summary: Only September has a significant trend of the EVI ...       (the answer in short)
     answer: The mean EVI of the park goes up in 9 of the 12 months ...    (paragraphs separated by a blank line)
@@ -48,10 +56,17 @@ written, in their language:
         breaks: [0.05, 0.10]              # a map in the classes of its values (with class_labels; palette, their colours)
         trend: true                       # an annual series: the Sen line of its own values (Mann-Kendall p in its legend)
         chart: series_two                 # a table of two variables (column variable) over the years, an axis each
+        png: fig/trend_es.png             # the PNG of its chart to download (default: that of the tool, in English;
+                                          # in a report in another language, none unless given)
+        labels: {control: Control}        # the names shown of the regions or zones of its chart (and of this one only)
       - file: ~/MonitorEO/trend_EVI_Modis_annual_2001-01-01_2024-12-31_20261028-233108.tif
                                           # or a file written by the MCP server: its call is read from its log
     downloads: [{path: report.pdf, title: Full report (PDF)}]
     thumbnail: fig/sierra_nevada.png     # default: the first map, or the first chart of a tool
+    labels: {pinar_denso: Dense pine forest, control: Control}
+                                         # the names that the viewer shows of the regions (series, zones) of its charts,
+                                         # as their CSV names them (e.g. those of the regions of the calls), in the
+                                         # language of the report; the files keep theirs. A result may have its own
     files: mcp_out                       # folders where to look for the files of the results by their name
     license: CC-BY-4.0                   # of its data and maps: id in LICENSES (default: LICENSE) or {name, url, text}
 
@@ -73,6 +88,7 @@ import os
 import re
 import shutil
 import unicodedata
+import warnings
 
 from . import __version__
 from . import about as about_
@@ -92,6 +108,7 @@ MAP_OPACITY = 0.9  # that of the maps of the viewer (map.js)
 PNOA_WMS = 'https://www.ign.es/wms-inspire/pnoa-ma'
 PNOA_LAYER = 'OI.OrthoimageCoverage'
 PNOA_CREDIT = 'PNOA orthophoto CC BY 4.0 scne.es (Instituto Geográfico Nacional, Spain)'
+PNOA_CREDIT_ES = 'Ortofoto PNOA CC BY 4.0 scne.es (Instituto Geográfico Nacional, España)'
 
 # licences of the data and maps of a report, by their SPDX id (text: after a colon); LICENSE is that of a report that
 # does not give one
@@ -106,6 +123,13 @@ LICENSES = {
 	            'text': 'public domain: they can be used for any purpose without conditions.'},
 }
 LICENSE = 'CC-BY-4.0'
+# their texts in Spanish (and the deed of the licence in Spanish)
+LICENSES_ES = {
+	'CC-BY-4.0': 'se pueden copiar, redistribuir y adaptar para cualquier fin, también comercial, citando la fuente.',
+	'CC-BY-SA-4.0': 'se pueden copiar, redistribuir y adaptar para cualquier fin, también comercial, citando la fuente '
+	                'y con la misma licencia.',
+	'CC0-1.0': 'dominio público: se pueden usar para cualquier fin sin condiciones.',
+}
 
 # type of analysis of each tool (region_stats with zones too: gradients; time_series with its seasonal profile by day of
 # the year: profile; see _analysis), and its name in the viewer
@@ -141,7 +165,6 @@ BANDS = {
 	'difference': ('Difference', '{u}'),
 	'reference': ('Reference period', '{u}'),
 	'other': ('Other period', '{u}'),
-	'z': ('Standardized anomaly (z): other minus reference, in standard deviations of the reference years', '1'),
 	'reference_std': ('Standard deviation between the years of the reference period', '{u}'),
 	'dnbr': ('dNBR (NBR before − NBR after)', ''),
 	'severity': ('Severity (USGS scale)', ''),
@@ -169,12 +192,113 @@ BANDS = {
 }
 TRUE_COLOUR = ('the true colour (download_rgb) cannot be published in the viewer of results yet: leave it out of the '
                'report (its GeoTIFF and README stay on the computer)')
+# the band z of a comparison of periods (download_comparison with its reference years): the standardized anomaly, not
+# the Z of the trend test of a trend
+ANOMALY_Z = {'en': ('Standardized anomaly (z): other minus reference, in standard deviations of the reference years',
+                    '1'),
+             'es': ('Anomalía estandarizada (z): el otro periodo menos el de referencia, en desviaciones típicas de los '
+                    'años de referencia', '1')}
+COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
 # the band severity of a GeoTIFF of burn_severity, by its burn index (fire.index_of of its bands)
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
 DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr')
 REVERSED_BANDS = ('rbr', 'rdnbr')  # with the diverging ramp reversed (burned in red), as fire.map_style
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr')  # shown first when a GeoTIFF has them
+
+# Languages ----------------------------------------------------------------------------------------------------------
+# A report is in one language (its key lang): English (the default) or Spanish. The two versions of a report have the
+# same id and share the files of its results; the texts that this module writes (titles, labels, legends, units, names
+# of the analyses and of the files, periods) are in the language of the report.
+LANGS = ('en', 'es')
+MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
+             'noviembre', 'diciembre']
+STEPS_ES = {'daily': 'diaria', '16-day': 'de 16 días', 'monthly': 'mensual', 'annual': 'anual'}
+FRAMES_ES = {'daily': 'diarios', '16-day': 'de 16 días', 'monthly': 'mensuales', 'annual': 'anuales'}
+PROFILES_ES = {'daily': 'diario', '16-day': 'de 16 días', 'monthly': 'mensual', 'annual': 'anual'}
+PARTS_ES = {'monthly': 'de cada mes', '16-day': 'de cada periodo de 16 días', 'annual': 'del año'}
+BY_STEP_ES = {'monthly': 'por mes', '16-day': 'por periodo de 16 días', 'annual': 'por año'}
+ANALYSIS_NAMES_ES = {'series': 'Serie temporal', 'trend': 'Tendencia', 'comparison': 'Comparación de periodos',
+                     'burn_severity': 'Severidad de incendios', 'map': 'Mapa', 'animation': 'Animación',
+                     'areas': 'Superficie por clase', 'gradients': 'Gradientes', 'profile': 'Perfil estacional'}
+STATS_ES = {'mean': 'media', 'median': 'mediana', 'min': 'mínimo', 'max': 'máximo', 'std': 'desviación típica',
+            'cv': 'coeficiente de variación', 'sum': 'suma', 'count': 'número'}
+BANDS_ES = {
+	'slope': ('Pendiente de Sen', '{u}/año'),
+	'tau': ('τ de Kendall', ''),
+	'z': ('Z de Mann-Kendall', ''),
+	'p_value': ('Valor p de Mann-Kendall', ''),
+	'intercept': ('Valor de la recta de Sen en el primer año', '{u}'),
+	'n': ('Años con datos', 'años'),
+	'difference': ('Diferencia', '{u}'),
+	'reference': ('Periodo de referencia', '{u}'),
+	'other': ('Otro periodo', '{u}'),
+	'reference_std': ('Desviación típica entre los años del periodo de referencia', '{u}'),
+	'dnbr': ('dNBR (NBR antes − NBR después)', ''),
+	'severity': ('Severidad (escala del USGS)', ''),
+	'nbr_before': ('NBR antes del incendio', ''),
+	'nbr_after': ('NBR después del incendio', ''),
+	'rbr': ('RBR (dNBR / (NBR antes + 1,001))', ''),
+	'rdnbr': ('RdNBR (dNBR / sqrt(max(|NBR antes|, 0,001)))', ''),
+	'red': ('Reflectividad de la superficie, rojo (color verdadero)', ''),
+	'green': ('Reflectividad de la superficie, verde (color verdadero)', ''),
+	'blue': ('Reflectividad de la superficie, azul (color verdadero)', ''),
+	'reference_median': ('Referencia: mediana de los años anteriores al evento', '{u}'),
+	'reference_mad': ('Referencia: desviación absoluta mediana de los años anteriores al evento', '{u}'),
+	'impact': ('Impacto: la mediana de referencia menos el valor del año siguiente al evento (positivo: una pérdida)',
+	           '{u}'),
+	'impact_pct': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en % de ella', '%'),
+	'impact_mad': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en MAD (negativo: '
+	               'un descenso)', ''),
+	'direction': ('Sentido del cambio el año siguiente al evento: -1 descenso, 1 aumento', ''),
+	'DIT_years': ('Años desde el evento hasta la inflexión de la tendencia (DIT)', 'años'),
+	'RRT_years': ('Años desde el evento hasta volver al intervalo de referencia: tiempo de recuperación (RRT; sin '
+	              'valor: no recuperado)', 'años'),
+	'RET_years': ('Años desde el evento hasta un nuevo equilibrio (RET)', 'años'),
+	'recovered_pct': ('Parte de la pérdida recuperada en el último año con datos', '%'),
+	'n_years': ('Años con valor', ''),
+}
+SEVERITY_BANDS_ES = {'dNBR': BANDS_ES['severity'],
+                     'RdNBR': ('Clase de severidad de Miller y Thode 2007 (0 sin cambios, 1 baja, 2 moderada, 3 alta)',
+                               '')}
+# the classes of the burn indices (monitoreo.fire.legend) in Spanish, by their English name
+SEVERITY_CLASSES_ES = {'Enhanced regrowth, high': 'Rebrote alto', 'Enhanced regrowth, low': 'Rebrote bajo',
+                       'Unburned': 'No quemado', 'Low severity': 'Severidad baja',
+                       'Moderate-low severity': 'Severidad moderada-baja',
+                       'Moderate-high severity': 'Severidad moderada-alta', 'High severity': 'Severidad alta',
+                       'Unchanged': 'Sin cambios', 'Moderate severity': 'Severidad moderada'}
+TREND_CLASSES_ES = {-1: 'descenso significativo', 0: 'sin tendencia significativa', 1: 'aumento significativo'}
+# the words of the units of the catalog ('[days]', '[mm/day]', '[day of year]'), in Spanish
+UNIT_WORDS_ES = [('day of year', 'día del año'), ('days', 'días'), ('day', 'día'), ('months', 'meses'),
+                 ('month', 'mes'), ('years', 'años'), ('year', 'año')]
+DEFAULT_AUTHORS = {'en': 'OBSNEV - University of Granada', 'es': 'OBSNEV - Universidad de Granada'}
+
+
+def lang_of(value=None):
+	"""The language of a report: 'en' (the default, also for None) or 'es'; ValueError for another one."""
+	key = str(value or 'en').strip().lower()
+	if key not in LANGS:
+		raise ValueError(f"unknown language {value} of a report: one of {', '.join(LANGS)}")
+	return key
+
+
+def report_name(lang='en'):
+	"""The name of the report.json of a report in LANG in its folder: report.json (English), report.<lang>.json."""
+	return 'report.json' if lang_of(lang) == 'en' else f'report.{lang}.json'
+
+
+def _es(lang):
+	return lang == 'es'
+
+
+def _numtext(v, lang='en'):
+	"""A number of a generated text (a break, a percentile): 0.05, in Spanish 0,05."""
+	s = f'{v:g}'
+	return s.replace('.', ',') if _es(lang) else s
+
+
+def _months(lang):
+	return MONTHS_ES if _es(lang) else MONTHS
 
 
 def fire_variable(args):
@@ -188,12 +312,16 @@ def burn_index(args):
 	return {'NBR': 'dNBR'}.get(fire_variable(args), fire_variable(args))
 
 
-def band_text(name, bands=None):
-	"""(label, unit) of the band NAME of a GeoTIFF of the tools with the bands BANDS (None for an unknown band): the
-	band severity, that of the burn index of the GeoTIFF (the classes of the USGS or those of Miller & Thode 2007)."""
+def band_text(name, bands=None, lang='en'):
+	"""(label, unit) of the band NAME of a GeoTIFF of the tools with the bands BANDS (None for an unknown band) in LANG:
+	the band severity, that of the burn index of the GeoTIFF (the classes of the USGS or those of Miller & Thode
+	2007); the band z, the Z of Mann-Kendall of a trend, or the standardized anomaly of a comparison of periods."""
+	table, severity = (BANDS_ES, SEVERITY_BANDS_ES) if _es(lang) else (BANDS, SEVERITY_BANDS)
+	if name == 'z' and any(b in COMPARISON_BANDS for b in bands or ()):  # of a comparison: the anomaly
+		return ANOMALY_Z[lang_of(lang)]
 	if name == 'severity':
-		return SEVERITY_BANDS.get(fire.index_of(bands), BANDS['severity'])
-	return BANDS.get(name, (None, '{u}'))
+		return severity.get(fire.index_of(bands), table['severity'])
+	return table.get(name, (None, '{u}'))
 
 
 # Reading the reports ------------------------------------------------------------------------------------------------
@@ -307,6 +435,9 @@ def _items(spec, base, folders, log):
 		for k in ('file', 'gif', 'csv', 'chart'):
 			if isinstance(res.get(k), str):
 				res[k] = _find(res[k], base, folders)
+		if item.get('png') is not None:  # the PNG of its chart given by the spec (e.g. one with its texts in Spanish)
+			res['chart'] = _find(item.pop('png'), base, folders)
+			item['png_given'] = True
 		item['result'] = res
 		item['tool'], item['args'] = services_call(item.get('tool'), dict(item.get('args') or {}))
 		yield item
@@ -314,28 +445,39 @@ def _items(spec, base, folders, log):
 
 # Texts --------------------------------------------------------------------------------------------------------------
 
-def _date(d):
+# the abbreviations of the months in the dates of the texts, as the viewer writes them (common.js, MONTHS)
+MONTHS_SHORT = {'en': [m[:3] for m in MONTHS],
+                'es': ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']}
+
+
+def _date(d, lang='en'):
 	y, m, day = str(d)[:10].split('-')
-	return f'{int(day)} {MONTHS[int(m) - 1][:3]} {y}'
+	return f'{int(day)} {MONTHS_SHORT[lang][int(m) - 1]} {y}'
 
 
-def period_text(start, end):
-	"""'2001-2024', '2023' or '15 May 2023 - 14 Aug 2023'."""
+def period_text(start, end, lang='en'):
+	"""'2001-2024', '2023' or '15 May 2023 - 14 Aug 2023' (in Spanish '15 may 2023 - 14 ago 2023')."""
 	start, end = str(start)[:10], str(end)[:10]
 	if start[5:] == '01-01' and end[5:] == '12-31':
 		return start[:4] if start[:4] == end[:4] else f'{start[:4]}-{end[:4]}'
-	return f'{_date(start)} - {_date(end)}'
+	return f'{_date(start, lang)} - {_date(end, lang)}'
 
 
-def season_text(season):
-	"""' (June to August)' or ' (15 May to 14 August)' of a season ['MM-DD', 'MM-DD']."""
+def season_text(season, lang='en'):
+	"""' (June to August)' or ' (15 May to 14 August)' of a season ['MM-DD', 'MM-DD'] (in Spanish ' (junio a agosto)',
+	' (15 de mayo a 14 de agosto)')."""
 	if not season:
 		return ''
 	(m1, d1), (m2, d2) = [map(int, str(s).split('-')) for s in season]
 	last = (dt.date(2001 + (m2 == 12), m2 % 12 + 1, 1) - dt.timedelta(days=1)).day
-	if d1 == 1 and (d2 == last or (m2 == 2 and d2 >= 28)):
-		return f' ({MONTHS[m1 - 1]} to {MONTHS[m2 - 1]})'
-	return f' ({d1} {MONTHS[m1 - 1]} to {d2} {MONTHS[m2 - 1]})'
+	months = _months(lang)
+	whole = d1 == 1 and (d2 == last or (m2 == 2 and d2 >= 28))
+	if _es(lang):
+		return f' ({months[m1 - 1]} a {months[m2 - 1]})' if whole else \
+			f' ({d1} de {months[m1 - 1]} a {d2} de {months[m2 - 1]})'
+	if whole:
+		return f' ({months[m1 - 1]} to {months[m2 - 1]})'
+	return f' ({d1} {months[m1 - 1]} to {d2} {months[m2 - 1]})'
 
 
 def _var(args):
@@ -385,8 +527,94 @@ def _other_args(args):
 	            collection=None, image=None)
 
 
-def default_title(tool, args):
-	"""A title in English of the result of a call."""
+def _zone_name_es(zones):
+	"""The zones in words in Spanish (services.zone_name), e.g. «bandas de ELEVATION (Copernicus)»."""
+	from .services import zone_name
+	kind = 'clases' if zone_name(zones).endswith(' classes') else 'bandas'
+	v = zones.get('variable') or zones.get('index')
+	return f"{kind} de {v} ({zones['sensor']})" if zones.get('sensor') else f'{kind} de {v}'
+
+
+def _stat_es(s):
+	"""A statistic or metric between the years in Spanish: 'mediana', 'percentil 90'."""
+	s = str(s)
+	m = re.fullmatch(r'p(\d+(?:\.\d+)?)', s)
+	return f"percentil {m.group(1).replace('.', ',')}" if m else STATS_ES.get(s, s)
+
+
+def _title_es(tool, args):
+	"""A title in Spanish of the result of a call (as default_title)."""
+	var, season = _var(args), season_text(args.get('season'), 'es')
+	period = period_text(args['start'], args['end'], 'es') if args.get('start') and args.get('end') else ''
+	other = period_text(args['other_start'], args['other_end'], 'es') \
+		if args.get('other_start') and args.get('other_end') else ''
+	step = args.get('step') or ('annual' if tool in ('trend_table', 'download_trend', 'timelapse') else 'monthly')
+	dated = f', {period}{season}' if period and not is_static(args) else ''
+	if is_profile(tool, args):
+		from .report import _interannual
+		names = var + (f" y {_var(_other_args(args))}" if args.get('other_variable') else '')
+		return (f'Perfil {PROFILES_ES.get(step, step)} de {names} por día del año' + (f', {period}' if period else '')
+		        + season + f': {_stat_es(_interannual(args))} de los años')
+	if tool == 'time_series':
+		return f'Serie temporal {STEPS_ES.get(step, step)} de {var}, {period}{season}' + (
+			', por día del año' if args.get('doy') else '')
+	if tool == 'trend_table':
+		what = 'Tendencia anual' if step == 'annual' else f'Tendencia {PARTS_ES.get(step, step)}'
+		return f'{what} de {var}, {period}{season}'
+	if tool == 'download_trend':
+		part = args.get('part')
+		if step == 'annual' or not part:
+			what = 'tendencia anual'
+		else:
+			what = f'tendencia de {MONTHS_ES[int(part) - 1]}' if step == 'monthly' else \
+				f'tendencia del periodo de 16 días {part}'
+		return f'Mapa de la {what} de {var}, {period}{season}'
+	if tool == 'compare_series':
+		return f'{var} {BY_STEP_ES.get(step, step)}: {other} comparado con {period}{season}'
+	if tool == 'download_comparison':
+		return f'Mapa de la diferencia de {var}: {other} menos {period}{season}'
+	if tool == 'burn_severity':
+		sensor = args.get('sensor') or 'Sentinel-2'
+		name = SENSORS.get(sensor, sensor)
+		if str(sensor).lower() == 'modis':
+			name += ' Aqua' if 'MYD' in str(args.get('collection') or '').upper() else ' Terra'
+		return f'Severidad del incendio ({burn_index(args)} de {name}): antes, {period}; después, {other}'
+	if tool == 'download_image':
+		return f'Mapa de {var}' if is_static(args) or not period else f'Mapa de {var}, {period}{season}'
+	if tool == 'download_rgb':
+		return f'Color verdadero de las imágenes de {var}, {period}{season}'
+	if tool == 'timelapse':
+		return f'Animación de {var}, fotogramas {FRAMES_ES.get(step, step)}, {period}{season}'
+	if tool == 'map_figure':
+		return f'Figura del mapa de {var}{dated}'
+	if tool == 'transect':
+		return f'Perfil de {var} a lo largo de una línea{dated}'
+	if tool == 'region_stats' and isinstance(args.get('zones'), dict):
+		return f"Estadísticas de {var} por {_zone_name_es(args['zones'])}{dated}"
+	if tool == 'area_by_class':
+		if args.get('landcover'):
+			from . import landcover
+			try:
+				name = landcover.find(args['landcover'])['name']
+			except ValueError:
+				name = str(args['landcover'])
+			if args.get('other_year'):
+				return f"Cambios de las clases de {name} de {args.get('year') or 'su último año'} a {args['other_year']}"
+			return f"Superficie de cada clase de {name}" + (f" {args['year']}" if args.get('year') else '')
+		what, part = var, args.get('part')
+		if args.get('trend'):
+			step = args.get('step') or 'annual'
+			what = f'la tendencia de {var}' if step == 'annual' or not part else \
+				f'la tendencia de {MONTHS_ES[int(part) - 1]} de {var}' if step == 'monthly' else \
+				f'la tendencia del periodo de 16 días {part} de {var}'
+		return f'Superficie de cada clase de {what}{dated}'
+	return var or 'Resultado'
+
+
+def default_title(tool, args, lang='en'):
+	"""A title of the result of a call, in LANG ('en', the default, or 'es')."""
+	if _es(lang):
+		return _title_es(tool, args)
 	var, season = _var(args), season_text(args.get('season'))
 	period = period_text(args['start'], args['end']) if args.get('start') and args.get('end') else ''
 	other = period_text(args['other_start'], args['other_end']) \
@@ -453,11 +681,18 @@ def default_title(tool, args):
 	return var or 'Result'
 
 
-def unit_text(unit, per_year=False):
+def unit_text(unit, per_year=False, lang='en'):
 	"""The unit of the catalog ('[ºC]', '[unitless]') as shown: '°C', '' ('°C/year', 'per year' with PER_YEAR); the class
-	codes of a categorical layer ('[class]'), none."""
+	codes of a categorical layer ('[class]'), none. In Spanish (LANG 'es') its words too: 'días', 'mm/día', '°C/año',
+	'por año'."""
 	u = str(unit or '').replace('/ year', '').strip().strip('[]').replace('º', '°').strip()
 	u = '' if u.lower() in ('unitless', 'none', '1', 'class') else u  # '1': dimensionless in UDUNITS
+	if _es(lang):
+		for en, es in UNIT_WORDS_ES:
+			u = re.sub(rf'\b{en}\b', es, u)
+		if per_year:
+			return f'{u}/año' if u else 'por año'
+		return u
 	if per_year:
 		return f'{u}/year' if u else 'per year'
 	return u
@@ -501,10 +736,14 @@ def python_call(tool, args):
 # Files --------------------------------------------------------------------------------------------------------------
 
 class _Files:
-	"""The files of a report in FOLDER, with clean and unique names, and their list for report.json."""
+	"""The files of a report in FOLDER, with clean and unique names, and their list for report.json. RESERVED: the
+	files of the other languages of the report ({path in the report: the file}), which stay: a file of this language
+	with the path of one of them is the same file if it has the same contents, else it gets another path (that of
+	its language, e.g. files/figure.es.png), so that each language keeps its own (a figure or an image with texts)."""
 
-	def __init__(self, folder):
+	def __init__(self, folder, reserved=None, lang='en'):
 		self.folder, self.list, self._done = folder, [], {}
+		self.reserved, self.lang = dict(reserved or {}), lang
 
 	def name(self, src, sub, ext=None):
 		stem, e = os.path.splitext(os.path.basename(src))
@@ -518,6 +757,21 @@ class _Files:
 		os.makedirs(os.path.join(self.folder, sub), exist_ok=True)
 		return rel
 
+	def settle(self, rel):
+		"""The path of the file REL just written in FOLDER: REL, or another one if a file of another language of the
+		report has that path and other contents (then it is moved there)."""
+		import filecmp
+		other = self.reserved.get(rel)
+		if other is None or not os.path.isfile(other) or filecmp.cmp(os.path.join(self.folder, rel), other, False):
+			return rel
+		stem, ext = os.path.splitext(rel)
+		new, k = f'{stem}.{self.lang}{ext}', 1
+		while os.path.exists(os.path.join(self.folder, new)) or new in self.reserved:
+			k += 1
+			new = f'{stem}.{self.lang}-{k}{ext}'
+		os.replace(os.path.join(self.folder, rel), os.path.join(self.folder, new))
+		return new
+
 	def add(self, src, sub, title, kind, convert=None):
 		"""Copy SRC (or write it with CONVERT(src, dst)) to SUB/ once; returns its path in the report."""
 		key = (os.path.realpath(src), sub)
@@ -526,7 +780,9 @@ class _Files:
 		rel = self.name(src, sub, '.tif' if convert else None)
 		dst = os.path.join(self.folder, rel)
 		(convert or shutil.copyfile)(src, dst)
-		self.list.append({'path': rel, 'title': title, 'type': kind, 'bytes': os.path.getsize(dst)})
+		rel = self.settle(rel)
+		self.list.append({'path': rel, 'title': title, 'type': kind, 'bytes': os.path.getsize(os.path.join(self.folder,
+		                                                                                                        rel))})
 		self._done[key] = rel
 		return rel
 
@@ -572,9 +828,12 @@ def _continuous(lo, hi, palette, symmetric=False):
 	return {'type': 'continuous', 'min': float(lo), 'max': float(hi), 'palette': _hex(palette)}
 
 
-def _severity_legend(index='dNBR'):
-	"""The legend of the classes of the burn INDEX ('dNBR' or 'RdNBR') in the viewer."""
-	return {'type': 'categories', 'classes': fire.legend(index if index in fire.CLASSES else 'dNBR')}
+def _severity_legend(index='dNBR', lang='en'):
+	"""The legend of the classes of the burn INDEX ('dNBR' or 'RdNBR') in the viewer, in LANG."""
+	classes = fire.legend(index if index in fire.CLASSES else 'dNBR')
+	if _es(lang):
+		classes = [dict(c, label=SEVERITY_CLASSES_ES.get(c['label'], c['label'])) for c in classes]
+	return {'type': 'categories', 'classes': classes}
 
 
 def _entry(variable, sensor):
@@ -587,13 +846,61 @@ def _entry(variable, sensor):
 		return None
 
 
-def _vname(entry):
-	"""The name in English of a variable of the catalog (its name in Spanish if it has none)."""
+def _vname(entry, lang='en'):
+	"""The name of a variable of the catalog in LANG: in English (its name in Spanish if it has none) or in Spanish."""
+	if _es(lang):
+		return (entry or {}).get('vname') or (entry or {}).get('vname_en')
 	return (entry or {}).get('vname_en') or (entry or {}).get('vname')
 
 
-def _bands(tool, args, result, arrays, palette, unit):
-	"""Label, unit, legend and statistics of each band of a map of TOOL."""
+def _over_es(over):
+	"""What the percentiles of a stretch are of (maps.stretch_of: 'the difference over the region', or 'the values of
+	each frame over the region' of maps.frame_stretch), in Spanish."""
+	each = re.fullmatch(r'the values of each (\S+) over the region', str(over or ''))
+	if each:
+		what = {'frame': 'fotograma', 'map': 'mapa'}.get(each.group(1), each.group(1))
+		return f'los valores de cada {what} sobre la región'
+	m = re.fullmatch(r'the (\S+) over the region', str(over or ''))
+	if m:
+		return {'difference': 'la diferencia', 'z': 'la z'}.get(m.group(1), m.group(1)) + ' sobre la región'
+	return 'los valores del mapa sobre la región'
+
+
+def stretch_text_es(stretch):
+	"""How the range of the colours of a map was computed (a STRETCH of maps.stretch_of, or of the services: method
+	fixed, catalog, given, mixed or percentiles), in Spanish, as maps.stretch_text; '' without it."""
+	if not isinstance(stretch, dict):
+		return ''
+	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
+	over = _over_es(stretch.get('over'))
+	catalog_ = ('el rango de la variable en el catálogo de MonitorEO (no se calcularon los percentiles del mapa: mapa '
+	            'rápido, o Earth Engine no pudo calcularlos)')
+	symmetric = (f'simétrico alrededor de 0, hasta el mayor en valor absoluto de los percentiles {_numtext(lo, "es")} y '
+	             f'{_numtext(hi, "es")} de {over}' if stretch.get('symmetric') and lo is not None else '')
+	if m == 'fixed':
+		return 'rango fijo'
+	if m == 'given':
+		return 'rango dado por el usuario (vmin y vmax)'
+	if m == 'catalog':
+		return catalog_
+	if m == 'mixed':
+		end = 'mínimo' if stretch.get('given') == 'min' else 'máximo'
+		if stretch.get('catalog'):
+			return f'{end} dado por el usuario; el otro extremo, de {catalog_}'
+		if symmetric:
+			return f'{end} dado por el usuario; el otro extremo, {symmetric}'
+		if lo is None:
+			return f'{end} dado por el usuario; el otro extremo, el de la rampa del mapa'
+		other = f'percentil {_numtext(hi, "es")}' if stretch.get('given') == 'min' else f'percentil {_numtext(lo, "es")}'
+		return f'{end} dado por el usuario; el otro extremo, el {other} de {over}'
+	if m == 'percentiles' and lo is not None:
+		return symmetric or f'estirado entre los percentiles {_numtext(lo, "es")} y {_numtext(hi, "es")} de {over}'
+	return ''
+
+
+def _bands(tool, args, result, arrays, palette, unit, lang='en'):
+	"""Label, unit, legend and statistics of each band of a map of TOOL, in LANG."""
+	es = _es(lang)
 	entry = _entry(args.get('variable') or (fire_variable(args) if tool == 'burn_severity' else None),
 	               args.get('sensor') or ('Sentinel-2' if tool == 'burn_severity' else None))
 	ramp = maps.ramp(entry)
@@ -601,28 +908,32 @@ def _bands(tool, args, result, arrays, palette, unit):
 	chosen = result.get('stretch') if isinstance(result.get('stretch'), dict) else {}
 	pct = tuple(chosen.get('percentiles') or maps.STRETCH)  # those the user chose for the map, or 1 and 99
 	stats = {name: _stats(a, pct) for name, a in arrays.items()}
-	ref = period_text(args['start'], args['end']) if args.get('start') and args.get('end') else ''
-	oth = period_text(args['other_start'], args['other_end']) if args.get('other_start') and args.get('other_end') else ''
+	ref = period_text(args['start'], args['end'], lang) if args.get('start') and args.get('end') else ''
+	oth = period_text(args['other_start'], args['other_end'], lang) \
+		if args.get('other_start') and args.get('other_end') else ''
 	pair = [s for n, s in stats.items() if n in ('reference', 'other', 'nbr_before', 'nbr_after') and s]
 	pair_range = (min(s['p_low'] for s in pair), max(s['p_high'] for s in pair)) if pair else (None, None)
 	out = []
 	for name, st in stats.items():
-		label, u = band_text(name, list(arrays))
+		label, u = band_text(name, list(arrays), lang)
 		if label is None:  # a single band map (download_image): the variable
-			label = _vname(entry) or _var(args) or name
+			label = _vname(entry, lang) or _var(args) or name
 		if tool == 'download_comparison' and name in ('reference', 'other', 'difference'):
-			label = {'reference': f'Reference period ({ref})', 'other': f'Other period ({oth})',
-			         'difference': f'Difference ({oth} − {ref})'}[name]
-		u = u.replace('{u}/year', unit_text(unit, per_year=True)).replace('{u}', unit_text(unit))
+			label = ({'reference': f'Periodo de referencia ({ref})', 'other': f'Otro periodo ({oth})',
+			          'difference': f'Diferencia ({oth} − {ref})'} if es else
+			         {'reference': f'Reference period ({ref})', 'other': f'Other period ({oth})',
+			          'difference': f'Difference ({oth} − {ref})'})[name]
+		u = u.replace('{u}/year', unit_text(unit, per_year=True, lang=lang)).replace(
+			'{u}/año', unit_text(unit, per_year=True, lang=lang)).replace('{u}', unit_text(unit, lang=lang))
 		lo, hi = (st['p_low'], st['p_high']) if st else (None, None)
 		main = name in MAIN_BANDS or len(arrays) == 1
 		if name == 'severity':
-			legend = _severity_legend(fire.index_of(list(arrays)))
+			legend = _severity_legend(fire.index_of(list(arrays)), lang)
 		elif name == 'value' and categorical.is_categorical(entry):  # class codes: the colour of each class in the map
 			import numpy as np
 			a = arrays[name]
 			values = sorted({int(v) for v in np.unique(np.round(a[np.isfinite(a)]))})
-			legend = {'type': 'categories', 'classes': categorical.legend(entry, values)}
+			legend = {'type': 'categories', 'classes': categorical.legend(entry, values, lang)}
 		elif name == 'p_value':
 			legend = _continuous(0.0, 0.1, trends.P_VALUE)
 		elif name == 'n':
@@ -643,16 +954,21 @@ def _bands(tool, args, result, arrays, palette, unit):
 		else:
 			legend = _continuous(lo, hi, palette if main and palette else ramp)
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
-			pct_text = f'the percentiles {pct[0]:g} and {pct[1]:g} of the values of the band'
+			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result
-				how = chosen.get('text')
-			elif name in ('reference', 'other', 'nbr_before', 'nbr_after'):  # one range for the two periods
-				how = (f'stretched between the lowest percentile {pct[0]:g} and the highest percentile {pct[1]:g} of '
-				       'the two periods')
-			elif name in DIVERGING_BANDS:
-				how = f'symmetric around 0, up to the largest in absolute value of {pct_text}'
+				how = stretch_text_es(chosen) if es else chosen.get('text')
+			elif es:
+				pct_text = f'los percentiles {lo_p} y {hi_p} de los valores de la banda'
+				how = (f'estirado entre el percentil {lo_p} más bajo y el percentil {hi_p} más alto de los dos periodos'
+				       if name in ('reference', 'other', 'nbr_before', 'nbr_after') else
+				       f'simétrico alrededor de 0, hasta el mayor en valor absoluto de {pct_text}'
+				       if name in DIVERGING_BANDS else f'estirado entre {pct_text}')
 			else:
-				how = f'stretched between {pct_text}'
+				pct_text = f'the percentiles {lo_p} and {hi_p} of the values of the band'
+				how = (f'stretched between the lowest percentile {lo_p} and the highest percentile {hi_p} of the two '
+				       'periods' if name in ('reference', 'other', 'nbr_before', 'nbr_after') else
+				       f'symmetric around 0, up to the largest in absolute value of {pct_text}'
+				       if name in DIVERGING_BANDS else f'stretched between {pct_text}')
 			if how:
 				legend['how'] = how
 		out.append({'name': name, 'label': label, 'unit': u, 'legend': legend, 'stats': st})
@@ -699,7 +1015,16 @@ def _georef(ds):
 	        'resolution': abs(gt[1])}
 
 
-def breaks_legend(breaks, labels=None, colours=None, entry=None, unit=''):
+def _break_labels_es(breaks, unit=''):
+	"""The names of the classes of BREAKS in Spanish (classes.break_classes): 'menos de 0,05', '0,05 a 0,1', '0,1 o
+	más', with UNIT."""
+	u = f' {unit}' if unit else ''
+	n = lambda v: _numtext(v, 'es')  # noqa: E731
+	return ([f'menos de {n(breaks[0])}{u}'] + [f'{n(a)} a {n(b)}{u}' for a, b in zip(breaks, breaks[1:])]
+	        + [f'{n(breaks[-1])}{u} o más'])
+
+
+def breaks_legend(breaks, labels=None, colours=None, entry=None, unit='', lang='en'):
 	"""The legend of a map drawn in the classes of its values, as area_by_class with BREAKS: {'type': 'breaks',
 	'breaks', 'classes': [{label, color}]}, the classes of classes.break_classes (below the first break, ..., the last
 	one or more), named by LABELS (class_labels) and with COLOURS (palette: one per class) if given, else with those of
@@ -708,10 +1033,11 @@ def breaks_legend(breaks, labels=None, colours=None, entry=None, unit=''):
 	from .services import _ramp_colour
 	b = classes.check_breaks(breaks)
 	cl = classes.break_classes(b, unit_text(unit))
-	names = [str(x).strip() for x in _list(labels)] if labels is not None else [c[1] for c in cl]
+	auto = _break_labels_es(b, unit_text(unit, lang='es')) if _es(lang) else [c[1] for c in cl]
+	names = [str(x).strip() for x in _list(labels)] if labels is not None else auto
 	if len(names) != len(cl) or not all(names):
 		raise ValueError(f"class_labels of a map in classes: {len(cl)} names, one per class, in order: "
-		                 + ', '.join(c[1] for c in cl))
+		                 + ', '.join(auto))
 	cols = [str(c).lstrip('#').lower() for c in _list(colours)] if colours is not None else []
 	if len(cols) != len(cl) or not all(re.fullmatch(r'[0-9a-f]{6}', c) for c in cols):
 		ramp = maps.ramp(entry)
@@ -903,6 +1229,50 @@ def _chart_type(tool, path):
 	        'comparison' if 'difference' in cols else 'burn_severity' if {'class', 'ha'} <= cols else 'table')
 
 
+def _area_labels_es(args, path, classes_):
+	"""The names in Spanish of the CLASSES_ ([{class, label, colour}]) of the CSV of area_by_class PATH: those of the
+	classes of a categorical layer, of the trend, of the breaks of the values and of the broad land covers; the classes
+	of a land cover map, with their name in its legend."""
+	from . import landcover
+	entry = _entry(args.get('variable'), args.get('sensor'))
+	rows = {}
+	for r in _read_csv(path):
+		rows.setdefault(str(r.get('class')), r)
+	breaks = None
+	if args.get('breaks') is not None:
+		try:
+			from .classes import check_breaks
+			breaks = check_breaks(args['breaks'])
+		except (ValueError, TypeError):
+			breaks = None
+	auto = _break_labels_es(breaks, unit_text(args.get('unit') or (entry or {}).get('unit'), lang='es')) \
+		if breaks else None
+	broad = {c['key']: c for c in landcover.classes()}
+	out = []
+	for c in classes_:
+		code, label = c.get('class'), c.get('label')
+		if code in broad:  # the broad land covers of the changes between two years (transitions)
+			out.append(dict(c, label=landcover.label(code, 'es')))
+			continue
+		try:
+			code = int(float(code))
+		except (TypeError, ValueError):
+			out.append(dict(c))
+			continue
+		row = rows.get(str(c.get('class'))) or rows.get(str(code)) or rows.get(f'{code}.0') or {}
+		if args.get('landcover'):
+			key = row.get('landcover')
+			label = landcover.label(key, 'es') if key in broad and label in (key, broad[key].get('en')) else label
+		elif auto and 0 <= code < len(auto):
+			label = auto[code]
+		elif args.get('trend') and code in TREND_CLASSES_ES:
+			label = TREND_CLASSES_ES[code]
+		elif categorical.is_categorical(entry):
+			label = categorical.label(entry, code, 'es')
+		out.append(dict(c, label=label))
+	return out
+
+
 def _area_classes(args, path):
 	"""The classes of the CSV of area_by_class PATH ([{class, label, colour}], in their order) with the colours of
 	services.area_by_class, for a result without them (the answer of the MCP server and its log): those of the broad
@@ -946,7 +1316,7 @@ def _axis_range(lim):
 	return [float(lim[0]), float(lim[1])] if lim else None
 
 
-def _profile_axes(args, res, path, unit):
+def _profile_axes(args, res, path, unit, lang='en'):
 	"""What the viewer draws the seasonal profile by day of the year with (the chart doy_profile, see is_profile): the
 	variables of its CSV (variables, as its column variable names them) in the order of the axes, the first one on the
 	left and the other one on the right; their names as the titles write them (labels, e.g. 'NDSI (Sentinel-2)'); the
@@ -970,15 +1340,15 @@ def _profile_axes(args, res, path, unit):
 
 	def unit_of(k):
 		if names[k] in given:
-			return unit_text(given[names[k]])
+			return unit_text(given[names[k]], lang=lang)
 		if k == 0 and unit:
-			return unit_text(unit)
+			return unit_text(unit, lang=lang)
 		e = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor')) if k else None
 		if e:
 			return unit_text(catalog.unit_of(e.get('unit'), args.get('metric') or 'mean', between,
-			                                  args.get('stat') or 'mean'))
+			                                  args.get('stat') or 'mean'), lang=lang)
 		u = str(written.get(names[k]) or '').strip()
-		return unit_text(shown.get(u) or catalog.custom_unit(u))
+		return unit_text(shown.get(u) or catalog.custom_unit(u), lang=lang)
 
 	titles = []
 	for k, label in enumerate(labels):
@@ -989,13 +1359,73 @@ def _profile_axes(args, res, path, unit):
 	        else None, 'ylim': ylim, 'other_ylim': other_ylim if len(names) > 1 else None, 'interannual': between}
 
 
-def _results(item, files, n):
-	"""The results of report.json of a call (ITEM): a map with its GeoTIFF, a chart with its CSV, or both."""
+# the titles of the files of a result in the list of downloads of a report, by their kind
+FILE_TITLES = {'en': {'figure': 'Figure ({kind}): {title}', 'gif': 'Animation (GIF): {title}',
+                      'mp4': 'Animation (MP4 video): {title}', 'map': 'Map (GeoTIFF): {title}',
+                      'csv': 'Table (CSV): {title}', 'png': 'Chart (PNG): {title}'},
+               'es': {'figure': 'Figura ({kind}): {title}', 'gif': 'Animación (GIF): {title}',
+                      'mp4': 'Animación (vídeo MP4): {title}', 'map': 'Mapa (GeoTIFF): {title}',
+                      'csv': 'Tabla (CSV): {title}', 'png': 'Gráfico (PNG): {title}'}}
+
+
+def _ylabel_text(text, args, lang='en'):
+	"""The title of a y axis written by the services (services._ylabel: the axis of the catalog and the unit, e.g.
+	'Snow Cover Frequency (SCF) [%]', or 'Coefficient of variation [%]') in LANG: in Spanish, with the name of the
+	variable in Spanish and the words of the unit."""
+	if not _es(lang) or not text:
+		return text
+	text = str(text)
+	entry = _entry(args.get('variable'), args.get('sensor')) or {}
+	if entry.get('axis') and text.startswith(entry['axis']):
+		text = (_vname(entry, 'es') or entry['axis']) + text[len(entry['axis']):]
+	text = re.sub(r'^Coefficient of variation\b', 'Coeficiente de variación', text)
+	m = re.fullmatch(r'(.*?)\s*\[([^\]]*)\]', text)
+	if m:  # the words of its unit, in brackets
+		u = unit_text(m.group(2), lang='es') or m.group(2)
+		text = f'{m.group(1)} [{u}]'.strip()
+	return text
+
+
+class EnglishTextWarning(UserWarning):
+	"""An image drawn by a tool (an animation, a figure of a map, the Sankey diagram of the changes of a land cover),
+	with its texts in English, in a report in another language."""
+
+
+def _frame_text(label, lang='en'):
+	"""The date of a frame of an animation (animation.label: 2021, May 2021, 2021-05-01 to 2021-05-16) in LANG."""
+	if not _es(lang) or not label:
+		return label
+	label = str(label)
+	for en, es in zip(MONTHS, MONTHS_ES):
+		label = re.sub(rf'\b{en} (\d{{4}})\b', rf'{es} de \1', label)  # May 2021: mayo de 2021
+		label = re.sub(rf'\b{en}\b', es, label)
+	return label.replace(' to ', ' a ')
+
+
+def _results(item, files, n, lang='en'):
+	"""The results of report.json of a call (ITEM): a map with its GeoTIFF, a chart with its CSV, or both; their texts
+	in LANG."""
 	tool, args, res = item.get('tool'), item['args'], item['result']
 	if tool == 'download_rgb':  # the viewer colours one band of a GeoTIFF with a ramp, not three as colours
 		raise ValueError(TRUE_COLOUR)
+	es = _es(lang)
+	ft = FILE_TITLES[lang]
+	transitions = res.get('mode') == 'transitions'
+	if lang != 'en' and res.get('chart') and not item.get('png_given') and not transitions:
+		# the PNG of the chart that the tool drew has its texts in English: not in a report in another language (the
+		# viewer draws the chart from its CSV, in the language of the report), unless the spec gives one (png)
+		res = dict(res, chart=None)
 	call = {'tool': tool, 'args': args, 'python': python_call(tool, args)} if tool else None
-	title = item.get('title') or default_title(tool, args)
+	if lang != 'en' and not item.get('png_given'):
+		# the images that the tools draw with their texts in English, which the viewer shows as they are
+		drawn = ('the Sankey diagram of its changes' if transitions and res.get('chart') else
+		         'its animation (GIF, MP4)' if res.get('gif') or str(res.get('file') or '').lower().endswith(ANIMATIONS)
+		         else 'its figure' if tool == 'map_figure' else None)
+		if drawn:
+			warnings.warn(EnglishTextWarning(
+				f"{item.get('title') or default_title(tool, args, lang)}: {drawn}, drawn by {tool}, has its texts in "
+				f'English in a report in {lang}'), stacklevel=2)
+	title = item.get('title') or default_title(tool, args, lang)
 	unit = res.get('unit') or ''
 	if unit.endswith('/ year'):
 		unit = unit[:-len('/ year')].strip()
@@ -1003,27 +1433,27 @@ def _results(item, files, n):
 	# a figure of a map (map_figure, or the file of a figure without its call): its PNG shown, a PDF or SVG to download
 	if str(res.get('file') or '').lower().endswith(figures.FORMATS):
 		kind = os.path.splitext(res['file'])[1].lstrip('.').upper()
-		path = files.add(res['file'], 'files', f'Figure ({kind}): {title}', kind)
+		path = files.add(res['file'], 'files', ft['figure'].format(kind=kind, title=title), kind)
 		return [{'id': f'r{n + 1}', 'kind': 'figure', 'title': title, 'caption': item.get('caption'), 'tool': tool,
 		         'image': path if kind == 'PNG' else None, 'file': path, 'call': call}]
 	gif = res.get('gif') or (res.get('file') if str(res.get('file') or '').lower().endswith('.gif') else None)
 	if gif:  # an animation (services.timelapse): its GIF, and its MP4 to download
 		entry = {'id': f'r{n + len(out) + 1}', 'kind': 'animation', 'title': title, 'caption': item.get('caption'),
-		         'tool': tool, 'gif': files.add(gif, 'files', f'Animation (GIF): {title}', 'GIF'),
-		         'frames': [f.get('label') for f in res.get('frames') or [] if isinstance(f, dict)],
-		         'unit': unit_text(unit), 'call': call}
+		         'tool': tool, 'gif': files.add(gif, 'files', ft['gif'].format(title=title), 'GIF'),
+		         'frames': [_frame_text(f.get('label'), lang) for f in res.get('frames') or [] if isinstance(f, dict)],
+		         'unit': unit_text(unit, lang=lang), 'call': call}
 		if str(res.get('file') or '').lower().endswith('.mp4'):
-			entry['mp4'] = files.add(res['file'], 'files', f'Animation (MP4 video): {title}', 'MP4')
+			entry['mp4'] = files.add(res['file'], 'files', ft['mp4'].format(title=title), 'MP4')
 		out.append(entry)
 	if res.get('file') and str(res['file']).lower().endswith(('.tif', '.tiff')):
-		cog = files.add(res['file'], 'maps', f'Map (GeoTIFF): {title}', 'GeoTIFF', convert=to_cog)
+		cog = files.add(res['file'], 'maps', ft['map'].format(title=title), 'GeoTIFF', convert=to_cog)
 		ds, arrays = _read_map(os.path.join(files.folder, cog))
 		if {'red', 'green', 'blue'} <= set(arrays):  # a true colour made by Python, R or the command line
 			raise ValueError(TRUE_COLOUR)
-		bands = _bands(tool, args, res, arrays, item.get('palette'), unit)
+		bands = _bands(tool, args, res, arrays, item.get('palette'), unit, lang)
 		if item.get('breaks') is not None:  # in classes of its values (not its difference), e.g. dry, intermediate, wet
 			legend = breaks_legend(item['breaks'], item.get('class_labels'), item.get('palette'),
-			                       _entry(args.get('variable'), args.get('sensor')), unit)
+			                       _entry(args.get('variable'), args.get('sensor')), unit, lang)
 			for b in bands:
 				if b['name'] != 'difference' and b['legend'].get('type') == 'continuous':
 					b['legend'] = dict(legend)
@@ -1037,7 +1467,7 @@ def _results(item, files, n):
 		              'significance': sig, 'images': res.get('images'), 'call': call}, **_georef(ds))
 		out.append(entry)
 	if res.get('csv'):
-		path = files.add(res['csv'], 'data', f'Table (CSV): {title}', 'CSV')
+		path = files.add(res['csv'], 'data', ft['csv'].format(title=title), 'CSV')
 		chart = item.get('chart') or ('transitions' if res.get('mode') == 'transitions' else
 		                              'doy_profile' if is_profile(tool, args) else
 		                              'doy' if tool == 'time_series' and args.get('doy') else
@@ -1045,49 +1475,54 @@ def _results(item, files, n):
 		entry = {'id': f'r{n + len(out) + 1}', 'kind': 'chart', 'chart': chart,
 		         'title': item.get('chart_title') or title if out else title, 'caption': item.get('chart_caption') or
 		         (item.get('caption') if not out else None), 'tool': tool, 'csv': path, 'png': None,
-		         'unit': unit_text(unit), 'step': args.get('step') or (None if tool else _step_of(res['csv'])), 'call': call}
+		         'unit': unit_text(unit, lang=lang), 'step': args.get('step') or (None if tool else _step_of(res['csv'])),
+		         'call': call}
 		if res.get('ylabel') and res.get('ylabel') != res.get('unit'):  # the title of the y axis (SCF)
-			entry['ylabel'] = res['ylabel']
+			entry['ylabel'] = _ylabel_text(res['ylabel'], args, lang)
 		if chart == 'series_two':  # two variables over the years, each with its own axis (a table of two series)
 			names = list(dict.fromkeys(r['variable'] for r in _read_csv(res['csv']) if r.get('variable')))
 			if len(names) != 2:
 				raise ValueError(f'the chart series_two of {title} is of a table with two variables (its column variable), '
 				                 f'not {len(names)}')
 			entry['variables'] = names
-			entry['ylabel'] = res.get('ylabel') or names[0]
-			entry['other_ylabel'] = res.get('other_ylabel') or names[1]
+			entry['ylabel'] = _ylabel_text(res.get('ylabel'), args, lang) or names[0]
+			entry['other_ylabel'] = _ylabel_text(res.get('other_ylabel'), args, lang) or names[1]
 		if chart == 'series' and composite.is_days(args.get('metric')):  # the snow cover days: a bar per step
 			entry['bars'] = True
 		if chart == 'doy':  # the range of its y axis, if one was given (ylim)
-			entry['ylabel'] = res.get('ylabel') or unit_text(unit)
+			entry['ylabel'] = _ylabel_text(res.get('ylabel'), args, lang) or unit_text(unit, lang=lang)
 			entry['ylim'] = _axis_range(res['ylim'] if 'ylim' in res else args.get('ylim'))
 		if chart == 'doy_profile':
-			entry.update(_profile_axes(args, res, res['csv'], unit))
+			entry.update(_profile_axes(args, res, res['csv'], unit, lang))
 		if chart in ('transect', 'zones'):  # the title of the y axis, and the statistics of the zones
-			entry['ylabel'] = res.get('ylabel') or unit_text(unit)
+			entry['ylabel'] = _ylabel_text(res.get('ylabel'), args, lang) or unit_text(unit, lang=lang)
 			if chart == 'zones':
 				entry['stats'] = list(res.get('stats') or [])
 		if chart == 'trends':
-			entry['slope_unit'] = unit_text(unit, per_year=True)
+			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
 			entry['alpha'] = float(args.get('alpha') or 0.05)
 			entry['test'] = str(args.get('test') or 'mk').lower()  # the trend test (see monitoreo.trends)
 		if chart == 'comparison':
-			entry['names'] = [period_text(args.get('start'), args.get('end')),
-			                  period_text(args.get('other_start'), args.get('other_end'))] \
-				if args.get('start') and args.get('other_start') else ['Reference period', 'Other period']
+			entry['names'] = [period_text(args.get('start'), args.get('end'), lang),
+			                  period_text(args.get('other_start'), args.get('other_end'), lang)] \
+				if args.get('start') and args.get('other_start') else \
+				(['Periodo de referencia', 'Otro periodo'] if es else ['Reference period', 'Other period'])
 		if chart == 'burn_severity':
 			# the classes of its index (those of the USGS, or of Miller & Thode 2007: a CSV with rdnbr_min)
 			index = 'RdNBR' if 'rdnbr_min' in _columns(res['csv']) else res.get('index') or burn_index(args)
-			entry['classes'] = _severity_legend(index)['classes']
+			entry['classes'] = _severity_legend(index, lang)['classes']
 			entry['burned_ha'] = res.get('burned_ha')
 			if index in fire.CLASSES:
 				entry['index'] = index
 				entry['burned_min'] = fire.CLASSES[index]['burned']  # the burned area: the index from this value
 			if out:
-				entry['title'] = item.get('chart_title') or 'Area of each severity class'
+				entry['title'] = item.get('chart_title') or (
+					'Superficie de cada clase de severidad' if es else 'Area of each severity class')
 		elif chart == 'areas':  # the colour of each class, as in its chart of Python (from its CSV if the result has none)
 			entry['classes'] = [{k: c.get(k) for k in ('class', 'label', 'colour')}
 			                    for c in res.get('classes') or _area_classes(args, res['csv'])]
+			if es:
+				entry['classes'] = _area_labels_es(args, res['csv'], entry['classes'])
 			if item.get('class_labels') is not None:  # names that say what each class is ('Dry', not 'below 0.05')
 				names = [str(x).strip() for x in _list(item['class_labels'])]
 				if len(names) != len(entry['classes']) or not all(names):
@@ -1096,12 +1531,13 @@ def _results(item, files, n):
 				for c, name in zip(entry['classes'], names):
 					c['label'] = name
 		elif chart == 'table' and tool == 'burn_severity' and out:  # the RBR: the statistics of the index in each region
-			entry['title'] = item.get('chart_title') or f'Statistics of the {burn_index(args)} in each region'
+			entry['title'] = item.get('chart_title') or (f'Estadísticas del {burn_index(args)} en cada región' if es
+			                                             else f'Statistics of the {burn_index(args)} in each region')
 		if res.get('chart'):
-			entry['png'] = files.add(res['chart'], 'files', f'Chart (PNG): {title}', 'PNG')
+			entry['png'] = files.add(res['chart'], 'files', ft['png'].format(title=title), 'PNG')
 		out.append(entry)
 	elif res.get('chart'):
-		files.add(res['chart'], 'files', f'Chart (PNG): {title}', 'PNG')
+		files.add(res['chart'], 'files', ft['png'].format(title=title), 'PNG')
 	if not out:
 		raise ValueError(f'the result of {tool or "a file"} has no GeoTIFF, CSV nor animation to publish: {sorted(res)}')
 	return out
@@ -1111,7 +1547,7 @@ SAME_SERIES = ('region', 'variable', 'sensor', 'season', 'quality', 'metric', 's
                'image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit')
 
 
-def _link_trends(results, folder):
+def _link_trends(results, folder, lang='en'):
 	"""Add to each annual series the Sen lines of the trends of the same series over its period or part of it."""
 	for s in results:
 		call = s.get('call') or {}
@@ -1130,7 +1566,7 @@ def _link_trends(results, folder):
 				if _num(r.get('slope')) is None:
 					continue
 				lines.append({'region': r['region'], 'trend': t['id'], 'start': b['start'], 'end': b['end'],
-				              'period': period_text(b['start'], b['end']), 'origin': origin,
+				              'period': period_text(b['start'], b['end'], lang), 'origin': origin,
 				              'from': int(r['first_year']), 'to': int(r['last_year']), 'slope': _num(r['slope']),
 				              'intercept': _num(r['intercept']), 'p_value': _num(r['p_value']),
 				              'significant': r.get('significant') == 'True'})
@@ -1138,7 +1574,7 @@ def _link_trends(results, folder):
 			s['sen'] = lines
 
 
-def _own_trend(entry, folder, alpha=0.05):
+def _own_trend(entry, folder, alpha=0.05, lang='en'):
 	"""The Sen lines of an annual series ENTRY from its own values (the option trend of a result, e.g. of a table made
 	from several results, which has no trend_table of the same call), as those of _link_trends: Mann-Kendall and Sen's
 	slope of each region with MIN_YEARS years or more."""
@@ -1156,13 +1592,13 @@ def _own_trend(entry, folder, alpha=0.05):
 		_, tau, _, p = trends.mann_kendall(years, values)
 		slope, intercept = trends.sen(years, values)
 		start, end = f'{years[0]}-01-01', f'{years[-1]}-12-31'
-		lines.append({'region': region, 'trend': None, 'start': start, 'end': end, 'period': period_text(start, end),
+		lines.append({'region': region, 'trend': None, 'start': start, 'end': end, 'period': period_text(start, end, lang),
 		              'origin': years[0], 'from': years[0], 'to': years[-1], 'slope': slope, 'intercept': intercept,
 		              'p_value': p, 'significant': p < alpha})
 	return lines
 
 
-def _region(spec, items):
+def _region(spec, items, lang='en'):
 	region = spec.get('region') or {}
 	region = {'name': region} if isinstance(region, str) else dict(region)
 	if not region.get('wdpa_id'):
@@ -1173,26 +1609,28 @@ def _region(spec, items):
 				break
 	if not region.get('name'):
 		names = [r for it in items for r in it['result'].get('regions') or []]
-		region['name'] = ', '.join(dict.fromkeys(names)) or 'Region'
+		region['name'] = ', '.join(dict.fromkeys(names)) or ('Región' if _es(lang) else 'Region')
 	return region
 
 
-def _variables(items):
-	"""The variables of the results ITEMS (also that of the right axis of a profile by day of the year)."""
+def _variables(items, lang='en'):
+	"""The variables of the results ITEMS (also that of the right axis of a profile by day of the year), their names in
+	LANG."""
 	out = {}
 
 	def add(var, sensor):
 		e = _entry(var, sensor) or {}
-		out.setdefault((var, sensor), {'variable': var, 'sensor': SENSORS.get(sensor, sensor), 'name': _vname(e),
-		                               'unit': unit_text(e.get('unit'))})
+		out.setdefault((var, sensor), {'variable': var, 'sensor': SENSORS.get(sensor, sensor), 'name': _vname(e, lang),
+		                               'unit': unit_text(e.get('unit'), lang=lang)})
 
 	for it in items:
 		a = it['args']
 		var = a.get('variable') or (fire_variable(a) if it.get('tool') == 'burn_severity' else None)
 		if not var and (a.get('collection') or a.get('image')):  # data of Earth Engine outside the catalog
-			what = 'Earth Engine image' if a.get('image') else 'Earth Engine image collection'
+			what = ('Imagen de Earth Engine' if a.get('image') else 'Colección de imágenes de Earth Engine') \
+				if _es(lang) else 'Earth Engine image' if a.get('image') else 'Earth Engine image collection'
 			out.setdefault((_var(a), None), {'variable': _var(a), 'sensor': '', 'name': what,
-			                                 'unit': unit_text(catalog.custom_unit(data_unit(a)))})
+			                                 'unit': unit_text(catalog.custom_unit(data_unit(a)), lang=lang)})
 		elif var:
 			add(var, a.get('sensor') or ('Sentinel-2' if it.get('tool') == 'burn_severity' else None))
 		if is_profile(it.get('tool'), a) and a.get('other_variable'):
@@ -1226,14 +1664,17 @@ def _paragraphs(text):
 	return str(text).strip() if text else None
 
 
-def license_of(value=None):
+def license_of(value=None, lang='en'):
 	"""The licence {id, name, url, text} of a report: an id of LICENSES or its name (e.g. 'CC BY 4.0'), a dictionary
-	{name, url, text} or None (LICENSE)."""
+	{name, url, text} or None (LICENSE); its text and the page of its deed in LANG."""
 	if isinstance(value, dict):
 		return {k: str(value[k]) for k in ('id', 'name', 'url', 'text') if value.get(k)}
 	key = str(value or LICENSE).strip().upper()
 	for lid, lic in LICENSES.items():
 		if key in (lid, lic['name'].upper(), lid.replace('-', ' ')):
+			if _es(lang):
+				return {'id': lid, 'name': lic['name'], 'url': lic['url'].replace('/deed.en', '/deed.es'),
+				        'text': LICENSES_ES[lid]}
 			return {'id': lid, **lic}
 	raise ValueError(f'unknown licence {value}: one of {", ".join(LICENSES)} or {{name, url, text}}')
 
@@ -1265,6 +1706,22 @@ def view_of(value=None):
 	return [w, s, e, n]
 
 
+def labels_of(value=None):
+	"""The names shown of the regions or zones of the charts of a report ({name in its CSV: name shown}, e.g.
+	{'pinar_denso': 'Dense pine forest'}); ValueError if it is not a dictionary of short texts without < or >."""
+	if value is None:
+		return {}
+	if not isinstance(value, dict):
+		raise ValueError(f'labels is a dictionary {{name in the data: name shown}}: {value!r}')
+	out = {}
+	for k, v in value.items():
+		k, v = str(k).strip(), str(v).strip()
+		if not k or not re.fullmatch(r'[^\x00-\x1f<>]{1,120}', v):
+			raise ValueError(f'labels: a name shown is a short text, up to 120 characters, without < or >: {k!r}: {v!r}')
+		out[k] = v
+	return out
+
+
 def tags_of(value=None):
 	"""The tags of a report (a text or a list of texts, e.g. the project, PRESINMED), without repetitions; ValueError
 	for a tag that is empty, longer than 40 characters or with < or >."""
@@ -1278,20 +1735,37 @@ def tags_of(value=None):
 	return out
 
 
-def build(spec, rid, base, folders, log, folder):
-	"""Write the files of the report SPEC to FOLDER and return its report.json."""
-	files = _Files(folder)
+def _manual_es(link):
+	"""A section of the wiki of a variable (wiki.variable_section) in Spanish: its heading and its page in Spanish."""
+	from . import wiki
+	headings = {en: es for es, en in wiki.HEADINGS.values()}
+	variable = 'Datos de Earth Engine por su ID' if link.get('variable') == 'Earth Engine data by its ID' else \
+		link.get('variable')
+	return dict(link, variable=variable, title=headings.get(link.get('title'), link.get('title')),
+	            url=link.get('url_es') or link.get('url'))
+
+
+def build(spec, rid, base, folders, log, folder, reserved=None):
+	"""Write the files of the report SPEC to FOLDER and return its report.json, with its texts in the language of SPEC
+	(lang). RESERVED: the files of its other languages (see _Files)."""
+	lang = lang_of(spec.get('lang'))
+	es = _es(lang)
+	files = _Files(folder, reserved, lang)
 	items = list(_items(spec, base, folders, log))
 	published = str(spec.get('published') or dt.date.today().isoformat())[:10]
 	refs, credits, numbers = references.of_items(items, dt.date.fromisoformat(published))
 	results = []
 	own = []  # the series with trend: true
 	from .report import manual_links
+	report_labels = labels_of(spec.get('labels'))
 	for it, nums in zip(items, numbers):
+		labels = dict(report_labels, **labels_of(it.get('labels')))  # those of the result over those of the report
 		links = manual_links(it.get('args'), it.get('result'))  # what each variable is: its section of the wiki
+		if es:
+			links = [_manual_es(link) for link in links]
 		basemap = basemap_of(it.get('basemap') or spec.get('basemap'))
 		view = view_of(it.get('view') or spec.get('view'))
-		for r in _results(it, files, len(results)):
+		for r in _results(it, files, len(results), lang):
 			if it.get('trend') and r.get('chart') == 'series':
 				own.append(r)
 			if r['kind'] == 'map':
@@ -1299,19 +1773,23 @@ def build(spec, rid, base, folders, log, folder):
 				if view:
 					r['view'] = view
 			r['references'] = nums  # numbers (from 1) of its references in those of the report
+			if labels and r['kind'] == 'chart':
+				r['region_labels'] = labels  # (labels of a profile by day of the year are the names of its variables)
 			if links:
 				r['manual'] = [{k: link.get(k) for k in ('variable', 'title', 'url', 'url_es')} for link in links]
 			results.append(r)
-	_link_trends(results, folder)
+	_link_trends(results, folder, lang)
 	for r in own:  # trend: true, the Sen line of its own values (if the report has no trend of the same series)
 		if r.get('step') != 'annual':
 			raise ValueError(f"trend of {r['title']}: the Sen line of its own values is for an annual series")
-		r['sen'] = r.get('sen') or _own_trend(r, folder)
+		r['sen'] = r.get('sen') or _own_trend(r, folder, lang=lang)
 	for d in _list(spec.get('downloads')):
 		d = {'path': d} if isinstance(d, str) else dict(d)
 		src = _find(d['path'], base, folders)
 		files.add(src, 'files', d.get('title') or os.path.basename(src), os.path.splitext(src)[1].lstrip('.').upper())
-	thumbnail = 'thumbnail.png'
+	# its image in the catalogue: thumbnail.png in English, thumbnail.<lang>.png in another language (its image may have
+	# texts in its language)
+	thumbnail = 'thumbnail.png' if lang == 'en' else f'thumbnail.{lang}.png'
 	dst = os.path.join(folder, thumbnail)
 	maps_ = [r for r in results if r['kind'] == 'map']
 	pngs = [r['png'] for r in results if r.get('png')]
@@ -1325,9 +1803,12 @@ def build(spec, rid, base, folders, log, folder):
 		_thumbnail_of_image(os.path.join(folder, (pngs or gifs)[0]), dst)
 	else:
 		thumbnail = None
-	if any(m.get('basemap') == 'pnoa' for m in maps_) and PNOA_CREDIT not in credits:
-		credits = list(credits) + [PNOA_CREDIT]  # the orthophoto under its maps, and under its image of the catalogue
-	region = _region(spec, items)
+	if thumbnail:
+		thumbnail = files.settle(thumbnail)
+	pnoa = PNOA_CREDIT_ES if es else PNOA_CREDIT
+	if any(m.get('basemap') == 'pnoa' for m in maps_) and pnoa not in credits:
+		credits = list(credits) + [pnoa]  # the orthophoto under its maps, and under its image of the catalogue
+	region = _region(spec, items, lang)
 	if maps_:
 		bs = [r['bounds'] for r in maps_]
 		region['bounds'] = [min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs)]
@@ -1335,18 +1816,18 @@ def build(spec, rid, base, folders, log, folder):
 	analyses = list(dict.fromkeys(_analysis(it) for it in items))
 	sections = [{'title': str(s['title']), 'text': _paragraphs(s.get('text'))} for s in _list(spec.get('sections'))]
 	return {
-		'schema': SCHEMA, 'id': rid, 'title': str(spec['title']).strip(),
+		'schema': SCHEMA, 'id': rid, 'lang': lang, 'title': str(spec['title']).strip(),
 		'question': _paragraphs(spec.get('question')), 'summary': _paragraphs(spec.get('summary')) or '',
 		'answer': _paragraphs(spec.get('answer')), 'method': _paragraphs(spec.get('method')), 'sections': sections,
-		'region': region, 'variables': _variables(items),
-		'analyses': [{'id': a, 'name': ANALYSIS_NAMES.get(a, a)} for a in analyses],
+		'region': region, 'variables': _variables(items, lang),
+		'analyses': [{'id': a, 'name': (ANALYSIS_NAMES_ES if es else ANALYSIS_NAMES).get(a, a)} for a in analyses],
 		'periods': periods, 'years': [int(min(p[0] for p in periods)[:4]), int(max(p[1] for p in periods)[:4])]
 		if periods else None,
 		'published': published,
-		'authors': [str(a) for a in _list(spec.get('authors'))] or ['OBSNEV - University of Granada'],
+		'authors': [str(a) for a in _list(spec.get('authors'))] or [DEFAULT_AUTHORS[lang]],
 		'collection': spec.get('collection'), 'keywords': [str(k) for k in _list(spec.get('keywords'))],
 		'tags': tags_of(spec.get('tags')),
-		'license': license_of(spec.get('license')), 'thumbnail': thumbnail, 'results': results, 'files': files.list,
+		'license': license_of(spec.get('license'), lang), 'thumbnail': thumbnail, 'results': results, 'files': files.list,
 		'software': {'monitoreo': __version__},
 		'references': [{k: r.get(k) for k in ('citation', 'doi', 'url')} for r in refs], 'credits': credits,
 	}
@@ -1366,15 +1847,45 @@ def _write_json(obj, path):
 	os.replace(tmp, path)
 
 
+REPORT_FILE = re.compile(r'report(?:\.([a-z]{2}))?\.json')  # report.json (English) or report.<lang>.json
+
+
+def report_files(folder):
+	"""{lang: path} of the report.json of each language in the FOLDER of a report (see report_name)."""
+	out = {}
+	for path in glob.glob(os.path.join(folder, 'report*.json')):
+		m = REPORT_FILE.fullmatch(os.path.basename(path))
+		if m and (m.group(1) or 'en') in LANGS and (m.group(1) != 'en'):
+			out[m.group(1) or 'en'] = path
+	return out
+
+
+def _used(report):
+	"""The paths of the files of a report.json in its folder: its files and its thumbnail."""
+	return [f.get('path') for f in report.get('files') or [] if _rel_ok(f.get('path'))] + (
+		[report['thumbnail']] if _rel_ok(report.get('thumbnail')) else [])
+
+
+def _read_report(path):
+	with open(path, encoding='utf-8') as f:
+		return json.load(f)
+
+
 def publish(spec, site=None, base=None, log=None):
 	"""Publish the report SPEC (a dictionary, see the docstring of the module) in the folder SITE (default:
 	MONITOREO_SITE or ~/MonitorEO/visor), with the paths of SPEC relative to BASE (default: the current folder) and the
 	calls of its files read from the log LOG of the MCP server (default: that of MONITOREO_OUTPUT). Writes
-	SITE/reports/<id>/ (replacing the report of the same id), the viewer and SITE/catalog.json. Returns report.json."""
+	SITE/reports/<id>/ (replacing the report of the same id and language, lang of SPEC: report.json in English,
+	report.<lang>.json in another one; the reports of its other languages and their files stay), the viewer and
+	SITE/catalog.json. Returns report.json."""
 	site = site_folder(site)
 	base = os.path.abspath(os.path.expanduser(base or os.getcwd()))
 	if not spec.get('title'):
 		raise ValueError('a report needs a title')
+	lang = lang_of(spec.get('lang'))
+	if not spec.get('id') and spec.get('lang'):
+		warnings.warn(f"the report in {lang} {spec['title']!r} has no id: its id comes from its title, so its other "
+		              'language (another title) is another report; give both languages the same id', stacklevel=2)
 	rid = str(spec.get('id') or slug(f"{spec.get('published') or dt.date.today()}-{spec['title']}"))
 	if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', rid):
 		raise ValueError(f'the id of a report has lowercase letters, digits and hyphens: {rid}')
@@ -1383,23 +1894,40 @@ def publish(spec, site=None, base=None, log=None):
 	for it in [spec] + [it for it in _list(spec.get('results')) if isinstance(it, dict)]:
 		basemap_of(it.get('basemap'))  # before writing anything
 		view_of(it.get('view'))
+		labels_of(it.get('labels'))
 	folders = [_path(p, base) for p in _list(spec.get('files'))]
 	reports = os.path.join(site, 'reports')
-	old = os.path.join(reports, rid, 'report.json')
-	if 'tags' not in spec and os.path.isfile(old):  # published again without tags: it keeps those it had (set_tags)
-		with open(old, encoding='utf-8') as f:
-			spec = dict(spec, tags=json.load(f).get('tags') or [])
+	final = os.path.join(reports, rid)
+	others = {k: p for k, p in report_files(final).items() if k != lang}  # the other languages of the report
+	old = os.path.join(final, report_name(lang))
+	if 'tags' not in spec:  # published again without tags: it keeps those it had (set_tags), or those of another language
+		for path in [old] + list(others.values()):
+			if os.path.isfile(path):
+				spec = dict(spec, tags=_read_report(path).get('tags') or [])
+				break
+	reserved = {}  # the files of the other languages, which stay
+	for path in others.values():
+		for rel in _used(_read_report(path)):
+			if os.path.isfile(os.path.join(final, rel)):
+				reserved[rel] = os.path.join(final, rel)
 	os.makedirs(reports, exist_ok=True)
 	tmp = os.path.join(reports, f'.{rid}.tmp')
 	shutil.rmtree(tmp, ignore_errors=True)
 	os.makedirs(tmp)
+	spec = dict(spec, lang=lang)
 	try:
-		report = build(spec, rid, base, folders, log if log is not None else calls_log(), tmp)
+		report = build(spec, rid, base, folders, log if log is not None else calls_log(), tmp, reserved)
 		problems = check_report(report, tmp)
 		if problems:
 			raise ValueError(f'report {rid}: ' + '; '.join(problems))
-		_write_json(report, os.path.join(tmp, 'report.json'))
-		final = os.path.join(reports, rid)
+		_write_json(report, os.path.join(tmp, report_name(lang)))
+		for rel, src in reserved.items():  # those of the other languages that this one does not have (the same: shared)
+			dst = os.path.join(tmp, rel)
+			if not os.path.exists(dst):
+				os.makedirs(os.path.dirname(dst), exist_ok=True)
+				shutil.copyfile(src, dst)
+		for path in others.values():
+			shutil.copyfile(path, os.path.join(tmp, os.path.basename(path)))
 		shutil.rmtree(final, ignore_errors=True)
 		os.rename(tmp, final)
 	except BaseException:
@@ -1410,29 +1938,54 @@ def publish(spec, site=None, base=None, log=None):
 	return report
 
 
-def remove(rid, site=None):
-	"""Remove the report RID from SITE and from its catalogue."""
+def _rid_ok(rid):
+	return bool(re.fullmatch(r'[a-z0-9][a-z0-9-]*', str(rid)))
+
+
+def remove(rid, site=None, lang=None):
+	"""Remove the report RID from SITE and from its catalogue: all its languages, or only LANG (with the files that no
+	other language of it uses)."""
 	site = site_folder(site)
 	folder = os.path.join(site, 'reports', str(rid))
-	if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', str(rid)) or not os.path.isdir(folder):
+	if not _rid_ok(rid) or not os.path.isdir(folder):
 		raise ValueError(f'there is no report {rid} in {site}')
-	shutil.rmtree(folder)
+	if lang is None:
+		shutil.rmtree(folder)
+		return update_catalog(site)
+	lang = lang_of(lang)
+	langs = report_files(folder)
+	if lang not in langs:
+		raise ValueError(f'there is no report {rid} in {lang} in {site}')
+	path = langs.pop(lang)
+	if not langs:
+		shutil.rmtree(folder)
+		return update_catalog(site)
+	used = {rel for p in langs.values() for rel in _used(_read_report(p))}  # read before deleting anything
+	os.remove(path)
+	for p in glob.glob(os.path.join(folder, '**', '*'), recursive=True):
+		rel = os.path.relpath(p, folder).replace(os.sep, '/')
+		if os.path.isfile(p) and rel not in used and not REPORT_FILE.fullmatch(rel):
+			os.remove(p)
+	for d in sorted(glob.glob(os.path.join(folder, '**', ''), recursive=True), key=len, reverse=True):
+		if os.path.normpath(d) != os.path.normpath(folder) and not os.listdir(d):  # the folders left empty
+			os.rmdir(d)
 	return update_catalog(site)
 
 
 def set_tags(rid, tags, site=None):
-	"""Give the report RID of SITE the TAGS (a text or a list of texts; none removes them), in its report.json and in
-	the catalogue, without publishing it again: e.g. those published before the tags, whose YAML is elsewhere. A report
-	published again keeps them if its YAML has no tags. Returns its tags."""
+	"""Give the report RID of SITE the TAGS (a text or a list of texts; none removes them), in the report.json of each of
+	its languages and in the catalogue, without publishing it again: e.g. those published before the tags, whose YAML
+	is elsewhere. A report published again keeps them if its YAML has no tags. Returns its tags."""
 	site = site_folder(site)
-	path = os.path.join(site, 'reports', str(rid), 'report.json')
-	if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', str(rid)) or not os.path.isfile(path):
+	folder = os.path.join(site, 'reports', str(rid))
+	langs = report_files(folder) if _rid_ok(rid) and os.path.isdir(folder) else {}
+	if not langs:
 		raise ValueError(f'there is no report {rid} in {site}')
 	tags = tags_of(tags)
-	with open(path, encoding='utf-8') as f:
-		report = json.load(f)
-	report['tags'] = tags
-	_write_json(report, path)
+	for path in langs.values():
+		report = _read_report(path)
+		report['tags'] = tags
+		_write_json(report, path)
 	update_catalog(site)
 	return tags
 
@@ -1453,32 +2006,46 @@ def install_viewer(site=None):
 	return site
 
 
-CATALOG_KEYS = ('id', 'title', 'question', 'summary', 'region', 'variables', 'analyses', 'periods', 'years',
+CATALOG_KEYS = ('id', 'lang', 'title', 'question', 'summary', 'region', 'variables', 'analyses', 'periods', 'years',
                 'published', 'authors', 'collection', 'keywords', 'tags', 'license')
 
 
+SITE_TITLES = {'en': SITE_TITLE, 'es': 'Resultados de MonitorEO-OBSNEV'}
+
+
 def update_catalog(site=None):
-	"""Make SITE/catalog.json again from the report.json of SITE/reports, the newest first. Returns the catalogue."""
+	"""Make SITE/catalog.json again from the report.json of each language of the reports of SITE/reports (an entry for
+	each id and language, with its lang and its path), the newest first. Returns the catalogue."""
 	site = site_folder(site)
 	entries = []
-	for path in glob.glob(os.path.join(site, 'reports', '*', 'report.json')):
-		with open(path, encoding='utf-8') as f:
-			r = json.load(f)
-		folder = f"reports/{r['id']}"
-		e = {k: r.get(k) for k in CATALOG_KEYS}
-		# the names of the analyses of this version (those of a report published before may be in Spanish)
-		e['analyses'] = [dict(a, name=ANALYSIS_NAMES.get(a.get('id'), a.get('name'))) for a in r.get('analyses') or []]
-		e.update(path=f'{folder}/report.json', thumbnail=f"{folder}/{r['thumbnail']}" if r.get('thumbnail') else None,
-		         maps=sum(x['kind'] == 'map' for x in r['results']),
-		         charts=sum(x['kind'] == 'chart' for x in r['results']))
-		entries.append(e)
-	entries.sort(key=lambda e: (slug(e['region'].get('name') or ''), e['title']))
+	for folder_ in sorted(glob.glob(os.path.join(site, 'reports', '*'))):
+		for lang, path in sorted(report_files(folder_).items()):
+			r = _read_report(path)
+			folder = f"reports/{r['id']}"
+			e = {k: r.get(k) for k in CATALOG_KEYS}
+			e['lang'] = lang
+			# the names of the analyses of this version, in the language of the report (those of a report published
+			# before the languages may be in Spanish)
+			names = ANALYSIS_NAMES_ES if _es(lang) else ANALYSIS_NAMES
+			e['analyses'] = [dict(a, name=names.get(a.get('id'), a.get('name'))) for a in r.get('analyses') or []]
+			e.update(path=f'{folder}/{os.path.basename(path)}',
+			         thumbnail=f"{folder}/{r['thumbnail']}" if r.get('thumbnail') else None,
+			         maps=sum(x['kind'] == 'map' for x in r['results']),
+			         charts=sum(x['kind'] == 'chart' for x in r['results']))
+			entries.append(e)
+	entries.sort(key=lambda e: (slug(e['region'].get('name') or ''), e['title'], e['lang']))
 	entries.sort(key=lambda e: e['published'], reverse=True)
-	a = about_.about('en')
-	a['logos'] = [f'assets/logos/{os.path.basename(p)}' for p in a['logos']]
+	abouts = {}
+	for lang in LANGS:
+		a = about_.about(lang)
+		a['logos'] = [f'assets/logos/{os.path.basename(p)}' for p in a['logos']]
+		abouts[lang] = a
+	# about, license, title and analyses: those in English, as before the languages; *_by_lang: those of each language
 	cat = {'schema': SCHEMA, 'title': SITE_TITLE, 'updated': dt.datetime.now().isoformat(timespec='seconds'),
-	       'software': {'monitoreo': __version__}, 'about': a, 'license': license_of(), 'analyses': ANALYSIS_NAMES,
-	       'reports': entries}
+	       'software': {'monitoreo': __version__}, 'about': abouts['en'], 'license': license_of(),
+	       'analyses': ANALYSIS_NAMES, 'languages': list(LANGS), 'title_by_lang': SITE_TITLES,
+	       'about_by_lang': abouts, 'license_by_lang': {lang: license_of(None, lang) for lang in LANGS},
+	       'analyses_by_lang': {'en': ANALYSIS_NAMES, 'es': ANALYSIS_NAMES_ES}, 'reports': entries}
 	os.makedirs(site, exist_ok=True)
 	_write_json(cat, os.path.join(site, 'catalog.json'))
 	return cat
@@ -1570,6 +2137,8 @@ def check_report(report, folder=None):
 		p.append(f'schema is not {SCHEMA}')
 	if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,79}', str(report.get('id', ''))):
 		p.append('id of lowercase letters, digits and hyphens')
+	if report.get('lang') is not None and report['lang'] not in LANGS:  # none in the reports before the languages: en
+		p.append(f"lang is one of {', '.join(LANGS)}")
 	for k in ('title', 'summary'):
 		if not isinstance(report.get(k), str) or (k == 'title' and not report[k].strip()):
 			p.append(f'{k} is a text')
@@ -1652,6 +2221,10 @@ def check_report(report, folder=None):
 			if r.get('mp4') and r['mp4'] not in paths:
 				p.append(f'{where}: its MP4 is not in files')
 		elif r.get('kind') == 'chart':
+			try:
+				labels_of(r.get('region_labels'))
+			except ValueError:
+				p.append(f'{where}: region_labels is a dictionary of short texts')
 			if r.get('chart') not in CHART_TYPES:
 				p.append(f"{where}: chart is one of {', '.join(CHART_TYPES)}")
 			if r.get('csv') not in paths:
@@ -1685,9 +2258,9 @@ def check_catalog(cat, site=None):
 	p += _license_problems(cat.get('license'), 'license')
 	if not isinstance(cat.get('reports'), list):
 		return p + ['reports is a list']
-	ids = [r.get('id') for r in cat['reports']]
-	if len(set(ids)) != len(ids):
-		p.append('the ids of the reports are different')
+	keys = [(r.get('id'), r.get('lang') or 'en') for r in cat['reports']]
+	if len(set(keys)) != len(keys):
+		p.append('the reports are different: one entry for each id and language')
 	dates = [r.get('published') or '' for r in cat['reports']]
 	if dates != sorted(dates, reverse=True):
 		p.append('the reports are sorted from the newest')
@@ -1696,8 +2269,13 @@ def check_catalog(cat, site=None):
 		for k in ('title', 'summary', 'region', 'published', 'variables', 'analyses', 'license', 'path'):
 			if r.get(k) is None:
 				p.append(f'{where}: no {k}')
-		if r.get('path') != f"reports/{r.get('id')}/report.json":
-			p.append(f'{where}: path is reports/<id>/report.json')
+		lang = r.get('lang') or 'en'  # none in the catalogues before the languages: English
+		if lang not in LANGS:
+			p.append(f"{where}: lang is one of {', '.join(LANGS)}")
+			continue
+		where = f"report {r.get('id')} ({lang})"
+		if r.get('path') != f"reports/{r.get('id')}/{report_name(lang)}":
+			p.append(f"{where}: path is reports/<id>/{report_name(lang)}")
 		elif site:
 			path = os.path.join(site, r['path'])
 			if not os.path.isfile(path):
@@ -1705,7 +2283,7 @@ def check_catalog(cat, site=None):
 				continue
 			with open(path, encoding='utf-8') as f:
 				rep = json.load(f)
-			if rep.get('id') != r['id'] or rep.get('title') != r['title']:
+			if rep.get('id') != r['id'] or rep.get('title') != r['title'] or (rep.get('lang') or 'en') != lang:
 				p.append(f'{where}: it is not that of {r["path"]}')
 			p += [f'{where}: {x}' for x in check_report(rep, os.path.dirname(path))]
 		if r.get('thumbnail') and site and not os.path.isfile(os.path.join(site, r['thumbnail'])):
@@ -1729,11 +2307,12 @@ def check_site(site=None):
 	with open(path, encoding='utf-8') as f:
 		cat = json.load(f)
 	p = check_catalog(cat, site)
-	listed = {r.get('id') for r in cat.get('reports') or []}
-	for d in glob.glob(os.path.join(site, 'reports', '*', 'report.json')):
-		rid = os.path.basename(os.path.dirname(d))
-		if rid not in listed:
-			p.append(f'report {rid} is not in the catalogue (publish again or update_catalog)')
+	listed = {(r.get('id'), r.get('lang') or 'en') for r in cat.get('reports') or []}
+	for folder in glob.glob(os.path.join(site, 'reports', '*')):
+		rid = os.path.basename(folder)
+		for lang in report_files(folder):
+			if (rid, lang) not in listed:
+				p.append(f'report {rid} ({lang}) is not in the catalogue (publish again or update_catalog)')
 	return p
 
 
