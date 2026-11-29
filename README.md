@@ -96,11 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.94](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.94) · 2026-11-29 · package 0.3.104
 
 - **Results viewer**: Every report in English and in Spanish, with a switch English / Español in the header of the catalogue and of each report: the language of the address (`?lang=es`), else the one the reader chose, else that of the browser. Each language is entirely in its language: the catalogue shows the reports of that language, and the texts of the pages, the maps, the charts, their tooltips and tables, the numbers (0,25 in Spanish) and the dates; a report that is not published in the language chosen says so, with links to the other language and to the catalogue.
 - **Python package, Command line, MCP server**: A report to publish has a language, `lang: en` (the default) or `es` (`publish_report` of the MCP server takes `lang`); the two languages of a report are two reports with the same id, which share the files of their results, while each one has its own image in the catalogue and keeps its own figures and downloads if they differ. The texts that publishing writes (titles, labels and legends of the maps, units, names of the analyses and of the files, periods, licence) are in the language of the report, and a report in Spanish does not offer the charts (PNG) of the tools, which are in English, unless its YAML gives one (`png`). Publishing or removing one language keeps the other one (`monitoreo publish --remove ID --lang es` removes only that one), and `monitoreo publish --check` checks both.
 - **Python package, Command line**: A report to publish can name the regions and zones of its charts as the viewer shows them, `labels: {pinar_denso: Dense pine forest, control: Control}` (of the report, and of each result over those), instead of the names of the regions of the calls; its data files keep theirs.
+- **Results viewer**: The z band of the trend maps is called Mann-Kendall Z again (it was called a standardized anomaly), the series charts of regions with dots or quotes in their names show their values, and no stray «0» appears under the references of a report without credits.
 
 ### [v0.3.93](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.93) · 2026-11-29 · package 0.3.103
 
