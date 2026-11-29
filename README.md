@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: The leaf area index (LAI) and the NDCI have their names in Spanish (they were in English: the Spanish reports of the results viewer, the assistant and the app showed them so), and in French and German.
+
 ### [v0.3.94](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.94) · 2026-11-29 · package 0.3.104
 
 - **Results viewer**: Every report in English and in Spanish, with a switch English / Español in the header of the catalogue and of each report: the language of the address (`?lang=es`), else the one the reader chose, else that of the browser. Each language is entirely in its language: the catalogue shows the reports of that language, and the texts of the pages, the maps, the charts, their tooltips and tables, the numbers (0,25 in Spanish) and the dates; a report that is not published in the language chosen says so, with links to the other language and to the catalogue.
