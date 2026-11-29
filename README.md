@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.93](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.93) · 2026-11-29 · package 0.3.103
 
 - **Assistant**: Create report puts everything in the report without choosing: every result with its chart or map and its table of values, and a new section of the data and methods of all of them (where they were computed, variables, sensors, data, pixel filters, metrics, methods and tests); to leave something out, ask for it in the chat (only some results, without the tables, without the data and methods).
 
