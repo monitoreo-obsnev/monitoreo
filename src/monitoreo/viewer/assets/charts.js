@@ -6,12 +6,29 @@
 
 MO.chart = (() => {
 	const {el} = MO;
+	const L = MO.L || ((en) => en);  // the text in the language of the page (common.js), English without it
 	const NUMERIC = new Set(['value', 'n_pixels', 'n_images', 'n', 'tau', 'z', 'p_value', 'slope', 'intercept', 'first_year',
 		'last_year', 'reference', 'other', 'difference', 'n_reference', 'n_other', 'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1']);
-	const COLUMNS = {
+	const COLUMNS = MO.es ? {
+		region: 'Región', date: 'Fecha', value: 'Valor', n_images: 'Imágenes', n_pixels: 'Píxeles válidos',
+		label: 'Parte del año', n: 'Años', tau: 'τ', z: 'Z', p_value: 'Valor p', significant: 'Significativa',
+		slope: 'Pendiente', intercept: 'Valor inicial', first_year: 'Primer año', last_year: 'Último año',
+		reference: 'Referencia', other: 'Otro periodo', difference: 'Diferencia', n_reference: 'Años (ref.)',
+		n_other: 'Años (otro)', class: 'Clase', dnbr_min: 'dNBR desde', dnbr_max: 'dNBR hasta', rdnbr_min: 'RdNBR desde',
+		rdnbr_max: 'RdNBR hasta', ha: 'Hectáreas', mean: 'Media', median: 'Mediana', std: 'Desviación típica',
+		cv: 'Coeficiente de variación (%)', p10: 'Percentil 10',
+		p90: 'Percentil 90', min: 'Mínimo', max: 'Máximo', percent: '% de la superficie con clases',
+		landcover: 'Cubierta del suelo', value_from: 'Desde', value_to: 'Hasta', map: 'Mapa', year: 'Año',
+		from_label: 'Desde (primer año)', to_label: 'A (otro año)', other_year: 'Otro año',
+		zone_label: 'Zona', p25: 'Percentil 25', p50: 'Mediana (percentil 50)', p75: 'Percentil 75',
+		p5: 'Percentil 5', p95: 'Percentil 95', distance_m: 'Distancia (m)', lon: 'Longitud', lat: 'Latitud',
+		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
+		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
+		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
+	} : {
 		region: 'Region', date: 'Date', value: 'Value', n_images: 'Images', n_pixels: 'Valid pixels',
 		label: 'Part of the year', n: 'Years', tau: 'τ', z: 'Z', p_value: 'p-value', significant: 'Significant',
 		slope: 'Slope', intercept: 'Initial value', first_year: 'First year', last_year: 'Last year',
@@ -44,30 +61,51 @@ MO.chart = (() => {
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
 	};
 	// the titles of the columns of a table that are not those of COLUMNS
-	const HEADS = {doy_profile: {label: 'Step of the year'}};
+	const HEADS = {doy_profile: {label: L('Step of the year', 'Paso del año')}};
 	// the statistics of the RBR of each region (burn_severity with the index RBR, without classes): a table, with the
 	// standard deviation and the coefficient of variation (RBR_BASE: those of the reports published before them)
 	const RBR_STATS = ['region', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'ha'];
 	const RBR_BASE = ['region', 'mean', 'median', 'p10', 'p90', 'min', 'max', 'ha'];
-	const LOCALE = {decimal: '.', thousands: ',', grouping: [3], currency: ['$', ''], minus: '−'};
+	// the numbers and the dates of the charts in the language of the page (in Spanish 0,25 and 1.234; ene, feb...)
+	const LOCALE = MO.es ? {decimal: ',', thousands: '.', grouping: [3], currency: ['', ' €'], minus: '−'} :
+		{decimal: '.', thousands: ',', grouping: [3], currency: ['$', ''], minus: '−'};
 	const TIME_LOCALE = {
 		dateTime: '%A, %e %B %Y, %X', date: '%d/%m/%Y', time: '%H:%M:%S', periods: ['AM', 'PM'],
-		days: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
-		shortDays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
-		months: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+		days: MO.es ? ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'] :
+			['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+		shortDays: MO.es ? ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+		months: MO.MONTH_NAMES || ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+			'October', 'November', 'December'],
 		shortMonths: MO.MONTHS,
 	};
+	// The names of the parts of the year in the CSVs of the tools (written in English: 'January', 'Jan 1-14', 'days
+	// 177-192', 'year', 'Feb 29') in the language of the page.
+	const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+		'November', 'December'];
+	const EN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+	function partLabel(text) {
+		if (!MO.es || typeof text !== 'string') return text;
+		const full = EN_MONTHS.indexOf(text);
+		if (full >= 0) return MO.MONTH_NAMES[full];
+		if (text === 'year') return 'año';
+		return text.replace(/^days (\d+)-(\d+)$/, 'días $1-$2')
+			.replace(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/, (m) => MO.MONTHS[EN_SHORT.indexOf(m)]);
+	}
 	const views = [];
 	let narrow = false;  // the chart being drawn is narrow (a phone): shorter labels, one column of legend
 	const monthLabel = () => narrow ? 'upper(slice(datum.label, 0, 1))' : 'slice(datum.label, 0, 3)';
 
-	function parse(text) {
+	// the charts whose column label is the part of the year (a month, 16 days, the year)
+	const PARTS = ['trends', 'comparison', 'doy_profile'];
+
+	function parse(text, kind) {
 		const rows = vega.read(text, {type: 'csv'});
 		for (const r of rows) {
 			for (const k of Object.keys(r)) {
 				if (NUMERIC.has(k)) r[k] = r[k] === '' || r[k] === null ? null : Number(r[k]);
 			}
 			if ('significant' in r) r.significant = String(r.significant).toLowerCase() === 'true';
+			if (PARTS.includes(kind) && typeof r.label === 'string') r.label = partLabel(r.label);
 		}
 		return rows;
 	}
@@ -100,12 +138,18 @@ MO.chart = (() => {
 			.concat(['#e87ba4', '#008300', '#6250d6', '#e34948']);
 	}
 
-	async function embed(box, spec) {
-		spec = Object.assign({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', config: config()}, spec);
+	// The chart of SPEC in BOX; DESCRIPTION: what it shows, for screen readers (the descriptions that Vega writes of each
+	// axis, legend and mark are in English: left out, the table of each chart has the values)
+	async function embed(box, spec, description) {
+		const c = config();
+		for (const k of ['axis', 'legend', 'mark']) c[k] = Object.assign({}, c[k], {aria: false});
+		spec = Object.assign({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', config: c,
+			description: description || L('Chart', 'Gráfico')}, spec);
 		const res = await vegaEmbed(box, spec, {
 			renderer: 'svg', actions: {export: true, source: false, compiled: false, editor: false},
 			formatLocale: LOCALE, timeFormatLocale: TIME_LOCALE, tooltip: {theme: dark() ? 'dark' : 'light'},
-			i18n: {PNG_ACTION: 'Save as PNG', SVG_ACTION: 'Save as SVG', CLICK_TO_VIEW_ACTIONS: 'Options of the chart'},
+			i18n: {PNG_ACTION: L('Save as PNG', 'Guardar como PNG'), SVG_ACTION: L('Save as SVG', 'Guardar como SVG'),
+				CLICK_TO_VIEW_ACTIONS: L('Options of the chart', 'Opciones del gráfico')},
 		});
 		return res;
 	}
@@ -132,10 +176,10 @@ MO.chart = (() => {
 				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
 				y: {field: 'value', type: 'quantitative', title: axisTitle(result)},
 				color,
-				tooltip: [{field: 'date', title: 'Date'}].concat(regions.length > 1 ? [{field: 'region', title: 'Region'}] : [],
-					[{field: 'value', type: 'quantitative', title: 'Value', format: '.4~g'},
-						{field: 'n_images', type: 'quantitative', title: 'Images'},
-						{field: 'n_pixels', type: 'quantitative', title: 'Valid pixels', format: ',d'}]),
+				tooltip: [{field: 'date', title: COLUMNS.date}].concat(regions.length > 1 ? [{field: 'region', title: COLUMNS.region}] : [],
+					[{field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'},
+						{field: 'n_images', type: 'quantitative', title: COLUMNS.n_images},
+						{field: 'n_pixels', type: 'quantitative', title: COLUMNS.n_pixels, format: ',d'}]),
 			}, regions.length > 1 ? {xOffset: {field: 'region', sort: regions}} : {})};
 	}
 
@@ -145,13 +189,17 @@ MO.chart = (() => {
 		if (result.bars) return barsSpec(rows, result);
 		const regions = regionsOf(rows);
 		const annual = result.step === 'annual';
-		const label = (r) => regions.length > 1 ? r : (annual ? 'Mean of each year' : 'Mean of each month');
-		const data = rows.map((r) => ({...r, t: utc(r.date), serie: label(r.region)}));
+		const label = (r) => regions.length > 1 ? r : (annual ? L('Mean of each year', 'Media de cada año') :
+			L('Mean of each month', 'Media de cada mes'));
+		// the key of the region of each row (r0, r1...): the field of its column once pivoted, as a name with dots or
+		// quotes ('P. nat.', "Ram's Head") would be read as a path by Vega-Lite
+		const data = rows.map((r) => ({...r, t: utc(r.date), serie: label(r.region), rk: `r${regions.indexOf(r.region)}`}));
 		const md = String(rows[0]?.date || '2000-01-01').slice(4, 10);
 		const sen = (result.sen || []).flatMap((s) => [s.from, s.to].map((y) => ({
 			t: utc(`${y}${md}`), value: s.intercept + s.slope * (y - s.origin), region: s.region,
-			serie: `Sen line ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
-				(s.significant ? ` (p ${MO.pValue(s.p_value).startsWith('<') ? '' : '= '}${MO.pValue(s.p_value)})` : ' (not significant)'),
+			serie: `${L('Sen line', 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
+				(s.significant ? ` (p ${MO.pValue(s.p_value).startsWith('<') ? '' : '= '}${MO.pValue(s.p_value)})` :
+					L(' (not significant)', ' (no significativa)')),
 			slope: s.slope, p_value: s.p_value})));
 		const domain = [...new Set(data.map((d) => d.serie).concat(sen.map((d) => d.serie)))];
 		const color = {field: 'serie', type: 'nominal', scale: {domain, range: palette()},
@@ -165,21 +213,22 @@ MO.chart = (() => {
 		// a margin above and below, so that the highest and the lowest years are not drawn on the edge of the chart
 		const y = {field: 'value', type: 'quantitative', title: yTitle, scale: {zero: false, padding: 12}};
 		const long = !annual && rows.length > 60;
-		const tipTime = {field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : 'utcyearmonth', title: annual ? 'Year' : 'Month',
+		const tipTime = {field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : 'utcyearmonth',
+			title: annual ? L('Year', 'Año') : L('Month', 'Mes'),
 			format: annual ? '%Y' : '%B %Y'};
 		const tooltip = regions.length > 1
-			? [tipTime, ...regions.map((r) => ({field: r, type: 'quantitative', title: r, format: '.4~g'}))]
-			: [tipTime, {field: 'value', type: 'quantitative', title: 'Value', format: '.4~g'}].concat(
+			? [tipTime, ...regions.map((r, i) => ({field: `r${i}`, type: 'quantitative', title: r, format: '.4~g'}))]
+			: [tipTime, {field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'}].concat(
 				// the images and the pixels of each step, if the table has them (not a table made from several results)
-				rows.some((r) => Number.isFinite(r.n_images)) ? [{field: 'n_images', type: 'quantitative', title: 'Images'}] : [],
-				rows.some((r) => Number.isFinite(r.n_pixels)) ? [{field: 'n_pixels', type: 'quantitative', title: 'Valid pixels', format: ',d'}] : []);
+				rows.some((r) => Number.isFinite(r.n_images)) ? [{field: 'n_images', type: 'quantitative', title: COLUMNS.n_images}] : [],
+				rows.some((r) => Number.isFinite(r.n_pixels)) ? [{field: 'n_pixels', type: 'quantitative', title: COLUMNS.n_pixels, format: ',d'}] : []);
 		const layers = [
 			{mark: {type: 'line', interpolate: 'linear', invalid: 'break-paths-show-domains'}, encoding: {x: x(long), y, color}},
 			annual && {mark: {type: 'point', filled: true, size: 40, opacity: 1}, encoding: {x: x(long), y, color}},
 			sen.length && {data: {values: sen}, mark: {type: 'line', strokeDash: [6, 4], strokeWidth: 2},
 				encoding: {x: x(long), y, color, detail: {field: 'serie'},
-					tooltip: [{field: 'serie', title: 'Line'}, {field: 'slope', title: 'Slope per year', format: '+.3~g'}]}},
-			{transform: regions.length > 1 ? [{pivot: 'region', value: 'value', groupby: ['t']}] : [],
+					tooltip: [{field: 'serie', title: L('Line', 'Línea')}, {field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'}]}},
+			{transform: regions.length > 1 ? [{pivot: 'rk', value: 'value', groupby: ['t']}] : [],
 				mark: {type: 'rule', color: MO.css('--ink-2'), strokeWidth: 1},
 				params: [{name: 'hover', select: {type: 'point', encodings: ['x'], nearest: true, on: 'pointerover', clear: 'pointerout'}}],
 				encoding: {x: x(long), opacity: {condition: {param: 'hover', empty: false, value: 0.5}, value: 0}, tooltip}},
@@ -192,7 +241,7 @@ MO.chart = (() => {
 			height: 46, width: 'container',
 			mark: {type: 'line', strokeWidth: 1, invalid: 'break-paths-show-domains'},
 			params: [{name: 'brush', select: {type: 'interval', encodings: ['x']}}],
-			encoding: {x: {field: 't', type: 'temporal', title: 'Drag here to choose the years', scale: {type: 'utc'},
+			encoding: {x: {field: 't', type: 'temporal', title: L('Drag here to choose the years', 'Arrastra aquí para elegir los años'), scale: {type: 'utc'},
 				axis: {format: '%Y', labelOverlap: true, titleFontSize: 11, titleColor: MO.css('--muted')}},
 			y: {field: 'value', type: 'quantitative', title: null, axis: {labels: false, grid: false}, scale: {zero: false}},
 			color: Object.assign({}, color, {legend: null})},
@@ -202,7 +251,7 @@ MO.chart = (() => {
 	// Trends of each part of the year (Sen slope, coloured where significant).
 	function trendsSpec(rows, result) {
 		const alpha = result.alpha || 0.05;
-		const yes = `Significant (p < ${MO.num(alpha)})`, no = 'Not significant';
+		const yes = L(`Significant (p < ${MO.num(alpha)})`, `Significativa (p < ${MO.num(alpha)})`), no = L('Not significant', 'No significativa');
 		const order = [...new Map(rows.map((r) => [r.key, r.label])).values()];
 		const data = rows.map((r) => ({...r, sig: r.significant ? yes : no, decade: r.slope === null ? null : r.slope * 10}));
 		const monthly = result.step === 'monthly';
@@ -213,14 +262,15 @@ MO.chart = (() => {
 					encoding: {
 						x: {field: 'label', type: 'ordinal', sort: order, title: null,
 							axis: {labelAngle: 0, labelExpr: monthly ? monthLabel() : 'datum.label'}},
-						y: {field: 'slope', type: 'quantitative', title: `Sen's slope (${result.slope_unit || 'per year'})`},
+						y: {field: 'slope', type: 'quantitative', title: `${L("Sen's slope", 'Pendiente de Sen')} (${result.slope_unit || L('per year', 'por año')})`},
 						color: {field: 'sig', type: 'nominal', scale: {domain: [yes, no], range: [MO.css('--series-1'), MO.css('--not-significant')]},
 							legend: {columns: narrow ? 1 : 2}},
-						tooltip: [{field: 'label', title: monthly ? 'Month' : 'Part of the year'},
-							{field: 'slope', title: 'Slope per year', format: '+.3~g'},
-							{field: 'decade', title: 'Slope per decade', format: '+.3~g'},
-							{field: 'p_value', title: `p-value (${TESTS[result.test] || TESTS.mk})`, format: '.2~g'}, {field: 'tau', title: "Kendall's τ", format: '.2f'},
-							{field: 'n', title: 'Years with data'}]}},
+						tooltip: [{field: 'label', title: monthly ? L('Month', 'Mes') : COLUMNS.label},
+							{field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'},
+							{field: 'decade', title: L('Slope per decade', 'Pendiente por década'), format: '+.3~g'},
+							{field: 'p_value', title: `${COLUMNS.p_value} (${TESTS[result.test] || TESTS.mk})`, format: '.2~g'},
+							{field: 'tau', title: L("Kendall's τ", 'τ de Kendall'), format: '.2f'},
+							{field: 'n', title: L('Years with data', 'Años con datos')}]}},
 				{mark: {type: 'rule', color: MO.css('--baseline')}, encoding: {y: {datum: 0}}},
 			],
 		};
@@ -228,25 +278,27 @@ MO.chart = (() => {
 
 	// Trend of the year (one part): the numbers, without a chart.
 	function trendTiles(rows, result) {
-		const unit = result.slope_unit || 'per year';
+		const unit = result.slope_unit || L('per year', 'por año');
 		return rows.map((r) => el('div', {},
 			rows.length > 1 && el('p', {class: 'region-name'}, r.region),
 			el('div', {class: 'stats'},
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, `Sen's slope (${unit})`),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, `${L("Sen's slope", 'Pendiente de Sen')} (${unit})`),
 					el('div', {class: 'value'}, MO.signed(r.slope, 3)),
-					el('div', {class: 'sub'}, `${MO.signed(r.slope * 10, 3)} per decade`)),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, `${TESTS[result.test] || TESTS.mk} p-value`),
+					el('div', {class: 'sub'}, `${MO.signed(r.slope * 10, 3)} ${L('per decade', 'por década')}`)),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`${TESTS[result.test] || TESTS.mk} p-value`,
+					`Valor p de ${TESTS[result.test] || TESTS.mk}`)),
 					el('div', {class: 'value'}, MO.pValue(r.p_value)),
 					el('div', {class: 'sub'}, el('span', {class: `badge ${r.significant ? 'yes' : 'no'}`},
-						r.significant ? `Significant (p < ${MO.num(result.alpha || 0.05)})` : 'Not significant'))),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, "Kendall's τ"), el('div', {class: 'value'}, MO.num(r.tau, 2))),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Years with data'), el('div', {class: 'value'}, MO.num(r.n)),
+						r.significant ? L(`Significant (p < ${MO.num(result.alpha || 0.05)})`, `Significativa (p < ${MO.num(result.alpha || 0.05)})`) :
+							L('Not significant', 'No significativa')))),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L("Kendall's τ", 'τ de Kendall')), el('div', {class: 'value'}, MO.num(r.tau, 2))),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Years with data', 'Años con datos')), el('div', {class: 'value'}, MO.num(r.n)),
 					el('div', {class: 'sub'}, `${r.first_year}-${r.last_year}`)))));
 	}
 
 	// Comparison of two periods: the value of each part of the year in both, and their difference.
 	function comparisonSpec(rows, result) {
-		const [a, b] = result.names || ['Reference period', 'Other period'];
+		const [a, b] = result.names || [L('Reference period', 'Periodo de referencia'), L('Other period', 'Otro periodo')];
 		const order = [...new Map(rows.map((r) => [r.key, r.label])).values()];
 		const monthly = result.step === 'monthly';
 		const long = rows.flatMap((r) => [
@@ -255,9 +307,9 @@ MO.chart = (() => {
 		const x = {field: 'label', type: 'ordinal', sort: order, title: null,
 			axis: {labelAngle: 0, labelExpr: monthly ? monthLabel() : 'datum.label'}};
 		const color = {field: 'period', type: 'nominal', scale: {domain: [a, b], range: [MO.css('--series-1'), MO.css('--series-other')]}};
-		const tooltip = [{field: 'label', title: monthly ? 'Month' : 'Part of the year'}, {field: 'period', title: 'Period'},
-			{field: 'value', title: 'Value', format: '.4~g'}, {field: 'years', title: 'Years with data'},
-			{field: 'difference', title: `Difference (${b} − ${a})`, format: '+.3~g'}];
+		const tooltip = [{field: 'label', title: monthly ? L('Month', 'Mes') : COLUMNS.label}, {field: 'period', title: L('Period', 'Periodo')},
+			{field: 'value', title: COLUMNS.value, format: '.4~g'}, {field: 'years', title: L('Years with data', 'Años con datos')},
+			{field: 'difference', title: `${COLUMNS.difference} (${b} − ${a})`, format: '+.3~g'}];
 		return {
 			vconcat: [
 				{data: {values: long}, height: 240, width: 'container', layer: [
@@ -265,12 +317,12 @@ MO.chart = (() => {
 					{mark: {type: 'point', filled: true, size: 55, opacity: 1}, encoding: {x, y: {field: 'value', type: 'quantitative'}, color, tooltip}},
 				]},
 				{data: {values: rows}, height: 120, width: 'container',
-					title: {text: `Difference: ${b} minus ${a}`, fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
+					title: {text: L(`Difference: ${b} minus ${a}`, `Diferencia: ${b} menos ${a}`), fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
 					layer: [
 						{mark: {type: 'bar', width: {band: 0.6}, color: MO.css('--ink-2')},
 							encoding: {x, y: {field: 'difference', type: 'quantitative', title: result.unit || result.call?.args?.variable || null},
-								tooltip: [{field: 'label', title: monthly ? 'Month' : 'Part of the year'},
-									{field: 'difference', title: 'Difference', format: '+.3~g'}]}},
+								tooltip: [{field: 'label', title: monthly ? L('Month', 'Mes') : COLUMNS.label},
+									{field: 'difference', title: COLUMNS.difference, format: '+.3~g'}]}},
 						{mark: {type: 'rule', color: MO.css('--baseline')}, encoding: {y: {datum: 0}}},
 					]},
 			],
@@ -298,13 +350,13 @@ MO.chart = (() => {
 				{mark: {type: 'bar', height: {band: 0.7}},
 					encoding: {
 						y: {field: 'label', type: 'nominal', sort: classes.map((c) => c.label), title: null},
-						x: {field: 'ha', type: 'quantitative', title: 'Hectares'},
+						x: {field: 'ha', type: 'quantitative', title: COLUMNS.ha},
 						color: {field: 'label', type: 'nominal', scale: {domain: classes.map((c) => c.label),
-							range: classes.map((c) => c.color)}, legend: {title: `Severity (${index})`, values: shown.map((c) => c.label),
+							range: classes.map((c) => c.color)}, legend: {title: `${L('Severity', 'Severidad')} (${index})`, values: shown.map((c) => c.label),
 							labelLimit: 320, columns: narrow || shown.some((c) => String(c.label).length > 14) ? 1 : Math.min(shown.length, 3)}},
-						tooltip: [{field: 'label', title: 'Class'}, {field: 'ha', title: 'Hectares', format: ',.1f'},
-							{field: `${key}_min`, title: `${index} from`, format: index === 'RdNBR' ? '.3f' : '.2f'},
-							{field: `${key}_max`, title: `${index} to`, format: index === 'RdNBR' ? '.3f' : '.2f'}]}},
+						tooltip: [{field: 'label', title: COLUMNS.class}, {field: 'ha', title: COLUMNS.ha, format: ',.1f'},
+							{field: `${key}_min`, title: `${index} ${L('from', 'desde')}`, format: index === 'RdNBR' ? '.3f' : '.2f'},
+							{field: `${key}_max`, title: `${index} ${L('to', 'hasta')}`, format: index === 'RdNBR' ? '.3f' : '.2f'}]}},
 				{mark: {type: 'text', align: 'left', dx: 5, fontSize: 12.5},
 					transform: [{calculate: "datum.ha < 10 ? format(datum.ha, ',.1f') : format(datum.ha, ',.0f')", as: 'text'}],
 					encoding: {y: {field: 'label', type: 'nominal', sort: classes.map((c) => c.label)}, x: {field: 'ha', type: 'quantitative'},
@@ -322,20 +374,21 @@ MO.chart = (() => {
 		const names = new Map(classes.map((c) => [String(c.class), c.label]));
 		const data = rows.filter((r) => r.ha > 0).map((r) => ({...r, label: names.get(String(r.class)) ?? r.label}));
 		const args = result.call?.args || {};
-		const title = args.trend ? `Trend of ${args.variable || 'the variable'}` : args.breaks ? (args.variable || 'Class') : 'Class';
+		const title = args.trend ? L(`Trend of ${args.variable || 'the variable'}`, `Tendencia de ${args.variable || 'la variable'}`) :
+			args.breaks ? (args.variable || COLUMNS.class) : COLUMNS.class;
 		return {
 			data: {values: data}, width: 'container', height: {step: 24},
 			layer: [
 				{mark: {type: 'bar', height: {band: 0.7}},
 					encoding: {
 						y: {field: 'label', type: 'nominal', sort: labels, title: null},
-						x: {field: 'ha', type: 'quantitative', title: 'Hectares'},
+						x: {field: 'ha', type: 'quantitative', title: COLUMNS.ha},
 						color: {field: 'label', type: 'nominal', scale: {domain: labels,
 							range: classes.map((c) => `#${c.colour || '6baed6'}`)}, legend: classes.length < 2 ? null :
 							{title, values: labels, labelLimit: 320, columns: narrow || labels.some((l) => String(l).length > 14) ? 1 :
 							Math.min(labels.length, 3)}},
-						tooltip: [{field: 'label', title: 'Class'}, {field: 'ha', title: 'Hectares', format: ',.1f'},
-							{field: 'percent', title: '% of the area with classes', format: '.1f'}]}},
+						tooltip: [{field: 'label', title: COLUMNS.class}, {field: 'ha', title: COLUMNS.ha, format: ',.1f'},
+							{field: 'percent', title: COLUMNS.percent, format: '.1f'}]}},
 				{mark: {type: 'text', align: 'left', dx: 5, fontSize: 12},
 					transform: [{calculate: "format(datum.percent, '.1f') + ' %'", as: 'text'}],
 					encoding: {y: {field: 'label', type: 'nominal', sort: labels}, x: {field: 'ha', type: 'quantitative'},
@@ -376,11 +429,11 @@ MO.chart = (() => {
 			encoding: {
 				// a tick on the first day of each month (with a season, only its months: not Jun, Jun, Jun...)
 				x: {field: 'day', type: 'temporal', title: null, axis: {format: '%b', tickCount: {interval: 'month', step: 1}}},
-				y: {field: 'value', type: 'quantitative', title: axisTitle(result, 'Value'), scale: yScale(lim)},
-				color: {field: 'year', type: 'ordinal', title: 'Year', scale: {scheme: 'viridis', reverse: true, domain: all},
+				y: {field: 'value', type: 'quantitative', title: axisTitle(result, COLUMNS.value), scale: yScale(lim)},
+				color: {field: 'year', type: 'ordinal', title: COLUMNS.year, scale: {scheme: 'viridis', reverse: true, domain: all},
 					legend: {values: [...new Set(data.map((r) => r.year))].sort()}},  // only the years shown
 				strokeWidth: {condition: {test: {field: 'year', equal: newest}, value: 2.5}, value: 1.2},
-				tooltip: [{field: 'date', title: 'Date'}, {field: 'value', title: 'Value', format: '.4~g'}],
+				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'value', title: COLUMNS.value, format: '.4~g'}],
 			},
 		};
 	}
@@ -391,9 +444,10 @@ MO.chart = (() => {
 	// Python if the theme has none)
 	const PROFILE_COLOURS = [['--series-1', '#1f77b4'], ['--series-other', '#d62728']];
 	// the metric between the years of a profile, as the texts say it
-	const BETWEEN = {mean: 'mean', median: 'median', min: 'minimum', max: 'maximum', std: 'standard deviation',
-		cv: 'coefficient of variation'};
-	const betweenText = (m) => BETWEEN[m] || (/^p\d/.test(m) ? `percentile ${m.slice(1)}` : m);
+	const BETWEEN = MO.es ? {mean: 'media', median: 'mediana', min: 'mínimo', max: 'máximo', std: 'desviación típica',
+		cv: 'coeficiente de variación'} : {mean: 'mean', median: 'median', min: 'minimum', max: 'maximum',
+		std: 'standard deviation', cv: 'coefficient of variation'};
+	const betweenText = (m) => BETWEEN[m] || (/^p\d/.test(m) ? `${L('percentile', 'percentil')} ${m.slice(1)}` : m);
 
 	// The seasonal profile by day of the year of one or two variables (time_series with doy and interannual or
 	// other_variable): for each step of the year (each month, 16-day period or calendar day), the metric between the
@@ -418,9 +472,10 @@ MO.chart = (() => {
 			axis: {values: MONTH_STARTS, grid: false, labelExpr: narrow ? `slice(${month}, 0, 1)` : month}};
 		const color = {field: 'serie', type: 'nominal', scale: {domain: labels, range: colours.slice(0, labels.length)},
 			legend: two ? {columns: narrow ? 1 : 2} : null};
-		const tooltip = [{field: 'label', title: 'Step of the year'}, {field: 'serie', title: 'Variable'},
-			{field: 'value', title: `Value (${betweenText(result.interannual || 'median')} of the years)`, format: '.4~g'},
-			{field: 'n_years', title: 'Years with a value'}, {field: 'doy', title: 'Day of the year'}];
+		const tooltip = [{field: 'label', title: COLUMNS.part}, {field: 'serie', title: 'Variable'},
+			{field: 'value', title: L(`Value (${betweenText(result.interannual || 'median')} of the years)`,
+				`Valor (${betweenText(result.interannual || 'median')} de los años)`), format: '.4~g'},
+			{field: 'n_years', title: L('Years with a value', 'Años con valor')}, {field: 'doy', title: COLUMNS.doy}];
 		const axis = (k) => {
 			const lim = lims[k], c = colours[k];
 			const only = {filter: {field: 'variable', equal: names[k]}};
@@ -454,7 +509,7 @@ MO.chart = (() => {
 			[...new Set(rows.map((r) => r.variable))].slice(0, 2);
 		const colours = PROFILE_COLOURS.map(([v, c]) => MO.css(v) || c);
 		const titles = [result.ylabel || names[0], result.other_ylabel || names[1]];
-		const series = [`${titles[0]} (left axis)`, `${titles[1]} (right axis)`];
+		const series = [`${titles[0]} ${L('(left axis)', '(eje izquierdo)')}`, `${titles[1]} ${L('(right axis)', '(eje derecho)')}`];
 		const data = rows.filter((r) => names.includes(r.variable) && Number.isFinite(r.value))
 			.map((r) => ({...r, t: utc(r.date), serie: series[names.indexOf(r.variable)]}));
 		const nYears = new Set(data.map((d) => String(d.date).slice(0, 4))).size;
@@ -462,8 +517,8 @@ MO.chart = (() => {
 			axis: {format: '%Y', tickCount: {interval: 'year', step: nYears > 20 ? 5 : 1}, grid: false, labelOverlap: true}};
 		const color = {field: 'serie', type: 'nominal', scale: {domain: series, range: colours.slice(0, 2)},
 			legend: {columns: narrow ? 1 : 2}};
-		const tooltip = [{field: 't', type: 'temporal', timeUnit: 'utcyear', title: 'Year', format: '%Y'},
-			{field: 'variable', title: 'Variable'}, {field: 'value', title: 'Value', format: '.4~g'}];
+		const tooltip = [{field: 't', type: 'temporal', timeUnit: 'utcyear', title: COLUMNS.year, format: '%Y'},
+			{field: 'variable', title: 'Variable'}, {field: 'value', title: COLUMNS.value, format: '.4~g'}];
 		const axis = (k) => {
 			const only = {filter: {field: 'variable', equal: names[k]}};
 			const y = {field: 'value', type: 'quantitative', title: titles[k], scale: {zero: false, padding: 12},
@@ -484,15 +539,15 @@ MO.chart = (() => {
 			data: {values: data}, width: 'container', height: 260, resolve: {scale: {y: 'independent'}},
 			layer: [
 				{mark: {type: 'area', color: '#bdbdbd', opacity: 0.5},
-					encoding: {x: {field: 'km', type: 'quantitative', title: 'Distance along the line (km)'},
-						y: {field: 'elevation', type: 'quantitative', title: 'Elevation (m)', axis: {orient: 'right'},
+					encoding: {x: {field: 'km', type: 'quantitative', title: L('Distance along the line (km)', 'Distancia a lo largo de la línea (km)')},
+						y: {field: 'elevation', type: 'quantitative', title: COLUMNS.elevation, axis: {orient: 'right'},
 							scale: {zero: false}}}},
 				{mark: {type: 'line', point: true, color: '#1f77b4'},
 					encoding: {x: {field: 'km', type: 'quantitative'},
-						y: {field: 'value', type: 'quantitative', title: axisTitle(result, 'Value'),
+						y: {field: 'value', type: 'quantitative', title: axisTitle(result, COLUMNS.value),
 							scale: {zero: false}},
-						tooltip: [{field: 'km', title: 'km', format: '.2f'}, {field: 'value', title: 'Value', format: '.4~g'},
-							{field: 'elevation', title: 'Elevation (m)', format: '.0f'}]}},
+						tooltip: [{field: 'km', title: 'km', format: '.2f'}, {field: 'value', title: COLUMNS.value, format: '.4~g'},
+							{field: 'elevation', title: COLUMNS.elevation, format: '.0f'}]}},
 			],
 		};
 	}
@@ -508,14 +563,14 @@ MO.chart = (() => {
 		const order = [...new Set(rows.map((r) => r.zone_label))];
 		const x = {field: 'zone_label', type: 'ordinal', sort: order, title: null, axis: {labelAngle: -20}};
 		const name = COLUMNS[mid] || mid;
-		const spread = band && `Percentiles ${band[0].slice(1)} to ${band[1].slice(1)}`;
+		const spread = band && L(`Percentiles ${band[0].slice(1)} to ${band[1].slice(1)}`, `Percentiles ${band[0].slice(1)} a ${band[1].slice(1)}`);
 		const scale = {domain: band ? [name, spread] : [name], range: [palette()[0], '#9e9e9e']};
 		const layer = [{mark: {type: 'line', point: true}, encoding: {x,
 			y: {field: mid, type: 'quantitative', title: axisTitle(result, mid), scale: {zero: false}},
 			color: {datum: name, scale},
-			tooltip: [{field: 'zone_label', title: 'Zone'}, {field: mid, title: name, format: '.4~g'},
+			tooltip: [{field: 'zone_label', title: COLUMNS.zone_label}, {field: mid, title: name, format: '.4~g'},
 				...(band || []).map((s) => ({field: s, title: COLUMNS[s] || s, format: '.4~g'})),
-				{field: 'n_pixels', title: 'Pixels'}]}}];
+				{field: 'n_pixels', title: COLUMNS.count}]}}];
 		if (band) layer.unshift({mark: {type: 'area', opacity: 0.3}, encoding: {x,
 			y: {field: band[0], type: 'quantitative'}, y2: {field: band[1]}, color: {datum: spread, scale}}});
 		return {data: {values: rows}, width: 'container', height: 240, layer};
@@ -542,21 +597,22 @@ MO.chart = (() => {
 		const sum = (f) => rows.filter(f).reduce((s, r) => s + (r.ha || 0), 0);
 		if (burnIndex(rows, result) === 'RdNBR') {  // the classes of Miller & Thode 2007: unchanged, low, moderate, high
 			return el('div', {class: 'stats'},
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, `Changed area (RdNBR ≥ ${result.burned_min ?? 0.069})`),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`Changed area (RdNBR ≥ ${MO.num(result.burned_min ?? 0.069)})`,
+					`Superficie cambiada (RdNBR ≥ ${MO.num(result.burned_min ?? 0.069)})`)),
 					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class >= 1))} ha`)),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Moderate or high severity'),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Moderate or high severity', 'Severidad moderada o alta')),
 					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class >= 2))} ha`)),
-				el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Unchanged'),
+				el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Unchanged', 'Sin cambios')),
 					el('div', {class: 'value'}, `${MO.round(sum((r) => r.class === 0))} ha`)));
 		}
 		return el('div', {class: 'stats'},
-			el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Burned area (dNBR ≥ 0.1)'),
+			el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`Burned area (dNBR ≥ ${MO.num(0.1)})`, `Superficie quemada (dNBR ≥ ${MO.num(0.1)})`)),
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class >= 1))} ha`)),
-			el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Moderate or high severity'),
+			el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Moderate or high severity', 'Severidad moderada o alta')),
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class >= 2))} ha`)),
-			el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Unburned'),
+			el('div', {class: 'stat'}, el('div', {class: 'label'}, L('Unburned', 'No quemada')),
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class === 0))} ha`)),
-			el('div', {class: 'stat'}, el('div', {class: 'label'}, 'Regrowth (dNBR < −0.1)'),
+			el('div', {class: 'stat'}, el('div', {class: 'label'}, L(`Regrowth (dNBR < −${MO.num(0.1)})`, `Rebrote (dNBR < −${MO.num(0.1)})`)),
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class < 0))} ha`)));
 	}
 
@@ -564,7 +620,7 @@ MO.chart = (() => {
 		const all = Object.keys(rows[0] || {});
 		const cols = (TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
-		const cell = (c, v) => c === 'significant' ? (v ? 'yes' : 'no') : c === 'p_value' ? MO.pValue(v) :
+		const cell = (c, v) => c === 'significant' ? (v ? L('yes', 'sí') : 'no') : c === 'p_value' ? MO.pValue(v) :
 			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},
@@ -574,8 +630,24 @@ MO.chart = (() => {
 
 	// Draw the chart of RESULT (its CSV is BASE + result.csv) in CONTAINER; returns its rows.
 	async function render(container, result, base) {
-		const rows = parse(await MO.text(base + result.csv));
 		const kind = result.chart;
+		const rows = parse(await MO.text(base + result.csv), kind);
+		// the names shown of its regions and zones (labels of the report: e.g. 'Dense pine forest' for pinar_denso)
+		const names = result.region_labels;
+		const shownName = (n) => names && Object.prototype.hasOwnProperty.call(names, n) ? names[n] : n;
+		if (names) {
+			for (const r of rows) {
+				if ('region' in r) r.region = shownName(r.region);
+				if ('zone_label' in r) r.zone_label = shownName(r.zone_label);
+			}
+			if (result.sen) result = Object.assign({}, result, {sen: result.sen.map((s) => Object.assign({}, s, {region: shownName(s.region)}))});
+		}
+		// the names of the classes of its table: those of the result, in the language of the report (its CSV has them as
+		// the tool wrote them, in English)
+		if ((kind === 'areas' || kind === 'burn_severity') && (result.classes || []).length) {
+			const classNames = new Map(result.classes.map((c) => [String(kind === 'areas' ? c.class : c.value), c.label]));
+			for (const r of rows) r.label = classNames.get(String(r.class)) ?? r.label;
+		}
 		// the region of each row; of an area by class, its feature (one chart each, also those with the same name)
 		const regionOf = kind === 'areas' ? features(rows) : (r) => r.region;
 		const regions = [...new Set(rows.map(regionOf))];
@@ -587,24 +659,24 @@ MO.chart = (() => {
 			box.replaceChildren();
 			narrow = (box.clientWidth || container.clientWidth) < 520;
 			const parts = new Set(subset.map((r) => r.key)).size;
-			if (kind === 'series') return embed(box, seriesSpec(subset, result));
-			if (kind === 'trends' && parts > 1) return embed(box, trendsSpec(subset, result));
+			if (kind === 'series') return embed(box, seriesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'trends' && parts > 1) return embed(box, trendsSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'trends') return box.append(...trendTiles(subset, result));
-			if (kind === 'comparison') return embed(box, comparisonSpec(subset, result));
-			if (kind === 'areas') return embed(box, areasSpec(subset, result));
-			if (kind === 'transect') return embed(box, transectSpec(subset, result));
+			if (kind === 'comparison') return embed(box, comparisonSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'areas') return embed(box, areasSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'transect') return embed(box, transectSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'doy') {  // only the years the reader keeps checked
 				const shown = shownYears ? subset.filter((r) => shownYears.has(yearOf(r))) : subset;
-				if (!shown.length) return box.append(el('p', {class: 'empty'}, 'Choose one or more years.'));
-				return embed(box, doySpec(shown, result, allYears));
+				if (!shown.length) return box.append(el('p', {class: 'empty'}, L('Choose one or more years.', 'Elige uno o más años.')));
+				return embed(box, doySpec(shown, result, allYears), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			}
-			if (kind === 'doy_profile') return embed(box, doyProfileSpec(subset, result));
-			if (kind === 'series_two') return embed(box, seriesTwoSpec(subset, result));
-			if (kind === 'zones') return embed(box, zonesSpec(subset, result));
+			if (kind === 'doy_profile') return embed(box, doyProfileSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'series_two') return embed(box, seriesTwoSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'zones') return embed(box, zonesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'transitions') {  // its Sankey diagram (of the first region, by Python), the pairs of classes
 				if (result.png && MO.safePath(result.png) && (regions.length < 2 || subset[0]?.region === regions[0])) {
 					box.append(el('img', {class: 'sankey', src: base + result.png, loading: 'lazy',
-						alt: `${result.title}: Sankey diagram of the changes of the broad land covers` +
+						alt: `${result.title}: ${L('Sankey diagram of the changes of the broad land covers', 'diagrama de Sankey de los cambios de las cubiertas del suelo')}` +
 							(regions.length > 1 ? ` (${regions[0]})` : '')}));
 				}
 				return box.append(table(subset.filter((r) => r.ha > 0), kind));
@@ -613,7 +685,7 @@ MO.chart = (() => {
 				box.append(burnTiles(subset, result));
 				const inner = el('div');
 				box.append(inner);
-				return embed(inner, burnSpec(subset, result));
+				return embed(inner, burnSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			}
 			return box.append(table(subset, kind));
 		};
@@ -624,7 +696,7 @@ MO.chart = (() => {
 			const id = `c-${result.id}-region`;
 			current = rows.filter((r) => regionOf(r) === regions[0]);
 			container.append(el('div', {class: 'map-controls'}, el('div', {class: 'field grow'},
-				el('label', {for: id}, 'Region'),
+				el('label', {for: id}, COLUMNS.region),
 				el('select', {id, onchange: (e) => { current = rows.filter((r) => regionOf(r) === e.target.value); draw(current); }},
 					regions.map((r) => el('option', {value: r}, r))))));
 		}
@@ -638,11 +710,11 @@ MO.chart = (() => {
 				shownYears = new Set(on ? allYears : []);
 				draw(current);
 			};
-			container.append(el('div', {class: 'map-controls years', role: 'group', 'aria-label': 'Years shown in the chart'},
-				el('span', {class: 'years-label'}, 'Years'),
+			container.append(el('div', {class: 'map-controls years', role: 'group', 'aria-label': L('Years shown in the chart', 'Años que muestra el gráfico')},
+				el('span', {class: 'years-label'}, L('Years', 'Años')),
 				allYears.map((y, i) => el('label', {class: 'check'}, boxes[i], y)),
-				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, 'All'),
-				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, 'None')));
+				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, L('All', 'Todos')),
+				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, L('None', 'Ninguno'))));
 		}
 		container.append(box);
 		await draw(current);

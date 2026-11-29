@@ -88,8 +88,9 @@
                                                      polygons of the burned area, to use as a region
     monitoreo download RECIPE --area FILE|JSON --out FOLDER [--dry-run]   GeoTIFFs of a recipe of variables
     monitoreo publish REPORT.yaml [...] [--site S]   publish reports in the static viewer of results (administrators)
-    monitoreo publish [--remove ID] [--check] [--site S]   remove a report, or check the site; with nothing else,
-                                                     update its viewer (after updating monitoreo) and its catalogue
+    monitoreo publish [--remove ID [--lang L]] [--check] [--site S]   remove a report (or one language of it),
+                                                     or check the site; with nothing else, update its viewer (after
+                                                     updating monitoreo) and its catalogue
     monitoreo publish --tags ID [TAG ...] [--site S]   the tags of a published report, without publishing it again
     monitoreo serve [SITE] [--port 8000]             the viewer of results on this computer
     monitoreo [--project P] projects                 the Google Cloud projects of your Google account (of
@@ -871,6 +872,8 @@ def main(argv=None):
 	p.add_argument('reports', nargs='*', help='YAML files of the reports (see monitoreo.publish)')
 	p.add_argument('--site', help='folder of the site (default: MONITOREO_SITE or ~/MonitorEO/visor)')
 	p.add_argument('--remove', action='append', default=[], metavar='ID', help='remove this report from the site')
+	p.add_argument('--lang', choices=['en', 'es'],
+	               help='only with --remove: remove only this language of the report (en or es), not all of them')
 	p.add_argument('--tags', action='append', default=[], nargs='+', metavar=('ID', 'TAG'),
 	               help='give this published report these tags, without publishing it again (none: no tags; it keeps '
 	                    'them if published again without tags), e.g. --tags 2026-10-teide-incendio Fire "National parks"')
@@ -1608,21 +1611,23 @@ def _burn(args, services):
 
 def _publish(args):
 	from . import publish, services
+	if args.lang and not args.remove:
+		sys.exit('ERROR: --lang goes with --remove: the language of a report to publish is its lang in its YAML')
 	try:
 		if not (args.reports or args.remove or args.tags or args.check):
 			publish.install_viewer(args.site)
 			publish.update_catalog(args.site)
 			print(f'Updated the viewer and the catalogue of {publish.site_folder(args.site)}')
 		for rid in args.remove:
-			res = services.remove_report(rid, args.site)
-			print(f"Removed {rid} from {res['site']}")
+			res = services.remove_report(rid, args.site, args.lang)
+			print(f"Removed {rid}{f' ({args.lang})' if args.lang else ''} from {res['site']}")
 		for rid, *tags in args.tags:
 			res = services.tag_report(rid, tags, args.site)
 			print(f"Tags of {rid}: {', '.join(res['tags']) or 'none'}")
 		for path in args.reports:
 			res = services.publish_report(path, args.site)
 			for r in res['reports']:
-				print(f"Published {r['id']}: {r['title']}")
+				print(f"Published {r['id']} ({r['lang']}): {r['title']}")
 	except (ValueError, RuntimeError, FileNotFoundError) as e:
 		sys.exit(f'ERROR: {e}')
 	problems = services.check_site(args.site)

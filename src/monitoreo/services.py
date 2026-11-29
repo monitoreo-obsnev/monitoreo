@@ -3411,11 +3411,12 @@ def publish_report(report, site=None, base=None, log=None):
 	(default: MONITOREO_SITE or ~/MonitorEO/visor), for the administrators of the viewer (see monitoreo.publish).
 	REPORT is a dictionary (title, summary, question, answer, method, region, authors, results: the calls and results
 	of the other functions or the files they wrote, downloads, tags: labels that the catalogue filters by, basemap:
-	'osm', 'pnoa' or 'none', ...) with its paths relative to BASE, or a YAML file
-	with one or several reports. The GeoTIFFs are converted to COG and the CSVs copied; the report gets its
+	'osm', 'pnoa' or 'none', lang: its language, 'en' (the default) or 'es', ...) with its paths relative to BASE, or a
+	YAML file with one or several reports (the two languages of a report: two reports with the same id). The GeoTIFFs
+	are converted to COG and the CSVs copied; the report gets its
 	report.json and SITE the viewer and the catalogue catalog.json. LOG: the log of the calls of the MCP server, where
 	the call of each file is looked up (default: that of MONITOREO_OUTPUT).
-	Returns {'site', 'catalog', 'reports': [{'id', 'title', 'folder', 'page' (relative to SITE)}]}."""
+	Returns {'site', 'catalog', 'reports': [{'id', 'lang', 'title', 'folder', 'page' (relative to SITE)}]}."""
 	from . import publish
 	if isinstance(report, (str, os.PathLike)):
 		specs = publish.read_specs(report)
@@ -3425,21 +3426,23 @@ def publish_report(report, site=None, base=None, log=None):
 	out = []
 	for spec, folder in specs:
 		r = publish.publish(spec, site, folder, log)
-		out.append({'id': r['id'], 'title': r['title'], 'folder': os.path.join(site, 'reports', r['id']),
-		            'page': f"report.html?id={r['id']}"})
+		out.append({'id': r['id'], 'lang': r['lang'], 'title': r['title'], 'folder': os.path.join(site, 'reports', r['id']),
+		            'page': f"report.html?id={r['id']}&lang={r['lang']}"})
 	return {'site': site, 'catalog': os.path.join(site, 'catalog.json'), 'reports': out}
 
 
-def remove_report(report_id, site=None):
-	"""Remove a report from the viewer of results in the folder SITE and from its catalogue."""
+def remove_report(report_id, site=None, lang=None):
+	"""Remove a report from the viewer of results in the folder SITE and from its catalogue: all its languages, or only
+	LANG ('en' or 'es'), with the files that its other language does not use."""
 	from . import publish
-	publish.remove(report_id, site)
-	return {'site': publish.site_folder(site), 'removed': report_id}
+	publish.remove(report_id, site, lang)
+	return {'site': publish.site_folder(site), 'removed': report_id, 'lang': lang}
 
 
 def tag_report(report_id, tags, site=None):
-	"""Give a report of the viewer of results in the folder SITE the TAGS (a text or a list; none removes them), in its
-	report.json and in the catalogue, without publishing it again (it keeps them if published again without tags)."""
+	"""Give a report of the viewer of results in the folder SITE the TAGS (a text or a list; none removes them), in the
+	report.json of each of its languages and in the catalogue, without publishing it again (it keeps them if published
+	again without tags)."""
 	from . import publish
 	return {'site': publish.site_folder(site), 'id': report_id, 'tags': publish.set_tags(report_id, tags, site)}
 
