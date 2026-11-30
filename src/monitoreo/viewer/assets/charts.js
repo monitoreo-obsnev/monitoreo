@@ -197,7 +197,7 @@ MO.chart = (() => {
 		const md = String(rows[0]?.date || '2000-01-01').slice(4, 10);
 		const sen = (result.sen || []).flatMap((s) => [s.from, s.to].map((y) => ({
 			t: utc(`${y}${md}`), value: s.intercept + s.slope * (y - s.origin), region: s.region,
-			serie: `${L('Sen line', 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
+			serie: `${L("Sen's line", 'Recta de Sen')} ${s.period}` + (regions.length > 1 ? ` · ${s.region}` : '') +
 				(s.significant ? ` (p ${MO.pValue(s.p_value).startsWith('<') ? '' : '= '}${MO.pValue(s.p_value)})` :
 					L(' (not significant)', ' (no significativa)')),
 			slope: s.slope, p_value: s.p_value})));

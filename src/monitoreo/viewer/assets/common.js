@@ -226,9 +226,9 @@ const MO = (() => {
 			el('p', {}, about.acknowledgements),
 			about.citation && el('p', {}, el('strong', {}, L('How to cite MonitorEO: ', 'Cómo citar MonitorEO: ')),
 				doi ? [about.citation.replace(doi, ''), el('a', {href: doi}, doi)] : about.citation),
-			lic && el('p', {}, L('The data and maps of this site are published under the license ',
+			lic && el('p', {}, L('The data and maps of this site are published under the ',
 				'Los datos y mapas de este sitio se publican con la licencia '), license(lic),
-			L(', unless a report says another one', ', salvo que un informe indique otra'), lic.text ? `: ${lic.text}` : '.',
+			L(' licence, unless a report says otherwise', ', salvo que un informe indique otra'), lic.text ? `: ${lic.text}` : '.',
 			L(' Each report says how to cite it.', ' Cada informe dice cómo citarlo.')),
 			el('div', {class: 'logos'}, (about.logos || []).filter(safePath).map(src =>
 				el('img', {src, alt: LOGO_ALT[src.split('/').pop()] || '', loading: 'lazy'}))),

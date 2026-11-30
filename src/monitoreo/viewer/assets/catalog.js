@@ -14,7 +14,7 @@
 	try {
 		catalog = await MO.json('catalog.json');
 	} catch (e) {
-		MO.fail(cards, L(`Cannot read the catalog (catalog.json): ${e.message}`,
+		MO.fail(cards, L(`Cannot read the catalogue (catalog.json): ${e.message}`,
 			`No se puede leer el catálogo (catalog.json): ${e.message}`));
 		return;
 	}

@@ -608,7 +608,7 @@ def test_texts_in_spanish():
 # the texts that publish writes in English, which a report in Spanish has none of (and the other way round)
 ENGLISH = ('Map of the annual trend', 'Annual trend of', "Sen's slope", 'Mann-Kendall p-value', 'per year',
            'Years with data', 'Map (GeoTIFF)', 'Table (CSV)', '"Trend"', '"Time series"', 'they can be copied',
-           'stretched between', 'symmetric around', 'Enhanced Vegetation Index', 'Value of the Sen line',
+           'stretched between', 'symmetric around', 'Enhanced Vegetation Index', "Value of Sen's line",
            'deed.en', 'Kendall\'s τ', 'Mann-Kendall Z', '"unit": "years"', 'University of Granada')
 SPANISH = ('Mapa de la tendencia anual', 'Tendencia anual de', 'Pendiente de Sen', 'Valor p de Mann-Kendall', 'por año',
            'Años con datos', 'Mapa (GeoTIFF)', 'Tabla (CSV)', '"Tendencia"', '"Serie temporal"', 'se pueden copiar',
