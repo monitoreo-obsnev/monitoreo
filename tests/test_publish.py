@@ -1088,3 +1088,16 @@ def test_viewer_files():
 	assert "get('lang')" in js['common.js'] and 'localStorage' in js['common.js'] and 'languageSwitch' in js['common.js']
 	assert "(r.lang || 'en') === MO.lang" in js['catalog.js'] and 'report.${k}.json' in js['report.js']
 	assert all("L('" in s for s in js.values())  # their texts in both languages: L('English', 'Español')
+
+
+def test_viewer_maps_wheel_and_layer():
+	"""The maps of the viewer zoom in and out with the mouse wheel alone (the interactions of OpenLayers by default, not
+	only with Ctrl or ⌘), and a box shows or hides the layer of the result, with that of the comparison."""
+	js = open(os.path.join(publish.VIEWER, 'assets', 'map.js'), encoding='utf-8').read()
+	assert 'mouseWheelZoom: false' not in js and 'platformModifierKeyOnly' not in js
+	# the note under the map no longer asks for Ctrl (⌘)
+	assert 'Ctrl (⌘)' not in js and "zoom in and out with the mouse wheel or the buttons" in js
+	assert "L('Show the layer', 'Mostrar la capa')" in js and "type: 'checkbox', checked: true" in js
+	assert 'layer.setVisible(e.target.checked)' in js
+	assert 'compared.setVisible(e.target.checked && Boolean(left))' in js
+	assert 'compared.setVisible(Boolean(left) && layer.getVisible())' in js
