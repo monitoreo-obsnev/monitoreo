@@ -170,7 +170,7 @@ MO.map = (() => {
 				dim = e.target.checked;
 				layer.setStyle(style(result, band, dim));
 				legend(box, result, band, dim);
-			}}), L(`Gray where the trend is not significant (p ≥ ${MO.num(result.significance.alpha)})`,
+			}}), L(`Grey where the trend is not significant (p ≥ ${MO.num(result.significance.alpha)})`,
 				`En gris donde la tendencia no es significativa (p ≥ ${MO.num(result.significance.alpha)})`)));
 		}
 		controls.append(

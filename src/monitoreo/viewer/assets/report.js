@@ -9,10 +9,10 @@
 	const main = document.getElementById('report');
 	const id = new URLSearchParams(location.search).get('id') || '';
 	MO.json('catalog.json').then((c) => MO.footer(c)).catch(() => {});
-	const back = () => el('a', {href: MO.href('./')}, L('Go to the catalog of results', 'Ir al catálogo de resultados'));
+	const back = () => el('a', {href: MO.href('./')}, L('Go to the catalogue of results', 'Ir al catálogo de resultados'));
 	if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) {
 		main.replaceChildren(el('div', {class: 'error', role: 'alert'},
-			L('No report given: go back to the catalog and choose one. ', 'No se ha indicado ningún informe: vuelve al catálogo y elige uno. '),
+			L('No report given: go back to the catalogue and choose one. ', 'No se ha indicado ningún informe: vuelve al catálogo y elige uno. '),
 			back()));
 		return;
 	}
@@ -66,10 +66,10 @@
 		report.tags?.length > 0 && [L('Tags', 'Etiquetas'), el('span', {class: 'tags'}, report.tags.map((t) =>
 			el('a', {class: 'chip tag', href: MO.href(`./?tag=${encodeURIComponent(t)}`),
 				title: L(`The reports with the tag ${t}`, `Los informes con la etiqueta ${t}`)}, t)))],
-		report.license && [L('License', 'Licencia'), MO.license(report.license)],
+		report.license && [L('Licence', 'Licencia'), MO.license(report.license)],
 	].filter(Boolean);
 	const head = el('header', {class: 'report-head'},
-		el('a', {class: 'back', href: MO.href('./')}, L('← Catalog of results', '← Catálogo de resultados')),
+		el('a', {class: 'back', href: MO.href('./')}, L('← Catalogue of results', '← Catálogo de resultados')),
 		el('div', {class: 'kicker'}, region.name || ''),
 		el('h1', {}, report.title),
 		report.summary && el('p', {class: 'lead'}, report.summary),
@@ -178,9 +178,9 @@
 	parts.push(el('section', {class: 'prose'}, el('h2', {}, L('How to cite', 'Cómo citar')),
 		el('p', {}, `${(report.authors || []).join('; ')} (${report.published.slice(0, 4)}). ${region.full_name || region.name}: ` +
 			`${report.title} ${L('Results of MonitorEO-OBSNEV', 'Resultados de MonitorEO-OBSNEV')}, ${MO.date(report.published)}. `, el('a', {href: url}, url)),
-		report.license && el('p', {}, L('The data and maps of this report are published under the license ',
+		report.license && el('p', {}, L('The data and maps of this report are published under the ',
 			'Los datos y mapas de este informe se publican con la licencia '), MO.license(report.license),
-		report.license.text ? `: ${report.license.text}` : '.')));
+		L(' licence', ''), report.license.text ? `: ${report.license.text}` : '.')));
 
 	main.replaceChildren(...parts);
 	if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();

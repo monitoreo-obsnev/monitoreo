@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Results viewer**: Clearer English in what a published report says: the licence ("even commercially, provided the source is credited"), how the colours of each map were stretched ("between the 1st and 99th percentiles of the values in the map"), the layers of a comparison named by their seasons ("Difference (2014-15 to 2024-25 minus 1984-85 to 1994-95, October to July)", "Comparison period" instead of "Other period"), "Sen's line", the name of an index on the axis of a chart instead of "[unitless]", and British spelling throughout the pages (catalogue, licence, grey), as in "Colours".
+
 ### [v0.3.96](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.96) · 2026-11-30 · package 0.3.106
 
 - **Results viewer**: The maps zoom in and out with the mouse wheel alone (they needed Ctrl or ⌘), and a box «Show the layer» hides the layer of the result, to see the base map under it.

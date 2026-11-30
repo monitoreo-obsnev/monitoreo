@@ -114,11 +114,11 @@ PNOA_CREDIT_ES = 'Ortofoto PNOA CC BY 4.0 scne.es (Instituto Geográfico Naciona
 # does not give one
 LICENSES = {
 	'CC-BY-4.0': {'name': 'CC BY 4.0', 'url': 'https://creativecommons.org/licenses/by/4.0/deed.en',
-	              'text': 'they can be copied, redistributed and adapted for any purpose, also commercially, citing the '
-	                      'source.'},
+	              'text': 'they can be copied, redistributed and adapted for any purpose, even commercially, provided '
+	                      'the source is credited.'},
 	'CC-BY-SA-4.0': {'name': 'CC BY-SA 4.0', 'url': 'https://creativecommons.org/licenses/by-sa/4.0/deed.en',
-	                 'text': 'they can be copied, redistributed and adapted for any purpose, also commercially, citing '
-	                         'the source and with the same license.'},
+	                 'text': 'they can be copied, redistributed and adapted for any purpose, even commercially, provided '
+	                         'the source is credited and adaptations are shared under the same licence.'},
 	'CC0-1.0': {'name': 'CC0 1.0', 'url': 'https://creativecommons.org/publicdomain/zero/1.0/deed.en',
 	            'text': 'public domain: they can be used for any purpose without conditions.'},
 }
@@ -160,11 +160,11 @@ BANDS = {
 	'tau': ("Kendall's τ", ''),
 	'z': ('Mann-Kendall Z', ''),
 	'p_value': ('Mann-Kendall p-value', ''),
-	'intercept': ('Value of the Sen line in the first year', '{u}'),
+	'intercept': ("Value of Sen's line in the first year", '{u}'),
 	'n': ('Years with data', 'years'),
 	'difference': ('Difference', '{u}'),
 	'reference': ('Reference period', '{u}'),
-	'other': ('Other period', '{u}'),
+	'other': ('Comparison period', '{u}'),
 	'reference_std': ('Standard deviation between the years of the reference period', '{u}'),
 	'dnbr': ('dNBR (NBR before − NBR after)', ''),
 	'severity': ('Severity (USGS scale)', ''),
@@ -232,7 +232,7 @@ BANDS_ES = {
 	'n': ('Años con datos', 'años'),
 	'difference': ('Diferencia', '{u}'),
 	'reference': ('Periodo de referencia', '{u}'),
-	'other': ('Otro periodo', '{u}'),
+	'other': ('Periodo de comparación', '{u}'),
 	'reference_std': ('Desviación típica entre los años del periodo de referencia', '{u}'),
 	'dnbr': ('dNBR (NBR antes − NBR después)', ''),
 	'severity': ('Severidad (escala del USGS)', ''),
@@ -478,6 +478,41 @@ def season_text(season, lang='en'):
 	if whole:
 		return f' ({months[m1 - 1]} to {months[m2 - 1]})'
 	return f' ({d1} {months[m1 - 1]} to {d2} {months[m2 - 1]})'
+
+
+def comparison_periods(args, lang='en'):
+	"""(reference, other, months) of a comparison of two periods (download_comparison ARGS) as the names of its layers
+	say them: with a season, by its years ('1984-85 to 1994-95' for a season across the new year, '2017-2019' for
+	another) and its months ('October to July'); without one, by their dates ('1 Oct 1984 to 31 Jul 1995', '2017-2019').
+	In Spanish with «a» ('1984-85 a 1994-95', 'octubre a julio')."""
+	to = ' a ' if _es(lang) else ' to '
+	season = args.get('season')
+	cross = bool(season) and int(str(season[0])[:2]) > int(str(season[1])[:2])
+
+	def years(start, end):
+		start, end = str(start)[:10], str(end)[:10]
+		y1, y2 = int(start[:4]), int(end[:4])
+		if not season:
+			return period_text(start, end, lang).replace(' - ', to)
+		if cross:  # its seasons are named by their two years: 1984-85
+			first = y1 if int(start[5:7]) >= int(str(season[0])[:2]) else y1 - 1
+			last = (y2 if int(end[5:7]) <= int(str(season[1])[:2]) else y2 + 1) - 1
+			name = lambda y: f'{y}-{str(y + 1)[2:]}'
+			return name(first) if first == last else f'{name(first)}{to}{name(last)}'
+		return str(y1) if y1 == y2 else f'{y1}-{y2}'
+
+	ref = years(args['start'], args['end']) if args.get('start') and args.get('end') else ''
+	oth = years(args['other_start'], args['other_end']) if args.get('other_start') and args.get('other_end') else ''
+	return ref, oth, season_text(season, lang).strip()[1:-1] if season else ''
+
+
+def _ordinal(p):
+	"""'1st', '2nd', '99th' or '2.5th' of a percentile P."""
+	x = float(p)
+	if not x.is_integer():
+		return f'{x:g}th'
+	n = int(x)
+	return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
 def _var(args):
@@ -866,6 +901,43 @@ def _over_es(over):
 	return 'los valores del mapa sobre la región'
 
 
+def _over_en(over):
+	"""What the percentiles of a stretch are of, as the viewer says it: 'the values in the map', not 'of the file'."""
+	over = over or 'the values of the map over the region'
+	return {'the values of the file': 'the values in the map', 'the difference in the file': 'the difference',
+	        'the slope in the file': 'the slope in the map', 'the z in the file': 'the z in the map'}.get(over, over)
+
+
+def stretch_text_en(stretch):
+	"""How the range of the colours of a map was computed (a STRETCH of maps.stretch_of, or of the services), in the
+	English of the viewer: as maps.stretch_text, with the percentiles as ordinals («stretched between the 1st and 99th
+	percentiles of the values in the map»); '' for a fixed range, the frames of an animation, or without it (the text
+	of the result is shown then)."""
+	if not isinstance(stretch, dict) or stretch.get('per_frame'):
+		return ''
+	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
+	over = _over_en(stretch.get('over'))
+	symmetric = (f'symmetric around 0, up to the larger absolute value of the {_ordinal(lo)} and {_ordinal(hi)} '
+	             f'percentiles of {over}' if stretch.get('symmetric') and lo is not None else '')
+	if m == 'given':
+		return 'range given by the user (vmin and vmax)'
+	if m == 'catalog':
+		return maps.CATALOG_TEXT[len('the '):]
+	if m == 'mixed':
+		end = 'minimum' if stretch.get('given') == 'min' else 'maximum'
+		if stretch.get('catalog'):
+			return f'{end} given by the user, the other end from {maps.CATALOG_TEXT}'
+		if symmetric:
+			return f'{end} given by the user, the other end {symmetric}'
+		if lo is None:
+			return ''
+		other = _ordinal(hi) if stretch.get('given') == 'min' else _ordinal(lo)
+		return f'{end} given by the user, the other end the {other} percentile of {over}'
+	if m == 'percentiles' and lo is not None:
+		return symmetric or f'stretched between the {_ordinal(lo)} and {_ordinal(hi)} percentiles of {over}'
+	return ''
+
+
 def stretch_text_es(stretch):
 	"""How the range of the colours of a map was computed (a STRETCH of maps.stretch_of, or of the services: method
 	fixed, catalog, given, mixed or percentiles), in Spanish, as maps.stretch_text; '' without it."""
@@ -908,10 +980,9 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	chosen = result.get('stretch') if isinstance(result.get('stretch'), dict) else {}
 	pct = tuple(chosen.get('percentiles') or maps.STRETCH)  # those the user chose for the map, or 1 and 99
 	stats = {name: _stats(a, pct) for name, a in arrays.items()}
-	ref = period_text(args['start'], args['end'], lang) if args.get('start') and args.get('end') else ''
-	oth = period_text(args['other_start'], args['other_end'], lang) \
-		if args.get('other_start') and args.get('other_end') else ''
-	pair = [s for n, s in stats.items() if n in ('reference', 'other', 'nbr_before', 'nbr_after') and s]
+	ref, oth, months = comparison_periods(args, lang)
+	months = f', {months}' if months else ''
+	pair =[s for n, s in stats.items() if n in ('reference', 'other', 'nbr_before', 'nbr_after') and s]
 	pair_range = (min(s['p_low'] for s in pair), max(s['p_high'] for s in pair)) if pair else (None, None)
 	out = []
 	for name, st in stats.items():
@@ -919,10 +990,11 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 		if label is None:  # a single band map (download_image): the variable
 			label = _vname(entry, lang) or _var(args) or name
 		if tool == 'download_comparison' and name in ('reference', 'other', 'difference'):
-			label = ({'reference': f'Periodo de referencia ({ref})', 'other': f'Otro periodo ({oth})',
-			          'difference': f'Diferencia ({oth} − {ref})'} if es else
-			         {'reference': f'Reference period ({ref})', 'other': f'Other period ({oth})',
-			          'difference': f'Difference ({oth} − {ref})'})[name]
+			label = ({'reference': f'Periodo de referencia ({ref}{months})',
+			          'other': f'Periodo de comparación ({oth}{months})',
+			          'difference': f'Diferencia ({oth} menos {ref}{months})'} if es else
+			         {'reference': f'Reference period ({ref}{months})', 'other': f'Comparison period ({oth}{months})',
+			          'difference': f'Difference ({oth} minus {ref}{months})'})[name]
 		u = u.replace('{u}/year', unit_text(unit, per_year=True, lang=lang)).replace(
 			'{u}/año', unit_text(unit, per_year=True, lang=lang)).replace('{u}', unit_text(unit, lang=lang))
 		lo, hi = (st['p_low'], st['p_high']) if st else (None, None)
@@ -956,7 +1028,7 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result
-				how = stretch_text_es(chosen) if es else chosen.get('text')
+				how = stretch_text_es(chosen) if es else stretch_text_en(chosen) or chosen.get('text')
 			elif es:
 				pct_text = f'los percentiles {lo_p} y {hi_p} de los valores de la banda'
 				how = (f'estirado entre el percentil {lo_p} más bajo y el percentil {hi_p} más alto de los dos periodos'
@@ -964,11 +1036,12 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 				       f'simétrico alrededor de 0, hasta el mayor en valor absoluto de {pct_text}'
 				       if name in DIVERGING_BANDS else f'estirado entre {pct_text}')
 			else:
-				pct_text = f'the percentiles {lo_p} and {hi_p} of the values of the band'
-				how = (f'stretched between the lowest percentile {lo_p} and the highest percentile {hi_p} of the two '
-				       'periods' if name in ('reference', 'other', 'nbr_before', 'nbr_after') else
-				       f'symmetric around 0, up to the largest in absolute value of {pct_text}'
-				       if name in DIVERGING_BANDS else f'stretched between {pct_text}')
+				lo_o, hi_o = _ordinal(pct[0]), _ordinal(pct[1])
+				how = (f"stretched from the lower of the two periods' {lo_o} percentiles to the higher of their {hi_o} "
+				       'percentiles' if name in ('reference', 'other', 'nbr_before', 'nbr_after') else
+				       f'symmetric around 0, up to the larger absolute value of the {lo_o} and {hi_o} percentiles of '
+				       'this layer' if name in DIVERGING_BANDS else
+				       f'stretched between the {lo_o} and {hi_o} percentiles of this layer')
 			if how:
 				legend['how'] = how
 		out.append({'name': name, 'label': label, 'unit': u, 'legend': legend, 'stats': st})
@@ -1372,6 +1445,8 @@ def _ylabel_text(text, args, lang='en'):
 	"""The title of a y axis written by the services (services._ylabel: the axis of the catalog and the unit, e.g.
 	'Snow Cover Frequency (SCF) [%]', or 'Coefficient of variation [%]') in LANG: in Spanish, with the name of the
 	variable in Spanish and the words of the unit."""
+	if text and str(text).strip() == '[unitless]':  # an index without unit: its name on the axis, not «[unitless]»
+		return args.get('variable') or text
 	if not _es(lang) or not text:
 		return text
 	text = str(text)
@@ -1506,7 +1581,7 @@ def _results(item, files, n, lang='en'):
 			entry['names'] = [period_text(args.get('start'), args.get('end'), lang),
 			                  period_text(args.get('other_start'), args.get('other_end'), lang)] \
 				if args.get('start') and args.get('other_start') else \
-				(['Periodo de referencia', 'Otro periodo'] if es else ['Reference period', 'Other period'])
+				(['Periodo de referencia', 'Periodo de comparación'] if es else ['Reference period', 'Comparison period'])
 		if chart == 'burn_severity':
 			# the classes of its index (those of the USGS, or of Miller & Thode 2007: a CSV with rdnbr_min)
 			index = 'RdNBR' if 'rdnbr_min' in _columns(res['csv']) else res.get('index') or burn_index(args)
