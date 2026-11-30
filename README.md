@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Results viewer**: The maps zoom in and out with the mouse wheel alone (they needed Ctrl or ⌘), and a box «Show the layer» hides the layer of the result, to see the base map under it.
+
 ### [v0.3.95](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.95) · 2026-11-29 · package 0.3.105
 
 - **All tools**: The leaf area index (LAI) and the NDCI have their names in Spanish (they were in English: the Spanish reports of the results viewer, the assistant and the app showed them so), and in French and German.

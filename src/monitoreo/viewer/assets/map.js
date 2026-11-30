@@ -157,7 +157,7 @@ MO.map = (() => {
 			controls.append(el('div', {class: 'field'}, el('label', {for: `${id}-left`}, L('Compare with (left)', 'Comparar con (izquierda)')),
 				el('select', {id: `${id}-left`, onchange: (e) => {
 					left = result.bands.find((b) => b.name === e.target.value) || null;
-					compared.setVisible(Boolean(left));
+					compared.setVisible(Boolean(left) && layer.getVisible());
 					swipe.disabled = !left;
 					if (left) compared.setStyle(style(result, left, false));
 					map && map.render();
@@ -182,10 +182,15 @@ MO.map = (() => {
 				}}, BASEMAPS.map(([v, label]) => el('option', {value: v, selected: v === initial[0]}, label)))),
 			el('div', {class: 'field'}, el('label', {for: `${id}-opacity`}, L('Opacity', 'Opacidad')),
 				el('input', {id: `${id}-opacity`, type: 'range', min: 0, max: 1, step: 0.05, value: 0.9,
-					oninput: (e) => { layer.setOpacity(Number(e.target.value)); compared.setOpacity(Number(e.target.value)); }})));
+					oninput: (e) => { layer.setOpacity(Number(e.target.value)); compared.setOpacity(Number(e.target.value)); }})),
+			// the layer of the result on or off, to see the base map under it (and the layer of the comparison with it)
+			el('label', {class: 'check'}, el('input', {id: `${id}-show`, type: 'checkbox', checked: true, onchange: (e) => {
+				layer.setVisible(e.target.checked);
+				compared.setVisible(e.target.checked && Boolean(left));
+			}}), L('Show the layer', 'Mostrar la capa')));
 		container.append(controls, target, box,
-			el('p', {class: 'map-note'}, L('Click on the map to see the values of all the layers at that pixel; zoom in with the buttons or with Ctrl (⌘) and the mouse wheel',
-				'Haz clic en el mapa para ver los valores de todas las capas en ese píxel; acerca con los botones o con Ctrl (⌘) y la rueda del ratón') +
+			el('p', {class: 'map-note'}, L('Click on the map to see the values of all the layers at that pixel; zoom in and out with the mouse wheel or the buttons',
+				'Haz clic en el mapa para ver los valores de todas las capas en ese píxel; acerca y aleja con la rueda del ratón o con los botones') +
 				(result.resolution ? L(` (pixels of ${MO.num(result.resolution)} m`, ` (píxeles de ${MO.num(result.resolution)} m`) : '') +
 				(result.images ? L(`; mean of ${result.images} images)`, `; media de ${result.images} imágenes)`) : result.resolution ? ')' : '') + '.'));
 		legend(box, result, band, dim);
@@ -199,9 +204,8 @@ MO.map = (() => {
 			map = new ol.Map({
 				target, layers: [background, layer, compared], overlays: [overlay],
 				view: new ol.View({projection: 'EPSG:3857', maxZoom: 19}),
-				// the wheel scrolls the page; with Ctrl or ⌘ it zooms the map
-				interactions: ol.interaction.defaults.defaults({mouseWheelZoom: false}).extend([
-					new ol.interaction.MouseWheelZoom({condition: ol.events.condition.platformModifierKeyOnly})]),
+				// the mouse wheel zooms the map in and out without Ctrl (the interactions of OpenLayers by default); the page
+				// scrolls with the wheel outside the map
 				controls: ol.control.defaults.defaults({
 					zoomOptions: {zoomInTipLabel: L('Zoom in', 'Acercar'), zoomOutTipLabel: L('Zoom out', 'Alejar')},
 					rotateOptions: {tipLabel: L('Reset rotation', 'Restablecer la rotación')},
