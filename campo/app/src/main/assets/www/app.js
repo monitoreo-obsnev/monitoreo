@@ -1215,7 +1215,7 @@
   }
   // The chart of a series or a trend R in the canvas CV
   function chartFor(cv, r) {
-    var ink = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#666';
+    var ink = cssVar('--muted', '#666'), grid = cssVar('--line', '#ddd');
     var ds, labels;
     if (r.kind === 'series') {
       labels = r.rows.map(function (x) { return x.date; });
@@ -1234,7 +1234,7 @@
     return new Chart(cv, {type: 'line', data: {labels: labels, datasets: ds},
       options: {responsive: true, maintainAspectRatio: false, animation: false,
         plugins: {legend: {display: false}},
-        scales: {x: {ticks: {color: ink, maxTicksLimit: 6}}, y: {ticks: {color: ink}}}}});
+        scales: {x: {ticks: {color: ink, maxTicksLimit: 6}, grid: {color: grid}}, y: {ticks: {color: ink}, grid: {color: grid}}}}});
   }
   $('an-results').onclick = function (ev) {
     var b = ev.target.closest('button');
@@ -1425,6 +1425,33 @@
     installed = {version: i.version, platform: i.platform === 'ios' ? 'ios' : 'android'};
     checkUpdate(false);
   }).catch(function () { $('app-version').textContent = t('(navegador)'); drawUpdate(); });
+
+  // Appearance: light, dark or that of the phone (theme.js) ---------------------------------------------------------
+
+  function cssVar(name, def) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || def;
+  }
+  function themeChanged(mode, dark) {
+    native('setTheme', {mode: mode, dark: dark}).catch(function () { /* in the browser: no bars to colour */ });
+    var ink = cssVar('--muted', '#666'), grid = cssVar('--line', '#ddd');
+    if (window.Chart && Chart.instances) Object.keys(Chart.instances).forEach(function (k) {  // the charts already drawn
+      var c = Chart.instances[k], o = c.config.options, sc = o.scales = o.scales || {};
+      ['x', 'y'].forEach(function (a) {
+        if (!sc[a]) return;
+        sc[a].ticks = sc[a].ticks || {}; sc[a].ticks.color = ink;
+        sc[a].grid = sc[a].grid || {}; sc[a].grid.color = grid;
+      });
+      c.update('none');
+    });
+  }
+  if (window.CampoTheme) {
+    $('theme-mode').value = CampoTheme.mode();
+    $('theme-mode').onchange = function () { CampoTheme.set(this.value); };
+    document.addEventListener('campotheme', function (ev) { themeChanged(ev.detail.mode, ev.detail.dark); });
+    themeChanged(CampoTheme.mode(), CampoTheme.isDark());
+  } else {
+    $('theme-mode').closest('.card').classList.add('hidden');
+  }
 
   // Tabs, network, back button ---------------------------------------------------------------------------------------
 
