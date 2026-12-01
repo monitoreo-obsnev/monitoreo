@@ -2,10 +2,10 @@
   --bg: #f4f6f3; --card: #ffffff; --ink: #1d2a22; --muted: #5d6b62; --line: #dde3dd;
   --accent: #2f7d4f; --accent-ink: #ffffff; --warn: #b5481d; --chip: #e8f1eb;
 }
-@media (prefers-color-scheme: dark) {
-  :root { --bg: #111613; --card: #1b221d; --ink: #e5ece6; --muted: #9aa89f; --line: #2c3730;
-    --accent: #5cb37f; --accent-ink: #0d1510; --warn: #ef8a5f; --chip: #223128; }
-}
+:root { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark;
+  --bg: #111613; --card: #1b221d; --ink: #e5ece6; --muted: #9aa89f; --line: #2c3730;
+  --accent: #5cb37f; --accent-ink: #0d1510; --warn: #ef8a5f; --chip: #223128; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink);
   font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
@@ -133,3 +133,12 @@ body.dl-mode .map-tools, body.dl-mode .legend { display: none; }
 .ask-bar .send { width: 42px; height: 42px; border-radius: 21px; padding: 0; background: var(--accent); color: var(--accent-ink);
   border-color: var(--accent); font-size: 17px; flex-shrink: 0; }
 .ask-bar .send.stop { background: var(--warn); border-color: var(--warn); }
+
+/* Leaflet in dark mode (theme.js): its controls and popups with the colours of the page; the base map stays as it is */
+[data-theme="dark"] .leaflet-container { background: var(--bg); }
+[data-theme="dark"] .leaflet-popup-content-wrapper, [data-theme="dark"] .leaflet-popup-tip { background: var(--card); color: var(--ink); }
+[data-theme="dark"] .leaflet-container a.leaflet-popup-close-button { color: var(--muted); }
+[data-theme="dark"] .leaflet-bar a { background: var(--card); color: var(--ink); border-bottom-color: var(--line); }
+[data-theme="dark"] .leaflet-control-attribution { background: rgba(27,34,29,.8); color: var(--muted); }
+[data-theme="dark"] .leaflet-control-attribution a { color: var(--accent); }
+[data-theme="dark"] .toast { background: #e5ece6; color: #111613; }

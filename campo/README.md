@@ -6,12 +6,12 @@ de MonitorEO calculadas en Google Earth Engine en cada punto, con el mismo códi
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.0.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.1.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.0.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.1.apk
    ```
 
 2. Ajustes → cuenta:
@@ -106,6 +106,8 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.1** (2026-11-29): modo oscuro. En Ajustes → Apariencia se elige el tema: automático (el del teléfono),
+  claro u oscuro. Detalles y cómo llevarlo a `monitoreo`: `docs/MODO-OSCURO.md`.
 - **0.5.0** (2026-11-26): la app está en español y en inglés.
   - El botón EN/ES de la cabecera cambia el idioma; se recarga la página y se conservan los puntos, los resultados y
     los ajustes.
