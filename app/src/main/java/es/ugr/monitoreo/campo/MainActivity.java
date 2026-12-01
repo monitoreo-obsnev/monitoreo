@@ -6,15 +6,20 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
 import android.database.Cursor;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -67,6 +72,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences("campo", MODE_PRIVATE);
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) WebView.setWebContentsDebuggingEnabled(true);
         web = new WebView(this);
+        web.setBackgroundColor(isSystemDark() ? 0xFF111613 : 0xFFF4F6F3);  // no white flash before theme.js
         setContentView(web);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -119,6 +125,40 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Light or dark (theme.js) ------------------------------------------------------------------------------------------
+    // The native theme is light, so the WebView always says light to prefers-color-scheme: the page asks
+    // Android.systemDark() instead, is told when the phone changes (configChanges uiMode: no restart) and tells with
+    // setTheme the mode it shows, with which the bars of the system take the colours of the page.
+
+    boolean isSystemDark() {
+        return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration c) {
+        super.onConfigurationChanged(c);
+        if (web != null) web.evaluateJavascript("window.campoSystemTheme && window.campoSystemTheme()", null);
+    }
+
+    @SuppressWarnings("deprecation")
+    void applyTheme(boolean dark) {
+        Window w = getWindow();
+        int bar = dark ? 0xFF1B221D : 0xFFFFFFFF;  // --card of style.css
+        w.setStatusBarColor(bar);  // ignored from Android 15 (edge to edge): the page is drawn under the bars
+        w.setNavigationBarColor(bar);
+        web.setBackgroundColor(dark ? 0xFF111613 : 0xFFF4F6F3);  // --bg
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController c = w.getInsetsController();
+            int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            if (c != null) c.setSystemBarsAppearance(dark ? 0 : light, light);
+        } else {
+            View d = w.getDecorView();
+            int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            int f = d.getSystemUiVisibility();
+            d.setSystemUiVisibility(dark ? f & ~light : f | light);
+        }
+    }
+
     @Override
     public void onBackPressed() {
         web.evaluateJavascript("window.onBack ? window.onBack() : false", v -> {
@@ -152,6 +192,12 @@ public class MainActivity extends Activity {
     }
 
     class Bridge {
+        /** Whether the phone is in dark mode (theme.js asks it before the page is drawn, so it is synchronous). */
+        @JavascriptInterface
+        public boolean systemDark() {
+            return isSystemDark();
+        }
+
         @JavascriptInterface
         public void call(String cb, String method, String arg) {
             switch (method) {
@@ -163,6 +209,16 @@ public class MainActivity extends Activity {
                     return;
                 case "saveFile":
                     main.post(() -> save(cb, arg));
+                    return;
+                case "setTheme":  // {mode, dark}: the mode the page shows (theme.js)
+                    boolean dark = false;
+                    try {
+                        dark = new JSONObject(arg).optBoolean("dark");
+                    } catch (Exception ignored) {
+                    }
+                    final boolean d = dark;
+                    main.post(() -> applyTheme(d));
+                    answer(cb, "{}");
                     return;
                 case "locate":
                     main.post(() -> locate(cb));

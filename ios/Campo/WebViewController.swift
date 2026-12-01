@@ -142,6 +142,11 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         case "openFile": pick(id, serviceAccount: false)
         case "saveFile": save(id, arg)
         case "locate": locate(id)
+        case "setTheme":  // {mode, dark} of theme.js: the native views (bars, background, dialogs) in that mode;
+            // auto leaves that of the phone, so that prefers-color-scheme of the page follows it again
+            let mode = (try? object(arg))?["mode"] as? String ?? "auto"
+            overrideUserInterfaceStyle = mode == "dark" ? .dark : mode == "light" ? .light : .unspecified
+            answer(id, "{}")
         case "setLang":
             english = arg == "en"
             answer(id, "{}")

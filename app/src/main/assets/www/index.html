@@ -6,6 +6,8 @@
 <title>MonitorEO Campo</title>
 <link rel="stylesheet" href="lib/leaflet/leaflet.css">
 <link rel="stylesheet" href="style.css">
+<meta name="theme-color" content="#ffffff">
+<script src="theme.js"></script>  <!-- light or dark, before the page is drawn -->
 </head>
 <body>
 <header>
@@ -180,6 +182,15 @@
       </div>
       <div class="row wrap"><button id="ai-test" class="small">Probar el modelo</button></div>
       <div id="ai-test-state" class="muted small"></div>
+    </div>
+    <div class="card">
+      <b>Apariencia</b>
+      <label>Tema <select id="theme-mode">
+        <option value="auto">Automático (el del teléfono)</option>
+        <option value="light">Claro</option>
+        <option value="dark">Oscuro</option>
+      </select></label>
+      <p class="muted small">El modo oscuro cansa menos la vista de noche y gasta menos batería en pantallas OLED.</p>
     </div>
     <div class="card">
       <b>Mapas sin conexión</b>

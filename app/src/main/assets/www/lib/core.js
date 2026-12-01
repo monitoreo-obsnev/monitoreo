@@ -115,6 +115,10 @@ var MonitorEO = (function () {
 		'count or pN (percentile N, e.g. p95, p2.5)';
 	var SIMPLE = ['mean', 'median', 'mode', 'min', 'max', 'sum', 'std', 'cv', 'count'];
 	var DAYS = 'days';  // composite.DAYS: the snow cover days, the only metric of the variable SCD (see days)
+	var MELT = 'melt';  // composite.MELT: the snow melt-out day, the only metric of the variable SMOD (see melt)
+	var MELT_SEASON = ['01-01', '08-31'];  // composite.MELT_SEASON: its season when none is given
+	// composite.ONLY: the metrics of one variable, that the others do not take, and what each one is
+	var ONLY = {days: 'that of the snow cover days (variable SCD)', melt: 'that of the snow melt-out day (variable SMOD)'};
 	// composite.CV: the coefficient of variation, 100 × the standard deviation / the mean, in % (Pearson 1896), of the
 	// images of each pixel or of the pixels of a region, computed from the reducers of the mean and of the standard
 	// deviation (population), without a value where the mean is 0; composite.SPREAD: the metrics whose values are not in
@@ -137,6 +141,20 @@ var MonitorEO = (function () {
 		return typeof metric === 'string' && metric.trim().toLowerCase() === DAYS;
 	}
 
+	// composite.is_melt
+	function isMelt(metric) {
+		return typeof metric === 'string' && metric.trim().toLowerCase() === MELT;
+	}
+
+	// composite.check_step: error if METRIC is that of the snow melt-out day ('melt'), one per season of each year, and
+	// STEP (of a series, a trend, an animation, or the temporal aggregation of a map) is shorter than a year
+	function checkStep(metric, step) {
+		if (isMelt(metric) && step !== 'annual' && step !== 'period') {
+			throw new Error("the snow melt-out day (metric '" + MELT + "') is one per year (or season of each year): " +
+				"use the step 'annual' (temporal 'annual' or 'period' for a map), not '" + step + "'");
+		}
+	}
+
 	// composite.reducer (that of the coefficient of variation: of the mean and the standard deviation, outputs mean and
 	// stdDev, from which cv and cvValue compute it)
 	function reducer(metric) {
@@ -153,7 +171,7 @@ var MonitorEO = (function () {
 	// composite.check_metric: error if METRIC is not valid (without Earth Engine)
 	function checkMetric(metric) {
 		var m = String(metric).trim().toLowerCase();
-		if (SIMPLE.indexOf(m) >= 0 || m === DAYS) return;
+		if (SIMPLE.indexOf(m) >= 0 || ONLY[m]) return;
 		var p = /^p(\d+(?:\.\d+)?)$/.exec(m);
 		if (!(p && Number(p[1]) <= 100)) throw new Error('unknown metric ' + metric + ': use ' + METRICS);
 	}
@@ -289,6 +307,32 @@ var MonitorEO = (function () {
 			.toFloat().rename('value');
 	}
 
+	// composite.SNOW: an image of the snow (100 = snow, 0 = no snow) has snow from 50 up (not SNOW: that name is the
+	// table of the snow products below, and a second var of the same name in this scope would replace this one)
+	var SNOW_FROM = 50;
+
+	// composite.melt: image ('value') of the snow melt-out day of the images of COL (100 = snow, 0 = no snow) between
+	// START and END (dates or 'YYYY-MM-DD', END excluded): the day of the year (1 = 1 January of the year of the last day
+	// of the window) of the first image without snow after the last image with snow; with no image with snow, that of
+	// the first image without snow; masked where the snow does not go in the window or no image is clear
+	function melt(col, start, end) {
+		start = asDate(start);
+		end = asDate(end);
+		var jan1 = ee.Date(iso(ymd(addDays(end, -1).getUTCFullYear(), 1, 1)));
+		col = col.filterDate(iso(start), iso(end));
+		var daysOf = col.map(function (img) {
+			img = ee.Image(img);
+			var value = img.select('value');
+			var doy = ee.Image.constant(ee.Date(img.get('system:time_start')).difference(jan1, 'day').floor().add(1))
+				.toFloat();
+			return doy.updateMask(value.gte(SNOW_FROM)).rename('snow').addBands(doy.updateMask(value.lt(SNOW_FROM)).rename('free'));
+		});
+		var last = daysOf.select('snow').max().unmask(-1e6);  // no image with snow: before every image
+		var after = daysOf.select('free').map(function (i) { return ee.Image(i).updateMask(ee.Image(i).gt(last)); });
+		var empty = ee.Image.constant(0).toFloat().rename('value').updateMask(0);
+		return ee.Image(ee.Algorithms.If(col.size().gt(0), after.min().toFloat().rename('value'), empty));
+	}
+
 	// composite.spans: [first day, day after the last] of the spans over which the snow cover days of PERIOD are
 	// averaged with temporal 'period': its seasons, or, without a season, the spans of 12 months from its first day
 	function spans(period, season) {
@@ -306,11 +350,15 @@ var MonitorEO = (function () {
 	}
 
 	// composite.reduce_span: image of the images of COL between START and END (dates or 'YYYY-MM-DD', END excluded)
-	// reduced with RED (see reduce), or, for the snow cover days ('days'), their days (see days)
+	// reduced with RED (see reduce), or, for the snow cover days ('days'), their days (see days), and for the snow
+	// melt-out day ('melt'), its day (see melt)
 	function reduceSpan(col, red, start, end, bands, mosaic) {
-		if (isDays(red)) {
-			if (bands && bands.length > 1) throw new Error('the snow cover days have no true colour');
-			return days(col, start, end);
+		if (isDays(red) || isMelt(red)) {
+			if (bands && bands.length > 1) {
+				throw new Error(isDays(red) ? 'the snow cover days have no true colour' :
+					'the snow melt-out day has no true colour');
+			}
+			return isDays(red) ? days(col, start, end) : melt(col, start, end);
 		}
 		return reduce(col.filterDate(iso(asDate(start)), iso(asDate(end))), red, bands, mosaic);
 	}
@@ -334,13 +382,15 @@ var MonitorEO = (function () {
 	// the variable ('value') and its true colour (red, green, blue)
 	function composite(col, metric, temporal, interannual, period, season, bands) {
 		bands = bands || ['value'];
-		var wins = windows(period, season);
 		checkMetric(metric);
+		checkStep(metric, temporal);
+		season = season || (isMelt(metric) ? MELT_SEASON : null);
+		var wins = windows(period, season);
 		var red = metric, mos = mosaic(metric, bands);
 		if (temporal === 'period') {
-			if (isDays(metric)) {  // the snow cover days: the mean of those of each season or year
+			if (isDays(metric) || isMelt(metric)) {  // the mean of those of each season or year
 				return reduce(ee.ImageCollection.fromImages(spans(period, season).map(function (sp) {
-					return days(col, sp[0], sp[1]);
+					return reduceSpan(col, metric, sp[0], sp[1], bands);
 				})), 'mean');
 			}
 			return reduce(col.filter(dateFilter(wins)), red, bands, mos);
@@ -397,8 +447,29 @@ var MonitorEO = (function () {
 	var SCENE_CLOUDS ={'Sentinel-2': 'CLOUDY_PIXEL_PERCENTAGE', 'Landsat': 'CLOUD_COVER_LAND'};
 	var QUALITY = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, scene_clouds: null};
 	var FILTERS = ['clouds', 'water', 'snow', 'aerosols'];
-	var MEASURES = {water: ['NDWI', 'Chl-a', 'NDCI', 'WAVI'], snow: ['NDSI', 'SCF', 'SCD'], aerosols: ['ARSL']};
+	var MEASURES = {water: ['NDWI', 'Chl-a', 'NDCI', 'WAVI'], snow: ['NDSI', 'SCF', 'SCD', 'SMOD'], aerosols: ['ARSL']};
 	var S2_SCL = {clouds: [3, 8, 9, 10], water: [6], snow: [11]};
+	// sensors.PERMANENT_WATER (quality {water: 'permanent'})
+	var PERMANENT_WATER = {image: 'JRC/GSW1_4/GlobalSurfaceWater', band: 'occurrence', min: 50};
+
+	// sensors.water_permanent
+	function waterPermanent(quality) {
+		return String((quality || {}).water).toLowerCase() === 'permanent';
+	}
+
+	// sensors.permanent_land
+	function permanentLand() {
+		return ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0).lt(PERMANENT_WATER.min);
+	}
+
+	// fire.burn_quality
+	function burnQuality(quality) {
+		var q = {};
+		Object.keys(quality || {}).forEach(function (k) { q[k] = quality[k]; });
+		var water = q.water === undefined ? true : q.water;
+		if (water === true || ['true', 'auto'].indexOf(String(water).toLowerCase()) >= 0) q.water = 'permanent';
+		return q;
+	}
 	// sensors.SCF: the rules of the snow of the snow cover frequency (SCF) of Landsat and Sentinel-2
 	var SCF = {ndsi: 0.35, green: 0.1, nir: 0.1, toa_green: 0.08, min_elevation: 1500, shadow_reach: 70,
 		scene_clouds: 80, cloud_score: 0.6, dem: 'USGS/SRTMGL1_003'};
@@ -427,6 +498,20 @@ var MonitorEO = (function () {
 	// sensors.REFLECTANCE: the surface reflectance bands of each sensor that the correction applies to
 	var REFLECTANCE = {'Landsat': ['blue', 'green', 'red', 'nir', 'swir1', 'swir2']};
 	var TOPOGRAPHIC_S2 = 'its Level-2A surface reflectance (Sen2Cor) is already corrected for the relief: use Landsat';
+
+	// sensors.HARMONIZE (quality.harmonize): Landsat 5 and 7 as Landsat 8 and 9, OLI = intercept + slope x ETM+ on the
+	// reflectance (OLS of Roy et al. 2016, Table 2): {band of rawCollection: [slope, intercept]}
+	var HARMONIZE = {
+		blue: [0.8474, 0.0003],
+		green: [0.8483, 0.0088],
+		red: [0.9047, 0.0061],
+		nir: [0.8462, 0.0412],
+		swir1: [0.8937, 0.0254],
+		swir2: [0.9071, 0.0172]
+	};
+	var LANDSAT_SR = [2.75e-05, -0.2];  // sensors.LANDSAT_SR: scale and offset of the surface reflectance
+	// sensors.LANDSAT7: Landsat 7 after the failure of its scan line corrector too (quality.landsat7)
+	var LANDSAT7 = {collection: 'LANDSAT/LE07/C02/T1_L2', slc_failure: '2003-05-31'};
 
 	// sensors.TWI: the topographic wetness index (TWI) of MERIT Hydro, ln(a / tan β): the upstream area of MERIT Hydro
 	// is in km² (area_scale: m² in a km²), and tan β is at least min_tan_slope on the flats (see twiImage)
@@ -543,6 +628,70 @@ var MonitorEO = (function () {
 		}
 	}
 
+	// sensors._yes: whether QUALITY asks for the option KEY: true, or a text such as 'true', 'yes', 'on' or '1'
+	function yes(quality, key) {
+		var v = quality && typeof quality === 'object' ? quality[key] : null;
+		if (typeof v === 'string') return ['true', 'yes', 'on', '1'].indexOf(v.trim().toLowerCase()) >= 0;
+		return Boolean(v);
+	}
+
+	// sensors.harmonize: whether QUALITY asks for the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (HARMONIZE)
+	function harmonize(quality) {
+		return yes(quality, 'harmonize');
+	}
+
+	// sensors.landsat7: whether QUALITY asks for the images of Landsat 7 after the failure of its scan line corrector
+	function landsat7(quality) {
+		return yes(quality, 'landsat7');
+	}
+
+	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null
+	function noHarmonize(entry) {
+		if (entry.sensor !== 'Landsat') return entry.index + ' (' + entry.sensor + ') is not a variable of Landsat';
+		return noTopographic(entry);
+	}
+
+	// sensors.check_harmonize
+	function checkHarmonize(entry, quality) {
+		if (!harmonize(quality)) return;
+		var why = noHarmonize(entry);
+		if (why) {
+			throw new Error('the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (quality harmonize) is for the ' +
+				'surface reflectance of Landsat: ' + why + '. Leave it off');
+		}
+	}
+
+	// sensors.check_landsat7
+	function checkLandsat7(entry, quality) {
+		if (landsat7(quality) && entry.sensor !== 'Landsat') {
+			throw new Error('quality landsat7 (Landsat 7 after the failure of its scan line corrector) is for the ' +
+				'variables of Landsat, not for ' + entry.index + ' of ' + entry.sensor);
+		}
+	}
+
+	// sensors.landsat_parts: LANDSAT as read with QUALITY (with landsat7, Landsat 7 without its last date)
+	function landsatParts(quality) {
+		var seven = landsat7(quality);
+		return LANDSAT.map(function (l) {
+			return [l[0], l[1], seven && l[0] === LANDSAT7.collection ? null : l[2]];
+		});
+	}
+
+	// sensors._harmonized: the Landsat 5 or 7 collection COL harmonized (HARMONIZE), still as raw values of LANDSAT_SR:
+	// raw' = raw x slope + (intercept + (slope - 1) offset) / scale
+	function harmonized(col) {
+		var scale = LANDSAT_SR[0], offset = LANDSAT_SR[1];
+		var bands = Object.keys(HARMONIZE);
+		var slope = ee.Image.constant(bands.map(function (b) { return HARMONIZE[b][0]; }));
+		var add = ee.Image.constant(bands.map(function (b) {
+			return (HARMONIZE[b][1] + (HARMONIZE[b][0] - 1) * offset) / scale;
+		}));
+		return col.map(function (i) {
+			i = ee.Image(i);
+			return i.addBands(i.select(bands).multiply(slope).add(add).toFloat().rename(bands), null, true);
+		});
+	}
+
 	// sensors._sun: [zenith, azimuth] of the sun of the Landsat scene IMG, in degrees
 	function sun(img) {
 		return [ee.Number(90).subtract(ee.Number(img.get('SUN_ELEVATION'))), ee.Number(img.get('SUN_AZIMUTH'))];
@@ -630,21 +779,57 @@ var MonitorEO = (function () {
 		snow: function (i) { return i.select('SummaryQA').neq(2).and(bits(i.select('DetailedQA'), 14).eq(0)); },
 		aerosols: function (i) { return bits(i.select('DetailedQA'), 6, 7).neq(3); }
 	};
-	var LST = {clouds: function (i) { return bits(i.select('QC_Day'), 0, 1).eq(0); }};
+	// sensors._modis_snow_of_day: snow filter of the LST of MODIS (no snow flag of its own) from the daily snow
+	// product of the same satellite SNOW_COL: keeps the pixels with NDSI_Snow_Cover under 35 that day (that of the SCF
+	// of MODIS), with no snow image that day, or with one of its flags (200-255)
+	// (any snow in the pixel of 1 km of the band QA of the LST, not only in the snow pixel of 500 m of its centre)
+	function modisSnowOfDay(snowCol, qa) {
+		return function (i) {
+			var day = ee.Date(i.get('system:time_start'));
+			var none = ee.Image.constant(0).rename('NDSI_Snow_Cover').toUint8();
+			var v = ee.ImageCollection(snowCol).filterDate(day, day.advance(1, 'day')).select('NDSI_Snow_Cover')
+				.merge(ee.ImageCollection([none])).max()
+				.setDefaultProjection(ee.Projection('SR-ORG:6974').atScale(463.312716527917));  // the grid of MOD10A1
+			var snow = v.gte(35).and(v.lte(100)).unmask(0)
+				.reduceResolution({reducer: ee.Reducer.max(), maxPixels: 64}).reproject(i.select(qa).projection());
+			return snow.not();
+		};
+	}
+	function lstOf(qc, snowCol) {
+		return {clouds: function (i) { return bits(i.select(qc), 0, 1).eq(0); }, snow: modisSnowOfDay(snowCol, qc)};
+	}
+	var LST = lstOf('QC_Day', 'MODIS/061/MOD10A1');
+	var LST_AQUA = lstOf('QC_Day', 'MODIS/061/MYD10A1');
+	// the night LST of the same images (the entry names this product, its field product), its own QC_Night
+	var LST_NIGHT = lstOf('QC_Night', 'MODIS/061/MOD10A1');
+	var LST_NIGHT_AQUA = lstOf('QC_Night', 'MODIS/061/MYD10A1');
+	// ECOSTRESS LST of 70 m: its bands cloud (1 cloud) and water (1 water); LST out of 150-400 K has no value
+	var ECOSTRESS = {valid: ['LST', 400, 150],
+		clouds: function (i) { return i.select('cloud').eq(0); },
+		water: function (i) { return i.select('water').eq(0); }};
 	var SNOW = {
 		valid: ['NDSI_Snow_Cover', 100],
 		clouds: function (i) { return i.select('NDSI_Snow_Cover_Class').unmask(0).neq(250); },
 		water: function (i) { return i.select('NDSI_Snow_Cover_Class').unmask(0).remap([237, 239], [0, 0], 1); }
 	};
-	// the daily surface reflectance of MODIS (the RdNBR of MODIS, MOD09GA and MYD09GA), state_1km: bits 0-1 cloud
-	// state (0 clear, 3 assumed clear), 2 cloud shadow, 3-5 land/water (1 land), 6-7 aerosols (3 high), 10 internal
-	// cloud flag, 15 internal snow mask
-	var SURFACE = {
-		clouds: function (i) { return modis09Clouds(i.select('state_1km')); },
-		water: function (i) { return bits(i.select('state_1km'), 3, 5).eq(1); },
-		snow: function (i) { return bits(i.select('state_1km'), 15).eq(0); },
-		aerosols: function (i) { return bits(i.select('state_1km'), 6, 7).neq(3); }
-	};
+	// sensors._surface_reflectance: the pixel filters of the surface reflectance of MODIS from its state flags BAND
+	// (state_1km of the daily MOD09GA and MYD09GA, the RdNBR of MODIS; StateQA of the 8-day MOD09A1 and MYD09A1, the NDWI
+	// and the LSWI of MODIS): bits 0-1 cloud state (0 clear, 3 assumed clear), 2 cloud shadow, 3-5 land/water (1 land),
+	// 6-7 aerosols (3 high), 10 internal cloud flag, 15 internal snow mask
+	function surfaceReflectance(band) {
+		return {
+			clouds: function (i) { return modis09Clouds(i.select(band)); },
+			water: function (i) { return bits(i.select(band), 3, 5).eq(1); },
+			snow: function (i) { return bits(i.select(band), 15).eq(0); },
+			aerosols: function (i) { return bits(i.select(band), 6, 7).neq(3); }
+		};
+	}
+	var SURFACE = surfaceReflectance('state_1km');
+	var SURFACE_8DAY = surfaceReflectance('StateQA');
+	// the yearly GPP and NPP of MODIS: their fill values above the valid range of each band (no pixel filters)
+	var PRIMARY_PRODUCTION = {valid: [['Gpp', 65500], ['Npp', 32700]]};
+	// the monthly burned area (the burn date): BurnDate 1-366; 0 (unburned) and the negative flags have no data
+	var BURNED_AREA = {valid: ['BurnDate', 366, 1]};
 	// sensors.GAP_FILLED: collections with a gap-filled version, made once a year: its images up to its last one in the
 	// catalog (CATALOG.collections, as the references), and those of the collection after it (MOD16A2.061 begins in
 	// 2021, MOD16A2GF.061 covers 2000 to the end of last year)
@@ -653,7 +838,10 @@ var MonitorEO = (function () {
 		'MODIS/061/MOD13Q1': VI,
 		'MODIS/061/MYD13Q1': VI,
 		'MODIS/061/MOD11A1': LST,
-		'MODIS/061/MYD11A1': LST,
+		'MODIS/061/MYD11A1': LST_AQUA,
+		'MODIS/061/MOD11A1#night': LST_NIGHT,
+		'MODIS/061/MYD11A1#night': LST_NIGHT_AQUA,
+		'NASA/ECOSTRESS/L2T_LSTE/V2': ECOSTRESS,
 		'MODIS/061/MOD16A2': {valid: ['ET', 32700],
 			clouds: function (i) { return modisCloudState(i.select('ET_QC')); }},
 		'MODIS/061/MCD15A3H': {
@@ -672,12 +860,28 @@ var MonitorEO = (function () {
 			water: function (i) { return bits(i.select('AOD_QA'), 3, 4).neq(1); },
 			snow: function (i) { return bits(i.select('AOD_QA'), 3, 4).lt(2); }
 		},
+		// 0 = full BRDF inversion, 1 = magnitude inversion (over snow, cloudy winters): both are retrievals
 		'MODIS/061/MCD43A3': {clouds: function (i) {
-			return i.select('BRDF_Albedo_Band_Mandatory_Quality_shortwave').eq(0);
+			return i.select('BRDF_Albedo_Band_Mandatory_Quality_shortwave').lte(1);
 		}},
 		'MODIS/061/MOD09GA': SURFACE,
-		'MODIS/061/MYD09GA': SURFACE
+		'MODIS/061/MYD09GA': SURFACE,
+		'MODIS/061/MOD09A1': SURFACE_8DAY,
+		'MODIS/061/MYD09A1': SURFACE_8DAY,
+		'MODIS/061/MOD17A3HGF': PRIMARY_PRODUCTION,
+		'MODIS/061/MYD17A3HGF': PRIMARY_PRODUCTION,
+		'MODIS/061/MCD64A1': BURNED_AREA,
+		'ESA/CCI/FireCCI/5_1': BURNED_AREA
 	};
+
+	// sensors.valid_ranges: [[band, max raw value, min raw value or null]] of the valid of PRODUCT
+	function validRanges(product) {
+		var valid = product.valid;
+		if (!valid) return [];
+		return (typeof valid[0] === 'string' ? [valid] : valid).map(function (v) {
+			return [v[0], v[1], v.length > 2 ? v[2] : null];
+		});
+	}
 
 	function withQuality(quality) {
 		var q = {};
@@ -698,7 +902,7 @@ var MonitorEO = (function () {
 		var available;
 		if (entry.sensor === 'Sentinel-2') available = ['clouds', 'water', 'snow'];
 		else if (entry.sensor === 'Landsat') available = FILTERS;
-		else available = FILTERS.filter(function (f) { return (PRODUCTS[entry.col] || {})[f]; });
+		else available = FILTERS.filter(function (f) { return (PRODUCTS[productOf(entry)] || {})[f]; });
 		FILTERS.forEach(function (f) {
 			var on = quality[f];
 			if (String(on).toLowerCase() === 'auto') on = (MEASURES[f] || []).indexOf(entry.index) < 0;
@@ -716,6 +920,7 @@ var MonitorEO = (function () {
 	// sensors.quality_mask
 	function qualityMask(img, entry, quality) {
 		var on = filters(entry, quality);
+		var permanent = !fixedFilters(entry) && on.water && waterPermanent(quality);
 		var masks = [];
 		var ndsi = snowNdsiOf(entry, quality);
 		if (ndsi !== null) {  // also the snow that the QA band misses
@@ -725,7 +930,7 @@ var MonitorEO = (function () {
 		if (entry.sensor === 'Sentinel-2') {
 			var scl = img.select('SCL');
 			['clouds', 'water', 'snow'].forEach(function (f) {
-				if (!on[f]) return;
+				if (!on[f] || (f === 'water' && permanent)) return;
 				if (f === 'clouds' && quality.cloud_score !== null && quality.cloud_score !== undefined) {
 					masks.push(img.select('cs_cdf').gte(quality.cloud_score));
 				} else {
@@ -737,15 +942,19 @@ var MonitorEO = (function () {
 			var qa = img.select('QA_PIXEL');
 			if (on.clouds) masks.push(bits(qa, 1, 4).eq(0));  // dilated cloud, cirrus, cloud, cloud shadow
 			if (on.snow) masks.push(bits(qa, 5).eq(0));
-			if (on.water) masks.push(bits(qa, 7).eq(0));
+			if (on.water && !permanent) masks.push(bits(qa, 7).eq(0));
 			if (on.aerosols) masks.push(bits(img.select('SR_QA_AEROSOL'), 6, 7).neq(3));  // level 3 = high
 		} else {
-			var product = PRODUCTS[entry.col] || {};
-			if (product.valid) masks.push(img.select(product.valid[0]).lte(product.valid[1]));
+			var product = PRODUCTS[productOf(entry)] || {};
+			validRanges(product).forEach(function (v) {
+				masks.push(img.select(v[0]).lte(v[1]));
+				if (v[2] !== null) masks.push(img.select(v[0]).gte(v[2]));
+			});
 			FILTERS.forEach(function (f) {
-				if (on[f]) masks.push(product[f](img));
+				if (on[f] && !(f === 'water' && permanent)) masks.push(product[f](img));
 			});
 		}
+		if (permanent) masks.push(permanentLand());
 		if (!masks.length) return null;
 		var mask = masks[0];
 		for (var i = 1; i < masks.length; i++) mask = mask.and(masks[i]);
@@ -766,6 +975,25 @@ var MonitorEO = (function () {
 	}
 
 	// sensors.raw_collection
+	// sensors.product_of: the key of PRODUCTS of ENTRY, its field product or its collection
+	function productOf(entry) {
+		return entry.product || entry.col;
+	}
+
+	// sensors.solar_hours: the images of COL between the local solar hours HOURS (across midnight when first > last)
+	function solarHours(col, hours) {
+		var first = Number(hours[0]), last = Number(hours[1]);
+		col = col.map(function (img) {
+			var lon = ee.Number(img.geometry().centroid(1000).coordinates().get(0));
+			var h = ee.Number(ee.Date(img.get('system:time_start')).getFraction('day')).multiply(24).add(lon.divide(15));
+			return img.set('solar_hour', h.add(48).mod(24));
+		});
+		if (first > last) {
+			return col.filter(ee.Filter.or(ee.Filter.gte('solar_hour', first), ee.Filter.lt('solar_hour', last)));
+		}
+		return col.filter(ee.Filter.and(ee.Filter.gte('solar_hour', first), ee.Filter.lt('solar_hour', last)));
+	}
+
 	function rawCollection(entry, region, start, end, quality) {
 		var prop = SCENE_CLOUDS[entry.sensor];
 		var scene = quality.scene_clouds;
@@ -774,13 +1002,15 @@ var MonitorEO = (function () {
 		}
 		if (entry.sensor === 'Landsat') {
 			var scf = isScf(entry);
+			var harm = harmonize(quality) && !noHarmonize(entry);
 			var cols = [];
-			LANDSAT.forEach(function (l) {
+			landsatParts(quality).forEach(function (l) {
 				var endL = l[2] && l[2] < end ? l[2] : end;
 				if (endL <= start) return;
 				var c = sceneFilter(ee.ImageCollection(l[0]).filterBounds(region).filterDate(start, endL));
 				if (scf) c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF.scene_clouds));
 				c = c.select(Object.keys(l[1]), Object.keys(l[1]).map(function (k) { return l[1][k]; }));
+				if (harm && l[1] === LANDSAT_57) c = harmonized(c);  // Landsat 5 and 7 as Landsat 8 and 9
 				if (!l[1].SR_QA_AEROSOL) {  // Landsat 5 and 7 have no aerosol QA: nothing is removed
 					c = c.map(function (i) {
 						return i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL'));
@@ -794,6 +1024,7 @@ var MonitorEO = (function () {
 			return col;
 		}
 		var out = sceneFilter(ee.ImageCollection(entry.col).filterBounds(region).filterDate(start, end));
+		if (entry.hours) out = solarHours(out, entry.hours);  // only the images of some hours (the night of ECOSTRESS)
 		if (GAP_FILLED[entry.col]) {  // the gap-filled images, and those of the collection after the last of them
 			var last = ee.Date(CATALOG.collections[GAP_FILLED[entry.col]].end).millis();  // as the references
 			out = sceneFilter(ee.ImageCollection(GAP_FILLED[entry.col]).filterBounds(region).filterDate(start, end))
@@ -819,6 +1050,8 @@ var MonitorEO = (function () {
 	function sensorCollection(entry, region, start, end, quality, rgb) {
 		if (rgb && !rgbOf(entry)) throw noRgb(entry);
 		quality = withQuality(quality);
+		checkHarmonize(entry, quality);  // before the SCF and the CF too: Landsat only, and its reflectances
+		checkLandsat7(entry, quality);
 		if (isScf(entry)) return scfCollection(entry, region, start, end, quality, rgb);
 		if (isCf(entry)) return cfCollection(entry, region, start, end, quality, rgb);
 		var scale = number(entry.scale, 1), offset = number(entry.offset, 0);
@@ -1338,6 +1571,10 @@ var MonitorEO = (function () {
 		for (var k in options) s[k] = options[k];
 		s.quality = withQuality(s.quality);
 		onlyMetric(s.entry ? s.entry : s.ref === undefined || s.ref === null ? {} : byRef(s.ref), s.metric);
+		if (isMelt(s.metric)) {  // variable.specs: one per season of each year, by default MELT_SEASON
+			checkStep(MELT, s.temporal);
+			s.season = s.season || MELT_SEASON.slice();
+		}
 		// variable.specs: a period without images of its data is an Error; one with days without them, a warning
 		// (notes, for the results panel)
 		if (s.period && (s.ref !== undefined && s.ref !== null || s.entry)) checkPeriod(s);
@@ -1405,9 +1642,12 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.parts: [[ID, first day, last day or null, short title]] of the collections of the images of the entry E
-	// of the catalog (null if catalog.js has none)
-	function coverageParts(e) {
-		return ((CATALOG.coverage || {}).collections || {})[e.col] || null;
+	// of the catalog as read with QUALITY (null if catalog.js has none): the Landsat of the catalog with Landsat 7 until
+	// its last image with quality landsat7 (or an entry of used marked landsat7_slc_off), CATALOG.coverage.landsat7
+	function coverageParts(e, quality) {
+		var cov = CATALOG.coverage || {};
+		if (e.col === 'LANDSAT' && cov.landsat7 && (landsat7(quality) || e.landsat7_slc_off)) return cov.landsat7;
+		return (cov.collections || {})[e.col] || null;
 	}
 
 	// coverage._overlaps: whether PART has images between the days A and B (ISO)
@@ -1479,7 +1719,7 @@ var MonitorEO = (function () {
 	// their ID
 	function checkPeriod(s, today) {
 		var e = entryOf(s);
-		var found = e.static || e.custom ? null : coverageParts(e);
+		var found = e.static || e.custom ? null : coverageParts(e, s.quality);
 		if (!found || !found.some(function (p) { return p[1]; })) return [];
 		var wins = windows(s.period, s.season);
 		var first = wins[0][1], last = addDays(wins[wins.length - 1][2], -1);
@@ -1506,9 +1746,11 @@ var MonitorEO = (function () {
 			var before = found.map(function (p) { return p[2]; }).filter(function (x) { return x && x < a; }).sort();
 			var after = found.map(function (p) { return p[1]; }).filter(function (x) { return x && x > b; }).sort();
 			if (before.length && after.length) {
+				var seven = e.col !== 'LANDSAT' ? '' : ' Or add Landsat 7 after 2003, with the gaps of its scan line ' +
+					'corrector, which has images then (quality landsat7: true).';
 				throw new Error('The images of ' + data + ' have none from ' + iso(addDays(date(before[before.length - 1]), 1)) +
 					' to ' + iso(addDays(date(after[0]), -1)) + ': the period asked for' + season + ', ' + a + ' to ' + b +
-					', has no data. Choose a period before or after those days.');
+					', has no data. Choose a period before or after those days.' + seven);
 			}
 			return [];
 		}
@@ -1550,9 +1792,17 @@ var MonitorEO = (function () {
 		}
 	}
 
-	// coverage.used: the values of the computation come from the data of the spec S (in its period)
+	// coverage.used: the values of the computation come from the data of the spec S (in its period); the Landsat of the
+	// catalog with quality landsat7 apart, marked landsat7_slc_off (Landsat 7 after 2003 too, see coverageParts)
 	function used(s) {
 		var e = entryOf(s), key = (e.custom ? 'asset ' : 'entry ') + e.col;
+		if (!e.custom && e.col === 'LANDSAT' && landsat7(s.quality)) {
+			var marked = {};
+			for (var k in e) marked[k] = e[k];
+			marked.landsat7_slc_off = true;
+			e = marked;
+			key += ' landsat7';
+		}
 		var item = NOTES.data.filter(function (d) { return d[0] === key; })[0];
 		if (!item) {
 			item = [key, e, []];
@@ -1579,8 +1829,9 @@ var MonitorEO = (function () {
 		if (e.metric && String(metric).trim().toLowerCase() !== e.metric) {
 			throw new Error(e.index + ' (' + e.sensor + ") only takes the metric '" + e.metric + "'");
 		}
-		if (e.metric !== DAYS && isDays(metric)) {  // composite.days: only for the snow cover days
-			throw new Error("the metric '" + DAYS + "' is that of the snow cover days (variable SCD): " +
+		var m = String(metric).trim().toLowerCase();
+		if (ONLY[m] && e.metric !== m) {  // composite.days, composite.melt: only for the variable of each
+			throw new Error("the metric '" + m + "' is " + ONLY[m] + ': ' +
 				(e.index ? e.index + ' (' + e.sensor + ')' : 'this variable') + ' does not take it');
 		}
 	}
@@ -1659,10 +1910,33 @@ var MonitorEO = (function () {
 		if (e.fk === 'twi' ? (res || Number(e.m)) <= 2 * Number(e.m) : res && res < Number(e.m)) {
 			img = img.resample('bilinear');
 		}
-		if (e.terrain === 'slope') img = ee.Terrain.slope(img);
-		else if (e.terrain === 'aspect') img = ee.Terrain.aspect(img);
-		if ((res || Number(e.m)) > 2 * Number(e.m)) img = img.reduceResolution(ee.Reducer.mean(), true, 65535);
+		if (e.terrain === 'slope') {
+			img = ee.Terrain.slope(img);
+		} else if (e.terrain === 'aspect') {  // flat pixels have no aspect (ee.Terrain gives them 0, the north): no data
+			var dem = img;
+			img = ee.Terrain.aspect(dem).updateMask(ee.Terrain.slope(dem).gt(0));
+		}
+		if ((res || Number(e.m)) > 2 * Number(e.m)) {
+			img = e.terrain === 'aspect' ? circularMean(img) : img.reduceResolution(ee.Reducer.mean(), true, 65535);
+		}
 		return img.toFloat().rename('value');
+	}
+
+	// variable._circular_mean: the circular mean of the angles IMG (degrees from the north, 0 to 360: the aspect) on
+	// bigger pixels, the angle of the mean of the sines and cosines of its pixels, from 0 to 360 (the mean of 350 and 10
+	// is 0, the north, not 180); the same calls of Earth Engine, in the same order, as the package
+	function circularMean(img) {
+		var rad = img.multiply(Math.PI / 180);
+		var sc = ee.Image.cat([rad.sin(), rad.cos()]).reduceResolution(ee.Reducer.mean(), true, 65535);
+		// Image.atan2: x.atan2(y) is the angle of the vector [x, y], atan2(y, x): here [cos, sin]
+		return sc.select(1).atan2(sc.select(0)).multiply(180 / Math.PI).add(360).mod(360);
+	}
+
+	// variable.across_zero: whether a condition of where on the variable of the entry E between LO and HI is a range of
+	// angles across 0, the north (a circular variable, ASPECT, with min greater than max: e.g. 315 to 45)
+	function acrossZero(e, lo, hi) {
+		var given = function (x) { return x !== null && x !== undefined && x !== ''; };
+		return Boolean(e && e.circular) && given(lo) && given(hi) && Number(lo) > Number(hi);
 	}
 
 	// Land cover masks (landcover.py): the pixels of some broad land covers (water, built...) left out of a result,
@@ -2121,6 +2395,9 @@ var MonitorEO = (function () {
 		})).concat(whereSpecs(s).map(function (w) {
 			var value = image(w[0], region, res);
 			var m = ee.Image(1).updateMask(value.mask());
+			if (acrossZero(entryOf(w[0]), w[1], w[2])) {  // an angle from min to 360 and from 0 to max (the north)
+				return m.and(value.gte(Number(w[1])).or(value.lte(Number(w[2]))));
+			}
 			if (w[1] !== null && w[1] !== undefined) m = m.and(value.gte(Number(w[1])));
 			if (w[2] !== null && w[2] !== undefined) m = m.and(value.lte(Number(w[2])));
 			return m;
@@ -2619,6 +2896,7 @@ var MonitorEO = (function () {
 
 	// The steps of timeseries.bins, except 'daily' (dailyDays)
 	function seriesBins(s, step) {
+		checkStep(s.metric, step);  // the snow melt-out day: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var out = [];
 		if (step === 'annual') {
@@ -2809,11 +3087,12 @@ var MonitorEO = (function () {
 
 	// The grouped statistics (ZONE_STATS and the count) of the image VALUE in each zone of ZONE over each feature, to
 	// evaluate
-	function zoneStats(value, zone, regions, scale, crs) {
+	// (ENTRY: that of VALUE, for the grid of MODIS, see gridArgs)
+	function zoneStats(value, zone, regions, scale, crs, entry) {
 		var red = ee.Reducer.percentile([25, 50, 75]).combine(ee.Reducer.mean(), '', true)
 			.combine(ee.Reducer.count(), '', true);
-		return ee.Image(value).rename('value').addBands(zone).reduceRegions({collection: regions,
-			reducer: red.group(1, 'zone'), scale: scale, crs: crs, tileScale: 4});
+		return ee.Image(value).rename('value').addBands(zone).reduceRegions(withGrid({collection: regions,
+			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs)));
 	}
 
 	// The rows of the evaluated FEATURES of zoneStats for the zones of LEGEND (breakClasses)
@@ -3030,6 +3309,7 @@ var MonitorEO = (function () {
 
 	// ee.List of the days with images ('YYYY-MM-dd') of the period of S, to evaluate: then dailyBins
 	function dailyDays(s, region) {
+		checkStep(s.metric, 'daily');  // the snow melt-out day: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var col = collection(s, region).filter(dateFilter(wins));
 		return col.aggregate_array('system:time_start').map(function (t) {
@@ -3086,38 +3366,110 @@ var MonitorEO = (function () {
 		return defaultScale(entry.m, area, TARGET_PIXELS);
 	}
 
+	var MIN_COVERAGE_DEFAULT = 0.5;  // the minimum coverage of the check box of the app (min_coverage)
+
+	// timeseries.check_min_coverage: MIN_COVERAGE as a number in (0, 1], or null (not asked); an Error otherwise
+	function checkMinCoverage(minCoverage) {
+		var v = minCoverage;
+		if (v === null || v === undefined || v === false ||
+			(typeof v === 'string' && ['', 'none', 'null', 'false', 'off'].indexOf(v.trim().toLowerCase()) >= 0)) return null;
+		var shown = typeof v === 'string' ? "'" + v + "'" : v === true ? 'True' : JSON.stringify(v);  // as Python's repr
+		var x = typeof v === 'boolean' ? Number(v) : typeof v === 'object' ? NaN : Number(v);
+		if (isNaN(x)) {
+			throw new Error('min_coverage: give the smallest fraction of valid pixels of a step, e.g. 0.5, not ' + shown);
+		}
+		if (typeof v === 'boolean' || !(x >= 0 && x <= 1)) {
+			throw new Error('min_coverage: a fraction of the pixels of the region, from 0 to 1 (e.g. 0.5 for half), not ' +
+				shown);
+		}
+		return x || null;
+	}
+
+	// timeseries.MODIS_CRS, MODIS_PIXEL, MODIS_ORIGIN and native_grid: at the resolution of the data, the statistics of a
+	// variable of MODIS of the catalog on the sinusoidal grid of its products, each pixel once (not on pixels of 1000 m
+	// of the UTM zone, 2-3 per MODIS pixel); null for other data or a coarser SCALE. ENTRY: the entry of the catalog
+	var MODIS_CRS = 'SR-ORG:6974';
+	var MODIS_PIXEL = {250: 231.656358263958, 500: 463.312716527917, 1000: 926.625433055833};
+	var MODIS_ORIGIN = [-20015109.354, 10007554.677];
+	function nativeGrid(entry, scale) {
+		if (!entry || entry.custom || entry.sensor !== 'Modis' || String(entry.col || '').indexOf('MODIS/') !== 0) return null;
+		var m = Number(entry.m), pixel = null;  // the nominal size (250, 500, 1000) or the real one (463) of the catalog
+		Object.keys(MODIS_PIXEL).forEach(function (k) {
+			if (Math.abs(m - Number(k)) < 1e-6 || Math.abs(m - MODIS_PIXEL[k]) < 1) pixel = MODIS_PIXEL[k];
+		});
+		if (!pixel || scale === null || scale === undefined || Math.abs(Number(scale) - m) > 1e-6) return null;
+		return {crs: MODIS_CRS, crsTransform: [pixel, 0, MODIS_ORIGIN[0], 0, -pixel, MODIS_ORIGIN[1]]};
+	}
+	// the arguments of the grid of a reduction: the native grid of ENTRY at SCALE, or SCALE metres in CRS
+	function gridArgs(entry, scale, crs) {
+		return nativeGrid(entry, scale) || {scale: scale, crs: crs};
+	}
+	// ARGS with the keys of GRID (gridArgs) added
+	function withGrid(args, grid) {
+		Object.keys(grid).forEach(function (k) { args[k] = grid[k]; });
+		return args;
+	}
+
 	// timeseries.table: ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS
-	// and region of REGIONS, computed on pixels of SCALE metres in CRS
-	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale) {
+	// and region of REGIONS, computed on pixels of SCALE metres in CRS; with MIN_COVERAGE, also coverage, and no value
+	// below it
+	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage) {
+		minCoverage = checkMinCoverage(minCoverage);
+		var grid = gridArgs(entryOf(s), scale, crs);  // MODIS at its resolution: on its own grid
 		var col = collection(s, regions.geometry(), scale);
 		checkMetric(metric);
 		var red = metric;
 		// the statistic count is the number of pixels: once (Earth Engine refuses two outputs count)
-		var sred = String(stat).trim().toLowerCase() === 'count' ? ee.Reducer.count() :
-			reducer(stat).combine(ee.Reducer.count(), '', true);
+		var onlyCount = String(stat).trim().toLowerCase() === 'count';
+		var sred = onlyCount ? ee.Reducer.count() : reducer(stat).combine(ee.Reducer.count(), '', true);
 		var out = ee.String(reducer(stat).getOutputs().get(0));
 		var bands = steps.map(function (st, i) { return 's' + i; });
 		var img = ee.Image.cat(steps.map(function (st, i) {
 			return reduceSpan(col, red, st[0], st[1]).rename(bands[i]);
 		}));
 		var nImages = ee.List(steps.map(function (st) { return col.filterDate(st[0], st[1]).size(); }));
-		var stats = img.reduceRegions({collection: regions, reducer: sred, scale: scale, crs: crs,
-			tileScale: tileScale || 4});
+		if (minCoverage !== null) {  // the pixels of each region (those that where and the land cover mask keep), apart:
+			// a band more would change the names of the outputs of the steps (those of count are the names of the bands)
+			var total = (whereMask(s, regions.geometry(), scale) || ee.Image(1)).rename('total');
+			regions = regions.map(function (f) {
+				f = ee.Feature(f);
+				// with the reducer of the steps, which counts the pixels as they do (with mean or median, also those that
+				// the region only touches): with count alone, the region would have fewer pixels than its steps
+				var n = total.reduceRegion(withGrid({reducer: sred, geometry: f.geometry(), maxPixels: 1e13,
+					tileScale: tileScale || 4}, grid)).get(onlyCount ? 'total' : 'total_count');
+				return f.set('total_count', ee.Algorithms.If(n, n, 0));
+			});
+		}
+		var stats = img.reduceRegions(withGrid({collection: regions, reducer: sred, tileScale: tileScale || 4},
+			grid));
 		var prefix = bands.map(function (b) { return bands.length > 1 ? b + '_' : ''; });
+		// the output count of each step: with the reducer count alone over several bands, the name of its band (s0, s1...)
+		var counted = bands.map(function (b, i) { return onlyCount && bands.length > 1 ? b : prefix[i] + 'count'; });
 		return stats.map(function (f) {
 			f = ee.Feature(f);
 			return ee.FeatureCollection(steps.map(function (st, i) {
-				return ee.Feature(null, {region: f.get('name'), date: st[0], value: statValue(f, stat, out, prefix[i]),
-					n_pixels: f.get(prefix[i] + 'count'), n_images: nImages.get(i)});
+				var props = {region: f.get('name'), date: st[0],
+					value: onlyCount ? f.get(counted[i]) : statValue(f, stat, out, prefix[i]),
+					n_pixels: f.get(counted[i]), n_images: nImages.get(i)};
+				if (minCoverage !== null) {  // the fraction of the pixels of the region with a value (none without its count)
+					var all = ee.Number(f.get('total_count')), valid = f.get(counted[i]);
+					var cover = ee.Algorithms.If(valid, ee.Algorithms.If(all.gt(0), ee.Number(valid).divide(all), 0), null);
+					props.coverage = cover;
+					props.value = ee.Algorithms.If(ee.Algorithms.IsEqual(cover, null), props.value,
+						ee.Algorithms.If(ee.Number(cover).gte(minCoverage), props.value, null));
+				}
+				return ee.Feature(null, props);
 			}));
 		}).flatten();
 	}
 
 	// timeseries.series (with timeseries._fetch): the rows of STEPS, requested in blocks of at most MAX_ROWS rows,
 	// split in two when Earth Engine runs out of memory or time and repeated when it is busy.
-	// done(error, rows), progress(done steps, total) after each block.
-	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress) {
+	// done(error, rows), progress(done steps, total) after each block. With MIN_COVERAGE, also coverage in each row, and
+	// no value in the steps below it (see seriesTable)
+	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage) {
 		onlyMetric(entryOf(s), metric);
+		minCoverage = checkMinCoverage(minCoverage);
 		var block = Math.max(1, Math.min(Math.floor(MAX_ROWS / Math.max(nRegions, 1)), MAX_STEPS));
 		var blocks = [];
 		for (var i = 0; i < steps.length; i += block) blocks.push(steps.slice(i, i + block));
@@ -3127,11 +3479,13 @@ var MonitorEO = (function () {
 
 		function fetch(part, attempt, next) {
 			withNotes(noted, function () {
-				return seriesTable(s, regions, metric, stat, scale, part, crs);
+				return seriesTable(s, regions, metric, stat, scale, part, crs, null, minCoverage);
 			}).evaluate(function (fc, error) {
 				if (!error) {
 					fc.features.forEach(function (f) {
+						// Earth Engine leaves out the null properties: a step without images has no value
 						var r = {value: null, n_pixels: 0};
+						if (minCoverage !== null) r.coverage = 0;
 						for (var k in f.properties) r[k] = f.properties[k];
 						r.region = String(r.region);
 						rows.push(r);
@@ -3368,6 +3722,8 @@ var MonitorEO = (function () {
 	var UDUNITS = {'[unitless]': '1', '[°C]': 'degC', '[kg/m²/8 days]': 'kg m-2 (8 day)-1', '[J/m²/day]': 'J m-2 day-1',
 		'[mg m⁻³]': 'mg m-3', '[%]': '%', '[m]': 'm', '[°]': 'degree', '[mm]': 'mm', '[mm/month]': 'mm month-1',
 		'[mm/day]': 'mm day-1', '[kPa]': 'kPa', '[days]': 'day',  // [days]: the snow cover days
+		'[day of year]': 'day',  // the snow melt-out day: days since the 31 December before (1 = 1 January)
+		'[kg C/m²/year]': 'kg m-2 year-1',  // GPP and NPP: the carbon in the name (C is the coulomb in UDUNITS)
 		'[class]': ''};  // [class]: class codes, without a unit (catalog.UDUNITS)
 
 	function udunits(unit) {
@@ -3467,6 +3823,7 @@ var MonitorEO = (function () {
 		var col = collection(s, region);
 		var red = metric || 'mean';
 		checkMetric(red);
+		checkStep(red, step);  // the snow melt-out day: one per year
 		var out = [];
 		seasonalBins(s, step).forEach(function (b) {
 			if (b[0] === part) out.push([b[1], reduceSpan(col, red, b[2], b[3])]);
@@ -3835,6 +4192,718 @@ var MonitorEO = (function () {
 		return ee.Image.cat([b.subtract(a), a, b]).rename(['difference', 'reference', 'other']);
 	}
 
+	// services._z_comparison: the standardized anomaly (z) of each pixel: the metric of each year of the other period
+	// (in its season), their mean, minus the mean of those of the years of the reference period, divided by their
+	// sample standard deviation (that of Earth Engine, of the population, x sqrt(n / (n - 1)), n the years with a value
+	// on the pixel), masked where it is 0 or the pixel has fewer than ZMIN_YEARS years; bands Z_BANDS. services._z_check: at least ZMIN_YEARS years in
+	// the reference, and no temporal (the years make it)
+	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other'];
+	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
+	function checkZ(ref) {
+		if ((ref.temporal || 'period') !== 'period') {
+			throw new Error('z compares the other period with the variation between the years of the reference: each ' +
+				'period is aggregated by years (temporal annual) already; give no temporal');
+		}
+		var years = Number(String(ref.period[1]).slice(0, 4)) - Number(String(ref.period[0]).slice(0, 4)) + 1;
+		if (!(years >= ZMIN_YEARS)) {
+			throw new Error('z needs a reference period of at least ' + ZMIN_YEARS + ' years (its standard deviation ' +
+				'between years), not ' + ref.period[0] + ' / ' + ref.period[1]);
+		}
+	}
+	function zComparisonImage(ref, other, region) {
+		checkZ(ref);
+		checkDates(ref, 'comparisons of periods');
+		function annual(s, interannual) {
+			var c = JSON.parse(JSON.stringify(s));
+			c.temporal = 'annual';
+			c.interannual = interannual;
+			return c;
+		}
+		var a = image(annual(ref, 'mean'), region);
+		var sd = image(annual(ref, 'std'), region);
+		var n = image(annual(ref, 'count'), region);
+		var b = image(annual(other, 'mean'), region);
+		sd = sd.multiply(n.divide(n.subtract(1)).sqrt());  // population -> sample
+		sd = sd.updateMask(sd.gt(0).and(n.gte(ZMIN_YEARS)));
+		var diff = b.subtract(a);
+		return ee.Image.cat([diff.divide(sd), diff, a, sd, b]).rename(Z_BANDS);
+	}
+
+	// STL (stl.py): the seasonal-trend decomposition by loess of Cleveland et al. (1990), as the Fortran of the
+	// authors and statsmodels, on a series without missing values ----------------------------------------------------
+
+	// stl._est: [value, ok], the loess value at XS (1-based) of Y (N values) from its points NLEFT..NRIGHT (1-based)
+	function stlEst(y, n, length, ideg, xs, nleft, nright, userw, rw) {
+		var rng = n - 1, h = Math.max(xs - nleft, nright - xs), j, a = 0, w = [];
+		if (length > n) h += Math.floor((length - n) / 2);
+		for (j = nleft; j <= nright; j++) {
+			var r = Math.abs(j - xs), v = 0;
+			if (r <= 0.999 * h) v = h > 0 && r > 0.001 * h ? Math.pow(1 - Math.pow(r / h, 3), 3) : 1;
+			if (userw) v *= rw[j - 1];
+			w.push(v);
+			a += v;
+		}
+		if (a <= 0) return [0, false];
+		for (j = 0; j < w.length; j++) w[j] /= a;
+		if (h > 0 && ideg > 0) {
+			var m = 0, c = 0;
+			for (j = 0; j < w.length; j++) m += w[j] * (nleft + j);
+			for (j = 0; j < w.length; j++) c += w[j] * Math.pow(nleft + j - m, 2);
+			if (Math.sqrt(c) > 0.001 * rng) {
+				for (j = 0; j < w.length; j++) w[j] *= (xs - m) / c * (nleft + j - m) + 1;
+			}
+		}
+		var out = 0;
+		for (j = 0; j < w.length; j++) out += w[j] * y[nleft - 1 + j];
+		return [out, true];
+	}
+
+	// stl._ess: the loess smoothing of every point of Y (window of LENGTH points, degree IDEG, robustness weights RW
+	// if USERW): a value that cannot be computed keeps that of Y
+	function stlEss(y, length, ideg, userw, rw) {
+		var n = y.length, out = [];
+		if (n < 2) return y.slice();
+		for (var i = 1; i <= n; i++) {
+			var nleft = 1, width = n;
+			if (length < n) {
+				nleft = Math.min(Math.max(i - Math.floor((length + 1) / 2) + 1, 1), n - length + 1);
+				width = length;
+			}
+			var h = Math.max(i - nleft, nleft + width - 1 - i), a = 0, w = [], k;
+			if (length > n) h += Math.floor((length - n) / 2);
+			for (k = 0; k < width; k++) {
+				var r = Math.abs(nleft + k - i);
+				var v = r <= 0.001 * h ? 1 : r <= 0.999 * h ? Math.pow(1 - Math.pow(r / h, 3), 3) : 0;
+				if (userw) v *= rw[nleft + k - 1];
+				w.push(v);
+				a += v;
+			}
+			if (!(a > 0)) {
+				out.push(y[i - 1]);
+				continue;
+			}
+			for (k = 0; k < width; k++) w[k] /= a;
+			if (ideg > 0) {
+				var m = 0, c = 0;
+				for (k = 0; k < width; k++) m += w[k] * (nleft + k);
+				for (k = 0; k < width; k++) c += w[k] * Math.pow(nleft + k - m, 2);
+				if (h > 0 && Math.sqrt(c) > 0.001 * (n - 1)) {
+					var b = (i - m) / c;
+					for (k = 0; k < width; k++) w[k] *= b * (nleft + k - m) + 1;
+				}
+			}
+			var s = 0;
+			for (k = 0; k < width; k++) s += w[k] * y[nleft + k - 1];
+			out.push(s);
+		}
+		return out;
+	}
+
+	// stl._ma: the moving average of LENGTH points of X
+	function stlMa(x, length) {
+		var c = [0], out = [];
+		for (var i = 0; i < x.length; i++) c.push(c[i] + x[i]);
+		for (i = length; i < c.length; i++) out.push((c[i] - c[i - length]) / length);
+		return out;
+	}
+
+	// stl._ss: the smoothing of the cycle-subseries of Y, each extended by one value at each end
+	function stlSs(y, period, ns, isdeg, userw, rw) {
+		var n = y.length, season = [];
+		for (var j = 0; j < period; j++) {
+			var sub = [], w = [], i;
+			for (i = j; i < n; i += period) {
+				sub.push(y[i]);
+				w.push(userw ? rw[i] : 1);
+			}
+			var k = sub.length, smooth = stlEss(sub, ns, isdeg, userw, w);
+			var first = stlEst(sub, k, ns, isdeg, 0, 1, Math.min(ns, k), userw, w);
+			var end = stlEst(sub, k, ns, isdeg, k + 1, Math.max(1, k - ns + 1), k, userw, w);
+			smooth = [first[1] ? first[0] : smooth[0]].concat(smooth, [end[1] ? end[0] : smooth[k - 1]]);
+			for (i = 0; i < smooth.length; i++) season[j + i * period] = smooth[i];
+		}
+		return season;
+	}
+
+	// stl._robustness: the bisquare robustness weights of the residuals of FIT
+	function stlRobustness(y, fit) {
+		var r = y.map(function (v, i) { return Math.abs(v - fit[i]); });
+		var s = r.slice().sort(function (a, b) { return a - b; }), n = r.length;
+		var m1 = Math.floor(n / 2) + 1, m2 = n - m1 + 1, cmad = 3 * (s[m1 - 1] + s[m2 - 1]);
+		return r.map(function (v) {
+			return v <= 0.001 * cmad ? 1 : v <= 0.999 * cmad ? Math.pow(1 - Math.pow(v / cmad, 2), 2) : 0;
+		});
+	}
+
+	// stl.stl: {seasonal, trend, residual} of the series Y with PERIOD values per cycle; SEASONAL (7), TREND and
+	// LOW_PASS: the odd lengths of the loess windows; ROBUST: 2 inner and 15 outer iterations (else 5 and none)
+	function stl(y, period, seasonal, trend, lowPass, robust, inner, outer) {
+		var n = y.length;
+		if (period < 2 || n < 2 * period) {
+			throw new Error('STL needs a period of at least 2 and two cycles of values: ' + n + ' values, period ' + period);
+		}
+		if (y.some(function (v) { return v === null || !isFinite(v); })) {
+			throw new Error('STL needs a series without missing values: fill its gaps first');
+		}
+		function odd(v) {
+			v = Math.ceil(v);
+			return v % 2 === 0 ? v + 1 : v;
+		}
+		seasonal = odd(Math.max(3, seasonal || 7));
+		trend = odd(trend ? trend : 1.5 * period / (1 - 1.5 / seasonal));
+		lowPass = odd(lowPass ? lowPass : period + 1);
+		inner = inner !== null && inner !== undefined ? inner : robust ? 2 : 5;
+		outer = outer !== null && outer !== undefined ? outer : robust ? 15 : 0;
+		var rw = y.map(function () { return 1; }), season = rw.map(function () { return 0; }), tr = season.slice();
+		var userw = false;
+		function minus(a, b) { return a.map(function (v, i) { return v - b[i]; }); }
+		for (var k = 0; k <= outer; k++) {
+			for (var i = 0; i < inner; i++) {
+				var c = stlSs(minus(y, tr), period, seasonal, 1, userw, rw);
+				var low = stlEss(stlMa(stlMa(stlMa(c, period), period), 3), lowPass, 1, false, null);
+				season = minus(c.slice(period, period + n), low);
+				tr = stlEss(minus(y, season), trend, 1, userw, rw);
+			}
+			if (k === outer) break;
+			rw = stlRobustness(y, season.map(function (v, j) { return v + tr[j]; }));
+			userw = true;
+		}
+		return {seasonal: season, trend: tr, residual: y.map(function (v, j) { return v - season[j] - tr[j]; })};
+	}
+
+	// Recovery after a disturbance (recovery.py): the metrics of Marcos et al. (2023) of a time series, its anomalies,
+	// trends and seasonal amplitude; the app computes the series (series) and these metrics in the browser -------------
+
+	var STEPS_PER_YEAR = {monthly: 12, '16-day': 23, annual: 1};
+	var REFERENCE_YEARS = 3;
+	var EQUILIBRIUM = 0.05;
+	// services.RECOVERY_COLUMNS
+	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact_pct',
+		'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
+		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
+		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
+
+	// round of Python: X to N decimals, of its exact binary value, the ties to the even digit
+	function pyRound(x, n) {
+		if (x === null || x === undefined || !isFinite(x)) return x;
+		var s = x.toFixed(n), exact = x.toFixed(Math.min(20, n + 16)), dot = exact.indexOf('.');
+		if (/^50*$/.test(exact.slice(dot + n + 1))) {  // a tie: the even of the two
+			var down = exact.slice(0, n ? dot + n + 1 : dot);
+			if (Number(down.charAt(down.length - 1)) % 2 === 0) s = down;
+		}
+		return Number(s);
+	}
+
+	// np.percentile (linear interpolation) of XS at Q (0-100)
+	function percentile(xs, q) {
+		xs = xs.slice().sort(function (a, b) { return a - b; });
+		var v = q / 100 * (xs.length - 1), lo = Math.floor(v), t = v - lo;
+		if (lo + 1 >= xs.length) return xs[xs.length - 1];
+		var a = xs[lo], d = xs[lo + 1] - a;
+		return t >= 0.5 ? xs[lo + 1] - d * (1 - t) : a + d * t;
+	}
+
+	function meanOf(xs) {
+		var s = 0;
+		xs.forEach(function (v) { s += v; });
+		return s / xs.length;
+	}
+
+	// recovery.check: [step, event, reference years, equilibrium] checked, before Earth Engine; an Error if the step is
+	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it
+	function recoveryCheck(step, event, start, end, referenceYears, equilibrium, season) {
+		if (!STEPS_PER_YEAR.hasOwnProperty(step)) {
+			throw new Error('the recovery metrics need a series of step monthly (the best), 16-day or annual, not ' + step);
+		}
+		if (season && season.length && step !== 'annual') {
+			throw new Error('a season with a monthly or 16-day step leaves the rest of each year without values, which the ' +
+				'recovery metrics would fill by interpolation: no season, or step annual with the season');
+		}
+		var ev = String(event).slice(0, 10), s = String(start).slice(0, 10), e = String(end).slice(0, 10);
+		if (!isDate(ev)) {
+			throw new Error('event: the date of the disturbance, YYYY-MM-DD, not ' + (event === null || event === undefined ?
+				'None' : typeof event === 'string' ? "'" + event + "'" : String(event)));
+		}
+		referenceYears = referenceYears === undefined ? REFERENCE_YEARS : referenceYears;
+		equilibrium = equilibrium === undefined ? EQUILIBRIUM : equilibrium;
+		var r = typeof referenceYears === 'string' && /^\s*[-+]?\d+\s*$/.test(referenceYears) ? parseInt(referenceYears, 10) :
+			typeof referenceYears === 'number' && isFinite(referenceYears) ? (referenceYears < 0 ? Math.ceil(referenceYears) :
+				Math.floor(referenceYears)) : null;
+		var q = typeof equilibrium === 'number' ? equilibrium : typeof equilibrium === 'string' &&
+			/^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*$/.test(equilibrium) ? Number(equilibrium) : null;
+		if (r === null || q === null) {
+			throw new Error('reference_years is a whole number of years and equilibrium a fraction (e.g. 0.05)');
+		}
+		if (r < 1 || !(q > 0 && q < 1)) {
+			throw new Error('reference_years is at least 1, and equilibrium a fraction between 0 and 1 (e.g. 0.05)');
+		}
+		if (!(s < ev && ev <= e)) {
+			throw new Error('event ' + ev + ' is not inside the period ' + s + ' to ' + e + ': the series has to cover the ' +
+				'years before and after it');
+		}
+		if (addYears(ev, -r) < s) {
+			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' years before the event (' +
+				addYears(ev, -r) + ' to ' + ev + ')');
+		}
+		return [step, ev, r, q];
+	}
+
+	// recovery.add_years: the day D (YYYY-MM-DD) plus N years (29 February: 28 February in a common year)
+	function addYears(d, n) {
+		var y = Number(d.slice(0, 4)) + n, m = Number(d.slice(5, 7));
+		return y + '-' + pad2(m) + '-' + pad2(Math.min(Number(d.slice(8, 10)), daysInMonth(y, m)));
+	}
+
+	// recovery.years_between
+	function yearsBetween(a, b) {
+		return pyRound(Math.round((date(b) - date(a)) / 864e5) / 365.25, 2);
+	}
+
+	// recovery.regular: [days, values, share of gaps] of ROWS ([{date, value}]) on the regular grid of STEP (the first
+	// day of each month, the start of each 16 days from 1 January, 1 July of each year), the steps without value filled
+	// by linear interpolation and, before the first or after the last value, with the nearest one
+	function regular(rows, step) {
+		var pts = {}, lo = Infinity, hi = -Infinity;
+		rows.forEach(function (r) {
+			if (r.value === null || r.value === undefined || (typeof r.value === 'number' && isNaN(r.value))) return;
+			var d = String(r.date).slice(0, 10), y = Number(d.slice(0, 4));
+			var k = step === 'monthly' ? y * 12 + Number(d.slice(5, 7)) - 1 : step === '16-day' ?
+				y * 23 + Math.floor((dayOfYear(date(d)) - 1) / 16) : y;
+			(pts[k] = pts[k] || []).push(Number(r.value));
+			lo = Math.min(lo, k);
+			hi = Math.max(hi, k);
+		});
+		if (lo === Infinity) return [[], [], 1];
+		var keys = [], vals = [], have = [], gaps = 0, k;
+		for (k = lo; k <= hi; k++) {
+			keys.push(k);
+			vals.push(pts[k] ? meanOf(pts[k]) : null);
+			if (pts[k]) have.push(k - lo);
+			else gaps += 1;
+		}
+		for (var j = 0; j + 1 < have.length; j++) {  // np.interp between the steps with a value
+			var a = have[j], b = have[j + 1], slope = (vals[b] - vals[a]) / (b - a);
+			for (k = a + 1; k < b; k++) vals[k] = slope * (k - a) + vals[a];
+		}
+		var dates = keys.map(function (x) {
+			if (step === 'monthly') return Math.floor(x / 12) + '-' + pad2(x % 12 + 1) + '-01';
+			if (step === '16-day') return iso(addDays(date(Math.floor(x / 23) + '-01-01'), (x % 23) * 16));
+			return x + '-07-01';
+		});
+		return [dates, vals, gaps / keys.length];
+	}
+
+	// recovery._rolling_median: the centred running median of WINDOW steps of X, with at least WINDOW // 2 values
+	function rollingMedian(x, window) {
+		var half = Math.floor(window / 2), least = Math.max(1, half);
+		return x.map(function (v, i) {
+			var part = x.slice(Math.max(0, i - half), i + half + 1);
+			return part.length >= least ? median(part) : NaN;
+		});
+	}
+
+	function pick(xs, keep) {
+		return xs.filter(function (v, i) { return keep(i); });
+	}
+
+	// recovery.metrics: the metrics of Marcos et al. (2023) of a regular series (DATES, Y) after the day EVENT, with PER
+	// steps per year: notes on what could not be computed, and _series (deseasonalized, trend, seasonal) for the chart
+	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative) {
+		referenceYears = referenceYears || REFERENCE_YEARS;
+		equilibrium = equilibrium || EQUILIBRIUM;
+		relative = relative !== false;
+		var out = {notes: []}, window = per % 2 === 0 ? per + 1 : per + 2, season, sa, tr, i;
+		if (per > 1) {
+			if (y.length < 2 * per + 1) {
+				out.notes.push('the series is too short for STL (two years at least)');
+				return out;
+			}
+			var dec = stl(y, per, window, window, null, true);
+			season = dec.seasonal;
+			tr = dec.trend;
+			sa = y.map(function (v, j) { return v - season[j]; });
+		} else {  // annual: no seasonality
+			season = y.map(function () { return 0; });
+			sa = y.slice();
+			tr = rollingMedian(y, 3);
+			window = 1;
+		}
+		var d = dates, since0 = addYears(event, -referenceYears);
+		function inRef(j) { return d[j] < event && d[j] >= since0; }
+		var pre = pick(sa, inRef);
+		if (pre.length < Math.max(3, per)) {
+			out.notes.push('only ' + pre.length + ' values in the ' + referenceYears + ' years before the event');
+		}
+		if (!pre.length) return out;
+		var med = median(pre), mad = median(pre.map(function (v) { return Math.abs(v - med); }));
+		var first = pick(d, inRef);
+		out.reference = {median: med, mad: mad, interval: [med - mad, med + mad], from: first[0],
+			to: first[first.length - 1]};
+		function post(j) { return d[j] >= event; }
+		if (!d.some(function (x, j) { return post(j); })) {
+			out.notes.push('no values after the event');
+			return out;
+		}
+		var end1 = addYears(event, 1), year1 = pick(sa, function (j) { return post(j) && d[j] < end1; });
+		if (!year1.length) {
+			out.notes.push('no values in the first year after the event');
+			return out;
+		}
+		var p95 = percentile(year1, 95), p05 = percentile(year1, 5);
+		var sign = median(year1) < med ? -1 : 1;  // -1: the disturbance lowers the variable
+		var extreme = sign < 0 ? p05 : p95;
+		out.S95 = med - p95;
+		out.S05 = med - p05;
+		out.direction = sign < 0 ? 'decrease' : 'increase';
+		out.impact = med - extreme;
+		out.impact_pct = relative && Math.abs(med) > 1e-9 ? pyRound(100 * (extreme - med) / Math.abs(med), 1) : null;
+		out.impact_mad = mad > 0 ? pyRound((extreme - med) / mad, 2) : null;
+		// tINF: the first local maximum of the distance of the trend from the reference median, after the event
+		var idx = [];
+		d.forEach(function (x, j) { if (post(j)) idx.push(j); });
+		var away = idx.map(function (j) { return (tr[j] - med) * sign; });
+		var h = Math.max(1, Math.floor(per / 4)), tinf = null;
+		for (i = 0; i < away.length && tinf === null; i++) {
+			var lo = Math.max(0, i - h), hi = Math.min(away.length, i + h + 1);
+			if (hi - i > h && away[i] >= Math.max.apply(null, away.slice(lo, hi))) tinf = idx[i];
+		}
+		out.tINF = tinf !== null ? d[tinf] : null;
+		out.DIT_years = tinf !== null ? yearsBetween(event, d[tinf]) : null;
+		var series = {dates: dates, deseasonalized: sa, trend: tr, seasonal: season};
+		if (tinf === null) {
+			out.notes.push('no inflection of the trend: the series still moves away from the reference, or is short');
+			out._series = series;
+			return out;
+		}
+		// tREF: the trend and the running median of a year inside the reference interval
+		var loI = med - mad, hiI = med + mad, running = rollingMedian(sa, window), tref = null;
+		for (i = tinf; i < sa.length && tref === null; i++) {
+			if (loI <= tr[i] && tr[i] <= hiI && loI <= running[i] && running[i] <= hiI) tref = i;
+		}
+		out.tREF = tref !== null ? d[tref] : null;
+		out.RRT_years = tref !== null ? yearsBetween(event, d[tref]) : null;
+		if (tref === null) out.notes.push('not back in the reference interval yet');
+		// tEQ: the medians of consecutive windows of a year from tINF
+		var since = sa.slice(tinf), medians = [], rates = [], teq = null;
+		for (var k = 0; k <= since.length - per; k += per) medians.push([d[tinf + k], median(since.slice(k, k + per))]);
+		for (var j = 1; j < medians.length; j++) {
+			var prev = medians[j - 1][1], cur = medians[j][1];
+			rates.push(relative ? Math.abs(cur - prev) / Math.max(Math.abs(prev), 1e-9) :
+				mad > 0 ? Math.abs(cur - prev) / mad : Infinity);
+		}
+		var limit = relative ? equilibrium : 1;
+		for (j = 0; j < rates.length - 1 && teq === null; j++) {
+			if (rates[j] < limit && rates[j + 1] < limit) teq = medians[j + 1][0];
+		}
+		out.tEQ = teq;
+		out.RET_years = teq !== null ? yearsBetween(event, teq) : null;
+		out.yearly_medians_from_tINF = medians;
+		if (teq === null) out.notes.push('no equilibrium: fewer than two stable yearly windows in a row after tINF');
+		// the share of the initial loss recovered in the last year with data
+		var lastYear = addYears(d[d.length - 1], -1), last = pick(sa, function (j) { return d[j] > lastYear; });
+		if (Math.abs(extreme - med) > 0 && last.length) {
+			out.recovered_pct = pyRound(100 * (1 - (median(last) - med) / (extreme - med)), 1);
+			out.last_year = d[d.length - 1];
+		}
+		out._series = series;
+		return out;
+	}
+
+	// recovery.anomalies: the standardized anomalies (z) of the steps after the event against those of the same part
+	// of the year (month, 16 days; the year, in an annual series) of every year before it
+	function anomalies(dates, y, event, step) {
+		var key = dates.map(function (x) {
+			return step === 'monthly' ? Number(x.slice(5, 7)) : step === '16-day' ?
+				Math.floor((dayOfYear(date(x)) - 1) / 16) : 0;
+		});
+		var z = y.map(function () { return NaN; }), groups = {};
+		dates.forEach(function (x, i) { if (x < event) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
+		Object.keys(groups).forEach(function (k) {
+			var ref = groups[k], m = meanOf(ref), sd = 0;
+			if (ref.length < (step === 'annual' ? 3 : 2)) return;  // as the script: more than 2 years if annual
+			ref.forEach(function (v) { sd += (v - m) * (v - m); });
+			sd = Math.sqrt(sd / (ref.length - 1));
+			if (sd > 0) key.forEach(function (x, i) { if (String(x) === k) z[i] = (y[i] - m) / sd; });
+		});
+		var end1 = addYears(event, 1), first = [], over = [], years = [];
+		dates.forEach(function (x, i) {
+			if (x < event) {
+				if (years.indexOf(Number(x.slice(0, 4))) < 0) years.push(Number(x.slice(0, 4)));
+				return;
+			}
+			if (x < end1 && isFinite(z[i])) first.push(z[i]);
+			if (Math.abs(z[i]) > 2) over.push(x);
+		});
+		return {z_min_first_year: first.length ? pyRound(Math.min.apply(null, first), 2) : null,
+			z_max_first_year: first.length ? pyRound(Math.max.apply(null, first), 2) : null,
+			steps_abs_z_over_2_after: over.length, last_abs_z_over_2: over.length ? over[over.length - 1] : null,
+			reference_years: years.sort(function (a, b) { return a - b; })};
+	}
+
+	// recovery._trend: Mann-Kendall and Sen of yearly VALUES, or null with fewer than 4 years
+	function yearlyTrend(years, values) {
+		if (values.length < 4) return null;
+		var pts = years.map(function (x, i) { return [x, values[i]]; }).sort(function (a, b) { return a[0] - b[0]; });
+		var n = pts.length, s = 0, i, j;
+		for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) s += (pts[j][1] > pts[i][1]) - (pts[j][1] < pts[i][1]);
+		var z = s === 0 ? 0 : (s - (s > 0 ? 1 : -1)) / Math.sqrt(n * (n - 1) * (2 * n + 5) / 18);
+		var p = erfc(Math.abs(z) / Math.SQRT2);  // the Mann-Kendall test with its continuity correction
+		return {n: n, tau: pyRound(s / (n * (n - 1) / 2), 3), p_value: pyRound(p, 4), sen_per_year: sen(years, values)[0],
+			significant: p < 0.05};
+	}
+
+	function byYear(dates, values) {
+		var by = {};
+		dates.forEach(function (x, i) { (by[x.slice(0, 4)] = by[x.slice(0, 4)] || []).push(values[i]); });
+		return by;
+	}
+
+	// recovery.yearly_trends: the trends of the yearly means before the year of the event and after it
+	function yearlyTrends(dates, y, event) {
+		var by = byYear(dates, y), year = Number(event.slice(0, 4)), pre = [[], []], after = [[], []];
+		Object.keys(by).sort().forEach(function (k) {
+			var part = Number(k) < year ? pre : Number(k) > year ? after : null;
+			if (part) {
+				part[0].push(Number(k));
+				part[1].push(meanOf(by[k]));
+			}
+		});
+		return {before: yearlyTrend(pre[0], pre[1]), after: yearlyTrend(after[0], after[1]),
+			years_before: pre[0].length ? [pre[0][0], pre[0][pre[0].length - 1]] : null,
+			years_after: after[0].length ? [after[0][0], after[0][after[0].length - 1]] : null};
+	}
+
+	// recovery.seasonal_amplitude: the median of the yearly amplitude of the seasonal component in the whole years
+	// before and after the year of the event
+	function seasonalAmplitude(dates, season, event) {
+		var by = byYear(dates, season), year = Number(event.slice(0, 4)), pre = [], after = [];
+		Object.keys(by).forEach(function (k) {
+			if (by[k].length < 2) return;
+			var a = Math.max.apply(null, by[k]) - Math.min.apply(null, by[k]);
+			if (Number(k) < year) pre.push(a);
+			else if (Number(k) > year) after.push(a);
+		});
+		return {before: pre.length ? median(pre) : null, after: after.length ? median(after) : null};
+	}
+
+	// recovery.clean: the metrics M without their series, the numbers rounded to 4 decimals
+	function recoveryClean(m) {
+		var out = {};
+		Object.keys(m).forEach(function (k) {
+			if (k.charAt(0) !== '_') out[k] = typeof m[k] === 'number' ? pyRound(m[k], 4) : m[k];
+		});
+		return out;
+	}
+
+	// recovery.of_series: every metric of the series ROWS ([{date, value}]) of STEP after the day EVENT, with gaps (the
+	// share of steps filled) and _series for the chart
+	function ofSeries(rows, step, event, referenceYears, equilibrium, relative) {
+		var g = regular(rows, step), dates = g[0], y = g[1];
+		if (!dates.length) return {notes: ['no values'], gaps: 1};
+		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative);
+		m.gaps = pyRound(g[2], 3);
+		m.anomalies = anomalies(dates, y, event, step);
+		m.trends = yearlyTrends(dates, y, event);
+		if (m._series && STEPS_PER_YEAR[step] > 1) m.seasonal_amplitude = seasonalAmplitude(dates, m._series.seasonal, event);
+		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
+		m._series.values = y;
+		return m;
+	}
+
+	// recovery.difference: the rows of the difference A - B on the steps that both have
+	// recovery.common: the rows of B (its regular grid, filled) on the steps that A has too
+	function recoveryCommon(rowsA, rowsB, step) {
+		var a = regular(rowsA, step), b = regular(rowsB, step), have = {};
+		a[0].forEach(function (x) { have[x] = true; });
+		var out = [];
+		b[0].forEach(function (x, i) { if (have[x]) out.push({date: x, value: b[1][i]}); });
+		return out;
+	}
+
+	function recoveryDifference(rowsA, rowsB, step) {
+		var a = regular(rowsA, step), b = regular(rowsB, step), of = {};
+		b[0].forEach(function (x, i) { of[x] = b[1][i]; });
+		var out = [];
+		a[0].forEach(function (x, i) { if (of.hasOwnProperty(x)) out.push({date: x, value: a[1][i] - of[x]}); });
+		return out;
+	}
+
+	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
+	// difference) of REGION
+	function recoveryRow(series, region, m) {
+		var ref = m.reference || {}, an = m.anomalies || {}, tr = m.trends || {}, amp = m.seasonal_amplitude || {};
+		var before = tr.before || {}, after = tr.after || {};
+		function v(x) { return x === undefined ? null : x; }
+		return {series: series, region: region, direction: v(m.direction), reference_median: v(ref.median),
+			reference_mad: v(ref.mad), S95: v(m.S95), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
+			tINF: v(m.tINF), DIT_years: v(m.DIT_years), tREF: v(m.tREF), RRT_years: v(m.RRT_years), tEQ: v(m.tEQ),
+			RET_years: v(m.RET_years), recovered_pct: v(m.recovered_pct), z_min_first_year: v(an.z_min_first_year),
+			z_max_first_year: v(an.z_max_first_year), steps_abs_z_over_2_after: v(an.steps_abs_z_over_2_after),
+			sen_before: v(before.sen_per_year), p_before: v(before.p_value), sen_after: v(after.sen_per_year),
+			p_after: v(after.p_value), amplitude_before: v(amp.before), amplitude_after: v(amp.after), gaps: v(m.gaps)};
+	}
+
+	// services.recovery_metrics after its time series: the metrics of the rows AFFECTED of the affected area and, with
+	// CONTROL (rows of a control area), of the control and of the difference affected - control (BACI), named NAMES
+	// ([affected, control]): {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
+	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium) {
+		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium)}, keys = ['affected'];
+		if (control) {
+			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium);
+			m.difference = ofSeries(recoveryDifference(affected, control, step), step, event, referenceYears, equilibrium,
+				false);
+			keys.push('control', 'difference');
+		}
+		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
+		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); })};
+	}
+
+	// The control area of a disturbance (control.py): a ring from gap to gap + width metres around the affected area,
+	// its pixels matched with those of the affected area by elevation (a condition of where with its percentiles 5 and
+	// 95 in the affected area, for both areas) ---------------------------------------------------------------------
+
+	// control.DEFAULTS, MATCH, PERCENTILES, MAX_ERROR (metres, of the buffers of the ring) and NAMES
+	var RING = {gap: 150, width: 1500, exclude: null, within: null, match: ['ELEVATION']};
+	var RING_MATCH = {ELEVATION: 'Copernicus', SLOPE: 'Copernicus'};
+	var RING_PERCENTILES = [5, 95], RING_MAX_ERROR = 10, RING_NAMES = ['affected', 'control'];
+
+	// repr() of Python of X (a value read from JSON), and str(), for the errors
+	function pyRepr(x) {
+		if (x === null || x === undefined) return 'None';
+		if (typeof x === 'boolean') return x ? 'True' : 'False';
+		if (typeof x === 'string') return repr(x);
+		if (Array.isArray(x)) return '[' + x.map(pyRepr).join(', ') + ']';
+		if (typeof x === 'object') {
+			return '{' + Object.keys(x).map(function (k) { return repr(k) + ': ' + pyRepr(x[k]); }).join(', ') + '}';
+		}
+		return String(x);
+	}
+
+	function pyStr(x) {
+		return typeof x === 'string' ? x : pyRepr(x);
+	}
+
+	// float() of Python: a number, a boolean or a text of a number (also inf and nan), or an Error
+	function pyFloat(x) {
+		if (typeof x === 'number' || typeof x === 'boolean') return Number(x);
+		var s = typeof x === 'string' ? x.trim().toLowerCase() : '';
+		if (/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/.test(s)) return Number(s);
+		if (/^[+-]?nan$/.test(s)) return NaN;
+		if (/^[+-]?inf(inity)?$/.test(s)) return s[0] === '-' ? -Infinity : Infinity;
+		throw new Error('not a number');
+	}
+
+	// control.check: the options of RING (true, or an object of the keys of RING) with their defaults, checked before
+	// Earth Engine: an Error for an unknown key, a gap below 0, a width of 0 or less, or a variable of match that cannot
+	// match
+	function checkRing(ring) {
+		var keys = Object.keys(RING).sort(), out = {}, k;
+		var object = ring !== null && typeof ring === 'object' && !Array.isArray(ring);
+		for (k in RING) out[k] = RING[k] && RING[k].slice ? RING[k].slice() : RING[k];
+		if (ring === true || (object && !Object.keys(ring).length)) return out;
+		if (!object) {
+			throw new Error('ring: true, or the options of the control ring ' + pyRepr(keys) + ', not ' + pyRepr(ring));
+		}
+		var unknown = Object.keys(ring).filter(function (x) { return keys.indexOf(x) < 0; }).sort();
+		if (unknown.length) {
+			throw new Error('ring: unknown options ' + unknown.join(', ') + '; the options are ' + keys.join(', '));
+		}
+		for (k in ring) if (ring[k] !== null && ring[k] !== undefined) out[k] = ring[k];
+		try {
+			out.gap = pyFloat(out.gap);
+			out.width = pyFloat(out.width);
+		} catch (err) {
+			throw new Error('ring: gap and width are distances in metres (e.g. 150 and 1500)');
+		}
+		if (out.gap < 0 || out.width <= 0) {
+			throw new Error('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the ' +
+				'ring) more than 0');
+		}
+		var match = typeof out.match === 'string' ? [out.match] : out.match ? [].concat(out.match) : [];
+		var up = match.map(function (m) { return pyStr(m).toUpperCase(); });
+		var wrong = match.filter(function (m, i) { return !RING_MATCH.hasOwnProperty(up[i]); });
+		if (wrong.length) {
+			throw new Error('ring: match takes ' + Object.keys(RING_MATCH).join(', ') + ' (fixed layers of the Copernicus ' +
+				'DEM), not ' + wrong.map(pyStr).join(', ') + '; give other conditions in where');
+		}
+		out.match = up;
+		return out;
+	}
+
+	// control.zones: ee.FeatureCollection of two features, the affected area (the union of the features of REGIONS) and
+	// its control ring with the options OPTS (checkRing), named affected and control; EXCLUDE and WITHIN are the
+	// ee.FeatureCollection of those options, or null (the app gives neither)
+	function ringZones(regions, opts, exclude, within) {
+		var affected = regions.geometry().dissolve(RING_MAX_ERROR), gap = opts.gap;
+		var outer = affected.buffer(gap + opts.width, RING_MAX_ERROR);
+		var inner = gap > 0 ? affected.buffer(gap, RING_MAX_ERROR) : affected;
+		var ring = outer.difference(inner, RING_MAX_ERROR);
+		if (exclude) {
+			ring = ring.difference(gap > 0 ? exclude.geometry().buffer(gap, RING_MAX_ERROR) : exclude.geometry(),
+				RING_MAX_ERROR);
+		}
+		if (within) ring = ring.intersection(within.geometry(), RING_MAX_ERROR);
+		return ee.FeatureCollection([ee.Feature(affected, {name: RING_NAMES[0]}), ee.Feature(ring, {name: RING_NAMES[1]})]);
+	}
+
+	// services._ring, in Earth Engine: ee.Dictionary of the hectares of both areas of FC (ringZones), {ha: {affected,
+	// control}}, and of the 5th and 95th percentiles of each fixed layer of MATCH over the affected area at 30 m, {match:
+	// {ELEVATION: {value_lo, value_hi}}}, to evaluate and give to ringOf
+	function ringInfo(fc, match) {
+		function part(n) {
+			return fc.filter(ee.Filter.eq('name', n)).geometry();
+		}
+		var affected = part(RING_NAMES[0]), got = {};
+		match.forEach(function (name) {
+			var img = image(spec({ref: findEntry(name, RING_MATCH[name]).ref}), affected, 30);
+			got[name] = img.reduceRegion({reducer: ee.Reducer.percentile(RING_PERCENTILES, ['lo', 'hi']),
+				geometry: affected, scale: 30, maxPixels: 1e13, tileScale: 4});
+		});
+		return ee.Dictionary({ha: ee.Dictionary({affected: affected.area(RING_MAX_ERROR).divide(1e4),
+			control: part(RING_NAMES[1]).area(RING_MAX_ERROR).divide(1e4)}), match: ee.Dictionary(got)});
+	}
+
+	// services._ring, after it: of the evaluated INFO (ringInfo) and the options OPTS, {gap, width, ha: {affected,
+	// control}, match: {variable: [p5, p95]}, where: the conditions of where that match the pixels of both areas}; an
+	// Error if the ring is empty
+	function ringOf(info, opts) {
+		var ha = {affected: info.ha.affected || 0, control: info.ha.control || 0}, where = [], matched = {};
+		if (!ha.control) {
+			throw new Error('the control ring is empty: give a larger width, a smaller gap, or fewer areas in exclude or a ' +
+				'larger within');
+		}
+		opts.match.forEach(function (name) {
+			var got = (info.match || {})[name] || {};
+			var lo = got.value_lo, hi = got.value_hi;
+			if (lo === null || lo === undefined || hi === null || hi === undefined) return;
+			matched[name] = [lo, hi];
+			where.push({ref: findEntry(name, RING_MATCH[name]).ref, min: lo, max: hi});
+		});
+		return {gap: opts.gap, width: opts.width, ha: ha, match: matched, where: where};
+	}
+
+	// control.difference_rows: the rows of the difference affected - control of the series ROWS (those of both, by
+	// region and date): a row per date with both values, region 'affected - control' and the value of their difference
+	function ringDifference(rows) {
+		var by = {}, dates = [], out = [];
+		rows.forEach(function (r) {
+			if (!by.hasOwnProperty(r.date)) {
+				by[r.date] = {};
+				dates.push(r.date);
+			}
+			by[r.date][r.region] = r;
+		});
+		function has(r) { return r && r.value !== null && r.value !== undefined; }
+		dates.sort().forEach(function (d) {
+			var a = by[d][RING_NAMES[0]], c = by[d][RING_NAMES[1]];
+			if (has(a) && has(c)) {
+				out.push({region: RING_NAMES[0] + ' - ' + RING_NAMES[1], date: d, value: a.value - c.value, n_pixels: null,
+					n_images: a.n_images === undefined ? null : a.n_images});
+			}
+		});
+		return out;
+	}
+
 	// Burn severity (fire.py) ---------------------------------------------------------------------------------------
 
 	var SEVERITY = [  // [class, lowest dNBR of the class, name es, name en]
@@ -3992,13 +5061,14 @@ var MonitorEO = (function () {
 
 	// services.burn_severity: {dnbr, severity, nbr_before, nbr_after (an image with these bands), hectares
 	// (ee.FeatureCollection of the regions with the grouped hectares of each class)}. With INDEX 'RBR', burnRatio;
-	// with 'RdNBR', rdnbrSeverity (BEFORE and AFTER, then, specs of their entries of the catalog: see burnEntry)
-	function burnSeverity(before, after, regions, scale, crs, index) {
+	// with 'RdNBR', rdnbrSeverity (BEFORE and AFTER, then, specs of their entries of the catalog: see burnEntry).
+	// OFFSET (a number, see burnOffset; null: none) is subtracted from the dNBR before its classes, the RBR and the RdNBR
+	function burnSeverity(before, after, regions, scale, crs, index, offset) {
 		index = burnIndex(index);
-		if (index === 'RBR') return burnRatio(before, after, regions, scale, crs);
-		if (index === 'RdNBR') return rdnbrSeverity(before, after, regions, scale, crs);
+		if (index === 'RBR') return burnRatio(before, after, regions, scale, crs, offset);
+		if (index === 'RdNBR') return rdnbrSeverity(before, after, regions, scale, crs, offset);
 		var img = comparisonImage(before, after, regions.geometry()).clipToCollection(regions);
-		var dnbr = img.select('reference').subtract(img.select('other')).rename('dnbr');
+		var dnbr = lessOffset(img.select('reference').subtract(img.select('other')).rename('dnbr'), offset);
 		var severity = classify(dnbr);
 		var hectares = ee.Image.pixelArea().divide(1e4).addBands(severity).updateMask(dnbr.mask());
 		var stats = hectares.reduceRegions({collection: regions, reducer: ee.Reducer.sum().group(1, 'class'),
@@ -4026,10 +5096,10 @@ var MonitorEO = (function () {
 			.combine(ee.Reducer.minMax(), '', true).combine(ee.Reducer.sum(), '', true);
 	}
 
-	function burnRatio(before, after, regions, scale, crs) {
+	function burnRatio(before, after, regions, scale, crs, offset) {
 		var img = comparisonImage(before, after, regions.geometry()).clipToCollection(regions);
 		var pre = img.select('reference'), post = img.select('other');
-		var dnbr = pre.subtract(post).rename('dnbr');
+		var dnbr = lessOffset(pre.subtract(post).rename('dnbr'), offset);
 		var rbr = dnbr.divide(pre.add(RBR_OFFSET)).rename('rbr');  // fire.rbr
 		var stats = rbr.addBands(ee.Image.pixelArea().divide(1e4).updateMask(rbr.mask()).rename('ha')).reduceRegions({
 			collection: regions, reducer: burnStatsReducer(), scale: scale, crs: crs, tileScale: 4});
@@ -4052,11 +5122,12 @@ var MonitorEO = (function () {
 	// RDNBR_SEVERITY: see severityTable and burnedHa), stats (ee.FeatureCollection of the regions with the statistics of
 	// the RdNBR and the hectares with values: see rdnbrTable)}. BEFORE and AFTER are specs of the entry RdNBR of the
 	// catalog (144 Sentinel-2, 145 Landsat, 146 MODIS Terra, 147 MODIS Aqua: see burnEntry). Without the offset of the
-	// article (the dNBR of an unburned area outside the fire), as the dNBR and the RBR
-	function rdnbrSeverity(before, after, regions, scale, crs) {
+	// article (the dNBR of an unburned area outside the fire) unless OFFSET gives it (see burnOffset), as the dNBR and
+	// the RBR
+	function rdnbrSeverity(before, after, regions, scale, crs, offset) {
 		var img = comparisonImage(before, after, regions.geometry()).clipToCollection(regions);
 		var pre = img.select('reference'), post = img.select('other');
-		var dnbr = pre.subtract(post).rename('dnbr');
+		var dnbr = lessOffset(pre.subtract(post).rename('dnbr'), offset);
 		var value = rdnbr(dnbr, pre);
 		var severity = classify(value, 'RdNBR');
 		var ha = ee.Image.pixelArea().divide(1e4).updateMask(value.mask());
@@ -4077,6 +5148,26 @@ var MonitorEO = (function () {
 				cv: cvNumber(p.rdnbr_mean, p.rdnbr_stdDev), p10: p.rdnbr_p10, p90: p.rdnbr_p90, min: p.rdnbr_min,
 				max: p.rdnbr_max, ha: p.ha_sum || 0};
 		});
+	}
+
+	// services._offset: the offset of the dNBR (burnSeverity subtracts it with lessOffset), the median of the dNBR of
+	// the pixels of OFFSET_REGIONS (an ee.FeatureCollection: an unburned area near the fire, of the same vegetation; also
+	// outside the region of the fire) of SCALE metres in CRS, from the NBR of BEFORE and AFTER (the specs of the fire:
+	// the same data, periods, pixel filters and conditions) computed over those regions (Miller & Thode 2007, Parks et
+	// al. 2014): an ee.Number, null if they have no pixel with a dNBR (see OFFSET_NONE)
+	var OFFSET_NONE = 'offset_region has no pixel with a dNBR (both periods with valid images): give an unburned area ' +
+		'with vegetation near the fire, inside the data';
+	function burnOffset(before, after, offsetRegions, scale, crs) {
+		offsetRegions = ee.FeatureCollection(offsetRegions);
+		var img = comparisonImage(before, after, offsetRegions.geometry()).clipToCollection(offsetRegions);
+		var dnbr = img.select('reference').subtract(img.select('other')).rename('dnbr');
+		return dnbr.reduceRegion({reducer: ee.Reducer.median(), geometry: offsetRegions.geometry(),
+			scale: scale, crs: crs, maxPixels: 1e13, tileScale: 4}).get('dnbr');
+	}
+
+	// services._offset: the dNBR (an ee.Image) without OFFSET (a number; null or undefined: no offset)
+	function lessOffset(dnbr, offset) {
+		return offset === null || offset === undefined ? dnbr : dnbr.subtract(Number(offset)).rename('dnbr');
 	}
 
 	// fire.table: rows of every class of INDEX ('dNBR', the default, or 'RdNBR') of a region from the GROUPS of the
@@ -4132,11 +5223,40 @@ var MonitorEO = (function () {
 		return ee.List([rings.get(0)]).cat(holes);
 	}
 
+	// fire.check_keep: which burned patches the perimeter keeps (see burnPerimeter): null (all of them), 'largest' or
+	// the point SEED [lon, lat]. An Error, before Earth Engine, with both or with a SEED that is not a point in degrees
+	function checkKeep(seed, largest) {
+		function truthy(x) {  // as Python: not an empty list, text or dictionary, 0, false, null
+			return x !== null && typeof x === 'object' ? Object.keys(x).length > 0 : Boolean(x);
+		}
+		var none = seed === null || seed === undefined || (Array.isArray(seed) && !seed.length);
+		if (!none && truthy(largest)) {
+			throw new Error('seed or largest: the patch nearest to a point, or the largest one, not both');
+		}
+		if (truthy(largest)) return 'largest';
+		if (none) return null;
+		var point = Array.isArray(seed) && seed.length === 2 ? seed.map(function (v) {  // float(v) of Python
+			if (typeof v === 'number' || typeof v === 'boolean') return Number(v);
+			var s = typeof v === 'string' ? v.trim() : '';
+			return /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(s) ? Number(s) : NaN;
+		}) : [NaN, NaN];
+		if (isNaN(point[0]) || isNaN(point[1])) {
+			throw new Error('seed: a point [lon, lat] in degrees inside or near the fire, e.g. [-3.42, 37.01], not ' +
+				JSON.stringify(seed));
+		}
+		if (!(point[0] >= -180 && point[0] <= 180 && point[1] >= -90 && point[1] <= 90)) {
+			throw new Error('seed: [lon, lat] in degrees (longitude -180 to 180, latitude -90 to 90), not ' +
+				JSON.stringify(seed));
+		}
+		return point;
+	}
+
 	// fire.perimeter: the perimeter of the burned area of each feature of REGIONS, an ee.FeatureCollection of a
 	// MultiPolygon (EPSG:4326) of the connected pixels (eight neighbours) of SCALE metres in CRS of the image VALUE (a
 	// burn index) at least BURNED_MIN, without the patches of less than MIN_HA hectares and with the unburned islands of
-	// less than MIN_HA filled, with the properties name, ha and patches
-	function burnPerimeter(value, burnedMinValue, regions, scale, crs, minHa) {
+	// less than MIN_HA filled, with the properties name, ha and patches. KEEP (checkKeep): only the largest patch
+	// ('largest'), or that nearest to the point [lon, lat] (the one that contains it, if any)
+	function burnPerimeter(value, burnedMinValue, regions, scale, crs, minHa, keep) {
 		minHa = minHa === null || minHa === undefined ? PERIMETER_MIN_HA : Number(minHa);
 		var burned = ee.Image(value).gte(burnedMinValue).selfMask().rename('burned');
 		var minM2 = minHa * 1e4;
@@ -4156,6 +5276,13 @@ var MonitorEO = (function () {
 				geometryType: 'polygon', eightConnected: true, maxPixels: 1e13, tileScale: 4,
 				geometryInNativeProjection: true});
 			var kept = patches.filter(ee.Filter.gte('count', minPixels));
+			if (keep === 'largest') {
+				kept = kept.sort('count', false).limit(1);
+			} else if (keep) {  // the patch nearest to the point (0 m: the one that contains it)
+				var point = ee.Geometry.Point(keep);
+				kept = kept.map(function (f) { return f.set('distance', f.geometry().distance(point, scale)); })
+					.sort('distance').limit(1);
+			}
 			var coords = ee.List(kept.iterate(function (f, acc) { return ee.List(acc).cat(polygons(f)); }, ee.List([])));
 			var shape = ee.Geometry.MultiPolygon(coords, pixels, false);
 			return ee.Feature(shape.transform('EPSG:4326', scale / 10), {name: region.get('name'),
@@ -4387,29 +5514,44 @@ var MonitorEO = (function () {
 		'CLre': ['CLre y CLreB7: índice de clorofila del borde rojo', 'CLre and CLreB7: Red-edge Chlorophyll Index'],
 		'CLreB7': ['CLre y CLreB7: índice de clorofila del borde rojo', 'CLre and CLreB7: Red-edge Chlorophyll Index'],
 		'WAVI': ['WAVI: índice de vegetación ajustado al agua', 'WAVI: Water Adjusted Vegetation Index'],
+		'MSAVI2': ['MSAVI2: índice de vegetación ajustado al suelo modificado',
+			'MSAVI2: Modified Soil Adjusted Vegetation Index'],
+		'GPP': ['GPP y NPP: producción primaria bruta y neta', 'GPP and NPP: gross and net primary production'],
+		'TCB': ['TCB, TCG y TCW: Tasseled Cap de Landsat', 'TCB, TCG and TCW: Tasseled Cap of Landsat'],
+		'TCG': ['TCB, TCG y TCW: Tasseled Cap de Landsat', 'TCB, TCG and TCW: Tasseled Cap of Landsat'],
+		'TCW': ['TCB, TCG y TCW: Tasseled Cap de Landsat', 'TCB, TCG and TCW: Tasseled Cap of Landsat'],
 		'Chl-a': ['Chl-a: clorofila a en el agua', 'Chl-a: chlorophyll a in water'],
 		'NDCI': ['NDCI: índice de clorofila de diferencia normalizada', 'NDCI: Normalized Difference Chlorophyll Index'],
 		'NDWI': ['NDWI: índice de agua de diferencia normalizada', 'NDWI: Normalized Difference Water Index'],
 		'LSWI': ['LSWI: índice de agua superficial terrestre', 'LSWI: Land Surface Water Index'],
+		'MSI': ['MSI: índice de estrés hídrico', 'MSI: Moisture Stress Index'],
 		'NDSI': ['NDSI: índice de nieve de diferencia normalizada', 'NDSI: Normalized Difference Snow Index'],
 		'SCF': ['SCF: frecuencia de nieve', 'SCF: snow cover frequency'],
 		'SCD': ['SCD: días de nieve', 'SCD: snow cover days'],
+		'SMOD': ['SMOD: día de deshielo', 'SMOD: snow melt-out day'],
 		'ET': ['ET y LE: evapotranspiración y calor latente', 'ET and LE: evapotranspiration and latent heat'],
 		'LST': ['LST: temperatura de la superficie', 'LST: Land Surface Temperature'],
 		'ALBEDO': ['ALBEDO', 'ALBEDO'],
 		'ARSL': ['ARSL: profundidad óptica de aerosoles', 'ARSL: Aerosol Optical Depth'],
 		'NBR': ['NBR y RBR: incendios', 'NBR and RBR: fires'],
 		'RdNBR': ['RdNBR: dNBR relativo (incendios)', 'RdNBR: relative dNBR (fires)'],
+		'BURNDATE': ['BURNDATE: fecha de quema', 'BURNDATE: burn date'],
 		'ELEVATION': ['ELEVATION y SLOPE: elevación y pendiente', 'ELEVATION and SLOPE: elevation and slope'],
+		'ASPECT': ['ASPECT: orientación', 'ASPECT: aspect'],
 		'TWI': ['TWI: índice topográfico de humedad', 'TWI: topographic wetness index'],
+		'CANOPY_HEIGHT': ['CANOPY_HEIGHT y TREE_COVER: altura del dosel y cobertura arbórea',
+			'CANOPY_HEIGHT and TREE_COVER: canopy height and tree cover'],
 		'CF': ['CF: frecuencia de nubes', 'CF: cloud frequency'],
 		'CLIMATE': ['Clima: precipitación, temperatura y balance de agua', 'Climate: precipitation, temperature and water balance'],
+		'PDSI': ['PDSI y SPEI: índices de sequía', 'PDSI and SPEI: drought indices'],
 		'BIO': ['BIO01 a BIO19: variables bioclimáticas de WorldClim', 'BIO01 to BIO19: bioclimatic variables of WorldClim'],
 		'ECOREGION': ['ECOREGION y BIOME: ecorregiones y biomas', 'ECOREGION and BIOME: ecoregions and biomes'],
 		'DATA': ['Datos de Earth Engine por su ID', 'Earth Engine data by its ID'],
 		'dNBR': ['Severidad de incendios (dNBR)', 'Burn severity (dNBR)']
 	};
-	var WIKI_SAME = {'LE': 'ET', 'RBR': 'NBR', 'SLOPE': 'ELEVATION', 'BIOME': 'ECOREGION', 'PRECIP': 'CLIMATE',
+	var WIKI_SAME = {'LE': 'ET', 'RBR': 'NBR', 'SLOPE': 'ELEVATION', 'BIOME': 'ECOREGION', 'NPP': 'GPP',
+		'TREE_COVER': 'CANOPY_HEIGHT', 'LST_NIGHT': 'LST', 'SPEI1': 'PDSI',
+		'SPEI3': 'PDSI', 'SPEI6': 'PDSI', 'SPEI12': 'PDSI', 'PRECIP': 'CLIMATE',
 		'TMAX': 'CLIMATE', 'TMIN': 'CLIMATE', 'TMEAN': 'CLIMATE', 'PET': 'CLIMATE', 'AET': 'CLIMATE', 'CWD': 'CLIMATE', 'SOILM': 'CLIMATE',
 		'VPD': 'CLIMATE', 'BIO01': 'BIO', 'BIO02': 'BIO', 'BIO03': 'BIO', 'BIO04': 'BIO', 'BIO05': 'BIO', 'BIO06': 'BIO',
 		'BIO07': 'BIO', 'BIO08': 'BIO', 'BIO09': 'BIO', 'BIO10': 'BIO', 'BIO11': 'BIO', 'BIO12': 'BIO', 'BIO13': 'BIO',
@@ -4445,16 +5587,19 @@ var MonitorEO = (function () {
 		assetSource: assetSource, assetInfo: assetInfo, fromCollection: fromCollection, communityTheme: communityTheme,
 		communityThemes: communityThemes, communityDatasets: communityDatasets, communityRecord: communityRecord,
 		staticImage: staticImage, TWI: TWI, twiImage: twiImage, iso: iso, date: date, isDate: isDate, isMonthDay: isMonthDay, windows: windows, bins: bins,
-		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, spans: spans, reduceSpan: reduceSpan,
+		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt,
+		melt: melt, checkStep: checkStep, spans: spans, reduceSpan: reduceSpan,
 		composite: composite, TEMPORAL: TEMPORAL,
 		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, filters: filters, fixedFilters: fixedFilters,
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
 		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod,
+		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
 		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, withNotes: withNotes, used: used,
 		sourceText: sourceText,
 		collection: collection, image: image, pinWhere: pinWhere, whereSpecs: whereSpecs, whereMask: whereMask,
+		acrossZero: acrossZero,
 		LANDCOVER_SHARE: LANDCOVER_SHARE, landcoverClasses: landcoverClasses, landcoverMaps: landcoverMaps,
 		landcoverMap: landcoverMap, landcoverYears: landcoverYears, landcoverDefaultYear: landcoverDefaultYear,
 		isLandcover: isLandcover, landcoverCheck: landcoverCheck, landcoverCodes: landcoverCodes,
@@ -4482,7 +5627,7 @@ var MonitorEO = (function () {
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, pairs: pairs, transitionRows: transitionRows,
-		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows,
+		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
@@ -4496,6 +5641,7 @@ var MonitorEO = (function () {
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
 		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -4504,7 +5650,8 @@ var MonitorEO = (function () {
 		CLASSES: CLASSES, BURN_INDICES: BURN_INDICES, BURN_SENSORS: BURN_SENSORS, burnIndex: burnIndex,
 		burnEntry: burnEntry, severityLimits: severityLimits, severityLegend: severityLegend, classLabel: classLabel,
 		rdnbr: rdnbr, rdnbrSeverity: rdnbrSeverity, rdnbrTable: rdnbrTable, burnedHa: burnedHa,
-		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter,
+		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter, checkKeep: checkKeep,
+		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
 		ramp: ramp, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
@@ -4512,7 +5659,18 @@ var MonitorEO = (function () {
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,
 		rgbOf: rgbOf, withRgb: withRgb, noTopographic: noTopographic, SNOW_NDSI: SNOW_NDSI,
-		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
-		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis
+		HARMONIZE: HARMONIZE, LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
+		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
+		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
+		waterPermanent: waterPermanent, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
+		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
+		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,
+		RECOVERY_COLUMNS: RECOVERY_COLUMNS, pyRound: pyRound, recoveryCheck: recoveryCheck, addYears: addYears,
+		yearsBetween: yearsBetween, regular: regular, rollingMedian: rollingMedian, recoveryMetrics: recoveryMetrics,
+		anomalies: anomalies, yearlyTrends: yearlyTrends, seasonalAmplitude: seasonalAmplitude,
+		recoveryClean: recoveryClean, ofSeries: ofSeries, recoveryDifference: recoveryDifference, recoveryCommon: recoveryCommon,
+		recoveryRow: recoveryRow, recoveryOf: recoveryOf,
+		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
+		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference
 	};
 })();

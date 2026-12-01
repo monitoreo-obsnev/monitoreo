@@ -71,6 +71,8 @@ Android (Java, sin AndroidX)                       Página web local (assets/www
 | `locate` | UI | GPS + red; termina con ≤ 8 m o a los 30 s; si no, la última posición conocida (`stale`) |
 | `openUrl` | UI | Abre un enlace en el navegador (el manual) |
 | `appInfo` | pool | `{version, code}` del APK |
+| `setTheme` | UI | `{mode, dark}` de `theme.js`: Android colorea las barras del sistema, iOS fija `overrideUserInterfaceStyle` (0.5.1, `docs/MODO-OSCURO.md`) |
+| `Android.systemDark()` | síncrono | Solo Android, fuera de `call`: si el teléfono está en modo oscuro (el WebView de un tema nativo claro siempre dice claro a `prefers-color-scheme`) |
 
 ### Idiomas (`i18n.js`, `en.js`)
 

@@ -5,6 +5,12 @@
  */
 window.CAMPO_EN = {
  "Versiones": "Versions",
+ "Apariencia": "Appearance",
+ "Tema": "Theme",
+ "Automático (el del teléfono)": "Automatic (that of the phone)",
+ "Claro": "Light",
+ "Oscuro": "Dark",
+ "El modo oscuro cansa menos la vista de noche y gasta menos batería en pantallas OLED.": "The dark mode is easier on the eyes at night and uses less battery on OLED screens.",
  "Buscar versión nueva": "Check for a new version",
  "Descargar la versión nueva": "Download the new version",
  "Hay una versión nueva: {0} (tienes la {1}).": "There is a new version: {0} (you have {1}).",
