@@ -142,6 +142,39 @@ def test_the_results_keep_and_show_their_warnings():
 	assert 'o.avisos = r.warnings' in ai and 'avisos: x.warnings' in ai
 
 
+
+def test_the_iphone_app_launches_with_a_scene():
+	"""Apps built with the iOS 27 SDK launch only with the UIScene life cycle: the window of the page is made by the
+	SceneDelegate that Info.plist names, not by the AppDelegate (built without it, the app closed at once)."""
+	import plistlib
+	with open(os.path.join(CAMPO, 'ios', 'Info.plist'), 'rb') as f:
+		info = plistlib.load(f)
+	manifest = info['UIApplicationSceneManifest']
+	assert manifest['UIApplicationSupportsMultipleScenes'] is False
+	(scene,) = manifest['UISceneConfigurations']['UIWindowSceneSessionRoleApplication']
+	assert scene['UISceneDelegateClassName'] == '$(PRODUCT_MODULE_NAME).SceneDelegate'
+	swift = read(CAMPO, 'ios', 'Campo', 'AppDelegate.swift')
+	assert re.search(r'class SceneDelegate: UIResponder, UIWindowSceneDelegate', swift)
+	assert 'UIWindow(windowScene: scene)' in swift and 'rootViewController = WebViewController()' in swift
+	assert 'UIWindow(frame:' not in swift
+
+
+def test_the_fields_neither_zoom_nor_overlap_on_the_iphone():
+	"""iOS zooms in on a field under 16 px when it gets focus (and stays zoomed), and draws its date fields wider than half
+	the screen whatever their width: on iOS the fields are 16 px and the date fields have no native look (they take the
+	width of their column, and the height of the other fields even when empty)."""
+	css = read(WWW, 'style.css')
+	ios = re.search(r'@supports \(-webkit-touch-callout: none\) \{(.*?)\n\}', css, re.S)
+	assert ios and re.search(r'input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\), select, '
+	                         r'textarea, \.ask-bar textarea \{\s*font-size: 16px; \}', ios.group(1))
+	date = re.search(r'input\[type="date"\] \{([^}]*)\}', ios.group(1))
+	assert date and re.search(r'(?<!-webkit-)appearance: none', date.group(1)) and '-webkit-appearance: none' in date.group(1)
+	assert 'min-height: calc(1.4em + 18px)' in date.group(1)
+	# 1.4em is the line of the page: if its line-height changes, the date fields' min-height has to follow it
+	assert re.search(r'html, body \{[^}]*font: 15px/1\.4 ', css)
+	assert re.search(r'\.grid2 \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)', css)
+	assert '.grid2 input, .grid2 select { min-width: 0; }' in css
+
 def test_the_workflow_builds_it_when_the_core_changes():
 	text = read(ROOT, '.github', 'workflows', 'campo.yml')
 	for path in ("'campo/**'", "'gee/core.js'", "'gee/catalog.js'"):
