@@ -77,7 +77,9 @@
       'pendiente. Tendencias: al menos 8 años; con temporada (p. ej. 06-01/09-30 en verano) si la variable cambia ' +
       'con las estaciones.\n' +
       '6. Al explicar: da el valor con su unidad, el periodo y el tamaño de píxel. Una tendencia solo es ' +
-      'significativa con p < 0,05; di n (años). Nubes, nieve o sombras pueden dejar periodos sin datos: dilo si pasa.\n' +
+      'significativa con p < 0,05; di n (años). Nubes, nieve o sombras pueden dejar periodos sin datos: dilo si pasa. ' +
+      'Si un resultado trae avisos (días del periodo sin datos, o valores de Landsat sin armonizar que mezclan Landsat 5 ' +
+      'o 7 con Landsat 8 o 9: parte de un cambio puede venir del cambio de sensor), díselos al usuario.\n' +
       (i18n.lang === 'en' ?
         '7. La interfaz de la app está en inglés: responde siempre en inglés (salvo que el usuario escriba en otro ' +
         'idioma: entonces en el suyo), breve (se lee en un teléfono: 2–6 frases), sin tablas largas: la app ya muestra ' +
@@ -191,6 +193,7 @@
     if (r.scale) o.pixel_m = r.scale;
     if (p.quality) o.filtros = p.quality;
     if (r.source) o.fuente = r.source;
+    if (r.warnings && r.warnings.length) o.avisos = r.warnings;
     return o;
   }
   function summary(r, rows) {
@@ -218,7 +221,7 @@
         var en = mo.byRef(x.ref);
         return {variable: en.index + ' · ' + en.sensor, periodo: x.period ? x.period.join(' → ') : 'fija', metrica: x.metric,
           valor: x.error ? null : round(x.value), unidad: C.unitText(en, x.metric || 'mean'), pixel_m: x.scale,
-          pixeles: x.n, error: x.error || undefined};
+          pixeles: x.n, error: x.error || undefined, avisos: x.warnings};
       });
     } else if (r.kind === 'layer') {
       Object.assign(o, {color_min_p1: round(r.vis.min), color_max_p99: round(r.vis.max),
