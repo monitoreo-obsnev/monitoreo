@@ -246,9 +246,10 @@ SNOW_NDSI_HELP = ('with the snow filter, also remove the pixels of each image wh
                   'WAVI, as open water has a high NDSI too)')
 
 
-HARMONIZE_HELP = ('turn the surface reflectance of Landsat 5 and 7 into that of Landsat 8 and 9 (Roy et al. 2016), so '
-                  'that a long series has no step in 2013 (Landsat variables computed from reflectances; not LST, SCF, '
-                  'SCD, SMOD or CF)')
+HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016), so that a '
+                  'long series has no step in 2013: on by default for the Landsat variables computed from reflectances '
+                  '(not LST, SCF, SCD, SMOD, CF, nor the NDWI and NDSI, which measure water and snow); --no-harmonize '
+                  'turns it off')
 LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without data of the failure of its scan line '
                  'corrector: more images from 2003 to 2024, and images between Landsat 5 and Landsat 8 (2012-05-05 to '
                  '2013-03-18)')
@@ -287,7 +288,7 @@ def _ring(args):
 def _topographic_option(p):
 	p.add_argument('--topographic-correction', action='store_true', help=TOPOGRAPHIC_HELP)
 	p.add_argument('--snow-ndsi', type=float, metavar='NDSI', help=SNOW_NDSI_HELP)
-	p.add_argument('--harmonize', action='store_true', help=HARMONIZE_HELP)
+	p.add_argument('--harmonize', action=argparse.BooleanOptionalAction, default=None, help=HARMONIZE_HELP)
 	p.add_argument('--landsat7', action='store_true', help=LANDSAT7_HELP)
 
 
@@ -379,15 +380,17 @@ def _source(args, parser):
 
 def _topographic(args):
 	"""The quality of the topographic correction, of the snow by its NDSI and of Landsat 5 and 7, if asked
-	(--topographic-correction, --snow-ndsi, --harmonize, --landsat7)."""
+	(--topographic-correction, --snow-ndsi, --harmonize or --no-harmonize, --landsat7). Without --harmonize nor
+	--no-harmonize, no harmonize: on by default where it applies (sensors.OPTIONS)."""
 	q = {}
 	if getattr(args, 'topographic_correction', False):
 		q['topographic'] = True
 	if getattr(args, 'snow_ndsi', None) is not None:
 		q['snow_ndsi'] = args.snow_ndsi
-	for o in ('harmonize', 'landsat7'):
-		if getattr(args, o, False):
-			q[o] = True
+	if getattr(args, 'harmonize', None) is not None:
+		q['harmonize'] = bool(args.harmonize)
+	if getattr(args, 'landsat7', False):
+		q['landsat7'] = True
 	return {'quality': q} if q else {}
 
 

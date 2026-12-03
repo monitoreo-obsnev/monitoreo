@@ -73,7 +73,7 @@ LSWI, MSI, MSAVI2, Tasseled Cap TCB, TCG and TCW, canopy height, tree cover, NDS
 chlorophyll, aerosols, snow cover frequency, snow cover days, snow melt-out day, burn date) of Sentinel-2, Landsat and MODIS,
 with the pixel filters of MonitorEO (clouds, water, snow, aerosols). MSI (moisture stress index, SWIR1 / NIR: higher is
 drier) and MSAVI2 (modified soil adjusted vegetation index) of Sentinel-2 and Landsat. The Tasseled Cap of Landsat (Crist
-1985): TCB (brightness), TCG (greenness) and TCW (wetness, for forest disturbance and recovery; with harmonize over 2013). The NDWI and LSWI of MODIS from
+1985): TCB (brightness), TCG (greenness) and TCW (wetness, for forest disturbance and recovery; harmonized by default). The NDWI and LSWI of MODIS from
 the 8-day surface reflectance (collection "MODIS/061/MOD09A1", Terra, or "MODIS/061/MYD09A1", Aqua, 500 m, since 2000,
 with the filters of its StateQA): without collection the NDWI of MODIS is MODIS/MOD09GA_006_NDWI, which ends in
 2023-02. GPP and NPP (sensor "Modis", MOD17A3HGF Terra or MYD17A3HGF Aqua, 500 m, in kg C/m²/year): an image per
@@ -120,10 +120,10 @@ Landsat the pixels whose NDSI (green, SWIR1; Hall et al. 1995) is 0.4 or more: t
 band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum of a moisture index (NDMI, LSWI) in
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
-Landsat 5 and 7 harmonized: quality {"harmonize": true} turns the surface reflectance of Landsat 5 (TM) and 7 (ETM+)
-into that of Landsat 8 and 9 (OLI) with the OLS functions of Roy et al. (2016): use it for long series and trends of
-Landsat that cross 2013 (e.g. a trend of the NDVI 1985-2025), whose step between sensors a trend takes as a change. Off
-by default; for the variables of Landsat computed from reflectances (not LST, SCF, SCD, SMOD, CF: an error says so).
+Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
+9 (OLI), with the OLS functions of Roy et al. (2016), so that series and trends that cross 2013 (e.g. NDVI 1985-2025)
+have no step of sensor; quality {"harmonize": false} turns it off. Not for LST, SCF, SCD, SMOD, CF, NDWI or NDSI (made
+for vegetation and soil, it would bring the NDWI of open water to about 0 and lower the NDSI; true for them: an error).
 Landsat 7 after 2003: quality {"landsat7": true} also uses the images of Landsat 7 after the failure of its scan line
 corrector (2003-05-31), each with stripes without data (about 22 % of the scene): more images in cloudy places, and
 images from 2012-05-05 to 2013-03-18, between Landsat 5 and Landsat 8 (a period there is an error without it); a

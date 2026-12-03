@@ -4494,7 +4494,7 @@
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "notes": {
-    "ft": "Tasseled Cap brightness (Crist 1985): a weighted sum of the six reflective bands of Landsat (blue, green, red, NIR, SWIR1, SWIR2) with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the studies with Landsat time series do: the overall albedo of the surface, high on bare soil, rock and burned land, lower under a closed canopy. Without unit. For long series that cross 2013, quality harmonize."
+    "ft": "Tasseled Cap brightness (Crist 1985): a weighted sum of the six reflective bands of Landsat (blue, green, red, NIR, SWIR1, SWIR2) with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the studies with Landsat time series do: the overall albedo of the surface, high on bare soil, rock and burned land, lower under a closed canopy. Without unit. Landsat 5 and 7 harmonized with Landsat 8 and 9 by default, for long series that cross 2013."
    }
   },
   {
@@ -4567,7 +4567,7 @@
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "notes": {
-    "ft": "Tasseled Cap greenness (Crist 1985): the contrast of the near infrared with the visible bands of Landsat, with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the studies with Landsat time series do: green vegetation, as the NDVI, but without its ratio, so it does not saturate the same way. Without unit. For long series that cross 2013, quality harmonize."
+    "ft": "Tasseled Cap greenness (Crist 1985): the contrast of the near infrared with the visible bands of Landsat, with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the studies with Landsat time series do: green vegetation, as the NDVI, but without its ratio, so it does not saturate the same way. Without unit. Landsat 5 and 7 harmonized with Landsat 8 and 9 by default, for long series that cross 2013."
    }
   },
   {
@@ -4640,7 +4640,7 @@
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "notes": {
-    "ft": "Tasseled Cap wetness (Crist 1985): the contrast of the visible and near infrared with the shortwave infrared bands (SWIR1, SWIR2) of Landsat, with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the Landsat time series studies do: the water of the canopy and the soil and the structure of the forest; it drops when a forest is disturbed (fire, harvest, pests) and is one of the indices of forest disturbance and recovery with Landsat time series. Without unit. For long series that cross 2013, quality harmonize."
+    "ft": "Tasseled Cap wetness (Crist 1985): the contrast of the visible and near infrared with the shortwave infrared bands (SWIR1, SWIR2) of Landsat, with the coefficients of Crist (1985) for TM reflectance factors, applied to the surface reflectance of Landsat 5, 7, 8 and 9 as the Landsat time series studies do: the water of the canopy and the soil and the structure of the forest; it drops when a forest is disturbed (fire, harvest, pests) and is one of the indices of forest disturbance and recovery with Landsat time series. Without unit. Landsat 5 and 7 harmonized with Landsat 8 and 9 by default, for long series that cross 2013."
    }
   }
  ],

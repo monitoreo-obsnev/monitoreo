@@ -27,10 +27,11 @@ interannual over period and season (see composite). Other keys:
                      the topographic correction SCS+C of the surface reflectance of Landsat (see
                      sensors.TOPOGRAPHIC; off by default); with snow_ndsi: a number (e.g. 0.4) and the snow filter
                      on, Sentinel-2 and Landsat also lose the pixels of each image whose NDSI (green, SWIR1) is that
-                     number or more (see sensors.OPTIONS; off by default); with harmonize: true, the surface
-                     reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016, see
-                     sensors.HARMONIZE); with landsat7: true, the images of Landsat 7 after 2003-05-31 too, with
-                     the gaps of its scan line corrector (see sensors.LANDSAT7); both off by default
+                     number or more (see sensors.OPTIONS; off by default); harmonize: the surface reflectance of
+                     Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016, see sensors.HARMONIZE), on by
+                     default for the variables that can have it (see sensors.no_harmonize), false: off; with
+                     landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
+                     corrector (see sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
                      'nearest' (rasterized at the output pixel)
@@ -217,6 +218,8 @@ def specs(var, defaults=None, two_periods=False):
 		raise ValueError(f"unknown quality options {', '.join(sorted(unknown))}: use "
 		                 f"{', '.join(list(sensors.QUALITY) + list(sensors.OPTIONS))}")
 	ndsi = sensors.snow_ndsi(base['quality'])  # a number, or None: off
+	# the options on by default (harmonize): on for the variables that can have them unless given (false: off)
+	unasked = [o for o, v in sensors.OPTIONS.items() if v is True and o not in base['quality']]
 	for o in sensors.OPTIONS:  # off: not in the spec, so that the records of the files made before it stay the same
 		v = base['quality'].get(o)
 		if o == 'snow_ndsi':
@@ -233,6 +236,8 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError(f'quality {o}: give true or false, not {v!r}')
 	k = kind(base)
 	e = entry_of(base) if k == 'catalog' else {}
+	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
+		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies
 	if sensors.topographic(base['quality']):
 		if k != 'catalog':
 			raise ValueError('the topographic correction (quality topographic) is for the surface reflectance of '

@@ -348,11 +348,13 @@ HELP = {
 		'NDSI too.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'harmonize':
-		'<p>Only for the variables of Landsat computed from its reflectance (not the land surface temperature nor the snow '
-		'or cloud frequency). Checked, the surface reflectance of Landsat 5 and 7 is turned into that of Landsat 8 and 9 '
-		'with the functions of Roy et al. (2016): their sensors see the same surface with other values (the NDVI of '
-		'Landsat 8 is higher), a step in 2013 that a trend of a long series takes for a change.</p>'
-		'<p>Check it for series and trends of Landsat that cross 2013 (e.g. 1985 to 2025).</p>'
+		'<p>Only for the variables of Landsat computed from its reflectance (not the land surface temperature, the snow '
+		'or cloud frequency, nor the NDWI and the NDSI: the functions, made for vegetation and soil, would bring the NDWI '
+		'of open water down to about 0 and lower the NDSI by about 0.1). Checked (by default), the surface reflectance of '
+		'Landsat 5 and 7 is turned into that of Landsat 8 and 9 with the functions of Roy et al. (2016): their sensors see '
+		'the same surface with other values (the NDVI of Landsat 8 is higher), a step in 2013 that a trend of a long '
+		'series takes for a change.</p>'
+		'<p>Uncheck it to use the reflectance of each sensor as it is.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'landsat7':
 		'<p>Only for Landsat. Landsat 7 is used until 2003-05-31, when the scan line corrector of its sensor failed; '
