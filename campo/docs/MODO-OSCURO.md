@@ -1,7 +1,7 @@
 # Modo oscuro (MonitorEO Campo 0.5.1)
 
-Estado a 2026-11-29: hecho en el repositorio de la app (`kampax/monitoreo-campo`, rama `modo-oscuro`). Todavía **no
-está en `monitoreo-obsnev/monitoreo`**: este documento explica qué cambia y cómo llevarlo allí.
+Estado: hecho en el antiguo repositorio de la app (`kampax/monitoreo-campo`, rama `modo-oscuro`, 2026-11-29) y llevado
+a `monitoreo-obsnev/monitoreo` en el PR #232 (MonitorEO v0.3.98). Este documento explica qué cambia.
 
 ## Qué hace
 
@@ -63,12 +63,15 @@ a Android si el teléfono está en modo oscuro (`Android.systemDark()`). En el i
 - Android: `gradlew assembleRelease` compila sin errores y produce `MonitorEO-Campo-0.5.1.apk`, firmado con la clave
   de depuración (uso personal: no se instala encima de un APK de las releases, firmado con otra clave). **Falta
   probarlo en un teléfono.**
-- iPhone: **no se compiló aquí** (hace falta macOS). Lo compila el workflow `ios.yml` del repositorio de la app al
-  subir la rama, o el workflow *Field app* de `monitoreo`.
+- iPhone: **no se compiló aquí** (hace falta macOS). Lo compila el workflow *Field app* de `monitoreo`
+  (`.github/workflows/campo.yml`).
 
 ## Cómo llevarlo a `monitoreo`
 
-`campo/` es un subárbol (git subtree) de este repositorio, y `campo/sync.py pull` trae los commits de su rama `main`.
+Así se trajo en el PR #232, cuando la app se desarrollaba en su propio repositorio. Desde el 2026-12-03 se desarrolla en
+`monitoreo`, en `campo/`, y un cambio así es una rama y un PR de `monitoreo` como los demás (`campo/README.md`).
+
+`campo/` era un subárbol (git subtree) de este repositorio, y `campo/sync.py pull` traía los commits de su rama `main`.
 Los pasos siguen la metodología del equipo (`monitoreo-change`):
 
 1. **En el repositorio de la app**: unir `modo-oscuro` a `main` y subirla.

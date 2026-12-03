@@ -5,8 +5,9 @@ Este documento explica a quien mantenga el repositorio
 Campo, cómo está hecho y qué usa de `monitoreo`, para llevarlo a ese repositorio como una herramienta más, igual que el
 paquete de Python, el paquete de R, el plugin de QGIS, el servidor MCP, el asistente y la app de Earth Engine.
 
-Estado a 2026-11-26: MonitorEO Campo 0.4.0 (repositorio privado `kampax/monitoreo-campo`), con el núcleo de MonitorEO
-0.3.84 (`gee/core.js` y `gee/catalog.js` de `monitoreo` en `f4cf3a4..0b5a811`).
+Hecho: desde el 2026-12-03 MonitorEO Campo se desarrolla en `monitoreo`, en `campo/`, como las demás herramientas;
+este documento queda como descripción de cómo está hecha. Estado al escribirlo (2026-11-26): MonitorEO Campo 0.4.0
+(entonces en el repositorio privado `kampax/monitoreo-campo`), con el núcleo de MonitorEO 0.3.84.
 
 ## 1. Qué es
 
@@ -113,8 +114,8 @@ los mismos métodos y respuestas. Las diferencias son estas:
 - Los archivos se abren y guardan con `UIDocumentPickerViewController`.
 - `alert`, `confirm` y `prompt` de la página se muestran como `UIAlertController`.
 
-El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow `.github/workflows/ios.yml` lo compila sin firma en
-`macos-15` y empaqueta el `.ipa` con la versión de `app/build.gradle`. Sin probar en un iPhone real:
+El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow **Field app** de monitoreo
+(`.github/workflows/campo.yml`) lo compila sin firma en `macos-15` y empaqueta el `.ipa` con la versión de `app/build.gradle`. Sin probar en un iPhone real:
 
 - falta confirmar que Earth Engine y Esri aceptan peticiones CORS desde el origen `campo://localhost`;
 - falta confirmar que IndexedDB guarda las teselas y capas con ese esquema.
@@ -123,7 +124,7 @@ El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow `.github/wor
 
 ### `gee/core.js` y `gee/catalog.js`, sin cambios
 
-`preparar.py` copia los dos archivos de `../monitoreo/gee` a `app/src/main/assets/www/lib/`. La app usa estas funciones
+`preparar.py` copia los dos archivos de `gee/` de monitoreo a `app/src/main/assets/www/lib/`. La app usa estas funciones
 del objeto global `MonitorEO`:
 
 - **Construcción del cálculo**: `variables`, `byRef`, `themes`, `spec`, `image`, `collection`, `checkDates`.
@@ -245,7 +246,7 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
   - Gradle 9.4.1 (wrapper) y AGP 9.2.1;
   - sin dependencias de Maven más allá de AGP.
 - Antes de compilar:
-  - `python preparar.py` copia `catalog.js` y `core.js` de `../monitoreo/gee`;
+  - `python preparar.py` copia `catalog.js` y `core.js` de `gee/` de monitoreo;
   - `python preparar.py --npm DIR` copia además `ee_api_js.js` (@google/earthengine 1.7.48), Leaflet 1.9.4 y
     Chart.js 4.4.1.
 - Compilar: `gradlew assembleRelease`. El APK queda firmado con la clave de depuración, solo para uso personal: para
