@@ -50,8 +50,8 @@ Concepts) explains each one.
 
 ## 3. Reference dynamics, anomalies and trends
 - `time_series` of the affected area and the control (or `ring: true`), monthly, with `min_coverage` (e.g. 0.5) so
-  that the months with few clear pixels do not count; Landsat with `quality: {"harmonize": true}` for series that cross
-  2013 (not for LST, SCF, SCD, SMOD, CF).
+  that the months with few clear pixels do not count; Landsat 5 and 7 are harmonized with Landsat 8 and 9 by default,
+  for series that cross 2013 (not the LST, SCF, SCD, SMOD, CF, NDWI and NDSI).
 - `anomalies` (z of each step against the same part of the year in the years before the event, and the episodes of
   consecutive anomalous steps); `trend_table` / `trend_map` before and after the event (Mann-Kendall and Sen;
   `hamed-rao` for autocorrelated series). Read the difference affected - control: the change of Landsat sensor and the

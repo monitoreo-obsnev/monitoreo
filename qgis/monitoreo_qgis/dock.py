@@ -798,8 +798,9 @@ def quality_fields(quality, burn=False):
 			                       f"{sensors.QUALITY['cloud_score']:g} (checked) or the SCL of Sentinel-2 (unchecked)"))
 		elif k == 'scene_clouds' and v is None:
 			continue
-		elif k in ('topographic', 'harmonize', 'landsat7') and v in (True, False, None):
-			q[k] = bool(v)
+		elif k in ('topographic', 'harmonize', 'landsat7') and (v in (True, False, None) or (
+				isinstance(v, str) and v.strip().lower() in ('true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''))):
+			q[k] = sensors._yes({k: v}, k)  # also as text, 'no' or 'off', as variable.specs reads them
 		elif k == 'snow_ndsi':
 			try:
 				x = sensors.snow_ndsi({k: v})
@@ -2020,8 +2021,8 @@ class MonitorEODock(QDockWidget):
 				parts.append('where ' + c['variable'].currentText().split(' · ')[0])
 		if self.topographic.isEnabled() and self.topographic.isChecked():
 			parts.append('topographic correction')
-		if self.harmonize.isEnabled() and self.harmonize.isChecked():
-			parts.append('Landsat 5 and 7 harmonized')
+		if self.harmonize.isEnabled() and not self.harmonize.isChecked():  # on by default: only when off
+			parts.append('Landsat 5 and 7 not harmonized')
 		if self.landsat7.isEnabled() and self.landsat7.isChecked():
 			parts.append('Landsat 7 after 2003')
 		return ', '.join(parts)
@@ -3725,9 +3726,9 @@ class MonitorEODock(QDockWidget):
 				quality.pop('topographic', None)  # (the right axis gets it only if it can, services._other_spec)
 			if not self.snow_ndsi.isEnabled():  # the snow by its NDSI, likewise
 				quality.pop('snow_ndsi', None)
-			for k in ('harmonize', 'landsat7'):  # the Landsat options, likewise (services._other_spec)
-				if not getattr(self, k).isEnabled():
-					quality.pop(k, None)
+			if not self.landsat7.isEnabled():  # Landsat 7 after 2003, likewise (services._other_spec)
+				quality.pop('landsat7', None)
+			# harmonize is only there as false (unchecked): kept, as services._other_spec passes it on to the right axis
 			var = dict(var, quality=quality)
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
 		                           **self.coverage_args())

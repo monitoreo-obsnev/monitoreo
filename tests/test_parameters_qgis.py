@@ -856,3 +856,7 @@ def test_the_landsat_options_and_the_minimum_coverage(plugin, monkeypatch, tmp_p
 	panel.harmonize.setChecked(False)
 	panel.harmonize.enabled = False
 	assert panel.put_quality(fields['quality']['value'], True, 'quality') == [] and panel.harmonize.isChecked()
+	for text in ('no', 'off', 'false'):  # as text too, as variable.specs and the app read it: off
+		_, fields, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'harmonize': text}))
+		assert fields['quality']['value']['filters']['harmonize'] is False, text
+		assert not [r for r in reports if 'harmonize' in r['name']], (text, reports)

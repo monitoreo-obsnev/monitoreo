@@ -45,6 +45,9 @@ management and whether the pine forest is being replaced by another vegetation (
 - Sensors: Landsat 5 (only sensor before 1999) and 8/9; Sentinel-2 for the current state at 10–20 m; MODIS not usable
   (the event predates it and 6.6 ha is far below its pixel). Valley boxes: `[-0.115, 42.63, -0.045, 42.68]` (dating)
   and `[-0.098, 42.65, -0.062, 42.668]` (maps).
+- Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
+  the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
 
 ## Steps
 Run with `herramientas/mcp_calls.py ordesa resultados/ordesa/llamadas.json` (137 calls). B = `{"bbox": [-0.115, 42.63, -0.045, 42.68]}`.

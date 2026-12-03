@@ -138,7 +138,12 @@ def test_the_data_of_the_values_name_landsat7():
 def test_references_and_facts():
 	entry = catalog.find('NDVI', 'Landsat')
 	ids, _ = references.of_variable(entry, {'harmonize': True})
-	assert 'roy2016' in ids and 'roy2016' not in references.of_variable(entry, {})[0]
+	assert 'roy2016' in ids and 'roy2016' not in references.of_variable(entry, {'harmonize': False})[0]
+	for quality in ({}, None, {'clouds': False}):  # by default: cited, as variable.specs harmonizes
+		assert 'roy2016' in references.of_variable(entry, quality)[0], quality
+	assert 'roy2016' not in references.of_variable(catalog.find('NDWI', 'Landsat'), {})[0]
+	args = {'variable': 'NDVI', 'sensor': 'Landsat', 'start': '1990-01-01', 'end': '2020-12-31'}
+	assert 'Roy' in ' '.join(r['citation'] for r in references.cite('time_series', args)['references'])
 	assert catalog.load()['references']['roy2016']['doi'] == '10.1016/j.rse.2015.12.024'
 	spec = _spec('NDVI', 'Landsat', harmonize=True, landsat7=True)
 	d = variables.describe(spec)
@@ -207,6 +212,10 @@ def test_the_facts_of_the_readme():
 	facts = dict(report.item_facts('time_series', args, {'scale': 30}))
 	assert facts['Landsat 5 and 7 harmonized'] == variables.HARMONIZE_TEXT
 	assert facts['Landsat 7'] == variables.LANDSAT7_TEXT and '0.5' in facts['Minimum coverage']
+	default = dict(args, quality={'clouds': True})  # not given: harmonized, as variable.specs does
+	assert dict(report.item_facts('time_series', default, {}))['Landsat 5 and 7 harmonized'] == variables.HARMONIZE_TEXT
+	for off in (dict(args, quality={'harmonize': False}), dict(args, variable='NDWI', quality={})):
+		assert 'Landsat 5 and 7 harmonized' not in dict(report.item_facts('time_series', off, {})), off
 
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')

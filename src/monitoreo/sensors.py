@@ -331,8 +331,18 @@ def _yes(quality, key):
 
 
 def harmonize(quality):
-	"""Whether QUALITY asks for the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (see HARMONIZE)."""
+	"""Whether QUALITY (that of a spec) asks for the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (see
+	HARMONIZE)."""
 	return _yes(quality, 'harmonize')
+
+
+def harmonize_args(quality):
+	"""Whether the QUALITY of the arguments of a tool (not that of a spec) harmonizes Landsat 5 and 7 with Landsat 8 and
+	9: as harmonize, but on when it does not say (OPTIONS), as variable.specs makes it for the variables that can have
+	it (see no_harmonize)."""
+	if not isinstance(quality, dict) or 'harmonize' not in quality:
+		return OPTIONS['harmonize']
+	return harmonize(quality)
 
 
 def landsat7(quality):

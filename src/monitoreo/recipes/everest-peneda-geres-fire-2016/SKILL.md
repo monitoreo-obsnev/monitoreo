@@ -44,6 +44,9 @@ trajectory to compare with the 2025 fire (estado/parques/peneda_geres.json).
   for the metrics 2013-08/2016-07 (3 years). Event 2016-08-09 (B: 2016-08-11).
 - Sensors: Landsat 8 for severity and the post-fire series (≈3.4 years of pre-fire reference); MODIS for the long
   reference and LAI, ET, LST, albedo; Landsat 5 only for the 1985–2011 trend; Sentinel-2 not used (starts 7 months after).
+- Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
+  the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
 
 ## Steps
 Run with `herramientas/mcp_calls.py peneda_geres resultados/peneda_geres/llamadas.json` (27 calls). **Z** =

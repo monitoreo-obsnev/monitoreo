@@ -3127,8 +3127,9 @@
 		if (state.quality.topographic && e && !mo.noTopographic(e) && !mo.noTopographic(oe)) q.topographic = true;
 		if (state.quality.snow_ndsi && q.snow && mo.SNOW_NDSI[oe.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
 		// Landsat 5 and 7 harmonized and Landsat 7 after 2003, for the right axis too if it can have them
-		// (harmonize: on by default in the spec, so false only when unchecked)
-		if (!state.quality.harmonize && e && !mo.noHarmonize(e) && !mo.noHarmonize(oe)) q.harmonize = false;
+		// (harmonize: on by default in the spec, so false only when unchecked; for the right axis whatever the left
+		// one can have, as services._other_spec passes false on)
+		if (!state.quality.harmonize && !mo.noHarmonize(oe)) q.harmonize = false;
 		if (state.quality.landsat7 && e && e.sensor === 'Landsat' && oe.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -4225,7 +4226,8 @@
 		if (e.sensor === 'Sentinel-2' || oe.sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && !mo.noTopographic(e)) q.topographic = true;  // the right axis too, if it can
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
-		if (!state.quality.harmonize && !mo.noHarmonize(e)) q.harmonize = false;  // the right axis too, if it can
+		// off for both axes, if either can have it (services._other_spec passes false on to the right axis)
+		if (!state.quality.harmonize && (!mo.noHarmonize(e) || !mo.noHarmonize(oe))) q.harmonize = false;
 		if (state.quality.landsat7 && e.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
