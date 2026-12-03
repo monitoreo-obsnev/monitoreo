@@ -249,7 +249,8 @@ SNOW_NDSI_HELP = ('with the snow filter, also remove the pixels of each image wh
 HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016), so that a '
                   'long series has no step in 2013: on by default for the Landsat variables computed from reflectances '
                   '(not LST, SCF, SCD, SMOD, CF, nor the NDWI and NDSI, which measure water and snow); --no-harmonize '
-                  'turns it off')
+                  'turns it off. A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (turned off, or a '
+                  'variable that cannot have it) gives a warning')
 LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without data of the failure of its scan line '
                  'corrector: more images from 2003 to 2024, and images between Landsat 5 and Landsat 8 (2012-05-05 to '
                  '2013-03-18)')
@@ -1120,7 +1121,8 @@ def _projects(args, services):
 
 
 def _data_warnings():
-	"""Show the warnings of the periods (the days without images of their data, see monitoreo.coverage) as the other
+	"""Show the warnings of the periods (the days without images of their data, and the values of Landsat 5 or 7 and of
+	Landsat 8 or 9 not harmonized, see monitoreo.coverage) as the other
 	warnings of the command line, «WARNING: ...» on the standard error, when they come (before Earth Engine computes),
 	instead of as Python warnings."""
 	import warnings

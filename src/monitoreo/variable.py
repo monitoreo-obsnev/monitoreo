@@ -319,7 +319,7 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError(f'variable {base.get("name") or _default_name(base)}: give period [first day, last day]')
 		composite.windows(base['period'], base['season'])
 		# a period without images of the data is an error; one with days without them, a warning (in the answer)
-		coverage.check(base, e if k == 'catalog' else None)
+		coverage.check(dict(base, metrics=metrics), e if k == 'catalog' else None)  # all of them (see sensors_warning)
 	if base.get('where'):
 		where_specs(base)  # check its conditions now, without Earth Engine
 		landcover_conditions(base)

@@ -220,6 +220,99 @@ def test_the_services_refuse_and_warn_before_earth_engine(ended):
 		services.make_spec(collection='COPERNICUS/S2_HARMONIZED', band='B4', start='2014-01-01', end='2016-12-31')
 
 
+# A variable of Landsat that is not harmonized, with values of Landsat 5 or 7 and of Landsat 8 or 9 ---------------------
+
+ACROSS = 'is not harmonized between Landsat 5 and 7 (TM, ETM+) and Landsat 8 and 9 (OLI), and its values come from both'
+
+
+def _spec_warnings(*args, **kwargs):
+	"""The warnings of the periods of services.make_spec(*ARGS, **KWARGS), as a call of the services notes them."""
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore', coverage.DataDatesWarning)
+		return coverage.noted(services.make_spec, *args, **kwargs)[1]
+
+
+def test_a_variable_of_landsat_not_harmonized_across_2013_warns():
+	# the snow over the whole period of Landsat: the NDSI cannot be harmonized
+	found = _spec_warnings('NDSI', 'Landsat', '1990-01-01', '2020-12-31')
+	assert found == [f'NDSI (Landsat) {ACROSS}: each sensor sees the same surface a little differently, so part of a '
+	                 'change or a trend may come from the change of sensor (Landsat 8 began in 2013), not from the '
+	                 'surface. It cannot be harmonized: NDSI (Landsat) measures snow: on the bright reflectance of snow the slopes of the '
+	                 'functions of Roy et al. (2016), made for vegetation and soil, would lower the NDSI by about 0.1, '
+	                 'below the threshold of snow (about 0.4) near it.']
+	# the snow cover frequency, days and melt-out day are snow by its NDSI too (not the reason of the topography)
+	for index in ('SCF', 'SCD', 'SMOD'):
+		assert 'It cannot be harmonized: ' + index + ' (Landsat) measures snow: ' in \
+			' '.join(_spec_warnings(index, 'Landsat', '1990-01-01', '2020-12-31', metric=catalog.find(index, 'Landsat').get('metric') or 'mean'))
+	assert 'not computed from surface reflectances' in _spec_warnings('LST', 'Landsat', '1990-01-01', '2020-12-31')[0]
+	assert 'measures water' in _spec_warnings('NDWI', 'Landsat', '2010-01-01', '2014-12-31')[0]
+	# harmonized by default: no warning; turned off: the warning says so
+	assert _spec_warnings('NDVI', 'Landsat', '1990-01-01', '2020-12-31') == []
+	off = _spec_warnings('NDVI', 'Landsat', '1990-01-01', '2020-12-31', quality={'harmonize': False})
+	assert len(off) == 1 and off[0].startswith(f'NDVI (Landsat) {ACROSS}') and \
+		off[0].endswith('Its harmonization, on by default, is off (quality harmonize: false).')
+	assert _spec_warnings('NDVI', 'Landsat', '1990-01-01', '2020-12-31', quality={'harmonize': 'no'}) == off
+	# a period with a single sensor: no warning (Landsat 5 ends on 2012-05-05, Landsat 8 begins on 2013-03-18)
+	assert _spec_warnings('NDSI', 'Landsat', '1990-01-01', '2012-12-31') == []
+	assert _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2020-12-31') == []
+	# ... unless Landsat 7 after 2003 fills the gap (ETM+): then it crosses
+	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2014-12-31', quality={'landsat7': True})[0]
+	# ... and after 2013 too, as Landsat 7 has images until 2024
+	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2015-01-01', '2020-12-31', quality={'landsat7': True})[0]
+	# the days of the change: the last image of Landsat 5 (2012-05-05) and the first of Landsat 8 (2013-03-18)
+	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2012-05-05', '2013-03-18')[0]
+	assert _spec_warnings('NDSI', 'Landsat', '2012-05-05', '2013-03-17') == []
+	assert _spec_warnings('NDSI', 'Landsat', '2012-05-06', '2013-03-18') == []
+	assert _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2013-03-17', quality={'landsat7': True}) == []
+	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2013-03-18', quality={'landsat7': True})[0]
+	# the cloud frequency too (the cloud flags of each sensor), not the counts of images (they do not read reflectances)
+	assert 'CF (Landsat) counts clouds, not reflectances' in _spec_warnings('CF', 'Landsat', '1990-01-01', '2020-12-31')[0]
+	assert _spec_warnings('NDSI', 'Landsat', '1990-01-01', '2020-12-31', metric='count') == []
+	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '1990-01-01', '2020-12-31', metric=['mean', 'count'])[0]
+	# other sensors: never
+	assert _spec_warnings('NDSI', 'Sentinel-2', '2018-01-01', '2020-12-31') == []
+	# the condition of where on a variable of Landsat across 2013, named as its other warnings
+	found = _spec_warnings('NDVI', 'Landsat', '1990-01-01', '2020-12-31',
+	                       where=[{'variable': 'NDSI', 'sensor': 'Landsat', 'max': 0.2}])
+	assert len(found) == 1 and found[0].startswith(f'where, the condition on NDSI (Landsat): NDSI (Landsat) {ACROSS}')
+
+
+def test_two_periods_of_a_call_one_before_2013_and_one_after():
+	def compare():  # as compare_map and burn_severity: a spec for each period, in the same call
+		services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31')
+		services.make_spec('NDSI', 'Landsat', '2015-01-01', '2020-12-31')
+
+	with pytest.warns(coverage.LandsatSensorsWarning) as caught:
+		_, found = coverage.noted(compare)
+	assert len(found) == 1 and found[0].startswith(f'NDSI (Landsat) {ACROSS}')
+	assert len([w for w in caught if w.category is coverage.LandsatSensorsWarning]) == 1  # once in a call
+	assert issubclass(coverage.LandsatSensorsWarning, coverage.DataDatesWarning)  # the tools show it with the others
+	# each period in a call of its own inside the same call (a service that calls others): noted for the outer one
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore', coverage.DataDatesWarning)
+		with coverage.collect() as outer:
+			with coverage.collect() as first:
+				services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31')
+			with coverage.collect() as second:
+				services.make_spec('NDSI', 'Landsat', '2015-01-01', '2020-12-31')
+	assert first.warnings == second.warnings == [] and outer.warnings == found
+	# two calls apart: no warning in either
+	assert _spec_warnings('NDSI', 'Landsat', '1990-01-01', '1999-12-31') == []
+	assert _spec_warnings('NDSI', 'Landsat', '2015-01-01', '2020-12-31') == []
+	# two variables apart, each with one sensor: no warning
+	assert coverage.noted(lambda: (services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31'),
+	                               services.make_spec('NDWI', 'Landsat', '2015-01-01', '2020-12-31')))[1] == []
+
+
+def test_the_answer_of_a_series_of_the_snow_across_2013_has_the_warning(ee):
+	with pytest.warns(coverage.LandsatSensorsWarning):
+		out = services.time_series(REGION, 'NDSI', 'Landsat', '1990-01-01', '2020-12-31', step='annual')
+	assert any(w.startswith(f'NDSI (Landsat) {ACROSS}') for w in out['warnings'])
+	facts = dict(report.item_facts('time_series', {'region': REGION, 'variable': 'NDSI', 'sensor': 'Landsat',
+	                                               'start': '1990-01-01', 'end': '2020-12-31'}, out))
+	assert ACROSS in facts['Warnings']
+
+
 @pytest.fixture
 def ee(monkeypatch):
 	"""time_series without Earth Engine: a value for each step of the period, and the chart drawn (or not)."""
@@ -340,6 +433,15 @@ def test_the_command_line_shows_them_as_warnings(capsys):
 	finally:
 		warnings.showwarning = shown
 	assert 'WARNING: The images of COPERNICUS/S2_SR_HARMONIZED' in capsys.readouterr().err
+	try:  # and that of Landsat not harmonized
+		cli._data_warnings()
+		with warnings.catch_warnings():
+			warnings.simplefilter('always')
+			warnings.showwarning = warnings.showwarning
+			services.make_spec('NDSI', 'Landsat', '1990-01-01', '2020-12-31')
+	finally:
+		warnings.showwarning = shown
+	assert f'WARNING: NDSI (Landsat) {ACROSS}' in capsys.readouterr().err
 
 
 # The Earth Engine app (gee/core.js), in Node: the same checks and texts as the package --------------------------------
@@ -354,6 +456,7 @@ global.ee = nothing();
 });
 var mo = MonitorEO;
 var out = {checks: input.cases.map(function (c) {
+	mo.resetNotes();  // each case, a computation of its own (as coverage.check outside a call of the services)
 	try {
 		return {value: mo.checkPeriod({ref: c.ref, period: c.period, season: c.season}, input.today)};
 	} catch (e) {
@@ -388,7 +491,11 @@ CASES = [  # variable, sensor, start, end, season
 	('PRECIP', 'TerraClimate', '2025-01-01', '2025-12-31', None),
 	('PRECIP', 'TerraClimate', '2027-01-01', '2027-12-31', None), ('NDWI', 'Modis', '2027-01-01', '2027-12-31', None),
 	('ET', 'Modis', '2016-01-01', '2022-12-31', None), ('NDWI', 'Modis', '2022-01-01', '2024-12-31', None),
-	('Chl-a', 'Modis', '2024-01-01', '2026-10-31', None), ('ELEVATION', 'Copernicus', '2020-01-01', '2020-12-31', None)]
+	('Chl-a', 'Modis', '2024-01-01', '2026-10-31', None), ('ELEVATION', 'Copernicus', '2020-01-01', '2020-12-31', None),
+	# across 2013 without harmonization (none in the spec: off), and the snow, which cannot have it
+	('NDSI', 'Landsat', '1990-01-01', '2020-12-31', None), ('NDVI', 'Landsat', '2000-01-01', '2016-12-31', None),
+	('SCF', 'Landsat', '1984-01-01', '2020-12-31', ['01-01', '05-31']), ('LST', 'Landsat', '2010-01-01', '2014-12-31', None),
+	('NDWI', 'Landsat', '1990-01-01', '2012-12-31', None)]
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
@@ -541,6 +648,70 @@ def test_the_blocks_of_a_series_of_the_app_note_in_their_own_computation():
 	text = (f'where, the condition on NDVI (Sentinel-2): The images of {S2} start on 2017-03-28: the period asked for '
 	        'begins on 2016-01-01, so its first 15 months have no data.')
 	assert out == {'first': [text], 'own': [text], 'newer': []}
+
+
+# The warning of a variable of Landsat not harmonized across 2013 in the app: the same as the package, per computation
+ACROSS_APP = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO, out = {};
+function warned(specs) {  // a computation (resetNotes, as the panel) with the specs SPECS
+	mo.resetNotes();
+	specs.forEach(function (s) {
+		var t = mo.spec(s);
+		if (t.where) mo.whereSpecs(t);  // as the computation, which checks its conditions
+	});
+	return mo.notes().warnings;
+}
+input.cases.forEach(function (c) {
+	out[c.name] = warned(c.specs.map(function (s) {
+		return {ref: s.ref, period: s.period, metric: s.metric, quality: s.quality, where: s.where};
+	}));
+});
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_app_warns_of_landsat_not_harmonized_as_the_package():
+	ndvi, ndsi = catalog.find('NDVI', 'Landsat')['ref'], catalog.find('NDSI', 'Landsat')['ref']
+	whole, before, after = ['1990-01-01', '2020-12-31'], ['1990-01-01', '1999-12-31'], ['2015-01-01', '2020-12-31']
+	cases = {  # name: [(variable, period, quality, where[, metric])]
+		'default': [('NDVI', whole, None, None)], 'off': [('NDVI', whole, {'harmonize': False}, None)],
+		'snow': [('NDSI', whole, None, None)], 'two': [('NDSI', before, None, None), ('NDSI', after, None, None)],
+		'before': [('NDSI', before, None, None)], 'after': [('NDSI', after, None, None)],
+		'seven': [('NDSI', ['2012-06-01', '2014-12-31'], {'landsat7': True}, None)],
+		'seven_after': [('NDSI', after, {'landsat7': True}, None)], 'cf': [('CF', whole, None, None)],
+		'count': [('NDSI', whole, None, None, 'count')],
+		'where': [('NDVI', whole, None, [{'variable': 'NDSI', 'sensor': 'Landsat', 'max': 0.2}])]}
+	refs = {'NDVI': ndvi, 'NDSI': ndsi, 'CF': catalog.find('CF', 'Landsat')['ref']}
+	data = {'cases': [{'name': n, 'specs': [
+		{'ref': refs[v], 'period': p, 'quality': q, 'metric': (m or ['mean'])[0],
+		 'where': [{'ref': refs[w['variable']], 'max': w['max']} for w in where] if where else None}
+		for v, p, q, where, *m in specs]} for n, specs in cases.items()]}
+	run = subprocess.run(['node', '-e', ACROSS_APP, GEE], input=json.dumps(data), capture_output=True, text=True,
+	                     timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+
+	def package(specs):
+		def call():
+			for v, p, q, where, *m in specs:
+				services.make_spec(v, 'Landsat', p[0], p[1], metric=(m or ['mean'])[0], quality=q, where=where)
+		with warnings.catch_warnings():
+			warnings.simplefilter('ignore', coverage.DataDatesWarning)
+			return coverage.noted(call)[1]
+
+	for name, specs in cases.items():
+		assert out[name] == package(specs), name
+	assert out['default'] == out['before'] == out['after'] == [] and len(out['two']) == 1
+	assert all(ACROSS in out[n][0] for n in ('off', 'snow', 'two', 'seven', 'where', 'seven_after', 'cf'))
+	assert out['count'] == []
 
 
 def test_the_evapotranspiration_from_its_gap_filled_version():

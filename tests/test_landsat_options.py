@@ -63,7 +63,7 @@ def test_not_by_default_where_it_does_not_apply(index, sensor):
 
 @pytest.mark.parametrize('index, sensor, option, match', [
 	('NDVI', 'Sentinel-2', 'harmonize', 'not a variable of Landsat'), ('LST', 'Landsat', 'harmonize', 'reflectances'),
-	('SCF', 'Landsat', 'harmonize', 'shadow of the relief'), ('NDWI', 'Landsat', 'harmonize', 'NDWI of open water'),
+	('SCF', 'Landsat', 'harmonize', r'SCF \(Landsat\) measures snow'), ('NDWI', 'Landsat', 'harmonize', 'NDWI of open water'),
 	('NDSI', 'Landsat', 'harmonize', 'lower the NDSI'), ('NDVI', 'Modis', 'landsat7', 'for the variables of Landsat'),
 	('NDVI', 'Sentinel-2', 'landsat7', 'for the variables of Landsat')])
 def test_the_others_refuse_them(index, sensor, option, match):

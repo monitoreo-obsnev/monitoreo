@@ -1023,7 +1023,8 @@ def seas_must_choose(seas, text, last=''):
 
 
 def data_warnings(result):
-	"""The warnings of the period of a RESULT (its days without images of its data, see monitoreo.coverage): [texts]."""
+	"""The warnings of the period of a RESULT (its days without images of its data, or its values of Landsat 5 or 7 and of
+	Landsat 8 or 9 not harmonized, see monitoreo.coverage): [texts]."""
 	found = result.get('warnings') if isinstance(result, dict) else None
 	return [str(w) for w in found if w] if isinstance(found, list) else []
 
