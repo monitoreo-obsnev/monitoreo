@@ -355,6 +355,9 @@ HELP = {
 		'the same surface with other values (the NDVI of Landsat 8 is higher), a step in 2013 that a trend of a long '
 		'series takes for a change.</p>'
 		'<p>Uncheck it to use the reflectance of each sensor as it is.</p>'
+		'<p>A result whose values come from Landsat 5 or 7 and from Landsat 8 or 9 without it (unchecked, or a variable '
+		'that cannot have it, as the snow), in a period with images of both (e.g. across 2013) or in the two periods of '
+		'a comparison, warns that part of the change may come from the change of sensor (not the counts of images).</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'landsat7':
 		'<p>Only for Landsat. Landsat 7 is used until 2003-05-31, when the scan line corrector of its sensor failed; '

@@ -138,7 +138,8 @@ cited <- function(df, res) {
 }
 
 # The warnings of the period of the answer RES of Python (the days without images of its data: the period begins
-# before the first image, or ends after the last one of data that ended; see monitoreo.coverage) as R warnings, each
+# before the first image, or ends after the last one of data that ended; or its values of Landsat 5 or 7 and of
+# Landsat 8 or 9 not harmonized; see monitoreo.coverage) as R warnings, each
 # once, and that of Earth Engine in restricted mode if it began while computing it (quota_check). RES, invisibly.
 data_warnings <- function(res) {
   for (w in unique(as.character(unlist(res$warnings)))) warning(w, call. = FALSE)
@@ -241,7 +242,8 @@ percentiles_arg <- function(percentiles) {
 #'   applied to the variables that measure water (open water has a high NDSI too). The surface reflectance of
 #'   Landsat 5 and 7 is that of Landsat 8 and 9 by default (Roy et al. 2016), so that long series and trends that
 #'   cross 2013 have no step of sensor (not for the NDWI and the NDSI, which measure water and snow);
-#'   \code{list(harmonize = FALSE)} turns it off; \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
+#'   \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
+#'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 #'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; off by default, for Landsat.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
 #'   e.g. 0.5 (the others have none, and the rows get their coverage); default none.

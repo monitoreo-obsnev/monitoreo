@@ -982,7 +982,8 @@
 
 	var H = {fontWeight: 'bold', fontSize: '13px', margin: '10px 0 4px 8px'};  // a header inside a section
 	var SMALL = {fontSize: '12px', color: '#555'};
-	// the warnings of the period of a result (days without images of its data: mo.checkPeriod), over it
+	// the warnings of the period of a result (days without images of its data, Landsat not harmonized: mo.checkPeriod),
+	// over it
 	var WARNING = {fontSize: '12px', color: '#b35900', whiteSpace: 'pre-wrap'};
 
 	function header(text) {
@@ -1061,7 +1062,7 @@
 
 	// Results: a panel to the right of the map, with the answer of the last computation (and the map of the app, if a
 	// swipe was shown): unless BARE (a message: computing, an error...), over it the warnings of its period (the days
-	// without images of its data, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
+	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
 	// starts, or a newer one, does not change them)
 	var runNotes = mo.notes();

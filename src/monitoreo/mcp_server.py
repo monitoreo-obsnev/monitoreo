@@ -65,7 +65,8 @@ a line «Data: ...»: say it with the result. A period that ends before the firs
 Landsat 5 and Landsat 8 or begins after today is an error that says their dates; a period that begins before the first
 image (e.g. Sentinel-2 SR from 2017-03-28), or ends (or even begins) after the last one of data that ended in the copy
 of the Earth Engine data catalog (Earth Engine may have added images since), has warnings in the result (warnings):
-always tell the user, as those days may have no data (describe_variable gives the dates of the data, data_dates). A
+always tell the user, as those days may have no data (describe_variable gives the dates of the data, data_dates); so
+do those of Landsat not harmonized (below). A
 warning that begins with «where, the condition on ...» is about the variable of that condition, not the result.
 
 MonitorEO (OBSNEV, Universidad de Granada): satellite variables of Google Earth Engine (NDVI, EVI, NDWI,
@@ -124,6 +125,9 @@ Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM)
 9 (OLI), with the OLS functions of Roy et al. (2016), so that series and trends that cross 2013 (e.g. NDVI 1985-2025)
 have no step of sensor; quality {"harmonize": false} turns it off. Not for LST, SCF, SCD, SMOD, CF, NDWI or NDSI (made
 for vegetation and soil, it would bring the NDWI of open water to about 0 and lower the NDSI; true for them: an error).
+A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (those variables, or harmonize false), in
+a period with images of both (e.g. across 2013) or in two periods of a comparison, warns that part of the change may
+be the sensor: tell the user (e.g. the snow over the whole period of Landsat). Not for counts of images.
 Landsat 7 after 2003: quality {"landsat7": true} also uses the images of Landsat 7 after the failure of its scan line
 corrector (2003-05-31), each with stripes without data (about 22 % of the scene): more images in cloudy places, and
 images from 2012-05-05 to 2013-03-18, between Landsat 5 and Landsat 8 (a period there is an error without it); a
