@@ -651,20 +651,19 @@ var MonitorEO = (function () {
 			'vegetation and soil, are as large as the reflectance itself, and they would bring the NDWI of open water ' +
 			'down to about 0',
 		snow: 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation ' +
-			'and soil, would lower the NDSI by about 0.1, below the threshold of snow (0.4) near it'
+			'and soil, would lower the NDSI by about 0.1, below the threshold of snow (about 0.4) near it'
 	};
 
-	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null
+	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null (first the measures:
+	// the SCF, SCD and SMOD are snow by its NDSI too)
 	function noHarmonize(entry) {
 		if (entry.sensor !== 'Landsat') return entry.index + ' (' + entry.sensor + ') is not a variable of Landsat';
-		var why = noTopographic(entry);
-		if (why) return why;
 		for (var m in NO_HARMONIZE_MEASURES) {
 			if ((MEASURES[m] || []).indexOf(entry.index) >= 0) {
 				return entry.index + ' (' + entry.sensor + ') measures ' + m + ': ' + NO_HARMONIZE_MEASURES[m];
 			}
 		}
-		return null;
+		return noTopographic(entry);
 	}
 
 	// sensors.check_harmonize
@@ -1611,7 +1610,7 @@ var MonitorEO = (function () {
 	var LEVEL = /\bLevel[- ]?\d[A-Za-z0-9]*(?: \([A-Za-z]+\))?/;  // coverage.LEVEL
 	var LONG_TITLE = 70;  // coverage.LONG_TITLE
 	var STEP_DAYS = {daily: 1, monthly: 31, yearly: 366, annual: 366};  // coverage.STEP_DAYS
-	var NOTES = {warnings: [], data: []};  // coverage.Notes: those of the computation of the panel (see resetNotes)
+	var NOTES = {warnings: [], data: [], landsat: {}};  // coverage.Notes: those of the computation of the panel (resetNotes)
 	var LABEL = '';  // coverage._label: the start of the warnings of checkPeriod (those of a condition of where)
 
 	// coverage.short_title: TITLE of a dataset, short for a chart
@@ -1737,8 +1736,68 @@ var MonitorEO = (function () {
 	// begins after TODAY, by default today, whatever the data); else the warnings of its days without data (the period
 	// begins before the first image, or ends, or even begins, after the last image of data that ended, and the days it
 	// covers), [texts], each also noted for the results panel (notes). Nothing for the fixed layers and the data by
-	// their ID
+	// their ID. With them, the warning of a variable of Landsat that is not harmonized, if the computation takes its
+	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning)
 	function checkPeriod(s, today) {
+		var out = periodDates(s, today), crossed = sensorsWarning(s);
+		return crossed ? out.concat([crossed]) : out;
+	}
+
+	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
+	// season and quality) of a variable of Landsat: of 'TM/ETM+' (Landsat 5 and 7) and 'OLI' (Landsat 8 and 9); [] for
+	// the variables of other data
+	function landsatSensors(s) {
+		var e = entryOf(s), out = [];
+		if (e.custom || e.col !== 'LANDSAT' || e.static || !s.period) return out;
+		var wins = windows(s.period, s.season);
+		var a = iso(wins[0][1]), b = iso(addDays(wins[wins.length - 1][2], -1));
+		(coverageParts(e, s.quality) || []).forEach(function (p) {
+			var l = LANDSAT.filter(function (x) { return x[0] === p[0]; })[0];
+			var sensor = l ? (l[1] === LANDSAT_89 ? 'OLI' : 'TM/ETM+') : null;
+			if (sensor && overlaps(p, a, b) && out.indexOf(sensor) < 0) out.push(sensor);
+		});
+		return out;
+	}
+
+	// coverage.counts: whether the spec S only counts the images or the valid observations of its variable (all its
+	// metrics are count, as the image count)
+	function countsOnly(s) {
+		var m = s.metrics || s.metric, ms = m instanceof Array ? m : [m];
+		return ms.length > 0 && ms.every(function (x) { return String(x).trim().toLowerCase() === 'count'; });
+	}
+
+	// coverage.unharmonized: the warning that the variable of Landsat of the spec S is not harmonized with its quality
+	// (see noHarmonize), for when its values come from Landsat 5 or 7 and from Landsat 8 or 9; null if it is harmonized
+	// or is not of Landsat
+	function unharmonized(s) {
+		var e = entryOf(s);
+		if (e.custom || e.col !== 'LANDSAT') return null;
+		var why = noHarmonize(e);
+		if (!why && harmonize(s.quality)) return null;
+		var cause = why ? 'It cannot be harmonized: ' + why + '.' :
+			'Its harmonization, on by default, is off (quality harmonize: false).';
+		return e.index + ' (' + e.sensor + ') is not harmonized between Landsat 5 and 7 (TM, ETM+) and Landsat 8 and 9 ' +
+			'(OLI), and its values come from both: each sensor sees the same surface a little differently, so part of a ' +
+			'change or a trend may come from the change of sensor (Landsat 8 began in 2013), not from the surface. ' + cause;
+	}
+
+	// coverage.sensors_warning: the warning of a variable of Landsat that is not harmonized (unharmonized), if the
+	// computation takes its values from Landsat 5 or 7 and from Landsat 8 or 9: in the period of the spec S (it crosses
+	// 2013), or in it and in another period of the same computation (NOTES.landsat: a comparison of a period before 2013
+	// with one after); noted for the results panel, once; null if not, nor for the counts of images (countsOnly)
+	function sensorsWarning(s) {
+		var text = countsOnly(s) ? null : unharmonized(s);
+		var seen = text ? landsatSensors(s) : [];
+		if (!seen.length) return null;
+		var notes = NOTES.landsat || (NOTES.landsat = {});
+		var mine = notes[LABEL + text] || (notes[LABEL + text] = []);
+		seen.forEach(function (x) { if (mine.indexOf(x) < 0) mine.push(x); });
+		return mine.length > 1 ? noteWarning(text) : null;
+	}
+
+	// coverage._verdict: the error of the period of the spec S (thrown) or the warnings of its days without data (see
+	// checkPeriod)
+	function periodDates(s, today) {
 		var e = entryOf(s);
 		var found = e.static || e.custom ? null : coverageParts(e, s.quality);
 		if (!found || !found.some(function (p) { return p[1]; })) return [];
@@ -1791,10 +1850,11 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.collect: the notes of a computation of the panel, from its first spec: resetNotes, then notes() gives
-	// {warnings, data} (data: [[entry, periods]] of its variables, see used); the panel keeps those of each computation
-	// (they are another object after resetNotes)
+	// {warnings, data, landsat} (data: [[entry, periods]] of its variables, see used; landsat: the sensors of Landsat
+	// of its variables that are not harmonized, see sensorsWarning); the panel keeps those of each computation (they are
+	// another object after resetNotes)
 	function resetNotes() {
-		NOTES = {warnings: [], data: []};
+		NOTES = {warnings: [], data: [], landsat: {}};
 	}
 
 	function notes() {
@@ -5616,6 +5676,7 @@ var MonitorEO = (function () {
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
 		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod,
+		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
 		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, withNotes: withNotes, used: used,
 		sourceText: sourceText,

@@ -34,7 +34,9 @@ The periods are checked against the dates of the images of the data before compu
 that ends before the first image, falls in a gap between the collections or begins after today is an error, and one
 that begins before the first image (or ends, or even begins, after the last one of data that ended in the copy of the
 Earth Engine data catalog) gives a warning, as a Python warning (coverage.DataDatesWarning) and in 'warnings' of the
-answer ([texts]); those of a condition of where begin with 'where, the condition on ...'. The
+answer ([texts]); those of a condition of where begin with 'where, the condition on ...'. So does a variable of
+Landsat that is not harmonized whose values in the call come from Landsat 5 or 7 and from Landsat 8 or 9, in a period
+that crosses 2013 or in two periods of a comparison (coverage.LandsatSensorsWarning, see coverage.sensors_warning). The
 answers say which data their values come from, 'data_source' (e.g. 'COPERNICUS/S2_SR_HARMONIZED (Harmonized
 Sentinel-2 MSI, Level-2A (SR))'), and their charts in a line «Data: ...».
 
@@ -78,7 +80,8 @@ def _cited(fn):
 	its files documented (monitoreo.readme): the metadata of its GeoTIFF (the call, the version, when
 	and the references) and a README next to them, whose path is in the answer ('readme'), with the parameters of the
 	call as JSON (monitoreo.parameters), whose path is in the answer too ('parameters'). Its answer also has, when
-	there are any, the warnings of its periods ('warnings': the days without images of its data, see
+	there are any, the warnings of its periods ('warnings': the days without images of its data, or its values of
+	Landsat 5 or 7 and of Landsat 8 or 9 not harmonized, see
 	monitoreo.coverage) and the data its values come from ('data_source')."""
 	sig = inspect.signature(fn)
 

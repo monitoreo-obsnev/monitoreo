@@ -269,13 +269,14 @@ HARMONIZE = {
 # is. On the dark reflectance of open water the intercepts (0.041 in the NIR) are as large as the reflectance itself:
 # an NDWI of 0.33 (green 0.06, NIR 0.03) would become -0.05, land. On the bright reflectance of snow the slopes (0.85
 # in the green) lower the NDSI by 0.07 to 0.11: an NDSI of 0.45 (green 0.40, SWIR1 0.15) would become 0.37, below the
-# threshold of snow of 0.4. {measure: why}, in the order of no_harmonize.
+# threshold of snow of 0.4 (that of the SCF, SCD and SMOD of Landsat is 0.35, see SCF). {measure: why}, in the order of
+# no_harmonize.
 NO_HARMONIZE_MEASURES = {
 	'water': 'on the dark reflectance of water the intercepts of the functions of Roy et al. (2016), made for vegetation '
 	         'and soil, are as large as the reflectance itself, and they would bring the NDWI of open water down to '
 	         'about 0',
 	'snow': 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation '
-	        'and soil, would lower the NDSI by about 0.1, below the threshold of snow (0.4) near it',
+	        'and soil, would lower the NDSI by about 0.1, below the threshold of snow (about 0.4) near it',
 }
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
@@ -353,17 +354,15 @@ def landsat7(quality):
 def no_harmonize(entry):
 	"""Why the harmonization of Landsat 5 and 7 (see HARMONIZE) cannot be applied to the variable of ENTRY (a text), or
 	None if it can: only to the variables computed from the surface reflectance of Landsat, not to its surface
-	temperature, the snow cover frequency (its own thresholds of reflectance), the cloud frequency nor the variables
-	that measure water or snow (NO_HARMONIZE_MEASURES: the NDWI and the NDSI)."""
+	temperature, the cloud frequency nor the variables that measure water or snow (NO_HARMONIZE_MEASURES: the NDWI, the
+	NDSI and the snow cover frequency, days and melt-out day, whose thresholds of NDSI and reflectance are those of each
+	sensor as it is)."""
 	if entry.get('sensor') != 'Landsat':
 		return f"{entry.get('index')} ({entry.get('sensor')}) is not a variable of Landsat"
-	why = no_topographic(entry)
-	if why:
-		return why
-	for measure, text in NO_HARMONIZE_MEASURES.items():
+	for measure, text in NO_HARMONIZE_MEASURES.items():  # first: the SCF, SCD and SMOD are snow by its NDSI too
 		if entry.get('index') in MEASURES[measure]:
 			return f"{entry.get('index')} ({entry.get('sensor')}) measures {measure}: {text}"
-	return None
+	return no_topographic(entry)
 
 
 def check_harmonize(entry, quality):

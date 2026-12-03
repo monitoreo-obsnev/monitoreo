@@ -347,8 +347,8 @@ def true_colour(region, opts, path, resolution=None, stretch=None):
 
 def result_warnings(result):
 	"""The warnings of the periods of the answers of the services in RESULT (an answer, a list or tuple of them, or a
-	dictionary of them, as that of maps_work): their days without images of their data (see monitoreo.coverage),
-	[texts], each once."""
+	dictionary of them, as that of maps_work): their days without images of their data, or their values of Landsat 5 or
+	7 and of Landsat 8 or 9 not harmonized (see monitoreo.coverage), [texts], each once."""
 	found = []
 	for r in (result if isinstance(result, (list, tuple)) else [result]):
 		if not isinstance(r, dict):
@@ -3553,7 +3553,7 @@ class MonitorEODock(QDockWidget):
 			else:
 				sendlogs.write({'task': description, 'end': 'done'})
 			warned = result_warnings(result)
-			if warned:  # days of its period without images of its data: the window of the result shows them too
+			if warned:  # days without images, Landsat not harmonized...: the window of the result shows them too
 				self.message(f"{description}: {' '.join(warned)}", 'Warning', 30)
 			quota = quota_text(once=True)
 			if quota:  # Earth Engine has put the project in restricted mode: once each time
