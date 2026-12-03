@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.100](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.100) · 2026-12-03 · package 0.3.110
 
 - **Python package, Command line, MCP server, Assistant, QGIS plugin, R package, Earth Engine app**: A warning when the values of a Landsat variable that is not harmonized (the NDSI, NDWI, SCF, SCD, SMOD, LST and CF, or any with the harmonization turned off) come from Landsat 5 or 7 and from Landsat 8 or 9, in a period with images of both (e.g. across 2013) or in the two periods of a comparison: part of the change may come from the change of sensor.
 - **Python package, Command line, MCP server, Assistant, QGIS plugin, R package, Earth Engine app** (fix): The SCF, SCD and SMOD of Landsat say that they are not harmonized because they measure snow, not because of the topographic correction.
