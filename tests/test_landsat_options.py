@@ -37,22 +37,68 @@ def test_the_harmonization_is_that_of_roy_et_al():
 
 
 def test_specs_keep_them_only_when_on():
+	"""harmonize is on by default where it applies, and off when given false; landsat7 is off unless asked. Off, the
+	spec does not keep them."""
 	before = _spec('NDVI', 'Landsat')
-	assert 'harmonize' not in before['quality'] and 'landsat7' not in before['quality']
-	assert _spec('NDVI', 'Landsat', harmonize=False, landsat7='off') == before
+	assert before['quality']['harmonize'] is True and 'landsat7' not in before['quality']
+	assert _spec('NDVI', 'Landsat', harmonize=True) == before
+	off = _spec('NDVI', 'Landsat', harmonize=False, landsat7='off')
+	assert 'harmonize' not in off['quality'] and 'landsat7' not in off['quality']
+	assert _spec('NDVI', 'Landsat', harmonize='no') == off
+	assert _spec('NDVI', 'Landsat', defaults={'quality': {'harmonize': False}}) == off  # off for a whole recipe
+	assert _spec('NDVI', 'Landsat', defaults={'quality': {'harmonize': False}}, harmonize=True) == before
 	q = _spec('NDVI', 'Landsat', harmonize='yes', landsat7=True)['quality']
 	assert q['harmonize'] is True and q['landsat7'] is True
 	with pytest.raises(ValueError, match='true or false'):
 		_spec('NDVI', 'Landsat', harmonize='maybe')
 
 
+@pytest.mark.parametrize('index, sensor', [('NDVI', 'Sentinel-2'), ('NDVI', 'Modis'), ('LST', 'Landsat'),
+                                           ('SCF', 'Landsat'), ('NDWI', 'Landsat'), ('NDSI', 'Landsat')])
+def test_not_by_default_where_it_does_not_apply(index, sensor):
+	"""The default of harmonize goes only to the variables that can have it, without an error for the others."""
+	q = _spec(index, sensor, period=['2020-01-01', '2020-12-31'])['quality']
+	assert 'harmonize' not in q
+
+
 @pytest.mark.parametrize('index, sensor, option, match', [
 	('NDVI', 'Sentinel-2', 'harmonize', 'not a variable of Landsat'), ('LST', 'Landsat', 'harmonize', 'reflectances'),
-	('SCF', 'Landsat', 'harmonize', 'shadow of the relief'), ('NDVI', 'Modis', 'landsat7', 'for the variables of Landsat'),
+	('SCF', 'Landsat', 'harmonize', 'shadow of the relief'), ('NDWI', 'Landsat', 'harmonize', 'NDWI of open water'),
+	('NDSI', 'Landsat', 'harmonize', 'lower the NDSI'), ('NDVI', 'Modis', 'landsat7', 'for the variables of Landsat'),
 	('NDVI', 'Sentinel-2', 'landsat7', 'for the variables of Landsat')])
 def test_the_others_refuse_them(index, sensor, option, match):
 	with pytest.raises(ValueError, match=match):
 		_spec(index, sensor, period=['2020-01-01', '2020-12-31'], **{option: True})
+
+
+def _harmonized_index(green, other, other_band):
+	"""The normalized difference (green - other) / (green + other) of reflectances of Landsat 5 or 7, and the same after
+	the functions of Roy et al. (sensors.HARMONIZE)."""
+	def h(band, x):
+		slope, intercept = sensors.HARMONIZE[band]
+		return intercept + slope * x
+	nd = lambda a, b: (a - b) / (a + b)
+	return nd(green, other), nd(h('green', green), h(other_band, other))
+
+
+def test_not_for_the_variables_of_water_and_snow():
+	"""The functions of Roy et al. (2016), made for vegetation and soil, would turn the NDWI of open water into that of
+	land (their intercepts are as large as the dark reflectance of water) and take the NDSI near its threshold of snow
+	below it: the NDWI and the NDSI of Landsat refuse harmonize, and the other indices of reflectances take it."""
+	before, after = _harmonized_index(0.06, 0.03, 'nir')  # open water: green 0.06, NIR 0.03
+	assert before > 0.3 and after < 0
+	before, after = _harmonized_index(0.40, 0.15, 'swir1')  # snow near the threshold: green 0.40, SWIR1 0.15
+	assert before >= 0.4 > after
+	refused = {e['index'] for e in catalog.variables() if e['sensor'] == 'Landsat' and sensors.no_harmonize(e)}
+	assert {'NDWI', 'NDSI'} <= refused and {'LST', 'SCF', 'SCD', 'SMOD'} <= refused
+	taken = {e['index'] for e in catalog.variables() if e['sensor'] == 'Landsat' and not sensors.no_harmonize(e)}
+	assert {'NDVI', 'EVI', 'LSWI', 'MSI', 'MSAVI2', 'TCB', 'TCG', 'TCW', 'ALBEDO'} <= taken
+	assert not taken & (sensors.MEASURES['water'] | sensors.MEASURES['snow'])
+	for index in ('NDWI', 'NDSI'):  # from the options of a whole recipe, left out without an error
+		q = _spec(index, 'Landsat', defaults={'quality': {'harmonize': True}})['quality']
+		assert 'harmonize' not in q, index
+	row = next(r for r in services.list_variables() if r['variable'] == 'NDWI' and r['sensor'] == 'Landsat')
+	assert not row.get('harmonize')  # the QGIS plugin leaves its check box off
 
 
 def test_from_the_defaults_of_a_recipe_only_where_they_apply():
@@ -92,12 +138,18 @@ def test_the_data_of_the_values_name_landsat7():
 def test_references_and_facts():
 	entry = catalog.find('NDVI', 'Landsat')
 	ids, _ = references.of_variable(entry, {'harmonize': True})
-	assert 'roy2016' in ids and 'roy2016' not in references.of_variable(entry, {})[0]
+	assert 'roy2016' in ids and 'roy2016' not in references.of_variable(entry, {'harmonize': False})[0]
+	for quality in ({}, None, {'clouds': False}):  # by default: cited, as variable.specs harmonizes
+		assert 'roy2016' in references.of_variable(entry, quality)[0], quality
+	assert 'roy2016' not in references.of_variable(catalog.find('NDWI', 'Landsat'), {})[0]
+	args = {'variable': 'NDVI', 'sensor': 'Landsat', 'start': '1990-01-01', 'end': '2020-12-31'}
+	assert 'Roy' in ' '.join(r['citation'] for r in references.cite('time_series', args)['references'])
 	assert catalog.load()['references']['roy2016']['doi'] == '10.1016/j.rse.2015.12.024'
 	spec = _spec('NDVI', 'Landsat', harmonize=True, landsat7=True)
 	d = variables.describe(spec)
 	assert d['harmonization'] == variables.HARMONIZE_TEXT and d['landsat7'] == variables.LANDSAT7_TEXT
-	off = variables.describe(_spec('NDVI', 'Landsat'))
+	assert variables.describe(_spec('NDVI', 'Landsat'))['harmonization'] == variables.HARMONIZE_TEXT  # by default
+	off = variables.describe(_spec('NDVI', 'Landsat', harmonize=False))
 	assert 'harmonization' not in off and 'landsat7' not in off
 	assert '0.0412 + 0.8462 x nir' in variables.HARMONIZE_TEXT
 
@@ -160,6 +212,10 @@ def test_the_facts_of_the_readme():
 	facts = dict(report.item_facts('time_series', args, {'scale': 30}))
 	assert facts['Landsat 5 and 7 harmonized'] == variables.HARMONIZE_TEXT
 	assert facts['Landsat 7'] == variables.LANDSAT7_TEXT and '0.5' in facts['Minimum coverage']
+	default = dict(args, quality={'clouds': True})  # not given: harmonized, as variable.specs does
+	assert dict(report.item_facts('time_series', default, {}))['Landsat 5 and 7 harmonized'] == variables.HARMONIZE_TEXT
+	for off in (dict(args, quality={'harmonize': False}), dict(args, variable='NDWI', quality={})):
+		assert 'Landsat 5 and 7 harmonized' not in dict(report.item_facts('time_series', off, {})), off
 
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')

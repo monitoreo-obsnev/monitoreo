@@ -44,6 +44,9 @@ Junta de Castilla y León's replanting, and whether the pine forest is turning i
   08-15/10-15); RdNBR one year later 2020-07-01/08-31; series Landsat 1985-01 → 2026-10, Sentinel-2 2017-03-28 → 2026-10.
 - Sensors: Sentinel-2 for the perimeter and severity (2.3 years of pre-fire reference only); Landsat for the long
   reference (1985–2019); MODIS NDVI computed on the first zones but not analysed (≈60 pixels of 250 m).
+- Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
+  the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
 
 ## Steps
 Run with `herramientas/mcp_calls.py guadarrama resultados/guadarrama/llamadas.json` (74 calls). **Z** =

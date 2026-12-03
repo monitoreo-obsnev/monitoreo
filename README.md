@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: Landsat 5 and 7 are harmonized with Landsat 8 and 9 by default (Roy et al. 2016) for the Landsat variables computed from reflectances, including the burn severity of Landsat, so that series and trends that cross 2013 have no step of sensor; uncheck it, `--no-harmonize` or quality `{"harmonize": false}` for the reflectance of each sensor as it is.
+- **All tools** (fix): The NDWI and the NDSI of Landsat are not harmonized: the functions of Roy et al., made for vegetation and soil, brought the NDWI of open water down to about 0 and the NDSI near the snow threshold below it.
+
 ### [v0.3.98](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.98) · 2026-12-01 · package 0.3.108
 
 - **Field app**: A dark mode (MonitorEO Campo 0.5.1): Settings → Appearance → Theme, automatic (that of the phone, and it changes when the phone does), light or dark; the page, the controls of the map, the charts already drawn and the bars of the system take its colours. The base map does not change.

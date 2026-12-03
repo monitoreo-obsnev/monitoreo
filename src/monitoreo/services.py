@@ -565,7 +565,7 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 		if not sensors.no_topographic(e):
 			row['topographic'] = True  # a surface reflectance of Landsat: quality {'topographic': True}
 		if not sensors.no_harmonize(e):
-			row['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9: quality {'harmonize': True}
+			row['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9: on by default, quality {'harmonize': False} off
 		if text and str(text).lower() not in f"{row['variable']} {e['vname']} {e.get('vname_en', '')}".lower():
 			continue
 		out.append(row)

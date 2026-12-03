@@ -645,10 +645,26 @@ var MonitorEO = (function () {
 		return yes(quality, 'landsat7');
 	}
 
+	// sensors.NO_HARMONIZE_MEASURES: the variables of Landsat that measure water or snow are not harmonized
+	var NO_HARMONIZE_MEASURES = {
+		water: 'on the dark reflectance of water the intercepts of the functions of Roy et al. (2016), made for ' +
+			'vegetation and soil, are as large as the reflectance itself, and they would bring the NDWI of open water ' +
+			'down to about 0',
+		snow: 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation ' +
+			'and soil, would lower the NDSI by about 0.1, below the threshold of snow (0.4) near it'
+	};
+
 	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null
 	function noHarmonize(entry) {
 		if (entry.sensor !== 'Landsat') return entry.index + ' (' + entry.sensor + ') is not a variable of Landsat';
-		return noTopographic(entry);
+		var why = noTopographic(entry);
+		if (why) return why;
+		for (var m in NO_HARMONIZE_MEASURES) {
+			if ((MEASURES[m] || []).indexOf(entry.index) >= 0) {
+				return entry.index + ' (' + entry.sensor + ') measures ' + m + ': ' + NO_HARMONIZE_MEASURES[m];
+			}
+		}
+		return null;
 	}
 
 	// sensors.check_harmonize
@@ -1569,8 +1585,13 @@ var MonitorEO = (function () {
 	function spec(options) {
 		var s = {metric: 'mean', temporal: 'period', interannual: 'mean', season: null, quality: {}};
 		for (var k in options) s[k] = options[k];
+		var asked = s.quality || {};
 		s.quality = withQuality(s.quality);
-		onlyMetric(s.entry ? s.entry : s.ref === undefined || s.ref === null ? {} : byRef(s.ref), s.metric);
+		var entry = s.entry ? s.entry : s.ref === undefined || s.ref === null ? null : byRef(s.ref);
+		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
+		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
+		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
+		onlyMetric(entry || {}, s.metric);
 		if (isMelt(s.metric)) {  // variable.specs: one per season of each year, by default MELT_SEASON
 			checkStep(MELT, s.temporal);
 			s.season = s.season || MELT_SEASON.slice();

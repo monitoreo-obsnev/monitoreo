@@ -784,7 +784,8 @@
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
 		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false,
-		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6},
+		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
+		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
 		// the variable of the right axis of a profile (otherQuality), as chosen_filters of the QGIS plugin
 		chosenQuality: null,
@@ -3126,7 +3127,9 @@
 		if (state.quality.topographic && e && !mo.noTopographic(e) && !mo.noTopographic(oe)) q.topographic = true;
 		if (state.quality.snow_ndsi && q.snow && mo.SNOW_NDSI[oe.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
 		// Landsat 5 and 7 harmonized and Landsat 7 after 2003, for the right axis too if it can have them
-		if (state.quality.harmonize && e && !mo.noHarmonize(e) && !mo.noHarmonize(oe)) q.harmonize = true;
+		// (harmonize: on by default in the spec, so false only when unchecked; for the right axis whatever the left
+		// one can have, as services._other_spec passes false on)
+		if (!state.quality.harmonize && !mo.noHarmonize(oe)) q.harmonize = false;
 		if (state.quality.landsat7 && e && e.sensor === 'Landsat' && oe.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -4192,7 +4195,8 @@
 		if (sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && e && !mo.noTopographic(e)) q.topographic = true;
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[sensor]) q.snow_ndsi = state.quality.snow_ndsi;
-		if (state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = true;
+		// Landsat 5 and 7 harmonized: on by default in the package (sensors.OPTIONS), so false only when unchecked
+		if (!state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = false;
 		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -4222,7 +4226,8 @@
 		if (e.sensor === 'Sentinel-2' || oe.sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && !mo.noTopographic(e)) q.topographic = true;  // the right axis too, if it can
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
-		if (state.quality.harmonize && !mo.noHarmonize(e)) q.harmonize = true;  // the right axis too, if it can
+		// off for both axes, if either can have it (services._other_spec passes false on to the right axis)
+		if (!state.quality.harmonize && (!mo.noHarmonize(e) || !mo.noHarmonize(oe))) q.harmonize = false;
 		if (state.quality.landsat7 && e.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -4273,7 +4278,7 @@
 			p.index = state.fireIndex;
 			p.quality = qualityParameters(p.sensor);
 			if (state.quality.topographic && p.sensor === 'Landsat') p.quality.topographic = true;  // its NBR
-			if (state.quality.harmonize && p.sensor === 'Landsat') p.quality.harmonize = true;  // (landsat7: qualityParameters)
+			if (!state.quality.harmonize && p.sensor === 'Landsat') p.quality.harmonize = false;  // on by default (landsat7: qualityParameters)
 			var fireWhere = whereParameters(state.fireBefore, false);  // over the period before the fire, as the package
 			if (fireWhere) p.where = fireWhere;
 			if (state.offsetSpec) p.offset_region = copyOf(state.offsetSpec);
@@ -4682,13 +4687,14 @@
 			var own = e.sensor === 'Landsat' && !e.custom && quality && typeof quality === 'object' &&
 				!Array.isArray(quality);
 			state.quality.landsat7 = Boolean(own && mo.landsat7(quality));
-			state.quality.harmonize = false;  // not for the SCF and the CF (their own reflectance thresholds)
+			state.quality.harmonize = true;  // the default of the others (not for the SCF and the CF: their own thresholds)
 			if (quality !== undefined && !(own && Object.keys(quality).every(function (k) { return k === 'landsat7'; }))) {
 				skip('quality', e.custom ? t('customFilters') : t('fixedFilters'));
 			}
 			return;
 		}
-		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6};
+		// harmonize: on unless given false, as the package (sensors.OPTIONS)
+		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
 		if (quality !== undefined && (!quality || typeof quality !== 'object' || Array.isArray(quality))) {
 			skip('quality', 'the pixel filters are a dictionary, e.g. {"clouds": true, "snow": false}');
 		} else if (quality !== undefined) {

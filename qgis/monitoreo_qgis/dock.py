@@ -136,8 +136,8 @@ NO_TOPOGRAPHIC = ('The topographic correction is for the surface reflectance of 
                   'corrected; not for the land surface temperature, the snow or cloud frequency, MODIS, the climate or '
                   'the fixed layers)')
 NO_HARMONIZE = ('The harmonization of Landsat 5 and 7 with Landsat 8 and 9 is for the variables of Landsat computed '
-                'from its surface reflectance (not the land surface temperature, the snow or cloud frequency, nor the '
-                'other sensors)')
+                'from its surface reflectance (not the land surface temperature, the snow or cloud frequency, the NDWI '
+                'and the NDSI, which measure water and snow, nor the other sensors)')
 NO_LANDSAT7 = 'Landsat 7 after 2003 is for the variables of Landsat of the catalog'
 MIN_COVERAGE = 0.5  # the fraction of the check box of the minimum coverage of the steps of the series
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
@@ -775,8 +775,9 @@ def region_kind(region):
 
 def quality_fields(quality, burn=False):
 	"""The pixel filters QUALITY of some parameters as the panel takes them ({filter: True, False or 'auto',
-	'cloud_score': whether Cloud Score+ is checked}; those not given, as sensors.QUALITY) and the reports of those it
-	cannot take (its Cloud Score+ is 0.6, and it has no filter of whole scenes)."""
+	'cloud_score': whether Cloud Score+ is checked}; those not given, as sensors.QUALITY; harmonize None when not given,
+	as it is on by default) and the reports of those it cannot take (its Cloud Score+ is 0.6, and it has no filter of
+	whole scenes)."""
 	q, reports = dict(sensors.QUALITY), []
 	if quality is not None and not isinstance(quality, dict):
 		reports.append(missing('quality', quality, 'the pixel filters are a dictionary, e.g. {"snow": false}'))
@@ -797,8 +798,9 @@ def quality_fields(quality, burn=False):
 			                       f"{sensors.QUALITY['cloud_score']:g} (checked) or the SCL of Sentinel-2 (unchecked)"))
 		elif k == 'scene_clouds' and v is None:
 			continue
-		elif k in ('topographic', 'harmonize', 'landsat7') and v in (True, False, None):
-			q[k] = bool(v)
+		elif k in ('topographic', 'harmonize', 'landsat7') and (v in (True, False, None) or (
+				isinstance(v, str) and v.strip().lower() in ('true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''))):
+			q[k] = sensors._yes({k: v}, k)  # also as text, 'no' or 'off', as variable.specs reads them
 		elif k == 'snow_ndsi':
 			try:
 				x = sensors.snow_ndsi({k: v})
@@ -816,7 +818,8 @@ def quality_fields(quality, burn=False):
 			                       f'or false; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null)'))
 	return dict({f: q[f] for f in sensors.FILTERS}, cloud_score=q['cloud_score'] is not None,
 	            topographic=bool(q.get('topographic')), snow_ndsi=bool(q.get('snow_ndsi')),
-	            harmonize=bool(q.get('harmonize')), landsat7=bool(q.get('landsat7'))), reports
+	            harmonize=None if 'harmonize' not in q else bool(q['harmonize']),  # None: not given (on by default)
+	            landsat7=bool(q.get('landsat7'))), reports
 
 
 def where_fields(where, period=None):
@@ -1589,7 +1592,7 @@ class MonitorEODock(QDockWidget):
 		self.topographic.setChecked(False)
 		f.addRow('', info(self.topographic, HELP['topographic']))
 		self.harmonize = QCheckBox('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Roy et al. 2016)')
-		self.harmonize.setChecked(False)  # off: for long series and trends of Landsat, in its help ⓘ
+		self.harmonize.setChecked(True)  # on by default where it applies (sensors.OPTIONS), in its help ⓘ
 		f.addRow('', info(self.harmonize, HELP['harmonize']))
 		self.landsat7 = QCheckBox('Also Landsat 7 after 2003 (with stripes without data)')
 		self.landsat7.setChecked(False)  # off: the images of the failure of its scan line corrector, in its help ⓘ
@@ -2018,8 +2021,8 @@ class MonitorEODock(QDockWidget):
 				parts.append('where ' + c['variable'].currentText().split(' · ')[0])
 		if self.topographic.isEnabled() and self.topographic.isChecked():
 			parts.append('topographic correction')
-		if self.harmonize.isEnabled() and self.harmonize.isChecked():
-			parts.append('Landsat 5 and 7 harmonized')
+		if self.harmonize.isEnabled() and not self.harmonize.isChecked():  # on by default: only when off
+			parts.append('Landsat 5 and 7 not harmonized')
 		if self.landsat7.isEnabled() and self.landsat7.isChecked():
 			parts.append('Landsat 7 after 2003')
 		return ', '.join(parts)
@@ -2789,7 +2792,7 @@ class MonitorEODock(QDockWidget):
 		if given and q.get('topographic') and not own and not self.topographic.isEnabled():
 			out.append(missing('quality.topographic', True, NO_TOPOGRAPHIC))
 		for k, box, why in (('harmonize', self.harmonize, NO_HARMONIZE), ('landsat7', self.landsat7, NO_LANDSAT7)):
-			box.setChecked(bool(q.get(k)))
+			box.setChecked(bool(sensors.OPTIONS[k] if q.get(k) is None else q.get(k)))  # not given: the default
 			if given and q.get(k) and not own and not box.isEnabled():
 				out.append(missing(f'quality.{k}', True, why))
 		return out
@@ -3331,10 +3334,11 @@ class MonitorEODock(QDockWidget):
 			quality['topographic'] = True
 		if self.snow_ndsi.isChecked() and (own or self.snow_ndsi.isEnabled()):  # the snow by its NDSI, when asked
 			quality['snow_ndsi'] = sensors.SNOW_NDSI_DEFAULT
-		for k in ('harmonize', 'landsat7'):  # Landsat 5 and 7 as 8 and 9, Landsat 7 after 2003: when asked
-			box = getattr(self, k)
-			if box.isChecked() and (own or box.isEnabled()):
-				quality[k] = True
+		# Landsat 5 and 7 as 8 and 9: on by default in the services (sensors.OPTIONS), so false only when unchecked
+		if not self.harmonize.isChecked() and (own or self.harmonize.isEnabled()):
+			quality['harmonize'] = False
+		if self.landsat7.isChecked() and (own or self.landsat7.isEnabled()):  # Landsat 7 after 2003: when asked
+			quality['landsat7'] = True
 		return quality
 
 	def coverage_args(self):
@@ -3722,9 +3726,9 @@ class MonitorEODock(QDockWidget):
 				quality.pop('topographic', None)  # (the right axis gets it only if it can, services._other_spec)
 			if not self.snow_ndsi.isEnabled():  # the snow by its NDSI, likewise
 				quality.pop('snow_ndsi', None)
-			for k in ('harmonize', 'landsat7'):  # the Landsat options, likewise (services._other_spec)
-				if not getattr(self, k).isEnabled():
-					quality.pop(k, None)
+			if not self.landsat7.isEnabled():  # Landsat 7 after 2003, likewise (services._other_spec)
+				quality.pop('landsat7', None)
+			# harmonize is only there as false (unchecked): kept, as services._other_spec passes it on to the right axis
 			var = dict(var, quality=quality)
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
 		                           **self.coverage_args())

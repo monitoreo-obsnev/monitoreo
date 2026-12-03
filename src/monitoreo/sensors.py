@@ -86,15 +86,17 @@ QUALITY = {
 	'scene_clouds': None,  # Sentinel-2 and Landsat: maximum cloud cover of a scene (%), None = all scenes
 }
 FILTERS = ('clouds', 'water', 'snow', 'aerosols')
-# Options of the processing of the images that are off unless asked, and not kept in the specs when off (so that the
-# records of the files made without them do not change): {option: default}. 'topographic': the topographic
+# Options of the processing of the images, not kept in the specs when off (so that the records of the files made
+# without them do not change): {option: default}. They are off unless asked, but harmonize (True): on for the variables
+# that can have it (see no_harmonize) unless given (false: off), as variable.specs does. 'topographic': the topographic
 # correction SCS+C of the surface reflectance (see TOPOGRAPHIC). 'snow_ndsi': with the snow filter on, Sentinel-2 and
 # Landsat also lose the pixels whose NDSI (green, SWIR1) is that number or more (see snow_ndsi), e.g. 0.4: the snow that
 # their QA band misses (patches of snow, its edges), which raises a statistic such as the standard deviation of the
 # NDMI. Not for the variables that measure water (open water has a high NDSI too: see snow_ndsi_of).
-# 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE). 'landsat7': the
+# 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE), on by default where
+# it applies, so that the series of Landsat that cross 2013 have no step of sensor. 'landsat7': the
 # images of Landsat 7 after 2003-05-31 too (see LANDSAT7).
-OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': False, 'landsat7': False}
+OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False}
 # the bands of the NDSI of snow_ndsi: (green, SWIR1) with their scale and offset to surface reflectance
 SNOW_NDSI = {'Sentinel-2': ('B3', 'B11', 0.0001, 0.0), 'Landsat': ('green', 'swir1', 2.75e-05, -0.2)}
 SNOW_NDSI_DEFAULT = 0.4  # the threshold of the check boxes of the QGIS plugin and the Earth Engine app
@@ -262,6 +264,19 @@ HARMONIZE = {
 	'swir1': (0.8937, 0.0254),
 	'swir2': (0.9071, 0.0172),
 }
+# The variables of Landsat that measure water or snow (MEASURES) are not harmonized: Roy et al. (2016) characterized the
+# NDVI of vegetation and soil (from 0 to 1), and their functions take the reflectance of water and snow far from what it
+# is. On the dark reflectance of open water the intercepts (0.041 in the NIR) are as large as the reflectance itself:
+# an NDWI of 0.33 (green 0.06, NIR 0.03) would become -0.05, land. On the bright reflectance of snow the slopes (0.85
+# in the green) lower the NDSI by 0.07 to 0.11: an NDSI of 0.45 (green 0.40, SWIR1 0.15) would become 0.37, below the
+# threshold of snow of 0.4. {measure: why}, in the order of no_harmonize.
+NO_HARMONIZE_MEASURES = {
+	'water': 'on the dark reflectance of water the intercepts of the functions of Roy et al. (2016), made for vegetation '
+	         'and soil, are as large as the reflectance itself, and they would bring the NDWI of open water down to '
+	         'about 0',
+	'snow': 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation '
+	        'and soil, would lower the NDSI by about 0.1, below the threshold of snow (0.4) near it',
+}
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
@@ -316,8 +331,18 @@ def _yes(quality, key):
 
 
 def harmonize(quality):
-	"""Whether QUALITY asks for the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (see HARMONIZE)."""
+	"""Whether QUALITY (that of a spec) asks for the harmonization of Landsat 5 and 7 with Landsat 8 and 9 (see
+	HARMONIZE)."""
 	return _yes(quality, 'harmonize')
+
+
+def harmonize_args(quality):
+	"""Whether the QUALITY of the arguments of a tool (not that of a spec) harmonizes Landsat 5 and 7 with Landsat 8 and
+	9: as harmonize, but on when it does not say (OPTIONS), as variable.specs makes it for the variables that can have
+	it (see no_harmonize)."""
+	if not isinstance(quality, dict) or 'harmonize' not in quality:
+		return OPTIONS['harmonize']
+	return harmonize(quality)
 
 
 def landsat7(quality):
@@ -328,10 +353,17 @@ def landsat7(quality):
 def no_harmonize(entry):
 	"""Why the harmonization of Landsat 5 and 7 (see HARMONIZE) cannot be applied to the variable of ENTRY (a text), or
 	None if it can: only to the variables computed from the surface reflectance of Landsat, not to its surface
-	temperature, the snow cover frequency (its own thresholds of reflectance) nor the cloud frequency."""
+	temperature, the snow cover frequency (its own thresholds of reflectance), the cloud frequency nor the variables
+	that measure water or snow (NO_HARMONIZE_MEASURES: the NDWI and the NDSI)."""
 	if entry.get('sensor') != 'Landsat':
 		return f"{entry.get('index')} ({entry.get('sensor')}) is not a variable of Landsat"
-	return no_topographic(entry)
+	why = no_topographic(entry)
+	if why:
+		return why
+	for measure, text in NO_HARMONIZE_MEASURES.items():
+		if entry.get('index') in MEASURES[measure]:
+			return f"{entry.get('index')} ({entry.get('sensor')}) measures {measure}: {text}"
+	return None
 
 
 def check_harmonize(entry, quality):
