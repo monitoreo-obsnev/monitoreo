@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Results viewer**: A result without its call (a table made from other results) can say with `uses:` the variables of the catalog it was made from (e.g. `uses: [{variable: NDVI, sensor: Landsat}]`): the report lists them among its variables and cites their references ([#235](https://github.com/monitoreo-obsnev/monitoreo/issues/235)).
+
 ### [v0.3.98](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.98) · 2026-12-01 · package 0.3.108
 
 - **Field app**: A dark mode (MonitorEO Campo 0.5.1): Settings → Appearance → Theme, automatic (that of the phone, and it changes when the phone does), light or dark; the page, the controls of the map, the charts already drawn and the bars of the system take its colours. The base map does not change.

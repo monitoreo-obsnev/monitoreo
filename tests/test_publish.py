@@ -402,6 +402,52 @@ def test_two_variables_over_the_years(tmp_path):
 		publish.publish(_spec(id='otro', files=None, downloads=None, results=[dict(item, result={'csv': one})]), site,
 		                tmp_path, log='')
 
+
+def test_variables_of_a_result_without_its_call(outputs):
+	"""uses: the variables of the catalog that a result without its call was made from are listed in the report, and
+	their references cited by that result (issue #235)."""
+	rows = [{'region': 'Borreguiles', 'variable': v, 'date': f'{y}-01-01', 'value': x}
+	        for v, base in (('NDVI', 0.4), ('LSWI', 0.1)) for y, x in zip(range(2017, 2020), (base, base + 0.02, base + 0.01))]
+	csv_path = _csv(outputs / 'both.csv', rows)
+	site = outputs / 'site'
+	item = {'result': {'csv': csv_path}, 'title': 'NDVI and LSWI', 'chart': 'series_two'}
+	r = publish.publish(_spec(files=None, downloads=None, results=[item]), site, outputs, log='')
+	assert r['variables'] == []
+	uses = [{'variable': 'NDVI', 'sensor': 'Sentinel-2'}, {'variable': 'LSWI', 'sensor': 'Sentinel-2'}]
+	r = publish.publish(_spec(files=None, downloads=None, results=[dict(item, uses=uses)]), site, outputs, log='')
+	assert [(v['variable'], v['sensor']) for v in r['variables']] == [('NDVI', 'Sentinel-2'), ('LSWI', 'Sentinel-2')]
+	assert all(v['name'] and v['unit'] is not None for v in r['variables'])
+	(c,) = r['results']
+	cited = [r['references'][n - 1]['citation'] for n in c['references']]
+	assert any('Sentinel' in x or 'Copernicus' in x for x in cited), cited
+	assert publish.check_report(r, str(site / 'reports' / r['id'])) == []
+	with pytest.raises(ValueError, match='not a variable'):
+		publish.publish(_spec(id='otro', files=None, downloads=None, results=[dict(item, uses=['NOPE'])]), site,
+		                outputs, log='')
+	with pytest.raises(ValueError, match='several sensors'):
+		publish.publish(_spec(id='otro', files=None, downloads=None, results=[dict(item, uses=['EVI'])]), site,
+		                outputs, log='')
+	# among results with their calls: theirs keep their references; the variable of a call named in another case is
+	# not listed twice; the result without its call cites those of its variables
+	plain = publish.publish(_spec(id='mixto'), site, outputs, log='')
+	calls = _spec(id='mixto')['results']
+	both = [{'variable': 'evi', 'sensor': 'modis'}, {'variable': 'LSWI', 'sensor': 'Sentinel-2'}]
+	mixed = publish.publish(_spec(id='mixto', results=calls[:1] + [dict(item, uses=both)] + calls[1:]), site, outputs,
+	                        log='')
+	alone = publish.publish(_spec(id='solo', files=None, downloads=None, results=[dict(item, uses=both)]), site, outputs,
+	                        log='')
+
+	def cited(r, res):
+		return {r['references'][n - 1]['citation'] for n in res['references']}
+
+	others = [x for x in mixed['results'] if x['title'] != 'NDVI and LSWI']
+	assert [cited(plain, x) for x in plain['results']] == [cited(mixed, x) for x in others]
+	assert [(v['variable'], v['sensor']) for v in mixed['variables']].count(('EVI', 'MODIS')) == 1
+	assert ('LSWI', 'Sentinel-2') in [(v['variable'], v['sensor']) for v in mixed['variables']]
+	(new,) = [x for x in mixed['results'] if x['title'] == 'NDVI and LSWI']
+	assert cited(mixed, new) == cited(alone, alone['results'][0])
+
+
 def test_the_orthophoto_without_network(tmp_path, monkeypatch):
 	"""Without the WMS of the IGN the image of the catalogue is made without the orthophoto."""
 	import urllib.request
