@@ -2,7 +2,11 @@
 
 App Android para viajes de campo: puntos (GPS, toque en el mapa, coordenadas o GeoJSON/CSV importado) y las variables
 de MonitorEO calculadas en Google Earth Engine en cada punto, con el mismo código que la app de Earth Engine
-(`../monitoreo/gee/core.js` y `catalog.js`, copiados sin cambios). Diseño y revisión: `DISENO.md`.
+(`gee/core.js` y `gee/catalog.js` de monitoreo, copiados sin cambios). Diseño y revisión: `DISENO.md`.
+
+Se desarrolla en el repositorio [monitoreo](https://github.com/monitoreo-obsnev/monitoreo), en `campo/`, con ramas y
+pull requests como las demás herramientas de MonitorEO (página Desarrollo del wiki, App de campo). Hasta el
+2026-12-03 se desarrollaba en su propio repositorio (`kampax/monitoreo-campo`), que ya no recibe cambios.
 
 ## Instalar en el teléfono
 
@@ -53,7 +57,8 @@ La carpeta `ios/` es la misma app para iPhone. Usa la misma página (`app/src/ma
 `window.Android.call`, reescrito en Swift con WKWebView en `ios/Campo/*.swift`. Las claves se guardan en el llavero del
 iPhone.
 
-La compila GitHub en un Mac con el workflow `.github/workflows/ios.yml` cada vez que cambia `ios/` o la página. El
+La compila GitHub en un Mac con el workflow **Field app** de monitoreo (`.github/workflows/campo.yml`) cada vez que
+cambia `campo/` o el núcleo. El
 resultado es un artefacto `MonitorEO-Campo-<versión>-ios` con un `.ipa` sin firmar.
 
 De momento se instala solo desde un ordenador, con [Sideloadly](https://sideloadly.io) o
@@ -74,7 +79,7 @@ Con una cuenta de desarrollador de Apple dura un año.
 
 ## Recompilar
 
-Tras `git pull` en `../monitoreo` basta con:
+Tras `git pull` de monitoreo, en `campo/` basta con:
 
 ```bash
 python preparar.py

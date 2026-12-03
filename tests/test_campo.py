@@ -75,6 +75,15 @@ def test_sync_check_says_whether_the_core_is_there():
 	assert out.returncode == 0, out.stdout + out.stderr
 
 
+def test_it_is_developed_here():
+	"""Since 2026-12-03 the app is developed in campo/, like the other tools: nothing goes back to its old repository
+	(sync.py has no push), and its README says so."""
+	out = subprocess.run([sys.executable, os.path.join(CAMPO, 'sync.py'), 'push'], capture_output=True, text=True)
+	assert out.returncode != 0 and "invalid choice: 'push'" in out.stderr
+	assert 'Se desarrolla en el repositorio [monitoreo]' in read(CAMPO, 'README.md')
+	assert 'kampax/monitoreo-campo' not in read(ROOT, '.claude', 'skills', 'monitoreo-change', 'SKILL.md')
+
+
 def test_the_workflow_builds_it_when_the_core_changes():
 	text = read(ROOT, '.github', 'workflows', 'campo.yml')
 	for path in ("'campo/**'", "'gee/core.js'", "'gee/catalog.js'"):
