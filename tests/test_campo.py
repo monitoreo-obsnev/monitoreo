@@ -3,8 +3,10 @@ gee/, the functions of the core that it calls must exist, and its workflow must 
 Offline, without Earth Engine, Android or Xcode."""
 
 import filecmp
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -82,6 +84,62 @@ def test_it_is_developed_here():
 	assert out.returncode != 0 and "invalid choice: 'push'" in out.stderr
 	assert 'Se desarrolla en el repositorio [monitoreo]' in read(CAMPO, 'README.md')
 	assert 'kampax/monitoreo-campo' not in read(ROOT, '.claude', 'skills', 'monitoreo-change', 'SKILL.md')
+
+
+# noted and warningsOf of app.js, as they are, with the core of gee/: the warnings of an analysis are those of its own
+# spec (the notes of the core are new for each one), and a card shows each warning once
+WARNINGS = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+vm.runInThisContext(input.functions);
+function ref(index, sensor) { return mo.variables().filter(function (e) { return e.index === index && e.sensor === sensor; })[0].ref; }
+function warnings(index, sensor, period) {
+	return noted(function () { return mo.spec({ref: ref(index, sensor), period: period, metric: 'mean'}); }).warnings;
+}
+var out = {};
+out.across = warnings('NDSI', 'Landsat', ['2008-01-01', '2018-12-31']);
+out.after = warnings('NDSI', 'Landsat', ['2015-01-01', '2018-12-31']);  // right after the one across 2013
+out.harmonized = warnings('NDVI', 'Landsat', ['2008-01-01', '2018-12-31']);
+out.before = warnings('NDVI', 'Sentinel-2', ['2015-01-01', '2018-12-31']);
+out.card = warningsOf({kind: 'ficha', items: [{warnings: out.across}, {}, {warnings: out.across.concat(out.before)}]});
+out.old = warningsOf({kind: 'value'});
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def app_function(app, name):
+	"""The source of the function NAME of app.js (at the indentation of its other functions)."""
+	found = re.search(r'\n  function ' + name + r'\(.*?\n  \}\n', app, re.S)
+	assert found, f'app.js has no function {name}'
+	return found.group(0)
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_results_keep_and_show_their_warnings():
+	"""Each result keeps the warnings of the core for its own analysis (days of the period without data, Landsat not
+	harmonized from TM/ETM+ and OLI), its card shows them and its assistant gets them."""
+	app = read(WWW, 'app.js')
+	functions = app_function(app, 'noted') + app_function(app, 'warningsOf')
+	run = subprocess.run(['node', '-e', WARNINGS], input=json.dumps({'lib': os.path.join(ROOT, 'gee'), 'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert len(out['across']) == 1 and out['across'][0].startswith('NDSI (Landsat) is not harmonized')
+	assert out['after'] == [] and out['harmonized'] == []
+	assert len(out['before']) == 1 and 'start on 2017-03-28' in out['before'][0]
+	assert out['card'] == out['across'] + out['before'] and out['old'] == []
+	# every spec of the app is made with new notes, and every result keeps its warnings
+	assert app.count('mo.spec(') == app.count('noted(function () { return mo.spec(')
+	assert app.count('warnings: c.warnings') == 4  # value, series, trend, layer (the quick card, of each variable)
+	assert "warningsOf(r).map(function (w) { return '<div class=\"warn\">" in app
+	ai = read(WWW, 'ai.js')
+	assert 'o.avisos = r.warnings' in ai and 'avisos: x.warnings' in ai
 
 
 def test_the_workflow_builds_it_when_the_core_changes():

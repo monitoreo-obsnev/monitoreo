@@ -740,8 +740,11 @@
     if (!m) throw new Error(i18n.t('temporada como MM-DD/MM-DD, p. ej. 06-01/09-30'));
     return [m[1], m[2]];
   }
-  // An analysis {e, spec, params, source} from plain options {ref, period, metric, radius, step, season, quality, test}:
-  // those of the form (chosen) or those of the assistant (ai.js), computed by the same functions below
+  // An analysis {e, spec, params, source, warnings} from plain options {ref, period, metric, radius, step, season,
+  // quality, test}: those of the form (chosen) or those of the assistant (ai.js), computed by the same functions below.
+  // warnings: those that the core notes for its spec (mo.notes, as the Earth Engine app), kept with its result: days of
+  // the period without data, or the values of a Landsat variable that is not harmonized from Landsat 5 or 7 and from
+  // Landsat 8 or 9
   function analysis(o) {
     var e = mo.byRef(Number(o.ref));
     if (!e || e.two_periods) throw new Error(t('variable desconocida: {0}', o.ref));
@@ -762,8 +765,16 @@
       if (Object.keys(q).length) params.quality = opts.quality = q;
       if (o.test) params.test = mo.checkTest(o.test);
     }
-    return {e: e, spec: mo.spec(opts), params: params,
+    var spec = noted(function () { return mo.spec(opts); });
+    return {e: e, spec: spec.value, params: params, warnings: spec.warnings,
       source: mo.dataSource(e, params.period ? [params.period] : null)};
+  }
+  // F() with new notes of the core (those of this analysis alone, not of the ones before it), and the warnings it noted:
+  // {value, warnings}
+  function noted(f) {
+    mo.resetNotes();
+    var value = f();
+    return {value: value, warnings: mo.notes().warnings.slice()};
   }
   function chosen() {
     var e = entry();
@@ -856,7 +867,7 @@
     delete params.step; delete params.test;
     return evaluate(ee.Dictionary(d)).then(function (v) {
       return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-        project: project, source: c.source, stats: v.stats, images: v.images};
+        project: project, source: c.source, warnings: c.warnings, stats: v.stats, images: v.images};
     });
   }
   $('an-value').onclick = function () {
@@ -879,7 +890,7 @@
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images}; })});
+          project: project, source: c.source, warnings: c.warnings, rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images}; })});
       }, progress);
     });
   }
@@ -910,7 +921,7 @@
             var yearly = mo.withParts(rows, sbins);
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings, first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images}; })});
           } catch (err) { reject(err); }
         }, progress);
@@ -984,7 +995,7 @@
         var params = Object.assign({}, c.params, {radius: LAYER_R});
         delete params.step; delete params.test;
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
-          source: c.source, bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette}, image: blob};
+          source: c.source, warnings: c.warnings, bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette}, image: blob};
       });
     });
   }
@@ -1010,11 +1021,13 @@
     var done = 0;
     return Promise.all(FICHA.map(function (f) {
       var e = mo.byRef(f.ref), period = fichaPeriod(f), rad = radiusFor(e, radius), scale = scaleOf(e, rad);
+      var warnings = [];
       function put(values, error) {
         pts.forEach(function (p) {
           var v = values ? values[p.id] : null;
           out[p.id].push({ref: f.ref, period: period, metric: f.metric || null, scale: scale,
-            value: v ? v.mean : null, n: v ? v.count : 0, error: error || null});
+            value: v ? v.mean : null, n: v ? v.count : 0, error: error || null,
+            warnings: warnings.length ? warnings : undefined});
         });
         done++;
         if (progress) progress(done, FICHA.length);
@@ -1022,7 +1035,8 @@
       try {
         var opts = {ref: f.ref};
         if (period) { opts.period = period; opts.metric = f.metric; }
-        var s = mo.spec(opts), fc = regionOf(pts, rad);
+        var made = noted(function () { return mo.spec(opts); }), s = made.value, fc = regionOf(pts, rad);
+        warnings = made.warnings;
         var img = mo.image(s, fc.geometry(), scale);
         var red = ee.Reducer.mean().combine(ee.Reducer.count(), '', true);
         var rows = img.reduceRegions({collection: fc, reducer: red, scale: scale, crs: crs, tileScale: 4})
@@ -1144,6 +1158,16 @@
     return lines.join('\n') + '\n';
   }
 
+  // The warnings of a result R (those of each variable of a quick card), once each; none in the results kept before
+  // the app had them
+  function warningsOf(r) {
+    var out = [];
+    (r.kind === 'ficha' ? r.items : [r]).forEach(function (x) {
+      (x.warnings || []).forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
+    });
+    return out;
+  }
+
   function cardHtml(r, i) {
     var e = r.params && r.params.ref ? mo.byRef(r.params.ref) : null;
     var title = KIND[r.kind] + (e ? ' · ' + varLabel(e) : '');
@@ -1187,6 +1211,7 @@
     }
     var first = r.kind === 'layer' ? '<button class="small primary" data-show="' + i + '">' + i18n.t('Ver en el mapa') + '</button>' :
       '<button class="small" data-csv="' + i + '">CSV</button>';
+    body += warningsOf(r).map(function (w) { return '<div class="warn">⚠ ' + esc(w) + '</div>'; }).join('');
     return '<div class="card result"><h4>' + esc(title) + '</h4><div class="meta">' + esc(meta(r)) + '</div>' + body +
       '<div class="acts">' + first + '<button class="small" data-del="' + i + '">' + i18n.t('Borrar') + '</button></div></div>';
   }
@@ -1489,7 +1514,7 @@
     usable: usable, themes: themes, varLabel: varLabel, analysis: analysis, connect: connect, usage: usage,
     seriesSteps: seriesSteps, trendYears: trendYears, computeValue: computeValue, computeSeries: computeSeries,
     computeTrend: computeTrend, computeLayer: computeLayer, computeFicha: computeFicha, fichaRecord: fichaRecord,
-    keep: keep, resultsOf: resultsOf, drawResults: drawResults, cardHtml: cardHtml, chartFor: chartFor,
+    keep: keep, resultsOf: resultsOf, drawResults: drawResults, cardHtml: cardHtml, chartFor: chartFor, warningsOf: warningsOf,
     showLayer: showLayer, regionOf: regionOf, saveResult: saveResult, FICHA: FICHA, KIND: KIND, meta: meta,
     daysAgo: daysAgo, broker: broker
   };

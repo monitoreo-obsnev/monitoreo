@@ -10,12 +10,12 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.1.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.2.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.1.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.2.apk
    ```
 
 2. Ajustes → cuenta:
@@ -111,6 +111,9 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.2** (2026-12-03): los avisos de cada resultado, debajo de él y para el asistente, como en las demás
+  herramientas: los días del periodo sin datos, o los valores de una variable de Landsat sin armonizar que vienen de
+  Landsat 5 o 7 y de Landsat 8 o 9 (p. ej. el NDSI a lo largo de 2013). Están en inglés, como los textos del núcleo.
 - **0.5.1** (2026-11-29): modo oscuro. En Ajustes → Apariencia se elige el tema: automático (el del teléfono),
   claro u oscuro. Detalles y cómo llevarlo a `monitoreo`: `docs/MODO-OSCURO.md`.
 - **0.5.0** (2026-11-26): la app está en español y en inglés.
