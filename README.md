@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.102](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.102) · 2026-12-03 · package 0.3.112
 
 - **Field app** (fix): The iPhone app opens when it is built with the iOS 27 SDK, which closed apps without UIKit scenes at launch (MonitorEO Campo 0.5.3).
 - **Field app** (fix): On the iPhone, typing in a field no longer zooms the page in, and the From and To dates no longer overlap nor go out of their card.
