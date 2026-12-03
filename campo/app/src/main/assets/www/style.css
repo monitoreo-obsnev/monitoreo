@@ -43,7 +43,9 @@ label.radio input { width: auto; margin-top: 3px; }
 .row > label { flex: 1; }
 .row.wrap { flex-wrap: wrap; }
 .row.between { justify-content: space-between; margin-top: 0; }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+/* minmax(0, 1fr): a column never grows to the least width of its field (and the iOS date fields, below) */
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+.grid2 input, .grid2 select { min-width: 0; }
 .muted { color: var(--muted); } .small { font-size: 12.5px; }
 .hidden { display: none !important; }
 .list { list-style: none; margin: 0; padding: 0; }
@@ -142,3 +144,16 @@ body.dl-mode .map-tools, body.dl-mode .legend { display: none; }
 [data-theme="dark"] .leaflet-control-attribution { background: rgba(27,34,29,.8); color: var(--muted); }
 [data-theme="dark"] .leaflet-control-attribution a { color: var(--accent); }
 [data-theme="dark"] .toast { background: #e5ece6; color: #111613; }
+
+/* iOS zooms in on a field whose text is under 16 px when it gets focus, and stays zoomed: on iOS (the only WebKit with
+   -webkit-touch-callout) the fields are 16 px (not the boxes, buttons and sliders, which iOS would size from it).
+   Android does not zoom, and keeps its 13–15 px.
+   iOS draws a date field wider than half the screen whatever its width, so From overlapped To, which overflowed the
+   card: without its native look (appearance: none) it takes the width of its column, and its picker still opens; its
+   min-height (a line of the page, 1.4em, its padding and its border) keeps it as high as a text field when empty. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea, .ask-bar textarea {
+    font-size: 16px; }
+  input[type="date"] { -webkit-appearance: none; appearance: none; min-height: calc(1.4em + 18px); }
+  input[type="date"]::-webkit-date-and-time-value { text-align: left; }
+}

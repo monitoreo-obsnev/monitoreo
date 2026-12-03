@@ -10,12 +10,12 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.2.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.3.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.2.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.3.apk
    ```
 
 2. Ajustes → cuenta:
@@ -77,6 +77,21 @@ Con un Apple ID gratuito la app caduca a los 7 días: se reinstala igual y los d
 como mucho 3 apps instaladas así a la vez, y conviene que sea uno secundario (Sideloadly y AltStore no son de Apple).
 Con una cuenta de desarrollador de Apple dura un año.
 
+Para probarla en el simulador de iPhone, en un Mac con Xcode y XcodeGen (`brew install xcodegen`), con un simulador
+abierto (`open -a Simulator`), desde `campo/` (con la versión de `app/build.gradle`, como el workflow):
+
+```bash
+(cd ios && xcodegen generate)
+V=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle); C=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
+xcodebuild -project ios/Campo.xcodeproj -scheme Campo -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build MARKETING_VERSION=$V CURRENT_PROJECT_VERSION=$C build
+xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/Campo.app
+xcrun simctl launch booted es.ugr.monitoreo.campo
+```
+
+La app usa el ciclo de vida de escenas de UIKit (`SceneDelegate` en `ios/Campo/AppDelegate.swift` y
+`UIApplicationSceneManifest` en `ios/Info.plist`): compilada con el SDK de iOS 27, una app sin escenas se cierra al
+abrirse.
+
 ## Recompilar
 
 Tras `git pull` de monitoreo, en `campo/` basta con:
@@ -111,6 +126,9 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.3** (2026-12-03): en iPhone, la app abre aunque se compile con el SDK de iOS 27 (usa escenas de UIKit); los
+  campos de texto ya no amplían la página al escribir (16 px en iOS); y las fechas Desde y Hasta ya no se solapan ni se
+  salen de la tarjeta.
 - **0.5.2** (2026-12-03): los avisos de cada resultado, debajo de él y para el asistente, como en las demás
   herramientas: los días del periodo sin datos, o los valores de una variable de Landsat sin armonizar que vienen de
   Landsat 5 o 7 y de Landsat 8 o 9 (p. ej. el NDSI a lo largo de 2013). Están en inglés, como los textos del núcleo.
