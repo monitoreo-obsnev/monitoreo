@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Results viewer**: The Sen slope of the trends of data without a unit is labelled "change per year" ("cambio por año"), not "per year" ([#236](https://github.com/monitoreo-obsnev/monitoreo/issues/236)).
+- **Results viewer**: The Sen slope of the trends and trend maps of data without a unit is labelled "change per year" ("cambio por año"), not "per year" ([#236](https://github.com/monitoreo-obsnev/monitoreo/issues/236)).
 
 ### [v0.3.102](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.102) · 2026-12-03 · package 0.3.112
 

@@ -42,6 +42,7 @@ MO.chart.render(el('div'), {id: 'r', chart: 'trends', csv: 't.csv', step: 'month
 	('es', 'por año', 'Pendiente de Sen (cambio por año)'),
 	('en', 'per year', "Sen's slope (change per year)"),
 	('es', '°C/año', 'Pendiente de Sen (°C/año)'),
+	('es', None, 'Pendiente de Sen (cambio por año)'),  # a report without slope_unit
 ])
 def test_the_viewer_names_the_slope_unit(lang, unit, title):
 	from monitoreo import publish
@@ -50,3 +51,13 @@ def test_the_viewer_names_the_slope_unit(lang, unit, title):
 	                     capture_output=True, text=True, timeout=60)
 	assert run.returncode == 0, run.stderr
 	assert json.loads(run.stdout.strip().splitlines()[-1]) == title
+
+
+def test_the_map_names_the_slope_unit():
+	"""The legend and the band selector of a trend map: the band slope of data without a unit has the unit 'per year'
+	('por año'), shown as 'change per year' ('cambio por año')."""
+	from monitoreo import publish
+	with open(os.path.join(os.path.dirname(publish.__file__), 'viewer', 'assets', 'map.js'), encoding='utf-8') as f:
+		js = f.read()
+	assert "T('change per year', 'cambio por año')" in js
+	assert js.count('bandTitle(') == 3 and '`${band.label} (${band.unit})`' not in js

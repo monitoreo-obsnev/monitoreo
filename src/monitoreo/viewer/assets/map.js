@@ -21,6 +21,9 @@ MO.map = (() => {
 		['none', L('No base map', 'Sin mapa de fondo'), null],
 	];
 
+	// The name of a band with its unit: the slope of data without a unit (unit 'per year', 'por año') in 'change per year'.
+	const bandTitle = (b) => !b.unit ? b.label :
+		`${b.label} (${['per year', 'por año'].includes(b.unit) ? T('change per year', 'cambio por año') : b.unit})`;
 	const rgba = (hex, a = 1) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(a);
 
 	// Colour expression of OpenLayers of a band (its index, from 1) with its legend.
@@ -45,7 +48,7 @@ MO.map = (() => {
 
 	function legend(box, result, band, dim) {
 		const L = band.legend;
-		const title = band.unit ? `${band.label} (${band.unit})` : band.label;
+		const title = bandTitle(band);
 		const items = [el('div', {class: 'legend-title'}, title)];
 		if (L.type === 'categories' || L.type === 'breaks') {
 			for (const c of L.classes) items.push(el('span', {class: 'legend-item'}, el('span', {class: 'swatch', style: `background:${c.color}`}), c.label));
@@ -151,7 +154,7 @@ MO.map = (() => {
 					band = result.bands.find((b) => b.name === e.target.value);
 					layer.setStyle(style(result, band, dim));
 					legend(box, result, band, dim);
-				}}, result.bands.map((b) => el('option', {value: b.name, selected: b.name === band.name}, b.unit ? `${b.label} (${b.unit})` : b.label)))));
+				}}, result.bands.map((b) => el('option', {value: b.name, selected: b.name === band.name}, bandTitle(b))))));
 		}
 		if (result.bands.length > 1) {
 			controls.append(el('div', {class: 'field'}, el('label', {for: `${id}-left`}, L('Compare with (left)', 'Comparar con (izquierda)')),
@@ -162,7 +165,7 @@ MO.map = (() => {
 					if (left) compared.setStyle(style(result, left, false));
 					map && map.render();
 				}}, [el('option', {value: ''}, '—')].concat(result.bands.map((b) => el('option', {value: b.name},
-					b.unit ? `${b.label} (${b.unit})` : b.label))))),
+					bandTitle(b)))))),
 				el('div', {class: 'field grow'}, el('label', {for: `${id}-swipe`}, L('Line', 'Línea')), swipe));
 		}
 		if (result.significance) {
