@@ -122,9 +122,9 @@ band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum o
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
 Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
-9 (OLI), with the OLS functions of Roy et al. (2016), so that series and trends that cross 2013 (e.g. NDVI 1985-2025)
-have no step of sensor; quality {"harmonize": false} turns it off. Not for LST, SCF, SCD, SMOD, CF, NDWI or NDSI (made
-for vegetation and soil, it would bring the NDWI of open water to about 0 and lower the NDSI; true for them: an error).
+9 (OLI), with functions that MonitorEO fitted on Landsat Collection 2 (one for TM, one for ETM+), so that series and
+trends that cross 2013 (e.g. NDVI 1985-2025) have no step of sensor; quality {"harmonize": false} turns it off. Not for
+LST, SCF, SCD, SMOD, CF, NDWI or NDSI (fitted on land without water or snow; true for them: an error).
 A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (those variables, or harmonize false), in
 a period with images of both (e.g. across 2013) or in two periods of a comparison, warns that part of the change may
 be the sensor: tell the user (e.g. the snow over the whole period of Landsat). Not for counts of images.

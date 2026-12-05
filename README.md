@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: Landsat 5 and 7 are harmonized with Landsat 8 and 9 by functions that MonitorEO fitted on Collection 2, one for Landsat 5 (TM) and one for Landsat 7 (ETM+), instead of those of Roy et al. (2016), fitted before Collection 2: the NDVI of Landsat 7 now differs from that of Landsat 8 by 0.003 on average (0.013 with the old functions, 0.031 without harmonization), that of Landsat 5 from that of Landsat 7 by 0.001 (0.015 without), and the dNBR of a fire seen by Landsat 5 or 7 is lowered by about 3–5 % instead of about 15 % (in typical examples).
+
 ### [v0.3.103](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.103) · 2026-12-05 · package 0.3.113
 
 - **Python package**: Without a project, `init()` asks for one instead of computing with the shared account of MonitorEO, which is only for MonitorEO and its users, not for other applications built with the package; `init(shared=True)` uses it, as before.

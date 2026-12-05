@@ -237,9 +237,9 @@ def test_a_variable_of_landsat_not_harmonized_across_2013_warns():
 	found = _spec_warnings('NDSI', 'Landsat', '1990-01-01', '2020-12-31')
 	assert found == [f'NDSI (Landsat) {ACROSS}: each sensor sees the same surface a little differently, so part of a '
 	                 'change or a trend may come from the change of sensor (Landsat 8 began in 2013), not from the '
-	                 'surface. It cannot be harmonized: NDSI (Landsat) measures snow: on the bright reflectance of snow the slopes of the '
-	                 'functions of Roy et al. (2016), made for vegetation and soil, would lower the NDSI by about 0.1, '
-	                 'below the threshold of snow (about 0.4) near it.']
+	                 'surface. It cannot be harmonized: NDSI (Landsat) measures snow: the functions of the harmonization '
+	                 'were fitted on land without snow (its pixels were left out of their sample), and on the bright '
+	                 'reflectance of snow a small error moves the NDSI across its threshold of snow (about 0.4).']
 	# the snow cover frequency, days and melt-out day are snow by its NDSI too (not the reason of the topography)
 	for index in ('SCF', 'SCD', 'SMOD'):
 		assert 'It cannot be harmonized: ' + index + ' (Landsat) measures snow: ' in \
