@@ -10,12 +10,12 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.3.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.4.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.3.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.4.apk
    ```
 
 2. Ajustes → cuenta:
@@ -126,6 +126,8 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.4** (2026-12-05): la app dice su nombre y su versión a la cuenta compartida y al modelo de MonitorEO también en
+  el asistente (`/chat?user=…&app=campo&version=…`): son solo para las herramientas de MonitorEO.
 - **0.5.3** (2026-12-03): en iPhone, la app abre aunque se compile con el SDK de iOS 27 (usa escenas de UIKit); los
   campos de texto ya no amplían la página al escribir (16 px en iOS); y las fechas Desde y Hasta ya no se solapan ni se
   salen de la tarjeta.

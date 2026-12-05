@@ -7,14 +7,15 @@ only permission is to create tokens of the service account monitoreo-public. Tho
 scope of Earth Engine and monitoreo-public may only compute in Earth Engine with the quota of the project (it cannot
 read Google Drive, Cloud Storage or anything else of the project). See deploy.sh.
 
-    GET /token?user=ID  ->  {"access_token": "...", "expires_at": <seconds since 1970, UTC>, "project": "..."}
-    GET /usage?user=ID  ->  {"user": ID, "used_hours": <EECU-hours>, "limit_hours": <EECU-hours>,
-                             "left_hours": <EECU-hours>, "resets": "YYYY-MM-DD", "project": "...",
-                             "project_used_hours": ..., "project_limit_hours": ..., "project_reserve_hours": ...,
-                             "restricted": true/false/null, "quota_reached": true/false,
-                             "project_quota_used_hours": ..., "project_quota_limit_hours": ...,
-                             "project_quota_percent": ..., "project_quota_time": "...", "updated": ...}
-    POST /chat?user=ID  ->  the next message of the language model of the assistant of MonitorEO (see below)
+    GET /token?user=ID&app=TOOL  ->  {"access_token": "...", "expires_at": <seconds since 1970, UTC>, "project": "..."}
+    GET /usage?user=ID&app=TOOL  ->  {"user": ID, "used_hours": <EECU-hours>, "limit_hours": <EECU-hours>,
+                                      "left_hours": <EECU-hours>, "resets": "YYYY-MM-DD", "project": "...",
+                                      "project_used_hours": ..., "project_limit_hours": ...,
+                                      "project_reserve_hours": ..., "restricted": true/false/null,
+                                      "quota_reached": true/false, "project_quota_used_hours": ...,
+                                      "project_quota_limit_hours": ..., "project_quota_percent": ...,
+                                      "project_quota_time": "...", "project_other_hours": ..., "updated": ...}
+    POST /chat?user=ID&app=TOOL  ->  the next message of the language model of the assistant of MonitorEO (see below)
     GET /               ->  what this service is
 
 Each user of the shared account has research EECUs (the compute of Earth Engine) for each month: USER_LIMIT
@@ -73,6 +74,22 @@ secret ZAI_API_KEY, which never leaves this service either; the limits of each a
 the messages with only their standard fields and without thinking (glm_request). Z.ai, not Google nor Anthropic, then
 gets the conversation.
 
+The shared account and the language model are only for the tools of MonitorEO and their users, not for other
+applications built on its code (TERMS). Each tool says its name in the query (?app=, one of APPS; services.set_app in
+the package, campo the field app) and its version (?version=, only for the log); with REQUIRE_APP, a request without one
+gets neither tokens nor answers (400, code app: a version from before v0.3.103, package 0.3.113 and MonitorEO Campo
+0.5.4, to be updated). BLOCKED lists the addresses, IDs of users and tools that get neither (403, code blocked);
+deploy.sh keeps both from one deploy to the next. /chat answers only the assistants of MonitorEO (ASSISTANTS): that of
+the package (the tool assistant), whose instructions begin with ASSISTANT, and that of the field app (campo), whose
+instructions begin with CAMPO, or a version that does not say its tool; the model gets only the tools of that assistant
+(the others are dropped, and their names go to the log; without any, 403, code scope), so that another application
+cannot make its own assistant with the model of MonitorEO. The only request without tools is the test of the model in
+the settings of the field app (CAMPO_TEST). CHAT_DAY is how many requests /chat answers a day (UTC) to everyone together
+(429, code all), a limit of the cost whatever the IDs: counted by each instance of Cloud Run (deploy.sh runs at most 2)
+from the start of the day or of the instance, so at most twice as many. /usage says the EECU-hours of the project
+computed without the ID of a user (project_other_hours): the app of Earth Engine, the team and anyone computing with a
+token outside the tools.
+
 Environment: PUBLIC_SA (e-mail of monitoreo-public), EE_PROJECT (project of the quota), LIMIT (tokens per address and
 hour, default 60), USER_LIMIT (research EECU-hours a month of each user, default 25), EECU_LIMIT (EECU-hours a month of
 the tier of EE_PROJECT, default 1000: the Contributor tier), PROJECT_RESERVE (EECU-hours of EECU_LIMIT not given to the
@@ -80,7 +97,8 @@ users of the shared account, default 10 % of EECU_LIMIT), REQUIRE_USER (default 
 ANTHROPIC_API_KEY (a model without its key is skipped), ZAI_API_KEY (GLM), GLM_MODELS (default
 glm-4.7-flash,glm-4.5-flash), CHAT_MODELS (comma-separated, in order; default CHAT_MODEL or
 claude-sonnet-5-5,gemini-3.8-flash), CHAT_CHOOSE (default 0), CHAT_REASONING (default low), CHAT_MAX_TOKENS (default
-8192), CHAT_LIMIT (default 120), CHAT_USER_DAY (default 400) and PORT (given by Cloud Run). It needs the
+8192), CHAT_LIMIT (default 120), CHAT_USER_DAY (default 400), CHAT_DAY (default 1000), REQUIRE_APP (default 0),
+BLOCKED (comma-separated, default none) and PORT (given by Cloud Run). It needs the
 standard library of Python and, for Claude, the package anthropic (see Dockerfile).
 """
 
@@ -121,6 +139,37 @@ CHAT_MAX_TOKENS = int(os.environ.get('CHAT_MAX_TOKENS', '8192'))
 CHAT_LIMIT = int(os.environ.get('CHAT_LIMIT', '120'))
 CHAT_USER_DAY = int(os.environ.get('CHAT_USER_DAY', '400'))
 CHAT_CHOOSE = os.environ.get('CHAT_CHOOSE', '0') == '1'  # whether a request may choose its model (to compare them)
+CHAT_DAY = int(os.environ.get('CHAT_DAY', '1000'))  # requests of /chat a day of everyone (at most 78 in November 2026)
+# the tools of MonitorEO (?app=: services.APPS of the package and campo, the field app); with REQUIRE_APP, only they
+APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python', 'campo')
+REQUIRE_APP = os.environ.get('REQUIRE_APP', '0') == '1'
+BLOCKED = frozenset(b.strip() for b in os.environ.get('BLOCKED', '').split(',') if b.strip())  # addresses, IDs, tools
+TERMS = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#terms-of-use-of-the-shared-account'
+# /chat answers only the assistants of MonitorEO: instructions that begin so, and only their tools (those of the
+# assistant of the package: ADVICE, RESULTS and TASKS, and manual, read_document and report_contents; those of the
+# assistant of the field app: TOOLS of campo/.../ai.js; tests/test_offline.py checks that they are all here). The tools
+# of a version of an assistant not listed here are dropped: add them and deploy the broker with the release that brings
+# them.
+ASSISTANT = 'You are the assistant of MonitorEO'
+CAMPO = 'Eres el asistente de MonitorEO Campo'
+ASSISTANT_TOOLS = frozenset((
+	'anomalies', 'apply_parameters', 'area_by_class', 'burn_severity', 'community_datasets', 'community_themes',
+	'compare_map', 'compare_series', 'control_ring', 'describe_asset', 'describe_variable', 'download_comparison',
+	'download_image', 'download_rgb', 'download_trend', 'download_variables', 'export_image_to_drive',
+	'export_time_series_to_drive', 'find_admin_units', 'find_burnt_areas', 'find_datasets', 'find_protected_areas',
+	'find_seas', 'image_count', 'landcover_maps', 'list_classes', 'list_variables', 'manual', 'map_layer',
+	'read_document', 'recovery_map', 'recovery_metrics', 'region_stats', 'report_contents', 'rgb_map', 'task_status',
+	'time_series', 'timelapse', 'transect', 'trend_map', 'trend_table'))
+CAMPO_TOOLS = frozenset(('puntos', 'ubicacion', 'guardar_punto', 'variable', 'resultados_guardados', 'ficha', 'valor',
+                         'serie', 'tendencia', 'capa'))
+ASSISTANTS = {ASSISTANT: ASSISTANT_TOOLS, CAMPO: CAMPO_TOOLS}  # the beginning of their instructions: their tools
+CHAT_APPS = ('assistant', 'campo')  # the tools of MonitorEO with an assistant
+# the test of the model in the settings of the assistant of the field app (ai.js): these messages, without tools
+CAMPO_TEST = [{'role': 'system', 'content': 'Responde solo «ok».'}, {'role': 'user', 'content': 'Di ok.'}]
+NOT_ASSISTANT = ('the language model of MonitorEO only answers the assistants of MonitorEO, not other applications: '
+                 + TERMS)
+NOT_A_TOOL = ('the shared account of MonitorEO is only for the tools of MonitorEO: update yours, or use your own '
+              'account (' + TERMS + ')')
 CREDIT_RETRY = 3600  # seconds that a model without credit is not asked (the next ones of CHAT_MODELS answer)
 CHAT_MAX_BYTES = 2 * 2 ** 20  # of a request: the instructions, the tools and the conversation
 CHAT_KEYS = ('model', 'messages', 'tools', 'tool_choice', 'temperature')  # what is taken of a request
@@ -147,12 +196,14 @@ QUOTA_RESTRICTED = 'parallelism_restricted=true'  # in QUOTA_HEADER while the pr
 QUOTA_TTL = 600  # seconds that the restricted mode of the project is given again before asking Earth Engine
 ABOUT = {'service': 'Token broker of MonitorEO (Observatorio de Cambio Global de Sierra Nevada, Universidad de Granada)',
          'token': '/token', 'usage': '/usage', 'chat': '/chat',
-         'docs': 'https://github.com/monitoreo-obsnev/monitoreo/wiki'}
+         'docs': 'https://github.com/monitoreo-obsnev/monitoreo/wiki',
+         'terms': 'Only for the tools of MonitorEO and their users, not for other applications: ' + TERMS}
 
 _token = {'access_token': None, 'expires_at': 0}
 _token_lock = threading.Lock()
 _hits = {}  # address -> [hour, requests]
 _hits_lock = threading.Lock()
+_everyone = [None, 0]  # day, requests of /chat of everyone that day (see everyone): not in _hits, which is emptied
 _usage = {'month_start': None, 'time': 0, 'users': {}, 'project_hours': 0.0, 'updated': 0, 'quota': (None, None, None)}
 _usage_lock = threading.Lock()
 _no_credit = {}  # model -> time until which it is not asked (it said it had no credit)
@@ -317,6 +368,9 @@ def user_usage(user, quota=True):
 	out = {'project': PROJECT, 'project_used_hours': round(u['project_hours'], 3), 'project_limit_hours': limit,
 	       'project_reserve_hours': round(reserve, 3), 'project_left_hours': round(project_left, 3),
 	       'restricted': limited, 'quota_reached': reached, 'resets': resets.isoformat(), 'updated': u['updated']}
+	# what the project computed without the ID of a user: the app of Earth Engine, the team and anyone computing with
+	# a token outside the tools of MonitorEO (to watch it)
+	out['project_other_hours'] = round(sum(h for tag, h in u['users'].items() if not USER.fullmatch(tag)), 3)
 	if counted_hours is not None:
 		out.update(project_quota_used_hours=round(counted_hours, 3), project_quota_limit_hours=limit,
 		           project_quota_percent=round(100 * counted_hours / limit, 1), project_quota_time=counted_at)
@@ -362,6 +416,29 @@ def allowed(address, limit=LIMIT, period=3600):
 		return h[1] <= limit
 
 
+def everyone():
+	"""Whether /chat may answer one more request today: at most CHAT_DAY a day (UTC) of everyone together, in this
+	instance."""
+	day = int(time.time() // 86400)
+	with _hits_lock:
+		if _everyone[0] != day:
+			_everyone[:] = [day, 0]
+		_everyone[1] += 1
+		return _everyone[1] <= CHAT_DAY
+
+
+def refusal(address, user, app):
+	"""(status, answer) of a request of ADDRESS, USER (or None) and APP (one of APPS, or None) that may not use the
+	shared account nor the language model: one of BLOCKED, or, with REQUIRE_APP, not of a tool of MonitorEO; or None."""
+	if BLOCKED & {address, user, app}:
+		return 403, {'code': 'blocked', 'error': 'this installation may not use the shared account of MonitorEO, which '
+		                                         'is only for the tools of MonitorEO: use your own account (' + TERMS
+		                                         + ')'}
+	if REQUIRE_APP and not app:
+		return 400, {'code': 'app', 'error': NOT_A_TOOL}
+	return None
+
+
 class ChatError(Exception):
 	"""A request of /chat that is not answered: its STATUS and its answer."""
 
@@ -372,10 +449,13 @@ class ChatError(Exception):
 
 def chat_request(body):
 	"""The request of BODY (JSON of the assistant, as the OpenAI chat completions API takes it) that goes on: only what
-	it needs, with the length of answer of this service, its scope before the system message and the models that may
-	answer it, in order: CHAT_MODELS (the first one, and the next ones only while it has no credit), or, only with
-	CHAT_CHOOSE (to compare the models), the one of CHAT_MODELS that the request asks for, or, for a request that asks
-	for one of GLM_MODELS (the backup key of GLM of the assistant), that one and then the other ones of GLM_MODELS."""
+	it needs, with the length of answer of this service, its scope before the system message, only the tools of its
+	assistant of MonitorEO (ASSISTANTS; the names of the others in dropped) and the models that may answer it, in
+	order: CHAT_MODELS (the first one, and the next ones only while it has no credit), or, only with CHAT_CHOOSE (to
+	compare the models), the one of CHAT_MODELS that the request asks for, or, for a request that asks for one of
+	GLM_MODELS (the backup key of GLM of the assistant), that one and then the other ones of GLM_MODELS. A request that
+	is not of an assistant of MonitorEO (its instructions do not begin as those of one of ASSISTANTS, or it has none of
+	its tools; or it is not CAMPO_TEST) is a ChatError."""
 	try:
 		req = json.loads(body)
 	except ValueError:
@@ -384,10 +464,22 @@ def chat_request(body):
 		raise ChatError(400, 'request', 'the request has no messages')
 	out = {k: req[k] for k in CHAT_KEYS if k in req}
 	messages = [dict(m) for m in out['messages'] if isinstance(m, dict)]
-	if messages and messages[0].get('role') == 'system' and isinstance(messages[0].get('content'), str):
-		messages[0]['content'] = SCOPE + messages[0]['content']
+	instructions = messages[0].get('content') if messages and messages[0].get('role') == 'system' else None
+	tools = [t for t in out.get('tools') or [] if isinstance(t, dict)]
+	if not tools and [{'role': m.get('role'), 'content': m.get('content')} for m in messages] == CAMPO_TEST:
+		ours, messages = frozenset(), [dict(m) for m in CAMPO_TEST]  # the test of the model of the field app, as it is
+		instructions = messages[0]['content']
 	else:
-		messages.insert(0, {'role': 'system', 'content': SCOPE.strip()})
+		ours = next((t for begins, t in ASSISTANTS.items() if isinstance(instructions, str)
+		             and instructions.startswith(begins)), None)
+		if ours is None:
+			raise ChatError(403, 'scope', NOT_ASSISTANT)
+	messages[0]['content'] = SCOPE + instructions
+	names = [(t.get('function') or {}).get('name') if isinstance(t.get('function'), dict) else None for t in tools]
+	out['tools'] = [t for t, n in zip(tools, names) if n in ours]
+	if not out['tools'] and ours:
+		raise ChatError(403, 'scope', NOT_ASSISTANT)
+	out['dropped'] = [re.sub(r'[^\w.-]', '?', str(n))[:64] for n in names if n not in ours]  # for the log
 	if out.get('model') in GLM_MODELS:
 		models = [out['model']] + [m for m in GLM_MODELS if m != out['model']]
 	else:
@@ -677,14 +769,20 @@ def ask(request):
 	return glm(request) if model.startswith('glm-') else gemini(request)
 
 
-def chat(body, address, user):
-	"""The answer of /chat to the request BODY of USER from ADDRESS, or ChatError: from the first of its models with a
-	key and credit (a model that says it has no credit passes the request to the next one; a model of GLM that is busy
-	too)."""
+def chat(body, address, user, app=None):
+	"""The answer of /chat to the request BODY of USER from ADDRESS with the tool APP (one of APPS, or None), or
+	ChatError: from the first of its models with a key and credit (a model that says it has no credit passes the
+	request to the next one; a model of GLM that is busy too). Only for the assistants of MonitorEO (see chat_request)
+	and at most CHAT_DAY a day for everyone, counted after that check."""
 	if not any(model_key(m) for m in CHAT_MODELS + GLM_MODELS):
 		raise ChatError(503, 'off', 'the language model of MonitorEO is not available')
 	if not user:
 		raise ChatError(400, 'user', 'this version of MonitorEO is too old for its language model: update it')
+	refused = refusal(address, user, app)
+	if refused:
+		raise ChatError(refused[0], refused[1]['code'], refused[1]['error'])
+	if app and app not in CHAT_APPS:  # another tool of MonitorEO, or the package in another application
+		raise ChatError(403, 'scope', NOT_ASSISTANT)
 	if not allowed('chat ' + address, CHAT_LIMIT):
 		raise ChatError(429, 'address', 'too many requests to the language model from this address: try again in an '
 		                                'hour')
@@ -692,6 +790,10 @@ def chat(body, address, user):
 		raise ChatError(429, 'day', 'you have asked the language model of MonitorEO too much today: go on tomorrow '
 		                            'or use a model on your computer (Settings of the assistant)')
 	request = chat_request(body)
+	if not everyone():
+		raise ChatError(429, 'all', 'the language model of MonitorEO has answered all it can today: go on tomorrow or '
+		                            'use a model on your computer (Settings of the assistant)')
+	dropped = request.pop('dropped')
 	glm_asked = request['model'] in GLM_MODELS
 	models = [m for m in request.pop('models') if model_key(m)]
 	if not models and glm_asked:
@@ -711,9 +813,11 @@ def chat(body, address, user):
 			if e.answer['code'] == 'credit':
 				no_credit(model)
 	use = answer.get('usage') or {}
-	print(f"chat {user} model={model} prompt={use.get('prompt_tokens')} answer={use.get('completion_tokens')}"
-	      f" cache_read={use.get('cache_read_tokens', '-')} cache_write={use.get('cache_write_tokens', '-')}"
-	      f" dropped_thinking={answer.pop('dropped_thinking', '-')}", flush=True)
+	print(f"chat {user} app={app or '-'} model={model} prompt={use.get('prompt_tokens')}"
+	      f" answer={use.get('completion_tokens')} cache_read={use.get('cache_read_tokens', '-')}"
+	      f" cache_write={use.get('cache_write_tokens', '-')} dropped_thinking={answer.pop('dropped_thinking', '-')}"
+	      + (f" dropped_tools={','.join(dropped[:20])}" + (f'+{len(dropped) - 20}' if len(dropped) > 20 else '')
+	         if dropped else ''), flush=True)
 	return answer
 
 
@@ -740,12 +844,21 @@ class Handler(BaseHTTPRequestHandler):
 		user = (query.get('user') or [''])[0]
 		return user if USER.fullmatch(user) else None
 
+	def app(self):
+		"""The tool of MonitorEO of the request (?app=), if it is one of APPS."""
+		query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+		app = (query.get('app') or [''])[0]
+		return app if app in APPS else None
+
 	def do_GET(self):
 		path = self.path.split('?')[0]
 		if path == '/token':
 			if not allowed(self.address()):
 				return self.reply(429, {'error': 'too many requests from this address: try again in an hour'})
 			user = self.user()
+			refused = refusal(self.address(), user, self.app())
+			if refused:
+				return self.reply(*refused)
 			if not user and REQUIRE_USER:
 				return self.reply(400, {'code': 'user', 'error': 'this version of MonitorEO is too old for the shared '
 				                                                 'account: update it'})
@@ -782,7 +895,7 @@ class Handler(BaseHTTPRequestHandler):
 			return self.reply(413, {'code': 'request', 'error': 'the request is empty or too big'})
 		body = self.rfile.read(size)
 		try:
-			return self.reply(200, chat(body, self.address(), self.user()))
+			return self.reply(200, chat(body, self.address(), self.user(), self.app()))
 		except ChatError as e:
 			if e.status >= 500:
 				self.log_error('chat: %s', e)

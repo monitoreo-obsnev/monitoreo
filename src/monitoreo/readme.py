@@ -508,7 +508,7 @@ def text(tool, args, result, computed=None):
 	call = publish.python_call(tool, given)
 	if call:
 		out += _section('To reproduce it in Python')
-		out += ['  import monitoreo.services as mo', "  mo.init('<Google Cloud project>')  # or mo.init() with the "
+		out += ['  import monitoreo.services as mo', "  mo.init('<Google Cloud project>')  # or mo.init(shared=True): the "
 		        'shared account of MonitorEO', _wrap(call, '  ', '      ')]
 	cited = references.of_result(tool, given, result)
 	out += _section('How to cite it')

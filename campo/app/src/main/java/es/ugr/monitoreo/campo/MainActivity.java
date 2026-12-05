@@ -321,7 +321,7 @@ public class MainActivity extends Activity {
         String[] headers;
         if ("monitoreo".equals(p)) {
             url = a.getString("url");
-            if (!url.matches("https://[A-Za-z0-9.\\-]+(:[0-9]+)?/chat\\?user=mo-[0-9a-f]{16}")) {
+            if (!url.matches("https://[A-Za-z0-9.\\-]+(:[0-9]+)?/chat\\?user=mo-[0-9a-f]{16}(&app=campo(&version=[0-9A-Za-z.\\-]+)?)?")) {
                 return error("dirección del broker no válida");
             }
             headers = null;

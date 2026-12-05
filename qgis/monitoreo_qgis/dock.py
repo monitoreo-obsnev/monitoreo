@@ -3530,6 +3530,8 @@ class MonitorEODock(QDockWidget):
 		project = self.project.text().strip() or None
 
 		def run(task):
+			# a tool of MonitorEO, for its broker (a monitoreo older than the plugin, found first, has no set_app)
+			getattr(services, 'set_app', lambda name: None)('qgis')
 			services.init(project, shared=not project, warn=False)  # an empty field: the shared account of MonitorEO
 			return work()
 

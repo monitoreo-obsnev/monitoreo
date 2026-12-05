@@ -429,6 +429,8 @@ mo_init <- function(project = Sys.getenv("EE_PROJECT"), python = NULL) {
   if (!is.null(python)) reticulate::use_python(python, required = TRUE)
   own <- !is.null(project) && nzchar(project)
   s <- services()
+  # a tool of MonitorEO, for the broker of its shared account (the package of Python, if older, has no set_app)
+  if (reticulate::py_has_attr(s, "set_app")) s$set_app("r")
   p <- s$init(if (own) project else NULL, shared = !own, warn = FALSE)
   quota_check(s)
   invisible(p)

@@ -140,6 +140,12 @@
     });
   }
   function broker() { return (S.broker || BROKER).replace(/\/$/, ''); }
+  // the query of a request to the broker: the anonymous ID of the user and the tool of MonitorEO that asks, with its
+  // version (the shared account is only for the tools of MonitorEO: monitoreo.services.set_app)
+  function brokerQuery() {
+    return '?user=' + S.userId + '&app=campo' +
+      (installed && installed.version ? '&version=' + encodeURIComponent(installed.version) : '');
+  }
 
   // Earth Engine ---------------------------------------------------------------------------------------------------
 
@@ -150,7 +156,7 @@
         return {token: t.access_token, expires: t.expires_in, project: S.project || t.project};
       });
     }
-    return httpJson(broker() + '/token?user=' + S.userId).then(function (r) {
+    return httpJson(broker() + '/token' + brokerQuery()).then(function (r) {
       if (r.status !== 200) {
         var e = new Error(r.data.error || ('broker ' + r.status));
         if (r.data.code === 'spent' || r.data.code === 'project') {
@@ -1281,7 +1287,7 @@
   // Settings -------------------------------------------------------------------------------------------------------
 
   function usage() {
-    return httpJson(broker() + '/usage?user=' + S.userId).then(function (r) {
+    return httpJson(broker() + '/usage' + brokerQuery()).then(function (r) {
       if (r.status !== 200) throw new Error(r.data.error || ('broker ' + r.status));
       var d = r.data;
       if (d.restricted) return t('Earth Engine ha puesto la cuenta compartida en modo restringido (ha gastado su cuota del mes): los cálculos serán lentos o fallarán. Usa tu cuenta de servicio hasta el {0}.', d.resets);
@@ -1516,6 +1522,6 @@
     computeTrend: computeTrend, computeLayer: computeLayer, computeFicha: computeFicha, fichaRecord: fichaRecord,
     keep: keep, resultsOf: resultsOf, drawResults: drawResults, cardHtml: cardHtml, chartFor: chartFor, warningsOf: warningsOf,
     showLayer: showLayer, regionOf: regionOf, saveResult: saveResult, FICHA: FICHA, KIND: KIND, meta: meta,
-    daysAgo: daysAgo, broker: broker
+    daysAgo: daysAgo, broker: broker, brokerQuery: brokerQuery
   };
 })();

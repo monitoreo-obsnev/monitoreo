@@ -1595,6 +1595,8 @@ def main():
 		faulthandler.enable(file=sys.stderr, all_threads=True)
 	except Exception:  # no stderr with a file descriptor (pythonw.exe: None): no traceback, but the server starts
 		pass
+	# a tool of MonitorEO: without a project, its shared account (the assistant, which starts it, says its own name)
+	services.set_app('assistant' if os.environ.get('MONITOREO_APP') == 'assistant' else 'mcp')
 	server.run()
 
 
