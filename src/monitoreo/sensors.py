@@ -10,7 +10,8 @@
   - Landsat 7 is only used until 2003-05-31, as the catalog says (failure of its scan line corrector), unless asked
     (quality landsat7: its images with the gaps of the failure, see LANDSAT7);
   - the surface reflectance of Landsat 5 and 7 can be harmonized with that of Landsat 8 and 9 (quality harmonize, see
-    HARMONIZE);
+    HARMONIZE: functions fitted by MonitorEO on Collection 2 with the method of Roy et al. 2016 and the reduced major
+    axis of Warton et al. 2006);
   - the snow cover frequency (SCF, formula SCF(green,nir,swir1)) classifies the snow of each image with its own
     rules and masks (SCF below).
 
@@ -31,7 +32,10 @@ References (monitoreo.references gives them, with those of the data, with each r
       https://doi.org/10.1029/2005RG000183 (the SRTM of the shadow of the relief of the SCF)
     Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016).
       Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index
-      continuity. Remote Sensing of Environment, 185, 57–70. https://doi.org/10.1016/j.rse.2015.12.024 (harmonize)
+      continuity. Remote Sensing of Environment, 185, 57–70. https://doi.org/10.1016/j.rse.2015.12.024 (the method
+      of the pairs of harmonize)
+    Warton, D. I., Wright, I. J., Falster, D. S., & Westoby, M. (2006). Bivariate line-fitting methods for allometry.
+      Biological Reviews, 81(2), 259–291. https://doi.org/10.1017/S1464793106007007 (the functions of harmonize)
     Chander, G., Markham, B. L., & Helder, D. L. (2009). Summary of current radiometric calibration coefficients for
       Landsat MSS, TM, ETM+, and EO-1 ALI sensors. Remote Sensing of Environment, 113(5), 893–903.
       https://doi.org/10.1016/j.rse.2009.01.007 (the TOA reflectance of the snow in the shadow of the SCF)
@@ -248,35 +252,36 @@ TOPOGRAPHIC_S2 = 'its Level-2A surface reflectance (Sen2Cor) is already correcte
 
 # Harmonization of Landsat 5 and 7 with Landsat 8 and 9 (quality {'harmonize': True}): the OLI of Landsat 8 and 9 has
 # narrower bands than the TM of Landsat 5 and the ETM+ of Landsat 7, so the same surface gives other reflectances and
-# indices (the NDVI of OLI is higher), a step in 2013 in a long series that a trend takes as a change. With harmonize,
-# each surface reflectance band of Landsat 5 and 7 (after its scale and offset) becomes
-#     OLI = intercept + slope x ETM+
-# with the ordinary least squares (OLS) transformation of ETM+ to OLI surface reflectance of Roy et al. (2016, Table 2),
-# fitted on 59 million pixels of the conterminous United States imaged by both on the same day; it is used for the TM of
-# Landsat 5 too, as in the literature that follows Roy et al. (their spectral bands are almost the same as those of
-# ETM+). Landsat 8 and 9 are not changed, nor the surface temperature and the QA bands. {band: (slope, intercept)}, the
-# bands as named by raw_collection.
+# indices (the NDVI of OLI is higher, also in Collection 2), a step in 2013 in a long series that a trend takes as a
+# change. With harmonize, each surface reflectance band of Landsat 5 (TM) and 7 (ETM+) (after its scale and offset)
+# becomes
+#     OLI = intercept + slope x TM or ETM+
+# with the functions that MonitorEO fitted on Collection 2 Level-2 (the folder harmonization/ of its repository: its
+# README.md, results.md and coefficients.json): see HARMONIZE_FIT. Landsat 8 and 9 are not changed, nor the surface
+# temperature and the QA bands. Until v0.3.103 they were the OLS functions of ETM+ to OLI of Roy et al. (2016, Table 2), fitted
+# before Collection 2, also for TM. {sensor: {band: (slope, intercept)}}, the bands as named by raw_collection.
 HARMONIZE = {
-	'blue': (0.8474, 0.0003),
-	'green': (0.8483, 0.0088),
-	'red': (0.9047, 0.0061),
-	'nir': (0.8462, 0.0412),
-	'swir1': (0.8937, 0.0254),
-	'swir2': (0.9071, 0.0172),
+	'ETM+': {'blue': (0.9663, -0.0032), 'green': (0.9669, 0.001), 'red': (0.9668, -0.0013), 'nir': (1.0225, 0.0048), 'swir1': (0.9883, 0.0018), 'swir2': (0.971, 0.0048)},
+	'TM': {'blue': (0.9226, -0.0039), 'green': (0.9028, 0.0), 'red': (0.9707, -0.0052), 'nir': (1.0237, 0.0037), 'swir1': (0.9713, 0.0027), 'swir2': (0.9626, 0.0053)},
 }
-# The variables of Landsat that measure water or snow (MEASURES) are not harmonized: Roy et al. (2016) characterized the
-# NDVI of vegetation and soil (from 0 to 1), and their functions take the reflectance of water and snow far from what it
-# is. On the dark reflectance of open water the intercepts (0.041 in the NIR) are as large as the reflectance itself:
-# an NDWI of 0.33 (green 0.06, NIR 0.03) would become -0.05, land. On the bright reflectance of snow the slopes (0.85
-# in the green) lower the NDSI by 0.07 to 0.11: an NDSI of 0.45 (green 0.40, SWIR1 0.15) would become 0.37, below the
-# threshold of snow of 0.4 (that of the SCF, SCD and SMOD of Landsat is 0.35, see SCF). {measure: why}, in the order of
-# no_harmonize.
+HARMONIZE_OF = {'LANDSAT/LT05/C02/T1_L2': 'TM', 'LANDSAT/LE07/C02/T1_L2': 'ETM+'}  # {collection: its sensor}
+# How they were fitted, for the READMEs and reports (variable.HARMONIZE_TEXT)
+HARMONIZE_FIT = ('reduced major axis (RMA) of each band on 6853 pairs of ETM+ and OLI (2013-2016) and 9775 of TM and'
+                 ' ETM+ (1999-2011) of the same ground sensed one day apart where the swaths of adjacent paths '
+                 'overlap (the method of Roy et al. 2016), at 829 and 891 random points of the 14 biomes of RESOLVE '
+                 'weighted by their land area; TM to OLI is TM to ETM+ and then ETM+ to OLI')
+# The variables of Landsat that measure water or snow (MEASURES) are not harmonized: the sample of the functions left
+# out the pixels of water and snow (their QA flags), so the functions were not checked on the dark reflectance of open
+# water, where a small error of a function is a large change of the NDWI, nor on the bright one of snow, where it moves
+# the NDSI across its threshold (about 0.4; that of the SCF, SCD and SMOD of Landsat is 0.35, see SCF). {measure: why},
+# in the order of no_harmonize.
 NO_HARMONIZE_MEASURES = {
-	'water': 'on the dark reflectance of water the intercepts of the functions of Roy et al. (2016), made for vegetation '
-	         'and soil, are as large as the reflectance itself, and they would bring the NDWI of open water down to '
-	         'about 0',
-	'snow': 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation '
-	        'and soil, would lower the NDSI by about 0.1, below the threshold of snow (about 0.4) near it',
+	'water': 'the functions of the harmonization were fitted on land without water (its pixels were left out of their '
+	         'sample), and on the dark reflectance of open water a small error of a function is a large change of the '
+	         'index (an NDWI of open water of 0.33 would become 0.25 or less)',
+	'snow': 'the functions of the harmonization were fitted on land without snow (its pixels were left out of their '
+	        'sample), and on the bright reflectance of snow a small error moves the NDSI across its threshold of snow '
+	        '(about 0.4)',
 }
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
@@ -390,15 +395,17 @@ def landsat_parts(quality=None):
 	return [(c, b, None if seven and c == LANDSAT7['collection'] else last) for c, b, last in LANDSAT]
 
 
-def _harmonized(col):
-	"""The images of the Landsat 5 or 7 collection COL (bands named as in LANDSAT_57) with their surface reflectance
-	bands harmonized with Landsat 8 and 9 (HARMONIZE), still as raw values of the scale and offset of LANDSAT_SR (so that
-	the formulas, the true colour and the masks read them as those of the other collections)."""
+def _harmonized(col, sensor):
+	"""The images of the Landsat 5 or 7 collection COL (bands named as in LANDSAT_57) of SENSOR ('TM' or 'ETM+', see
+	HARMONIZE_OF) with their surface reflectance bands harmonized with Landsat 8 and 9 (HARMONIZE), still as raw values of
+	the scale and offset of LANDSAT_SR (so that the formulas, the true colour and the masks read them as those of the
+	other collections)."""
 	scale, offset = LANDSAT_SR
-	bands = list(HARMONIZE)
-	slope = ee.Image.constant([HARMONIZE[b][0] for b in bands])
+	table = HARMONIZE[sensor]
+	bands = list(table)
+	slope = ee.Image.constant([table[b][0] for b in bands])
 	# raw' = (intercept + slope x (raw x scale + offset) - offset) / scale = raw x slope + (intercept + (slope - 1) offset) / scale
-	add = ee.Image.constant([(HARMONIZE[b][1] + (HARMONIZE[b][0] - 1) * offset) / scale for b in bands])
+	add = ee.Image.constant([(table[b][1] + (table[b][0] - 1) * offset) / scale for b in bands])
 
 	def one(i):
 		i = ee.Image(i)
@@ -863,8 +870,8 @@ def raw_collection(entry, region, start, end, quality):
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
 			c = c.select(list(aliases), list(aliases.values()))
-			if harm and aliases is LANDSAT_57:  # Landsat 5 and 7 as Landsat 8 and 9
-				c = _harmonized(c)
+			if harm and col_id in HARMONIZE_OF:  # Landsat 5 and 7 as Landsat 8 and 9
+				c = _harmonized(c, HARMONIZE_OF[col_id])
 			if 'SR_QA_AEROSOL' not in aliases:  # Landsat 5 and 7 have no aerosol QA: nothing is removed
 				c = c.map(lambda i: i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL')))
 			if scf:

@@ -349,9 +349,10 @@ HELP = {
 		+ manual('Concepts#per-pixel-filters'),
 	'harmonize':
 		'<p>Only for the variables of Landsat computed from its reflectance (not the land surface temperature, the snow '
-		'or cloud frequency, nor the NDWI and the NDSI: the functions, made for vegetation and soil, would bring the NDWI '
-		'of open water down to about 0 and lower the NDSI by about 0.1). Checked (by default), the surface reflectance of '
-		'Landsat 5 and 7 is turned into that of Landsat 8 and 9 with the functions of Roy et al. (2016): their sensors see '
+		'or cloud frequency, nor the NDWI and the NDSI: the functions were fitted on land without water or snow). '
+		'Checked (by default), the surface reflectance of Landsat 5 and 7 is turned into that of Landsat 8 and 9 with the '
+		'functions that MonitorEO fitted on Landsat Collection 2, one for Landsat 5 (TM) and one for Landsat 7 (ETM+): '
+		'their sensors see '
 		'the same surface with other values (the NDVI of Landsat 8 is higher), a step in 2013 that a trend of a long '
 		'series takes for a change.</p>'
 		'<p>Uncheck it to use the reflectance of each sensor as it is.</p>'

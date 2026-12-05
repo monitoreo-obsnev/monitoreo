@@ -48,7 +48,7 @@ significant NDVI decline since 2013).
   2013-03-18, interpolated) at `scale` 60; MODIS only for the late phase (2000-2026, no pre-fire reference).
 - Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
   the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
-  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes about 0.62).
 
 ## Steps
 1. Images before the fire. Done as a monthly NDVI series over the REDIAM perimeter, reading `n_images`:

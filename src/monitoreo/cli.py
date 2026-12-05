@@ -246,7 +246,8 @@ SNOW_NDSI_HELP = ('with the snow filter, also remove the pixels of each image wh
                   'WAVI, as open water has a high NDSI too)')
 
 
-HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016), so that a '
+HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (functions fitted by MonitorEO on '
+                  'Landsat Collection 2), so that a '
                   'long series has no step in 2013: on by default for the Landsat variables computed from reflectances '
                   '(not LST, SCF, SCD, SMOD, CF, nor the NDWI and NDSI, which measure water and snow); --no-harmonize '
                   'turns it off. A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (turned off, or a '

@@ -1591,7 +1591,7 @@ class MonitorEODock(QDockWidget):
 		self.topographic = QCheckBox('Topographic correction (Landsat)')  # off: SCS+C, in its help ⓘ
 		self.topographic.setChecked(False)
 		f.addRow('', info(self.topographic, HELP['topographic']))
-		self.harmonize = QCheckBox('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Roy et al. 2016)')
+		self.harmonize = QCheckBox('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)')
 		self.harmonize.setChecked(True)  # on by default where it applies (sensors.OPTIONS), in its help ⓘ
 		f.addRow('', info(self.harmonize, HELP['harmonize']))
 		self.landsat7 = QCheckBox('Also Landsat 7 after 2003 (with stripes without data)')
