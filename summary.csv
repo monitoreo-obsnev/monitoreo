@@ -1,0 +1,2 @@
+date,collected_at,age_days,downloads,days_since_previous,new_downloads,new_downloads_per_day,version_sum,versions,downloads_per_version,median_version_downloads,latest_version,latest_version_downloads,cohort_from_days,cohort_to_days,cohort_n,cohort_p10,cohort_p25,cohort_median,cohort_p75,cohort_p90,percentile,thematic_n,thematic_median,thematic_percentile
+2026-12-05,2026-12-05T09:38:36+00:00,35.62,582,,,,583,13,44.77,41.0,0.3.103,14,26.72,44.53,149,113.6,153.0,215.0,350.0,616.2,88.59,24,235.0,91.67
