@@ -24,9 +24,11 @@ area of each class, they give zones by class (region_stats with zones) and condi
 and list_classes lists their classes (code, name, colour), without Earth Engine.
 
 Call init() first. With a project (init(project) or the variable EE_PROJECT) it computes with the Google account of
-`earthengine authenticate` and the quota of that project; without one, with the shared account of MonitorEO, whose
-research EECUs (the compute of Earth Engine of each month: the same for each user, who is the anonymous ID of each
-installation) are only for research; who has spent theirs gets no token until the next month. When Earth Engine puts the project in restricted mode (it has spent its noncommercial compute quota: computations are slow
+`earthengine authenticate` and the quota of that project; with init(shared=True) (the tools of MonitorEO: also without
+a project), with the shared account of MonitorEO, whose research EECUs (the compute of Earth Engine of each month: the
+same for each user, who is the anonymous ID of each installation) are only for research; who has spent theirs gets no
+token until the next month. The shared account is only for the tools of MonitorEO and their users, not for other
+applications built on this package (TERMS). When Earth Engine puts the project in restricted mode (it has spent its noncommercial compute quota: computations are slow
 and may fail with too many requests), the tools tell it too, with the shared account that the user can compute with
 their own Google Cloud project (see quota_warning).
 
@@ -67,11 +69,33 @@ from . import variable as variables
 from .grid import NODATA, Grid, download
 
 # Broker of the shared account of MonitorEO (broker/ in the repository): tokens of one hour of a service account that
-# only computes in Earth Engine with the quota of the project of MonitorEO. MONITOREO_BROKER replaces it.
+# only computes in Earth Engine with the quota of the project of MonitorEO, and its language model. They are only for
+# the tools of MonitorEO and their users (TERMS): an application built on this package that is not MonitorEO computes
+# with its own Earth Engine project and model, or with a broker of its own (MONITOREO_BROKER replaces this one).
 BROKER = 'https://monitoreo-broker-872770286973.europe-west1.run.app'
+TERMS = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#terms-of-use-of-the-shared-account'
+# the tools of MonitorEO that compute with the shared account when they have no project (see set_app); python is the
+# package itself, with init(shared=True)
+APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python')
 
 _project = None
 _shared = False
+_app = None
+
+
+def set_app(name):
+	"""Say which tool of MonitorEO (one of APPS) uses this package. A tool of MonitorEO computes with the shared account
+	of MonitorEO when it has no project (see init), and tells its broker its name. Only the tools of MonitorEO call
+	it: another application built on this package gives its own project (TERMS)."""
+	global _app
+	if name not in APPS:
+		raise ValueError(f'unknown tool of MonitorEO: {name!r} (one of {", ".join(APPS)})')
+	_app = name
+
+
+def app():
+	"""The tool of MonitorEO that uses this package (see set_app), or 'python' (the package itself)."""
+	return _app or 'python'
 
 
 def _cited(fn):
@@ -151,16 +175,21 @@ def tag_references(path, cited):
 def init(project=None, shared=False, warn=True):
 	"""Connect to Earth Engine and return the project whose quota is used. With a PROJECT (default: the variable
 	EE_PROJECT), with the credentials of `earthengine authenticate` (the Google account of the user) and that Google
-	Cloud project registered in Earth Engine. Without one, or with SHARED (whatever EE_PROJECT says: a field of
-	project left empty), with the shared account of MonitorEO: a token of one hour from its broker, renewed by itself,
-	and the project of MonitorEO; it cannot export to Google Drive (see need_own_account), and each user has research
-	EECUs for each month: who has spent theirs gets no token until the next month. It notes the warnings of Earth
-	Engine of its restricted mode (see watch_quota and quota_warning). WARN is kept for the callers of before: it
-	does nothing (MonitorEO no longer tells the EECUs spent, whose count was not that of Earth Engine)."""
+	Cloud project registered in Earth Engine. With SHARED (whatever EE_PROJECT says: a field of project left empty), or
+	without a project in a tool of MonitorEO (see set_app), with the shared account of MonitorEO: a token of one hour
+	from its broker, renewed by itself, and the project of MonitorEO; it cannot export to Google Drive (see
+	need_own_account), and each user has research EECUs for each month: who has spent theirs gets no token until the
+	next month. The shared account is only for the tools of MonitorEO and their users (TERMS): without a project nor
+	SHARED, the package alone stops and asks for a project, so that an application built on it does not compute with
+	the shared account unawares. It notes the warnings of Earth Engine of its restricted mode (see watch_quota and
+	quota_warning). WARN is kept for the callers of before: it does nothing (MonitorEO no longer tells the EECUs spent,
+	whose count was not that of Earth Engine)."""
 	global _project, _shared
 	watch_quota()
 	project = None if shared else project or os.environ.get('EE_PROJECT') or os.environ.get('GOOGLE_CLOUD_PROJECT')
 	if not project:
+		if not shared and not _app:
+			raise RuntimeError(NO_PROJECT)
 		return _init_shared()
 	if project == _project and not _shared:
 		return project
@@ -179,7 +208,10 @@ def init(project=None, shared=False, warn=True):
 class BrokerError(RuntimeError):
 	"""An answer of the broker of the shared account that is not a success: its CODE ('spent': the user has spent their
 	research EECUs of the month; 'project': the users of the shared account have spent all those of the project but its
-	reserve; 'user': a version without the ID of its user) and its DETAILS."""
+	reserve; 'user': a version without the ID of its user; 'app': a version that does not say its tool of MonitorEO;
+	'blocked': an installation or address that may not use the shared account; 'scope': a request to the language model
+	that is not of an assistant of MonitorEO; 'all': the language model has answered all it can today, to everyone) and
+	its DETAILS."""
 
 	def __init__(self, message, code=None, details=None):
 		super().__init__(message)
@@ -188,12 +220,13 @@ class BrokerError(RuntimeError):
 
 def _broker(path, body=None, timeout=30, **params):
 	"""The answer (JSON) of PATH of the broker of the shared account of MonitorEO, with PARAMS in its query (and BODY,
-	posted as JSON)."""
+	posted as JSON), and the tool of MonitorEO that asks (app, see set_app) and the version of this package (version)."""
+	import urllib.parse
+
 	import requests  # a dependency of earthengine-api, with the certificates of certifi (also in QGIS)
+	from . import __version__
 	url = os.environ.get('MONITOREO_BROKER', BROKER).rstrip('/') + path
-	if params:
-		import urllib.parse
-		url += '?' + urllib.parse.urlencode(params)
+	url += '?' + urllib.parse.urlencode({**params, 'app': app(), 'version': __version__})
 	headers = {'User-Agent': 'monitoreo'}
 	if body is None:
 		r = requests.get(url, timeout=timeout, headers=headers)
@@ -247,6 +280,10 @@ def _shared_token():
 
 OWN_ACCOUNT = ('use your own account: run `earthengine authenticate` once and give your Google Cloud project '
                '(init(project=...) or the variable EE_PROJECT)')
+NO_PROJECT = ('no Earth Engine project: run `earthengine authenticate` once and give your Google Cloud project '
+              'registered in Earth Engine (init(project=...) or the variable EE_PROJECT; own_projects() lists yours). '
+              'To compute with the shared account of MonitorEO instead, as a user of MonitorEO: init(shared=True). It '
+              'is only for MonitorEO and its users, not for other applications built on this package: ' + TERMS)
 
 
 def _init_shared():
@@ -263,6 +300,8 @@ def _init_shared():
 	except BrokerError as e:
 		if e.code in ('spent', 'project'):  # the user, or all the users, have spent the research EECUs of the month
 			raise RuntimeError(f'{e}. Meanwhile, {OWN_ACCOUNT}') from e
+		if e.code in ('app', 'blocked'):  # the error says what to do: trying again later would not help
+			raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {e}') from e
 		raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {e}. Try again later '
 		                   f'or {OWN_ACCOUNT}') from e
 	except Exception as e:

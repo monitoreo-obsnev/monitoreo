@@ -19,10 +19,17 @@ GIT = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_
        'GIT_AUTHOR_EMAIL': 'tests@example.org', 'GIT_COMMITTER_NAME': 'MonitorEO tests',
        'GIT_COMMITTER_EMAIL': 'tests@example.org'}
 
-# every call is written to $FAKE_LOG; the service answers with its address
+# every call is written to $FAKE_LOG; the service answers with its variables (FAKE_ENV, as gcloud gives them: name and
+# value separated by a tab; or the error FAKE_DESCRIBE_ERROR) or its address, and every secret has its newest enabled
+# version (FAKE_VERSION, default 7), but FAKE_NO_VERSION, which has none
 FAKE_GCLOUD = '''#!/usr/bin/env bash
 echo "$*" >> "$FAKE_LOG"
 case "$*" in
+  "secrets versions list ${FAKE_NO_VERSION:-none} "*) ;;
+  "secrets versions list"*) echo "${FAKE_VERSION-7}" ;;
+  "run services describe"*"--flatten"*)
+    if [ -n "${FAKE_DESCRIBE_ERROR:-}" ]; then echo "$FAKE_DESCRIBE_ERROR" >&2; exit 1; fi
+    printf '%b' "${FAKE_ENV:-}" ;;
   "run services describe"*) echo https://monitoreo-broker.example.org ;;
 esac
 exit 0
@@ -133,3 +140,39 @@ def test_never_allow_any_for_the_shared_account(setup):
 	git(work, 'switch', '--quiet', 'main')
 	run, calls = deploy(project='ee-ugr-default-project')
 	assert run.returncode == 0 and deployed(calls)
+
+
+def test_what_it_deploys(setup):
+	"""The limits of the shared account and of /chat; the keys at the newest enabled version of their secrets, not at
+	latest (the newest version even if it is destroyed, as monitoreo-claude-key:3 since 2026-12-04); REQUIRE_APP and
+	BLOCKED as the broker deployed has them, unless given, so that a deploy does not end a block."""
+	_, _, deploy = setup
+
+	def call(calls):
+		return next(c for c in calls if c.startswith('run deploy monitoreo-broker'))
+	run, calls = deploy()  # the first time: no broker deployed
+	assert run.returncode == 0, run.stderr
+	assert 'CHAT_DAY=1000;REQUIRE_APP=0;BLOCKED= ' in call(calls)
+	assert 'GEMINI_API_KEY=monitoreo-gemini-key:7' in call(calls) and 'ANTHROPIC_API_KEY=monitoreo-claude-key:7' in call(calls)
+	assert ':latest' not in call(calls)
+	running = 'CHAT_DAY\t5\nREQUIRE_APP\t1\nBLOCKED\t203.0.113.7,mo-0123456789abcdef\n'
+	run, calls = deploy(FAKE_ENV=running)
+	assert 'CHAT_DAY=1000;REQUIRE_APP=1;BLOCKED=203.0.113.7,mo-0123456789abcdef ' in call(calls)
+	run, calls = deploy(FAKE_ENV=running, REQUIRE_APP='0', BLOCKED='', CHAT_DAY='300')
+	assert 'CHAT_DAY=300;REQUIRE_APP=0;BLOCKED= ' in call(calls)
+	# the key of Gemini without an enabled version: nothing deployed; that of Claude: the broker goes on without it
+	run, calls = deploy(FAKE_VERSION='')
+	assert run.returncode != 0 and 'has no enabled version' in run.stderr and not deployed(calls)
+	run, calls = deploy(FAKE_NO_VERSION='monitoreo-claude-key')
+	assert run.returncode == 0 and 'without its model' in run.stderr
+	assert 'GEMINI_API_KEY=monitoreo-gemini-key:7' in call(calls) and 'ANTHROPIC_API_KEY' not in call(calls)
+	# the variables of the broker deployed cannot be read: nothing deployed (it would end a block), unless the broker
+	# does not exist yet, or both are given
+	missing = 'ERROR: (gcloud.run.services.describe) Cannot find service [monitoreo-broker]'
+	run, calls = deploy(FAKE_DESCRIBE_ERROR=missing)
+	assert run.returncode == 0 and 'REQUIRE_APP=0;BLOCKED= ' in call(calls)
+	failing = 'ERROR: (gcloud.run.services.describe) Reauthentication failed.'
+	run, calls = deploy(FAKE_DESCRIBE_ERROR=failing)
+	assert run.returncode != 0 and 'cannot read REQUIRE_APP and BLOCKED' in run.stderr and not deployed(calls)
+	run, calls = deploy(FAKE_DESCRIBE_ERROR=failing, REQUIRE_APP='1', BLOCKED='203.0.113.7')
+	assert run.returncode == 0 and 'REQUIRE_APP=1;BLOCKED=203.0.113.7 ' in call(calls)

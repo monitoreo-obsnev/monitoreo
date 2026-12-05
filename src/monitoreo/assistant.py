@@ -1245,7 +1245,7 @@ def chat_cloud(system, messages, tools, model=None):
 		answer = services._broker('/chat', body=body, timeout=240, user=services.user_id())
 	except services.BrokerError as e:
 		text = str(e) if e.code else f'the language model of MonitorEO does not answer now ({e})'
-		raise ModelError(text + ('' if e.code in ('day', 'user') else
+		raise ModelError(text + ('' if e.code in ('day', 'all', 'user') else
 		                         ' (in Settings you can use a model on this computer instead)')) from e
 	except Exception as e:  # no connection
 		raise ModelError(f'no connection with the language model of MonitorEO ({type(e).__name__}: {e}); in '
@@ -1749,7 +1749,7 @@ class Assistant:
 		from mcp import ClientSession, StdioServerParameters
 		from mcp.client.stdio import stdio_client
 		env = {k: os.environ[k] for k in PASSED_ENV if os.environ.get(k)}
-		env.update({'MONITOREO_OUTPUT': OUTPUT, 'PYTHONIOENCODING': 'utf-8'})
+		env.update({'MONITOREO_OUTPUT': OUTPUT, 'PYTHONIOENCODING': 'utf-8', 'MONITOREO_APP': 'assistant'})
 		if self.settings.get('project'):
 			env['EE_PROJECT'] = self.settings['project']
 		# with faulthandler from the start of its interpreter (see mcp_server.main: a crash while it imports its modules
@@ -3585,6 +3585,7 @@ def run(port=PORT, browser=True, window=True):
 	assistant, if WINDOW and this computer can; else in the browser if BROWSER. If it is running already, only open
 	it."""
 	import uvicorn
+	services.set_app('assistant')  # a tool of MonitorEO: its language model and, without a project, its shared account
 	if _in_use(port):
 		try:
 			with open(RUNNING, encoding='utf-8') as f:

@@ -243,7 +243,7 @@ final class WebViewController: UIViewController, WKScriptMessageHandler, WKNavig
         var headers: [(String, String)] = []
         if p == "monitoreo" {
             url = a["url"] as? String ?? ""
-            if url.range(of: #"^https://[A-Za-z0-9.\-]+(:[0-9]+)?/chat\?user=mo-[0-9a-f]{16}$"#, options: .regularExpression) == nil {
+            if url.range(of: #"^https://[A-Za-z0-9.\-]+(:[0-9]+)?/chat\?user=mo-[0-9a-f]{16}(&app=campo(&version=[0-9A-Za-z.\-]+)?)?$"#, options: .regularExpression) == nil {
                 return Self.error("dirección del broker no válida")
             }
         } else {

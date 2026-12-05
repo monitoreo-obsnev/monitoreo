@@ -7,7 +7,7 @@ outline of the region and the credits of the data. It needs geemap, the extra no
 
     import monitoreo.services as mo
     from monitoreo import notebook
-    mo.init()  # or mo.init('my-ee-project')
+    mo.init(shared=True)  # the shared account of MonitorEO, or mo.init('my-ee-project')
     m = notebook.Map()
     notebook.add_map(m, {'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2023-06-01', '2023-08-31')
     m

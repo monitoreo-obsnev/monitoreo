@@ -15,7 +15,8 @@ teléfono para verlos sin cobertura.
     - *cuenta de servicio*: JWT RS256 firmado en Java (`java.security`) con la clave del JSON, cambiado por un token en
       `https://oauth2.googleapis.com/token` (scope `earthengine`). El JSON se elige con el selector de archivos de
       Android y se guarda en `SharedPreferences` privadas de la app; la clave nunca pasa a la página web.
-    - *cuenta compartida de MonitorEO (gratis)*: `GET {broker}/token?user=mo-<16 hex>`, como el paquete de Python
+    - *cuenta compartida de MonitorEO (gratis)*: `GET {broker}/token?user=mo-<16 hex>&app=campo&version=<versión>`,
+      como el paquete de Python
       (`services.BROKER`), con un ID anónimo generado en la instalación; `/usage` muestra las horas EECU que quedan.
   - `locate()`: posición actual con `LocationManager` (GPS + red), devuelta a JS con su precisión.
   - `pickServiceAccount()`, `saveFile(name, text)` para exportar resultados (CSV/GeoJSON) a Descargas.

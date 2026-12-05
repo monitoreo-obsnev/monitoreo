@@ -9,6 +9,7 @@ import types
 
 import pytest
 
+import monitoreo
 from monitoreo import catalog, charts, composite, drive, fire, report, sensors, services, timeseries, trends, variable
 from monitoreo.grid import Grid
 
@@ -918,8 +919,10 @@ def test_burn_severity_classes():
 
 
 def test_shared_account(monkeypatch, tmp_path):
-	# without a project, init connects with the shared account of MonitorEO: tokens of its broker, renewed when they
-	# expire; it cannot export to Google Drive
+	# with shared=True, or without a project in a tool of MonitorEO (set_app), init connects with the shared account of
+	# MonitorEO: tokens of its broker, asked with the ID of the user and the name of the tool, renewed when they expire;
+	# it cannot export to Google Drive. The package alone, without a project nor shared=True, asks for a project: the
+	# shared account is not for other applications built on it
 	import time
 	import types
 
@@ -941,13 +944,18 @@ def test_shared_account(monkeypatch, tmp_path):
 	got = {}
 	monkeypatch.setattr(services.ee, 'Initialize', lambda credentials=None, project=None: got.update(c=credentials,
 	                                                                                                  p=project))
-	assert services.init() == 'shared-project' and services.shared() and got['p'] == 'shared-project'
+	with pytest.raises(RuntimeError, match=r'no Earth Engine project: .*init\(shared=True\).* not for other '
+	                                       r'applications built on this package: https://github.com/monitoreo-obsnev/'):
+		services.init()
+	assert asked == [] and not services.shared()
+	assert services.init(shared=True) == 'shared-project' and services.shared() and got['p'] == 'shared-project'
 	user = services.user_id()
-	assert asked == [services.BROKER + '/token?user=' + user] and got['c'].token == 'token1' and got['c'].valid
+	assert asked == [services.BROKER + f'/token?user={user}&app=python&version={monitoreo.__version__}']
+	assert got['c'].token == 'token1' and got['c'].valid
 	assert services.ee.data.getWorkloadTag() == user  # what this user computes is tagged with their ID
 	got['c'].refresh(None)
 	assert got['c'].token == 'token2' and got['c'].valid
-	assert services.init() == 'shared-project' and len(asked) == 2  # already connected
+	assert services.init(shared=True) == 'shared-project' and len(asked) == 2  # already connected
 	with pytest.raises(RuntimeError, match='own Earth Engine account'):
 		services.time_series_to_drive({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Sentinel-2', '2020-01-01', '2020-02-01')
 	with pytest.raises(RuntimeError, match='own Earth Engine account'):
@@ -962,7 +970,19 @@ def test_shared_account(monkeypatch, tmp_path):
 	monkeypatch.setattr(requests, 'get', lambda url, timeout, headers: types.SimpleNamespace(
 		status_code=429, headers={'Content-Type': 'application/json'}, json=lambda: {'error': 'too many requests'}))
 	with pytest.raises(RuntimeError, match='shared account of MonitorEO: too many requests'):
-		services.init()
+		services.init(shared=True)
+
+	# a tool of MonitorEO without a project: its shared account, and the broker knows the tool
+	monkeypatch.setattr(requests, 'get', get)
+	monkeypatch.setattr(services.ee, 'Initialize', lambda credentials=None, project=None: got.update(c=credentials,
+	                                                                                                  p=project))
+	with pytest.raises(ValueError, match='unknown tool of MonitorEO'):
+		services.set_app('my-app')
+	services.set_app('qgis')
+	assert services.app() == 'qgis' and services.init() == 'shared-project' and services.shared()
+	assert asked[-1] == services.BROKER + f'/token?user={user}&app=qgis&version={monitoreo.__version__}'
+	monkeypatch.setenv('EE_PROJECT', 'mine')  # its project, if it has one
+	assert services.init() == 'mine' and not services.shared()
 
 
 class Response:
@@ -990,7 +1010,9 @@ def test_broker_limits_each_user(monkeypatch, tmp_path):
 	import importlib.util
 	import os
 	import threading
+	import urllib.error
 	import urllib.parse
+	import urllib.request
 	from http.server import ThreadingHTTPServer
 	monkeypatch.setenv('PUBLIC_SA', 'public@p.iam.gserviceaccount.com')
 	monkeypatch.setenv('EE_PROJECT', 'shared-project')
@@ -1036,11 +1058,24 @@ def test_broker_limits_each_user(monkeypatch, tmp_path):
 			services._broker('/token')  # a version without the ID of its user
 		assert e.value.code == 'user'
 		assert services._broker('/token', user=alice)['access_token'] == 'shared-token'
+		# with REQUIRE_APP, only the tools of MonitorEO, which say their name (the package: python); BLOCKED, none
+		monkeypatch.setattr(broker, 'REQUIRE_APP', True)
+		assert services._broker('/token', user=alice)['access_token'] == 'shared-token'
+		with pytest.raises(urllib.error.HTTPError) as e:  # a version that does not say its tool
+			urllib.request.urlopen(f'http://127.0.0.1:{server.server_port}/token?user={alice}', timeout=10)
+		assert e.value.code == 400 and json.load(e.value)['code'] == 'app'
+		monkeypatch.setattr(broker, 'REQUIRE_APP', False)
+		monkeypatch.setattr(broker, 'BLOCKED', frozenset({alice}))
+		with pytest.raises(services.BrokerError) as e:
+			services._broker('/token', user=alice)
+		assert e.value.code == 'blocked' and broker.TERMS in str(e.value)
+		monkeypatch.setattr(broker, 'BLOCKED', frozenset())
 		with pytest.raises(services.BrokerError) as e:
 			services._broker('/token', user=bob)
 		assert e.value.code == 'spent' and 'spent your research EECUs' in str(e.value)
 		u = services._broker('/usage', user=alice)
 		assert u['used_hours'] == 3 and u['limit_hours'] == 10 and u['project_used_hours'] == 14.5
+		assert u['project_other_hours'] == 1  # computed without the ID of a user: the app, the team, or outside
 		assert u['left_hours'] == 7 and u['project_left_hours'] == 12.5 and u['project_reserve_hours'] == 3
 		monkeypatch.setattr(broker, 'EECU_LIMIT', 20.0)  # 2.5 left for all the users: what alice has left
 		u = services._broker('/usage', user=alice)
@@ -1106,7 +1141,7 @@ def test_broker_limits_each_user(monkeypatch, tmp_path):
 		monkeypatch.setattr(services, '_shared', False)
 		monkeypatch.setattr(services, '_user', bob)
 		with pytest.raises(RuntimeError, match='spent your research EECUs.*Meanwhile, use your own account'):
-			services.init()
+			services.init(shared=True)
 		assert services.project() is None
 	finally:
 		server.shutdown()
@@ -1153,6 +1188,7 @@ def test_broker_chat(monkeypatch):
 	threading.Thread(target=server.serve_forever, daemon=True).start()
 	monkeypatch.setenv('MONITOREO_BROKER', f'http://127.0.0.1:{server.server_port}')
 	alice, bob = 'mo-' + 'a' * 16, 'mo-' + 'b' * 16
+	services.set_app('assistant')  # as the assistant (assistant.run)
 	body = {'model': 'gemini-4-argon', 'max_tokens': 10 ** 6, 'stream': True, 'n': 4, 'temperature': 0.2,
 	        'messages': [{'role': 'system', 'content': 'You are the assistant of MonitorEO.'},
 	                     {'role': 'user', 'content': 'NDVI'}],
@@ -1173,8 +1209,10 @@ def test_broker_chat(monkeypatch):
 		assert request['reasoning_effort'] == 'low' and 'n' not in request and request['tools'] == body['tools']
 		assert request['messages'][0]['content'] == broker.SCOPE + 'You are the assistant of MonitorEO.'
 		assert request['messages'][1:] == body['messages'][1:]
-		services._broker('/chat', body={'messages': [{'role': 'user', 'content': 'x'}]}, user=alice)
-		assert sent[1][2]['messages'][0] == {'role': 'system', 'content': broker.SCOPE.strip()}  # its own one
+		# only the tools of the assistant of MonitorEO reach the model: those of another application are dropped
+		theirs = {'type': 'function', 'function': {'name': 'send_invoice'}}
+		services._broker('/chat', body={**body, 'tools': body['tools'] + [theirs]}, user=alice)
+		assert sent[1][2]['tools'] == body['tools'] and 'dropped' not in sent[1][2]
 		with pytest.raises(services.BrokerError) as e:
 			services._broker('/chat', body=body, user=alice)
 		assert e.value.code == 'day' and len(sent) == 2  # 2 requests a day for each user
@@ -1191,6 +1229,67 @@ def test_broker_chat(monkeypatch):
 		with pytest.raises(services.BrokerError) as e:
 			services._broker('/chat', body={'messages': []}, user=bob)
 		assert e.value.code == 'request'
+		# a request that is not of the assistant of MonitorEO (its instructions, or none of its tools): not sent
+		for other in ({'messages': [{'role': 'user', 'content': 'NDVI'}], 'tools': body['tools']},
+		              {**body, 'messages': [{'role': 'system', 'content': 'You are the assistant of Acme.'},
+		                                    {'role': 'user', 'content': 'NDVI'}]},
+		              {**body, 'tools': [theirs]}, {k: v for k, v in body.items() if k != 'tools'}):
+			with pytest.raises(services.BrokerError) as e:
+				services._broker('/chat', body=other, user=bob)
+			assert e.value.code == 'scope' and 'only answers the assistants of MonitorEO' in str(e.value)
+			assert broker.TERMS in str(e.value)
+		# nor one of another tool of MonitorEO, or of the package in another application (app python)
+		for app in ('cli', 'python'):
+			monkeypatch.setattr(services, '_app', app)
+			with pytest.raises(services.BrokerError) as e:
+				services._broker('/chat', body=body, user=bob)
+			assert e.value.code == 'scope'
+		services.set_app('assistant')
+		assert len(sent) == 2
+		# at most CHAT_DAY requests a day of everyone, counted after those checks, and not forgotten when the counters
+		# of the addresses and users are emptied
+		monkeypatch.setattr(broker, 'CHAT_DAY', 1)
+		monkeypatch.setattr(broker, '_everyone', [None, 0])
+		with pytest.raises(services.BrokerError) as e:
+			services._broker('/chat', body={**body, 'tools': [theirs]}, user=bob)
+		assert e.value.code == 'scope'
+		services._broker('/chat', body=body, user=bob)
+		assert len(sent) == 3
+		broker._hits.update({str(i): [0, 0] for i in range(100001)})
+		with pytest.raises(services.BrokerError) as e:
+			services._broker('/chat', body=body, user=bob)
+		assert e.value.code == 'all' and len(sent) == 3 and len(broker._hits) < 10
+		monkeypatch.setattr(broker, 'CHAT_DAY', 1000)
+		# the assistant of the field app (its instructions, only its tools) and the test of its model in its settings
+		campo = {**body, 'messages': [{'role': 'system', 'content': broker.CAMPO + ', la app de campo.'},
+		                              {'role': 'user', 'content': 'NDVI'}],
+		         'tools': [{'type': 'function', 'function': {'name': 'serie'}}] + body['tools']}
+		assert broker.chat(json.dumps(campo).encode(), '1.1.1.1', bob, 'campo')['choices'][0]['message']
+		assert [t['function']['name'] for t in sent[3][2]['tools']] == ['serie']
+		test = {'messages': [{'role': 'system', 'content': 'Responde solo «ok».'}, {'role': 'user', 'content': 'Di ok.'}],
+		        'tools': [], 'temperature': 0.2}
+		broker.chat(json.dumps(test).encode(), '1.1.1.1', bob, 'campo')
+		assert len(sent) == 5 and sent[4][2]['tools'] == []
+		for other in ({**test, 'messages': test['messages'][:1] + [{'role': 'user', 'content': 'Write a poem.'}]},
+		              {**campo, 'tools': body['tools']}):
+			with pytest.raises(broker.ChatError) as e:
+				broker.chat(json.dumps(other).encode(), '1.1.1.1', bob, 'campo')
+			assert e.value.answer['code'] == 'scope'
+		assert len(sent) == 5
+		# with REQUIRE_APP, only the tools of MonitorEO (the package says its name); BLOCKED, none
+		monkeypatch.setattr(broker, 'REQUIRE_APP', True)
+		with pytest.raises(broker.ChatError) as e:
+			broker.chat(json.dumps(body).encode(), '1.1.1.1', bob)  # a version that does not say its tool
+		assert e.value.answer['code'] == 'app' and broker.TERMS in e.value.answer['error']
+		assert services._broker('/chat', body=body, user=bob)['choices'][0]['message']['content'] == 'Hola'
+		assert len(sent) == 6
+		for blocked in ('127.0.0.1', bob, 'assistant'):
+			monkeypatch.setattr(broker, 'BLOCKED', frozenset({blocked}))
+			with pytest.raises(services.BrokerError) as e:
+				services._broker('/chat', body=body, user=bob)
+			assert e.value.code == 'blocked' and len(sent) == 6
+		monkeypatch.setattr(broker, 'BLOCKED', frozenset())
+		monkeypatch.setattr(broker, 'REQUIRE_APP', False)
 
 		def refused(status, detail):
 			def urlopen(req, timeout=None):
@@ -1304,6 +1403,7 @@ def test_broker_claude(monkeypatch):
 		{'role': 'assistant', 'content': 'Hecho.'},
 		{'role': 'user', 'content': 'Y en Doñana'}]}
 	from monitoreo import services
+	services.set_app('assistant')
 	try:
 		answer = services._broker('/chat', body=body, user=user)
 		params = called[0]
@@ -1346,6 +1446,74 @@ def test_broker_claude(monkeypatch):
 	assert e.value.answer['code'] == 'off'  # without its key
 
 
+def test_broker_knows_the_assistant(monkeypatch):
+	# /chat answers only the assistant of MonitorEO: the broker knows every tool that the assistant gives the model
+	# (add a new one to ASSISTANT_TOOLS, and deploy the broker with the release that brings it) and its instructions
+	# begin as it wants
+	from monitoreo import assistant
+	broker = _broker_module(monkeypatch)
+	tools = set(assistant.ADVICE + assistant.RESULTS + assistant.TASKS) | {
+		t['function']['name'] for t in (assistant.MANUAL_TOOL, assistant.DOCUMENT_TOOL, assistant.REPORT_TOOL)}
+	assert tools <= broker.ASSISTANT_TOOLS, sorted(tools - broker.ASSISTANT_TOOLS)
+	for big in (True, False):
+		assert assistant.instructions(big=big).startswith(broker.ASSISTANT)
+	assert set(services.APPS) | {'campo'} == set(broker.APPS)  # the tools of MonitorEO, and the field app
+	# and the assistant of the field app: its tools (TOOLS of ai.js), its instructions and the test of its model
+	root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+	with open(os.path.join(root, 'campo', 'app', 'src', 'main', 'assets', 'www', 'ai.js'), encoding='utf-8') as f:
+		ai = f.read()
+	block = ai[ai.index('var TOOLS = ['):]
+	assert set(re.findall(r"^\s*fn\('(\w+)'", block[:block.index('];')], re.M)) == broker.CAMPO_TOOLS
+	assert "return '" + broker.CAMPO in ai
+	test = broker.CAMPO_TEST
+	assert f"[{{role: 'system', content: '{test[0]['content']}'}}, {{role: 'user', content: '{test[1]['content']}'}}], [])" in ai
+
+
+def test_every_tool_says_its_name(monkeypatch, tmp_path):
+	# each tool of MonitorEO tells the broker its name (services.set_app): without it, init() without a project would
+	# refuse the shared account to its users, and the broker could not tell it from another application
+	import inspect
+
+	from monitoreo import assistant, cli
+	said = []
+	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: said.append(services.app()))
+	monkeypatch.setattr(services, 'quota_warning', lambda once=False: None)
+	monkeypatch.setattr(services, 'find_protected_areas', lambda text, limit: [])
+	cli.main(['parks', 'Sierra'])
+	assert said == ['cli']
+	mcp_server = pytest.importorskip('monitoreo.mcp_server')
+	monkeypatch.setattr(mcp_server.server, 'run', lambda *a, **k: said.append(services.app()))
+	for env, name in ((None, 'mcp'), ('assistant', 'assistant')):  # started by the assistant, it says so
+		if env:
+			monkeypatch.setenv('MONITOREO_APP', env)
+		else:
+			monkeypatch.delenv('MONITOREO_APP', raising=False)
+		mcp_server.main()
+		assert said[-1] == name
+	assert "'MONITOREO_APP': 'assistant'" in inspect.getsource(assistant.Assistant)  # the server it starts
+	assert "services.set_app('assistant')" in inspect.getsource(assistant.run)  # and /chat
+	root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+	def read(*path):
+		with open(os.path.join(root, *path), encoding='utf-8') as f:
+			return f.read()
+	assert "getattr(services, 'set_app', lambda name: None)('qgis')" in read('qgis', 'monitoreo_qgis', 'dock.py')
+	assert 's$set_app("r")' in read('r', 'monitoreo', 'R', 'monitoreo.R')
+	# the field app: its query, in /token, /usage and /chat, and the native code lets /chat have it
+	www = ('campo', 'app', 'src', 'main', 'assets', 'www')
+	app, ai = read(*www, 'app.js'), read(*www, 'ai.js')
+	assert "'&app=campo'" in app and "'/token' + brokerQuery()" in app and "'/usage' + brokerQuery()" in app
+	assert "'/chat' + C.brokerQuery()" in ai and '/chat?user=' not in ai
+	url = 'https://monitoreo-broker.example.run.app/chat?user=mo-0123456789abcdef'
+	java = re.search(r'url\.matches\("([^"]+)"\)', read('campo', 'app', 'src', 'main', 'java', 'es', 'ugr', 'monitoreo',
+	                                                    'campo', 'MainActivity.java')).group(1).replace('\\\\', '\\')
+	swift = re.search(r'url\.range\(of: #"([^"]+)"#', read('campo', 'ios', 'Campo', 'WebViewController.swift')).group(1)
+	for pattern in (java, swift):
+		for ok in (url, url + '&app=campo', url + '&app=campo&version=0.5.4'):
+			assert re.fullmatch(pattern.strip('^$'), ok), (pattern, ok)
+		assert not re.fullmatch(pattern.strip('^$'), url + '&app=campo&next=https://elsewhere')
+
+
 def test_broker_without_credit(monkeypatch):
 	# Claude Sonnet 5.5 answers, whatever model the request asks for (the users do not choose); only when the API of
 	# Anthropic says that there is no credit does Gemini answer, for an hour, and then Claude is asked again
@@ -1365,7 +1533,9 @@ def test_broker_without_credit(monkeypatch):
 	monkeypatch.setattr(broker, '_claude_call', claude_call)
 	monkeypatch.setattr(broker, 'gemini', gemini)
 	user = 'mo-' + 'f' * 16
-	body = json.dumps({'model': 'gemini-3.8-flash', 'messages': [{'role': 'user', 'content': 'Hola'}]}).encode()
+	body = json.dumps({'model': 'gemini-3.8-flash', 'messages': [
+		{'role': 'system', 'content': 'You are the assistant of MonitorEO.'}, {'role': 'user', 'content': 'Hola'}],
+		'tools': [{'type': 'function', 'function': {'name': 'time_series'}}]}).encode()
 	assert broker.chat(body, '1.1.1.1', user)['model'] == 'claude-sonnet-5-5' and asked == ['claude-sonnet-5-5']
 	credit['left'] = False
 	assert broker.chat(body, '1.1.1.1', user)['model'] == 'gemini-3.8-flash'

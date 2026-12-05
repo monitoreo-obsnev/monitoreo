@@ -142,9 +142,16 @@ Cualquier cambio de firma de estas funciones en `core.js` rompe la app. Lo ideal
 
 | Ruta | Uso en la app |
 |---|---|
-| `GET /token?user=mo-…` | Token de la cuenta compartida (`getToken` de `app.js`). Igual que las demás herramientas: workload tag = ID de la instalación (`ee.data.setDefaultWorkloadTag`). |
-| `GET /usage?user=mo-…` | Horas EECU restantes y aviso de modo restringido (Ajustes, Precalcular). |
-| `POST /chat?user=mo-…` | El modelo del asistente (§5). El cuerpo y la respuesta tienen el formato de OpenAI chat completions con `extra_content`, como `assistant.chat_cloud`. |
+| `GET /token?user=mo-…&app=campo&version=…` | Token de la cuenta compartida (`getToken` de `app.js`). Igual que las demás herramientas: workload tag = ID de la instalación (`ee.data.setDefaultWorkloadTag`). |
+| `GET /usage?user=mo-…&app=campo&version=…` | Horas EECU restantes y aviso de modo restringido (Ajustes, Precalcular). |
+| `POST /chat?user=mo-…&app=campo&version=…` | El modelo del asistente (§5). El cuerpo y la respuesta tienen el formato de OpenAI chat completions con `extra_content`, como `assistant.chat_cloud`. |
+
+La cuenta compartida y el modelo son solo para las herramientas de MonitorEO: cada petición dice la herramienta
+(`app=campo`, `brokerQuery` de `app.js`) y su versión. `/chat` solo responde a los asistentes de MonitorEO. Sus
+instrucciones deben empezar por las de la app (`Eres el asistente de MonitorEO Campo`) y el modelo solo recibe sus
+herramientas (`CAMPO` y `CAMPO_TOOLS` de `broker/main.py`; un test comprueba que coinciden con `TOOLS` de `ai.js`). La
+única petición sin herramientas que acepta es la prueba del modelo en Ajustes (`CAMPO_TEST`). Una herramienta nueva
+del asistente se añade también a `CAMPO_TOOLS`, y el broker se despliega con la versión que la trae.
 
 El ID anónimo (`mo-` + 16 hex) se genera en el teléfono con `crypto.getRandomValues` y se guarda en `localStorage`
 (`campo.settings.userId`). Es el `services.user_id()` de la app.
@@ -192,8 +199,9 @@ Sigue el diseño de `monitoreo/assistant.py` y del broker para poder unificarlos
 - **Formato interno**: los mensajes de OpenAI chat completions. Lo que cada modelo necesita recibir de vuelta (el
   thinking de Claude, las firmas de pensamiento de Gemini) va en `extra_content` y se reenvía tal como llegó.
 - **Proveedores** (Ajustes → Asistente):
-  - `monitoreo` (por defecto): `POST {broker}/chat?user=ID` con `{messages, tools, temperature: 0.2}`. El broker elige
-    el modelo (Claude Sonnet 5.5, o Gemini 3.8 Flash si Claude no tiene crédito) y guarda las claves.
+  - `monitoreo` (por defecto): `POST {broker}/chat?user=ID&app=campo&version=…` con
+    `{messages, tools, temperature: 0.2}`. El broker elige el modelo (Claude Sonnet 5.5, o Gemini 3.8 Flash si Claude no
+    tiene crédito) y guarda las claves.
   - `claude` (clave del usuario, modelo por defecto `claude-opus-5-5`): la página traduce como `claude_params` y
     `claude_answer` del broker. Eso incluye la caché, thinking adaptativo con `drop_block`
     (`thinking-binding-controls-2026-08-01`), effort `low` y `fallbacks: "default"`
@@ -278,7 +286,8 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
 6. **Seguridad** (revisar en la PR):
    - claves solo en `SharedPreferences` privadas y `allowBackup=false`;
    - `usesCleartextTraffic=false`;
-   - `aiRequest` solo acepta las URL fijas de cada proveedor o la ruta `/chat?user=mo-…` de un host https.
+   - `aiRequest` solo acepta las URL fijas de cada proveedor o la ruta `/chat?user=mo-…&app=campo&version=…` de un host
+     https.
 
 ## 8. Archivos
 

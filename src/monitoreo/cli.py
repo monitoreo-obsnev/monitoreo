@@ -961,6 +961,7 @@ def main(argv=None):
 	if args.cmd == 'run':
 		checked = _parameters(args, run, quiet=True)  # its errors before Earth Engine
 		from . import services
+		services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
 		services.init(args.project, warn=False)
 		try:
 			return _run(args, checked, services)
@@ -975,6 +976,7 @@ def main(argv=None):
 	if args.cmd == 'assistant':
 		return _assistant(args)
 	from . import services
+	services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
 	if args.cmd == 'list':
 		other = _other_theme(args.theme)
 		if other:  # in the words of the command line, not those of the services (describe_asset, collection=...)

@@ -34,8 +34,9 @@ https://doi.org/10.5281/zenodo.23814894
     publish    reports of results for the static web viewer (folder viewer): COGs, CSVs, report.json, catalogue
     about      description, acknowledgements, citation and logos of MonitorEO-OBSNEV
 
-It needs the Earth Engine API (earthengine-api): call services.init() first, with your Earth Engine project or, without
-one, to compute with the shared account of MonitorEO.
+It needs the Earth Engine API (earthengine-api): call services.init() first, with your Earth Engine project or, as a
+user of MonitorEO, services.init(shared=True) to compute with the shared account of MonitorEO (only for MonitorEO and
+its users, not for other applications built on this package).
 """
 
 import os as _os
