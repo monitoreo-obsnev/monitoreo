@@ -1,3 +1,4 @@
 date,collected_at,age_days,downloads,days_since_previous,new_downloads,new_downloads_per_day,version_sum,versions,downloads_per_version,median_version_downloads,latest_version,latest_version_downloads,cohort_from_days,cohort_to_days,cohort_n,cohort_p10,cohort_p25,cohort_median,cohort_p75,cohort_p90,percentile,thematic_n,thematic_median,thematic_percentile
 2026-12-05,2026-12-05T09:38:36+00:00,35.62,582,,,,583,13,44.77,41.0,0.3.103,14,26.72,44.53,149,113.6,153.0,215.0,350.0,616.2,88.59,24,235.0,91.67
 2026-12-06,2026-12-06T13:51:49+00:00,36.8,642,1.18,60,51.03,644,13,49.38,49.0,0.3.103,23,27.6,46.0,159,110.8,158.0,225.0,355.0,609.2,91.19,26,234.0,96.15
+2026-12-07,2026-12-07T16:02:33+00:00,37.89,712,1.09,70,64.17,712,14,50.86,51.0,0.3.104,16,28.42,47.36,166,116.0,164.25,228.0,360.0,632.5,92.17,27,234.0,96.3
