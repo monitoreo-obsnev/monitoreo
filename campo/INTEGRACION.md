@@ -298,6 +298,7 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
 | `app/src/main/assets/www/index.html`, `style.css` | La interfaz (pestañas Mapa, Puntos, Análisis, Preguntar, Ajustes) |
 | `app/src/main/assets/www/app.js` | Puntos, mapa (también sin conexión), cálculos (`analysis`, `computeValue/Series/Trend/Layer`, `computeFicha`), resultados, ajustes; expone `window.campo` |
 | `app/src/main/assets/www/ai.js` | El asistente |
+| `app/src/main/assets/www/grid.js` | La grilla de píxeles calculada en el teléfono (`CampoGrid`): UTM y sinusoidal de MODIS, convenciones de cada producto, chequeos, la respuesta de Earth Engine |
 | `app/src/main/assets/www/lib/` | `core.js`, `catalog.js` (de `gee/`), `ee_api_js.js`, Leaflet, Chart.js |
 | `preparar.py` | Copia lo de `lib/` |
 | `tools/` | Pruebas de escritorio |
