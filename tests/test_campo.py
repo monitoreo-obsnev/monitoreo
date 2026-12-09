@@ -204,3 +204,166 @@ def test_no_keys_in_the_app():
 				text = read(folder, name)
 				assert '-----BEGIN PRIVATE KEY-----\n' not in text and not re.search(r'sk-ant-[A-Za-z0-9]{8}', text), \
 					os.path.join(folder, name)
+
+
+# The pixel grid of an area (campo/.../www/grid.js): the projections of the phone, the conventions of each product, the
+# checks before computing, the answer of Earth Engine and the cell under a tap, with values of Earth Engine of 2026-12-09
+GRID = r"""
+var fs = require('fs'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+vm.runInThisContext(fs.readFileSync(input.grid, 'utf8'), {filename: 'grid.js'});
+var G = CampoGrid, out = {};
+out.selfTest = G.selfTest();
+out.transforms = input.transforms.map(function (c) {
+  var inv = c[0] === 'utm' ? G.utmInverse(c[3], c[4], c[1], c[2]) : G.sinInverse(c[3], c[4]);
+  var fwd = c[0] === 'utm' ? G.utmForward(c[5], c[6], c[1], c[2]) : G.sinForward(c[5], c[6]);
+  return [G.metres(inv, [c[5], c[6]]), Math.hypot(fwd[0] - c[3], fwd[1] - c[4])];
+});
+out.centres = input.centres.map(function (c) {
+  var g = G.grid(c[0], [c[2], c[1], c[2], c[1]]);
+  return G.metres(G.centreOf(g, c[1], c[2]), [c[1], c[2]]);
+});
+var tuc = [-26.615, -65.01, -26.605, -65.00], lg = G.compute('landsat', tuc), gl = G.grid('landsat', tuc);
+out.tucuman = {crs: lg.crs, edges: lg.cells.slice(0, 50).map(function (c) { return gl.fwd(c[2], c[3]); })};
+function check(s, b) {
+  var c = G.check(s, b);
+  return {error: c.error && c.error.msg, warnings: c.warnings.map(function (w) { return w.msg; }), n: c.n};
+}
+out.norway = check('s2-10', [59.999, 4.998, 60.001, 5.002]);
+out.svalbard = check('landsat', [78.2, 15.5, 78.21, 15.6]);
+out.equator = check('s2-10', [-0.002, 10, 0.002, 10.002]);
+out.many = check('s2-10', [37, -3.5, 37.5, -3]);
+out.edge = check('s2-10', [37.0, -6.05, 37.004, -6.045]);
+out.across = check('landsat', [37.0, -6.01, 37.01, -5.99]);
+out.middle = check('s2-10', [37.092, -3.398, 37.097, -3.390]);
+out.modisPole = check('modis-500', [86, 10, 86.1, 10.1]);
+out.utmPole = check('landsat', [84.1, 10, 84.2, 10.1]);
+out.estimate = G.estimate('s2-10', [37.092, -3.398, 37.097, -3.390]);
+function fromEE(list, n) { try { return {cells: G.fromEE(list, n)}; } catch (e) { return {error: e.msg}; } }
+var ring = input.ring, centre = [-3.4008, 37.0958];
+out.incomplete = fromEE([[centre, ring]], 2);
+out.short = fromEE([[centre, ring.slice(0, 3)]], 1);
+out.seven = fromEE([[centre, ring]], 1);
+var cells = G.compute('s2-20', [37.092, -3.398, 37.097, -3.390]).cells.concat(out.seven.cells);
+out.taps = cells.map(function (c, k) { return G.cellAt(cells, c[0], c[1]) === k; });
+out.outside = G.cellAt(cells, -3.2, 37.2);
+out.levels = [G.level(10, 4), G.level(10, 2), G.level(10, 0.5), G.level(10, 0.05)];
+var sn = [37.092, -3.398, 37.097, -3.390], local = G.compute('s2-10', sn).cells;
+out.agree = G.agree('s2-10', sn, local, 'EPSG:32630');
+out.disagree = G.agree('s2-10', sn, local, 'EPSG:32629');
+process.stdout.write(JSON.stringify(out));
+"""
+GRID_TRANSFORMS = [  # Geometry.transform of Earth Engine, with no margin of error
+	['utm', 30, False, 464455, 4105375, -3.3999814726152, 37.09399992281819],
+	['utm', 20, True, 300015, 7055025, -65.00856368091712, -26.611481252988952],
+	['utm', 32, False, 801234.5, 6654321.5, 14.390923882938697, 59.915901726750725],
+	['utm', 30, False, 166021.44, 0, -6.000000027679968, 0],
+	['utm', 33, False, 500000, 9000000, 15, 81.06088097496355],
+	['sin', 0, False, -6000000.5, -3000000.25, -60.5489009747868, -26.979620016094884],
+	['sin', 0, False, 1234567, 5555555, 17.25921051269303, 49.96225012931783],
+]
+GRID_CENTRES = [  # centres of cells of coveringGrid in Sierra Nevada
+	['s2-10', -3.3999814726152, 37.09399992281819],
+	['landsat', -3.399925444767769, 37.09404517783917],
+	['modis-250', -3.3993562925923446, 37.09479167054681],
+]
+MODIS_1KM_RING = [  # a cell of MODIS 1 km: Earth Engine adds vertices in the middle of its sides
+	[-3.4061201192311628, 37.10000000001591], [-3.405745528314077, 37.09166666668257],
+	[-3.400521992227855, 37.09166666668257], [-3.3952984561416333, 37.09166666668257],
+	[-3.3956718980068263, 37.10000000001591], [-3.4008960086189943, 37.10000000001591],
+	[-3.4061201192311628, 37.10000000001591]]
+
+
+@pytest.fixture(scope='module')
+def grid_run():
+	if not shutil.which('node'):
+		pytest.skip('no Node')
+	run = subprocess.run(['node', '-e', GRID], input=json.dumps({
+		'grid': os.path.join(WWW, 'grid.js'), 'transforms': GRID_TRANSFORMS, 'centres': GRID_CENTRES,
+		'ring': MODIS_1KM_RING}), capture_output=True, text=True, encoding='utf-8', timeout=120)
+	assert run.returncode == 0, run.stderr
+	return json.loads(run.stdout)
+
+
+def test_the_grid_of_the_phone_reproduces_earth_engine(grid_run):
+	"""The self-test passes: the inverse and the forward projections reproduce the 7 transformations of Earth Engine to
+	1 cm, and the local centre of the pixel that holds each centre of coveringGrid is that centre (< 5 cm)."""
+	assert grid_run['selfTest'] is None
+	for inverse, forward in grid_run['transforms']:
+		assert inverse < 0.01 and forward < 0.01
+	assert all(e < 0.05 for e in grid_run['centres'])
+	assert grid_run['agree'] is True and grid_run['disagree'] is False
+
+
+def test_landsat_in_the_south_is_gridded_as_earth_engine_gives_it(grid_run):
+	"""In Tucumán, Landsat is in EPSG:32720 with the edges of its pixels at x ≡ 15 and y ≡ 25 (mod 30): the USGS grids it
+	in the northern zone with negative y."""
+	tuc = grid_run['tucuman']
+	assert tuc['crs'] == 'EPSG:32720'
+	for x, y in tuc['edges']:
+		assert abs((x - 15 + 1) % 30 - 1) < 0.02 and abs((y - 25 + 1) % 30 - 1) < 0.02
+
+
+def test_the_grid_is_not_computed_on_the_phone_where_it_would_be_wrong(grid_run):
+	r = grid_run
+	assert r['norway']['error'].startswith('zona con excepciones de UTM') and r['svalbard']['error'] == r['norway']['error']
+	assert r['equator']['error'].startswith('la zona cruza el ecuador')
+	assert r['many']['error'].startswith('demasiados píxeles') and r['many']['n'] > 20000
+	assert r['modisPole']['error'].startswith('la grilla de MODIS no se calcula')
+	assert r['utmPole']['error'].startswith('UTM solo llega')
+	assert r['middle'] == {'error': None, 'warnings': [], 'n': r['estimate']} and 0 < r['estimate'] <= 20000
+	# computed anyway, with a warning: near the edge of a UTM zone (-6°), and across it
+	assert r['edge']['error'] is None and len(r['edge']['warnings']) == 1
+	assert r['edge']['warnings'][0].startswith('cerca del límite de la zona UTM')
+	assert r['across']['error'] is None and r['across']['warnings'][0].startswith('la zona cruza el límite de las zonas UTM')
+
+
+def test_the_answer_of_earth_engine_is_checked_and_kept_whole(grid_run):
+	"""A list without the N rows announced is refused; a ring of 7 vertices (MODIS 1 km) is kept whole, without its
+	closing vertex."""
+	assert grid_run['incomplete'] == {'error': 'Earth Engine devolvió una grilla incompleta'}
+	assert grid_run['short'] == {'error': 'Earth Engine devolvió una celda no válida'}
+	(cell,) = grid_run['seven']['cells']
+	assert len(cell) == 2 + 2 * 6 and cell[2:4] == [round(v, 7) for v in MODIS_1KM_RING[0]]
+
+
+def test_a_tap_on_a_pixel_finds_it(grid_run):
+	"""The centre of each cell is inside that cell only (point in a polygon of N vertices), and the levels of the map
+	follow the size of a pixel on the screen."""
+	assert grid_run['taps'] and all(grid_run['taps']) and grid_run['outside'] == -1
+	assert [x['level'] for x in grid_run['levels']] == [0, 1, 2, 2]
+	assert abs(grid_run['levels'][2]['radius'] - 20 / 7) < 1e-12 and grid_run['levels'][3]['radius'] == 4.5
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_texts_of_the_grid_are_in_english():
+	"""Every message of grid.js and every text of app.js (t('…')) and of the page about the grid is in en.js."""
+	run = subprocess.run(['node', '-e', 'global.window = {}; require(process.argv[1]); '
+	                      'process.stdout.write(JSON.stringify(window.CAMPO_EN))', os.path.join(WWW, 'en.js')],
+	                     capture_output=True, text=True, encoding='utf-8', timeout=60)
+	assert run.returncode == 0, run.stderr
+	en = json.loads(run.stdout)
+	quoted = r"'((?:[^'\\]|\\.)*)'"
+	texts = set(re.findall(r'\berr\(' + quoted, read(WWW, 'grid.js')))
+	assert len(texts) >= 13
+	app = read(WWW, 'app.js')
+	texts |= set(re.findall(r'\bt\(' + quoted, app)) | set(re.findall(r'msg: ' + quoted, app))
+	page = read(WWW, 'index.html')
+	assert 'Grilla de píxeles' in page and 'Sensor de la grilla' in page and '<script src="grid.js">' in page
+	texts |= {'Grilla de píxeles', 'Sensor de la grilla'}
+	missing = sorted(x for x in texts if x.replace("\\'", "'") not in en)
+	assert not missing, f'en.js has not got: {missing}'
+
+
+def test_the_grid_of_earth_engine_is_asked_as_agreed():
+	"""coveringGrid of a flat rectangle in the projection of one band of the latest image, the cells at once with
+	reduceColumns, and time limits of 90 s and 180 s."""
+	app = read(WWW, 'app.js')
+	assert 'ee.Geometry.Rectangle([b[1], b[0], b[3], b[2]], null, false)' in app
+	assert "typeof rect.coveringGrid !== 'function'" in app and 'img.select(s.band).projection()' in app
+	assert "reduceColumns(ee.Reducer.toList(2), ['c', 'r'])" in app and 'EE_WAIT = [90000, 180000]' in app
+	grid = read(WWW, 'grid.js')
+	for collection, band in (('COPERNICUS/S2_SR_HARMONIZED', 'B4'), ('COPERNICUS/S2_SR_HARMONIZED', 'B11'),
+	                         ('LANDSAT/LC08/C02/T1_L2', 'SR_B4'), ('MODIS/061/MOD09GQ', 'sur_refl_b01'),
+	                         ('MODIS/061/MOD09GA', 'sur_refl_b03'), ('MODIS/061/MOD11A1', 'LST_Day_1km')):
+		assert f"coll: '{collection}', band: '{band}'" in grid

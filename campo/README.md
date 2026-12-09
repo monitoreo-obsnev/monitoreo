@@ -42,6 +42,10 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 - **Mapas sin conexión**: ⤓ en el mapa → encuadra la zona, elige el detalle máximo (de vista general a ~1 m/píxel) y
   satélite y/o topográfico; antes de descargar dice el tamaño de la zona, las teselas y los MB aproximados. Las zonas
   descargadas se ven o se borran en *Ajustes → Mapas sin conexión*. Uso personal: descarga solo lo que vayas a visitar.
+- **Grilla de píxeles**: en la misma descarga, la grilla real de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250,
+  500 o 1000 m) sobre la zona, también sola y sin conexión, para muestrear en el centro de los píxeles. Viene de Earth
+  Engine (`coveringGrid`) o, sin él, se calcula en el teléfono (`grid.js`: UTM por las series de Krüger, sinusoidal de
+  MODIS) si pasa sus chequeos; tocar un píxel abre el punto nuevo en su centro. Máximo 20 000 píxeles.
 - **Capa en el mapa**: se guarda como imagen (círculo de 3 km) con los resultados del punto; *Ver en el mapa* la pone
   encima del mapa también sin cobertura. En su leyenda se cambia la opacidad o se oculta y se vuelve a mostrar.
 - **Preguntar**: escribe una pregunta sobre tus puntos («¿el NDVI de verano está aumentando aquí desde 2017?»). El
