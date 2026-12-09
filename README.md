@@ -96,9 +96,9 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.105](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.105) · 2026-12-09 · package 0.3.115
 
-- **Field app**: The pixel grid of Sentinel-2 (10 or 20 m), Landsat (30 m) or MODIS (250, 500 or 1000 m) over an area downloaded for offline use, to sample at the centre of the pixels: from Earth Engine (coveringGrid) or, offline, computed on the phone; tapping a pixel makes a new point at its centre.
+- **Field app**: MonitorEO Campo 0.5.5. The pixel grid of Sentinel-2 (10 or 20 m), Landsat (30 m) or MODIS (250, 500 or 1000 m) over an area downloaded for offline use, to sample at the centre of the pixels: from Earth Engine (coveringGrid) or, offline, computed on the phone; tapping a pixel makes a new point at its centre.
 
 ### [v0.3.104](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.104) · 2026-12-05 · package 0.3.114
 

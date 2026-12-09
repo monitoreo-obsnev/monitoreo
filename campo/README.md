@@ -130,6 +130,9 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.5** (2026-12-09): grilla de píxeles de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250, 500 o 1000 m)
+  sobre una zona descargada, para muestrear en el centro de los píxeles: de Earth Engine (`coveringGrid`) o, sin
+  conexión, calculada en el teléfono; tocar un píxel abre el punto nuevo en su centro.
 - **0.5.4** (2026-12-05): la app dice su nombre y su versión a la cuenta compartida y al modelo de MonitorEO también en
   el asistente (`/chat?user=…&app=campo&version=…`): son solo para las herramientas de MonitorEO.
 - **0.5.3** (2026-12-03): en iPhone, la app abre aunque se compile con el SDK de iOS 27 (usa escenas de UIKit); los
