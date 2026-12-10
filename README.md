@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.107](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.107) · 2026-12-10 · package 0.3.117
 
 - **QGIS plugin, MCP server, Assistant, Python package, Command line, R package, Field app**: With the shared account each user has 100 EECU-hours a month of Earth Engine (25 before), each address 240 tokens an hour (60 before), and the assistant answers four times as many requests (480 per address and hour, 1600 per user and day).
 
