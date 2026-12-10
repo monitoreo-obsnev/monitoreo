@@ -152,12 +152,15 @@ def test_what_it_deploys(setup):
 		return next(c for c in calls if c.startswith('run deploy monitoreo-broker'))
 	run, calls = deploy()  # the first time: no broker deployed
 	assert run.returncode == 0, run.stderr
-	assert 'CHAT_DAY=1000;REQUIRE_APP=0;BLOCKED= ' in call(calls)
+	assert 'CHAT_DAY=4000;REQUIRE_APP=0;BLOCKED= ' in call(calls)
+	# four times the limits of main.py since 2026-12-10 (a workshop), LIMIT among them
+	assert ';USER_LIMIT=100;LIMIT=240;' in call(calls)
+	assert ';CHAT_LIMIT=480;CHAT_USER_DAY=1600;CHAT_DAY=4000;' in call(calls)
 	assert 'GEMINI_API_KEY=monitoreo-gemini-key:7' in call(calls) and 'ANTHROPIC_API_KEY=monitoreo-claude-key:7' in call(calls)
 	assert ':latest' not in call(calls)
 	running = 'CHAT_DAY\t5\nREQUIRE_APP\t1\nBLOCKED\t203.0.113.7,mo-0123456789abcdef\n'
 	run, calls = deploy(FAKE_ENV=running)
-	assert 'CHAT_DAY=1000;REQUIRE_APP=1;BLOCKED=203.0.113.7,mo-0123456789abcdef ' in call(calls)
+	assert 'CHAT_DAY=4000;REQUIRE_APP=1;BLOCKED=203.0.113.7,mo-0123456789abcdef ' in call(calls)
 	run, calls = deploy(FAKE_ENV=running, REQUIRE_APP='0', BLOCKED='', CHAT_DAY='300')
 	assert 'CHAT_DAY=300;REQUIRE_APP=0;BLOCKED= ' in call(calls)
 	# the key of Gemini without an enabled version: nothing deployed; that of Claude: the broker goes on without it
