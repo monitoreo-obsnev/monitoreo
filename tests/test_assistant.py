@@ -920,6 +920,9 @@ def test_manual_with_the_guide_of_the_earth_engine_account(tmp_path):
 	# its own language only, as the other pages of the wiki (manual.ENGLISH)
 	from monitoreo import manual
 	assert 'Cuenta-de-Earth-Engine' in manual.PAGES and manual.ENGLISH['Cuenta-de-Earth-Engine'] == 'Earth-Engine-account'
+	# Primeros pasos and the step-by-step installation are now stubs: their content is in the page of each tool
+	assert not {'Primeros-pasos', 'Instalación-paso-a-paso'} & set(manual.PAGES)
+	assert not {'Getting-started', 'Step-by-step-installation'} & set(manual.ENGLISH.values())
 	pages = {'Cuenta-de-Earth-Engine': '# Cómo crear tu cuenta de Google Earth Engine\n\n## 2. Registro paso a paso\n\n'
 	                                   'Abre la página de registro de Earth Engine, elige el uso no comercial y crea tu '
 	                                   'proyecto de Google Cloud.\n',
@@ -939,7 +942,11 @@ def test_manual_with_the_guide_of_the_earth_engine_account(tmp_path):
 def test_manual_update(tmp_path, monkeypatch):
 	# the pages of the sidebar and their English pages are downloaded; an English page not written yet is skipped
 	from monitoreo import manual
-	pages = {'_Sidebar': '[Inicio](Home) [Conceptos](Conceptos) [R](R)', 'Home': '# Inicio\n\nHola.\n',
+	# the sidebar as scripts/sidebar.py of the wiki writes it: each page in <summary><a href>, its sections with anchors
+	pages = {'_Sidebar': ('**[Inicio](Home)**\n\n<details><summary><a href="Conceptos">Conceptos</a></summary>\n\n'
+	                      '- [Filtros](Conceptos#filtros)\n\n</details>\n\n<details><summary><a href="R">R</a></summary>'
+	                      '\n\n- [Instalación](R#instalación)\n\n</details>\n\n[Issues](https://github.com/x/y/issues)\n'),
+	         'Home': '# Inicio\n\nHola.\n',
 	         'Conceptos': '# Conceptos\n\n## Filtros\n\nNubes.\n', 'R': '# R\n\n## Instalación\n\nCon `remotes::install_github`.\n',
 	         'English': '# MonitorEO\n\nHello.\n', 'Concepts': '# Concepts\n\n## Filters\n\nClouds.\n'}
 	asked = []
@@ -954,7 +961,9 @@ def test_manual_update(tmp_path, monkeypatch):
 		return io.BytesIO(pages[name].encode())
 
 	monkeypatch.setattr(manual.urllib.request, 'urlopen', urlopen)
+	(tmp_path / 'Primeros-pasos.md').write_text('# Primeros pasos\n\nUna página que ya no está en la barra.\n')
 	assert manual.update(str(tmp_path)) == 5
+	assert not (tmp_path / 'Primeros-pasos.md').exists()  # a page that left the wiki is removed from the copy
 	assert asked == ['_Sidebar', 'Home', 'Conceptos', 'R', 'English', 'Concepts', 'R-package']
 	assert manual.search('How do I install it in R?', folder=str(tmp_path))[0]['url'].endswith('/wiki/R#instalación')
 	assert manual.search('cloud filters', folder=str(tmp_path))[0]['url'].endswith('/wiki/Concepts#filters')
