@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.106](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.106) · 2026-12-10 · package 0.3.116
 
 - **QGIS plugin, Assistant**: The installation of each tool is now in its own page of the manual: the help of the account of the QGIS plugin links to the page of the Earth Engine account.
 - **Assistant** (fix): Its search of the manual reads all the pages of the wiki again (since 2026-11-21 it read only the home page) and forgets those that the wiki no longer has.
