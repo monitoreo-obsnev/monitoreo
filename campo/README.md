@@ -19,7 +19,7 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
    ```
 
 2. Ajustes → cuenta:
-   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 25 h EECU al mes por instalación, sin configurar nada.
+   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 100 h EECU al mes por instalación, sin configurar nada.
    - **Mi cuenta de servicio**: copia el JSON (p. ej. `earthcul-….json`) al teléfono, "Elegir JSON", y luego borra la
      copia de Descargas. La clave queda solo en el almacenamiento privado de la app (no se respalda). El proyecto es el
      `project_id` del JSON salvo que escribas otro.

@@ -259,9 +259,9 @@ closest to the period of the result, and CORINE only in Europe. Dates are YYYY-M
 Long series over big regions take minutes: use step "monthly" or "annual", or export_time_series_to_drive.
 Without a project of the user (EE_PROJECT or connect) the tools compute with the shared account of MonitorEO, which
 cannot export to Google Drive: the exports need the user's own Earth Engine account and project. With the shared
-account each user has research EECUs for each month (compute of Earth Engine, 25 EECU-hours), only for research; who
+account each user has research EECUs for each month (compute of Earth Engine, 100 EECU-hours), only for research; who
 has spent them cannot compute with it until the next month, and nor can anyone when the users of the shared account
-have spent the monthly quota of its project (1,000 EECU-hours) but the reserve of the app of Earth Engine. MonitorEO
+have spent the monthly quota of its project (100,000 EECU-hours) but the reserve of the app of Earth Engine. MonitorEO
 does not tell the EECUs spent (its count was not that of Earth Engine): do not estimate them. To use their own Google
 Cloud project, own_projects lists those of the user's account registered in Earth Engine (after `earthengine
 authenticate`), and connect connects with the one they choose. When an answer has quota_warning, or an error ends with its text

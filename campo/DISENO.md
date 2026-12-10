@@ -46,4 +46,4 @@ Mapas base sin conexión, análisis de fuego de dos periodos (RBR/RdNBR), export
 ## Riesgos
 - Sin red no se calcula nada nuevo (Earth Engine es remoto): de ahí el precálculo y la caché.
 - La cuenta de servicio debe estar registrada para Earth Engine en su proyecto.
-- El broker comparte cuota (25 h EECU/mes por usuario): series largas a 10 m consumen; el radio y el paso lo limitan.
+- El broker comparte cuota (100 h EECU/mes por usuario): series largas a 10 m consumen; el radio y el paso lo limitan.
