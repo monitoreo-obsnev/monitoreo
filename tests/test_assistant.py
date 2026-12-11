@@ -3083,3 +3083,18 @@ def test_report_has_everything_by_default(tmp_path, monkeypatch):
 	a.results = []
 	with pytest.raises(ValueError):
 		a.write_report('Report')
+
+
+def test_window_without_gpu_in_linux():
+	"""Ubuntu, 2026-12-11: QtWebEngine could not use the GPU (GBM: Buffer creation failed) and the window stayed
+	blank. On Linux the window draws without it; what the user set stays; other systems keep their GPU."""
+	env = {}
+	assistant._window_without_gpu(env, 'linux')
+	assert env == {'QTWEBENGINE_CHROMIUM_FLAGS': '--disable-gpu', 'WEBKIT_DISABLE_DMABUF_RENDERER': '1'}
+	env = {'QTWEBENGINE_CHROMIUM_FLAGS': '--ignore-gpu-blocklist'}
+	assistant._window_without_gpu(env, 'linux')
+	assert env['QTWEBENGINE_CHROMIUM_FLAGS'] == '--ignore-gpu-blocklist'
+	for platform in ('darwin', 'win32'):
+		env = {}
+		assistant._window_without_gpu(env, platform)
+		assert env == {}

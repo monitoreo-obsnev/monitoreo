@@ -1697,6 +1697,9 @@ def _update_in_window():
 	assistant has to start in another process (pywebview starts once in each)."""
 	from . import update
 	try:
+		if sys.platform.startswith('linux'):  # before pywebview starts its engine (only Linux needs the assistant here)
+			from .assistant import _window_without_gpu
+			_window_without_gpu()
 		import webview
 	except Exception:  # without pywebview the assistant opens in the browser: as in a terminal
 		return update.ensure_latest('assistant')
