@@ -49,5 +49,5 @@ import os as _os
 # computes, and a value given by the user is kept. Other BLAS (OpenBLAS, Accelerate) do not read it.
 _os.environ.setdefault('MKL_THREADING_LAYER', 'SEQUENTIAL')
 
-__version__ = '0.3.117'
-__released__ = "2026-12-10"
+__version__ = '0.3.118'
+__released__ = "2026-12-11"
