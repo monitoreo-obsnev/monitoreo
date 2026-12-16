@@ -6,17 +6,17 @@ Made by `.github/plugin_stats.py` (workflow plugin-stats.yml of main) on 2026-12
 
 | | 2026-12-16 |
 |---|---|
-| Days since it was published | 46.2 |
-| Downloads (all versions) | 988 |
-| New downloads per day, last 7 days | 33.6 |
-| Versions published (sum of their downloads) | 17 (988) |
-| Downloads per version (total / versions) | 58.1 |
+| Days since it was published | 46.9 |
+| Downloads (all versions) | 998 |
+| New downloads per day, last 7 days | 32.2 |
+| Versions published (sum of their downloads) | 17 (998) |
+| Downloads per version (total / versions) | 58.7 |
 | Median of the downloads of a version | 60.0 |
-| Latest version and its downloads | 0.3.108: 19 |
-| Cohort: plugins published 35–58 days ago | 218 plugins |
-| Downloads in the cohort: P10 · P25 · median · P75 · P90 | 126 · 181 · 262 · 417 · 719 |
-| **Percentile of MonitorEO in its cohort** | **95.0** |
-| Same theme in the cohort: plugins, median, percentile of MonitorEO | 28, 282, 96.4 |
+| Latest version and its downloads | 0.3.108: 24 |
+| Cohort: plugins published 35–59 days ago | 223 plugins |
+| Downloads in the cohort: P10 · P25 · median · P75 · P90 | 130 · 185 · 265 · 420 · 717 |
+| **Percentile of MonitorEO in its cohort** | **95.1** |
+| Same theme in the cohort: plugins, median, percentile of MonitorEO | 28, 286, 96.4 |
 
 ![MonitorEO among the plugins of its age](report/cohort.png)
 
