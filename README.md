@@ -1,22 +1,22 @@
 # Downloads of the QGIS plugin of MonitorEO
 
-Made by `.github/plugin_stats.py` (workflow plugin-stats.yml of main) on 2026-12-14, from
+Made by `.github/plugin_stats.py` (workflow plugin-stats.yml of main) on 2026-12-16, from
 [plugins.qgis.org/plugins/monitoreo_qgis](https://plugins.qgis.org/plugins/monitoreo_qgis/) and the catalogs `plugins.xml` of QGIS
 3.40, 3.44, 4.0. This branch only keeps these files: it is never merged into main.
 
-| | 2026-12-14 |
+| | 2026-12-16 |
 |---|---|
-| Days since it was published | 45.1 |
-| Downloads (all versions) | 966 |
-| New downloads per day, last 7 days | 35.2 |
-| Versions published (sum of their downloads) | 17 (966) |
-| Downloads per version (total / versions) | 56.8 |
+| Days since it was published | 46.2 |
+| Downloads (all versions) | 988 |
+| New downloads per day, last 7 days | 33.6 |
+| Versions published (sum of their downloads) | 17 (988) |
+| Downloads per version (total / versions) | 58.1 |
 | Median of the downloads of a version | 60.0 |
-| Latest version and its downloads | 0.3.108: 8 |
-| Cohort: plugins published 34–56 days ago | 213 plugins |
-| Downloads in the cohort: P10 · P25 · median · P75 · P90 | 121 · 173 · 253 · 411 · 671 |
-| **Percentile of MonitorEO in its cohort** | **94.8** |
-| Same theme in the cohort: plugins, median, percentile of MonitorEO | 28, 280, 96.4 |
+| Latest version and its downloads | 0.3.108: 19 |
+| Cohort: plugins published 35–58 days ago | 218 plugins |
+| Downloads in the cohort: P10 · P25 · median · P75 · P90 | 126 · 181 · 262 · 417 · 719 |
+| **Percentile of MonitorEO in its cohort** | **95.0** |
+| Same theme in the cohort: plugins, median, percentile of MonitorEO | 28, 282, 96.4 |
 
 ![MonitorEO among the plugins of its age](report/cohort.png)
 
