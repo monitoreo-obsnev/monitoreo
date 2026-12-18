@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Field app** (fix): The NDSI, the NDWI, the Chl-a, the NDCI and the WAVI keep the pixels of what they measure, also in the quick card (the snow filter of the NDSI and the water filter of the others are off, as in the Earth Engine app and the QGIS plugin), and the snow by its NDSI is only offered, recorded and shown where it applies (Sentinel-2 and Landsat, not the variables that measure water or snow).
+
 ### [v0.3.112](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.112) · 2026-12-18 · package 0.3.122
 
 - **Python package**: The app of ecosystem services of MonitorEO, ecoser ([monitoreo-obsnev/ecoser](https://github.com/monitoreo-obsnev/ecoser)), downloads its data with the shared account when it has no Earth Engine project of its own (`services.set_app('ecoser')`).
