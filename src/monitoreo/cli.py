@@ -188,7 +188,9 @@ PERCENTILES_HELP = ('the two percentiles of the values of the map over the regio
 SENSOR_HELP = 'the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable)'
 # the metrics of the images and the statistics of the region, for any variable (composite.METRICS)
 METRIC_HELP = ('how the images are summarized on each pixel: mean, median, min, max, std (standard deviation), cv '
-               '(coefficient of variation: 100 x std / mean, in %%), sum, count, mode or pN (percentile N, e.g. p90)')
+               '(coefficient of variation: 100 x std / mean, in %%), sum, count, mode or pN (percentile N, e.g. p90); '
+               'some variables have one metric of their own: days (SCD), melt (SMOD, by years), mean (SCF, CF) and '
+               'min (BURNDATE)')
 STAT_HELP = ('how the pixels of each feature of the region are summarized: mean, median, min, max, std (standard '
              'deviation), cv (coefficient of variation, in %%) or pN (percentile N, e.g. p90)')
 INTERANNUAL_HELP = ('with --temporal annual, monthly or 16-day: how the years are summarized, any metric (e.g. cv: how '
@@ -420,6 +422,22 @@ def _list_args(argv):
 		else:
 			out.append(a)
 	return out
+
+
+JSON_OPTIONS = ('region', 'where', 'zones', 'pairs', 'exclude', 'within', 'ring_exclude', 'ring_within',
+                'offset_region', 'line')
+
+
+def _check_json(args):
+	"""Exit with an error that names the option when one of the JSON_OPTIONS given is not valid JSON, before Earth
+	Engine (a quote lost by the shell would fail later, after connecting, with an error of Python)."""
+	for name in JSON_OPTIONS:
+		value = getattr(args, name, None)
+		if value:
+			try:
+				json.loads(value)
+			except ValueError as e:
+				sys.exit(f"ERROR: --{name.replace('_', '-')} is not valid JSON ({e})")
 
 
 def main(argv=None):
@@ -911,6 +929,7 @@ def main(argv=None):
 	p.add_argument('--no-browser', action='store_true', help='open neither a window nor the browser (only the server)')
 	p.add_argument('--no-update', action='store_true', help='do not install the last version of GitHub before starting')
 	args = parser.parse_args(_list_args(sys.argv[1:] if argv is None else argv))
+	_check_json(args)  # before Earth Engine
 	if args.cmd in computes and not (args.cmd == 'areas' and args.landcover):  # what it computes, or its error before
 		args.source = _source(args, computes[args.cmd])  # Earth Engine
 	elif args.cmd == 'areas':

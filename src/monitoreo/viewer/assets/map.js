@@ -195,7 +195,7 @@ MO.map = (() => {
 			el('p', {class: 'map-note'}, L('Click on the map to see the values of all the layers at that pixel; zoom in and out with the mouse wheel or the buttons',
 				'Haz clic en el mapa para ver los valores de todas las capas en ese píxel; acerca y aleja con la rueda del ratón o con los botones') +
 				(result.resolution ? L(` (pixels of ${MO.num(result.resolution)} m`, ` (píxeles de ${MO.num(result.resolution)} m`) : '') +
-				(result.images ? L(`; mean of ${result.images} images)`, `; media de ${result.images} imágenes)`) : result.resolution ? ')' : '') + '.'));
+				(result.images ? L(`; computed from ${result.images} images)`, `; calculado a partir de ${result.images} imágenes)`) : result.resolution ? ')' : '') + '.'));
 		legend(box, result, band, dim);
 
 		const extent = ol.proj.transformExtent(result.bounds, 'EPSG:4326', 'EPSG:3857');

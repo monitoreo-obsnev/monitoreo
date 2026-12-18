@@ -96,6 +96,14 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, QGIS plugin** (fix): A time series, the tiles of a download and the control ring of the recovery no longer stop with «Earth Engine capacity exceeded» when Earth Engine is overloaded for a moment: they are tried again after 5, 10 and 20 s.
+- **Assistant** (fix): A request with MODIS Terra («NDVI de MODIS Terra en Doñana») or «repeat it with Sentinel-2» is computed, no longer answered that it needs the R package or the command line; these are only for the package terra of R and for computations that repeat every day, week, month or hour.
+- **Assistant** (fix): A comparison in standardized anomalies (z) no longer fails with «z takes the mean of the years of each period: give no interannual» when the model also gives temporal or interannual.
+- **Results viewer** (fix): The note under the map says how many images the result was «computed from», not that it is their «mean», whatever its metric (median, maximum, days of snow...).
+- **Command line** (fix): A JSON option that is not valid (--region, --where, --zones, --pairs, --exclude, --within, --ring-exclude, --ring-within, --offset-region, --line), e.g. with a quote lost by the shell, stops at once with an error that names it, before connecting to Earth Engine; the help of --metric says the metrics of their own of SCD (days), SMOD (melt), SCF and CF (mean) and BURNDATE (min).
+
 ### [v0.3.110](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.110) · 2026-12-18 · package 0.3.120
 
 - **All tools**: An Earth Engine project written `projects/<ID>`, as the Google Cloud console gives it, now connects (it failed with «Got an unexpected keyword argument project»), and it is kept in the list of projects.

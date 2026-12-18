@@ -1742,3 +1742,56 @@ def test_assistant_api_unforeseen_error():
 	response = asyncio.run(route.endpoint(request))
 	assert response.status_code == 500
 	assert json.loads(response.body) == {'error': 'IndexError: list index out of range'}
+
+
+def test_earth_engine_overloaded_is_tried_again(monkeypatch):
+	"""«Earth Engine capacity exceeded.» is a moment of overload: getInfo is repeated (also for the tiles of a download,
+	which reuse the same errors), while an error of the request is raised at once."""
+	import ee
+	from monitoreo import grid
+	slept = []
+	monkeypatch.setattr(timeseries.time, 'sleep', slept.append)
+
+	class Busy:
+		calls = 0
+
+		def getInfo(self):
+			self.calls += 1
+			if self.calls < 3:
+				raise ee.EEException('Earth Engine capacity exceeded.')
+			return {'ok': 1}
+
+	busy = Busy()
+	assert timeseries.get_info(busy) == {'ok': 1} and busy.calls == 3 and slept == [5, 10]
+	assert 'capacity exceeded' in timeseries.RETRY_ERRORS and grid.timeseries.RETRY_ERRORS is timeseries.RETRY_ERRORS
+
+	class Wrong:
+		calls = 0
+
+		def getInfo(self):
+			self.calls += 1
+			raise ee.EEException('Image.select: band not found.')
+
+	wrong = Wrong()
+	with pytest.raises(ee.EEException):
+		timeseries.get_info(wrong)
+	assert wrong.calls == 1
+
+
+def test_the_cli_says_which_json_option_is_not_valid_before_earth_engine(monkeypatch, capsys):
+	"""A JSON option that is not valid (e.g. a quote lost by the shell) stops before Earth Engine, naming the option;
+	the help of --metric says the metrics of their own of SCD, SMOD, SCF and CF."""
+	from monitoreo import cli
+	called = []
+	monkeypatch.setattr(services, 'init', lambda *a, **k: called.append(1))
+	for argv, name in ((['series', 'NDVI', '--region', '{wdpa_id: 555513}', '--start', '2020-01-01', '--end',
+	                     '2020-12-31'], '--region'),
+	                   (['series', 'NDVI', '--region', '{"wdpa_id": 555513}', '--where', '[{"variable": ',
+	                     '--start', '2020-01-01', '--end', '2020-12-31'], '--where')):
+		with pytest.raises(SystemExit) as e:
+			cli.main(argv)
+		assert str(e.value).startswith(f'ERROR: {name} is not valid JSON ('), e.value
+	assert not called
+	assert 'days (SCD), melt (SMOD, by years), mean (SCF, CF) and min (BURNDATE)' in cli.METRIC_HELP
+	assert set(cli.JSON_OPTIONS) == {'region', 'where', 'zones', 'pairs', 'exclude', 'within', 'ring_exclude',
+	                                 'ring_within', 'offset_region', 'line'}

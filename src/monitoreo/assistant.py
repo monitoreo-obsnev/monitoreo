@@ -192,11 +192,16 @@ REPORT_TOOL = {'type': 'function', 'function': {  # answered by the assistant: w
 		'everything': {'type': 'boolean', 'description': 'true: back to the whole report (the other arguments are '
 		                                                 'ignored)'}}}}}
 OTHER_TOOLS = [  # what the assistant does not do, by the words of the request (without accents), and who does it
-	(r'automat|periodic|se repit|repetir|repeat|script|program(ar|acion)|cuaderno|notebook|en lote|\bbatch|schedul|'
+	# repeat it with another sensor (or for each month) is a new computation: repeating is another tool on a schedule
+	(r'automat|periodic|(repit|repetir|repeat)\w*\W.{0,30}?(?<!for )(?<!para )(\b(cada|every|each|todos los|todas las) '
+	 r'(\d+ |two |three |dos |tres )?(dia|semana|mes|hora|ano|day|week|month|hour|year)|'
+	 r'\b(daily|weekly|monthly|hourly|diariamente|semanalmente|mensualmente))|'
+	 r'script|program(ar|acion)|cuaderno|notebook|en lote|\bbatch|schedul|'
 	 r'\bcron\b|\b[2-9]\d (parques|espacios|zonas|sitios|regiones|parks|protected areas|areas|sites|regions|zones)',
 	 'the Python package or the command line', 'automating computations that repeat or of many regions at once',
 	 WIKI + 'Python-package'),
-	(r'\ben r\b|\bdesde r\b|paquete de r\b|\bin r\b|\bfrom r\b|\bwith r\b|\br package|rstudio|\bterra\b|ggplot',
+	(r'\ben r\b|\bdesde r\b|paquete de r\b|\bin r\b|\bfrom r\b|\bwith r\b|\br package|rstudio|ggplot|'
+	 r'terra::|(paquete|package|libreria|library)\W{1,3}terra\b|(?<!modis )\bterra (package|paquete)',  # not MODIS Terra
 	 'the R package', 'doing the computations in R', WIKI + 'R-package'),
 	(r'qgis|edit(ar|o) (la |una |mi |mis |las |esta )?capa|digitaliz|maquet|composicion|'
 	 r'edit(ing)? (the |a |my |this |these |those )?layers?\b|digiti[sz]|(map|print) layout',  # not the maps to print: figure
@@ -773,6 +778,8 @@ def fix_args(name, args, tools):
 			except ValueError:
 				pass
 		out[k] = v
+	if out.get('z') is True or str(out.get('z')).lower() in ('true', '1', 'yes'):  # z aggregates by years: small models fill both
+		out = {k: v for k, v in out.items() if k not in ('temporal', 'interannual')}
 	if out.get('temporal') in TEMPORAL_ALIASES:  # small models write what they want: «interannual»
 		out['temporal'] = TEMPORAL_ALIASES[out['temporal']]
 	if '/' in str(out.get('variable', '')) and (out.get('collection') or out.get('image')):

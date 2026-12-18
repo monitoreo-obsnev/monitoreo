@@ -48,6 +48,14 @@ def test_fix_args():
 	assert assistant.fix_args('time_series', '{"variable": "EVI"}', tools) == {'variable': 'EVI'}
 	assert assistant.fix_args('time_series', {'collection': 'IDAHO_EPSCOR/TERRACLIMATE'}, tools) == {
 		'collection': 'IDAHO_EPSCOR/TERRACLIMATE'}  # no longer hidden: the data of Earth Engine by their ID
+	# z aggregates each period by years: small models fill temporal and interannual too, which the comparison refuses
+	compare = assistant.model_tools(TOOLS + [{'name': 'compare_map', 'description': '', 'inputSchema': {
+		'type': 'object', 'properties': {'z': {'type': 'boolean'}, 'temporal': {'type': 'string'},
+		                                 'interannual': {'type': 'string'}, 'variable': {'type': 'string'}}}}])
+	filled = {'variable': 'NDVI', 'z': True, 'temporal': 'annual', 'interannual': 'mean'}
+	assert assistant.fix_args('compare_map', filled, compare) == {'variable': 'NDVI', 'z': True}
+	assert assistant.fix_args('compare_map', dict(filled, z=False), compare) == dict(filled, z=False)
+	assert assistant.fix_args('compare_map', dict(filled, z='true'), compare) == {'variable': 'NDVI', 'z': 'true'}
 
 
 def test_instructions():
@@ -1065,6 +1073,18 @@ def test_other_tool():
 	assert assistant.other_tool('Can I use it on my phone without installing anything?')[0] == 'the Earth Engine app'
 	assert assistant.other_tool('How do I publish a report for anyone to see?')[0] == 'the results viewer'
 	assert assistant.other_tool('Monthly NDVI series of 2024 in Doñana') is None
+	# MODIS Terra is a sensor, not the package terra of R; to repeat it with another sensor is a new computation
+	for text in ('NDVI de MODIS Terra en Doñana en 2023', 'Repeat it with Sentinel-2', 'Repítelo con Landsat',
+	             'The LST of MODIS Terra and Aqua'):
+		assert assistant.other_tool(text) is None, text
+	for text in ('Can I do it with the terra package?', 'Con terra::rast en R', 'with the library terra'):
+		assert assistant.other_tool(text)[0] == 'the R package', text
+	for text in ('Repeat it every week', 'Quiero que se repita cada mes', 'repeat it daily', 'Repítelo cada mes',
+	             'repetir mensualmente', 'que se repita todas las semanas', 'repeat every 3 months', 'repetir cada año'):
+		assert assistant.other_tool(text) == python, text
+	for text in ('Repeat it with Sentinel-2 for each month of 2023', 'Repite el NDVI para cada mes de 2022',
+	             'the MODIS Terra package of products'):  # a monthly series, a sensor
+		assert assistant.other_tool(text) is None, text
 	assert assistant.other_tool('What is the NDVI?') is None
 
 

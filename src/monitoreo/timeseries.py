@@ -30,7 +30,19 @@ MAX_ROWS = 4000      # rows per request to Earth Engine (getInfo returns at most
 MAX_STEPS = 120      # steps per request: reduced together, as the bands of one image
 TARGET_PIXELS = 1e6  # pixels per region and step for the automatic scale
 SPLIT_ERRORS = ('too many concurrent', 'memory limit', 'timed out', 'computation timed out')
-RETRY_ERRORS = ('429', 'quota', 'unavailable', '503', '500', 'deadline', 'internal error')
+RETRY_ERRORS = ('429', 'quota', 'unavailable', '503', '500', 'deadline', 'internal error', 'capacity exceeded')
+
+
+def get_info(obj, retries=4):
+	"""obj.getInfo(), repeated (after 5, 10, 20 s) when Earth Engine is busy or overloaded (RETRY_ERRORS, e.g. 'Earth
+	Engine capacity exceeded.')."""
+	for attempt in range(retries):
+		try:
+			return obj.getInfo()
+		except ee.EEException as e:
+			if attempt == retries - 1 or not any(s in str(e).lower() for s in RETRY_ERRORS):
+				raise
+		time.sleep(2 ** attempt * 5)
 
 
 def bins(spec, step, region_geom=None):
