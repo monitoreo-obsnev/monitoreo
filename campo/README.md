@@ -130,6 +130,10 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.6** (2026-12-18): la nieve por NDSI solo se ofrece, se guarda y se muestra donde se aplica (Sentinel-2 y
+  Landsat; no con las variables que miden agua o nieve: NDWI, WAVI, NDSI, SCF...); y el filtro de lo que mide una
+  variable se desactiva, como en la app de Earth Engine y el complemento de QGIS: el NDSI conserva su nieve y el NDWI,
+  la Chl-a, el NDCI y el WAVI su agua.
 - **0.5.5** (2026-12-09): grilla de píxeles de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250, 500 o 1000 m)
   sobre una zona descargada, para muestrear en el centro de los píxeles: de Earth Engine (`coveringGrid`) o, sin
   conexión, calculada en el teléfono; tocar un píxel abre el punto nuevo en su centro.

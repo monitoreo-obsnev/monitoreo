@@ -100,6 +100,10 @@ Earth Engine app, which gives it its version and date.
 
 - **Earth Engine app** (fix): **Show the parameters** of a comparison of periods in standardized anomalies writes `z: true` (or says why not, as **Add to the map**: a temporal other than `period`, a reference period of fewer than 3 years), and **Apply parameters** checks its box, as `compare_map` takes it; before, the JSON lost it and the map applied was the difference. A `temporal` or an `interannual` given with `z` is listed as not applied, as the services refuse them.
 
+### [v0.3.113](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.113) · 2026-12-19 · package 0.3.123
+
+- **Field app** (fix): The NDSI, the NDWI, the Chl-a, the NDCI and the WAVI keep the pixels of what they measure, also in the quick card (the snow filter of the NDSI and the water filter of the others are off, as in the Earth Engine app and the QGIS plugin), and the snow by its NDSI is only offered, recorded and shown where it applies (Sentinel-2 and Landsat, not the variables that measure water or snow).
+
 ### [v0.3.112](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.112) · 2026-12-18 · package 0.3.122
 
 - **Python package**: The app of ecosystem services of MonitorEO, ecoser ([monitoreo-obsnev/ecoser](https://github.com/monitoreo-obsnev/ecoser)), downloads its data with the shared account when it has no Earth Engine project of its own (`services.set_app('ecoser')`).

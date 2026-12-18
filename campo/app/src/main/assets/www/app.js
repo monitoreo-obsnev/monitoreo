@@ -939,15 +939,33 @@
     var noTopo = mo.noTopographic(e);  // why the topographic correction cannot be applied, or null
     $('an-topo').disabled = Boolean(noTopo);
     $('an-topo').parentNode.title = noTopo || '';
-    $('an-snowndsi').disabled = st || !mo.SNOW_NDSI[e.sensor];
+    $('an-snowndsi').disabled = !snowNdsiApplies(e);
     $('an-help').classList.toggle('hidden', !mo.wikiSection(e.index, i18n.lang));
   }
   // The pixel filters of the analysis: the defaults of MonitorEO, with the options checked that apply to E
   function qualityOf(e) {
     var q = {};
     if ($('an-topo').checked && !mo.noTopographic(e)) q.topographic = true;
-    if ($('an-snowndsi').checked && !e.static && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
+    if ($('an-snowndsi').checked && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
     return q;
+  }
+  // The pixel filters of what E measures, off, as in the Earth Engine app and the QGIS plugin: {filter: false} (the
+  // snow of the NDSI, the water of the NDWI, Chl-a, NDCI and WAVI); none for the fixed filters (SCF, CF) and layers,
+  // nor for a filter that its sensor does not have (the water of MODIS)
+  function measuredOff(e) {
+    var q = {};
+    if (e.static || mo.fixedFilters(e)) return q;
+    var has = mo.filters(e, {});
+    mo.FILTERS.forEach(function (f) { if (has[f] && (mo.MEASURES[f] || []).indexOf(e.index) >= 0) q[f] = false; });
+    return q;
+  }
+  // Whether the snow by its NDSI applies to E, as the core computes it (sensors.snow_ndsi_of): Sentinel-2 and Landsat,
+  // with the snow filter on; not the variables that measure water (open water has a high NDSI too) or snow
+  function snowNdsiApplies(e) {
+    if (e.static) return false;
+    var q = measuredOff(e);
+    q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
+    return mo.snowNdsiOf(e, q) !== null;
   }
   $('an-help').onclick = function () {
     var w = mo.wikiSection(entry().index, i18n.lang);
@@ -995,9 +1013,9 @@
       opts.period = params.period;
       opts.metric = params.metric;
       if (params.season) opts.season = params.season;
-      var q = {};
+      var q = measuredOff(e);
       if (o.quality && o.quality.topographic && !mo.noTopographic(e)) q.topographic = true;
-      if (o.quality && o.quality.snow_ndsi && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
+      if (o.quality && o.quality.snow_ndsi && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
       if (Object.keys(q).length) params.quality = opts.quality = q;
       if (o.test) params.test = mo.checkTest(o.test);
     }
@@ -1269,8 +1287,9 @@
         if (progress) progress(done, FICHA.length);
       }
       try {
-        var opts = {ref: f.ref};
+        var opts = {ref: f.ref}, off = measuredOff(e);
         if (period) { opts.period = period; opts.metric = f.metric; }
+        if (period && Object.keys(off).length) opts.quality = off;  // the NDSI with its snow, the NDWI with its water
         var made = noted(function () { return mo.spec(opts); }), s = made.value, fc = regionOf(pts, rad);
         warnings = made.warnings;
         var img = mo.image(s, fc.geometry(), scale);
@@ -1357,7 +1376,11 @@
     if (p.metric) bits.push(t('métrica {0}', p.metric));
     if (p.step && r.kind === 'series') bits.push(t('paso {0}', p.step));
     if (p.quality && p.quality.topographic) bits.push(t('corrección topográfica SCS+C'));
-    if (p.quality && p.quality.snow_ndsi) bits.push(t('nieve por NDSI ≥ {0}', dec(p.quality.snow_ndsi)));
+    var pe = p.ref ? mo.byRef(p.ref) : null;  // not that of the results of before where it did not apply (the NDWI)
+    if (p.quality && p.quality.snow_ndsi && (!pe || mo.snowNdsiOf(pe, p.quality) !== null)) bits.push(t('nieve por NDSI ≥ {0}', dec(p.quality.snow_ndsi)));
+    if (p.quality && p.quality.snow === false) bits.push(t('con sus píxeles de nieve, lo que mide'));
+    if (p.quality && p.quality.water === false) bits.push(t('con sus píxeles de agua, lo que mide'));
+    if (p.quality && p.quality.aerosols === false) bits.push(t('con sus píxeles de aerosoles, lo que mide'));
     if (p.test) bits.push(t('test {0}', TEST_NAMES[p.test]));
     bits.push(r.kind === 'layer' ? t('círculo de {0} km', dec(p.radius / 1000)) : p.radius ? t('radio {0} m', p.radius) : t('píxel del punto'));
     if (r.scale) bits.push(t('píxeles de {0} m', r.scale));
@@ -1752,6 +1775,6 @@
     computeTrend: computeTrend, computeLayer: computeLayer, computeFicha: computeFicha, fichaRecord: fichaRecord,
     keep: keep, resultsOf: resultsOf, drawResults: drawResults, cardHtml: cardHtml, chartFor: chartFor, warningsOf: warningsOf,
     showLayer: showLayer, regionOf: regionOf, saveResult: saveResult, FICHA: FICHA, KIND: KIND, meta: meta,
-    daysAgo: daysAgo, broker: broker, brokerQuery: brokerQuery
+    daysAgo: daysAgo, broker: broker, brokerQuery: brokerQuery, snowNdsiApplies: snowNdsiApplies
   };
 })();

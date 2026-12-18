@@ -367,3 +367,55 @@ def test_the_grid_of_earth_engine_is_asked_as_agreed():
 	                         ('LANDSAT/LC08/C02/T1_L2', 'SR_B4'), ('MODIS/061/MOD09GQ', 'sur_refl_b01'),
 	                         ('MODIS/061/MOD09GA', 'sur_refl_b03'), ('MODIS/061/MOD11A1', 'LST_Day_1km')):
 		assert f"coll: '{collection}', band: '{band}'" in grid
+
+
+# measuredOff and snowNdsiApplies of app.js, as they are, with the core of gee/
+SNOW_NDSI = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+vm.runInThisContext(input.functions);
+var out = {};
+mo.variables().forEach(function (e) {
+	out[e.index + ' ' + e.sensor] = {applies: snowNdsiApplies(e), off: measuredOff(e),
+		filters: mo.filters(e, measuredOff(e))};
+	(out.all = out.all || []).push({off: measuredOff(e), has: mo.filters(e, {})});
+});
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_snow_by_its_ndsi_and_the_filters_of_what_a_variable_measures():
+	"""The snow by its NDSI is offered, recorded and shown only where the core applies it (Sentinel-2 and Landsat, not
+	the variables that measure water or snow, nor the fixed layers), and the filter of what a variable measures is off
+	(the snow of the NDSI, the water of the NDWI), as in the Earth Engine app and the QGIS plugin."""
+	app = read(WWW, 'app.js')
+	functions = app_function(app, 'measuredOff') + app_function(app, 'snowNdsiApplies')
+	run = subprocess.run(['node', '-e', SNOW_NDSI], input=json.dumps({'lib': os.path.join(ROOT, 'gee'),
+	                                                                   'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	for name in ('NDVI Sentinel-2', 'NDVI Landsat', 'LSWI Sentinel-2'):
+		assert out[name]['applies'] and out[name]['off'] == {}, name
+	for name in ('NDWI Sentinel-2', 'NDWI Landsat', 'WAVI Sentinel-2', 'NDSI Sentinel-2', 'NDSI Landsat',
+	             'SCF Sentinel-2', 'SCF Landsat', 'NDVI Modis', 'ELEVATION Copernicus'):
+		assert not out[name]['applies'], name
+	assert out['NDSI Sentinel-2']['off'] == {'snow': False} and not out['NDSI Sentinel-2']['filters']['snow']
+	assert out['NDWI Sentinel-2']['off'] == {'water': False} and not out['NDWI Sentinel-2']['filters']['water']
+	assert out['SCF Sentinel-2']['off'] == {} and out['NDVI Sentinel-2']['filters']['snow']
+	# the one guard everywhere: the box, the form, the analysis, the meta of a card and the assistant
+	assert 'mo.SNOW_NDSI[e.sensor]' not in app
+	for name in ('varInfo', 'qualityOf', 'analysis'):
+		assert 'snowNdsiApplies(e)' in app_function(app, name), name
+	assert "nieve_ndsi: C.snowNdsiApplies(e) ? 'sí' : 'no'" in read(WWW, 'ai.js')
+	assert 'var q = measuredOff(e);' in app_function(app, 'analysis')
+	assert 'if (period && Object.keys(off).length) opts.quality = off;' in app  # the quick card (computeFicha) too
+	# never a filter that its sensor does not have (the water of most products of MODIS)
+	assert all(v['has'][f] for v in out['all'] for f in v['off'])
