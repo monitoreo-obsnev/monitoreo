@@ -289,7 +289,23 @@ def _ring(args):
 	return {k: v for k, v in out.items() if v is not None} or True
 
 
+FILTER_HELP = {  # the pixel filters that can be turned off (sensors.FILTERS): all of them on by default
+	'clouds': 'keep the pixels flagged as clouds and cloud shadows (the clouds filter, on by default, removes them)',
+	'water': 'keep the pixels flagged as water (the water filter, on by default, removes them): for the variables that '
+	         'measure water, its quality or its vegetation (NDWI, Chl-a, NDCI, WAVI)',
+	'snow': 'keep the pixels flagged as snow and ice (the snow filter, on by default, removes them): for the NDSI, which '
+	        'measures snow',
+	'aerosols': 'keep the pixels flagged with high aerosol content (the aerosols filter, on by default, removes them; '
+	            'Landsat 8 and 9, and the NDVI, EVI and LAI of MODIS)'}
+
+
+def _filter_options(p):
+	for f, text in FILTER_HELP.items():  # the pixel filters, as quality {filter: false} of the other tools
+		p.add_argument(f'--no-{f}', dest=f'no_{f}', action='store_true', help=text)
+
+
 def _topographic_option(p):
+	_filter_options(p)
 	p.add_argument('--topographic-correction', action='store_true', help=TOPOGRAPHIC_HELP)
 	p.add_argument('--snow-ndsi', type=float, metavar='NDSI', help=SNOW_NDSI_HELP)
 	p.add_argument('--harmonize', action=argparse.BooleanOptionalAction, default=None, help=HARMONIZE_HELP)
@@ -375,6 +391,10 @@ def _source(args, parser):
 	if getattr(args, 'snow_ndsi', None) is not None:
 		parser.error('--snow-ndsi is for the variables of Sentinel-2 and Landsat of the catalog, not for the data of '
 		             'Earth Engine given by its ID')
+	off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
+	if off:
+		parser.error(f"{', '.join(off)}: the pixel filters are for the variables of the catalog, not for the data of "
+		             'Earth Engine given by its ID')
 	for o in ('harmonize', 'landsat7'):
 		if getattr(args, o, False):
 			parser.error(f'--{o} is for the variables of Landsat of the catalog, not for the data of Earth Engine given '
@@ -383,10 +403,10 @@ def _source(args, parser):
 
 
 def _topographic(args):
-	"""The quality of the topographic correction, of the snow by its NDSI and of Landsat 5 and 7, if asked
-	(--topographic-correction, --snow-ndsi, --harmonize or --no-harmonize, --landsat7). Without --harmonize nor
+	"""The quality of the pixel filters turned off (--no-clouds, --no-water, --no-snow, --no-aerosols), of the
+	topographic correction, of the snow by its NDSI and of Landsat 5 and 7, if asked (--topographic-correction, --snow-ndsi, --harmonize or --no-harmonize, --landsat7). Without --harmonize nor
 	--no-harmonize, no harmonize: on by default where it applies (sensors.OPTIONS)."""
-	q = {}
+	q = {f: False for f in FILTER_HELP if getattr(args, f'no_{f}', False)}  # --no-snow: quality {'snow': False}
 	if getattr(args, 'topographic_correction', False):
 		q['topographic'] = True
 	if getattr(args, 'snow_ndsi', None) is not None:
@@ -569,6 +589,7 @@ def main(argv=None):
 	p.add_argument('--equilibrium', type=float, default=0.05, help='relative change of a stable year (default 0.05)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
+	_filter_options(p)
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -941,6 +962,9 @@ def main(argv=None):
 			areas.error('--snow-ndsi is for the variables of Sentinel-2 and Landsat, not for --landcover')
 		if args.harmonize or args.landsat7:
 			areas.error('--harmonize and --landsat7 are for the variables of Landsat, not for --landcover')
+		off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
+		if off:
+			areas.error(f"{', '.join(off)}: the pixel filters are for the variables, not for --landcover")
 		args.source = {}
 	if args.cmd == 'info' and '/' in args.variable:  # an ID of Earth Engine: not the list of every variable
 		info.error(f'{args.variable} is not a variable of the catalog (monitoreo list): monitoreo asset {args.variable} '
@@ -1281,7 +1305,8 @@ def _compute(args, services):
 			                            event=args.event, metric=args.metric, season=args.season,
 			                            resolution=args.resolution, reference_years=args.reference_years,
 			                            equilibrium=args.equilibrium, path=args.out, where=_where(args),
-			                            progress=lambda d, t, what='years': print(f'  {d}/{t} {what}', file=sys.stderr))
+			                            progress=lambda d, t, what='years': print(f'  {d}/{t} {what}', file=sys.stderr),
+			                            **_topographic(args))
 		except ValueError as e:
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']

@@ -49,13 +49,13 @@ def test_fix_args():
 	assert assistant.fix_args('time_series', {'collection': 'IDAHO_EPSCOR/TERRACLIMATE'}, tools) == {
 		'collection': 'IDAHO_EPSCOR/TERRACLIMATE'}  # no longer hidden: the data of Earth Engine by their ID
 	# z aggregates each period by years: small models fill temporal and interannual too, which the comparison refuses
-	compare = assistant.model_tools(TOOLS + [{'name': 'compare_map', 'description': '', 'inputSchema': {
-		'type': 'object', 'properties': {'z': {'type': 'boolean'}, 'temporal': {'type': 'string'},
-		                                 'interannual': {'type': 'string'}, 'variable': {'type': 'string'}}}}])
+	compare = [{'function': {'name': 'z_map', 'parameters': {'type': 'object', 'properties': {
+		'z': {'type': 'boolean'}, 'temporal': {'type': 'string'}, 'interannual': {'type': 'string'},
+		'variable': {'type': 'string'}}}}}]
 	filled = {'variable': 'NDVI', 'z': True, 'temporal': 'annual', 'interannual': 'mean'}
-	assert assistant.fix_args('compare_map', filled, compare) == {'variable': 'NDVI', 'z': True}
-	assert assistant.fix_args('compare_map', dict(filled, z=False), compare) == dict(filled, z=False)
-	assert assistant.fix_args('compare_map', dict(filled, z='true'), compare) == {'variable': 'NDVI', 'z': 'true'}
+	assert assistant.fix_args('z_map', filled, compare) == {'variable': 'NDVI', 'z': True}
+	assert assistant.fix_args('z_map', dict(filled, z=False), compare) == dict(filled, z=False)
+	assert assistant.fix_args('z_map', dict(filled, z='true'), compare) == {'variable': 'NDVI', 'z': 'true'}
 
 
 def test_instructions():

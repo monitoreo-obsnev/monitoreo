@@ -26,7 +26,8 @@ mo_export_image(
   band_scale = NULL,
   band_offset = NULL,
   unit = NULL,
-  terrain = NULL
+  terrain = NULL,
+  interannual = "mean"
 )
 }
 \arguments{
@@ -145,6 +146,9 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 \item{terrain}{with \code{image}, \code{"slope"} or \code{"aspect"} of \code{band} (an elevation; one band)
 instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).}
+
+\item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
+\code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
 }
 \value{
 A list (operation, file, folder, grid, references, credits); \code{mo_task_status()} follows the task.
