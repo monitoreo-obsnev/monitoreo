@@ -11,6 +11,10 @@ The table and the index are made by its maintainers, again when Marine Regions p
     python -m monitoreo.seas harvest DIR       # the parts, from the WFS of Marine Regions (--source: a downloaded file)
     python -m monitoreo.seas index DIR         # a polygon per sea (seas.geojson) and the index of the package
     python -m monitoreo.seas upload DIR --project ee-ugr-default-project   # the table of Earth Engine
+    python -m monitoreo.seas attribute --project ee-ugr-default-project        # its attribution, if the table lacks it
+
+Every sea of the table carries the source, citation, licence and modifications of the data (attribution), which an
+export of Earth Engine keeps, and the asset those and a description (metadata), as CC BY 4.0 asks.
 
 Each sea is given by its MRGID (the identifier of Marine Regions, e.g. 3324, the Alboran Sea) or by its name, in any
 case and with or without accents ('Alboran Sea'): {"sea": 3324}, {"sea": "Alboran Sea"} or a list of them, a feature
@@ -31,6 +35,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import tables
+
 WFS = 'https://geo.vliz.be/geoserver/MarineRegions/wfs'
 LAYER = 'MarineRegions:eez_iho'  # the intersect of the EEZs and IHO sea areas: a part per sea and EEZ (or high seas)
 VERSION = 5
@@ -39,6 +45,12 @@ ASSET = 'projects/ee-ugr-default-project/assets/monitoreo/seas_iho'  # public: e
 INDEX = os.path.join(os.path.dirname(__file__), 'seas.json.gz')
 CREDIT = ('Oceans and seas: the IHO sea areas of the intersect of the Exclusive Economic Zones and IHO sea areas v5, '
           'Flanders Marine Institute, Marine Regions (CC BY 4.0), dissolved by sea by MonitorEO')
+# the citation that Marine Regions asks for
+CITATION = ('Flanders Marine Institute (2024). The intersect of the Exclusive Economic Zones and IHO sea areas, '
+            f'version 5. Available online at https://www.marineregions.org/. https://doi.org/{DOI}')
+SOURCE = 'https://www.marineregions.org/'  # the original data, and their current versions
+DISCLAIMER = ('Marine Regions: the data have no legal value and are not meant for legal, economic or navigational '
+              'purposes (https://www.marineregions.org/disclaimer.php)')
 FIELDS = ('iho_mrgid', 'iho_sea', 'area_km2')  # of each part: its sea (MRGID and name) and its area (km²)
 PAGE = 20  # parts of each request of the WFS (some have more than 1 MB of coordinates)
 USER_AGENT = 'MonitorEO (monitoreo.seas)'
@@ -49,6 +61,12 @@ TOLERANCE = 0.001
 LARGE_TOLERANCE = 0.01
 LARGE_KM2 = 100_000
 DIGITS = 5  # decimals of the coordinates (about 1 m)
+# what MonitorEO changed of the data of Marine Regions (the property modifications of every sea of the table)
+MODIFICATIONS = ('the parts of the intersect dissolved by IHO sea area (the boundaries of the EEZs removed), invalid '
+                 'geometries repaired (GDAL MakeValid) and only their polygons kept; the polygons simplified with GDAL '
+                 f'SimplifyPreserveTopology, {TOLERANCE} degrees (about 100 m), or {LARGE_TOLERANCE} degrees (about '
+                 f'1 km) for the sea areas of more than {LARGE_KM2} km2; coordinates rounded to {DIGITS} decimals; '
+                 'planar geometries in EPSG:4326')
 # The seas that the IHO divides into several of its sea areas, each a region of its own, the union of those areas: by
 # its MRGID and name in the gazetteer of Marine Regions, {MRGID: (name, MRGIDs of its sea areas)}, from the relations
 # partOf of the gazetteer (checked on 2026-11-19): the Mediterranean Sea (1905) is its Western Basin (4279), with the
@@ -354,11 +372,13 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, progress=print, pause=
 	"""Upload FOLDER/seas.geojson (see dissolve) to the Earth Engine table ASSET of PROJECT, public: in parts (parts_of),
 	each exported to a table of its own, then all of them into ASSET, and the parts deleted. The polygons are planar in
 	EPSG:4326 (not geodesic: the limits of the oceans along a parallel stay on it). Each sea has the properties mrgid,
-	name, area_km2 and search (its name as plain gives it: the Earth Engine app finds the seas with it). Uses the
+	name, area_km2, search (its name as plain gives it: the Earth Engine app finds the seas with it) and those of its
+	source, citation, licence and modifications (attribution), and the asset those and a description (metadata). Uses the
 	credentials given to ee.Initialize before (those of the owner of the project).
 	An upload that stopped goes on: a part already in Earth Engine is kept, one whose export is waiting or running
 	(READY, RUNNING: a project in the restricted mode of Earth Engine queues them for hours) is waited for, and only the
-	others are exported again; if ASSET is there, only its access and the parts left are seen to. Returns the state of
+	others are exported again; if ASSET is there, only its metadata, its access and the parts left are seen to (attribute
+	adds the attribution to the features of a table without it). Returns the state of
 	the export of ASSET, or None if it was there."""
 	import time
 
@@ -401,7 +421,7 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, progress=print, pause=
 			fc = ee.FeatureCollection([ee.Feature(ee.Geometry(f['geometry'], None, False),
 			                                      {'mrgid': f['properties']['mrgid'], 'name': f['properties']['name'],
 			                                       'area_km2': f['properties']['area_km2'],
-			                                       'search': plain(f['properties']['name'])})
+			                                       'search': plain(f['properties']['name']), **attribution()})
 			                           for f in feats])
 			task = ee.batch.Export.table.toAsset(fc, name, pid)
 			task.start()
@@ -419,11 +439,33 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, progress=print, pause=
 		task = ee.batch.Export.table.toAsset(merged, 'seas_iho', asset)
 		task.start()
 		state = wait(task.id)
-	ee.data.setAssetAcl(asset, {'all_users_can_read': True})
+	tables.set_metadata(ee, asset, metadata())
 	for p in ids:
 		if exists(p):
 			ee.data.deleteAsset(p)
 	return state
+
+
+def attribution():
+	"""The properties of attribution of every sea of the table (monitoreo.tables): an export of Earth Engine keeps
+	them."""
+	return tables.feature_properties(SOURCE, CITATION, MODIFICATIONS, DOI)
+
+
+def metadata():
+	"""The properties of the asset of the table: those of every sea (attribution), its title, provider and a
+	description."""
+	description = (f'The IHO sea areas of MonitorEO (https://github.com/monitoreo-obsnev/monitoreo), derived from: '
+	               f'{CITATION} Licence: CC BY 4.0 ({tables.LICENSE_URL}). Modified by MonitorEO: {MODIFICATIONS}. '
+	               f'Original data and current versions: {SOURCE}. {DISCLAIMER}.')
+	return tables.asset_properties('IHO sea areas (Marine Regions), dissolved by sea', 'Flanders Marine Institute (VLIZ)',
+	                               description, dict(attribution(), disclaimer=DISCLAIMER))
+
+
+def attribute(asset=ASSET, progress=print, pause=10):
+	"""Add the attribution to every sea of the table ASSET that is already there, and the metadata to the asset,
+	without its harvest (monitoreo.tables.attribute)."""
+	return tables.attribute(asset, attribution(), metadata(), progress, pause)
 
 
 def main(argv=None):
@@ -447,6 +489,11 @@ def main(argv=None):
 	s.add_argument('--project', required=True)
 	s.add_argument('--asset', default=ASSET)
 	s.add_argument('--account', help='the Google account of gcloud that uploads it (default: that of earthengine)')
+	s = sub.add_parser('attribute', help='the source, licence and modifications of the data in the table, if it lacks '
+	                                     'them (without a harvest)')
+	s.add_argument('--project', required=True)
+	s.add_argument('--asset', default=ASSET)
+	s.add_argument('--account', help='the Google account of gcloud that owns it (default: that of earthengine)')
 	a = p.parse_args(argv)
 	if a.cmd == 'harvest':
 		print(harvest(a.folder, a.source, start=a.start, page_size=a.page), 'parts', flush=True)
@@ -457,7 +504,7 @@ def main(argv=None):
 
 		from . import municipalities
 		ee.Initialize(municipalities.credentials(a.account) if a.account else None, project=a.project)
-		print(upload(a.folder, a.project, a.asset))
+		print(upload(a.folder, a.project, a.asset) if a.cmd == 'upload' else attribute(a.asset))
 
 
 if __name__ == '__main__':

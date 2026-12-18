@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line**: The public Earth Engine tables of the seas (Marine Regions) and of the municipalities of Spain (IGN) carry the source, citation, licence (CC BY 4.0) and modifications of their data, in every feature, so that they stay with the geometries exported from Earth Engine, and in the asset, with a description; `python -m monitoreo.seas attribute` and `python -m monitoreo.municipalities attribute` add them to a table that lacks them.
+
 ### [v0.3.108](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.108) · 2026-12-11 · package 0.3.118
 
 - **Assistant** (fix): On Linux its window no longer stays blank where the graphics card cannot be used (GBM: Buffer creation failed, in virtual machines or with some drivers): it draws without it.

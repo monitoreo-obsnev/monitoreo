@@ -452,11 +452,13 @@ def test_an_upload_that_stopped_goes_on(tmp_path, monkeypatch):
 			getTaskList=lambda: [{'description': 'seas_part01', 'id': 't1', 'state': 'READY'},
 			                     {'description': 'seas_part02', 'id': 'old', 'state': 'FAILED'}],
 			getTaskStatus=task_status, setAssetAcl=lambda path, acl: log.append(('acl', path, acl)),
+			updateAsset=lambda path, a, mask: log.append(('metadata', path, sorted(a['properties']), mask)),
 			deleteAsset=lambda path: (assets.discard(path), log.append(('delete', path)))),
 		batch=types.SimpleNamespace(Export=types.SimpleNamespace(table=types.SimpleNamespace(
 			toAsset=lambda fc, description, path: Task(description, path)))),
 		FeatureCollection=lambda *a: types.SimpleNamespace(flatten=lambda: 'merged'),
-		Feature=lambda *a: None, Geometry=lambda *a: None)
+		Feature=lambda geometry, props: features.append(props), Geometry=lambda *a: None)
+	features = []
 	monkeypatch.setitem(sys.modules, 'ee', ee)
 	said = []
 	state = seas.upload(str(tmp_path), 'p', asset=asset, chunk=size, progress=said.append, pause=0)
@@ -464,9 +466,11 @@ def test_an_upload_that_stopped_goes_on(tmp_path, monkeypatch):
 	                    'part 3/4 started: 1 seas', 'part 4/4 started: 1 seas']
 	assert log[:2] == [('export', 'seas_part02'), ('export', 'seas_part03')]  # the FAILED export of before: again
 	assert log[2] == ('export', 'seas_iho') and state['state'] == 'COMPLETED'
-	assert log[3] == ('acl', asset, {'all_users_can_read': True})
-	assert sorted(x[1] for x in log[4:]) == [f'{asset}_part0{i}' for i in range(4)]
+	metadata = ('metadata', asset, sorted(seas.metadata()), ['properties'])  # the source, licence... of the asset
+	assert log[3] == metadata and log[4] == ('acl', asset, {'all_users_can_read': True})
+	assert sorted(x[1] for x in log[5:]) == [f'{asset}_part0{i}' for i in range(4)]
+	assert len(features) == 2 and all(f['license'] == 'CC-BY-4.0' and f['citation'] == seas.CITATION for f in features)
 	assert assets == {'projects/p/assets/monitoreo', asset}
 	log.clear()
 	assert seas.upload(str(tmp_path), 'p', asset=asset, chunk=size, progress=None, pause=0) is None  # the table is there
-	assert log == [('acl', asset, {'all_users_can_read': True})]  # nothing exported again, no part left
+	assert log == [metadata, ('acl', asset, {'all_users_can_read': True})]  # nothing exported again, no part left
