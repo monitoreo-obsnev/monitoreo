@@ -1276,7 +1276,7 @@ def _ring(region, ring):
 	regions = areas.region(region)
 	fc = control.zones(regions, opts, areas.region(opts['exclude']) if opts['exclude'] else None,
 	                   areas.region(opts['within']) if opts['within'] else None)
-	feats = fc.map(lambda f: f.set('ha', f.geometry().area(control.MAX_ERROR).divide(1e4))).getInfo()['features']
+	feats = timeseries.get_info(fc.map(lambda f: f.set('ha', f.geometry().area(control.MAX_ERROR).divide(1e4))))['features']
 	ha = {f['properties']['name']: f['properties'].get('ha') or 0.0 for f in feats}
 	if not ha.get('control'):
 		raise ValueError('the control ring is empty: give a larger width, a smaller gap, or fewer areas in exclude or a '
@@ -1287,7 +1287,7 @@ def _ring(region, ring):
 		spec = make_spec(name, control.MATCH[name])
 		img = variables.image(spec, affected, 30)
 		red = ee.Reducer.percentile(list(control.PERCENTILES))
-		got = img.reduceRegion(red, affected, 30, maxPixels=1e13, tileScale=4).getInfo() or {}
+		got = timeseries.get_info(img.reduceRegion(red, affected, 30, maxPixels=1e13, tileScale=4)) or {}
 		lo, hi = (got.get(f'value_p{p}') for p in control.PERCENTILES)
 		if lo is None or hi is None:
 			continue

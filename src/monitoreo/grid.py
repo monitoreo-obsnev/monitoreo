@@ -13,7 +13,7 @@ import time
 import ee
 import numpy as np
 
-from . import areas
+from . import areas, timeseries
 
 NODATA = -9999
 MIN_TILE = 64
@@ -103,8 +103,7 @@ def _compute(image, grid, tile, retries=4):
 				for p, a in parts:
 					out[:, p[1] - r:p[1] - r + p[3], p[0] - c:p[0] - c + p[2]] = a
 				return out
-			if attempt == retries - 1 or not any(s in msg for s in ('429', 'quota', 'unavailable', '503', '500',
-			                                                          'deadline', 'internal error')):
+			if attempt == retries - 1 or not any(s in msg for s in timeseries.RETRY_ERRORS):
 				raise
 		except (OSError, ConnectionError):
 			if attempt == retries - 1:

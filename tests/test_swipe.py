@@ -324,3 +324,6 @@ def test_the_swipe_and_play_of_the_assistant():
 def test_the_viewer_compares_two_layers():
 	js = _read('viewer', 'assets', 'map.js')
 	assert 'Compare with (left)' in js and 'gl.scissor' in js and 'SCISSOR_TEST' in js
+	# the note under the map says how many images the result was computed from, whatever its metric (not a mean)
+	assert '; computed from ${result.images} images)' in js and 'calculado a partir de ${result.images} imágenes' in js
+	assert 'mean of ${result.images}' not in js and 'media de ${result.images}' not in js
