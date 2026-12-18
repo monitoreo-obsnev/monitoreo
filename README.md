@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### [v0.3.114](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.114) · 2026-12-19 · package 0.3.124
 
-- **Earth Engine app** (fix): **Show the parameters** of a comparison of periods in standardized anomalies writes `z: true` (or says why not, as **Add to the map**: a temporal other than `period`, a reference period of fewer than 3 years), and **Apply parameters** checks its box, as `compare_map` takes it; before, the JSON lost it and the map applied was the difference. A `temporal` or an `interannual` given with `z` is listed as not applied, as the services refuse them.
+- **Earth Engine app** (fix): The button **Show the parameters** of a comparison of periods in standardized anomalies writes `z: true` (or says why not, as **Add to the map**: a temporal other than `period`, a reference period of fewer than 3 years), and **Apply parameters** checks its box, as `compare_map` takes it; before, the JSON lost it and the map applied was the difference. A `temporal` or an `interannual` given with `z` is listed as not applied, as the services refuse them.
 - **Python package, Command line, MCP server, Assistant, R package**: A land cover map or any image of classes given by its ID (e.g. ESA/WorldCover/v200, band Map) takes `categorical` (`--categorical`): its class codes are never interpolated nor averaged, each bigger pixel gets the majority class, and its statistic over a region is the mode.
 
 ### [v0.3.113](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.113) · 2026-12-19 · package 0.3.123
