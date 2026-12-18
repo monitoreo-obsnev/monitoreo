@@ -99,6 +99,7 @@ Earth Engine app, which gives it its version and date.
 ### Unreleased
 
 - **Results viewer**: The Sen slope of the trends and trend maps of data without a unit is labelled "change per year" ("cambio por año"), not "per year" ([#236](https://github.com/monitoreo-obsnev/monitoreo/issues/236)).
+- **Results viewer**: A result without its call (a table made from other results) can say with `uses:` the variables of the catalog it was made from (e.g. `uses: [{variable: NDVI, sensor: Landsat}]`): the report lists them among its variables and cites their references ([#235](https://github.com/monitoreo-obsnev/monitoreo/issues/235)).
 - **Python package** (fix): `python -m monitoreo.seas` and `python -m monitoreo.municipalities` (`upload`, `attribute`) without `--account` no longer fail with «missing required authentication credential»: they use the credentials saved by `earthengine authenticate`.
 
 ### [v0.3.109](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.109) · 2026-12-18 · package 0.3.119
