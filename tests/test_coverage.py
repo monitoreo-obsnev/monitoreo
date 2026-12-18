@@ -225,11 +225,16 @@ def test_the_services_refuse_and_warn_before_earth_engine(ended):
 ACROSS = 'is not harmonized between Landsat 5 and 7 (TM, ETM+) and Landsat 8 and 9 (OLI), and its values come from both'
 
 
+def _periods(found):
+	"""The warnings FOUND without those of the pixel filters (the snow filter of the NDSI, see test_filter_warnings)."""
+	return [w for w in found if ' filter, on, removes the pixels of what ' not in w]
+
+
 def _spec_warnings(*args, **kwargs):
 	"""The warnings of the periods of services.make_spec(*ARGS, **KWARGS), as a call of the services notes them."""
 	with warnings.catch_warnings():
 		warnings.simplefilter('ignore', coverage.DataDatesWarning)
-		return coverage.noted(services.make_spec, *args, **kwargs)[1]
+		return _periods(coverage.noted(services.make_spec, *args, **kwargs)[1])
 
 
 def test_a_variable_of_landsat_not_harmonized_across_2013_warns():
@@ -284,6 +289,7 @@ def test_two_periods_of_a_call_one_before_2013_and_one_after():
 
 	with pytest.warns(coverage.LandsatSensorsWarning) as caught:
 		_, found = coverage.noted(compare)
+	found = _periods(found)
 	assert len(found) == 1 and found[0].startswith(f'NDSI (Landsat) {ACROSS}')
 	assert len([w for w in caught if w.category is coverage.LandsatSensorsWarning]) == 1  # once in a call
 	assert issubclass(coverage.LandsatSensorsWarning, coverage.DataDatesWarning)  # the tools show it with the others
@@ -295,13 +301,13 @@ def test_two_periods_of_a_call_one_before_2013_and_one_after():
 				services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31')
 			with coverage.collect() as second:
 				services.make_spec('NDSI', 'Landsat', '2015-01-01', '2020-12-31')
-	assert first.warnings == second.warnings == [] and outer.warnings == found
+	assert _periods(first.warnings) == _periods(second.warnings) == [] and _periods(outer.warnings) == found
 	# two calls apart: no warning in either
 	assert _spec_warnings('NDSI', 'Landsat', '1990-01-01', '1999-12-31') == []
 	assert _spec_warnings('NDSI', 'Landsat', '2015-01-01', '2020-12-31') == []
 	# two variables apart, each with one sensor: no warning
-	assert coverage.noted(lambda: (services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31'),
-	                               services.make_spec('NDWI', 'Landsat', '2015-01-01', '2020-12-31')))[1] == []
+	assert _periods(coverage.noted(lambda: (services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31'),
+	                                        services.make_spec('NDWI', 'Landsat', '2015-01-01', '2020-12-31')))[1]) == []
 
 
 def test_the_answer_of_a_series_of_the_snow_across_2013_has_the_warning(ee):
@@ -705,7 +711,7 @@ def test_the_app_warns_of_landsat_not_harmonized_as_the_package():
 				services.make_spec(v, 'Landsat', p[0], p[1], metric=(m or ['mean'])[0], quality=q, where=where)
 		with warnings.catch_warnings():
 			warnings.simplefilter('ignore', coverage.DataDatesWarning)
-			return coverage.noted(call)[1]
+			return _periods(coverage.noted(call)[1])
 
 	for name, specs in cases.items():
 		assert out[name] == package(specs), name

@@ -1193,7 +1193,9 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
 #' (within \code{season}, e.g. the summer), and on each pixel the metrics of Marcos et al. (2023) of its annual
 #' series: the reference (median and MAD of the \code{reference_years} before the event), the impact of the year after
-#' it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered.
+#' it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered. Instead of a variable
+#' of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
+#' (see \code{mo_asset()}).
 #' @inheritParams mo_params
 #' @param event the date of the disturbance, \code{"YYYY-MM-DD"}.
 #' @param metric the temporal metric of each year (default \code{"median"}).
@@ -1218,10 +1220,13 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @export
 mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, event, metric = "median",
                             season = NULL, quality = NULL, resolution = NULL, reference_years = 3,
-                            equilibrium = 0.05, path = NULL, where = NULL) {
+                            equilibrium = 0.05, path = NULL, where = NULL, collection = NULL, band = NULL,
+                            crs = "auto") {
+  check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   services()$recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
                           reference_years = as.integer(reference_years), equilibrium = equilibrium,
-                          path = if (is.null(path)) NULL else path.expand(path), where = where)
+                          path = if (is.null(path)) NULL else path.expand(path), where = where,
+                          collection = collection, band = band, crs = crs)
 }
 
 #' Control ring of an affected area
@@ -2118,12 +2123,13 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
                         temporal = "period", interannual = "mean", season = NULL, quality = NULL, spacing = NULL,
                         points = 100L, csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL,
                         band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                        terrain = NULL) {
+                        terrain = NULL, scale = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
              band_reducer = band_reducer)
   if (is.matrix(line)) line <- lapply(seq_len(nrow(line)), function(i) as.numeric(line[i, ]))
   res <- services()$transect(line, variable, sensor, start, end, metric, temporal, interannual, season, quality,
-                             spacing, as.integer(points), csv = if (is.null(csv)) NULL else path.expand(csv),
+                             spacing, as.integer(points), scale = scale,
+                             csv = if (is.null(csv)) NULL else path.expand(csv),
                              chart = if (is.null(chart)) NULL else path.expand(chart), collection = collection,
                              where = where, image = image, band = band, band_reducer = band_reducer,
                              band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain)
@@ -2241,10 +2247,11 @@ mo_export_image <- function(region, variable = NULL, sensor = NULL, start = NULL
                             temporal = "period", season = NULL, quality = NULL, resolution = NULL, crs = "auto",
                             folder = "MonitorEO", name = NULL, collection = NULL, where = NULL, image = NULL,
                             band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                            terrain = NULL) {
+                            terrain = NULL, interannual = "mean") {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
              band_reducer = band_reducer)
-  res <- services()$export_image(region, variable, sensor, start, end, metric, temporal, season = season,
+  res <- services()$export_image(region, variable, sensor, start, end, metric, temporal, interannual = interannual,
+                                 season = season,
                                  quality = quality, resolution = resolution, crs = crs, folder = folder, name = name,
                                  collection = collection, where = where, image = image, band = band,
                                  band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
@@ -2692,7 +2699,7 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
 #'   around 0 up to the largest of these percentiles of its values over the region in absolute value.
 #' @param z \code{TRUE}: the standardized anomaly instead of the difference: the metric of each year of the other
 #'   period (in its season), their mean, minus the mean of those of the years of the reference period (at least 3), in
-#'   standard deviations of the reference years; no \code{temporal} with it.
+#'   standard deviations of the reference years; no \code{temporal} nor \code{interannual} with it.
 #' @return A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
 #'   bounds, thumbnail, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
@@ -2713,10 +2720,10 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
                            metric = "median", temporal = "period", season = NULL, quality = NULL, thumbnail = NULL,
                            collection = NULL, where = NULL, image = NULL, band = NULL, band_reducer = NULL,
                            band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL, vmax = NULL,
-                           percentiles = NULL, z = FALSE) {
+                           percentiles = NULL, z = FALSE, interannual = "mean") {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
-                                season = season, quality = quality, thumbnail = thumbnail, collection = collection,
+                                interannual = interannual, season = season, quality = quality, thumbnail = thumbnail, collection = collection,
                                 where = where, image = image, band = band, band_reducer = band_reducer,
                                 band_scale = band_scale, band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
                                 percentiles = percentiles_arg(percentiles), z = isTRUE(z))
@@ -2756,10 +2763,11 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
                                    metric = "median", temporal = "period", season = NULL, quality = NULL,
                                    resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL,
                                    band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
-                                   unit = NULL, percentiles = NULL, vmin = NULL, vmax = NULL, z = FALSE) {
+                                   unit = NULL, percentiles = NULL, vmin = NULL, vmax = NULL, z = FALSE,
+                                   interannual = "mean") {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$download_comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
-                                        season = season, quality = quality, resolution = resolution, crs = crs,
+                                        interannual = interannual, season = season, quality = quality, resolution = resolution, crs = crs,
                                         path = path.expand(path), collection = collection, where = where, image = image,
                                         band = band, band_reducer = band_reducer, band_scale = band_scale,
                                         band_offset = band_offset, unit = unit,

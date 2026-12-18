@@ -27,7 +27,8 @@ mo_transect(
   band_scale = NULL,
   band_offset = NULL,
   unit = NULL,
-  terrain = NULL
+  terrain = NULL,
+  scale = NULL
 )
 }
 \arguments{
@@ -144,6 +145,8 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 \item{terrain}{with \code{image}, \code{"slope"} or \code{"aspect"} of \code{band} (an elevation; one band)
 instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).}
+
+\item{scale}{pixel size of the statistics in metres (default: automatic).}
 }
 \value{
 A data.frame (distance_m, value, elevation, lon, lat) with the attributes title, unit, length_m, spacing,

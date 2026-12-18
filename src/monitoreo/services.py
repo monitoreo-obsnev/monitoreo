@@ -884,7 +884,10 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 		raise ValueError('terrain is for an image (image=, e.g. a DEM), not for a collection')
 	var = {k: v for k, v in var.items() if v is not None}
 	spec = variable_specs(var, two_periods)[0]
-	coverage.used(spec, variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None)  # for its charts
+	entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
+	coverage.used(spec, entry)  # for its charts
+	if entry:  # a filter that removes what the variable measures (the snow filter of the NDSI), said with the result
+		coverage.filters_warning(entry, spec.get('quality'))
 	return spec
 
 
@@ -990,7 +993,8 @@ def check_ylim(ylim, name='ylim'):
 
 def _other_spec(variable, sensor, start, end, metric, season, quality, source):
 	"""The spec of the other variable of a profile by day of the year (the right axis): a variable of the catalog with
-	dates, with the period, season, metric, pixel filters and pixels of the region (where, exclude_landcover) of the
+	dates, with the period, season, metric, pixel filters (never that of what it measures, as the snow filter of the
+	NDSI) and pixels of the region (where, exclude_landcover) of the
 	first one (its topographic correction and its harmonization of Landsat 5 and 7 only if it is a surface reflectance
 	of Landsat, Landsat 7 after 2003 only for Landsat, its snow by the NDSI only for Sentinel-2 and Landsat), and its own
 	rules (the SCF and the CF only take the metric mean); ValueError otherwise."""
@@ -1009,6 +1013,8 @@ def _other_spec(variable, sensor, start, end, metric, season, quality, source):
 			quality = {k: v for k, v in quality.items() if k != 'harmonize'}
 		if sensors.landsat7(quality) and e['sensor'] != 'Landsat':  # Landsat 7 after 2003: only Landsat
 			quality = {k: v for k, v in quality.items() if k != 'landsat7'}
+		# never the filter of what it measures (the snow of the NDSI), as the Earth Engine app: the first one keeps it
+		quality = dict(quality or {}, **{f: False for f in sensors.conflicts(e, quality)})
 		spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality,
 		                 where=source.get('where'), exclude_landcover=source.get('exclude_landcover'))
 		variables.check_dates(spec, 'time series')

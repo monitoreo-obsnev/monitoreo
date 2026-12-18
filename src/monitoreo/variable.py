@@ -391,6 +391,7 @@ def where_specs(spec):
 		try:
 			with coverage.labelled(label):  # its warnings, named as its errors: they are not about the result
 				cs = specs({k: v for k, v in var.items() if v is not None})[0]
+				coverage.filters_warning(e, cs.get('quality'), condition=True)  # e.g. the snow filter of the NDSI
 		except ValueError as err:  # e.g. a period without images of the variable of the condition
 			raise ValueError(f'{label}{err}') from None
 		out.append((cs, c.get('min'), c.get('max')))

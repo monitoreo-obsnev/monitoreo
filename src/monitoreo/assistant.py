@@ -128,7 +128,11 @@ NOT_FOR_MODEL = ('recipes',)
 # arguments the model does not see (it sees collection: the ID of a collection of Earth Engine, see describe_asset)
 HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # and those it does not see in some tools (the trend test: in trend_table, which the maps of its pixels copy)
-HIDDEN_IN = {'trend_map': ('test',), 'download_trend': ('test',), 'area_by_class': ('test',)}
+# (and interannual in the comparisons and the export to Drive: rarely asked, and the tools of the small models must fit
+# their context; the MCP server has it)
+HIDDEN_IN = {'trend_map': ('test',), 'download_trend': ('test',), 'area_by_class': ('test',),
+             'compare_map': ('interannual',), 'download_comparison': ('interannual',),
+             'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
 
 # the arguments of the data of Earth Engine outside the catalog (instead of variable and sensor, see describe_asset),
