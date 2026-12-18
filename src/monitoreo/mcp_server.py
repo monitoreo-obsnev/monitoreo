@@ -212,7 +212,9 @@ the depth bands of a soil image: each band times band_scale plus band_offset, th
 them have data), band_scale, band_offset and unit (in UDUNITS; that of every band, so of their sum or mean: 12 monthly
 bands in mm sum to mm) instead of variable and sensor. With terrain, "slope" or "aspect" of the band of an image (e.g.
 of a DEM; one band, not several), the values are in degrees (its unit is then degree: give no unit, not that of the
-band). To find the datasets of the Earth Engine data catalog by words (in English), dates and area: find_datasets;
+band). An image of class codes (a land cover map, e.g. ESA/WorldCover/v200, band Map) takes categorical true: never
+interpolated nor averaged, the majority class on bigger pixels, and mode as its statistic over a region. To find the
+datasets of the Earth Engine data catalog by words (in English), dates and area: find_datasets;
 those of the GEE Community Catalog by its themes: community_themes, then community_datasets (by theme or text); then
 describe_asset with the id of one. Never invent an ID: use only those that the user gives or that
 describe_asset, find_datasets, community_datasets or the page of a dataset give. The pixel filters of MonitorEO
@@ -325,7 +327,10 @@ SOURCE_DOC = """
 
 TERRAIN_DOC = """
 	terrain: "slope" or "aspect" of the band of an image (e.g. of a DEM; one band, not several), in degrees (its unit is
-	then degree: give no unit, or "degree", not that of the band)."""
+	then degree: give no unit, or "degree", not that of the band).
+	categorical: true for an image of class codes (a land cover map, e.g. image "ESA/WorldCover/v200", band "Map"):
+	never interpolated nor averaged, the majority class on bigger pixels; one band, without band_scale, band_offset,
+	unit or terrain; its statistic over a region is mode (or count)."""
 
 
 def tool(fn):
@@ -408,14 +413,15 @@ def _stem(*parts):
 
 
 def _source(variable, sensor, collection=None, image=None, band=None, band_scale=None, band_offset=None, unit=None,
-            terrain=None, band_reducer=None):
+            terrain=None, band_reducer=None, categorical=False):
 	"""The keywords of services for the data of a tool: VARIABLE and SENSOR, a variable of the catalog (COLLECTION, one
 	of the collections of that variable), or instead the data of Earth Engine given by its ID (COLLECTION or IMAGE, with
-	BAND, one or several with BAND_REDUCER, BAND_SCALE, BAND_OFFSET, UNIT and TERRAIN; see describe_asset). ValueError,
+	BAND, one or several with BAND_REDUCER, BAND_SCALE, BAND_OFFSET, UNIT and TERRAIN, or an IMAGE of class codes with
+	CATEGORICAL; see describe_asset). ValueError,
 	before Earth Engine, if neither is given, they are mixed or the bands cannot be combined (variable.check_bands)."""
 	custom = {k: v for k, v in (('image', image), ('band', band), ('band_reducer', band_reducer),
 	                            ('band_scale', band_scale), ('band_offset', band_offset), ('unit', unit),
-	                            ('terrain', terrain))
+	                            ('terrain', terrain), ('categorical', True if variables.truthy(categorical) else None))
 	          if v is not None and v != '' and v != []}
 	if variable:
 		# an ID of Earth Engine given as a variable of the catalog (none has '/'), also with a sensor: small models fill
@@ -444,6 +450,9 @@ def _source(variable, sensor, collection=None, image=None, band=None, band_scale
 	variables.check_bands(dict(custom), collection or image)  # several without band_reducer, one with it, terrain...
 	if terrain and not image:
 		raise ValueError('terrain is for an image (image, e.g. a DEM), not for a collection')
+	if custom.get('categorical') and not image:
+		raise ValueError('categorical is for a fixed image of class codes (image, e.g. ESA/WorldCover/v200), not for a '
+		                 'collection of images with dates')
 	return dict(custom, **({'collection': collection} if collection else {}))
 
 
@@ -771,7 +780,8 @@ def map_layer(region: dict, variable: Optional[str] = None, sensor: Optional[str
               vmax: Optional[float] = None, collection: Optional[str] = None, image: Optional[str] = None,
               band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
               band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-              terrain: Optional[str] = None, where: Optional[list] = None, quick: bool = False, figure: bool = False,
+              terrain: Optional[str] = None,
+              categorical: bool = False, where: Optional[list] = None, quick: bool = False, figure: bool = False,
               percentiles: Optional[List[float]] = None, preview: bool = True):
 	"""Map of a variable over a region aggregated in time (e.g. the median NDVI of a period): returns the URL of
 	its Earth Engine map tiles (XYZ, {z}/{x}/{y}, valid for some hours; add it to QGIS as an XYZ layer), the colour
@@ -783,7 +793,7 @@ def map_layer(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	how. Required: region, and variable and sensor or collection or image and band; start and end, except for the
 	fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-	                 band_reducer=band_reducer)
+	                 band_reducer=band_reducer, categorical=categorical)
 	_ready()
 	if figure:
 		path = _out(_stem('figure', _data(variable, sensor, source), *(() if image else (metric, start, end))), 'png')
@@ -890,6 +900,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                   band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                   band_offset: Optional[float] = None, unit: Optional[str] = None, terrain: Optional[str] = None,
+                  categorical: bool = False,
                   where: Optional[list] = None):
 	"""Hectares and % of each class over each feature of a region, of one of: landcover, a land cover map of a year
 	(landcover_maps; e.g. "CORINE", 2018): each class of the map with its broad land cover, without variable (with
@@ -903,7 +914,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 		source, what = {}, f"landcover_{landcover}_{year or ''}" + (f'_{other_year}' if other_year else '')
 	else:
 		source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-		                 band_reducer=band_reducer)
+		                 band_reducer=band_reducer, categorical=categorical)
 		if trend:
 			_dates(variable, sensor, source, 'trends', start=start, end=end)
 		what = _data(variable, sensor, source)
@@ -933,7 +944,8 @@ def region_stats(region: dict, variable: Optional[str] = None, sensor: Optional[
                  scale: Optional[float] = None, collection: Optional[str] = None, image: Optional[str] = None,
                  band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                  band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-                 terrain: Optional[str] = None, where: Optional[list] = None, interannual: str = 'mean',
+                 terrain: Optional[str] = None,
+                 categorical: bool = False, where: Optional[list] = None, interannual: str = 'mean',
                  stats: Optional[List[str]] = None, zones: Optional[dict] = None):
 	"""Statistics over each feature of a region of the map of a variable aggregated in time (METRIC; with temporal
 	'annual', 'monthly' or '16-day', then INTERANNUAL between the years), with the number of pixels. stats: any of
@@ -943,7 +955,7 @@ def region_stats(region: dict, variable: Optional[str] = None, sensor: Optional[
 	"Copernicus", "breaks": [1500, 2000, 2500]} (elevation bands), with a CSV and a chart. Required: region, and
 	variable and sensor or collection or image and band; start and end, except for the fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-	                 band_reducer=band_reducer)
+	                 band_reducer=band_reducer, categorical=categorical)
 	_ready()
 	files = {}
 	if zones:
@@ -968,13 +980,13 @@ def transect(line: list, variable: Optional[str] = None, sensor: Optional[str] =
              image: Optional[str] = None,
              band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
              band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-             terrain: Optional[str] = None, where: Optional[list] = None):
+             terrain: Optional[str] = None, categorical: bool = False, where: Optional[list] = None):
 	"""Profile of the map of a variable (as map_layer, also the fixed layers) along a line ([[lon, lat], ...], two
 	points or more), with the elevation: the mean of each segment of spacing metres (default: the length / points, at
 	least a pixel), e.g. the NDVI from the valley to the summit. Writes a CSV and returns the chart. Required: line,
 	and variable and sensor or collection or image and band; start and end, except for the fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-	                 band_reducer=band_reducer)
+	                 band_reducer=band_reducer, categorical=categorical)
 	_ready()
 	stem = _stem('transect', _data(variable, sensor, source), *(() if image else (metric, start, end)))
 	res = services.transect(line, variable, sensor, start, end, metric, temporal, interannual, season, quality,
@@ -996,7 +1008,7 @@ def export_image_to_drive(region: dict, variable: Optional[str] = None, sensor: 
                           name: Optional[str] = None, collection: Optional[str] = None, image: Optional[str] = None,
                           band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                           band_scale: Optional[float] = None, band_offset: Optional[float] = None,
-                          unit: Optional[str] = None, terrain: Optional[str] = None,
+                          unit: Optional[str] = None, terrain: Optional[str] = None, categorical: bool = False,
                           where: Optional[list] = None) -> str:
 	"""Export the map of a variable over a region to a GeoTIFF in a folder of the Google Drive of the Earth Engine
 	account (a batch task, without limits of size; it needs the user's own account, not the shared one). resolution:
@@ -1004,7 +1016,7 @@ def export_image_to_drive(region: dict, variable: Optional[str] = None, sensor: 
 	longitude) or e.g. 'EPSG:25830'. Check it with task_status. Required: region, and variable and sensor or
 	collection or image and band; start and end, except for the fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-	                 band_reducer=band_reducer)
+	                 band_reducer=band_reducer, categorical=categorical)
 	_ready()
 	return _text(services.export_image(region, variable, sensor, start, end, metric, temporal, interannual,
 	                                   season=season,
@@ -1042,7 +1054,8 @@ def download_image(region: dict, variable: Optional[str] = None, sensor: Optiona
                    clip: bool = True, collection: Optional[str] = None, image: Optional[str] = None,
                    band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                    band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-                   terrain: Optional[str] = None, where: Optional[list] = None, vmin: Optional[float] = None,
+                   terrain: Optional[str] = None,
+                   categorical: bool = False, where: Optional[list] = None, vmin: Optional[float] = None,
                    vmax: Optional[float] = None, percentiles: Optional[List[float]] = None) -> str:
 	"""Download the map of a variable over a region to a GeoTIFF on this computer (float32, NoData -9999), computed
 	by Earth Engine in tiles: for small regions (up to some million pixels); bigger ones, export_image_to_drive.
@@ -1051,7 +1064,7 @@ def download_image(region: dict, variable: Optional[str] = None, sensor: Optiona
 	percentiles, default [1, 99], or vmin and vmax). Required: region, and
 	variable and sensor or collection or image and band; start and end, except for the fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-	                 band_reducer=band_reducer)
+	                 band_reducer=band_reducer, categorical=categorical)
 	_ready()
 	stem = _stem(_data(variable, sensor, source), *(() if image else (metric, start, end)))
 	return _text(services.download_image(region, variable, sensor, start, end, metric, temporal, interannual,

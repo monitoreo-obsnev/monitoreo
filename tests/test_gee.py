@@ -257,6 +257,10 @@ CASES = {
 	                                                                'band': ['aet', 'def'], 'reducer': 'sum',
 	                                                                'use': 'collection', 'scale': 0.1, 'unit': 'mm'},
 	                                                     'period': ['2020-01-01', '2020-12-31']}},
+	# a map of classes (categorical): ESA WorldCover (10 m) at its own pixels, as stored, never interpolated
+	'map_custom_worldcover_categorical': {'kind': 'percentiles', 'region': GUAJARES,
+	                                      'spec': {'custom': {'asset': 'ESA/WorldCover/v200', 'band': 'Map',
+	                                                          'use': 'image', 'categorical': True}}},
 	'map_custom_worldclim_bio05_bio06_mean': {'kind': 'percentiles', 'region': GUAJARES,
 	                                          'spec': {'custom': {'asset': 'WORLDCLIM/V1/BIO',
 	                                                              'band': ['bio05', 'bio06'], 'reducer': 'mean',
@@ -266,14 +270,15 @@ CASES = {
 
 def _spec_args(s):
 	"""The arguments of the services for the spec S of a case: a variable of the catalog (ref) or, with custom, data of
-	Earth Engine by its ID (collection or image, band, band_reducer, band_scale, band_offset, unit, terrain)."""
+	Earth Engine by its ID (collection or image, band, band_reducer, band_scale, band_offset, unit, terrain,
+	categorical)."""
 	out = {'metric': s.get('metric', 'mean'), 'season': s.get('season'), 'quality': s.get('quality'),
 	       'where': s.get('where')}
 	c = s.get('custom')
 	if c:
 		out.update({c['use']: c['asset'], 'band': c['band'], 'band_reducer': c.get('reducer'),
 		            'band_scale': c.get('scale'), 'band_offset': c.get('offset'), 'unit': c.get('unit'),
-		            'terrain': c.get('terrain')})
+		            'terrain': c.get('terrain'), 'categorical': c.get('categorical')})
 	else:
 		out['ref'] = s['ref']
 	return out

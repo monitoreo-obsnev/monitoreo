@@ -453,7 +453,9 @@ def describe(asset):
 		             'band_offset.')
 	if any(b.get('classes') or b.get('bitmask') for b in bands):
 		notes.append('Bands with classes or bit flags (e.g. land cover or quality) are codes, not quantities: use the '
-		             'metric mode (or min/max), not the mean or the median.')
+		             'metric mode (or min/max), not the mean or the median; a fixed image of classes (a land cover '
+		             'map) is given with categorical: true, never interpolated nor averaged (the majority class on '
+		             'bigger pixels).')
 	if len(bands) > 1:
 		notes.append("Several bands can be combined into one value on each pixel: band=[...] with band_reducer 'sum' "
 		             "(e.g. monthly bands into a total) or 'mean' (e.g. the depth bands of a soil), with the same "

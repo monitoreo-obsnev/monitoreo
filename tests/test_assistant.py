@@ -1749,7 +1749,10 @@ def test_tools_of_the_mcp_server():
 	assert set(assistant.SOURCE) <= set(f['map_layer']['parameters']['properties'])
 	assert f['map_layer']['parameters']['properties']['band_scale'] == {'type': 'number'}
 	assert f['map_layer']['parameters']['properties']['season'] == {'type': 'array', 'items': {'type': 'string'}}
-	assert 'terrain: "slope" or "aspect"' in f['map_layer']['description']  # not said in the instructions
+	# terrain and categorical (TERRAIN_DOC) are said once, in the instructions, not in each tool
+	assert 'terrain: "slope" or "aspect"' not in f['map_layer']['description']
+	said = ' '.join(assistant.instructions().split())
+	assert 'With terrain, "slope" or "aspect"' in said and 'takes categorical true' in said
 	assert 'Required: region' in f['time_series']['description']  # what it needs, now that variable has a default
 	assert f['describe_asset']['parameters']['required'] == ['asset']
 	assert f['rgb_map']['parameters']['required'] == ['region', 'variable', 'sensor', 'start', 'end']
@@ -1759,7 +1762,7 @@ def test_tools_of_the_mcp_server():
 	for name in ('compare_series', 'compare_map', 'download_comparison'):
 		assert f[name]['parameters']['required'] == ['region', 'start', 'end', 'other_start', 'other_end'], name
 	assert f['map_layer']['parameters']['required'] == ['region']  # the fixed layers have no dates
-	assert 'its unit is then degree' in f['map_layer']['description']  # the slope and the aspect, in degrees
+	assert 'its unit is then degree' in said  # the slope and the aspect, in degrees (in the instructions)
 	assert 'limit' not in f['community_datasets']['parameters']['properties']
 	# an argument called title is an argument
 	assert assistant._compact({'title': 'X', 'properties': {'title': {'title': 'Title', 'type': 'string'}}}) == {

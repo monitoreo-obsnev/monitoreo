@@ -38,7 +38,7 @@ function regionOf(r, done, inside) {
 }
 
 // The spec of the case C: a variable of the catalog (ref) or, with custom ({asset, band, reducer, use, scale, offset,
-// unit, terrain}: band, one or a list of several combined with reducer), data of Earth Engine by its ID, whose entry
+// unit, terrain, categorical}: band, one or a list of several combined with reducer), data of Earth Engine by its ID, whose entry
 // (mo.customEntry) needs the type of the asset and the pixel size of the band (of the first one: mo.assetInfo, as
 // variable.native_scale): done(error), with C.spec carrying that entry
 function prepare(c, done) {
@@ -51,7 +51,8 @@ function prepare(c, done) {
 		try {
 			s.entry = mo.customEntry({asset: info.asset, type: info.type, dated: info.dated, band: custom.band,
 				reducer: custom.reducer, use: custom.use, m: info.scales[mo.bandsOf(custom.band)[0]],
-				scale: custom.scale, offset: custom.offset, unit: custom.unit, terrain: custom.terrain});
+				scale: custom.scale, offset: custom.offset, unit: custom.unit, terrain: custom.terrain,
+				categorical: custom.categorical});
 		} catch (e) {
 			return done(e);
 		}
