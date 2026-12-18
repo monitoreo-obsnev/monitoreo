@@ -59,6 +59,9 @@ switch between them; the texts of a report are shown as they are written:
         png: fig/trend_es.png             # the PNG of its chart to download (default: that of the tool, in English;
                                           # in a report in another language, none unless given)
         labels: {control: Control}        # the names shown of the regions or zones of its chart (and of this one only)
+        uses: [{variable: NDVI, sensor: Landsat}] # a result without its call (e.g. a table made from other results):
+                                          # the variables of the catalog it was made from, which the report lists and
+                                          # whose references it cites
       - file: ~/MonitorEO/trend_EVI_Modis_annual_2001-01-01_2024-12-31_20261028-233108.tif
                                           # or a file written by the MCP server: its call is read from its log
     downloads: [{path: report.pdf, title: Full report (PDF)}]
@@ -879,6 +882,23 @@ def _entry(variable, sensor):
 		return catalog.find(variable, sensor)
 	except (KeyError, TypeError, ValueError):
 		return None
+
+
+def _uses(item):
+	"""The variables of the catalog that a result ITEM without its call was made from (uses: [{variable, sensor}]), as
+	[(variable, sensor)]."""
+	out = []
+	for u in _list(item.get('uses')):
+		u = {'variable': u} if isinstance(u, str) else u
+		e = _entry(u.get('variable'), u.get('sensor')) if isinstance(u, dict) else None
+		if e is None:
+			raise ValueError(f"uses of {item.get('title') or 'a result'}: {u!r} is not a variable (and sensor) of the "
+			                 'catalog, as {variable: NDVI, sensor: Landsat}')
+		if not u.get('sensor') and sum(v.get('index') == e['index'] for v in catalog.load()['variables']) > 1:
+			raise ValueError(f"uses of {item.get('title') or 'a result'}: {e['index']} has several sensors, say which "
+			                 f"one: {{variable: {e['index']}, sensor: ...}}")
+		out.append((e['index'], e['sensor']))  # as the catalog names them (those of the calls are the same)
+	return out
 
 
 def _vname(entry, lang='en'):
@@ -1711,6 +1731,8 @@ def _variables(items, lang='en'):
 		if is_profile(it.get('tool'), a) and a.get('other_variable'):
 			o = _other_args(a)
 			add(o['variable'], o['sensor'])
+		for var, sensor in _uses(it):  # those that a result without its call was made from
+			add(var, sensor)
 	return list(out.values())
 
 
@@ -1828,7 +1850,15 @@ def build(spec, rid, base, folders, log, folder, reserved=None):
 	files = _Files(folder, reserved, lang)
 	items = list(_items(spec, base, folders, log))
 	published = str(spec.get('published') or dt.date.today().isoformat())[:10]
-	refs, credits, numbers = references.of_items(items, dt.date.fromisoformat(published))
+	# the variables that results without their call were made from (uses) are cited as those of a call
+	uses = [[{'tool': None, 'args': {'variable': v, 'sensor': s}, 'result': {}} for v, s in _uses(it)] for it in items]
+	refs, credits, numbers = references.of_items(items + [u for us in uses for u in us],
+	                                             dt.date.fromisoformat(published))
+	k, own_numbers = len(items), []
+	for i, us in enumerate(uses):
+		own_numbers.append(sorted(set(numbers[i]).union(*numbers[k:k + len(us)])))
+		k += len(us)
+	numbers = own_numbers
 	results = []
 	own = []  # the series with trend: true
 	from .report import manual_links
@@ -1970,6 +2000,8 @@ def publish(spec, site=None, base=None, log=None):
 		basemap_of(it.get('basemap'))  # before writing anything
 		view_of(it.get('view'))
 		labels_of(it.get('labels'))
+		if it is not spec:
+			_uses(it)
 	folders = [_path(p, base) for p in _list(spec.get('files'))]
 	reports = os.path.join(site, 'reports')
 	final = os.path.join(reports, rid)
