@@ -10,13 +10,15 @@ three months; see the date of the index, DATE):
     python -m monitoreo.municipalities harvest DIR          # the polygons, from the WFS (GeoJSON files in DIR)
     python -m monitoreo.municipalities index DIR            # the index of the package, from them
     python -m monitoreo.municipalities upload DIR --project ee-ugr-default-project   # the table of Earth Engine
+    python -m monitoreo.municipalities attribute --project ee-ugr-default-project    # its attribution, if lacking
 
 Each municipality is identified by its code of the INE (5 digits: province and municipality, e.g. '18134' Monachil):
 {"admin3": "18134"} as a region, or a list of them. The 81 shared lands (mancomunidades, facerías, parzonerías) and
 the territories without a municipality (Gibraltar, the islands of the north of Africa...) of the service are left out.
 
 Licence: CC BY 4.0 ign.es (the conditions of use of the IGN, Orden FOM/2807/2015): the results of a region of them
-credit it (CREDIT)."""
+credit it (CREDIT). Every municipality of the table carries the source, citation, licence and modifications of the data
+(attribution), which an export of Earth Engine keeps, and the asset those and a description (metadata)."""
 
 import gzip
 import json
@@ -25,6 +27,8 @@ import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
+
+from . import tables
 
 WFS = 'https://www.ign.es/wfs-inspire/unidades-administrativas'
 ASSET = 'projects/ee-ugr-default-project/assets/monitoreo/municipalities_es'  # public: every account can read it
@@ -36,6 +40,9 @@ CREDIT = ('Municipalities of Spain: derived from the INSPIRE administrative unit
 NS = ('xmlns(au,http://inspire.ec.europa.eu/schemas/au/4.0),xmlns(gn,http://inspire.ec.europa.eu/schemas/gn/4.0),'
       'xmlns(xlink,http://www.w3.org/1999/xlink)')
 ORDER = 'https://inspire.ec.europa.eu/codelist/AdministrativeHierarchyLevel/{}Order'
+CITATION = ('Instituto Geográfico Nacional (IGN). Unidades administrativas (INSPIRE), servicio WFS: '
+            f'{WFS}. CC BY 4.0 ign.es')  # the attribution the conditions of use of the IGN ask for
+SOURCE = 'https://www.ign.es/'  # the original data, and their current versions (Centro de Descargas del CNIG)
 PAGE = 250  # features of each request of the WFS
 USER_AGENT = 'MonitorEO (monitoreo.municipalities)'
 
@@ -203,6 +210,11 @@ def label(code):
 
 TOLERANCE = 0.0001  # degrees (about 10 m, below the 40 m of uncertainty of the boundaries of the IGN)
 MAX_AREA_CHANGE = 0.005  # of the area of a municipality: a smaller one (e.g. Llocnou de la Corona) is kept as it is
+# what MonitorEO changed of the data of the IGN (the property modifications of every municipality of the table)
+MODIFICATIONS = ('only the municipalities (the shared lands and the territories without a municipality left out); the '
+                 f'polygons simplified with GDAL SimplifyPreserveTopology, {TOLERANCE} degrees (about 10 m), unless the '
+                 f'area of the municipality would change by more than {MAX_AREA_CHANGE:.1%}; coordinates rounded to 6 '
+                 'decimals; planar geometries in EPSG:4326')
 
 
 def simplified(geometry, tolerance=TOLERANCE):
@@ -226,8 +238,9 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, tolerance=TOLERANCE, p
 	into ASSET, and the parts deleted. The polygons are simplified with TOLERANCE degrees (see simplified: about 10 m,
 	a third of the bytes to send; their areas change by 0.01 % in the median, 0.14 % in 99 % of them). Uses the credentials given to ee.Initialize before (those of the owner of the
 	project). Each municipality has the properties code, name, province, region, national_code and search (its name in
-	lower case and without accents, see _plain: the Earth Engine app finds them with it). Returns the state of the last
-	export."""
+	lower case and without accents, see _plain: the Earth Engine app finds them with it) and those of its source,
+	citation, licence and modifications (attribution), and the asset those and a description (metadata). Returns the
+	state of the last export."""
 	import time
 
 	import ee
@@ -259,7 +272,8 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, tolerance=TOLERANCE, p
 	ids, tasks = [], []
 	for i, feats in enumerate(parts):  # every part at once, then their wait
 		fc = ee.FeatureCollection([ee.Feature(ee.Geometry(f['geometry'], None, False),
-		                                      dict(f['properties'], search=_plain(f['properties']['name'])))
+		                                      dict(f['properties'], search=_plain(f['properties']['name']),
+		                                           **attribution()))
 		                           for f in feats])  # search: the name to find it in Earth Engine (the app)
 		pid = f'{asset}_part{i:02d}'
 		task = ee.batch.Export.table.toAsset(fc, f'municipalities_part{i:02d}', pid)
@@ -276,10 +290,32 @@ def upload(folder, project, asset=ASSET, chunk=3_500_000, tolerance=TOLERANCE, p
 	task = ee.batch.Export.table.toAsset(merged, 'municipalities_es', asset)
 	task.start()
 	wait(task)
-	ee.data.setAssetAcl(asset, {'all_users_can_read': True})
+	tables.set_metadata(ee, asset, metadata())
 	for p in ids:
 		ee.data.deleteAsset(p)
 	return task.status()
+
+
+def attribution():
+	"""The properties of attribution of every municipality of the table (monitoreo.tables): an export of Earth Engine
+	keeps them."""
+	return tables.feature_properties(SOURCE, CITATION, MODIFICATIONS)
+
+
+def metadata():
+	"""The properties of the asset of the table: those of every municipality (attribution), its title, provider and a
+	description."""
+	description = (f'The municipalities of Spain of MonitorEO (https://github.com/monitoreo-obsnev/monitoreo), derived '
+	               f'from: {CITATION} ({tables.LICENSE_URL}). Modified by MonitorEO: {MODIFICATIONS}. Original data and '
+	               f'current versions: {SOURCE}.')
+	return tables.asset_properties('Municipalities of Spain (IGN)', 'Instituto Geográfico Nacional (IGN)', description,
+	                               attribution())
+
+
+def attribute(asset=ASSET, progress=print, pause=10):
+	"""Add the attribution to every municipality of the table ASSET that is already there, and the metadata to the
+	asset, without its harvest (monitoreo.tables.attribute)."""
+	return tables.attribute(asset, attribution(), metadata(), progress, pause)
 
 
 def credentials(account):
@@ -317,6 +353,11 @@ def main(argv=None):
 	s.add_argument('--project', required=True)
 	s.add_argument('--asset', default=ASSET)
 	s.add_argument('--account', help='the Google account of gcloud that uploads it (default: that of earthengine)')
+	s = sub.add_parser('attribute', help='the source, licence and modifications of the data in the table, if it lacks '
+	                                     'them (without a harvest)')
+	s.add_argument('--project', required=True)
+	s.add_argument('--asset', default=ASSET)
+	s.add_argument('--account', help='the Google account of gcloud that owns it (default: that of earthengine)')
 	a = p.parse_args(argv)
 	if a.cmd == 'harvest':
 		print(harvest(a.folder, start=a.start, page_size=a.page), 'municipalities', flush=True)
@@ -324,8 +365,8 @@ def main(argv=None):
 		print(make_index(a.folder, a.date), 'municipalities in', INDEX)
 	else:
 		import ee
-		ee.Initialize(credentials(a.account) if a.account else None, project=a.project)
-		print(upload(a.folder, a.project, a.asset))
+		ee.Initialize(credentials(a.account) if a.account else 'persistent', project=a.project)  # the saved ones
+		print(upload(a.folder, a.project, a.asset) if a.cmd == 'upload' else attribute(a.asset))
 
 
 if __name__ == '__main__':

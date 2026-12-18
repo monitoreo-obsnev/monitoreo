@@ -86,7 +86,7 @@ HELP = {
 		'only for research: who spends them cannot compute with it until the next month. MonitorEO warns when Earth '
 		'Engine has put the project in <b>restricted mode</b> (its noncommercial compute quota spent: computations are '
 		'slow and may fail with too many requests).</p>'
-		+ manual('Getting-started'),
+		+ manual('Earth-Engine-account#3-your-project-in-monitoreo'),
 	'region':
 		'<p>What is computed over:</p><ul>'
 		'<li><b>Layer</b>: the polygons of a layer of the project, the selected ones or, if there is no selection, all '

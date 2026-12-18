@@ -3664,11 +3664,24 @@ def _watch_updates(assistant, every=6 * 3600):
 
 def _webview():
 	"""The module webview (pywebview), or None if it is not installed."""
+	_window_without_gpu()
 	try:
 		import webview
 		return webview
 	except Exception:  # not installed, or without what it needs (Linux without GTK nor Qt)
 		return None
+
+
+def _window_without_gpu(environ=None, platform=None):
+	"""On Linux, the window draws without what fails on some GPUs: QtWebEngine (Chromium) without the GPU, WebKitGTK
+	without its DMA-BUF renderer, the engines of pywebview there. Where they cannot use it ("GBM: Buffer creation
+	failed", in virtual machines or with some drivers) the window stays blank, and the page of the assistant does not
+	need it. What the user set in these variables stays."""
+	environ = os.environ if environ is None else environ
+	if not (platform or sys.platform).startswith('linux'):
+		return
+	environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--disable-gpu')
+	environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 
 
 WINDOW_TEXTS = {  # of pywebview: the question when the window closes while computing, and the menu of macOS

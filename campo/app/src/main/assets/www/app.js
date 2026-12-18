@@ -276,7 +276,14 @@
       $('pp-an').onclick = function () { add(true); };
     }, 0);
   }
-  map.on('click', function (ev) { newPointPopup(ev.latlng.lat, ev.latlng.lng); });
+  map.on('click', function (ev) {
+    var c = gridPixelAt(ev.latlng.lat, ev.latlng.lng);  // on a pixel of the grid shown: the point at its centre
+    if (c) {
+      var g = gridShown.area.grid;
+      return newPointPopup(c[1], c[0], '<div class="small muted">' + esc(t('Centro del píxel de {0}', gridName(g))) + ' · ' + esc(g.crs) + '</div>');
+    }
+    newPointPopup(ev.latlng.lat, ev.latlng.lng);
+  });
 
   // A new point chosen on the map from another tab (the assistant): once saved, it is selected and that tab comes back.
   var pickReturn = null;
@@ -317,6 +324,7 @@
     map.removeLayer(BASES[base].layer);
     base = (base + 1) % BASES.length;
     BASES[base].layer.addTo(map).bringToBack();
+    drawGrid(true);  // its colour is that of this base map
     toast(BASES[base].name);
   };
   $('btn-clear-layer').onclick = function () {
@@ -380,11 +388,18 @@
     });
     var free = dl.free !== undefined ? ' · ' + t('libre en el teléfono para la app: {0}', mb(dl.free)) : '';
     var too = n > DL_MAX_TILES;
-    $('dl-est').innerHTML = t('Zona de {0} × {1}', km(w), km(h)) + '<br><b>' + (a.bases.length ? '≈ ' + mb(bytes) : t('elige un mapa')) +
-      '</b> · ' + t('{0} teselas', i18n.int(n)) + '<span class="muted small">' + free + '</span>' +
+    var grid = $('dl-grid').checked, s = CampoGrid.sensor($('dl-sensor').value), gn = grid ? CampoGrid.estimate(s, b) : 0;
+    var gtoo = gn > CampoGrid.MAX;
+    $('dl-sensor').disabled = !grid;
+    $('dl-est').innerHTML = t('Zona de {0} × {1}', km(w), km(h)) + '<br><b>' +
+      (a.bases.length ? '≈ ' + mb(bytes) : grid ? t('solo la grilla') : t('elige un mapa o la grilla')) + '</b>' +
+      (a.bases.length ? ' · ' + t('{0} teselas', i18n.int(n)) : '') + '<span class="muted small">' + free + '</span>' +
+      (grid ? '<br>' + esc(t('Grilla de {0}: ≈ {1} píxeles', s.name, i18n.int(gn))) : '') +
       (too ? '<div class="warn">' + t('Zona demasiado grande para este detalle (máx. {0} teselas): acerca el mapa o baja el detalle.',
-        i18n.int(DL_MAX_TILES)) + '</div>' : '');
-    $('dl-go').disabled = too || !a.bases.length || (dl.free !== undefined && bytes > dl.free);
+        i18n.int(DL_MAX_TILES)) + '</div>' : '') +
+      (gtoo ? '<div class="warn">' + t('Demasiados píxeles para la grilla (máx. {0}): acerca el mapa o elige un sensor de píxel más grande.',
+        i18n.int(CampoGrid.MAX)) + '</div>' : '');
+    $('dl-go').disabled = too || gtoo || (!a.bases.length && !grid) || (dl.free !== undefined && bytes > dl.free);
   }
   function dlZoomOptions() {
     var lat = map.getCenter().lat, sel = $('dl-zoom').value || S.dlZoom || '16';
@@ -407,6 +422,11 @@
     $('dl-go').textContent = t('Descargar');
     $('dl-cancel').textContent = t('Cancelar');
     BASES.forEach(function (b) { $('dl-' + b.id).checked = (S.dlBases || [BASES[base].id]).indexOf(b.id) >= 0; });
+    if (!$('dl-sensor').options.length) {
+      $('dl-sensor').innerHTML = CampoGrid.SENSORS.map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('');
+    }
+    $('dl-grid').checked = !!S.dlGrid;
+    $('dl-sensor').value = CampoGrid.sensor(S.dlSensor).id;
     allAreas().then(function (as) { $('dl-name').value = t('Zona {0}', as.length + 1); });
     dlZoomOptions();
     setTimeout(function () {
@@ -425,7 +445,7 @@
     $('dl-sheet').classList.add('hidden');
   }
   map.on('moveend zoomend', function () { if (dl && !dl.running) { dlZoomOptions(); dlEstimate(); } });
-  ['dl-zoom', 'dl-sat', 'dl-topo'].forEach(function (id) { $(id).addEventListener('change', dlEstimate); });
+  ['dl-zoom', 'dl-sat', 'dl-topo', 'dl-grid', 'dl-sensor'].forEach(function (id) { $(id).addEventListener('change', dlEstimate); });
   $('btn-dl').onclick = dlOpen;
   $('dl-cancel').onclick = function () {
     if (dl && dl.running) { dl.cancel = true; return; }
@@ -433,24 +453,28 @@
   };
 
   $('dl-go').onclick = function () {
-    if (!navigator.onLine) return toast(t('Sin conexión: descarga la zona con wifi antes de salir'));
-    var a = dlArea();
+    var a = dlArea(), withGrid = $('dl-grid').checked, sen = CampoGrid.sensor($('dl-sensor').value);
+    if (!a.bases.length && !withGrid) return;
+    // only the grid: also offline, computed on the phone
+    if (a.bases.length && !navigator.onLine) return toast(t('Sin conexión: descarga la zona con wifi antes de salir'));
     a.id = 'a' + Date.now().toString(36);
     a.name = ($('dl-name').value || t('Zona')).slice(0, 60);
     a.created = new Date().toISOString();
     a.zmin = DL_ZMIN;
-    S.dlZoom = String(a.zmax); S.dlBases = a.bases; saveSettings();
+    S.dlZoom = String(a.zmax); S.dlBases = a.bases; S.dlGrid = withGrid; S.dlSensor = sen.id; saveSettings();
     var keys = tileKeys(a), byId = {};
     BASES.forEach(function (b) { byId[b.id] = b; });
     dl.running = true;
     $('dl-go').classList.add('hidden');
     $('dl-cancel').textContent = t('Detener');
     $('dl-prog').classList.remove('hidden');
-    var done = 0, bytes = 0, failed = 0, next = 0, pending = [];
+    $('dl-bar').style.width = '0';
+    var done = 0, bytes = 0, failed = 0, next = 0, pending = [], gridNote = '';
+    function say(text) { $('dl-ptext').textContent = text; }
     function progress() {
       $('dl-bar').style.width = (100 * done / keys.length).toFixed(1) + '%';
-      $('dl-ptext').textContent = t('{0} de {1} teselas', i18n.int(done), i18n.int(keys.length)) + ' · ' +
-        mb(bytes) + (failed ? ' · ' + t('{0} fallidas', failed) : '') + '. ' + t('Deja la app abierta.');
+      say(t('{0} de {1} teselas', i18n.int(done), i18n.int(keys.length)) + ' · ' +
+        mb(bytes) + (failed ? ' · ' + t('{0} fallidas', failed) : '') + '. ' + t('Deja la app abierta.'));
     }
     function flush() {
       if (!pending.length) return Promise.resolve();
@@ -481,37 +505,233 @@
         }, function () { failed++; });
       }).then(function () { done++; if (done % 10 === 0 || done === keys.length) progress(); return worker(); });
     }
-    progress();
-    var workers = [];
-    for (var i = 0; i < 6; i++) workers.push(worker());
-    Promise.all(workers).then(flush).then(function () {
-      var cancelled = dl.cancel;
-      a.tiles = done; a.bytes = bytes; a.failed = failed; a.complete = !cancelled && !failed;
-      return tx('readwrite', function (os) { os.put(a); }, 'areas').then(function () {
-        dl.running = false;
-        $('dl-cancel').textContent = t('Cerrar');
-        $('dl-ptext').textContent = (cancelled ? t('Detenida: {0}, {1} teselas, {2}', a.name, i18n.int(done), mb(bytes)) :
-          t('Listo: {0}, {1} teselas, {2}', a.name, i18n.int(done), mb(bytes))) +
-          (failed ? ' ' + t('({0} no se pudieron descargar: vuelve a descargar la zona para completarla)', failed) : '') +
-          '. ' + t('Se ve sin conexión hasta el detalle elegido.');
-        BASES[base].layer.redraw();
-      });
-    }).catch(function (e) {
+    function finished(text) {
       dl.running = false;
       $('dl-cancel').textContent = t('Cerrar');
-      $('dl-ptext').textContent = t('Error: {0}', errText(e)) + (/quota/i.test(errText(e)) ? ' ' + t('(sin espacio en el teléfono)') : '');
+      say(text);
+    }
+    // first the grid (if it fails, the tiles go on), then the tiles
+    var gridStep = !withGrid ? Promise.resolve() : computeGrid(sen, a.bounds, say).then(function (g) {
+      a.grid = g;
+      gridNote = gridSummary(g);
+    }, function (e) { gridNote = t('Sin grilla: {0}', errText(e)); });
+    gridStep.then(function () {
+      if (dl.cancel || !keys.length) return;
+      progress();
+      var workers = [];
+      for (var i = 0; i < 6; i++) workers.push(worker());
+      return Promise.all(workers).then(flush);
+    }).then(function () {
+      var cancelled = dl.cancel;
+      a.tiles = done; a.bytes = bytes; a.failed = failed; a.complete = !cancelled && !failed;
+      if (!a.bases.length && !a.grid) return finished(gridNote);  // nothing to keep
+      return tx('readwrite', function (os) { os.put(a); }, 'areas').then(function () {
+        var head = !a.bases.length ? t('Listo: {0}', a.name) + '.' :
+          (cancelled ? t('Detenida: {0}, {1} teselas, {2}', a.name, i18n.int(done), mb(bytes)) :
+            t('Listo: {0}, {1} teselas, {2}', a.name, i18n.int(done), mb(bytes))) +
+          (failed ? ' ' + t('({0} no se pudieron descargar: vuelve a descargar la zona para completarla)', failed) : '') +
+          '. ' + t('Se ve sin conexión hasta el detalle elegido.');
+        finished(head + (gridNote ? ' ' + gridNote : ''));
+        if (a.bases.length) BASES[base].layer.redraw();
+        if (a.grid) showGrid(a, false);
+      });
+    }).catch(function (e) {
+      finished(t('Error: {0}', errText(e)) + (/quota/i.test(errText(e)) ? ' ' + t('(sin espacio en el teléfono)') : ''));
     });
   };
+
+  // The pixel grid of an area --------------------------------------------------------------------------------------
+  // Earth Engine first: Geometry.coveringGrid of the area in the projection of the band of the latest image of the
+  // sensor; without it (offline, or if it fails), grid.js computes it on the phone, if all its checks pass. The grid is
+  // kept with its area (store areas). One grid is shown at a time (S.gridArea): the outline of the area, its cells as
+  // thin lines and their centres fainter, by the size of a pixel on the screen, in a pane and a canvas of their own,
+  // redrawn only when that changes. Tapping a pixel makes a new point at its centre.
+
+  var EE_WAIT = [90000, 180000];  // ms for the size of the grid, and for its cells
+  map.createPane('grid').style.zIndex = 450;
+  var gridRenderer = L.canvas({pane: 'grid'});
+  var gridLayer = L.layerGroup().addTo(map);
+  var gridShown = null;  // {area, key, level}
+
+  function gridName(g) { return CampoGrid.sensor(g.sensor).name; }
+  function gridSource(g) {
+    return (g.source === 'ee' ? t('de Earth Engine') : t('calculada en el teléfono')) +
+      (g.agree === false ? ' (' + t('distinta de la del teléfono') + ')' : '');
+  }
+  function gridSummary(g) {
+    return t('Grilla de {0}: {1} píxeles, {2}, {3}.', gridName(g), i18n.int(g.n), g.crs, gridSource(g)) +
+      (g.eeError ? ' ' + t('(Earth Engine: {0})', g.eeError) : '') +
+      (g.warnings && g.warnings.length ? ' ' + t('Atención: {0}.', g.warnings.map(CampoGrid.text).join('; ')) : '');
+  }
+  function gridError(m) { var e = new Error(CampoGrid.text(m)); e.raw = m; return e; }
+  function withTimeout(p, ms) {
+    return new Promise(function (resolve, reject) {
+      var timer = setTimeout(function () { reject(new Error(t('Earth Engine no respondió a tiempo'))); }, ms);
+      p.then(function (v) { clearTimeout(timer); resolve(v); }, function (e) { clearTimeout(timer); reject(e); });
+    });
+  }
+
+  // The grid of Earth Engine. Too many pixels is an error, not a reason to compute it on the phone (e.final).
+  function eeGrid(s, b, say) {
+    return connect().then(function () {
+      var rect = ee.Geometry.Rectangle([b[1], b[0], b[3], b[2]], null, false);  // flat, not geodesic
+      // a method of the server: it exists once Earth Engine is initialized
+      if (typeof rect.coveringGrid !== 'function') throw gridError({msg: 'esta versión de Earth Engine no tiene coveringGrid', args: []});
+      var col = ee.ImageCollection(s.coll).filterBounds(ee.Geometry.Point([(b[1] + b[3]) / 2, (b[0] + b[2]) / 2]));
+      var now = ee.Date(Date.now()), recent = col.filterDate(now.advance(-1, 'year'), now);
+      var img = ee.Image(ee.Algorithms.If(recent.size().gt(0), recent.sort('system:time_start', false).first(),
+        col.sort('system:time_start', false).first()));
+      var proj = img.select(s.band).projection();  // always a band: those of MOD09GA have different projections
+      var cells = rect.coveringGrid(proj);
+      var info = ee.Algorithms.If(col.limit(1).size().eq(0), ee.Dictionary({}),
+        ee.Dictionary({proj: proj, n: cells.size(), id: img.get('system:index')}));
+      say(t('Grilla de {0}: consultando Earth Engine…', s.name));
+      return withTimeout(evaluate(info), EE_WAIT[0]).then(function (d) {
+        if (!d || !d.proj || !d.proj.crs) throw gridError({msg: 'no hay imágenes de {0} en esta zona', args: [s.name]});
+        if (!(d.n > 0)) throw gridError({msg: 'la zona no tiene píxeles', args: []});
+        if (d.n > CampoGrid.MAX) {
+          var e = gridError({msg: 'demasiados píxeles ({0}; máx. {1}): acerca el mapa', args: [d.n, CampoGrid.MAX]});
+          e.final = true;
+          throw e;
+        }
+        say(t('Grilla de {0}: descargando {1} píxeles de Earth Engine…', s.name, i18n.int(d.n)));
+        // all the cells at once: reduceColumns avoids the limit of 5000 elements of a FeatureCollection
+        var list = cells.map(function (f) {
+          var g = f.geometry();
+          return ee.Feature(null, {c: g.centroid(0.01).coordinates(), r: g.transform('EPSG:4326', 0.01).coordinates().get(0)});
+        }).reduceColumns(ee.Reducer.toList(2), ['c', 'r']).get('list');
+        return withTimeout(evaluate(list), EE_WAIT[1]).then(function (rows) {
+          var out;
+          try { out = CampoGrid.fromEE(rows, d.n); } catch (m) { throw gridError(m); }
+          var c = CampoGrid.check(s, b);
+          return {sensor: s.id, crs: CampoGrid.crsLabel(d.proj.crs), n: out.length, cells: out, source: 'ee', image: d.id,
+            agree: CampoGrid.agree(s, b, out, d.proj.crs), warnings: c.error ? [] : c.warnings};
+        });
+      });
+    });
+  }
+
+  // The grid of sensor S over the bounds B: that of Earth Engine, else that of the phone (offline only that one)
+  function computeGrid(s, b, say) {
+    function local(eeError) {
+      var g;
+      try { g = CampoGrid.compute(s, b); } catch (m) {
+        var why = CampoGrid.text(m);
+        throw new Error(eeError ? t('Earth Engine: {0}. En el teléfono: {1}', eeError, why) : why);
+      }
+      var out = {sensor: s.id, crs: g.crs, n: g.n, cells: g.cells, source: 'phone', warnings: g.warnings};
+      if (eeError) out.eeError = eeError;
+      return out;
+    }
+    if (!navigator.onLine) return Promise.resolve().then(function () { return local(); });
+    return eeGrid(s, b, say).catch(function (e) {
+      if (e.final) throw e;
+      var why = errText(e);
+      say(t('Earth Engine no pudo ({0}): calculando la grilla en el teléfono…', why));
+      return new Promise(function (r) { setTimeout(r, 30); }).then(function () { return local(why); });  // the text first
+    });
+  }
+
+  function gridColor() { return BASES[base].id === 'sat' ? '#ffe14d' : '#b4500f'; }  // light yellow on the satellite
+  function gridOpacity() { return S.gridOpacity === undefined ? 100 : S.gridOpacity; }
+  function drawGrid(force) {
+    if (!gridShown) return;
+    var a = gridShown.area, g = a.grid, b = a.bounds, color = gridColor();
+    var mpp = 156543.03392 * Math.cos((b[0] + b[2]) / 2 * Math.PI / 180) / Math.pow(2, map.getZoom());
+    var lv = CampoGrid.level(CampoGrid.sensor(g.sensor).scale, mpp);
+    var key = lv.level + '|' + (lv.level === 2 ? Math.round(lv.radius * 2) : 0) + '|' + color;
+    if (!force && key === gridShown.key) return;
+    gridShown.key = key;
+    gridShown.level = lv.level;
+    gridLayer.clearLayers();
+    var opts = {renderer: gridRenderer, pane: 'grid', interactive: false};
+    L.rectangle([[b[0], b[1]], [b[2], b[3]]], Object.assign({color: color, weight: 1.5, dashArray: '6 4', fill: false}, opts)).addTo(gridLayer);
+    if (lv.level >= 1) {  // one polyline with all the rings
+      L.polyline(g.cells.map(function (c) {
+        var r = [];
+        for (var k = 2; k < c.length; k += 2) r.push([c[k + 1], c[k]]);
+        r.push([c[3], c[2]]);
+        return r;
+      }), Object.assign({color: color, weight: 0.8, opacity: 0.9}, opts)).addTo(gridLayer);
+    }
+    if (lv.level >= 2) {
+      g.cells.forEach(function (c) {
+        L.circleMarker([c[1], c[0]], Object.assign({radius: lv.radius, stroke: false, fillColor: color, fillOpacity: 0.55}, opts)).addTo(gridLayer);
+      });
+    }
+  }
+  map.on('zoomend', function () { drawGrid(false); });
+  function gridControl() {
+    var a = gridShown.area, g = a.grid, op = gridOpacity();
+    $('grid-ctl').innerHTML = '<div class="row between"><b>' + esc(t('Grilla de {0}', gridName(g))) + '</b>' +
+      '<button id="gc-rm" class="small" title="' + esc(t('Quitar la grilla del mapa (sigue guardada con la zona)')) + '">' + t('Quitar') + '</button></div>' +
+      '<div class="muted">' + esc(a.name) + ' · ' + esc(g.crs) + '</div>' +
+      '<label class="opacity">' + t('Opacidad') + ' <span id="gc-op">' + op + ' %</span><input id="gc-range" type="range" min="0" max="100" step="5" value="' + op + '"></label>';
+    $('gc-range').oninput = function () {
+      var v = Number($('gc-range').value);
+      $('gc-op').textContent = v + ' %';
+      S.gridOpacity = v;
+      map.getPane('grid').style.opacity = v / 100;
+    };
+    $('gc-range').onchange = saveSettings;
+    $('gc-rm').onclick = function () {
+      hideGrid();
+      drawAreas();
+      toast(t('Grilla quitada del mapa. Vuelve a mostrarla en Ajustes → Mapas sin conexión.'), 5000);
+    };
+    $('grid-ctl').classList.remove('hidden');
+  }
+  function showGrid(a, fit) {
+    if (!a || !a.grid) return;
+    gridShown = {area: a};
+    S.gridArea = a.id;
+    saveSettings();
+    map.getPane('grid').style.opacity = gridOpacity() / 100;
+    drawGrid(true);
+    gridControl();
+    if (!fit) return;
+    var b = a.bounds;
+    showTab('map');
+    setTimeout(function () { map.invalidateSize(); map.fitBounds([[b[0], b[1]], [b[2], b[3]]]); }, 0);
+    toast(t('Grilla de {0} ({1}). Toca un píxel para guardar su centro.', gridName(a.grid), a.grid.crs), 5000);
+  }
+  function hideGrid() {
+    gridShown = null;
+    delete S.gridArea;
+    saveSettings();
+    gridLayer.clearLayers();
+    $('grid-ctl').classList.add('hidden');
+  }
+  // the cell of the grid shown (if its cells are drawn) that holds the point, or null
+  function gridPixelAt(lat, lon) {
+    if (!gridShown || !(gridShown.level >= 1)) return null;
+    var cells = gridShown.area.grid.cells, k = CampoGrid.cellAt(cells, lon, lat);
+    return k < 0 ? null : cells[k];
+  }
+  if (S.gridArea) {  // the grid shown when the app was closed
+    allAreas().then(function (as) {
+      var a = as.filter(function (x) { return x.id === S.gridArea; })[0];
+      if (a && a.grid) showGrid(a, false); else { delete S.gridArea; saveSettings(); }
+    });
+  }
 
   function drawAreas() {
     return allAreas().then(function (as) {
       as.sort(function (a, b) { return a.created < b.created ? 1 : -1; });
       $('area-list').innerHTML = as.length ? as.map(function (a) {
-        var names = a.bases.map(function (id) { return BASES.filter(function (b) { return b.id === id; })[0].name; }).join(' ' + t('y') + ' ');
-        return '<li><div><div class="name">' + esc(a.name) + '</div><div class="sub">' + esc(names) + ' · ' + mb(a.bytes) + ' · ' +
-          t('{0} teselas', i18n.int(a.tiles)) + ' · ' + t('hasta zoom {0}', a.zmax) + ' · ' + i18n.date(a.created) +
-          (a.complete ? '' : ' · ' + t('incompleta')) + '</div></div><div class="acts"><button class="small" data-see="' + esc(a.id) +
-          '">' + t('Ver') + '</button><button class="small" data-del="' + esc(a.id) + '">' + t('Borrar') + '</button></div></li>';
+        var bits = [];
+        if (a.bases.length) {  // an area can have only its grid
+          var names = a.bases.map(function (id) { return BASES.filter(function (b) { return b.id === id; })[0].name; }).join(' ' + t('y') + ' ');
+          bits.push(esc(names), mb(a.bytes), t('{0} teselas', i18n.int(a.tiles)), t('hasta zoom {0}', a.zmax));
+        }
+        if (a.grid) bits.push(esc(t('grilla de {0}: {1} píxeles, {2}', gridName(a.grid), i18n.int(a.grid.n), gridSource(a.grid))));
+        bits.push(i18n.date(a.created));
+        if (!a.complete) bits.push(t('incompleta'));
+        var shown = S.gridArea === a.id;
+        return '<li><div><div class="name">' + esc(a.name) + '</div><div class="sub">' + bits.join(' · ') + '</div></div>' +
+          '<div class="acts"><button class="small" data-see="' + esc(a.id) + '">' + t('Ver') + '</button>' +
+          (a.grid ? '<button class="small" data-grid="' + esc(a.id) + '">' + (shown ? t('Ocultar grilla') : t('Grilla')) + '</button>' : '') +
+          '<button class="small" data-del="' + esc(a.id) + '">' + t('Borrar') + '</button></div></li>';
       }).join('') : '<li class="muted small">' + t('Aún no hay mapas descargados.') + '</li>';
       return as;
     });
@@ -521,12 +741,17 @@
     var b = ev.target.closest('button');
     if (!b) return;
     allAreas().then(function (as) {
-      var id = b.getAttribute('data-see') || b.getAttribute('data-del');
+      var id = b.getAttribute('data-see') || b.getAttribute('data-grid') || b.getAttribute('data-del');
       var a = as.filter(function (x) { return x.id === id; })[0];
       if (!a) return;
       var bb = [[a.bounds[0], a.bounds[1]], [a.bounds[2], a.bounds[3]]];
+      if (b.hasAttribute('data-grid')) {
+        if (S.gridArea === a.id) { hideGrid(); drawAreas(); } else showGrid(a, true);
+        return;
+      }
       if (b.hasAttribute('data-see')) {
-        if (a.bases.indexOf(BASES[base].id) < 0) $('btn-base').onclick();
+        if (a.bases.length && a.bases.indexOf(BASES[base].id) < 0) $('btn-base').onclick();
+        if (a.grid) return showGrid(a, true);  // the area framed, with its grid
         showTab('map');
         if (areaBox) map.removeLayer(areaBox);
         areaBox = L.rectangle(bb, {color: '#e8a33d', weight: 2, fill: false, dashArray: '6 4', interactive: false}).addTo(map);
@@ -540,7 +765,12 @@
       var gone = tileKeys(a).filter(function (k) { return !keep[k]; });
       tx('readwrite', function (os) { gone.forEach(function (k) { os.delete(k); }); }, 'tiles').then(function () {
         return tx('readwrite', function (os) { os.delete(a.id); }, 'areas');
-      }).then(function () { toast(t('Mapa borrado')); drawAreas(); drawSettings(); });
+      }).then(function () {
+        if (S.gridArea === a.id) hideGrid();  // its grid goes with it
+        toast(t('Mapa borrado'));
+        drawAreas();
+        drawSettings();
+      });
     });
   };
   $('btn-new-area').onclick = dlOpen;
