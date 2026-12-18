@@ -986,6 +986,11 @@ def test_shared_account(monkeypatch, tmp_path):
 	assert asked[-1] == services.BROKER + f'/token?user={user}&app=qgis&version={monitoreo.__version__}'
 	monkeypatch.setenv('EE_PROJECT', 'mine')  # its project, if it has one
 	assert services.init() == 'mine' and not services.shared()
+	# ecoser (monitoreo-obsnev/ecoser), the app of ecosystem services of MonitorEO, is one of them
+	monkeypatch.delenv('EE_PROJECT')
+	services.set_app('ecoser')
+	assert services.init() == 'shared-project' and services.shared()
+	assert asked[-1] == services.BROKER + f'/token?user={user}&app=ecoser&version={monitoreo.__version__}'
 
 
 class Response:

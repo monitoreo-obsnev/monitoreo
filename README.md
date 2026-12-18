@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package**: ecoser, the app of ecosystem services of MonitorEO ([monitoreo-obsnev/ecoser](https://github.com/monitoreo-obsnev/ecoser)), downloads its data with the shared account when it has no Earth Engine project of its own (`services.set_app('ecoser')`).
+
 ### [v0.3.111](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.111) · 2026-12-18 · package 0.3.121
 
 - **Python package, Command line, MCP server, Assistant, QGIS plugin** (fix): A time series, the tiles of a download and the control ring of the recovery no longer stop with «Earth Engine capacity exceeded» when Earth Engine is overloaded for a moment: they are tried again after 5, 10 and 20 s.
