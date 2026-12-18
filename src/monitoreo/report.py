@@ -563,9 +563,12 @@ def item_facts(tool, args, result=None, names=None):
 			data += f"; values × {_num(args.get('band_scale', 1))} + {_num(args.get('band_offset', 0))}"
 			if several:
 				data += f" (each band, before the {args.get('band_reducer') or '?'})"
-		given = data_unit(args)  # as the services computed it: 'unitless' is 1, a terrain is in degrees
-		unit = unit_text(catalog.custom_unit(given))
-		data += f"; unit {unit}" if unit else ('; dimensionless' if given == '1' else '; unit not given')
+		if args.get('image') and variables.truthy(args.get('categorical')):  # class codes, without a unit
+			data += f"; {variables.CATEGORICAL_TEXT}"
+		else:
+			given = data_unit(args)  # as the services computed it: 'unitless' is 1, a terrain is in degrees
+			unit = unit_text(catalog.custom_unit(given))
+			data += f"; unit {unit}" if unit else ('; dimensionless' if given == '1' else '; unit not given')
 		facts.append(('Data', data))
 	if result.get('data_source'):  # the Earth Engine collections of its values, with their product level
 		facts.append(('Data source', str(result['data_source'])))

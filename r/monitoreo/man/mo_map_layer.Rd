@@ -27,6 +27,7 @@ mo_map_layer(
   band_offset = NULL,
   unit = NULL,
   terrain = NULL,
+  categorical = NULL,
   percentiles = NULL
 )
 }
@@ -146,6 +147,11 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 \item{terrain}{with \code{image}, \code{"slope"} or \code{"aspect"} of \code{band} (an elevation; one band)
 instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).}
+
+\item{categorical}{with \code{image}, \code{TRUE} when its band has class codes (a land cover map, e.g.
+\code{image = "ESA/WorldCover/v200", band = "Map"}): never interpolated nor averaged, the majority class (mode)
+on pixels more than twice as big as its own; one band, without \code{band_scale}, \code{band_offset},
+\code{unit} nor \code{terrain}; its statistic over a region is \code{"mode"} (or \code{"count"}).}
 
 \item{percentiles}{two numbers, the percentiles of the values of the map over the region between which its colour
 ramp is stretched (default \code{NULL}: \code{c(1, 99)}), each map with its own; e.g. \code{c(5, 95)} for more

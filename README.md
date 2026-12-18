@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package**: A land cover map or any image of classes given by its ID (e.g. ESA/WorldCover/v200, band Map) takes `categorical` (`--categorical`): its class codes are never interpolated nor averaged, each bigger pixel gets the majority class, and its statistic over a region is the mode.
+
 ### [v0.3.113](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.113) · 2026-12-19 · package 0.3.123
 
 - **Field app** (fix): The NDSI, the NDWI, the Chl-a, the NDCI and the WAVI keep the pixels of what they measure, also in the quick card (the snow filter of the NDSI and the water filter of the others are off, as in the Earth Engine app and the QGIS plugin), and the snow by its NDSI is only offered, recorded and shown where it applies (Sentinel-2 and Landsat, not the variables that measure water or snow).

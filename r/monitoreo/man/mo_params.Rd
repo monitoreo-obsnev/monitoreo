@@ -55,6 +55,11 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).}
 
+\item{categorical}{with \code{image}, \code{TRUE} when its band has class codes (a land cover map, e.g.
+\code{image = "ESA/WorldCover/v200", band = "Map"}): never interpolated nor averaged, the majority class (mode)
+on pixels more than twice as big as its own; one band, without \code{band_scale}, \code{band_offset},
+\code{unit} nor \code{terrain}; its statistic over a region is \code{"mode"} (or \code{"count"}).}
+
 \item{start, end}{first and last day of the (reference) period, \code{"YYYY-MM-DD"}; \code{NULL} for the fixed layers
 without dates (\code{"ELEVATION"} and \code{"SLOPE"} of \code{"Copernicus"}, \code{"TWI"} of
 \code{"MERIT Hydro"}, \code{"CANOPY_HEIGHT"} of \code{"ETH"}, \code{"TREE_COVER"} of \code{"Hansen"}, the

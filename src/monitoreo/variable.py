@@ -7,7 +7,9 @@ collection  any other image collection of Earth Engine: collection and band (e.g
 image       a fixed image (or a collection of tiles, mosaicked): image and band (e.g. COPERNICUS/DEM/GLO30_2024_1,
             DEM), with optional scale, offset, unit and terrain ('slope' or 'aspect' of the band, in degrees: its unit
             is then degree). Like the fixed layers of the catalog, it has no dates: maps and their statistics, no time
-            series, trends or comparisons.
+            series, trends or comparisons. With categorical: true, its values are class codes (a land cover map:
+            ESA/WorldCover/v200, Map): never interpolated nor averaged, the majority class (mode) on bigger pixels,
+            without scale, offset, unit, terrain or band_reducer (see CATEGORICAL_TEXT).
 
 The band of a collection or an image is one ('pr') or several (a list, ['aet', 'def'], or a text with commas,
 'aet, def') with band_reducer, 'sum' or 'mean' (see BAND_REDUCERS): each band times scale plus offset, then, on each
@@ -63,7 +65,7 @@ WORLDCOVER = 'ESA/WorldCover/v200'
 SENSOR_ABBR = {'Sentinel-2': 'S2', 'Landsat': 'L', 'Modis': 'MODIS'}
 KEYS = {'name', 'index', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer', 'scale', 'offset', 'unit',
         'terrain', 'metric', 'metrics', 'temporal', 'interannual', 'period', 'season', 'quality', 'resample',
-        'aggregate', 'exclude_landcover', 'where'}
+        'aggregate', 'exclude_landcover', 'where', 'categorical'}
 DEFAULTS = {'temporal': 'period', 'interannual': 'mean', 'resample': 'auto', 'aggregate': 'auto', 'quality': {},
             'season': None, 'exclude_landcover': None, 'where': None}
 WHERE_KEYS = {'variable', 'sensor', 'collection', 'ref', 'metric', 'temporal', 'interannual', 'season', 'quality',
@@ -81,6 +83,12 @@ HARMONIZE_TEXT = ('the surface reflectance of Landsat 5 (TM) and 7 (ETM+) transf
                               for sensor, table in sensors.HARMONIZE.items()))
 LANDSAT7_TEXT = (f"the images of Landsat 7 after the failure of its scan line corrector "
                  f"({sensors.LANDSAT7['slc_failure']}) too, with stripes without data (about 22 % of each scene)")
+# what an image of class codes given by its ID (categorical: true) is, in the errors and the files
+CATEGORICAL_TEXT = ('class codes (categorical: true): nearest neighbour, never interpolated, and on pixels more than '
+                    'twice as big as its own the majority class (mode) of its pixels; no scale, offset, unit, terrain '
+                    'nor band_reducer')
+CATEGORICAL_RESAMPLE = ('auto', 'nearest')
+CATEGORICAL_AGGREGATE = ('auto', 'mode', 'none')
 TERRAIN = ('slope', 'aspect')  # of the band of an image (ee.Terrain), in degrees whatever the unit of the band
 # how several bands of the data of Earth Engine by their ID are combined on each pixel (band_reducer): their sum or
 # their mean (ee.Reducer.sum and mean over the bands)
@@ -237,6 +245,7 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError(f'quality {o}: give true or false, not {v!r}')
 	k = kind(base)
 	e = entry_of(base) if k == 'catalog' else {}
+	check_categorical(base, k)
 	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
 		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies
 	if sensors.topographic(base['quality']):
@@ -281,7 +290,7 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError('terrain is for an image (image=, e.g. a DEM), not for a collection')
 		if base.get('terrain') and base['terrain'] not in TERRAIN:  # now, not when Earth Engine computes it
 			raise ValueError(f"unknown terrain {base['terrain']}: use {', '.join(TERRAIN)}")
-		base['unit'] = given_unit(base.get('unit'), base[k], base.get('terrain'))
+		base['unit'] = None if base.get('categorical') else given_unit(base.get('unit'), base[k], base.get('terrain'))
 		if not base['unit']:
 			base.pop('unit')
 	if e.get('two_periods') and not two_periods:
@@ -335,6 +344,57 @@ def specs(var, defaults=None, two_periods=False):
 		s['name'] = re.sub(r'[^A-Za-z0-9_-]', '_', str(name))
 		out.append(s)
 	return out
+
+
+def truthy(v):
+	"""Whether V (a flag of a recipe, a tool or the command line) is on: True, 'true', 'yes', 'on', 1."""
+	if v in (None, False, 0, ''):
+		return False
+	if v is True or str(v).strip().lower() in ('true', 'yes', 'on', '1'):
+		return True
+	if str(v).strip().lower() in ('false', 'no', 'off', '0'):
+		return False
+	raise ValueError(f'categorical: give true or false, not {v!r}')
+
+
+def check_categorical(spec, k=None):
+	"""Check categorical of SPEC (in place): only for an image given by its ID (kind 'image') of one band, without
+	scale, offset, unit, terrain nor band_reducer, and only resample auto or nearest and aggregate auto, mode or none.
+	Off, the key is left out, so that the records of the files made before it stay the same."""
+	if not truthy(spec.get('categorical')):
+		spec.pop('categorical', None)
+		return
+	spec['categorical'] = True
+	k = k or kind(spec)
+	if k == 'catalog':
+		e = entry_of(spec)
+		raise ValueError(f"categorical is for an image of class codes given by its ID (image=); {e['index']} is a "
+		                 'variable of the catalog, which knows its categorical layers (ECOREGION, BIOME)')
+	if k != 'image':
+		raise ValueError('categorical is for a fixed image of class codes (image=, e.g. ESA/WorldCover/v200), not for '
+		                 'a collection of images with dates: give the image of one date')
+	bands = bands_of(spec)
+	extra = [x for x, v in (('band_reducer', spec.get('band_reducer')), ('scale', spec.get('scale')),
+	                        ('offset', spec.get('offset')), ('unit', spec.get('unit')),
+	                        ('terrain', spec.get('terrain'))) if v not in (None, '')]
+	if len(bands) > 1:
+		extra.insert(0, 'several bands')
+	if extra:
+		raise ValueError(f"{', '.join(extra)}: not for {CATEGORICAL_TEXT.split(' (')[0]}; categorical takes one band, "
+		                 'as stored')
+	r, a = str(spec.get('resample') or 'auto').lower(), str(spec.get('aggregate') or 'auto').lower()
+	if r not in CATEGORICAL_RESAMPLE:
+		raise ValueError(f"resample {r}: class codes are never interpolated (categorical); use "
+		                 f"{' or '.join(CATEGORICAL_RESAMPLE)}")
+	if a not in CATEGORICAL_AGGREGATE:
+		raise ValueError(f"aggregate {a}: class codes are never averaged (categorical); use "
+		                 f"{', '.join(CATEGORICAL_AGGREGATE)} (the majority class)")
+
+
+def has_classes(spec):
+	"""Whether the values of SPEC are class codes: a categorical layer of the catalog (is_categorical) or an image
+	given by its ID with categorical: true. Their statistic is the majority class, and they have no profile."""
+	return is_categorical(spec) or (kind(spec) == 'image' and bool(spec.get('categorical')))
 
 
 def pin_where(where, start, end):
@@ -618,6 +678,8 @@ def _is_image(asset):
 def _resample(spec, res, native):
 	# (a categorical layer never comes here: categorical.image rasterizes it at the output pixel, the mode on big ones)
 	method = str(spec.get('resample') or 'auto').lower()
+	if spec.get('categorical'):  # class codes: never interpolated
+		return None
 	if method == 'auto':
 		return 'bilinear' if res < native else None
 	return None if method == 'nearest' else method
@@ -660,7 +722,8 @@ def _fixed(spec, res):
 			proj = _projection(col.first(), bands)
 			img = img.setDefaultProjection(proj)
 		native = native_scale(spec)
-		img = img.multiply(float(spec.get('scale') or 1)).add(float(spec.get('offset') or 0))  # each band, before
+		if not spec.get('categorical'):  # class codes as stored (integers): no scale nor offset
+			img = img.multiply(float(spec.get('scale') or 1)).add(float(spec.get('offset') or 0))  # each band, before
 		if len(bands) > 1:
 			img = _combine(img, spec['band_reducer'], proj)
 	method = _resample(spec, res, native)
@@ -679,6 +742,10 @@ def _fixed(spec, res):
 		if terrain == 'aspect':  # flat pixels have no aspect (ee.Terrain gives them 0, the north): no data
 			img = img.updateMask(ee.Terrain.slope(dem).gt(0))
 	agg = str(spec.get('aggregate') or 'auto').lower()
+	if spec.get('categorical'):  # class codes: the majority class of its pixels on bigger ones, as categorical.image
+		if agg in ('auto', 'mode') and res > 2 * native:
+			img = img.reduceResolution(ee.Reducer.mode(), False, 65535)
+		return img.toInt().rename('value')
 	if agg in ('auto', 'mean') and res > 2 * native:
 		img = _circular_mean(img) if terrain == 'aspect' else img.reduceResolution(ee.Reducer.mean(), True, 65535)
 	return img.toFloat().rename('value')
@@ -795,6 +862,8 @@ def describe(spec, rgb=False):
 		d.update({'variable': data_name(spec), k: spec[k], 'band': spec.get('band'),
 		          'band_reducer': spec.get('band_reducer'), 'scale': spec.get('scale'), 'offset': spec.get('offset'),
 		          'terrain': spec.get('terrain'), 'pixel_filters': {}})
+		if spec.get('categorical'):
+			d.update({'categorical': True, 'classes': CATEGORICAL_TEXT})
 		if spec.get('unit') or catalog.is_cv(d.get('metric'), d.get('interannual')):
 			unit = catalog.unit_of(catalog.custom_unit(spec.get('unit')), d.get('metric'), d.get('interannual'))
 			d.update({'unit': unit, 'udunits': catalog.udunits(unit)})

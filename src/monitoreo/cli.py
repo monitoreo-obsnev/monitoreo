@@ -67,6 +67,7 @@
                                                      compare); image and stats also take --image ID (a fixed image,
                                                      without dates) and
                                                      --terrain slope|aspect (in degrees: its unit is then degree)
+                                                     or --categorical (class codes: the majority class)
     monitoreo series --collection ID --band B1,B2 --band-reducer sum|mean ...
                                                      several bands combined on each pixel: their sum or their mean
     monitoreo datasets [TEXT] [--start D] [--end D] [--bbox W S E N] [--kind image|image_collection] [--limit N]
@@ -197,7 +198,8 @@ INTERANNUAL_HELP = ('with --temporal annual, monthly or 16-day: how the years ar
                     'much the values change from year to year, in %%)')
 # the options of the data of Earth Engine given by its ID, instead of VARIABLE and --sensor (see monitoreo asset)
 SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-reducer', 'band_scale': '--band-scale',
-                  'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain'}
+                  'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain',
+                  'categorical': '--categorical'}
 TREND_TESTS = ('mk', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
 TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), hamed-rao (its variance corrected for the autocorrelation '
              'of the yearly values, Hamed & Rao 1998) or tfpw (trend-free pre-whitening, Yue et al. 2002)')
@@ -233,6 +235,10 @@ def _source_options(p, image=False):
 		p.add_argument('--terrain', choices=('slope', 'aspect'),
 		               help='the slope or the aspect of the band of --image (e.g. of a DEM; one band), in degrees (its '
 		                    'unit is then degree: give no --unit, or degree, not that of the band)')
+		p.add_argument('--categorical', action='store_true', default=None,
+		               help='the band of --image has class codes (a land cover map, e.g. --image ESA/WorldCover/v200 '
+		                    '--band Map): never interpolated nor averaged, the majority class on bigger pixels; '
+		                    'without --band-scale, --band-offset, --unit nor --terrain; stats gives its mode')
 	_topographic_option(p)
 
 
@@ -385,6 +391,9 @@ def _source(args, parser):
 		parser.error(str(e))
 	if 'terrain' in given and not image:
 		parser.error('--terrain is for --image (a fixed layer, e.g. a DEM), not for --collection')
+	if given.get('categorical') and not image:
+		parser.error('--categorical is for --image (a fixed map of classes, e.g. ESA/WorldCover/v200), not for '
+		             '--collection')
 	if getattr(args, 'topographic_correction', False):
 		parser.error('--topographic-correction is for the surface reflectance of Landsat of the catalog (VARIABLE and '
 		             '--sensor Landsat), not for the data of Earth Engine given by its ID')
