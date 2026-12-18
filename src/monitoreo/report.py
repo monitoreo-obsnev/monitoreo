@@ -676,7 +676,7 @@ def item_facts(tool, args, result=None, names=None):
 	                                                else None):
 		facts.append(('Topographic correction', variables.TOPOGRAPHIC_TEXT))
 	q_args = args.get('quality') if isinstance(args.get('quality'), dict) else None
-	if entry and not static and sensors.harmonize(q_args) and not sensors.no_harmonize(entry):
+	if entry and not static and sensors.harmonize_args(q_args) and not sensors.no_harmonize(entry):  # by default too
 		facts.append(('Landsat 5 and 7 harmonized', variables.HARMONIZE_TEXT))
 	if entry and not static and sensors.landsat7(q_args) and entry.get('sensor') == 'Landsat':
 		facts.append(('Landsat 7', variables.LANDSAT7_TEXT))

@@ -1,16 +1,16 @@
-"""MonitorEO Campo (campo/) and its own repository: bring its changes into monitoreo, send back those made here, and
-give the app the core of this monitoreo.
+"""MonitorEO Campo (campo/): give the app the core of this monitoreo, and bring the last changes of its old repository.
 
-campo/ is a git subtree of the repository of the app (kampax/monitoreo-campo), where it is developed and tried. Run it
-from the root of monitoreo, on a branch of the change (never on main), with no changes pending:
+Since 2026-12-03 the field app is developed here, in campo/, with branches and pull requests like the other tools of
+monitoreo. Until then it was developed in its own repository (kampax/monitoreo-campo), of which campo/ was a git subtree;
+pull brings, once, the changes made there and not here yet, before that repository is archived. Nothing goes back to
+it. Run it from the root of monitoreo:
 
-    python campo/sync.py pull [SOURCE]   the commits of the app (SOURCE: its folder or URL, by default the folder
-                                         in $MONITOREO_CAMPO or ../MCP monitoreo/monitoreo-campo, else its GitHub
-                                         repository), merged into campo/, then the core of gee/ copied into it
-    python campo/sync.py push [SOURCE]   the commits of campo/ made in monitoreo, sent to a branch monitoreo-<branch>
-                                         of the repository of the app (merge it there)
     python campo/sync.py core            gee/core.js and gee/catalog.js copied into the page of the app
     python campo/sync.py check           whether the page of the app has the core of gee/ (exit 1 if not)
+    python campo/sync.py pull [SOURCE]   on a branch of the change (never on main), with no changes pending: the last
+                                         commits of the old repository (SOURCE: its folder or URL, by default the
+                                         folder in $MONITOREO_CAMPO or ../MCP monitoreo/monitoreo-campo, else its
+                                         GitHub repository), merged into campo/, then the core of gee/ copied into it
 
 After pull or core, commit campo/ in the branch, test, and open the pull request as for any change of monitoreo.
 """
@@ -74,8 +74,8 @@ def core():
 
 def main(argv=None):
 	p = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
-	p.add_argument('action', choices=['pull', 'push', 'core', 'check'])
-	p.add_argument('source', nargs='?', help='folder or URL of the repository of the app')
+	p.add_argument('action', choices=['core', 'check', 'pull'])
+	p.add_argument('source', nargs='?', help='folder or URL of the old repository of the app (pull)')
 	p.add_argument('--branch', default=BRANCH, help='its branch to pull (default main)')
 	a = p.parse_args(argv)
 	if a.action == 'check':
@@ -90,16 +90,11 @@ def main(argv=None):
 		return
 	branch = ready()
 	source = a.source or default_source()
-	if a.action == 'pull':
-		git('subtree', 'pull', '--prefix=' + PREFIX, '--squash', source, a.branch,
-		    '-m', 'MonitorEO Campo: the changes of its repository (' + a.branch + ')')
-		if core():
-			print('campo: commit the core: git add campo && git commit -m "MonitorEO Campo with the core of gee/"')
-		print('campo: pulled from ' + source + '. Test it, then open the pull request of ' + branch + '.')
-	else:
-		target = 'monitoreo-' + branch
-		git('subtree', 'push', '--prefix=' + PREFIX, source, target)
-		print('campo: pushed to the branch ' + target + ' of ' + source + '; merge it there into ' + a.branch + '.')
+	git('subtree', 'pull', '--prefix=' + PREFIX, '--squash', source, a.branch,
+	    '-m', 'MonitorEO Campo: the last changes of its old repository (' + a.branch + ')')
+	if core():
+		print('campo: commit the core: git add campo && git commit -m "MonitorEO Campo with the core of gee/"')
+	print('campo: pulled from ' + source + '. Test it, then open the pull request of ' + branch + '.')
 
 
 if __name__ == '__main__':

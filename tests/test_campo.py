@@ -3,8 +3,10 @@ gee/, the functions of the core that it calls must exist, and its workflow must 
 Offline, without Earth Engine, Android or Xcode."""
 
 import filecmp
+import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 
@@ -75,6 +77,104 @@ def test_sync_check_says_whether_the_core_is_there():
 	assert out.returncode == 0, out.stdout + out.stderr
 
 
+def test_it_is_developed_here():
+	"""Since 2026-12-03 the app is developed in campo/, like the other tools: nothing goes back to its old repository
+	(sync.py has no push), and its README says so."""
+	out = subprocess.run([sys.executable, os.path.join(CAMPO, 'sync.py'), 'push'], capture_output=True, text=True)
+	assert out.returncode != 0 and "invalid choice: 'push'" in out.stderr
+	assert 'Se desarrolla en el repositorio [monitoreo]' in read(CAMPO, 'README.md')
+	assert 'kampax/monitoreo-campo' not in read(ROOT, '.claude', 'skills', 'monitoreo-change', 'SKILL.md')
+
+
+# noted and warningsOf of app.js, as they are, with the core of gee/: the warnings of an analysis are those of its own
+# spec (the notes of the core are new for each one), and a card shows each warning once
+WARNINGS = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+vm.runInThisContext(input.functions);
+function ref(index, sensor) { return mo.variables().filter(function (e) { return e.index === index && e.sensor === sensor; })[0].ref; }
+function warnings(index, sensor, period) {
+	return noted(function () { return mo.spec({ref: ref(index, sensor), period: period, metric: 'mean'}); }).warnings;
+}
+var out = {};
+out.across = warnings('NDSI', 'Landsat', ['2008-01-01', '2018-12-31']);
+out.after = warnings('NDSI', 'Landsat', ['2015-01-01', '2018-12-31']);  // right after the one across 2013
+out.harmonized = warnings('NDVI', 'Landsat', ['2008-01-01', '2018-12-31']);
+out.before = warnings('NDVI', 'Sentinel-2', ['2015-01-01', '2018-12-31']);
+out.card = warningsOf({kind: 'ficha', items: [{warnings: out.across}, {}, {warnings: out.across.concat(out.before)}]});
+out.old = warningsOf({kind: 'value'});
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def app_function(app, name):
+	"""The source of the function NAME of app.js (at the indentation of its other functions)."""
+	found = re.search(r'\n  function ' + name + r'\(.*?\n  \}\n', app, re.S)
+	assert found, f'app.js has no function {name}'
+	return found.group(0)
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_results_keep_and_show_their_warnings():
+	"""Each result keeps the warnings of the core for its own analysis (days of the period without data, Landsat not
+	harmonized from TM/ETM+ and OLI), its card shows them and its assistant gets them."""
+	app = read(WWW, 'app.js')
+	functions = app_function(app, 'noted') + app_function(app, 'warningsOf')
+	run = subprocess.run(['node', '-e', WARNINGS], input=json.dumps({'lib': os.path.join(ROOT, 'gee'), 'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert len(out['across']) == 1 and out['across'][0].startswith('NDSI (Landsat) is not harmonized')
+	assert out['after'] == [] and out['harmonized'] == []
+	assert len(out['before']) == 1 and 'start on 2017-03-28' in out['before'][0]
+	assert out['card'] == out['across'] + out['before'] and out['old'] == []
+	# every spec of the app is made with new notes, and every result keeps its warnings
+	assert app.count('mo.spec(') == app.count('noted(function () { return mo.spec(')
+	assert app.count('warnings: c.warnings') == 4  # value, series, trend, layer (the quick card, of each variable)
+	assert "warningsOf(r).map(function (w) { return '<div class=\"warn\">" in app
+	ai = read(WWW, 'ai.js')
+	assert 'o.avisos = r.warnings' in ai and 'avisos: x.warnings' in ai
+
+
+
+def test_the_iphone_app_launches_with_a_scene():
+	"""Apps built with the iOS 27 SDK launch only with the UIScene life cycle: the window of the page is made by the
+	SceneDelegate that Info.plist names, not by the AppDelegate (built without it, the app closed at once)."""
+	import plistlib
+	with open(os.path.join(CAMPO, 'ios', 'Info.plist'), 'rb') as f:
+		info = plistlib.load(f)
+	manifest = info['UIApplicationSceneManifest']
+	assert manifest['UIApplicationSupportsMultipleScenes'] is False
+	(scene,) = manifest['UISceneConfigurations']['UIWindowSceneSessionRoleApplication']
+	assert scene['UISceneDelegateClassName'] == '$(PRODUCT_MODULE_NAME).SceneDelegate'
+	swift = read(CAMPO, 'ios', 'Campo', 'AppDelegate.swift')
+	assert re.search(r'class SceneDelegate: UIResponder, UIWindowSceneDelegate', swift)
+	assert 'UIWindow(windowScene: scene)' in swift and 'rootViewController = WebViewController()' in swift
+	assert 'UIWindow(frame:' not in swift
+
+
+def test_the_fields_neither_zoom_nor_overlap_on_the_iphone():
+	"""iOS zooms in on a field under 16 px when it gets focus (and stays zoomed), and draws its date fields wider than half
+	the screen whatever their width: on iOS the fields are 16 px and the date fields have no native look (they take the
+	width of their column, and the height of the other fields even when empty)."""
+	css = read(WWW, 'style.css')
+	ios = re.search(r'@supports \(-webkit-touch-callout: none\) \{(.*?)\n\}', css, re.S)
+	assert ios and re.search(r'input:not\(\[type="checkbox"\]\):not\(\[type="radio"\]\):not\(\[type="range"\]\), select, '
+	                         r'textarea, \.ask-bar textarea \{\s*font-size: 16px; \}', ios.group(1))
+	date = re.search(r'input\[type="date"\] \{([^}]*)\}', ios.group(1))
+	assert date and re.search(r'(?<!-webkit-)appearance: none', date.group(1)) and '-webkit-appearance: none' in date.group(1)
+	assert 'min-height: calc(1.4em + 18px)' in date.group(1)
+	# 1.4em is the line of the page: if its line-height changes, the date fields' min-height has to follow it
+	assert re.search(r'html, body \{[^}]*font: 15px/1\.4 ', css)
+	assert re.search(r'\.grid2 \{[^}]*grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)', css)
+	assert '.grid2 input, .grid2 select { min-width: 0; }' in css
+
 def test_the_workflow_builds_it_when_the_core_changes():
 	text = read(ROOT, '.github', 'workflows', 'campo.yml')
 	for path in ("'campo/**'", "'gee/core.js'", "'gee/catalog.js'"):
@@ -104,3 +204,166 @@ def test_no_keys_in_the_app():
 				text = read(folder, name)
 				assert '-----BEGIN PRIVATE KEY-----\n' not in text and not re.search(r'sk-ant-[A-Za-z0-9]{8}', text), \
 					os.path.join(folder, name)
+
+
+# The pixel grid of an area (campo/.../www/grid.js): the projections of the phone, the conventions of each product, the
+# checks before computing, the answer of Earth Engine and the cell under a tap, with values of Earth Engine of 2026-12-09
+GRID = r"""
+var fs = require('fs'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+vm.runInThisContext(fs.readFileSync(input.grid, 'utf8'), {filename: 'grid.js'});
+var G = CampoGrid, out = {};
+out.selfTest = G.selfTest();
+out.transforms = input.transforms.map(function (c) {
+  var inv = c[0] === 'utm' ? G.utmInverse(c[3], c[4], c[1], c[2]) : G.sinInverse(c[3], c[4]);
+  var fwd = c[0] === 'utm' ? G.utmForward(c[5], c[6], c[1], c[2]) : G.sinForward(c[5], c[6]);
+  return [G.metres(inv, [c[5], c[6]]), Math.hypot(fwd[0] - c[3], fwd[1] - c[4])];
+});
+out.centres = input.centres.map(function (c) {
+  var g = G.grid(c[0], [c[2], c[1], c[2], c[1]]);
+  return G.metres(G.centreOf(g, c[1], c[2]), [c[1], c[2]]);
+});
+var tuc = [-26.615, -65.01, -26.605, -65.00], lg = G.compute('landsat', tuc), gl = G.grid('landsat', tuc);
+out.tucuman = {crs: lg.crs, edges: lg.cells.slice(0, 50).map(function (c) { return gl.fwd(c[2], c[3]); })};
+function check(s, b) {
+  var c = G.check(s, b);
+  return {error: c.error && c.error.msg, warnings: c.warnings.map(function (w) { return w.msg; }), n: c.n};
+}
+out.norway = check('s2-10', [59.999, 4.998, 60.001, 5.002]);
+out.svalbard = check('landsat', [78.2, 15.5, 78.21, 15.6]);
+out.equator = check('s2-10', [-0.002, 10, 0.002, 10.002]);
+out.many = check('s2-10', [37, -3.5, 37.5, -3]);
+out.edge = check('s2-10', [37.0, -6.05, 37.004, -6.045]);
+out.across = check('landsat', [37.0, -6.01, 37.01, -5.99]);
+out.middle = check('s2-10', [37.092, -3.398, 37.097, -3.390]);
+out.modisPole = check('modis-500', [86, 10, 86.1, 10.1]);
+out.utmPole = check('landsat', [84.1, 10, 84.2, 10.1]);
+out.estimate = G.estimate('s2-10', [37.092, -3.398, 37.097, -3.390]);
+function fromEE(list, n) { try { return {cells: G.fromEE(list, n)}; } catch (e) { return {error: e.msg}; } }
+var ring = input.ring, centre = [-3.4008, 37.0958];
+out.incomplete = fromEE([[centre, ring]], 2);
+out.short = fromEE([[centre, ring.slice(0, 3)]], 1);
+out.seven = fromEE([[centre, ring]], 1);
+var cells = G.compute('s2-20', [37.092, -3.398, 37.097, -3.390]).cells.concat(out.seven.cells);
+out.taps = cells.map(function (c, k) { return G.cellAt(cells, c[0], c[1]) === k; });
+out.outside = G.cellAt(cells, -3.2, 37.2);
+out.levels = [G.level(10, 4), G.level(10, 2), G.level(10, 0.5), G.level(10, 0.05)];
+var sn = [37.092, -3.398, 37.097, -3.390], local = G.compute('s2-10', sn).cells;
+out.agree = G.agree('s2-10', sn, local, 'EPSG:32630');
+out.disagree = G.agree('s2-10', sn, local, 'EPSG:32629');
+process.stdout.write(JSON.stringify(out));
+"""
+GRID_TRANSFORMS = [  # Geometry.transform of Earth Engine, with no margin of error
+	['utm', 30, False, 464455, 4105375, -3.3999814726152, 37.09399992281819],
+	['utm', 20, True, 300015, 7055025, -65.00856368091712, -26.611481252988952],
+	['utm', 32, False, 801234.5, 6654321.5, 14.390923882938697, 59.915901726750725],
+	['utm', 30, False, 166021.44, 0, -6.000000027679968, 0],
+	['utm', 33, False, 500000, 9000000, 15, 81.06088097496355],
+	['sin', 0, False, -6000000.5, -3000000.25, -60.5489009747868, -26.979620016094884],
+	['sin', 0, False, 1234567, 5555555, 17.25921051269303, 49.96225012931783],
+]
+GRID_CENTRES = [  # centres of cells of coveringGrid in Sierra Nevada
+	['s2-10', -3.3999814726152, 37.09399992281819],
+	['landsat', -3.399925444767769, 37.09404517783917],
+	['modis-250', -3.3993562925923446, 37.09479167054681],
+]
+MODIS_1KM_RING = [  # a cell of MODIS 1 km: Earth Engine adds vertices in the middle of its sides
+	[-3.4061201192311628, 37.10000000001591], [-3.405745528314077, 37.09166666668257],
+	[-3.400521992227855, 37.09166666668257], [-3.3952984561416333, 37.09166666668257],
+	[-3.3956718980068263, 37.10000000001591], [-3.4008960086189943, 37.10000000001591],
+	[-3.4061201192311628, 37.10000000001591]]
+
+
+@pytest.fixture(scope='module')
+def grid_run():
+	if not shutil.which('node'):
+		pytest.skip('no Node')
+	run = subprocess.run(['node', '-e', GRID], input=json.dumps({
+		'grid': os.path.join(WWW, 'grid.js'), 'transforms': GRID_TRANSFORMS, 'centres': GRID_CENTRES,
+		'ring': MODIS_1KM_RING}), capture_output=True, text=True, encoding='utf-8', timeout=120)
+	assert run.returncode == 0, run.stderr
+	return json.loads(run.stdout)
+
+
+def test_the_grid_of_the_phone_reproduces_earth_engine(grid_run):
+	"""The self-test passes: the inverse and the forward projections reproduce the 7 transformations of Earth Engine to
+	1 cm, and the local centre of the pixel that holds each centre of coveringGrid is that centre (< 5 cm)."""
+	assert grid_run['selfTest'] is None
+	for inverse, forward in grid_run['transforms']:
+		assert inverse < 0.01 and forward < 0.01
+	assert all(e < 0.05 for e in grid_run['centres'])
+	assert grid_run['agree'] is True and grid_run['disagree'] is False
+
+
+def test_landsat_in_the_south_is_gridded_as_earth_engine_gives_it(grid_run):
+	"""In Tucumán, Landsat is in EPSG:32720 with the edges of its pixels at x ≡ 15 and y ≡ 25 (mod 30): the USGS grids it
+	in the northern zone with negative y."""
+	tuc = grid_run['tucuman']
+	assert tuc['crs'] == 'EPSG:32720'
+	for x, y in tuc['edges']:
+		assert abs((x - 15 + 1) % 30 - 1) < 0.02 and abs((y - 25 + 1) % 30 - 1) < 0.02
+
+
+def test_the_grid_is_not_computed_on_the_phone_where_it_would_be_wrong(grid_run):
+	r = grid_run
+	assert r['norway']['error'].startswith('zona con excepciones de UTM') and r['svalbard']['error'] == r['norway']['error']
+	assert r['equator']['error'].startswith('la zona cruza el ecuador')
+	assert r['many']['error'].startswith('demasiados píxeles') and r['many']['n'] > 20000
+	assert r['modisPole']['error'].startswith('la grilla de MODIS no se calcula')
+	assert r['utmPole']['error'].startswith('UTM solo llega')
+	assert r['middle'] == {'error': None, 'warnings': [], 'n': r['estimate']} and 0 < r['estimate'] <= 20000
+	# computed anyway, with a warning: near the edge of a UTM zone (-6°), and across it
+	assert r['edge']['error'] is None and len(r['edge']['warnings']) == 1
+	assert r['edge']['warnings'][0].startswith('cerca del límite de la zona UTM')
+	assert r['across']['error'] is None and r['across']['warnings'][0].startswith('la zona cruza el límite de las zonas UTM')
+
+
+def test_the_answer_of_earth_engine_is_checked_and_kept_whole(grid_run):
+	"""A list without the N rows announced is refused; a ring of 7 vertices (MODIS 1 km) is kept whole, without its
+	closing vertex."""
+	assert grid_run['incomplete'] == {'error': 'Earth Engine devolvió una grilla incompleta'}
+	assert grid_run['short'] == {'error': 'Earth Engine devolvió una celda no válida'}
+	(cell,) = grid_run['seven']['cells']
+	assert len(cell) == 2 + 2 * 6 and cell[2:4] == [round(v, 7) for v in MODIS_1KM_RING[0]]
+
+
+def test_a_tap_on_a_pixel_finds_it(grid_run):
+	"""The centre of each cell is inside that cell only (point in a polygon of N vertices), and the levels of the map
+	follow the size of a pixel on the screen."""
+	assert grid_run['taps'] and all(grid_run['taps']) and grid_run['outside'] == -1
+	assert [x['level'] for x in grid_run['levels']] == [0, 1, 2, 2]
+	assert abs(grid_run['levels'][2]['radius'] - 20 / 7) < 1e-12 and grid_run['levels'][3]['radius'] == 4.5
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_texts_of_the_grid_are_in_english():
+	"""Every message of grid.js and every text of app.js (t('…')) and of the page about the grid is in en.js."""
+	run = subprocess.run(['node', '-e', 'global.window = {}; require(process.argv[1]); '
+	                      'process.stdout.write(JSON.stringify(window.CAMPO_EN))', os.path.join(WWW, 'en.js')],
+	                     capture_output=True, text=True, encoding='utf-8', timeout=60)
+	assert run.returncode == 0, run.stderr
+	en = json.loads(run.stdout)
+	quoted = r"'((?:[^'\\]|\\.)*)'"
+	texts = set(re.findall(r'\berr\(' + quoted, read(WWW, 'grid.js')))
+	assert len(texts) >= 13
+	app = read(WWW, 'app.js')
+	texts |= set(re.findall(r'\bt\(' + quoted, app)) | set(re.findall(r'msg: ' + quoted, app))
+	page = read(WWW, 'index.html')
+	assert 'Grilla de píxeles' in page and 'Sensor de la grilla' in page and '<script src="grid.js">' in page
+	texts |= {'Grilla de píxeles', 'Sensor de la grilla'}
+	missing = sorted(x for x in texts if x.replace("\\'", "'") not in en)
+	assert not missing, f'en.js has not got: {missing}'
+
+
+def test_the_grid_of_earth_engine_is_asked_as_agreed():
+	"""coveringGrid of a flat rectangle in the projection of one band of the latest image, the cells at once with
+	reduceColumns, and time limits of 90 s and 180 s."""
+	app = read(WWW, 'app.js')
+	assert 'ee.Geometry.Rectangle([b[1], b[0], b[3], b[2]], null, false)' in app
+	assert "typeof rect.coveringGrid !== 'function'" in app and 'img.select(s.band).projection()' in app
+	assert "reduceColumns(ee.Reducer.toList(2), ['c', 'r'])" in app and 'EE_WAIT = [90000, 180000]' in app
+	grid = read(WWW, 'grid.js')
+	for collection, band in (('COPERNICUS/S2_SR_HARMONIZED', 'B4'), ('COPERNICUS/S2_SR_HARMONIZED', 'B11'),
+	                         ('LANDSAT/LC08/C02/T1_L2', 'SR_B4'), ('MODIS/061/MOD09GQ', 'sur_refl_b01'),
+	                         ('MODIS/061/MOD09GA', 'sur_refl_b03'), ('MODIS/061/MOD11A1', 'LST_Day_1km')):
+		assert f"coll: '{collection}', band: '{band}'" in grid

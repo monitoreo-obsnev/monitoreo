@@ -1,5 +1,5 @@
-# The iPhone app of MonitorEO Campo, generated with XcodeGen (`xcodegen generate` in this folder, see
-# .github/workflows/ios.yml). Its interface is the same web page as the APK (app/src/main/assets/www), copied as is
+# The iPhone app of MonitorEO Campo, generated with XcodeGen (`xcodegen generate` in this folder, see the workflow
+# Field app of monitoreo, .github/workflows/campo.yml). Its interface is the same web page as the APK (app/src/main/assets/www), copied as is
 # into the app; only the native bridge (ios/Campo/*.swift) is of iOS.
 name: Campo
 options:

@@ -99,6 +99,56 @@ Earth Engine app, which gives it its version and date.
 ### Unreleased
 
 - **Results viewer**: A result without its call (a table made from other results) can say with `uses:` the variables of the catalog it was made from (e.g. `uses: [{variable: NDVI, sensor: Landsat}]`): the report lists them among its variables and cites their references ([#235](https://github.com/monitoreo-obsnev/monitoreo/issues/235)).
+- **Python package** (fix): `python -m monitoreo.seas` and `python -m monitoreo.municipalities` (`upload`, `attribute`) without `--account` no longer fail with «missing required authentication credential»: they use the credentials saved by `earthengine authenticate`.
+
+### [v0.3.109](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.109) · 2026-12-18 · package 0.3.119
+
+- **Python package, Command line**: The public Earth Engine tables of the seas (Marine Regions) and of the municipalities of Spain (IGN) carry the source, citation, licence (CC BY 4.0) and modifications of their data, in every feature, so that they stay with the geometries exported from Earth Engine, and in the asset, with a description; `python -m monitoreo.seas attribute` and `python -m monitoreo.municipalities attribute` add them to a table that lacks them.
+
+### [v0.3.108](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.108) · 2026-12-11 · package 0.3.118
+
+- **Assistant** (fix): On Linux its window no longer stays blank where the graphics card cannot be used (GBM: Buffer creation failed, in virtual machines or with some drivers): it draws without it.
+
+### [v0.3.107](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.107) · 2026-12-10 · package 0.3.117
+
+- **QGIS plugin, MCP server, Assistant, Python package, Command line, R package, Field app**: With the shared account each user has 100 EECU-hours a month of Earth Engine (25 before), each address 240 tokens an hour (60 before), and the assistant answers four times as many requests (480 per address and hour, 1600 per user and day).
+
+### [v0.3.106](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.106) · 2026-12-10 · package 0.3.116
+
+- **QGIS plugin, Assistant**: The installation of each tool is now in its own page of the manual: the help of the account of the QGIS plugin links to the page of the Earth Engine account.
+- **Assistant** (fix): Its search of the manual reads all the pages of the wiki again (since 2026-11-21 it read only the home page) and forgets those that the wiki no longer has.
+
+### [v0.3.105](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.105) · 2026-12-09 · package 0.3.115
+
+- **Field app**: MonitorEO Campo 0.5.5. The pixel grid of Sentinel-2 (10 or 20 m), Landsat (30 m) or MODIS (250, 500 or 1000 m) over an area downloaded for offline use, to sample at the centre of the pixels: from Earth Engine (coveringGrid) or, offline, computed on the phone; tapping a pixel makes a new point at its centre.
+
+### [v0.3.104](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.104) · 2026-12-05 · package 0.3.114
+
+- **All tools**: Landsat 5 and 7 are harmonized with Landsat 8 and 9 by functions that MonitorEO fitted on Collection 2, one for Landsat 5 (TM) and one for Landsat 7 (ETM+), instead of those of Roy et al. (2016), fitted before Collection 2: the NDVI of Landsat 7 now differs from that of Landsat 8 by 0.003 on average (0.013 with the old functions, 0.031 without harmonization), that of Landsat 5 from that of Landsat 7 by 0.001 (0.015 without), and the dNBR of a fire seen by Landsat 5 or 7 is lowered by about 3–5 % instead of about 15 % (in typical examples).
+
+### [v0.3.103](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.103) · 2026-12-05 · package 0.3.113
+
+- **Python package**: Without a project, `init()` asks for one instead of computing with the shared account of MonitorEO, which is only for MonitorEO and its users, not for other applications built with the package; `init(shared=True)` uses it, as before.
+- **QGIS plugin, Assistant, MCP server, Command line, R package, Field app**: Each tool tells the shared account of MonitorEO its name and version (MonitorEO Campo 0.5.4), and the language model of MonitorEO only answers the assistants of MonitorEO, that of the package and that of the field app, with their tools.
+
+### [v0.3.102](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.102) · 2026-12-03 · package 0.3.112
+
+- **Field app** (fix): The iPhone app opens when it is built with the iOS 27 SDK, which closed apps without UIKit scenes at launch (MonitorEO Campo 0.5.3).
+- **Field app** (fix): On the iPhone, typing in a field no longer zooms the page in, and the From and To dates no longer overlap nor go out of their card.
+
+### [v0.3.101](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.101) · 2026-12-03 · package 0.3.111
+
+- **Field app**: The warnings of each result on its card, and for its assistant (MonitorEO Campo 0.5.2), as in the other tools: the days of the period without data, and the values of a Landsat variable that is not harmonized from Landsat 5 or 7 and from Landsat 8 or 9 (e.g. the NDSI across 2013).
+
+### [v0.3.100](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.100) · 2026-12-03 · package 0.3.110
+
+- **Python package, Command line, MCP server, Assistant, QGIS plugin, R package, Earth Engine app**: A warning when the values of a Landsat variable that is not harmonized (the NDSI, NDWI, SCF, SCD, SMOD, LST and CF, or any with the harmonization turned off) come from Landsat 5 or 7 and from Landsat 8 or 9, in a period with images of both (e.g. across 2013) or in the two periods of a comparison: part of the change may come from the change of sensor.
+- **Python package, Command line, MCP server, Assistant, QGIS plugin, R package, Earth Engine app** (fix): The SCF, SCD and SMOD of Landsat say that they are not harmonized because they measure snow, not because of the topographic correction.
+
+### [v0.3.99](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.99) · 2026-12-03 · package 0.3.109
+
+- **All tools**: Landsat 5 and 7 are harmonized with Landsat 8 and 9 by default (Roy et al. 2016) for the Landsat variables computed from reflectances, including the burn severity of Landsat, so that series and trends that cross 2013 have no step of sensor; uncheck it, `--no-harmonize` or quality `{"harmonize": false}` for the reflectance of each sensor as it is.
+- **All tools** (fix): The NDWI and the NDSI of Landsat are not harmonized: the functions of Roy et al., made for vegetation and soil, brought the NDWI of open water down to about 0 and the NDSI near the snow threshold below it.
 
 ### [v0.3.98](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.98) · 2026-12-01 · package 0.3.108
 

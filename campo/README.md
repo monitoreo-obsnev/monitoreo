@@ -2,20 +2,24 @@
 
 App Android para viajes de campo: puntos (GPS, toque en el mapa, coordenadas o GeoJSON/CSV importado) y las variables
 de MonitorEO calculadas en Google Earth Engine en cada punto, con el mismo código que la app de Earth Engine
-(`../monitoreo/gee/core.js` y `catalog.js`, copiados sin cambios). Diseño y revisión: `DISENO.md`.
+(`gee/core.js` y `gee/catalog.js` de monitoreo, copiados sin cambios). Diseño y revisión: `DISENO.md`.
+
+Se desarrolla en el repositorio [monitoreo](https://github.com/monitoreo-obsnev/monitoreo), en `campo/`, con ramas y
+pull requests como las demás herramientas de MonitorEO (página Desarrollo del wiki, App de campo). Hasta el
+2026-12-03 se desarrollaba en su propio repositorio (`kampax/monitoreo-campo`), que ya no recibe cambios.
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.1.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.4.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.1.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.4.apk
    ```
 
 2. Ajustes → cuenta:
-   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 25 h EECU al mes por instalación, sin configurar nada.
+   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 100 h EECU al mes por instalación, sin configurar nada.
    - **Mi cuenta de servicio**: copia el JSON (p. ej. `earthcul-….json`) al teléfono, "Elegir JSON", y luego borra la
      copia de Descargas. La clave queda solo en el almacenamiento privado de la app (no se respalda). El proyecto es el
      `project_id` del JSON salvo que escribas otro.
@@ -38,6 +42,10 @@ de MonitorEO calculadas en Google Earth Engine en cada punto, con el mismo códi
 - **Mapas sin conexión**: ⤓ en el mapa → encuadra la zona, elige el detalle máximo (de vista general a ~1 m/píxel) y
   satélite y/o topográfico; antes de descargar dice el tamaño de la zona, las teselas y los MB aproximados. Las zonas
   descargadas se ven o se borran en *Ajustes → Mapas sin conexión*. Uso personal: descarga solo lo que vayas a visitar.
+- **Grilla de píxeles**: en la misma descarga, la grilla real de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250,
+  500 o 1000 m) sobre la zona, también sola y sin conexión, para muestrear en el centro de los píxeles. Viene de Earth
+  Engine (`coveringGrid`) o, sin él, se calcula en el teléfono (`grid.js`: UTM por las series de Krüger, sinusoidal de
+  MODIS) si pasa sus chequeos; tocar un píxel abre el punto nuevo en su centro. Máximo 20 000 píxeles.
 - **Capa en el mapa**: se guarda como imagen (círculo de 3 km) con los resultados del punto; *Ver en el mapa* la pone
   encima del mapa también sin cobertura. En su leyenda se cambia la opacidad o se oculta y se vuelve a mostrar.
 - **Preguntar**: escribe una pregunta sobre tus puntos («¿el NDVI de verano está aumentando aquí desde 2017?»). El
@@ -53,7 +61,8 @@ La carpeta `ios/` es la misma app para iPhone. Usa la misma página (`app/src/ma
 `window.Android.call`, reescrito en Swift con WKWebView en `ios/Campo/*.swift`. Las claves se guardan en el llavero del
 iPhone.
 
-La compila GitHub en un Mac con el workflow `.github/workflows/ios.yml` cada vez que cambia `ios/` o la página. El
+La compila GitHub en un Mac con el workflow **Field app** de monitoreo (`.github/workflows/campo.yml`) cada vez que
+cambia `campo/` o el núcleo. El
 resultado es un artefacto `MonitorEO-Campo-<versión>-ios` con un `.ipa` sin firmar.
 
 De momento se instala solo desde un ordenador, con [Sideloadly](https://sideloadly.io) o
@@ -72,9 +81,24 @@ Con un Apple ID gratuito la app caduca a los 7 días: se reinstala igual y los d
 como mucho 3 apps instaladas así a la vez, y conviene que sea uno secundario (Sideloadly y AltStore no son de Apple).
 Con una cuenta de desarrollador de Apple dura un año.
 
+Para probarla en el simulador de iPhone, en un Mac con Xcode y XcodeGen (`brew install xcodegen`), con un simulador
+abierto (`open -a Simulator`), desde `campo/` (con la versión de `app/build.gradle`, como el workflow):
+
+```bash
+(cd ios && xcodegen generate)
+V=$(sed -n "s/.*versionName '\(.*\)'.*/\1/p" app/build.gradle); C=$(sed -n 's/.*versionCode \([0-9]*\).*/\1/p' app/build.gradle)
+xcodebuild -project ios/Campo.xcodeproj -scheme Campo -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build MARKETING_VERSION=$V CURRENT_PROJECT_VERSION=$C build
+xcrun simctl install booted build/Build/Products/Debug-iphonesimulator/Campo.app
+xcrun simctl launch booted es.ugr.monitoreo.campo
+```
+
+La app usa el ciclo de vida de escenas de UIKit (`SceneDelegate` en `ios/Campo/AppDelegate.swift` y
+`UIApplicationSceneManifest` en `ios/Info.plist`): compilada con el SDK de iOS 27, una app sin escenas se cierra al
+abrirse.
+
 ## Recompilar
 
-Tras `git pull` en `../monitoreo` basta con:
+Tras `git pull` de monitoreo, en `campo/` basta con:
 
 ```bash
 python preparar.py
@@ -106,6 +130,17 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.5** (2026-12-09): grilla de píxeles de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250, 500 o 1000 m)
+  sobre una zona descargada, para muestrear en el centro de los píxeles: de Earth Engine (`coveringGrid`) o, sin
+  conexión, calculada en el teléfono; tocar un píxel abre el punto nuevo en su centro.
+- **0.5.4** (2026-12-05): la app dice su nombre y su versión a la cuenta compartida y al modelo de MonitorEO también en
+  el asistente (`/chat?user=…&app=campo&version=…`): son solo para las herramientas de MonitorEO.
+- **0.5.3** (2026-12-03): en iPhone, la app abre aunque se compile con el SDK de iOS 27 (usa escenas de UIKit); los
+  campos de texto ya no amplían la página al escribir (16 px en iOS); y las fechas Desde y Hasta ya no se solapan ni se
+  salen de la tarjeta.
+- **0.5.2** (2026-12-03): los avisos de cada resultado, debajo de él y para el asistente, como en las demás
+  herramientas: los días del periodo sin datos, o los valores de una variable de Landsat sin armonizar que vienen de
+  Landsat 5 o 7 y de Landsat 8 o 9 (p. ej. el NDSI a lo largo de 2013). Están en inglés, como los textos del núcleo.
 - **0.5.1** (2026-11-29): modo oscuro. En Ajustes → Apariencia se elige el tema: automático (el del teléfono),
   claro u oscuro. Detalles y cómo llevarlo a `monitoreo`: `docs/MODO-OSCURO.md`.
 - **0.5.0** (2026-11-26): la app está en español y en inglés.

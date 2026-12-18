@@ -8,15 +8,21 @@
 # so it is deployed after the merge of its pull request (git switch main && git pull), never from a branch, which may
 # lack what the others added to it (team decision, 2026-11-27). ALLOW_ANY=1 skips that check, only for a test project:
 # never for ee-ugr-default-project, the project of the shared account, where it is refused.
-# USER_LIMIT (default 25) is the research EECU-hours of each user of the shared account a month: who spends them gets no
-# more tokens until the next month. The monthly EECU quota of PROJECT is read from the quota counters of Cloud
-# Monitoring (quota/limit and quota/allocation/usage of earthengine.googleapis.com/monthly_eecu_usage_time, as Earth
-# Engine counts it); EECU_LIMIT, the EECU-hours a month of the Earth Engine tier of PROJECT (150 Community, 1000
-# Contributor, 100000 Partner; default 1000), is only a fallback when they cannot be read. The users of the shared
-# account stop getting tokens when the computations completed of the project have spent all of it but PROJECT_RESERVE
-# (default 10 % of EECU_LIMIT, scaled to the limit of the quota counters), kept for the app of Earth Engine and the
-# team. REQUIRE_USER=0 gives tokens to the versions of the tools without the ID of their user (before 0.3.21), outside
-# those limits.
+# USER_LIMIT (default 100, since 2026-12-10; 25 before) is the research EECU-hours of each user of the shared account a
+# month: who spends them gets no more tokens until the next month. LIMIT (default 240, since 2026-12-10; 60 before) is
+# the tokens per address and hour: the participants of a workshop all come from the same address. The monthly EECU quota
+# of PROJECT is read from the quota counters of Cloud Monitoring (quota/limit and quota/allocation/usage of
+# earthengine.googleapis.com/monthly_eecu_usage_time, as Earth Engine counts it); EECU_LIMIT, the EECU-hours a month of
+# the Earth Engine tier of PROJECT (150 Community, 1000 Contributor, 100000 Partner; default 1000), is only a fallback
+# when they cannot be read. The users of the shared account stop getting tokens when the computations completed of the
+# project have spent all of it but PROJECT_RESERVE (default 10 % of EECU_LIMIT, scaled to the limit of the quota
+# counters), kept for the app of Earth Engine and the team. REQUIRE_USER=0 gives tokens to the versions of the tools
+# without the ID of their user (before 0.3.21), outside those limits. The shared account is only for the tools of
+# MonitorEO: REQUIRE_APP=1 (until the versions of the tools without their name, before v0.3.103, package 0.3.113 and
+# MonitorEO Campo 0.5.4, are few) gives neither tokens nor answers to requests that do not say their tool of MonitorEO
+# (?app=), and BLOCKED (comma-separated addresses, IDs of users or tools) lists those that get neither, e.g.
+# BLOCKED=203.0.113.7,mo-0123456789abcdef. Both are kept from the broker deployed when they are not given (0 and none
+# the first time), so that the next deploy does not end a block: REQUIRE_APP=0 and BLOCKED= (empty) undo them.
 # It creates two service accounts, without keys:
 #   monitoreo-public  computes in Earth Engine with the quota of PROJECT and nothing else (the role monitoreoCompute,
 #                     below); the broker gives tokens of 1 hour of this account.
@@ -44,23 +50,27 @@
 # CHAT_MODELS (comma-separated, in order: the first one answers, the next ones only while it has no credit; default
 # claude-sonnet-5-5,gemini-3.8-flash, chosen on 2026-11-05 by a comparison of the models on a bank of questions; the
 # users do not choose: CHAT_CHOOSE stays 0), CHAT_REASONING (default low),
-# CHAT_MAX_TOKENS (default 8192), CHAT_LIMIT (requests per address and hour, default 120) and CHAT_USER_DAY (requests
-# of each user a day, default 400) are those of main.py. Set spend caps in AI Studio (Spend) and in the Console of
-# Anthropic: they are what limit the cost. To stop the language model at once:
+# CHAT_MAX_TOKENS (default 8192), CHAT_LIMIT (requests per address and hour, default 480), CHAT_USER_DAY (requests of
+# each user a day, default 1600) and CHAT_DAY (requests of everyone a day, default 4000; 78 at most in November 2026)
+# are variables of main.py. The defaults here of USER_LIMIT, LIMIT, CHAT_LIMIT, CHAT_USER_DAY and CHAT_DAY are four
+# times those of main.py since 2026-12-10, when they were raised for a workshop and kept. Set spend caps in AI Studio
+# (Spend) and in the Console of Anthropic: they are what limit the cost. To stop the language model at once:
 #     gcloud services api-keys delete monitoreo-gemini --project PROJECT
 # (`undelete` within 30 days), or disable the key of Anthropic in its Console (and that of Z.ai in its page of keys).
 set -euo pipefail
 PROJECT=${1:?usage: deploy.sh PROJECT [REGION]}
 REGION=${2:-europe-west1}
 EECU_LIMIT=${EECU_LIMIT:-1000}
-USER_LIMIT=${USER_LIMIT:-25}
+USER_LIMIT=${USER_LIMIT:-100}
+LIMIT=${LIMIT:-240}
 PROJECT_RESERVE=${PROJECT_RESERVE:-$(( EECU_LIMIT / 10 ))}
 REQUIRE_USER=${REQUIRE_USER:-1}
 CHAT_MODELS=${CHAT_MODELS:-claude-sonnet-5-5,gemini-3.8-flash}
 CHAT_REASONING=${CHAT_REASONING:-low}
 CHAT_MAX_TOKENS=${CHAT_MAX_TOKENS:-8192}
-CHAT_LIMIT=${CHAT_LIMIT:-120}
-CHAT_USER_DAY=${CHAT_USER_DAY:-400}
+CHAT_LIMIT=${CHAT_LIMIT:-480}
+CHAT_USER_DAY=${CHAT_USER_DAY:-1600}
+CHAT_DAY=${CHAT_DAY:-4000}
 KEY=monitoreo-gemini
 SECRET=monitoreo-gemini-key
 CLAUDE_SECRET=monitoreo-claude-key
@@ -134,22 +144,63 @@ if ! gcloud secrets describe "$SECRET" --project "$PROJECT" >/dev/null 2>&1; the
 fi
 gcloud secrets add-iam-policy-binding "$SECRET" --project "$PROJECT" --member "serviceAccount:$BROKER" \
   --role roles/secretmanager.secretAccessor --condition None --quiet >/dev/null
-SECRETS="GEMINI_API_KEY=$SECRET:latest"
-if gcloud secrets describe "$CLAUDE_SECRET" --project "$PROJECT" >/dev/null 2>&1; then  # Claude, if its key is there
-  gcloud secrets add-iam-policy-binding "$CLAUDE_SECRET" --project "$PROJECT" --member "serviceAccount:$BROKER" \
+# each key at the newest version of its secret that is enabled, not at `latest`: latest is the newest version even if
+# it is disabled or destroyed (monitoreo-claude-key:3, destroyed on 2026-12-04), and the broker would start without it.
+# A new key (a new version) reaches the broker when this is run again. To take the key of Claude or GLM out of service,
+# disable every version of its secret and run this again: the broker goes on without that model (Gemini is needed).
+newest() {  # the newest enabled version of the secret $1 ('' without one)
+  gcloud secrets versions list "$1" --project "$PROJECT" --filter 'state=ENABLED' --sort-by '~createTime' --limit 1 \
+    --format 'value(name.basename())'
+}
+version=$(newest "$SECRET")
+[ -n "$version" ] || { echo "deploy.sh: the secret $SECRET has no enabled version" >&2; exit 1; }
+SECRETS="GEMINI_API_KEY=$SECRET:$version"
+for key in "ANTHROPIC_API_KEY=$CLAUDE_SECRET" "ZAI_API_KEY=$GLM_SECRET"; do  # Claude and GLM, if their keys are there
+  secret=${key#*=}
+  gcloud secrets describe "$secret" --project "$PROJECT" >/dev/null 2>&1 || continue
+  gcloud secrets add-iam-policy-binding "$secret" --project "$PROJECT" --member "serviceAccount:$BROKER" \
     --role roles/secretmanager.secretAccessor --condition None --quiet >/dev/null
-  SECRETS="$SECRETS,ANTHROPIC_API_KEY=$CLAUDE_SECRET:latest"
-fi
-if gcloud secrets describe "$GLM_SECRET" --project "$PROJECT" >/dev/null 2>&1; then  # GLM, if its key is there
-  gcloud secrets add-iam-policy-binding "$GLM_SECRET" --project "$PROJECT" --member "serviceAccount:$BROKER"     --role roles/secretmanager.secretAccessor --condition None --quiet >/dev/null
-  SECRETS="$SECRETS,ZAI_API_KEY=$GLM_SECRET:latest"
-fi
+  version=$(newest "$secret")
+  if [ -n "$version" ]; then
+    SECRETS="$SECRETS,$key:$version"
+  else
+    echo "deploy.sh: the secret $secret has no enabled version: the broker goes on without its model" >&2
+  fi
+done
 
-# ^;^: the variables are separated by ; (CHAT_MODELS has commas)
+# REQUIRE_APP and BLOCKED, when not given, as the broker deployed has them (0 and none the first time, without a
+# broker). If they cannot be read, nothing is deployed: it would end a block.
+running=''
+if [ -z "${REQUIRE_APP+given}" ] || [ -z "${BLOCKED+given}" ]; then
+  err=$(mktemp)
+  if ! running=$(gcloud run services describe monitoreo-broker --project "$PROJECT" --region "$REGION" \
+      --flatten 'spec.template.spec.containers[0].env' \
+      --format 'value(spec.template.spec.containers[0].env.name,spec.template.spec.containers[0].env.value)' \
+      2>"$err"); then
+    if grep -q 'Cannot find service' "$err"; then
+      running=''
+    else
+      echo "deploy.sh: cannot read REQUIRE_APP and BLOCKED of the broker deployed, which are kept (give both to" \
+        "deploy without them): $(cat "$err")" >&2
+      rm -f "$err"
+      exit 1
+    fi
+  fi
+  rm -f "$err"
+fi
+deployed() {
+  printf '%s\n' "$running" | awk -F'\t' -v name="$1" '$1 == name {print $2}'
+}
+REQUIRE_APP=${REQUIRE_APP-$(deployed REQUIRE_APP)}
+REQUIRE_APP=${REQUIRE_APP:-0}
+BLOCKED=${BLOCKED-$(deployed BLOCKED)}
+echo "deploy.sh: REQUIRE_APP=$REQUIRE_APP BLOCKED=${BLOCKED:-(none)}" >&2
+
+# ^;^: the variables are separated by ; (CHAT_MODELS and BLOCKED have commas)
 gcloud run deploy monitoreo-broker --source "$HERE" --project "$PROJECT" --region "$REGION" \
   --build-service-account "projects/$PROJECT/serviceAccounts/$BUILD" \
   --service-account "$BROKER" --allow-unauthenticated --max-instances 2 --memory 256Mi --cpu 1 \
-  --set-env-vars "^;^PUBLIC_SA=$PUBLIC;EE_PROJECT=$PROJECT;EECU_LIMIT=$EECU_LIMIT;USER_LIMIT=$USER_LIMIT;PROJECT_RESERVE=$PROJECT_RESERVE;REQUIRE_USER=$REQUIRE_USER;CHAT_MODELS=$CHAT_MODELS;CHAT_REASONING=$CHAT_REASONING;CHAT_MAX_TOKENS=$CHAT_MAX_TOKENS;CHAT_LIMIT=$CHAT_LIMIT;CHAT_USER_DAY=$CHAT_USER_DAY" \
+  --set-env-vars "^;^PUBLIC_SA=$PUBLIC;EE_PROJECT=$PROJECT;EECU_LIMIT=$EECU_LIMIT;USER_LIMIT=$USER_LIMIT;LIMIT=$LIMIT;PROJECT_RESERVE=$PROJECT_RESERVE;REQUIRE_USER=$REQUIRE_USER;CHAT_MODELS=$CHAT_MODELS;CHAT_REASONING=$CHAT_REASONING;CHAT_MAX_TOKENS=$CHAT_MAX_TOKENS;CHAT_LIMIT=$CHAT_LIMIT;CHAT_USER_DAY=$CHAT_USER_DAY;CHAT_DAY=$CHAT_DAY;REQUIRE_APP=$REQUIRE_APP;BLOCKED=$BLOCKED" \
   --set-secrets "$SECRETS" \
   --quiet
 

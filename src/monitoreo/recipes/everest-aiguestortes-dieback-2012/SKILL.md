@@ -43,8 +43,8 @@ phytosanitary monitoring and whether the decline is a slow drift or discrete pul
 - Periods: reference 1985–2011 (Landsat 5/7) and 2013–2026 (Landsat 8/9) analysed separately; summer = July–September
   (snow and shadow the rest of the year); Sentinel-2 2017-03-28–2026 with July–August only (step 6, pitfalls).
 - Sensors: Landsat for the long series; Sentinel-2 (CLre, red edge) for 2017–2026; MODIS not used (pixels too coarse for
-  stands of a few hectares). No `harmonize`: the case interprets only the affected − control difference and
-  same-sensor periods.
+  stands of a few hectares). Without harmonization (`"quality": {"harmonize": false}` since MonitorEO harmonizes
+  Landsat 5 and 7 by default): the case interprets only the affected − control difference and same-sensor periods.
 
 ## Steps
 All calls ran with `herramientas/mcp_calls.py aiguestortes resultados/aiguestortes/llamadas.json` (44 calls). Region

@@ -26,8 +26,8 @@ var CATALOG = {
     "issue": "En GitHub: p\u00fablico, con una cuenta de GitHub; puedes pegar pantallazos y seguir la respuesta"
    },
    "links": {
-    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.108",
-    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.108"
+    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.119",
+    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.119"
    }
   },
   "logos": [
@@ -37,9 +37,9 @@ var CATALOG = {
   ],
   "manual": "https://github.com/monitoreo-obsnev/monitoreo/wiki",
   "name": "MonitorEO-OBSNEV",
-  "released": "2026-12-01",
+  "released": "2026-12-18",
   "repository": "https://github.com/monitoreo-obsnev/monitoreo",
-  "version": "0.3.108"
+  "version": "0.3.119"
  },
  "classes": {
   "biomes": {
@@ -19593,16 +19593,15 @@ var MonitorEO = (function () {
 	var REFLECTANCE = {'Landsat': ['blue', 'green', 'red', 'nir', 'swir1', 'swir2']};
 	var TOPOGRAPHIC_S2 = 'its Level-2A surface reflectance (Sen2Cor) is already corrected for the relief: use Landsat';
 
-	// sensors.HARMONIZE (quality.harmonize): Landsat 5 and 7 as Landsat 8 and 9, OLI = intercept + slope x ETM+ on the
-	// reflectance (OLS of Roy et al. 2016, Table 2): {band of rawCollection: [slope, intercept]}
+	// sensors.HARMONIZE (quality.harmonize): Landsat 5 and 7 as Landsat 8 and 9, OLI = intercept + slope x TM or ETM+ on
+	// the reflectance, with the functions that MonitorEO fitted on Collection 2 (harmonization/ of its repository):
+	// {sensor: {band of rawCollection: [slope, intercept]}}
 	var HARMONIZE = {
-		blue: [0.8474, 0.0003],
-		green: [0.8483, 0.0088],
-		red: [0.9047, 0.0061],
-		nir: [0.8462, 0.0412],
-		swir1: [0.8937, 0.0254],
-		swir2: [0.9071, 0.0172]
+		'ETM+': {blue: [0.9663, -0.0032], green: [0.9669, 0.001], red: [0.9668, -0.0013], nir: [1.0225, 0.0048], swir1: [0.9883, 0.0018], swir2: [0.971, 0.0048]},
+		TM: {blue: [0.9226, -0.0039], green: [0.9028, 0.0], red: [0.9707, -0.0052], nir: [1.0237, 0.0037], swir1: [0.9713, 0.0027], swir2: [0.9626, 0.0053]}
 	};
+	// sensors.HARMONIZE_OF: {collection: its sensor}
+	var HARMONIZE_OF = {'LANDSAT/LT05/C02/T1_L2': 'TM', 'LANDSAT/LE07/C02/T1_L2': 'ETM+'};
 	var LANDSAT_SR = [2.75e-05, -0.2];  // sensors.LANDSAT_SR: scale and offset of the surface reflectance
 	// sensors.LANDSAT7: Landsat 7 after the failure of its scan line corrector too (quality.landsat7)
 	var LANDSAT7 = {collection: 'LANDSAT/LE07/C02/T1_L2', slc_failure: '2003-05-31'};
@@ -19739,9 +19738,25 @@ var MonitorEO = (function () {
 		return yes(quality, 'landsat7');
 	}
 
-	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null
+	// sensors.NO_HARMONIZE_MEASURES: the variables of Landsat that measure water or snow are not harmonized
+	var NO_HARMONIZE_MEASURES = {
+		water: 'the functions of the harmonization were fitted on land without water (its pixels were left out of their ' +
+			'sample), and on the dark reflectance of open water a small error of a function is a large change of the ' +
+			'index (an NDWI of open water of 0.33 would become 0.25 or less)',
+		snow: 'the functions of the harmonization were fitted on land without snow (its pixels were left out of their ' +
+			'sample), and on the bright reflectance of snow a small error moves the NDSI across its threshold of snow ' +
+			'(about 0.4)'
+	};
+
+	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null (first the measures:
+	// the SCF, SCD and SMOD are snow by its NDSI too)
 	function noHarmonize(entry) {
 		if (entry.sensor !== 'Landsat') return entry.index + ' (' + entry.sensor + ') is not a variable of Landsat';
+		for (var m in NO_HARMONIZE_MEASURES) {
+			if ((MEASURES[m] || []).indexOf(entry.index) >= 0) {
+				return entry.index + ' (' + entry.sensor + ') measures ' + m + ': ' + NO_HARMONIZE_MEASURES[m];
+			}
+		}
 		return noTopographic(entry);
 	}
 
@@ -19771,14 +19786,15 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// sensors._harmonized: the Landsat 5 or 7 collection COL harmonized (HARMONIZE), still as raw values of LANDSAT_SR:
-	// raw' = raw x slope + (intercept + (slope - 1) offset) / scale
-	function harmonized(col) {
+	// sensors._harmonized: the Landsat 5 or 7 collection COL of SENSOR ('TM' or 'ETM+', HARMONIZE_OF) harmonized
+	// (HARMONIZE), still as raw values of LANDSAT_SR: raw' = raw x slope + (intercept + (slope - 1) offset) / scale
+	function harmonized(col, sensor) {
 		var scale = LANDSAT_SR[0], offset = LANDSAT_SR[1];
-		var bands = Object.keys(HARMONIZE);
-		var slope = ee.Image.constant(bands.map(function (b) { return HARMONIZE[b][0]; }));
+		var table = HARMONIZE[sensor];
+		var bands = Object.keys(table);
+		var slope = ee.Image.constant(bands.map(function (b) { return table[b][0]; }));
 		var add = ee.Image.constant(bands.map(function (b) {
-			return (HARMONIZE[b][1] + (HARMONIZE[b][0] - 1) * offset) / scale;
+			return (table[b][1] + (table[b][0] - 1) * offset) / scale;
 		}));
 		return col.map(function (i) {
 			i = ee.Image(i);
@@ -20104,7 +20120,7 @@ var MonitorEO = (function () {
 				var c = sceneFilter(ee.ImageCollection(l[0]).filterBounds(region).filterDate(start, endL));
 				if (scf) c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF.scene_clouds));
 				c = c.select(Object.keys(l[1]), Object.keys(l[1]).map(function (k) { return l[1][k]; }));
-				if (harm && l[1] === LANDSAT_57) c = harmonized(c);  // Landsat 5 and 7 as Landsat 8 and 9
+				if (harm && HARMONIZE_OF[l[0]]) c = harmonized(c, HARMONIZE_OF[l[0]]);  // Landsat 5 and 7 as 8 and 9
 				if (!l[1].SR_QA_AEROSOL) {  // Landsat 5 and 7 have no aerosol QA: nothing is removed
 					c = c.map(function (i) {
 						return i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL'));
@@ -20663,8 +20679,13 @@ var MonitorEO = (function () {
 	function spec(options) {
 		var s = {metric: 'mean', temporal: 'period', interannual: 'mean', season: null, quality: {}};
 		for (var k in options) s[k] = options[k];
+		var asked = s.quality || {};
 		s.quality = withQuality(s.quality);
-		onlyMetric(s.entry ? s.entry : s.ref === undefined || s.ref === null ? {} : byRef(s.ref), s.metric);
+		var entry = s.entry ? s.entry : s.ref === undefined || s.ref === null ? null : byRef(s.ref);
+		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
+		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
+		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
+		onlyMetric(entry || {}, s.metric);
 		if (isMelt(s.metric)) {  // variable.specs: one per season of each year, by default MELT_SEASON
 			checkStep(MELT, s.temporal);
 			s.season = s.season || MELT_SEASON.slice();
@@ -20684,7 +20705,7 @@ var MonitorEO = (function () {
 	var LEVEL = /\bLevel[- ]?\d[A-Za-z0-9]*(?: \([A-Za-z]+\))?/;  // coverage.LEVEL
 	var LONG_TITLE = 70;  // coverage.LONG_TITLE
 	var STEP_DAYS = {daily: 1, monthly: 31, yearly: 366, annual: 366};  // coverage.STEP_DAYS
-	var NOTES = {warnings: [], data: []};  // coverage.Notes: those of the computation of the panel (see resetNotes)
+	var NOTES = {warnings: [], data: [], landsat: {}};  // coverage.Notes: those of the computation of the panel (resetNotes)
 	var LABEL = '';  // coverage._label: the start of the warnings of checkPeriod (those of a condition of where)
 
 	// coverage.short_title: TITLE of a dataset, short for a chart
@@ -20810,8 +20831,68 @@ var MonitorEO = (function () {
 	// begins after TODAY, by default today, whatever the data); else the warnings of its days without data (the period
 	// begins before the first image, or ends, or even begins, after the last image of data that ended, and the days it
 	// covers), [texts], each also noted for the results panel (notes). Nothing for the fixed layers and the data by
-	// their ID
+	// their ID. With them, the warning of a variable of Landsat that is not harmonized, if the computation takes its
+	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning)
 	function checkPeriod(s, today) {
+		var out = periodDates(s, today), crossed = sensorsWarning(s);
+		return crossed ? out.concat([crossed]) : out;
+	}
+
+	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
+	// season and quality) of a variable of Landsat: of 'TM/ETM+' (Landsat 5 and 7) and 'OLI' (Landsat 8 and 9); [] for
+	// the variables of other data
+	function landsatSensors(s) {
+		var e = entryOf(s), out = [];
+		if (e.custom || e.col !== 'LANDSAT' || e.static || !s.period) return out;
+		var wins = windows(s.period, s.season);
+		var a = iso(wins[0][1]), b = iso(addDays(wins[wins.length - 1][2], -1));
+		(coverageParts(e, s.quality) || []).forEach(function (p) {
+			var l = LANDSAT.filter(function (x) { return x[0] === p[0]; })[0];
+			var sensor = l ? (l[1] === LANDSAT_89 ? 'OLI' : 'TM/ETM+') : null;
+			if (sensor && overlaps(p, a, b) && out.indexOf(sensor) < 0) out.push(sensor);
+		});
+		return out;
+	}
+
+	// coverage.counts: whether the spec S only counts the images or the valid observations of its variable (all its
+	// metrics are count, as the image count)
+	function countsOnly(s) {
+		var m = s.metrics || s.metric, ms = m instanceof Array ? m : [m];
+		return ms.length > 0 && ms.every(function (x) { return String(x).trim().toLowerCase() === 'count'; });
+	}
+
+	// coverage.unharmonized: the warning that the variable of Landsat of the spec S is not harmonized with its quality
+	// (see noHarmonize), for when its values come from Landsat 5 or 7 and from Landsat 8 or 9; null if it is harmonized
+	// or is not of Landsat
+	function unharmonized(s) {
+		var e = entryOf(s);
+		if (e.custom || e.col !== 'LANDSAT') return null;
+		var why = noHarmonize(e);
+		if (!why && harmonize(s.quality)) return null;
+		var cause = why ? 'It cannot be harmonized: ' + why + '.' :
+			'Its harmonization, on by default, is off (quality harmonize: false).';
+		return e.index + ' (' + e.sensor + ') is not harmonized between Landsat 5 and 7 (TM, ETM+) and Landsat 8 and 9 ' +
+			'(OLI), and its values come from both: each sensor sees the same surface a little differently, so part of a ' +
+			'change or a trend may come from the change of sensor (Landsat 8 began in 2013), not from the surface. ' + cause;
+	}
+
+	// coverage.sensors_warning: the warning of a variable of Landsat that is not harmonized (unharmonized), if the
+	// computation takes its values from Landsat 5 or 7 and from Landsat 8 or 9: in the period of the spec S (it crosses
+	// 2013), or in it and in another period of the same computation (NOTES.landsat: a comparison of a period before 2013
+	// with one after); noted for the results panel, once; null if not, nor for the counts of images (countsOnly)
+	function sensorsWarning(s) {
+		var text = countsOnly(s) ? null : unharmonized(s);
+		var seen = text ? landsatSensors(s) : [];
+		if (!seen.length) return null;
+		var notes = NOTES.landsat || (NOTES.landsat = {});
+		var mine = notes[LABEL + text] || (notes[LABEL + text] = []);
+		seen.forEach(function (x) { if (mine.indexOf(x) < 0) mine.push(x); });
+		return mine.length > 1 ? noteWarning(text) : null;
+	}
+
+	// coverage._verdict: the error of the period of the spec S (thrown) or the warnings of its days without data (see
+	// checkPeriod)
+	function periodDates(s, today) {
 		var e = entryOf(s);
 		var found = e.static || e.custom ? null : coverageParts(e, s.quality);
 		if (!found || !found.some(function (p) { return p[1]; })) return [];
@@ -20864,10 +20945,11 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.collect: the notes of a computation of the panel, from its first spec: resetNotes, then notes() gives
-	// {warnings, data} (data: [[entry, periods]] of its variables, see used); the panel keeps those of each computation
-	// (they are another object after resetNotes)
+	// {warnings, data, landsat} (data: [[entry, periods]] of its variables, see used; landsat: the sensors of Landsat
+	// of its variables that are not harmonized, see sensorsWarning); the panel keeps those of each computation (they are
+	// another object after resetNotes)
 	function resetNotes() {
-		NOTES = {warnings: [], data: []};
+		NOTES = {warnings: [], data: [], landsat: {}};
 	}
 
 	function notes() {
@@ -24689,6 +24771,7 @@ var MonitorEO = (function () {
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
 		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod,
+		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
 		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, withNotes: withNotes, used: used,
 		sourceText: sourceText,
@@ -24753,7 +24836,8 @@ var MonitorEO = (function () {
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,
 		rgbOf: rgbOf, withRgb: withRgb, noTopographic: noTopographic, SNOW_NDSI: SNOW_NDSI,
-		HARMONIZE: HARMONIZE, LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
+		HARMONIZE: HARMONIZE, HARMONIZE_OF: HARMONIZE_OF,
+		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
 		waterPermanent: waterPermanent, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
@@ -24853,7 +24937,7 @@ var MonitorEO = (function () {
 			cloudScore: 'nubes de Sentinel-2 con Cloud Score+ (si no, con la clasificaci\u00f3n SCL)',
 			snowNdsi: 'nieve tambi\u00e9n por su NDSI \u2265 %s (Sentinel-2, Landsat)',
 			topographic: 'correcci\u00f3n topogr\u00e1fica SCS+C de Landsat (monta\u00f1a: laderas al sol y a la sombra, sol bajo)',
-			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Roy et al. 2016)',
+			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar tambi\u00e9n Landsat 7 despu\u00e9s de 2003 (con franjas sin datos)',
 			minCoverage: 'sin valor en los pasos con menos del %s % de p\u00edxeles v\u00e1lidos',
 			coverage: 'Cobertura',
@@ -25224,7 +25308,7 @@ var MonitorEO = (function () {
 			cloudScore: 'Sentinel-2 clouds with Cloud Score+ (otherwise, with the SCL classification)',
 			snowNdsi: 'snow also by its NDSI \u2265 %s (Sentinel-2, Landsat)',
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
-			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Roy et al. 2016)',
+			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
 			minCoverage: 'no value in the steps with less than %s % valid pixels',
 			coverage: 'Coverage',
@@ -25555,7 +25639,8 @@ var MonitorEO = (function () {
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
 		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false,
-		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6},
+		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
+		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
 		// the variable of the right axis of a profile (otherQuality), as chosen_filters of the QGIS plugin
 		chosenQuality: null,
@@ -25752,7 +25837,8 @@ var MonitorEO = (function () {
 
 	var H = {fontWeight: 'bold', fontSize: '13px', margin: '10px 0 4px 8px'};  // a header inside a section
 	var SMALL = {fontSize: '12px', color: '#555'};
-	// the warnings of the period of a result (days without images of its data: mo.checkPeriod), over it
+	// the warnings of the period of a result (days without images of its data, Landsat not harmonized: mo.checkPeriod),
+	// over it
 	var WARNING = {fontSize: '12px', color: '#b35900', whiteSpace: 'pre-wrap'};
 
 	function header(text) {
@@ -25831,7 +25917,7 @@ var MonitorEO = (function () {
 
 	// Results: a panel to the right of the map, with the answer of the last computation (and the map of the app, if a
 	// swipe was shown): unless BARE (a message: computing, an error...), over it the warnings of its period (the days
-	// without images of its data, see mo.checkPeriod) and under it the data its values come from (\u00abData: ...\u00bb, as the
+	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from (\u00abData: ...\u00bb, as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
 	// starts, or a newer one, does not change them)
 	var runNotes = mo.notes();
@@ -27897,7 +27983,9 @@ var MonitorEO = (function () {
 		if (state.quality.topographic && e && !mo.noTopographic(e) && !mo.noTopographic(oe)) q.topographic = true;
 		if (state.quality.snow_ndsi && q.snow && mo.SNOW_NDSI[oe.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
 		// Landsat 5 and 7 harmonized and Landsat 7 after 2003, for the right axis too if it can have them
-		if (state.quality.harmonize && e && !mo.noHarmonize(e) && !mo.noHarmonize(oe)) q.harmonize = true;
+		// (harmonize: on by default in the spec, so false only when unchecked; for the right axis whatever the left
+		// one can have, as services._other_spec passes false on)
+		if (!state.quality.harmonize && !mo.noHarmonize(oe)) q.harmonize = false;
 		if (state.quality.landsat7 && e && e.sensor === 'Landsat' && oe.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -28963,7 +29051,8 @@ var MonitorEO = (function () {
 		if (sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && e && !mo.noTopographic(e)) q.topographic = true;
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[sensor]) q.snow_ndsi = state.quality.snow_ndsi;
-		if (state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = true;
+		// Landsat 5 and 7 harmonized: on by default in the package (sensors.OPTIONS), so false only when unchecked
+		if (!state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = false;
 		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -28993,7 +29082,8 @@ var MonitorEO = (function () {
 		if (e.sensor === 'Sentinel-2' || oe.sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && !mo.noTopographic(e)) q.topographic = true;  // the right axis too, if it can
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
-		if (state.quality.harmonize && !mo.noHarmonize(e)) q.harmonize = true;  // the right axis too, if it can
+		// off for both axes, if either can have it (services._other_spec passes false on to the right axis)
+		if (!state.quality.harmonize && (!mo.noHarmonize(e) || !mo.noHarmonize(oe))) q.harmonize = false;
 		if (state.quality.landsat7 && e.sensor === 'Landsat') q.landsat7 = true;
 		return q;
 	}
@@ -29044,7 +29134,7 @@ var MonitorEO = (function () {
 			p.index = state.fireIndex;
 			p.quality = qualityParameters(p.sensor);
 			if (state.quality.topographic && p.sensor === 'Landsat') p.quality.topographic = true;  // its NBR
-			if (state.quality.harmonize && p.sensor === 'Landsat') p.quality.harmonize = true;  // (landsat7: qualityParameters)
+			if (!state.quality.harmonize && p.sensor === 'Landsat') p.quality.harmonize = false;  // on by default (landsat7: qualityParameters)
 			var fireWhere = whereParameters(state.fireBefore, false);  // over the period before the fire, as the package
 			if (fireWhere) p.where = fireWhere;
 			if (state.offsetSpec) p.offset_region = copyOf(state.offsetSpec);
@@ -29453,13 +29543,14 @@ var MonitorEO = (function () {
 			var own = e.sensor === 'Landsat' && !e.custom && quality && typeof quality === 'object' &&
 				!Array.isArray(quality);
 			state.quality.landsat7 = Boolean(own && mo.landsat7(quality));
-			state.quality.harmonize = false;  // not for the SCF and the CF (their own reflectance thresholds)
+			state.quality.harmonize = true;  // the default of the others (not for the SCF and the CF: their own thresholds)
 			if (quality !== undefined && !(own && Object.keys(quality).every(function (k) { return k === 'landsat7'; }))) {
 				skip('quality', e.custom ? t('customFilters') : t('fixedFilters'));
 			}
 			return;
 		}
-		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6};
+		// harmonize: on unless given false, as the package (sensors.OPTIONS)
+		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
 		if (quality !== undefined && (!quality || typeof quality !== 'object' || Array.isArray(quality))) {
 			skip('quality', 'the pixel filters are a dictionary, e.g. {"clouds": true, "snow": false}');
 		} else if (quality !== undefined) {

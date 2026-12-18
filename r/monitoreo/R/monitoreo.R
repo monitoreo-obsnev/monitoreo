@@ -138,7 +138,8 @@ cited <- function(df, res) {
 }
 
 # The warnings of the period of the answer RES of Python (the days without images of its data: the period begins
-# before the first image, or ends after the last one of data that ended; see monitoreo.coverage) as R warnings, each
+# before the first image, or ends after the last one of data that ended; or its values of Landsat 5 or 7 and of
+# Landsat 8 or 9 not harmonized; see monitoreo.coverage) as R warnings, each
 # once, and that of Earth Engine in restricted mode if it began while computing it (quota_check). RES, invisibly.
 data_warnings <- function(res) {
   for (w in unique(as.character(unlist(res$warnings)))) warning(w, call. = FALSE)
@@ -238,10 +239,13 @@ percentiles_arg <- function(percentiles) {
 #'   corrected); off by default. \code{list(snow_ndsi = 0.4)}: with the snow filter on, Sentinel-2 and Landsat also
 #'   lose the pixels of each image whose NDSI (green, SWIR1; Hall et al. 1995) is 0.4 or more, the patches of snow
 #'   that their quality band misses (e.g. for the standard deviation of the NDMI in mountains); off by default, and not
-#'   applied to the variables that measure water (open water has a high NDSI too). \code{list(harmonize = TRUE)}:
-#'   the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016), for long series and
-#'   trends that cross 2013; \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
-#'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; both off by default, for Landsat.
+#'   applied to the variables that measure water (open water has a high NDSI too). The surface reflectance of
+#'   Landsat 5 and 7 is that of Landsat 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that
+#'   long series and trends that cross 2013 have no step of sensor (not for the NDWI and the NDSI, which measure water
+#'   and snow);
+#'   \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
+#'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
+#'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; off by default, for Landsat.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
 #'   e.g. 0.5 (the others have none, and the rows get their coverage); default none.
 #' @param where only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
@@ -426,6 +430,8 @@ mo_init <- function(project = Sys.getenv("EE_PROJECT"), python = NULL) {
   if (!is.null(python)) reticulate::use_python(python, required = TRUE)
   own <- !is.null(project) && nzchar(project)
   s <- services()
+  # a tool of MonitorEO, for the broker of its shared account (the package of Python, if older, has no set_app)
+  if (reticulate::py_has_attr(s, "set_app")) s$set_app("r")
   p <- s$init(if (own) project else NULL, shared = !own, warn = FALSE)
   quota_check(s)
   invisible(p)

@@ -24,11 +24,11 @@ import urllib.request
 RAW = 'https://raw.githubusercontent.com/wiki/monitoreo-obsnev/monitoreo/'
 WEB = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/'
 FOLDER = os.path.join(os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO'), 'wiki')
-PAGES = ('Home', 'Primeros-pasos', 'Instalación-paso-a-paso', 'Cuenta-de-Earth-Engine', 'Conceptos', 'Asistente',
+PAGES = ('Home', 'Cuenta-de-Earth-Engine', 'Conceptos', 'Asistente',
          'App-de-Earth-Engine', 'QGIS', 'MCP', 'Python', 'Línea-de-comandos', 'R', 'Visor-de-resultados',
          'Problemas-frecuentes', 'Publicaciones', 'Desarrollo')
-ENGLISH = {'Home': 'English', 'Primeros-pasos': 'Getting-started', 'Instalación-paso-a-paso': 'Step-by-step-installation',
-           'Cuenta-de-Earth-Engine': 'Earth-Engine-account', 'Conceptos': 'Concepts', 'App-de-Earth-Engine': 'Earth-Engine-app', 'QGIS': 'QGIS-plugin', 'MCP': 'MCP-server',
+ENGLISH = {'Home': 'English', 'Cuenta-de-Earth-Engine': 'Earth-Engine-account', 'Conceptos': 'Concepts',
+           'App-de-Earth-Engine': 'Earth-Engine-app', 'QGIS': 'QGIS-plugin', 'MCP': 'MCP-server',
            'Asistente': 'Assistant', 'Python': 'Python-package', 'Línea-de-comandos': 'Command-line', 'R': 'R-package',
            'Visor-de-resultados': 'Results-viewer', 'Problemas-frecuentes': 'Troubleshooting',
            'Publicaciones': 'Publications', 'Desarrollo': 'Development'}  # the English page of each Spanish one
@@ -86,8 +86,14 @@ def update(folder=None, timeout=10):
 	folder = folder or FOLDER
 	os.makedirs(folder, exist_ok=True)
 	_download('_Sidebar', folder, timeout)  # first: it says which pages there are
-	for name in _pages(folder):
+	pages = _pages(folder)
+	for name in pages:
 		_download(name, folder, timeout)
+	for name in set(_files(folder)) - set(pages):  # a page no longer in the wiki (e.g. Primeros-pasos, now a stub)
+		try:
+			os.remove(os.path.join(folder, name + '.md'))
+		except OSError:
+			pass
 	return len(_files(folder))
 
 
@@ -316,10 +322,13 @@ def _variables(lang='es'):
 
 
 def _pages(folder):
-	"""The pages of the sidebar of the wiki (downloaded before), or PAGES, and the English page of each one."""
+	"""The pages of the sidebar of the wiki (downloaded before), or PAGES, and the English page of each one. The
+	sidebar names a page in a link, [title](Page) or [section](Page#anchor), or in <a href="Page"> (the summary of
+	its sections, since 2026-11-21)."""
 	try:
 		with open(os.path.join(folder, '_Sidebar.md'), encoding='utf-8') as f:
-			found = tuple(re.findall(r'\]\(([^)#\s:]+)\)', f.read())) or PAGES
+			links = re.findall(r'\]\(([^)#\s:]+)(?:#[^)]*)?\)|href="([^"#\s:]+)(?:#[^"]*)?"', f.read())
+		found = tuple(dict.fromkeys(a or b for a, b in links)) or PAGES
 	except OSError:
 		found = PAGES
 	return tuple(dict.fromkeys(found + tuple(ENGLISH[p] for p in found if p in ENGLISH)))

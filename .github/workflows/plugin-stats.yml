@@ -1,0 +1,57 @@
+# Plugin stats: every day, the downloads of the QGIS plugin in plugins.qgis.org, compared with the plugins published
+# about as long ago (.github/plugin_stats.py). Its files (the catalog of the day, the downloads of each version, the
+# summary and a README.md with the figures) go to the branch plugin-stats, which only holds them and is never merged:
+# main changes only through pull requests, and a commit a day would fill its history. The branch is created by the
+# first run. Nothing computes in Earth Engine. Scheduled workflows run only from main, so it starts after the merge;
+# Actions > Plugin stats > Run workflow runs it by hand.
+name: Plugin stats
+
+on:
+  schedule:
+    - cron: '37 4 * * *'  # every day at 04:37 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: plugin-stats
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install matplotlib (for the figures)
+        run: pip install matplotlib
+      - name: Check out the branch plugin-stats in stats/ (or start it)
+        run: |
+          if git ls-remote --exit-code --heads origin plugin-stats; then
+            git fetch --depth=1 origin plugin-stats  # if it fails, the job fails: never a new branch over the data
+            git worktree add stats FETCH_HEAD
+            git -C stats switch -c plugin-stats
+          else
+            git worktree add --orphan -b plugin-stats stats
+          fi
+      - name: Today's snapshot and the report
+        run: |
+          python .github/plugin_stats.py collect stats
+          python .github/plugin_stats.py report stats
+      - name: Commit and push to plugin-stats
+        run: |
+          cd stats
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898283+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'Nothing new'
+          else
+            git commit -q -m "Downloads of the QGIS plugin, $(date -u +%F)"
+            git push origin plugin-stats
+          fi

@@ -11,6 +11,12 @@ IDAHO_EPSCOR/TERRACLIMATE, which Earth Engine may extend after that copy), gives
 services ('warnings') and as a Python warning (DataDatesWarning). The answers also say which data their values come
 from ('data_source'), and their charts say it in a line «Data: ...».
 
+A variable of Landsat that is not harmonized (it cannot be, as the NDSI, or quality harmonize is false; see
+sensors.no_harmonize) whose values in a call come from Landsat 5 or 7 (TM, ETM+) and from Landsat 8 or 9 (OLI), in
+one period with images of both (one that crosses 2013, or any after it with Landsat 7 after 2003) or in two periods
+of a comparison, one before and one after, gives a warning too (LandsatSensorsWarning, see sensors_warning): part of a
+change or a trend may come from the sensor. Not for the counts of images (metric count).
+
 The dates are those of the copy of the index (eecatalog.load()['downloaded']), which its maintainers refresh at each
 release (python -m monitoreo.eecatalog): a collection that goes on has no last date. The Landsat of the catalog
 (LANDSAT) is Landsat 5, 7 (only until 2003-05-31, see sensors.LANDSAT), 8 and 9, so its images have a gap between
@@ -43,6 +49,11 @@ ASSET_STEP = 31  # days: the images of the data given by their ID may each cover
 class DataDatesWarning(UserWarning):
 	"""The period asked for begins before the first image of its data, or ends after the last image of data that
 	ended: those days have no data (see check)."""
+
+
+class LandsatSensorsWarning(DataDatesWarning):
+	"""The values of a variable of Landsat that is not harmonized come from Landsat 5 or 7 and from Landsat 8 or 9 (see
+	sensors_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
 _by_id = None  # (the copy of the index, its records by ID)
@@ -205,12 +216,14 @@ def of_asset(asset, dated=True):
 # The notes of a call of the services: its warnings and the data of its values ------------------------------------
 
 class Notes:
-	"""What a call of the services noted: the warnings of its periods (texts, in their order, each once) and the data
-	of its values ({key: [entry or None, asset or None, periods]}, see used)."""
+	"""What a call of the services noted: the warnings of its periods (texts, in their order, each once), the data of
+	its values ({key: [entry or None, asset or None, periods]}, see used) and the sensors of Landsat of the values of
+	its variables of Landsat that are not harmonized ({the warning of sensors_warning: {'TM/ETM+', 'OLI'}})."""
 
 	def __init__(self):
 		self.warnings = []
 		self.data = {}
+		self.landsat = {}
 
 	def warn(self, message):
 		if message not in self.warnings:
@@ -223,6 +236,11 @@ class Notes:
 			self.warn(w)
 		for key, (entry, asset, periods) in other.data.items():
 			self.data.setdefault(key, [entry, asset, []])[2].extend(periods)
+		for message, seen in other.landsat.items():  # two calls inside this one, one before 2013 and one after
+			mine = self.landsat.setdefault(message, set())
+			mine |= seen
+			if len(mine) > 1 and self.warn(message):
+				warnings.warn(message, LandsatSensorsWarning, stacklevel=2)
 
 	def source(self):
 		"""The data of the values of the call, as its charts say it (see source), or None."""
@@ -296,11 +314,11 @@ def source():
 	return notes.source() if notes else None
 
 
-def _warn(message):
+def _warn(message, category=DataDatesWarning):
 	message = _label.get() + message
 	notes = _notes.get()
 	if notes is None or notes.warn(message):  # once in a call
-		warnings.warn(message, DataDatesWarning, stacklevel=2)
+		warnings.warn(message, category, stacklevel=2)
 	return message
 
 
@@ -405,11 +423,72 @@ def check(spec, entry=None, today=None):
 	without data, [texts] (empty if none), each also noted for the answer of the call (see collect) and given as a
 	Python warning (DataDatesWarning): the period begins before the first image, or ends after the last image of data
 	that ended (and the days it covers, step_days), or begins after it (Earth Engine may have added images since the
-	copy of the index). Nothing for the fixed layers and the data without known dates."""
+	copy of the index). Nothing for the fixed layers and the data without known dates. With them, the warning of a
+	variable of Landsat that is not harmonized, if the call takes its values from Landsat 5 or 7 and from Landsat 8 or 9
+	(see sensors_warning)."""
 	error, found = _verdict(spec, entry, today)
 	if error:
 		raise ValueError(error)
-	return [_warn(w) for w in found]
+	out = [_warn(w) for w in found]
+	crossed = sensors_warning(spec, entry)
+	return out + [crossed] if crossed else out
+
+
+def landsat_sensors(spec, entry):
+	"""The sensors of Landsat whose images MonitorEO reads for the period of SPEC (with its season and its quality) of
+	the variable of Landsat ENTRY: a set of 'TM/ETM+' (Landsat 5 and 7) and 'OLI' (Landsat 8 and 9); empty for the
+	variables of other data."""
+	if entry is None or entry.get('col') != LANDSAT or entry.get('static') or not spec.get('period'):
+		return set()
+	from . import composite, sensors
+	sensor = {c: 'OLI' if bands is sensors.LANDSAT_89 else 'TM/ETM+' for c, bands, _ in sensors.LANDSAT}
+	wins = composite.windows(spec['period'], spec.get('season'))
+	a, b = wins[0][1].isoformat(), (wins[-1][2] - dt.timedelta(days=1)).isoformat()
+	return {sensor[p[0]] for p in parts(entry, spec.get('quality')) if p[0] in sensor and _overlaps(p, a, b)}
+
+
+def counts(spec):
+	"""Whether SPEC only counts the images or the valid observations of its variable (all its metrics, 'metrics' or
+	'metric', are count, as image_count): counts that do not depend on the reflectance of each sensor."""
+	m = spec.get('metrics') or spec.get('metric')
+	ms = m if isinstance(m, (list, tuple)) else [m]
+	return bool(ms) and all(str(x).strip().lower() == 'count' for x in ms)
+
+
+def unharmonized(spec, entry):
+	"""The warning that the variable of Landsat ENTRY is not harmonized with the quality of SPEC (a spec of
+	monitoreo.variable, whose quality has harmonize when it is on; see sensors.no_harmonize), for when its values come
+	from Landsat 5 or 7 and from Landsat 8 or 9; None if it is harmonized or is not of Landsat."""
+	from . import sensors
+	if entry is None or entry.get('col') != LANDSAT:
+		return None
+	why = sensors.no_harmonize(entry)
+	if not why and sensors.harmonize(spec.get('quality')):
+		return None
+	cause = (f'It cannot be harmonized: {why}.' if why else
+	         'Its harmonization, on by default, is off (quality harmonize: false).')
+	return (f"{entry.get('index')} ({entry.get('sensor')}) is not harmonized between Landsat 5 and 7 (TM, ETM+) and "
+	        'Landsat 8 and 9 (OLI), and its values come from both: each sensor sees the same surface a little '
+	        'differently, so part of a change or a trend may come from the change of sensor (Landsat 8 began in 2013), '
+	        f'not from the surface. {cause}')
+
+
+def sensors_warning(spec, entry):
+	"""The warning of a variable of Landsat that is not harmonized (see unharmonized), if the call takes its values
+	from Landsat 5 or 7 and from Landsat 8 or 9: in the period of SPEC (it crosses 2013), or in it and in another period
+	of the same call (the call notes the sensors of each variable, see Notes; a comparison of a period before 2013 with
+	one after). Noted for the answer of the call and given as a Python warning (LandsatSensorsWarning), once in a call;
+	None if not, nor for a spec that only counts images or valid observations (see counts)."""
+	text = None if counts(spec) else unharmonized(spec, entry)
+	seen = landsat_sensors(spec, entry) if text else set()
+	if not seen:
+		return None
+	notes = _notes.get()
+	if notes is not None:
+		mine = notes.landsat.setdefault(_label.get() + text, set())
+		mine |= seen
+		seen = mine
+	return _warn(text, LandsatSensorsWarning) if len(seen) > 1 else None
 
 
 def refused(spec, entry=None, today=None):

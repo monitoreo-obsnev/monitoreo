@@ -27,10 +27,11 @@ interannual over period and season (see composite). Other keys:
                      the topographic correction SCS+C of the surface reflectance of Landsat (see
                      sensors.TOPOGRAPHIC; off by default); with snow_ndsi: a number (e.g. 0.4) and the snow filter
                      on, Sentinel-2 and Landsat also lose the pixels of each image whose NDSI (green, SWIR1) is that
-                     number or more (see sensors.OPTIONS; off by default); with harmonize: true, the surface
-                     reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016, see
-                     sensors.HARMONIZE); with landsat7: true, the images of Landsat 7 after 2003-05-31 too, with
-                     the gaps of its scan line corrector (see sensors.LANDSAT7); both off by default
+                     number or more (see sensors.OPTIONS; off by default); harmonize: the surface reflectance of
+                     Landsat 5 and 7 as that of Landsat 8 and 9 (see sensors.HARMONIZE), on by
+                     default for the variables that can have it (see sensors.no_harmonize), false: off; with
+                     landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
+                     corrector (see sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
                      'nearest' (rasterized at the output pixel)
@@ -75,8 +76,9 @@ TOPOGRAPHIC_TEXT = (f"SCS+C (Soenen et al. 2005) of the surface reflectance, wit
                     f"{sensors.TOPOGRAPHIC['min_slope']} degrees lit by the sun; C of each band and scene fitted in the "
                     f"study area and {sensors.TOPOGRAPHIC['surroundings'] // 1000} km around it")
 HARMONIZE_TEXT = ('the surface reflectance of Landsat 5 (TM) and 7 (ETM+) transformed to that of Landsat 8 and 9 '
-                  '(OLI) with the ordinary least squares functions of ETM+ to OLI of Roy et al. (2016): OLI = '
-                  + ', '.join(f'{a:g} + {b:g} x {k}' for k, (b, a) in sensors.HARMONIZE.items()))
+                  f'(OLI) with the functions that MonitorEO fitted on Collection 2 Level-2 ({sensors.HARMONIZE_FIT}): '
+                  + '; '.join(f'{sensor}: OLI = ' + ', '.join(f'{a:.4f} + {b:.4f} x {k}' for k, (b, a) in table.items())
+                              for sensor, table in sensors.HARMONIZE.items()))
 LANDSAT7_TEXT = (f"the images of Landsat 7 after the failure of its scan line corrector "
                  f"({sensors.LANDSAT7['slc_failure']}) too, with stripes without data (about 22 % of each scene)")
 TERRAIN = ('slope', 'aspect')  # of the band of an image (ee.Terrain), in degrees whatever the unit of the band
@@ -217,6 +219,8 @@ def specs(var, defaults=None, two_periods=False):
 		raise ValueError(f"unknown quality options {', '.join(sorted(unknown))}: use "
 		                 f"{', '.join(list(sensors.QUALITY) + list(sensors.OPTIONS))}")
 	ndsi = sensors.snow_ndsi(base['quality'])  # a number, or None: off
+	# the options on by default (harmonize): on for the variables that can have them unless given (false: off)
+	unasked = [o for o, v in sensors.OPTIONS.items() if v is True and o not in base['quality']]
 	for o in sensors.OPTIONS:  # off: not in the spec, so that the records of the files made before it stay the same
 		v = base['quality'].get(o)
 		if o == 'snow_ndsi':
@@ -233,6 +237,8 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError(f'quality {o}: give true or false, not {v!r}')
 	k = kind(base)
 	e = entry_of(base) if k == 'catalog' else {}
+	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
+		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies
 	if sensors.topographic(base['quality']):
 		if k != 'catalog':
 			raise ValueError('the topographic correction (quality topographic) is for the surface reflectance of '
@@ -314,7 +320,7 @@ def specs(var, defaults=None, two_periods=False):
 			raise ValueError(f'variable {base.get("name") or _default_name(base)}: give period [first day, last day]')
 		composite.windows(base['period'], base['season'])
 		# a period without images of the data is an error; one with days without them, a warning (in the answer)
-		coverage.check(base, e if k == 'catalog' else None)
+		coverage.check(dict(base, metrics=metrics), e if k == 'catalog' else None)  # all of them (see sensors_warning)
 	if base.get('where'):
 		where_specs(base)  # check its conditions now, without Earth Engine
 		landcover_conditions(base)

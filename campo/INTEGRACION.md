@@ -5,8 +5,9 @@ Este documento explica a quien mantenga el repositorio
 Campo, cómo está hecho y qué usa de `monitoreo`, para llevarlo a ese repositorio como una herramienta más, igual que el
 paquete de Python, el paquete de R, el plugin de QGIS, el servidor MCP, el asistente y la app de Earth Engine.
 
-Estado a 2026-11-26: MonitorEO Campo 0.4.0 (repositorio privado `kampax/monitoreo-campo`), con el núcleo de MonitorEO
-0.3.84 (`gee/core.js` y `gee/catalog.js` de `monitoreo` en `f4cf3a4..0b5a811`).
+Hecho: desde el 2026-12-03 MonitorEO Campo se desarrolla en `monitoreo`, en `campo/`, como las demás herramientas;
+este documento queda como descripción de cómo está hecha. Estado al escribirlo (2026-11-26): MonitorEO Campo 0.4.0
+(entonces en el repositorio privado `kampax/monitoreo-campo`), con el núcleo de MonitorEO 0.3.84.
 
 ## 1. Qué es
 
@@ -113,8 +114,8 @@ los mismos métodos y respuestas. Las diferencias son estas:
 - Los archivos se abren y guardan con `UIDocumentPickerViewController`.
 - `alert`, `confirm` y `prompt` de la página se muestran como `UIAlertController`.
 
-El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow `.github/workflows/ios.yml` lo compila sin firma en
-`macos-15` y empaqueta el `.ipa` con la versión de `app/build.gradle`. Sin probar en un iPhone real:
+El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow **Field app** de monitoreo
+(`.github/workflows/campo.yml`) lo compila sin firma en `macos-15` y empaqueta el `.ipa` con la versión de `app/build.gradle`. Sin probar en un iPhone real:
 
 - falta confirmar que Earth Engine y Esri aceptan peticiones CORS desde el origen `campo://localhost`;
 - falta confirmar que IndexedDB guarda las teselas y capas con ese esquema.
@@ -123,7 +124,7 @@ El proyecto se genera con XcodeGen (`ios/project.yml`). El workflow `.github/wor
 
 ### `gee/core.js` y `gee/catalog.js`, sin cambios
 
-`preparar.py` copia los dos archivos de `../monitoreo/gee` a `app/src/main/assets/www/lib/`. La app usa estas funciones
+`preparar.py` copia los dos archivos de `gee/` de monitoreo a `app/src/main/assets/www/lib/`. La app usa estas funciones
 del objeto global `MonitorEO`:
 
 - **Construcción del cálculo**: `variables`, `byRef`, `themes`, `spec`, `image`, `collection`, `checkDates`.
@@ -141,9 +142,16 @@ Cualquier cambio de firma de estas funciones en `core.js` rompe la app. Lo ideal
 
 | Ruta | Uso en la app |
 |---|---|
-| `GET /token?user=mo-…` | Token de la cuenta compartida (`getToken` de `app.js`). Igual que las demás herramientas: workload tag = ID de la instalación (`ee.data.setDefaultWorkloadTag`). |
-| `GET /usage?user=mo-…` | Horas EECU restantes y aviso de modo restringido (Ajustes, Precalcular). |
-| `POST /chat?user=mo-…` | El modelo del asistente (§5). El cuerpo y la respuesta tienen el formato de OpenAI chat completions con `extra_content`, como `assistant.chat_cloud`. |
+| `GET /token?user=mo-…&app=campo&version=…` | Token de la cuenta compartida (`getToken` de `app.js`). Igual que las demás herramientas: workload tag = ID de la instalación (`ee.data.setDefaultWorkloadTag`). |
+| `GET /usage?user=mo-…&app=campo&version=…` | Horas EECU restantes y aviso de modo restringido (Ajustes, Precalcular). |
+| `POST /chat?user=mo-…&app=campo&version=…` | El modelo del asistente (§5). El cuerpo y la respuesta tienen el formato de OpenAI chat completions con `extra_content`, como `assistant.chat_cloud`. |
+
+La cuenta compartida y el modelo son solo para las herramientas de MonitorEO: cada petición dice la herramienta
+(`app=campo`, `brokerQuery` de `app.js`) y su versión. `/chat` solo responde a los asistentes de MonitorEO. Sus
+instrucciones deben empezar por las de la app (`Eres el asistente de MonitorEO Campo`) y el modelo solo recibe sus
+herramientas (`CAMPO` y `CAMPO_TOOLS` de `broker/main.py`; un test comprueba que coinciden con `TOOLS` de `ai.js`). La
+única petición sin herramientas que acepta es la prueba del modelo en Ajustes (`CAMPO_TEST`). Una herramienta nueva
+del asistente se añade también a `CAMPO_TOOLS`, y el broker se despliega con la versión que la trae.
 
 El ID anónimo (`mo-` + 16 hex) se genera en el teléfono con `crypto.getRandomValues` y se guarda en `localStorage`
 (`campo.settings.userId`). Es el `services.user_id()` de la app.
@@ -191,8 +199,9 @@ Sigue el diseño de `monitoreo/assistant.py` y del broker para poder unificarlos
 - **Formato interno**: los mensajes de OpenAI chat completions. Lo que cada modelo necesita recibir de vuelta (el
   thinking de Claude, las firmas de pensamiento de Gemini) va en `extra_content` y se reenvía tal como llegó.
 - **Proveedores** (Ajustes → Asistente):
-  - `monitoreo` (por defecto): `POST {broker}/chat?user=ID` con `{messages, tools, temperature: 0.2}`. El broker elige
-    el modelo (Claude Sonnet 5.5, o Gemini 3.8 Flash si Claude no tiene crédito) y guarda las claves.
+  - `monitoreo` (por defecto): `POST {broker}/chat?user=ID&app=campo&version=…` con
+    `{messages, tools, temperature: 0.2}`. El broker elige el modelo (Claude Sonnet 5.5, o Gemini 3.8 Flash si Claude no
+    tiene crédito) y guarda las claves.
   - `claude` (clave del usuario, modelo por defecto `claude-opus-5-5`): la página traduce como `claude_params` y
     `claude_answer` del broker. Eso incluye la caché, thinking adaptativo con `drop_block`
     (`thinking-binding-controls-2026-08-01`), effort `low` y `fallbacks: "default"`
@@ -245,7 +254,7 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
   - Gradle 9.4.1 (wrapper) y AGP 9.2.1;
   - sin dependencias de Maven más allá de AGP.
 - Antes de compilar:
-  - `python preparar.py` copia `catalog.js` y `core.js` de `../monitoreo/gee`;
+  - `python preparar.py` copia `catalog.js` y `core.js` de `gee/` de monitoreo;
   - `python preparar.py --npm DIR` copia además `ee_api_js.js` (@google/earthengine 1.7.48), Leaflet 1.9.4 y
     Chart.js 4.4.1.
 - Compilar: `gradlew assembleRelease`. El APK queda firmado con la clave de depuración, solo para uso personal: para
@@ -277,7 +286,8 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
 6. **Seguridad** (revisar en la PR):
    - claves solo en `SharedPreferences` privadas y `allowBackup=false`;
    - `usesCleartextTraffic=false`;
-   - `aiRequest` solo acepta las URL fijas de cada proveedor o la ruta `/chat?user=mo-…` de un host https.
+   - `aiRequest` solo acepta las URL fijas de cada proveedor o la ruta `/chat?user=mo-…&app=campo&version=…` de un host
+     https.
 
 ## 8. Archivos
 
@@ -288,6 +298,7 @@ Ajustes ya avisa de que «la conversación y los valores calculados van a Anthro
 | `app/src/main/assets/www/index.html`, `style.css` | La interfaz (pestañas Mapa, Puntos, Análisis, Preguntar, Ajustes) |
 | `app/src/main/assets/www/app.js` | Puntos, mapa (también sin conexión), cálculos (`analysis`, `computeValue/Series/Trend/Layer`, `computeFicha`), resultados, ajustes; expone `window.campo` |
 | `app/src/main/assets/www/ai.js` | El asistente |
+| `app/src/main/assets/www/grid.js` | La grilla de píxeles calculada en el teléfono (`CampoGrid`): UTM y sinusoidal de MODIS, convenciones de cada producto, chequeos, la respuesta de Earth Engine |
 | `app/src/main/assets/www/lib/` | `core.js`, `catalog.js` (de `gee/`), `ee_api_js.js`, Leaflet, Chart.js |
 | `preparar.py` | Copia lo de `lib/` |
 | `tools/` | Pruebas de escritorio |

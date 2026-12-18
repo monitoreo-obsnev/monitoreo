@@ -67,11 +67,10 @@ in order, and tell the developer what you are doing at each step, in their langu
   | The wiki's `master` | after the merge of its PR (`references/docs.md`) | |
   | The Earth Engine app | `python gee/push_app.py` from `main` after the merge, then the Code Editor | `push_app.py` refuses another checkout |
   | The broker of the shared account (Cloud Run) | `broker/deploy.sh ee-ugr-default-project` from `main` after the merge of its PR | `deploy.sh` refuses another checkout (`ALLOW_ANY=1` only for a test project) |
-  | The repository of the field app (`kampax/monitoreo-campo`) | `python campo/sync.py pull` / `push` on a branch (wiki page Development, Field app) | |
   | The quota of the shared account | say where it computes, before computing | |
 
   Some steps need credentials that not everyone has: the cookie of the account of the Earth Engine app, `gcloud` with
-  an owner of the project of the broker, the repository of the field app. If the developer lacks them, never skip the
+  an owner of the project of the broker. If the developer lacks them, never skip the
   step silently and never work around it: write in the PR and in the report that it is pending, and who can do it.
 
 ## 2. Start the branch
