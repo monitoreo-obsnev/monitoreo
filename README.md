@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app** (fix): **Show the parameters** of a comparison of periods in standardized anomalies writes `z: true` (or says why not, as **Add to the map**: a temporal other than `period`, a reference period of fewer than 3 years), and **Apply parameters** checks its box, as `compare_map` takes it; before, the JSON lost it and the map applied was the difference. A `temporal` or an `interannual` given with `z` is listed as not applied, as the services refuse them.
+
 ### [v0.3.112](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.112) · 2026-12-18 · package 0.3.122
 
 - **Python package**: The app of ecosystem services of MonitorEO, ecoser ([monitoreo-obsnev/ecoser](https://github.com/monitoreo-obsnev/ecoser)), downloads its data with the shared account when it has no Earth Engine project of its own (`services.set_app('ecoser')`).

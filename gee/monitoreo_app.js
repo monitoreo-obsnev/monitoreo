@@ -28937,7 +28937,7 @@ var MonitorEO = (function () {
 		rgb_map: {group: 'map', button: 'addMap', takes: ['region'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE),
 			defaults: MAP_DEFAULTS},
 		compare_map: {group: 'map', button: 'addMap',
-			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE),
+			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z']),
 			defaults: MAP_DEFAULTS},
 		area_by_class: {group: 'areas', button: 'computeAreas',
 			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test'].concat(
@@ -28976,7 +28976,7 @@ var MonitorEO = (function () {
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
 		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat', 'alpha',
 		'test', 'doy', 'other_variable', 'other_sensor', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
-		'same_colours', 'min_coverage', 'ring'];
+		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
 		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point'];
@@ -29172,6 +29172,13 @@ var MonitorEO = (function () {
 		if (['map_layer', 'rgb_map', 'compare_map', 'region_stats', 'transect'].indexOf(analysis) >= 0 ||
 			kind === 'breaks') {
 			mapParameters(p, e);
+		}
+		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
+		// services._z_check: no temporal, no interannual)
+		if (analysis === 'compare_map' && state.zOn && !e.static) {
+			mo.checkZ({temporal: state.temporal, period: state.period});
+			p.z = true;
+			delete p.interannual;
 		}
 		if (analysis === 'region_stats') {  // the zones of Gradients: a fixed layer cut at the breaks, or its classes
 			var z = zoneEntry();
@@ -29761,6 +29768,21 @@ var MonitorEO = (function () {
 		if (analysis === 'map_layer' || analysis === 'compare_map') state.mapLayer = 'index';
 		if (analysis === 'rgb_map') state.mapLayer = 'rgb';
 		if (['map_layer', 'rgb_map', 'compare_map', 'region_stats', 'transect'].indexOf(analysis) >= 0) mapOptions();
+		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
+			state.zOn = false;
+			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
+			else if (o.z) {
+				state.zOn = true;
+				if (state.temporal !== 'period') {
+					skip('temporal', 'z takes each period by years already: give no temporal');
+					state.temporal = 'period';
+				}
+				if (o.interannual !== undefined && lower(o.interannual) !== 'mean') {
+					skip('interannual', 'z takes the mean of the years of each period: give no interannual');
+				}
+				state.interannual = 'mean';
+			}
+		}
 		if (analysis === 'timelapse') {
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);
 			metric('metric', function (m) { state.animMetric = m; });

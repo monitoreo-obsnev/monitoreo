@@ -249,6 +249,8 @@ CASES += [(name, dict(next(p for n, p in CASES if n == name), **extra)) for name
 	('map_layer', {'percentiles': [2, 98], 'vmin': 0, 'vmax': 0.8}),
 	('rgb_map', {'percentiles': [1, 99]}),  # the true colour: 2 and 98 are its default
 	('compare_map', {'vmin': -0.3}),
+	# the map in standardized anomalies: each period by years and their mean (no interannual)
+	('compare_map', {'z': True, 'start': '2001-01-01', 'end': '2020-12-31'}),
 	('trend_map', {'percentiles': [2.5, 97.5]}),
 	('timelapse', {'percentiles': [5, 95], 'same_colours': False}))]  # (true: the default, not written)
 
@@ -748,3 +750,26 @@ def test_the_app_published_has_the_parameters():
 	for name in ('function readParameters(', 'function findEntry(', 'function applyParameters(',
 	             'function parametersOf(', 'function parametersWidgets('):
 		assert name in app, name
+
+
+def test_the_map_in_standardized_anomalies():
+	"""z (compare_map): Apply checks its box (true or false) and, as services._z_check, takes each period by years and
+	their mean: a temporal or an interannual given with it is not applied."""
+	base = {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Modis',
+	        'start': '2001-01-01', 'end': '2020-12-31', 'other_start': '2021-01-01', 'other_end': '2024-12-31'}
+	bad = [{'analysis': 'compare_map', 'parameters': dict(base, z=True, temporal='annual', interannual='max')},
+	       {'analysis': 'compare_map', 'parameters': dict(base, z='yes')},
+	       {'analysis': 'compare_map', 'parameters': dict(base, z=False)}]
+	bad.append({'analysis': 'compare_map', 'parameters': dict(base, z=True, start='2020-01-01', end='2021-12-31')})
+	steps = 'out.cases = input.bad.map(function (p) { var r = apply(p).report; return [r, show()]; });'
+	(first, shown), (second, _), (third, plain), (_, short) = _app(steps, bad=bad)['cases']
+	assert _not_applied(first) == {'temporal': 'z takes each period by years already: give no temporal',
+	                               'interannual': 'z takes the mean of the years of each period: give no interannual'}
+	assert shown['json']['parameters'] == dict(base, z=True, metric='median', temporal='period',
+	                                           quality=shown['json']['parameters']['quality'])
+	assert _not_applied(second) == {'z': 'z is true or false'} and _not_applied(third) == {}
+	assert 'z' not in plain['json']['parameters']
+	# a reference period shorter than the years z needs: Show refuses it, as the map (mo.checkZ, services._z_check)
+	assert short['report'] == ['z needs a reference period of at least 3 years (its standard deviation between years), '
+	                           'not 2020-01-01 / 2021-12-31']
+	assert 'z' in parameters.accepted('compare_map')
