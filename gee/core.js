@@ -499,16 +499,15 @@ var MonitorEO = (function () {
 	var REFLECTANCE = {'Landsat': ['blue', 'green', 'red', 'nir', 'swir1', 'swir2']};
 	var TOPOGRAPHIC_S2 = 'its Level-2A surface reflectance (Sen2Cor) is already corrected for the relief: use Landsat';
 
-	// sensors.HARMONIZE (quality.harmonize): Landsat 5 and 7 as Landsat 8 and 9, OLI = intercept + slope x ETM+ on the
-	// reflectance (OLS of Roy et al. 2016, Table 2): {band of rawCollection: [slope, intercept]}
+	// sensors.HARMONIZE (quality.harmonize): Landsat 5 and 7 as Landsat 8 and 9, OLI = intercept + slope x TM or ETM+ on
+	// the reflectance, with the functions that MonitorEO fitted on Collection 2 (harmonization/ of its repository):
+	// {sensor: {band of rawCollection: [slope, intercept]}}
 	var HARMONIZE = {
-		blue: [0.8474, 0.0003],
-		green: [0.8483, 0.0088],
-		red: [0.9047, 0.0061],
-		nir: [0.8462, 0.0412],
-		swir1: [0.8937, 0.0254],
-		swir2: [0.9071, 0.0172]
+		'ETM+': {blue: [0.9663, -0.0032], green: [0.9669, 0.001], red: [0.9668, -0.0013], nir: [1.0225, 0.0048], swir1: [0.9883, 0.0018], swir2: [0.971, 0.0048]},
+		TM: {blue: [0.9226, -0.0039], green: [0.9028, 0.0], red: [0.9707, -0.0052], nir: [1.0237, 0.0037], swir1: [0.9713, 0.0027], swir2: [0.9626, 0.0053]}
 	};
+	// sensors.HARMONIZE_OF: {collection: its sensor}
+	var HARMONIZE_OF = {'LANDSAT/LT05/C02/T1_L2': 'TM', 'LANDSAT/LE07/C02/T1_L2': 'ETM+'};
 	var LANDSAT_SR = [2.75e-05, -0.2];  // sensors.LANDSAT_SR: scale and offset of the surface reflectance
 	// sensors.LANDSAT7: Landsat 7 after the failure of its scan line corrector too (quality.landsat7)
 	var LANDSAT7 = {collection: 'LANDSAT/LE07/C02/T1_L2', slc_failure: '2003-05-31'};
@@ -647,11 +646,12 @@ var MonitorEO = (function () {
 
 	// sensors.NO_HARMONIZE_MEASURES: the variables of Landsat that measure water or snow are not harmonized
 	var NO_HARMONIZE_MEASURES = {
-		water: 'on the dark reflectance of water the intercepts of the functions of Roy et al. (2016), made for ' +
-			'vegetation and soil, are as large as the reflectance itself, and they would bring the NDWI of open water ' +
-			'down to about 0',
-		snow: 'on the bright reflectance of snow the slopes of the functions of Roy et al. (2016), made for vegetation ' +
-			'and soil, would lower the NDSI by about 0.1, below the threshold of snow (about 0.4) near it'
+		water: 'the functions of the harmonization were fitted on land without water (its pixels were left out of their ' +
+			'sample), and on the dark reflectance of open water a small error of a function is a large change of the ' +
+			'index (an NDWI of open water of 0.33 would become 0.25 or less)',
+		snow: 'the functions of the harmonization were fitted on land without snow (its pixels were left out of their ' +
+			'sample), and on the bright reflectance of snow a small error moves the NDSI across its threshold of snow ' +
+			'(about 0.4)'
 	};
 
 	// sensors.no_harmonize: why ENTRY cannot have the harmonization of Landsat 5 and 7, or null (first the measures:
@@ -692,14 +692,15 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// sensors._harmonized: the Landsat 5 or 7 collection COL harmonized (HARMONIZE), still as raw values of LANDSAT_SR:
-	// raw' = raw x slope + (intercept + (slope - 1) offset) / scale
-	function harmonized(col) {
+	// sensors._harmonized: the Landsat 5 or 7 collection COL of SENSOR ('TM' or 'ETM+', HARMONIZE_OF) harmonized
+	// (HARMONIZE), still as raw values of LANDSAT_SR: raw' = raw x slope + (intercept + (slope - 1) offset) / scale
+	function harmonized(col, sensor) {
 		var scale = LANDSAT_SR[0], offset = LANDSAT_SR[1];
-		var bands = Object.keys(HARMONIZE);
-		var slope = ee.Image.constant(bands.map(function (b) { return HARMONIZE[b][0]; }));
+		var table = HARMONIZE[sensor];
+		var bands = Object.keys(table);
+		var slope = ee.Image.constant(bands.map(function (b) { return table[b][0]; }));
 		var add = ee.Image.constant(bands.map(function (b) {
-			return (HARMONIZE[b][1] + (HARMONIZE[b][0] - 1) * offset) / scale;
+			return (table[b][1] + (table[b][0] - 1) * offset) / scale;
 		}));
 		return col.map(function (i) {
 			i = ee.Image(i);
@@ -1025,7 +1026,7 @@ var MonitorEO = (function () {
 				var c = sceneFilter(ee.ImageCollection(l[0]).filterBounds(region).filterDate(start, endL));
 				if (scf) c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF.scene_clouds));
 				c = c.select(Object.keys(l[1]), Object.keys(l[1]).map(function (k) { return l[1][k]; }));
-				if (harm && l[1] === LANDSAT_57) c = harmonized(c);  // Landsat 5 and 7 as Landsat 8 and 9
+				if (harm && HARMONIZE_OF[l[0]]) c = harmonized(c, HARMONIZE_OF[l[0]]);  // Landsat 5 and 7 as 8 and 9
 				if (!l[1].SR_QA_AEROSOL) {  // Landsat 5 and 7 have no aerosol QA: nothing is removed
 					c = c.map(function (i) {
 						return i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL'));
@@ -5741,7 +5742,8 @@ var MonitorEO = (function () {
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,
 		rgbOf: rgbOf, withRgb: withRgb, noTopographic: noTopographic, SNOW_NDSI: SNOW_NDSI,
-		HARMONIZE: HARMONIZE, LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
+		HARMONIZE: HARMONIZE, HARMONIZE_OF: HARMONIZE_OF,
+		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
 		waterPermanent: waterPermanent, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,

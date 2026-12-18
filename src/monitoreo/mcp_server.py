@@ -122,9 +122,9 @@ band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum o
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
 Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
-9 (OLI), with the OLS functions of Roy et al. (2016), so that series and trends that cross 2013 (e.g. NDVI 1985-2025)
-have no step of sensor; quality {"harmonize": false} turns it off. Not for LST, SCF, SCD, SMOD, CF, NDWI or NDSI (made
-for vegetation and soil, it would bring the NDWI of open water to about 0 and lower the NDSI; true for them: an error).
+9 (OLI), with functions that MonitorEO fitted on Landsat Collection 2 (one for TM, one for ETM+), so that series and
+trends that cross 2013 (e.g. NDVI 1985-2025) have no step of sensor; quality {"harmonize": false} turns it off. Not for
+LST, SCF, SCD, SMOD, CF, NDWI or NDSI (fitted on land without water or snow; true for them: an error).
 A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (those variables, or harmonize false), in
 a period with images of both (e.g. across 2013) or in two periods of a comparison, warns that part of the change may
 be the sensor: tell the user (e.g. the snow over the whole period of Landsat). Not for counts of images.
@@ -259,9 +259,9 @@ closest to the period of the result, and CORINE only in Europe. Dates are YYYY-M
 Long series over big regions take minutes: use step "monthly" or "annual", or export_time_series_to_drive.
 Without a project of the user (EE_PROJECT or connect) the tools compute with the shared account of MonitorEO, which
 cannot export to Google Drive: the exports need the user's own Earth Engine account and project. With the shared
-account each user has research EECUs for each month (compute of Earth Engine, 25 EECU-hours), only for research; who
+account each user has research EECUs for each month (compute of Earth Engine, 100 EECU-hours), only for research; who
 has spent them cannot compute with it until the next month, and nor can anyone when the users of the shared account
-have spent the monthly quota of its project (1,000 EECU-hours) but the reserve of the app of Earth Engine. MonitorEO
+have spent the monthly quota of its project (100,000 EECU-hours) but the reserve of the app of Earth Engine. MonitorEO
 does not tell the EECUs spent (its count was not that of Earth Engine): do not estimate them. To use their own Google
 Cloud project, own_projects lists those of the user's account registered in Earth Engine (after `earthengine
 authenticate`), and connect connects with the one they choose. When an answer has quota_warning, or an error ends with its text
@@ -1595,6 +1595,8 @@ def main():
 		faulthandler.enable(file=sys.stderr, all_threads=True)
 	except Exception:  # no stderr with a file descriptor (pythonw.exe: None): no traceback, but the server starts
 		pass
+	# a tool of MonitorEO: without a project, its shared account (the assistant, which starts it, says its own name)
+	services.set_app('assistant' if os.environ.get('MONITOREO_APP') == 'assistant' else 'mcp')
 	server.run()
 
 

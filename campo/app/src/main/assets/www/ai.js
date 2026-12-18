@@ -378,10 +378,10 @@
   function chatMonitoreo(messages, tools, model) {
     var body = {messages: wireMessages(messages), tools: tools, temperature: 0.2};
     if (model) body.model = model;
-    return post('monitoreo', body, {url: C.broker() + '/chat?user=' + S.userId}).then(function (r) {
+    return post('monitoreo', body, {url: C.broker() + '/chat' + C.brokerQuery()}).then(function (r) {
       if (r.status !== 200) {
         var d = r.data || {}, err = new Error(i18n.tr(d.error || errorText(r)) +
-          (d.code === 'day' || d.code === 'user' ? '' : t(' (en Ajustes puedes usar tu propia clave de Claude, Gemini o GLM)')));
+          (d.code === 'day' || d.code === 'all' || d.code === 'user' ? '' : t(' (en Ajustes puedes usar tu propia clave de Claude, Gemini o GLM)')));
         err.code = d.code;
         throw err;
       }

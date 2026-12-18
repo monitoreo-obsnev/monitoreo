@@ -10,16 +10,16 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 
 ## Instalar en el teléfono
 
-1. Copia `MonitorEO-Campo-0.5.3.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
+1. Copia `MonitorEO-Campo-0.5.4.apk` al teléfono (cable, Drive, Telegram…) y ábrelo. Android pedirá permitir
    "instalar apps desconocidas" para la app desde la que lo abras.
    Con cable y depuración USB activada:
 
    ```bash
-   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.3.apk
+   "%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe" install -r MonitorEO-Campo-0.5.4.apk
    ```
 
 2. Ajustes → cuenta:
-   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 25 h EECU al mes por instalación, sin configurar nada.
+   - **Cuenta compartida de MonitorEO** (por defecto): gratis, 100 h EECU al mes por instalación, sin configurar nada.
    - **Mi cuenta de servicio**: copia el JSON (p. ej. `earthcul-….json`) al teléfono, "Elegir JSON", y luego borra la
      copia de Descargas. La clave queda solo en el almacenamiento privado de la app (no se respalda). El proyecto es el
      `project_id` del JSON salvo que escribas otro.
@@ -42,6 +42,10 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
 - **Mapas sin conexión**: ⤓ en el mapa → encuadra la zona, elige el detalle máximo (de vista general a ~1 m/píxel) y
   satélite y/o topográfico; antes de descargar dice el tamaño de la zona, las teselas y los MB aproximados. Las zonas
   descargadas se ven o se borran en *Ajustes → Mapas sin conexión*. Uso personal: descarga solo lo que vayas a visitar.
+- **Grilla de píxeles**: en la misma descarga, la grilla real de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250,
+  500 o 1000 m) sobre la zona, también sola y sin conexión, para muestrear en el centro de los píxeles. Viene de Earth
+  Engine (`coveringGrid`) o, sin él, se calcula en el teléfono (`grid.js`: UTM por las series de Krüger, sinusoidal de
+  MODIS) si pasa sus chequeos; tocar un píxel abre el punto nuevo en su centro. Máximo 20 000 píxeles.
 - **Capa en el mapa**: se guarda como imagen (círculo de 3 km) con los resultados del punto; *Ver en el mapa* la pone
   encima del mapa también sin cobertura. En su leyenda se cambia la opacidad o se oculta y se vuelve a mostrar.
 - **Preguntar**: escribe una pregunta sobre tus puntos («¿el NDVI de verano está aumentando aquí desde 2017?»). El
@@ -126,6 +130,11 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.5** (2026-12-09): grilla de píxeles de Sentinel-2 (10 o 20 m), Landsat (30 m) o MODIS (250, 500 o 1000 m)
+  sobre una zona descargada, para muestrear en el centro de los píxeles: de Earth Engine (`coveringGrid`) o, sin
+  conexión, calculada en el teléfono; tocar un píxel abre el punto nuevo en su centro.
+- **0.5.4** (2026-12-05): la app dice su nombre y su versión a la cuenta compartida y al modelo de MonitorEO también en
+  el asistente (`/chat?user=…&app=campo&version=…`): son solo para las herramientas de MonitorEO.
 - **0.5.3** (2026-12-03): en iPhone, la app abre aunque se compile con el SDK de iOS 27 (usa escenas de UIKit); los
   campos de texto ya no amplían la página al escribir (16 px en iOS); y las fechas Desde y Hasta ya no se solapan ni se
   salen de la tarjeta.

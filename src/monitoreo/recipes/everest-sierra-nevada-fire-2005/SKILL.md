@@ -46,7 +46,7 @@ plantations) and which dimensions to monitor.
   Landsat call (see Pitfalls).
 - Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
   the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
-  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes about 0.62).
 
 ## Steps
 1. (now) `image_count` of Landsat NDVI 1995-2006 over the perimeter, `"step": "monthly"`. Not run in this case.

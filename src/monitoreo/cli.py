@@ -246,7 +246,8 @@ SNOW_NDSI_HELP = ('with the snow filter, also remove the pixels of each image wh
                   'WAVI, as open water has a high NDSI too)')
 
 
-HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016), so that a '
+HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (functions fitted by MonitorEO on '
+                  'Landsat Collection 2), so that a '
                   'long series has no step in 2013: on by default for the Landsat variables computed from reflectances '
                   '(not LST, SCF, SCD, SMOD, CF, nor the NDWI and NDSI, which measure water and snow); --no-harmonize '
                   'turns it off. A result with values of Landsat 5 or 7 and of Landsat 8 or 9 not harmonized (turned off, or a '
@@ -961,6 +962,7 @@ def main(argv=None):
 	if args.cmd == 'run':
 		checked = _parameters(args, run, quiet=True)  # its errors before Earth Engine
 		from . import services
+		services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
 		services.init(args.project, warn=False)
 		try:
 			return _run(args, checked, services)
@@ -975,6 +977,7 @@ def main(argv=None):
 	if args.cmd == 'assistant':
 		return _assistant(args)
 	from . import services
+	services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
 	if args.cmd == 'list':
 		other = _other_theme(args.theme)
 		if other:  # in the words of the command line, not those of the services (describe_asset, collection=...)
@@ -1694,6 +1697,9 @@ def _update_in_window():
 	assistant has to start in another process (pywebview starts once in each)."""
 	from . import update
 	try:
+		if sys.platform.startswith('linux'):  # before pywebview starts its engine (only Linux needs the assistant here)
+			from .assistant import _window_without_gpu
+			_window_without_gpu()
 		import webview
 	except Exception:  # without pywebview the assistant opens in the browser: as in a terminal
 		return update.ensure_latest('assistant')

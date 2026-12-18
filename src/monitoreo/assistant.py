@@ -326,7 +326,7 @@ flat land it changes nothing. It costs more in Earth Engine.
 (e.g. {{"snow_ndsi": 0.4}}) when the user computes a standard deviation, a minimum or a maximum of the NDMI, the LSWI or \
 another index in the snow season, or asks for it: it also removes the patches of snow that the QA band misses. Not for \
 the NDSI, SCF, SCD or SMOD, nor MODIS; it is not applied to the NDWI, Chl-a, NDCI or WAVI (open water has a high NDSI too).
-- Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (Roy et al. 2016), so that the change of sensor in 2013 is not a trend; "harmonize": false in quality only if the user asks for each sensor as it is. A period between 2012-05-05 and 2013-03-18 needs "landsat7": true (Landsat 7 with the stripes of its failure). If a series has months of a few clear pixels (snow, clouds), give min_coverage, e.g. 0.5. When the images may be few (Landsat 5 in the 1990s, cloudy winters, a short season), image_count first tells how many valid observations each year or month has, to choose the period.
+- Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that the change of sensor in 2013 is not a trend; "harmonize": false in quality only if the user asks for each sensor as it is. A period between 2012-05-05 and 2013-03-18 needs "landsat7": true (Landsat 7 with the stripes of its failure). If a series has months of a few clear pixels (snow, clouds), give min_coverage, e.g. 0.5. When the images may be few (Landsat 5 in the 1990s, cloudy winters, a short season), image_count first tells how many valid observations each year or month has, to choose the period.
 - Recovery after a disturbance (a fire, a frost, an avalanche): recovery_metrics, with the date of the event, a monthly series that starts at least 3 years before it and, better, the affected area and a control area as two features of the region (e.g. the perimeter of the fire and a ring around it): severity S95, DIT, RRT (the recovery time), RET and the share recovered (Marcos et al. 2023). Without a control area, ring true (with the affected area as the region) builds a ring around it matched by elevation; time_series takes ring too. Where it recovered on each pixel (a map of the recovery time): recovery_map, with a season (e.g. the summer) over a small area.
 - An unusual year or month (drought, defoliation): anomalies (z and episodes); its map: compare_map with z true.
 - Burn severity over a large region: with perimeter, seed [lon, lat] (a point in the fire) or largest true keeps only the patch of the fire; offset_region (unburned land near the fire, of the same vegetation) subtracts its median dNBR, the change that is not the fire (the drying of pastures and heath).
@@ -1245,7 +1245,7 @@ def chat_cloud(system, messages, tools, model=None):
 		answer = services._broker('/chat', body=body, timeout=240, user=services.user_id())
 	except services.BrokerError as e:
 		text = str(e) if e.code else f'the language model of MonitorEO does not answer now ({e})'
-		raise ModelError(text + ('' if e.code in ('day', 'user') else
+		raise ModelError(text + ('' if e.code in ('day', 'all', 'user') else
 		                         ' (in Settings you can use a model on this computer instead)')) from e
 	except Exception as e:  # no connection
 		raise ModelError(f'no connection with the language model of MonitorEO ({type(e).__name__}: {e}); in '
@@ -1749,7 +1749,7 @@ class Assistant:
 		from mcp import ClientSession, StdioServerParameters
 		from mcp.client.stdio import stdio_client
 		env = {k: os.environ[k] for k in PASSED_ENV if os.environ.get(k)}
-		env.update({'MONITOREO_OUTPUT': OUTPUT, 'PYTHONIOENCODING': 'utf-8'})
+		env.update({'MONITOREO_OUTPUT': OUTPUT, 'PYTHONIOENCODING': 'utf-8', 'MONITOREO_APP': 'assistant'})
 		if self.settings.get('project'):
 			env['EE_PROJECT'] = self.settings['project']
 		# with faulthandler from the start of its interpreter (see mcp_server.main: a crash while it imports its modules
@@ -3585,6 +3585,7 @@ def run(port=PORT, browser=True, window=True):
 	assistant, if WINDOW and this computer can; else in the browser if BROWSER. If it is running already, only open
 	it."""
 	import uvicorn
+	services.set_app('assistant')  # a tool of MonitorEO: its language model and, without a project, its shared account
 	if _in_use(port):
 		try:
 			with open(RUNNING, encoding='utf-8') as f:
@@ -3663,11 +3664,24 @@ def _watch_updates(assistant, every=6 * 3600):
 
 def _webview():
 	"""The module webview (pywebview), or None if it is not installed."""
+	_window_without_gpu()
 	try:
 		import webview
 		return webview
 	except Exception:  # not installed, or without what it needs (Linux without GTK nor Qt)
 		return None
+
+
+def _window_without_gpu(environ=None, platform=None):
+	"""On Linux, the window draws without what fails on some GPUs: QtWebEngine (Chromium) without the GPU, WebKitGTK
+	without its DMA-BUF renderer, the engines of pywebview there. Where they cannot use it ("GBM: Buffer creation
+	failed", in virtual machines or with some drivers) the window stays blank, and the page of the assistant does not
+	need it. What the user set in these variables stays."""
+	environ = os.environ if environ is None else environ
+	if not (platform or sys.platform).startswith('linux'):
+		return
+	environ.setdefault('QTWEBENGINE_CHROMIUM_FLAGS', '--disable-gpu')
+	environ.setdefault('WEBKIT_DISABLE_DMABUF_RENDERER', '1')
 
 
 WINDOW_TEXTS = {  # of pywebview: the question when the window closes while computing, and the menu of macOS

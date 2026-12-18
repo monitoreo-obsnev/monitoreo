@@ -47,7 +47,7 @@ management and whether the pine forest is being replaced by another vegetation (
   and `[-0.098, 42.65, -0.062, 42.668]` (maps).
 - Reproduce: computed before MonitorEO harmonized Landsat 5 and 7 with Landsat 8 and 9 by default (2026-12); for
   the numbers here, add `"harmonize": false` to the quality of the Landsat calls (with the default, the dNBR and
-  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes 0.55).
+  the NDVI of Landsat 5 and 7 change: a dNBR of 0.64 becomes about 0.62).
 
 ## Steps
 Run with `herramientas/mcp_calls.py ordesa resultados/ordesa/llamadas.json` (137 calls). B = `{"bbox": [-0.115, 42.63, -0.045, 42.68]}`.

@@ -26,6 +26,7 @@
       <button id="btn-clear-layer" class="fab small hidden" title="Quitar capa">✕</button>
     </div>
     <div id="layer-legend" class="legend hidden"></div>
+    <div id="grid-ctl" class="legend grid-ctl hidden"></div>
     <div id="dl-frame" class="dl-frame hidden"></div>
     <div id="dl-sheet" class="sheet hidden">
       <b>Descargar el mapa de esta zona</b>
@@ -37,6 +38,10 @@
       <div class="row">
         <label class="radio"><input type="checkbox" id="dl-sat"> Satélite</label>
         <label class="radio"><input type="checkbox" id="dl-topo"> Topográfico</label>
+      </div>
+      <div class="row">
+        <label class="radio"><input type="checkbox" id="dl-grid"> Grilla de píxeles</label>
+        <select id="dl-sensor" aria-label="Sensor de la grilla" title="Sensor de la grilla"></select>
       </div>
       <div id="dl-est" class="est"></div>
       <div id="dl-prog" class="hidden"><div class="progress"><div id="dl-bar"></div></div><div id="dl-ptext" class="muted small"></div></div>
@@ -230,6 +235,7 @@
 <script src="lib/ee_api_js.js"></script>
 <script src="lib/catalog.js"></script>
 <script src="lib/core.js"></script>
+<script src="grid.js"></script>  <!-- the pixel grid computed on the phone -->
 <script src="en.js"></script>
 <script src="i18n.js"></script>
 <script src="signing.js"></script>  <!-- written by app/build.gradle: whether the APK has the release key -->

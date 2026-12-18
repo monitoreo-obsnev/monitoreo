@@ -527,7 +527,8 @@
    "hall1995"
   ],
   "harmonize": [
-   "roy2016"
+   "roy2016",
+   "warton2006"
   ],
   "recovery": [
    "marcos2023",
@@ -601,6 +602,10 @@
   "roy2016": {
    "citation": "Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016). Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index continuity. Remote Sensing of Environment, 185, 57–70.",
    "doi": "10.1016/j.rse.2015.12.024"
+  },
+  "warton2006": {
+   "citation": "Warton, D. I., Wright, I. J., Falster, D. S., & Westoby, M. (2006). Bivariate line-fitting methods for allometry. Biological Reviews, 81(2), 259–291.",
+   "doi": "10.1017/S1464793106007007"
   },
   "hall1995": {
    "citation": "Hall, D. K., Riggs, G. A., & Salomonson, V. V. (1995). Development of methods for mapping global snow cover using moderate resolution imaging spectroradiometer data. Remote Sensing of Environment, 54(2), 127–140.",

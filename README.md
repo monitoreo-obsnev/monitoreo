@@ -99,6 +99,37 @@ Earth Engine app, which gives it its version and date.
 ### Unreleased
 
 - **Results viewer**: The Sen slope of the trends and trend maps of data without a unit is labelled "change per year" ("cambio por año"), not "per year" ([#236](https://github.com/monitoreo-obsnev/monitoreo/issues/236)).
+- **Python package** (fix): `python -m monitoreo.seas` and `python -m monitoreo.municipalities` (`upload`, `attribute`) without `--account` no longer fail with «missing required authentication credential»: they use the credentials saved by `earthengine authenticate`.
+
+### [v0.3.109](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.109) · 2026-12-18 · package 0.3.119
+
+- **Python package, Command line**: The public Earth Engine tables of the seas (Marine Regions) and of the municipalities of Spain (IGN) carry the source, citation, licence (CC BY 4.0) and modifications of their data, in every feature, so that they stay with the geometries exported from Earth Engine, and in the asset, with a description; `python -m monitoreo.seas attribute` and `python -m monitoreo.municipalities attribute` add them to a table that lacks them.
+
+### [v0.3.108](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.108) · 2026-12-11 · package 0.3.118
+
+- **Assistant** (fix): On Linux its window no longer stays blank where the graphics card cannot be used (GBM: Buffer creation failed, in virtual machines or with some drivers): it draws without it.
+
+### [v0.3.107](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.107) · 2026-12-10 · package 0.3.117
+
+- **QGIS plugin, MCP server, Assistant, Python package, Command line, R package, Field app**: With the shared account each user has 100 EECU-hours a month of Earth Engine (25 before), each address 240 tokens an hour (60 before), and the assistant answers four times as many requests (480 per address and hour, 1600 per user and day).
+
+### [v0.3.106](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.106) · 2026-12-10 · package 0.3.116
+
+- **QGIS plugin, Assistant**: The installation of each tool is now in its own page of the manual: the help of the account of the QGIS plugin links to the page of the Earth Engine account.
+- **Assistant** (fix): Its search of the manual reads all the pages of the wiki again (since 2026-11-21 it read only the home page) and forgets those that the wiki no longer has.
+
+### [v0.3.105](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.105) · 2026-12-09 · package 0.3.115
+
+- **Field app**: MonitorEO Campo 0.5.5. The pixel grid of Sentinel-2 (10 or 20 m), Landsat (30 m) or MODIS (250, 500 or 1000 m) over an area downloaded for offline use, to sample at the centre of the pixels: from Earth Engine (coveringGrid) or, offline, computed on the phone; tapping a pixel makes a new point at its centre.
+
+### [v0.3.104](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.104) · 2026-12-05 · package 0.3.114
+
+- **All tools**: Landsat 5 and 7 are harmonized with Landsat 8 and 9 by functions that MonitorEO fitted on Collection 2, one for Landsat 5 (TM) and one for Landsat 7 (ETM+), instead of those of Roy et al. (2016), fitted before Collection 2: the NDVI of Landsat 7 now differs from that of Landsat 8 by 0.003 on average (0.013 with the old functions, 0.031 without harmonization), that of Landsat 5 from that of Landsat 7 by 0.001 (0.015 without), and the dNBR of a fire seen by Landsat 5 or 7 is lowered by about 3–5 % instead of about 15 % (in typical examples).
+
+### [v0.3.103](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.103) · 2026-12-05 · package 0.3.113
+
+- **Python package**: Without a project, `init()` asks for one instead of computing with the shared account of MonitorEO, which is only for MonitorEO and its users, not for other applications built with the package; `init(shared=True)` uses it, as before.
+- **QGIS plugin, Assistant, MCP server, Command line, R package, Field app**: Each tool tells the shared account of MonitorEO its name and version (MonitorEO Campo 0.5.4), and the language model of MonitorEO only answers the assistants of MonitorEO, that of the package and that of the field app, with their tools.
 
 ### [v0.3.102](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.102) · 2026-12-03 · package 0.3.112
 

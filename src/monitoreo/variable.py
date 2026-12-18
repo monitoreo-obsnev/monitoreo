@@ -28,7 +28,7 @@ interannual over period and season (see composite). Other keys:
                      sensors.TOPOGRAPHIC; off by default); with snow_ndsi: a number (e.g. 0.4) and the snow filter
                      on, Sentinel-2 and Landsat also lose the pixels of each image whose NDSI (green, SWIR1) is that
                      number or more (see sensors.OPTIONS; off by default); harmonize: the surface reflectance of
-                     Landsat 5 and 7 as that of Landsat 8 and 9 (Roy et al. 2016, see sensors.HARMONIZE), on by
+                     Landsat 5 and 7 as that of Landsat 8 and 9 (see sensors.HARMONIZE), on by
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
                      corrector (see sensors.LANDSAT7; off by default)
@@ -76,8 +76,9 @@ TOPOGRAPHIC_TEXT = (f"SCS+C (Soenen et al. 2005) of the surface reflectance, wit
                     f"{sensors.TOPOGRAPHIC['min_slope']} degrees lit by the sun; C of each band and scene fitted in the "
                     f"study area and {sensors.TOPOGRAPHIC['surroundings'] // 1000} km around it")
 HARMONIZE_TEXT = ('the surface reflectance of Landsat 5 (TM) and 7 (ETM+) transformed to that of Landsat 8 and 9 '
-                  '(OLI) with the ordinary least squares functions of ETM+ to OLI of Roy et al. (2016): OLI = '
-                  + ', '.join(f'{a:g} + {b:g} x {k}' for k, (b, a) in sensors.HARMONIZE.items()))
+                  f'(OLI) with the functions that MonitorEO fitted on Collection 2 Level-2 ({sensors.HARMONIZE_FIT}): '
+                  + '; '.join(f'{sensor}: OLI = ' + ', '.join(f'{a:.4f} + {b:.4f} x {k}' for k, (b, a) in table.items())
+                              for sensor, table in sensors.HARMONIZE.items()))
 LANDSAT7_TEXT = (f"the images of Landsat 7 after the failure of its scan line corrector "
                  f"({sensors.LANDSAT7['slc_failure']}) too, with stripes without data (about 22 % of each scene)")
 TERRAIN = ('slope', 'aspect')  # of the band of an image (ee.Terrain), in degrees whatever the unit of the band

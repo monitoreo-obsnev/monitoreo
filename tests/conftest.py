@@ -1,7 +1,9 @@
 """Fixtures of every test: no test reads the study areas nor the documents that the developer added to their own
 assistant (~/MonitorEO/capas, ~/MonitorEO/documentos), which would change the instructions or the conversation of the
-model and break the tests that compare them; no test writes in the logs of the developer; and no test reads the STAC records of the Earth Engine data catalog on
-the internet (monitoreo.assets): those a test needs, it gives them."""
+model and break the tests that compare them; no test writes in the logs of the developer; no test reads the STAC records of the Earth Engine data catalog on
+the internet (monitoreo.assets): those a test needs, it gives them; and every test begins as the package alone, with
+no tool of MonitorEO said (services.set_app), which a test of a tool (the command line, the MCP server) would leave
+for the next ones."""
 
 import pytest
 
@@ -32,3 +34,10 @@ def no_stac(request, monkeypatch):
 	monkeypatch.setattr(assets, '_stac', {})
 	monkeypatch.setattr(assets, '_info', {})
 	monkeypatch.setattr(references, 'DATA', {})
+
+
+@pytest.fixture(autouse=True)
+def no_app(monkeypatch):
+	"""The package alone (services.set_app not called) at the start of every test, and after it as before."""
+	from monitoreo import services
+	monkeypatch.setattr(services, '_app', None)

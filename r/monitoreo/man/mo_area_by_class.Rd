@@ -102,8 +102,9 @@ corrected); off by default. \code{list(snow_ndsi = 0.4)}: with the snow filter o
 lose the pixels of each image whose NDSI (green, SWIR1; Hall et al. 1995) is 0.4 or more, the patches of snow
 that their quality band misses (e.g. for the standard deviation of the NDMI in mountains); off by default, and not
 applied to the variables that measure water (open water has a high NDSI too). The surface reflectance of
-Landsat 5 and 7 is that of Landsat 8 and 9 by default (Roy et al. 2016), so that long series and trends that
-cross 2013 have no step of sensor (not for the NDWI and the NDSI, which measure water and snow);
+Landsat 5 and 7 is that of Landsat 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that
+long series and trends that cross 2013 have no step of sensor (not for the NDWI and the NDSI, which measure water
+and snow);
 \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; off by default, for Landsat.}

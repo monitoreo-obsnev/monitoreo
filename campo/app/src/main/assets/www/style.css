@@ -86,6 +86,11 @@ code { font-size: 12px; }
 .progress { height: 8px; border-radius: 4px; background: var(--chip); overflow: hidden; margin: 8px 0 4px; }
 #dl-bar { height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 body.dl-mode .map-tools, body.dl-mode .legend { display: none; }
+/* the control of the pixel grid: top left, next to the zoom, above the legend of the layer */
+.legend.grid-ctl { top: 10px; left: 54px; bottom: auto; max-width: calc(100% - 130px); }
+.grid-ctl .row b { white-space: nowrap; }
+.sheet label.radio { white-space: nowrap; }
+#dl-sensor { width: auto; flex: 1 1 auto; min-width: 0; }
 .layer-img { width: 100%; border-radius: 8px; background: var(--chip); display: block; margin-bottom: 6px; }
 .result .bar { height: 10px; border-radius: 5px; margin: 4px 0; }
 .leaflet-image-layer, .layer-img { image-rendering: pixelated; }
