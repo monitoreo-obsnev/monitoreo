@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.110](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.110) · 2026-12-18 · package 0.3.120
 
 - **All tools**: an Earth Engine project written `projects/<ID>`, as the Google Cloud console gives it, now connects (it failed with «Got an unexpected keyword argument project»), and it is kept in the list of projects.
 - **Results viewer**: The Sen slope of the trends and trend maps of data without a unit is labelled "change per year" ("cambio por año"), not "per year" ([#236](https://github.com/monitoreo-obsnev/monitoreo/issues/236)).
