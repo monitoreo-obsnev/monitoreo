@@ -258,7 +258,7 @@
         coleccion: e.col, pixel_m: e.m, fechas: e.dr, paso_de_las_imagenes: e.tr, unidad: C.unitText(e, 'mean'),
         capa_fija: Boolean(e.static), solo_metrica: e.metric || undefined, fuente: mo.dataSource(e),
         correccion_topografica: mo.noTopographic(e) ? 'no: ' + mo.noTopographic(e) : 'sí',
-        nieve_ndsi: e.static || !mo.SNOW_NDSI[e.sensor] ? 'no' : 'sí', manual: w ? w.url : undefined};
+        nieve_ndsi: C.snowNdsiApplies(e) ? 'sí' : 'no', manual: w ? w.url : undefined};
     },
     resultados_guardados: function (a) {
       var p = pointOf(a);
