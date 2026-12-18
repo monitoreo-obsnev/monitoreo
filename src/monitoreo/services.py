@@ -182,11 +182,13 @@ def init(project=None, shared=False, warn=True):
 	next month. The shared account is only for the tools of MonitorEO and their users (TERMS): without a project nor
 	SHARED, the package alone stops and asks for a project, so that an application built on it does not compute with
 	the shared account unawares. It notes the warnings of Earth Engine of its restricted mode (see watch_quota and
-	quota_warning). WARN is kept for the callers of before: it does nothing (MonitorEO no longer tells the EECUs spent,
-	whose count was not that of Earth Engine)."""
+	quota_warning). The PROJECT may also be written projects/<ID>, as the Google Cloud console gives it. WARN is kept
+	for the callers of before: it does nothing (MonitorEO no longer tells the EECUs spent, whose count was not that of
+	Earth Engine)."""
 	global _project, _shared
 	watch_quota()
 	project = None if shared else project or os.environ.get('EE_PROJECT') or os.environ.get('GOOGLE_CLOUD_PROJECT')
+	project = re.sub(r'^projects/', '', (project or '').strip()).strip('/')  # also as the Cloud console writes it
 	if not project:
 		if not shared and not _app:
 			raise RuntimeError(NO_PROJECT)
@@ -341,8 +343,9 @@ PROJECTS_TIMEOUT = 15  # seconds of each request
 
 def _project_id(text):
 	"""TEXT if it can be the ID of a Google Cloud project (6 to 30 lowercase letters, digits or hyphens, beginning
-	with a letter, or an ID of a domain, example.com:name), else None."""
-	text = str(text or '').strip()
+	with a letter, or an ID of a domain, example.com:name; also written projects/<ID>, as the Google Cloud console gives
+	it), else None."""
+	text = re.sub(r'^projects/', '', str(text or '').strip()).strip('/')
 	return text if re.fullmatch(r'([a-z0-9.-]+:)?[a-z][a-z0-9-]{4,28}[a-z0-9]', text) else None
 
 

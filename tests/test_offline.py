@@ -963,6 +963,9 @@ def test_shared_account(monkeypatch, tmp_path):
 
 	monkeypatch.setattr(services.ee, 'Initialize', lambda project=None: got.update(c=None, p=project))
 	assert services.init('mine') == 'mine' and not services.shared() and got['p'] == 'mine'
+	monkeypatch.setattr(services, '_project', None)
+	assert services.init(' projects/mine ') == 'mine' and got['p'] == 'mine'  # as the Cloud console writes it
+	assert services._project_id('projects/my-project') == 'my-project'
 	assert services.ee.data.getWorkloadTag() == ''  # not with the user's own account
 	services.need_own_account()  # nothing to stop with the user's own account
 
