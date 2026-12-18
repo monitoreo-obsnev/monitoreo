@@ -75,8 +75,9 @@ from .grid import NODATA, Grid, download
 BROKER = 'https://monitoreo-broker-872770286973.europe-west1.run.app'
 TERMS = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#terms-of-use-of-the-shared-account'
 # the tools of MonitorEO that compute with the shared account when they have no project (see set_app); python is the
-# package itself, with init(shared=True)
-APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python')
+# package itself, with init(shared=True); ecoser is the app of ecosystem services of the team (monitoreo-obsnev/ecoser),
+# which downloads its data with this package
+APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python', 'ecoser')
 
 _project = None
 _shared = False

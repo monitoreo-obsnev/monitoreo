@@ -98,6 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
+- **Python package**: ecoser, the app of ecosystem services of MonitorEO ([monitoreo-obsnev/ecoser](https://github.com/monitoreo-obsnev/ecoser)), downloads its data with the shared account when it has no Earth Engine project of its own (`services.set_app('ecoser')`).
 - **Command line, MCP server, Assistant, Python package, R package**: A pixel filter that removes what the variable measures (the snow filter with the NDSI, the water filter with the NDWI, Chl-a, NDCI and WAVI), also in a condition of `where`, gives a warning with the result, with how to turn it off.
 - **Command line**: `--no-clouds`, `--no-water`, `--no-snow` and `--no-aerosols` turn off each pixel filter, in the commands that compute a variable of the catalog.
 - **Python package, Command line, MCP server, Assistant, R package**: The variable of the right axis of a profile by day of the year (e.g. the NDSI) no longer loses what it measures: the filter of its snow or water is off, as in the Earth Engine app.

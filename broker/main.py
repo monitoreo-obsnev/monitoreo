@@ -140,8 +140,9 @@ CHAT_LIMIT = int(os.environ.get('CHAT_LIMIT', '120'))
 CHAT_USER_DAY = int(os.environ.get('CHAT_USER_DAY', '400'))
 CHAT_CHOOSE = os.environ.get('CHAT_CHOOSE', '0') == '1'  # whether a request may choose its model (to compare them)
 CHAT_DAY = int(os.environ.get('CHAT_DAY', '1000'))  # requests of /chat a day of everyone (at most 78 in November 2026)
-# the tools of MonitorEO (?app=: services.APPS of the package and campo, the field app); with REQUIRE_APP, only they
-APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python', 'campo')
+# the tools of MonitorEO (?app=: services.APPS of the package, ecoser among them, and campo, the field app); with
+# REQUIRE_APP, only they
+APPS = ('qgis', 'cli', 'mcp', 'assistant', 'r', 'python', 'ecoser', 'campo')
 REQUIRE_APP = os.environ.get('REQUIRE_APP', '0') == '1'
 BLOCKED = frozenset(b.strip() for b in os.environ.get('BLOCKED', '').split(',') if b.strip())  # addresses, IDs, tools
 TERMS = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#terms-of-use-of-the-shared-account'
