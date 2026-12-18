@@ -134,7 +134,9 @@ def test_attribute_that_stopped_between_the_renames_goes_on(monkeypatch, left):
 @pytest.mark.parametrize('module', [seas, municipalities])
 def test_the_command_line_attribute(module, monkeypatch):
 	called = []
-	monkeypatch.setitem(sys.modules, 'ee', types.SimpleNamespace(Initialize=lambda c, project: called.append(project)))
+	monkeypatch.setitem(sys.modules, 'ee', types.SimpleNamespace(Initialize=lambda c, project: called.append((c, project))))
 	monkeypatch.setattr(module, 'attribute', lambda asset: called.append(asset) or 'done')
 	module.main(['attribute', '--project', 'p', '--asset', 'projects/p/assets/x'])
-	assert called == ['p', 'projects/p/assets/x']
+	# without --account, the credentials saved by earthengine authenticate (None ignored them: «missing required
+	# authentication credential»)
+	assert called == [('persistent', 'p'), 'projects/p/assets/x']

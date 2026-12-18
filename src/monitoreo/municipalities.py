@@ -365,7 +365,7 @@ def main(argv=None):
 		print(make_index(a.folder, a.date), 'municipalities in', INDEX)
 	else:
 		import ee
-		ee.Initialize(credentials(a.account) if a.account else None, project=a.project)
+		ee.Initialize(credentials(a.account) if a.account else 'persistent', project=a.project)  # the saved ones
 		print(upload(a.folder, a.project, a.asset) if a.cmd == 'upload' else attribute(a.asset))
 
 
