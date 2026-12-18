@@ -248,6 +248,13 @@ MO.chart = (() => {
 		}], spacing: 6};
 	}
 
+	// The unit of the Sen slope as shown: that of the result ('°C/año'), or 'change per year' for data without a unit
+	// (its slope_unit 'per year', 'por año').
+	function slopeUnit(result) {
+		const u = result.slope_unit;
+		return !u || ['per year', 'por año'].includes(u) ? L('change per year', 'cambio por año') : u;
+	}
+
 	// Trends of each part of the year (Sen slope, coloured where significant).
 	function trendsSpec(rows, result) {
 		const alpha = result.alpha || 0.05;
@@ -262,7 +269,7 @@ MO.chart = (() => {
 					encoding: {
 						x: {field: 'label', type: 'ordinal', sort: order, title: null,
 							axis: {labelAngle: 0, labelExpr: monthly ? monthLabel() : 'datum.label'}},
-						y: {field: 'slope', type: 'quantitative', title: `${L("Sen's slope", 'Pendiente de Sen')} (${result.slope_unit || L('per year', 'por año')})`},
+						y: {field: 'slope', type: 'quantitative', title: `${L("Sen's slope", 'Pendiente de Sen')} (${slopeUnit(result)})`},
 						color: {field: 'sig', type: 'nominal', scale: {domain: [yes, no], range: [MO.css('--series-1'), MO.css('--not-significant')]},
 							legend: {columns: narrow ? 1 : 2}},
 						tooltip: [{field: 'label', title: monthly ? L('Month', 'Mes') : COLUMNS.label},
@@ -278,7 +285,7 @@ MO.chart = (() => {
 
 	// Trend of the year (one part): the numbers, without a chart.
 	function trendTiles(rows, result) {
-		const unit = result.slope_unit || L('per year', 'por año');
+		const unit = slopeUnit(result);
 		return rows.map((r) => el('div', {},
 			rows.length > 1 && el('p', {class: 'region-name'}, r.region),
 			el('div', {class: 'stats'},
