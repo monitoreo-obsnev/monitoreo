@@ -96,6 +96,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Command line, MCP server, Assistant, Python package, R package**: A pixel filter that removes what the variable measures (the snow filter with the NDSI, the water filter with the NDWI, Chl-a, NDCI and WAVI), also in a condition of `where`, gives a warning with the result, with how to turn it off.
+- **Command line**: `--no-clouds`, `--no-water`, `--no-snow` and `--no-aerosols` turn off each pixel filter, in the commands that compute a variable of the catalog.
+- **Python package, Command line, MCP server, Assistant, R package**: The variable of the right axis of a profile by day of the year (e.g. the NDSI) no longer loses what it measures: the filter of its snow or water is off, as in the Earth Engine app.
+- **MCP server, R package**: The arguments of the computations that they lacked: `scale` of the transect (and of `area_by_class` in the MCP server), `interannual` of the comparison of two periods and of the export to Google Drive, and `collection`, `band` and `crs` of the recovery map (any data of Earth Engine by its ID; in the assistant too).
+
 ### [v0.3.111](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.111) · 2026-12-18 · package 0.3.121
 
 - **Python package, Command line, MCP server, Assistant, QGIS plugin** (fix): A time series, the tiles of a download and the control ring of the recovery no longer stop with «Earth Engine capacity exceeded» when Earth Engine is overloaded for a moment: they are tried again after 5, 10 and 20 s.

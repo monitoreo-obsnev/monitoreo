@@ -30,7 +30,8 @@ mo_download_comparison(
   percentiles = NULL,
   vmin = NULL,
   vmax = NULL,
-  z = FALSE
+  z = FALSE,
+  interannual = "mean"
 )
 }
 \arguments{
@@ -153,6 +154,9 @@ symmetric around 0 up to the largest of these percentiles of its values in the f
 
 \item{z}{\code{TRUE}: the standardized anomaly (see \code{mo_compare_map()}), with the bands z, difference,
 reference, reference_std and other.}
+
+\item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
+\code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the

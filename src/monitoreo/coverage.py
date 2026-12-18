@@ -56,6 +56,26 @@ class LandsatSensorsWarning(DataDatesWarning):
 	sensors_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class PixelFilterWarning(DataDatesWarning):
+	"""A pixel filter on removes what the variable measures (e.g. the snow filter for the NDSI: see
+	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+def filters_warning(entry, quality, condition=False):
+	"""Warn (PixelFilterWarning, and in 'warnings' of the answer) of each pixel filter on, with QUALITY, that removes
+	what the variable of the catalog ENTRY measures, with how to turn it off (CONDITION: that of a condition of where,
+	whose own quality turns it off). The messages."""
+	from . import sensors
+	out = []
+	for f in sensors.conflicts(entry, quality):
+		how = (f"give the condition quality {{'{f}': false}}" if condition else
+		       f"quality {{'{f}': false}} (command line: --no-{f}; the QGIS plugin and the Earth Engine app turn it off "
+		       'themselves)')
+		out.append(_warn(f"the {f} filter, on, removes the pixels of what {entry['index']} measures ({f}): its values "
+		                 f'leave them out. To keep them, turn it off: {how}', PixelFilterWarning))
+	return out
+
+
 _by_id = None  # (the copy of the index, its records by ID)
 
 

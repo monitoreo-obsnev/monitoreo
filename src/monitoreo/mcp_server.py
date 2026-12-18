@@ -885,7 +885,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   year: Optional[int] = None, other_year: Optional[int] = None, breaks: Optional[List[float]] = None,
                   trend: bool = False, metric: Optional[str] = None, temporal: str = 'period',
                   interannual: str = 'mean', step: str = 'annual', part: Optional[int] = None, alpha: float = 0.05,
-                  test: str = 'mk', season: Optional[List[str]] = None, quality: Optional[dict] = None, collection: Optional[str] = None,
+                  test: str = 'mk', season: Optional[List[str]] = None, quality: Optional[dict] = None,
+                  scale: Optional[float] = None, collection: Optional[str] = None,
                   image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                   band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                   band_offset: Optional[float] = None, unit: Optional[str] = None, terrain: Optional[str] = None,
@@ -908,7 +909,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 		what = _data(variable, sensor, source)
 	stem = _stem('areas', what, 'trend' if trend else 'breaks' if breaks else '', start, end)
 	res = services.area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
-	                             landcover, year, breaks, trend, step, part, alpha, test=test, csv=_out(stem, 'csv'),
+	                             landcover, year, breaks, trend, step, part, alpha, test=test, scale=scale,
+	                             csv=_out(stem, 'csv'),
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
 	                                    'unchanged_ha', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
@@ -962,7 +964,8 @@ def region_stats(region: dict, variable: Optional[str] = None, sensor: Optional[
 def transect(line: list, variable: Optional[str] = None, sensor: Optional[str] = None, start: Optional[str] = None,
              end: Optional[str] = None, metric: str = 'median', temporal: str = 'period', interannual: str = 'mean',
              season: Optional[List[str]] = None, quality: Optional[dict] = None, spacing: Optional[float] = None,
-             points: int = 100, collection: Optional[str] = None, image: Optional[str] = None,
+             points: int = 100, scale: Optional[float] = None, collection: Optional[str] = None,
+             image: Optional[str] = None,
              band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
              band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
              terrain: Optional[str] = None, where: Optional[list] = None):
@@ -975,7 +978,8 @@ def transect(line: list, variable: Optional[str] = None, sensor: Optional[str] =
 	_ready()
 	stem = _stem('transect', _data(variable, sensor, source), *(() if image else (metric, start, end)))
 	res = services.transect(line, variable, sensor, start, end, metric, temporal, interannual, season, quality,
-	                        spacing, points, csv=_out(stem, 'csv'), chart=_out(stem, 'png'), where=where, **source)
+	                        spacing, points, scale=scale, csv=_out(stem, 'csv'), chart=_out(stem, 'png'), where=where,
+	                        **source)
 	out = [_text(res)]
 	if res.get('chart'):
 		with open(res['chart'], 'rb') as f:
@@ -986,8 +990,9 @@ def transect(line: list, variable: Optional[str] = None, sensor: Optional[str] =
 @tool
 def export_image_to_drive(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None,
                           start: Optional[str] = None, end: Optional[str] = None, metric: str = 'median',
-                          temporal: str = 'period', season: Optional[List[str]] = None, quality: Optional[dict] = None,
-                          resolution: Optional[float] = None, crs: str = 'auto', folder: str = 'MonitorEO',
+                          temporal: str = 'period', interannual: str = 'mean', season: Optional[List[str]] = None,
+                          quality: Optional[dict] = None, resolution: Optional[float] = None, crs: str = 'auto',
+                          folder: str = 'MonitorEO',
                           name: Optional[str] = None, collection: Optional[str] = None, image: Optional[str] = None,
                           band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                           band_scale: Optional[float] = None, band_offset: Optional[float] = None,
@@ -1001,7 +1006,8 @@ def export_image_to_drive(region: dict, variable: Optional[str] = None, sensor: 
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
 	                 band_reducer=band_reducer)
 	_ready()
-	return _text(services.export_image(region, variable, sensor, start, end, metric, temporal, season=season,
+	return _text(services.export_image(region, variable, sensor, start, end, metric, temporal, interannual,
+	                                   season=season,
 	                                   quality=quality, resolution=resolution, crs=crs, folder=folder, name=name,
 	                                   where=where, **source))
 
@@ -1139,19 +1145,23 @@ def image_count(region: dict, variable: Optional[str] = None, sensor: Optional[s
 @tool
 def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
                  event: str, season: Optional[List[str]] = None, metric: str = 'median', quality: Optional[dict] = None,
-                 resolution: Optional[float] = None, reference_years: int = 3, equilibrium: float = 0.05,
+                 resolution: Optional[float] = None, crs: str = 'auto', reference_years: int = 3,
+                 equilibrium: float = 0.05, collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                  where: Optional[list] = None) -> str:
 	"""The recovery after a disturbance on each pixel (the map of recovery_metrics): the metric of each year from start to
-	end (season: e.g. ["07-01", "09-30"], the summer, so that every year compares the same time), and on each pixel the
+	end (season, e.g. ["07-01", "09-30"]: the same time each year), and on each pixel the
 	metrics of Marcos et al. (2023) of its annual series: the reference (median ± MAD of the reference_years before the
 	event), the impact of the year after it (impact, impact_pct, impact_mad, direction), DIT, RRT (the recovery time;
-	no value where not recovered), RET and recovered_pct. Writes a GeoTIFF of those bands and another of a band per
-	year; returns their paths and a summary (pixels, share recovered, median RRT, impact and share recovered). For
-	small areas (a fire, an avalanche path): every year is downloaded."""
+	no value where not recovered), RET and recovered_pct. Writes a GeoTIFF of those bands and one of a band per year;
+	returns their paths and a summary (pixels, share recovered, median RRT and impact). For small areas (a fire,
+	an avalanche path): every year is downloaded."""
+	source = _source(variable, sensor, collection, None, band, None, None, None)
+	_dates(variable, sensor, source, 'recovery maps', start=start, end=end)
 	_ready()
-	path = _out(_stem('recovery_map', _data(variable, sensor, {}), event, start, end), 'tif')
+	path = _out(_stem('recovery_map', _data(variable, sensor, source), event, start, end), 'tif')
 	res = services.recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
-	                            reference_years=reference_years, equilibrium=equilibrium, path=path, where=where)
+	                            crs=crs, reference_years=reference_years, equilibrium=equilibrium, path=path,
+	                            where=where, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'yearly', 'bands', 'years', 'resolution', 'readme',
 	                                       'references', 'credits', 'manual')})
 
@@ -1373,7 +1383,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 @tool
 def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
                 other_start: str, other_end: str, metric: str = 'median', temporal: str = 'period',
-                season: Optional[List[str]] = None, quality: Optional[dict] = None, collection: Optional[str] = None,
+                interannual: str = 'mean', season: Optional[List[str]] = None, quality: Optional[dict] = None,
+                collection: Optional[str] = None,
                 image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                 band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                 band_offset: Optional[float] = None, unit: Optional[str] = None, where: Optional[list] = None,
@@ -1391,7 +1402,7 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	_ready()
 	thumb = _out(_stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric), 'png')
 	res = services.compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
-	                           season=season, quality=quality, thumbnail=thumb, where=where, vmin=vmin, vmax=vmax,
+	                           interannual=interannual, season=season, quality=quality, thumbnail=thumb, where=where, vmin=vmin, vmax=vmax,
 	                           percentiles=percentiles, z=z, **source)
 	return [_text(res)] + _preview(res)
 
@@ -1399,7 +1410,7 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
 @tool
 def download_comparison(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str,
                         end: str, other_start: str, other_end: str, metric: str = 'median', temporal: str = 'period',
-                        season: Optional[List[str]] = None, quality: Optional[dict] = None,
+                        interannual: str = 'mean', season: Optional[List[str]] = None, quality: Optional[dict] = None,
                         resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
                         image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                         band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
@@ -1419,7 +1430,8 @@ def download_comparison(region: dict, variable: Optional[str] = None, sensor: Op
 	stem = _stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric, start, end, other_start,
 	             other_end)
 	return _text(services.download_comparison(
-		region, variable, sensor, start, end, other_start, other_end, metric, temporal, season=season,
+		region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual=interannual,
+		season=season,
 		quality=quality, resolution=resolution, crs=crs, path=_out(stem, 'tif'), where=where, percentiles=percentiles,
 		vmin=vmin, vmax=vmax, z=z, **source))
 

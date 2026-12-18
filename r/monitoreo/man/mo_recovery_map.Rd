@@ -18,7 +18,10 @@ mo_recovery_map(
   reference_years = 3,
   equilibrium = 0.05,
   path = NULL,
-  where = NULL
+  where = NULL,
+  collection = NULL,
+  band = NULL,
+  crs = "auto"
 )
 }
 \arguments{
@@ -98,6 +101,21 @@ covers), e.g. without the water bodies and the built-up areas of CORINE Land Cov
 categorical layer (\code{"ECOREGION"} or \code{"BIOME"}, sensor \code{"RESOLVE"}) keeps the pixels of some
 classes (\code{classes}) or leaves them out (\code{exclude}), by their codes (\code{mo_classes()}), e.g. only the
 Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", classes = list(12)))}.}
+
+\item{collection}{with \code{variable}, the Earth Engine collection when the variable of the sensor is in several,
+e.g. \code{"MODIS/061/MYD13Q1"} (Aqua) instead of \code{"MODIS/061/MOD13Q1"} (Terra). In the functions that take
+\code{image}, without \code{variable}: the ID of any collection of images of Earth Engine with dates (of the Earth
+Engine data catalog, of the GEE Community Catalog, \code{mo_community()}, or of a project that your account can
+read), e.g. \code{"IDAHO_EPSCOR/TERRACLIMATE"}, with \code{band}: aggregated in time like the variables of the
+catalog, with time series, trends and comparisons. \code{mo_asset()} says whether an ID is a collection or an
+image, and its bands.}
+
+\item{band}{the band of \code{collection} or \code{image} (\code{mo_asset()} lists them): one, e.g. \code{"pr"}, or
+several combined on each pixel with \code{band_reducer}, as a character vector, e.g. \code{c("aet", "def")}, or
+a text with commas, \code{"aet, def"}.}
+
+\item{crs}{\code{"auto"} (UTM zone of the region; EPSG:6933, equal area, for a region wider than 40 degrees of
+longitude) or a code such as \code{"EPSG:25830"}.}
 }
 \value{
 A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, impact, impact_pct,
@@ -109,7 +127,9 @@ A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad,
 The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
 (within \code{season}, e.g. the summer), and on each pixel the metrics of Marcos et al. (2023) of its annual
 series: the reference (median and MAD of the \code{reference_years} before the event), the impact of the year after
-it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered.
+it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered. Instead of a variable
+of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
+(see \code{mo_asset()}).
 }
 \examples{
 \dontrun{

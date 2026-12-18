@@ -28,7 +28,8 @@ mo_compare_map(
   vmin = NULL,
   vmax = NULL,
   percentiles = NULL,
-  z = FALSE
+  z = FALSE,
+  interannual = "mean"
 )
 }
 \arguments{
@@ -148,7 +149,10 @@ around 0 up to the largest of these percentiles of its values over the region in
 
 \item{z}{\code{TRUE}: the standardized anomaly instead of the difference: the metric of each year of the other
 period (in its season), their mean, minus the mean of those of the years of the reference period (at least 3), in
-standard deviations of the reference years; no \code{temporal} with it.}
+standard deviations of the reference years; no \code{temporal} nor \code{interannual} with it.}
+
+\item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
+\code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
