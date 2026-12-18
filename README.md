@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package** (fix): `python -m monitoreo.seas` and `python -m monitoreo.municipalities` (`upload`, `attribute`) without `--account` no longer fail with «missing required authentication credential»: they use the credentials saved by `earthengine authenticate`.
+
 ### [v0.3.109](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.109) · 2026-12-18 · package 0.3.119
 
 - **Python package, Command line**: The public Earth Engine tables of the seas (Marine Regions) and of the municipalities of Spain (IGN) carry the source, citation, licence (CC BY 4.0) and modifications of their data, in every feature, so that they stay with the geometries exported from Earth Engine, and in the asset, with a description; `python -m monitoreo.seas attribute` and `python -m monitoreo.municipalities attribute` add them to a table that lacks them.

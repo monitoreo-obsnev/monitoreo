@@ -503,7 +503,8 @@ def main(argv=None):
 		import ee
 
 		from . import municipalities
-		ee.Initialize(municipalities.credentials(a.account) if a.account else None, project=a.project)
+		ee.Initialize(municipalities.credentials(a.account) if a.account else 'persistent',  # the saved ones
+		              project=a.project)
 		print(upload(a.folder, a.project, a.asset) if a.cmd == 'upload' else attribute(a.asset))
 
 
