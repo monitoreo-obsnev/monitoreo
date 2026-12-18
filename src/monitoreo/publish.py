@@ -95,7 +95,8 @@ import warnings
 
 from . import __version__
 from . import about as about_
-from . import assets, catalog, categorical, composite, figures, fire, maps, references, timeseries, trends
+from . import anomalies as anomaly, assets, catalog, categorical, composite, figures, fire, maps, references
+from . import timeseries, trends
 from . import variable as variables
 
 SCHEMA = 1
@@ -138,17 +139,21 @@ LICENSES_ES = {
 # the year: profile; see _analysis), and its name in the viewer
 ANALYSES = {'time_series': 'series', 'trend_table': 'trend', 'download_trend': 'trend', 'compare_series': 'comparison',
             'download_comparison': 'comparison', 'burn_severity': 'burn_severity', 'download_image': 'map',
-            'timelapse': 'animation', 'area_by_class': 'areas', 'map_figure': 'map', 'transect': 'gradients'}
+            'timelapse': 'animation', 'area_by_class': 'areas', 'map_figure': 'map', 'transect': 'gradients',
+            'anomalies': 'anomalies', 'recovery_metrics': 'recovery', 'recovery_map': 'recovery',
+            'image_count': 'images', 'region_stats': 'statistics'}
 ANALYSIS_NAMES = {'series': 'Time series', 'trend': 'Trend', 'comparison': 'Comparison of periods',
                   'burn_severity': 'Burn severity', 'map': 'Map', 'animation': 'Animation',
-                  'areas': 'Area by class', 'gradients': 'Gradients', 'profile': 'Seasonal profile'}
+                  'areas': 'Area by class', 'gradients': 'Gradients', 'profile': 'Seasonal profile',
+                  'anomalies': 'Standardized anomalies', 'recovery': 'Recovery after a disturbance',
+                  'images': 'Number of images', 'statistics': 'Statistics of regions'}
 ANIMATIONS = ('.gif', '.mp4')  # the files of the animations (services.timelapse)
 # the chart of the CSV of each tool (the others, from its columns: burn_severity has the chart of the severity classes
 # with the dNBR and the RdNBR, and a table of the statistics of each region with the RBR, without classes)
 CHARTS = {'time_series': 'series', 'trend_table': 'trends', 'compare_series': 'comparison', 'area_by_class': 'areas',
-          'transect': 'transect'}
+          'transect': 'transect', 'anomalies': 'anomalies'}
 CHART_TYPES = ('series', 'trends', 'comparison', 'burn_severity', 'areas', 'transitions', 'transect', 'zones', 'doy',
-               'doy_profile', 'series_two', 'table')
+               'doy_profile', 'series_two', 'anomalies', 'table')
 
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
           'November', 'December']
@@ -207,7 +212,7 @@ SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
 DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr')
 REVERSED_BANDS = ('rbr', 'rdnbr')  # with the diverging ramp reversed (burned in red), as fire.map_style
-MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr')  # shown first when a GeoTIFF has them
+MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
 
 # Languages ----------------------------------------------------------------------------------------------------------
 # A report is in one language (its key lang): English (the default) or Spanish. The two versions of a report have the
@@ -223,7 +228,9 @@ PARTS_ES = {'monthly': 'de cada mes', '16-day': 'de cada periodo de 16 días', '
 BY_STEP_ES = {'monthly': 'por mes', '16-day': 'por periodo de 16 días', 'annual': 'por año'}
 ANALYSIS_NAMES_ES = {'series': 'Serie temporal', 'trend': 'Tendencia', 'comparison': 'Comparación de periodos',
                      'burn_severity': 'Severidad de incendios', 'map': 'Mapa', 'animation': 'Animación',
-                     'areas': 'Superficie por clase', 'gradients': 'Gradientes', 'profile': 'Perfil estacional'}
+                     'areas': 'Superficie por clase', 'gradients': 'Gradientes', 'profile': 'Perfil estacional',
+                     'anomalies': 'Anomalías estandarizadas', 'recovery': 'Recuperación tras una perturbación',
+                     'images': 'Número de imágenes', 'statistics': 'Estadísticas de regiones'}
 STATS_ES = {'mean': 'media', 'median': 'mediana', 'min': 'mínimo', 'max': 'máximo', 'std': 'desviación típica',
             'cv': 'coeficiente de variación', 'sum': 'suma', 'count': 'número'}
 BANDS_ES = {
@@ -1593,6 +1600,8 @@ def _results(item, files, n, lang='en'):
 			entry['ylabel'] = _ylabel_text(res.get('ylabel'), args, lang) or unit_text(unit, lang=lang)
 			if chart == 'zones':
 				entry['stats'] = list(res.get('stats') or [])
+		if chart == 'anomalies':  # the threshold of its episodes (|z| at or above it)
+			entry['threshold'] = float(res.get('threshold') or args.get('threshold') or anomaly.THRESHOLD)
 		if chart == 'trends':
 			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
 			entry['alpha'] = float(args.get('alpha') or 0.05)

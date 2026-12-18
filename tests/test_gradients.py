@@ -258,7 +258,7 @@ def test_the_viewer_of_results_draws_the_gradients(tmp_path):
 	assert rep['analyses'] == [{'id': 'gradients', 'name': 'Gradients'}]  # not a map, which it has not
 	spec['results'][0]['args'] = {k: v for k, v in ZONE_ARGS.items() if k != 'zones'}  # the statistics of a region
 	rep = publish.build(spec, 'gradients2', str(tmp_path), [], None, str(tmp_path / 'report2'))
-	assert [a['id'] for a in rep['analyses']] == ['map', 'gradients']
+	assert [a['id'] for a in rep['analyses']] == ['statistics', 'gradients']  # its own type, not a map
 
 
 VIEWER = r"""

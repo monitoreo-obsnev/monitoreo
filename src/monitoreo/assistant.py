@@ -9,8 +9,9 @@ and more of the manual than the small ones of Ollama (SMALL).
     monitoreo assistant [--no-update] [--port 8765] [--no-browser]
 
 The model helps to choose the variable, the sensor, the region and the period of an analysis and calls the tools of
-MonitorEO, but it never gets their results: they go to the screen and to the report (monitoreo.report), and the model
-only gets a receipt. So it can advise but cannot interpret the results. The tools compute in Google Earth Engine with
+MonitorEO, but it does not get their results: they go to the screen and to the report (monitoreo.report), and the model
+only gets a receipt. So it can advise but cannot interpret the results. The standardized anomalies and the recovery
+(TOLD) also give it their values, to answer with their episodes or times. The tools compute in Google Earth Engine with
 the shared account of MonitorEO or, when the user gives their Google Cloud project, with their Google account (who
 signs in from the browser, as with `earthengine authenticate`) and that project, which can also export to Google
 Drive; the model gets only the text of the conversation, and that of the documents the user uploads to explain their
@@ -114,12 +115,14 @@ SWITCH_ACCOUNT = ' In the assistant: press «Use my Google account» and choose 
 ADVICE = ('list_variables', 'describe_variable', 'find_protected_areas',
           'find_admin_units', 'find_seas', 'describe_asset', 'community_themes',
           'community_datasets', 'landcover_maps', 'find_datasets', 'list_classes',
-          'apply_parameters', 'image_count', 'recovery_metrics', 'control_ring', 'recovery_map', 'find_burnt_areas',
-          'anomalies')  # their answers go to the model (apply_parameters: to repeat an analysis
-# from its JSON; image_count: how many images a period has, to choose it)
+          'apply_parameters', 'image_count', 'control_ring', 'find_burnt_areas')  # their answers go to the model
+# (apply_parameters: to repeat an analysis from its JSON; image_count: how many images a period has, to choose it)
 RESULTS = ('time_series', 'region_stats', 'map_layer', 'rgb_map', 'trend_table', 'trend_map', 'compare_series',
            'compare_map', 'burn_severity', 'download_image', 'download_rgb', 'download_trend', 'download_comparison',
            'download_variables', 'timelapse', 'area_by_class', 'transect')  # their answers go only to the user and the report
+# results whose values the model needs to answer (the S95 and RRT of a recovery, the episodes of the anomalies): their
+# card and their entry in the report, as RESULTS, and their JSON (cut to advice_limit) to the model, as ADVICE
+TOLD = ('anomalies', 'recovery_metrics', 'recovery_map')
 TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status')  # answers without values: to both
 # tools of the MCP server that the model of the assistant does not get (model_tools keeps only those of ADVICE, RESULTS
 # and TASKS): the recipes of the case studies (their text is long, for the clients that run a case step by step; the
@@ -652,7 +655,7 @@ def model_tools(tools):
 	conversation."""
 	out = []
 	for t in tools:
-		if t['name'] not in ADVICE + RESULTS + TASKS:
+		if t['name'] not in ADVICE + RESULTS + TOLD + TASKS:
 			continue
 		schema = _compact(t.get('inputSchema') or {'type': 'object', 'properties': {}})
 		props = schema.setdefault('properties', {})
@@ -1063,6 +1066,13 @@ def receipt(n, title):
 	return (f'Done: «{title}» has been computed in Google Earth Engine and the assistant shows it to the user, with its '
 	        f'chart, its table or its map, as result {n} (in Results, on the right). You do not see its values: do not '
 	        'describe or interpret them.')
+
+
+def told(n, title):
+	"""What the model gets of a result of TOLD, before its values (its JSON)."""
+	return (f'Result {n}: «{title}», computed in Google Earth Engine, is shown to the user with its table, its chart '
+	        'or its map (in Results, on the right) and goes to their report. Its values, which you may give when the '
+	        'user asks for them (rule 2 still holds: do not interpret them):\n')
 
 
 def connection_closed(error):
@@ -1952,7 +1962,7 @@ class Assistant:
 				self.call_id = call.get('id')
 				function = call.get('function') or {}
 				try:
-					if held or ((asking or self.waiting) and function.get('name') in RESULTS + TASKS):
+					if held or ((asking or self.waiting) and function.get('name') in RESULTS + TOLD + TASKS):
 						self._tool_message(function.get('name'), WAITING)
 						continue
 					async for event in self.run_tool(function):
@@ -1981,7 +1991,7 @@ class Assistant:
 			self._tool_message(name, text)
 			yield {'type': 'report_contents', 'choice': self.report_choice}  # None: everything
 			return
-		if name not in ADVICE + RESULTS + TASKS:
+		if name not in ADVICE + RESULTS + TOLD + TASKS:
 			self._tool_message(name, f'Error: there is no tool {name}.')
 			return
 		try:
@@ -1989,22 +1999,22 @@ class Assistant:
 			if name == 'find_protected_areas' and args.get('text'):
 				args['text'] = search_name(args['text'])
 			args = self.with_layer(args)
-			if name in RESULTS + TASKS:
+			if name in RESULTS + TOLD + TASKS:
 				args = open_end(args, self.said())
 		except ValueError as e:
 			self._tool_message(name, f'Error: {e}.')
 			return
 		if name == 'list_variables':
 			args['lang'] = 'en'  # hidden from the model
-		if name in RESULTS + TASKS and self.unknown_units(args):
+		if name in RESULTS + TOLD + TASKS and self.unknown_units(args):
 			self._tool_message(name, f'Error: the administrative unit {self.unknown_units(args)[0]} is not known: search '
 			                         'it by its name with find_admin_units and use the code it gives.')
 			return
-		if name in RESULTS + TASKS and self.unknown_seas(args):
+		if name in RESULTS + TOLD + TASKS and self.unknown_seas(args):
 			self._tool_message(name, f'Error: the sea {self.unknown_seas(args)[0]} is not known: search it by its name '
 			                         'with find_seas and use the MRGID or the name it gives.')
 			return
-		if name in RESULTS + TASKS and self.unknown_areas(args) and not self.not_ready():
+		if name in RESULTS + TOLD + TASKS and self.unknown_areas(args) and not self.not_ready():
 			async for event in self.known_areas(name, args):
 				if 'args' in event:
 					args = event['args']
@@ -2017,13 +2027,13 @@ class Assistant:
 			tool = 'trend_table'  # its table and chart (Sen and Mann-Kendall of each part, for the whole area) and the
 			args = {k: v for k, v in args.items() if k not in ('part', 'output', 'alpha')}  # map of each pixel, too
 		title = self.titled(tool, args)
-		if name in RESULTS + TASKS:
+		if name in RESULTS + TOLD + TASKS:
 			problem = self.not_ready()
 			if problem:
 				yield {'type': 'error', 'text': problem[0].upper() + problem[1:] + '.'}
 				self._tool_message(name, f'Error: not computed; {problem}.')
 				return
-		if name in RESULTS:
+		if name in RESULTS + TOLD:
 			yield {'type': 'running', 'text': f'Computing in Google Earth Engine: {title}…',
 			       'facts': _facts(tool, args, None, self.all_names())}
 		elif name in TASKS:
@@ -2047,7 +2057,7 @@ class Assistant:
 			if not failed:  # that of an error goes in it
 				yield {'type': 'quota_warning', 'text': quota}
 		if error:
-			what = f'The computation «{title}»' if name in RESULTS else f'The request {name}'
+			what = f'The computation «{title}»' if name in RESULTS + TOLD else f'The request {name}'
 			yield {'type': 'error', 'text': f"{what} has failed: {re.sub(r'^[A-Za-z]+Error: ', '', error)}" +
 			                                (f' {quota}' if failed else '')}
 			self._tool_message(name, f'Error: {error}')
@@ -2124,6 +2134,11 @@ class Assistant:
 			yield {'type': 'notice', 'text': f"The perimeter of the burned area of result {item['id']} is now the study "
 			                                 f"area «{area}»: ask for another analysis inside it (e.g. the NDVI after the "
 			                                 'fire), or download it from the result.'}
+		if name in TOLD:  # its values too, which the model needs to answer (cut as those of ADVICE)
+			text = told(item['id'], item['title'])
+			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
+			                   warnings_text(warned))
+			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + warnings_text(warned))
@@ -2334,14 +2349,15 @@ class Assistant:
 				card['legend'] = {'text': style['text']}
 			elif style:
 				card['legend'] = {k: style.get(k) for k in ('min', 'max', 'palette')}
-				card['legend']['unit'] = report.unit_text(result.get('unit'))
-				card['legend']['stretch'] = stretch_text(result)
+				card['legend']['unit'] = report.unit_text(style.get('unit') or result.get('unit'))
+				card['legend']['stretch'] = stretch_text({**result, **style})
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
 				card['under'] = {'text': report.map_style('rgb_map', args, item['under'])['text']}
 			if tool == 'timelapse' and isinstance(result.get('gif'), str):  # the animation itself, not its last frame
 				card['image'] = _file_url(result['gif']) or card['image']
 			shown = set()
-			for k in ('csv', 'file', 'gif', 'perimeter', 'readme', 'parameters'):  # perimeter: the burned area
+			# perimeter: the burned area; episodes_csv: those of the anomalies; yearly: the years of the recovery map
+			for k in ('csv', 'episodes_csv', 'file', 'yearly', 'gif', 'perimeter', 'readme', 'parameters'):
 				if isinstance(result.get(k), str) and result[k] not in shown:
 					shown.add(result[k])
 					card['files'].append({'name': os.path.basename(result[k]), 'url': _file_url(result[k]),

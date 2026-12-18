@@ -39,9 +39,11 @@ const MO = (() => {
 	// in another language)
 	const ANALYSES = es ? {series: 'Serie temporal', trend: 'Tendencia', comparison: 'Comparación de periodos',
 		burn_severity: 'Severidad de incendios', map: 'Mapa', animation: 'Animación', areas: 'Superficie por clase',
-		gradients: 'Gradientes', profile: 'Perfil estacional'} : {series: 'Time series', trend: 'Trend',
+		gradients: 'Gradientes', profile: 'Perfil estacional', anomalies: 'Anomalías estandarizadas',
+		recovery: 'Recuperación tras una perturbación', images: 'Número de imágenes', statistics: 'Estadísticas de regiones'} : {series: 'Time series', trend: 'Trend',
 		comparison: 'Comparison of periods', burn_severity: 'Burn severity', map: 'Map', animation: 'Animation',
-		areas: 'Area by class', gradients: 'Gradients', profile: 'Seasonal profile'};
+		areas: 'Area by class', gradients: 'Gradients', profile: 'Seasonal profile', anomalies: 'Standardized anomalies',
+		recovery: 'Recovery after a disturbance', images: 'Number of images', statistics: 'Statistics of regions'};
 
 	// An address of the site relative to the page ('./', 'report.html', with its parameters and fragment).
 	const relative = (u) => (u.pathname.split('/').pop() || './') + u.search + u.hash;
