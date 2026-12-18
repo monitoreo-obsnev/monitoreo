@@ -47,20 +47,29 @@ def attributed(ee, asset):
 def attribute(asset, features, properties, progress=print, pause=10):
 	"""Add the properties of attribution FEATURES to every feature of the table ASSET of Earth Engine, and PROPERTIES
 	to the asset, public, without its harvest: the table is exported with them to ASSET_attributed, then ASSET is
-	replaced with it (deleted, and the new one renamed: for a few seconds there is no table). A table whose features
-	carry them already only gets the properties of the asset. Uses the credentials given to ee.Initialize before (those
-	of the owner of the project). Returns the state of the export, or None if it was not needed."""
+	replaced with it (the old one renamed to ASSET_old, the new one to ASSET, and then the old one deleted: for a few
+	seconds there is no table, and none is lost if a step fails). An attribute that stopped goes on: a table left as
+	ASSET_attributed or ASSET_old without ASSET is renamed back. A table whose features carry them already only gets
+	the properties of the asset. Uses the credentials given to ee.Initialize before (those of the owner of the
+	project). Returns the state of the export, or None if it was not needed."""
 	import time
 
 	import ee
+	new, old = f'{asset}_attributed', f'{asset}_old'
+
+	def exists(path):
+		try:
+			ee.data.getAsset(path)
+			return True
+		except ee.EEException:
+			return False
+
+	if not exists(asset):  # an attribute that stopped between the renames
+		ee.data.renameAsset(new if exists(new) else old, asset)
 	state = None
 	if not attributed(ee, asset):
-		new = f'{asset}_attributed'
-		try:
-			ee.data.getAsset(new)
-			ee.data.deleteAsset(new)  # of an attribute that stopped before
-		except ee.EEException:
-			pass
+		if exists(new):
+			ee.data.deleteAsset(new)  # of an attribute that stopped before its export ended
 		fc = ee.FeatureCollection(asset).map(lambda f: f.set(features))
 		task = ee.batch.Export.table.toAsset(fc, asset.rsplit('/', 1)[1] + '_attributed', new)
 		task.start()
@@ -70,9 +79,14 @@ def attribute(asset, features, properties, progress=print, pause=10):
 			time.sleep(pause)
 		if state['state'] != 'COMPLETED':
 			raise RuntimeError(f"{state.get('description')}: {state.get('state')} {state.get('error_message', '')}")
-		ee.data.deleteAsset(asset)
+		if exists(old):
+			ee.data.deleteAsset(old)
+		ee.data.renameAsset(asset, old)
 		ee.data.renameAsset(new, asset)
+		ee.data.deleteAsset(old)
 		if progress:
 			progress(f'{asset} replaced')
+	elif exists(old):
+		ee.data.deleteAsset(old)  # of an attribute that stopped before deleting it
 	set_metadata(ee, asset, properties)
 	return state

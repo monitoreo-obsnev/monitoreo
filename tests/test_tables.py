@@ -42,8 +42,9 @@ def test_the_municipalities_credit_the_ign():
 	assert f'{municipalities.TOLERANCE} degrees' in a['modifications'] and 'shared lands' in a['modifications']
 
 
-def fake_ee(monkeypatch, attributed, status=('RUNNING', 'COMPLETED')):
+def fake_ee(monkeypatch, attributed, status=('RUNNING', 'COMPLETED'), assets=None):
 	log, states = [], list(status)
+	assets = set(assets or ())
 
 	class EEException(Exception):
 		pass
@@ -61,53 +62,73 @@ def fake_ee(monkeypatch, attributed, status=('RUNNING', 'COMPLETED')):
 			return self
 
 	def get_asset(path):
-		raise EEException(path)
+		if path not in assets:
+			raise EEException(path)
+		return {'name': path}
+
+	def rename(a, b):
+		assets.discard(a)
+		assets.add(b)
+		log.append(('rename', a, b))
 
 	class Task:
 		id = 't'
 
+		def __init__(self, path):
+			self.path = path
+
 		def start(self):
 			log.append(('export',))
+			assets.add(self.path)
 
 	ee = types.SimpleNamespace(
 		EEException=EEException, FeatureCollection=Collection,
 		data=types.SimpleNamespace(
-			getAsset=get_asset, deleteAsset=lambda path: log.append(('delete', path)),
-			renameAsset=lambda a, b: log.append(('rename', a, b)),
+			getAsset=get_asset, deleteAsset=lambda path: (assets.discard(path), log.append(('delete', path))),
+			renameAsset=rename,
 			getTaskStatus=lambda i: [{'state': states.pop(0) if len(states) > 1 else states[0], 'description': i}],
 			updateAsset=lambda path, a, mask: log.append(('metadata', path, a['properties'], mask)),
 			setAssetAcl=lambda path, acl: log.append(('acl', path, acl))),
 		batch=types.SimpleNamespace(Export=types.SimpleNamespace(table=types.SimpleNamespace(
-			toAsset=lambda fc, description, path: log.append(('to', description, path)) or Task()))))
+			toAsset=lambda fc, description, path: log.append(('to', description, path)) or Task(path)))))
 	monkeypatch.setitem(sys.modules, 'ee', ee)
 	return log
 
 
 def test_attribute_adds_the_attribution_to_a_table_that_is_there(monkeypatch):
 	asset = 'projects/p/assets/monitoreo/seas_iho'
-	log = fake_ee(monkeypatch, attributed=False)
+	log = fake_ee(monkeypatch, attributed=False, assets={asset})
 	said = []
 	state = seas.attribute(asset, progress=said.append, pause=0)
 	assert state['state'] == 'COMPLETED'
 	assert log == [('map', asset, seas.attribution()), ('to', 'seas_iho_attributed', asset + '_attributed'), ('export',),
-	               ('delete', asset), ('rename', asset + '_attributed', asset),
+	               ('rename', asset, asset + '_old'), ('rename', asset + '_attributed', asset), ('delete', asset + '_old'),
 	               ('metadata', asset, seas.metadata(), ['properties']), ('acl', asset, {'all_users_can_read': True})]
 	assert said == [f'export of {asset}_attributed started', f'{asset} replaced']
 
 
 def test_attribute_of_a_table_with_them_sets_only_the_asset(monkeypatch):
 	asset = municipalities.ASSET
-	log = fake_ee(monkeypatch, attributed=True)
+	log = fake_ee(monkeypatch, attributed=True, assets={asset})
 	assert municipalities.attribute(asset, progress=None, pause=0) is None
 	assert log == [('metadata', asset, municipalities.metadata(), ['properties']),
 	               ('acl', asset, {'all_users_can_read': True})]
 
 
 def test_attribute_that_fails_keeps_the_table(monkeypatch):
-	log = fake_ee(monkeypatch, attributed=False, status=('FAILED',))
+	log = fake_ee(monkeypatch, attributed=False, status=('FAILED',), assets={'projects/p/assets/t'})
 	with pytest.raises(RuntimeError):
 		seas.attribute('projects/p/assets/t', progress=None, pause=0)
 	assert not [x for x in log if x[0] in ('delete', 'rename', 'metadata')]
+
+
+@pytest.mark.parametrize('left', ['_attributed', '_old'])
+def test_attribute_that_stopped_between_the_renames_goes_on(monkeypatch, left):
+	"""A table left as ASSET_attributed (with the attribution) or ASSET_old, without ASSET, is renamed back."""
+	asset = 'projects/p/assets/t'
+	log = fake_ee(monkeypatch, attributed=True, assets={asset + left})
+	assert seas.attribute(asset, progress=None, pause=0) is None
+	assert log[0] == ('rename', asset + left, asset) and log[1][0] == 'metadata'
 
 
 @pytest.mark.parametrize('module', [seas, municipalities])
