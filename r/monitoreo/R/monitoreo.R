@@ -207,6 +207,10 @@ percentiles_arg <- function(percentiles) {
 #' @param terrain with \code{image}, \code{"slope"} or \code{"aspect"} of \code{band} (an elevation; one band)
 #'   instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 #'   not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).
+#' @param categorical with \code{image}, \code{TRUE} when its band has class codes (a land cover map, e.g.
+#'   \code{image = "ESA/WorldCover/v200", band = "Map"}): never interpolated nor averaged, the majority class (mode)
+#'   on pixels more than twice as big as its own; one band, without \code{band_scale}, \code{band_offset},
+#'   \code{unit} nor \code{terrain}; its statistic over a region is \code{"mode"} (or \code{"count"}).
 #' @param start,end first and last day of the (reference) period, \code{"YYYY-MM-DD"}; \code{NULL} for the fixed layers
 #'   without dates (\code{"ELEVATION"} and \code{"SLOPE"} of \code{"Copernicus"}, \code{"TWI"} of
 #'   \code{"MERIT Hydro"}, \code{"CANOPY_HEIGHT"} of \code{"ETH"}, \code{"TREE_COVER"} of \code{"Hansen"}, the
@@ -293,10 +297,11 @@ utils::globalVariables(c("date", "value", "region", "doy", "year", "variable", "
 # of Earth Engine given as the variable (none of the catalog has a '/') is told apart first, sensor or not: asking for
 # its sensor, or calling it a variable of the catalog, would send the user the wrong way.
 check_data <- function(variable, sensor, collection = NULL, image = NULL, band = NULL, band_scale = NULL,
-                       band_offset = NULL, unit = NULL, terrain = NULL, band_reducer = NULL) {
+                       band_offset = NULL, unit = NULL, terrain = NULL, band_reducer = NULL, categorical = NULL) {
   has <- function(x) !is.null(x) && length(x) > 0 && !identical(x, "")
   custom <- c(image = has(image), band = has(band), band_reducer = has(band_reducer), band_scale = has(band_scale),
-              band_offset = has(band_offset), unit = has(unit), terrain = has(terrain))
+              band_offset = has(band_offset), unit = has(unit), terrain = has(terrain),
+              categorical = isTRUE(categorical))
   custom <- names(custom)[custom]
   if (has(variable)) {
     if (grepl("/", variable, fixed = TRUE)) {
@@ -353,6 +358,10 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
   }
   if (has(terrain) && !has(image)) {
     stop("terrain is for an image (image, e.g. a DEM), not for a collection", call. = FALSE)
+  }
+  if (isTRUE(categorical) && !has(image)) {
+    stop("categorical is for a fixed image of class codes (image, e.g. ESA/WorldCover/v200), not for a collection",
+         call. = FALSE)
   }
   invisible(TRUE)
 }
@@ -1716,13 +1725,14 @@ mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, e
                          temporal = "period", interannual = "mean", season = NULL, quality = NULL, vmin = NULL,
                          vmax = NULL, thumbnail = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                          band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, terrain = NULL,
+                         categorical = NULL,
                          percentiles = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   res <- services()$map_layer(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
                               vmin, vmax, thumbnail = thumbnail, collection = collection, where = where, image = image,
                               band = band, band_reducer = band_reducer, band_scale = band_scale,
-                              band_offset = band_offset, unit = unit, terrain = terrain,
+                              band_offset = band_offset, unit = unit, terrain = terrain, categorical = categorical,
                               percentiles = percentiles_arg(percentiles))
   answer(res)
 }
@@ -1813,14 +1823,15 @@ mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, 
                           temporal = "period", interannual = "mean", season = NULL, quality = NULL, vmin = NULL,
                           vmax = NULL, title = NULL, dpi = 300L, collection = NULL, where = NULL, image = NULL,
                           band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                          terrain = NULL, percentiles = NULL) {
+                          terrain = NULL, categorical = NULL, percentiles = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   res <- services()$map_figure(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
                                vmin, vmax, path = path.expand(path), title = title, dpi = as.integer(dpi),
                                collection = collection, where = where, image = image, band = band,
                                band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
-                               unit = unit, terrain = terrain, percentiles = percentiles_arg(percentiles))
+                               unit = unit, terrain = terrain,
+                               categorical = categorical, percentiles = percentiles_arg(percentiles))
   answer(res)
 }
 
@@ -1964,17 +1975,19 @@ rgb_caption <- function(l) {
 mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
                      temporal = "period", interannual = "mean", season = NULL, quality = NULL, clip = TRUE,
                      collection = NULL, where = NULL, rgb = FALSE, image = NULL, band = NULL, band_reducer = NULL,
-                     band_scale = NULL, band_offset = NULL, unit = NULL, terrain = NULL, percentiles = NULL,
+                     band_scale = NULL, band_offset = NULL, unit = NULL, terrain = NULL,
+                     categorical = NULL, percentiles = NULL,
                      vmin = NULL, vmax = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   percentiles <- percentiles_arg(percentiles)
   s <- services()
   maps <- reticulate::import("monitoreo.maps", convert = TRUE)
   variables <- reticulate::import("monitoreo.variable", convert = TRUE)
   # NULL: None, as the services take them
   data <- list(collection = collection, where = where, image = image, band = band, band_reducer = band_reducer,
-               band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain)
+               band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
+               categorical = categorical)
   # the spec, and the days of its period (and of those of the conditions of where) without images of its data, as R
   # warnings: composite_image has no answer to carry them
   made <- do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
@@ -2077,17 +2090,18 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
                             temporal = "period", season = NULL, quality = NULL, scale = NULL, collection = NULL,
                             where = NULL, image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
-                            band_offset = NULL, unit = NULL, terrain = NULL, interannual = "mean", stats = NULL,
+                            band_offset = NULL, unit = NULL, terrain = NULL,
+                            categorical = NULL, interannual = "mean", stats = NULL,
                             zones = NULL, csv = NULL, chart = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   if (!is.null(zones$breaks)) zones$breaks <- as.list(as.numeric(zones$breaks))
   res <- services()$region_stats(region, variable, sensor, start, end, metric, temporal, interannual = interannual,
                                  season = season, quality = quality,
                                  stats = if (is.null(stats)) NULL else as.list(stats), scale = scale,
                                  collection = collection, where = where, image = image, band = band,
                                  band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
-                                 unit = unit, terrain = terrain, zones = zones,
+                                 unit = unit, terrain = terrain, categorical = categorical, zones = zones,
                                  csv = if (is.null(csv)) NULL else path.expand(csv),
                                  chart = if (is.null(chart)) NULL else path.expand(chart))
   df <- rows_df(res$rows)
@@ -2123,16 +2137,17 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
                         temporal = "period", interannual = "mean", season = NULL, quality = NULL, spacing = NULL,
                         points = 100L, csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL,
                         band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                        terrain = NULL, scale = NULL) {
+                        terrain = NULL, categorical = NULL, scale = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   if (is.matrix(line)) line <- lapply(seq_len(nrow(line)), function(i) as.numeric(line[i, ]))
   res <- services()$transect(line, variable, sensor, start, end, metric, temporal, interannual, season, quality,
                              spacing, as.integer(points), scale = scale,
                              csv = if (is.null(csv)) NULL else path.expand(csv),
                              chart = if (is.null(chart)) NULL else path.expand(chart), collection = collection,
                              where = where, image = image, band = band, band_reducer = band_reducer,
-                             band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain)
+                             band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
+                             categorical = categorical)
   df <- rows_df(res$rows)
   for (k in c("title", "unit", "length_m", "spacing", "csv", "chart")) attr(df, k) <- res[[k]]
   cited(df, res)
@@ -2198,9 +2213,9 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                              interannual = "mean", step = "annual", part = NULL, alpha = 0.05, test = "mk", season = NULL,
                              quality = NULL, scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL,
                              image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
-                             unit = NULL, terrain = NULL, other_year = NULL) {
+                             unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL) {
   if (is.null(landcover)) check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-                                     band_reducer = band_reducer)
+                                     band_reducer = band_reducer, categorical = categorical)
   res <- services()$area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
                                   landcover, if (is.null(year)) NULL else as.integer(year),
                                   if (is.null(breaks)) NULL else as.list(as.numeric(breaks)), isTRUE(trend), step,
@@ -2209,6 +2224,7 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                                   chart = if (is.null(chart)) NULL else path.expand(chart), collection = collection,
                                   where = where, image = image, band = band, band_reducer = band_reducer,
                                   band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
+                                  categorical = categorical,
                                   other_year = if (is.null(other_year)) NULL else as.integer(other_year))
   df <- rows_df(res$rows)
   for (k in c("title", "mode", "unit", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
@@ -2247,15 +2263,15 @@ mo_export_image <- function(region, variable = NULL, sensor = NULL, start = NULL
                             temporal = "period", season = NULL, quality = NULL, resolution = NULL, crs = "auto",
                             folder = "MonitorEO", name = NULL, collection = NULL, where = NULL, image = NULL,
                             band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                            terrain = NULL, interannual = "mean") {
+                            terrain = NULL, categorical = NULL, interannual = "mean") {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   res <- services()$export_image(region, variable, sensor, start, end, metric, temporal, interannual = interannual,
                                  season = season,
                                  quality = quality, resolution = resolution, crs = crs, folder = folder, name = name,
                                  collection = collection, where = where, image = image, band = band,
                                  band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
-                                 unit = unit, terrain = terrain)
+                                 unit = unit, terrain = terrain, categorical = categorical)
   answer(res)
 }
 
@@ -2333,13 +2349,15 @@ mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NU
                               temporal = "period", interannual = "mean", season = NULL, quality = NULL,
                               resolution = NULL, crs = "auto", clip = TRUE, collection = NULL, where = NULL,
                               image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
-                              unit = NULL, terrain = NULL, vmin = NULL, vmax = NULL, percentiles = NULL) {
+                              unit = NULL, terrain = NULL,
+                              categorical = NULL, vmin = NULL, vmax = NULL, percentiles = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
-             band_reducer = band_reducer)
+             band_reducer = band_reducer, categorical = categorical)
   res <- services()$download_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
                                    resolution, crs, path.expand(path), clip, collection = collection, where = where,
                                    image = image, band = band, band_reducer = band_reducer, band_scale = band_scale,
-                                   band_offset = band_offset, unit = unit, terrain = terrain, vmin = vmin, vmax = vmax,
+                                   band_offset = band_offset, unit = unit, terrain = terrain,
+                                   categorical = categorical, vmin = vmin, vmax = vmax,
                                    percentiles = percentiles_arg(percentiles))
   answer(res)
 }

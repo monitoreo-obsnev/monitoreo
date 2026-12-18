@@ -137,7 +137,8 @@ RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map tha
 
 # the arguments of the data of Earth Engine outside the catalog (instead of variable and sensor, see describe_asset),
 # which the calls that copy one (the map of the period of a result, the maps of its steps, its pixels) carry
-SOURCE = ('collection', 'image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit', 'terrain')
+SOURCE = ('collection', 'image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit', 'terrain',
+          'categorical')
 ALPHA = 0.05  # the trends whose pixels are kept by «Significant pixels only» (Mann-Kendall p < ALPHA)
 SIGNIFICANT = '|p<0.05'  # added to the key of a map with only those pixels
 RGB = '|rgb'  # added to the key of a map for that of the true colour of its images (rgb_map: the select Layer)
@@ -404,7 +405,9 @@ to pass (band, one, or several separated by commas, "aet,def", with band_reducer
 of an image into the annual total, or "mean", e.g. the depth bands of a soil image: each band times band_scale plus \
 band_offset, then combined on each pixel; band_scale, band_offset, unit in UDUNITS, that of every band, so of their \
 sum or mean). With terrain, "slope" or "aspect" of the band of an image (e.g. a DEM; one band, not several), the \
-values are in degrees (its unit is then degree: pass no unit, not that of the band). They have \
+values are in degrees (its unit is then degree: pass no unit, not that of the band). An image of class codes (a \
+land cover map, e.g. image ESA/WorldCover/v200, band Map) takes categorical true: never interpolated nor averaged, its \
+statistic over a region is mode. They have \
 no pixel filters (pass no quality) nor true colour; where still takes variables of the catalog. With a variable of \
 the catalog, pass no collection, image or band. How to cite the data: as describe_asset says (the card of each result \
 cites them too).
@@ -690,13 +693,13 @@ def _compact(schema, names=False):
 
 def _description(text):
 	"""The description of a tool for the model, in one paragraph and without the explanation of the data of Earth
-	Engine by their ID that the MCP server adds to each tool that takes them (its SOURCE_DOC), of where (WHERE_DOC)
-	and of its land cover masks (LANDCOVER_DOC): the instructions give them once (PROMPT), and with a variable of the
-	catalog the assistant passes no collection (see fix_args)."""
+	Engine by their ID that the MCP server adds to each tool that takes them (its SOURCE_DOC and TERRAIN_DOC: terrain
+	and categorical), of where (WHERE_DOC) and of its land cover masks (LANDCOVER_DOC): the instructions give them once
+	(PROMPT), and with a variable of the catalog the assistant passes no collection (see fix_args)."""
 	from . import mcp_server
 	text = ' '.join(str(text or '').split())
 	# where and its land cover masks too: the instructions explain them (PROMPT); WHERE_DOC ends with LANDCOVER_DOC
-	for doc in ('SOURCE_DOC', 'WHERE_DOC', 'LANDCOVER_DOC'):
+	for doc in ('SOURCE_DOC', 'TERRAIN_DOC', 'WHERE_DOC', 'LANDCOVER_DOC'):
 		said = ' '.join(str(getattr(mcp_server, doc, '')).split())
 		text = text.replace(said, '') if said else text
 	return text.replace('  ', ' ').strip()

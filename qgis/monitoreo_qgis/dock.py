@@ -170,7 +170,7 @@ COMPARED = ('time_series', 'compare_series', 'map_layer', 'download_image', 'map
             'compare_map', 'download_comparison')
 # what is computed: a variable of the catalog, or the data of Earth Engine by their ID
 DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit',
-        'terrain')
+        'terrain', 'categorical')
 # the fields of the panel that the parameters set, in this order (the variable first: it greys out some of the others);
 # those of COMBOS are the list of the panel of the same name
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'quality', 'step', 'ts_metric', 'stat',
@@ -905,8 +905,8 @@ def panel_fields(analysis, params):
 		data = {k: p[k] for k in DATA if k in p}
 		if data.get('variable'):
 			row = variable_row(data)
-			extra = [k for k in ('image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit', 'terrain')
-			         if k in data]
+			extra = [k for k in ('image', 'band', 'band_reducer', 'band_scale', 'band_offset', 'unit', 'terrain',
+			                     'categorical') if k in data]
 			if row is None:
 				reports.append(missing('variable', data['variable'], 'not in the list Variable of the panel (RBR and '
 				                       'RdNBR: only in the burn severity)'))
@@ -929,7 +929,8 @@ def panel_fields(analysis, params):
 			                   'band_scale': data.get('band_scale'), 'band_offset': data.get('band_offset'),
 			                   'unit': data.get('unit')}, True, use)
 			reports += [missing(k, data[k], 'not for the data of Earth Engine by their ID in the panel')
-			            for k in ('sensor', 'ref', 'terrain', 'image' if use == 'collection' else '') if k in data]
+			            for k in ('sensor', 'ref', 'terrain', 'categorical', 'image' if use == 'collection' else '')
+			            if k in data]
 	if analysis == 'transect':
 		used.add('line')
 		if 'line' in p:

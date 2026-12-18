@@ -657,6 +657,15 @@ def list_classes(variable, sensor=None, text=None, limit=None, lang='en'):
 	return categorical.find(e, text, limit, lang)
 
 
+def _check_code_stats(image, stats):
+	"""ValueError, without Earth Engine, for a statistic over a region of the image of class codes IMAGE (categorical)
+	that is not the majority class (mode) or the count of its pixels."""
+	for s in stats:
+		if str(s).strip().lower() not in categorical.STATS:
+			raise ValueError(f'{image} has class codes (categorical): its statistic over a region is the majority class '
+			                 f'(mode) or count, not {s}')
+
+
 def _categorical(variable, sensor=None, source=None):
 	"""The entry of the catalog of VARIABLE and SENSOR when it is a categorical layer (see monitoreo.categorical), else
 	None (also for the data of Earth Engine outside the catalog, and for a variable not in it, which make_spec refuses):
@@ -836,7 +845,7 @@ def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_h
 def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', temporal='period', interannual='mean',
               season=None, quality=None, collection=None, band=None, image=None, ref=None, band_scale=None,
               band_offset=None, terrain=None, exclude_landcover=None, where=None, two_periods=False, unit=None,
-              band_reducer=None):
+              band_reducer=None, categorical=None):
 	"""Spec of a variable (see monitoreo.variable) from the arguments of the services (TWO_PERIODS: also the
 	variables that compare two periods, RBR, for burn_severity). WHERE: the pixels of the study area to keep, a list of
 	conditions on variables (see variable.where_specs), e.g. [{'variable': 'ELEVATION', 'sensor': 'Copernicus',
@@ -848,7 +857,9 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 	on each pixel where all of them have data) and optionally BAND_SCALE and BAND_OFFSET (of its stored values, of each
 	band before they are combined), UNIT (of the values, in UDUNITS: 'mm', 'degC'; '' is none; that of every band, so
 	of their sum or mean) and, for an image of one band, TERRAIN ('slope' or 'aspect' of the band of an image, in
-	degrees: its unit is then degree). An ID of Earth Engine given as VARIABLE is an error that says how to give it."""
+	degrees: its unit is then degree). CATEGORICAL true: the IMAGE has class codes (a land cover map, e.g.
+	ESA/WorldCover/v200, band Map), never interpolated nor averaged (see variable.CATEGORICAL_TEXT). An ID of Earth
+	Engine given as VARIABLE is an error that says how to give it."""
 	if variable and '/' in str(variable):  # no variable of the catalog has '/': an ID of Earth Engine, whatever SENSOR
 		raise ValueError(f'{variable} is not a variable of the catalog: give an ID of Earth Engine as a collection or '
 		                 'an image (describe_asset says which), with its band, instead of the variable')
@@ -861,7 +872,8 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 		if ref is not None and not variable:
 			var['index'] = catalog.find(None, ref=ref)['index']
 	elif image:
-		var.update({'image': image, 'band': band, 'terrain': terrain, 'band_reducer': band_reducer})
+		var.update({'image': image, 'band': band, 'terrain': terrain, 'band_reducer': band_reducer,
+		            'categorical': categorical})
 		var.pop('metric')
 	elif collection:
 		var.update({'collection': collection, 'band': band, 'band_reducer': band_reducer})
@@ -873,7 +885,8 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 		var['unit'] = unit
 	if variable or ref is not None:  # a variable of the catalog has its own band, scale, offset and unit
 		extra = [k for k, v in (('image', image), ('band', band), ('band_reducer', band_reducer),
-		                        ('band_scale', band_scale), ('band_offset', band_offset), ('terrain', terrain))
+		                        ('band_scale', band_scale), ('band_offset', band_offset), ('terrain', terrain),
+		                        ('categorical', categorical if variables.truthy(categorical) else None))
 		         if v not in (None, '')]
 		if extra:
 			raise ValueError(f"{', '.join(extra)}: only for the data of Earth Engine given by their ID (collection or "
@@ -882,6 +895,9 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 		raise ValueError('give collection (images with dates) or image (a fixed image), not both')
 	elif terrain and not image:
 		raise ValueError('terrain is for an image (image=, e.g. a DEM), not for a collection')
+	elif variables.truthy(categorical) and not image:
+		raise ValueError('categorical is for a fixed image of class codes (image=, e.g. ESA/WorldCover/v200), not for '
+		                 'a collection of images with dates: give the image of one date')
 	var = {k: v for k, v in var.items() if v is not None}
 	spec = variable_specs(var, two_periods)[0]
 	entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
@@ -2042,15 +2058,20 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	keep): the rows of the classes with pixels in each feature (zone, its code; zone_label, its code and name).
 	A categorical layer as the variable has class codes, so its statistic is the majority class: STATS 'mode' (by
 	default) and 'count', with mode_label (its code and name) in the rows; for the area of each class, area_by_class.
+	So is an image of class codes given by its ID with categorical true (e.g. ESA/WorldCover/v200, band Map), without
+	the names of its classes (no mode_label).
 	{'rows': [{region, mean, std, cv, min, p5, p50, p95, max, n_pixels}], 'stats', 'scale', 'unit' (of the map: that of
 	cv is %), 'title', 'csv', 'chart'}."""
 	klass = _categorical(variable, sensor, source)  # class codes: their statistic is the majority class
-	stats = [stats] if isinstance(stats, str) else list(stats or (['mode'] if klass else REGION_STATS_ZONES if zones
+	codes = bool(klass) or bool(source.get('image') and variables.truthy(source.get('categorical')))
+	stats = [stats] if isinstance(stats, str) else list(stats or (['mode'] if codes else REGION_STATS_ZONES if zones
 	                                                                  else REGION_STATS))
 	for s in stats:
 		composite.check_metric(s)  # before Earth Engine
 	if klass:
 		categorical.check_stats(klass, stats)
+	elif codes:
+		_check_code_stats(source['image'], stats)
 	zone_cuts = zones_of(zones)
 	spec, regions, img, res = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
 	                                 quality, False, None, source)
@@ -2097,14 +2118,15 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 			row.update({s: composite.value_of(p, s, names) for s in stats})
 			row['n_pixels'] = p.get('count')
 			rows.append(row)
-	if klass and 'mode' in stats:  # the majority class: its code (a whole number) and its name
+	if codes and 'mode' in stats:  # the majority class: its code (a whole number) and its name (none outside the catalog)
 		for row in rows:
 			mode = row.get('mode')
 			row['mode'] = int(round(mode)) if mode is not None else None
-			row['mode_label'] = categorical.label(klass, row['mode']) if mode is not None else None
+			if klass:
+				row['mode_label'] = categorical.label(klass, row['mode']) if mode is not None else None
 	title = _named(spec, metric) + (f" by {zone_name(zones)}" if zone_cuts else '')
 	out = {'rows': rows, 'stats': stats, 'scale': scale, 'unit': _unit(spec), 'title': title, 'csv': None, 'chart': None}
-	if zone_cuts and not klass:
+	if zone_cuts and not codes:
 		out['ylabel'] = _ylabel(spec)
 	if csv:
 		columns = ['region'] + (['zone', 'zone_label', 'zone_from', 'zone_to'] if zone_cuts else []) + stats + \
@@ -2112,7 +2134,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 		out['csv'] = timeseries.write_csv(rows, csv, {'variable': _source_name(variable, source),
 		                                              'sensor': sensor or '', 'unit': catalog.udunits(out['unit']),
 		                                              'scale_m': scale}, columns)
-	if chart and zone_cuts and rows and not klass:  # (no chart of class codes: the table says the class of each zone)
+	if chart and zone_cuts and rows and not codes:  # (no chart of class codes: the table says the class of each zone)
 		try:
 			charts.zones_png(rows, stats, chart, title, _ylabel(spec), zone_name(zones), source=coverage.source())
 			out['chart'] = chart
@@ -2140,6 +2162,9 @@ def transect(line, variable=None, sensor=None, start=None, end=None, metric='med
 		e = variables.entry_of(spec)
 		raise ValueError(f"{e['index']} ({e['sensor']}) is a categorical layer, whose values are class codes: no "
 		                 'profile along a line (the mean of each segment); area_by_class gives the area of each class')
+	if variables.has_classes(spec):
+		raise ValueError(f"{spec['image']} has class codes (categorical): no profile along a line (the mean of each "
+		                 'segment)')
 	geom = ee.Geometry.LineString(coords)
 	length = float(geom.length(1).getInfo())
 	native = float(variables.native_scale(spec))

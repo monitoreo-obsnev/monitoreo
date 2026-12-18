@@ -27,6 +27,7 @@ mo_export_image(
   band_offset = NULL,
   unit = NULL,
   terrain = NULL,
+  categorical = NULL,
   interannual = "mean"
 )
 }
@@ -146,6 +147,11 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 \item{terrain}{with \code{image}, \code{"slope"} or \code{"aspect"} of \code{band} (an elevation; one band)
 instead of its values, in degrees: its unit is then \code{"degree"} (give no \code{unit}, or \code{"degree"};
 not that of the band, e.g. the \code{"m"} of a DEM that \code{mo_asset()} gives in its arguments).}
+
+\item{categorical}{with \code{image}, \code{TRUE} when its band has class codes (a land cover map, e.g.
+\code{image = "ESA/WorldCover/v200", band = "Map"}): never interpolated nor averaged, the majority class (mode)
+on pixels more than twice as big as its own; one band, without \code{band_scale}, \code{band_offset},
+\code{unit} nor \code{terrain}; its statistic over a region is \code{"mode"} (or \code{"count"}).}
 
 \item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}

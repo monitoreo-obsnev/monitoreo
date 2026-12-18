@@ -1311,7 +1311,9 @@ var MonitorEO = (function () {
 	// 'image' (a fixed layer without dates: staticImage, the mosaic of the tiles if O.type is 'image_collection'); O.band
 	// (one, or several: a list or a text with commas, with O.reducer, 'sum' or 'mean', see variable.check_bands); O.scale
 	// and O.offset of its stored values (of each band, before they are combined); O.unit of the values (in UDUNITS);
-	// O.terrain ('slope' or 'aspect' of the band, image of one band only, in degrees); O.m, the pixel size of the band
+	// O.terrain ('slope' or 'aspect' of the band, image of one band only, in degrees); O.categorical (an image of class
+	// codes: never interpolated nor averaged, the majority class on bigger pixels, see variable.check_categorical);
+	// O.m, the pixel size of the band
 	// (of the first band if several: m, as variable.native_scale, see assetInfo); O.dated, false for a collection whose
 	// images have no dates (see assetInfo). An error with what is wrong (no band, several without a reducer, an image
 	// or a collection of tiles given as a collection, a unit not in UDUNITS), in the words of the package. Its band is
@@ -1346,6 +1348,27 @@ var MonitorEO = (function () {
 		if (terrain && TERRAIN.indexOf(terrain) < 0) {
 			throw new Error('unknown terrain ' + terrain + ': use ' + TERRAIN.join(', '));
 		}
+		// variable.check_categorical: class codes, as stored, of one band of an image
+		var categorical = o.categorical === true || ['true', 'yes', 'on', '1'].indexOf(
+			String(o.categorical).trim().toLowerCase()) >= 0;
+		if (categorical) {
+			if (use !== 'image') {
+				throw new Error('categorical is for a fixed image of class codes (image=, e.g. ESA/WorldCover/v200), not ' +
+					'for a collection of images with dates: give the image of one date');
+			}
+			var extra = [];
+			if (several) extra.push('several bands');
+			if (reducer) extra.push('band_reducer');
+			if (number(o.scale, 1) !== 1 && o.scale !== null && o.scale !== undefined && o.scale !== '') {
+				extra.push('scale');
+			}
+			if (number(o.offset, 0) !== 0) extra.push('offset');
+			if (o.unit !== null && o.unit !== undefined && String(o.unit).trim()) extra.push('unit');
+			if (terrain) extra.push('terrain');
+			if (extra.length) {
+				throw new Error(extra.join(', ') + ': not for class codes; categorical takes one band, as stored');
+			}
+		}
 		// variable.given_unit: '' or blank is not given (not dimensionless); with a terrain, degree, whatever the unit of
 		// the band (ee.Terrain.slope and aspect give degrees)
 		var given = o.unit === null || o.unit === undefined ? '' : String(o.unit).trim();
@@ -1376,7 +1399,8 @@ var MonitorEO = (function () {
 		return {custom: true, static: use === 'image', image_asset: o.type === 'image', col: asset,
 			band: several ? bands : bands[0], bands: bands, reducer: several ? reducer : null,
 			scale: number(o.scale, 1) || 1, offset: number(o.offset, 0),  // variable._fixed: float(scale or 1)
-			unit: unit ? customUnit(unit) : '', terrain: terrain, m: m, type: o.type || null, use: use};
+			unit: unit ? customUnit(unit) : '', terrain: terrain, categorical: categorical, m: m, type: o.type || null,
+			use: use};
 	}
 
 	// services._title: what names the data of the entry E in the titles: the variable and sensor of the catalog (NDVI
@@ -1966,7 +1990,8 @@ var MonitorEO = (function () {
 	// the image, or the mosaic of the tiles of its collection (several bands: each with the scale and offset, then
 	// combined on each pixel, see combine), its terrain (slope or aspect, in degrees), bilinear on pixels RES finer than
 	// those of the data and, on pixels RES more than twice as big, the mean of its pixels; the topographic wetness index
-	// (formula kind 'twi') from two bands of its image instead (twiImage)
+	// (formula kind 'twi') from two bands of its image instead (twiImage); an image of class codes (E.categorical), as
+	// stored, never interpolated, and the majority class (mode) of its pixels on pixels more than twice as big
 	function staticImage(e, res) {
 		var img, proj = null, bands;
 		if (e.fk === 'twi') {  // the topographic wetness index, from two bands: no scale, offset or terrain
@@ -1983,6 +2008,10 @@ var MonitorEO = (function () {
 				img = col.mosaic();
 				proj = projection(col.first(), bands);
 				img = img.setDefaultProjection(proj);
+			}
+			if (e.categorical) {  // class codes (integers) as stored: no scale nor offset, never interpolated
+				if ((res || Number(e.m)) > 2 * Number(e.m)) img = img.reduceResolution(ee.Reducer.mode(), false, 65535);
+				return img.toInt().rename('value');
 			}
 			img = img.multiply(number(e.scale, 1)).add(number(e.offset, 0));  // e.g. WorldClim, in tenths of a degree
 			if (bands.length > 1) img = combine(img, e.reducer, proj);
