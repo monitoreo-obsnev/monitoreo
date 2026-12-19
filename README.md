@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.128](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.128) · 2026-12-19 · package 0.3.138
 
 - **All tools** (fix): The NBR of Sentinel-2, the variable `NBR` (series, maps, trends) and that of the dNBR, RBR and RdNBR of the burn severity, is that of B8A (865 nm, 20 m) and B12, so the RBR (dNBR / (NBR before + 1.001), Parks et al. 2014, doi:10.3390/rs6031827) is coherent with the dNBR: the NBR, the dNBR and the RdNBR used the broad B8 (842 nm, 10 m). The NBR was defined with the broad band 4 of Landsat TM (García and Caselles 1991; Key and Benson 2006), which both NIR of Sentinel-2 approximate, but B8A is narrow as the NIR of Landsat OLI (band 5, that of the NBR of Landsat 8 and 9) and has the 20 m pixel of B12. The NBR, dNBR and RdNBR of Sentinel-2 change and are not comparable with those of earlier versions (the README of a burn severity of Sentinel-2 says so); the thresholds of the classes of the USGS and of Miller and Thode 2007 do not change.
 
