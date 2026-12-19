@@ -89,8 +89,10 @@ TIE = 1e-6  # values without their trend that differ by less than TIE (relative)
 # the float32 values of Earth Engine)
 FDR_BINS = 1200  # bins of log10 p for the threshold of Benjamini-Hochberg: 100 per decade, 2.3 % of p wide each
 FDR_LOG_MIN = -12  # the p-values below 1e-12 go in the first bin (they are all significant for any q above ~1e-9)
-# the pixels of the threshold of a map of tiles (trend_map, the Earth Engine app): those of the data, or bigger ones so
-# that the region has about this many (those of the colour range of the app); a GeoTIFF takes those of its grid
+# the pixels of the threshold of a map of tiles (trend_map, the Earth Engine app): every pixel of the data of a region
+# with this many or fewer, else a random sample of this many of them, at the scale of the data: never the p-values of
+# bigger pixels, which Earth Engine would compute from the inputs averaged over them (their pyramids), nor averages of
+# p-values; a GeoTIFF takes every pixel of its grid
 FDR_PIXELS = 250_000
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
           'November', 'December']
@@ -332,11 +334,17 @@ def bh_threshold(counts, q, bins=FDR_BINS, log_min=FDR_LOG_MIN):
 	return {'q': q, 'p_star': p_star, 'm': m, 'significant': significant}
 
 
-def fdr_histogram(img, geometry, scale, bins=FDR_BINS, log_min=FDR_LOG_MIN, grid=None):
+def fdr_histogram(img, geometry, scale, bins=FDR_BINS, log_min=FDR_LOG_MIN, grid=None, sample=None):
 	"""ee.Dictionary {'p_value': [[bin start, count], ...]}: the histogram of log10 p of the pixels of IMG (the band
 	p_value of trend_image) over GEOMETRY at SCALE metres, or on the pixels of GRID (a grid.Grid: those of a GeoTIFF,
-	its crs and transform), each pixel counted once (unweighted)."""
+	its crs and transform), each pixel counted once (unweighted). SAMPLE (a number of pixels): instead, those of a
+	random sample of that many pixels of SCALE (Image.sample: each the p-value of one pixel, not averaged), with the
+	histogram in 'histogram'."""
 	lp = img.select('p_value').max(10 ** log_min).min(1 - 1e-9).log10()
+	if sample:
+		points = lp.rename('lp').sample(region=geometry, scale=scale, numPixels=int(sample), seed=0, dropNulls=True,
+		                                tileScale=4, geometries=False)
+		return points.reduceColumns(ee.Reducer.fixedHistogram(log_min, 0, bins), ['lp'])
 	where = {'crs': grid.crs, 'crsTransform': [grid.res, 0, grid.xmin, 0, -grid.res, grid.ymax]} if grid else \
 		{'scale': scale}
 	return lp.reduceRegion(reducer=ee.Reducer.fixedHistogram(log_min, 0, bins).unweighted(), geometry=geometry,
@@ -345,17 +353,19 @@ def fdr_histogram(img, geometry, scale, bins=FDR_BINS, log_min=FDR_LOG_MIN, grid
 
 def fdr_counts(histogram):
 	"""The counts of each bin of the answer of fdr_histogram (its getInfo), [] without pixels."""
-	rows = (histogram or {}).get('p_value') or []
+	rows = (histogram or {}).get('p_value') or (histogram or {}).get('histogram') or []
 	return [row[1] for row in rows]
 
 
-def fdr_mask(img, geometry, scale, q, grid=None):
+def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
 	"""IMG (trend_image) with only its pixels with p <= p* of Benjamini-Hochberg at the rate Q over GEOMETRY (computed
-	in Earth Engine: a histogram of the p-values at SCALE, or on the pixels of GRID, see fdr_histogram), and the
-	threshold (bh_threshold)."""
-	counts = fdr_counts(fdr_histogram(img, geometry, scale, grid=grid).getInfo())
+	in Earth Engine: a histogram of the p-values at SCALE, on the pixels of GRID or of a random SAMPLE of them, see
+	fdr_histogram), and the threshold (bh_threshold)."""
+	counts = fdr_counts(fdr_histogram(img, geometry, scale, grid=grid, sample=sample).getInfo())
 	info = bh_threshold(counts, q) if counts else {'q': q, 'p_star': None, 'm': 0, 'significant': 0}
 	info['scale'] = scale  # the pixels of the p-values (m)
+	if sample:
+		info['sampled'] = True  # m: the pixels of a random sample of the region
 	p_star = info['p_star'] or 0
 	return img.updateMask(img.select('p_value').lte(p_star) if p_star else ee.Image.constant(0)), info
 
@@ -368,7 +378,7 @@ def fdr_note(info):
 	if not info.get('p_star'):
 		return f"{head}: no significant pixel of {info['m']}"
 	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (
-		f" of {info['scale']:g} m" if info.get('scale') else '')
+		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (a random sample)' if info.get('sampled') else '')
 
 
 def vis(output, lo=None, hi=None):

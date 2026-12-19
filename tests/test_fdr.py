@@ -91,7 +91,7 @@ def test_the_mask_and_its_note(monkeypatch):
 		def getInfo(self):
 			return answer
 
-	monkeypatch.setattr(trends, 'fdr_histogram', lambda img, geometry, scale, grid=None: asked.append(scale) or Histogram())
+	monkeypatch.setattr(trends, 'fdr_histogram', lambda img, geometry, scale, grid=None, sample=None: asked.append(scale) or Histogram())
 
 	class Image:
 		def __init__(self, ops=()):
@@ -158,18 +158,23 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 	assert got['path'].endswith('_fdr0_1.tif') and 'fdr' in res
 	res = services.download_trend(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', alpha=0.05)
 	assert 'fdr' not in res and '_fdr' not in got['path'] and got['img'] == 'img'
-	# the map of tiles: on the pixels of the data, or bigger in a big region (FDR_PIXELS at most, as the app)
+	# the map of tiles: every pixel of the data, or a random sample of FDR_PIXELS of them in a big region (as the app)
 	monkeypatch.setattr(services, '_fit_grid', lambda regions, resolution, crs, max_pixels=None, native=None: got.update(
 		fit=(resolution, crs, max_pixels, native)) or (Grid(), 250.0))
 
 	class Stop(Exception):
 		pass
 
-	monkeypatch.setattr(services.trends, 'fdr_mask', lambda img, geometry, scale, q, grid=None: got.update(
-		mask=(img, geometry, scale, q)) or (_ for _ in ()).throw(Stop()))
-	with pytest.raises(Stop):
+	monkeypatch.setattr(services.trends, 'fdr_mask', lambda img, geometry, scale, q, grid=None, sample=None: got.update(
+		mask=(img, geometry, scale, q, sample)) or (_ for _ in ()).throw(Stop()))
+	with pytest.raises(Stop):  # a big region: a random sample of the pixels of the data, at their scale
 		services.trend_map(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', fdr=0.2)
-	assert got['fit'] == (None, 'auto', trends.FDR_PIXELS, 10) and got['mask'] == ('img', 'geometry', 250.0, 0.2)
+	assert got['fit'] == (None, 'auto', trends.FDR_PIXELS, 10)
+	assert got['mask'] == ('img', 'geometry', 10, 0.2, trends.FDR_PIXELS)
+	monkeypatch.setattr(services, '_fit_grid', lambda *a, **k: (Grid(), 10.0))
+	with pytest.raises(Stop):  # a small one: every pixel of the data
+		services.trend_map(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', fdr=0.2)
+	assert got['mask'] == ('img', 'geometry', 10, 0.2, None)
 
 
 def test_the_command_line_the_mcp_server_and_the_references(monkeypatch):
@@ -248,6 +253,45 @@ def test_the_reports_and_the_assistant():
 	assert 'Significant pixels only (FDR q = ${q})' in page and 'Solo píxeles significativos (FDR q = ' in page
 
 
+def test_the_histogram_takes_the_p_values_of_pixels_of_the_data(monkeypatch):
+	"""The histogram of a map of tiles: the p-value of each pixel of the data (Image.sample at their scale: never a
+	reduction at a bigger scale, where Earth Engine would compute the trend from inputs averaged over its pixels, nor
+	an average of p-values); without a sample, reduceRegion at the scale or on the grid of a GeoTIFF."""
+	ops = []
+
+	class Fake:
+		def __init__(self, name):
+			self.name = name
+
+		def __getattr__(self, attr):
+			def call(*args, **kw):
+				ops.append((self.name, attr, args, kw))
+				return Fake(attr)
+			return call
+
+	class Reducer:
+		@staticmethod
+		def fixedHistogram(lo, hi, bins):
+			ops.append(('Reducer', 'fixedHistogram', (lo, hi, bins), {}))
+			return Fake('reducer')
+
+	monkeypatch.setattr(trends, 'ee', type('ee', (), {'Reducer': Reducer}))
+	trends.fdr_histogram(Fake('img'), 'geometry', 10, sample=250000)
+	names = [o[1] for o in ops]
+	assert 'sample' in names and 'reduceRegion' not in names and 'reduceColumns' in names
+	sample = next(o for o in ops if o[1] == 'sample')[3]
+	assert sample['scale'] == 10 and sample['numPixels'] == 250000 and sample['dropNulls'] and \
+		sample['region'] == 'geometry'
+	assert next(o for o in ops if o[1] == 'reduceColumns')[2][1] == ['lp']
+	ops.clear()
+	trends.fdr_histogram(Fake('img'), 'geometry', 10)
+	region = next(o for o in ops if o[1] == 'reduceRegion')[3]
+	assert region['scale'] == 10 and 'sample' not in [o[1] for o in ops]
+	assert trends.fdr_counts({'histogram': [[-12, 5], [-11.99, 6]]}) == [5, 6]  # the answer of reduceColumns
+	assert trends.fdr_note({'q': 0.1, 'p_star': 0.001, 'm': 250000, 'significant': 90, 'scale': 10,
+	                        'sampled': True}).endswith('90 of 250000 pixels of 10 m (a random sample)')
+
+
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_earth_engine_app_computes_the_same():
 	"""gee/core.js (in Node, with an ee that computes nothing): the same bins, threshold, checks and note."""
@@ -265,9 +309,11 @@ var mo = MonitorEO, out = {bins: mo.FDR_BINS, logMin: mo.FDR_LOG_MIN, edges: mo.
 out.thresholds = input.cases.map(function (c) { return mo.bhThreshold(c[0], c[1]); });
 out.notes = out.thresholds.map(function (t) { return mo.fdrNote(t, "en"); });
 out.scaled = mo.fdrNote({q: 0.1, p_star: 0.0031, m: 48210, significant: 1520, scale: 30}, "es");
+out.sampled = mo.fdrNote({q: 0.1, p_star: 0.001, m: 250000, significant: 90, scale: 10, sampled: true}, "en");
 out.counts = mo.fdrCounts({p_value: [[-12, 3], [-11.99, 4]]});
 out.checks = [mo.checkFdr(null), mo.checkFdr(0.1), mo.checkFdr('0.2'), mo.checkFdr('0,05')];
 out.empty = mo.bhThreshold([], 0.1);
+out.pixels = mo.FDR_PIXELS;
 [[0, null], [1, null], ['x', null], [0.1, 0.05], ['', null]].forEach(function (a) {
 	try { mo.checkFdr(a[0], a[1]); out.errors.push(null); } catch (e) { out.errors.push(e.message); }
 });
@@ -288,6 +334,8 @@ process.stdout.write(JSON.stringify(out));
 	assert out['notes'][0].startswith('FDR q = 0.1 (Benjamini-Hochberg): p ≤ ') and out['notes'][-1].endswith(
 		'no pixel with a trend')
 	assert out['counts'] == [3, 4] and out['checks'] == [None, 0.1, 0.2, 0.05]  # a decimal comma too
+	assert out['pixels'] == trends.FDR_PIXELS
+	assert out['sampled'].endswith('90 of 250000 pixels of 10 m (a random sample)')
 	assert out['empty'] == {'q': 0.1, 'p_star': None, 'm': 0, 'significant': 0}  # no pixel with a trend
 	assert out['scaled'] == 'FDR q = 0.1 (Benjamini-Hochberg): p ≤ 0.0031, 1520 de 48210 píxeles de 30 m'
 	assert trends.fdr_note({'q': 0.1, 'p_star': 0.0031, 'm': 48210, 'significant': 1520, 'scale': 30}) == \
@@ -299,7 +347,8 @@ process.stdout.write(JSON.stringify(out));
 def test_the_earth_engine_app_has_the_option():
 	with open(os.path.join(GEE, 'ui.js'), encoding='utf-8') as f:
 		ui = f.read()
-	assert "mo.fdrHistogram(trend, geom, fdrScale).evaluate(" in ui and 'var fdrScale = rangeScale(e);' in ui and 'mo.fdrApply(trend, info)' in ui
+	assert "mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(" in ui and \
+		'var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_PIXELS : null;' in ui and 'mo.fdrApply(trend, info)' in ui
 	assert "'alpha', 'test', 'fdr'].concat(SOURCE, PIXELS, RANGE)" in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:
 		assert 'fdrHistogram' in f.read()  # the app built (gee/build.py --app-only)

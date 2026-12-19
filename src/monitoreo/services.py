@@ -2923,8 +2923,9 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	'p_value', 'intercept' or 'n' (years with data); ALPHA (e.g. 0.05) leaves only the pixels with p_value < ALPHA;
 	FDR (e.g. 0.1; off by default, not with ALPHA) leaves instead those significant at that false discovery rate of
 	Benjamini-Hochberg over all the pixels of the region (p_value <= p*, see trends: Earth Engine computes a histogram
-	of the p-values first, on the pixels of the data, or bigger ones so that the region has trends.FDR_PIXELS at most;
-	Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale};
+	of the p-values first, on every pixel of the data, or on a random sample of trends.FDR_PIXELS of them in a bigger
+	region; Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale and,
+	with a sample, sampled};
 	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table).
 	Earth Engine tiles (the values cannot be queried: download_trend for that). QUICK: with a fixed colour ramp
 	(slope: ±2 % of the range of the variable in the catalog per year) instead of that of the map, which takes
@@ -2940,9 +2941,10 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	spec, regions, img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric, season,
 	                                                quality, alpha, None, source, clip=False, test=test)
 	fdr_info = None
-	if fdr:  # on the pixels of the data, or bigger ones in a big region (FDR_PIXELS at most, as the Earth Engine app)
-		_, scale = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
-		img, fdr_info = trends.fdr_mask(img, regions.geometry(), scale, fdr)
+	if fdr:  # every pixel of the data, or in a bigger region a random sample of FDR_PIXELS of them (as the app)
+		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
+		                                sample=trends.FDR_PIXELS if fit > native else None)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select(output)  # the preview is clipped on its own pixels (see _preview)
 	band = whole.clipToCollection(regions)
