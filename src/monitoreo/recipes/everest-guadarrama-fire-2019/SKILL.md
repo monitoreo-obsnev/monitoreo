@@ -87,6 +87,8 @@ Run with `herramientas/mcp_calls.py guadarrama resultados/guadarrama/llamadas.js
 
 ## Results to expect
 From estado/parques/guadarrama.json, `superficies_perimetros.csv` and `metricas_resumen.csv`:
+- The numbers of Sentinel-2 below (its dNBR, RdNBR and perimeter) were computed until MonitorEO v0.3.127, with the NBR
+  of B8 and B12; since v0.3.128 it is that of B8A and B12, so they will differ somewhat until they are computed again.
 - Burned 418.0 ha (Sentinel-2), 298.8 ha in the park (71.5 %); 415.6 / 300.2 ha with 3-month windows; 414.4 / 296.7 ha
   with Landsat. Official: 400.88 ha (Consejo de Ministros, +4.3 %); EMSR375 grading 370.2 ha (271.6 ha in the park),
   delineation 351.3 ha (260.7). 99.7 % of the grading inside the Sentinel-2 perimeter, IoU 0.88.

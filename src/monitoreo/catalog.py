@@ -22,7 +22,10 @@ FIXES = {
 NBR_PALETTE = ['7a0403', 'c0392b', 'e67e22', 'f5cba7', 'f2efe6', 'b8e186', '7fbc41', '4d9221', '276419']
 EXTRA = {
 	101: (3, {'index': 'NBR', 'ft': 'N(nir,swir2)', 'f': '(SR_B5 - SR_B7) / (SR_B5 + SR_B7)'}),  # Landsat
-	102: (4, {'index': 'NBR', 'ft': 'N(B8,B12)', 'f': '(B8 - B12) / (B8 + B12)'}),  # Sentinel-2
+	# the NBR of Sentinel-2 (its dNBR), as its RBR and RdNBR (103, 144): B8A (865 nm, 20 m, narrow as the NIR of Landsat
+	# OLI, band 5, and with the pixel of B12) and B12. Until v0.3.127 the NBR and the RdNBR used B8 (842 nm, 10 m,
+	# broad): their values changed (NBR_S2_NOTE)
+	102: (4, {'index': 'NBR', 'ft': 'N(B8A,B12)', 'f': '(B8A - B12) / (B8A + B12)'}),  # Sentinel-2
 	# RBR: compares a period before and one after a fire (only burn_severity with index 'RBR'); the formula is the NBR
 	# of each image: B8A and B12 in Sentinel-2 (NBR5n of Silva-Cardoza et al. 2022), NIR and SWIR2 in Landsat
 	103: (4, {'index': 'RBR', 'ft': 'N(B8A,B12)', 'f': '(B8A - B12) / (B8A + B12)', 'm': 20}),  # Sentinel-2
@@ -45,6 +48,24 @@ EXTRA = {
 	             'pm': ['ffffcc', 'ffeda0', 'fed976', 'feb24c', 'fd8d3c', 'fc4e2a', 'e31a1c', 'bd0026', '800026']}),
 }
 RBR_OFFSET = 1.001  # RBR = dNBR / (NBR before + RBR_OFFSET) (Parks et al. 2014)
+# Why the NBR of Sentinel-2 is that of B8A and B12, and that its values changed (the notes of 102 and 144, the texts of
+# the results)
+NBR_S2_WHY = ('the NBR was defined with the broad band 4 of Landsat TM (García & Caselles 1991; Key & Benson 2006) and '
+              'both NIR of Sentinel-2 approximate it, but B8A is narrow as the NIR of Landsat OLI (band 5, that of the '
+              'NBR of Landsat 8 and 9 of MonitorEO) and has the 20 m pixel of B12, and the RBR, which divides the dNBR, '
+              'needs the same NBR')
+NBR_S2_NOTE = ('The NBR of Sentinel-2 (and so its dNBR, RBR and RdNBR) is that of B8A (865 nm, 20 m) and B12 (2190 nm, '
+               f'20 m): {NBR_S2_WHY}. Until MonitorEO v0.3.127 the NBR, the dNBR and the RdNBR of Sentinel-2 used the '
+               'broad B8 (842 nm, 10 m): their values changed and are not comparable with those of earlier versions. '
+               'The thresholds of the classes of the USGS and of Miller & Thode 2007 do not change.')
+# the note of the RBR of Sentinel-2 (103), which always used B8A
+RBR_S2_NOTE = ('The NBR of Sentinel-2 of the RBR is that of B8A (865 nm, 20 m) and B12 (2190 nm, 20 m), as always; since '
+               f'MonitorEO v0.3.128 also that of the dNBR and the RdNBR (until then B8): {NBR_S2_WHY}.')
+# the same, for the texts of one index (fire.py, report.py): 'dNBR' or 'RdNBR' and the classes that do not change
+NBR_S2_CHANGE = ('The NBR of Sentinel-2 is that of its narrow NIR, B8A (865 nm, 20 m, as the NIR of Landsat OLI), and '
+                 'B12: until MonitorEO v0.3.127 it used the broad B8 (842 nm, 10 m), so the {index} of Sentinel-2 of '
+                 'earlier versions is not comparable with this one (' + NBR_S2_WHY + '); the thresholds of the classes '
+                 'of {classes} do not change.')
 RBR = {
 	'vname': 'Índice Relativizado de Quema', 'vname_en': 'Relativized Burn Ratio', 'vname_fr': 'Relativized Burn Ratio',
 	'vname_de': 'Relativized Burn Ratio', 'two_periods': True, 'minp': -0.5, 'maxp': 1,
@@ -69,8 +90,9 @@ RDNBR = {
 	               'without the offset of the dNBR of the unburned area around the fire and without the factor 1000 of '
 	               'the article (0.641 here is 641 there), like the dNBR of MonitorEO. Severity classes of the article '
 	               '(its Table 4, from the composite burn index of 14 fires of the Sierra Nevada of California): '
-	               'unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641, high >= 0.641. NBR of B8 and B12 in '
-	               'Sentinel-2 (Howe et al. 2022, https://doi.org/10.3390/rs14205249), NIR and SWIR2 in Landsat (bands 4 '
+	               'unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641, high >= 0.641. NBR of B8A and B12 in '
+	               'Sentinel-2, as its dNBR and RBR (Howe et al. 2022, https://doi.org/10.3390/rs14205249, who compared '
+	               'the RdNBR of Sentinel-2 and Landsat 8, used B8), NIR and SWIR2 in Landsat (bands 4 '
 	               'and 7 of the Landsat TM of the article), bands 2 and 7 of the daily surface reflectance in MODIS '
 	               '(Veraverbeke et al. 2010, https://doi.org/10.1016/j.rse.2010.05.029). It compares two periods: '
 	               'burn_severity with index RdNBR computes it (a continuous map and its classes).'},
@@ -482,11 +504,11 @@ EXTRA.update({
 })
 
 # RdNBR: compares a period before and one after a fire (only burn_severity with index 'RdNBR'), with the severity
-# classes of Miller & Thode 2007 (fire.RDNBR_SEVERITY); the formula is the NBR of each image: B8 and B12 in
-# Sentinel-2 (Howe et al. 2022), NIR and SWIR2 in Landsat, bands 2 and 7 of MODIS Terra and Aqua (Veraverbeke et al.
+# classes of Miller & Thode 2007 (fire.RDNBR_SEVERITY); the formula is the NBR of each image: B8A and B12 in
+# Sentinel-2 (as its dNBR and RBR; Howe et al. 2022 used B8), NIR and SWIR2 in Landsat, bands 2 and 7 of MODIS Terra and Aqua (Veraverbeke et al.
 # 2010)
 EXTRA.update({
-	144: (4, {'index': 'RdNBR', 'ft': 'N(B8,B12)', 'f': '(B8 - B12) / (B8 + B12)'}),  # Sentinel-2
+	144: (4, {'index': 'RdNBR', 'ft': 'N(B8A,B12)', 'f': '(B8A - B12) / (B8A + B12)'}),  # Sentinel-2 (NBR_S2_NOTE)
 	145: (3, {'index': 'RdNBR', 'ft': 'N(nir,swir2)', 'f': '(SR_B5 - SR_B7) / (SR_B5 + SR_B7)'}),  # Landsat
 	146: (None, dict(RDNBR_MODIS, index='RdNBR', col='MODIS/061/MOD09GA', dr='2000/02/24-now')),  # MODIS Terra
 	147: (None, dict(RDNBR_MODIS, index='RdNBR', col='MODIS/061/MYD09GA', dr='2002/07/04-now')),  # MODIS Aqua
@@ -674,6 +696,11 @@ TEMPLATES = {'NBR': NBR, 'RBR': dict(NBR, **RBR), 'RdNBR': dict(NBR, **RDNBR), '
              'ERA5L': ERA5L, 'TERRACLIMATE': TERRACLIMATE, 'CHIRPS': CHIRPS, 'WORLDCLIM': WORLDCLIM,
              'MERIT_HYDRO': MERIT_HYDRO, 'RESOLVE': RESOLVE, 'SPEIBASE': SPEIBASE, 'BURNDATE': BURNDATE,
              'CANOPY': CANOPY, 'LST_NIGHT': {}, 'DAILY_MODIS': {}}  # fields of EXTRA
+# the NBR, RBR and RdNBR of Sentinel-2: why B8A and B12, and that the values of earlier versions changed (a note of
+# its formula, ft, with those of their template)
+for _ref in (102, 103, 144):
+	_changes = EXTRA[_ref][1]
+	_changes['notes'] = dict(TEMPLATES[_changes['index']]['notes'], ft=RBR_S2_NOTE if _ref == 103 else NBR_S2_NOTE)
 
 # The units of the catalog (as shown) in UDUNITS (the units of the CF conventions, read by cf-units, xarray, R units),
 # for the files: '1' is dimensionless. ET is a total of 8 days (8 kg m-2 per 8 days = 1 kg m-2 per day).

@@ -52,7 +52,7 @@ def test_catalog():
 		assert (e['col'], e['band'], e['unit'], e['theme'], e['references']) == (col, band, unit, 'vegetation', [ref])
 		assert e['static'] and e['image_asset'] and e['tr'] == 'fixed'
 	nbr = catalog.find('NBR', 'Sentinel-2')
-	assert nbr['ref'] == 102 and nbr['ft'] == 'N(B8,B12)' and nbr['col'] == 'COPERNICUS/S2_SR_HARMONIZED'
+	assert nbr['ref'] == 102 and nbr['ft'] == 'N(B8A,B12)' and nbr['col'] == 'COPERNICUS/S2_SR_HARMONIZED'
 	assert catalog.find('nbr', 'landsat')['ft'] == 'N(nir,swir2)'
 	assert catalog.find('ndvi', 'sentinel-2')['col'] == 'COPERNICUS/S2_SR_HARMONIZED'
 	assert catalog.find('NDVI', 'Modis')['col'] == 'MODIS/061/MOD13Q1'  # first entry of the catalog

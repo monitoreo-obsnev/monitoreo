@@ -190,7 +190,7 @@ CASES = {
 	                  'spec': {'ref': 102, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
 	'burn_rbr': {'kind': 'burn_rbr', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	             'spec': {'ref': 103, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
-	# the RdNBR of Miller & Thode 2007 with its classes: Sentinel-2 (144, B8 and B12) and the daily surface reflectance
+	# the RdNBR of Miller & Thode 2007 with its classes: Sentinel-2 (144, B8A and B12) and the daily surface reflectance
 	# of MODIS Terra (146, MOD09GA, the default collection) and Aqua (147, MYD09GA, given as collection), 500 m
 	'burn_rdnbr': {'kind': 'burn_rdnbr', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	               'sensor': 'Sentinel-2',

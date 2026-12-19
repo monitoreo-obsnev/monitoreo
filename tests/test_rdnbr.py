@@ -27,12 +27,12 @@ def _ids(cited):
 # The catalog --------------------------------------------------------------------------------------------------------
 
 def test_the_rdnbr_in_the_catalog():
-	"""Entries 144 to 147: the NBR of B8 and B12 of Sentinel-2 (Howe et al. 2022), of NIR and SWIR2 of Landsat, and of
+	"""Entries 144 to 147: the NBR of B8A and B12 of Sentinel-2, of NIR and SWIR2 of Landsat, and of
 	bands 2 and 7 of the daily surface reflectance of MODIS Terra and Aqua (Veraverbeke et al. 2010), each with two
 	periods (only burn_severity computes them)."""
 	s2, landsat = catalog.find('RdNBR', 'Sentinel-2'), catalog.find('rdnbr', 'landsat')
 	terra, aqua = catalog.find('RdNBR', 'Modis'), catalog.find('RdNBR', 'Modis', AQUA)
-	assert (s2['ref'], s2['ft'], s2['m'], s2['col']) == (144, 'N(B8,B12)', 20, 'COPERNICUS/S2_SR_HARMONIZED')
+	assert (s2['ref'], s2['ft'], s2['m'], s2['col']) == (144, 'N(B8A,B12)', 20, 'COPERNICUS/S2_SR_HARMONIZED')
 	assert (landsat['ref'], landsat['ft'], landsat['m'], landsat['col']) == (145, 'N(nir,swir2)', 30, 'LANDSAT')
 	assert (terra['ref'], terra['col'], terra['m']) == (146, TERRA, 500)  # Terra, the default of MODIS
 	assert (aqua['ref'], aqua['col'], aqua['m']) == (147, AQUA, 500)

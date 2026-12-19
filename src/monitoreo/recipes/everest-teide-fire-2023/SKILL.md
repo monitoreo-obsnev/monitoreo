@@ -105,6 +105,8 @@ when to re-assess (the metrics are provisional with 3.2 post-fire years).
 
 ## Results to expect
 From `estado/parques/teide.json` (`analisis`) and the files named:
+- The numbers of Sentinel-2 below (its dNBR, RdNBR and perimeter) were computed until MonitorEO v0.3.127, with the NBR
+  of B8 and B12; since v0.3.128 it is that of B8A and B12, so they will differ somewhat until they are computed again.
 - In the park: Sentinel-2 801.7 ha with dNBR ≥ 0.1 (perimeter 780.2 ha, 14 patches); Landsat 771.6 ha; MCD64A1
   827.4 ha; Sentinel-2 envelope 973.7 ha; EMSR685 906.0 ha (IoU with Sentinel-2 0.78); official 1,235 ha.
 - Whole fire: Sentinel-2 patch 13,770.9 ha, envelope 14,820.4 ha (MITECO 14,750 ha; EMSR685 12,273.9 ha). Test 2019:

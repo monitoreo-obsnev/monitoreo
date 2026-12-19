@@ -15567,11 +15567,11 @@ var CATALOG = {
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "dr": "28/03/2017-now",
    "fb": [
-    "B8",
+    "B8A",
     "B12"
    ],
    "fk": "nd",
-   "ft": "N(B8,B12)",
+   "ft": "N(B8A,B12)",
    "hours": null,
    "image_asset": null,
    "index": "NBR",
@@ -18527,11 +18527,11 @@ var CATALOG = {
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "dr": "28/03/2017-now",
    "fb": [
-    "B8",
+    "B8A",
     "B12"
    ],
    "fk": "nd",
-   "ft": "N(B8,B12)",
+   "ft": "N(B8A,B12)",
    "hours": null,
    "image_asset": null,
    "index": "RdNBR",
@@ -25586,7 +25586,7 @@ var MonitorEO = (function () {
 				'del RdNBR vienen de Landsat (30 m), y un p\u00edxel de 500 m mezcla suelo quemado y sin quemar, as\u00ed que su ' +
 				'RdNBR es menos extremo, las hect\u00e1reas de cada clase son aproximadas y los incendios peque\u00f1os se pierden.',
 			rdnbrNote: 'RdNBR = dNBR / sqrt(max(|NBR antes|; 0,001)) (Miller y Thode 2007; el 0,001 de Howe et al. ' +
-				'2022), con el NBR de B8 y B12 de Sentinel-2 (NIR y SWIR2 de Landsat, bandas 2 y 7 de MODIS), en la ' +
+				'2022), con el NBR de B8A y B12 de Sentinel-2 (NIR y SWIR2 de Landsat, bandas 2 y 7 de MODIS), en la ' +
 				'escala del dNBR de MonitorEO, sin el factor 1000 del art\u00edculo (0,641 aqu\u00ed es 641 all\u00ed) y sin su ' +
 				'desplazamiento (el dNBR de terreno sin quemar fuera del incendio) salvo que lo d\u00e9 una regi\u00f3n de ' +
 				'desplazamiento, como el dNBR y el RBR. Clases ' +
@@ -25974,7 +25974,7 @@ var MonitorEO = (function () {
 				'the RdNBR come from Landsat (30 m), and a pixel of 500 m mixes burned and unburned land, so its RdNBR ' +
 				'is less extreme, the hectares of each class are approximate and small fires are missed.',
 			rdnbrNote: 'RdNBR = dNBR / sqrt(max(|NBR before|, 0.001)) (Miller & Thode 2007; the 0.001 of Howe et al. ' +
-				'2022), with the NBR of B8 and B12 of Sentinel-2 (NIR and SWIR2 of Landsat, bands 2 and 7 of MODIS), on ' +
+				'2022), with the NBR of B8A and B12 of Sentinel-2 (NIR and SWIR2 of Landsat, bands 2 and 7 of MODIS), on ' +
 				'the scale of the dNBR of MonitorEO, without the factor 1000 of the article (0.641 here is 641 there) ' +
 				'and without its offset (the dNBR of unburned land outside the fire) unless an offset region gives it, ' +
 				'as the dNBR and the RBR. ' +

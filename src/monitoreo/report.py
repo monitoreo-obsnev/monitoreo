@@ -92,7 +92,8 @@ METHODS = {
 	'download_variables': 'Each variable of the recipe, with its metrics, in a GeoTIFF per variable on aligned grids '
 	                      'of the study area and, if the recipe asks for it, of its ecoregions.',
 	'burn_severity': 'dNBR: NBR of the period before the fire minus NBR of the period after it, with the severity '
-	                 'classes of the USGS (Key and Benson, 2006). Burned area: dNBR ≥ 0.1.',
+	                 'classes of the USGS (Key and Benson, 2006), with the NBR of the bands B8A and B12 of Sentinel-2 '
+	                 '(NIR and SWIR2 of Landsat). Burned area: dNBR ≥ 0.1.',
 	'timelapse': 'An animation (a timelapse, as those of geemap): a frame per time step, each the temporal metric of '
 	             'the images of the step on each pixel, coloured with the same colour ramp in every frame (Colours) so '
 	             'that they can be compared, with its date; the pixels of the region without data in a step are light '
@@ -148,7 +149,7 @@ METHODS = {
 	                     '(2022), without phenological correction and without the factor 1000 of the articles. A '
 	                     'continuous index, without classes.',
 	'burn_severity_rdnbr': 'RdNBR (relative dNBR, Miller and Thode, 2007): dNBR / sqrt(|NBR before|), with |NBR before| '
-	                       'at least 0.001 (Howe et al., 2022), with the NBR of the bands B8 and B12 of Sentinel-2 (NIR '
+	                       'at least 0.001 (Howe et al., 2022), with the NBR of the bands B8A and B12 of Sentinel-2 (NIR '
 	                       'and SWIR2 of Landsat; bands 2 and 7 of the daily surface reflectance of MODIS), on the scale '
 	                       'of the dNBR, without the factor 1000 of the article (0.641 here is 641 there), and without '
 	                       'its offset (the dNBR of an unburned area outside the fire) unless an offset region gives it '
@@ -790,6 +791,10 @@ def item_facts(tool, args, result=None, names=None):
 		                 'region_stats_class_zones' if class_zones else
 		                 'region_stats_zones' if tool == 'region_stats' and args.get('zones') else
 		                 'time_series_profile' if tool == 'time_series' and is_profile(args) else tool]
+		if tool == 'burn_severity' and index in ('NBR', 'RdNBR') and (args.get('sensor') or 'Sentinel-2') == 'Sentinel-2':
+			# its values changed with the NBR of B8A (catalog.NBR_S2_CHANGE): not those of Landsat and MODIS
+			method += ' ' + catalog.NBR_S2_CHANGE.format(index='dNBR' if index == 'NBR' else index,
+			                                             classes='the USGS' if index == 'NBR' else 'Miller and Thode 2007')
 		if categorical:
 			method = METHODS['region_stats_categorical'] if tool == 'region_stats' and not args.get('zones') else \
 				METHODS['region_stats_categorical_zones'] if tool == 'region_stats' else METHODS['categorical']
