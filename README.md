@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.126](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.126) · 2026-12-19 · package 0.3.136
 
 - **QGIS plugin** (fix): The zip of the plugin is made again: the security scan of plugins.qgis.org took the SHA-256 of the file of ISRIC of the depth to bedrock (`bedrock.py`) for a secret and stopped it, so the releases v0.3.124 and v0.3.125 have no zip of the plugin; this release brings their changes to QGIS.
 
