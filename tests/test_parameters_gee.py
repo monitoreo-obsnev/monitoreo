@@ -126,16 +126,23 @@ function report() {
 	var rest = shown.slice(i + 1), end = rest.findIndex(function (w) {  // the title of the section About
 		return w.kind === 'Button' && /About MonitorEO$/.test(w.opts.label);
 	});
-	return (end < 0 ? rest : rest.slice(0, end)).filter(function (w) { return w.kind === 'Label' && w.opts.value; })
+	var said = (end < 0 ? rest : rest.slice(0, end)).filter(function (w) { return w.kind === 'Label' && w.opts.value; })
 		.map(function (w) { return w.opts.value; });
+	// the same parameters to read (after Show): kept apart, in readable
+	var i = said.indexOf('The same, to read them:');
+	if (i >= 0) { readable = said[i + 1]; said.splice(i, 2); }
+	return said;
 }
+var readable = null;
 function show(analysis) {
 	if (analysis) find(controls, 'Select', function (w) {
 		return (w.opts.items || []).some(function (i) { return i.value === 'map_layer'; });
 	})[0].opts.onChange(analysis);
 	button('Show the parameters').opts.onClick();
 	var text = box().opts.value;
-	return {json: text ? JSON.parse(text) : null, report: report()};
+	readable = null;
+	var said = report();
+	return {json: text ? JSON.parse(text) : null, report: said, readable: readable};
 }
 function apply(p) {
 	box().opts.value = typeof p === 'string' ? p : JSON.stringify(p);
@@ -276,6 +283,9 @@ def test_the_app_writes_the_parameters_of_the_services():
 		assert len(applied['layers']) == 1 and not applied['results'][1:], applied  # the region only: no result
 		assert shown['json']['analysis'] == analysis and shown['json']['parameters'] == given, analysis
 		assert shown['report'] == [f'Parameters of {analysis}: select the text of the box and copy it.']
+		# the same JSON, a line per parameter (each value in one line)
+		assert json.loads(shown['readable']) == shown['json']
+		assert shown['readable'].count('\n') == len(given) + 1, shown['readable']
 		assert shown['json']['monitoreo']  # the version of the app (catalog.js)
 		checked = parameters.check(shown['json'])
 		assert checked['analysis'] == analysis and checked['not_applied'] == [], (analysis, checked['not_applied'])
@@ -773,3 +783,30 @@ def test_the_map_in_standardized_anomalies():
 	assert short['report'] == ['z needs a reference period of at least 3 years (its standard deviation between years), '
 	                           'not 2020-01-01 / 2021-12-31']
 	assert 'z' in parameters.accepted('compare_map')
+
+
+def test_the_parameters_shown_follow_the_last_computation_and_empty():
+	"""Parameters shown, then another analysis computed: the box has those of that one (not of the one before), and
+	says so; Empty the box clears the box and what Show said."""
+	steps = r"""
+out.first = show('time_series');
+button('Add to the map').opts.onClick();  // a map of the variable: computes map_layer (with the answer of the ee)
+out.after = {json: JSON.parse(box().opts.value), report: report()};
+// a JSON pasted in the box, not applied yet: a computation does not write over it
+box().opts.value = '{"analysis": "time_series"}';  // as typed: the box has it, and its onChange
+box().opts.onChange(box().opts.value);
+button('Add to the map').opts.onClick();
+out.pasted = [box().opts.value, report()[0]];
+button('Empty the box').opts.onClick();
+out.empty = {value: box().opts.value, report: report()};
+"""
+	from test_themes import _build
+	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': ASSETS,
+	        'answer': ANSWER, 'hint': HINT}
+	out = _node(_panel() + HELPERS + steps + '\nconsole.log(JSON.stringify(out));', data)
+	assert out['first']['json']['analysis'] == 'time_series'
+	assert out['after']['json']['analysis'] == 'map_layer'
+	assert out['after']['report'][0] == 'Parameters of map_layer, the last one computed: select the text of the box and ' \
+	                                    'copy it.'
+	assert out['pasted'][0] == '{"analysis": "time_series"}' and out['pasted'][1].startswith('Parameters of map_layer, the')
+	assert out['empty'] == {'value': '', 'report': []}
