@@ -811,7 +811,8 @@ def find_admin_units(text, level=1, country=None, limit=20):
 	(provinces, districts, municipalities...), in COUNTRY (ISO3 code) if given: [{GAUL1_CODE or GAUL2_CODE, the names,
 	ISO3_CODE, DISP_EN, level}]; LEVEL 3, the municipalities of Spain, of the Instituto Geográfico Nacional (any case and
 	accents, or a code of the INE): [{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}]. Use the code as
-	{"admin1": ...}, {"admin2": ...} or {"admin3": "18134"}, and a country as {"country": "ESP"}."""
+	{"admin1": ...}, {"admin2": ...} or {"admin3": "18134"}, and a country as {"country": "ESP"}. At level 3, when
+	no name contains TEXT, the closest names (a typo), each with closest: true: suggestions, to check."""
 	return areas.find_admin_units(text, level, country, limit)
 
 

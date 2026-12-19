@@ -1004,14 +1004,19 @@ def units_text(units):
 		return ('No administrative unit with that name: try the other level, the name in its own language, or the '
 		        'whole country (ISO3).')
 	source = 'municipalities of Spain, IGN' if all(unit_code(u)[0] == 3 for u in units) else 'FAO GAUL 2025'
+	if units[0].get('closest'):  # no name contains the text: the closest names, suggestions
+		return (f'No municipality of Spain contains that name; the {len(units)} closest names ({source}), which the '
+		        'user sees in a list: ask the user which one (a typo?) before using any of them:\n' + '\n'.join(lines))
 	return (f'{len(units)} administrative units ({source}); the user sees this list and can choose one in it:\n'
 	        + '\n'.join(lines))
 
 
 def units_must_choose(units, text, last=''):
-	"""Whether the user has to choose among the administrative UNITS found for TEXT: several, not exactly one with
-	that very name (GAUL1_NAME or GAUL2_NAME; NAME, a municipality of Spain), and none of their codes in the LAST
-	message of the user."""
+	"""Whether the user has to choose among the administrative UNITS found for TEXT: the closest names when none
+	contains TEXT (closest), or several, not exactly one with that very name (GAUL1_NAME or GAUL2_NAME; NAME, a
+	municipality of Spain), and none of their codes in the LAST message of the user."""
+	if units and units[0].get('closest'):  # only names close to TEXT (a typo?): the user says which one
+		return True
 	if len(units) < 2 or any(re.search(rf'\b{unit_code(u)[1]}\b', last) for u in units):
 		return False
 	name = str(text).strip().lower()
