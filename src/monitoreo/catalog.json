@@ -541,6 +541,9 @@
    "roy2016",
    "warton2006"
   ],
+  "landsat7": [
+   "roy2016"
+  ],
   "recovery": [
    "marcos2023",
    "cleveland1990",
@@ -1165,10 +1168,7 @@
    "type_fr": "Water balance",
    "vname_de": "Evapotranspiration",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 2,
@@ -1267,8 +1267,8 @@
    "paerosols": 100,
    "min": 1,
    "max": 65455,
-   "minp": -0.2,
-   "maxp": 1.6,
+   "minp": -0.4,
+   "maxp": 0.6,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -1301,11 +1301,7 @@
    "type_fr": "Water balance",
    "vname_de": "Land Surface Water Index",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. LA BANDA QUE PONES AHÍ ES PARA L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 4,
@@ -1373,10 +1369,7 @@
    "type_fr": "Water balance",
    "vname_de": "Land Surface Water Index",
    "type_de": "Water balance",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 5,
@@ -1412,8 +1405,8 @@
    "paerosols": 100,
    "min": 1,
    "max": 65455,
-   "minp": -0.2,
-   "maxp": 1.6,
+   "minp": 0,
+   "maxp": 1,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -1441,11 +1434,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Snow Index",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 6,
@@ -1511,10 +1500,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Snow Index",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 7,
@@ -1580,10 +1566,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Snow Index",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 8,
@@ -1648,10 +1631,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Snow Index",
    "type_de": "Water balance",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 9,
@@ -1687,8 +1667,8 @@
    "paerosols": 100,
    "min": 1,
    "max": 65455,
-   "minp": -0.2,
-   "maxp": 1.6,
+   "minp": -1,
+   "maxp": 1,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -1720,11 +1700,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Water Index",
    "type_de": "Water balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 10,
@@ -1793,10 +1769,7 @@
    "type_fr": "Water balance",
    "vname_de": "Normalized Difference Water Index",
    "type_de": "Water balance",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 11,
@@ -1832,8 +1805,8 @@
    "paerosols": 100,
    "min": 1,
    "max": 65455,
-   "minp": -0.2,
-   "maxp": 1.6,
+   "minp": 0,
+   "maxp": 1,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -1875,11 +1848,7 @@
    "type_fr": "Radiation balance",
    "vname_de": "Albedo",
    "type_de": "Radiation balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 12,
@@ -1958,10 +1927,7 @@
    "type_fr": "Radiation balance",
    "vname_de": "Albedo",
    "type_de": "Radiation balance",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 13,
@@ -2038,10 +2004,7 @@
    "type_fr": "Radiation balance",
    "vname_de": "Albedo",
    "type_de": "Radiation balance",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 14,
@@ -2105,11 +2068,7 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 15,
@@ -2174,10 +2133,7 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 16,
@@ -2242,10 +2198,7 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 17,
@@ -2458,8 +2411,7 @@
    "type_de": "Carbon (Primary Production)",
    "large_areas": false,
    "notes": {
-    "ft": "Model of the small high-mountain lakes of Sierra Nevada (Spain), oligo-mesotrophic (0.03 to 4.5 mg m-3 in its 56 samples of 2020, 2021 and 2023): Table 3b of Llodrà-Llabrés et al. (2026, https://doi.org/10.1029/2026WR043523), a linear model of the surface reflectance of B12, B4 and B8, each standardized with the mean and standard deviation of the samples (the constants of the formula, which the data of the article give: https://www.hydroshare.org/resource/36d2115b22c144d4ab3f08d3e21245a8). Only valid on the water of such lakes, best 40 to 60 m from the shore and worse closer than about 20 m: over land, other waters or the shore its values (even below 0) are not chlorophyll. Nor on water altered by Saharan dust: the article left out its samples of 2022, of an extreme dust deposition, and on them the model gives 0.4 to 17.8 mg m-3 where 0.02 to 2.8 were measured. Values above about 4.5 mg m-3, the highest of its samples, are outside its calibration. Calibrated with Sentinel-2 corrected with 6SV; here, the Sen2Cor reflectance of COPERNICUS/S2_SR_HARMONIZED.",
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
+    "ft": "Model of the small high-mountain lakes of Sierra Nevada (Spain), oligo-mesotrophic (0.03 to 4.5 mg m-3 in its 56 samples of 2020, 2021 and 2023): Table 3b of Llodrà-Llabrés et al. (2026, https://doi.org/10.1029/2026WR043523), a linear model of the surface reflectance of B12, B4 and B8, each standardized with the mean and standard deviation of the samples (the constants of the formula, which the data of the article give: https://www.hydroshare.org/resource/36d2115b22c144d4ab3f08d3e21245a8). Only valid on the water of such lakes, best 40 to 60 m from the shore and worse closer than about 20 m: over land, other waters or the shore its values (even below 0) are not chlorophyll. Nor on water altered by Saharan dust: the article left out its samples of 2022, of an extreme dust deposition, and on them the model gives 0.4 to 17.8 mg m-3 where 0.02 to 2.8 were measured. Values above about 4.5 mg m-3, the highest of its samples, are outside its calibration. Calibrated with Sentinel-2 corrected with 6SV; here, the Sen2Cor reflectance of COPERNICUS/S2_SR_HARMONIZED."
    }
   },
   {
@@ -2497,7 +2449,7 @@
    "min": 1,
    "max": 65455,
    "minp": -0.2,
-   "maxp": 1.6,
+   "maxp": 1,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -2529,11 +2481,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Enhanced Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 21,
@@ -2602,10 +2550,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Enhanced Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 22,
@@ -2674,10 +2619,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Enhanced Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 23,
@@ -2746,11 +2688,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Enhanced Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": false,
-   "notes": {
-    "ft": "AQUI ESTÁ IGUAL QUE DEBAJO, DEBERÍA SER UNA TRADUCIDA Y OTRA ORIGINAL NO?",
-    "QA": "AQUI DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 24,
@@ -2787,7 +2725,7 @@
    "min": 1,
    "max": 65455,
    "minp": -0.2,
-   "maxp": 1.6,
+   "maxp": 1,
    "scale": 2.75e-05,
    "offset": -0.2,
    "scalet": 0.00341802,
@@ -2821,9 +2759,7 @@
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles",
-    "aux": "Un solo satélite Landsat: ~16 días. Varios (7, 8, 9) ~8 días."
+    "aux": "One Landsat satellite: about 16 days between images; several (7, 8, 9): about 8 days."
    }
   },
   {
@@ -2894,10 +2830,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Normalized Difference Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 26,
@@ -2967,10 +2900,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Normalized Difference Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 27,
@@ -3039,10 +2969,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Normalized Difference Vegetation Index",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUÍ DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 28,
@@ -3115,10 +3042,7 @@
    "type_fr": "Nutrient/Aerosols Inputs",
    "vname_de": "Aerosol Atmospheric Optical Depth",
    "type_de": "Nutrient/Aerosols Inputs",
-   "large_areas": true,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA, ES POR PIXEL"
-   }
+   "large_areas": true
   },
   {
    "ref": 29,
@@ -3189,9 +3113,7 @@
    "type_de": "Water balance",
    "large_areas": true,
    "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles",
-    "dr": "The daily NDWI of MODIS of Earth Engine ends on 2023-02-17. After that date, use the NDWI of the 8-day surface reflectance, with the same bands (2 and 5): collection MODIS/061/MOD09A1 (Terra, since 2000-02-18) or MODIS/061/MYD09A1 (Aqua, since 2002-07-04)."
+    "dr": "The daily NDWI of MODIS of Earth Engine ends on 2023-02-17, so it is computed only when its collection, MODIS/MOD09GA_006_NDWI, is given: the NDWI of MODIS without collection is that of the 8-day surface reflectance of Terra, with the same bands (2 and 5), MODIS/061/MOD09A1 (since 2000-02-18; Aqua: MODIS/061/MYD09A1, since 2002-07-04)."
    }
   },
   {
@@ -3257,11 +3179,7 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true,
-   "notes": {
-    "QA": "AQUI DEBERÍA PONER \"CLOUD_COVER\"",
-    "aerosols_bandQA": "ESTO VA A DEPENDER DEL PRODUCTO LANDSAT. existe para L8 Y L9.  EN L5 y L7 no hay bitmask de aerosoles"
-   }
+   "large_areas": true
   },
   {
    "ref": 31,
@@ -3330,10 +3248,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Normalisierter Differenz-Chlorophyllindex",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": false,
-   "notes": {
-    "QA": "AQUÍ DEBERÍA PONER \"CLOUDY_PIXEL_PERCENTAGE\""
-   }
+   "large_areas": false
   },
   {
    "ref": 32,
@@ -3402,10 +3317,7 @@
    "type_fr": "Carbon (Primary Production)",
    "vname_de": "Blattflächenindex",
    "type_de": "Carbon (Primary Production)",
-   "large_areas": false,
-   "notes": {
-    "QA": "ESTO NO ES POR ESCENA ES POR PIXEL"
-   }
+   "large_areas": false
   },
   {
    "ref": 158,
@@ -3975,7 +3887,7 @@
    "type_de": "Water balance",
    "large_areas": true,
    "notes": {
-    "ft": "NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) with band 2 (841-876 nm) and band 5 (1230-1250 nm): the water of the vegetation, as the NDWI of MODIS/MOD09GA_006_NDWI (the same bands, of the daily reflectance, which ends in 2023-02), not the NDWI of McFeeters (green and NIR, open water) of Sentinel-2 and Landsat. MODIS surface reflectance of 8 days at 500 m (Terra MOD09A1 since 2000-02-18, Aqua MYD09A1 since 2002-07-04, v6.1): each pixel is the best observation of the 8 days (low view angle, no clouds or cloud shadow, low aerosols). Pixel filters of its band StateQA: clouds (cloud state cloudy or mixed, cloud shadow, internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high aerosols, as those of the daily MOD09GA of MonitorEO. A collection of the NDWI of MODIS that goes on: give it as collection (the first NDWI of MODIS of the catalog, without collection, is still MOD09GA_006_NDWI, 2000-02-24 to 2023-02-17)."
+    "ft": "NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) with band 2 (841-876 nm) and band 5 (1230-1250 nm): the water of the vegetation, as the NDWI of MODIS/MOD09GA_006_NDWI (the same bands, of the daily reflectance, which ends in 2023-02), not the NDWI of McFeeters (green and NIR, open water) of Sentinel-2 and Landsat. MODIS surface reflectance of 8 days at 500 m (Terra MOD09A1 since 2000-02-18, Aqua MYD09A1 since 2002-07-04, v6.1): each pixel is the best observation of the 8 days (low view angle, no clouds or cloud shadow, low aerosols). Pixel filters of its band StateQA: clouds (cloud state cloudy or mixed, cloud shadow, internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high aerosols, as those of the daily MOD09GA of MonitorEO. A collection of the NDWI of MODIS that goes on: that of Terra (MOD09A1) is the NDWI of MODIS without collection; the daily MOD09GA_006_NDWI (2000-02-24 to 2023-02-17) by its collection."
    }
   },
   {
@@ -4047,7 +3959,7 @@
    "type_de": "Water balance",
    "large_areas": true,
    "notes": {
-    "ft": "NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) with band 2 (841-876 nm) and band 5 (1230-1250 nm): the water of the vegetation, as the NDWI of MODIS/MOD09GA_006_NDWI (the same bands, of the daily reflectance, which ends in 2023-02), not the NDWI of McFeeters (green and NIR, open water) of Sentinel-2 and Landsat. MODIS surface reflectance of 8 days at 500 m (Terra MOD09A1 since 2000-02-18, Aqua MYD09A1 since 2002-07-04, v6.1): each pixel is the best observation of the 8 days (low view angle, no clouds or cloud shadow, low aerosols). Pixel filters of its band StateQA: clouds (cloud state cloudy or mixed, cloud shadow, internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high aerosols, as those of the daily MOD09GA of MonitorEO. A collection of the NDWI of MODIS that goes on: give it as collection (the first NDWI of MODIS of the catalog, without collection, is still MOD09GA_006_NDWI, 2000-02-24 to 2023-02-17)."
+    "ft": "NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) with band 2 (841-876 nm) and band 5 (1230-1250 nm): the water of the vegetation, as the NDWI of MODIS/MOD09GA_006_NDWI (the same bands, of the daily reflectance, which ends in 2023-02), not the NDWI of McFeeters (green and NIR, open water) of Sentinel-2 and Landsat. MODIS surface reflectance of 8 days at 500 m (Terra MOD09A1 since 2000-02-18, Aqua MYD09A1 since 2002-07-04, v6.1): each pixel is the best observation of the 8 days (low view angle, no clouds or cloud shadow, low aerosols). Pixel filters of its band StateQA: clouds (cloud state cloudy or mixed, cloud shadow, internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high aerosols, as those of the daily MOD09GA of MonitorEO. A collection of the NDWI of MODIS that goes on: that of Terra (MOD09A1) is the NDWI of MODIS without collection; the daily MOD09GA_006_NDWI (2000-02-24 to 2023-02-17) by its collection."
    }
   },
   {

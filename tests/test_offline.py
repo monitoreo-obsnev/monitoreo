@@ -166,8 +166,9 @@ def test_the_new_variables_of_modis_climate_and_fire():
 	"""The NDWI (bands 2 and 5, as MOD09GA_006_NDWI) and the LSWI (bands 2 and 6) of the 8-day reflectance of MODIS, with
 	the filters of StateQA; the yearly GPP and NPP without their fill values; the PDSI of TerraClimate and the SPEI of
 	SPEIbase; the burn date of MCD64A1 and FireCCI51, with the only metric min; each in its theme, cited, in UDUNITS."""
-	old = catalog.find('NDWI', 'Modis')
-	assert old['col'] == 'MODIS/MOD09GA_006_NDWI' and 'MOD09A1' in old['notes']['dr']  # still the first: no change
+	old = catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI')  # ended in 2023-02: only by its collection
+	assert old['ref'] == 29 and 'MOD09A1' in old['notes']['dr']
+	assert catalog.find('NDWI', 'Modis')['ref'] == 169 == catalog.find('ndwi', 'MODIS')['ref']  # the one that goes on
 	for index, band, refs in (('NDWI', 'sur_refl_b05', ['gao1996']), ('LSWI', 'sur_refl_b06', ['xiao2004'])):
 		for col in ('MODIS/061/MOD09A1', 'MODIS/061/MYD09A1'):
 			e = catalog.find(index, 'Modis', col)

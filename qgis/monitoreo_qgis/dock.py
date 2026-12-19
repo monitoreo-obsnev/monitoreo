@@ -616,14 +616,49 @@ def note_style(label):
 	return label
 
 
+def right_axis_items(variables):
+	"""The items of Right axis from VARIABLES (services.list_variables): those with dates, each with 'several' when
+	several collections have its variable and sensor (the NDWI of MODIS of Terra and of Aqua), which then come one per
+	collection, first the one of the variable without collection (catalog.find: what parameters without
+	other_collection mean); once each collection (the services name the variable by it: of two entries with the same
+	collection, the first one, as catalog.find)."""
+	groups, seen = {}, set()
+	for v in variables:
+		if v.get('static') or (v['variable'], v['sensor'], v['collection']) in seen:
+			continue
+		seen.add((v['variable'], v['sensor'], v['collection']))
+		groups.setdefault((v['variable'], v['sensor']), []).append(v)
+	out = []
+	for (variable, sensor), vs in groups.items():
+		try:
+			default = catalog.find(variable, sensor)['col']
+		except (KeyError, ValueError):
+			default = None
+		vs = sorted(vs, key=lambda v: v.get('collection') != default)  # stable: the order of the catalog after it
+		out += [dict(v, several=len(vs) > 1) for v in vs]
+	return out
+
+
+def _collection_of(v):
+	"""The collection of the variable of the catalog V ({'variable', 'sensor', 'collection'}): that given, else that of
+	catalog.find (None if it is not in the catalog)."""
+	if v.get('collection'):
+		return v['collection']
+	try:
+		return catalog.find(v['variable'], v['sensor'])['col']
+	except (KeyError, ValueError, TypeError):
+		return None
+
+
 def right_axis_ok(other, metric, left=None):
 	"""Whether the variable OTHER of the catalog (a dict with variable, sensor and, if it has only one, metric) can go on
 	the right axis of the chart by day of the year with the metric METRIC of the images of the variable LEFT of the left
 	axis: computed as the first one (services._other_spec), so only with its own metric if it has one (the days of SCD,
 	the melt-out day of SMOD, the mean of SCF and CF...) and never with the metric of another one (days, melt), and not
 	the variable of the left axis itself."""
-	if left and (other['variable'], other['sensor']) == (left.get('variable'), left.get('sensor')):
-		return False
+	if left and (other['variable'], other['sensor']) == (left.get('variable'), left.get('sensor')) and \
+			_collection_of(other) == _collection_of(left):
+		return False  # the variable of the left axis (not another collection of it: of Terra on one axis, Aqua on the other)
 	own = other.get('metric')
 	return metric == own if own else metric not in dict(ONLY_METRICS).values() and metric not in YEARLY_METRICS
 
@@ -712,9 +747,16 @@ def cover_key(value):
 def variable_row(data):
 	"""The entry of the list Variable of the panel (services.list_variables) of the variable of DATA ({'variable',
 	'sensor', 'collection', 'ref'}, the last three optional; names as same_variable): that of its ref if given, else
-	the first one; None if there is none (RBR and RdNBR, which compare two periods, are only in the burn severity)."""
+	that of catalog.find (the default collection, e.g. MOD09A1 for the NDWI of MODIS, as the other tools), else the
+	first one; None if there is none (RBR and RdNBR, which compare two periods, are only in the burn severity)."""
 	rows = [v for v in services.list_variables(lang='en') if not v.get('two_periods') and same_variable(v, data)]
-	return next((v for v in rows if v.get('ref') == data.get('ref')), rows[0] if rows else None)
+	ref = data.get('ref')
+	if ref is None and rows:
+		try:
+			ref = catalog.find(rows[0]['variable'], rows[0]['sensor'], data.get('collection') or None)['ref']
+		except (KeyError, ValueError, TypeError):
+			ref = None
+	return next((v for v in rows if v.get('ref') == ref), rows[0] if rows else None)
 
 
 def feature_collection(geojson):
@@ -854,6 +896,8 @@ def quality_fields(quality, burn=False):
 			                       f"{sensors.QUALITY['cloud_score']:g} (checked) or the SCL of Sentinel-2 (unchecked)"))
 		elif k == 'scene_clouds' and v is None:
 			continue
+		elif k == 'landsat7' and isinstance(v, str) and v.strip().lower() in sensors.LANDSAT7_MODES:
+			q[k] = 'gap' if sensors.landsat7_mode({k: v}) == 'gap' else True  # only in the gap, or all after 2003
 		elif k in ('topographic', 'harmonize', 'landsat7') and (v in (True, False, None) or (
 				isinstance(v, str) and v.strip().lower() in ('true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''))):
 			q[k] = sensors._yes({k: v}, k)  # also as text, 'no' or 'off', as variable.specs reads them
@@ -871,12 +915,12 @@ def quality_fields(quality, burn=False):
 		else:
 			reports.append(missing(f'quality.{k}', v, 'the panel has no such pixel filter (clouds, water, snow and '
 			                       'aerosols: true, false or "auto"; cloud_score; topographic, harmonize, landsat7: true '
-			                       f'or false; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null)'))
+			                       f'or false, landsat7 also "gap"; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null)'))
 	return dict({f: q[f] for f in sensors.FILTERS}, water_mode=q.get('water_mode', True),
 	            cloud_score=q['cloud_score'] is not None,
 	            topographic=bool(q.get('topographic')), snow_ndsi=bool(q.get('snow_ndsi')),
 	            harmonize=None if 'harmonize' not in q else bool(q['harmonize']),  # None: not given (on by default)
-	            landsat7=bool(q.get('landsat7'))), reports
+	            landsat7='gap' if q.get('landsat7') == 'gap' else bool(q.get('landsat7'))), reports
 
 
 def where_fields(where, period=None):
@@ -1051,11 +1095,12 @@ def panel_fields(analysis, params):
 		take('ts_metric', 'metric', METRICS)
 		take('stat', choices=STATS)
 		if analysis == 'time_series':
-			used.update(('doy', 'other_variable', 'other_sensor'))
+			used.update(('doy', 'other_variable', 'other_sensor', 'other_collection'))
 			field('doy', bool(p.get('doy')), 'doy' in p)
 			take('doy_interannual', 'interannual', DOY_INTERANNUAL)
-			other = {'variable': p['other_variable'], 'sensor': p.get('other_sensor')} if p.get('other_variable') \
-				else None
+			other = dict({'variable': p['other_variable'], 'sensor': p.get('other_sensor')},
+			             **({'collection': p['other_collection']} if p.get('other_collection') else {})) \
+				if p.get('other_variable') else None
 			field('doy_other', other, other is not None, 'other_variable')
 	elif analysis == 'trend_table':
 		take('trend_step', 'step', TREND_STEPS)
@@ -1675,6 +1720,12 @@ class MonitorEODock(QDockWidget):
 		self.landsat7 = QCheckBox(tr('Also Landsat 7 after 2003 (with stripes without data)'))
 		self.landsat7.setChecked(False)  # off: the images of the failure of its scan line corrector, in its help ⓘ
 		f.addRow('', info(self.landsat7, HELP['landsat7']))
+		# only its images of the gap between Landsat 5 and Landsat 8 (quality landsat7 'gap', sensors.LANDSAT7)
+		self.landsat7_gap = QCheckBox(tr('Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)'))
+		self.landsat7_gap.setChecked(False)
+		self.landsat7_gap.setEnabled(False)
+		self.landsat7.toggled.connect(lambda on: self.landsat7_gap.setEnabled(on and self.landsat7.isEnabled()))
+		f.addRow('', self.landsat7_gap)
 		self.landcover_group(s, pixels)
 		f = QFormLayout()
 		pixels.addLayout(f)
@@ -1742,12 +1793,10 @@ class MonitorEODock(QDockWidget):
 		self.doy_other.addItem(tr('None'), None)
 		self.doy_other.setToolTip(tr('A second variable on a right axis, computed as the first one (e.g. the NDSI and the '
 		                          'NDVI)'))
-		shown = set()
-		for v in self.all_variables:  # the variables with dates, once each (of MODIS Terra and Aqua, the first one)
-			if v.get('static') or (v['variable'], v['sensor']) in shown:
-				continue
-			shown.add((v['variable'], v['sensor']))
-			self.doy_other.addItem(f"{v['variable']} ({v['sensor']})", {'variable': v['variable'], 'sensor': v['sensor']})
+		for v in right_axis_items(self.all_variables):  # the variables with dates; each collection of MODIS Terra and Aqua
+			data = {'variable': v['variable'], 'sensor': v['sensor'], 'collection': v['collection']}
+			self.doy_other.addItem(f"{v['variable']} ({v['sensor']}" + (f", {v['collection']})" if v['several'] else ')'),
+			                       data)
 			self.doy_other.setItemData(self.doy_other.count() - 1, f"{v['name']} ({v['unit']}), {v['dates']}, "
 			                           f"{v['collection']}", Qt.ItemDataRole.ToolTipRole)
 		f.addRow(tr('Between years'), info(self.doy_interannual, HELP['doy_interannual']))
@@ -2061,7 +2110,7 @@ class MonitorEODock(QDockWidget):
 		for d in (self.start, self.end, self.other_start, self.other_end):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
-		          self.landsat7, self.min_coverage, self.doy,
+		          self.landsat7, self.landsat7_gap, self.min_coverage, self.doy,
 		          self.trend_alpha, self.trend_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
@@ -2126,7 +2175,8 @@ class MonitorEODock(QDockWidget):
 		if self.harmonize.isEnabled() and not self.harmonize.isChecked():  # on by default: only when off
 			parts.append('Landsat 5 and 7 not harmonized')
 		if self.landsat7.isEnabled() and self.landsat7.isChecked():
-			parts.append('Landsat 7 after 2003')
+			parts.append('Landsat 7 of 2011-11-18 to 2013-03-17' if self.landsat7_gap.isChecked() else
+			             'Landsat 7 after 2003')
 		return ', '.join(parts)
 
 	def chart_summary(self):
@@ -2898,7 +2948,8 @@ class MonitorEODock(QDockWidget):
 		for k, box, why in (('harmonize', self.harmonize, NO_HARMONIZE), ('landsat7', self.landsat7, NO_LANDSAT7)):
 			box.setChecked(bool(sensors.OPTIONS[k] if q.get(k) is None else q.get(k)))  # not given: the default
 			if given and q.get(k) and not own and not box.isEnabled():
-				out.append(missing(f'quality.{k}', True, why))
+				out.append(missing(f'quality.{k}', q.get(k), why))
+		self.landsat7_gap.setChecked(q.get('landsat7') == 'gap')  # only in the gap between Landsat 5 and 8
 		return out
 
 	def put_min_coverage(self, value, given, name):
@@ -2912,7 +2963,8 @@ class MonitorEODock(QDockWidget):
 		return []
 
 	def put_doy_other(self, value, given, name):
-		"""The variable on the right axis VALUE ({'variable', 'sensor'}, or None)."""
+		"""The variable on the right axis VALUE ({'variable', 'sensor', 'collection'}, or None; without collection, that
+		of catalog.find, the first item of it)."""
 		i = 0 if value is None else item_index(self.doy_other, test=lambda v: same_variable(v, value))
 		if i < 0:
 			return [missing(name, value['variable'], 'not a variable with dates of the panel (Right axis)')]
@@ -3458,7 +3510,7 @@ class MonitorEODock(QDockWidget):
 		if not self.harmonize.isChecked() and (own or self.harmonize.isEnabled()):
 			quality['harmonize'] = False
 		if self.landsat7.isChecked() and (own or self.landsat7.isEnabled()):  # Landsat 7 after 2003: when asked
-			quality['landsat7'] = True
+			quality['landsat7'] = 'gap' if self.landsat7_gap.isChecked() else True  # all, or only in the gap
 		return quality
 
 	def coverage_args(self):
@@ -3868,7 +3920,8 @@ class MonitorEODock(QDockWidget):
 		if analysis == 'compare_series':
 			return self.run_comparison(args, tmp)
 		# what its maps keep (add_result_map): the arguments of the variable, the region, the step and the metric
-		var = {k: v for k, v in args.items() if k not in ('stat', 'doy', 'interannual', 'other_variable', 'other_sensor')}
+		var = {k: v for k, v in args.items() if k not in ('stat', 'doy', 'interannual', 'other_variable', 'other_sensor',
+		                                                    'other_collection')}
 		name = data_name(var) + (f" and {args['other_variable']} ({args['other_sensor']})"
 		                         if args.get('other_variable') else '')
 
@@ -3904,10 +3957,12 @@ class MonitorEODock(QDockWidget):
 		between, other = self.doy_interannual.currentData(), self.doy_other.currentData()
 		args = {'interannual': between} if between else {}
 		if other:
-			if (var.get('variable'), var.get('sensor')) == (other['variable'], other['sensor']):
+			if not right_axis_ok(dict(other, metric=None), None, var):
 				raise ValueError(f"Right axis: {other['variable']} ({other['sensor']}) is already the variable of the "
 				                 'left axis: choose another one, or None')
 			args.update(other_variable=other['variable'], other_sensor=other['sensor'])
+			if other.get('collection') and other['collection'] != catalog.find(other['variable'], other['sensor'])['col']:
+				args['other_collection'] = other['collection']  # another than that of the variable without collection
 		return args
 
 	def doy_changed(self):
@@ -3925,7 +3980,7 @@ class MonitorEODock(QDockWidget):
 			w.setEnabled(on)
 		left, metric = self.variable.currentData() or {}, self.ts_metric.currentData()
 		enable_items(self.doy_other, lambda o: o is None or right_axis_ok(
-			dict(o, metric=catalog.find(o['variable'], o['sensor']).get('metric')), metric, left))
+			dict(o, metric=catalog.find(o['variable'], o['sensor'], o.get('collection')).get('metric')), metric, left))
 
 	def doy_interannual_changed(self):
 		"""A line per year: no variable on the right axis (a line per variable needs a metric between the years)."""
@@ -4011,6 +4066,7 @@ class MonitorEODock(QDockWidget):
 		seven = v.get('sensor') == 'Landsat' and not v.get('custom')
 		self.landsat7.setEnabled(seven)
 		self.landsat7.setToolTip('' if seven else NO_LANDSAT7)
+		self.landsat7_gap.setEnabled(seven and self.landsat7.isChecked())
 		measured = set() if fixed is not None else \
 			{f for f in sensors.FILTERS if v.get('variable') in sensors.MEASURES.get(f, ())}
 		own = self.own_filters()

@@ -46,7 +46,7 @@ import os
 import re
 import time
 
-from . import __version__, areas, coverage, drive, readme, references, sensors
+from . import __version__, areas, catalog, coverage, drive, readme, references, sensors
 from . import variable as variables
 from .grid import Grid, download
 
@@ -229,8 +229,15 @@ def save_record(folder, rec, record=RECORD):
 
 
 def spec_key(spec):
-	"""What defines a file: its spec (without the file name) as JSON."""
-	return json.loads(json.dumps({k: v for k, v in spec.items() if k != 'file'}, sort_keys=True, default=str))
+	"""What defines a file: its spec (without the file name) as JSON. A variable without collection whose default
+	collection is not the first one of the catalog (catalog.DEFAULT_COLLECTIONS, the NDWI of MODIS) has it in the key,
+	so that its files made with the old default (the daily MOD09GA_006_NDWI, which ended in 2023) are made again."""
+	key = {k: v for k, v in spec.items() if k != 'file'}
+	if not key.get('collection') and isinstance(key.get('index'), str) and isinstance(key.get('sensor'), str):
+		default = catalog.DEFAULT_COLLECTIONS.get((catalog.name_key(key['index']), catalog.name_key(key['sensor'])))
+		if default:
+			key['collection'] = default
+	return json.loads(json.dumps(key, sort_keys=True, default=str))
 
 
 def _now():

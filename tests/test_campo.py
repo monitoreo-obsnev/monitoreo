@@ -591,7 +591,8 @@ def test_the_water_removed_in_the_field_app():
 	assert out['NDVI Sentinel-2'] == [{}, {'water': 'permanent'}, {'water': False}]
 	assert out['NDWI Sentinel-2'] == [{'water': False}] * 3  # what it measures: off whatever the list says
 	assert out['NDVI Modis'] == out['NDVI Sentinel-2']  # MOD13Q1 has a water filter too
-	assert out['NDWI Modis'] == [{}] * 3  # MOD09GA: no water filter, nothing to remove
+	# MOD09A1 C6.1, the NDWI of MODIS without collection: its water filter, off (what it measures)
+	assert out['NDWI Modis'] == [{'water': False}] * 3
 	html = read(WWW, 'index.html')
 	assert all(f'<option value="{v}">' in html for v in ('qa', 'permanent', 'off')) and 'id="an-water"' in html
 	english = read(WWW, 'en.js')

@@ -373,7 +373,10 @@ HELP = {
 		'<p>Only for Landsat. Landsat 7 is used until 2003-05-31, when the scan line corrector of its sensor failed; '
 		'after it, each image has stripes without data (about 22 % of the scene). Checked, its images after that day are '
 		'used too: more images in cloudy places, and images between Landsat 5 (until 2012-05-05) and Landsat 8 (from '
-		'2013-03-18), a period that has no data without them.</p>'
+		'2013-03-18), a period that has no data without them. With <b>Only in the gap between Landsat 5 and 8</b> also '
+		'checked, only its images of 2011-11-18 to 2013-03-17: the series of other years keep Landsat 5, 8 and 9 alone. '
+		'The results warn of the stripes; the reflectance of Landsat 7 (ETM+) is not that of Landsat 8 and 9 (OLI): Roy '
+		'et al. 2016.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'min_coverage':
 		'<p>For the time series, the comparison of periods, the trend table and the export of the series. Checked, a step '

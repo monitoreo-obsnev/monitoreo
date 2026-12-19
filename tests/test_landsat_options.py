@@ -207,7 +207,7 @@ def test_from_the_defaults_of_a_recipe_only_where_they_apply():
 
 
 def test_landsat7_fills_the_gap_of_2012():
-	with pytest.raises(ValueError, match='quality landsat7: true') as e:
+	with pytest.raises(ValueError, match='quality landsat7: "gap"') as e:
 		_spec('NDVI', 'Landsat', period=GAP)
 	assert '2012-05-06 to 2013-03-17' in str(e.value)
 	assert _spec('NDVI', 'Landsat', period=GAP, landsat7=True)['quality']['landsat7'] is True
@@ -217,7 +217,7 @@ def test_landsat7_fills_the_gap_of_2012():
 	assert last['LANDSAT/LE07/C02/T1_L2'] == '2003-05-31' and seven['LANDSAT/LE07/C02/T1_L2'] > '2013-03-18'
 	assert references.datasets('LANDSAT', tuple(GAP)) == []
 	assert references.datasets('LANDSAT', tuple(GAP), {'landsat7': True}) == ['LANDSAT/LE07/C02/T1_L2']
-	assert [c for c, _, last in sensors.landsat_parts({'landsat7': True}) if last] == []
+	assert [c for c, _, _, last in sensors.landsat_parts({'landsat7': True}) if last] == []
 
 
 def test_the_data_of_the_values_name_landsat7():
@@ -332,7 +332,7 @@ function tried(f) { try { return f(); } catch (e) { return 'error'; } }
 process.stdout.write(JSON.stringify({
 	coverage: input.coverage.map(function (v) { return tried(function () { return mo.checkMinCoverage(v); }); }),
 	harmonize: input.refs.map(function (r) { return mo.noHarmonize(mo.byRef(r)) === null; }),
-	parts: [false, true].map(function (q) { return mo.landsatParts({landsat7: q}); }),
+	parts: [false, true, 'gap'].map(function (q) { return mo.landsatParts({landsat7: q}); }),
 	table: mo.HARMONIZE, of: mo.HARMONIZE_OF}));
 """
 
@@ -355,7 +355,8 @@ def test_the_app_takes_them_as_the_package():
 	assert app['coverage'] == [python(v) for v in coverage]
 	assert app['harmonize'] == [sensors.no_harmonize(catalog.find(None, ref=r)) is None for r in refs]
 	assert True in app['harmonize'] and False in app['harmonize']
-	for q, parts in zip((False, True), app['parts']):
-		assert [[c, last] for c, _, last in sensors.landsat_parts({'landsat7': q})] == [[p[0], p[2]] for p in parts]
+	for q, parts in zip((False, True, 'gap'), app['parts']):
+		assert [[c, first, last] for c, _, first, last in sensors.landsat_parts({'landsat7': q})] == \
+			[[p[0], p[2], p[3]] for p in parts]
 	assert {s: {k: tuple(v) for k, v in t.items()} for s, t in app['table'].items()} == sensors.HARMONIZE
 	assert app['of'] == sensors.HARMONIZE_OF

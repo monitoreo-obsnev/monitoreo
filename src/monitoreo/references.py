@@ -116,15 +116,16 @@ def datasets(collection, period=None, quality=None):
 	if collection != LANDSAT:
 		return [collection]
 	out = []
-	for col, _, last in sensors.landsat_parts(quality):
+	for col, _, first, last in sensors.landsat_parts(quality):
 		end = last or dates.get(col, {}).get('end')
 		if col == sensors.LANDSAT7['collection'] and not last:  # with landsat7: until its last image
 			from . import coverage
 			end = (coverage._records().get(col) or {}).get('end') or end
-		start = dates.get(col, {}).get('start')
+		start = first or dates.get(col, {}).get('start')
 		if period and ((end and end < period[0]) or (start and start > period[1])):
 			continue
-		out.append(col)
+		if col not in out:  # Landsat 7 once, also in two parts (quality landsat7 'gap')
+			out.append(col)
 	return out
 
 
@@ -225,6 +226,8 @@ def of_variable(entry, quality=None, period=None, formula=True):
 		cols.append(snow_of_day)
 	if sensors.harmonize_args(q) and not sensors.no_harmonize(entry):  # Landsat 5 and 7 as 8 and 9 (sensors.HARMONIZE)
 		ids += _methods('harmonize')
+	if entry['sensor'] == 'Landsat' and sensors.landsat7(q):  # ETM+ after 2003 with OLI: Roy et al. 2016 (LANDSAT7)
+		ids += [i for i in _methods('landsat7') if i not in ids]
 	if sensors.topographic(q) and not sensors.no_topographic(entry):  # SCS+C, with the slope and aspect of the SRTM
 		ids += _methods('topographic')
 		cols.append(sensors.TOPOGRAPHIC['dem'])
@@ -467,7 +470,7 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('doy')
 	if tool == 'time_series' and args.get('other_variable'):  # the variable of the right axis of the profile
 		more, cred = of_spec({'index': args['other_variable'], 'sensor': args.get('other_sensor') or args.get('sensor'),
-		                      'quality': args.get('quality')}, period)
+		                      'collection': args.get('other_collection'), 'quality': args.get('quality')}, period)
 		ids += more
 		credits += [c for c in cred if c not in credits]
 	if tool == 'transect':  # the elevation of the profile: the Copernicus DEM

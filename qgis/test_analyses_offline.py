@@ -510,11 +510,15 @@ assert between == [None, 'mean', 'median', 'min', 'max', 'p25', 'p75', 'std', 'c
 assert dock.doy_interannual.currentText() == 'A line per year' and dock.doy_other.currentText() == 'None'
 others = [dock.doy_other.itemData(i) for i in range(1, dock.doy_other.count())]
 pairs = [(o['variable'], o['sensor']) for o in others]
-assert ('NDSI', 'Sentinel-2') in pairs and ('NDVI', 'Modis') in pairs and len(pairs) == len(set(pairs))  # each once
+items = [(o['variable'], o['sensor'], o['collection']) for o in others]
+assert ('NDSI', 'Sentinel-2') in pairs and ('NDVI', 'Modis') in pairs and len(items) == len(set(items))  # each once
+assert [o['collection'] for o in others if (o['variable'], o['sensor']) == ('NDWI', 'Modis')] == [
+	'MODIS/061/MOD09A1', 'MODIS/MOD09GA_006_NDWI', 'MODIS/061/MYD09A1']  # each collection, first the default
 assert not {'ELEVATION', 'SLOPE', 'RBR', 'RdNBR', 'BIO01'} & {v for v, _ in pairs}  # only the variables with dates
 ndsi = dock.doy_other.findText('NDSI (Sentinel-2)')
 assert ndsi > 0 and 'COPERNICUS/S2' in dock.doy_other.itemData(ndsi, Qt.ItemDataRole.ToolTipRole)
-assert 'MOD10A1' in dock.doy_other.itemData(dock.doy_other.findText('NDSI (Modis)'), Qt.ItemDataRole.ToolTipRole)
+assert 'MOD10A1' in dock.doy_other.itemData(dock.doy_other.findText('NDSI (Modis, MODIS/061/MOD10A1)'),
+                                            Qt.ItemDataRole.ToolTipRole)
 # a line per year: neither interannual nor other_variable
 dock.run_series()
 wait()

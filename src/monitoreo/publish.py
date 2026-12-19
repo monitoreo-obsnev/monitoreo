@@ -560,7 +560,7 @@ def is_static(args):
 	gives them (QGIS sends its greyed-out dates)."""
 	if not args.get('variable') and args.get('image'):
 		return True
-	return bool((_entry(args.get('variable'), args.get('sensor')) or {}).get('static'))
+	return bool((_entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref')) or {}).get('static'))
 
 
 def is_profile(tool, args):
@@ -574,7 +574,7 @@ def _other_args(args):
 	"""The arguments of the variable of the right axis of a profile by day of the year (other_variable, a variable of
 	the catalog; its sensor, by default that of the first one), as those of a variable."""
 	return dict(args, variable=args.get('other_variable'), sensor=args.get('other_sensor') or args.get('sensor'),
-	            collection=None, image=None)
+	            collection=args.get('other_collection'), ref=None, image=None)
 
 
 def _zone_name_es(zones):
@@ -895,14 +895,27 @@ def _severity_legend(index='dNBR', lang='en'):
 	return {'type': 'categories', 'classes': classes}
 
 
-def _entry(variable, sensor):
-	"""The entry of the catalog of a variable and sensor, or None."""
-	if not variable:
+def _entry(variable, sensor, collection=None, ref=None):
+	"""The entry of the catalog of a variable and sensor (and its COLLECTION or REF, when several collections have it,
+	e.g. the NDWI of MODIS of Terra or of Aqua), or None."""
+	if not variable and ref is None:
 		return None
-	try:
-		return catalog.find(variable, sensor)
-	except (KeyError, TypeError, ValueError):
-		return None
+	return catalog_entry(variable, sensor, collection, ref)
+
+
+def catalog_entry(variable, sensor, collection=None, ref=None):
+	"""The entry of the catalog of VARIABLE and SENSOR as the services computed it: that of REF, else that of
+	COLLECTION (a collection that is not one of the variable: that of the variable alone), else that of catalog.find;
+	None if it is not in the catalog."""
+	tries = ([(None, None, None, ref)] if ref not in (None, '') else []) + \
+		([(variable, sensor, collection, None)] if variable and collection else []) + \
+		([(variable, sensor, None, None)] if variable else [])
+	for t in tries:
+		try:
+			return catalog.find(*t)
+		except (KeyError, TypeError, ValueError):
+			continue
+	return None
 
 
 def _uses(item):
@@ -1015,7 +1028,8 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	"""Label, unit, legend and statistics of each band of a map of TOOL, in LANG."""
 	es = _es(lang)
 	entry = _entry(args.get('variable') or (fire_variable(args) if tool == 'burn_severity' else None),
-	               args.get('sensor') or ('Sentinel-2' if tool == 'burn_severity' else None))
+	               args.get('sensor') or ('Sentinel-2' if tool == 'burn_severity' else None), args.get('collection'),
+	               args.get('ref'))
 	ramp = maps.ramp(entry)
 	diverging = palette or result.get('palette') or trends.DIVERGING
 	chosen = result.get('stretch') if isinstance(result.get('stretch'), dict) else {}
@@ -1351,7 +1365,7 @@ def _area_labels_es(args, path, classes_):
 	classes of a categorical layer, of the trend, of the breaks of the values and of the broad land covers; the classes
 	of a land cover map, with their name in its legend."""
 	from . import landcover
-	entry = _entry(args.get('variable'), args.get('sensor'))
+	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
 	rows = {}
 	for r in _read_csv(path):
 		rows.setdefault(str(r.get('class')), r)
@@ -1401,7 +1415,7 @@ def _area_classes(args, path):
 	for r in _read_csv(path):  # each feature has every class, in their order
 		first.setdefault(r['label'], r)
 	trend = {c: colour for c, _, colour in classes.TREND}
-	entry = _entry(args.get('variable'), args.get('sensor'))
+	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
 	ramp = maps.ramp(entry)  # the data outside the catalog: the default one
 	out = []
 	for i, r in enumerate(first.values()):
@@ -1460,7 +1474,8 @@ def _profile_axes(args, res, path, unit, lang='en'):
 			return unit_text(given[names[k]], lang=lang)
 		if k == 0 and unit:
 			return unit_text(unit, lang=lang)
-		e = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor')) if k else None
+		e = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'),
+		           args.get('other_collection')) if k else None
 		if e:
 			return unit_text(catalog.unit_of(e.get('unit'), args.get('metric') or 'mean', between,
 			                                  args.get('stat') or 'mean'), lang=lang)
@@ -1494,7 +1509,7 @@ def _ylabel_text(text, args, lang='en'):
 	if not _es(lang) or not text:
 		return text
 	text = str(text)
-	entry = _entry(args.get('variable'), args.get('sensor')) or {}
+	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref')) or {}
 	if entry.get('axis') and text.startswith(entry['axis']):
 		text = (_vname(entry, 'es') or entry['axis']) + text[len(entry['axis']):]
 	text = re.sub(r'^Coefficient of variation\b', 'Coeficiente de variación', text)
@@ -1556,7 +1571,7 @@ def _results(item, files, n, lang='en'):
 		kind = os.path.splitext(res['file'])[1].lstrip('.').upper()
 		path = files.add(res['file'], 'files', ft['figure'].format(kind=kind, title=title), kind)
 		return [{'id': f'r{n + 1}', 'kind': 'figure', 'title': title, 'caption': item.get('caption'), 'tool': tool,
-		         'image': path if kind == 'PNG' else None, 'file': path, 'call': call}]
+		         'image': path if kind == 'PNG' else None, 'file': path, 'call': call, **_provenance(res)}]
 	gif = res.get('gif') or (res.get('file') if str(res.get('file') or '').lower().endswith('.gif') else None)
 	if gif:  # an animation (services.timelapse): its GIF, and its MP4 to download
 		entry = {'id': f'r{n + len(out) + 1}', 'kind': 'animation', 'title': title, 'caption': item.get('caption'),
@@ -1574,7 +1589,7 @@ def _results(item, files, n, lang='en'):
 		bands = _bands(tool, args, res, arrays, item.get('palette'), unit, lang)
 		if item.get('breaks') is not None:  # in classes of its values (not its difference), e.g. dry, intermediate, wet
 			legend = breaks_legend(item['breaks'], item.get('class_labels'), item.get('palette'),
-			                       _entry(args.get('variable'), args.get('sensor')), unit, lang)
+			                       _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref')), unit, lang)
 			for b in bands:
 				if b['name'] != 'difference' and b['legend'].get('type') == 'continuous':
 					b['legend'] = dict(legend)
@@ -1663,6 +1678,19 @@ def _results(item, files, n, lang='en'):
 		files.add(res['chart'], 'files', ft['png'].format(title=title), 'PNG')
 	if not out:
 		raise ValueError(f'the result of {tool or "a file"} has no GeoTIFF, CSV nor animation to publish: {sorted(res)}')
+	return [dict(e, **_provenance(res)) for e in out]
+
+
+def _provenance(res):
+	"""What the viewer says on the card of a result RES besides its values: its warnings (those of its periods, its
+	Landsat sensors not harmonized or Landsat 7 after the SLC failure, its pixel filters, the open sea; as the tools
+	give them, in English) and the data its values come from (data_source)."""
+	out = {}
+	warns = list(dict.fromkeys(str(w).strip() for w in _list(res.get('warnings')) if str(w or '').strip()))
+	if warns:
+		out['warnings'] = warns
+	if res.get('data_source'):
+		out['data_source'] = str(res['data_source'])
 	return out
 
 
@@ -2321,6 +2349,11 @@ def check_report(report, folder=None):
 		call = r.get('call')
 		if call is not None and (not call.get('tool') or not isinstance(call.get('args'), dict)):
 			p.append(f'{where}: the call has a tool and its args')
+		warns = r.get('warnings')
+		if warns is not None and (not isinstance(warns, list) or not all(isinstance(w, str) and w for w in warns)):
+			p.append(f'{where}: warnings is a list of texts (those of its data, see _provenance)')
+		if r.get('data_source') is not None and not isinstance(r['data_source'], str):
+			p.append(f'{where}: data_source is a text (the Earth Engine data of its values)')
 		if r.get('kind') == 'map':
 			if r.get('basemap') is not None and r['basemap'] not in BASEMAPS:  # none before the base maps
 				p.append(f"{where}: its basemap is one of {', '.join(BASEMAPS)}")

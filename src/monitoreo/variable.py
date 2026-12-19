@@ -38,7 +38,8 @@ interannual over period and season (see composite). Other keys:
                      Landsat 5 and 7 as that of Landsat 8 and 9 (see sensors.HARMONIZE), on by
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
-                     corrector (see sensors.LANDSAT7; off by default)
+                     corrector, or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
+                     sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
                      'nearest' (rasterized at the output pixel)
@@ -89,6 +90,15 @@ HARMONIZE_TEXT = ('the surface reflectance of Landsat 5 (TM) and 7 (ETM+) transf
                               for sensor, table in sensors.HARMONIZE.items()))
 LANDSAT7_TEXT = (f"the images of Landsat 7 after the failure of its scan line corrector "
                  f"({sensors.LANDSAT7['slc_failure']}) too, with stripes without data (about 22 % of each scene)")
+LANDSAT7_GAP_TEXT = (f"the images of Landsat 7 of {sensors.LANDSAT7['gap'][0]} to {sensors.LANDSAT7['gap'][1]}, between "
+                     f"Landsat 5 and Landsat 8, too, after the failure of its scan line corrector "
+                     f"({sensors.LANDSAT7['slc_failure']}), with stripes without data (about 22 % of each scene)")
+
+
+def landsat7_text(quality):
+	"""What quality landsat7 of QUALITY adds (LANDSAT7_TEXT or LANDSAT7_GAP_TEXT), or None."""
+	mode = sensors.landsat7_mode(quality)
+	return LANDSAT7_GAP_TEXT if mode == 'gap' else LANDSAT7_TEXT if mode else None
 # what an image of class codes given by its ID (categorical: true) is, in the errors and the files
 CATEGORICAL_TEXT = ('class codes (categorical: true): nearest neighbour, never interpolated, and on pixels more than '
                     'twice as big as its own the majority class (mode) of its pixels; no scale, offset, unit, terrain '
@@ -245,6 +255,13 @@ def specs(var, defaults=None, two_periods=False):
 				base['quality'].pop(o, None)
 			else:
 				base['quality'][o] = ndsi
+			continue
+		if o == 'landsat7':  # true (as before: True in the spec) or 'gap' (only its images of the gap of 2011-2013)
+			mode = sensors.landsat7_mode({o: v})
+			if mode is None:
+				base['quality'].pop(o, None)
+			else:
+				base['quality'][o] = True if mode == 'all' else mode
 			continue
 		if v in (None, False, 0, '') or str(v).strip().lower() in ('false', 'no', 'off', '0'):
 			base['quality'].pop(o, None)
@@ -908,7 +925,7 @@ def describe(spec, rgb=False):
 		if sensors.harmonize(spec['quality']) and not sensors.no_harmonize(e):
 			d['harmonization'] = HARMONIZE_TEXT
 		if sensors.landsat7(spec['quality']) and e.get('sensor') == 'Landsat':
-			d['landsat7'] = LANDSAT7_TEXT
+			d['landsat7'] = landsat7_text(spec['quality'])
 		if sensors.permanent_water_of(e, spec['quality']):
 			w = sensors.PERMANENT_WATER
 			d['water_filter'] = (f"permanent water of the JRC Global Surface Water ({w['image']}, band {w['band']} >= "

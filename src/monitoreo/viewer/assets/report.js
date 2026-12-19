@@ -106,6 +106,14 @@
 	for (const r of report.results || []) {
 		const section = el('section', {class: 'result', id: r.id, 'aria-labelledby': `${r.id}-title`});
 		section.append(el('div', {class: 'result-head'}, el('h2', {id: `${r.id}-title`}, r.title), r.caption && el('p', {}, r.caption)));
+		if (Array.isArray(r.warnings) && r.warnings.length) {  // those of its data (periods, Landsat sensors, pixel filters, sea), as the tools give them
+			section.append(el('div', {class: 'result-warnings', role: 'note'},
+				el('strong', {}, L('Warnings about the data', 'Avisos sobre los datos')),
+				el('p', {}, L('Some days or pixels of this result may have no data, or values not comparable between sensors:',
+					'Algunos días o píxeles de este resultado pueden no tener datos, o valores no comparables entre sensores ' +
+					'(detalle en inglés, como lo dan las herramientas):')),
+				el('ul', {}, r.warnings.map((w) => el('li', {}, String(w))))));
+		}
 		const content = el('div', {class: 'result-body'});
 		section.append(content);
 		const tools = el('div', {class: 'result-tools'});
@@ -154,6 +162,9 @@
 			// the section in the language of the page (the url of the report is in its language; url_es, in Spanish)
 			section.append(el('p', {class: 'result-refs'}, L('What it is (manual): ', 'Qué es (manual): '), r.manual.map((m, i) =>
 				[i ? ' · ' : '', el('a', {href: (MO.es && m.url_es) || m.url, target: '_blank', rel: 'noopener'}, m.title)])));
+		}
+		if (r.data_source) {  // the Earth Engine collections of its values and their product level
+			section.append(el('p', {class: 'result-refs'}, L('Data: ', 'Datos: '), String(r.data_source)));
 		}
 		if (r.references?.length && report.references?.length) {
 			section.append(el('p', {class: 'result-refs'}, L('References: ', 'Referencias: '), r.references.map((n, i) =>

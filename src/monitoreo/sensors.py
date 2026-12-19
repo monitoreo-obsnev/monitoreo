@@ -8,7 +8,8 @@
   - band names of the formulas are matched without case (LST_day_1km is the band LST_Day_1km);
   - flag values of the MODIS products (e.g. 250 = cloud in NDSI_Snow_Cover) are masked;
   - Landsat 7 is only used until 2003-05-31, as the catalog says (failure of its scan line corrector), unless asked
-    (quality landsat7: its images with the gaps of the failure, see LANDSAT7);
+    (quality landsat7: its images with the gaps of the failure, see LANDSAT7; 'gap': only those of the gap between
+    Landsat 5 and Landsat 8, 2011-11-18 to 2013-03-17);
   - the surface reflectance of Landsat 5 and 7 can be harmonized with that of Landsat 8 and 9 (quality harmonize, see
     HARMONIZE: functions fitted by MonitorEO on Collection 2 with the method of Roy et al. 2016 and the reduced major
     axis of Warton et al. 2006);
@@ -33,7 +34,7 @@ References (monitoreo.references gives them, with those of the data, with each r
     Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016).
       Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index
       continuity. Remote Sensing of Environment, 185, 57–70. https://doi.org/10.1016/j.rse.2015.12.024 (the method
-      of the pairs of harmonize)
+      of the pairs of harmonize, and the differences between ETM+ and OLI of quality landsat7)
     Warton, D. I., Wright, I. J., Falster, D. S., & Westoby, M. (2006). Bivariate line-fitting methods for allometry.
       Biological Reviews, 81(2), 259–291. https://doi.org/10.1017/S1464793106007007 (the functions of harmonize)
     Chander, G., Markham, B. L., & Helder, D. L. (2009). Summary of current radiometric calibration coefficients for
@@ -41,6 +42,7 @@ References (monitoreo.references gives them, with those of the data, with each r
       https://doi.org/10.1016/j.rse.2009.01.007 (the TOA reflectance of the snow in the shadow of the SCF)
 """
 
+import datetime as dt
 import math
 import re
 
@@ -99,7 +101,8 @@ FILTERS = ('clouds', 'water', 'snow', 'aerosols')
 # NDMI. Not for the variables that measure water (open water has a high NDSI too: see snow_ndsi_of).
 # 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE), on by default where
 # it applies, so that the series of Landsat that cross 2013 have no step of sensor. 'landsat7': the
-# images of Landsat 7 after 2003-05-31 too (see LANDSAT7).
+# images of Landsat 7 after 2003-05-31 too (true), or only those of the gap between Landsat 5 and 8 ('gap'; see
+# LANDSAT7 and landsat7_mode).
 OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False}
 # the bands of the NDSI of snow_ndsi: (green, SWIR1) with their scale and offset to surface reflectance
 SNOW_NDSI = {'Sentinel-2': ('B3', 'B11', 0.0001, 0.0), 'Landsat': ('green', 'swir1', 2.75e-05, -0.2)}
@@ -287,8 +290,14 @@ LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of 
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
 # of the scene; they add images to every year from 2003 to 2024 and fill the gap between Landsat 5 (until 2012-05-05)
-# and Landsat 8 (from 2013-03-18). Their reflectance is that of ETM+ (harmonize turns it into that of OLI).
-LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31'}
+# and Landsat 8 (from 2013-03-18). Their reflectance is that of ETM+ (harmonize turns it into that of OLI; Roy et al.
+# 2016 for the differences between ETM+ and OLI). With quality {'landsat7': 'gap'}, only its images of the gap: from
+# 2011-11-18 (when Landsat 5 TM stopped its regular acquisitions; its collection has few images after it) to
+# 2013-03-17 (the day before the first image of Landsat 8), first and last days. With them, the results warn of their
+# stripes (Landsat7Warning, see coverage.landsat7_warning).
+LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31', 'gap': ('2011-11-18', '2013-03-17'),
+            'no_data': 0.22}
+LANDSAT7_MODES = ('all', 'gap')  # the values of quality landsat7 (also true and false), see landsat7_mode
 
 
 def snow_ndsi(quality):
@@ -351,9 +360,29 @@ def harmonize_args(quality):
 	return harmonize(quality)
 
 
+def landsat7_mode(quality):
+	"""Which images of Landsat 7 after the failure of its scan line corrector QUALITY asks for (see LANDSAT7): 'all'
+	(true, 'all', 'yes'...), 'gap' (only those of the gap between Landsat 5 and Landsat 8), or None (false, missing).
+	ValueError for another text."""
+	v = (quality or {}).get('landsat7') if isinstance(quality, dict) else None
+	if isinstance(v, str):
+		t = v.strip().lower()
+		if t in LANDSAT7_MODES:
+			return t
+		if t in ('true', 'yes', 'on', '1'):
+			return 'all'
+		if t in ('false', 'no', 'off', '0', '', 'none', 'null'):
+			return None
+		raise ValueError(f'quality landsat7: true (Landsat 7 after 2003-05-31, with the stripes of the failure of its '
+		                 f'scan line corrector), "gap" (only from {LANDSAT7["gap"][0]} to {LANDSAT7["gap"][1]}, between '
+		                 f'Landsat 5 and Landsat 8) or false, not {v!r}')
+	return 'all' if v else None
+
+
 def landsat7(quality):
-	"""Whether QUALITY asks for the images of Landsat 7 after the failure of its scan line corrector (see LANDSAT7)."""
-	return _yes(quality, 'landsat7')
+	"""Whether QUALITY asks for images of Landsat 7 after the failure of its scan line corrector, all of them or those
+	of the gap between Landsat 5 and Landsat 8 (see landsat7_mode)."""
+	return landsat7_mode(quality) is not None
 
 
 def no_harmonize(entry):
@@ -388,11 +417,24 @@ def check_landsat7(entry, quality):
 		                 f"of Landsat, not for {entry.get('index')} of {entry.get('sensor')}")
 
 
+def _next_day(day):
+	return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+
+
 def landsat_parts(quality=None):
-	"""The Landsat collections that MonitorEO reads with QUALITY: [(collection, bands, last date or None)], as LANDSAT,
-	Landsat 7 without its last date with quality landsat7."""
-	seven = landsat7(quality)
-	return [(c, b, None if seven and c == LANDSAT7['collection'] else last) for c, b, last in LANDSAT]
+	"""The Landsat collections that MonitorEO reads with QUALITY, as filterDate takes their dates: [(collection, bands,
+	first date or None, date after the last or None)], as LANDSAT; Landsat 7 without its last date with quality
+	landsat7 true, and also from the first to the last day of the gap with landsat7 'gap' (two parts of Landsat 7)."""
+	mode = landsat7_mode(quality)
+	out = []
+	for c, b, last in LANDSAT:
+		if c == LANDSAT7['collection'] and mode == 'all':
+			out.append((c, b, None, None))
+		else:
+			out.append((c, b, None, last))
+		if c == LANDSAT7['collection'] and mode == 'gap':
+			out.append((c, b, LANDSAT7['gap'][0], _next_day(LANDSAT7['gap'][1])))
+	return out
 
 
 def _harmonized(col, sensor):
@@ -893,11 +935,12 @@ def raw_collection(entry, region, start, end, quality):
 		scf = is_scf(entry)
 		harm = harmonize(quality) and not no_harmonize(entry)
 		cols = []
-		for col_id, aliases, last in landsat_parts(quality):
+		for col_id, aliases, first, last in landsat_parts(quality):
 			end_l = min(end, last) if last else end
-			if end_l <= start:
+			start_l = max(start, first) if first else start
+			if end_l <= start_l:
 				continue
-			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start, end_l))
+			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start_l, end_l))
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
 			c = c.select(list(aliases), list(aliases.values()))
@@ -906,7 +949,7 @@ def raw_collection(entry, region, start, end, quality):
 			if 'SR_QA_AEROSOL' not in aliases:  # Landsat 5 and 7 have no aerosol QA: nothing is removed
 				c = c.map(lambda i: i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL')))
 			if scf:
-				c = _with_toa(c, col_id, region, start, end_l)
+				c = _with_toa(c, col_id, region, start_l, end_l)
 			cols.append(c)
 		col = cols[0]
 		for c in cols[1:]:

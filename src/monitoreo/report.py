@@ -28,6 +28,7 @@ from . import __version__, areas, assets, catalog, fire, perimeters, references,
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, default_title, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
+from .publish import catalog_entry as publish_entry
 
 FOLDER = os.path.join(os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO'), 'informes')
 MAX_ROWS = 40  # longer tables go to the annex
@@ -422,7 +423,7 @@ def _other_args(args):
 	"""The arguments of the variable of the right axis of a profile by day of the year (other_variable), as those of a
 	variable."""
 	return dict(args, variable=args.get('other_variable'), sensor=args.get('other_sensor') or args.get('sensor'),
-	            collection=None, image=None)
+	            collection=args.get('other_collection'), ref=None, image=None)
 
 
 def profile_title(args):
@@ -466,7 +467,7 @@ def _profile_facts(args, result):
 	between = _interannual(args, result)
 	facts = []
 	if args.get('other_variable'):
-		e = _entry(args['other_variable'], args.get('other_sensor') or args.get('sensor'))
+		e = _entry(args['other_variable'], args.get('other_sensor') or args.get('sensor'), args.get('other_collection'))
 		if e:
 			facts.append(('Other variable (right axis)', f"{e.get('name', '')} ({e.get('index', '')}), "
 			                                             f"{SENSORS.get(e['sensor'], e['sensor'])}, pixel of "
@@ -544,9 +545,9 @@ def item_facts(tool, args, result=None, names=None):
 	facts = [('Region', region_text(args.get('region'), names or {}))] if tool != 'transect' else []
 	if args.get('where'):
 		facts.append(('Pixels of the region', 'only where ' + where_text(args['where'])))
+	# with its collection or ref, in every tool: the NDWI of MODIS of Terra or of Aqua, the RdNBR of MODIS of either
 	entry = _entry(args.get('variable') or (fire_variable(args) if tool == 'burn_severity' else None), args.get('sensor') or
-	               ('Sentinel-2' if tool == 'burn_severity' else None),
-	               args.get('collection') if tool == 'burn_severity' else None)  # the RdNBR of MODIS Terra or Aqua
+	               ('Sentinel-2' if tool == 'burn_severity' else None), args.get('collection'), args.get('ref'))
 	if entry:
 		facts.append(('Variable', f"{entry.get('name', '')} ({entry.get('index', '')})"))
 		facts.append(('Sensor', f"{SENSORS.get(entry['sensor'], entry['sensor'])}, pixel of {entry.get('m', '?')} m, "
@@ -682,11 +683,12 @@ def item_facts(tool, args, result=None, names=None):
 	if entry and not static and sensors.harmonize_args(q_args) and not sensors.no_harmonize(entry):  # by default too
 		facts.append(('Landsat 5 and 7 harmonized', variables.HARMONIZE_TEXT))
 	if entry and not static and sensors.landsat7(q_args) and entry.get('sensor') == 'Landsat':
-		facts.append(('Landsat 7', variables.LANDSAT7_TEXT))
+		facts.append(('Landsat 7', variables.landsat7_text(q_args)))
 	if args.get('min_coverage'):
 		facts.append(('Minimum coverage', f"steps without value where the valid pixels are less than "
 		                                  f"{float(args['min_coverage']):g} of the pixels of the region"))
-	other = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor')) \
+	other = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'),
+	               args.get('other_collection')) \
 		if tool == 'time_series' and is_profile(args) and not static else None
 	if other:  # the same filters chosen, as they apply to the variable of the right axis (also after data by ID)
 		facts.append(('Discarded pixels (right axis)', _discarded(other, args.get('quality'))))
@@ -1422,13 +1424,12 @@ def _discarded(entry, quality):
 	return ', '.join(names) if names else 'none'
 
 
-def _entry(variable, sensor, collection=None):
-	if not variable:
-		return None
-	try:
-		return services.describe_variable(variable, sensor, collection)  # with its name and pixel filters
-	except (KeyError, ValueError):
-		return None
+def _entry(variable, sensor, collection=None, ref=None):
+	"""The description of a variable of the catalog (services.describe_variable: with its name and pixel filters), of
+	its REF or COLLECTION when given (a collection that is not one of the variable, data of Earth Engine by their ID:
+	that of the variable alone, as publish.catalog_entry), or None."""
+	e = publish_entry(variable, sensor, collection, ref)
+	return services.describe_variable(None, ref=e['ref']) if e else None
 
 
 def _stat_label(s):

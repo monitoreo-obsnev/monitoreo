@@ -34,7 +34,8 @@ mo_time_series(
   other_ylim = NULL,
   min_coverage = NULL,
   ring = NULL,
-  other_metric = NULL
+  other_metric = NULL,
+  other_collection = NULL
 )
 }
 \arguments{
@@ -184,6 +185,9 @@ elevation, and of their difference (region "affected - control").}
 \item{other_metric}{with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
 SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only
 metric).}
+
+\item{other_collection}{with \code{other_variable}: its collection, when several have it (e.g.
+\code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.}
 }
 \value{
 A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the

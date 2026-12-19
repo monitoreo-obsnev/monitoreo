@@ -480,6 +480,10 @@
             <translation>También Landsat 7 después de 2003 (con franjas sin datos)</translation>
         </message>
         <message>
+            <source>Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)</source>
+            <translation>Solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)</translation>
+        </message>
+        <message>
             <source>Step</source>
             <translation>Paso</translation>
         </message>

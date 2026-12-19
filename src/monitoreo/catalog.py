@@ -827,10 +827,16 @@ def name_key(name):
 	return str(name).lower().replace(' ', '')
 
 
+# the collection of a variable without collection when the first one of the catalog has ended: the NDWI of MODIS of
+# the daily reflectance of Collection 6 (MODIS/MOD09GA_006_NDWI, ref 29) ends on 2023-02-17, so it is that of the 8-day
+# reflectance of Collection 6.1 of Terra (ref 169), with the same bands; ref 29 by its collection (core.js: the same)
+DEFAULT_COLLECTIONS = {('ndwi', 'modis'): 'MODIS/061/MOD09A1'}
+
+
 def find(index, sensor=None, collection=None, ref=None):
 	"""Entry of the catalog of a variable: by REF, or by INDEX (e.g. 'NDVI') and SENSOR ('Sentinel-2', 'Landsat',
 	'Modis') and, when several collections have them (e.g. MOD13Q1 and MYD13Q1), COLLECTION. Without COLLECTION
-	the first entry of the catalog is used. Names are case insensitive, and their spaces do not matter (name_key)."""
+	the one of DEFAULT_COLLECTIONS (the NDWI of MODIS), else the first entry of the catalog. Names are case insensitive, and their spaces do not matter (name_key)."""
 	entries = variables()
 	if ref is not None:
 		for e in entries:
@@ -847,6 +853,9 @@ def find(index, sensor=None, collection=None, ref=None):
 		raise KeyError(f"{index} with sensor {sensor}{f' and collection {collection}' if collection else ''} "
 		               f"is not in the catalog of MonitorEO. Options: {', '.join(options) or 'see the list of variables (list_variables)'}"
 		               + _modis_hint(index, sensor))
+	if collection is None and len(matches) > 1:  # the default of a variable whose first collection has ended
+		default = DEFAULT_COLLECTIONS.get((low(matches[0]['index']), low(matches[0]['sensor'])))
+		return next((e for e in matches if e['col'] == default), matches[0])
 	return matches[0]
 
 
@@ -866,7 +875,8 @@ def _modis_hint(index, sensor):
 	text = '. MODIS of Terra and of Aqua are both sensor Modis'
 	if not cols:
 		return text + f' (and {index} has no MODIS entry)'
-	text += f' (by default the first collection: {cols[0]})'
+	default = DEFAULT_COLLECTIONS.get((name_key(index), 'modis'))
+	text += f' (by default {default if default in cols else cols[0]})'
 	return text + (f'; for Aqua give also its collection: {", ".join(aqua)} (command line: --collection; the other '
 	               'tools: collection)' if aqua else f'; {index} of MODIS has no collection of Aqua')
 
