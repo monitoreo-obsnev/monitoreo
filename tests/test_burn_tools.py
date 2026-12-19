@@ -410,7 +410,7 @@ def test_the_perimeter_is_in_every_tool():
 
 def test_the_analyses_of_a_theme_are_in_every_tool():
 	"""Each analysis of a theme of catalog.THEMES (burn_severity, of the fires) is offered by the command line, the QGIS
-	plugin (only in its theme, as the Earth Engine app does), the R package and the Earth Engine app."""
+	plugin and the Earth Engine app (in every theme, unfolded in its own), the R package."""
 	cli, dock = _read('src', 'monitoreo', 'cli.py'), _read('qgis', 'monitoreo_qgis', 'dock.py')
 	r, app = _read('r', 'monitoreo', 'R', 'monitoreo.R'), _read('gee', 'ui.js')
 	names = [n for t in catalog.THEMES for n in t.get('analyses') or []]

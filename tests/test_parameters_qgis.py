@@ -26,7 +26,8 @@ OUTPUTS = ('csv', 'path', 'folder', 'chart')
 # the button of each analysis of the panel (dock.PANEL) and the method it runs
 RUNS = {'series': 'run_series', 'trend_table': 'run_trend_table', 'trend_map': 'run_trend_map', 'map': 'run_map',
         'areas': 'run_areas', 'zones': 'run_zones', 'transect': 'run_transect', 'animation': 'run_timelapse',
-        'export_map': 'run_export_image', 'export_series': 'run_export_series', 'burn': 'run_burn'}
+        'export_map': 'run_export_image', 'export_series': 'run_export_series', 'burn': 'run_burn',
+        'images': 'run_images'}
 
 
 def _read(name):
@@ -82,7 +83,7 @@ def fake(monkeypatch):
 
 	for name in ('time_series', 'compare_series', 'trend_table', 'download_trend', 'trend_map', 'download_image',
 	             'map_layer', 'download_rgb', 'rgb_map', 'download_comparison', 'compare_map', 'area_by_class',
-	             'region_stats', 'timelapse', 'export_image', 'time_series_to_drive', 'burn_severity'):
+	             'region_stats', 'timelapse', 'export_image', 'time_series_to_drive', 'burn_severity', 'image_count'):
 		tool(name)
 	tool('transect', 'line')
 	# the pixels of the maps fit (issue #86), without Earth Engine; not a call of an analysis
@@ -138,6 +139,12 @@ class _Check:
 
 	def isEnabled(self):
 		return self.enabled
+
+	def setEnabled(self, on):
+		self.enabled = on
+
+	def setToolTip(self, tip):
+		self.tip = tip
 
 
 class _Date:
@@ -265,6 +272,8 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.resolution, p.folder = _Spin(0.0), _Text('MonitorEO')
 	p.fire_index, p.fire_sensor = _Combo(d.FIRE_INDICES, 'dNBR'), _Combo(d.FIRE_SENSORS + d.FIRE_MODIS, 'Sentinel-2')
 	p.fire_dates = {k: _Date(v) for k, v in d.FIRE_DATES.items()}
+	p.fire_metric = _Combo(d.FIRE_METRICS, 'median')  # the metric of the images of each period, and their season
+	p.fire_season_on, p.fire_season_start, p.fire_season_end = _Check(False), _Text('06-01'), _Text('09-30')
 	p.fire_perimeter, p.fire_burned_min, p.fire_min_ha = _Check(True), _Text('0,27'), _Spin(2.0)
 	p.fire_keep, p.fire_seed, p.fire_offset = _Combo(d.FIRE_KEEP, 'all'), _Text(''), _Layer(None)
 	p.messages, p.tasks = [], []
@@ -353,6 +362,21 @@ def test_the_time_series_and_its_comparison(plugin, monkeypatch, tmp_path, fake)
 	assert fake == [] and panel.messages[-1] == ('Warning', 'To compare periods, choose the step Monthly, 16 days or '
 	                                                        'Annual')
 	assert panel.call_of('series') is None
+
+
+def test_the_count_of_images_and_observations(plugin, monkeypatch, tmp_path, fake):
+	"""Count images and observations (in Time series): services.image_count with the variable, its filters, the region
+	and the step of the series, and its parameters applied back to the same group."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	panel.step.setCurrentIndex(panel.step.findData('annual'))
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'images')
+	assert analysis == 'image_count' and args['step'] == 'annual' and args['region'] == REGION
+	assert {k: args[k] for k in ('variable', 'sensor', 'start', 'end')} == \
+		{'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2021-01-01', 'end': '2023-12-31'}
+	assert 'metric' not in args and 'stat' not in args and fields['step']['value'] == 'annual'
+	group, fields, reports = plugin.dock.panel_fields('image_count', {'variable': 'NDVI', 'sensor': 'Landsat',
+	                                                                  'region': REGION, 'step': 'weekly'})
+	assert group == 'images' and [r['name'] for r in reports] == ['step']
 
 
 def test_the_trends_the_map_and_the_exports(plugin, monkeypatch, tmp_path, fake):
@@ -453,6 +477,16 @@ def test_the_burn_severity(plugin, monkeypatch, tmp_path, fake):
 	assert fields['fire_perimeter']['value'] == {'on': True, 'burned_min': 0.27, 'min_ha': 2.0, 'keep': 'all'}
 	assert 'offset_region' not in args and 'seed' not in args and 'largest' not in args
 	assert fields['quality']['value']['own'] is True and 'season' not in fields
+	assert 'metric' not in args and 'season' not in args and fields['fire_season']['value'] is None  # the defaults
+	assert fields['fire_metric']['value'] == 'median'
+	# the metric of the images and the season of each year of both periods (services.burn_severity)
+	panel.fire_metric.setCurrentIndex(panel.fire_metric.findData('p25'))
+	panel.fire_season_on.setChecked(True)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'burn')
+	assert args['metric'] == 'p25' and args['season'] == ['06-01', '09-30']
+	assert fields['fire_metric']['value'] == 'p25' and fields['fire_season']['value'] == ['06-01', '09-30']
+	panel.fire_season_on.setChecked(False)
+	panel.fire_metric.setCurrentIndex(0)
 	panel.fire_index.setCurrentIndex(2)  # the RdNBR of MODIS Aqua
 	panel.fire_sensor.setCurrentIndex(3)
 	analysis, args, fields = _same_as_run(plugin, panel, fake, 'burn')
@@ -532,6 +566,15 @@ def test_the_regions_of_the_panel(plugin):
 	assert kind({'sea_at': [-2.5, 36]}) == ('sea_point', [-2.5, 36.0])
 	assert kind({'biome_at': [-3.3, 37.1], 'within': {'bbox': [-4, 36, -3, 38]}}) == \
 		('biome', {'at': [-3.3, 37.1], 'within': [-4, 36, -3, 38]})
+	# the official perimeters of the fires: the burnt areas of EFFIS by their id, and an activation of Copernicus EMS
+	# by its code (with its AOI, product and monitoring), checked without the network
+	assert kind({'effis_id': 123456}) == kind({'effis_id': ['123456']}) == ('effis', 123456)
+	assert kind({'effis_id': [1, 2]}) == ('effis', [1, 2])
+	assert kind({'ems': 'emsr686'}) == ('ems', {'code': 'EMSR686', 'aoi': None, 'product': None, 'monitoring': None})
+	assert kind({'ems': 'EMSR686', 'aoi': 2, 'product': 'DEL', 'monitoring': 1}) == \
+		('ems', {'code': 'EMSR686', 'aoi': 2, 'product': 'delineation', 'monitoring': 1})
+	assert kind({'ems': 'EMS686'})[0] is None and 'Copernicus EMS' in kind({'ems': 'EMS686'})[1]
+	assert kind({'effis_id': 'x'})[0] is None and 'find_burnt_areas' in kind({'effis_id': 'x'})[1]
 	for region, words in (({'wdpa_id': [1, 2]}, 'one protected area'), ({'ecoregion_id': 793}, 'no region ecoregion_id'),
 	                      ({'point': [0, 0], 'buffer': 100}, 'no region point'), ({'biome_id': 12}, 'no region biome'),
 	                      ({'country': 'ESP', 'within': {'bbox': [0, 0, 1, 1]}}, 'within only for the biome'),
@@ -582,7 +625,10 @@ def test_what_the_panel_cannot_apply_is_reported_with_the_reason(plugin):
 	_, fields, reports = dock.panel_fields('burn_severity', {'region': {'country': 'ESP'}, 'sensor': 'Modis',
 	                                                         'season': ['06-01', '09-30'], 'metric': 'mean'})
 	why = {r['name']: r['reason'] for r in reports}
-	assert why['sensor'] == 'MODIS only with the index RdNBR, not dNBR' and set(why) == {'sensor', 'season', 'metric'}
+	assert why['sensor'] == 'MODIS only with the index RdNBR, not dNBR' and set(why) == {'sensor'}
+	assert fields['fire_metric']['value'] == 'mean' and fields['fire_season']['value'] == ['06-01', '09-30']
+	_, fields, reports = dock.panel_fields('burn_severity', {'region': {'country': 'ESP'}, 'metric': 'cv'})
+	assert [r['name'] for r in reports] == ['metric'] and 'fire_metric' not in fields
 	_, fields, reports = dock.panel_fields('burn_severity', {'region': {'country': 'ESP'}, 'sensor': 'Modis',
 	                                                         'index': 'RdNBR', 'collection': 'MODIS/061/MOD13Q1'})
 	assert 'MODIS Terra or Aqua' in reports[0]['reason'] and 'fire_sensor' not in fields

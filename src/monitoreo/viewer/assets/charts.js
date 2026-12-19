@@ -1,7 +1,8 @@
 // Charts of the reports, made with Vega-Lite from the CSV of each result: time series (with the Sen lines of their
 // trends, or a line per year over the days of the year), the seasonal profile of one or two variables by day of the
 // year (on two y axes), trends of each part of the year, comparison of two periods and burn severity (the area of each
-// class), each with its table; or only a table (the statistics of the RBR of each region).
+// class), the images and the valid observations of each step (image_count), each with its table; or only a table (the
+// statistics of the RBR of each region).
 'use strict';
 
 MO.chart = (() => {
@@ -11,7 +12,8 @@ MO.chart = (() => {
 		'last_year', 'reference', 'other', 'difference', 'n_reference', 'n_other', 'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
-		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1']);
+		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations',
+		'coverage']);
 	const COLUMNS = MO.es ? {
 		region: 'Región', date: 'Fecha', value: 'Valor', n_images: 'Imágenes', n_pixels: 'Píxeles válidos',
 		label: 'Parte del año', n: 'Años', tau: 'τ', z: 'Z', p_value: 'Valor p', significant: 'Significativa',
@@ -28,6 +30,7 @@ MO.chart = (() => {
 		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
+		observations: 'Observaciones válidas por píxel', coverage: 'Cobertura',
 	} : {
 		region: 'Region', date: 'Date', value: 'Value', n_images: 'Images', n_pixels: 'Valid pixels',
 		label: 'Part of the year', n: 'Years', tau: 'τ', z: 'Z', p_value: 'p-value', significant: 'Significant',
@@ -44,6 +47,7 @@ MO.chart = (() => {
 		elevation: 'Elevation (m)', variable: 'Variable', part: 'Step of the year', doy: 'Day of the year',
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
+		observations: 'Valid observations per pixel', coverage: 'Coverage',
 	};
 	const OPTIONAL = ['n_ratio', 'r1'];  // columns of some trend tests only: left out when they are empty
 	// the trend tests (monitoreo.trends.TEST_SHORT)
@@ -59,6 +63,7 @@ MO.chart = (() => {
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
 		doy: ['region', 'date', 'value', 'n_images', 'n_pixels'],
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
+		images: ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'],
 	};
 	// the titles of the columns of a table that are not those of COLUMNS
 	const HEADS = {doy_profile: {label: L('Step of the year', 'Paso del año')}};
@@ -159,6 +164,30 @@ MO.chart = (() => {
 		return Date.UTC(y, m - 1, day || 1);
 	};
 	const regionsOf = (rows) => [...new Set(rows.map((r) => r.region))];
+
+	// The images and the valid observations of each step of one region (image_count, services.image_count): its valid
+	// observations per pixel as bars from 0 and the fraction of the region with at least one (coverage) as a line on a
+	// right axis, from 0 to 1; a step without observations, an empty place
+	function imagesSpec(rows, result) {
+		const cut = {annual: 4, monthly: 7}[result.step] || 10;  // the label of a step: its year, month or day
+		const data = rows.map((r) => ({...r, step: String(r.date).slice(0, cut)}));
+		const steps = [...new Set(data.map((r) => r.step))].sort();
+		const [bar, line] = palette();
+		return {data: {values: data}, height: 280, width: 'container', resolve: {scale: {y: 'independent'}},
+			encoding: {
+				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
+				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'n_images', title: COLUMNS.n_images},
+					{field: 'observations', type: 'quantitative', title: COLUMNS.observations, format: '.3~f'},
+					{field: 'coverage', type: 'quantitative', title: COLUMNS.coverage, format: '.0%'},
+					{field: 'n_pixels', title: COLUMNS.n_pixels}],
+			},
+			layer: [
+				{mark: {type: 'bar', color: bar}, encoding: {y: {field: 'observations', type: 'quantitative',
+					title: COLUMNS.observations, scale: {domainMin: 0}}}},
+				{mark: {type: 'line', color: line, point: true}, encoding: {y: {field: 'coverage', type: 'quantitative',
+					title: COLUMNS.coverage, scale: {domain: [0, 1]}, axis: {orient: 'right', format: '.0%', grid: false}}}},
+			]};
+	}
 
 	// The snow cover days (metric days, result.bars): a bar per step from 0, those of the regions side by side, as the
 	// charts of the package (charts.time_series_png); with the step daily, a bar per day with images (the share of its
@@ -701,6 +730,7 @@ MO.chart = (() => {
 			if (kind === 'areas') return embed(box, areasSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'transect') return embed(box, transectSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'anomalies') return embed(box, anomaliesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'images') return embed(box, imagesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'doy') {  // only the years the reader keeps checked
 				const shown = shownYears ? subset.filter((r) => shownYears.has(yearOf(r))) : subset;
 				if (!shown.length) return box.append(el('p', {class: 'empty'}, L('Choose one or more years.', 'Elige uno o más años.')));
@@ -727,7 +757,7 @@ MO.chart = (() => {
 		};
 		let current = rows;
 		if (regions.length > 1 &&
-			['comparison', 'burn_severity', 'areas', 'transitions', 'zones', 'doy', 'doy_profile', 'series_two', 'anomalies'].includes(kind) ||
+			['comparison', 'burn_severity', 'areas', 'transitions', 'zones', 'doy', 'doy_profile', 'series_two', 'anomalies', 'images'].includes(kind) ||
 			regions.length > 1 && kind === 'trends' && new Set(rows.map((r) => r.key)).size > 1) {
 			const id = `c-${result.id}-region`;
 			current = rows.filter((r) => regionOf(r) === regions[0]);

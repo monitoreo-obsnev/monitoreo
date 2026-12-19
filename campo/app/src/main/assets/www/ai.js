@@ -52,7 +52,7 @@
   function variablesText() {
     return C.usable.map(function (e) {
       var twins = C.usable.filter(function (x) { return x.index === e.index && x.sensor === e.sensor; });
-      return e.ref + ' ' + e.index + ' ' + e.sensor + (twins.length > 1 ? ' ' + String(e.col).split('/').pop() : '') +
+      return e.ref + ' ' + e.index + ' ' + e.sensor + (twins.length > 1 ? ' ' + mo.colLabel(e.col) : '') +
         ' ' + e.m + ' m ' + (e.static ? 'capa fija' : 'desde ' + firstYear(e.dr)) + (e.metric ? ' solo ' + e.metric : '') +
         ' · ' + vname(e);
     }).join('\n');
@@ -88,9 +88,27 @@
         'largas: la app ya muestra el gráfico o la tabla de cada resultado. Termina con una línea «Datos: …» con la ' +
         'fuente que dé la herramienta.\n') +
       '8. No nombres tus herramientas internas: di lo que haces.\n' +
-      '9. Si el usuario no acepta un cálculo largo, propón uno más corto (menos años, paso mayor).\n\n' +
+      '9. Si el usuario no acepta un cálculo largo, propón uno más corto (menos años, paso mayor).\n' +
+      '10. Incendios: BURNDATE es el día del año (1 a 366) en que ardió cada píxel, solo en los píxeles quemados, y su ' +
+      'única métrica es min (no pidas otra). ' + burnText() + ' Pide un periodo dentro de un año (o una serie de paso ' +
+      'mensual o anual): en varios años mezcla días de años distintos. Sin valor en el punto: no ardió en ese periodo ' +
+      '(o el producto no lo detectó), no es un error. La severidad de un incendio (dNBR, RBR, RdNBR) no se calcula en ' +
+      'esta app, sino en la app de Earth Engine, el complemento de QGIS o Python; aquí puedes comparar el NBR antes y ' +
+      'después del incendio (valor con la métrica median, el mismo radio).\n' +
+      '11. Landsat: armonizar Landsat 5 y 7 con Landsat 8 y 9 está activado por omisión (armonizar: false solo si el ' +
+      'usuario lo pide). Landsat 7 después de 2003 (landsat7: all, o gap para el hueco de 2011-11-18 a 2013-03-17 entre ' +
+      'Landsat 5 y 8) añade imágenes con franjas sin datos: úsalo solo si faltan imágenes en esos años, y dilo.\n\n' +
       'Las fechas van como AAAA-MM-DD. Variables de MonitorEO (ref, índice, sensor, píxel, desde, nombre):\n' +
       variablesText();
+  }
+  // The BURNDATE of the instructions: the refs of its products and their dates (FireCCI51 ends on 2020-12-31)
+  function burnText() {
+    var es = C.usable.filter(function (e) { return e.index === 'BURNDATE'; });
+    if (!es.length) return '';
+    return 'Productos: ' + es.map(function (e) {
+      var dates = String(e.dr).replace('-', ' a ').replace(/\//g, '-').replace('now', 'hoy');
+      return 'ref ' + e.ref + ' ' + e.col + ' (' + e.m + ' m, ' + dates + ')';
+    }).join('; ') + '; para fechas fuera de las de un producto usa el otro (FireCCI51 termina el 2020-12-31).';
   }
   function contextNote() {
     var p = C.pointById(C.selected()), bits = [];
@@ -118,6 +136,10 @@
   var P_TEMP = {type: 'string', description: 'temporada de cada año MM-DD/MM-DD, p. ej. 06-01/09-30 (opcional)'};
   var P_TOPO = {type: 'boolean', description: 'corrección topográfica SCS+C de la reflectancia de Landsat (opcional)'};
   var P_NIEVE = {type: 'boolean', description: 'quitar también como nieve los píxeles con NDSI ≥ 0,4 (opcional)'};
+  var P_ARM = {type: 'boolean', description: 'Landsat: armonizar Landsat 5 y 7 con Landsat 8 y 9 (por omisión sí)'};
+  var P_L7 = {type: 'string', enum: ['no', 'gap', 'all'], description: 'Landsat: usar también Landsat 7 después de ' +
+    '2003, con franjas sin datos: all (todas sus imágenes) o gap (solo del 2011-11-18 al 2013-03-17, entre Landsat 5 y ' +
+    '8); por omisión no'};
   var TOOLS = [
     fn('puntos', 'Los puntos guardados en el teléfono (id, nombre, coordenadas) y cuál está elegido.'),
     fn('ubicacion', 'La ubicación actual del GPS del teléfono (lat, lon, precisión).'),
@@ -132,19 +154,22 @@
     fn('valor', 'El valor de una variable en el punto en un periodo (compuesto de las imágenes con la métrica; ' +
       'para las capas fijas sin fechas): media, desviación, mínimo, máximo, píxeles e imágenes.',
       {punto: P_PUNTO, ref: P_REF, inicio: P_INI, fin: P_FIN, metrica: P_MET, radio: P_RAD,
-        correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE}, ['ref']),
+        correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE,
+        armonizar: P_ARM, landsat7: P_L7}, ['ref']),
     fn('serie', 'Serie temporal de una variable en el punto.',
       {punto: P_PUNTO, ref: P_REF, inicio: P_INI, fin: P_FIN,
         paso: {type: 'string', enum: ['monthly', '16-day', 'annual'], description: 'paso (por omisión monthly)'},
-        metrica: P_MET, temporada: P_TEMP, radio: P_RAD, correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE},
+        metrica: P_MET, temporada: P_TEMP, radio: P_RAD, correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE,
+        armonizar: P_ARM, landsat7: P_L7},
       ['ref', 'inicio', 'fin']),
     fn('tendencia', 'Tendencia de los valores anuales (pendiente de Sen y test), con temporada opcional.',
       {punto: P_PUNTO, ref: P_REF, inicio: P_INI, fin: P_FIN, metrica: P_MET, temporada: P_TEMP,
         test: {type: 'string', enum: ['mk', 'hamed-rao', 'tfpw'], description: 'mk (Mann-Kendall, por omisión), hamed-rao o tfpw (corrigen la autocorrelación)'},
-        radio: P_RAD, correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE}, ['ref', 'inicio', 'fin']),
+        radio: P_RAD, correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE,
+        armonizar: P_ARM, landsat7: P_L7}, ['ref', 'inicio', 'fin']),
     fn('capa', 'Mapa de la variable en un círculo de 3 km alrededor del punto (se muestra en el mapa de la app).',
       {punto: P_PUNTO, ref: P_REF, inicio: P_INI, fin: P_FIN, metrica: P_MET, correccion_topografica: P_TOPO,
-        nieve_ndsi: P_NIEVE}, ['ref'])
+        nieve_ndsi: P_NIEVE, armonizar: P_ARM, landsat7: P_L7}, ['ref'])
   ];
   var LABELS = {puntos: t('Puntos guardados'), ubicacion: t('Ubicación del GPS'), guardar_punto: t('Guardar el punto'),
     variable: t('Ficha de la variable'), resultados_guardados: t('Resultados guardados'), ficha: t('Ficha rápida'),
@@ -174,10 +199,11 @@
     var e = mo.byRef(Number(a.ref));
     if (!e) throw new Error('no hay variable con ref ' + a.ref);
     var period = e.static ? null : [a.inicio || C.daysAgo(60), a.fin || C.daysAgo(0)];
-    return C.analysis({ref: e.ref, period: period, metric: a.metrica || 'mean',
+    return C.analysis({ref: e.ref, period: period, metric: a.metrica,  // none: mean, or the own metric of the variable
       radius: a.radio === undefined || a.radio === null ? Number(S['an-radius'] || 100) : Number(a.radio),
       step: step || a.paso || 'monthly', season: seasonOf(a.temporada), test: a.test,
-      quality: {topographic: Boolean(a.correccion_topografica), snow_ndsi: Boolean(a.nieve_ndsi)}});
+      quality: {topographic: Boolean(a.correccion_topografica), snow_ndsi: Boolean(a.nieve_ndsi),
+        harmonize: a.armonizar !== false, landsat7: a.landsat7 === 'all' ? true : a.landsat7 === 'gap' ? 'gap' : false}});
   }
   function described(r) {
     var e = r.params && r.params.ref ? mo.byRef(r.params.ref) : null, p = r.params || {};
@@ -258,7 +284,9 @@
         coleccion: e.col, pixel_m: e.m, fechas: e.dr, paso_de_las_imagenes: e.tr, unidad: C.unitText(e, 'mean'),
         capa_fija: Boolean(e.static), solo_metrica: e.metric || undefined, fuente: mo.dataSource(e),
         correccion_topografica: mo.noTopographic(e) ? 'no: ' + mo.noTopographic(e) : 'sí',
-        nieve_ndsi: C.snowNdsiApplies(e) ? 'sí' : 'no', manual: w ? w.url : undefined};
+        nieve_ndsi: C.snowNdsiApplies(e) ? 'sí' : 'no',
+        armonizar: e.static || mo.noHarmonize(e) ? 'no: ' + (e.static ? 'capa fija' : mo.noHarmonize(e)) : 'sí (por omisión)',
+        landsat7: !e.static && e.sensor === 'Landsat' ? 'sí (all o gap)' : 'no', manual: w ? w.url : undefined};
     },
     resultados_guardados: function (a) {
       var p = pointOf(a);

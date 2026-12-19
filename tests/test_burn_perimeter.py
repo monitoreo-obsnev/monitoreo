@@ -225,3 +225,38 @@ def test_the_assistant_shows_the_perimeter_and_tells_the_model(tmp_path, monkeyp
 	told = a.messages[-1]['content']
 	assert 'The perimeter of its burned area is the study area «burned_area_1»: region {"layer": "burned_area_1"}' \
 	       in told
+
+
+def test_the_perimeter_rows_repair_the_polygons_joined_by_a_corner():
+	"""reduceToVectors with eight neighbours gives rings that touch themselves by a corner: perimeter_rows repairs them
+	(fire.valid_polygons, MakeValid of GDAL) for every use, not only for the file, without losing area."""
+	pytest.importorskip('osgeo')
+	from osgeo import ogr
+	raw = ogr.CreateGeometryFromJson(json.dumps(FEATURES[0]['geometry']))
+	assert not raw.IsValid()  # as Earth Engine gives it
+	west, east = fire.perimeter_rows(FEATURES)
+	g = ogr.CreateGeometryFromJson(json.dumps(west['geometry']))
+	assert g.IsValid() and west['geometry']['type'] == 'MultiPolygon'
+	assert g.GetGeometryCount() == 3  # the pixel joined by a corner, a polygon of its own
+	assert abs(g.GetArea() - raw.GetArea()) < 1e-12 and abs(g.GetArea() - 4 * _d * _d) < 1e-12
+	assert (west['ha'], west['patches']) == (3.5, 2)  # those of Earth Engine: the patches of connected pixels
+	assert east['geometry'] == FEATURES[1]['geometry']  # no burned pixel: as it came
+	valid = {'type': 'MultiPolygon', 'coordinates': [[SQUARE]]}
+	assert fire.valid_polygons(valid) is valid  # a valid one, untouched
+	assert fire.valid_polygons(None) is None
+
+
+def test_an_error_of_gdal_keeps_the_perimeter(monkeypatch):
+	"""OGR raises its errors (areas._ogr): without MakeValid (or its GEOS) the perimeter is repaired with Buffer(0),
+	and any other error of GDAL keeps the perimeter as it came, instead of failing the burn severity."""
+	pytest.importorskip('osgeo')
+	from osgeo import ogr
+	geometry = FEATURES[0]['geometry']
+
+	def fail(self, *args):
+		raise RuntimeError('GEOS support not enabled')
+	monkeypatch.setattr(ogr.Geometry, 'MakeValid', fail)
+	fixed = ogr.CreateGeometryFromJson(json.dumps(fire.valid_polygons(geometry)))
+	assert fixed.IsValid() and abs(fixed.GetArea() - 4 * _d * _d) < 1e-12  # by Buffer(0)
+	monkeypatch.setattr(ogr.Geometry, 'IsValid', fail)
+	assert fire.valid_polygons(geometry) is geometry

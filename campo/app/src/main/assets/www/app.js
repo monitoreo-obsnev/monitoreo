@@ -910,7 +910,7 @@
   }
   function varLabel(e) {
     var twins = usable.filter(function (x) { return x.index === e.index && x.sensor === e.sensor; });
-    var extra = twins.length > 1 ? ' ' + String(e.col).split('/').pop() : '';
+    var extra = twins.length > 1 ? ' ' + mo.colLabel(e.col) : '';  // MODIS-Aqua/L3SMI, MODIS-Terra/L3SMI
     return e.index + ' · ' + e.sensor + extra + ' (' + e.m + ' m)';
   }
   $('an-theme').innerHTML = themes.filter(function (t) { return themeVars(t.key).length; }).map(function (t) {
@@ -940,6 +940,12 @@
     $('an-topo').disabled = Boolean(noTopo);
     $('an-topo').parentNode.title = noTopo || '';
     $('an-snowndsi').disabled = !snowNdsiApplies(e);
+    // Landsat 5 and 7 harmonized with Landsat 8 and 9 (on by default) and Landsat 7 after 2003: only for Landsat
+    var noHarm = st ? t('capa fija') : mo.noHarmonize(e);
+    $('an-harmonize').disabled = Boolean(noHarm);
+    $('an-harmonize').parentNode.title = noHarm || '';
+    $('an-landsat7').disabled = st || e.sensor !== 'Landsat';
+    formWarnings();  // those of this variable (its dates, its metric...)
     $('an-help').classList.toggle('hidden', !mo.wikiSection(e.index, i18n.lang));
   }
   // The metric of a variable that has only one (SCD: the days with snow; SMOD: the melt-out day; SCF, CF: the mean;
@@ -974,6 +980,9 @@
     if ($('an-topo').checked && !mo.noTopographic(e)) q.topographic = true;
     if ($('an-snowndsi').checked && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
     if ($('an-water').value !== 'qa') q.water = $('an-water').value;  // the permanent water, or none (sensors.water_mode)
+    if (!$('an-harmonize').checked && !e.static && !mo.noHarmonize(e)) q.harmonize = false;  // on by default
+    var seven = $('an-landsat7').value;  // Landsat 7 after 2003: all its images, or only in the gap of 2011 to 2013
+    if (seven && !e.static && e.sensor === 'Landsat') q.landsat7 = seven === 'gap' ? 'gap' : true;
     return q;
   }
   // The pixel filters of what E measures, off, as in the Earth Engine app and the QGIS plugin: {filter: false} (the
@@ -999,6 +1008,8 @@
     if (!w) return;
     if (window.Android) native('openUrl', w.url); else window.open(w.url, '_blank');
   };
+  $('an-harmonize').checked = S['an-harmonize'] !== false;  // on by default
+  $('an-harmonize').addEventListener('change', function () { S['an-harmonize'] = $('an-harmonize').checked; saveSettings(); });
   ['an-topo', 'an-snowndsi'].forEach(function (id) {
     $(id).checked = Boolean(S[id]);
     $(id).addEventListener('change', function () { S[id] = $(id).checked; saveSettings(); });
@@ -1009,11 +1020,26 @@
   fillVars();
   $('an-start').value = S.start || daysAgo(3 * 365);
   $('an-end').value = S.end || daysAgo(0);
-  ['an-start', 'an-end', 'an-radius', 'an-step', 'an-metric', 'an-season', 'an-test', 'an-water'].forEach(function (id) {
+  ['an-start', 'an-end', 'an-radius', 'an-step', 'an-metric', 'an-season', 'an-test', 'an-water', 'an-landsat7'].forEach(function (id) {
     if (S[id]) $(id).value = S[id];
     $(id).addEventListener('change', function () { S[id] = $(id).value; saveSettings(); });
   });
   metricInfo(entry());  // the own metric and step of the variable, over those saved
+  // The warnings of the choices of the form, before computing (those that the results keep too): days of the period
+  // without data (e.g. BURNDATE of FireCCI51 after 2020), a BURNDATE of several years, Landsat not harmonized...
+  function formWarnings() {
+    var w = [];
+    try {  // the errors: when computing, with the button
+      var c = chosen();
+      w = c.whole.concat(c.warnings);  // WHOLE: of the value and the layer of the period (not of the series)
+    } catch (err) { w = []; }
+    $('an-warn').classList.toggle('hidden', !w.length);
+    $('an-warn').textContent = w.map(function (x) { return '⚠ ' + x; }).join(' ');
+  }
+  ['an-start', 'an-end', 'an-metric', 'an-step', 'an-season', 'an-harmonize', 'an-landsat7'].forEach(function (id) {
+    $(id).addEventListener('change', formWarnings);
+  });
+  formWarnings();
 
   function season() {
     var t = $('an-season').value.trim();
@@ -1027,15 +1053,24 @@
   // warnings: those that the core notes for its spec (mo.notes, as the Earth Engine app), kept with its result: days of
   // the period without data, or the values of a Landsat variable that is not harmonized from Landsat 5 or 7 and from
   // Landsat 8 or 9
+  var BURNDATE_YEARS = 'BURNDATE es el día del año (1 a 366) en que ardió cada píxel: en el valor o la capa de un periodo de varios años, su mínimo mezcla días de años distintos (de un píxel que ardió dos veces queda el día más temprano del año, sea cual sea el año). Elige un periodo dentro de un año, o una serie de paso mensual o anual';
   function analysis(o) {
     var e = mo.byRef(Number(o.ref));
     if (!e || e.two_periods) throw new Error(t('variable desconocida: {0}', o.ref));
     var params = {ref: e.ref, radius: Number(o.radius) || 0};
-    var opts = {ref: e.ref};
+    // OWN: the warnings of the app (those of the core come with the spec); WHOLE: those only of a value or a layer of
+    // the whole period (a series or a trend has its steps)
+    var opts = {ref: e.ref}, own = [], whole = [];
     if (!e.static) {
       params.period = o.period;
       if (!params.period || !params.period[0] || !params.period[1]) throw new Error(t('elige las fechas'));
       params.metric = e.metric || o.metric || 'mean';
+      if (e.metric && o.metric && o.metric !== e.metric) {  // a single metric (SCD, SMOD, SCF, CF, BURNDATE): fixed
+        own.push(t('{0} solo tiene la métrica {1}: se calcula con ella, no con {2}', e.index, e.metric, o.metric));
+      }
+      if (e.index === 'BURNDATE' && String(o.period[0]).slice(0, 4) !== String(o.period[1]).slice(0, 4)) {
+        whole.push(t(BURNDATE_YEARS));
+      }
       params.step = mo.isMelt(params.metric) ? 'annual' : o.step || 'monthly';
       mo.checkStep(params.metric, params.step);
       params.season = o.season || null;
@@ -1049,11 +1084,22 @@
       // the flags take dark surfaces such as ash for water, or none; not for what the variable measures (the NDWI)
       var w = o.quality && mo.waterMode(o.quality);
       if (w && w !== 'qa' && q.water !== false && mo.filters(e, {}).water) q.water = w === 'off' ? false : w;
+      // Landsat 5 and 7 harmonized with Landsat 8 and 9 (on by default) and Landsat 7 after 2003 (true or 'gap'):
+      // only for the variables of Landsat; said, not ignored, for the others
+      if (o.quality && o.quality.harmonize === false) {
+        if (!mo.noHarmonize(e)) q.harmonize = false;
+        else own.push(t('sin armonizar no se aplica: {0}', mo.noHarmonize(e)));
+      }
+      var seven = o.quality && mo.landsat7Mode(o.quality);
+      if (seven) {
+        if (e.sensor === 'Landsat') q.landsat7 = seven === 'gap' ? 'gap' : true;
+        else own.push(t('Landsat 7 no se aplica: {0} ({1}) no es una variable de Landsat', e.index, e.sensor));
+      }
       if (Object.keys(q).length) params.quality = opts.quality = q;
       if (o.test) params.test = mo.checkTest(o.test);
     }
     var spec = noted(function () { return mo.spec(opts); });
-    return {e: e, spec: spec.value, params: params, warnings: spec.warnings,
+    return {e: e, spec: spec.value, params: params, warnings: own.concat(spec.warnings), whole: whole,
       source: mo.dataSource(e, params.period ? [params.period] : null)};
   }
   // F() with new notes of the core (those of this analysis alone, not of the ones before it), and the warnings it noted:
@@ -1177,7 +1223,7 @@
     delete params.step; delete params.test;
     return evaluate(ee.Dictionary(d)).then(function (v) {
       return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-        project: project, source: c.source, warnings: c.warnings, stats: v.stats, images: v.images};
+        project: project, source: c.source, warnings: c.whole.concat(c.warnings), stats: v.stats, images: v.images};
     });
   }
   $('an-value').onclick = function () {
@@ -1305,7 +1351,7 @@
         var params = Object.assign({}, c.params, {radius: LAYER_R});
         delete params.step; delete params.test;
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
-          source: c.source, warnings: c.warnings, bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette}, image: blob};
+          source: c.source, warnings: c.whole.concat(c.warnings), bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette}, image: blob};
       });
     });
   }

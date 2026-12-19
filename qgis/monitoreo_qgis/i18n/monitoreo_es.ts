@@ -60,6 +60,14 @@
             <translation>Mar en el centro del mapa</translation>
         </message>
         <message>
+            <source>Burnt area (EFFIS)</source>
+            <translation>Área quemada (EFFIS)</translation>
+        </message>
+        <message>
+            <source>Copernicus EMS activation</source>
+            <translation>Activación de Copernicus EMS</translation>
+        </message>
+        <message>
             <source>Level 1</source>
             <translation>Nivel 1</translation>
         </message>
@@ -70,6 +78,18 @@
         <message>
             <source>Level 3 · Municipalities (Spain)</source>
             <translation>Nivel 3 · Municipios (España)</translation>
+        </message>
+        <message>
+            <source>Grading, else the last delineation</source>
+            <translation>Gradación, si no la última delimitación</translation>
+        </message>
+        <message>
+            <source>Delineation</source>
+            <translation>Delimitación</translation>
+        </message>
+        <message>
+            <source>Grading</source>
+            <translation>Gradación</translation>
         </message>
         <message>
             <source>Variable and period</source>
@@ -416,6 +436,50 @@
             <translation>Mar</translation>
         </message>
         <message>
+            <source>year of the fire (e.g. 2022), optional</source>
+            <translation>año del incendio (p. ej. 2022), opcional</translation>
+        </message>
+        <message>
+            <source>min. ha</source>
+            <translation>ha mín.</translation>
+        </message>
+        <message>
+            <source>Only the burnt areas of at least these hectares (optional)</source>
+            <translation>Solo las áreas quemadas de al menos estas hectáreas (opcional)</translation>
+        </message>
+        <message>
+            <source>The burnt areas of EFFIS that touch the map extent, the largest first</source>
+            <translation>Las áreas quemadas de EFFIS que tocan la extensión del mapa, primero las mayores</translation>
+        </message>
+        <message>
+            <source>Burnt area</source>
+            <translation>Área quemada</translation>
+        </message>
+        <message>
+            <source>code of the activation (e.g. EMSR686)</source>
+            <translation>código de la activación (p. ej. EMSR686)</translation>
+        </message>
+        <message>
+            <source>AOI</source>
+            <translation>AOI</translation>
+        </message>
+        <message>
+            <source>The number of one of its areas of interest (optional: all of them)</source>
+            <translation>El número de una de sus áreas de interés (opcional: todas)</translation>
+        </message>
+        <message>
+            <source>monitoring</source>
+            <translation>seguimiento</translation>
+        </message>
+        <message>
+            <source>The number of one of its monitoring products (optional: the last one)</source>
+            <translation>El número de uno de sus productos de seguimiento (opcional: el último)</translation>
+        </message>
+        <message>
+            <source>Product</source>
+            <translation>Producto</translation>
+        </message>
+        <message>
             <source>ISO3 code of the country (e.g. ESP)</source>
             <translation>código ISO3 del país (p. ej. ESP)</translation>
         </message>
@@ -534,6 +598,14 @@
         <message>
             <source>Compute the time series</source>
             <translation>Calcular la serie temporal</translation>
+        </message>
+        <message>
+            <source>Count images and observations</source>
+            <translation>Contar imágenes y observaciones</translation>
+        </message>
+        <message>
+            <source>The images and the valid observations of the variable in each step, after the pixel filters, and the fraction of the region with at least one: to choose a period before analysing it or to see the steps with few clear images</source>
+            <translation>Las imágenes y las observaciones válidas de la variable en cada paso, tras los filtros de píxeles, y la fracción de la región con al menos una: para elegir un periodo antes de analizarlo o ver los pasos con pocas imágenes despejadas</translation>
         </message>
         <message>
             <source>Series computed in this QGIS session</source>
@@ -742,6 +814,10 @@
         <message>
             <source>Sensor</source>
             <translation>Sensor</translation>
+        </message>
+        <message>
+            <source>Metric of the images</source>
+            <translation>Métrica de las imágenes</translation>
         </message>
         <message>
             <source>polygons of the burned area</source>
@@ -984,6 +1060,10 @@
             <translation>Cuenta compartida de MonitorEO (proyecto vacío)</translation>
         </message>
         <message>
+            <source>The count has no steps</source>
+            <translation>El recuento no tiene pasos</translation>
+        </message>
+        <message>
             <source>The series has no values</source>
             <translation>La serie no tiene valores</translation>
         </message>
@@ -1026,6 +1106,10 @@
         <message>
             <source>and</source>
             <translation>y</translation>
+        </message>
+        <message>
+            <source>Only for the variable of the right axis</source>
+            <translation>Solo para la variable del eje derecho</translation>
         </message>
         <message>
             <source>Paste parameters</source>

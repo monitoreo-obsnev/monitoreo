@@ -386,7 +386,8 @@ def change_burn():
 call = roundtrip('burn', change_burn)
 assert (call[1]['index'], call[1]['sensor'], call[1]['collection']) == ('RdNBR', 'Modis', 'MODIS/061/MYD09GA')
 assert call[1]['perimeter'] == 'burn_severity_rdnbr_perimeter.gpkg' and dock.shown(dock.fire_box)
-assert dock.theme_has('burn_severity')
+# the theme stays (the group of the fire is there with every theme), and the group is unfolded to show the analysis
+assert not dock.theme_has('burn_severity') and not dock.fire_box.isCollapsed()
 dock.theme.setCurrentIndex(dock.theme.count() - 1)
 pick(dock.variable, text='NDVI · Landsat')
 
@@ -505,6 +506,19 @@ assert dock.doy_other.currentText() == 'NDWI (Modis, MODIS/061/MYD09A1)'
 assert dock.doy_args(dock.variable.currentData())['other_collection'] == 'MODIS/061/MYD09A1'
 dock.doy_other.setCurrentIndex(dock.doy_other.findText('NDWI (Modis, MODIS/061/MOD09A1)'))
 assert 'other_collection' not in dock.doy_args(dock.variable.currentData())  # the default: as without it
+# the view zenith angle of the daily NDWI of MODIS on the right axis: applied with the right axis of the parameters,
+# whatever the panel had before; reported when neither axis of the parameters can take it
+zenith = {'region': {'country': 'ESP'}, 'variable': 'ndvi', 'sensor': 'modis', 'start': '2020-01-01',
+          'end': '2020-12-31', 'doy': True, 'quality': {'view_zenith': 30}}
+reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': dict(zenith, doy=False)})
+assert [r['name'] for r in reports] == ['quality.view_zenith'], reports  # no right axis: not applied
+reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': dict(
+	zenith, other_variable='NDWI', other_collection='MODIS/061/MOD09GA')})
+assert reports == [], reports
+assert dock.view_zenith.isEnabled() and dock.view_zenith_degrees.value() == 30
+assert dock.series_call()[1]['quality']['view_zenith'] == 30
+reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': zenith})  # the right axis of the panel goes
+assert [r['name'] for r in reports] == ['quality.view_zenith'] and not dock.view_zenith.isEnabled(), reports
 pick(dock.area_map, 'WorldCover')
 reports = dock.apply_parameters({'analysis': 'area_by_class', 'parameters': {
 	'region': {'country': 'ESP'}, 'landcover': 'corine land cover', 'year': 2018}})

@@ -384,7 +384,8 @@ def test_the_qgis_plugin(monkeypatch):
 	regions = next(ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
 	               and getattr(n.targets[0], 'id', None) == 'REGIONS')
 	kinds = [k for _, k in regions]
-	assert kinds == ['layer', 'extent', 'wdpa', 'admin', 'country', 'ecoregion', 'biome', 'island', 'sea', 'sea_point']
+	assert kinds == ['layer', 'extent', 'wdpa', 'admin', 'country', 'ecoregion', 'biome', 'island', 'sea', 'sea_point',
+	                 'effis', 'ems']
 	assert ('Biome at the center of the map', 'biome') in regions
 	assert "return {'biome_at': [c.x(), c.y()], 'within': extent}" in dock
 	monkeypatch.syspath_prepend(os.path.join(ROOT, 'qgis'))  # the help of the plugin does not need QGIS

@@ -84,6 +84,7 @@
 			cloudScore: 'nubes de Sentinel-2 con Cloud Score+ (si no, con la clasificación SCL)',
 			snowNdsi: 'nieve también por su NDSI ≥ %s (Sentinel-2, Landsat)',
 			viewZenith: 'solo los píxeles vistos con un ángulo cenital de visión de hasta (grados):',
+			noZenithAxes: 'ni el eje izquierdo ni el derecho pueden tener el ángulo cenital de visión: %s; %s',
 			topographic: 'corrección topográfica SCS+C de Landsat (montaña: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar también Landsat 7 después de 2003 (con franjas sin datos)',
@@ -186,6 +187,12 @@
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'Métrica de cada paso', stat: 'Estadístico de la región',
 			cvAxis: 'Coeficiente de variación',
 			computeSeries: 'Calcular la serie temporal',
+			countImages: 'Contar imágenes y observaciones',
+			countStatic: 'una capa fija no tiene imágenes que contar: elige una variable con fechas',
+			countTitle: 'Imágenes y observaciones válidas de %s',
+			countAxis: 'Observaciones válidas por píxel',
+			countSummary: '%s: %s pasos, %s imágenes, %s pasos sin datos; observaciones por píxel: mínimo %s, mediana %s; cobertura mínima %s.',
+			countHelp: 'Observaciones: la media, en los píxeles de la región con datos, de sus observaciones válidas en cada paso (tras los filtros de píxeles); cobertura: la fracción de los píxeles de la región con al menos una. Para elegir un periodo antes de analizarlo o ver los pasos con pocas imágenes despejadas.',
 			ringOn: 'Anillo de control alrededor de la región (área afectada)',
 			recRing: 'Anillo de control alrededor de la región', ringGap: 'Separación (m)', ringWidth: 'Anchura (m)',
 			ringHelp: 'Series del área afectada (la región), de un anillo de control desde la separación hasta la ' +
@@ -259,6 +266,7 @@
 				'incendio, en la misma estación que el periodo antes; otra vegetación puede necesitar otros umbrales. ' +
 				'Sin cambios no es sin quemar: un año después del incendio la zona no se distinguía de antes.',
 			after: 'Después del incendio', burn: 'Calcular la severidad',
+			fireMetric: 'Métrica de las imágenes de cada periodo', fireSeason: 'Solo esta temporada de cada año, en los dos periodos (MM-DD)',
 			burned: 'Superficie quemada (dNBR ≥ 0,1): %s ha', changed: 'Superficie con cambios (RdNBR ≥ 0,069): %s ha',
 			severityClasses: 'Clases de severidad', dnbrLegend: 'Severidad del incendio (dNBR, USGS)',
 			rdnbrLegend: 'Severidad del incendio (RdNBR, Miller y Thode 2007)', rdnbrBar: 'RdNBR (capa bajo las clases)',
@@ -397,6 +405,7 @@
 			regionKind: 'una región que la app no usa: toma wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
 				'island_at, bbox, geojson y biome_at dentro de un bbox (within)',
 			regionOne: 'la app toma una sola unidad administrativa',
+			regionPerimeter: 'un perímetro oficial (%s: EFFIS, Copernicus EMS, un WFS o un archivo de la web): la app no descarga perímetros. Calcúlalo en QGIS (Región: Área quemada (EFFIS) o Activación de Copernicus EMS), en Python o R o con monitoreo run, o pega aquí su GeoJSON (geojson)',
 			lineDrawn: 'la app toma la línea dibujada en el mapa (Gradientes: Dibujar una línea y su perfil)',
 			whereOne: 'la app toma una condición sobre una variable y una de usos del suelo',
 			whereOwn: 'la app calcula la condición con la media en el periodo del análisis',
@@ -472,6 +481,7 @@
 			cloudScore: 'Sentinel-2 clouds with Cloud Score+ (otherwise, with the SCL classification)',
 			snowNdsi: 'snow also by its NDSI ≥ %s (Sentinel-2, Landsat)',
 			viewZenith: 'only the pixels seen at a view zenith angle of at most (degrees):',
+			noZenithAxes: 'neither the left nor the right axis can have the view zenith angle: %s; %s',
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
@@ -574,6 +584,12 @@
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
 			cvAxis: 'Coefficient of variation',
 			computeSeries: 'Compute the time series',
+			countImages: 'Count images and observations',
+			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
+			countTitle: 'Images and valid observations of %s',
+			countAxis: 'Valid observations per pixel',
+			countSummary: '%s: %s steps, %s images, %s steps without data; observations per pixel: minimum %s, median %s; minimum coverage %s.',
+			countHelp: 'Observations: the mean, over the pixels of the region with data, of their valid observations in each step (after the pixel filters); coverage: the fraction of the pixels of the region with at least one. To choose a period before analysing it or to see the steps with few clear images.',
 			ringOn: 'Control ring around the region (affected area)',
 			recRing: 'Control ring around the region', ringGap: 'Gap (m)', ringWidth: 'Width (m)',
 			ringHelp: 'Series of the affected area (the region), of a control ring from the gap to the gap + width ' +
@@ -624,6 +640,7 @@
 			trendMap: 'Trend map', seeChart: 'Values of each year of',
 			fire: 'Burn severity of a fire (dNBR, RBR or RdNBR)', sensor: 'Sensor', before: 'Before the fire',
 			after: 'After the fire',
+			fireMetric: 'Metric of the images of each period', fireSeason: 'Only this season of each year, in both periods (MM-DD)',
 			index: 'Index', idx_dNBR: 'dNBR (USGS classes)', idx_RBR: 'RBR (continuous, no classes)',
 			idx_RdNBR: 'RdNBR (Miller & Thode 2007 classes)',
 			rbrNote: 'RBR = dNBR / (NBR before + 1.001), with the NBR of B8A and B12 of Sentinel-2 (NIR and SWIR2 of ' +
@@ -781,6 +798,7 @@
 			regionKind: 'a region the app cannot use: it takes wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
 				'island_at, bbox, geojson and biome_at within a bbox (within)',
 			regionOne: 'the app takes one administrative unit',
+			regionPerimeter: 'an official perimeter (%s: EFFIS, Copernicus EMS, a WFS or a file of the web): the app does not download perimeters. Compute it in QGIS (Region: Burnt area (EFFIS) or Copernicus EMS activation), in Python or R or with monitoreo run, or paste its GeoJSON here (geojson)',
 			lineDrawn: 'the app takes the line drawn on the map (Gradients: Draw a line and its profile)',
 			whereOne: 'the app takes one condition on a variable and one of land cover',
 			whereOwn: 'the app computes the condition with its mean over the period of the analysis',
@@ -797,6 +815,8 @@
 	};
 
 	var METRICS = ['mean', 'median', 'min', 'max', 'p5', 'p10', 'p25', 'p75', 'p90', 'p95', 'std', 'cv', 'count'];
+	// the metrics of the images of each period of a fire (those of the QGIS plugin, FIRE_METRICS): the median first
+	var FIRE_METRICS = ['median', 'mean', 'min', 'max', 'p5', 'p10', 'p25', 'p75', 'p90', 'p95'];
 	var STATS = ['mean', 'median', 'min', 'max', 'std', 'cv', 'p5', 'p10', 'p25', 'p75', 'p90', 'p95'];
 	var METRIC_NAMES = {
 		es: {mean: 'Media', median: 'Mediana', min: 'Mínimo', max: 'Máximo', std: 'Desviación típica',
@@ -850,6 +870,8 @@
 		zoneRef: null, zoneBreaks: '1500, 2000, 2500, 3000', drawingLine: false,  // gradients: the bands and the line
 		fireSensor: 'Sentinel-2', fireBefore: ['2025-06-01', '2025-07-31'], fireAfter: ['2025-09-01', '2025-10-31'],
 		fireIndex: 'dNBR',
+		// the metric of the images of each period of a fire and the season of each year of both (services.burn_severity)
+		fireMetric: 'median', fireSeasonOn: false, fireSeason: ['06-01', '09-30'],
 		// the offset region of the burn severity (services.burn_severity offset_region): its features, name and region as
 		// areas.region takes it (null: the app cannot write it)
 		offsetRegion: null, offsetName: null, offsetSpec: null,
@@ -1882,14 +1904,18 @@
 			return a.index < b.index ? -1 : a.index > b.index ? 1 : a.sensor < b.sensor ? -1 : a.sensor > b.sensor ? 1 :
 				a.ref - b.ref;
 		}).map(function (e) {
-			return {value: e.ref, label: [e.index, e.sensor, e.m + ' m', e.col.split('/').pop()].join(' · ')};
+			return {value: e.ref, label: [e.index, e.sensor, e.m + ' m', mo.colLabel(e.col)].join(' · ')};
 		});
 	}
 
 	// The theme KEY ('all': every variable): its variables in the menu, and the first of them if the one chosen is not
 	// one of them; the themes of the data of Earth Engine have no variables (dataWidgets)
 	function setTheme(key) {
+		var fire = themeHas('burn_severity');
 		state.theme = key;
+		// the section Fire, in every theme: unfolded in a theme of its own (burn_severity), folded when leaving it, as the
+		// group of the QGIS plugin (show_analyses)
+		if (themeHas('burn_severity') !== fire) state.open.fire = !fire;
 		if (isData()) return render();
 		var items = variableItems(key === 'all' ? null : key);
 		if (items.length && !items.some(function (i) { return i.value === state.ref; })) return setVariable(items[0].value);
@@ -3434,16 +3460,92 @@
 
 	// The time series of S (or, with PARTS, the values of each part of the year in each year: trends and comparisons)
 	// over the region, or the features REGIONS (the affected area and its control ring): done(rows, scale)
-	function fetchSeries(s, metric, steps, id, done, regions) {
+	// (COUNT: the valid observations of image_count, with the statistic mean and the coverage of each step, without
+	// a minimum)
+	function fetchSeries(s, metric, steps, id, done, regions, count) {
 		if (steps.length > LIMITS.maxSteps) throw new Error(fmt(t('tooManySteps'), steps.length, LIMITS.maxSteps));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
-		mo.series(s, regions || state.region, regions ? 2 : state.info.n, metric, state.stat, scale, state.info.crs, steps, function (error, rows) {
+		mo.series(s, regions || state.region, regions ? 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
+			state.info.crs, steps, function (error, rows) {
 			if (id !== run) return;
 			if (error) return fail(error);
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(fmt(t('progress'), k, n));
-		}, state.minCoverage);
+		}, count ? null : state.minCoverage, Boolean(count));
+	}
+
+	// services.image_count: the images and the valid observations of the variable over the region in each step of
+	// its period (and season), after the pixel filters: n_images, observations (the mean over the pixels with data of
+	// their valid observations, the metric count), coverage (the fraction of the pixels of the region with at least
+	// one) and n_pixels; a bar chart of the observations, the coverage, a summary of each feature and its CSV
+	function countImages() {
+		var e = entry();
+		computed('image_count');
+		lastSeries = null;
+		if (!ready(e)) return;
+		if (e.static) throw new Error(t('countStatic'));
+		var s = specOf(null, 'count');
+		mo.checkDates(s, 'image count');
+		var name = fmt(t('countTitle'), title(e, [t('s_' + state.step).toLowerCase(), s.period[0] + ' / ' + s.period[1]]));
+		var id = start();
+		function go(steps) {
+			fetchSeries(s, 'count', steps, id, function (rows, scale) {
+				rows = rows.map(function (r) {
+					return {region: r.region, date: r.date, n_images: r.n_images, observations: r.value,
+						coverage: r.coverage === undefined ? null : r.coverage, n_pixels: r.n_pixels};
+				});
+				var w = [countChart(rows, name)];
+				regionsOf(rows).forEach(function (g) {
+					var part = rows.filter(function (r) { return r.region === g; });
+					var obs = part.map(function (r) { return r.observations || 0; }).sort(function (a, b) { return a - b; });
+					var covers = part.map(function (r) { return r.coverage || 0; });
+					w.push(ui.Label(fmt(t('countSummary'), g, part.length, part.reduce(function (a, r) {
+						return a + (r.n_images || 0);
+					}, 0), part.filter(function (r) { return !r.observations; }).length, num(obs[0], 3),
+						num(obs[Math.floor(obs.length / 2)], 3), num(Math.min.apply(null, covers), 3)), SMALL));
+				});
+				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('coverage'), t('validPixels')]]
+					.concat(rows.map(function (r) {
+						return [r.region, r.date, r.n_images, r.observations === null ? '' : num(r.observations, 3),
+							r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
+					})), 'Table'));
+				show(w.concat([ui.Label(t('countHelp') + ' ' + fmt(t('scaleNote'), num(scale)), SMALL),
+					csvWidget(rows, ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'], name, e)]));
+			}, null, true);
+		}
+		if (state.step !== 'daily') return go(mo.seriesBins(s, state.step));
+		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
+			go(mo.dailyBins(days));
+		}));
+	}
+
+	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
+	// one region, its coverage as a line on the right axis (0 to 1)
+	function countChart(rows, name) {
+		var regions = regionsOf(rows), one = regions.length === 1;
+		var dates = [], values = {};
+		rows.forEach(function (r) {
+			if (dates.indexOf(r.date) < 0) dates.push(r.date);
+			values[r.region + '|' + r.date] = r;
+		});
+		dates.sort();
+		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
+			return {id: 'r' + i, label: one ? t('countAxis') : g, type: 'number'};
+		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
+		var data = dates.map(function (d) {
+			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
+				var r = values[g + '|' + d];
+				return {v: r && r.observations !== null ? r.observations : null};
+			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
+		});
+		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
+			vAxes: {0: {title: t('countAxis'), viewWindow: {min: 0}}}, legend: {position: one ? 'bottom' : 'right'}};
+		if (one) {
+			options.series = {1: {type: 'line', targetAxisIndex: 1, lineWidth: 1.5, pointSize: 3}};
+			options.vAxes[1] = {title: t('coverage'), viewWindow: {min: 0, max: 1}};
+		}
+		return ui.Chart({cols: cols, rows: data}, 'ComboChart', options);
 	}
 
 	function computeSeries() {
@@ -3623,6 +3725,7 @@
 		w = w.concat(ringWidgets('ringOn', 'ringOn'));
 		w.push(minCoverageBox());
 		w.push(button(t('computeSeries'), guarded(computeSeries)));
+		w.push(button(t('countImages'), guarded(countImages)));  // services.image_count
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no time series
 	}
 
@@ -3981,6 +4084,21 @@
 
 	// Burn severity -------------------------------------------------------------------------------------------------
 
+	// The NBR of the index REF of a fire in PERIOD (that before or after it): the metric of its images chosen (the
+	// median by default) in the season chosen of each year, with the pixel filters of the fires and the conditions of
+	// where over the period before the fire, as services.burn_severity
+	function fireSpec(ref, period) {
+		var season = null;
+		if (state.fireSeasonOn) {
+			state.fireSeason.forEach(function (d) { if (!mo.isMonthDay(d)) throw new Error(fmt(t('badDate'), d)); });
+			season = state.fireSeason.slice();
+		}
+		var s = mo.spec({ref: ref, period: period.slice(), season: season, metric: state.fireMetric,
+			quality: mo.burnQuality(qualityFor(ref)), where: whereArgs(state.fireBefore)});
+		mo.windows(s.period, s.season);
+		return s;
+	}
+
 	// RBR: a continuous map of red (burned) to green (regrowth), its statistics over each region and its GeoTIFF
 	function burnRatio(offset) {
 		var ref = state.fireSensor === 'Landsat' ? 104 : 103;
@@ -3988,10 +4106,8 @@
 		if (!ready(e)) return;
 		checkPeriod(state.fireBefore);
 		checkPeriod(state.fireAfter);
-		var before = mo.spec({ref: ref, period: state.fireBefore.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(ref)),
-			where: whereArgs(state.fireBefore)});
-		var after = mo.spec({ref: ref, period: state.fireAfter.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(ref)),
-			where: whereArgs(state.fireBefore)});
+		var before = fireSpec(ref, state.fireBefore);
+		var after = fireSpec(ref, state.fireAfter);
 		var scale = Number(e.m);
 		if (offset === undefined) return withOffset(before, after, scale, burnRatio);
 		mo.used(before);
@@ -4157,10 +4273,8 @@
 		if (!ready(e)) return;
 		checkPeriod(state.fireBefore);
 		checkPeriod(state.fireAfter);
-		var before = mo.spec({ref: e.ref, period: state.fireBefore.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(e.ref)),
-			where: whereArgs(state.fireBefore)});
-		var after = mo.spec({ref: e.ref, period: state.fireAfter.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(e.ref)),
-			where: whereArgs(state.fireBefore)});
+		var before = fireSpec(e.ref, state.fireBefore);
+		var after = fireSpec(e.ref, state.fireAfter);
 		var scale = Number(e.m);
 		if (offset === undefined) return withOffset(before, after, scale, burnRelative);
 		mo.used(before);
@@ -4228,10 +4342,8 @@
 		if (!ready(e)) return;
 		checkPeriod(state.fireBefore);
 		checkPeriod(state.fireAfter);
-		var before = mo.spec({ref: ref, period: state.fireBefore.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(ref)),
-			where: whereArgs(state.fireBefore)});
-		var after = mo.spec({ref: ref, period: state.fireAfter.slice(), metric: 'median', quality: mo.burnQuality(qualityFor(ref)),
-			where: whereArgs(state.fireBefore)});
+		var before = fireSpec(ref, state.fireBefore);
+		var after = fireSpec(ref, state.fireAfter);
 		var scale = Number(e.m);
 		if (offset === undefined) return withOffset(before, after, scale, burn);
 		mo.used(before);
@@ -4293,6 +4405,18 @@
 		w.push(ui.Label(t('after'), {margin: '4px 8px 0 8px'}));
 		w.push(row(box(state.fireAfter[0], function (v) { state.fireAfter[0] = v.trim(); }), ui.Label(t('to')),
 			box(state.fireAfter[1], function (v) { state.fireAfter[1] = v.trim(); })));
+		// the metric of the images of each period (the median by default) and the season of each year of both
+		w.push(row(ui.Label(t('fireMetric')), select(FIRE_METRICS.map(function (m) {
+			return {value: m, label: metricName(m)};
+		}), state.fireMetric, function (v) { state.fireMetric = v; })));
+		w.push(check(t('fireSeason'), state.fireSeasonOn, function (v) {
+			state.fireSeasonOn = v;
+			render();
+		}));
+		if (state.fireSeasonOn) {
+			w.push(row(box(state.fireSeason[0], function (v) { state.fireSeason[0] = v.trim(); }, '70px'), ui.Label(t('to')),
+				box(state.fireSeason[1], function (v) { state.fireSeason[1] = v.trim(); }, '70px')));
+		}
 		// the offset region (offset_region): the region chosen when its button is pressed
 		w.push(ui.Label(state.offsetRegion ? fmt(t('offsetIs'), state.offsetName) : t('offsetNone'), SMALL));
 		var use = button(t('offsetUse'), function () {
@@ -4347,6 +4471,8 @@
 		compare_series: {group: 'series', button: 'computeSeries',
 			takes: ['region', 'other_start', 'other_end', 'step', 'metric', 'stat', 'min_coverage'].concat(SOURCE, PIXELS),
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean'}},
+		image_count: {group: 'series', button: 'countImages', takes: ['region', 'step'].concat(SOURCE, PIXELS),
+			defaults: {step: 'annual'}},
 		trend_table: {group: 'trends', button: 'trendTable',
 			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'min_coverage'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
@@ -4355,7 +4481,7 @@
 			defaults: {step: 'annual', output: 'slope', metric: 'mean', test: 'mk'}},
 		burn_severity: {group: 'fire', button: 'burn',
 			takes: ['region', 'sensor', 'collection', 'start', 'end', 'other_start', 'other_end', 'index', 'metric',
-				'quality', 'where', 'perimeter', 'burned_min', 'min_ha', 'offset_region', 'seed', 'largest'],
+				'season', 'quality', 'where', 'perimeter', 'burned_min', 'min_ha', 'offset_region', 'seed', 'largest'],
 			defaults: {sensor: 'Sentinel-2', index: 'dNBR', metric: 'median'}}
 	};
 	// the analyses of the services that the app computes as another one: the files of its maps and series
@@ -4370,7 +4496,10 @@
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
-		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point'];
+		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems', 'effis_id', 'wfs',
+		'url', 'basin_id', 'basin_at'];
+	// the official perimeters of areas.region (monitoreo.perimeters), downloaded from the web: not in the app
+	var PERIMETER_KEYS = ['ems', 'effis_id', 'wfs', 'url'];
 
 	var analysisSelect = null;  // the select of the analysis whose parameters are shown
 	var paramsBox = null, paramsSaid = null;  // the box of the parameters (JSON) and what Show said, when shown
@@ -4551,6 +4680,8 @@
 			p.other_start = state.fireAfter[0];
 			p.other_end = state.fireAfter[1];
 			p.index = state.fireIndex;
+			if (state.fireMetric !== 'median') p.metric = state.fireMetric;  // the default of burn_severity
+			if (state.fireSeasonOn) p.season = state.fireSeason.slice();
 			p.quality = qualityParameters(p.sensor);
 			if (state.quality.topographic && p.sensor === 'Landsat') p.quality.topographic = true;  // its NBR
 			if (!state.quality.harmonize && p.sensor === 'Landsat') p.quality.harmonize = false;  // on by default (landsat7: qualityParameters)
@@ -4613,6 +4744,7 @@
 			p.metric = state.stepMetric;
 			p.stat = state.stat;
 		}
+		if (analysis === 'image_count') p.step = state.step;
 		if (analysis === 'time_series' && state.doy && state.step !== 'annual') {  // a line per year, or the profile
 			p.doy = true;
 			if (isProfile()) {
@@ -4740,6 +4872,7 @@
 		}
 		var k = keys[0], v = r[k], within = r.within === null || r.within === undefined ? null : r.within;
 		if (k === 'file') return refuse(t('regionFile'));
+		if (PERIMETER_KEYS.indexOf(k) >= 0) return refuse(fmt(t('regionPerimeter'), k));
 		var usable = ['wdpa_id', 'admin1', 'admin2', 'admin3', 'sea', 'sea_at', 'ecoregion_at', 'island_at', 'bbox',
 			'geojson'].indexOf(k) >= 0 && within === null;
 		var biome = k === 'biome_at' && within && typeof within === 'object' && within.bbox !== undefined &&
@@ -4928,8 +5061,6 @@
 	// The burn severity of the parameters O (OPTIONS: with the defaults of the services): the index, the sensor (and,
 	// for MODIS, its collection, Terra or Aqua) and the metric, the median. Returns the entry of the index (fireEntry)
 	function applyFire(o, options, skip) {
-		var fire = mo.themes().filter(function (th) { return (th.analyses || []).indexOf('burn_severity') >= 0; })[0];
-		if (fire && state.theme !== 'all' && state.theme !== fire.key) setTheme(fire.key);
 		var index = state.fireIndex;
 		try {
 			index = mo.burnIndex(options.index);
@@ -4961,7 +5092,7 @@
 		}
 		state.fireIndex = index;
 		state.fireSensor = fireSensor;
-		choose('metric', options.metric, ['median'], function () {}, skip);
+		choose('metric', options.metric, FIRE_METRICS, function (m) { state.fireMetric = m; }, skip);
 		['perimeter', 'burned_min', 'min_ha', 'seed', 'largest'].forEach(function (k) {
 			if (o[k] !== undefined) skip(k, t('inResults'));
 		});
@@ -5053,8 +5184,8 @@
 			if (!mo.isDate(text)) return skip(x[0], fmt(t('badDate'), text));
 			x[1][x[2]] = text;
 		});
-		if (fire) return;
-		state.seasonOn = false;
+		if (fire) state.fireSeasonOn = false;
+		else state.seasonOn = false;
 		if (o.season === undefined) return;
 		var season = (Array.isArray(o.season) ? o.season : String(o.season).split('/')).map(function (s) {
 			return String(s).trim();
@@ -5062,8 +5193,13 @@
 		if (season.length !== 2 || !season.every(function (s) { return mo.isMonthDay(s); })) {
 			return skip('season', fmt(t('badDate'), JSON.stringify(o.season)));
 		}
-		state.seasonOn = true;
-		state.season = season;
+		if (fire) {  // the season of each year of both periods of the fire
+			state.fireSeasonOn = true;
+			state.fireSeason = season;
+		} else {
+			state.seasonOn = true;
+			state.season = season;
+		}
 	}
 
 	// The conditions WHERE of the parameters (variable.where_specs and the land cover mask): one on a variable (between
@@ -5227,6 +5363,7 @@
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);
 			metric('metric', function (m) { state.animMetric = m; });
 		}
+		if (analysis === 'image_count') choose('step', options.step, mo.STEPS, function (v) { state.step = v; }, skip);
 		if (analysis === 'time_series' || analysis === 'compare_series') {
 			choose('step', options.step, analysis === 'time_series' ? mo.STEPS : mo.TREND_STEPS,
 				function (v) { state.step = v; }, skip);
@@ -5415,6 +5552,16 @@
 			analysis === 'burn_severity');
 		applyDates(analysis, o, skip);
 		applyOptions(analysis, e, o, options, skip);
+		// a view zenith angle for a profile whose right axis cannot have it either: said, not ignored (sensors.view_zenith)
+		// (the right axis only with a line per year of a time series: else a right axis left by an earlier one is not)
+		var vz = state.quality.view_zenith;
+		var right = analysis === 'time_series' && state.doy && state.doyOther !== 'none' ? state.doyOther : 'none';
+		if (!landcover && vz !== null && vz !== undefined && vz !== false && e && mo.noViewZenith(e) &&
+				(right === 'none' || mo.noViewZenith(mo.byRef(right)))) {
+			skip('quality', right === 'none' ? mo.noViewZenith(e) :
+				fmt(t('noZenithAxes'), mo.noViewZenith(e), mo.noViewZenith(mo.byRef(right))), {view_zenith: vz});
+			state.quality.view_zenith = null;
+		}
 		if (a.takes.indexOf('where') >= 0) {
 			applyWhere(o.where, e, o, skip, analysis === 'burn_severity' ? state.fireBefore : state.period);
 		}
@@ -5539,7 +5686,7 @@
 			section('series', t('series'), seriesWidgets()),
 			section('trends', t('trends'), trendWidgets()),
 			section('recovery', t('recovery'), recoveryWidgets())];
-		if (themeHas('burn_severity')) groups.push(section('fire', t('fire'), fireWidgets()));
+		groups.push(section('fire', t('fire'), fireWidgets()));  // in every theme, folded unless opened (a fire is any place)
 		groups.push(section('params', t('params'), parametersWidgets()), section('about', t('about'), aboutWidgets()));
 		groups.forEach(function (ws) {
 			ws.forEach(function (w) { controls.add(w); });

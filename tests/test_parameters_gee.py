@@ -247,8 +247,16 @@ CASES = [
 		'sensor': 'Modis', 'collection': 'MODIS/061/MYD09GA', 'start': '2021-06-01', 'end': '2021-08-31',
 		'other_start': '2022-09-01', 'other_end': '2022-10-31', 'index': 'RdNBR', 'quality': QUALITY,
 		'where': [{'variable': 'SLOPE', 'sensor': 'Copernicus', 'max': 30}]}),
+	# the metric of the images of each period and the season of each year of both
+	('burn_severity', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'sensor': 'Landsat', 'start': '2020-06-01',
+	                   'end': '2021-09-30', 'other_start': '2022-06-01', 'other_end': '2022-09-30', 'index': 'dNBR',
+	                   'metric': 'p25', 'season': ['06-01', '09-30'], 'quality': QUALITY}),
 	('map_layer', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'image': 'WORLDCLIM/V1/BIO', 'band': 'bio01',
 	               'band_scale': 0.1, 'unit': 'degC'}),
+	# the images and the valid observations of each step (Count images and observations, in Time series)
+	('image_count', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Landsat',
+	                 'start': '1990-01-01', 'end': '1999-12-31', 'step': 'annual', 'season': ['06-01', '08-31'],
+	                 'quality': QUALITY}),
 ]
 
 # the colour range of the maps (maps.vis_params): the percentiles, the ends and the same colours of the frames
@@ -406,7 +414,7 @@ BAD = [
 	{'analysis': 'download_image', 'parameters': {'variable': 'NDVI', 'sensor': 'Landsat', 'resolution': 30,
 	                                              'path': 'ndvi.tif', 'crs': 'EPSG:25830'}},
 	{'analysis': 'burn_severity', 'parameters': {'sensor': 'Landsat', 'index': 'dNBR', 'collection': 'MODIS/061/MYD09GA',
-	                                             'perimeter': 'fire.gpkg', 'burned_min': 0.2, 'metric': 'mean'}},
+	                                             'perimeter': 'fire.gpkg', 'burned_min': 0.2, 'metric': 'cv'}},
 	{'analysis': 'burn_severity', 'parameters': {'sensor': 'Modis', 'index': 'dNBR'}},
 	# data of Earth Engine by their ID: a band they do not have, a scale that is not a number
 	{'analysis': 'map_layer', 'parameters': {'collection': 'IDAHO_EPSCOR/TERRACLIMATE', 'band': 'tmax',
@@ -477,7 +485,7 @@ def test_what_cannot_be_applied_is_listed_with_the_reason():
 	assert seventh['collection'].startswith('collection is only for the index RdNBR with sensor Modis')
 	assert seventh['perimeter'] == seventh['burned_min'] == \
 		'given in the results of the severity (Perimeter of the burned area)'
-	assert seventh['metric'] == 'not an option of the app: median'
+	assert seventh['metric'] == 'not an option of the app: median, mean, min, max, p5, p10, p25, p75, p90, p95'
 	with pytest.raises(ValueError) as error:  # as the package refuses MODIS for the dNBR
 		services.burn_severity({'bbox': [0, 0, 1, 1]}, 'Modis', '2021-01-01', '2021-02-01', '2022-01-01', '2022-02-01')
 	assert _not_applied(cases[7]) == {'sensor': str(error.value)}
@@ -823,3 +831,37 @@ out.empty = {value: box().opts.value, report: report()};
 	                                    'copy it.'
 	assert out['pasted'][0] == '{"analysis": "time_series"}' and out['pasted'][1].startswith('Parameters of map_layer, the')
 	assert out['empty'] == {'value': '', 'report': []}
+
+
+QA_G4 = r"""
+out.cases = input.cases.map(function (p) { return apply(p).report; });
+"""
+
+
+def test_official_perimeters_and_a_view_zenith_angle_that_cannot_be_applied():
+	"""A region of the official perimeters of the fires (EFFIS, Copernicus EMS, a WFS, a file of the web) is said for
+	what it is, with where to compute it, not the list of the kinds of region; a view zenith angle given to a variable
+	that cannot have it (nor its right axis) is said too, not left out in silence; that of the right axis is applied."""
+	base = {'variable': 'NDVI', 'sensor': 'Modis', 'start': '2020-01-01', 'end': '2020-12-31', 'step': 'monthly'}
+	cases = [{'analysis': 'time_series', 'parameters': dict(base, region={'effis_id': 123456})},
+	         {'analysis': 'burn_severity', 'parameters': {'region': {'ems': 'EMSR686'}, 'start': '2023-06-01',
+	                                                      'end': '2023-07-31', 'other_start': '2023-09-01',
+	                                                      'other_end': '2023-10-31'}},
+	         {'analysis': 'time_series', 'parameters': dict(base, region={'bbox': [-3.6, 36.9, -3.5, 37]},
+	                                                        quality={'view_zenith': 30})},
+	         {'analysis': 'time_series', 'parameters': dict(base, region={'bbox': [-3.6, 36.9, -3.5, 37]}, doy=True,
+	                                                        other_variable='NDWI', other_sensor='Modis',
+	                                                        other_collection='MODIS/061/MOD09GA',
+	                                                        quality={'view_zenith': 30})},
+	         {'analysis': 'time_series', 'parameters': dict(base, region={'bbox': [-3.6, 36.9, -3.5, 37]}, doy=True,
+	                                                        other_variable='NDSI', other_sensor='Modis',
+	                                                        quality={'view_zenith': 30})}]
+	out = _app(QA_G4, cases=cases)['cases']
+	for report, key in ((out[0], 'effis_id'), (out[1], 'ems')):
+		region = _not_applied(report)['region']
+		assert region.startswith(f'an official perimeter ({key}: EFFIS, Copernicus EMS') and 'QGIS' in region, region
+		assert 'geojson, file' not in region
+	assert 'is not the daily NDWI or LSWI of MODIS' in _not_applied(out[2])['quality']
+	assert 'quality' not in _not_applied(out[3])  # the daily NDWI on the right axis: its option
+	zenith = _not_applied(out[4])['quality']
+	assert zenith.startswith('neither the left nor the right axis can have the view zenith angle'), zenith

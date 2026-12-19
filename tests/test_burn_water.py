@@ -69,7 +69,9 @@ def test_the_app_has_it_too():
 	w = sensors.PERMANENT_WATER
 	assert f"var PERMANENT_WATER = {{image: '{w['image']}', band: '{w['band']}', min: {w['min']}}};" in core
 	assert 'burnQuality: burnQuality' in core and 'if (permanent) masks.push(permanentLand());' in core
-	assert len(re.findall(r"quality: mo\.burnQuality\(qualityFor\(", ui)) == 6
+	# every NBR of a fire (before and after, of the three indices) by fireSpec, with the pixel filters of the fires
+	assert len(re.findall(r"quality: mo\.burnQuality\(qualityFor\(", ui)) == 1
+	assert len(re.findall(r"var (before|after) = fireSpec\(", ui)) == 6
 	assert not re.search(r"fire(Before|After)\.slice\(\), metric: 'median', quality: qualityFor", ui)
 
 

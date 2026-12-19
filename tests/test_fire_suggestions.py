@@ -191,7 +191,8 @@ def test_every_command_gives_its_readme_and_its_parameters():
 
 def test_the_parameters_of_the_recovery_the_anomalies_the_ring_and_the_count():
 	for analysis in ('recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count'):
-		assert analysis in parameters.ANALYSES and analysis in parameters.NOT_IN_PANELS
+		# the count of images is in the panels of QGIS and the app (with the time series); the others are not
+		assert analysis in parameters.ANALYSES and (analysis in parameters.NOT_IN_PANELS) == (analysis != 'image_count')
 		assert parameters.accepted(analysis), analysis
 		given = {'region': {'bbox': [-3.5, 37.0, -3.4, 37.1]}}
 		if analysis != 'control_ring':  # the ring has no pixel filters
