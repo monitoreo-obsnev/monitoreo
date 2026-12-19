@@ -548,3 +548,51 @@ def test_the_own_metric_the_step_of_the_melt_the_checks_first_and_cancel():
 		assert f'"{text}"' in read(WWW, 'en.js'), text
 	css = read(WWW, 'style.css')
 	assert 'min-height: 44px' in css and ':focus-visible' in css and '.fab.small { width: 44px; height: 44px;' in css
+
+
+WATER = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+global.mo = MonitorEO;
+global.t = function (x) { return x; };
+var els = {'an-topo': {checked: false}, 'an-snowndsi': {checked: false}, 'an-water': {value: 'qa'}};
+global.$ = function (id) { return els[id]; };
+vm.runInThisContext(input.functions);
+var out = {};
+['NDVI Sentinel-2', 'NDWI Sentinel-2', 'NDVI Modis', 'NDWI Modis'].forEach(function (name) {
+	var e = mo.findEntry(name.split(' ')[0], name.split(' ')[1]);
+	out[name] = ['qa', 'permanent', 'off'].map(function (w) {
+		els['an-water'].value = w;
+		var a = analysis({ref: e.ref, period: ['2021-01-01', '2021-12-31'], quality: qualityOf(e)});
+		return a.params.quality || {};
+	});
+});
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+def test_the_water_removed_in_the_field_app():
+	"""The list «Agua que se quita» of the form: the flags of each image (the default, not in the parameters), the
+	permanent water of the JRC Global Surface Water or none, only for the variables whose sensor has the water filter
+	and that do not measure water (the NDWI keeps its water off)."""
+	app = read(WWW, 'app.js')
+	functions = ''.join(app_function(app, n) for n in ('measuredOff', 'snowNdsiApplies', 'qualityOf', 'noted',
+	                                                      'analysis'))
+	run = subprocess.run(['node', '-e', WATER], input=json.dumps({'lib': os.path.join(ROOT, 'gee'),
+	                                                              'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['NDVI Sentinel-2'] == [{}, {'water': 'permanent'}, {'water': False}]
+	assert out['NDWI Sentinel-2'] == [{'water': False}] * 3  # what it measures: off whatever the list says
+	assert out['NDVI Modis'] == out['NDVI Sentinel-2']  # MOD13Q1 has a water filter too
+	assert out['NDWI Modis'] == [{}] * 3  # MOD09GA: no water filter, nothing to remove
+	html = read(WWW, 'index.html')
+	assert all(f'<option value="{v}">' in html for v in ('qa', 'permanent', 'off')) and 'id="an-water"' in html
+	english = read(WWW, 'en.js')
+	assert '"Agua que se quita": "Water removed"' in english and '"sin el agua permanente (JRC)"' in english

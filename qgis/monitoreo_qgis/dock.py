@@ -593,6 +593,12 @@ def admin_item(unit, level):
 	return f"{unit.get('DISP_EN') or unit[f'GAUL{level}_NAME']} (GAUL {code})", (level, code)
 
 
+# the list Water of the pixel filters: its default (as each analysis) or one of the states of sensors.water_mode
+WATER_MODES = [('As the analysis: flagged in each image (burn severity: permanent water)', True),
+               ('Flagged as water in each image (its QA band)', 'qa'),
+               ('Permanent water (JRC Global Surface Water)', 'permanent')]
+
+
 def combo(items, current=None):
 	c = QComboBox()
 	for label, value in items:
@@ -835,11 +841,11 @@ def quality_fields(quality, burn=False):
 	for k, v in (quality or {}).items():
 		if k in sensors.FILTERS and v in (True, False, 'auto'):
 			q[k] = v
-		elif k == 'water' and str(v).lower() == 'permanent':  # the panel has it only in the burn severity, always
-			q[k] = True
-			if not burn:
-				reports.append(missing('quality.water', v, 'the panel removes the water flagged in each image (the '
-				                       'permanent water of the JRC Global Surface Water only in the burn severity)'))
+		elif k == 'water' and str(v).lower() in sensors.WATER_MODES + sensors.OFF:  # its three states
+			mode = sensors.water_mode({k: v})
+			q[k] = mode != 'off'
+			if mode != 'off':
+				q['water_mode'] = mode
 		elif k == 'cloud_score' and v in (None, sensors.QUALITY['cloud_score']):
 			q[k] = v
 		elif k == 'cloud_score':
@@ -866,7 +872,8 @@ def quality_fields(quality, burn=False):
 			reports.append(missing(f'quality.{k}', v, 'the panel has no such pixel filter (clouds, water, snow and '
 			                       'aerosols: true, false or "auto"; cloud_score; topographic, harmonize, landsat7: true '
 			                       f'or false; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null)'))
-	return dict({f: q[f] for f in sensors.FILTERS}, cloud_score=q['cloud_score'] is not None,
+	return dict({f: q[f] for f in sensors.FILTERS}, water_mode=q.get('water_mode', True),
+	            cloud_score=q['cloud_score'] is not None,
 	            topographic=bool(q.get('topographic')), snow_ndsi=bool(q.get('snow_ndsi')),
 	            harmonize=None if 'harmonize' not in q else bool(q['harmonize']),  # None: not given (on by default)
 	            landsat7=bool(q.get('landsat7'))), reports
@@ -919,6 +926,9 @@ def panel_fields(analysis, params):
 	it has no field for, or whose values its fixed lists do not have). Those not given take the default of their
 	function of monitoreo.services, as when it computes them (given False: not reported if their field is greyed
 	out). Without widgets: MonitorEODock.apply_parameters sets the fields."""
+	if analysis not in GROUPS:  # parameters.NOT_IN_PANELS
+		raise ValueError(f'the panel does not compute {analysis}: repeat it with monitoreo run (the command line), the '
+		                 'Python or R package or the MCP server')
 	key = GROUPS[analysis]
 	p, defaults = dict(params), service_defaults(analysis)
 	fields, reports, used = {}, [], set()
@@ -1643,6 +1653,12 @@ class MonitorEODock(QDockWidget):
 			self.filters[key].setChecked(True)
 			row.addWidget(self.filters[key])
 		f.addRow(tr('Remove pixels with'), info(row, lambda: filters_help(self.variable.currentData())))
+		# the water: that flagged in each image or the permanent water of the JRC Global Surface Water (sensors.
+		# water_mode); the default, as each analysis (the permanent water in the burn severity)
+		self.water_mode = combo(WATER_MODES)
+		self.filters['water'].toggled.connect(lambda on: self.water_mode.setEnabled(on))
+		self.water_mode.currentIndexChanged.connect(lambda _i: self.refresh())
+		f.addRow(tr('Water'), info(self.water_mode, HELP['water_mode']))
 		self.cloud_score = QCheckBox(tr('Sentinel-2 clouds with Cloud Score+'))  # unchecked, with SCL: in its help ⓘ
 		self.cloud_score.setChecked(True)
 		f.addRow('', info(self.cloud_score, HELP['cloud_score']))
@@ -2097,6 +2113,9 @@ class MonitorEODock(QDockWidget):
 		off = [k for k, c in self.filters.items() if c.isEnabled() and not c.isChecked()]
 		if off:
 			parts.append('without the filter of ' + ', '.join(off))
+		if self.filters['water'].isChecked() and getattr(self, 'water_mode', None) and \
+				self.water_mode.currentData() == 'permanent':
+			parts.append('permanent water')
 		if self.landcover_box.isChecked():
 			parts.append('land cover mask')
 		for c in self.where:
@@ -2868,6 +2887,7 @@ class MonitorEODock(QDockWidget):
 			else:
 				w.setChecked(on)
 		# also greyed out: the burn severity and the right axis of a profile compute other variables with it
+		self.water_mode.setCurrentIndex(max(0, self.water_mode.findData(q.get('water_mode', True))))
 		self.cloud_score.setChecked(q['cloud_score'])
 		self.topographic.setChecked(bool(q.get('topographic')))
 		self.snow_ndsi.setChecked(bool(q.get('snow_ndsi')))
@@ -3422,8 +3442,13 @@ class MonitorEODock(QDockWidget):
 		computed with them leaves out the filter of what it measures (sensors.filters), as those of a profile on two
 		axes."""
 		quality = self.own_filters() if own else {k: w.isChecked() for k, w in self.filters.items()}
+		mode = self.water_mode.currentData()  # the water chosen: as the analysis (True), 'qa' or 'permanent'
 		if auto:
 			quality = {k: 'auto' if on else False for k, on in quality.items()}
+		# 'auto' (the axes of a profile) keeps the flags of QA, and the water of a variable that measures it
+		measures = (self.variable.currentData() or {}).get('variable') in sensors.MEASURES['water']
+		if quality['water'] and mode is not True and not (auto and (mode == 'qa' or measures)):
+			quality['water'] = mode
 		quality['cloud_score'] = 0.6 if self.cloud_score.isChecked() else None
 		if self.topographic.isChecked() and (own or self.topographic.isEnabled()):  # SCS+C, only when asked
 			quality['topographic'] = True

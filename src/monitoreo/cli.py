@@ -54,6 +54,9 @@
                           [--out F.tif]              GeoTIFF of the difference of two periods on each pixel (with
                                                      --z, the standardized anomaly)
     The commands that take dates take --season MM-DD MM-DD too: only those days of each year, e.g. 06-01 09-30
+    The commands of a variable (and burn) take the pixel filters: --no-clouds, --no-snow, --no-aerosols and
+    --water qa|permanent|off (the water flagged in each image, the permanent water of the JRC Global Surface Water,
+    or none; burn: permanent by default)
     monitoreo areas --region JSON --landcover MAP [--year Y] [--other-year Y2] [--csv F] [--png F]
     monitoreo areas VARIABLE --sensor S --region JSON [--start D --end D] --breaks 0.2,0.4,0.6 | --trend
     monitoreo areas ECOREGION --sensor RESOLVE --region JSON
@@ -91,7 +94,7 @@
     monitoreo community [--theme T] [--text T] [--kind image|image_collection] [--limit N] [--lang es]
                                                      the themes of the GEE Community Catalog or, with --theme, --text
                                                      or --kind, its images and collections of images (ID, type, title)
-    monitoreo burn --sensor S --region JSON --start D --end D --other-start D --other-end D
+    monitoreo burn --sensor S --region JSON --start D --end D --other-start D --other-end D [--season MM-DD MM-DD]
                    [--index dNBR|RBR|RdNBR] [--collection ID] [--csv F] [--out F.tif]
                    [--perimeter F.gpkg [--burned-min X] [--min-ha HA]]
                                                      burn severity of a fire: hectares of the classes of the USGS
@@ -330,9 +333,16 @@ FILTER_HELP = {  # the pixel filters that can be turned off (sensors.FILTERS): a
 	            'Landsat 8 and 9, and the NDVI, EVI and LAI of MODIS)'}
 
 
+WATER_HELP = ('the water filter: qa, the pixels flagged as water by the QA band of each image (the default, but in '
+              'burn: permanent); permanent, those of the permanent water of the JRC Global Surface Water (Pekel et al. '
+              '2016), as the flags of each image take dark surfaces, such as the ash of a fire, for water; off, none '
+              '(as --no-water)')
+
+
 def _filter_options(p):
 	for f, text in FILTER_HELP.items():  # the pixel filters, as quality {filter: false} of the other tools
 		p.add_argument(f'--no-{f}', dest=f'no_{f}', action='store_true', help=text)
+	p.add_argument('--water', choices=('qa', 'permanent', 'off'), help=WATER_HELP)  # sensors.WATER_MODES
 
 
 def _topographic_option(p):
@@ -367,11 +377,12 @@ def _error(e, args):
 	--collection have to be given as an image (the services say «give it as an image»: an image, or a collection of
 	tiles without dates), with the option of the command line that does it."""
 	text = f'ERROR: {e}'
-	asset = None if 'variable' in args.source else args.source.get('collection')
+	source = getattr(args, 'source', None) or {}  # (not every command has data: monitoreo ring)
+	asset = None if 'variable' in source else source.get('collection')
 	if asset and 'give it as an image' in str(e):
-		reducer = args.source.get('band_reducer')
+		reducer = source.get('band_reducer')
 		text += (f'; in the command line, --image {asset} instead of --collection' if hasattr(args, 'image') else
-		         f"; in the command line, monitoreo image --image {asset} --band {args.source.get('band')}"
+		         f"; in the command line, monitoreo image --image {asset} --band {source.get('band')}"
 		         f"{f' --band-reducer {reducer}' if reducer else ''} (a GeoTIFF)")
 	return text
 
@@ -441,6 +452,12 @@ def _topographic(args):
 	topographic correction, of the snow by its NDSI and of Landsat 5 and 7, if asked (--topographic-correction, --snow-ndsi, --harmonize or --no-harmonize, --landsat7). Without --harmonize nor
 	--no-harmonize, no harmonize: on by default where it applies (sensors.OPTIONS)."""
 	q = {f: False for f in FILTER_HELP if getattr(args, f'no_{f}', False)}  # --no-snow: quality {'snow': False}
+	water = getattr(args, 'water', None)
+	if water:  # --water qa|permanent|off (sensors.water_quality)
+		if getattr(args, 'no_water', False) and water != 'off':
+			raise SystemExit(f'ERROR: --no-water and --water {water}: give one of them')
+		from . import sensors
+		q.update(sensors.water_quality(water))
 	if getattr(args, 'topographic_correction', False):
 		q['topographic'] = True
 	if getattr(args, 'snow_ndsi', None) is not None:
@@ -942,6 +959,9 @@ def main(argv=None):
 	p.add_argument('--end', required=True, help='last day of the period before the fire')
 	p.add_argument('--other-start', required=True, help='first day of the period after the fire')
 	p.add_argument('--other-end', required=True, help='last day of the period after the fire')
+	p.add_argument('--season', nargs=2, metavar=('MM-DD', 'MM-DD'),
+	               help='only these days of each year of both periods, e.g. 06-01 09-30 (the images of the same '
+	                    'season before and after the fire, so that the phenology does not change the dNBR)')
 	p.add_argument('--index', default='dNBR', choices=('dNBR', 'RBR', 'RdNBR'),
 	               help='dNBR, with the classes of the USGS (default); RBR, the Relativized Burn Ratio (continuous, '
 	                    'without classes); or RdNBR, the relative dNBR of Miller & Thode 2007 (Remote Sensing of '
@@ -1051,6 +1071,8 @@ def main(argv=None):
 		if args.harmonize or args.landsat7:
 			areas.error('--harmonize and --landsat7 are for the variables of Landsat, not for --landcover')
 		off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
+		if getattr(args, 'water', None):
+			off.append('--water')
 		if off:
 			areas.error(f"{', '.join(off)}: the pixel filters are for the variables, not for --landcover")
 		args.source = {}
@@ -1216,7 +1238,7 @@ def _parameters(args, parser, quiet=False):
 
 # the files of each output of an analysis (its arguments): extension
 OUTPUT_FILES = {'csv': '.csv', 'chart': '.png'}
-PATH_EXT = {'map_figure': '.png', 'timelapse': '.gif'}
+PATH_EXT = {'map_figure': '.png', 'timelapse': '.gif', 'control_ring': '.gpkg'}
 
 
 def _run(args, checked, services):
@@ -1446,7 +1468,7 @@ def _compute(args, services):
 	       + (['coverage'] if args.min_coverage else []))
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '')  # none given
 	      + files
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _recovery(args, services, progress):
@@ -1465,7 +1487,7 @@ def _recovery(args, services, progress):
 	                           'recovered_pct'])
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _anomalies(args, services, progress):
@@ -1486,7 +1508,7 @@ def _anomalies(args, services, progress):
 		      f"-{res['threshold']:g} and {s['positive_steps']} at least {res['threshold']:g}")
 	files = (f" | CSV {res['csv']} and {res['episodes_csv']}" if res['csv'] else '') + (
 		f" | chart {res['chart']}" if res['chart'] else '')
-	print(f"\n{res['title']} | scale {res['scale']:g} m" + files + _manual(res))
+	print(f"\n{res['title']} | scale {res['scale']:g} m" + files + _documented(res))
 
 
 def _count(args, services, progress):
@@ -1500,7 +1522,7 @@ def _count(args, services, progress):
 	_table(_fmt(res['rows']), services.IMAGE_COUNT_COLUMNS)
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | observations: valid images per pixel (mean over the pixels "
-	      f"with data); coverage: fraction of the region with data" + files + _manual(res))
+	      f"with data); coverage: fraction of the region with data" + files + _documented(res))
 
 
 def _range_label(res, default='p1-p99'):
@@ -1546,7 +1568,7 @@ def _profile(res, services, files):
 		what = (f" | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '')
 		        + f" | y axis {_axis(res.get('ylim'))}")
 	print(f"\n{res['title']}{what}{files}"
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _trend_or_compare_map(args, services):
@@ -1631,7 +1653,7 @@ def _stats(args, services):
 	_table(_fmt(res['rows']), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels'])
 	cv = ' | cv in %' if any(str(s).lower() == 'cv' for s in res.get('stats') or stats or []) else ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '') + cv
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _areas(args, services):
@@ -1654,7 +1676,7 @@ def _areas(args, services):
 		print(f"\n{res['title']} | pixels of {res['scale']:g} m | the broad land covers; every pair of classes in the CSV"
 		      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | Sankey {res['chart']}" if res.get('chart')
 		                                                              else '')
-		      + _manual(res))
+		      + _documented(res))
 		return
 	cols = ['region', 'class', 'label'] + (['landcover'] if res['mode'] == 'landcover' else []) + \
 		(['group_label'] if res.get('by_group') is not None else []) + ['ha', 'percent']  # the biome of an ecoregion
@@ -1697,7 +1719,7 @@ def _transect(args, services):
 	print(f"\n{res['title']} | segments of {res['spacing']:.4g} m | elevation in m"
 	      + (f" | unit {res['unit']}" if res['unit'] else '') + (f" | CSV {res['csv']}" if res.get('csv') else '')
 	      + (f" | chart {res['chart']}" if res.get('chart') else '')
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _fmt(rows, digits=4):
@@ -1727,7 +1749,7 @@ def _trend_or_compare(args, services):
 		extra = ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m{extra}"
 	      + (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _burn(args, services):
@@ -1737,7 +1759,8 @@ def _burn(args, services):
 	from . import fire
 	try:
 		res = services.burn_severity(json.loads(args.region), args.sensor, args.start, args.end, args.other_start,
-		                             args.other_end, args.metric, resolution=args.resolution, path=args.out,
+		                             args.other_end, args.metric, season=args.season, resolution=args.resolution,
+		                             path=args.out,
 		                             csv=args.csv, index=args.index, where=_where(args), collection=args.collection,
 		                             progress=lambda d, t: print(f'  {d}/{t} tiles', file=sys.stderr),
 		                             perimeter=args.perimeter, burned_min=args.burned_min, min_ha=args.min_ha,
@@ -1777,8 +1800,7 @@ def _burn(args, services):
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | GeoTIFF {res['file']}" if res.get('file') else '')
 	      + (f" | perimeter {res['perimeter']}" if res.get('perimeter') else '')
-	      + _documented(res)
-	      + _manual(res))
+	      + _documented(res))
 
 
 def _publish(args):

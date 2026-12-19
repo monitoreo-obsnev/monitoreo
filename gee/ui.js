@@ -59,6 +59,8 @@
 			zMap: 'En anomalías estandarizadas (z): los años del otro periodo frente a la variación entre los años del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones típicas)',
 			filters: 'Quitar píxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
+			water_qa: 'marcados como agua en cada imagen', water_permanent: 'agua permanente (JRC Global Surface Water)',
+			water_off: 'ninguno (conservar el agua)',
 			landcoverHeader: 'Máscara de usos del suelo', landcoverOn: 'Quitar algunos usos del suelo de los resultados',
 			landcoverYear: 'Año del mapa', landcoverLeaveOut: 'Quitar los píxeles de:',
 			landcoverNote: 'Un píxel se quita cuando esos usos cubren la mitad o más de él, y donde el mapa no tiene ' +
@@ -388,7 +390,7 @@
 				'filtros de píxeles en los dos ejes, con él.',
 			notParameter: 'no es un parámetro de %s en la app de Earth Engine',
 			anOutput: 'una salida: cada herramienta escribe sus propios archivos',
-			noAnalysis: 'la app de Earth Engine no tiene %s: calcúlalo con el paquete de Python, la línea de comandos o QGIS',
+			noAnalysis: 'la app de Earth Engine no tiene %s: calcúlalo con monitoreo run (la línea de comandos), el paquete de Python o de R o el servidor MCP',
 			notOption: 'no es una opción de la app: %s', noWidget: 'la app no tiene esa opción',
 			regionFile: 'un archivo del ordenador: la app no lee archivos; dibuja el polígono o da su GeoJSON (geojson)',
 			regionKind: 'una región que la app no usa: toma wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
@@ -444,6 +446,8 @@
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
+			water_qa: 'flagged as water in each image', water_permanent: 'permanent water (JRC Global Surface Water)',
+			water_off: 'none (keep the water)',
 			landcoverHeader: 'Land cover mask', landcoverOn: 'Leave some land covers out of the results',
 			landcoverYear: 'Year of the map', landcoverLeaveOut: 'Leave out the pixels of:',
 			landcoverNote: 'A pixel is left out when those land covers cover half of it or more, and where the map has ' +
@@ -769,7 +773,7 @@
 				'filters on both axes, with it.',
 			notParameter: 'not a parameter of %s in the Earth Engine app',
 			anOutput: 'an output: each tool writes its own files',
-			noAnalysis: 'the Earth Engine app does not have %s: compute it with the Python package, the command line or QGIS',
+			noAnalysis: 'the Earth Engine app does not have %s: compute it with monitoreo run (the command line), the Python or R package or the MCP server',
 			notOption: 'not an option of the app: %s', noWidget: 'the app has no option for it',
 			regionFile: 'a file of the computer: the app reads no files; draw the polygon, or give its GeoJSON (geojson)',
 			regionKind: 'a region the app cannot use: it takes wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
@@ -1915,9 +1919,11 @@
 			});
 		}
 		if (!fixed) state.chosenQuality = null;
+		var mode = (state.quality.water === 'qa' || state.quality.water === 'permanent') ? state.quality.water : null;
 		mo.FILTERS.forEach(function (f) {
 			state.quality[f] = fixed ? fixed.indexOf(f) >= 0 : (mo.MEASURES[f] || []).indexOf(e.index) < 0;
 		});
+		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
 		if (e.metric) state.mapMetric = state.stepMetric = state.trendMetric = state.animMetric = e.metric;
 		if (mo.isMelt(e.metric)) {  // the snow melt-out day: one per year (composite.check_step)
@@ -2030,6 +2036,16 @@
 		var fixed = mo.fixedFilters(e);
 		var available = mo.filters(e, {clouds: true, water: true, snow: true, aerosols: true});
 		mo.FILTERS.forEach(function (f) {
+			if (f === 'water' && !fixed && available.water) {  // three states: the flags of the QA band, the
+				// permanent water of the JRC Global Surface Water (that of the burn severity by default) or none
+				var mode = mo.waterMode(state.quality, state.analysis === 'burn_severity');
+				w.push(row(ui.Label(t('water') + ':', {margin: '12px 4px 0 8px'}), select(['qa', 'permanent', 'off'].map(
+					function (m) { return {value: m, label: t('water_' + m)}; }), mode, function (m) {
+					state.quality.water = m === 'off' ? false : m;
+					render();
+				}, '230px')));
+				return;
+			}
 			var c = check(t(f), state.quality[f] && available[f], function (v) {
 				state.quality[f] = v;
 				render();
@@ -3288,6 +3304,7 @@
 				state.quality[f] || (e && (mo.MEASURES[f] || []).indexOf(e.index) >= 0);
 			q[f] = Boolean(on) && (mo.MEASURES[f] || []).indexOf(oe.index) < 0;
 		});
+		if (q.water && (state.quality.water === 'qa' || state.quality.water === 'permanent')) q.water = state.quality.water;  // the water chosen, as the left axis
 		// the topographic correction of the panel, if both variables can have it (services._other_spec)
 		if (state.quality.topographic && e && !mo.noTopographic(e) && !mo.noTopographic(oe)) q.topographic = true;
 		if (state.quality.snow_ndsi && q.snow && mo.SNOW_NDSI[oe.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
@@ -4405,6 +4422,9 @@
 	function qualityParameters(sensor, e) {
 		var q = {};
 		mo.FILTERS.forEach(function (f) { q[f] = Boolean(state.quality[f]); });
+		// the water: 'qa' or 'permanent' when the user chose one (the default, true: its flags, the permanent water in
+		// the burn severity)
+		if (state.quality.water === 'qa' || mo.waterPermanent(state.quality)) q.water = state.quality.water;
 		if (sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && e && !mo.noTopographic(e)) q.topographic = true;
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[sensor]) q.snow_ndsi = state.quality.snow_ndsi;
@@ -4436,6 +4456,9 @@
 			q[f] = fits.length ? fits[0] : panel;
 			if (!fits.length) notes.push(fmt(t('paramsOtherFilter'), mo.entryName(oe), t(f)));
 		});
+		// the water chosen (sensors.water_mode), when the left variable does not measure it (services._other_spec
+		// gives it to the right axis too, which leaves it out if it measures water)
+		if (q.water && (state.quality.water === 'qa' || state.quality.water === 'permanent') && left.water) q.water = state.quality.water;
 		if (e.sensor === 'Sentinel-2' || oe.sensor === 'Sentinel-2') q.cloud_score = state.quality.cloud_score;
 		if (state.quality.topographic && !mo.noTopographic(e)) q.topographic = true;  // the right axis too, if it can
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[e.sensor]) q.snow_ndsi = state.quality.snow_ndsi;
@@ -4931,9 +4954,9 @@
 				one[k] = v;
 				if (mo.FILTERS.indexOf(k) >= 0) {  // 'auto' with fixed filters: on (for the right axis)
 					var auto = Boolean(fixed) || (mo.MEASURES[k] || []).indexOf(e.index) < 0;
-					if (k === 'water' && String(v).toLowerCase() === 'permanent') {  // in the burn severity, always
-						q.water = true;
-						if (!burn) skip('quality', 'only in the burn severity', one);
+					if (k === 'water' && (mo.isOff(v) || ['permanent', 'qa'].indexOf(String(v).toLowerCase()) >= 0)) {
+						var m = String(v).toLowerCase();  // its three states (sensors.water_mode)
+						q.water = mo.isOff(v) ? false : m;
 					} else {
 						q[k] = String(v).toLowerCase() === 'auto' ? auto : Boolean(v);
 					}

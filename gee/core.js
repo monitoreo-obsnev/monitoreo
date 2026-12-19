@@ -457,6 +457,22 @@ var MonitorEO = (function () {
 		return String((quality || {}).water).toLowerCase() === 'permanent';
 	}
 
+	// sensors.WATER_MODES and water_mode: the three states of the water filter, 'qa' (the water flagged by the QA band
+	// of each image), 'permanent' (the permanent water of the JRC Global Surface Water) or 'off', of QUALITY (true:
+	// its default, 'qa', or 'permanent' with BURN, as burnQuality)
+	var WATER_MODES = ['qa', 'permanent', 'off'];
+	function waterMode(quality, burn) {
+		var w = (quality || {}).water === undefined ? QUALITY.water : quality.water;
+		if (isOff(w)) return 'off';
+		if (String(w).toLowerCase() === 'permanent') return 'permanent';
+		if (String(w).toLowerCase() === 'qa') return 'qa';
+		return burn ? 'permanent' : 'qa';
+	}
+	// a filter turned off: false, or the words of off ('off', 'false', 'no', '0')
+	function isOff(v) {
+		return v === false || v === null || v === 0 || ['off', 'false', 'no', '0', ''].indexOf(String(v).toLowerCase()) >= 0;
+	}
+
 	// sensors.permanent_land
 	function permanentLand() {
 		return ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0).lt(PERMANENT_WATER.min);
@@ -922,7 +938,7 @@ var MonitorEO = (function () {
 		FILTERS.forEach(function (f) {
 			var on = quality[f];
 			if (String(on).toLowerCase() === 'auto') on = (MEASURES[f] || []).indexOf(entry.index) < 0;
-			out[f] = Boolean(on) && available.indexOf(f) >= 0;
+			out[f] = !isOff(on) && available.indexOf(f) >= 0;
 		});
 		return out;
 	}
@@ -5638,7 +5654,8 @@ var MonitorEO = (function () {
 	// (readme.NOT_ARGS): the outputs and callbacks of a call, not parameters of what was computed; parameters.META
 	var PARAMETER_ANALYSES = ['time_series', 'time_series_to_drive', 'map_layer', 'map_figure', 'rgb_map', 'timelapse',
 		'region_stats', 'transect', 'area_by_class', 'export_image', 'download_image', 'download_rgb', 'trend_table',
-		'trend_map', 'download_trend', 'compare_series', 'compare_map', 'download_comparison', 'burn_severity'];
+		'trend_map', 'download_trend', 'compare_series', 'compare_map', 'download_comparison', 'burn_severity',
+		'recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count'];
 	var PARAMETER_OUTPUTS = ['csv', 'chart', 'path', 'thumbnail', 'progress', 'log', 'folder', 'tile', 'workers', 'record',
 		'wait', 'drive_dir', 'overwrite', 'dry_run', 'quick'];
 	var PARAMETER_META = ['monitoreo', 'analysis', 'parameters'];
@@ -5852,7 +5869,7 @@ var MonitorEO = (function () {
 		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
-		waterPermanent: waterPermanent, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
+		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
 		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
 		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,
 		RECOVERY_COLUMNS: RECOVERY_COLUMNS, pyRound: pyRound, recoveryCheck: recoveryCheck, addYears: addYears,

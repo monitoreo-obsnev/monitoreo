@@ -973,6 +973,7 @@
     var q = {};
     if ($('an-topo').checked && !mo.noTopographic(e)) q.topographic = true;
     if ($('an-snowndsi').checked && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
+    if ($('an-water').value !== 'qa') q.water = $('an-water').value;  // the permanent water, or none (sensors.water_mode)
     return q;
   }
   // The pixel filters of what E measures, off, as in the Earth Engine app and the QGIS plugin: {filter: false} (the
@@ -1008,7 +1009,7 @@
   fillVars();
   $('an-start').value = S.start || daysAgo(3 * 365);
   $('an-end').value = S.end || daysAgo(0);
-  ['an-start', 'an-end', 'an-radius', 'an-step', 'an-metric', 'an-season', 'an-test'].forEach(function (id) {
+  ['an-start', 'an-end', 'an-radius', 'an-step', 'an-metric', 'an-season', 'an-test', 'an-water'].forEach(function (id) {
     if (S[id]) $(id).value = S[id];
     $(id).addEventListener('change', function () { S[id] = $(id).value; saveSettings(); });
   });
@@ -1044,6 +1045,10 @@
       var q = measuredOff(e);
       if (o.quality && o.quality.topographic && !mo.noTopographic(e)) q.topographic = true;
       if (o.quality && o.quality.snow_ndsi && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
+      // the water chosen (the flags of each image by default): the permanent water of the JRC Global Surface Water, as
+      // the flags take dark surfaces such as ash for water, or none; not for what the variable measures (the NDWI)
+      var w = o.quality && mo.waterMode(o.quality);
+      if (w && w !== 'qa' && q.water !== false && mo.filters(e, {}).water) q.water = w === 'off' ? false : w;
       if (Object.keys(q).length) params.quality = opts.quality = q;
       if (o.test) params.test = mo.checkTest(o.test);
     }
@@ -1430,7 +1435,11 @@
     var pe = p.ref ? mo.byRef(p.ref) : null;  // not that of the results of before where it did not apply (the NDWI)
     if (p.quality && p.quality.snow_ndsi && (!pe || mo.snowNdsiOf(pe, p.quality) !== null)) bits.push(t('nieve por NDSI ≥ {0}', dec(p.quality.snow_ndsi)));
     if (p.quality && p.quality.snow === false) bits.push(t('con sus píxeles de nieve, lo que mide'));
-    if (p.quality && p.quality.water === false) bits.push(t('con sus píxeles de agua, lo que mide'));
+    if (p.quality && p.quality.water === false) {
+      bits.push(pe && (mo.MEASURES.water || []).indexOf(pe.index) >= 0 ? t('con sus píxeles de agua, lo que mide') :
+        t('sin filtro de agua'));
+    }
+    if (p.quality && mo.waterPermanent(p.quality)) bits.push(t('sin el agua permanente (JRC)'));
     if (p.quality && p.quality.aerosols === false) bits.push(t('con sus píxeles de aerosoles, lo que mide'));
     if (p.test) bits.push(t('test {0}', TEST_NAMES[p.test]));
     bits.push(r.kind === 'layer' ? t('círculo de {0} km', dec(p.radius / 1000)) : p.radius ? t('radio {0} m', p.radius) : t('píxel del punto'));

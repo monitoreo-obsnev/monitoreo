@@ -3305,7 +3305,7 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 
 	QUALITY: the pixel filters, as in the other tools, except the water: with it on (the default), the permanent water
 	of the JRC Global Surface Water (fire.burn_quality), as the water flagged in each image takes burned pixels for
-	water.
+	water; {'water': 'qa'} keeps those flags, {'water': 'off'} (or False) none (sensors.water_mode).
 
 	PERIMETER: the vector file (.gpkg, .geojson or .shp) where to write the perimeter of the burned area, to use
 	it as the region of other analyses ({'file': PERIMETER, 'name_field': 'region'}): a feature for each feature of

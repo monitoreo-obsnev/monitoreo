@@ -333,6 +333,15 @@ HELP = {
 		'<p>The filter of what the variable measures is unchecked and greyed out: <b>snow</b> with the NDSI, '
 		'<b>water</b> with the NDWI, the Chl-a, the NDCI and the WAVI, and <b>aerosols</b> with the ARSL. The filters you had '
 		'come back with another variable.</p>',
+	'water_mode':
+		'<p>Which water the filter <b>water</b> removes, when it is checked (unchecked: none). <b>Flagged in each '
+		'image</b>: the pixels that the quality band of each image marks as water. <b>Permanent water</b>: those '
+		'where the JRC Global Surface Water saw water in at least half of the observations of 1984-2021 (Pekel et al. '
+		'2016, <a href="https://doi.org/10.1038/nature20584">doi:10.1038/nature20584</a>), the same in every image. The '
+		'flags of each image take dark surfaces, such as the ash of a fire, for water: after a fire, use the '
+		'permanent water. The default is that of each analysis: the flags, and the permanent water in the burn '
+		'severity.</p>'
+		+ manual('Concepts#per-pixel-filters'),
 	'cloud_score':
 		'<p>Only for Sentinel-2, and with the check box <b>clouds</b> checked. Checked, clouds are removed with '
 		'Google\'s Cloud Score+: a pixel is clear if its score is at least 0.6. Unchecked, with the scene '

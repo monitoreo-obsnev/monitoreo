@@ -113,6 +113,9 @@ class _Combo:
 	def count(self):
 		return len(self.items)
 
+	def findData(self, value):
+		return next((i for i, (_, v) in enumerate(self.items) if v == value), -1)
+
 	def itemData(self, i):
 		return self.items[i][1]
 
@@ -227,6 +230,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.start, p.end = _Date('2021-01-01'), _Date('2023-12-31')
 	p.season_on, p.season_start, p.season_end = _Check(False), _Text('06-01'), _Text('09-30')
 	p.filters = {k: _Check(True) for k in sensors.FILTERS}
+	p.water_mode = _Combo(d.WATER_MODES)  # the water of the water filter: as each analysis
 	p.cloud_score, p.set_filters, p.chosen_filters = _Check(True), set(), None
 	p.topographic = _Check(False)  # the topographic correction: off by default
 	p.snow_ndsi = _Check(False)  # the snow by its NDSI: off by default
@@ -288,7 +292,7 @@ def _same_as_run(plugin, panel, fake, key):
 
 def test_every_analysis_has_its_group_its_builder_and_its_button(plugin):
 	dock = plugin.dock
-	assert set(dock.GROUPS) == set(parameters.ANALYSES)
+	assert set(dock.GROUPS) == set(parameters.ANALYSES) - set(parameters.NOT_IN_PANELS)
 	assert set(dock.GROUPS.values()) == set(dock.PANEL) == set(RUNS)
 	source = _read('dock.py')
 	tree = ast.parse(source)
@@ -313,7 +317,7 @@ def test_the_time_series_and_its_comparison(plugin, monkeypatch, tmp_path, fake)
 		 'metric': 'mean', 'stat': 'mean'}
 	assert fields['region']['value'] == ('extent', REGION['bbox']) and fields['compare']['value'] is None
 	assert fields['season']['value'] is None and fields['where']['value'] == {'conditions': [], 'landcover': None}
-	assert fields['quality']['value']['filters'] == dict({f: True for f in sensors.FILTERS}, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False)
+	assert fields['quality']['value']['filters'] == dict({f: True for f in sensors.FILTERS}, water_mode=True, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False)
 	assert (fields['step']['value'], fields['ts_metric']['value'], fields['doy_other']['value']) == \
 		('monthly', 'mean', None)
 	assert fields['variable']['value']['collection'] == 'COPERNICUS/S2_SR_HARMONIZED'
@@ -592,7 +596,7 @@ def test_the_defaults_of_the_parameters_not_given(plugin):
 	                                                                  'sensor': 'Landsat'})
 	assert reports == [] and fields['map_metric'] == {'value': 'median', 'given': False, 'name': 'metric'}
 	assert fields['season']['value'] is None and fields['compare']['value'] is None
-	assert fields['quality'] == {'value': {'filters': dict({f: True for f in sensors.FILTERS}, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False),
+	assert fields['quality'] == {'value': {'filters': dict({f: True for f in sensors.FILTERS}, water_mode=True, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False),
 	                                       'own': False}, 'given': False, 'name': 'quality'}
 	_, fields, reports = plugin.dock.panel_fields('download_image', {'variable': 'ELEVATION', 'sensor': 'Copernicus'})
 	assert 'quality' not in fields and 'period' not in fields  # a fixed layer
@@ -897,3 +901,30 @@ def test_the_right_axis_and_the_temporal_aggregation_offer_only_what_can_be_comp
 	with open(os.path.join(ROOT, 'qgis', 'monitoreo_qgis', 'dock.py'), encoding='utf-8') as f:
 		source = f.read()
 	assert 'color: #444' not in source and 'color: #666' not in source and 'note_style(self.context)' in source
+
+
+def test_the_three_states_of_the_water_filter(plugin, monkeypatch, tmp_path):
+	"""The list Water of the pixel filters: the default of each analysis (the flags of each image, the permanent water
+	in the burn severity), the flags or the permanent water of the JRC Global Surface Water, in the parameters only when
+	chosen, and taken back from them for any analysis ('off' or false: the check box water unchecked)."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	assert panel.quality_args()['water'] is True and panel.quality_args(auto=True)['water'] == 'auto'
+	panel.water_mode.setCurrentIndex(panel.water_mode.findData('permanent'))
+	assert panel.quality_args()['water'] == 'permanent' == panel.quality_args(own=True, auto=True)['water']
+	panel.water_mode.setCurrentIndex(panel.water_mode.findData('qa'))
+	assert panel.quality_args()['water'] == 'qa' and panel.quality_args(auto=True)['water'] == 'auto'
+	panel.water_mode.setCurrentIndex(panel.water_mode.findData('permanent'))
+	panel.variable = _Combo([('NDWI · Sentinel-2', _row('NDWI', 'Sentinel-2'))])  # a profile keeps its water
+	assert panel.quality_args(own=True, auto=True)['water'] == 'auto'
+	panel.filters['water'].setChecked(False)
+	assert panel.quality_args()['water'] is False  # unchecked: none, whatever the list says
+	panel.filters['water'].setChecked(True)
+	args = {'region': REGION, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'start': '2021-06-01', 'end': '2021-09-30'}
+	for value, on, mode in (('qa', True, 'qa'), ('permanent', True, 'permanent'), ('off', False, True),
+	                        (False, False, True), (True, True, True)):
+		for analysis in ('map_layer', 'time_series'):
+			_, fields, reports = plugin.dock.panel_fields(analysis, dict(args, quality={'water': value}))
+			q = fields['quality']['value']['filters']
+			assert (q['water'], q['water_mode'], reports) == (on, mode, []), (analysis, value)
+			assert panel.put_quality(fields['quality']['value'], True, 'quality') == []
+			assert panel.filters['water'].isChecked() is on and panel.water_mode.currentData() == mode
