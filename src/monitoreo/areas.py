@@ -660,7 +660,8 @@ def find_admin_units(text, level=1, country=None, limit=20):
 	municipalities...) whose name contains TEXT, in COUNTRY (ISO3 code) if given: [{GAUL1_CODE or GAUL2_CODE, its name,
 	the names of the country and of the first level, ISO3_CODE, DISP_EN (the full name), level}]. LEVEL 3: the
 	municipalities of Spain, of the Instituto Geográfico Nacional, without Earth Engine (monitoreo.municipalities.find:
-	[{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}], any case and accents; the code of the INE too)."""
+	[{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}], any case and accents; the code of the INE too;
+	when no name contains TEXT, the closest names, each with closest: True)."""
 	level = int(level)
 	if level == 3:
 		from . import municipalities

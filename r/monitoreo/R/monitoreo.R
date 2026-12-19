@@ -1024,6 +1024,10 @@ mo_admin <- function(id, level = 1) {
 # only one found, or of the only one with that very name; an error with those found otherwise.
 municipality_code <- function(name) {
   found <- mo_admin_units(name, level = 3, limit = 50)
+  if ("closest" %in% names(found) && nrow(found) && isTRUE(found$closest[1])) {  # no name contains it: suggestions
+    stop("no municipality of Spain is named ", dQuote(name, FALSE), "; the closest names: ",
+         paste0(found$DISP_EN, " ", found$ADMIN3_CODE, collapse = ", "), call. = FALSE)
+  }
   if (nrow(found) > 1) {  # that very name, as the Python package compares them (case, accents, apostrophes, "/" and "-")
     plain <- reticulate::import("monitoreo.municipalities", convert = TRUE)$`_plain`
     same <- which(vapply(found$NAME, plain, "") == plain(name))

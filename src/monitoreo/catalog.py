@@ -845,8 +845,30 @@ def find(index, sensor=None, collection=None, ref=None):
 		options = sorted({f"{e['index']} ({e['sensor']})" for e in entries
 		                  if low(e['index']) == low(index) or sensor is None})
 		raise KeyError(f"{index} with sensor {sensor}{f' and collection {collection}' if collection else ''} "
-		               f"is not in the catalog of MonitorEO. Options: {', '.join(options) or 'see the list of variables (list_variables)'}")
+		               f"is not in the catalog of MonitorEO. Options: {', '.join(options) or 'see the list of variables (list_variables)'}"
+		               + _modis_hint(index, sensor))
 	return matches[0]
+
+
+# the satellites and products of MODIS that are not sensors of the catalog: Terra (MOD...) and Aqua (MYD...) are both
+# sensor Modis, told apart by their collections
+MODIS_NAMES = ('terra', 'aqua', 'mod', 'myd', 'modisterra', 'modisaqua', 'terramodis', 'aquamodis')
+
+
+def _modis_hint(index, sensor):
+	"""What to give instead of SENSOR when it names Terra or Aqua (or a MOD... or MYD... product) for the variable
+	INDEX: sensor Modis (Terra, the first collection, by default) and, for Aqua, its collection ('' otherwise)."""
+	key = name_key(sensor or '')
+	if not key or not (key in MODIS_NAMES or key.startswith(('mod0', 'mod1', 'myd0', 'myd1'))):
+		return ''
+	cols = [e['col'] for e in variables() if name_key(e['index']) == name_key(index) and e['sensor'] == 'Modis']
+	aqua = [c for c in cols if '/MYD' in c]
+	text = '. MODIS of Terra and of Aqua are both sensor Modis'
+	if not cols:
+		return text + f' (and {index} has no MODIS entry)'
+	text += f' (by default the first collection: {cols[0]})'
+	return text + (f'; for Aqua give also its collection: {", ".join(aqua)} (command line: --collection; the other '
+	               'tools: collection)' if aqua else f'; {index} of MODIS has no collection of Aqua')
 
 
 def alternatives(entry):

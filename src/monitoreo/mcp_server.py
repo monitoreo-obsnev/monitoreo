@@ -673,7 +673,8 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	"""Administrative units whose name contains TEXT: of FAO GAUL 2025, level 1 (regions, states...) or 2 (provinces,
 	districts...), or level 3, the municipalities of Spain (IGN), in country (ISO3, e.g. "ESP"), with code and full name
 	(DISP_EN). Use {"admin1": GAUL1_CODE}, {"admin2": GAUL2_CODE} or {"admin3": ADMIN3_CODE}; a country, {"country":
-	"ESP"}."""
+	"ESP"}. At level 3, when no name contains TEXT, the closest names come with closest: true (a typo?): ask the user
+	which one before using it."""
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
 	return _text(services.find_admin_units(text, level, country, limit))
