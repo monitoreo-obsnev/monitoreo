@@ -25172,6 +25172,7 @@ var MonitorEO = (function () {
 			queryPoint: 'P\u00edxel en %s, %s', queryNone: 'No hay capas de resultados en el mapa.',
 			queryNoData: 'sin datos', queryScale: 'Valores a la escala de la vista del mapa, %s m (como el Inspector del ' +
 				'Code Editor): acerca el mapa para el p\u00edxel de los datos.',
+			queryBusy: 'A\u00fan se calcula el p\u00edxel anterior: espera para pulsar en otro.',
 			querySeries: 'Su serie temporal, la calculada (%s), en este p\u00edxel:', querySeriesWait: 'Calculando su serie ' +
 				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
@@ -25549,6 +25550,7 @@ var MonitorEO = (function () {
 			queryPoint: 'Pixel at %s, %s', queryNone: 'No layer of a result on the map.',
 			queryNoData: 'no data', queryScale: 'Values at the scale of the map view, %s m (as the Inspector of the ' +
 				'Code Editor): zoom in for the pixel of the data.',
+			queryBusy: 'The pixel before is still being computed: wait to click on another one.',
 			querySeries: 'Its time series, the one computed (%s), at this pixel:', querySeriesWait: 'Computing its time ' +
 				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
@@ -25797,13 +25799,17 @@ var MonitorEO = (function () {
 	map.add(mapNav);
 	// Query pixel: on, a click on the map gives the values of the layers of the results there (not a region), and the
 	// time series of that pixel if one was computed (lastSeries); off, the click chooses regions again
-	var querying = false, lastSeries = null, queryRun = 0;
+	// queryPending: the requests of the last query not yet answered (its values, its series): the clicks meanwhile are
+	// left out, so that a series of a pixel is not computed again and again
+	var querying = false, lastSeries = null, queryRun = 0, queryPending = 0, queryBusyNote = null;
 	var queryOut = ui.Panel([], ui.Panel.Layout.flow('vertical'), {shown: false, maxWidth: '360px', maxHeight: '420px'});
 	var queryButton = ui.Button({label: t('query'), onClick: function () {
 		querying = !querying;
 		queryButton.setLabel(t(querying ? 'queryOn' : 'query'));
 		if (!querying) {
-			queryRun += 1;
+			queryRun += 1;  // the answers on the way are left out
+			queryPending = 0;
+			queryBusyNote = null;
 			queryOut.clear();
 			queryOut.style().set('shown', false);
 		}
@@ -26212,6 +26218,14 @@ var MonitorEO = (function () {
 	// The values at the point COORDS of the layers of images on the map (shown), at the scale of the map view, as the
 	// Inspector of the Code Editor; then the time series computed last, at that pixel
 	function queryPixel(coords) {
+		if (queryPending > 0) {  // still computing: the click is left out, and it says so (once)
+			if (!queryBusyNote) {
+				queryBusyNote = ui.Label(t('queryBusy'), {fontSize: '12px', color: '#b00020'});
+				queryOut.add(queryBusyNote);
+			}
+			return;
+		}
+		queryBusyNote = null;
 		var id = ++queryRun, point = ee.Geometry.Point([coords.lon, coords.lat]);
 		var scale = Math.max(1, Math.round(map.getScale()));
 		var images = [], names = [];
@@ -26235,23 +26249,50 @@ var MonitorEO = (function () {
 		} else {
 			var wait = ui.Label(t('computing'), SMALL);
 			values.add(wait);
-			ee.List(images.map(function (img) {
-				return img.reduceRegion({reducer: ee.Reducer.first(), geometry: point, scale: scale});
-			})).evaluate(function (got, error) {
-				if (id !== queryRun) return;
-				values.remove(wait);
-				if (error) return values.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
-				got.forEach(function (v, k) {
-					var bands = Object.keys(v || {});
-					var text = bands.length ? bands.map(function (b) {
-						return (bands.length > 1 ? b + ' ' : '') + (v[b] === null ? t('queryNoData') : shortNum(v[b]));
-					}).join(' \u00b7 ') : t('queryNoData');
-					values.add(ui.Label(names[k] + ': ' + text, {fontSize: '12px', margin: '2px 8px'}));
+			queryPending += 1;
+			try {
+				ee.List(images.map(function (img) {
+					return img.reduceRegion({reducer: ee.Reducer.first(), geometry: point, scale: scale});
+				})).evaluate(function (got, error) {
+					if (id !== queryRun) return;
+					answered();
+					values.remove(wait);
+					if (error) return values.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
+					got.forEach(function (v, k) {
+						var bands = Object.keys(v || {});
+						var text = bands.length ? bands.map(function (b) {
+							return (bands.length > 1 ? b + ' ' : '') + (v[b] === null ? t('queryNoData') : shortNum(v[b]));
+						}).join(' \u00b7 ') : t('queryNoData');
+						values.add(ui.Label(names[k] + ': ' + text, {fontSize: '12px', margin: '2px 8px'}));
+					});
+					values.add(ui.Label(fmt(t('queryScale'), num(scale)), SMALL));
 				});
-				values.add(ui.Label(fmt(t('queryScale'), num(scale)), SMALL));
-			});
+			} catch (err) {  // an error before Earth Engine: no answer will come
+				answered();
+				values.clear();
+				values.add(ui.Label(String(err.message || err), {fontSize: '12px', color: '#b00020'}));
+			}
 		}
-		if (lastSeries) pixelSeries(id, point, coords, series);
+		if (lastSeries) {
+			queryPending += 1;
+			try {
+				pixelSeries(id, point, coords, series);
+			} catch (err) {  // an error before Earth Engine: no answer will come
+				answered();
+				series.clear();
+				series.add(ui.Label(String(err.message || err), {fontSize: '12px', color: '#b00020'}));
+			}
+		}
+	}
+
+	// A request of the last query answered: when none is left, a click queries again (and the note of a click left out
+	// goes)
+	function answered() {
+		queryPending = Math.max(0, queryPending - 1);
+		if (!queryPending && queryBusyNote) {
+			queryOut.remove(queryBusyNote);
+			queryBusyNote = null;
+		}
 	}
 
 	// The time series computed last (lastSeries: its spec, steps, metric and scale) at the pixel POINT, under the values
@@ -26262,6 +26303,7 @@ var MonitorEO = (function () {
 		mo.series(ls.spec, pixel, 1, ls.metric, 'mean', ls.scale, state.info && state.info.crs, ls.steps,
 			function (error, rows) {
 				if (id !== queryRun) return;
+				answered();
 				out.remove(wait);
 				if (error) return out.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
 				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));

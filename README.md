@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Earth Engine app**: «Query pixel», on the map: on, a click gives the value at that point of each layer of the results shown on the map (at the scale of the map view, as the Inspector of the Code Editor), and the time series computed last in that region at that pixel, with the same data, dates, step and metric (the value of the pixel, at the scale of that series); off, a click chooses the regions again.
+- **Earth Engine app**: «Query pixel», on the map: on, a click gives the value at that point of each layer of the results shown on the map (at the scale of the map view, as the Inspector of the Code Editor), and the time series computed last in that region at that pixel, with the same data, dates, step and metric (the value of the pixel, at the scale of that series); a click while the one before is still computing is left out, and it says so; off, a click chooses the regions again.
 
 ### [v0.3.120](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.120) · 2026-12-19 · package 0.3.130
 
