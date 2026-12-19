@@ -1,7 +1,7 @@
 """The depth to bedrock of SoilGrids (monitoreo.bedrock): its citation and licence in the asset and in the results of
-the tools (assets.cite), the manifest of its ingestion and the check of the downloaded file, without Earth Engine."""
+the tools (assets.cite), the manifest of its ingestion and the check of the clipped file, without Earth Engine."""
 
-import hashlib
+import numpy as np
 
 import pytest
 
@@ -23,7 +23,10 @@ def test_the_asset_carries_its_licence_and_citation():
 	assert 'Share-Alike' in m['license_notice'] and 'Keep open' in m['license_notice']
 	assert m['doi'] == 'https://doi.org/10.1002/2016MS000686' and m['unit'] == 'cm'
 	assert bedrock.SOURCE in m['description'] and bedrock.SHA256 in m['description']
-	assert m['modifications'].startswith('modified by MonitorEO: none of the values')
+	assert 'offered under the ODbL 1.0' in m['description'] and 'of Spain' in m['title']
+	assert m['modifications'].startswith('modified by MonitorEO: clipped to the rectangle of Spain (-18.2, 27.6, 4.4, '
+	                                     '43.9)') and 'none of the values changed' in m['modifications']
+	assert m['bbox'] == '-18.2,27.6,4.4,43.9' and bedrock.ASSET.endswith('_es')
 	assert all(isinstance(v, str) for v in m.values())  # properties of an asset: texts
 
 
@@ -37,22 +40,48 @@ def test_the_manifest_of_the_ingestion():
 	assert man['properties'] == bedrock.metadata()
 
 
-def test_a_file_that_is_not_that_of_isric_is_refused(tmp_path, monkeypatch):
-	p = tmp_path / bedrock.FILE
-	p.write_bytes(b'not a geotiff')
-	with pytest.raises(ValueError, match='a download that stopped'):
-		bedrock.check(str(p))
-	monkeypatch.setattr(bedrock, 'SIZE', 13)
-	with pytest.raises(ValueError, match='SHA-256'):
-		bedrock.check(str(p))
-	monkeypatch.setattr(bedrock, 'SHA256', hashlib.sha256(b'not a geotiff').hexdigest())
-	bedrock.check(str(p))  # its size and hash: it is
+def test_the_window_of_spain():
+	c0, r0, cols, rows = bedrock.window(bedrock.BBOX)
+	assert (c0, r0) == (int((180 - 18.2) * 480), int(round((83.99916720600001 - 43.9) * 480 - 0.5)))
+	assert cols == round(22.6 * 480) and rows in (round(16.3 * 480), round(16.3 * 480) + 1)
+	with pytest.raises(ValueError, match='west < east'):
+		bedrock.window((4.4, 27.6, -18.2, 43.9))
+
+
+def test_a_file_that_is_not_the_clip_is_refused(tmp_path):
+	gdal = pytest.importorskip('osgeo.gdal')
+	from osgeo import osr
+	bbox = (-3.5, 37.0, -3.0, 37.5)
+	c0, r0, cols, rows = bedrock.window(bbox)
+	srs = osr.SpatialReference()
+	srs.ImportFromEPSG(4326)
+
+	def write(path, dtype=gdal.GDT_Int32, nodata=-32768, shift=0.0):
+		ds = gdal.GetDriverByName('GTiff').Create(str(path), cols, rows, 1, dtype)
+		ds.SetGeoTransform((bedrock.ORIGIN[0] + c0 * bedrock.PIXEL + shift, bedrock.PIXEL, 0,
+		                    bedrock.ORIGIN[1] - r0 * bedrock.PIXEL, 0, -bedrock.PIXEL))
+		ds.SetProjection(srs.ExportToWkt())
+		ds.GetRasterBand(1).SetNoDataValue(nodata)
+		ds.GetRasterBand(1).WriteArray(np.zeros((rows, cols), 'int32'))
+		ds = None
+		return str(path)
+
+	bedrock.check(write(tmp_path / 'ok.tif'), bbox)
+	with pytest.raises(ValueError, match='not on the grid'):
+		bedrock.check(write(tmp_path / 'shift.tif', shift=0.001), bbox)
+	with pytest.raises(ValueError, match='band Int16'):
+		bedrock.check(write(tmp_path / 'int16.tif', gdal.GDT_Int16), bbox)
+	with pytest.raises(ValueError, match='pixels, not'):
+		bedrock.check(write(tmp_path / 'ok2.tif'), bedrock.BBOX)
+	(tmp_path / 'x.tif').write_bytes(b'not a geotiff')
+	with pytest.raises(ValueError, match='not a GeoTIFF'):
+		bedrock.check(str(tmp_path / 'x.tif'), bbox)
 
 
 def test_the_command_line(capsys):
 	with pytest.raises(SystemExit):
 		bedrock.main(['--help'])
-	assert 'download' in capsys.readouterr().out
+	assert 'clip' in capsys.readouterr().out
 
 
 class FakeResponse:
