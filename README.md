@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Field app** (fix): A variable with a single metric (SCD, the days with snow; SMOD, the melt-out day; SCF, CF; BURNDATE) shows it, fixed, in **Métrica de las imágenes**, which was blank, and SMOD its annual step, fixed; the dates, the season and the step are checked before connecting with Earth Engine; **Cancelar el cálculo** stops waiting for a running computation (Earth Engine may finish it, but its result is not kept); buttons of at least 44 px, a visible keyboard focus and names for the screen readers of the icon buttons (MonitorEO Campo 0.5.7).
+
 ### [v0.3.115](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.115) · 2026-12-19 · package 0.3.125
 
 - **Assistant** (fix): The standardized anomalies (`anomalies`) and the recovery after a disturbance (`recovery_metrics`, `recovery_map`) are results: each one has its card (its table, chart or map, and its files) and goes to the report, which left them out; the map of the recovery is drawn from the share of the loss recovered (0 to 100 %), with its legend; the model still gets their values (the episodes, S95, RRT...), cut as those of the other tools it reads.
