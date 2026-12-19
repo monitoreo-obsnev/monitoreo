@@ -2,5 +2,7 @@
 
 
 def classFactory(iface):
+	from . import i18n
+	i18n.install()  # the interface in the language of QGIS (Spanish or English), before its texts are made
 	from .plugin import MonitorEOPlugin
 	return MonitorEOPlugin(iface)

@@ -187,7 +187,9 @@ region) and download_variables (several variables and metrics on aligned grids o
 pixel size, over its ecoregions: the input variables of a model). Seasonal trends (Mann-Kendall test and Sen's slope
 of each month, 16 days or year over the years): trend_table (over regions), trend_map and download_trend (on each
 pixel); with test 'hamed-rao' (Hamed & Rao 1998) or 'tfpw' (trend-free pre-whitening, Yue et al. 2002), corrected for
-the autocorrelation of the yearly values, which makes the plain test find significant trends too often. By day of the year: time_series with doy, a line per year (phenology, snow seasons), or the seasonal profile of
+the autocorrelation of the yearly values, which makes the plain test find significant trends too often; on a map, fdr
+(e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
+of alpha (with many pixels, about alpha of those without a trend come out significant). By day of the year: time_series with doy, a line per year (phenology, snow seasons), or the seasonal profile of
 one or two variables on two y axes with interannual (the metric between the years of each month, 16 days or day,
 default median) and other_variable (and other_sensor), e.g. the median NDSI and NDVI of each month of 2018-2024; each
 y axis goes from the minimum to the maximum of its own variable, or as ylim and other_ylim say. Comparison of a
@@ -1331,10 +1333,14 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
               band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
               band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
               where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
-              quick: bool = False, percentiles: Optional[List[float]] = None, preview: bool = True):
+              quick: bool = False, percentiles: Optional[List[float]] = None, preview: bool = True,
+              fdr: Optional[float] = None):
 	"""Map of the trend of a part of the year computed on each pixel (see trend_table): part is the month (1-12)
 	with step 'monthly', 1-23 with '16-day', nothing with 'annual'; output 'slope' (Sen, per year), 'tau', 'z',
-	'p_value', 'intercept' or 'n' (years with data); alpha (e.g. 0.05) keeps only the significant pixels. Returns
+	'p_value', 'intercept' or 'n' (years with data); alpha (e.g. 0.05) keeps only the significant pixels, or fdr
+	(e.g. 0.1, instead of alpha) those significant at that false discovery rate of Benjamini-Hochberg over all the
+	pixels of the region (fewer false positives among many pixels; Wilks 2016 recommends fdr = 2 alpha; the result
+	gives its threshold p_star and the number of pixels m). Returns
 	the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview. quick: only the tiles, at once
 	(without the preview, and with a fixed colour ramp instead of that of the map). percentiles (default [1, 99]) or
 	vmin and vmax: the colour ramp (tau and p_value: fixed). Required: region, start and end, and variable and sensor
@@ -1344,10 +1350,10 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
 	thumb = None if quick or not preview else _out(_stem('trend', _data(variable, sensor, source), step, part, output,
-	                                                     _test_stem(test)), 'png')
+	                                                     _test_stem(test), f'fdr{fdr:g}' if fdr else None), 'png')
 	res = services.trend_map(region, variable, sensor, start, end, step, part, output, metric, season=season,
 	                         quality=quality, alpha=alpha, test=test, vmin=vmin, vmax=vmax, thumbnail=thumb, quick=quick,
-	                         where=where, percentiles=percentiles, **source)
+	                         where=where, percentiles=percentiles, fdr=fdr, **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1360,20 +1366,22 @@ def download_trend(region: dict, variable: Optional[str] = None, sensor: Optiona
                    band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                    band_offset: Optional[float] = None, unit: Optional[str] = None,
                    where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
-                   percentiles: Optional[List[float]] = None) -> str:
+                   percentiles: Optional[List[float]] = None, fdr: Optional[float] = None) -> str:
 	"""Download the trend of a part of the year on each pixel (see trend_map) to a GeoTIFF on this computer with
-	the bands slope, tau, z, p_value, intercept and n. For small regions (Earth Engine computes it in tiles).
+	the bands slope, tau, z, p_value, intercept and n (alpha or fdr: only the significant pixels, see trend_map). For
+	small regions (Earth Engine computes it in tiles).
 	percentiles or vmin, vmax: its colours.
 	Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
-	stem = _stem('trend', _data(variable, sensor, source), step, part, start, end, _test_stem(test))
+	stem = _stem('trend', _data(variable, sensor, source), step, part, start, end, _test_stem(test),
+	             f'fdr{fdr:g}' if fdr else None)
 	return _text(services.download_trend(region, variable, sensor, start, end, step, part, metric, season=season,
 	                                     quality=quality, alpha=alpha, test=test, resolution=resolution, crs=crs,
 	                                     path=_out(stem, 'tif'), where=where, vmin=vmin, vmax=vmax,
-	                                     percentiles=percentiles, **source))
+	                                     percentiles=percentiles, fdr=fdr, **source))
 
 
 @tool

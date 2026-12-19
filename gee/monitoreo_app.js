@@ -26,8 +26,8 @@ var CATALOG = {
     "issue": "En GitHub: p\u00fablico, con una cuenta de GitHub; puedes pegar pantallazos y seguir la respuesta"
    },
    "links": {
-    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.132",
-    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.132"
+    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.133",
+    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.133"
    }
   },
   "logos": [
@@ -39,7 +39,7 @@ var CATALOG = {
   "name": "MonitorEO-OBSNEV",
   "released": "2026-12-19",
   "repository": "https://github.com/monitoreo-obsnev/monitoreo",
-  "version": "0.3.132"
+  "version": "0.3.133"
  },
  "classes": {
   "biomes": {
@@ -23152,6 +23152,81 @@ var MonitorEO = (function () {
 		return out.updateMask(n.gte(minYears || MIN_YEARS));
 	}
 
+	// trends.check_fdr, fdr_edges, bh_threshold, fdr_histogram, fdr_counts and fdr_mask: the pixels significant at
+	// the false discovery rate Q of Benjamini & Hochberg (1995) over the region, from a histogram of log10 p (of every
+	// pixel of the data, or of those under FDR_POINTS random points in a bigger region, as trends.FDR_PIXELS)
+	var FDR_BINS = 1200, FDR_LOG_MIN = -12;
+	function checkFdr(fdr, alpha) {
+		if (fdr === null || fdr === undefined || fdr === false) return null;
+		var q = Number(String(fdr).trim().replace(',', '.'));  // a decimal comma too, as the panel writes it
+		if (String(fdr).trim() === '') q = NaN;
+		if (!isFinite(q) || !(q > 0 && q < 1)) {
+			throw new Error('fdr must be between 0 and 1 (e.g. 0.1; Wilks 2016: q = 2 alpha), not ' + fdr);
+		}
+		if (alpha) {
+			throw new Error('give alpha (the pixels with p < alpha) or fdr (the false discovery rate of ' +
+				'Benjamini-Hochberg), not both');
+		}
+		return q;
+	}
+	function fdrEdges(bins, logMin) {
+		bins = bins || FDR_BINS;
+		logMin = logMin === undefined ? FDR_LOG_MIN : logMin;
+		var out = [];
+		for (var k = 0; k < bins; k++) out.push(Math.pow(10, logMin + (k + 1) * (-logMin) / bins));
+		return out;
+	}
+	function bhThreshold(counts, q, bins, logMin) {
+		bins = bins || FDR_BINS;
+		counts = counts.map(function (c) { return Math.round(c || 0); });
+		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a trend (fdr_mask)
+		if (counts.length !== bins) {
+			throw new Error('the histogram of the p-values has ' + counts.length + ' bins, not ' + bins);
+		}
+		var m = counts.reduce(function (a, b) { return a + b; }, 0);
+		if (!m) return {q: q, p_star: null, m: 0, significant: 0};
+		var edges = fdrEdges(bins, logMin), pStar = 0, significant = 0, cumulative = 0;
+		for (var k = 0; k < bins; k++) {
+			cumulative += counts[k];
+			if (counts[k] && edges[k] <= cumulative / m * q) {
+				pStar = edges[k];
+				significant = cumulative;
+			}
+		}
+		return {q: q, p_star: pStar, m: m, significant: significant};
+	}
+	// with SAMPLE (a number of points), on the pixels of SCALE under that many random points (each the p-value of one
+	// pixel of the data, not of bigger pixels nor averaged: trends.FDR_PIXELS), its histogram in 'histogram'
+	var FDR_PIXELS = 250000, FDR_POINTS = 20000;
+	function fdrHistogram(img, geometry, scale, sample) {
+		var lp = img.select('p_value').max(Math.pow(10, FDR_LOG_MIN)).min(1 - 1e-9).log10();
+		if (sample) {
+			var points = ee.FeatureCollection.randomPoints({region: geometry, points: sample, seed: 0, maxError: 1});
+			return lp.rename('lp').sampleRegions({collection: points, scale: scale, geometries: false, tileScale: 4})
+				.filter(ee.Filter.notNull(['lp'])).reduceColumns(ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS), ['lp']);
+		}
+		return lp.reduceRegion({reducer: ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS).unweighted(),
+			geometry: geometry, scale: scale, maxPixels: 1e13, tileScale: 4});
+	}
+	function fdrCounts(histogram) {
+		var rows = (histogram || {}).p_value || (histogram || {}).histogram || [];
+		return rows.map(function (row) { return row[1]; });
+	}
+	// IMG with only the pixels with p <= p* of the threshold INFO (bhThreshold)
+	function fdrApply(img, info) {
+		return img.updateMask(info.p_star ? img.select('p_value').lte(info.p_star) : ee.Image.constant(0));
+	}
+	// trends.fdr_note
+	function fdrNote(info, lang) {
+		var es = lang === 'es';
+		var head = 'FDR q = ' + info.q + ' (Benjamini-Hochberg)';
+		if (!info.m) return head + (es ? ': ning\u00fan p\u00edxel con tendencia' : ': no pixel with a trend');
+		if (!info.p_star) return head + (es ? ': ning\u00fan p\u00edxel significativo de ' : ': no significant pixel of ') + info.m;
+		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
+			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
+			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '');
+	}
+
 	// trends.vis
 	function trendVis(output, lo, hi) {
 		if (output === 'tau') return {min: -1, max: 1, palette: DIVERGING};
@@ -24846,6 +24921,8 @@ var MonitorEO = (function () {
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
 		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
+		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
+		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
@@ -25106,6 +25183,11 @@ var MonitorEO = (function () {
 			trendPart: 'Parte del a\u00f1o del mapa', output: 'Resultado', o_slope: 'Pendiente de Sen (por a\u00f1o)',
 			o_tau: '\u03c4 de Kendall', o_z: 'Z de Mann-Kendall', o_p_value: 'p-valor', o_intercept: 'Valor inicial',
 			o_n: 'A\u00f1os con datos', significant: 'Solo p\u00edxeles con tendencia significativa (p < 0,05)',
+			fdr: 'O los significativos con una tasa de falsos descubrimientos q =',
+			fdrNote: 'Benjamini-Hochberg sobre todos los p\u00edxeles de la regi\u00f3n: de los p\u00edxeles que salen significativos, ' +
+				'se espera que una fracci\u00f3n q como mucho sean falsos (con p < 0,05, un 5 % de los p\u00edxeles sin ' +
+				'tendencia salen significativos). Earth Engine calcula primero el umbral p* con un histograma de los ' +
+				'p. Wilks (2016) recomienda q = 2\u00b7alfa, p. ej. 0,1.',
 			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelaci\u00f3n)',
 			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelaci\u00f3n de los valores ' +
 				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de m\u00e1s.',
@@ -25485,6 +25567,11 @@ var MonitorEO = (function () {
 			trendPart: 'Part of the year of the map', output: 'Output', o_slope: 'Sen\'s slope (per year)',
 			o_tau: 'Kendall\'s \u03c4', o_z: 'Mann-Kendall Z', o_p_value: 'p-value', o_intercept: 'Initial value',
 			o_n: 'Years with data', significant: 'Only pixels with a significant trend (p < 0.05)',
+			fdr: 'Or those significant at a false discovery rate q =',
+			fdrNote: 'Benjamini-Hochberg over all the pixels of the region: of the pixels that come out significant, at ' +
+				'most a share q are expected to be false (with p < 0.05, 5 % of the pixels without a trend come out ' +
+				'significant). Earth Engine computes the threshold p* first, from a histogram of the p-values. ' +
+				'Wilks (2016) recommends q = 2 alpha, e.g. 0.1.',
 			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
 			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
 				'yearly values, which makes Mann-Kendall find significant trends too often.',
@@ -25703,6 +25790,7 @@ var MonitorEO = (function () {
 		// fraction of those of the region (min_coverage; null: all of them)
 		minCoverage: null,
 		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', trendPart: 7, output: 'slope', significant: false,
+		fdr: null, fdrQ: '0.1',
 		animStep: 'annual', animMetric: 'median', doy: false,
 		// the colour range of every map (Colour range, with the options of Map): its percentiles (maps.STRETCH by
 		// default) and the minimum and maximum given ('': from its percentile); the animation, one range for every frame
@@ -28568,17 +28656,30 @@ var MonitorEO = (function () {
 		var part = step === 'annual' ? 0 : state.trendPart;
 		if (step === '16-day' && part > 23) part = 23;
 		var geom = state.region.geometry();
-		var img = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest);
-		if (state.significant) img = img.updateMask(img.select('p_value').lt(0.05));
+		var q = mo.checkFdr(state.fdr);  // before Earth Engine
+		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest);
+		var cr = colourRange();  // tau and p_value keep their fixed ramps
+		var id = start();
+		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
+		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
+		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
+		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
+		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
+		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
+			var info = mo.bhThreshold(mo.fdrCounts(h), q);
+			info.scale = fdrScale;
+			if (fdrSample) info.sampled = true;
+			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang));
+		}));
+		function draw(img, fdrNote) {
 		img = img.clipToCollection(state.region);
 		var output = state.output;
 		var band = img.select(output);
-		var name = title(e, [mo.partLabel(step, part, state.lang), t('o_' + output)].concat(testName()));
+		var name = title(e, [mo.partLabel(step, part, state.lang), t('o_' + output)].concat(testName(),
+			fdrNote ? [fdrNote] : []));
 		var value = unitText(e, state.trendMetric);
 		var unit = output === 'slope' ? (value ? value + ' / ' + (state.lang === 'es' ? 'a\u00f1o' : 'year') : '') :
 			output === 'intercept' ? value : '';
-		var cr = colourRange();  // tau and p_value keep their fixed ramps
-		var id = start();
 		function add(vis, stretch) {
 			map.addLayer(band, vis, name);
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
@@ -28607,6 +28708,7 @@ var MonitorEO = (function () {
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
 			add(withGiven(mo.trendVis(output, auto.min, auto.max) || auto), stretch);
 		}));
+		}
 	}
 
 	// the trend test in the titles (none for Mann-Kendall)
@@ -28636,7 +28738,24 @@ var MonitorEO = (function () {
 		}
 		var outputs = mo.OUTPUTS.map(function (o) { return {value: o, label: t('o_' + o)}; });
 		w.push(row(ui.Label(t('output')), select(outputs, state.output, function (v) { state.output = v; }, '190px')));
-		w.push(check(t('significant'), state.significant, function (v) { state.significant = v; }));
+		w.push(check(t('significant'), state.significant, function (v) {
+			state.significant = v;
+			if (v && state.fdr) {  // one threshold of the p-values: p < 0.05 or the false discovery rate
+				state.fdr = null;
+				render();
+			}
+		}));
+		w.push(row(check(t('fdr'), Boolean(state.fdr), function (v) {
+			state.fdr = v ? (String(state.fdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
+			if (v && state.significant) {
+				state.significant = false;
+				render();
+			}
+		}), box(state.fdrQ, function (v) {
+			state.fdrQ = v;
+			if (state.fdr) state.fdr = v;  // checked when the map is made (mo.checkFdr)
+		}, '50px')));
+		w.push(ui.Label(t('fdrNote'), SMALL));
 		w.push(ui.Label(t('colourRangeSee'), SMALL));
 		w.push(button(t('trendMap'), guarded(trendMap)));
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no trends
@@ -29147,7 +29266,7 @@ var MonitorEO = (function () {
 			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'min_coverage'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
 		trend_map: {group: 'trends', button: 'trendMap',
-			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test'].concat(SOURCE, PIXELS, RANGE),
+			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr'].concat(SOURCE, PIXELS, RANGE),
 			defaults: {step: 'annual', output: 'slope', metric: 'mean', test: 'mk'}},
 		burn_severity: {group: 'fire', button: 'burn',
 			takes: ['region', 'sensor', 'collection', 'start', 'end', 'other_start', 'other_end', 'index', 'metric',
@@ -29161,7 +29280,7 @@ var MonitorEO = (function () {
 	// the order of the parameters written, as that of the arguments of the services
 	var PARAMETER_ORDER = ['region', 'line', 'variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer',
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
-		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat', 'alpha',
+		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat', 'alpha', 'fdr',
 		'test', 'doy', 'other_variable', 'other_sensor', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
@@ -29421,7 +29540,8 @@ var MonitorEO = (function () {
 		}
 		if (analysis === 'trend_map') {
 			p.output = state.output;
-			if (state.significant) p.alpha = 0.05;
+			if (state.fdr) p.fdr = mo.checkFdr(state.fdr);  // a number (a decimal comma too); an error if not valid
+			else if (state.significant) p.alpha = 0.05;
 		}
 		if (analysis === 'timelapse') {
 			p.step = state.animStep;
@@ -30048,6 +30168,16 @@ var MonitorEO = (function () {
 			if (o.alpha === undefined) state.significant = false;
 			else if (Number(o.alpha) === 0.05) state.significant = true;
 			else skip('alpha', t('onlyAlpha'));
+			if (o.fdr === undefined || o.fdr === null) state.fdr = null;
+			else {
+				try {
+					state.fdr = mo.checkFdr(o.fdr, state.significant ? 0.05 : null);
+					state.fdrQ = String(state.fdr);
+				} catch (err) {
+					state.fdr = null;
+					skip('fdr', err.message || String(err));
+				}
+			}
 		}
 		if (analysis === 'region_stats') {  // the zones of Gradients
 			var zones = o.zones;

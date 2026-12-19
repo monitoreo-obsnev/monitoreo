@@ -217,10 +217,10 @@ def test_the_window_of_a_series_and_the_panel_offer_the_true_colour(plugin):
 	conditions «Only the pixels where») and the stretch of its first true colour."""
 	results, dock = _read('results.py'), _read('dock.py')
 	assert "setObjectName('map_choice')" in results and "setObjectName('map_kind')" in results
-	assert "if not trends and res.get('rgb'):" in results and "row.addWidget(QLabel('Layer'))" in results
+	assert "if not trends and res.get('rgb'):" in results and "row.addWidget(QLabel(tr('Layer')))" in results
 	assert "kind.currentData() if kind else 'index'" in results
 	assert "res['rgb'] = services.has_rgb(var['variable'], var['sensor'], var['collection'])" in dock
-	assert "f.addRow('Layer', info(self.map_kind, HELP['map_kind']))" in dock
+	assert "f.addRow(tr('Layer'), info(self.map_kind, HELP['map_kind']))" in dock
 	assert "('variable', 'sensor', 'collection', 'quality', 'season', 'where')" in dock  # the where of the series
 	assert "kept['rgb_stretch'] = (c['min'], c['max'])" in dock and "f'{label} · true colour'" in dock
 	for name in ('download_rgb', 'rgb_map'):
