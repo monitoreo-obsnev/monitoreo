@@ -799,8 +799,8 @@
     ul.innerHTML = points.map(function (p) {
       return '<li data-id="' + p.id + '"><div><div class="name">' + esc(p.name) + '</div><div class="sub">' +
         p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + '</div></div><div class="acts">' +
-        '<button class="small" data-act="an">' + t('Analizar') + '</button><button class="small" data-act="ren">✎</button>' +
-        '<button class="small" data-act="del">🗑</button></div></li>';
+        '<button class="small" data-act="an">' + t('Analizar') + '</button><button class="small" data-act="ren" title="' + t('Renombrar') + '" aria-label="' + t('Renombrar') + '">✎</button>' +
+        '<button class="small" data-act="del" title="' + t('Borrar') + '" aria-label="' + t('Borrar') + '">🗑</button></div></li>';
     }).join('');
   }
   $('point-list').onclick = function (ev) {
@@ -934,7 +934,7 @@
     var u = unitText(e, 'mean');
     $('an-varinfo').textContent = (i18n.lang === 'en' ? (e.vname_en || e.vname) : (e.vname || e.vname_en)) + (u ? ' · ' + u : '') +
       ' · ' + e.dr + (e.metric ? ' · ' + t('solo métrica {0}', e.metric) : '') + ' · ' + t('Datos: {0}', mo.dataSource(e));
-    if (e.metric) $('an-metric').value = e.metric;
+    metricInfo(e);
     $('an-test').disabled = st;
     var noTopo = mo.noTopographic(e);  // why the topographic correction cannot be applied, or null
     $('an-topo').disabled = Boolean(noTopo);
@@ -942,6 +942,32 @@
     $('an-snowndsi').disabled = !snowNdsiApplies(e);
     $('an-help').classList.toggle('hidden', !mo.wikiSection(e.index, i18n.lang));
   }
+  // The metric of a variable that has only one (SCD: the days with snow; SMOD: the melt-out day; SCF, CF: the mean;
+  // BURNDATE: the min), shown and fixed, and the step of SMOD (one day a year: annual, mo.checkStep); the others choose
+  // among the metrics of the form, and their step
+  function metricInfo(e) {
+    var m = $('an-metric'), own = m.querySelector('option[data-own]');
+    if (own) own.remove();
+    if (!e.static && e.metric) {
+      if (!m.querySelector('option[value="' + e.metric + '"]')) {
+        own = document.createElement('option');
+        own.value = e.metric;
+        own.setAttribute('data-own', '');
+        own.textContent = OWN_METRICS[e.metric] ? t(OWN_METRICS[e.metric]) : e.metric;
+        m.appendChild(own);
+      }
+      m.value = e.metric;
+    } else {  // the metric the user chose last (that of the form), not that of the variable before
+      var saved = S['an-metric'];
+      m.value = saved && m.querySelector('option[value="' + saved + '"]') ? saved : 'mean';
+    }
+    m.disabled = Boolean(e.static || e.metric);
+    var melt = !e.static && mo.isMelt(e.metric);
+    if (melt) $('an-step').value = 'annual';
+    else $('an-step').value = S['an-step'] || 'monthly';  // the step the user chose last, not the annual of SMOD
+    $('an-step').disabled = Boolean(e.static) || melt;
+  }
+  var OWN_METRICS = {days: 'días con nieve', melt: 'día de fusión de la nieve'};
   // The pixel filters of the analysis: the defaults of MonitorEO, with the options checked that apply to E
   function qualityOf(e) {
     var q = {};
@@ -986,6 +1012,7 @@
     if (S[id]) $(id).value = S[id];
     $(id).addEventListener('change', function () { S[id] = $(id).value; saveSettings(); });
   });
+  metricInfo(entry());  // the own metric and step of the variable, over those saved
 
   function season() {
     var t = $('an-season').value.trim();
@@ -1008,7 +1035,8 @@
       params.period = o.period;
       if (!params.period || !params.period[0] || !params.period[1]) throw new Error(t('elige las fechas'));
       params.metric = e.metric || o.metric || 'mean';
-      params.step = o.step || 'monthly';
+      params.step = mo.isMelt(params.metric) ? 'annual' : o.step || 'monthly';
+      mo.checkStep(params.metric, params.step);
       params.season = o.season || null;
       opts.period = params.period;
       opts.metric = params.metric;
@@ -1047,7 +1075,7 @@
     if (!p) return;
     $('an-name').textContent = p.name;
     $('an-coords').textContent = p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + ' · ' + mo.utmOf(p.lon, p.lat);
-    status(null);
+    if (!running) status(null);  // that of a computation going on stays, with its Cancel
     drawResults();
   }
   $('an-goto').onclick = function () {
@@ -1072,27 +1100,50 @@
     showStatus();
     clearInterval(ticker);
     if (busy && text && !error) ticker = setInterval(showStatus, 1000);
+    $('an-cancel').classList.toggle('hidden', !running || !text || Boolean(error));
   }
-  function run(label, f) {
+  // Run the computation F(point, project, checked) of LABEL; CHECK, if given, checks the choices first (dates, season,
+  // step...: chosen), before connecting with Earth Engine, and its answer goes to F. Cancel drops its result: Earth
+  // Engine cannot stop a computation it has started, but the app forgets it and can start another one
+  var runId = 0, running = false;  // RUNNING: a computation of run (not the precomputed cards) is going on
+  function run(label, f, check) {
     if (busy) return toast(t('Espera a que termine el cálculo en curso'));
-    var p = pointById(selected);
-    busy = true;
+    var p = pointById(selected), checked;
+    try {
+      checked = check ? check() : undefined;
+    } catch (e) {
+      return status(label + ': ' + errText(e), true);
+    }
+    var id = ++runId;
+    busy = running = true;
     runStart = Date.now();
     status(t('{0}… (conectando con Earth Engine)', label));
     var started = runStart;
     Promise.resolve().then(function () { return connect(); }).then(function (project) {
+      if (id !== runId) return null;
       status(t('{0}… (Earth Engine, proyecto {1})', label, project));
-      return f(p, project);
+      var say = function (text) { if (say.live()) status(text); };  // its progress, while it is not cancelled
+      say.live = function () { return id === runId; };
+      return f(p, project, checked, say);
     }).then(function (r) {
-      busy = false;
+      if (id !== runId) return;  // cancelled
+      busy = running = false;
       status(null);
       if (!r) return;
       return keep(r, p, started).then(drawResults);
     }).catch(function (e) {
-      busy = false;
+      if (id !== runId) return;
+      busy = running = false;
       status(label + ': ' + errText(e), true);
     });
   }
+  function cancelRun() {
+    if (!running) return;
+    runId++;
+    busy = running = false;
+    status(t('Cancelado: la app no esperará su resultado (Earth Engine puede acabarlo, pero no se guarda)'));
+  }
+  $('an-cancel').onclick = cancelRun;
 
   // A result of P, kept on the phone with when and how it was computed
   function keep(r, p, started) {
@@ -1125,7 +1176,7 @@
     });
   }
   $('an-value').onclick = function () {
-    run(t('Valor del periodo'), function (p, project) { return computeValue(p, chosen(), project); });
+    run(t('Valor del periodo'), function (p, project, c) { return computeValue(p, c, project); }, chosen);
   };
 
   // The time series: mo.series, as the Earth Engine app (ui.js fetchSeries)
@@ -1149,9 +1200,9 @@
     });
   }
   $('an-series').onclick = function () {
-    run(t('Serie temporal'), function (p, project) {
-      return computeSeries(p, chosen(), project, function (k, n) { status(t('Serie temporal… {0} de {1} pasos', k, n)); });
-    });
+    run(t('Serie temporal'), function (p, project, c, say) {
+      return computeSeries(p, c, project, function (k, n) { say(t('Serie temporal… {0} de {1} pasos', k, n)); });
+    }, function () { var c = chosen(); seriesSteps(c); return c; });  // its steps too, before connecting
   };
 
   // The trend of the annual values: seasonalBins → series → withParts → trendRows (ui.js trendTable)
@@ -1182,9 +1233,9 @@
     });
   }
   $('an-trend').onclick = function () {
-    run(t('Tendencia'), function (p, project) {
-      return computeTrend(p, chosen(), project, function (k, n) { status(t('Tendencia… {0} de {1} años', k, n)); });
-    });
+    run(t('Tendencia'), function (p, project, c, say) {
+      return computeTrend(p, c, project, function (k, n) { say(t('Tendencia… {0} de {1} años', k, n)); });
+    }, function () { var c = chosen(); trendYears(c); return c; });  // its years too, before connecting
   };
 
   // The layer of the variable around the point (3 km), coloured between its percentiles 1 and 99 (mo.visParams). It is
@@ -1254,10 +1305,10 @@
     });
   }
   $('an-layer').onclick = function () {
-    run(t('Capa en el mapa'), function (p, project) {
-      return computeLayer(p, chosen(), project, function (t) { status(i18n.t('Capa en el mapa… ({0})', t)); })
-        .then(function (r) { showLayer(r); return r; });
-    });
+    run(t('Capa en el mapa'), function (p, project, c, say) {
+      return computeLayer(p, c, project, function (t) { say(i18n.t('Capa en el mapa… ({0})', t)); })
+        .then(function (r) { if (say.live()) showLayer(r); return r; });
+    }, chosen);
   };
 
   // The quick card of PTS: one request per variable for all of them, each at its own pixels
@@ -1317,9 +1368,9 @@
     return {id: p.id + '|ficha|' + radius, kind: 'ficha', params: {radius: radius}, project: project, items: rows};
   }
   $('an-ficha').onclick = function () {
-    run(t('Ficha rápida'), function (p, project) {
+    run(t('Ficha rápida'), function (p, project, c, say) {
       var radius = Number($('an-radius').value);
-      return computeFicha([p], radius, function (k, n) { status(t('Ficha rápida… {0} de {1} variables', k, n)); })
+      return computeFicha([p], radius, function (k, n) { say(t('Ficha rápida… {0} de {1} variables', k, n)); })
         .then(function (out) { return fichaRecord(p, out[p.id], radius, project); });
     });
   };
