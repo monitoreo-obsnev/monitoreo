@@ -929,7 +929,8 @@ mo_recipes <- function(name = NULL) {
 #' A region of the functions of MonitorEO: protected areas by WDPA ID (\code{mo_wdpa()}), ecoregions of RESOLVE 2017
 #' by ID or by a point (\code{mo_ecoregion()}), biomes of RESOLVE 2017 by code or by a point (\code{mo_biome()}: the
 #' union of their ecoregions, a feature per biome), countries (\code{mo_country()}) and their administrative units of
-#' FAO GAUL 2025 (\code{mo_admin()}), the island at a point (\code{mo_island()}), oceans and seas by MRGID or name, or the
+#' FAO GAUL 2025 (\code{mo_admin()}), the island at a point (\code{mo_island()}), watersheds of HydroBASINS by
+#' HYBAS_ID or by a point (\code{mo_basin()}, with every basin upstream with \code{upstream = TRUE}), oceans and seas by MRGID or name, or the
 #' sea at a point (\code{mo_sea()}, the sea areas of the IHO: \code{mo_seas()}), a box (\code{mo_bbox()}), a
 #' point or a circle around it (\code{mo_point()}), GeoJSON (\code{mo_geojson()}) or an sf object
 #' (\code{mo_sf()}). Several features give a result per feature. A whole biome spans continents: give it
@@ -942,13 +943,17 @@ mo_recipes <- function(name = NULL) {
 #' @param iso3 ISO3 codes of countries, e.g. \code{"ESP"}.
 #' @param level level of the administrative units: 1 (regions, states, provinces...) or 2 (provinces, districts,
 #'   municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their codes of the INE, e.g. "18134", or
-#'   their names, e.g. "Monachil", found with \code{mo_admin_units()}: an error if several have that name).
+#'   their names, e.g. "Monachil", found with \code{mo_admin_units()}: an error if several have that name); for
+#'   \code{mo_basin()} at a point, the level of HydroBASINS, 1 (coarse) to 12 (detailed).
 #' @param lon,lat longitude and latitude (degrees).
 #' @param west,south,east,north limits of the box (degrees).
 #' @param buffer radius of the circle around the point, in metres (0: the pixel at the point).
 #' @param geojson a GeoJSON geometry, Feature or FeatureCollection (text or a list).
 #' @param name_field property of the GeoJSON features with their names.
 #' @param within another region (e.g. \code{mo_country("ESP")}): only the part of the biome inside it.
+#' @param upstream for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed). Its
+#'   outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, use level 12 or a
+#'   watershed delineated on a DEM (HydroBASINS comes from a DEM of about 450 m).
 #' @return A region (a list) for the other functions.
 #' @references UNEP-WCMC & IUCN (year). Protected Planet: The World Database on Protected Areas (WDPA) [On-line], month
 #'   and year of the version used. Cambridge, UK: UNEP-WCMC and IUCN. \url{https://www.protectedplanet.net}
@@ -965,6 +970,9 @@ mo_recipes <- function(name = NULL) {
 #'
 #' Flanders Marine Institute (2024). The intersect of the Exclusive Economic Zones and IHO sea areas, version 5.
 #'   Available online at \url{https://www.marineregions.org/}. \doi{10.14284/699}
+#'
+#' Lehner, B., & Grill, G. (2013). Global river hydrography and network routing: baseline data and new approaches to
+#'   study the world's large river systems. Hydrological Processes, 27(15), 2171--2186. \doi{10.1002/hyp.9740}
 #' @examples
 #' mo_wdpa(389011)            # Sierra Nevada National Park
 #' mo_ecoregion(lon = -3.3, lat = 37.1)
@@ -973,6 +981,7 @@ mo_recipes <- function(name = NULL) {
 #' mo_country("ESP")
 #' mo_admin(141938, level = 2)  # Granada: mo_admin_units("Granada", level = 2, country = "ESP")
 #' mo_island(lon = 2.9, lat = 39.6)
+#' mo_basin(lon = -3.6, lat = 37.1, level = 8, upstream = TRUE)  # the watershed upstream of a point
 #' mo_sea(3324)               # the Alboran Sea: mo_seas("alboran")
 #' mo_sea("Alboran Sea")
 #' mo_sea(lon = -2.5, lat = 36)
@@ -1047,6 +1056,15 @@ municipality_code <- function(name) {
 #' @rdname regions
 #' @export
 mo_island <- function(lon, lat) list(island_at = list(lon, lat))
+#' @rdname regions
+#' @export
+mo_basin <- function(id = NULL, lon = NULL, lat = NULL, level = NULL, upstream = FALSE) {
+  # HYBAS_IDs have ten digits, more than an integer of R: numbers, which Python takes as whole floats
+  r <- if (!is.null(id)) list(basin_id = as.list(as.numeric(id))) else list(basin_at = list(lon, lat),
+                                                                            level = as.integer(level))
+  if (isTRUE(upstream)) r$upstream <- TRUE
+  r
+}
 #' @rdname regions
 #' @export
 mo_sea <- function(id = NULL, lon = NULL, lat = NULL) {

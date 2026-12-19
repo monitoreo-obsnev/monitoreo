@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package**: The watersheds of HydroBASINS (HydroSHEDS) as regions: `{"basin_at": [lon, lat], "level": 1 to 12}` or `{"basin_id": HYBAS_ID}` (R `mo_basin()`), with `"upstream": true` the whole watershed upstream of the basin (its outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, level 12); in Python, `areas.basins_in` lists the watersheds of a box to choose them on a map, and `areas.save_region` writes any region to a GeoPackage, GeoJSON or shapefile, simplified by a tolerance that grows with its size (for the watersheds of the models of InVEST in ecoser). The QGIS plugin and the Earth Engine app do not offer them yet.
+
 ### [v0.3.122](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.122) · 2026-12-19 · package 0.3.132
 
 - **Python package, Command line, MCP server, Assistant, R package**: Without a metric (or a step), a variable with only one takes it, instead of an error: the mean of the snow cover and of the cloud frequency (SCF, CF), the days of the snow cover days (SCD) and the melt-out day of SMOD, with the step annual (one per year); the others keep the default of each tool (the median in maps, the mean in series, trends and recovery). Command line `--metric`/`--step`, MCP and R `metric`/`step`: empty is that default.

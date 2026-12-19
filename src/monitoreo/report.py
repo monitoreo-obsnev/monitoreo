@@ -1062,6 +1062,13 @@ def _region_text(region, names):
 	if 'sea_at' in region:
 		lon, lat = region['sea_at']
 		return f'Sea at the point {_num(lat)}, {_num(lon)} (lat., lon.; IHO sea areas, Marine Regions)'
+	if 'basin_id' in region or 'basin_at' in region:
+		up = ', with every basin upstream' if region.get('upstream') else ''
+		if 'basin_at' in region:
+			lon, lat = region['basin_at']
+			return (f"Watershed of level {areas.basin_level(region.get('level'))} of HydroBASINS at the point {_num(lat)}, {_num(lon)} "
+			        f'(lat., lon.){up}')
+		return '; '.join(f'Watershed {c} of HydroBASINS{up}' for c in areas.basin_ids(region['basin_id']))
 	if 'bbox' in region:
 		w, s, e, n = region['bbox']
 		return f'Rectangle of longitude {_num(w)} to {_num(e)} and latitude {_num(s)} to {_num(n)}'

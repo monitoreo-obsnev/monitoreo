@@ -375,6 +375,13 @@
    ],
    "credit": "Global Islands (Sayre et al. 2019, USGS and Esri), licence CC BY-SA 4.0"
   },
+  "WWF/HydroSHEDS/v1/Basins": {
+   "references": [
+    "lehner2008",
+    "lehner2013"
+   ],
+   "credit": "This product MonitorEO incorporates data from the HydroSHEDS database which is © World Wildlife Fund, Inc. (2006-2013) and has been used herein under license. WWF has not evaluated the data as altered and incorporated within MonitorEO, and therefore gives no warranty regarding its accuracy, completeness, currency or suitability for any particular purpose. Portions of the HydroSHEDS database incorporate data which are the intellectual property rights of © USGS (2006-2008), NASA (2000-2005), ESRI (1992-1998), CIAT (2004-2006), UNEP-WCMC (1993), WWF (2004), Commonwealth of Australia (2007), and Her Royal Majesty and the British Crown and are used under license. The HydroSHEDS database and more information are available at http://www.hydrosheds.org."
+  },
   "ESA/WorldCover/v100": {
    "references": [
     "zanaga2021"
@@ -810,6 +817,14 @@
   "sayre2019": {
    "citation": "Sayre, R., Noble, S., Hamann, S., Smith, R., Wright, D., Breyer, S., Butler, K., Van Graafeiland, K., Frye, C., Karagulle, D., Hopkins, D., Stephens, D., Kelly, K., Basher, Z., Burton, D., Cress, J., Atkins, K., Van Sistine, D. P., Friesen, B., et al. (2019). A new 30 meter resolution global shoreline vector and associated global islands database for the development of standardized ecological coastal units. Journal of Operational Oceanography, 12(sup2), S47–S56.",
    "doi": "10.1080/1755876X.2018.1529714"
+  },
+  "lehner2008": {
+   "citation": "Lehner, B., Verdin, K., & Jarvis, A. (2008). New global hydrography derived from spaceborne elevation data. Eos, Transactions American Geophysical Union, 89(10), 93–94.",
+   "doi": "10.1029/2008EO100001"
+  },
+  "lehner2013": {
+   "citation": "Lehner, B., & Grill, G. (2013). Global river hydrography and network routing: baseline data and new approaches to study the world's large river systems. Hydrological Processes, 27(15), 2171–2186.",
+   "doi": "10.1002/hyp.9740"
   },
   "zanaga2022": {
    "citation": "Zanaga, D., Van De Kerchove, R., Daems, D., De Keersmaecker, W., Brockmann, C., Kirches, G., Wevers, J., Cartus, O., Santoro, M., Fritz, S., Lesiv, M., Herold, M., Tsendbazar, N.-E., Xu, P., Ramoino, F., & Arino, O. (2022). ESA WorldCover 10 m 2021 v200 [Data set]. Zenodo.",
