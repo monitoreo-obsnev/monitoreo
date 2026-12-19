@@ -1245,13 +1245,17 @@ def _pixel(lon, lat, zoom):
 	return (lon + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
 
 
+RECOVERED_PALETTE = ['d7191c', 'fdae61', 'ffffbf', 'a6d96a', '1a9641']  # 0 to 100 % of the loss recovered
+
+
 def map_style(tool, args, result):
 	"""How the map of the GeoTIFF of a result is drawn, as in the other tools of MonitorEO: {'band' (its number),
 	'classes' ([{'value', 'label', 'color', 'dnbr_min', 'dnbr_max'}], or rdnbr_min and rdnbr_max)} for the burn severity,
 	its band severity with the colours of the classes of the USGS (dNBR) or of Miller & Thode 2007 (RdNBR, see
 	fire.map_style), and {'band': 1, 'classes'} for a categorical layer (its classes in the map, see
 	monitoreo.categorical.legend); {'band', 'min', 'max', 'palette'} for the RBR (its band rbr, with the
-	reversed diverging ramp of the Earth Engine app) and the other results with colours (their first band); {'band'
+	reversed diverging ramp of the Earth Engine app) and the other results with colours (their first band); the map of
+	the recovery (recovery_map), its band recovered_pct from 0 to 100 % with 'unit' and 'stretch'; {'band'
 	([1, 2, 3]: red, green and blue), 'min', 'max', 'text' (its legend)} for the true colour of the images (rgb_map,
 	download_rgb: the three bands stretched together from min to max, without a palette); None for those without
 	them."""
@@ -1260,6 +1264,10 @@ def map_style(tool, args, result):
 		return None
 	if tool == 'burn_severity':  # as in the QGIS plugin: fire.map_style
 		return fire.map_style(result.get('bands'))
+	bands = result.get('bands') if isinstance(result.get('bands'), list) else []
+	if tool == 'recovery_map' and 'recovered_pct' in bands:  # the share of the loss recovered, not its first band
+		return {'band': bands.index('recovered_pct') + 1, 'min': 0, 'max': 100, 'palette': RECOVERED_PALETTE,
+		        'unit': '%', 'stretch': {'text': 'share of the loss recovered on each pixel (band recovered_pct)'}}
 	if _map_classes(result):  # a categorical layer: the colour of each class, as the burn severity
 		return {'band': 1, 'classes': result['classes']}
 	if result.get('palette'):

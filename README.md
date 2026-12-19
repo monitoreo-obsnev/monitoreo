@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Assistant** (fix): The standardized anomalies (`anomalies`) and the recovery after a disturbance (`recovery_metrics`, `recovery_map`) are results: each one has its card (its table, chart or map, and its files) and goes to the report, which left them out; the map of the recovery is drawn from the share of the loss recovered (0 to 100 %), with its legend; the model still gets their values (the episodes, S95, RRT...), cut as those of the other tools it reads.
+- **Results viewer**: The standardized anomalies have their chart (a bar per step with its z and the threshold of the episodes), and they, the recovery, the number of images and the statistics of regions are types of analysis of their own, not maps.
+
 ### [v0.3.114](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.114) · 2026-12-19 · package 0.3.124
 
 - **Earth Engine app** (fix): The button **Show the parameters** of a comparison of periods in standardized anomalies writes `z: true` (or says why not, as **Add to the map**: a temporal other than `period`, a reference period of fewer than 3 years), and **Apply parameters** checks its box, as `compare_map` takes it; before, the JSON lost it and the map applied was the difference. A `temporal` or an `interannual` given with `z` is listed as not applied, as the services refuse them.

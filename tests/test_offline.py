@@ -1460,7 +1460,7 @@ def test_broker_knows_the_assistant(monkeypatch):
 	# begin as it wants
 	from monitoreo import assistant
 	broker = _broker_module(monkeypatch)
-	tools = set(assistant.ADVICE + assistant.RESULTS + assistant.TASKS) | {
+	tools = set(assistant.ADVICE + assistant.RESULTS + assistant.TOLD + assistant.TASKS) | {
 		t['function']['name'] for t in (assistant.MANUAL_TOOL, assistant.DOCUMENT_TOOL, assistant.REPORT_TOOL)}
 	assert tools <= broker.ASSISTANT_TOOLS, sorted(tools - broker.ASSISTANT_TOOLS)
 	for big in (True, False):

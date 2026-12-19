@@ -1736,7 +1736,7 @@ def test_tools_of_the_mcp_server():
 	from monitoreo import mcp_server as mcp
 	tools = assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())])
 	names = [t['function']['name'] for t in tools]
-	assert sorted(names) == sorted(assistant.ADVICE + assistant.RESULTS + assistant.TASKS)
+	assert sorted(names) == sorted(assistant.ADVICE + assistant.RESULTS + assistant.TOLD + assistant.TASKS)
 	every = [t.name for t in asyncio.run(mcp.server.list_tools())]
 	assert set(assistant.NOT_FOR_MODEL) <= set(every) and not set(assistant.NOT_FOR_MODEL) & set(names)
 	text = json.dumps(tools)
@@ -3121,3 +3121,67 @@ def test_window_without_gpu_in_linux():
 		env = {}
 		assistant._window_without_gpu(env, platform)
 		assert env == {}
+
+
+def test_the_anomalies_and_the_recovery_are_results_whose_values_the_model_gets(monkeypatch):
+	"""anomalies, recovery_metrics and recovery_map (TOLD): a card and an entry in the report, as the results, and their
+	values (the episodes, the S95 and RRT) to the model, cut as those of the advice tools; not in ADVICE."""
+	monkeypatch.setattr(assistant, 'signed_in', lambda: True)
+	rows = [{'region': 'region', 'date': f'2020-{m:02d}-01', 'value': 0.3, 'reference_mean': 0.4,
+	         'reference_std': 0.05, 'reference_n': 5, 'z': -2.0} for m in range(1, 13)]
+	episodes = [{'region': 'region', 'sign': -1, 'start': '2020-03-01', 'end': '2020-08-01', 'steps': 6, 'peak': -2.0,
+	             'intensity': -12.0, 'mean_z': -2.0}]
+	answer = {'rows': rows, 'episodes': episodes, 'summary': {}, 'reference': ['2015-01-01', '2019-12-31'],
+	          'threshold': 1.5, 'min_years': 3, 'step': 'monthly', 'unit': '[unitless]'}
+
+	class Told(FakeAssistant):
+		async def call(self, name, args):
+			self.called = (name, args)
+			return None, [json.dumps(answer)], []
+
+	assert not set(assistant.TOLD) & set(assistant.ADVICE + assistant.RESULTS)
+	assert {'image_count', 'control_ring'} <= set(assistant.ADVICE)
+	a = Told({**assistant.DEFAULTS, 'project': 'p'})
+	a.tools = assistant.model_tools(TOOLS + [{'name': 'anomalies', 'description': 'Anomalies.', 'inputSchema': {
+		'type': 'object', 'properties': {'region': {'type': 'object'}, 'variable': {'type': 'string'}}}}])
+	assert 'only get a receipt' not in next(t for t in a.tools if t['function']['name'] == 'anomalies')['function'][
+		'description']
+
+	async def run():
+		a.reset()
+		a.messages.append({'role': 'user', 'content': 'Anomalías del NDVI'})
+		return [e async for e in a.run_tool({'name': 'anomalies', 'arguments': {
+			'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
+			'start': '2015-01-01', 'end': '2020-12-31'}})]
+
+	events = asyncio.run(run())
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['running', 'result']
+	card = next(e for e in events if e['type'] == 'result')
+	assert card['table']['labels'][:2] == ['Date', 'Value'] and len(card['table']['rows']) == 12
+	assert len(a.results) == 1 and a.results[0]['tool'] == 'anomalies'
+	told = a.messages[-1]['content']
+	assert told.startswith('Result 1: «') and not told.startswith('Done') and '"episodes"' in told and '2020-03-01' in told
+	assert len(told) <= a.advice_limit()
+	html = open(a.write_report('Anomalies'), encoding='utf-8').read()
+	assert 'Reference mean' in html and 'Episodes' in html
+	# a long answer: cut to the limit of the advice tools
+	answer['rows'] = rows * 200
+	asyncio.run(run())
+	assert len(a.messages[-1]['content']) <= a.advice_limit()
+
+
+def test_the_map_of_the_recovery_shows_the_share_recovered():
+	"""The map of the recovery (recovery_map) is drawn, in its card, its preview and the report, from its band
+	recovered_pct (0 to 100 %), not its first band (the median of the reference); the viewer shows that band first."""
+	from monitoreo import publish, recovery, report
+	style = report.map_style('recovery_map', {}, {'bands': list(recovery.PIXEL_BANDS), 'unit': '[unitless]'})
+	assert style['band'] == recovery.PIXEL_BANDS.index('recovered_pct') + 1 and (style['min'], style['max']) == (0, 100)
+	assert style['unit'] == '%' and style['palette'] == report.RECOVERED_PALETTE
+	assert report.map_style('recovery_map', {}, {'bands': ['other']}) is None
+	assert 'recovered_pct' in publish.MAIN_BANDS
+	a = assistant.Assistant({**assistant.DEFAULTS})
+	card = a.card({'id': 1, 'tool': 'recovery_map', 'args': {}, 'title': 'Recovery', 'image': None,
+	               'result': {'bands': list(recovery.PIXEL_BANDS), 'unit': '[unitless]', 'file': '/x/r.tif',
+	                          'yearly': '/x/r_yearly.tif'}})
+	assert card['legend']['unit'] == '%' and card['legend']['max'] == 100 and 'recovered_pct' in card['legend']['stretch']
+	assert [f['name'] for f in card['files']] == ['r.tif', 'r_yearly.tif']

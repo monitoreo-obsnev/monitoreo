@@ -303,6 +303,34 @@ MO.chart = (() => {
 					el('div', {class: 'sub'}, `${r.first_year}-${r.last_year}`)))));
 	}
 
+	// the standardized anomalies (z) of each step (services.anomalies): a bar each, coloured by its sign, and the
+	// threshold of the episodes (|z| at or above it) as dashed lines
+	function anomaliesSpec(rows, result) {
+		const t = Number.isFinite(result.threshold) ? result.threshold : 1.5;
+		const annual = result.step === 'annual';
+		const data = rows.filter((r) => Number.isFinite(r.z)).map((r) => ({...r, t: utc(r.date),
+			sign: r.z < 0 ? L('Below the usual', 'Por debajo de lo habitual') : L('Above the usual', 'Por encima de lo habitual')}));
+		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
+		const domain = [L('Below the usual', 'Por debajo de lo habitual'), L('Above the usual', 'Por encima de lo habitual')];
+		const monthly = result.step === 'monthly';
+		const tooltip = [{field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : monthly ? 'utcyearmonth' : 'utcyearmonthdate',
+			title: annual ? L('Year', 'Año') : monthly ? L('Month', 'Mes') : L('Date', 'Fecha'),
+			format: annual ? '%Y' : monthly ? '%B %Y' : '%Y-%m-%d'},
+			{field: 'z', type: 'quantitative', title: COLUMNS.z, format: '+.2f'},
+			{field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'}];
+		return {
+			data: {values: data}, height: 260, width: 'container',
+			layer: [
+				{mark: {type: 'bar'}, encoding: {x, y: {field: 'z', type: 'quantitative', title: L('Standardized anomaly (z)', 'Anomalía estandarizada (z)')},
+					color: {field: 'sign', type: 'nominal', scale: {domain, range: [MO.css('--series-other'), MO.css('--series-1')]},
+						legend: {title: null, orient: 'top'}}, tooltip}},
+				{mark: {type: 'rule', color: MO.css('--baseline')}, encoding: {y: {datum: 0}}},
+				{mark: {type: 'rule', strokeDash: [6, 4], color: MO.css('--ink-2')}, encoding: {y: {datum: t}}},
+				{mark: {type: 'rule', strokeDash: [6, 4], color: MO.css('--ink-2')}, encoding: {y: {datum: -t}}},
+			],
+		};
+	}
+
 	// Comparison of two periods: the value of each part of the year in both, and their difference.
 	function comparisonSpec(rows, result) {
 		const [a, b] = result.names || [L('Reference period', 'Periodo de referencia'), L('Other period', 'Otro periodo')];
@@ -672,6 +700,7 @@ MO.chart = (() => {
 			if (kind === 'comparison') return embed(box, comparisonSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'areas') return embed(box, areasSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'transect') return embed(box, transectSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'anomalies') return embed(box, anomaliesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'doy') {  // only the years the reader keeps checked
 				const shown = shownYears ? subset.filter((r) => shownYears.has(yearOf(r))) : subset;
 				if (!shown.length) return box.append(el('p', {class: 'empty'}, L('Choose one or more years.', 'Elige uno o más años.')));
@@ -698,7 +727,7 @@ MO.chart = (() => {
 		};
 		let current = rows;
 		if (regions.length > 1 &&
-			['comparison', 'burn_severity', 'areas', 'transitions', 'zones', 'doy', 'doy_profile', 'series_two'].includes(kind) ||
+			['comparison', 'burn_severity', 'areas', 'transitions', 'zones', 'doy', 'doy_profile', 'series_two', 'anomalies'].includes(kind) ||
 			regions.length > 1 && kind === 'trends' && new Set(rows.map((r) => r.key)).size > 1) {
 			const id = `c-${result.id}-region`;
 			current = rows.filter((r) => regionOf(r) === regions[0]);

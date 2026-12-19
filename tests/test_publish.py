@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import threading
 
 import pytest
@@ -1147,3 +1148,53 @@ def test_viewer_maps_wheel_and_layer():
 	assert 'layer.setVisible(e.target.checked)' in js
 	assert 'compared.setVisible(e.target.checked && Boolean(left))' in js
 	assert 'compared.setVisible(Boolean(left) && layer.getVisible())' in js
+
+
+def test_the_anomalies_recovery_counts_and_statistics_of_regions(tmp_path):
+	"""The anomalies, the recovery, the number of images and the statistics of regions are analyses of their own in the
+	viewer (not maps), with their names in both languages; the anomalies, the chart of their z with the threshold of
+	the episodes."""
+	for tool in ('anomalies', 'recovery_metrics', 'recovery_map', 'image_count', 'region_stats'):
+		kind = publish._analysis({'tool': tool, 'args': {}})
+		assert kind != 'map' and kind in publish.ANALYSIS_NAMES and kind in publish.ANALYSIS_NAMES_ES, tool
+	assert publish._analysis({'tool': 'region_stats', 'args': {'zones': {'variable': 'ELEVATION'}}}) == 'gradients'
+	csv_path = _csv(tmp_path / 'z.csv', [{'region': 'Borreguiles', 'date': f'2020-{m:02d}-01', 'value': 0.3,
+	                                      'reference_mean': 0.4, 'reference_std': 0.05, 'reference_n': 5, 'z': -2.0}
+	                                     for m in range(1, 4)])
+	item = {'tool': 'anomalies', 'args': {'region': {'wdpa_id': 389011}, 'variable': 'NDVI', 'sensor': 'Modis',
+	                                      'start': '2015-01-01', 'end': '2020-12-31', 'threshold': 2},
+	        'result': {'csv': csv_path, 'threshold': 2.0, 'unit': '[unitless]'}}
+	site = tmp_path / 'site'
+	r = publish.publish(_spec(files=None, downloads=None, results=[item]), site, tmp_path, log='')
+	(chart,) = r['results']
+	assert chart['chart'] == 'anomalies' and chart['threshold'] == 2.0
+	assert [a['id'] for a in r['analyses']] == ['anomalies'] and r['analyses'][0]['name'] == 'Standardized anomalies'
+	assert publish.check_report(r, str(site / 'reports' / r['id'])) == []
+	js = open(os.path.join(os.path.dirname(publish.__file__), 'viewer', 'assets', 'charts.js'), encoding='utf-8').read()
+	assert "kind === 'anomalies'" in js and 'function anomaliesSpec' in js
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_viewer_draws_the_anomalies(tmp_path):
+	"""The chart of the anomalies in the viewer: a bar per step with its z (none where it has none), coloured by its
+	sign, with the threshold of the episodes above and below."""
+	from test_snow_days_bars import VIEWER
+	rows = [{'region': 'r', 'date': f'2020-{m:02d}-01', 'value': 0.3, 'reference_mean': 0.4, 'reference_std': 0.05,
+	         'reference_n': 5, 'z': z} for m, z in ((1, -2.0), (2, ''), (3, 1.2))]
+	csv_path = _csv(tmp_path / 'z.csv', rows)
+	viewer = VIEWER.replace("{id: 'r', chart: 'series', csv: 'scd.csv', step: 'daily', bars: true,\n\tylabel: "
+	                        "'Snow Cover Days (SCD) [days]'}", "{id: 'r', chart: 'anomalies', csv: 'z.csv', step: "
+	                        "'monthly', threshold: 2}").replace(
+		'console.log(JSON.stringify({mark: spec.mark, encoding: spec.encoding, n: spec.data.values.length}));',
+		'console.log(JSON.stringify(spec));')
+	assert "chart: 'anomalies'" in viewer and 'JSON.stringify(spec)' in viewer
+	path = os.path.join(os.path.dirname(publish.__file__), 'viewer', 'assets', 'charts.js')
+	run = subprocess.run(['node', '-e', viewer, path], input=open(csv_path, encoding='utf-8').read(),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	spec = json.loads(run.stdout.strip().splitlines()[-1])
+	assert [d['z'] for d in spec['data']['values']] == [-2.0, 1.2]
+	assert [d['sign'] for d in spec['data']['values']] == ['Below the usual', 'Above the usual']
+	bars, zero, above, below = spec['layer']
+	assert bars['mark']['type'] == 'bar' and bars['encoding']['y']['field'] == 'z'
+	assert (zero['encoding']['y']['datum'], above['encoding']['y']['datum'], below['encoding']['y']['datum']) == (0, 2, -2)
