@@ -157,6 +157,10 @@ def test_report(outputs):
 	assert bands['p_value']['stats']['count'] == 20 * 13  # the NoData rows left out
 	assert m['call']['tool'] == 'download_trend' and m['call']['args'] == TREND_CALL['args']
 	assert m['call']['python'].startswith('mo.download_trend(region={"wdpa_id": 389011}, variable="EVI"')
+	# its parameters, which the viewer gives as a file to repeat it in any tool (monitoreo.parameters)
+	from monitoreo import parameters
+	assert m['call']['parameters'] == parameters.make('download_trend', TREND_CALL['args'])
+	assert m['call']['parameters']['analysis'] == 'download_trend' and 'path' not in m['call']['parameters']['parameters']
 
 	assert series['title'] == 'EVI medio anual' and series['csv'].startswith('data/') and series['step'] == 'annual'
 	sen = series['sen']  # the Sen line of the trend of the same series
@@ -722,6 +726,13 @@ def test_two_languages(outputs):
 	assert cat['about_by_lang']['es']['description'].startswith('MonitorEO-OBSNEV es una herramienta')
 	assert cat['about_by_lang']['en'] == cat['about'] and cat['license_by_lang']['es']['url'].endswith('deed.es')
 	assert publish.check_site(site) == []
+	# suggest a change or report an error, in each language: the issue and the form filled with the viewer and its version
+	from monitoreo import __version__
+	for lang in ('en', 'es'):
+		fb = cat['about_by_lang'][lang]['feedback']
+		assert fb['button'] == publish.about_.FEEDBACK[lang]['button']
+		assert 'Results+viewer' in fb['links']['issue'] and f'version={__version__}' in fb['links']['issue']
+		assert fb['links']['form'].startswith('https://docs.google.com/forms/') and 'Results+viewer' in fb['links']['form']
 
 	# published again in English, with fewer results: the Spanish one and its files stay
 	publish.publish(_spec(title='Has the greenness changed since 2001?', results=[{'answer': 'data/series.json'}],
@@ -1198,3 +1209,22 @@ def test_the_viewer_draws_the_anomalies(tmp_path):
 	bars, zero, above, below = spec['layer']
 	assert bars['mark']['type'] == 'bar' and bars['encoding']['y']['field'] == 'z'
 	assert (zero['encoding']['y']['datum'], above['encoding']['y']['datum'], below['encoding']['y']['datum']) == (0, 2, -2)
+
+
+def test_parameters_of_a_call():
+	"""The parameters of a tool that has them (monitoreo.parameters.make), None for one that has not."""
+	assert publish.parameters_of('time_series', SERIES_ARGS)['analysis'] == 'time_series'
+	assert publish.parameters_of('describe_variable', {'variable': 'NDVI'}) is None
+
+
+def test_the_viewer_gives_the_parameters_and_the_feedback():
+	"""The report: the parameters of each result as <id>.parameters.json to download and a button to copy them; the
+	footer of every page: suggest a change or report an error (only https links)."""
+	viewer = os.path.join(os.path.dirname(publish.__file__), 'viewer', 'assets')
+	with open(os.path.join(viewer, 'report.js'), encoding='utf-8') as f:
+		report = f.read()
+	assert 'r.call.parameters && parametersBox(r)' in report and '.parameters.json`' in report
+	assert 'navigator.clipboard.writeText(text)' in report and "L('Copy the parameters', 'Copiar los parámetros')" in report
+	with open(os.path.join(viewer, 'common.js'), encoding='utf-8') as f:
+		common = f.read()
+	assert 'feedbackLinks(about.feedback)' in common and "/^https:\\/\\//.test(u || '')" in common

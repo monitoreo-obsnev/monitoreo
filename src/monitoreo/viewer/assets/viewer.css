@@ -243,6 +243,7 @@ details.call p { margin: 8px 0 0; color: var(--ink-2); }
 .map-note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
 .map-error { padding: 20px; color: var(--ink-2); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 12px 0 2px; font-size: 13.5px; }
+.legend[hidden] { display: none; }  /* .legend is flex: hidden would not hide it */
 .legend-title { font-weight: 600; color: var(--ink-2); width: 100%; }
 .legend-ramp { flex: 1 1 260px; max-width: 460px; }
 .legend-bar { height: 12px; border-radius: 3px; border: 1px solid var(--border); }

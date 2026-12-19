@@ -46,9 +46,11 @@ MO.map = (() => {
 		return {color: ['case', ['==', ['band', names.length + 1], 0], [0, 0, 0, 0], c]};
 	}
 
-	function legend(box, result, band, dim) {
+	function legend(box, result, band, dim, side) {
 		const L = band.legend;
-		const title = bandTitle(band);
+		// with the swipe, each legend says its side of the line (SIDE: 'left' or 'right')
+		const name = bandTitle(band);
+		const title = side ? `${side === 'left' ? T('Left', 'Izquierda') : T('Right', 'Derecha')}: ${name}` : name;
 		const items = [el('div', {class: 'legend-title'}, title)];
 		if (L.type === 'categories' || L.type === 'breaks') {
 			for (const c of L.classes) items.push(el('span', {class: 'legend-item'}, el('span', {class: 'swatch', style: `background:${c.color}`}), c.label));
@@ -128,6 +130,13 @@ MO.map = (() => {
 		const background = new ol.layer.Tile({source: initial[2] ? initial[2]() : null, visible: Boolean(initial[2])});
 		const target = el('div', {class: 'map', role: 'region', 'aria-label': `${L('Map', 'Mapa')}: ${result.title}`});
 		const box = el('div', {class: 'legend'});
+		const leftBox = el('div', {class: 'legend legend-left', hidden: true});  // that of the layer on the left of the swipe
+		// the legends of both layers: the main one, and that of the left one while the swipe compares them
+		const legends = () => {
+			legend(box, result, band, dim, left ? 'right' : null);
+			leftBox.hidden = !left || !layer.getVisible();
+			if (left) legend(leftBox, result, left, false, 'left');
+		};
 		const popup = el('div', {class: 'popup'});
 		const overlay = new ol.Overlay({element: popup, positioning: 'bottom-center', offset: [0, -12], autoPan: {animation: {duration: 200}}});
 
@@ -153,7 +162,7 @@ MO.map = (() => {
 				el('select', {id: `${id}-band`, onchange: (e) => {
 					band = result.bands.find((b) => b.name === e.target.value);
 					layer.setStyle(style(result, band, dim));
-					legend(box, result, band, dim);
+					legends();
 				}}, result.bands.map((b) => el('option', {value: b.name, selected: b.name === band.name}, bandTitle(b))))));
 		}
 		if (result.bands.length > 1) {
@@ -163,6 +172,7 @@ MO.map = (() => {
 					compared.setVisible(Boolean(left) && layer.getVisible());
 					swipe.disabled = !left;
 					if (left) compared.setStyle(style(result, left, false));
+					legends();
 					map && map.render();
 				}}, [el('option', {value: ''}, '—')].concat(result.bands.map((b) => el('option', {value: b.name},
 					bandTitle(b)))))),
@@ -172,7 +182,7 @@ MO.map = (() => {
 			controls.append(el('label', {class: 'check'}, el('input', {type: 'checkbox', checked: dim, onchange: (e) => {
 				dim = e.target.checked;
 				layer.setStyle(style(result, band, dim));
-				legend(box, result, band, dim);
+				legends();
 			}}), L(`Grey where the trend is not significant (p ≥ ${MO.num(result.significance.alpha)})`,
 				`En gris donde la tendencia no es significativa (p ≥ ${MO.num(result.significance.alpha)})`)));
 		}
@@ -190,13 +200,14 @@ MO.map = (() => {
 			el('label', {class: 'check'}, el('input', {id: `${id}-show`, type: 'checkbox', checked: true, onchange: (e) => {
 				layer.setVisible(e.target.checked);
 				compared.setVisible(e.target.checked && Boolean(left));
+				legends();
 			}}), L('Show the layer', 'Mostrar la capa')));
-		container.append(controls, target, box,
+		container.append(controls, target, leftBox, box,
 			el('p', {class: 'map-note'}, L('Click on the map to see the values of all the layers at that pixel; zoom in and out with the mouse wheel or the buttons',
 				'Haz clic en el mapa para ver los valores de todas las capas en ese píxel; acerca y aleja con la rueda del ratón o con los botones') +
 				(result.resolution ? L(` (pixels of ${MO.num(result.resolution)} m`, ` (píxeles de ${MO.num(result.resolution)} m`) : '') +
 				(result.images ? L(`; computed from ${result.images} images)`, `; calculado a partir de ${result.images} imágenes)`) : result.resolution ? ')' : '') + '.'));
-		legend(box, result, band, dim);
+		legends();
 
 		const extent = ol.proj.transformExtent(result.bounds, 'EPSG:4326', 'EPSG:3857');
 		// where it opens: its view if the report gave one (a part of the map, e.g. where small patches are seen), else all

@@ -327,3 +327,14 @@ def test_the_viewer_compares_two_layers():
 	# the note under the map says how many images the result was computed from, whatever its metric (not a mean)
 	assert '; computed from ${result.images} images)' in js and 'calculado a partir de ${result.images} imágenes' in js
 	assert 'mean of ${result.images}' not in js and 'media de ${result.images}' not in js
+
+
+def test_the_swipe_of_the_viewer_has_the_legend_of_each_layer():
+	"""With a layer on the left of the line, its legend too, each one titled with its side; without it, one legend."""
+	js = _read('viewer', 'assets', 'map.js')
+	assert "el('div', {class: 'legend legend-left', hidden: true})" in js
+	assert "legend(box, result, band, dim, left ? 'right' : null)" in js and "legend(leftBox, result, left, false, 'left')" in js
+	assert 'container.append(controls, target, leftBox, box,' in js and 'leftBox.hidden = !left || !layer.getVisible();' in js
+	assert '.legend[hidden] { display: none; }' in _read('viewer', 'assets', 'viewer.css')  # .legend is flex
+	# every change of the bands, of the left layer and of the significance redraws both legends
+	assert js.count('legends();') == 5 and 'legend(box, result, band, dim);' not in js

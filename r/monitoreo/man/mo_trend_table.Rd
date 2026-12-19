@@ -158,7 +158,8 @@ e.g. 0.5 (the others have none, and the rows get their coverage); default none.}
 same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).}
 }
 \value{
-A data.frame (region, key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
+A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
+  the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 }
