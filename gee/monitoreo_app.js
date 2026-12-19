@@ -25168,6 +25168,12 @@ var MonitorEO = (function () {
 			geojson: 'Descargar GeoJSON', kml: 'Descargar KML',
 			about: 'Acerca de MonitorEO', manual: 'Manual', repository: 'C\u00f3digo', cite: 'C\u00f3mo citar',
 			computing: 'Calculando\u2026', progress: 'Calculando\u2026 %s de %s pasos', close: 'Cerrar', csv: 'Descargar CSV',
+			query: 'Consultar p\u00edxel', queryOn: 'Consultar p\u00edxel: activo (pulsa en el mapa)',
+			queryPoint: 'P\u00edxel en %s, %s', queryNone: 'No hay capas de resultados en el mapa.',
+			queryNoData: 'sin datos', queryScale: 'Valores a la escala de la vista del mapa, %s m (como el Inspector del ' +
+				'Code Editor): acerca el mapa para el p\u00edxel de los datos.',
+			querySeries: 'Su serie temporal, la calculada (%s), en este p\u00edxel:', querySeriesWait: 'Calculando su serie ' +
+				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
 			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', value: 'Valor', reference: 'Referencia',
 			yearAxis: 'A\u00f1o', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
@@ -25537,6 +25543,12 @@ var MonitorEO = (function () {
 			geojson: 'Download GeoJSON', kml: 'Download KML',
 			about: 'About MonitorEO', manual: 'Manual', repository: 'Code', cite: 'How to cite',
 			computing: 'Computing\u2026', progress: 'Computing\u2026 %s of %s steps', close: 'Close', csv: 'Download CSV',
+			query: 'Query pixel', queryOn: 'Query pixel: on (click on the map)',
+			queryPoint: 'Pixel at %s, %s', queryNone: 'No layer of a result on the map.',
+			queryNoData: 'no data', queryScale: 'Values at the scale of the map view, %s m (as the Inspector of the ' +
+				'Code Editor): zoom in for the pixel of the data.',
+			querySeries: 'Its time series, the one computed (%s), at this pixel:', querySeriesWait: 'Computing its time ' +
+				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
 			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', value: 'Value', reference: 'Reference',
 			yearAxis: 'Year', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
@@ -25740,6 +25752,13 @@ var MonitorEO = (function () {
 		return state.lang === 'es' ? s.replace('.', ',') : s;
 	}
 
+	// X with 4 significant digits and no zeros at the end, or rounded to DECIMALS (a coordinate)
+	function shortNum(x, decimals) {  // a coordinate (DECIMALS) keeps its dot: \u00ab-3.5, 37.1\u00bb in both languages
+		if (decimals) return String(Number(Number(x).toFixed(decimals)));
+		var s = String(Number(Number(x).toPrecision(4)));
+		return state.lang === 'es' ? s.replace('.', ',') : s;
+	}
+
 	function bigNum(x) {
 		var s = String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, state.lang === 'es' ? '.' : ',');
 		return s;
@@ -25772,6 +25791,21 @@ var MonitorEO = (function () {
 	var resultsNav = ui.Panel([], ui.Panel.Layout.flow('horizontal'));  // on top of the results
 	map.add(legend);
 	map.add(mapNav);
+	// Query pixel: on, a click on the map gives the values of the layers of the results there (not a region), and the
+	// time series of that pixel if one was computed (lastSeries); off, the click chooses regions again
+	var querying = false, lastSeries = null, queryRun = 0;
+	var queryOut = ui.Panel([], ui.Panel.Layout.flow('vertical'), {shown: false, maxWidth: '360px', maxHeight: '420px'});
+	var queryButton = ui.Button({label: t('query'), onClick: function () {
+		querying = !querying;
+		queryButton.setLabel(t(querying ? 'queryOn' : 'query'));
+		if (!querying) {
+			queryRun += 1;
+			queryOut.clear();
+			queryOut.style().set('shown', false);
+		}
+	}});
+	map.add(ui.Panel([queryButton, queryOut], ui.Panel.Layout.flow('vertical'), {position: 'bottom-right',
+		padding: '4px'}));
 	ui.root.clear();
 	ui.root.setLayout(ui.Panel.Layout.flow('horizontal'));
 	ui.root.add(controls);
@@ -26081,10 +26115,11 @@ var MonitorEO = (function () {
 		state.regionAdmin = admin || null;
 		state.regionNotice = null;
 		state.info = null;
+		lastSeries = null;  // that of the region before
 		frame.bounds = null;
 		if (regionLayer) map.layers().remove(regionLayer);
-		regionLayer = map.addLayer(ee.FeatureCollection(fc).style({color: 'ffff00', fillColor: '00000000', width: 2}), {},
-			named ? name : '');
+		regionLayer = outline(map.addLayer(ee.FeatureCollection(fc).style({color: 'ffff00', fillColor: '00000000',
+			width: 2}), {}, named ? name : ''));
 		var ask = {info: mo.regionInfo(fc), n: fc.size()};
 		if (!named) ask.names = fc.aggregate_array('name');
 		ee.Dictionary(ask).evaluate(function (d, error) {
@@ -26134,6 +26169,7 @@ var MonitorEO = (function () {
 	}
 
 	map.onClick(function (coords) {
+		if (querying) return queryPixel(coords);
 		if (state.mode === 'sea') {  // the sea at the point: {sea_at: [lon, lat]}
 			var sea = mo.seaAt(coords.lon, coords.lat);
 			sea.aggregate_array('name').evaluate(function (names, error) {
@@ -26161,6 +26197,75 @@ var MonitorEO = (function () {
 			setRegion(fc, biome ? names[0] + ' \u00b7 ' + t('mapView') : names[0], spec);
 		});
 	});
+
+	// LAYER marked as an outline (a region, the ring, the burnt polygons: images of FeatureCollection.style), not a
+	// result: Query pixel leaves it out
+	function outline(layer) {
+		layer.monitoreoOutline = true;
+		return layer;
+	}
+
+	// The values at the point COORDS of the layers of images on the map (shown), at the scale of the map view, as the
+	// Inspector of the Code Editor; then the time series computed last, at that pixel
+	function queryPixel(coords) {
+		var id = ++queryRun, point = ee.Geometry.Point([coords.lon, coords.lat]);
+		var scale = Math.max(1, Math.round(map.getScale()));
+		var images = [], names = [];
+		var list = map.layers();
+		for (var i = 0; i < list.length(); i++) {
+			var l = list.get(i), obj = l.getEeObject();
+			if (l.getShown() && !l.monitoreoOutline && obj instanceof ee.Image) {
+				images.push(obj);
+				names.push(l.getName());
+			}
+		}
+		queryOut.clear();
+		queryOut.style().set('shown', true);
+		queryOut.add(ui.Label(fmt(t('queryPoint'), shortNum(coords.lon, 5), shortNum(coords.lat, 5)), {fontWeight: 'bold'}));
+		// the values, then the series: each in its panel, whichever comes first
+		var values = ui.Panel([], ui.Panel.Layout.flow('vertical')), series = ui.Panel([], ui.Panel.Layout.flow('vertical'));
+		queryOut.add(values);
+		queryOut.add(series);
+		if (!images.length) {  // no layer of an image: the series, if one was computed
+			if (!lastSeries) values.add(ui.Label(t('queryNone'), SMALL));
+		} else {
+			var wait = ui.Label(t('computing'), SMALL);
+			values.add(wait);
+			ee.List(images.map(function (img) {
+				return img.reduceRegion({reducer: ee.Reducer.first(), geometry: point, scale: scale});
+			})).evaluate(function (got, error) {
+				if (id !== queryRun) return;
+				values.remove(wait);
+				if (error) return values.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
+				got.forEach(function (v, k) {
+					var bands = Object.keys(v || {});
+					var text = bands.length ? bands.map(function (b) {
+						return (bands.length > 1 ? b + ' ' : '') + (v[b] === null ? t('queryNoData') : shortNum(v[b]));
+					}).join(' \u00b7 ') : t('queryNoData');
+					values.add(ui.Label(names[k] + ': ' + text, {fontSize: '12px', margin: '2px 8px'}));
+				});
+				values.add(ui.Label(fmt(t('queryScale'), num(scale)), SMALL));
+			});
+		}
+		if (lastSeries) pixelSeries(id, point, coords, series);
+	}
+
+	// The time series computed last (lastSeries: its spec, steps, metric and scale) at the pixel POINT, under the values
+	function pixelSeries(id, point, coords, out) {
+		var ls = lastSeries, wait = ui.Label(t('querySeriesWait'), SMALL);
+		out.add(wait);
+		var pixel = ee.FeatureCollection([ee.Feature(point, {name: shortNum(coords.lon, 5) + ', ' + shortNum(coords.lat, 5)})]);
+		mo.series(ls.spec, pixel, 1, ls.metric, 'mean', ls.scale, state.info && state.info.crs, ls.steps,
+			function (error, rows) {
+				if (id !== queryRun) return;
+				out.remove(wait);
+				if (error) return out.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
+				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));
+				if (!rows.some(function (r) { return r.value !== null; })) return out.add(ui.Label(t('queryNoData'), SMALL));
+				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean'));
+				out.add(ui.Label(fmt(t('scaleNote'), num(ls.scale)), SMALL));
+			}, function () {}, null);
+	}
 
 	// The GeoJSON of GEOMETRY, drawn on the map (a geometry of the client: no request to Earth Engine), or null
 	function geojsonOf(geometry) {
@@ -27847,8 +27952,10 @@ var MonitorEO = (function () {
 
 	// The chart of the time series ROWS of the entry E: a line per region or, for the snow cover days (metric days, as
 	// services.time_series gives bars), a bar per step from 0, those of the regions side by side
-	function seriesChart(rows, e, name) {
-		var bars = mo.isDays(state.stepMetric);
+	function seriesChart(rows, e, name, metric, stat) {  // METRIC, STAT: those of the panel unless given
+		metric = metric || state.stepMetric;
+		stat = stat || state.stat;
+		var bars = mo.isDays(metric);
 		var regions = regionsOf(rows);
 		var dates = [];
 		var values = {};
@@ -27869,11 +27976,11 @@ var MonitorEO = (function () {
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
 		if (bars) {
 			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', {title: name,
-				vAxis: {title: axisTitle(e, state.stepMetric, state.stat), viewWindow: {min: 0}}, legend: legend,
+				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
 				bar: {groupWidth: '80%'}});
 		}
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
-			vAxis: {title: axisTitle(e, state.stepMetric, state.stat)}, lineWidth: 1.5,
+			vAxis: {title: axisTitle(e, metric, stat)}, lineWidth: 1.5,
 			pointSize: 3, interpolateNulls: false, legend: legend});
 	}
 
@@ -28123,6 +28230,7 @@ var MonitorEO = (function () {
 	function computeSeries() {
 		var e = entry();
 		computed(state.compareOn ? 'compare_series' : 'time_series');
+		lastSeries = null;  // that of this one, when it comes
 		if (!ready(e)) return;
 		if (state.compareOn && state.ringOn) throw new Error(t('ringCompare'));
 		if (state.compareOn) return compareSeries();
@@ -28144,6 +28252,10 @@ var MonitorEO = (function () {
 				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images'].concat(state.minCoverage ? ['coverage'] : [],
 					doy ? ['year', 'doy'] : []);
 				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
+				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
+				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
+					name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
+						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
 					[seriesChart(rows, e, name)]).concat(bars ? [seriesTable(rows)] : [],
 					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], [
@@ -28177,8 +28289,8 @@ var MonitorEO = (function () {
 		mo.ringInfo(regions, opts.match).evaluate(guardedAsync(id, function (info) {
 			var r = mo.ringOf(info, opts), el = r.match.ELEVATION;
 			if (ringLayer) map.layers().remove(ringLayer);  // the ring of the last run only
-			ringLayer = map.addLayer(regions.style({color: '4f81bd', fillColor: '4f81bd33', width: 1}), {},
-				t('ringLayer'));
+			ringLayer = outline(map.addLayer(regions.style({color: '4f81bd', fillColor: '4f81bd33', width: 1}), {},
+				t('ringLayer')));
 			then(specOf(null, null, null, r.where), regions, ui.Label(fmt(t('ringAreas'), num(r.ha.affected),
 				num(r.ha.control), num(r.gap), num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]),
 				num(el[1])) : ''), SMALL));
@@ -28728,8 +28840,8 @@ var MonitorEO = (function () {
 						region: String(p.name), ha: p.ha, patches: p.patches, index: index, burned_min: threshold,
 						min_ha: minHa, sensor: e.sensor, before: before.period.join('/'), after: after.period.join('/')});
 				}));
-				map.addLayer(polygons.style({color: '000000', fillColor: '00000000', width: 2}), {},
-					name + ' \u00b7 ' + t('perimeterLayer'));
+				outline(map.addLayer(polygons.style({color: '000000', fillColor: '00000000', width: 2}), {},
+					name + ' \u00b7 ' + t('perimeterLayer')));
 				found.forEach(function (f) {
 					out.add(ui.Label((found.length > 1 ? f.properties.name + ': ' : '') +
 						fmt(t('perimeterHa'), num(f.properties.ha, 5), f.properties.patches), {fontSize: '12px'}));
@@ -30062,6 +30174,7 @@ var MonitorEO = (function () {
 	// The panel of controls, rebuilt from STATE when something changes its options --------------------------------
 
 	function render() {
+		queryButton.setLabel(t(querying ? 'queryOn' : 'query'));  // in the language of the panel
 		controls.clear();
 		if (narrow) controls.add(ui.Panel(navRow('controls'), ui.Panel.Layout.flow('horizontal')));
 		var fb = mo.CATALOG.about.feedback;
