@@ -24,6 +24,11 @@ are for the variables of the catalog.
 
 The variables of the catalog and of other collections are aggregated in time with metric, temporal and
 interannual over period and season (see composite). Other keys:
+  above              a collection only: each image is 1 where its value (after scale and offset, and the bands
+                     combined) is this number or more, in the unit of the band, and 0 below it, keeping its mask; so the
+                     temporal metric sum counts the images at or above it (e.g. the days with 1 mm of rain or more of a
+                     daily collection, ECMWF/ERA5_LAND/DAILY_AGGR, total_precipitation_sum, scale 1000, unit mm, above
+                     1) and mean is their fraction; the result has the unit 1 (see ABOVE_TEXT)
   quality            pixel filters (clouds, water, snow, aerosols) and scene filter of the catalog variables
                      (see sensors.QUALITY; by default all the pixel filters of MonitorEO) and, with topographic: true,
                      the topographic correction SCS+C of the surface reflectance of Landsat (see
@@ -55,6 +60,7 @@ interannual over period and season (see composite). Other keys:
 
 import datetime as dt
 import math
+import numbers
 import re
 
 import ee
@@ -65,7 +71,7 @@ WORLDCOVER = 'ESA/WorldCover/v200'
 SENSOR_ABBR = {'Sentinel-2': 'S2', 'Landsat': 'L', 'Modis': 'MODIS'}
 KEYS = {'name', 'index', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer', 'scale', 'offset', 'unit',
         'terrain', 'metric', 'metrics', 'temporal', 'interannual', 'period', 'season', 'quality', 'resample',
-        'aggregate', 'exclude_landcover', 'where', 'categorical'}
+        'aggregate', 'exclude_landcover', 'where', 'categorical', 'above'}
 DEFAULTS = {'temporal': 'period', 'interannual': 'mean', 'resample': 'auto', 'aggregate': 'auto', 'quality': {},
             'season': None, 'exclude_landcover': None, 'where': None}
 WHERE_KEYS = {'variable', 'sensor', 'collection', 'ref', 'metric', 'temporal', 'interannual', 'season', 'quality',
@@ -88,6 +94,9 @@ CATEGORICAL_TEXT = ('class codes (categorical: true): nearest neighbour, never i
                     'twice as big as its own the majority class (mode) of its pixels; no scale, offset, unit, terrain '
                     'nor band_reducer')
 CATEGORICAL_RESAMPLE = ('auto', 'nearest')
+# what an image of a collection with above is, in the files (see the docstring)
+ABOVE_TEXT = ('each image 1 where its value is {above} {unit}or more, 0 below (its mask kept): the metric sum counts '
+              'those images (the days of a daily collection), mean is their fraction')
 CATEGORICAL_AGGREGATE = ('auto', 'mode', 'none')
 TERRAIN = ('slope', 'aspect')  # of the band of an image (ee.Terrain), in degrees whatever the unit of the band
 # how several bands of the data of Earth Engine by their ID are combined on each pixel (band_reducer): their sum or
@@ -283,6 +292,14 @@ def specs(var, defaults=None, two_periods=False):
 	if k == 'catalog' and base.get('band_reducer') not in (None, ''):  # a recipe does not go through make_spec
 		raise ValueError('band_reducer: only for the data of Earth Engine given by their ID (collection or image, '
 		                 f"instead of variable and sensor); {e['index']} is a variable of the catalog")
+	if base.get('above') is not None:  # a recipe does not go through services.make_spec
+		if k != 'collection' or base.get('categorical'):
+			raise ValueError('above is for a collection of Earth Engine given by its ID (images with dates), not for '
+			                 'an image or a variable of the catalog')
+		if isinstance(base['above'], bool) or not isinstance(base['above'], numbers.Real) or not math.isfinite(
+				base['above']):
+			raise ValueError(f"above: give a number (in the unit of the band), not {base['above']!r}")
+		base['above'] = float(base['above'])  # 1 and 1.0 (or a number of numpy) are the same file
 	if k != 'catalog':
 		base[k] = _asset_id(base[k])
 		check_bands(base, base[k])
@@ -768,6 +785,7 @@ def _from_collection(spec, region, res):
 	scale, offset = float(spec.get('scale') or 1), float(spec.get('offset') or 0)
 	method = _resample(spec, res, native_scale(spec))
 	bands = bands_of(spec)
+	above = None if spec.get('above') is None else float(spec['above'])
 
 	def prep(img):
 		img = ee.Image(img)
@@ -776,6 +794,8 @@ def _from_collection(spec, region, res):
 			out = _combine(out, spec['band_reducer'], _projection(img, bands))
 		if method:
 			out = out.resample(method)
+		if above is not None:  # 1 at or above it, 0 below, its mask kept (gte keeps it)
+			out = out.gte(above)
 		return out.toFloat().rename('value').copyProperties(img, ['system:time_start'])
 
 	return _with_band(ee.ImageCollection(spec['collection']).filterBounds(region).filterDate(start, end),
@@ -864,7 +884,13 @@ def describe(spec, rgb=False):
 		          'terrain': spec.get('terrain'), 'pixel_filters': {}})
 		if spec.get('categorical'):
 			d.update({'categorical': True, 'classes': CATEGORICAL_TEXT})
-		if spec.get('unit') or catalog.is_cv(d.get('metric'), d.get('interannual')):
+		if spec.get('above') is not None:  # 0 or 1 in each image: a number of images, or a fraction (unit 1)
+			unit = catalog.unit_of(catalog.custom_unit('1'), d.get('metric'), d.get('interannual'))
+			given = catalog.custom_unit(spec.get('unit'))
+			d.update({'above': spec['above'], 'indicator': ABOVE_TEXT.format(above=f"{spec['above']:g}",
+			                                                                 unit=f'{given} ' if given else ''),
+			          'unit': unit, 'udunits': catalog.udunits(unit)})
+		elif spec.get('unit') or catalog.is_cv(d.get('metric'), d.get('interannual')):
 			unit = catalog.unit_of(catalog.custom_unit(spec.get('unit')), d.get('metric'), d.get('interannual'))
 			d.update({'unit': unit, 'udunits': catalog.udunits(unit)})
 		d = {key: v for key, v in d.items() if v is not None}

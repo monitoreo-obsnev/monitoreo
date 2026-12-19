@@ -19,6 +19,8 @@ A recipe is a dictionary, or a YAML file, with the grids and the variables:
       - {name: bio_temp, image: WORLDCLIM/V1/BIO, band: [bio05, bio06], band_reducer: mean, scale: 0.1,
          unit: degC}  # several bands combined on each pixel: their sum or their mean (see monitoreo.variable)
       - {name: landcover, image: ESA/WorldCover/v200, band: Map, categorical: true}  # class codes: the majority class
+      - {name: rain_days, collection: ECMWF/ERA5_LAND/DAILY_AGGR, band: total_precipitation_sum, scale: 1000,
+         unit: mm, above: 1, metric: sum}  # the images at or above a number, counted (see monitoreo.variable)
 
 The study grid covers the rectangle of the study area grown by buffer metres and 2 pixels; the ecoregion grid, the
 rectangle of the ecoregions, with NoData outside them. Their edges are multiples of the pixel size. The files of
@@ -54,7 +56,7 @@ MARGIN_PIXELS = 2
 GRIDS = ('study', 'ecoregion')
 KEYS = {'project', 'crs', 'study', 'ecoregion', 'variables', 'drive_folder', 'drive_dir'} | (variables.KEYS - {
 	'name', 'index', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer', 'scale', 'offset', 'unit',
-	'terrain', 'metric', 'metrics', 'categorical'})
+	'terrain', 'metric', 'metrics', 'categorical', 'above'})
 
 
 def _quiet(*args, **kwargs):

@@ -1124,8 +1124,11 @@ def download_variables(recipe: dict, area: dict, name: str, dry_run: bool = Fals
 	"metric": ["p95", "p5"]}, {"index": "LSWI", "sensor": "Sentinel-2", "metric": "median"}, {"name": "slope",
 	"image": "COPERNICUS/DEM/GLO30_2024_1", "band": "DEM", "terrain": "slope"}]}; optional: crs, season, quality,
 	where (the pixels kept, as in the other tools), temporal (period, annual, monthly) and interannual, collection
-	and band (other collections; several bands, a list, with "band_reducer": "sum" or "mean" in that variable),
-	drive_folder.
+	and band (other collections; several bands, a list, with "band_reducer": "sum" or "mean" in that variable;
+	"above": a number, for a collection given by its ID, makes each image 1 at or above it and 0 below, so the metric
+	"sum" counts the images, e.g. the days with 1 mm of rain or more: {"name": "rain_days", "collection":
+	"ECMWF/ERA5_LAND/DAILY_AGGR", "band": "total_precipitation_sum", "scale": 1000, "unit": "mm", "above": 1,
+	"metric": "sum"}), drive_folder.
 	Grids with "drive": true are exported to Google Drive (no size limits): the tasks keep running and calling this
 	tool again with the same arguments imports the finished ones (also from Google Drive for desktop). Use dry_run
 	first: it gives the grids, their size and the number of images, without downloading."""
