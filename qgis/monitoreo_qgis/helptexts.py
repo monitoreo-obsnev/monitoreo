@@ -523,6 +523,14 @@ HELP = {
 		'left with no data. Unchecked, it shows all of them.</p>'
 		'<p>A high p-value does not prove that there is no change: with few years or much variability, the test has no '
 		'power to see it.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
+	'trend_fdr':
+		'<p>Instead of p &lt; 0.05: only the pixels significant at the <b>false discovery rate</b> q of the procedure of '
+		'Benjamini &amp; Hochberg (1995) over all the pixels of the region. With p &lt; 0.05, about 5 % of the pixels '
+		'without a trend come out significant, and a map has thousands of them; with the FDR, at most a share q of the '
+		'significant pixels is expected to be false. Earth Engine first computes the threshold p* from a histogram of the '
+		'p-values of the region (the name of the layer says it, with the pixels that pass).</p>'
+		'<p>The values of neighbouring pixels are correlated: the procedure stays valid or a bit conservative, and '
+		'Wilks (2016) recommends q = 2 alpha, e.g. 0.1.</p>' + manual('Concepts#false-discovery-rate-of-the-trend-maps'),
 	'area_kind':
 		'<p><b>Compute the areas</b> gives the <b>hectares</b> and the <b>%</b> of each class over each feature of the '
 		'region, in a window with its chart and table (CSV with its README):</p><ul>'

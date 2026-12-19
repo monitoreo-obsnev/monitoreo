@@ -12,6 +12,8 @@ from qgis.core import Qgis, QgsApplication, QgsTask
 from qgis.PyQt.QtGui import QFontDatabase
 from qgis.PyQt.QtWidgets import QDialog, QDialogButtonBox, QLabel, QPlainTextEdit, QVBoxLayout
 
+from .i18n import lang, tr
+
 from monitoreo import __version__, about, logs
 
 LOG = 'qgis.log'  # in logs.folder(): ~/MonitorEO, or the folder of MONITOREO_OUTPUT
@@ -51,7 +53,7 @@ class LogsDialog(QDialog):
 
 	def __init__(self, parent, plugin, project='', error='', on_sent=None):
 		super().__init__(parent)
-		texts = about.LOGS['en']
+		texts = about.LOGS[lang()]
 		self.plugin, self.on_sent, self.tasks = plugin, on_sent, []
 		self.setWindowTitle(f"MonitorEO: {texts['button'].lower()}")
 		self.resize(780, 600)
@@ -63,7 +65,7 @@ class LogsDialog(QDialog):
 		self.description = QPlainTextEdit(f'The error: {error}\n' if error else '')
 		self.description.setMaximumHeight(90)
 		lay.addWidget(self.description)
-		lay.addWidget(QLabel('Logs'))
+		lay.addWidget(QLabel(tr('Logs')))
 		self.logs = QPlainTextEdit(logs_text(plugin, project))
 		self.logs.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
 		self.logs.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
@@ -80,10 +82,10 @@ class LogsDialog(QDialog):
 	def send(self):
 		text, description = self.logs.toPlainText(), self.description.toPlainText()
 		if not text.strip():
-			self.status.setText('There are no logs to send.')
+			self.status.setText(tr('There are no logs to send.'))
 			return
 		self.send_button.setEnabled(False)
-		self.status.setText('Sending…')
+		self.status.setText(tr('Sending…'))
 		version = f'{self.plugin} (monitoreo {__version__})'
 
 		def run(task):
@@ -99,7 +101,7 @@ class LogsDialog(QDialog):
 				return
 			self.accept()
 			if self.on_sent:
-				self.on_sent(about.LOGS['en']['sent'])
+				self.on_sent(about.LOGS[lang()]['sent'])
 
 		task = QgsTask.fromFunction('Send the logs of MonitorEO', run, on_finished=finished)
 		self.tasks.append(task)

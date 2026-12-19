@@ -29,7 +29,8 @@ mo_trend_map(
   unit = NULL,
   vmin = NULL,
   vmax = NULL,
-  percentiles = NULL
+  percentiles = NULL,
+  fdr = NULL
 )
 }
 \arguments{
@@ -161,6 +162,12 @@ symmetric around 0 for \code{"slope"} and \code{"z"}, from \code{percentiles} fo
 \item{percentiles}{two numbers (default \code{NULL}: \code{c(1, 99)}): the slope and z are painted symmetric
 around 0, up to the largest of these percentiles of their values over the region in absolute value; n and the
 intercept between them.}
+
+\item{fdr}{optional false discovery rate (e.g. 0.1), instead of \code{alpha}: only the pixels significant with the
+procedure of Benjamini & Hochberg (1995) over all the pixels of the region (Earth Engine computes its threshold
+\code{p_star} first, from a histogram of the p-values; the result gives it in \code{fdr}, with \code{m}, the
+pixels). With the positive spatial autocorrelation of the pixels it stays valid or a bit conservative; Wilks (2016)
+recommends \code{fdr = 2 * alpha}.}
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
@@ -183,6 +190,7 @@ Instead of a variable of the catalog, any collection of images of Earth Engine w
 \dontrun{
 mo_init()
 mo_trend_map(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", alpha = 0.05)
+mo_trend_map(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", fdr = 0.1)  # Benjamini-Hochberg
 mo_trend_map(mo_wdpa(389011), collection = "IDAHO_EPSCOR/TERRACLIMATE", band = "pr", unit = "mm month-1",
              start = "1991-01-01", end = "2024-12-31", metric = "sum")
 }
@@ -202,6 +210,14 @@ Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autoco
 
 Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
+
+Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
+  multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289--300.
+  \doi{10.1111/j.2517-6161.1995.tb02031.x}
+
+Wilks, D. S. (2016). "The stippling shows statistically significant grid points": How research results are
+  routinely overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological
+  Society, 97(12), 2263--2273. \doi{10.1175/BAMS-D-15-00267.1}
 
 Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth Engine:
   Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.

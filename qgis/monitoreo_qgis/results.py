@@ -24,6 +24,8 @@ from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
                                  QPushButton, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
+from .i18n import tr
+
 COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), ('n_pixels', 'Pixels'), ('n_images', 'Images')]
 # the seasonal profile by day of the year of one or two variables (services.time_series with doy and interannual or
 # other_variable): a row per region, variable and step of the year, as the table of its report
@@ -172,18 +174,18 @@ def map_row(res, add_map):
 		return None
 	trends = res.get('kind') == 'trends'
 	row = QHBoxLayout()
-	row.addWidget(QLabel('Map of'))
+	row.addWidget(QLabel(tr('Map of')))
 	choice = QComboBox()
 	choice.setObjectName('map_choice')
 	for m in res['maps']:
 		choice.addItem(m['label'])
 	row.addWidget(choice, 1)
-	significant = QCheckBox('Significant pixels only (p < 0.05)') if trends else None
+	significant = QCheckBox(tr('Significant pixels only (p < 0.05)')) if trends else None
 	if significant:
 		row.addWidget(significant)
 	kind = None
 	if not trends and res.get('rgb'):
-		row.addWidget(QLabel('Layer'))
+		row.addWidget(QLabel(tr('Layer')))
 		kind = QComboBox()
 		kind.setObjectName('map_kind')
 		for label, value in MAP_KINDS:
@@ -192,7 +194,7 @@ def map_row(res, add_map):
 		                'of a series or trends (group Map), the true colour maps of this result are stretched as its '
 		                'first one, so that its dates can be compared')
 		row.addWidget(kind)
-	b = QPushButton('Add to the map')
+	b = QPushButton(tr('Add to the map'))
 	b.setToolTip(("Temporary GeoTIFF with Sen's slope, τ, Z, p-value, intercept and number of years of each pixel"
 	              if trends else 'Temporary GeoTIFF with the values of each pixel'
 	                             + (' (or, with Layer, its true colour)' if kind else '')
@@ -290,11 +292,12 @@ def data_warnings(res):
 
 def notes_label(res):
 	"""A label with the data of the values of the result RES («Data: ...», its data_source) and the warnings of its
-	period, in orange, or None if it has neither."""
+	period, in orange (the colours of the theme: see theme), or None if it has neither."""
 	from html import escape
-	parts = [f'<span style="color: #555;">Data: {escape(str(res["data_source"]))}</span>'] \
+	from . import theme
+	parts = [f'<span style="color: {theme.muted()};">Data: {escape(str(res["data_source"]))}</span>'] \
 		if res.get('data_source') else []
-	parts += [f'<span style="color: #b35900;">⚠ {escape(w)}</span>' for w in data_warnings(res)]
+	parts += [f'<span style="color: {theme.warning()};">⚠ {escape(w)}</span>' for w in data_warnings(res)]
 	if not parts:
 		return None
 	label = QLabel('<br>'.join(parts))
@@ -331,13 +334,13 @@ def parameter_buttons(dialog, row, res):
 	p = result_parameters(res)
 	if not p:
 		return
-	b = QPushButton('Copy parameters')
-	b.setToolTip('Copy the parameters of this analysis (JSON) to repeat it in the panel (Apply parameters) or in '
-	             'Python, R, the command line, the MCP server or the Earth Engine app')
+	b = QPushButton(tr('Copy parameters'))
+	b.setToolTip(tr('Copy the parameters of this analysis (JSON) to repeat it in the panel (Apply parameters) or in '
+	             'Python, R, the command line, the MCP server or the Earth Engine app'))
 	b.clicked.connect(lambda checked=False: QApplication.clipboard().setText(parameters_text(p)))
 	row.addWidget(b)
-	b = QPushButton('Save parameters…')
-	b.setToolTip('Save the parameters of this analysis as a JSON file')
+	b = QPushButton(tr('Save parameters…'))
+	b.setToolTip(tr('Save the parameters of this analysis as a JSON file'))
 	b.clicked.connect(lambda checked=False: save_parameters(dialog, res, p))
 	row.addWidget(b)
 
@@ -347,7 +350,7 @@ def save_parameters(dialog, res, p):
 	files)."""
 	src = next((res[k] for k in ('csv', 'file', 'gif') if isinstance(res.get(k), str)), None)
 	name = os.path.splitext(os.path.basename(src))[0] if src else p['analysis']
-	path, _ = QFileDialog.getSaveFileName(dialog, 'Save parameters', name + '.parameters.json', 'Parameters (*.json)')
+	path, _ = QFileDialog.getSaveFileName(dialog, tr('Save parameters'), name + '.parameters.json', 'Parameters (*.json)')
 	if path:
 		write_parameters(p, path)
 
@@ -478,7 +481,7 @@ class ResultDialog(QDialog):
 			colours = {c['value']: c['color'] for c in fire.legend('RdNBR' if index == 'RdNBR' else 'dNBR')}
 		lay.addWidget(table_of(rows, columns, colours), 1)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
-			lay.addWidget(QLabel('RdNBR over each feature of the region'))
+			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))
 			stats = table_of(res['stats'], RBR_COLUMNS)
 			stats.setObjectName('rdnbr_stats')
 			stats.setMaximumHeight(min(200, stats.horizontalHeader().sizeHint().height() + 2 * stats.frameWidth() + 2
@@ -501,13 +504,13 @@ class ResultDialog(QDialog):
 				b.clicked.connect(lambda checked=False, p=path, f=filt: self.save(p, f))
 				row.addWidget(b)
 		parameter_buttons(self, row, res)
-		b = QPushButton('Close')
+		b = QPushButton(tr('Close'))
 		b.clicked.connect(self.close)
 		row.addWidget(b)
 		lay.addLayout(row)
 
 	def save(self, src, filt):
-		path, _ = QFileDialog.getSaveFileName(self, 'Save', src.replace('\\', '/').rsplit('/', 1)[-1], filt)
+		path, _ = QFileDialog.getSaveFileName(self, tr('Save'), src.replace('\\', '/').rsplit('/', 1)[-1], filt)
 		if path:
 			save_file(src, path, self.res)
 
@@ -556,13 +559,13 @@ class AnimationDialog(QDialog):
 				b.clicked.connect(lambda checked=False, p=path, f=filt: self.save(p, f))
 				row.addWidget(b)
 		parameter_buttons(self, row, res)
-		b = QPushButton('Close')
+		b = QPushButton(tr('Close'))
 		b.clicked.connect(self.close)
 		row.addWidget(b)
 		lay.addLayout(row)
 
 	def save(self, src, filt):
-		path, _ = QFileDialog.getSaveFileName(self, 'Save', src.replace('\\', '/').rsplit('/', 1)[-1], filt)
+		path, _ = QFileDialog.getSaveFileName(self, tr('Save'), src.replace('\\', '/').rsplit('/', 1)[-1], filt)
 		if path:
 			save_file(src, path, self.res)
 
@@ -921,20 +924,20 @@ class SeriesDialog(QDialog):
 		row = QHBoxLayout()
 		row.addStretch()
 		if res.get('csv'):
-			b = QPushButton('Save CSV…')
+			b = QPushButton(tr('Save CSV…'))
 			b.clicked.connect(lambda: self.save(res['csv'], 'CSV (*.csv)'))
 			row.addWidget(b)
-		b = QPushButton('Save chart…')
+		b = QPushButton(tr('Save chart…'))
 		b.clicked.connect(self.save_chart)
 		row.addWidget(b)
 		parameter_buttons(self, row, res)
-		b = QPushButton('Close')
+		b = QPushButton(tr('Close'))
 		b.clicked.connect(self.close)
 		row.addWidget(b)
 		lay.addLayout(row)
 
 	def save(self, src, filt):
-		path, _ = QFileDialog.getSaveFileName(self, 'Save', src.replace('\\', '/').rsplit('/', 1)[-1], filt)
+		path, _ = QFileDialog.getSaveFileName(self, tr('Save'), src.replace('\\', '/').rsplit('/', 1)[-1], filt)
 		if path:
 			save_file(src, path, self.res)
 
@@ -942,6 +945,6 @@ class SeriesDialog(QDialog):
 		if self.res.get('chart'):
 			self.save(self.res['chart'], 'PNG (*.png)')
 			return
-		path, _ = QFileDialog.getSaveFileName(self, 'Save', 'series.png', 'PNG (*.png)')
+		path, _ = QFileDialog.getSaveFileName(self, tr('Save'), 'series.png', 'PNG (*.png)')
 		if path:
 			self.chart.grab().save(path, 'PNG')
