@@ -244,6 +244,12 @@ details.call p { margin: 8px 0 0; color: var(--ink-2); }
 .map-error { padding: 20px; color: var(--ink-2); }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin: 12px 0 2px; font-size: 13.5px; }
 .legend[hidden] { display: none; }  /* .legend is flex: hidden would not hide it */
+/* the line of the swipe on the map, where the layer on the left ends: light with a dark edge, seen on any colour */
+.swipe-line {
+	position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: #fff; z-index: 2;
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 0 4px rgba(0, 0, 0, 0.4); pointer-events: none;
+}
+.swipe-line[hidden] { display: none; }
 .legend-title { font-weight: 600; color: var(--ink-2); width: 100%; }
 .legend-ramp { flex: 1 1 260px; max-width: 460px; }
 .legend-bar { height: 12px; border-radius: 3px; border: 1px solid var(--border); }

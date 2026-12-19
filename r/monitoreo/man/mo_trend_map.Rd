@@ -13,7 +13,7 @@ mo_trend_map(
   step = "annual",
   part = NULL,
   output = "slope",
-  metric = "mean",
+  metric = NULL,
   season = NULL,
   quality = NULL,
   alpha = NULL,
@@ -72,7 +72,10 @@ Engine may have added images since), gives an R warning, as those days may have 
 
 \item{metric}{temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},
-\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.}
+\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.
+\code{NULL} (default): that of the function (the median for maps and images, the mean for series, trends,
+anomalies and recovery), or the only metric of a variable that has one (\code{"mean"} of the SCF and the CF,
+\code{"days"} of the SCD, \code{"melt"} of the SMOD).}
 
 \item{season}{optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).}
 

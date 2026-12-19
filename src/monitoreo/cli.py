@@ -13,7 +13,8 @@
                                                      name, with their MRGID (without Earth Engine)
     monitoreo series VARIABLE --sensor S --region JSON --start D --end D [--step monthly] [--csv F] [--png F] [--doy]
     monitoreo series VARIABLE ... --doy [--interannual median] [--other-variable V [--other-sensor S]] [--ylim -1 1]
-                     [--other-ylim -1 1]             the seasonal profile by day of the year: the metric between the
+                     [--other-metric M] [--other-ylim -1 1]
+                                                     the seasonal profile by day of the year: the metric between the
                                                      years of the values of each step of the year (each month, 16 days
                                                      or day), of one variable or of two on two y axes (e.g. NDSI and
                                                      NDVI)
@@ -22,6 +23,7 @@
                                                      severity and recovery after a disturbance (Marcos et al. 2023)
     monitoreo recovery-map VARIABLE --sensor S --region JSON --start D --end D --event D [--season MM-DD MM-DD]
                                                      the recovery on each pixel: a GeoTIFF of the metrics
+                                                     (or --collection ID --band B instead of VARIABLE and --sensor)
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
                                                      the control ring of an affected area, matched by elevation
     monitoreo count VARIABLE --sensor S --region JSON --start D --end D [--step annual] [--csv F] [--png F]
@@ -196,6 +198,8 @@ PERCENTILES_HELP = ('the two percentiles of the values of the map over the regio
                     'stretched (default: 1 99)')
 SENSOR_HELP = 'the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable)'
 # the metrics of the images and the statistics of the region, for any variable (composite.METRICS)
+ONLY_METRIC_HELP = 'or the only metric of a variable that has one: mean of SCF and CF, days of SCD, melt of SMOD'
+STEP_HELP = 'default monthly (annual for SMOD: its snow melt-out day is one per year)'
 METRIC_HELP = ('how the images are summarized on each pixel: mean, median, min, max, std (standard deviation), cv '
                '(coefficient of variation: 100 x std / mean, in %%), sum, count, mode or pN (percentile N, e.g. p90); '
                'some variables have one metric of their own: days (SCD), melt (SMOD, by years), mean (SCF, CF) and '
@@ -576,8 +580,8 @@ def main(argv=None):
 	p.add_argument('--start', required=True)
 	p.add_argument('--end', required=True)
 	_season_option(p)
-	p.add_argument('--step', default='monthly', choices=('daily', '16-day', 'monthly', 'annual'))
-	p.add_argument('--metric', default='mean', help=METRIC_HELP + ' (default: mean)')
+	p.add_argument('--step', help=STEP_HELP, choices=('daily', '16-day', 'monthly', 'annual'))
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 	p.add_argument('--scale', type=float)
 	p.add_argument('--csv')
@@ -594,6 +598,8 @@ def main(argv=None):
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
 	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: --sensor)')
+	p.add_argument('--other-metric', help='the metric of --other-variable (default: its only metric, e.g. days of SCD, '
+	                                      'or else --metric)')
 	p.add_argument('--ylim', nargs=2, type=float, metavar=('MIN', 'MAX'),
 	               help='with --doy: the range of the (left) y axis, e.g. --ylim -1 1 (default: from the minimum to the '
 	                    'maximum of the values of its variable)')
@@ -601,22 +607,23 @@ def main(argv=None):
 	               help='the range of the right y axis, that of --other-variable (default as --ylim)')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 	_ring_options(p)
-	p = sub.add_parser('recovery-map', help='the recovery after a disturbance on each pixel: a GeoTIFF of the metrics of '
-	                                         'Marcos et al. (2023) of the annual series of each pixel')
+	computes['recovery-map'] = p = sub.add_parser('recovery-map', help='the recovery after a disturbance on each pixel: '
+	                                                                   'a GeoTIFF of the metrics of Marcos et al. (2023) '
+	                                                                   'of the annual series of each pixel')
 	p.add_argument('variable', nargs='?', help='a variable of the catalog (monitoreo list), with --sensor')
 	p.add_argument('--sensor', help=SENSOR_HELP)
+	_source_options(p)
 	p.add_argument('--region', required=True, help='JSON dictionary of the area, e.g. \'{"file": "fire.gpkg"}\'')
 	p.add_argument('--where', help=WHERE_HELP)
 	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event')
 	p.add_argument('--end', required=True)
 	p.add_argument('--event', required=True, help='date of the disturbance, YYYY-MM-DD')
 	p.add_argument('--season', nargs=2, metavar=('MM-DD', 'MM-DD'), help='only these days of each year, e.g. 07-01 09-30')
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05, help='relative change of a stable year (default 0.05)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
-	_filter_options(p)
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -644,8 +651,8 @@ def main(argv=None):
 	p.add_argument('--pairs', metavar='JSON', help='several pairs at once, instead of --affected and --control: '
 	                                               '\'[["fence1", "around1"], ["fence2", "around2"]]\'')
 	_ring_options(p)
-	p.add_argument('--step', default='monthly', choices=('monthly', '16-day', 'annual'))
-	p.add_argument('--metric', default='mean', help=METRIC_HELP + ' (default: mean)')
+	p.add_argument('--step', help=STEP_HELP, choices=('monthly', '16-day', 'annual'))
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05,
@@ -669,8 +676,8 @@ def main(argv=None):
 	p.add_argument('--threshold', type=float, default=1.5, help='|z| of an anomalous step (default 1.5)')
 	_season_option(p)
 	p.add_argument('--min-years', type=int, default=3, help='reference years that a part of the year needs (default 3)')
-	p.add_argument('--step', default='monthly', choices=('daily', 'monthly', '16-day', 'annual'))
-	p.add_argument('--metric', default='mean', help=METRIC_HELP + ' (default: mean)')
+	p.add_argument('--step', help=STEP_HELP, choices=('daily', 'monthly', '16-day', 'annual'))
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 	p.add_argument('--scale', type=float)
@@ -705,7 +712,7 @@ def main(argv=None):
 	                               'Hansen, the BIO variables of WorldClim; nor for --image)')
 	p.add_argument('--end', help='last day (not for the fixed layers)')
 	_season_option(p)
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
@@ -736,7 +743,7 @@ def main(argv=None):
 	                               'Hansen, the BIO variables of WorldClim; nor for --image)')
 	p.add_argument('--end', help='last day (not for the fixed layers)')
 	_season_option(p)
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--stats', help='the statistics over each feature, separated by commas: mean, median, min, max, std '
@@ -763,7 +770,7 @@ def main(argv=None):
 	p.add_argument('--start', help='first day (not for the fixed layers)')
 	p.add_argument('--end', help='last day')
 	_season_option(p)
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--spacing', type=float, help='length of the segments in metres (default: the line / --points, at '
@@ -786,8 +793,9 @@ def main(argv=None):
 		if name == 'compare':
 			p.add_argument('--other-start', required=True, help='first day of the other period')
 			p.add_argument('--other-end', required=True)
-		p.add_argument('--step', default='annual' if name == 'trend' else 'monthly', choices=('monthly', '16-day', 'annual'))
-		p.add_argument('--metric', default='mean', help=METRIC_HELP + ' (default: mean)')
+		p.add_argument('--step', default='annual' if name == 'trend' else None, choices=('monthly', '16-day', 'annual'),
+		               help='default annual' if name == 'trend' else STEP_HELP)
+		p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 		p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
@@ -815,14 +823,14 @@ def main(argv=None):
 			p.add_argument('--step', default='annual', choices=('monthly', '16-day', 'annual'))
 			p.add_argument('--part', type=int, help='with --step monthly or 16-day, the part of the year: the month (1 to '
 			                                        '12) or the 16-day period (1 to 23)')
-			p.add_argument('--metric', default='mean', help=METRIC_HELP + ' (default: mean)')
+			p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--alpha', type=float, help='only the pixels whose trend has p_value below ALPHA, e.g. 0.05 '
 			                                         '(the others NoData)')
 		else:
 			p.add_argument('--other-start', required=True, help='first day of the other period')
 			p.add_argument('--other-end', required=True)
-			p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+			p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 			p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 			p.add_argument('--z', action='store_true', help='the standardized anomaly: (other - mean of the years of '
@@ -856,7 +864,8 @@ def main(argv=None):
 	p.add_argument('--start', help='first day (not for the fixed layers nor --landcover)')
 	p.add_argument('--end', help='last day')
 	_season_option(p)
-	p.add_argument('--metric', help=METRIC_HELP + ' (default: median; with --trend, that of each year: mean)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median; with --trend, that of each year: mean; '
+	                                + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--step', default='annual', choices=('monthly', '16-day', 'annual'), help='with --trend')
@@ -877,7 +886,7 @@ def main(argv=None):
 	p.add_argument('--start', help='first day (not for the fixed layers)')
 	p.add_argument('--end', help='last day')
 	_season_option(p)
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 	p.add_argument('--vmin', type=float, help='value of the first colour (default: the low percentile of the map)')
@@ -899,7 +908,7 @@ def main(argv=None):
 	_season_option(p)
 	p.add_argument('--step', default='annual', choices=('annual', 'monthly', '16-day', 'daily'),
 	               help='a frame per year (default), month, 16 days or day with images (at most 120 frames)')
-	p.add_argument('--metric', default='median', help=METRIC_HELP + ' (default: median)')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--vmin', type=float, help='value of the first colour of every frame (default: the low percentile '
 	                                         'of the values of each frame)')
 	p.add_argument('--vmax', type=float, help='value of the last colour of every frame (default: the high percentile)')
@@ -1044,13 +1053,14 @@ def main(argv=None):
 		           'describes an ID of Earth Engine')
 	if args.cmd == 'series':  # the options of the chart by day of the year, before Earth Engine
 		given = [o for o, v in (('--interannual', args.interannual), ('--other-variable', args.other_variable),
-		                        ('--other-sensor', args.other_sensor), ('--ylim', args.ylim),
+		                        ('--other-sensor', args.other_sensor), ('--other-metric', args.other_metric),
+		                        ('--ylim', args.ylim),
 		                        ('--other-ylim', args.other_ylim)) if v]
 		if given and not args.doy:
 			computes['series'].error(f"{', '.join(given)}: only with --doy (the chart by day of the year)")
-		if (args.other_sensor or args.other_ylim) and not args.other_variable:
-			computes['series'].error('--other-sensor and --other-ylim are those of the variable of the right axis: give '
-			                         '--other-variable')
+		if (args.other_sensor or args.other_metric or args.other_ylim) and not args.other_variable:
+			computes['series'].error('--other-sensor, --other-metric and --other-ylim are those of the variable of the '
+			                         'right axis: give --other-variable')
 	if args.cmd == 'image' and not (args.out or args.rgb):
 		image.error('give --out (GeoTIFF of the variable), --rgb (GeoTIFF of its true colour) or both')
 	if args.cmd == 'image' and args.rgb and not args.variable:
@@ -1380,12 +1390,12 @@ def _compute(args, services):
 		return
 	if args.cmd == 'recovery-map':
 		try:
-			res = services.recovery_map(json.loads(args.region), args.variable, args.sensor, args.start, args.end,
-			                            event=args.event, metric=args.metric, season=args.season,
+			res = services.recovery_map(json.loads(args.region), start=args.start, end=args.end,
+			                            event=args.event, metric=args.metric,
 			                            resolution=args.resolution, reference_years=args.reference_years,
 			                            equilibrium=args.equilibrium, path=args.out, where=_where(args),
 			                            progress=lambda d, t, what='years': print(f'  {d}/{t} {what}', file=sys.stderr),
-			                            **_topographic(args))
+			                            **args.source)  # VARIABLE and --sensor, or --collection and --band
 		except ValueError as e:
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
@@ -1417,7 +1427,7 @@ def _compute(args, services):
 		                           progress=progress, where=_where(args), doy=args.doy, interannual=args.interannual,
 		                           other_variable=args.other_variable, other_sensor=args.other_sensor, ylim=args.ylim,
 		                           other_ylim=args.other_ylim, min_coverage=args.min_coverage, ring=_ring(args),
-		                           **args.source)
+		                           other_metric=args.other_metric, **args.source)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')

@@ -11,7 +11,7 @@ mo_recovery_map(
   start,
   end,
   event,
-  metric = "median",
+  metric = NULL,
   season = NULL,
   quality = NULL,
   resolution = NULL,

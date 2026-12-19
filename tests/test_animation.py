@@ -360,7 +360,7 @@ def test_the_command_line_makes_an_animation(calls, capsys):
 	cli.main(['timelapse', 'NDVI', '--sensor', 'Sentinel-2', '--region', json.dumps(REGION), '--start', '2021-01-01',
 	          '--end', '2023-12-31', '--step', 'monthly', '--fps', '3', '--out', 'ndvi.mp4'])
 	c = calls[-1]
-	assert (c['step'], c['fps'], c['path'], c['metric']) == ('monthly', 3.0, 'ndvi.mp4', 'median')
+	assert (c['step'], c['fps'], c['path'], c['metric']) == ('monthly', 3.0, 'ndvi.mp4', None)  # the service's
 	out = capsys.readouterr().out
 	assert 'ndvi.mp4: NDVI Sentinel-2 | 3 frames, 2 per second | colours 0.1 to 0.8' in out
 	assert 'monitoreo timelapse VARIABLE' in cli.__doc__

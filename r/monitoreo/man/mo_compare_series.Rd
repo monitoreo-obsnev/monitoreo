@@ -12,8 +12,8 @@ mo_compare_series(
   end,
   other_start,
   other_end,
-  step = "monthly",
-  metric = "mean",
+  step = NULL,
+  metric = NULL,
   stat = "mean",
   season = NULL,
   quality = NULL,
@@ -63,11 +63,15 @@ Engine may have added images since), gives an R warning, as those days may have 
 
 \item{other_start, other_end}{first and last day of the other period.}
 
-\item{step}{\code{"monthly"}, \code{"16-day"} or \code{"annual"}.}
+\item{step}{\code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
+\code{"annual"} for the snow melt-out day (SMOD), one per year.}
 
 \item{metric}{temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},
-\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.}
+\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.
+\code{NULL} (default): that of the function (the median for maps and images, the mean for series, trends,
+anomalies and recovery), or the only metric of a variable that has one (\code{"mean"} of the SCF and the CF,
+\code{"days"} of the SCD, \code{"melt"} of the SMOD).}
 
 \item{stat}{spatial statistic over each feature of the region: \code{"mean"}, \code{"median"}, \code{"min"},
 \code{"max"}, \code{"std"}, \code{"cv"} (coefficient of variation, in \%) or \code{"pN"}.}

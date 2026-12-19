@@ -128,7 +128,7 @@ def test_the_lists_of_numbers_of_the_command_line():
 @pytest.mark.parametrize('more, message', [
 	(['--interannual', 'median'], '--interannual: only with --doy'),
 	(['--other-variable', 'NDVI', '--ylim', '-1', '1'], '--other-variable, --ylim: only with --doy'),
-	(['--doy', '--other-sensor', 'Modis'], '--other-sensor and --other-ylim are those of the variable of the right axis'),
+	(['--doy', '--other-sensor', 'Modis'], '--other-sensor, --other-metric and --other-ylim are those of the variable of the'),
 	(['--doy', '--interannual', 'median', '--other-ylim', '0', '1'], 'give --other-variable'),
 	(['--doy', '--ylim', '-1'], 'expected 2 arguments'),
 ])

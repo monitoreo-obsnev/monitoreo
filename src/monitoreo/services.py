@@ -99,6 +99,53 @@ def app():
 	return _app or 'python'
 
 
+def only_metric(variable, sensor=None, collection=None):
+	"""The only metric of VARIABLE of the catalog (and SENSOR, COLLECTION), the one it takes (the snow cover and the
+	cloud frequency, SCF and CF: mean; the snow cover days, SCD: days; the snow melt-out day, SMOD: melt; the burned
+	area: min), or None (any metric; also the data of Earth Engine by their ID and a variable not in the catalog)."""
+	if not variable or '/' in str(variable):
+		return None
+	try:
+		e = catalog.find(variable, sensor, collection)
+	except (KeyError, ValueError):
+		return None
+	return None if e.get('static') else e.get('metric')
+
+
+def with_defaults(sig, args, kwargs, defaults=None):
+	"""ARGS and KWARGS of a call to a function of signature SIG (with variable and metric) with the metric and the step
+	not given, or given as None, chosen: those of a variable with an only metric (only_metric: SCF mean, SCD days, SMOD
+	melt...) and, for the snow melt-out day, one per year, the step annual; else, where given as None, DEFAULTS (a
+	dictionary, default those of SIG). So the default metric and step of a tool never refuse such a variable."""
+	params = sig.parameters
+	if 'metric' not in params or 'variable' not in params:
+		return args, kwargs
+	defaults = defaults or {k: p.default for k, p in params.items()}
+	call = sig.bind_partial(*args, **kwargs)
+	a = call.arguments
+	step = 'step' in params and a.get('step') is None
+	if a.get('metric') is not None and not step:
+		return args, kwargs
+	source = a.get('source') or {}
+	only = only_metric(a.get('variable'), a.get('sensor'), a.get('collection') or source.get('collection'))
+	if a.get('metric') is None and (only or 'metric' in a):
+		a['metric'] = only or defaults.get('metric')
+	if step and (composite.is_melt(a.get('metric')) or 'step' in a):
+		a['step'] = 'annual' if composite.is_melt(a.get('metric')) else defaults.get('step')
+	return call.args, call.kwargs
+
+
+def _defaulted(fn):
+	"""FN with the metric and the step not given chosen (with_defaults)."""
+	sig = inspect.signature(fn)
+
+	@functools.wraps(fn)
+	def wrapped(*args, **kwargs):
+		args, kwargs = with_defaults(sig, args, kwargs)
+		return fn(*args, **kwargs)
+	return wrapped
+
+
 def _cited(fn):
 	"""FN with the references of what it computed (monitoreo.references.cite) in its answer, 'references' and
 	'credits', the sections of the wiki that explain its variables ('manual', see monitoreo.wiki.variable_links), and
@@ -112,6 +159,7 @@ def _cited(fn):
 
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
+		args, kwargs = with_defaults(sig, args, kwargs)  # the only metric of a variable, when none is given
 		with coverage.collect() as notes:
 			out = fn(*args, **kwargs)
 		if isinstance(out, dict):
@@ -843,6 +891,7 @@ def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_h
 
 # Variables ---------------------------------------------------------------------------------------------------------
 
+@_defaulted
 def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', temporal='period', interannual='mean',
               season=None, quality=None, collection=None, band=None, image=None, ref=None, band_scale=None,
               band_offset=None, terrain=None, exclude_landcover=None, where=None, two_periods=False, unit=None,
@@ -987,7 +1036,7 @@ def _slug(text):
 # Time series -------------------------------------------------------------------------------------------------------
 
 # the options of the chart by day of the year (time_series with doy): the seasonal profile, its other variable and axes
-DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'ylim', 'other_ylim')
+DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim')
 
 
 def check_ylim(ylim, name='ylim'):
@@ -1051,7 +1100,7 @@ def _sensor_of(spec, sensor=None):
 def time_series(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, csv=None, chart=None, progress=None, doy=False,
                 interannual=None, other_variable=None, other_sensor=None, ylim=None, other_ylim=None, min_coverage=None,
-                ring=None, **source):
+                ring=None, other_metric=None, **source):
 	"""Time series of a variable over REGION (one or several features): a value per STEP ('daily', '16-day',
 	'monthly', 'annual') and region, reduced in time with METRIC and over the region with STAT (mean, median, min,
 	max, std or pN). Writes the table to CSV and the chart to CHART (PNG) if given. With DOY, the rows have also the
@@ -1065,7 +1114,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	timeseries.doy_profile), INTERANNUAL (default median) of its values in the years of the period, a line per
 	variable over the days of the year. OTHER_VARIABLE (and OTHER_SENSOR, default SENSOR) is a second variable of the
 	catalog with dates, computed as the first one (region, period, season, step, metric, statistic, pixel filters,
-	scale), drawn on a right axis (e.g. NDSI and NDVI). YLIM and OTHER_YLIM: (min, max) of the left and right y axes,
+	scale), drawn on a right axis (e.g. NDSI and NDVI), with OTHER_METRIC (default its only metric, as the SCD days or
+	the SCF mean, or else the metric of the first one, if that one takes any; else mean). YLIM and OTHER_YLIM: (min, max) of the left and right y axes,
 	only when given; else each axis goes from the minimum to the maximum of the values of its own variable. The CSV of
 	the profile has its rows (timeseries.PROFILE_COLUMNS and PROFILE_META), not those of each year. MIN_COVERAGE (0 to
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
@@ -1079,7 +1129,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	two. RING (True or the options of monitoreo.control, e.g. {'gap': 150, 'width': 1500}): REGION is the affected area,
 	and the series are those of the affected area, of its control ring (with its pixels matched by elevation) and of
 	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy."""
-	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, ylim, other_ylim))
+	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim))
 	         if v is not None and v != '' and v != [] and v != ()]
 	if given and not doy:
 		raise ValueError(f"{', '.join(given)}: only for the chart by day of the year (doy)")
@@ -1087,8 +1137,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		raise ValueError('a line per year over the days of the year (doy) needs a step shorter than a year: daily, '
 		                 '16-day or monthly')
 	other_variable = other_variable or None
-	if not other_variable and ('other_sensor' in given or 'other_ylim' in given):
-		raise ValueError('other_sensor and other_ylim are those of the variable of the right axis: give other_variable')
+	if not other_variable and ('other_sensor' in given or 'other_ylim' in given or 'other_metric' in given):
+		raise ValueError('other_sensor, other_metric and other_ylim are those of the variable of the right axis: give '
+		                 'other_variable')
 	if interannual not in (None, ''):
 		interannual = timeseries.check_interannual(interannual)
 	else:
@@ -1108,8 +1159,16 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
 	variables.check_dates(spec, 'time series')
-	other = _other_spec(other_variable, other_sensor or sensor, start, end, metric, season, quality, source) \
+	if other_variable:  # its own metric: given, its only one (SCD days), that of the first one if it takes any, or mean
+		other_metric = other_metric or only_metric(other_variable, other_sensor or sensor) or (
+			'mean' if only_metric(variable, sensor, source.get('collection')) else metric)
+	other = _other_spec(other_variable, other_sensor or sensor, start, end, other_metric, season, quality, source) \
 		if other_variable else None
+	if other:  # the snow melt-out day on the right axis: one per year, refused before Earth Engine
+		try:
+			composite.check_step(other_metric, step)
+		except ValueError as e:
+			raise ValueError(f'other_variable (the right axis): {e}') from None
 	names = [_series_name(spec)] + ([_series_name(other)] if other else [])
 	if other and names[0] == names[1]:
 		raise ValueError(f'other_variable (the right axis): {names[1]} is already the variable of the left axis')
@@ -1126,7 +1185,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
 	                                     first_progress if progress and other else progress, **cover)
 	other_rows, other_scale = timeseries.series(
-		other, regions, step, metric, stat, scale,
+		other, regions, step, other_metric, stat, scale,
 		(lambda done, total: progress(first_total[0] + done, first_total[0] + total)) if progress else None,
 		**cover) if other else ([], None)
 	if ring_info:  # the difference affected - control, a series more
@@ -1167,7 +1226,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		sensors_of = {names[0]: _sensor_of(spec, sensor)}
 		if other:
 			sensors_of[names[1]] = _sensor_of(other)
-		table = [dict(r, sensor=sensors_of[r['variable']], step=step, metric=metric, stat=stat, interannual=interannual,
+		metrics_of = {names[0]: metric, **({names[1]: other_metric} if other else {})}
+		table = [dict(r, sensor=sensors_of[r['variable']], step=step, metric=metrics_of[r['variable']], stat=stat,
+		              interannual=interannual,
 		              unit=catalog.udunits(out['units'][r['variable']]), scale_m=out['scales'][r['variable']])
 		         for r in out['profile']]
 		out['csv'] = timeseries.write_csv(table, csv, {}, timeseries.PROFILE_COLUMNS + timeseries.PROFILE_META)
@@ -1733,6 +1794,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 
 # Maps --------------------------------------------------------------------------------------------------------------
 
+@_defaulted
 def composite_image(region, variable=None, sensor=None, start=None, end=None, metric='median', temporal='period',
                     interannual='mean', season=None, quality=None, clip=True, resolution=None, rgb=False, **source):
 	"""Earth Engine image (ee.Image, band 'value') of a variable over REGION aggregated in time (for rgee, geemap,
@@ -1928,6 +1990,7 @@ def ramp_entry(spec):
 	return dict(entry, minp=0, maxp=half)
 
 
+@_defaulted
 def thumbnail(region, variable=None, sensor=None, start=None, end=None, metric='median', temporal='period',
               interannual='mean', season=None, quality=None, vmin=None, vmax=None, palette=None, dimensions=768,
               path=None, percentiles=None, **source):

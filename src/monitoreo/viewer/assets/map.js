@@ -144,9 +144,17 @@ MO.map = (() => {
 		const controls = el('div', {class: 'map-controls'});
 		// the swipe: another band of the same file on the left of a line, drawn only there (scissor of WebGL)
 		let left = null;
+		// the line drawn on the map where the swipe divides the two layers, moved with the slider (not a control: the
+		// slider is): shown only while they are compared and the layer is on
+		const line = el('div', {class: 'swipe-line', hidden: true, 'aria-hidden': 'true'});
+		const placeLine = () => {
+			line.style.left = `${Number(swipe.value)}%`;
+			line.hidden = !left || !layer.getVisible();
+		};
 		const swipe = el('input', {id: `${id}-swipe`, type: 'range', min: 0, max: 100, step: 1, value: 50, disabled: true,
 			'aria-label': L('Position of the line between the two layers', 'Posición de la línea entre las dos capas'),
-			oninput: () => map && map.render()});
+			oninput: () => { placeLine(); map && map.render(); }});
+		target.append(line);
 		const compared = new ol.layer.WebGLTile({source, style: style(result, band, false), opacity: 0.9, visible: false});
 		compared.on('prerender', (e) => {
 			const gl = e.context, size = map.getSize();
@@ -172,6 +180,7 @@ MO.map = (() => {
 					compared.setVisible(Boolean(left) && layer.getVisible());
 					swipe.disabled = !left;
 					if (left) compared.setStyle(style(result, left, false));
+					placeLine();
 					legends();
 					map && map.render();
 				}}, [el('option', {value: ''}, '—')].concat(result.bands.map((b) => el('option', {value: b.name},
@@ -200,6 +209,7 @@ MO.map = (() => {
 			el('label', {class: 'check'}, el('input', {id: `${id}-show`, type: 'checkbox', checked: true, onchange: (e) => {
 				layer.setVisible(e.target.checked);
 				compared.setVisible(e.target.checked && Boolean(left));
+				placeLine();
 				legends();
 			}}), L('Show the layer', 'Mostrar la capa')));
 		container.append(controls, target, leftBox, box,

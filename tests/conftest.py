@@ -3,7 +3,8 @@ assistant (~/MonitorEO/capas, ~/MonitorEO/documentos), which would change the in
 model and break the tests that compare them; no test writes in the logs of the developer; no test reads the STAC records of the Earth Engine data catalog on
 the internet (monitoreo.assets): those a test needs, it gives them; and every test begins as the package alone, with
 no tool of MonitorEO said (services.set_app), which a test of a tool (the command line, the MCP server) would leave
-for the next ones."""
+for the next ones; and no test that is not marked ee computes in Earth Engine (nor connects to it): one that would,
+fails with an error instead."""
 
 import pytest
 
@@ -41,3 +42,24 @@ def no_app(monkeypatch):
 	"""The package alone (services.set_app not called) at the start of every test, and after it as before."""
 	from monitoreo import services
 	monkeypatch.setattr(services, '_app', None)
+
+
+class EarthEngineBlocked(RuntimeError):
+	"""A test not marked ee tried to compute in Earth Engine (or to connect to it)."""
+
+
+@pytest.fixture(autouse=True)
+def no_earth_engine(request, monkeypatch):
+	"""Every call to the servers of Earth Engine (ee.data._execute_cloud_call: computations, downloads, the info of an
+	asset) and its initialization fail in the tests not marked ee, so that none computes with the account or the
+	project of the developer, even when a change lets a call go past the checks that refused it before."""
+	if 'ee' in request.keywords:
+		return
+	import ee
+
+	def blocked(*args, **kwargs):
+		raise EarthEngineBlocked('a test not marked ee tried to compute in Earth Engine: fake the call, or mark the '
+		                         'test ee (it needs EE_PROJECT)')
+	monkeypatch.setattr(ee.data, '_execute_cloud_call', blocked)
+	monkeypatch.setattr(ee, 'Initialize', blocked)
+	monkeypatch.setattr(ee.data, 'initialize', blocked)

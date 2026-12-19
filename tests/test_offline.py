@@ -308,7 +308,7 @@ def test_scf_in_the_catalog():
 		with pytest.raises(ValueError, match="only takes the metric 'mean'"):
 			variable.specs({'index': 'SCF', 'sensor': 'Landsat', 'metric': metric, 'period': ['2020-10-01', '2021-05-31']})
 	with pytest.raises(ValueError, match="only takes the metric 'mean'"):
-		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SCF', 'Landsat', '2020-10-01', '2021-05-31')
+		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SCF', 'Landsat', '2020-10-01', '2021-05-31', 'median')
 	spec = services.make_spec('SCF', 'Landsat', '2000-01-01', '2020-12-31', temporal='annual', interannual='median',
 	                          season=['10-01', '05-31'])
 	assert spec['interannual'] == 'median'
@@ -357,7 +357,7 @@ def test_scf_of_modis_and_snow_cover_days_in_the_catalog():
 	with pytest.raises(ValueError, match="only takes the metric 'days'"):
 		services.make_spec('SCD', 'Landsat', '2021-10-01', '2022-05-31', metric='mean')
 	with pytest.raises(ValueError, match="only takes the metric 'days'"):
-		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SCD', 'Modis', '2021-10-01', '2022-05-31')
+		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SCD', 'Modis', '2021-10-01', '2022-05-31', 'median')
 	with pytest.raises(ValueError, match="'days' is not a metric between the years"):
 		services.make_spec('SCD', 'Modis', '2010-10-01', '2020-05-31', metric='days', temporal='annual', interannual='days')
 	for var, sensor in (('NDVI', 'Landsat'), ('SCF', 'Modis')):
@@ -397,7 +397,7 @@ def test_snow_melt_out_day_in_the_catalog():
 	with pytest.raises(ValueError, match="only takes the metric 'melt'"):
 		services.make_spec('SMOD', 'Landsat', '2021-01-01', '2021-12-31', metric='mean')
 	with pytest.raises(ValueError, match="only takes the metric 'melt'"):
-		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SMOD', 'Modis', '2021-01-01', '2021-12-31')
+		services.map_layer({'bbox': [-3.4, 37.0, -3.3, 37.1]}, 'SMOD', 'Modis', '2021-01-01', '2021-12-31', 'median')
 	with pytest.raises(ValueError, match="'melt' is not a metric between the years"):
 		services.make_spec('SMOD', 'Modis', '2010-01-01', '2020-12-31', metric='melt', temporal='annual',
 		                   interannual='melt')

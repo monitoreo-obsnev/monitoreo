@@ -96,6 +96,14 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package**: Without a metric (or a step), a variable with only one takes it, instead of an error: the mean of the snow cover and of the cloud frequency (SCF, CF), the days of the snow cover days (SCD) and the melt-out day of SMOD, with the step annual (one per year); the others keep the default of each tool (the median in maps, the mean in series, trends and recovery). Command line `--metric`/`--step`, MCP and R `metric`/`step`: empty is that default.
+- **Command line, MCP server, R package**: The chart by day of the year with two variables takes the metric of that of the right axis (`--other-metric`, `other_metric`); without it, its only metric, or else that of the left axis (the mean if that one has an only metric); the melt-out day of SMOD, one per year, is refused there before Earth Engine.
+- **Command line**: recovery-map takes the data of Earth Engine by its ID, as recovery (`--collection`, `--band`, `--band-reducer`, `--band-scale`, `--band-offset`, `--unit`).
+- **Results viewer**: Comparing two layers, a line on the map marks where they meet, and moves with the slider.
+- **Assistant**: The layer, the base map, the opacity and the colours of the map are folded in Map settings, a menu over the map, so the map does not jump when it loads; the time series of a pixel takes the metric of the map shown, so that it agrees with the value at the pixel.
+
 ### [v0.3.121](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.121) · 2026-12-19 · package 0.3.131
 
 - **Earth Engine app**: Query pixel, a button on the map: on, a click gives the value at that point of each layer of the results shown on the map (at the scale of the map view, as the Inspector of the Code Editor), and the time series computed last in that region at that pixel, with the same data, dates, step and metric (the value of the pixel, at the scale of that series); a click while the one before is still computing is left out, and it says so; off, a click chooses the regions again.

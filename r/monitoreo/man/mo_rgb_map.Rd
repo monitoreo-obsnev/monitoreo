@@ -10,7 +10,7 @@ mo_rgb_map(
   sensor,
   start = NULL,
   end = NULL,
-  metric = "median",
+  metric = NULL,
   temporal = "period",
   interannual = "mean",
   season = NULL,

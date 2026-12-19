@@ -143,7 +143,9 @@ metric; between the years, interannual) and statistics (over the region: stat of
 stats of region_stats), for any variable: mean, median, min, max, std (standard deviation), cv (coefficient of
 variation: 100 * std / mean, in %; meaningful for variables with a true zero and positive values, not with a mean
 near 0, e.g. a temperature in °C), and pN (percentile N, e.g. p90); the metrics also sum, count and mode. E.g. the
-year-to-year variability of the annual precipitation: temporal "annual", metric "sum", interannual "cv". Climate: precipitation (PRECIP of
+year-to-year variability of the annual precipitation: temporal "annual", metric "sum", interannual "cv". Without
+metric (or step), each tool takes its default (the median in maps, the mean in series, trends and recovery), or the
+only metric of a variable that has one (SCF and CF mean, SCD days, SMOD melt with the step annual). Climate: precipitation (PRECIP of
 ERA5-Land and TerraClimate, monthly; of CHIRPS, daily), air temperature (TMEAN, TMIN, TMAX of ERA5-Land; TMIN, TMAX
 of TerraClimate) and water balance of TerraClimate (PET, AET, CWD, SOILM, VPD): the totals of a period (e.g. the
 annual precipitation) are the metric "sum" (step "annual" for each year); drought, monthly and without unit (negative
@@ -345,8 +347,15 @@ def tool(fn):
 	if 'where' in sig.parameters:
 		fn.__doc__ = fn.__doc__.rstrip() + WHERE_DOC
 
+	# the metric and the step of a variable: not given, its only metric (SCF mean, SCD days, SMOD melt) and, for the
+	# snow melt-out day, the step annual (services.with_defaults); else the defaults of FN. The client sees them as null
+	defaults = {k: p.default for k, p in sig.parameters.items()}
+	chosen = 'variable' in sig.parameters and 'metric' in sig.parameters
+
 	@functools.wraps(fn)
 	def wrapped(*args, **kwargs):
+		if chosen:
+			args, kwargs = services.with_defaults(sig, args, kwargs, defaults)
 		try:
 			out = fn(*args, **kwargs)
 		except ToolError:
@@ -358,6 +367,10 @@ def tool(fn):
 			raise ToolError(f"{error}{'' if error.endswith('.') else '.'} {quota}" if quota else error) from e
 		_log(fn.__name__, sig, args, kwargs, out)
 		return out if fn.__name__ in NO_QUOTA_WARNING else _quota_warning(out)
+	if chosen:
+		wrapped.__signature__ = sig.replace(parameters=[
+			p.replace(default=None, annotation=Optional[str]) if k in ('metric', 'step') and isinstance(p.default, str)
+			else p for k, p in sig.parameters.items()])
 	return server.tool()(wrapped)
 
 
@@ -728,7 +741,7 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 doy: bool = False, interannual: Optional[str] = None, other_variable: Optional[str] = None,
                 other_sensor: Optional[str] = None, ylim: Optional[List[float]] = None,
                 other_ylim: Optional[List[float]] = None, min_coverage: Optional[float] = None,
-                ring: Optional[Union[bool, dict]] = None):
+                ring: Optional[Union[bool, dict]] = None, other_metric: Optional[str] = None):
 	"""Time series of a variable over a region: one value per step ('daily', '16-day', 'monthly', 'annual') and
 	feature of the region, reduced in time with METRIC (mean, median, min, max, std, cv, pN) and over the region with
 	STAT (mean, median, min, max, std, cv, pN; cv: coefficient of variation, 100 * std / mean, in %), with the number
@@ -738,7 +751,8 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	clouds), or {"water": "permanent"} (the permanent water of the JRC Global Surface Water instead of the water flagged
 	in each image, which takes burned land for water: for the series of a burned area); scale: pixel size of the statistics in metres. doy: a line per year over the days of the year (not with
 	step annual); with interannual (the metric between the years of each step, default median) or other_variable (and
-	other_sensor; right axis), a line per variable. ylim, other_ylim: [min, max] of the y axes (default: the data's).
+	other_sensor and other_metric, default its only metric, e.g. SCD days, or else metric; right axis), a line per
+	variable. ylim, other_ylim: [min, max] of the y axes (default: the data's).
 	min_coverage: e.g. 0.5, no value in the steps with valid pixels in less than that fraction of the region. ring: true
 	(or {"gap": 150, "width": 1500, "exclude": region, "within": region}) when the region is an affected area (a burned
 	perimeter): also the series of a control ring around it, its pixels matched by elevation, and of their difference
@@ -754,7 +768,7 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	                           quality=quality, scale=scale, csv=_out(stem, 'csv'), chart=_out(stem, 'png'),
 	                           where=where, doy=doy, interannual=interannual, other_variable=other_variable,
 	                           other_sensor=other_sensor, ylim=ylim, other_ylim=other_ylim, min_coverage=min_coverage, ring=ring,
-	                           **source)
+	                           other_metric=other_metric, **source)
 	rows = res['rows']
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'n_steps', 'regions', 'csv', 'chart', 'readme', 'parameters',
 	                                    'references', 'credits', 'manual', 'ring')}
