@@ -1417,6 +1417,9 @@ def _discarded(entry, quality):
 	ndsi = sensors.snow_ndsi_of(e, q)
 	if ndsi is not None:  # the snow also by its NDSI
 		names.append(f'snow by its NDSI (green, SWIR1) of {ndsi:g} or more')
+	zenith = sensors.view_zenith_of(e, q)
+	if zenith is not None:  # the daily surface reflectance of MODIS: the pixels seen far from the nadir
+		names.append(f'view zenith angle over {zenith:g}°')
 	if sensors.permanent_water_of(e, q):  # the permanent water instead of the flags of each image
 		w = sensors.PERMANENT_WATER
 		names = [f"permanent water (JRC Global Surface Water, water in at least {w['min']} % of the observations)"

@@ -356,6 +356,13 @@ HELP = {
 		'which measure snow, and for the NDWI, the chlorophyll and the WAVI, which measure water: open water has a high '
 		'NDSI too.</p>'
 		+ manual('Concepts#per-pixel-filters'),
+	'view_zenith':
+		'<p>Only for the daily NDWI and LSWI of MODIS (MODIS/061/MOD09GA of Terra, MYD09GA of Aqua). Checked, each image '
+		'keeps only the pixels seen at a view zenith angle of at most so many degrees (40 by default; band SensorZenith): '
+		'far from the nadir, a pixel of MODIS is larger (up to about 2 x 4.8 km at the edge of the swath) and looks '
+		'through more atmosphere. Unchecked, every pixel of the swath. The 8-day NDWI and LSWI (MOD09A1) already keep '
+		'the observation of low view angle of each pixel.</p>'
+		+ manual('Concepts#per-pixel-filters'),
 	'harmonize':
 		'<p>Only for the variables of Landsat computed from its reflectance (not the land surface temperature, the snow '
 		'or cloud frequency, nor the NDWI and the NDSI: the functions were fitted on land without water or snow). '

@@ -120,6 +120,8 @@ Landsat the pixels whose NDSI (green, SWIR1; Hall et al. 1995) is 0.4 or more: t
 band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum of a moisture index (NDMI, LSWI) in
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
+Daily NDWI and LSWI of MODIS: collection MODIS/061/MOD09GA (Terra) or MYD09GA (Aqua); quality {"view_zenith": 40}
+(the default; false: off) keeps the pixels seen at 40° or less. Without collection, the 8-day MOD09A1.
 Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
 9 (OLI), with functions that MonitorEO fitted on Landsat Collection 2 (one for TM, one for ETM+), so that series and
 trends that cross 2013 (e.g. NDVI 1985-2025) have no step of sensor; quality {"harmonize": false} turns it off. Not for

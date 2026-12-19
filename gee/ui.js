@@ -83,6 +83,7 @@
 			badLimit: 'El límite %s no es un número.', noLimit: 'Da un mínimo, un máximo o los dos.',
 			cloudScore: 'nubes de Sentinel-2 con Cloud Score+ (si no, con la clasificación SCL)',
 			snowNdsi: 'nieve también por su NDSI ≥ %s (Sentinel-2, Landsat)',
+			viewZenith: 'solo los píxeles vistos con un ángulo cenital de visión de hasta (grados):',
 			topographic: 'corrección topográfica SCS+C de Landsat (montaña: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar también Landsat 7 después de 2003 (con franjas sin datos)',
@@ -470,6 +471,7 @@
 			badLimit: 'The limit %s is not a number.', noLimit: 'Give a min, a max or both.',
 			cloudScore: 'Sentinel-2 clouds with Cloud Score+ (otherwise, with the SCL classification)',
 			snowNdsi: 'snow also by its NDSI ≥ %s (Sentinel-2, Landsat)',
+			viewZenith: 'only the pixels seen at a view zenith angle of at most (degrees):',
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
@@ -2067,6 +2069,23 @@
 			ndsiBox.setDisabled(!(state.quality.snow && available.snow));
 			w.push(ndsiBox);
 		}
+		if (!e.custom && !mo.noViewZenith(e)) {  // the daily surface reflectance of MODIS (sensors.VIEW_ZENITH)
+			var zenith = mo.viewZenithOf(e, state.quality);  // null: off
+			var degrees = box(String(zenith === null ? mo.VIEW_ZENITH_DEFAULT : zenith), function (text) {
+				try {
+					var v = mo.viewZenith({view_zenith: text});
+					if (typeof v !== 'number') throw new Error();
+					state.quality.view_zenith = v;
+				} catch (err) {  // not a number of degrees: the one it had
+					degrees.setValue(String(mo.viewZenithOf(e, state.quality) || mo.VIEW_ZENITH_DEFAULT), false);
+				}
+			}, '50px');
+			degrees.setDisabled(zenith === null);
+			w.push(row(check(t('viewZenith'), zenith !== null, function (v) {
+				state.quality.view_zenith = v ? Number(degrees.getValue()) || mo.VIEW_ZENITH_DEFAULT : false;
+				degrees.setDisabled(!v);
+			}), degrees));
+		}
 		if (!mo.noTopographic(e)) {  // the surface reflectance of Landsat (sensors.TOPOGRAPHIC)
 			w.push(check(t('topographic'), Boolean(state.quality.topographic), function (v) {
 				state.quality.topographic = v;
@@ -3319,6 +3338,10 @@
 		// one can have, as services._other_spec passes false on)
 		if (!state.quality.harmonize && !mo.noHarmonize(oe)) q.harmonize = false;
 		if (state.quality.landsat7 && e && e.sensor === 'Landsat' && oe.sensor === 'Landsat') q.landsat7 = state.quality.landsat7;
+		// the view zenith angle of the daily surface reflectance of MODIS, if the right axis can have it
+		if (!mo.noViewZenith(oe) && state.quality.view_zenith !== null && state.quality.view_zenith !== undefined) {
+			q.view_zenith = state.quality.view_zenith;
+		}
 		return q;
 	}
 
@@ -4412,11 +4435,12 @@
 		var ndsi = state.quality.snow_ndsi && !(e && mo.SNOW_NDSI[e.sensor]);  // the snow by its NDSI, too
 		var harm = state.quality.harmonize && !(e && !mo.noHarmonize(e));  // Landsat 5 and 7 harmonized, too
 		var seven = state.quality.landsat7 && !(e && e.sensor === 'Landsat');  // Landsat 7 after 2003, too
-		if (!topo && !ndsi && !harm && !seven) return state.quality;
+		var zenith = 'view_zenith' in state.quality && !(e && !mo.noViewZenith(e));  // the view zenith angle, too
+		if (!topo && !ndsi && !harm && !seven && !zenith) return state.quality;
 		var q = {};
 		for (var k in state.quality) {
 			if (!(k === 'topographic' && topo) && !(k === 'snow_ndsi' && ndsi) && !(k === 'harmonize' && harm) &&
-				!(k === 'landsat7' && seven)) {
+				!(k === 'landsat7' && seven) && !(k === 'view_zenith' && zenith)) {
 				q[k] = state.quality[k];
 			}
 		}
@@ -4437,6 +4461,10 @@
 		// Landsat 5 and 7 harmonized: on by default in the package (sensors.OPTIONS), so false only when unchecked
 		if (!state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = false;
 		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = state.quality.landsat7;  // true or 'gap'
+		// the view zenith angle of the daily surface reflectance of MODIS: when it is not the default (40)
+		if (e && !mo.noViewZenith(e) && mo.viewZenithOf(e, state.quality) !== mo.VIEW_ZENITH_DEFAULT) {
+			q.view_zenith = mo.viewZenithOf(e, state.quality) === null ? false : mo.viewZenithOf(e, state.quality);
+		}
 		return q;
 	}
 
@@ -4471,6 +4499,11 @@
 		// off for both axes, if either can have it (services._other_spec passes false on to the right axis)
 		if (!state.quality.harmonize && (!mo.noHarmonize(e) || !mo.noHarmonize(oe))) q.harmonize = false;
 		if (state.quality.landsat7 && e.sensor === 'Landsat') q.landsat7 = state.quality.landsat7;
+		// the view zenith angle, when either axis can have it and it is not the default (services._other_spec)
+		var axis = !mo.noViewZenith(e) ? e : !mo.noViewZenith(oe) ? oe : null;
+		if (axis && mo.viewZenithOf(axis, state.quality) !== mo.VIEW_ZENITH_DEFAULT) {
+			q.view_zenith = mo.viewZenithOf(axis, state.quality) === null ? false : mo.viewZenithOf(axis, state.quality);
+		}
 		return q;
 	}
 
@@ -4986,6 +5019,14 @@
 					}
 				} else if (k === 'snow_ndsi') {
 					try { q.snow_ndsi = mo.snowNdsi(one); } catch (err) { skip('quality', err.message, one); }
+				} else if (k === 'view_zenith') {  // the daily surface reflectance of MODIS: degrees, or false (off)
+					try {
+						var vz = mo.viewZenith(one);
+						if (vz !== null && vz !== 'off' && mo.noViewZenith(e) && !profile) {  // a profile: for its right axis
+							throw new Error(mo.noViewZenith(e));
+						}
+						q.view_zenith = vz === 'off' ? false : vz;
+					} catch (err) { skip('quality', err.message, one); }
 				} else {
 					skip('quality', k === 'cloud_score' ? fmt(t('badNumber'), k, v) : t('noWidget'), one);
 				}
@@ -4996,6 +5037,7 @@
 		state.quality.cloud_score = q.cloud_score;
 		state.quality.topographic = Boolean(q.topographic);
 		state.quality.snow_ndsi = q.snow_ndsi || null;
+		state.quality.view_zenith = q.view_zenith === undefined ? null : q.view_zenith;  // null: the default
 		state.quality.harmonize = Boolean(q.harmonize);
 		state.quality.landsat7 = q.landsat7 === 'gap' ? 'gap' : Boolean(q.landsat7);
 	}

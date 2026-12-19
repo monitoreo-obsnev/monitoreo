@@ -256,6 +256,10 @@ def specs(var, defaults=None, two_periods=False):
 			else:
 				base['quality'][o] = ndsi
 			continue
+		if o == 'view_zenith':  # a number of degrees, 'off' or None: kept as given until the entry is known (below)
+			zenith = sensors.view_zenith(base['quality'])
+			base['quality'].pop(o, None)
+			continue
 		if o == 'landsat7':  # true (as before: True in the spec) or 'gap' (only its images of the gap of 2011-2013)
 			mode = sensors.landsat7_mode({o: v})
 			if mode is None:
@@ -272,6 +276,14 @@ def specs(var, defaults=None, two_periods=False):
 	k = kind(base)
 	e = entry_of(base) if k == 'catalog' else {}
 	check_categorical(base, k)
+	if k == 'catalog' and not sensors.no_view_zenith(e):
+		# the daily surface reflectance of MODIS: its largest view zenith angle, the default (40) unless given, false
+		# when off (so that the spec says it: without it, the default)
+		limit = sensors.view_zenith_of(e, {} if zenith is None else {'view_zenith': False if zenith == 'off' else zenith})
+		base['quality']['view_zenith'] = limit if limit is not None else False
+	elif zenith not in (None, 'off') and 'view_zenith' in (var.get('quality') or {}):
+		raise ValueError(f"quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: "
+		                 f"{sensors.no_view_zenith(e) if k == 'catalog' else 'not for the data of Earth Engine given by their ID'}")
 	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
 		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies
 	if sensors.topographic(base['quality']):
@@ -922,6 +934,8 @@ def describe(spec, rgb=False):
 			d['topographic_correction'] = TOPOGRAPHIC_TEXT
 		if sensors.snow_ndsi_of(e, spec['quality']) is not None:
 			d['snow_ndsi'] = sensors.snow_ndsi_of(e, spec['quality'])
+		if sensors.view_zenith_of(e, spec['quality']) is not None:  # the daily surface reflectance of MODIS
+			d['view_zenith_max'] = sensors.view_zenith_of(e, spec['quality'])
 		if sensors.harmonize(spec['quality']) and not sensors.no_harmonize(e):
 			d['harmonization'] = HARMONIZE_TEXT
 		if sensors.landsat7(spec['quality']) and e.get('sensor') == 'Landsat':

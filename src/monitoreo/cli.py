@@ -293,6 +293,8 @@ LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without 
                  '2013-03-18)')
 LANDSAT7_GAP_HELP = ('use Landsat 7 after 2003-05-31 only in the gap between Landsat 5 and Landsat 8, its images of '
                      '2011-11-18 to 2013-03-17 (quality landsat7 "gap")')
+VIEW_ZENITH_HELP = ('the daily NDWI and LSWI of MODIS (--collection MODIS/061/MOD09GA or MYD09GA): keep only the pixels '
+                    'seen at this view zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
 MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after the pixel filters) are less than this '
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
@@ -352,6 +354,7 @@ def _topographic_option(p):
 	p.add_argument('--topographic-correction', action='store_true', help=TOPOGRAPHIC_HELP)
 	p.add_argument('--snow-ndsi', type=float, metavar='NDSI', help=SNOW_NDSI_HELP)
 	p.add_argument('--harmonize', action=argparse.BooleanOptionalAction, default=None, help=HARMONIZE_HELP)
+	p.add_argument('--view-zenith', type=_view_zenith, metavar='DEGREES', help=VIEW_ZENITH_HELP)
 	seven = p.add_mutually_exclusive_group()
 	seven.add_argument('--landsat7', action='store_const', const=True, default=False, help=LANDSAT7_HELP)
 	seven.add_argument('--landsat7-gap', dest='landsat7', action='store_const', const='gap', help=LANDSAT7_GAP_HELP)
@@ -448,6 +451,9 @@ def _source(args, parser):
 		if getattr(args, o, False):
 			parser.error(f'--{o} is for the variables of Landsat of the catalog, not for the data of Earth Engine given '
 			             'by its ID')
+	if getattr(args, 'view_zenith', None) is not None:
+		parser.error('--view-zenith is for the daily NDWI and LSWI of MODIS of the catalog, not for the data of Earth '
+		             'Engine given by its ID')
 	return dict(given, **({'collection': args.collection} if args.collection else {}))
 
 
@@ -470,7 +476,19 @@ def _topographic(args):
 		q['harmonize'] = bool(args.harmonize)
 	if getattr(args, 'landsat7', False):
 		q['landsat7'] = args.landsat7  # True, or 'gap' (sensors.landsat7_mode)
+	if getattr(args, 'view_zenith', None) is not None:
+		q['view_zenith'] = args.view_zenith  # degrees, or False (off): the daily surface reflectance of MODIS
 	return {'quality': q} if q else {}
+
+
+def _view_zenith(text):
+	"""The value of --view-zenith: a number of degrees, or False for off (sensors.view_zenith)."""
+	from . import sensors
+	try:
+		v = sensors.view_zenith({'view_zenith': text})
+	except ValueError as e:
+		raise argparse.ArgumentTypeError(str(e).replace('quality view_zenith: ', '')) from None
+	return False if v == 'off' else v
 
 
 def _table(rows, cols):
@@ -1077,6 +1095,8 @@ def main(argv=None):
 			areas.error('--snow-ndsi is for the variables of Sentinel-2 and Landsat, not for --landcover')
 		if args.harmonize or args.landsat7:
 			areas.error('--harmonize and --landsat7 are for the variables of Landsat, not for --landcover')
+		if args.view_zenith is not None:
+			areas.error('--view-zenith is for the daily NDWI and LSWI of MODIS, not for --landcover')
 		off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
 		if getattr(args, 'water', None):
 			off.append('--water')

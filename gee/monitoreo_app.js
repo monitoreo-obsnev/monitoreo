@@ -19088,6 +19088,232 @@ var CATALOG = {
    "unit": "[\u00b0C]",
    "vname": "Temperatura superficial nocturna",
    "vname_en": "Night land surface temperature"
+  },
+  {
+   "axis": null,
+   "band": null,
+   "circular": null,
+   "classes": null,
+   "col": "MODIS/061/MOD09GA",
+   "dr": "2000/02/24-now",
+   "fb": [
+    "sur_refl_b02",
+    "sur_refl_b05"
+   ],
+   "fk": "nd",
+   "ft": "N(sur_refl_b02,sur_refl_b05)",
+   "hours": null,
+   "image_asset": null,
+   "index": "NDWI",
+   "large_areas": true,
+   "m": 500,
+   "maxp": 0.6,
+   "metric": null,
+   "minp": -0.2,
+   "offset": 0,
+   "pm": [
+    "#0000ff",
+    "DF923D",
+    "F1B555",
+    "FCD163",
+    "99B718",
+    "74A901",
+    "66A000",
+    "529400",
+    "3E8601",
+    "207401",
+    "056201",
+    "004C00",
+    "023B01",
+    "012E01",
+    "011D01",
+    "011301"
+   ],
+   "product": null,
+   "ref": 193,
+   "scale": 0.0001,
+   "sea": null,
+   "sensor": "Modis",
+   "static": null,
+   "terrain": null,
+   "theme": "water",
+   "tr": "daily",
+   "two_periods": null,
+   "type": "Balance de Agua",
+   "type_en": "Water balance",
+   "unit": "[unitless]",
+   "vname": "\u00cdndice de Agua de Diferencia Normalizada",
+   "vname_en": "Normalized Difference Water Index"
+  },
+  {
+   "axis": null,
+   "band": null,
+   "circular": null,
+   "classes": null,
+   "col": "MODIS/061/MYD09GA",
+   "dr": "2002/07/04-now",
+   "fb": [
+    "sur_refl_b02",
+    "sur_refl_b05"
+   ],
+   "fk": "nd",
+   "ft": "N(sur_refl_b02,sur_refl_b05)",
+   "hours": null,
+   "image_asset": null,
+   "index": "NDWI",
+   "large_areas": true,
+   "m": 500,
+   "maxp": 0.6,
+   "metric": null,
+   "minp": -0.2,
+   "offset": 0,
+   "pm": [
+    "#0000ff",
+    "DF923D",
+    "F1B555",
+    "FCD163",
+    "99B718",
+    "74A901",
+    "66A000",
+    "529400",
+    "3E8601",
+    "207401",
+    "056201",
+    "004C00",
+    "023B01",
+    "012E01",
+    "011D01",
+    "011301"
+   ],
+   "product": null,
+   "ref": 194,
+   "scale": 0.0001,
+   "sea": null,
+   "sensor": "Modis",
+   "static": null,
+   "terrain": null,
+   "theme": "water",
+   "tr": "daily",
+   "two_periods": null,
+   "type": "Balance de Agua",
+   "type_en": "Water balance",
+   "unit": "[unitless]",
+   "vname": "\u00cdndice de Agua de Diferencia Normalizada",
+   "vname_en": "Normalized Difference Water Index"
+  },
+  {
+   "axis": null,
+   "band": null,
+   "circular": null,
+   "classes": null,
+   "col": "MODIS/061/MOD09GA",
+   "dr": "2000/02/24-now",
+   "fb": [
+    "sur_refl_b02",
+    "sur_refl_b06"
+   ],
+   "fk": "nd",
+   "ft": "N(sur_refl_b02,sur_refl_b06)",
+   "hours": null,
+   "image_asset": null,
+   "index": "LSWI",
+   "large_areas": true,
+   "m": 500,
+   "maxp": 0.6,
+   "metric": null,
+   "minp": -0.4,
+   "offset": 0,
+   "pm": [
+    "FFFFFF",
+    "CE7E45",
+    "DF923D",
+    "F1B555",
+    "FCD163",
+    "99B718",
+    "74A901",
+    "66A000",
+    "529400",
+    "3E8601",
+    "207401",
+    "056201",
+    "004C00",
+    "023B01",
+    "012E01",
+    "011D01",
+    "011301"
+   ],
+   "product": null,
+   "ref": 195,
+   "scale": 0.0001,
+   "sea": null,
+   "sensor": "Modis",
+   "static": null,
+   "terrain": null,
+   "theme": "water",
+   "tr": "daily",
+   "two_periods": null,
+   "type": "Balance de Agua",
+   "type_en": "Water balance",
+   "unit": "[unitless]",
+   "vname": "\u00cdndice de Agua Superficial Terrestre",
+   "vname_en": "Land Surface Water Index"
+  },
+  {
+   "axis": null,
+   "band": null,
+   "circular": null,
+   "classes": null,
+   "col": "MODIS/061/MYD09GA",
+   "dr": "2002/07/04-now",
+   "fb": [
+    "sur_refl_b02",
+    "sur_refl_b06"
+   ],
+   "fk": "nd",
+   "ft": "N(sur_refl_b02,sur_refl_b06)",
+   "hours": null,
+   "image_asset": null,
+   "index": "LSWI",
+   "large_areas": true,
+   "m": 500,
+   "maxp": 0.6,
+   "metric": null,
+   "minp": -0.4,
+   "offset": 0,
+   "pm": [
+    "FFFFFF",
+    "CE7E45",
+    "DF923D",
+    "F1B555",
+    "FCD163",
+    "99B718",
+    "74A901",
+    "66A000",
+    "529400",
+    "3E8601",
+    "207401",
+    "056201",
+    "004C00",
+    "023B01",
+    "012E01",
+    "011D01",
+    "011301"
+   ],
+   "product": null,
+   "ref": 196,
+   "scale": 0.0001,
+   "sea": null,
+   "sensor": "Modis",
+   "static": null,
+   "terrain": null,
+   "theme": "water",
+   "tr": "daily",
+   "two_periods": null,
+   "type": "Balance de Agua",
+   "type_en": "Water balance",
+   "unit": "[unitless]",
+   "vname": "\u00cdndice de Agua Superficial Terrestre",
+   "vname_en": "Land Surface Water Index"
   }
  ]
 };
@@ -19606,6 +19832,10 @@ var MonitorEO = (function () {
 	// surface reflectance: with the snow filter on, the pixels whose NDSI is that number or more are also removed
 	var SNOW_NDSI = {'Sentinel-2': ['B3', 'B11', 0.0001, 0.0], 'Landsat': ['green', 'swir1', 2.75e-05, -0.2]};
 	var SNOW_NDSI_DEFAULT = 0.4;  // sensors.SNOW_NDSI_DEFAULT: the threshold of the check boxes of the app and the plugin
+	// sensors.VIEW_ZENITH: the band of the view zenith angle of the daily surface reflectance of MODIS and its factor to
+	// degrees; quality.view_zenith keeps the pixels seen at that angle or less, VIEW_ZENITH_DEFAULT unless given
+	var VIEW_ZENITH = {'MODIS/061/MOD09GA': ['SensorZenith', 0.01], 'MODIS/061/MYD09GA': ['SensorZenith', 0.01]};
+	var VIEW_ZENITH_DEFAULT = 40;
 
 	// sensors.TOPOGRAPHIC: the topographic correction SCS+C (Soenen et al. 2005) of the surface reflectance of Landsat
 	// (quality.topographic): L (cos S cos Z + C) / (IC + C), with C of the regression of each band on the illumination
@@ -19726,6 +19956,50 @@ var MonitorEO = (function () {
 		var ndsi = snowNdsi(quality);
 		if (ndsi === null || !SNOW_NDSI[entry.sensor] || (MEASURES.water || []).indexOf(entry.index) >= 0) return null;
 		return filters(entry, quality).snow ? ndsi : null;
+	}
+
+	// sensors.view_zenith: the largest view zenith angle of QUALITY (degrees, more than 0 and at most 90), 'off' (false)
+	// or null (not given)
+	function viewZenith(quality) {
+		if (!quality || !('view_zenith' in quality) || quality.view_zenith === null ||
+			quality.view_zenith === undefined) return null;
+		var v = quality.view_zenith;
+		if (v === false || (typeof v === 'string' &&
+			['', 'none', 'null', 'false', 'off', 'no'].indexOf(v.trim().toLowerCase()) >= 0)) return 'off';
+		// a number, or its text as Python's float reads it (not [40] nor '0x1E', which Number takes)
+		var x = typeof v === 'number' ? v :
+			typeof v === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v) ? Number(v) : NaN;
+		if (isNaN(x) || !(x > 0 && x <= 90)) {
+			throw new Error('quality view_zenith: the largest view zenith angle is greater than 0 and at most 90 degrees ' +
+				'(e.g. ' + VIEW_ZENITH_DEFAULT + '), or false, not ' + v);
+		}
+		return x;
+	}
+
+	// sensors.no_view_zenith: why the filter of the view zenith angle cannot be applied to ENTRY, or null
+	function noViewZenith(entry) {
+		if (!entry || entry.custom || !VIEW_ZENITH[entry.col] || entry.two_periods || isCf(entry)) {
+			return (entry ? entry.index + ' (' + entry.sensor + (entry.col ? ', ' + entry.col : '') + ')' : 'the data') +
+				' is not the daily NDWI or LSWI of MODIS of the catalog (MOD09GA, MYD09GA)';
+		}
+		return null;
+	}
+
+	// sensors.view_zenith_of: the largest view zenith angle of the pixels of ENTRY with QUALITY, or null (no limit)
+	function viewZenithOf(entry, quality) {
+		if (noViewZenith(entry)) return null;
+		var v = viewZenith(quality);
+		if (v === 'off') return null;
+		return v === null ? VIEW_ZENITH_DEFAULT : v;
+	}
+
+	// sensors.check_view_zenith
+	function checkViewZenith(entry, quality) {
+		var v = viewZenith(quality);
+		if (v !== null && v !== 'off' && noViewZenith(entry)) {
+			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: ' +
+				noViewZenith(entry));
+		}
 	}
 
 	// sensors.check_snow_ndsi
@@ -20082,6 +20356,11 @@ var MonitorEO = (function () {
 			var s = SNOW_NDSI[entry.sensor];
 			masks.push(img.select([s[0], s[1]]).multiply(s[2]).add(s[3]).normalizedDifference([s[0], s[1]]).lt(ndsi));
 		}
+		var zenith = viewZenithOf(entry, quality);
+		if (zenith !== null) {  // the pixels seen far from the nadir (the daily surface reflectance of MODIS)
+			var z = VIEW_ZENITH[entry.col];
+			masks.push(img.select(z[0]).multiply(z[1]).lte(zenith));
+		}
 		if (entry.sensor === 'Sentinel-2') {
 			var scl = img.select('SCL');
 			['clouds', 'water', 'snow'].forEach(function (f) {
@@ -20215,6 +20494,7 @@ var MonitorEO = (function () {
 			.filter(function (b, i, a) { return a.indexOf(b) === i; }).sort();
 		checkTopographic(entry, quality);
 		checkSnowNdsi(entry, quality);
+		checkViewZenith(entry, quality);
 		var topo = !!quality.topographic;
 		return rawCollection(entry, region, start, end, quality).map(function (img) {
 			img = ee.Image(img);
@@ -20755,6 +21035,14 @@ var MonitorEO = (function () {
 		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
 		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
 		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
+		// variable.specs: the largest view zenith angle of the daily surface reflectance of MODIS, the default unless
+		// given, false when off; none for the other variables
+		if (entry && !noViewZenith(entry)) {
+			var limit = viewZenithOf(entry, asked);
+			s.quality.view_zenith = limit === null ? false : limit;
+		} else {
+			delete s.quality.view_zenith;
+		}
 		onlyMetric(entry || {}, s.metric);
 		if (isMelt(s.metric)) {  // variable.specs: one per season of each year, by default MELT_SEASON
 			checkStep(MELT, s.temporal);
@@ -25032,7 +25320,9 @@ var MonitorEO = (function () {
 		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, landsat7Mode: landsat7Mode, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
 		landsat7Warning: landsat7Warning,
-		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
+		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
+		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
+		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER,
 		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
 		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
 		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,
@@ -25131,6 +25421,7 @@ var MonitorEO = (function () {
 			badLimit: 'El l\u00edmite %s no es un n\u00famero.', noLimit: 'Da un m\u00ednimo, un m\u00e1ximo o los dos.',
 			cloudScore: 'nubes de Sentinel-2 con Cloud Score+ (si no, con la clasificaci\u00f3n SCL)',
 			snowNdsi: 'nieve tambi\u00e9n por su NDSI \u2265 %s (Sentinel-2, Landsat)',
+			viewZenith: 'solo los p\u00edxeles vistos con un \u00e1ngulo cenital de visi\u00f3n de hasta (grados):',
 			topographic: 'correcci\u00f3n topogr\u00e1fica SCS+C de Landsat (monta\u00f1a: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar tambi\u00e9n Landsat 7 despu\u00e9s de 2003 (con franjas sin datos)',
@@ -25518,6 +25809,7 @@ var MonitorEO = (function () {
 			badLimit: 'The limit %s is not a number.', noLimit: 'Give a min, a max or both.',
 			cloudScore: 'Sentinel-2 clouds with Cloud Score+ (otherwise, with the SCL classification)',
 			snowNdsi: 'snow also by its NDSI \u2265 %s (Sentinel-2, Landsat)',
+			viewZenith: 'only the pixels seen at a view zenith angle of at most (degrees):',
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
@@ -27115,6 +27407,23 @@ var MonitorEO = (function () {
 			ndsiBox.setDisabled(!(state.quality.snow && available.snow));
 			w.push(ndsiBox);
 		}
+		if (!e.custom && !mo.noViewZenith(e)) {  // the daily surface reflectance of MODIS (sensors.VIEW_ZENITH)
+			var zenith = mo.viewZenithOf(e, state.quality);  // null: off
+			var degrees = box(String(zenith === null ? mo.VIEW_ZENITH_DEFAULT : zenith), function (text) {
+				try {
+					var v = mo.viewZenith({view_zenith: text});
+					if (typeof v !== 'number') throw new Error();
+					state.quality.view_zenith = v;
+				} catch (err) {  // not a number of degrees: the one it had
+					degrees.setValue(String(mo.viewZenithOf(e, state.quality) || mo.VIEW_ZENITH_DEFAULT), false);
+				}
+			}, '50px');
+			degrees.setDisabled(zenith === null);
+			w.push(row(check(t('viewZenith'), zenith !== null, function (v) {
+				state.quality.view_zenith = v ? Number(degrees.getValue()) || mo.VIEW_ZENITH_DEFAULT : false;
+				degrees.setDisabled(!v);
+			}), degrees));
+		}
 		if (!mo.noTopographic(e)) {  // the surface reflectance of Landsat (sensors.TOPOGRAPHIC)
 			w.push(check(t('topographic'), Boolean(state.quality.topographic), function (v) {
 				state.quality.topographic = v;
@@ -28367,6 +28676,10 @@ var MonitorEO = (function () {
 		// one can have, as services._other_spec passes false on)
 		if (!state.quality.harmonize && !mo.noHarmonize(oe)) q.harmonize = false;
 		if (state.quality.landsat7 && e && e.sensor === 'Landsat' && oe.sensor === 'Landsat') q.landsat7 = state.quality.landsat7;
+		// the view zenith angle of the daily surface reflectance of MODIS, if the right axis can have it
+		if (!mo.noViewZenith(oe) && state.quality.view_zenith !== null && state.quality.view_zenith !== undefined) {
+			q.view_zenith = state.quality.view_zenith;
+		}
 		return q;
 	}
 
@@ -29460,11 +29773,12 @@ var MonitorEO = (function () {
 		var ndsi = state.quality.snow_ndsi && !(e && mo.SNOW_NDSI[e.sensor]);  // the snow by its NDSI, too
 		var harm = state.quality.harmonize && !(e && !mo.noHarmonize(e));  // Landsat 5 and 7 harmonized, too
 		var seven = state.quality.landsat7 && !(e && e.sensor === 'Landsat');  // Landsat 7 after 2003, too
-		if (!topo && !ndsi && !harm && !seven) return state.quality;
+		var zenith = 'view_zenith' in state.quality && !(e && !mo.noViewZenith(e));  // the view zenith angle, too
+		if (!topo && !ndsi && !harm && !seven && !zenith) return state.quality;
 		var q = {};
 		for (var k in state.quality) {
 			if (!(k === 'topographic' && topo) && !(k === 'snow_ndsi' && ndsi) && !(k === 'harmonize' && harm) &&
-				!(k === 'landsat7' && seven)) {
+				!(k === 'landsat7' && seven) && !(k === 'view_zenith' && zenith)) {
 				q[k] = state.quality[k];
 			}
 		}
@@ -29485,6 +29799,10 @@ var MonitorEO = (function () {
 		// Landsat 5 and 7 harmonized: on by default in the package (sensors.OPTIONS), so false only when unchecked
 		if (!state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = false;
 		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = state.quality.landsat7;  // true or 'gap'
+		// the view zenith angle of the daily surface reflectance of MODIS: when it is not the default (40)
+		if (e && !mo.noViewZenith(e) && mo.viewZenithOf(e, state.quality) !== mo.VIEW_ZENITH_DEFAULT) {
+			q.view_zenith = mo.viewZenithOf(e, state.quality) === null ? false : mo.viewZenithOf(e, state.quality);
+		}
 		return q;
 	}
 
@@ -29519,6 +29837,11 @@ var MonitorEO = (function () {
 		// off for both axes, if either can have it (services._other_spec passes false on to the right axis)
 		if (!state.quality.harmonize && (!mo.noHarmonize(e) || !mo.noHarmonize(oe))) q.harmonize = false;
 		if (state.quality.landsat7 && e.sensor === 'Landsat') q.landsat7 = state.quality.landsat7;
+		// the view zenith angle, when either axis can have it and it is not the default (services._other_spec)
+		var axis = !mo.noViewZenith(e) ? e : !mo.noViewZenith(oe) ? oe : null;
+		if (axis && mo.viewZenithOf(axis, state.quality) !== mo.VIEW_ZENITH_DEFAULT) {
+			q.view_zenith = mo.viewZenithOf(axis, state.quality) === null ? false : mo.viewZenithOf(axis, state.quality);
+		}
 		return q;
 	}
 
@@ -30034,6 +30357,14 @@ var MonitorEO = (function () {
 					}
 				} else if (k === 'snow_ndsi') {
 					try { q.snow_ndsi = mo.snowNdsi(one); } catch (err) { skip('quality', err.message, one); }
+				} else if (k === 'view_zenith') {  // the daily surface reflectance of MODIS: degrees, or false (off)
+					try {
+						var vz = mo.viewZenith(one);
+						if (vz !== null && vz !== 'off' && mo.noViewZenith(e) && !profile) {  // a profile: for its right axis
+							throw new Error(mo.noViewZenith(e));
+						}
+						q.view_zenith = vz === 'off' ? false : vz;
+					} catch (err) { skip('quality', err.message, one); }
 				} else {
 					skip('quality', k === 'cloud_score' ? fmt(t('badNumber'), k, v) : t('noWidget'), one);
 				}
@@ -30044,6 +30375,7 @@ var MonitorEO = (function () {
 		state.quality.cloud_score = q.cloud_score;
 		state.quality.topographic = Boolean(q.topographic);
 		state.quality.snow_ndsi = q.snow_ndsi || null;
+		state.quality.view_zenith = q.view_zenith === undefined ? null : q.view_zenith;  // null: the default
 		state.quality.harmonize = Boolean(q.harmonize);
 		state.quality.landsat7 = q.landsat7 === 'gap' ? 'gap' : Boolean(q.landsat7);
 	}

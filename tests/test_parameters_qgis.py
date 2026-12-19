@@ -201,6 +201,9 @@ class _Spin:
 	def setValue(self, value):
 		self.number = value
 
+	def setEnabled(self, on):
+		self.enabled = on
+
 
 class _Colours:
 	"""The Colour range of a group of the panel (dock.ColourRange) on fakes of its fields: its percentiles (by default
@@ -236,6 +239,9 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.snow_ndsi = _Check(False)  # the snow by its NDSI: off by default
 	# Landsat 5 and 7 as 8 and 9: on by default (sensors.OPTIONS); Landsat 7 after 2003: off
 	p.harmonize, p.landsat7, p.landsat7_gap = _Check(True), _Check(False), _Check(False)
+	# the view zenith angle of the daily NDWI and LSWI of MODIS: checked, 40 degrees, greyed out for the others
+	p.view_zenith, p.view_zenith_degrees = _Check(True), _Spin(float(sensors.VIEW_ZENITH_DEFAULT))
+	p.view_zenith.enabled = False
 	p.min_coverage = _Check(False)  # the minimum coverage of the steps of the series: off
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')

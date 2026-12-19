@@ -142,6 +142,8 @@ NO_HARMONIZE = ('The harmonization of Landsat 5 and 7 with Landsat 8 and 9 is fo
                 'from its surface reflectance (not the land surface temperature, the snow or cloud frequency, the NDWI '
                 'and the NDSI, which measure water and snow, nor the other sensors)')
 NO_LANDSAT7 = 'Landsat 7 after 2003 is for the variables of Landsat of the catalog'
+NO_VIEW_ZENITH = ('The view zenith angle is for the daily NDWI and LSWI of MODIS (MODIS/061/MOD09GA and MYD09GA) of the '
+                  'catalog')
 MIN_COVERAGE = 0.5  # the fraction of the check box of the minimum coverage of the steps of the series
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
              'press Read: its bands, units, licence and how to cite it')
@@ -901,6 +903,14 @@ def quality_fields(quality, burn=False):
 		elif k in ('topographic', 'harmonize', 'landsat7') and (v in (True, False, None) or (
 				isinstance(v, str) and v.strip().lower() in ('true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''))):
 			q[k] = sensors._yes({k: v}, k)  # also as text, 'no' or 'off', as variable.specs reads them
+		elif k == 'view_zenith':  # degrees, or false: off (the daily surface reflectance of MODIS)
+			try:
+				x = sensors.view_zenith({k: v})
+			except ValueError as e:
+				reports.append(missing('quality.view_zenith', v, str(e)))
+				continue
+			if x is not None:
+				q[k] = False if x == 'off' else x
 		elif k == 'snow_ndsi':
 			try:
 				x = sensors.snow_ndsi({k: v})
@@ -915,12 +925,14 @@ def quality_fields(quality, burn=False):
 		else:
 			reports.append(missing(f'quality.{k}', v, 'the panel has no such pixel filter (clouds, water, snow and '
 			                       'aerosols: true, false or "auto"; cloud_score; topographic, harmonize, landsat7: true '
-			                       f'or false, landsat7 also "gap"; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null)'))
+			                       f'or false, landsat7 also "gap"; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null; '
+			                       'view_zenith: degrees or false)'))
 	return dict({f: q[f] for f in sensors.FILTERS}, water_mode=q.get('water_mode', True),
 	            cloud_score=q['cloud_score'] is not None,
 	            topographic=bool(q.get('topographic')), snow_ndsi=bool(q.get('snow_ndsi')),
 	            harmonize=None if 'harmonize' not in q else bool(q['harmonize']),  # None: not given (on by default)
-	            landsat7='gap' if q.get('landsat7') == 'gap' else bool(q.get('landsat7'))), reports
+	            landsat7='gap' if q.get('landsat7') == 'gap' else bool(q.get('landsat7')),
+	            **({'view_zenith': q['view_zenith']} if 'view_zenith' in q else {})), reports  # not given: the default
 
 
 def where_fields(where, period=None):
@@ -1726,6 +1738,21 @@ class MonitorEODock(QDockWidget):
 		self.landsat7_gap.setEnabled(False)
 		self.landsat7.toggled.connect(lambda on: self.landsat7_gap.setEnabled(on and self.landsat7.isEnabled()))
 		f.addRow('', self.landsat7_gap)
+		# the daily surface reflectance of MODIS: only the pixels seen at a view zenith angle of at most so many degrees
+		# (quality view_zenith, sensors.VIEW_ZENITH: by default 40), unchecked for no limit
+		self.view_zenith = QCheckBox(tr('Only the pixels seen at a view zenith angle of at most (degrees)'))
+		self.view_zenith.setChecked(True)
+		self.view_zenith_degrees = QDoubleSpinBox()
+		self.view_zenith_degrees.setRange(0.01, 90)  # as sensors.view_zenith: more than 0, at most 90
+		self.view_zenith_degrees.setDecimals(2)
+		self.view_zenith_degrees.setValue(sensors.VIEW_ZENITH_DEFAULT)
+		self.view_zenith.toggled.connect(
+			lambda on: self.view_zenith_degrees.setEnabled(on and self.view_zenith.isEnabled()))
+		zenith = QHBoxLayout()
+		zenith.addWidget(self.view_zenith)
+		zenith.addWidget(self.view_zenith_degrees)
+		zenith.addStretch(1)
+		f.addRow('', info(zenith, HELP['view_zenith']))
 		self.landcover_group(s, pixels)
 		f = QFormLayout()
 		pixels.addLayout(f)
@@ -2110,12 +2137,13 @@ class MonitorEODock(QDockWidget):
 		for d in (self.start, self.end, self.other_start, self.other_end):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
-		          self.landsat7, self.landsat7_gap, self.min_coverage, self.doy,
+		          self.landsat7, self.landsat7_gap, self.view_zenith, self.min_coverage, self.doy,
 		          self.trend_alpha, self.trend_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
 			c.toggled.connect(refresh)
 		self.trend_fdr_q.valueChanged.connect(refresh)
+		self.view_zenith_degrees.valueChanged.connect(refresh)
 		for c in self.where:
 			c['variable'].currentIndexChanged.connect(refresh)
 		for r in (self.trend_colours, self.map_colours, self.anim_colours):
@@ -2177,6 +2205,11 @@ class MonitorEODock(QDockWidget):
 		if self.landsat7.isEnabled() and self.landsat7.isChecked():
 			parts.append('Landsat 7 of 2011-11-18 to 2013-03-17' if self.landsat7_gap.isChecked() else
 			             'Landsat 7 after 2003')
+		if self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when not the default
+			if not self.view_zenith.isChecked():
+				parts.append('any view zenith angle')
+			elif self.view_zenith_degrees.value() != sensors.VIEW_ZENITH_DEFAULT:
+				parts.append(f'view zenith angle up to {self.view_zenith_degrees.value():g}°')
 		return ', '.join(parts)
 
 	def chart_summary(self):
@@ -2950,6 +2983,12 @@ class MonitorEODock(QDockWidget):
 			if given and q.get(k) and not own and not box.isEnabled():
 				out.append(missing(f'quality.{k}', q.get(k), why))
 		self.landsat7_gap.setChecked(q.get('landsat7') == 'gap')  # only in the gap between Landsat 5 and 8
+		zenith = q.get('view_zenith')  # None: the default (40), False: no limit, or degrees
+		self.view_zenith.setChecked(zenith is not False)
+		self.view_zenith_degrees.setValue(sensors.VIEW_ZENITH_DEFAULT if zenith in (None, False) else zenith)
+		self.view_zenith_degrees.setEnabled(self.view_zenith.isChecked() and self.view_zenith.isEnabled())
+		if given and zenith not in (None, False) and not own and not self.view_zenith.isEnabled():  # false: as the package
+			out.append(missing('quality.view_zenith', zenith, NO_VIEW_ZENITH))
 		return out
 
 	def put_min_coverage(self, value, given, name):
@@ -3511,6 +3550,11 @@ class MonitorEODock(QDockWidget):
 			quality['harmonize'] = False
 		if self.landsat7.isChecked() and (own or self.landsat7.isEnabled()):  # Landsat 7 after 2003: when asked
 			quality['landsat7'] = 'gap' if self.landsat7_gap.isChecked() else True  # all, or only in the gap
+		if self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when it is not the default (40)
+			if not self.view_zenith.isChecked():
+				quality['view_zenith'] = False
+			elif self.view_zenith_degrees.value() != sensors.VIEW_ZENITH_DEFAULT:
+				quality['view_zenith'] = self.view_zenith_degrees.value()
 		return quality
 
 	def coverage_args(self):
@@ -4067,6 +4111,10 @@ class MonitorEODock(QDockWidget):
 		self.landsat7.setEnabled(seven)
 		self.landsat7.setToolTip('' if seven else NO_LANDSAT7)
 		self.landsat7_gap.setEnabled(seven and self.landsat7.isChecked())
+		zenith = bool(v.get('view_zenith')) and not v.get('custom')  # the daily surface reflectance of MODIS
+		self.view_zenith.setEnabled(zenith)
+		self.view_zenith.setToolTip('' if zenith else NO_VIEW_ZENITH)
+		self.view_zenith_degrees.setEnabled(zenith and self.view_zenith.isChecked())
 		measured = set() if fixed is not None else \
 			{f for f in sensors.FILTERS if v.get('variable') in sensors.MEASURES.get(f, ())}
 		own = self.own_filters()
@@ -4843,6 +4891,7 @@ class MonitorEODock(QDockWidget):
 			quality.pop('topographic', None)
 		if sensor not in sensors.SNOW_NDSI:  # the snow by its NDSI: not for MODIS
 			quality.pop('snow_ndsi', None)
+		quality.pop('view_zenith', None)  # that of the daily NDWI and LSWI of MODIS, not of the NBR
 		if sensor != 'Landsat':  # Landsat 5 and 7 as 8 and 9, Landsat 7 after 2003: only Landsat
 			quality.pop('harmonize', None)
 			quality.pop('landsat7', None)

@@ -513,7 +513,8 @@ pairs = [(o['variable'], o['sensor']) for o in others]
 items = [(o['variable'], o['sensor'], o['collection']) for o in others]
 assert ('NDSI', 'Sentinel-2') in pairs and ('NDVI', 'Modis') in pairs and len(items) == len(set(items))  # each once
 assert [o['collection'] for o in others if (o['variable'], o['sensor']) == ('NDWI', 'Modis')] == [
-	'MODIS/061/MOD09A1', 'MODIS/MOD09GA_006_NDWI', 'MODIS/061/MYD09A1']  # each collection, first the default
+	'MODIS/061/MOD09A1', 'MODIS/MOD09GA_006_NDWI', 'MODIS/061/MYD09A1', 'MODIS/061/MOD09GA',
+	'MODIS/061/MYD09GA']  # each collection, first the default
 assert not {'ELEVATION', 'SLOPE', 'RBR', 'RdNBR', 'BIO01'} & {v for v, _ in pairs}  # only the variables with dates
 ndsi = dock.doy_other.findText('NDSI (Sentinel-2)')
 assert ndsi > 0 and 'COPERNICUS/S2' in dock.doy_other.itemData(ndsi, Qt.ItemDataRole.ToolTipRole)

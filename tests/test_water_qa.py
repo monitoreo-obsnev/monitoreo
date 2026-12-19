@@ -193,7 +193,8 @@ def test_the_right_axis_of_qgis_has_each_collection(plugin):  # noqa: F811
 	dock = plugin.dock
 	items = dock.right_axis_items(services.list_variables(lang='en'))
 	ndwi = [(v['collection'], v['several']) for v in items if (v['variable'], v['sensor']) == ('NDWI', 'Modis')]
-	assert ndwi == [(TERRA, True), (DAILY, True), (AQUA, True)]  # first the default, what no collection means
+	assert ndwi == [(TERRA, True), (DAILY, True), (AQUA, True), ('MODIS/061/MOD09GA', True),
+	                ('MODIS/061/MYD09GA', True)]  # first the default, what no collection means
 	assert [v['several'] for v in items if (v['variable'], v['sensor']) == ('NDVI', 'Sentinel-2')] == [False]
 	assert not any(v.get('static') for v in items)
 	keys = [(v['variable'], v['sensor'], v['collection']) for v in items]

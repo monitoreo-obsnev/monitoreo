@@ -662,6 +662,8 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 			row['topographic'] = True  # a surface reflectance of Landsat: quality {'topographic': True}
 		if not sensors.no_harmonize(e):
 			row['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9: on by default, quality {'harmonize': False} off
+		if not sensors.no_view_zenith(e):  # the daily surface reflectance of MODIS: its default largest view zenith
+			row['view_zenith'] = sensors.VIEW_ZENITH_DEFAULT  # angle, quality {'view_zenith': 30} or false (off)
 		if text and str(text).lower() not in f"{row['variable']} {e['vname']} {e.get('vname_en', '')}".lower():
 			continue
 		out.append(row)
@@ -1082,6 +1084,8 @@ def _other_spec(variable, sensor, start, end, metric, season, quality, source, c
 			quality = {k: v for k, v in quality.items() if k != 'harmonize'}
 		if sensors.landsat7(quality) and e['sensor'] != 'Landsat':  # Landsat 7 after 2003: only Landsat
 			quality = {k: v for k, v in quality.items() if k != 'landsat7'}
+		if quality and sensors.no_view_zenith(e):  # the view zenith angle: only the daily surface reflectance of MODIS
+			quality = {k: v for k, v in quality.items() if k != 'view_zenith'}
 		# never the filter of what it measures (the snow of the NDSI), as the Earth Engine app: the first one keeps it
 		quality = dict(quality or {}, **{f: False for f in sensors.conflicts(e, quality)})
 		spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality,
@@ -1156,14 +1160,24 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		raise ValueError('ring (the series of the affected area, its control and their difference) is not for the chart '
 		                 'by day of the year (doy)')
 	ring_info = None
+	left_quality = quality
+	if other_variable and sensors.view_zenith(quality) not in (None, 'off'):
+		# the view zenith angle for the right axis only (the daily NDWI of MODIS beside another variable): one quality
+		# for both, so the left one does without it when it cannot have it (as _other_spec)
+		try:
+			left = catalog.find(variable, sensor, source.get('collection') or None, source.get('ref'))
+		except (KeyError, ValueError, TypeError):
+			left = None
+		if left is None or sensors.no_view_zenith(left):
+			left_quality = {k: v for k, v in quality.items() if k != 'view_zenith'}
 	if ring:
 		control.check(ring)  # before Earth Engine
-		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'time series')
 		region, ring_where, ring_info = _ring(region, ring)
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
-	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
 	variables.check_dates(spec, 'time series')
 	if other_variable:  # its own metric: given, its only one (SCD days), that of the first one if it takes any, or mean

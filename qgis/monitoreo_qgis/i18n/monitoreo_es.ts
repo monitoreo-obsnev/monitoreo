@@ -484,6 +484,10 @@
             <translation>Solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)</translation>
         </message>
         <message>
+            <source>Only the pixels seen at a view zenith angle of at most (degrees)</source>
+            <translation>Solo los píxeles vistos con un ángulo cenital de visión de hasta (grados)</translation>
+        </message>
+        <message>
             <source>Step</source>
             <translation>Paso</translation>
         </message>

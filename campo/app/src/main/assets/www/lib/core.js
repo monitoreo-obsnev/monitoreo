@@ -512,6 +512,10 @@ var MonitorEO = (function () {
 	// surface reflectance: with the snow filter on, the pixels whose NDSI is that number or more are also removed
 	var SNOW_NDSI = {'Sentinel-2': ['B3', 'B11', 0.0001, 0.0], 'Landsat': ['green', 'swir1', 2.75e-05, -0.2]};
 	var SNOW_NDSI_DEFAULT = 0.4;  // sensors.SNOW_NDSI_DEFAULT: the threshold of the check boxes of the app and the plugin
+	// sensors.VIEW_ZENITH: the band of the view zenith angle of the daily surface reflectance of MODIS and its factor to
+	// degrees; quality.view_zenith keeps the pixels seen at that angle or less, VIEW_ZENITH_DEFAULT unless given
+	var VIEW_ZENITH = {'MODIS/061/MOD09GA': ['SensorZenith', 0.01], 'MODIS/061/MYD09GA': ['SensorZenith', 0.01]};
+	var VIEW_ZENITH_DEFAULT = 40;
 
 	// sensors.TOPOGRAPHIC: the topographic correction SCS+C (Soenen et al. 2005) of the surface reflectance of Landsat
 	// (quality.topographic): L (cos S cos Z + C) / (IC + C), with C of the regression of each band on the illumination
@@ -632,6 +636,50 @@ var MonitorEO = (function () {
 		var ndsi = snowNdsi(quality);
 		if (ndsi === null || !SNOW_NDSI[entry.sensor] || (MEASURES.water || []).indexOf(entry.index) >= 0) return null;
 		return filters(entry, quality).snow ? ndsi : null;
+	}
+
+	// sensors.view_zenith: the largest view zenith angle of QUALITY (degrees, more than 0 and at most 90), 'off' (false)
+	// or null (not given)
+	function viewZenith(quality) {
+		if (!quality || !('view_zenith' in quality) || quality.view_zenith === null ||
+			quality.view_zenith === undefined) return null;
+		var v = quality.view_zenith;
+		if (v === false || (typeof v === 'string' &&
+			['', 'none', 'null', 'false', 'off', 'no'].indexOf(v.trim().toLowerCase()) >= 0)) return 'off';
+		// a number, or its text as Python's float reads it (not [40] nor '0x1E', which Number takes)
+		var x = typeof v === 'number' ? v :
+			typeof v === 'string' && /^\s*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?\s*$/.test(v) ? Number(v) : NaN;
+		if (isNaN(x) || !(x > 0 && x <= 90)) {
+			throw new Error('quality view_zenith: the largest view zenith angle is greater than 0 and at most 90 degrees ' +
+				'(e.g. ' + VIEW_ZENITH_DEFAULT + '), or false, not ' + v);
+		}
+		return x;
+	}
+
+	// sensors.no_view_zenith: why the filter of the view zenith angle cannot be applied to ENTRY, or null
+	function noViewZenith(entry) {
+		if (!entry || entry.custom || !VIEW_ZENITH[entry.col] || entry.two_periods || isCf(entry)) {
+			return (entry ? entry.index + ' (' + entry.sensor + (entry.col ? ', ' + entry.col : '') + ')' : 'the data') +
+				' is not the daily NDWI or LSWI of MODIS of the catalog (MOD09GA, MYD09GA)';
+		}
+		return null;
+	}
+
+	// sensors.view_zenith_of: the largest view zenith angle of the pixels of ENTRY with QUALITY, or null (no limit)
+	function viewZenithOf(entry, quality) {
+		if (noViewZenith(entry)) return null;
+		var v = viewZenith(quality);
+		if (v === 'off') return null;
+		return v === null ? VIEW_ZENITH_DEFAULT : v;
+	}
+
+	// sensors.check_view_zenith
+	function checkViewZenith(entry, quality) {
+		var v = viewZenith(quality);
+		if (v !== null && v !== 'off' && noViewZenith(entry)) {
+			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: ' +
+				noViewZenith(entry));
+		}
 	}
 
 	// sensors.check_snow_ndsi
@@ -988,6 +1036,11 @@ var MonitorEO = (function () {
 			var s = SNOW_NDSI[entry.sensor];
 			masks.push(img.select([s[0], s[1]]).multiply(s[2]).add(s[3]).normalizedDifference([s[0], s[1]]).lt(ndsi));
 		}
+		var zenith = viewZenithOf(entry, quality);
+		if (zenith !== null) {  // the pixels seen far from the nadir (the daily surface reflectance of MODIS)
+			var z = VIEW_ZENITH[entry.col];
+			masks.push(img.select(z[0]).multiply(z[1]).lte(zenith));
+		}
 		if (entry.sensor === 'Sentinel-2') {
 			var scl = img.select('SCL');
 			['clouds', 'water', 'snow'].forEach(function (f) {
@@ -1121,6 +1174,7 @@ var MonitorEO = (function () {
 			.filter(function (b, i, a) { return a.indexOf(b) === i; }).sort();
 		checkTopographic(entry, quality);
 		checkSnowNdsi(entry, quality);
+		checkViewZenith(entry, quality);
 		var topo = !!quality.topographic;
 		return rawCollection(entry, region, start, end, quality).map(function (img) {
 			img = ee.Image(img);
@@ -1661,6 +1715,14 @@ var MonitorEO = (function () {
 		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
 		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
 		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
+		// variable.specs: the largest view zenith angle of the daily surface reflectance of MODIS, the default unless
+		// given, false when off; none for the other variables
+		if (entry && !noViewZenith(entry)) {
+			var limit = viewZenithOf(entry, asked);
+			s.quality.view_zenith = limit === null ? false : limit;
+		} else {
+			delete s.quality.view_zenith;
+		}
 		onlyMetric(entry || {}, s.metric);
 		if (isMelt(s.metric)) {  // variable.specs: one per season of each year, by default MELT_SEASON
 			checkStep(MELT, s.temporal);
@@ -5938,7 +6000,9 @@ var MonitorEO = (function () {
 		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, landsat7Mode: landsat7Mode, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
 		landsat7Warning: landsat7Warning,
-		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, PERMANENT_WATER: PERMANENT_WATER,
+		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
+		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
+		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER,
 		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
 		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
 		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,

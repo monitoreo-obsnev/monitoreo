@@ -102,8 +102,16 @@ FILTERS = ('clouds', 'water', 'snow', 'aerosols')
 # 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE), on by default where
 # it applies, so that the series of Landsat that cross 2013 have no step of sensor. 'landsat7': the
 # images of Landsat 7 after 2003-05-31 too (true), or only those of the gap between Landsat 5 and 8 ('gap'; see
-# LANDSAT7 and landsat7_mode).
-OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False}
+# LANDSAT7 and landsat7_mode). 'view_zenith': the largest view zenith angle (degrees) of the pixels of the daily
+# surface reflectance of MODIS (see VIEW_ZENITH), VIEW_ZENITH_DEFAULT where it applies unless given (false: off).
+OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False, 'view_zenith': None}
+# The view zenith angle of the daily surface reflectance of MODIS (MOD09GA, MYD09GA, Collection 6.1): its band
+# SensorZenith, in degrees x 100 (1 km). A pixel seen far from the nadir is larger (up to about 2 x 4.8 km at the edge
+# of the swath, 55°) and looks through more atmosphere, so the daily NDWI and LSWI keep only those seen at
+# VIEW_ZENITH_DEFAULT degrees or less unless asked (quality view_zenith: a number, or false). The 8-day MOD09A1 already
+# chooses the observation of low view angle of each pixel; the RdNBR and the CF of MOD09GA do not use it.
+VIEW_ZENITH = {'MODIS/061/MOD09GA': ('SensorZenith', 0.01), 'MODIS/061/MYD09GA': ('SensorZenith', 0.01)}
+VIEW_ZENITH_DEFAULT = 40
 # the bands of the NDSI of snow_ndsi: (green, SWIR1) with their scale and offset to surface reflectance
 SNOW_NDSI = {'Sentinel-2': ('B3', 'B11', 0.0001, 0.0), 'Landsat': ('green', 'swir1', 2.75e-05, -0.2)}
 SNOW_NDSI_DEFAULT = 0.4  # the threshold of the check boxes of the QGIS plugin and the Earth Engine app
@@ -323,6 +331,54 @@ def snow_ndsi_of(entry, quality):
 	if ndsi is None or entry.get('sensor') not in SNOW_NDSI or entry.get('index') in MEASURES['water']:
 		return None
 	return ndsi if filters(entry, quality)['snow'] else None
+
+
+def view_zenith(quality):
+	"""The largest view zenith angle of QUALITY (view_zenith, see OPTIONS): a number of degrees greater than 0 and at
+	most 90, 'off' (false: no limit), or None (not given). ValueError if it is something else."""
+	if not isinstance(quality, dict) or 'view_zenith' not in quality or quality['view_zenith'] is None:
+		return None
+	v = quality['view_zenith']
+	if v is False or (isinstance(v, str) and v.strip().lower() in ('', 'none', 'null', 'false', 'off', 'no')):
+		return 'off'
+	try:
+		x = float(v)
+	except (TypeError, ValueError):
+		raise ValueError(f'quality view_zenith: give the largest view zenith angle in degrees, a number such as '
+		                 f'{VIEW_ZENITH_DEFAULT}, or false, not {v!r}') from None
+	if isinstance(v, bool) or not 0 < x <= 90:
+		raise ValueError(f'quality view_zenith: the largest view zenith angle is greater than 0 and at most 90 degrees '
+		                 f'(e.g. {VIEW_ZENITH_DEFAULT}), or false, not {v!r}')
+	return x
+
+
+def no_view_zenith(entry):
+	"""Why the filter of the view zenith angle (see VIEW_ZENITH) cannot be applied to the variable of ENTRY (a text),
+	or None if it can: only to the indices of the daily surface reflectance of MODIS (not its CF nor its RdNBR)."""
+	if entry.get('custom') or entry.get('col') not in VIEW_ZENITH or entry.get('two_periods') or is_cf(entry):
+		return (f"{entry.get('index')} ({entry.get('sensor')}"
+		        f"{', ' + entry['col'] if entry.get('col') else ''}) is not the daily NDWI or LSWI of MODIS of the "
+		        'catalog (MOD09GA, MYD09GA)')
+	return None
+
+
+def view_zenith_of(entry, quality):
+	"""The largest view zenith angle (degrees) of the pixels of ENTRY with QUALITY, or None (no limit): the one given,
+	VIEW_ZENITH_DEFAULT if not given, for the indices of the daily surface reflectance of MODIS (see no_view_zenith)."""
+	if no_view_zenith(entry):
+		return None
+	v = view_zenith(quality)
+	if v == 'off':
+		return None
+	return float(VIEW_ZENITH_DEFAULT) if v is None else v
+
+
+def check_view_zenith(entry, quality):
+	"""ValueError if QUALITY gives a view zenith angle (a number) for ENTRY, which has no such filter."""
+	v = view_zenith(quality)
+	if v is not None and v != 'off' and no_view_zenith(entry):
+		raise ValueError(f'quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: '
+		                 f'{no_view_zenith(entry)}')
 
 
 def check_snow_ndsi(entry, quality):
@@ -867,6 +923,10 @@ def quality_mask(img, entry, quality):
 		green, swir1, scale, offset = SNOW_NDSI[sensor]
 		refl = img.select([green, swir1]).multiply(scale).add(offset)
 		masks.append(refl.normalizedDifference([green, swir1]).lt(ndsi))
+	zenith = view_zenith_of(entry, quality)
+	if zenith is not None:  # the pixels seen far from the nadir (the daily surface reflectance of MODIS)
+		band, factor = VIEW_ZENITH[col]
+		masks.append(img.select(band).multiply(factor).lte(zenith))
 	permanent = permanent_water_of(entry, quality)  # the permanent water instead of the flags of each image
 	if sensor == 'Sentinel-2':
 		scl = img.select('SCL')
@@ -996,6 +1056,7 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 	used = list(bands) if kind == 'nd' else sorted(set(bands.values()))
 	check_topographic(entry, quality)
 	check_snow_ndsi(entry, quality)
+	check_view_zenith(entry, quality)
 	topo = topographic(quality)
 
 	def compute(img):
