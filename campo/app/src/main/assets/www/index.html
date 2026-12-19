@@ -20,10 +20,10 @@
   <section id="tab-map" class="tab active">
     <div id="map"></div>
     <div class="map-tools">
-      <button id="btn-gps" class="fab" title="Mi ubicación">◎</button>
-      <button id="btn-base" class="fab small" title="Cambiar mapa base">▦</button>
-      <button id="btn-dl" class="fab small" title="Descargar el mapa de una zona para usarlo sin conexión">⤓</button>
-      <button id="btn-clear-layer" class="fab small hidden" title="Quitar capa">✕</button>
+      <button id="btn-gps" class="fab" title="Mi ubicación" aria-label="Mi ubicación">◎</button>
+      <button id="btn-base" class="fab small" title="Cambiar mapa base" aria-label="Cambiar mapa base">▦</button>
+      <button id="btn-dl" class="fab small" title="Descargar el mapa de una zona para usarlo sin conexión" aria-label="Descargar el mapa de una zona para usarlo sin conexión">⤓</button>
+      <button id="btn-clear-layer" class="fab small hidden" title="Quitar capa" aria-label="Quitar capa">✕</button>
     </div>
     <div id="layer-legend" class="legend hidden"></div>
     <div id="grid-ctl" class="legend grid-ctl hidden"></div>
@@ -118,7 +118,7 @@
         <label class="radio"><input type="checkbox" id="an-snowndsi"> Nieve también por su NDSI ≥ 0,4 (Sentinel-2 y Landsat)</label>
         <div class="row between" style="margin-top:6px">
           <div id="an-varinfo" class="muted small"></div>
-          <button id="an-help" class="small" title="Qué mide y cómo se calcula (manual)">?</button>
+          <button id="an-help" class="small" title="Qué mide y cómo se calcula (manual)" aria-label="Qué mide y cómo se calcula (manual)">?</button>
         </div>
         <div class="row wrap">
           <button id="an-value" class="primary">Valor del periodo</button>
@@ -127,7 +127,8 @@
           <button id="an-layer">Capa en el mapa</button>
         </div>
       </div>
-      <div id="an-status" class="status hidden"></div>
+      <div id="an-status" class="status hidden" role="status" aria-live="polite"></div>
+      <button id="an-cancel" class="small hidden" type="button">Cancelar el cálculo</button>
       <div id="an-results"></div>
     </div>
   </section>
@@ -139,7 +140,7 @@
     <div id="ask-log" class="ask-log"></div>
     <div class="ask-bar">
       <textarea id="ask-input" rows="1" placeholder="Pregunta sobre tus puntos…"></textarea>
-      <button id="ask-send" class="send" title="Enviar">➤</button>
+      <button id="ask-send" class="send" title="Enviar" aria-label="Enviar">➤</button>
     </div>
   </section>
 

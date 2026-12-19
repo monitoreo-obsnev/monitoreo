@@ -737,6 +737,7 @@
   function setBusy(b) {
     $('ask-send').textContent = b ? '■' : '➤';
     $('ask-send').title = b ? t('Detener') : t('Enviar');
+    $('ask-send').setAttribute('aria-label', $('ask-send').title);
     $('ask-send').classList.toggle('stop', b);
   }
   function stop() {

@@ -419,3 +419,132 @@ def test_the_snow_by_its_ndsi_and_the_filters_of_what_a_variable_measures():
 	assert 'if (period && Object.keys(off).length) opts.quality = off;' in app  # the quick card (computeFicha) too
 	# never a filter that its sensor does not have (the water of most products of MODIS)
 	assert all(v['has'][f] for v in out['all'] for f in v['off'])
+
+
+USABILITY = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+global.mo = MonitorEO;
+// a select of the page: its options, the value of a selected one ('' if none), and its first one when the selected
+// option is removed (as the browsers do)
+function select(values) {
+	var s = {disabled: false, options: [], selected: null};
+	function option(v) {
+		var o = {value: v, own: false, setAttribute: function (k) { if (k === 'data-own') o.own = true; },
+			remove: function () { s.options.splice(s.options.indexOf(o), 1); if (s.selected === o) s.selected = s.options[0]; }};
+		return o;
+	}
+	values.forEach(function (v) { s.options.push(option(v)); });
+	s.selected = s.options[0];
+	s.appendChild = function (o) { s.options.push(o); };
+	s.querySelector = function (q) {
+		if (q === 'option[data-own]') return s.options.find(function (o) { return o.own; }) || null;
+		var v = /value="([^"]*)"/.exec(q)[1];
+		return s.options.find(function (o) { return o.value === v; }) || null;
+	};
+	Object.defineProperty(s, 'value', {get: function () { return s.selected ? s.selected.value : ''; },
+		set: function (v) { s.selected = s.options.find(function (o) { return o.value === v; }) || null; }});
+	return s;
+}
+var els = {'an-metric': select(['mean', 'median', 'max', 'min']), 'an-step': select(['monthly', '16-day', 'annual']),
+	'an-cancel': {classList: {toggle: function () {}}}};
+global.$ = function (id) { return els[id]; };
+global.document = {createElement: function () {
+	var o = {value: '', own: false, textContent: ''};
+	o.setAttribute = function (k) { if (k === 'data-own') o.own = true; };
+	o.remove = function () { var s = els['an-metric']; s.options.splice(s.options.indexOf(o), 1); if (s.selected === o) s.selected = s.options[0]; };
+	return o;
+}};
+global.t = function (x) { return x; };
+global.S = {'an-metric': 'max', 'an-step': '16-day'};
+vm.runInThisContext(input.functions);
+var out = {};
+function show(index, sensor) {
+	metricInfo(mo.findEntry(index, sensor));
+	var m = els['an-metric'], s = els['an-step'];
+	return {metric: m.value, metricOff: m.disabled, label: (m.querySelector('option[data-own]') || {}).textContent || null,
+		step: s.value, stepOff: s.disabled, options: m.options.length};
+}
+out.ndvi = show('NDVI', 'Sentinel-2');
+out.scd = show('SCD', 'Modis');
+out.smod = show('SMOD', 'Modis');
+out.back = show('NDVI', 'Landsat');
+out.scf = show('SCF', 'Modis');
+global.S = {};  // nothing chosen yet: the defaults of the form, also after SMOD
+out.fresh = [show('NDVI', 'Sentinel-2'), show('SMOD', 'Modis'), show('NDVI', 'Sentinel-2')].map(function (x) {
+	return [x.metric, x.step];
+});
+// run: the choices checked before connecting with Earth Engine; Cancel drops the result
+var log = [], pending = null;
+global.busy = false;
+global.selected = 'p1';
+global.pointById = function (id) { return {id: id}; };
+global.toast = function (x) { log.push('toast ' + x); };
+global.status = function (x, error) { log.push((error ? 'error ' : 'status ') + x); };
+global.errText = function (e) { return e.message; };
+global.connect = function () { log.push('connect'); return Promise.resolve('proj'); };
+global.keep = function (r) { log.push('kept ' + r.id); return Promise.resolve(r); };
+global.drawResults = function () {};
+runId = 0; running = false;
+run('Serie', function () { log.push('computed'); }, function () { throw new Error('elige las fechas'); });
+out.refused = log.slice();
+log.length = 0;
+run('Serie', function (p, project, c, say) {
+	return new Promise(function (resolve) { pending = function () { say('late progress'); resolve({id: 'r1'}); }; });
+}, function () { return 'checked'; });
+setTimeout(function () {
+	out.busyBefore = busy;
+	cancelRun();
+	out.busyAfter = busy;
+	pending();
+	setTimeout(function () {
+		out.cancelled = log.slice();
+		process.stdout.write(JSON.stringify(out));
+	}, 20);
+}, 20);
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_own_metric_the_step_of_the_melt_the_checks_first_and_cancel():
+	"""A variable with a single metric (SCD: days with snow; SMOD: the melt-out day; SCF: the mean) shows it, fixed,
+	and SMOD its annual step, fixed; the others get back the metric and step chosen. A computation checks its choices
+	before connecting with Earth Engine, and Cancel drops its result and its progress."""
+	app = read(WWW, 'app.js')
+	functions = app_function(app, 'metricInfo') + 'var OWN_METRICS = {days: "días con nieve", melt: "día de fusión de la nieve"};\n' + \
+		app_function(app, 'run').replace('  var runId = 0', '') + app_function(app, 'cancelRun')
+	functions = re.sub(r'\n  var runId = 0, running = false;[^\n]*', '', functions)
+	run = subprocess.run(['node', '-e', USABILITY], input=json.dumps({'lib': os.path.join(ROOT, 'gee'),
+	                                                                   'functions': 'var runId, running;\n' + functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['ndvi'] == {'metric': 'max', 'metricOff': False, 'label': None, 'step': '16-day', 'stepOff': False, 'options': 4}
+	assert out['scd'] == {'metric': 'days', 'metricOff': True, 'label': 'días con nieve', 'step': '16-day', 'stepOff': False,
+	                      'options': 5}
+	assert out['smod'] == {'metric': 'melt', 'metricOff': True, 'label': 'día de fusión de la nieve', 'step': 'annual',
+	                       'stepOff': True, 'options': 5}
+	assert out['back'] == out['ndvi']  # the metric and the step chosen, again
+	assert out['scf'] == {'metric': 'mean', 'metricOff': True, 'label': None, 'step': '16-day', 'stepOff': False, 'options': 4}
+	assert out['fresh'] == [['mean', 'monthly'], ['melt', 'annual'], ['mean', 'monthly']]
+	assert out['refused'] == ['error Serie: elige las fechas']  # no connection with Earth Engine
+	assert out['busyBefore'] is True and out['busyAfter'] is False
+	assert out['cancelled'][:2] == ['status {0}… (conectando con Earth Engine)', 'connect']
+	assert out['cancelled'][-1].startswith('status Cancelado') and not any('kept' in x or 'late' in x for x in out['cancelled'])
+	# the form checks before connecting, and the analysis checks the step of the melt (mo.checkStep)
+	for label, check in (('Valor del periodo', 'chosen'), ('Capa en el mapa', 'chosen'),
+	                     ('Serie temporal', 'function () { var c = chosen(); seriesSteps(c); return c; }'),
+	                     ('Tendencia', 'function () { var c = chosen(); trendYears(c); return c; }')):
+		assert re.search(r"run\(t\('" + label + r"'\), function \(p, project, c(, say)?\) \{.*?\}, " + re.escape(check) + r"\);",
+		                 app, re.S), label
+	assert app.count('chosen()') == 3  # its definition and the checks of the series and the trend: none inside a run
+	assert 'mo.checkStep(params.metric, params.step);' in app_function(app, 'analysis')
+	for text in ('días con nieve', 'día de fusión de la nieve', 'Cancelar el cálculo'):
+		assert f'"{text}"' in read(WWW, 'en.js'), text
+	css = read(WWW, 'style.css')
+	assert 'min-height: 44px' in css and ':focus-visible' in css and '.fab.small { width: 44px; height: 44px;' in css
