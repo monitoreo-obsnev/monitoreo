@@ -194,3 +194,10 @@ def test_save_region_explains_a_region_too_large_for_earth_engine(monkeypatch, t
 	monkeypatch.setattr(areas, 'region', lambda spec: _FC([], error))
 	with pytest.raises(ValueError, match='larger max_error, a smaller region'):
 		areas.save_region({'basin_id': 9120000010}, str(tmp_path / 'x.gpkg'), max_error=10)
+
+
+def test_a_side_basin_beside_a_river():
+	"""At level 12 a point on the Guadalquivir at Sevilla falls in a side basin of 224 km² beside one of 47,000 km²."""
+	assert areas.side_basin(224.3, 47000)
+	assert not areas.side_basin(50968.4, 50968.4)
+	assert not areas.side_basin(500, 4000)

@@ -67,6 +67,9 @@ HYBAS_DATASET = 'WWF/HydroSHEDS/v1/Basins'
 HYBAS_FIELDS = ['HYBAS_ID', 'NEXT_DOWN', 'MAIN_BAS', 'UP_AREA', 'SUB_AREA', 'PFAF_ID', 'ENDO', 'COAST']
 BASIN_MAX_ERROR = 10  # metres: tolerance of the union of a basin with those upstream of it
 BASIN_MAX_UPSTREAM = 5000  # basins in one union at most (a larger one is slow or fails in Earth Engine)
+# metres around a point of basin_at with upstream where a basin draining much more (a river beside a side basin) is
+# warned of: at the fine levels, the polygon of the river is narrow and a point on it often falls in a side basin
+BASIN_NEAR = 2000
 # what a watershed of HydroBASINS is, in the help of every tool: its outlet, its resolution and its coastal groups
 BASIN_HELP = ('the outlet of a watershed is that of its basin of HydroBASINS, not the point: basin_at with upstream is '
               'the whole basin of the point and everything upstream of it, larger than the watershed of a gauge (for '
@@ -633,6 +636,12 @@ def basin_level(level):
 	return n
 
 
+def side_basin(up_area, near_up_area):
+	"""Whether a basin that drains UP_AREA km² is a side basin of a river nearby that drains NEAR_UP_AREA km² (ten times
+	as much at least)."""
+	return float(near_up_area or 0) >= 10 * max(float(up_area or 0), 1e-9)
+
+
 def basin_ids(v):
 	"""The HYBAS_IDs V (one, or a list) as integers, checked without Earth Engine: ten digits, the second and third
 	its level (1 to 12), all of the same level; else ValueError."""
@@ -685,7 +694,19 @@ def _basins(k, v, spec):
 	else:
 		level = basin_level(spec.get('level'))
 		fc = ee.FeatureCollection(HYBAS.format(level=level)).filterBounds(ee.Geometry.Point(_point(v, k)))
-		ids = [int(x) for x in fc.aggregate_array('HYBAS_ID').getInfo()]
+		if spec.get('upstream'):  # the basin of the point and, to warn of a side basin, the largest one near it
+			near = ee.FeatureCollection(HYBAS.format(level=level)).filterBounds(
+				ee.Geometry.Point(_point(v, k)).buffer(BASIN_NEAR)).sort('UP_AREA', False).limit(1)
+			got = ee.List([fc.aggregate_array('HYBAS_ID'), fc.aggregate_array('UP_AREA'),
+			               near.aggregate_array('HYBAS_ID'), near.aggregate_array('UP_AREA')]).getInfo()
+			ids = [int(x) for x in got[0]]
+			if ids and got[2] and side_basin(got[1][0], got[3][0]):
+				warnings.warn(f'the point {list(v)} is in the basin {ids[0]} of HydroBASINS of level {level}, which drains '
+				              f'{got[1][0]:,.0f} km²; the basin {int(got[2][0])}, {BASIN_NEAR / 1000:g} km away at most, '
+				              f'drains {got[3][0]:,.0f} km²: if you meant the river, give {{"basin_id": {int(got[2][0])}, '
+				              '"upstream": true}', stacklevel=3)
+		else:
+			ids = [int(x) for x in fc.aggregate_array('HYBAS_ID').getInfo()]
 		if not ids:
 			raise ValueError(f'no watershed of HydroBASINS of level {level} at {list(v)} (the sea?)')
 	table = ee.FeatureCollection(HYBAS.format(level=level))
