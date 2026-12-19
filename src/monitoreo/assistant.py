@@ -304,6 +304,9 @@ whole country, e.g. "ESP"), {{"island_at": [lon, lat]}} (the island at a point),
 "Alboran Sea"}} (an ocean or sea, a sea area of the IHO, with the MRGID or the English name that find_seas returns, \
 never made up; or a list), {{"sea_at": [lon, lat]}} (the sea at a point), {{"ecoregion_at": [lon, lat]}}, \
 {{"biome_at": [lon, lat]}} (the biome at a point), {{"biome_id": N}} (a biome of RESOLVE: {biomes}), \
+{{"basin_at": [lon, lat], "level": 8}} (the watershed of HydroBASINS of that level, 1 coarse to 12 detailed, at a \
+point; with "upstream": true, the whole watershed upstream of it; prefer it to basin_id) or {{"basin_id": HYBAS_ID}} \
+(only a HYBAS_ID that the user gives or a result returned, never made up), \
 {{"bbox": [west, south, east, north]}}, {{"point": [lon, lat], "buffer": metres}} or an official perimeter: \
 {{"ems": "EMSR375"}} (an activation of Copernicus EMS), {{"effis_id": ID}} (a burnt area of EFFIS: find_burnt_areas, \
 never made up), {{"wfs": URL, "layer": NAME}} or {{"url": URL}}. Any region takes "within", \

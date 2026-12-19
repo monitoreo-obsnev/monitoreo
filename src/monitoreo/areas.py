@@ -54,9 +54,18 @@ GAUL_COUNTRIES = 'FAO/GAUL_SIMPLIFIED_500m/2025/level1'
 GAUL_FIELDS = {1: ['GAUL0_NAME', 'GAUL1_CODE', 'GAUL1_NAME', 'ISO3_CODE', 'DISP_EN'],
                2: ['GAUL0_NAME', 'GAUL1_NAME', 'GAUL2_CODE', 'GAUL2_NAME', 'ISO3_CODE', 'DISP_EN']}
 ISLANDS = 'projects/sat-io/open-datasets/shoreline/big_islands'  # Global Islands of more than 1 km² (Sayre et al.)
+# HydroBASINS of HydroSHEDS (Lehner & Grill 2013): the watersheds of the world at 12 levels of Pfafstetter, from the
+# coarse level 1 to level 12 (in Andalucía, level 8 has basins of about 1000 km², level 12 of about 100 km²). The
+# second and third digits of a HYBAS_ID are its level; NEXT_DOWN is the basin downstream and MAIN_BAS the outlet of
+# its main basin, so that the basins upstream of one are found among those of its main basin
+HYBAS = 'WWF/HydroSHEDS/v1/Basins/hybas_{level}'
+HYBAS_DATASET = 'WWF/HydroSHEDS/v1/Basins'  # the 12 levels, one dataset in catalog.json (its references and credit)
+HYBAS_FIELDS = ['HYBAS_ID', 'NEXT_DOWN', 'MAIN_BAS', 'UP_AREA', 'SUB_AREA', 'PFAF_ID', 'ENDO', 'COAST']
+BASIN_MAX_ERROR = 10  # metres: tolerance of the union of a basin with those upstream of it
+BASIN_MAX_UPSTREAM = 5000  # basins in one union at most (a larger one is slow or fails in Earth Engine)
 REGION_KEYS = ('geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
                'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems',
-               'effis_id', 'wfs', 'url')
+               'effis_id', 'wfs', 'url', 'basin_id', 'basin_at')
 WDPA_MAX_ERROR = 10  # metres: simplification of the protected areas fetched from WDPA (one pixel of Sentinel-2)
 # A biome is the union of its ecoregions (those of the table of classes of BIOME, catalog.ecoregions_of_biome, so that
 # Rock and Ice, 99, is one too), dissolved with a tolerance of BIOME_MAX_ERROR metres, as a country
@@ -396,6 +405,11 @@ def region(spec):
 	  sea            MRGID of a sea area of the IHO (e.g. 3324) or its name (e.g. 'Alboran Sea', any case and
 	                 accents), or a list of them: their polygons of Marine Regions (see find_seas, monitoreo.seas)
 	  sea_at         [lon, lat]: the sea area of the IHO at that point (none on land)
+	  basin_id       HYBAS_ID of a watershed of HydroBASINS (HydroSHEDS), or a list of them (its digits give its
+	                 level); upstream: true makes each one its whole watershed, the union of the basin and of every
+	                 basin upstream of it (see basins_in)
+	  basin_at       [lon, lat]: the watershed of HydroBASINS of level (1 to 12, required) at that point; upstream as
+	                 for basin_id: with it, the whole watershed upstream of the basin of the point
 	  bbox           [west, south, east, north] in degrees
 	  point          [lon, lat], with buffer (metres, default 0)
 	  ems            code of a rapid mapping activation of Copernicus EMS (e.g. 'EMSR375'): the observed event (burnt
@@ -441,6 +455,15 @@ def check(spec, what='region'):
 		_point(spec[k], k)
 	if k == 'admin3':
 		municipality_codes(spec[k])
+	if k == 'basin_id':
+		basin_ids(spec[k])
+		if spec.get('level') is not None:
+			raise ValueError('a basin_id has its level in its digits: give level only with basin_at')
+	if k == 'basin_at':
+		_point(spec[k], k)
+		basin_level(spec.get('level'))
+	if k in ('basin_id', 'basin_at') and not isinstance(spec.get('upstream', False), bool):
+		raise ValueError(f"upstream is true or false, not {spec['upstream']!r}")
 	if k == 'sea':
 		from . import seas
 		seas.codes(spec[k])
@@ -575,12 +598,147 @@ def _of(k, v, spec, inside):
 		from . import perimeters
 		return ee.FeatureCollection([ee.Feature(ee.Geometry(f['geometry'], opt_geodesic=False), {'name': f['name']})
 		                             for f in perimeters.features(k, spec)])
+	if k in ('basin_id', 'basin_at'):
+		return _basins(k, v, spec)
 	if k == 'bbox':
 		return ee.FeatureCollection([ee.Feature(ee.Geometry.Rectangle(list(v), None, False), {'name': 'bbox'})])
 	geom = ee.Geometry.Point(list(v))
 	if spec.get('buffer'):
 		geom = geom.buffer(float(spec['buffer']))
 	return ee.FeatureCollection([ee.Feature(geom, {'name': 'point'})])
+
+
+def basin_level(level):
+	"""The level of HydroBASINS LEVEL (1 to 12) as an integer, else ValueError."""
+	if isinstance(level, float) and level.is_integer():  # R and JSON give whole numbers as floats
+		level = int(level)
+	try:
+		n = int(level)
+	except (TypeError, ValueError):
+		n = None
+	if n is None or isinstance(level, bool) or not 1 <= n <= 12 or str(level).strip() != str(n):
+		raise ValueError(f'give the level of HydroBASINS, 1 (coarse) to 12 (detailed), not {level!r}')
+	return n
+
+
+def basin_ids(v):
+	"""The HYBAS_IDs V (one, or a list) as integers, checked without Earth Engine: ten digits, the second and third
+	its level (1 to 12), all of the same level; else ValueError."""
+	ids = []
+	for x in (v if isinstance(v, (list, tuple)) else [v]):
+		if isinstance(x, float) and x.is_integer():  # R has no integers of ten digits: its numbers come as floats
+			x = int(x)
+		t = str(x).strip()
+		if not (t.isdigit() and len(t) == 10 and 1 <= int(t[1:3]) <= 12):
+			raise ValueError(f'{x!r} is not a HYBAS_ID of HydroBASINS (ten digits, e.g. 2080703400): see basins_in')
+		ids.append(int(t))
+	if not ids:
+		raise ValueError('give at least one HYBAS_ID of HydroBASINS')
+	if len({str(i)[1:3] for i in ids}) > 1:
+		raise ValueError('give HYBAS_IDs of one level of HydroBASINS')
+	return ids
+
+
+def id_level(hybas_id):
+	"""The level of HydroBASINS of the HYBAS_ID (its second and third digits)."""
+	return int(str(hybas_id)[1:3])
+
+
+def upstream_ids(rows, ids):
+	"""The HYBAS_IDs of ROWS ([{HYBAS_ID, NEXT_DOWN}], the basins of a main basin) upstream of each of IDS, the basin
+	itself included: {id: [ids]} (a basin drains to NEXT_DOWN, 0 at the outlet)."""
+	up = {}
+	for r in rows:
+		up.setdefault(int(r['NEXT_DOWN']), []).append(int(r['HYBAS_ID']))
+	out = {}
+	for i in ids:
+		seen, todo = [], [int(i)]
+		while todo:
+			x = todo.pop()
+			if x in seen:
+				continue
+			seen.append(x)
+			todo += up.get(x, [])
+		out[int(i)] = seen
+	return out
+
+
+def _basins(k, v, spec):
+	"""ee.FeatureCollection of the watersheds of HydroBASINS of the region basin_id or basin_at (see region): one feature
+	per basin, named "HydroBASINS <HYBAS_ID>" with its hybas_id; with upstream, each the union of the basin and of every
+	basin upstream of it, named "Watershed upstream of HydroBASINS <HYBAS_ID>"."""
+	if k == 'basin_id':
+		ids = basin_ids(v)
+		level = id_level(ids[0])
+	else:
+		level = basin_level(spec.get('level'))
+		fc = ee.FeatureCollection(HYBAS.format(level=level)).filterBounds(ee.Geometry.Point(_point(v, k)))
+		ids = [int(x) for x in fc.aggregate_array('HYBAS_ID').getInfo()]
+		if not ids:
+			raise ValueError(f'no watershed of HydroBASINS of level {level} at {list(v)} (the sea?)')
+	table = ee.FeatureCollection(HYBAS.format(level=level))
+	if not spec.get('upstream'):
+		fc = table.filter(ee.Filter.inList('HYBAS_ID', ids))
+		return fc.map(lambda f: ee.Feature(f.geometry(), {'name': ee.String('HydroBASINS ').cat(
+			ee.Number(f.get('HYBAS_ID')).toLong().format('%d')), 'hybas_id': f.get('HYBAS_ID')}))
+	mains = table.filter(ee.Filter.inList('HYBAS_ID', ids)).aggregate_array('MAIN_BAS')
+	# two lists, not the features: a large river has more basins than getInfo gives of a collection (5000)
+	basin = table.filter(ee.Filter.inList('MAIN_BAS', mains))
+	got = ee.List([basin.aggregate_array('HYBAS_ID'), basin.aggregate_array('NEXT_DOWN')]).getInfo()
+	rows = [{'HYBAS_ID': a, 'NEXT_DOWN': b} for a, b in zip(*got)]
+	known = {int(r['HYBAS_ID']) for r in rows}
+	missing = [i for i in ids if i not in known]
+	if missing:
+		raise ValueError(f"no watershed of HydroBASINS {', '.join(map(str, missing))} (see basins_in)")
+	ups = upstream_ids(rows, ids)
+	big = max(len(u) for u in ups.values())
+	if big > BASIN_MAX_UPSTREAM:
+		raise ValueError(f'{big} basins of level {level} upstream: too many to join them; give a coarser level '
+		                 f'(at most {BASIN_MAX_UPSTREAM} basins)')
+	return ee.FeatureCollection([
+		ee.Feature(table.filter(ee.Filter.inList('HYBAS_ID', ups[i])).geometry(BASIN_MAX_ERROR).dissolve(BASIN_MAX_ERROR),
+		           {'name': f'Watershed upstream of HydroBASINS {i}', 'hybas_id': i}) for i in ids])
+
+
+def basins_in(bbox, level, max_error=100, limit=2000):
+	"""The watersheds of HydroBASINS of LEVEL (1 to 12) that intersect BBOX ([west, south, east, north] in degrees), to
+	choose them on a map: a GeoJSON FeatureCollection in EPSG:4326 with the geometries simplified by MAX_ERROR metres
+	and the properties HYBAS_FIELDS (UP_AREA and SUB_AREA in km²), at most LIMIT (else ValueError: a smaller box or a
+	coarser level). Use their HYBAS_ID in the region {"basin_id": [...]}, with "upstream": true for whole watersheds."""
+	level = basin_level(level)
+	w, s, e, n = [float(x) for x in bbox]
+	fc = ee.FeatureCollection(HYBAS.format(level=level)).filterBounds(ee.Geometry.Rectangle([w, s, e, n], None, False))
+	count = fc.size().getInfo()
+	if count > limit:
+		raise ValueError(f'{count} watersheds of level {level} in that box (at most {limit}): zoom in or choose a '
+		                 'coarser level')
+	info = fc.map(lambda f: ee.Feature(f.geometry(), f.toDictionary(HYBAS_FIELDS)).simplify(max_error)).getInfo()
+	return {'type': 'FeatureCollection', 'features': [
+		{'type': 'Feature', 'geometry': f['geometry'], 'properties': f['properties']} for f in info['features']]}
+
+
+def save_region(spec, path, max_error=10, layer='region'):
+	"""Write the region SPEC (see region) to the vector file PATH (GeoPackage, GeoJSON or shapefile, by its extension;
+	see save_polygons), in EPSG:4326, one feature per feature of the region simplified by MAX_ERROR metres, with the
+	fields name, id (1, 2, ...: an integer per feature, e.g. the ws_id of the watersheds of InVEST) and hybas_id for
+	watersheds of HydroBASINS. Returns PATH. Computes in Earth Engine."""
+	fc = region(spec).map(lambda f: f.simplify(max_error))
+	feats = fc.getInfo()['features']
+	if not feats:
+		raise ValueError('the region has no features')
+	rows, types = [], {'name': str, 'id': int}
+	for i, f in enumerate(feats, 1):
+		p = f.get('properties') or {}
+		geom = _geojson_polygons(f.get('geometry') or {})
+		if geom is None:
+			raise ValueError(f"feature {i} ({p.get('name')}) of the region has no area (a point or a line): "
+			                 'save_region needs polygons (a point takes a buffer)')
+		row = {'name': p.get('name'), 'id': i, 'geometry': geom}
+		if p.get('hybas_id') is not None:
+			row['hybas_id'] = int(p['hybas_id'])
+			types['hybas_id'] = 'int64'
+		rows.append(row)
+	return save_polygons(rows, path, layer, types)
 
 
 def _seas(fc, codes):
@@ -750,7 +908,8 @@ def vector_driver(path):
 def save_polygons(rows, path, layer, types):
 	"""Write ROWS ([{field: value, ..., 'geometry': a GeoJSON geometry in EPSG:4326}]) to the vector file PATH (its
 	format by its extension, see vector_driver) as the layer LAYER of MultiPolygons in EPSG:4326, valid (OGR MakeValid:
-	the polygons joined by a corner become two), with the fields TYPES ({name: str, int or float}). A row without
+	the polygons joined by a corner become two), with the fields TYPES ({name: str, int, 'int64' or float}: 'int64'
+	for integers beyond 32 bits, as the HYBAS_ID of HydroBASINS). A row without
 	polygons is written without geometry. Returns PATH."""
 	ogr = _ogr()
 	drv = ogr.GetDriverByName(vector_driver(path))
@@ -758,14 +917,14 @@ def save_polygons(rows, path, layer, types):
 		drv.DeleteDataSource(path)
 	ds = drv.CreateDataSource(path)
 	lyr = ds.CreateLayer(layer, wgs84(), ogr.wkbMultiPolygon)
-	kinds = {str: ogr.OFTString, int: ogr.OFTInteger, float: ogr.OFTReal}
+	kinds = {str: ogr.OFTString, int: ogr.OFTInteger, 'int64': ogr.OFTInteger64, float: ogr.OFTReal}
 	for name, kind in types.items():
 		lyr.CreateField(ogr.FieldDefn(name, kinds[kind]))
 	for r in rows:
 		feat = ogr.Feature(lyr.GetLayerDefn())
 		for name, kind in types.items():
 			if r.get(name) is not None:
-				feat.SetField(name, kind(r[name]))
+				feat.SetField(name, int(r[name]) if kind == 'int64' else kind(r[name]))
 		g = r.get('geometry')
 		if g and g.get('coordinates'):
 			geom = ogr.CreateGeometryFromJson(json.dumps(g))

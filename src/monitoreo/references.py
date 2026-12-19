@@ -297,6 +297,8 @@ def _region(region):
 			cols.append(municipalities.ASSET)
 		if 'island_at' in region:
 			cols.append(areas.ISLANDS)
+		if 'basin_id' in region or 'basin_at' in region:  # the watersheds of HydroBASINS (HydroSHEDS)
+			cols.append(areas.HYBAS_DATASET)
 		if 'sea' in region or 'sea_at' in region:  # the sea areas of the IHO, of Marine Regions
 			from . import seas
 			cols.append(seas.ASSET)
