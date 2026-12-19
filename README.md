@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: The trend map can keep only the pixels significant at a false discovery rate q of Benjamini-Hochberg over all the pixels of the region, instead of p < 0.05, which with thousands of pixels lets about 5 % of those without a trend through: `fdr` (off by default; e.g. 0.1, as Wilks 2016 recommends, q = 2 alpha), `--fdr` on the command line, and in the QGIS plugin, the Earth Engine app and «Significant pixels only» of the assistant. Earth Engine computes the threshold p* from a fine histogram of the p-values of the region (those of the pixels of the GeoTIFF; in a map of tiles, of up to about 250 000 pixels, so there the rate is approximate), a bit conservative: never more pixels than the exact procedure; the result keeps p*, the pixels with a trend and those significant (in the name of the layer, the metadata of the GeoTIFF and the README), and cites Benjamini & Hochberg 1995 and Wilks 2016.
+- **QGIS plugin**: In Spanish when QGIS is in Spanish (the tabs, groups, buttons, options and lists of the panel and the windows of the results; the help is still in English), with the translations of Qt (`i18n/monitoreo_es.ts`, built by `qgis/translate.py`); the warnings of the panel in the orange and red of the light or dark theme.
+
 ### [v0.3.122](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.122) · 2026-12-19 · package 0.3.132
 
 - **Python package, Command line, MCP server, Assistant, R package**: Without a metric (or a step), a variable with only one takes it, instead of an error: the mean of the snow cover and of the cloud frequency (SCF, CF), the days of the snow cover days (SCD) and the melt-out day of SMOD, with the step annual (one per year); the others keep the default of each tool (the median in maps, the mean in series, trends and recovery). Command line `--metric`/`--step`, MCP and R `metric`/`step`: empty is that default.

@@ -2034,9 +2034,11 @@ class Assistant:
 			if args is None:
 				return
 		tool = name  # the tool computed: that of the call, but the trend over an area instead of its map
+		fdr = None  # the false discovery rate of a trend map, kept for its «Significant pixels only»
 		if name == 'trend_map' and not ('point' in (args.get('region') or {}) and not args['region'].get('buffer')):
 			tool = 'trend_table'  # its table and chart (Sen and Mann-Kendall of each part, for the whole area) and the
-			args = {k: v for k, v in args.items() if k not in ('part', 'output', 'alpha')}  # map of each pixel, too
+			fdr = args.get('fdr')
+			args = {k: v for k, v in args.items() if k not in ('part', 'output', 'alpha', 'fdr')}  # map of each pixel
 		title = self.titled(tool, args)
 		if name in RESULTS + TOLD + TASKS:
 			problem = self.not_ready()
@@ -2128,7 +2130,7 @@ class Assistant:
 			                                  classes=style.get('classes'))
 			images = [preview] if preview else []
 		item = {'id': len(self.results) + 1, 'tool': tool, 'args': args, 'result': result,
-		        'image': images[0] if images else None, 'title': title}
+		        'image': images[0] if images else None, 'title': title, **({'fdr': fdr} if fdr else {})}
 		self.results.append(item)
 		yield {'type': 'result', **self.card(item)}
 		if isinstance(result, dict) and result.get('thumbnail_error'):  # the map is there (its tiles), without its PNG
@@ -2193,7 +2195,8 @@ class Assistant:
 		if not isinstance(result, dict) or not result.get('url'):
 			_log({'tool': tool, 'call': args, 'answer': f'(map of the result {item["id"]}) {error}'})
 			return None
-		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args)}
+		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args),
+		               **({'fdr': item['fdr']} if item.get('fdr') else {})}  # «Significant pixels only» at that FDR
 		return {'type': 'map', 'id': item['id'], **self.map_card(item['map']), **self.steps_card(item),
 		        'title': item['title']}  # in the list of maps, that of the result
 
@@ -2210,9 +2213,10 @@ class Assistant:
 		with the range of colours of the map of the result (that of the whole period: the percentiles 1 and 99 of its
 		values, or the range the user chose for the maps of the result, set_range), the same for every date, so that
 		they can be compared as the frames of an animation (common_range); of a trend with
-		SIGNIFICANT, only its pixels with Mann-Kendall p < ALPHA; with RGB, the true colour of its images (rgb_map with
-		the same arguments: the same images, dates and pixels; key with RGB), stretched between the percentiles 2 and
-		98 of its own reflectance. What the page shows of it, with the key that names it."""
+		SIGNIFICANT, only its pixels with Mann-Kendall p < ALPHA (or significant at the false discovery rate that the
+		model gave to its trend map); with RGB, the true colour of its images (rgb_map with the same arguments: the
+		same images, dates and pixels; key with RGB), stretched between the percentiles 2 and 98 of its own
+		reflectance. What the page shows of it, with the key that names it."""
 		item, main = self.map_of(rid)
 		maps = item.setdefault('maps', {})
 		significant = significant and main['tool'] == 'trend_map'
@@ -2242,8 +2246,10 @@ class Assistant:
 						args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
 					if not rgb or main['tool'] == 'rgb_map':  # the percentiles (or ends) the model gave to the result
 						args.update({k: a[k] for k in RANGE if a.get(k) is not None})
-				if significant:
-					args['alpha'] = ALPHA
+				if significant:  # p < ALPHA, or the false discovery rate that the trend map asked for (Benjamini-Hochberg)
+					fdr = item.get('fdr') or args.get('fdr')  # (a trend map on a point keeps its own arguments)
+					args = {k: v for k, v in args.items() if k not in ('alpha', 'fdr')}
+					args.update({'fdr': fdr} if fdr else {'alpha': ALPHA})
 				if rgb:  # the same images in true colour, stretched between the percentiles of their own reflectance
 					tool = 'rgb_map'
 				call = self.map_call(tool, args, None if rgb else item)
@@ -2410,10 +2416,12 @@ class Assistant:
 		"""What the map of the page shows of the map M (a result with tiles, or the map of the period of one); 'rgb':
 		whether it can also show the true colour of its images (the select Layer, see true_colour)."""
 		result = m['result']
+		fdr = m.get('fdr') or (m.get('args') or {}).get('fdr')  # its «Significant pixels only»: at this FDR
 		out = {'title': m['title'], 'heading': self.heading(m), 'legend': None,
 		       'map': {'url': result['url'], 'bounds': result['bounds'],
 		               'pixel': m['tool'] in ('map_layer', 'trend_map'),  # with the value of the pixel
-		               'trend': m['tool'] == 'trend_map'},  # with «Significant pixels only»
+		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA or this FDR
+		               **({'fdr': float(fdr)} if fdr else {})},
 		       'rgb': true_colour(m),
 		       # the box «Colours»: maps with a colour ramp, but not the fixed ones of the tau and p-value of a trend
 		       'range': bool(result.get('palette')) and not report._map_classes(result) and not (
@@ -2694,6 +2702,8 @@ class Assistant:
 			title += f" ({re.sub(r'^(Tendencia del?|Trend of( the)?)\s+', '', label, flags=re.I).strip()})" if label else ''
 		if tool == 'trend_map' and args.get('alpha'):
 			title += f", significant pixels only (p < {args['alpha']:g})"
+		if tool == 'trend_map' and args.get('fdr'):
+			title += f", significant pixels only (FDR q = {float(args['fdr']):g}, Benjamini-Hochberg)"
 		return title + (f' · {region}' if region else '')
 
 	def region_name(self, args):

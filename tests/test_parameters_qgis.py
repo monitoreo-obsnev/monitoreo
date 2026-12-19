@@ -240,6 +240,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.trend_step, p.trend_part = _Combo(d.TREND_STEPS, 'annual'), _Combo([('the year', 0)])
 	p.trend_metric, p.trend_alpha = _Combo(d.METRICS, 'mean'), _Check(True)
 	p.trend_test = _Combo(d.TREND_TESTS, 'mk')
+	p.trend_fdr, p.trend_fdr_q = _Check(False), _Spin(0.1)  # the false discovery rate: off by default
 	p.map_metric, p.temporal = _Combo(d.METRICS, 'median'), _Combo(d.TEMPORAL, 'period')
 	p.interannual, p.map_kind = _Combo(d.METRICS, 'mean'), _Combo(d.MAP_KINDS, 'index')
 	p.trend_colours, p.map_colours, p.anim_colours = _Colours(d), _Colours(d), _Colours(d)
@@ -296,7 +297,7 @@ def test_every_analysis_has_its_group_its_builder_and_its_button(plugin):
 		assert builder in methods, builder
 		run = ast.get_source_segment(source, methods[RUNS[key]])
 		assert f"self.call_of('{key}'" in run, f'{RUNS[key]} does not build its arguments with {builder}'
-		assert f"QPushButton('{button}')" in source, button
+		assert f"QPushButton(tr('{button}'))" in source, button
 	for name in dock.FIELDS:  # each field of the parameters has its list or its function to set it
 		assert name in dock.COMBOS or f'put_{name}' in methods, name
 	assert "self.with_parameters(b, 'series')" in source and "self.parameters_button('export_map', 'export_series')" \
@@ -358,6 +359,19 @@ def test_the_trends_the_map_and_the_exports(plugin, monkeypatch, tmp_path, fake)
 	assert (args['step'], args['part']) == ('monthly', 7) and fields['trend_part']['value'] == 7
 	panel.trend_step.setCurrentIndex(0)
 	panel.trend_part = _Combo([('the year', 0)])
+	# the false discovery rate of Benjamini-Hochberg instead of p < 0.05: its q goes to the services and comes back
+	panel.trend_alpha.setChecked(False)
+	panel.trend_fdr.setChecked(True)
+	panel.trend_fdr_q.setValue(0.2)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'trend_map')
+	assert (args['alpha'], args['fdr']) == (None, 0.2) and fields['trend_fdr']['value'] == 0.2
+	assert fields['trend_alpha']['value'] is False and parameters.make(analysis, args)['parameters']['fdr'] == 0.2
+	_, fields, reports = plugin.dock.panel_fields('download_trend', dict(_given(args), fdr=2))
+	assert [r['name'] for r in reports] == ['fdr'] and 'trend_fdr' not in fields or not fields['trend_fdr']['given']
+	_, fields, reports = plugin.dock.panel_fields('download_trend', dict(_given(args), fdr=0.12345))
+	assert [r['name'] for r in reports] == ['fdr']  # the box of q has 4 decimals: not silently rounded
+	panel.trend_fdr.setChecked(False)
+	panel.trend_alpha.setChecked(True)
 	analysis, args, fields = _same_as_run(plugin, panel, fake, 'map')
 	assert analysis == 'download_image' and (args['metric'], args['temporal'], args['interannual']) == \
 		('median', 'period', 'mean')
@@ -799,7 +813,7 @@ def test_the_window_of_a_result_shows_and_saves_its_parameters(plugin, tmp_path)
 	assert json.loads(results.parameters_text(p)) == p
 	source = _read('results.py')
 	assert source.count('parameter_buttons(self, row, res)') == 3  # the windows of a series, of the others, animation
-	assert "QPushButton('Copy parameters')" in source and "QPushButton('Save parameters…')" in source
+	assert "QPushButton(tr('Copy parameters'))" in source and "QPushButton(tr('Save parameters…'))" in source
 
 
 def test_the_help_explains_the_parameters(plugin):

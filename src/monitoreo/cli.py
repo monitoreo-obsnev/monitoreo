@@ -46,8 +46,10 @@
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
                                                      a reference period against another, by part of the year
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
-                        [--out F.tif]                GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
-                                                     intercept and n
+                        [--alpha A | --fdr Q] [--out F.tif]
+                                                     GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
+                                                     intercept and n (only the significant pixels: p < A, or the
+                                                     false discovery rate Q of Benjamini-Hochberg)
     monitoreo compare-map VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--z]
                           [--out F.tif]              GeoTIFF of the difference of two periods on each pixel (with
                                                      --z, the standardized anomaly)
@@ -827,6 +829,10 @@ def main(argv=None):
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--alpha', type=float, help='only the pixels whose trend has p_value below ALPHA, e.g. 0.05 '
 			                                         '(the others NoData)')
+			p.add_argument('--fdr', type=float, metavar='Q',
+			               help='instead of --alpha: only the pixels significant at the false discovery rate Q of '
+			                    'Benjamini-Hochberg over all the pixels of the region, e.g. 0.1 (Wilks 2016: Q = 2 alpha; '
+			                    'Earth Engine computes the threshold p* first, from a histogram of the p-values)')
 		else:
 			p.add_argument('--other-start', required=True, help='first day of the other period')
 			p.add_argument('--other-end', required=True)
@@ -1552,7 +1558,7 @@ def _trend_or_compare_map(args, services):
 		region = json.loads(args.region)
 		if args.cmd == 'trend-map':
 			res = services.download_trend(region, step=args.step, part=args.part, test=args.test, alpha=args.alpha,
-			                              **same)
+			                              fdr=args.fdr, **same)
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
 			                                   temporal=args.temporal, interannual=args.interannual, z=args.z, **same)

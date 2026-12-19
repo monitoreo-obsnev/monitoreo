@@ -42,7 +42,8 @@ from monitoreo.publish import period_text  # noqa: E402
 
 from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, esc, filters_help, variable_help  # noqa: E402
 from .results import KINDS_TIP, MAP_KINDS, parameters_text  # noqa: E402
-from . import sendlogs  # noqa: E402
+from . import sendlogs, theme  # noqa: E402
+from .i18n import lang, tr  # noqa: E402
 
 SETTINGS = 'MonitorEO/'
 STEPS = [('Monthly', 'monthly'), ('Annual', 'annual'), ('16 days', '16-day'), ('Daily (days with images)', 'daily')]
@@ -177,7 +178,7 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # those of COMBOS are the list of the panel of the same name
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'quality', 'step', 'ts_metric', 'stat',
           'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
-          'trend_alpha', 'trend_colours', 'map_metric', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
+          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor',
           'fire_before', 'fire_after', 'fire_perimeter')
@@ -480,7 +481,7 @@ def figure_layout(canvas, name='MonitorEO figure'):
 	grid.setAnnotationPrecision(decimals(step, 2 if canvas.mapSettings().destinationCrs().isGeographic() else 0))
 	legend = QgsLayoutItemLegend(layout)
 	legend.setLinkedMap(item)
-	legend.setTitle('Legend')
+	legend.setTitle(tr('Legend'))
 	layout.addLayoutItem(legend)
 	legend.attemptMove(QgsLayoutPoint(222, 18))
 	scale = QgsLayoutItemScaleBar(layout)
@@ -595,7 +596,7 @@ def admin_item(unit, level):
 def combo(items, current=None):
 	c = QComboBox()
 	for label, value in items:
-		c.addItem(label, value)
+		c.addItem(tr(label), value)  # in the language of the interface (i18n)
 	if current is not None:
 		c.setCurrentIndex([v for _, v in items].index(current))
 	return c
@@ -1056,12 +1057,22 @@ def panel_fields(analysis, params):
 		take('trend_part', 'part')
 		take('trend_metric', 'metric', METRICS)
 		take('trend_test', 'test', TREND_TESTS)
-		used.add('alpha')
+		used.update(('alpha', 'fdr'))
 		if p.get('alpha') not in (None, ALPHA):
 			reports.append(missing('alpha', p['alpha'], f'the panel shows only the pixels with p < {ALPHA:g} '
 			                       '(Significant pixels only) or every pixel'))
 		else:
 			field('trend_alpha', p.get('alpha') == ALPHA, 'alpha' in p, 'alpha')
+		if p.get('fdr') is not None:  # the false discovery rate of Benjamini-Hochberg, instead of alpha
+			try:
+				q = services.trends.check_fdr(p['fdr'], p.get('alpha'))
+				if round(q, 4) != q:  # the box of q has 4 decimals: not another rate than that of the parameters
+					raise ValueError('the panel takes q with 4 decimals at most')
+				field('trend_fdr', q, True, 'fdr')
+			except ValueError as e:
+				reports.append(missing('fdr', p['fdr'], str(e)))
+		else:
+			field('trend_fdr', None, False, 'fdr')
 		colours('trend_colours')
 	elif key in ('map', 'export_map', 'zones', 'transect'):
 		take('map_metric', 'metric', METRICS)
@@ -1167,7 +1178,7 @@ class InfoButton(QToolButton):
 		else:
 			self.setIcon(icon)
 		self.setAutoRaise(True)
-		self.setToolTip('Help')
+		self.setToolTip(tr('Help'))
 		self.clicked.connect(self.show_help)
 
 	def help(self):
@@ -1251,10 +1262,10 @@ class ColourRange(QWidget):
 			box.setValue(value)
 			box.setToolTip(tip)
 		self.vmin, self.vmax = QLineEdit(), QLineEdit()
-		self.vmin.setPlaceholderText('min')
-		self.vmax.setPlaceholderText('max')
-		self.vmin.setToolTip('Minimum of the colour ramp (optional: empty, from the low percentile)')
-		self.vmax.setToolTip('Maximum of the colour ramp (optional: empty, from the high percentile)')
+		self.vmin.setPlaceholderText(tr('min'))
+		self.vmax.setPlaceholderText(tr('max'))
+		self.vmin.setToolTip(tr('Minimum of the colour ramp (optional: empty, from the low percentile)'))
+		self.vmax.setToolTip(tr('Maximum of the colour ramp (optional: empty, from the high percentile)'))
 		for w in (self.low, self.high, self.vmin, self.vmax):
 			row.addWidget(w, 1)
 		# whether the user chose the percentiles (also 1 and 99): else the true colour takes its own (RGB_STRETCH)
@@ -1342,6 +1353,7 @@ class Section(QgsCollapsibleGroupBox):
 	as in the app."""
 
 	def __init__(self, title, open=False, summary=None):
+		title = tr(title)  # in the language of the interface (i18n)
 		super().__init__(title)
 		self.base, self.summary = title, summary
 		self.setSaveCollapsedState(False)
@@ -1429,22 +1441,22 @@ class MonitorEODock(QDockWidget):
 		self.project_box = box
 		f = QFormLayout(box.content)
 		self.project = QLineEdit(s.value(SETTINGS + 'project', os.environ.get('EE_PROJECT', '')))
-		self.project.setPlaceholderText('empty: shared account of MonitorEO · or your Google Cloud project')
+		self.project.setPlaceholderText(tr('empty: shared account of MonitorEO · or your Google Cloud project'))
 		row = QHBoxLayout()
 		row.addWidget(self.project)
-		b = QPushButton('Connect')
+		b = QPushButton(tr('Connect'))
 		b.clicked.connect(self.connect)
 		row.addWidget(b)
-		b = QPushButton('Authenticate…')
-		b.setToolTip('Sign in with your Google account in the browser (as earthengine authenticate), to compute with '
-		             'your project and export to Google Drive')
+		b = QPushButton(tr('Authenticate…'))
+		b.setToolTip(tr('Sign in with your Google account in the browser (as earthengine authenticate), to compute with '
+		             'your project and export to Google Drive'))
 		b.clicked.connect(self.authenticate)
 		row.addWidget(b)
-		self.projects_button = b = QPushButton('Projects…')
-		b.setToolTip('Your Google Cloud projects registered in Earth Engine, to choose one (after Authenticate…)')
+		self.projects_button = b = QPushButton(tr('Projects…'))
+		b.setToolTip(tr('Your Google Cloud projects registered in Earth Engine, to choose one (after Authenticate…)'))
 		b.clicked.connect(lambda: self.list_projects())
 		row.addWidget(b)
-		f.addRow('Project', info(row, HELP['project']))
+		f.addRow(tr('Project'), info(row, HELP['project']))
 		data.addWidget(box)
 
 		box = Section('Region', open=True, summary=self.region_summary)
@@ -1452,7 +1464,7 @@ class MonitorEODock(QDockWidget):
 		f = QFormLayout(box.content)
 		self.region_kind = combo(REGIONS)
 		self.region_kind.currentIndexChanged.connect(self.region_changed)
-		f.addRow('Region', info(self.region_kind, HELP['region']))
+		f.addRow(tr('Region'), info(self.region_kind, HELP['region']))
 		self.layer = QgsMapLayerComboBox()
 		self.layer.setFilters(Qgis.LayerFilter.PolygonLayer)
 		self.name_field = QgsFieldComboBox()
@@ -1467,20 +1479,20 @@ class MonitorEODock(QDockWidget):
 		self.layer_row = QWidget()
 		lf = QFormLayout(self.layer_row)
 		lf.setContentsMargins(0, 0, 0, 0)
-		lf.addRow('Layer', info(self.layer, HELP['layer']))
-		lf.addRow('Name', info(self.name_field, HELP['name_field']))
+		lf.addRow(tr('Layer'), info(self.layer, HELP['layer']))
+		lf.addRow(tr('Name'), info(self.name_field, HELP['name_field']))
 		f.addRow(self.layer_row)
 		self.wdpa_row = QWidget()
 		wl = QHBoxLayout(self.wdpa_row)
 		wl.setContentsMargins(0, 0, 0, 0)
 		self.wdpa_text = QLineEdit()
-		self.wdpa_text.setPlaceholderText('name of the area (e.g. Sierra Nevada)')
+		self.wdpa_text.setPlaceholderText(tr('name of the area (e.g. Sierra Nevada)'))
 		self.wdpa_text.returnPressed.connect(self.search_wdpa)
 		wl.addWidget(self.wdpa_text)
-		self.ramsar = QCheckBox('Ramsar only')
-		self.ramsar.setToolTip('Only the Ramsar sites (Wetlands of International Importance)')
+		self.ramsar = QCheckBox(tr('Ramsar only'))
+		self.ramsar.setToolTip(tr('Only the Ramsar sites (Wetlands of International Importance)'))
 		wl.addWidget(self.ramsar)
-		b = QPushButton('Search')
+		b = QPushButton(tr('Search'))
 		b.clicked.connect(self.search_wdpa)
 		wl.addWidget(b)
 		wl.addWidget(InfoButton(HELP['wdpa']))
@@ -1490,7 +1502,7 @@ class MonitorEODock(QDockWidget):
 		row = info(self.wdpa, HELP['wdpa_area'])
 		row.setContentsMargins(0, 0, 0, 0)
 		self.wdpa_field.setLayout(row)
-		f.addRow('Area', self.wdpa_field)
+		f.addRow(tr('Area'), self.wdpa_field)
 		self.wdpa_label = f.labelForField(self.wdpa_field)
 		# administrative units: of FAO GAUL 2025 (levels 1 and 2), searched by name, level and country; or the
 		# municipalities of Spain (level 3), by name or code of the INE
@@ -1506,18 +1518,18 @@ class MonitorEODock(QDockWidget):
 		self.admin_level.currentIndexChanged.connect(lambda i: self.admin_level_changed())
 		al.addWidget(self.admin_level)
 		self.admin_country = QLineEdit()
-		self.admin_country.setPlaceholderText('ISO3')
+		self.admin_country.setPlaceholderText(tr('ISO3'))
 		self.admin_country.setToolTip(ADMIN_COUNTRY_TIP)
 		self.admin_country.setMaximumWidth(60)
 		self.admin_country_typed = ''  # the country written for levels 1 and 2, back when leaving level 3
 		al.addWidget(self.admin_country)
-		b = QPushButton('Search')
+		b = QPushButton(tr('Search'))
 		b.clicked.connect(self.search_admin)
 		al.addWidget(b)
 		al.addWidget(InfoButton(HELP['admin']))
 		f.addRow(self.admin_row)
 		self.admin = QComboBox()
-		f.addRow('Unit', self.admin)
+		f.addRow(tr('Unit'), self.admin)
 		self.admin_label = f.labelForField(self.admin)
 		# the oceans and seas (the sea areas of the IHO, Marine Regions), searched by name in the index of the package,
 		# without Earth Engine
@@ -1525,24 +1537,24 @@ class MonitorEODock(QDockWidget):
 		sl = QHBoxLayout(self.sea_row)
 		sl.setContentsMargins(0, 0, 0, 0)
 		self.sea_text = QLineEdit()
-		self.sea_text.setPlaceholderText('name of the sea in English (e.g. Alboran)')
+		self.sea_text.setPlaceholderText(tr('name of the sea in English (e.g. Alboran)'))
 		self.sea_text.returnPressed.connect(self.search_seas)
 		sl.addWidget(self.sea_text)
-		b = QPushButton('Search')
+		b = QPushButton(tr('Search'))
 		b.clicked.connect(self.search_seas)
 		sl.addWidget(b)
 		sl.addWidget(InfoButton(HELP['sea']))
 		f.addRow(self.sea_row)
 		self.sea = QComboBox()
-		f.addRow('Sea', self.sea)
+		f.addRow(tr('Sea'), self.sea)
 		self.sea_label = f.labelForField(self.sea)
 		self.country = QLineEdit()
-		self.country.setPlaceholderText('ISO3 code of the country (e.g. ESP)')
+		self.country.setPlaceholderText(tr('ISO3 code of the country (e.g. ESP)'))
 		self.country_field = QWidget()
 		row = info(self.country, HELP['country'])
 		row.setContentsMargins(0, 0, 0, 0)
 		self.country_field.setLayout(row)
-		f.addRow('Country', self.country_field)
+		f.addRow(tr('Country'), self.country_field)
 		self.country_label = f.labelForField(self.country_field)
 		data.addWidget(box)
 
@@ -1554,12 +1566,12 @@ class MonitorEODock(QDockWidget):
 		# the themes of the data of Earth Engine outside the catalog (catalog.OTHER_THEMES, with 'data'), which have no
 		# variables: any image or collection by its ID, and the GEE Community Catalog
 		self.theme = QComboBox()
-		themes = services.themes('en')
+		themes = services.themes(lang())  # their names in the language of the interface
 		for t in themes:
 			self.theme.addItem(t['name'], t['key'])
-		self.theme.addItem('All the variables', None)
+		self.theme.addItem(tr('All the variables'), None)
 		self.data_themes = {t['key']: t['data'] for t in themes if t.get('data')}
-		f.addRow('Theme', info(self.theme, HELP['theme']))
+		f.addRow(tr('Theme'), info(self.theme, HELP['theme']))
 		f.addRow(self.data_block(s))
 		# the English names of the catalog (vname_en, type_en); RBR and RdNBR, which compare two periods: only the burn
 		# severity (Burn severity of a fire, below)
@@ -1570,7 +1582,7 @@ class MonitorEODock(QDockWidget):
 		row = info(self.variable, lambda: variable_help(self.variable.currentData(), self.described()))
 		row.setContentsMargins(0, 0, 0, 0)
 		self.variable_field.setLayout(row)
-		f.addRow('Variable', self.variable_field)
+		f.addRow(tr('Variable'), self.variable_field)
 		self.variable_label = f.labelForField(self.variable_field)
 		self.fill_variables('NDVI · Sentinel-2')
 		self.theme.currentIndexChanged.connect(lambda i: self.fill_variables())
@@ -1581,13 +1593,13 @@ class MonitorEODock(QDockWidget):
 			d.setDisplayFormat('yyyy-MM-dd')
 		row = QHBoxLayout()
 		row.addWidget(self.start)
-		row.addWidget(QLabel('to'))
+		row.addWidget(QLabel(tr('to')))
 		row.addWidget(self.end)
-		f.addRow('Period', info(row, HELP['period']))
-		self.compare_on = QCheckBox('other period:')
-		self.compare_on.setToolTip('Compares the reference period (the one above) with this one: the time series gives '
+		f.addRow(tr('Period'), info(row, HELP['period']))
+		self.compare_on = QCheckBox(tr('other period:'))
+		self.compare_on.setToolTip(tr('Compares the reference period (the one above) with this one: the time series gives '
 		                           'the mean of each part of the year in the two periods and their difference, and the '
-		                           'map, the difference (this period minus the reference period)')
+		                           'map, the difference (this period minus the reference period)'))
 		self.other_start = QDateEdit(QDate.fromString(s.value(SETTINGS + 'other_start', '2023-01-01'), 'yyyy-MM-dd'))
 		self.other_end = QDateEdit(QDate.fromString(s.value(SETTINGS + 'other_end', '2023-12-31'), 'yyyy-MM-dd'))
 		row = QHBoxLayout()
@@ -1598,23 +1610,23 @@ class MonitorEODock(QDockWidget):
 			d.setEnabled(False)
 			self.compare_on.toggled.connect(d.setEnabled)
 			if i:
-				row.addWidget(QLabel('to'))
+				row.addWidget(QLabel(tr('to')))
 			row.addWidget(d)
-		f.addRow('Compare with', info(row, HELP['compare']))
-		self.season_on = QCheckBox('only')
+		f.addRow(tr('Compare with'), info(row, HELP['compare']))
+		self.season_on = QCheckBox(tr('only'))
 		self.season_start = QLineEdit('06-01')
 		self.season_end = QLineEdit('09-30')
 		for w in (self.season_start, self.season_end):
 			w.setMaximumWidth(60)
-			w.setPlaceholderText('MM-DD')
+			w.setPlaceholderText(tr('MM-DD'))
 		row = QHBoxLayout()
 		row.addWidget(self.season_on)
 		row.addWidget(self.season_start)
-		row.addWidget(QLabel('to'))
+		row.addWidget(QLabel(tr('to')))
 		row.addWidget(self.season_end)
-		row.addWidget(QLabel('of each year'))
+		row.addWidget(QLabel(tr('of each year')))
 		row.addStretch()
-		f.addRow('Season', info(row, HELP['season']))
+		f.addRow(tr('Season'), info(row, HELP['season']))
 		box = Section('Pixel filters', summary=self.pixel_summary)
 		self.pixels_box = box
 		data.addWidget(box)
@@ -1630,21 +1642,21 @@ class MonitorEODock(QDockWidget):
 			self.filters[key] = QCheckBox(label)
 			self.filters[key].setChecked(True)
 			row.addWidget(self.filters[key])
-		f.addRow('Remove pixels with', info(row, lambda: filters_help(self.variable.currentData())))
-		self.cloud_score = QCheckBox('Sentinel-2 clouds with Cloud Score+')  # unchecked, with SCL: in its help ⓘ
+		f.addRow(tr('Remove pixels with'), info(row, lambda: filters_help(self.variable.currentData())))
+		self.cloud_score = QCheckBox(tr('Sentinel-2 clouds with Cloud Score+'))  # unchecked, with SCL: in its help ⓘ
 		self.cloud_score.setChecked(True)
 		f.addRow('', info(self.cloud_score, HELP['cloud_score']))
 		self.snow_ndsi = QCheckBox(f'Snow also by its NDSI ≥ {sensors.SNOW_NDSI_DEFAULT:g} (Sentinel-2, Landsat)')
 		self.snow_ndsi.setChecked(False)  # off: the snow that the QA band misses, in its help ⓘ
 		f.addRow('', info(self.snow_ndsi, HELP['snow_ndsi']))
 		self.filters['snow'].toggled.connect(lambda _on: self.snow_ndsi_enabled())  # greyed out without the snow filter
-		self.topographic = QCheckBox('Topographic correction (Landsat)')  # off: SCS+C, in its help ⓘ
+		self.topographic = QCheckBox(tr('Topographic correction (Landsat)'))  # off: SCS+C, in its help ⓘ
 		self.topographic.setChecked(False)
 		f.addRow('', info(self.topographic, HELP['topographic']))
-		self.harmonize = QCheckBox('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)')
+		self.harmonize = QCheckBox(tr('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)'))
 		self.harmonize.setChecked(True)  # on by default where it applies (sensors.OPTIONS), in its help ⓘ
 		f.addRow('', info(self.harmonize, HELP['harmonize']))
-		self.landsat7 = QCheckBox('Also Landsat 7 after 2003 (with stripes without data)')
+		self.landsat7 = QCheckBox(tr('Also Landsat 7 after 2003 (with stripes without data)'))
 		self.landsat7.setChecked(False)  # off: the images of the failure of its scan line corrector, in its help ⓘ
 		f.addRow('', info(self.landsat7, HELP['landsat7']))
 		self.landcover_group(s, pixels)
@@ -1655,9 +1667,9 @@ class MonitorEODock(QDockWidget):
 		self.where = []
 		for i, default in enumerate(('ELEVATION · Copernicus', 'SLOPE · Copernicus')):
 			on, var, lo, hi, unit = QCheckBox(), QComboBox(), QLineEdit(), QLineEdit(), QLabel('')
-			keep, codes, pick = combo(CLASS_CONDITIONS, 'classes'), QLineEdit(), QPushButton('Classes…')
-			codes.setPlaceholderText('codes, e.g. 12, 4')
-			pick.setToolTip('Choose a class of the layer from its list (code and name): its code is added to the codes')
+			keep, codes, pick = combo(CLASS_CONDITIONS, 'classes'), QLineEdit(), QPushButton(tr('Classes…'))
+			codes.setPlaceholderText(tr('codes, e.g. 12, 4'))
+			pick.setToolTip(tr('Choose a class of the layer from its list (code and name): its code is added to the codes'))
 			for v in services.list_variables(lang='en'):
 				if not v.get('two_periods'):
 					var.addItem(f"{v['variable']} · {v['sensor']}", v)
@@ -1670,9 +1682,9 @@ class MonitorEODock(QDockWidget):
 			row = QHBoxLayout()
 			row.addWidget(on)
 			row.addWidget(var, 1)
-			f.addRow('Only the pixels where' if i == 0 else 'and where', info(row, HELP['where']) if i == 0 else row)
+			f.addRow(tr('Only the pixels where') if i == 0 else tr('and where'), info(row, HELP['where']) if i == 0 else row)
 			row = QHBoxLayout()
-			between, also = QLabel('between'), QLabel('and')
+			between, also = QLabel(tr('between')), QLabel(tr('and'))
 			for w in (between, lo, also, hi, unit, keep, codes, pick):
 				row.addWidget(w)
 			row.addStretch()
@@ -1691,29 +1703,29 @@ class MonitorEODock(QDockWidget):
 		self.step = combo(STEPS, 'monthly')
 		self.ts_metric = combo(METRICS, 'mean')
 		self.stat = combo(STATS, 'mean')
-		f.addRow('Step', info(self.step, HELP['step']))
-		f.addRow('Metric of each step', info(self.ts_metric, HELP['ts_metric']))
-		f.addRow('Statistic of the region', info(self.stat, HELP['stat']))
+		f.addRow(tr('Step'), info(self.step, HELP['step']))
+		f.addRow(tr('Metric of each step'), info(self.ts_metric, HELP['ts_metric']))
+		f.addRow(tr('Statistic of the region'), info(self.stat, HELP['stat']))
 		self.min_coverage = QCheckBox(f'no value in the steps with valid pixels in less than {MIN_COVERAGE:.0%} of the '
 		                              'region (also the trend table and the export of the series)')
 		self.min_coverage.setChecked(False)  # off: also for the trend table and the export (the same statistic)
-		f.addRow('Minimum coverage', info(self.min_coverage, HELP['min_coverage']))
+		f.addRow(tr('Minimum coverage'), info(self.min_coverage, HELP['min_coverage']))
 		chart = Section('Chart', summary=self.chart_summary)
 		self.chart_box = chart
 		f.addRow(chart)
 		series_form, f = f, QFormLayout(chart.content)
-		self.doy = QCheckBox('a line per year, over the days of the year')
+		self.doy = QCheckBox(tr('a line per year, over the days of the year'))
 		self.doy.setToolTip(DOY_TIP)
-		f.addRow('Line per year', info(self.doy, HELP['doy']))
+		f.addRow(tr('Line per year'), info(self.doy, HELP['doy']))
 		# the seasonal profile instead of a line per year: a metric between the years of each step of the year, and a
 		# second variable of the catalog with dates on a right axis (services.time_series: interannual, other_variable)
 		self.doy_interannual = combo(DOY_INTERANNUAL, None)
-		self.doy_interannual.setToolTip('A line per year, or a line per variable: this metric of the values of each '
-		                                'step of the year (each month, 16-day period or day) in the years of the period')
+		self.doy_interannual.setToolTip(tr('A line per year, or a line per variable: this metric of the values of each '
+		                                'step of the year (each month, 16-day period or day) in the years of the period'))
 		self.doy_other = QComboBox()
-		self.doy_other.addItem('None', None)
-		self.doy_other.setToolTip('A second variable on a right axis, computed as the first one (e.g. the NDSI and the '
-		                          'NDVI)')
+		self.doy_other.addItem(tr('None'), None)
+		self.doy_other.setToolTip(tr('A second variable on a right axis, computed as the first one (e.g. the NDSI and the '
+		                          'NDVI)'))
 		shown = set()
 		for v in self.all_variables:  # the variables with dates, once each (of MODIS Terra and Aqua, the first one)
 			if v.get('static') or (v['variable'], v['sensor']) in shown:
@@ -1722,8 +1734,8 @@ class MonitorEODock(QDockWidget):
 			self.doy_other.addItem(f"{v['variable']} ({v['sensor']})", {'variable': v['variable'], 'sensor': v['sensor']})
 			self.doy_other.setItemData(self.doy_other.count() - 1, f"{v['name']} ({v['unit']}), {v['dates']}, "
 			                           f"{v['collection']}", Qt.ItemDataRole.ToolTipRole)
-		f.addRow('Between years', info(self.doy_interannual, HELP['doy_interannual']))
-		f.addRow('Right axis', info(self.doy_other, HELP['doy_other']))
+		f.addRow(tr('Between years'), info(self.doy_interannual, HELP['doy_interannual']))
+		f.addRow(tr('Right axis'), info(self.doy_other, HELP['doy_other']))
 		self.doy.toggled.connect(self.doy_changed)
 		self.step.currentIndexChanged.connect(self.doy_changed)
 		self.ts_metric.currentIndexChanged.connect(self.doy_changed)
@@ -1731,26 +1743,26 @@ class MonitorEODock(QDockWidget):
 		self.doy_other.currentIndexChanged.connect(self.doy_other_changed)
 		self.doy_changed()
 		f = series_form
-		b = QPushButton('Compute the time series')
+		b = QPushButton(tr('Compute the time series'))
 		b.clicked.connect(self.run_series)
 		f.addRow(self.with_parameters(b, 'series'))
 		self.series_list = QComboBox()  # the series computed in this session, to open them again
-		self.series_list.setToolTip('Series computed in this QGIS session')
-		self.show_series_button = QPushButton('Show')
-		self.show_series_button.setToolTip('Open again the chart and the table of the chosen series')
+		self.series_list.setToolTip(tr('Series computed in this QGIS session'))
+		self.show_series_button = QPushButton(tr('Show'))
+		self.show_series_button.setToolTip(tr('Open again the chart and the table of the chosen series'))
 		self.show_series_button.clicked.connect(self.show_series)
 		row = QHBoxLayout()
 		row.addWidget(self.series_list, 1)
 		row.addWidget(self.show_series_button)
-		f.addRow('Series', info(row, HELP['series_list']))
+		f.addRow(tr('Series'), info(row, HELP['series_list']))
 		self.update_series_list()
 		page.addWidget(box)
 
 		box = Section('Trends (Mann-Kendall and Sen)')
 		self.trends_box = box
-		box.setToolTip("Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and "
+		box.setToolTip(tr("Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and "
 		               "p-value (or corrected for autocorrelation: Hamed-Rao, TFPW), and Sen's slope (change per "
-		               "year). Better with 8 years or more")
+		               "year). Better with 8 years or more"))
 		f = QFormLayout(box.content)
 		self.trend_step = combo(TREND_STEPS, 'annual')
 		self.trend_part = QComboBox()
@@ -1758,27 +1770,45 @@ class MonitorEODock(QDockWidget):
 		self.update_trend_parts()
 		self.trend_metric = combo(METRICS, 'mean')
 		self.trend_test = combo(TREND_TESTS, 'mk')
-		self.trend_alpha = QCheckBox('only pixels with a significant trend (p < 0.05)')
-		f.addRow('Parts of the year', info(self.trend_step, HELP['trend_step']))
-		f.addRow('Metric of each year', info(self.trend_metric, HELP['trend_metric']))
-		f.addRow('Test', info(self.trend_test, HELP['trend_test']))
-		b = QPushButton('Trend table of the region')
-		b.setToolTip('Trend of each part of the year of the statistic of the region (that of the time series)')
+		self.trend_alpha = QCheckBox(tr('only pixels with a significant trend (p < 0.05)'))
+		# or those significant at a false discovery rate of Benjamini-Hochberg over the region (one or the other)
+		self.trend_fdr = QCheckBox(tr('or those significant at a false discovery rate q ='))
+		self.trend_fdr_q = QDoubleSpinBox()
+		self.trend_fdr_q.setRange(0.0001, 0.9999)  # as trends.check_fdr: 0 < q < 1
+		self.trend_fdr_q.setDecimals(4)
+		self.trend_fdr_q.setSingleStep(0.01)
+		self.trend_fdr_q.setValue(0.1)
+		self.trend_alpha.toggled.connect(lambda on: on and self.trend_fdr.setChecked(False))
+		self.trend_fdr.toggled.connect(lambda on: on and self.trend_alpha.setChecked(False))
+		self.trend_fdr.toggled.connect(self.trend_fdr_q.setEnabled)
+		self.trend_fdr_q.setEnabled(False)
+		f.addRow(tr('Parts of the year'), info(self.trend_step, HELP['trend_step']))
+		f.addRow(tr('Metric of each year'), info(self.trend_metric, HELP['trend_metric']))
+		f.addRow(tr('Test'), info(self.trend_test, HELP['trend_test']))
+		b = QPushButton(tr('Trend table of the region'))
+		b.setToolTip(tr('Trend of each part of the year of the statistic of the region (that of the time series)'))
 		b.clicked.connect(self.run_trend_table)
 		f.addRow(self.with_parameters(b, 'trend_table'))
-		f.addRow('Part of the year of the map', info(self.trend_part, HELP['trend_part']))
+		f.addRow(tr('Part of the year of the map'), info(self.trend_part, HELP['trend_part']))
 		options = Section('Options of the map', summary=lambda: ', '.join(
-			x for x in ('significant only' if self.trend_alpha.isChecked() else '', self.trend_colours.summary()) if x))
+			x for x in (tr('significant only') if self.trend_alpha.isChecked() else '',
+			            f'FDR q = {self.trend_fdr_q.value():g}' if self.trend_fdr.isChecked() else '',
+			            self.trend_colours.summary()) if x))
 		self.trend_options_box = options
 		f.addRow(options)
 		trend_form, f = f, QFormLayout(options.content)
 		f.addRow('', info(self.trend_alpha, HELP['trend_alpha']))
+		fdr_row = QHBoxLayout()
+		fdr_row.addWidget(self.trend_fdr)
+		fdr_row.addWidget(self.trend_fdr_q)
+		fdr_row.addStretch(1)
+		f.addRow('', info(fdr_row, HELP['trend_fdr']))
 		self.trend_colours = ColourRange()
-		f.addRow('Colour range', info(self.trend_colours, HELP['trend_colours']))
+		f.addRow(tr('Colour range'), info(self.trend_colours, HELP['trend_colours']))
 		f = trend_form
-		b = QPushButton('Trend map')
-		b.setToolTip("Temporary GeoTIFF with Sen's slope, τ, Z, p-value, intercept and number of years of each pixel "
-		             '(queryable with the Identify Features tool)')
+		b = QPushButton(tr('Trend map'))
+		b.setToolTip(tr("Temporary GeoTIFF with Sen's slope, τ, Z, p-value, intercept and number of years of each pixel "
+		             '(queryable with the Identify Features tool)'))
 		b.clicked.connect(self.run_trend_map)
 		f.addRow(self.with_parameters(b, 'trend_map'))
 		page.addWidget(box)
@@ -1790,30 +1820,30 @@ class MonitorEODock(QDockWidget):
 		self.map_metric = combo(METRICS, 'median')
 		self.temporal = combo(TEMPORAL, 'period')
 		self.interannual = combo(METRICS, 'mean')
-		f.addRow('Metric', info(self.map_metric, HELP['map_metric']))
-		f.addRow('Temporal aggregation', info(self.temporal, HELP['temporal']))
-		f.addRow('Metric between years', info(self.interannual, HELP['interannual']))
+		f.addRow(tr('Metric'), info(self.map_metric, HELP['map_metric']))
+		f.addRow(tr('Temporal aggregation'), info(self.temporal, HELP['temporal']))
+		f.addRow(tr('Metric between years'), info(self.interannual, HELP['interannual']))
 		self.map_kind = combo(MAP_KINDS, 'index')  # the map of the variable, its true colour or both
-		f.addRow('Layer', info(self.map_kind, HELP['map_kind']))
+		f.addRow(tr('Layer'), info(self.map_kind, HELP['map_kind']))
 		colours = Section('Colours', summary=lambda: self.map_colours.summary())
 		self.map_colours_box = colours
 		f.addRow(colours)
 		map_form, f = f, QFormLayout(colours.content)
 		self.map_colours = ColourRange()
-		f.addRow('Colour range', info(self.map_colours, HELP['map_colours']))
-		self.map_same = QCheckBox('Same colours in every map of a series or trends (those of its first map)')
+		f.addRow(tr('Colour range'), info(self.map_colours, HELP['map_colours']))
+		self.map_same = QCheckBox(tr('Same colours in every map of a series or trends (those of its first map)'))
 		self.map_same.setChecked(True)  # so that its dates can be compared, as the frames of an animation
 		f.addRow('', info(self.map_same, HELP['map_same']))
 		f = map_form
-		b = QPushButton('Add the layer to the map')
+		b = QPushButton(tr('Add the layer to the map'))
 		b.setToolTip('Downloads the map as a temporary GeoTIFF, with the values of the variable (queryable with the '
 		             'Identify Features tool) or, with Layer, its true colour, always at the resolution of the data, up '
 		             f'to {MAP_PIXELS / 1e6:g} million pixels (bigger regions: a warning, before computing anything)')
 		b.clicked.connect(self.run_map)
 		row = self.with_parameters(b, 'map')
-		b = QPushButton('Figure (print layout)…')
-		b.setToolTip('A print layout of QGIS with the map as the canvas shows it, its grid, legend, scale bar, north '
-		             'arrow, title and the credits and citation of MonitorEO, to export as PDF, PNG or SVG')
+		b = QPushButton(tr('Figure (print layout)…'))
+		b.setToolTip(tr('A print layout of QGIS with the map as the canvas shows it, its grid, legend, scale bar, north '
+		             'arrow, title and the credits and citation of MonitorEO, to export as PDF, PNG or SVG'))
 		b.clicked.connect(self.make_layout)
 		row.addWidget(b)
 		f.addRow(row)
@@ -1824,15 +1854,15 @@ class MonitorEODock(QDockWidget):
 		self.group_boxes['areas'] = box
 		f = QFormLayout(box.content)
 		self.area_kind = combo(AREA_KINDS, s.value(SETTINGS + 'area_kind', 'landcover'))
-		f.addRow('Classes of', info(self.area_kind, HELP['area_kind']))
+		f.addRow(tr('Classes of'), info(self.area_kind, HELP['area_kind']))
 		self.area_map = QComboBox()
 		for m in landcover.maps():
 			self.area_map.addItem(f"{m['name']} · {m['m']} m · {m['coverage']}", m['key'])
 		self.area_map.setCurrentIndex(max(0, self.area_map.findData(s.value(SETTINGS + 'area_map', 'WorldCover'))))
 		self.area_year = QComboBox()
-		self.area_change = QCheckBox('changes to')  # the changes of the map from its year to another
-		self.area_change.setToolTip('The changes of the land cover map from the first year to the second: the hectares '
-		                            'of each pair of classes, and a Sankey diagram of the broad land covers')
+		self.area_change = QCheckBox(tr('changes to'))  # the changes of the map from its year to another
+		self.area_change.setToolTip(tr('The changes of the land cover map from the first year to the second: the hectares '
+		                            'of each pair of classes, and a Sankey diagram of the broad land covers'))
 		self.area_other_year = QComboBox()
 		self.area_other_year.setEnabled(False)
 		self.area_change.toggled.connect(self.area_other_year.setEnabled)
@@ -1845,18 +1875,18 @@ class MonitorEODock(QDockWidget):
 		self.area_map_row = QWidget()
 		self.area_map_row.setLayout(row)
 		row.setContentsMargins(0, 0, 0, 0)
-		f.addRow('Map and year', self.area_map_row)
+		f.addRow(tr('Map and year'), self.area_map_row)
 		self.area_map_label = f.labelForField(self.area_map_row)
 		self.area_breaks = QLineEdit(s.value(SETTINGS + 'area_breaks', ''))
-		self.area_breaks.setPlaceholderText('values separated by commas, e.g. 1500, 2000, 2500')
-		f.addRow('Breaks', self.area_breaks)
+		self.area_breaks.setPlaceholderText(tr('values separated by commas, e.g. 1500, 2000, 2500'))
+		f.addRow(tr('Breaks'), self.area_breaks)
 		self.area_breaks_label = f.labelForField(self.area_breaks)
 		self.fill_area_years()
 		self.area_map.currentIndexChanged.connect(lambda i: self.fill_area_years())
 		self.area_kind.currentIndexChanged.connect(lambda i: self.area_kind_changed())
-		b = QPushButton('Compute the areas')
-		b.setToolTip('Hectares and % of each class over each feature of the region, in a window with its chart and '
-		             'table')
+		b = QPushButton(tr('Compute the areas'))
+		b.setToolTip(tr('Hectares and % of each class over each feature of the region, in a window with its chart and '
+		             'table'))
 		b.clicked.connect(self.run_areas)
 		f.addRow(self.with_parameters(b, 'areas'))
 		self.area_kind_changed()
@@ -1871,25 +1901,25 @@ class MonitorEODock(QDockWidget):
 				self.zone_variable.addItem(f"{v['variable']} · {v['sensor']}", v)
 		self.zone_variable.setCurrentIndex(max(0, self.zone_variable.findText('ELEVATION', Qt.MatchFlag.MatchStartsWith)))
 		self.zone_breaks = QLineEdit(s.value(SETTINGS + 'zone_breaks', '1500, 2000, 2500, 3000'))
-		self.zone_breaks.setPlaceholderText('e.g. 1500, 2000, 2500')
+		self.zone_breaks.setPlaceholderText(tr('e.g. 1500, 2000, 2500'))
 		row = QHBoxLayout()
 		row.addWidget(self.zone_variable, 1)
 		row.addWidget(self.zone_breaks, 1)
-		f.addRow('Bands of', info(row, HELP['zones']))
+		f.addRow(tr('Bands of'), info(row, HELP['zones']))
 		self.zone_variable.currentIndexChanged.connect(lambda i: self.zone_variable_changed())
 		self.zone_variable_changed()
-		b = QPushButton('Statistics of each band')
-		b.setToolTip('The percentiles 25, 50 and 75 and the mean of the map of the variable (with the options of the group '
-		             'Map) in each band of the elevation (or of another fixed layer), over each feature of the region')
+		b = QPushButton(tr('Statistics of each band'))
+		b.setToolTip(tr('The percentiles 25, 50 and 75 and the mean of the map of the variable (with the options of the group '
+		             'Map) in each band of the elevation (or of another fixed layer), over each feature of the region'))
 		b.clicked.connect(self.run_zones)
 		f.addRow(self.with_parameters(b, 'zones'))
 		self.line_layer = QgsMapLayerComboBox()
 		self.line_layer.setFilters(Qgis.LayerFilter.LineLayer)
 		self.line_layer.setAllowEmptyLayer(True)
-		f.addRow('Line', info(self.line_layer, HELP['transect']))
-		b = QPushButton('Profile along the line')
-		b.setToolTip('The map of the variable (with the options of the group Map) and the elevation along the selected '
-		             'line of the layer (or its first one), every 1 % of its length (at least a pixel of the data)')
+		f.addRow(tr('Line'), info(self.line_layer, HELP['transect']))
+		b = QPushButton(tr('Profile along the line'))
+		b.setToolTip(tr('The map of the variable (with the options of the group Map) and the elevation along the selected '
+		             'line of the layer (or its first one), every 1 % of its length (at least a pixel of the data)'))
 		b.clicked.connect(self.run_transect)
 		f.addRow(self.with_parameters(b, 'transect'))
 		page.addWidget(box)
@@ -1903,23 +1933,23 @@ class MonitorEODock(QDockWidget):
 		self.anim_fps.setRange(0.5, 30)
 		self.anim_fps.setDecimals(1)
 		self.anim_fps.setValue(1)
-		self.anim_fps.setSuffix(' frames per second')
-		f.addRow('A frame per', info(self.anim_step, HELP['anim_step']))
-		f.addRow('Metric of each frame', info(self.anim_metric, HELP['anim_metric']))
-		f.addRow('Speed', info(self.anim_fps, HELP['anim_fps']))
+		self.anim_fps.setSuffix(tr(' frames per second'))
+		f.addRow(tr('A frame per'), info(self.anim_step, HELP['anim_step']))
+		f.addRow(tr('Metric of each frame'), info(self.anim_metric, HELP['anim_metric']))
+		f.addRow(tr('Speed'), info(self.anim_fps, HELP['anim_fps']))
 		colours = Section('Colours', summary=lambda: self.anim_colours.summary())
 		self.anim_colours_box = colours
 		f.addRow(colours)
 		anim_form, f = f, QFormLayout(colours.content)
 		self.anim_colours = ColourRange()
-		f.addRow('Colour range', info(self.anim_colours, HELP['anim_colours']))
-		self.anim_same = QCheckBox('Same colours in every frame')
+		f.addRow(tr('Colour range'), info(self.anim_colours, HELP['anim_colours']))
+		self.anim_same = QCheckBox(tr('Same colours in every frame'))
 		self.anim_same.setChecked(True)  # so that the frames can be compared (services.timelapse)
 		f.addRow('', info(self.anim_same, HELP['anim_same']))
 		f = anim_form
-		b = QPushButton('Make the animation')
-		b.setToolTip('A GIF with a frame per step of the period, each with its date, in a window (it takes some '
-		             'minutes: Earth Engine makes each frame)')
+		b = QPushButton(tr('Make the animation'))
+		b.setToolTip(tr('A GIF with a frame per step of the period, each with its date, in a window (it takes some '
+		             'minutes: Earth Engine makes each frame)'))
 		b.clicked.connect(self.run_timelapse)
 		f.addRow(self.with_parameters(b, 'animation'))
 		page.addWidget(box)
@@ -1938,16 +1968,16 @@ class MonitorEODock(QDockWidget):
 		f = QFormLayout(box.content)
 		self.resolution = QDoubleSpinBox()
 		self.resolution.setRange(0, 100000)
-		self.resolution.setSpecialValueText('that of the data')
-		self.resolution.setSuffix(' m')
-		f.addRow('Resolution', info(self.resolution, HELP['resolution']))
+		self.resolution.setSpecialValueText(tr('that of the data'))
+		self.resolution.setSuffix(tr(' m'))
+		f.addRow(tr('Resolution'), info(self.resolution, HELP['resolution']))
 		self.folder = QLineEdit(s.value(SETTINGS + 'folder', 'MonitorEO'))
-		f.addRow('Drive folder', info(self.folder, HELP['folder']))
+		f.addRow(tr('Drive folder'), info(self.folder, HELP['folder']))
 		row = QHBoxLayout()
-		b = QPushButton('Map (GeoTIFF)')
+		b = QPushButton(tr('Map (GeoTIFF)'))
 		b.clicked.connect(self.run_export_image)
 		row.addWidget(b)
-		b = QPushButton('Series (CSV)')
+		b = QPushButton(tr('Series (CSV)'))
 		b.clicked.connect(self.run_export_series)
 		self.export_series_button = b
 		row.addWidget(b)
@@ -1985,7 +2015,7 @@ class MonitorEODock(QDockWidget):
 		scroll.setWidgetResizable(True)
 		scroll.setWidget(body)
 		scroll.setProperty('fold', True)  # hidden by the tabs, not by the panel (shown)
-		self.tabs.addTab(scroll, title)
+		self.tabs.addTab(scroll, tr(title))  # its key in pages, tab_widgets: in English
 		self.pages[title] = lay
 		self.tab_widgets[title] = scroll
 		return lay
@@ -2016,9 +2046,11 @@ class MonitorEODock(QDockWidget):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
 		          self.landsat7, self.min_coverage, self.doy,
-		          self.trend_alpha, self.landcover_box] + list(self.filters.values()) + [c['on'] for c in self.where]
+		          self.trend_alpha, self.trend_fdr, self.landcover_box] + list(self.filters.values()) + \
+			[c['on'] for c in self.where]
 		for c in checks:
 			c.toggled.connect(refresh)
+		self.trend_fdr_q.valueChanged.connect(refresh)
 		for c in self.where:
 			c['variable'].currentIndexChanged.connect(refresh)
 		for r in (self.trend_colours, self.map_colours, self.anim_colours):
@@ -2095,11 +2127,11 @@ class MonitorEODock(QDockWidget):
 		self.fire_index = combo(FIRE_INDICES, 'dNBR')
 		for i, (_, value) in enumerate(FIRE_INDICES):
 			self.fire_index.setItemData(i, FIRE_TIPS[value], Qt.ItemDataRole.ToolTipRole)
-		f.addRow('Index', info(self.fire_index, HELP['fire_index']))
+		f.addRow(tr('Index'), info(self.fire_index, HELP['fire_index']))
 		self.fire_sensor = QComboBox()
 		self.fill_fire_sensors(s.value(SETTINGS + 'fire_sensor', 'Sentinel-2'))
 		self.fire_index.currentIndexChanged.connect(lambda i: self.fill_fire_sensors())
-		f.addRow('Sensor', info(self.fire_sensor, HELP['fire_sensor']))
+		f.addRow(tr('Sensor'), info(self.fire_sensor, HELP['fire_sensor']))
 		self.fire_dates = {}
 		for when, label in (('before', 'Before the fire'), ('after', 'After the fire')):
 			row = QHBoxLayout()
@@ -2109,49 +2141,49 @@ class MonitorEODock(QDockWidget):
 				d.setDisplayFormat('yyyy-MM-dd')
 				self.fire_dates[key] = d
 				if i:
-					row.addWidget(QLabel('to'))
+					row.addWidget(QLabel(tr('to')))
 				row.addWidget(d)
 			f.addRow(label, info(row, HELP['fire_' + when]))
 		# the perimeter of the burned area: its polygons, a layer to choose as the region of other analyses
-		self.fire_perimeter = QCheckBox('polygons of the burned area')
+		self.fire_perimeter = QCheckBox(tr('polygons of the burned area'))
 		self.fire_perimeter.setChecked(s.value(SETTINGS + 'fire_perimeter', 'true') == 'true')
-		f.addRow('Perimeter', info(self.fire_perimeter, HELP['fire_perimeter']))
+		f.addRow(tr('Perimeter'), info(self.fire_perimeter, HELP['fire_perimeter']))
 		row = QHBoxLayout()
 		self.fire_burned_min = QLineEdit()  # empty: the value of the classes of the index (none for the RBR)
-		self.fire_burned_min.setToolTip('The index from which a pixel is burned; empty: that of its classes')
+		self.fire_burned_min.setToolTip(tr('The index from which a pixel is burned; empty: that of its classes'))
 		row.addWidget(self.fire_burned_min, 1)
-		row.addWidget(QLabel('smallest'))
+		row.addWidget(QLabel(tr('smallest')))
 		self.fire_min_ha = QDoubleSpinBox()
 		self.fire_min_ha.setRange(0, 100000)
 		self.fire_min_ha.setDecimals(2)
 		self.fire_min_ha.setValue(fire.PERIMETER_MIN_HA)
-		self.fire_min_ha.setSuffix(' ha')
-		self.fire_min_ha.setToolTip('Burned patches of less than this are left out, and unburned islands of less than '
-		                            'this inside them filled; 0: every pixel')
+		self.fire_min_ha.setSuffix(tr(' ha'))
+		self.fire_min_ha.setToolTip(tr('Burned patches of less than this are left out, and unburned islands of less than '
+		                            'this inside them filled; 0: every pixel'))
 		row.addWidget(self.fire_min_ha)
-		f.addRow('Burned from', info(row, HELP['fire_perimeter']))
+		f.addRow(tr('Burned from'), info(row, HELP['fire_perimeter']))
 		row = QHBoxLayout()  # only the fire in a large region: the largest patch, or that nearest to a point
 		self.fire_keep = combo(FIRE_KEEP, 'all')
 		row.addWidget(self.fire_keep, 1)
 		self.fire_seed = QLineEdit()
-		self.fire_seed.setPlaceholderText('lon, lat')
-		self.fire_seed.setToolTip('A point in the fire, in degrees (WGS 84): longitude, latitude')
+		self.fire_seed.setPlaceholderText(tr('lon, lat'))
+		self.fire_seed.setToolTip(tr('A point in the fire, in degrees (WGS 84): longitude, latitude'))
 		row.addWidget(self.fire_seed, 1)
-		f.addRow('Keep', info(row, HELP['fire_keep']))
+		f.addRow(tr('Keep'), info(row, HELP['fire_keep']))
 		self.fire_keep.currentIndexChanged.connect(lambda i: self.perimeter_changed())
 		# the offset of the dNBR: the median dNBR of unburned land near the fire (a layer of polygons), subtracted
 		self.fire_offset = QgsMapLayerComboBox()
 		self.fire_offset.setFilters(Qgis.LayerFilter.PolygonLayer)
 		self.fire_offset.setAllowEmptyLayer(True, 'none')
 		self.fire_offset.setLayer(None)
-		f.addRow('Offset region', info(self.fire_offset, HELP['fire_offset']))
+		f.addRow(tr('Offset region'), info(self.fire_offset, HELP['fire_offset']))
 		self.fire_perimeter.toggled.connect(lambda on: self.perimeter_changed())
 		self.fire_index.currentIndexChanged.connect(lambda i: self.perimeter_changed())
 		self.perimeter_changed()
-		b = QPushButton('Compute the severity')
-		b.setToolTip('Hectares of each class of the USGS (dNBR) or of Miller & Thode 2007 (RdNBR, also its statistics), '
+		b = QPushButton(tr('Compute the severity'))
+		b.setToolTip(tr('Hectares of each class of the USGS (dNBR) or of Miller & Thode 2007 (RdNBR, also its statistics), '
 		             'or statistics of the RBR, over each feature of the region, in a window, and a temporary GeoTIFF '
-		             'with its colours (queryable with the Identify Features tool)')
+		             'with its colours (queryable with the Identify Features tool)'))
 		b.clicked.connect(self.run_burn)
 		f.addRow(self.with_parameters(b, 'burn'))
 
@@ -2176,11 +2208,11 @@ class MonitorEODock(QDockWidget):
 			self.community_theme.addItem(f"{t['name']} ({t['datasets']})", t['theme'])
 		self.community_theme.setCurrentIndex(max(0, self.community_theme.findData(
 			s.value(SETTINGS + 'community_theme', ''))))
-		cf.addRow('Theme of the catalog', info(self.community_theme, HELP['community_theme']))
+		cf.addRow(tr('Theme of the catalog'), info(self.community_theme, HELP['community_theme']))
 		self.community_dataset = QComboBox()
-		self.community_dataset.setPlaceholderText('choose the dataset')  # as the Earth Engine app
+		self.community_dataset.setPlaceholderText(tr('choose the dataset'))  # as the Earth Engine app
 		self.community_dataset.activated.connect(self.dataset_chosen)  # only a choice of the user reads it
-		cf.addRow('Dataset', info(self.community_dataset, HELP['community_dataset']))
+		cf.addRow(tr('Dataset'), info(self.community_dataset, HELP['community_dataset']))
 		self.fill_datasets()
 		self.community_theme.currentIndexChanged.connect(lambda i: self.fill_datasets())
 		form.addRow(self.community_row)
@@ -2188,74 +2220,74 @@ class MonitorEODock(QDockWidget):
 		sf = QFormLayout(self.search_row)
 		sf.setContentsMargins(0, 0, 0, 0)
 		self.catalog_text = QLineEdit()
-		self.catalog_text.setPlaceholderText('words in English, e.g. snow cover, soil moisture')
+		self.catalog_text.setPlaceholderText(tr('words in English, e.g. snow cover, soil moisture'))
 		self.catalog_text.returnPressed.connect(self.search_catalog)
 		row = QHBoxLayout()
 		row.addWidget(self.catalog_text, 1)
-		b = QPushButton('Search')
-		b.setToolTip('Searches the Earth Engine data catalog (the copy of its index in MonitorEO: without Earth '
+		b = QPushButton(tr('Search'))
+		b.setToolTip(tr('Searches the Earth Engine data catalog (the copy of its index in MonitorEO: without Earth '
 		             'Engine): the collections with data in the period, the images (fixed) of any date, over the map '
-		             'view when it is the region')
+		             'view when it is the region'))
 		b.clicked.connect(lambda checked=False: self.search_catalog())
 		row.addWidget(b)
-		sf.addRow('Search the catalog', info(row, HELP['catalog_search']))
+		sf.addRow(tr('Search the catalog'), info(row, HELP['catalog_search']))
 		self.catalog_found = QComboBox()
-		self.catalog_found.setPlaceholderText('search first')
+		self.catalog_found.setPlaceholderText(tr('search first'))
 		self.catalog_found.activated.connect(self.catalog_chosen)
-		sf.addRow('Dataset', self.catalog_found)
+		sf.addRow(tr('Dataset'), self.catalog_found)
 		form.addRow(self.search_row)
 		self.asset_id = QLineEdit(s.value(SETTINGS + 'asset', ''))
-		self.asset_id.setPlaceholderText('e.g. IDAHO_EPSCOR/TERRACLIMATE or projects/sat-io/open-datasets/FABDEM')
+		self.asset_id.setPlaceholderText(tr('e.g. IDAHO_EPSCOR/TERRACLIMATE or projects/sat-io/open-datasets/FABDEM'))
 		self.asset_id.returnPressed.connect(self.read_asset)
 		row = QHBoxLayout()
 		row.addWidget(self.asset_id, 1)
-		b = QPushButton('Read')
-		b.setToolTip('Reads in Earth Engine what this ID is (an image or a collection of images) and its bands; for the '
-		             'Earth Engine data catalog, also their units, scale and offset, its licence and how to cite it')
+		b = QPushButton(tr('Read'))
+		b.setToolTip(tr('Reads in Earth Engine what this ID is (an image or a collection of images) and its bands; for the '
+		             'Earth Engine data catalog, also their units, scale and offset, its licence and how to cite it'))
 		b.clicked.connect(lambda checked=False: self.read_asset())
 		row.addWidget(b)
-		form.addRow('Earth Engine ID', info(row, lambda: data_help(self.variable.currentData(), self.described())))
+		form.addRow(tr('Earth Engine ID'), info(row, lambda: data_help(self.variable.currentData(), self.described())))
 		self.asset_band = QComboBox()  # the bands read, or one written
 		self.asset_band.setEditable(True)
 		self.asset_band.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
 		self.asset_band.setEditText(s.value(SETTINGS + 'asset_band', ''))
-		self.asset_band.lineEdit().setPlaceholderText('press Read, or write it')
+		self.asset_band.lineEdit().setPlaceholderText(tr('press Read, or write it'))
 		self.band_field = QWidget()  # one band (or several written with commas, before Read), hidden with the list
 		row = info(self.asset_band, HELP['asset_band'])
 		row.setContentsMargins(0, 0, 0, 0)
 		self.band_field.setLayout(row)
-		form.addRow('Band', self.band_field)
+		form.addRow(tr('Band'), self.band_field)
 		self.band_label = form.labelForField(self.band_field)
 		# one band, or several combined on each pixel (their sum or mean: band_reducer of monitoreo.variable)
 		reducer = s.value(SETTINGS + 'band_reducer', '')
 		self.band_reducer = combo(REDUCERS, reducer if reducer in dict(REDUCERS).values() else '')
-		form.addRow('Combine bands', info(self.band_reducer, HELP['band_reducer']))
+		form.addRow(tr('Combine bands'), info(self.band_reducer, HELP['band_reducer']))
 		self.asset_bands = QgsCheckableComboBox()  # the bands read, checked to be combined
-		self.asset_bands.setDefaultText('check two or more bands')
+		self.asset_bands.setDefaultText(tr('check two or more bands'))
 		self.saved_bands = [b for b in str(s.value(SETTINGS + 'asset_bands', '') or '').split(',') if b]  # until Read
 		self.filling_bands = False  # while the bands read are listed
 		self.bands_field = QWidget()
 		row = info(self.asset_bands, HELP['asset_bands'])
 		row.setContentsMargins(0, 0, 0, 0)
 		self.bands_field.setLayout(row)
-		form.addRow('Bands', self.bands_field)
+		form.addRow(tr('Bands'), self.bands_field)
 		self.bands_label = form.labelForField(self.bands_field)
 		self.bands_note = QLabel()  # the bands checked that differ in pixel size, unit, scale or offset
 		self.bands_note.setWordWrap(True)
-		self.bands_note.setStyleSheet('font-size: 11px; color: #b06000;')
+		self.bands_note.setStyleSheet(f'font-size: 11px; color: {theme.warning()};')  # light or dark theme
 		form.addRow(self.bands_note)
 		use = s.value(SETTINGS + 'asset_use', 'collection')
 		self.asset_use = combo(USES, use if use in dict(USES).values() else 'collection')
-		form.addRow('Use as', info(self.asset_use, HELP['asset_use']))
+		form.addRow(tr('Use as'), info(self.asset_use, HELP['asset_use']))
 		self.band_scale = QLineEdit(s.value(SETTINGS + 'band_scale', ''))
-		self.band_scale.setPlaceholderText('1: the values as stored')
-		form.addRow('Band scale', info(self.band_scale, HELP['band_scale']))
+		self.band_scale.setPlaceholderText(tr('1: the values as stored'))
+		form.addRow(tr('Band scale'), info(self.band_scale, HELP['band_scale']))
 		self.band_offset = QLineEdit(s.value(SETTINGS + 'band_offset', ''))
 		self.band_offset.setPlaceholderText('0')
-		form.addRow('Band offset', info(self.band_offset, HELP['band_offset']))
+		form.addRow(tr('Band offset'), info(self.band_offset, HELP['band_offset']))
 		self.asset_unit = QLineEdit(s.value(SETTINGS + 'asset_unit', ''))
-		self.asset_unit.setPlaceholderText('e.g. mm, degC, kg m-2, mm day-1 or 1 (dimensionless)')
-		form.addRow('Unit (UDUNITS)', info(self.asset_unit, HELP['asset_unit']))
+		self.asset_unit.setPlaceholderText(tr('e.g. mm, degC, kg m-2, mm day-1 or 1 (dimensionless)'))
+		form.addRow(tr('Unit (UDUNITS)'), info(self.asset_unit, HELP['asset_unit']))
 		self.asset_label = QLabel(READ_HINT)  # title, source, licence and page of the data read
 		self.asset_label.setWordWrap(True)
 		self.asset_label.setOpenExternalLinks(True)
@@ -2297,15 +2329,16 @@ class MonitorEODock(QDockWidget):
 		"""TEXT in the message bar; an error (LVL Critical) goes to the log of the plugin too, with the button "Send
 		the logs" (sendlogs)."""
 		bar = self.iface.messageBar()
+		logged, text = text, tr(text)  # shown in the language of the interface (i18n), logged in English
 		if lvl != 'Critical':
 			bar.pushMessage('MonitorEO', text, level=level(lvl), duration=duration)
 			return
-		sendlogs.write({'error': text})
+		sendlogs.write({'error': logged})
 		from monitoreo import about
 		item = bar.createMessage('MonitorEO', text)
-		button = QPushButton(about.LOGS['en']['button'])
-		button.setToolTip(about.LOGS['en']['menu'])
-		button.clicked.connect(lambda checked=False, t=text: self.send_logs(t))
+		button = QPushButton(about.LOGS[lang()]['button'])
+		button.setToolTip(about.LOGS[lang()]['menu'])
+		button.clicked.connect(lambda checked=False, t=logged: self.send_logs(t))
 		item.layout().addWidget(button)
 		bar.pushWidget(item, level(lvl), duration)
 
@@ -2331,18 +2364,18 @@ class MonitorEODock(QDockWidget):
 		"""The button to suggest a change or report an error: an issue of GitHub or the anonymous form, filled with
 		the plugin and its version (see monitoreo.about.feedback), or "Send the logs" of the plugin (send_logs)."""
 		from monitoreo import __version__, about
-		texts = about.FEEDBACK['en']
+		texts = about.FEEDBACK[lang()]
 		links = about.feedback('qgis', f'{plugin_version()} (monitoreo {__version__})')
 		button = QToolButton()
 		button.setText(texts['button'])
-		button.setToolTip('Opens a new issue of GitHub, or the anonymous form, in the browser')
+		button.setToolTip(tr('Opens a new issue of GitHub, or the anonymous form, in the browser'))
 		button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 		menu = QMenu(button)
 		for key in ('issue', 'form'):
 			action = menu.addAction(texts[key])
 			action.triggered.connect(lambda checked=False, url=links[key]: QDesktopServices.openUrl(QUrl(url)))
 		menu.addSeparator()  # the log of the plugin, with the anonymous form (sendlogs)
-		action = menu.addAction(about.LOGS['en']['menu'])
+		action = menu.addAction(about.LOGS[lang()]['menu'])
 		action.triggered.connect(lambda checked=False: self.send_logs())
 		button.setMenu(menu)
 		self.feedback_links = links
@@ -2351,9 +2384,9 @@ class MonitorEODock(QDockWidget):
 	def about_box(self):
 		"""What MonitorEO-OBSNEV is, who funds it and how to cite it, with the logos of the institutions and projects."""
 		from monitoreo import about
-		box = QGroupBox('About MonitorEO')
+		box = QGroupBox(tr('About MonitorEO'))
 		lay = QVBoxLayout(box)
-		for path in about.about('en')['logos']:
+		for path in about.about(lang())['logos']:
 			logo = QLabel()
 			logo.setPixmap(QPixmap(path).scaled(330, 48, Qt.AspectRatioMode.KeepAspectRatio,
 			                                    Qt.TransformationMode.SmoothTransformation))
@@ -2361,9 +2394,9 @@ class MonitorEODock(QDockWidget):
 			lay.addWidget(logo)
 		doi = f'https://doi.org/{about.DOI}'
 		gee = 'https://doi.org/10.1016/j.rse.2017.06.031'
-		for text in (about.DESCRIPTION['en'], about.ACKNOWLEDGEMENTS['en'],
-		             f"<b>{about.HOW_TO_CITE['en']}:</b> " + about.CITATION.replace(doi, f'<a href="{doi}">{doi}</a>'),
-		             f"{about.CITE_ALSO['en']}: " + about.EARTH_ENGINE.replace(gee, f'<a href="{gee}">{gee}</a>'),
+		for text in (about.DESCRIPTION[lang()], about.ACKNOWLEDGEMENTS[lang()],
+		             f"<b>{about.HOW_TO_CITE[lang()]}:</b> " + about.CITATION.replace(doi, f'<a href="{doi}">{doi}</a>'),
+		             f"{about.CITE_ALSO[lang()]}: " + about.EARTH_ENGINE.replace(gee, f'<a href="{gee}">{gee}</a>'),
 		             f'<a href="{MANUAL}">Manual</a> · <a href="{about.REPOSITORY}">Code</a>'):
 			label = QLabel(text)
 			label.setWordWrap(True)
@@ -2388,13 +2421,13 @@ class MonitorEODock(QDockWidget):
 	def apply_button(self):
 		"""The button that fills the panel with the parameters of an analysis: pasted, or opened from a JSON file."""
 		button = QToolButton()
-		button.setText('Apply parameters')
-		button.setToolTip('Fill the panel with the parameters of an analysis (JSON), copied or saved here or in Python, '
-		                  'R, the command line, the MCP server or the Earth Engine app, without computing it')
+		button.setText(tr('Apply parameters'))
+		button.setToolTip(tr('Fill the panel with the parameters of an analysis (JSON), copied or saved here or in Python, '
+		                  'R, the command line, the MCP server or the Earth Engine app, without computing it'))
 		button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
 		menu = QMenu(button)
-		menu.addAction('Paste parameters').triggered.connect(lambda checked=False: self.paste_parameters())
-		menu.addAction('Open parameters…').triggered.connect(lambda checked=False: self.open_parameters())
+		menu.addAction(tr('Paste parameters')).triggered.connect(lambda checked=False: self.paste_parameters())
+		menu.addAction(tr('Open parameters…')).triggered.connect(lambda checked=False: self.open_parameters())
 		button.setMenu(menu)
 		self.apply_menu = menu
 		return button
@@ -2403,7 +2436,7 @@ class MonitorEODock(QDockWidget):
 		"""The small button Parameters of the analyses KEYS of the panel (see PANEL): Copy parameters and Save
 		parameters… of each, from the arguments that its button computes with."""
 		button = QToolButton()
-		button.setText('Parameters')
+		button.setText(tr('Parameters'))
 		what = ' and '.join(PANEL[k][1].split(' (')[0] for k in keys)
 		button.setToolTip(f'Copy or save the parameters of {what} (JSON), as its button computes it, to repeat it here '
 		                  '(Apply parameters) or in Python, R, the command line, the MCP server or the Earth Engine app')
@@ -2448,7 +2481,7 @@ class MonitorEODock(QDockWidget):
 		call = self.call_of(key)
 		if not call:
 			return
-		path, _ = QFileDialog.getSaveFileName(self, 'Save parameters', call[0] + parameters.SUFFIX,
+		path, _ = QFileDialog.getSaveFileName(self, tr('Save parameters'), call[0] + parameters.SUFFIX,
 		                                      'Parameters (*.json)')
 		if path:
 			parameters.save(*call, path)
@@ -2465,7 +2498,7 @@ class MonitorEODock(QDockWidget):
 
 	def open_parameters(self):
 		"""Fill the panel with the parameters of a JSON file chosen by the user (see apply_parameters)."""
-		path, _ = QFileDialog.getOpenFileName(self, 'Open parameters', '', 'Parameters (*.json);;All files (*)')
+		path, _ = QFileDialog.getOpenFileName(self, tr('Open parameters'), '', 'Parameters (*.json);;All files (*)')
 		if path:
 			self.apply_parameters(path)
 
@@ -2531,7 +2564,7 @@ class MonitorEODock(QDockWidget):
 		if not box.objectName():
 			box.setObjectName(f'monitoreo_{key}')
 		style = box.styleSheet()
-		box.setStyleSheet(style + f' QGroupBox#{box.objectName()}::title {{ color: #c0392b; }}')
+		box.setStyleSheet(style + f' QGroupBox#{box.objectName()}::title {{ color: {theme.alert()}; }}')
 		timer = QTimer(box)  # deleted with the group
 		timer.setSingleShot(True)
 		timer.timeout.connect(lambda: box.setStyleSheet(style))
@@ -2873,6 +2906,12 @@ class MonitorEODock(QDockWidget):
 
 	def put_trend_alpha(self, value, given, name):
 		self.trend_alpha.setChecked(bool(value))
+		return []
+
+	def put_trend_fdr(self, value, given, name):
+		self.trend_fdr.setChecked(bool(value))
+		if value:
+			self.trend_fdr_q.setValue(float(value))
 		return []
 
 	def put_map_kind(self, value, given, name):
@@ -3229,8 +3268,8 @@ class MonitorEODock(QDockWidget):
 		image = d.get('type') == 'image'
 		self.asset_use.setCurrentIndex(max(0, self.asset_use.findData(d.get('use') or 'collection')))
 		self.asset_use.setEnabled(not image)  # an image has no dates: never a collection
-		self.asset_use.setToolTip('An image has no dates: only a fixed image (maps and their statistics)' if image
-		                          else 'As its record suggests; a collection of tiles (e.g. a DEM) is a fixed image')
+		self.asset_use.setToolTip(tr('An image has no dates: only a fixed image (maps and their statistics)') if image
+		                          else tr('As its record suggests; a collection of tiles (e.g. a DEM) is a fixed image'))
 		self.first_band = None  # the scale, offset and unit of the band chosen, as its record says
 		self.band_changed()
 		self.show_bands()
@@ -3304,7 +3343,7 @@ class MonitorEODock(QDockWidget):
 		self.band_offset.setText(number(b.get('band_offset')))
 		self.asset_unit.setText(b.get('unit') or '')
 		self.asset_unit.setPlaceholderText(f"its record says {b['units']}: write it in UDUNITS" if b.get('units') and
-		                                   not b.get('unit') else 'e.g. mm, degC, kg m-2, mm day-1 or 1 (dimensionless)')
+		                                   not b.get('unit') else tr('e.g. mm, degC, kg m-2, mm day-1 or 1 (dimensionless)'))
 
 	def fill_datasets(self):
 		"""The datasets of the theme of the GEE Community Catalog chosen (services.community_datasets, from the copy of
@@ -3348,7 +3387,7 @@ class MonitorEODock(QDockWidget):
 			self.catalog_found.addItem(f"{d['title']} ({kind}, {years})", d['id'])
 			self.catalog_found.setItemData(self.catalog_found.count() - 1, d['id'], Qt.ItemDataRole.ToolTipRole)
 		self.catalog_found.setPlaceholderText(f'{len(found)} datasets: choose one' if found else
-		                                      'none: try other words in English')
+		                                      tr('none: try other words in English'))
 		self.catalog_found.setCurrentIndex(-1)
 
 	def catalog_chosen(self, i):
@@ -3427,7 +3466,7 @@ class MonitorEODock(QDockWidget):
 		self.variable.clear()
 		if key in self.data_themes:
 			self.catalog_choice = current  # chosen again back in a theme of the catalog
-			self.variable.addItem('Earth Engine data (by its ID)', self.custom_entry())
+			self.variable.addItem(tr('Earth Engine data (by its ID)'), self.custom_entry())
 			self.variable.blockSignals(False)
 			self.show_data()
 			if hasattr(self, 'where'):  # built: the options of the data
@@ -3461,18 +3500,18 @@ class MonitorEODock(QDockWidget):
 			self.landcover_map.addItem(f"{m['name']} · {m['m']} m · {m['coverage']}", m['key'])
 		self.landcover_map.setCurrentIndex(max(0, self.landcover_map.findData(s.value(SETTINGS + 'landcover_map',
 		                                                                              'WorldCover'))))
-		f.addRow('Map', info(self.landcover_map, HELP['landcover_map']))
+		f.addRow(tr('Map'), info(self.landcover_map, HELP['landcover_map']))
 		self.landcover_year = QComboBox()
-		f.addRow('Year', self.landcover_year)
+		f.addRow(tr('Year'), self.landcover_year)
 		self.landcover_classes = QgsCheckableComboBox()
-		self.landcover_classes.setDefaultText('choose the land covers')
+		self.landcover_classes.setDefaultText(tr('choose the land covers'))
 		chosen = str(s.value(SETTINGS + 'landcover_exclude', 'water,built')).split(',')
 		for c in landcover.classes():
 			self.landcover_classes.addItemWithCheckState(
-				c['en'], Qt.CheckState.Checked if c['key'] in chosen else Qt.CheckState.Unchecked, c['key'])
+				c[lang()], Qt.CheckState.Checked if c['key'] in chosen else Qt.CheckState.Unchecked, c['key'])
 			self.landcover_classes.setItemData(self.landcover_classes.count() - 1, c['help'],
 			                                   Qt.ItemDataRole.ToolTipRole)
-		f.addRow('Leave out', info(self.landcover_classes, self.landcover_help))
+		f.addRow(tr('Leave out'), info(self.landcover_classes, self.landcover_help))
 		self.fill_landcover_years(s.value(SETTINGS + 'landcover_year', ''))
 		self.landcover_map.currentIndexChanged.connect(lambda i: self.fill_landcover_years())
 		main.addWidget(box)
@@ -3497,7 +3536,7 @@ class MonitorEODock(QDockWidget):
 		for c in landcover.classes():
 			codes = sorted((code for code, k in m['classes'].items() if k == c['key']), key=int)
 			names = ', '.join(f"{code} {m['names'][code]}" for code in codes) or 'none'
-			rows.append(f"<li><b>{esc(c['en'])}</b>: {esc(names)}</li>")
+			rows.append(f"<li><b>{esc(c[lang()])}</b>: {esc(names)}</li>")
 		return HELP['landcover'] + f"<p>The classes of {esc(m['name'])} in each:</p><ul>{''.join(rows)}</ul>"
 
 	def landcover_args(self):
@@ -3570,7 +3609,7 @@ class MonitorEODock(QDockWidget):
 		if not v.get('categorical'):
 			return
 		items = [f"{x['code']} {x['name']}" for x in services.list_classes(v['variable'], v['sensor'])]
-		item, ok = QInputDialog.getItem(self, f"Classes of {v['variable']}", 'Class (code and name):', items, 0, False)
+		item, ok = QInputDialog.getItem(self, f"Classes of {v['variable']}", tr('Class (code and name):'), items, 0, False)
 		if ok and item:
 			given = [x.strip() for x in c['codes'].text().replace(';', ',').split(',') if x.strip()]
 			code = item.split(' ', 1)[0]
@@ -3654,7 +3693,7 @@ class MonitorEODock(QDockWidget):
 				action = menu.addAction(label + (' · commercial' if p['registration'] == 'commercial' else ''))
 				action.triggered.connect(lambda checked=False, project=p['project']: self.project.setText(project))
 			menu.addSeparator()
-			action = menu.addAction('Shared account of MonitorEO (empty project)')
+			action = menu.addAction(tr('Shared account of MonitorEO (empty project)'))
 			action.triggered.connect(lambda checked=False: self.project.setText(''))
 			menu.exec(self.projects_button.mapToGlobal(self.projects_button.rect().bottomLeft()))
 
@@ -3854,7 +3893,7 @@ class MonitorEODock(QDockWidget):
 			return
 		annual = self.step.currentData() == 'annual'
 		self.doy.setEnabled(not annual)
-		self.doy.setToolTip('Not with the annual step: one value per year has no days of the year' if annual else
+		self.doy.setToolTip(tr('Not with the annual step: one value per year has no days of the year') if annual else
 		                    DOY_TIP)
 		on = self.doy.isChecked() and not annual
 		for w in (self.doy_interannual, self.doy_other):
@@ -4036,6 +4075,7 @@ class MonitorEODock(QDockWidget):
 		                              part=self.trend_part.currentData() if step != 'annual' else None,  # as areas_call
 		                              metric=self.trend_metric.currentData(),
 		                              alpha=ALPHA if self.trend_alpha.isChecked() else None,
+		                              fdr=self.trend_fdr_q.value() if self.trend_fdr.isChecked() else None,
 		                              test=self.trend_test.currentData(),
 		                              **self.trend_colours.args(services.download_trend))
 
@@ -4080,7 +4120,7 @@ class MonitorEODock(QDockWidget):
 		are the zones."""
 		klass = bool((self.zone_variable.currentData() or {}).get('categorical'))
 		self.zone_breaks.setEnabled(not klass)
-		self.zone_breaks.setToolTip('The classes of the layer are the zones: no breaks' if klass else '')
+		self.zone_breaks.setToolTip(tr('The classes of the layer are the zones: no breaks') if klass else '')
 
 	def area_kind_changed(self):
 		"""The map and year for the classes of a land cover map, the breaks for the classes of the variable; neither
@@ -4653,7 +4693,7 @@ class MonitorEODock(QDockWidget):
 		self.fire_seed.setEnabled(on and self.fire_keep.currentData() == 'seed')
 		index = self.fire_index.currentData()
 		self.fire_burned_min.setPlaceholderText(f"{index} {fire.CLASSES[index]['burned']:g}" if index in fire.CLASSES
-		                                        else 'write the RBR, e.g. 0.1')
+		                                        else tr('write the RBR, e.g. 0.1'))
 
 	def perimeter_args(self, index, stem):
 		"""The arguments of the perimeter of the burned area of services.burn_severity (perimeter, burned_min,

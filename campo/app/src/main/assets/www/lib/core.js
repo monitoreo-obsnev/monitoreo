@@ -4058,6 +4058,72 @@ var MonitorEO = (function () {
 		return out.updateMask(n.gte(minYears || MIN_YEARS));
 	}
 
+	// trends.check_fdr, fdr_edges, bh_threshold, fdr_histogram, fdr_counts and fdr_mask: the pixels significant at
+	// the false discovery rate Q of Benjamini & Hochberg (1995) over the region, from a histogram of log10 p (at the
+	// scale of the colour range of the map: about 250 000 pixels at most, as trends.FDR_PIXELS)
+	var FDR_BINS = 1200, FDR_LOG_MIN = -12;
+	function checkFdr(fdr, alpha) {
+		if (fdr === null || fdr === undefined || fdr === false) return null;
+		var q = Number(String(fdr).trim().replace(',', '.'));  // a decimal comma too, as the panel writes it
+		if (String(fdr).trim() === '') q = NaN;
+		if (!isFinite(q) || !(q > 0 && q < 1)) {
+			throw new Error('fdr must be between 0 and 1 (e.g. 0.1; Wilks 2016: q = 2 alpha), not ' + fdr);
+		}
+		if (alpha) {
+			throw new Error('give alpha (the pixels with p < alpha) or fdr (the false discovery rate of ' +
+				'Benjamini-Hochberg), not both');
+		}
+		return q;
+	}
+	function fdrEdges(bins, logMin) {
+		bins = bins || FDR_BINS;
+		logMin = logMin === undefined ? FDR_LOG_MIN : logMin;
+		var out = [];
+		for (var k = 0; k < bins; k++) out.push(Math.pow(10, logMin + (k + 1) * (-logMin) / bins));
+		return out;
+	}
+	function bhThreshold(counts, q, bins, logMin) {
+		bins = bins || FDR_BINS;
+		counts = counts.map(function (c) { return Math.round(c || 0); });
+		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a trend (fdr_mask)
+		if (counts.length !== bins) {
+			throw new Error('the histogram of the p-values has ' + counts.length + ' bins, not ' + bins);
+		}
+		var m = counts.reduce(function (a, b) { return a + b; }, 0);
+		if (!m) return {q: q, p_star: null, m: 0, significant: 0};
+		var edges = fdrEdges(bins, logMin), pStar = 0, significant = 0, cumulative = 0;
+		for (var k = 0; k < bins; k++) {
+			cumulative += counts[k];
+			if (counts[k] && edges[k] <= cumulative / m * q) {
+				pStar = edges[k];
+				significant = cumulative;
+			}
+		}
+		return {q: q, p_star: pStar, m: m, significant: significant};
+	}
+	function fdrHistogram(img, geometry, scale) {
+		var lp = img.select('p_value').max(Math.pow(10, FDR_LOG_MIN)).min(1 - 1e-9).log10();
+		return lp.reduceRegion({reducer: ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS).unweighted(),
+			geometry: geometry, scale: scale, maxPixels: 1e13, tileScale: 4});
+	}
+	function fdrCounts(histogram) {
+		var rows = (histogram || {}).p_value || [];
+		return rows.map(function (row) { return row[1]; });
+	}
+	// IMG with only the pixels with p <= p* of the threshold INFO (bhThreshold)
+	function fdrApply(img, info) {
+		return img.updateMask(info.p_star ? img.select('p_value').lte(info.p_star) : ee.Image.constant(0));
+	}
+	// trends.fdr_note
+	function fdrNote(info, lang) {
+		var es = lang === 'es';
+		var head = 'FDR q = ' + info.q + ' (Benjamini-Hochberg)';
+		if (!info.m) return head + (es ? ': ningún píxel con tendencia' : ': no pixel with a trend');
+		if (!info.p_star) return head + (es ? ': ningún píxel significativo de ' : ': no significant pixel of ') + info.m;
+		return head + ': p ≤ ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
+			info.m + (es ? ' píxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '');
+	}
+
 	// trends.vis
 	function trendVis(output, lo, hi) {
 		if (output === 'tau') return {min: -1, max: 1, palette: DIVERGING};
@@ -5752,6 +5818,8 @@ var MonitorEO = (function () {
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
 		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
+		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
+		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,

@@ -2917,10 +2917,14 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 @_cited
 def trend_map(region, variable=None, sensor=None, start=None, end=None, step='annual', part=None, output='slope',
               metric='mean', season=None, quality=None, alpha=None, test='mk', vmin=None, vmax=None, palette=None,
-              thumbnail=None, quick=False, percentiles=None, **source):
+              thumbnail=None, quick=False, percentiles=None, fdr=None, **source):
 	"""Map of the trend of a part of the year (PART: month 1-12 with STEP 'monthly', 1-23 with '16-day', none with
 	'annual') of a variable over REGION, computed on each pixel: OUTPUT is 'slope' (Sen, per year), 'tau', 'z',
 	'p_value', 'intercept' or 'n' (years with data); ALPHA (e.g. 0.05) leaves only the pixels with p_value < ALPHA;
+	FDR (e.g. 0.1; off by default, not with ALPHA) leaves instead those significant at that false discovery rate of
+	Benjamini-Hochberg over all the pixels of the region (p_value <= p*, see trends: Earth Engine computes a histogram
+	of the p-values first, on the pixels of the data, or bigger ones so that the region has trends.FDR_PIXELS at most;
+	Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale};
 	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table).
 	Earth Engine tiles (the values cannot be queried: download_trend for that). QUICK: with a fixed colour ramp
 	(slope: ±2 % of the range of the variable in the catalog per year) instead of that of the map, which takes
@@ -2932,8 +2936,14 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	pct = maps.check_percentiles(percentiles)
 	if output not in trends.OUTPUTS:
 		raise ValueError(f"unknown output {output}: use {', '.join(trends.OUTPUTS)}")
+	fdr = trends.check_fdr(fdr, alpha)  # before Earth Engine
 	spec, regions, img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric, season,
 	                                                quality, alpha, None, source, clip=False, test=test)
+	fdr_info = None
+	if fdr:  # on the pixels of the data, or bigger ones in a big region (FDR_PIXELS at most, as the Earth Engine app)
+		_, scale = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), scale, fdr)
+		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select(output)  # the preview is clipped on its own pixels (see _preview)
 	band = whole.clipToCollection(regions)
 	vis = trends.vis(output)
@@ -2971,7 +2981,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		vis['palette'] = maps.ramp(None, palette)
 	unit = _unit(spec)
 	out = dict(vis, url=maps.tile_url(band, vis), stretch=stretch, name=f'{name}: {output}', bounds=_bounds(regions),
-	           thumbnail=None,
+	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}),
 	           unit=(f'{unit} / year' if unit else '') if output == 'slope' else unit if output == 'intercept' else '')
 	return _preview(out, whole, vis, regions, native, thumbnail)
 
@@ -2980,16 +2990,19 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 def download_trend(region, variable=None, sensor=None, start=None, end=None, step='annual', part=None, metric='mean',
                    season=None, quality=None, alpha=None, test='mk', resolution=None, crs='auto', path=None,
                    max_pixels=None,
-                   tile=512, workers=8, progress=None, vmin=None, vmax=None, percentiles=None, **source):
+                   tile=512, workers=8, progress=None, vmin=None, vmax=None, percentiles=None, fdr=None, **source):
 	"""Download the trend of a part of the year of a variable over REGION (see trend_map) to the GeoTIFF PATH, with a
 	band per output: slope, tau, z, p_value, intercept, n (NoData -9999 where there are fewer than 2 years or, with
-	ALPHA, p_value >= ALPHA of the trend test TEST: see trend_map), on a grid of RESOLUTION metres (default: that of the data, or 1 to 10 km in a large area;
+	ALPHA, p_value >= ALPHA of the trend test TEST, or with FDR, p_value > p* of Benjamini-Hochberg over the pixels of
+	the grid: see trend_map), on a grid of RESOLUTION metres (default: that of the data, or 1 to 10 km in a large area;
 	2, 3, ... times bigger if the grid has more than MAX_PIXELS).
 	Returns {'file', 'bands', 'grid', 'resolution', 'native_resolution', 'name', 'unit' (of the slope), 'min', 'max'
 	(the colours of the slope: symmetric around 0, up to the largest in absolute value of its PERCENTILES, default
-	[1, 99], or VMIN and VMAX), 'palette', 'stretch'}."""
+	[1, 99], or VMIN and VMAX), 'palette', 'stretch'} and, with FDR, 'fdr' ({q, p_star, m, significant}, also in the
+	metadata of the GeoTIFF)."""
 	pct = maps.check_percentiles(percentiles)
 	test = trends.check_test(test)
+	fdr = trends.check_fdr(fdr, alpha)
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec0, 'trends')
@@ -2997,16 +3010,21 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, native)
 	spec, regions, img, part, native, name = _trend(regions_, variable, sensor, start, end, step, part, metric, season,
 	                                                quality, alpha, res, source, test=test)
+	fdr_info = None
+	if fdr:  # the p-values of the pixels of the grid (its resolution): those of the file
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
+		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	path = path or _slug(f"trend_{_file_stem(variable, sensor, metric, start, end, source)}_{trends.part_key(step, part)}"
-	                     + ('' if test == 'mk' else f'_{test}')) + '.tif'
+	                     + ('' if test == 'mk' else f'_{test}') + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
 	download(img, grid, path, tile=tile, workers=workers, progress=progress, bands=list(trends.OUTPUTS),
 	         metadata={'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(
 	             variables.describe(spec), trend=step, part=trends.part_key(step, part), alpha=alpha,
-	             test=test), default=str)})
+	             test=test, **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True, over='the slope in the file')
 	vis = dict(trends.vis('slope'), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
-	            native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '')
+	            native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
+	            **({'fdr': fdr_info} if fdr_info else {}))
 
 
 @_cited

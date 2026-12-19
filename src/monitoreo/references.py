@@ -434,6 +434,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids, credits = of_spec(args, period, formula=tool not in RGB or _picks(args))
 	if tool in TRENDS:
 		ids += _test_methods(args.get('test'))
+	if tool in ('trend_map', 'download_trend') and args.get('fdr'):  # Benjamini-Hochberg, and Wilks 2016 on maps
+		ids += _methods('trends_fdr')
 	if tool == 'timelapse':
 		ids += _methods('timelapse')
 	if tool == 'recovery_metrics':  # Marcos et al. 2023, STL, Mann-Kendall and Sen
