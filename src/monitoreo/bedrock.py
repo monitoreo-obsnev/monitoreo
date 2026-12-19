@@ -8,12 +8,14 @@ any image of Earth Engine (monitoreo.assets):
     image='projects/ee-ugr-default-project/assets/monitoreo/depth_to_bedrock_soilgrids2017_es', band='BDTICM', unit='cm'
 
 e.g. as the depth to the root restricting layer of the InVEST model Annual Water Yield (band_scale=10 for mm). Its
-pixel is 1/480 degree (about 250 m at the equator), as the original GeoTIFF: the image is the rectangles BOXES of that
-file, with the same values and grid, its pixels without data (-32768), and those between the rectangles, masked.
+pixel is that of the original GeoTIFF, 0.002083333 degree (1/480 rounded, about 250 m at the equator): the image is
+the rectangles BOXES of that file, with the same values and grid, its pixels without data (-32768), and those between
+the rectangles, masked.
 
 Elsewhere, with an Earth Engine project of your own: clip the global file of ISRIC (SOURCE, 8.5 GB) to your area and
 upload it as an image of your project (python -m monitoreo.bedrock clip DIR --bbox W S E N, then upload DIR/FILE
---bbox W S E N --project YOUR_PROJECT --bucket YOUR_BUCKET --asset projects/YOUR_PROJECT/assets/...), or use the
+--bbox W S E N --project YOUR_PROJECT --bucket YOUR_BUCKET --asset projects/YOUR_PROJECT/assets/...; it stays
+private and without properties: give it the attribution and licence of ISRIC, CITATION and LICENSE), or use the
 clipped GeoTIFF as a local file.
 
 The image is made by its maintainers, again if ISRIC publishes a new version of the file:
@@ -53,8 +55,9 @@ SHA256 = 'b099653ece2716693f6dbfa02ec5fdea38763a7f1a0a875bbe2e77526980e136'  # o
 BOXES = {'peninsula': (-9.6, 35.9, 3.4, 43.9),  # Cabo da Roca, Tarifa, Cap de Creus, Estaca de Bares
          'balearics': (1.1, 38.6, 4.4, 40.1),  # Ibiza and Formentera to Menorca
          'canaries': (-18.2, 27.6, -13.3, 29.5)}  # El Hierro to Lanzarote and Alegranza
-PIXEL = 1 / 480  # degrees, the pixel of the file of ISRIC
+PIXEL = 0.0020833330000009018  # degrees, the pixel of the file of ISRIC as it stores it (1/480 rounded: 250 m)
 ORIGIN = (-180.0, 83.99916720600001)  # its upper left corner (degrees)
+SHAPE = (172800, 67200)  # its columns and rows: it ends at 179.99994 E and 55.99998 S
 LICENSE = 'ODbL-1.0'  # the SPDX identifier
 LICENSE_URL = 'https://opendatacommons.org/licenses/odbl/1-0/'
 DATA_POLICY = 'http://isric.org/about/data-policy'  # the other constraints of the metadata of the file
@@ -118,12 +121,15 @@ def window(bbox):
 	"""(column, row, columns, rows) of the pixels of the file of ISRIC that cover BBOX (west, south, east, north)."""
 	import math
 	w, so, e, n = bbox
-	if not (-180 <= w < e <= 180 and -90 <= so < n <= ORIGIN[1]):
-		raise ValueError(f'bbox {bbox}: give west, south, east, north in degrees, west < east and south < north')
+	east, south = ORIGIN[0] + SHAPE[0] * PIXEL, ORIGIN[1] - SHAPE[1] * PIXEL
+	if not (ORIGIN[0] <= w < e <= east + 1e-6 and south - 1e-6 <= so < n <= ORIGIN[1]):
+		raise ValueError(f'bbox {bbox}: give west, south, east, north in degrees, west < east and south < north, '
+		                 f'within the file of ISRIC ({ORIGIN[0]}, {south:.5f}, {east:.5f}, {ORIGIN[1]:.5f})')
 	c0 = math.floor((w - ORIGIN[0]) / PIXEL + 1e-6)
 	r0 = math.floor((ORIGIN[1] - n) / PIXEL + 1e-6)
 	c1 = math.ceil((e - ORIGIN[0]) / PIXEL - 1e-6)
 	r1 = math.ceil((ORIGIN[1] - so) / PIXEL - 1e-6)
+	c1, r1 = min(c1, SHAPE[0]), min(r1, SHAPE[1])
 	return c0, r0, c1 - c0, r1 - r0
 
 
@@ -148,7 +154,7 @@ def check(path, bbox):
 	if abs(gt[0] - (ORIGIN[0] + c0 * PIXEL)) > PIXEL / 100 or abs(gt[3] - (ORIGIN[1] - r0 * PIXEL)) > PIXEL / 100:
 		problems.append(f'corner {gt[0]}, {gt[3]} not on the grid of ISRIC')
 	if abs(gt[1] - PIXEL) > PIXEL / 1000 or abs(gt[5] + PIXEL) > PIXEL / 1000:
-		problems.append(f'pixel {gt[1]}, {gt[5]}, not 1/480 degree')
+		problems.append(f'pixel {gt[1]}, {gt[5]}, not that of ISRIC ({PIXEL})')
 	if srs.GetAuthorityCode(None) != '4326':
 		problems.append('its CRS is not EPSG:4326')
 	if gdal.GetDataTypeName(band.DataType) != 'Int32' or band.GetNoDataValue() != NODATA:
@@ -183,7 +189,10 @@ def clip(folder, bbox, name):
 	options = {'GDAL_HTTP_MERGE_CONSECUTIVE_RANGES': 'YES', 'GDAL_HTTP_MULTIRANGE': 'YES',
 	           'GDAL_HTTP_MAX_RETRY': '8', 'GDAL_HTTP_RETRY_DELAY': '10', 'GDAL_DISABLE_READDIR_ON_OPEN': 'EMPTY_DIR',
 	           'GDAL_HTTP_USERAGENT': USER_AGENT}
-	with gdal.config_options(options):
+	before = {k: gdal.GetConfigOption(k) for k in options}  # gdal.config_options is not in GDAL 3.6
+	for k, v in options.items():
+		gdal.SetConfigOption(k, v)
+	try:
 		src = gdal.Open(f'/vsicurl/{SOURCE}')
 		if src is None:
 			raise RuntimeError(f'cannot read {SOURCE}')
@@ -193,19 +202,25 @@ def clip(folder, bbox, name):
 		if out is None:
 			raise RuntimeError(f'cannot clip {SOURCE}')
 		out = None
+	finally:
+		for k, v in before.items():
+			gdal.SetConfigOption(k, v)
+	check(tmp, bbox)  # before it replaces a clip that was there
 	os.replace(tmp, path)
-	check(path, bbox)
 	return path
 
 
 def manifest(uris, asset=ASSET):
 	"""The manifest of the ingestion of the GeoTIFFs at the URIS of Cloud Storage (gs://...) into the image ASSET: one
-	tileset of all of them (the rectangles, on the same grid), mosaicked by Earth Engine."""
-	return {'name': asset,
+	tileset of all of them (the rectangles, on the same grid), mosaicked by Earth Engine; with the metadata of the image
+	of Spain only if ASSET is it."""
+	man = {'name': asset,
 	        'tilesets': [{'id': 'bdticm', 'sources': [{'uris': [u]} for u in uris]}],
 	        'bands': [{'id': BAND, 'tileset_id': 'bdticm', 'tileset_band_index': 0,
-	                   'missing_data': {'values': [NODATA]}, 'pyramiding_policy': 'MEAN'}],
-	        'properties': metadata()}
+	                   'missing_data': {'values': [NODATA]}, 'pyramiding_policy': 'MEAN'}]}
+	if asset == ASSET:
+		man['properties'] = metadata()
+	return man
 
 
 def _request(session, method, url, retries=8, wait=10, **kw):
@@ -300,12 +315,14 @@ def _wait(ee, task, asset, progress, pause, retries=20):
 
 
 def upload(paths, project, bucket, asset=ASSET, credentials=None, progress=print, pause=30, bbox=None):
-	"""Make the public image ASSET of PROJECT from the clips of the GeoTIFF of ISRIC at PATHS (each checked first against
-	its rectangle: BBOX for all of them, or by default that of BOXES of its name), with the metadata of the image of Spain
-	(metadata; for another area, set the properties of the image yourself after): staged in the
-	BUCKET of Cloud Storage, ingested into Earth Engine with its metadata, made public, and removed from the bucket once
-	the ingestion ended (completed or failed). If ASSET is there, only its metadata and its access are set; if its
-	ingestion is running (an upload that stopped), it is waited for. CREDENTIALS: those of an owner of the project
+	"""Make the image ASSET of PROJECT from the clips of the GeoTIFF of ISRIC at PATHS (each checked first against
+	its rectangle: BBOX for all of them, or by default that of BOXES of its name): staged in the BUCKET of Cloud Storage,
+	ingested into Earth Engine, and removed from the bucket once the ingestion ended (completed or failed; an object
+	that cannot be removed is said). Only the image of Spain of MonitorEO (ASSET, the default) gets its metadata and is
+	made public; another image is left private and without properties (set them, and its access, yourself: an image
+	made from the data of ISRIC must keep its attribution and licence). If ASSET is there, the objects of an upload
+	that stopped are removed and, for the image of Spain, its metadata and its access are set; if its ingestion is
+	running (an upload that stopped), it is waited for. CREDENTIALS: those of an owner of the project
 	(default: those of earthengine authenticate, with the scope of Cloud Storage), given to ee.Initialize before.
 	Returns the state of the ingestion, or None if the image was there."""
 	import ee
@@ -320,16 +337,36 @@ def upload(paths, project, bucket, asset=ASSET, credentials=None, progress=print
 		except ee.EEException:
 			return False
 
-	if exists(asset):
-		tables.set_metadata(ee, asset, metadata())
-		return None
+	import re
+
+	ours = asset == ASSET
+	say = progress or print  # what the user has to do, also without progress
 	session = AuthorizedSession(credentials or ee.data.get_persistent_credentials())
 	if isinstance(paths, str):
 		paths = [paths]
-	names = [f'{STAGE}/{os.path.basename(p)}' for p in paths]
+	names = [f"{STAGE}/{asset.rsplit('/', 1)[1]}/{os.path.basename(p)}" for p in paths]
+
+	def remove():
+		left = []
+		for name in names:
+			try:
+				r = _request(session, 'DELETE', f'https://storage.googleapis.com/storage/v1/b/'
+				                                f'{urllib.parse.quote(bucket, safe="")}/o/{urllib.parse.quote(name, safe="")}')
+				if r.status_code not in (200, 204, 404):
+					left.append(f'{name} ({r.status_code})')
+			except Exception as e:  # noqa: BLE001 - said below, the ingestion is what counts
+				left.append(f'{name} ({e})')
+		if left:
+			say(f"not removed from gs://{bucket}, remove them yourself: {', '.join(left)}")
+
+	if exists(asset):
+		remove()
+		if ours:
+			tables.set_metadata(ee, asset, metadata())
+		return None
 	running = [t['id'] for t in ee.data.getTaskList()
 	           if t.get('task_type') == 'INGEST_IMAGE' and t.get('state') in ('READY', 'RUNNING')
-	           and asset.rsplit('/', 1)[1] in (t.get('description') or '')]
+	           and re.search(re.escape(asset) + r'(?![\w./-])', t.get('description') or '')]
 	if running:
 		task = running[0]
 	else:
@@ -345,13 +382,17 @@ def upload(paths, project, bucket, asset=ASSET, credentials=None, progress=print
 			_stage(session, p, bucket, name, progress)
 		task = ee.data.startIngestion(ee.data.newTaskId()[0],
 		                              manifest([f'gs://{bucket}/{n}' for n in names], asset))['id']
-	state = _wait(ee, task, asset, progress, pause)  # the objects are kept until the ingestion ends
-	for name in names:
-		_request(session, 'DELETE', f'https://storage.googleapis.com/storage/v1/b/{urllib.parse.quote(bucket, safe="")}/o/'
-		                            f'{urllib.parse.quote(name, safe="")}')
+	try:
+		state = _wait(ee, task, asset, progress, pause)  # the objects are kept until the ingestion ends
+	except Exception:
+		say(f'the objects stay in gs://{bucket}/{STAGE} until the ingestion of {asset} ends: run upload again then, '
+		    'and it removes them')
+		raise
+	remove()
 	if state['state'] != 'COMPLETED':
 		raise RuntimeError(f"ingestion of {asset}: {state['state']} {state.get('error_message', '')}")
-	tables.set_metadata(ee, asset, metadata())
+	if ours:
+		tables.set_metadata(ee, asset, metadata())
 	return state
 
 

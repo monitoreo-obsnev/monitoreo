@@ -46,7 +46,8 @@ def test_the_window_of_the_peninsula():
 	assert bedrock.box_of('/d/' + bedrock.clip_name('canaries')) == bedrock.BOXES['canaries']
 	assert bedrock.box_of('/d/other.tif') is None
 	c0, r0, cols, rows = bedrock.window(bedrock.BOXES['peninsula'])
-	assert c0 == round((180 - 9.6) * 480) and cols == round(13.0 * 480)
+	west, east = bedrock.ORIGIN[0] + c0 * bedrock.PIXEL, bedrock.ORIGIN[0] + (c0 + cols) * bedrock.PIXEL
+	assert west <= -9.6 < west + bedrock.PIXEL and east - bedrock.PIXEL < 3.4 <= east  # the pixels that cover it
 	assert bedrock.ORIGIN[1] - r0 * bedrock.PIXEL >= 43.9 > bedrock.ORIGIN[1] - (r0 + 1) * bedrock.PIXEL
 	assert bedrock.ORIGIN[1] - (r0 + rows) * bedrock.PIXEL <= 35.9 < bedrock.ORIGIN[1] - (r0 + rows - 1) * bedrock.PIXEL
 	with pytest.raises(ValueError, match='west < east'):
@@ -179,3 +180,126 @@ def test_the_ingestion_is_waited_for_by_its_task(monkeypatch):
 	EE.data = Lost
 	with pytest.raises(RuntimeError, match='does not know its task'):
 		bedrock._wait(EE, 'X', bedrock.ASSET, None, 0)
+
+
+def test_the_window_stays_within_the_file():
+	east = bedrock.ORIGIN[0] + bedrock.SHAPE[0] * bedrock.PIXEL
+	c0, r0, cols, rows = bedrock.window((179.0, 50.0, east, 60.0))
+	assert c0 + cols == bedrock.SHAPE[0]  # not a column past the raster
+	with pytest.raises(ValueError, match='within the file'):
+		bedrock.window((179.0, 50.0, 180.0, 60.0))
+	with pytest.raises(ValueError, match='within the file'):
+		bedrock.window((0.0, -60.0, 1.0, -50.0))  # south of 56 S: not in the file
+
+
+class FakeEE:
+	"""Earth Engine for upload: ASSETS that exist, what was done."""
+
+	def __init__(self, assets=(), states=('COMPLETED',), tasks=()):
+		self.assets, self.done, states = set(assets), [], iter(states)
+		ee = self
+
+		class EEException(Exception):
+			pass
+
+		class Data:
+			@staticmethod
+			def getAsset(p):
+				if p not in ee.assets:
+					raise EEException(p)
+				return {}
+
+			@staticmethod
+			def getTaskList():
+				return list(tasks)
+
+			@staticmethod
+			def createAsset(spec, p):
+				ee.done.append(('folder', p))
+
+			@staticmethod
+			def newTaskId():
+				return ['T']
+
+			@staticmethod
+			def startIngestion(task, manifest):
+				ee.done.append(('ingest', manifest))
+				return {'id': 'OP'}
+
+			@staticmethod
+			def getTaskStatus(task):
+				s = next(states)
+				if isinstance(s, Exception):
+					raise s
+				return [{'state': s}]
+
+			@staticmethod
+			def updateAsset(*a):
+				ee.done.append(('properties', a[0]))
+
+			@staticmethod
+			def setAssetAcl(asset, acl):
+				ee.done.append(('public', asset))
+
+		self.EEException, self.data = EEException, Data
+
+
+def _fake_upload(monkeypatch, tmp_path, fake, deleted, status=204):
+	import sys
+	import types
+
+	class Session:
+		def __init__(self, creds):
+			pass
+
+	monkeypatch.setitem(sys.modules, 'ee', fake)
+	auth = types.ModuleType('google.auth.transport.requests')
+	auth.AuthorizedSession = Session
+	monkeypatch.setitem(sys.modules, 'google.auth.transport.requests', auth)
+	monkeypatch.setattr(bedrock, 'check', lambda p, b: None)
+	monkeypatch.setattr(bedrock, '_stage', lambda s, p, b, n, progress: deleted.append(('staged', n)))
+	monkeypatch.setattr(bedrock, '_request', lambda s, m, url, **k: deleted.append(('delete', url))
+	                    or types.SimpleNamespace(status_code=status))
+	path = tmp_path / bedrock.clip_name('canaries')
+	path.write_bytes(b'x')
+	return str(path)
+
+
+def test_an_image_of_another_area_is_left_private(tmp_path, monkeypatch):
+	fake, log, said = FakeEE(), [], []
+	path = _fake_upload(monkeypatch, tmp_path, fake, log)
+	other = 'projects/mine/assets/dtb_morocco'
+	assert bedrock.upload([path], 'mine', 'bkt', other, credentials=object(), progress=said.append,
+	                      pause=0)['state'] == 'COMPLETED'
+	ingest = next(d[1] for d in fake.done if d[0] == 'ingest')
+	assert 'properties' not in ingest and not any(d[0] in ('public', 'properties') for d in fake.done)
+	assert [k for k, _ in log] == ['staged', 'delete'] and 'dtb_morocco' in log[0][1]  # staged under its own name
+
+
+def test_the_staged_objects_are_removed_after_a_lost_wait(tmp_path, monkeypatch):
+	fake, log, said = FakeEE(states=[ConnectionError('lost')] * 21), [], []  # more than _wait tries again
+	path = _fake_upload(monkeypatch, tmp_path, fake, log)
+	with pytest.raises(ConnectionError):
+		bedrock.upload([path], 'p', 'bkt', credentials=object(), progress=said.append, pause=0)
+	assert [k for k, _ in log] == ['staged'] and 'run upload again' in said[-1]
+	# run again once the image is there: the objects go, and the image of Spain gets its metadata and goes public
+	fake.assets.add(bedrock.ASSET)
+	log.clear()
+	assert bedrock.upload([path], 'p', 'bkt', credentials=object(), progress=said.append, pause=0) is None
+	assert [k for k, _ in log] == ['delete'] and ('public', bedrock.ASSET) in fake.done
+
+
+def test_an_object_that_cannot_be_removed_is_said(tmp_path, monkeypatch):
+	fake, log, said = FakeEE(), [], []
+	path = _fake_upload(monkeypatch, tmp_path, fake, log, status=403)
+	bedrock.upload([path], 'p', 'bkt', credentials=object(), progress=said.append, pause=0)
+	assert any('remove them yourself' in s and '403' in s for s in said)
+
+
+def test_a_running_ingestion_of_another_name_is_not_this_one(tmp_path, monkeypatch):
+	task = {'task_type': 'INGEST_IMAGE', 'state': 'RUNNING', 'id': 'OTHER',
+	        'description': f'Ingest image: "{bedrock.ASSET}_v2"'}
+	fake, log = FakeEE(tasks=[task]), []
+	path = _fake_upload(monkeypatch, tmp_path, fake, log)
+	bedrock.upload([path], 'p', 'bkt', credentials=object(), progress=None, pause=0)
+	assert any(d[0] == 'ingest' for d in fake.done)  # a new ingestion, not that of _v2
