@@ -34,6 +34,8 @@ References (monitoreo.references gives them, with those of the data, with each r
 import json
 import math
 import os
+import re
+import warnings
 
 import ee
 
@@ -59,10 +61,18 @@ ISLANDS = 'projects/sat-io/open-datasets/shoreline/big_islands'  # Global Island
 # second and third digits of a HYBAS_ID are its level; NEXT_DOWN is the basin downstream and MAIN_BAS the outlet of
 # its main basin, so that the basins upstream of one are found among those of its main basin
 HYBAS = 'WWF/HydroSHEDS/v1/Basins/hybas_{level}'
-HYBAS_DATASET = 'WWF/HydroSHEDS/v1/Basins'  # the 12 levels, one dataset in catalog.json (its references and credit)
+# the 12 levels as one dataset of catalog.json (its references and credit): a key of the catalog, not an asset of Earth
+# Engine (never ee.FeatureCollection(HYBAS_DATASET))
+HYBAS_DATASET = 'WWF/HydroSHEDS/v1/Basins'
 HYBAS_FIELDS = ['HYBAS_ID', 'NEXT_DOWN', 'MAIN_BAS', 'UP_AREA', 'SUB_AREA', 'PFAF_ID', 'ENDO', 'COAST']
 BASIN_MAX_ERROR = 10  # metres: tolerance of the union of a basin with those upstream of it
 BASIN_MAX_UPSTREAM = 5000  # basins in one union at most (a larger one is slow or fails in Earth Engine)
+# what a watershed of HydroBASINS is, in the help of every tool: its outlet, its resolution and its coastal groups
+BASIN_HELP = ('the outlet of a watershed is that of its basin of HydroBASINS, not the point: basin_at with upstream is '
+              'the whole basin of the point and everything upstream of it, larger than the watershed of a gauge (for '
+              'one, use level 12 or a watershed delineated on a DEM); HydroBASINS comes from HydroSHEDS at 15 '
+              'arc-seconds (about 450 m), so its borders differ from those of a finer DEM; COAST basins group small '
+              'coastal catchments and ENDO ones drain to no sea')
 REGION_KEYS = ('geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
                'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems',
                'effis_id', 'wfs', 'url', 'basin_id', 'basin_at')
@@ -409,7 +419,9 @@ def region(spec):
 	                 level); upstream: true makes each one its whole watershed, the union of the basin and of every
 	                 basin upstream of it (see basins_in)
 	  basin_at       [lon, lat]: the watershed of HydroBASINS of level (1 to 12, required) at that point; upstream as
-	                 for basin_id: with it, the whole watershed upstream of the basin of the point
+	                 for basin_id: with it, the whole basin of the point and every basin upstream of it. Its outlet
+	                 is that of the basin, not the point: for the watershed of a gauge use level 12, or a watershed
+	                 delineated on a DEM (BASIN_HELP)
 	  bbox           [west, south, east, north] in degrees
 	  point          [lon, lat], with buffer (metres, default 0)
 	  ems            code of a rapid mapping activation of Copernicus EMS (e.g. 'EMSR375'): the observed event (burnt
@@ -680,12 +692,14 @@ def _basins(k, v, spec):
 	if not spec.get('upstream'):
 		fc = table.filter(ee.Filter.inList('HYBAS_ID', ids))
 		return fc.map(lambda f: ee.Feature(f.geometry(), {'name': ee.String('HydroBASINS ').cat(
-			ee.Number(f.get('HYBAS_ID')).toLong().format('%d')), 'hybas_id': f.get('HYBAS_ID')}))
+			ee.Number(f.get('HYBAS_ID')).toLong().format('%d')), 'hybas_id': f.get('HYBAS_ID'),
+			'coast': f.get('COAST'), 'endo': f.get('ENDO')}))
 	mains = table.filter(ee.Filter.inList('HYBAS_ID', ids)).aggregate_array('MAIN_BAS')
 	# two lists, not the features: a large river has more basins than getInfo gives of a collection (5000)
 	basin = table.filter(ee.Filter.inList('MAIN_BAS', mains))
-	got = ee.List([basin.aggregate_array('HYBAS_ID'), basin.aggregate_array('NEXT_DOWN')]).getInfo()
-	rows = [{'HYBAS_ID': a, 'NEXT_DOWN': b} for a, b in zip(*got)]
+	got = ee.List([basin.aggregate_array(x) for x in ('HYBAS_ID', 'NEXT_DOWN', 'COAST', 'ENDO')]).getInfo()
+	rows = [{'HYBAS_ID': a, 'NEXT_DOWN': b, 'COAST': c, 'ENDO': d} for a, b, c, d in zip(*got)]
+	kind = {int(r['HYBAS_ID']): r for r in rows}
 	known = {int(r['HYBAS_ID']) for r in rows}
 	missing = [i for i in ids if i not in known]
 	if missing:
@@ -697,7 +711,8 @@ def _basins(k, v, spec):
 		                 f'(at most {BASIN_MAX_UPSTREAM} basins)')
 	return ee.FeatureCollection([
 		ee.Feature(table.filter(ee.Filter.inList('HYBAS_ID', ups[i])).geometry(BASIN_MAX_ERROR).dissolve(BASIN_MAX_ERROR),
-		           {'name': f'Watershed upstream of HydroBASINS {i}', 'hybas_id': i}) for i in ids])
+		           {'name': f'Watershed upstream of HydroBASINS {i}', 'hybas_id': i, 'coast': kind[i]['COAST'],
+		            'endo': kind[i]['ENDO']}) for i in ids])
 
 
 def basins_in(bbox, level, max_error=100, limit=2000):
@@ -717,28 +732,53 @@ def basins_in(bbox, level, max_error=100, limit=2000):
 		{'type': 'Feature', 'geometry': f['geometry'], 'properties': f['properties']} for f in info['features']]}
 
 
-def save_region(spec, path, max_error=10, layer='region'):
+def save_region(spec, path, max_error=None, layer='region', id_field='id'):
 	"""Write the region SPEC (see region) to the vector file PATH (GeoPackage, GeoJSON or shapefile, by its extension;
-	see save_polygons), in EPSG:4326, one feature per feature of the region simplified by MAX_ERROR metres, with the
-	fields name, id (1, 2, ...: an integer per feature, e.g. the ws_id of the watersheds of InVEST) and hybas_id for
-	watersheds of HydroBASINS. Returns PATH. Computes in Earth Engine."""
-	fc = region(spec).map(lambda f: f.simplify(max_error))
-	feats = fc.getInfo()['features']
+	see save_polygons), in EPSG:4326, one feature per feature of the region simplified by MAX_ERROR metres (by default
+	region_max_error of its size: 10 m for a small one, more for a large one, so that Earth Engine can send it), with
+	the fields name, ID_FIELD (1, 2, ...: an integer per feature, e.g. ws_id for the watersheds of InVEST) and, for
+	watersheds of HydroBASINS, hybas_id (a warning for a COAST or ENDO basin, see BASIN_HELP). Returns PATH. Computes
+	in Earth Engine."""
+	if not id_field or id_field in ('name', 'hybas_id'):
+		raise ValueError(f'id_field is the name of a field other than name and hybas_id, not {id_field!r}')
+	fc = region(spec)
+	if max_error is None:
+		max_error = region_max_error(fc.geometry(1000).bounds(1000).area(1000).getInfo())
+	try:
+		feats = fc.map(lambda f: f.simplify(max_error)).getInfo()['features']
+	except ee.EEException as e:
+		if not re.search(r'too large|memory|timed out|too many', str(e), re.I):
+			raise
+		raise ValueError(f'Earth Engine could not send the region simplified by {max_error:g} m ({e}): give a larger '
+		                 'max_error, a smaller region or, for watersheds, a coarser level') from e
 	if not feats:
 		raise ValueError('the region has no features')
-	rows, types = [], {'name': str, 'id': int}
+	rows, types = [], {'name': str, id_field: int}
 	for i, f in enumerate(feats, 1):
 		p = f.get('properties') or {}
 		geom = _geojson_polygons(f.get('geometry') or {})
 		if geom is None:
 			raise ValueError(f"feature {i} ({p.get('name')}) of the region has no area (a point or a line): "
 			                 'save_region needs polygons (a point takes a buffer)')
-		row = {'name': p.get('name'), 'id': i, 'geometry': geom}
+		row = {'name': p.get('name'), id_field: i, 'geometry': geom}
 		if p.get('hybas_id') is not None:
 			row['hybas_id'] = int(p['hybas_id'])
 			types['hybas_id'] = 'int64'
+			if p.get('coast'):
+				warnings.warn(f"{p.get('name')} is a COAST basin of HydroBASINS, a group of small coastal "
+				              'catchments, not one watershed', stacklevel=2)
+			if p.get('endo'):
+				warnings.warn(f"{p.get('name')} is an endorheic basin of HydroBASINS (ENDO {p['endo']}): it drains "
+				              'to no sea', stacklevel=2)
 		rows.append(row)
 	return save_polygons(rows, path, layer, types)
+
+
+def region_max_error(area):
+	"""The tolerance in metres to simplify a region of AREA m² (of its box) when it is downloaded: 1/2000 of the side
+	of a square of that area, at least 10 m (one pixel of Sentinel-2): 10 m up to a box of 400 km², about 140 m for the box of
+	the Guadalquivir (about 77,000 km²)."""
+	return max(10.0, round(math.sqrt(max(float(area or 0), 0)) / 2000, 1))
 
 
 def _seas(fc, codes):

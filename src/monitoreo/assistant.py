@@ -305,7 +305,8 @@ whole country, e.g. "ESP"), {{"island_at": [lon, lat]}} (the island at a point),
 never made up; or a list), {{"sea_at": [lon, lat]}} (the sea at a point), {{"ecoregion_at": [lon, lat]}}, \
 {{"biome_at": [lon, lat]}} (the biome at a point), {{"biome_id": N}} (a biome of RESOLVE: {biomes}), \
 {{"basin_at": [lon, lat], "level": 8}} (the watershed of HydroBASINS of that level, 1 coarse to 12 detailed, at a \
-point; with "upstream": true, the whole watershed upstream of it; prefer it to basin_id) or {{"basin_id": HYBAS_ID}} \
+point; with "upstream": true, the whole basin of the point and everything upstream of it: its outlet is that of the \
+basin, not the point, so for the watershed of a gauge use level 12 and say so; prefer it to basin_id) or {{"basin_id": HYBAS_ID}} \
 (only a HYBAS_ID that the user gives or a result returned, never made up), \
 {{"bbox": [west, south, east, north]}}, {{"point": [lon, lat], "buffer": metres}} or an official perimeter: \
 {{"ems": "EMSR375"}} (an activation of Copernicus EMS), {{"effis_id": ID}} (a burnt area of EFFIS: find_burnt_areas, \

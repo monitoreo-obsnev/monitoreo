@@ -54,7 +54,9 @@ municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their co
 their names, e.g. "Monachil", found with \code{mo_admin_units()}: an error if several have that name); for
 \code{mo_basin()} at a point, the level of HydroBASINS, 1 (coarse) to 12 (detailed).}
 
-\item{upstream}{for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed).}
+\item{upstream}{for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed). Its
+outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, use level 12 or a
+watershed delineated on a DEM (HydroBASINS comes from a DEM of about 450 m).}
 
 \item{west, south, east, north}{limits of the box (degrees).}
 

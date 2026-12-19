@@ -1066,7 +1066,7 @@ def _region_text(region, names):
 		up = ', with every basin upstream' if region.get('upstream') else ''
 		if 'basin_at' in region:
 			lon, lat = region['basin_at']
-			return (f"Watershed of level {region.get('level')} of HydroBASINS at the point {_num(lat)}, {_num(lon)} "
+			return (f"Watershed of level {areas.basin_level(region.get('level'))} of HydroBASINS at the point {_num(lat)}, {_num(lon)} "
 			        f'(lat., lon.){up}')
 		return '; '.join(f'Watershed {c} of HydroBASINS{up}' for c in areas.basin_ids(region['basin_id']))
 	if 'bbox' in region:

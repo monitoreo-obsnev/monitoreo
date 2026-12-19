@@ -951,7 +951,9 @@ mo_recipes <- function(name = NULL) {
 #' @param geojson a GeoJSON geometry, Feature or FeatureCollection (text or a list).
 #' @param name_field property of the GeoJSON features with their names.
 #' @param within another region (e.g. \code{mo_country("ESP")}): only the part of the biome inside it.
-#' @param upstream for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed).
+#' @param upstream for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed). Its
+#'   outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, use level 12 or a
+#'   watershed delineated on a DEM (HydroBASINS comes from a DEM of about 450 m).
 #' @return A region (a list) for the other functions.
 #' @references UNEP-WCMC & IUCN (year). Protected Planet: The World Database on Protected Areas (WDPA) [On-line], month
 #'   and year of the version used. Cambridge, UK: UNEP-WCMC and IUCN. \url{https://www.protectedplanet.net}

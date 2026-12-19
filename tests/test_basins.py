@@ -99,7 +99,7 @@ def test_save_region_writes_names_ids_and_hybas_ids(monkeypatch, tmp_path):
 			                                                          'hybas_id': 9120000020}}]}
 
 	monkeypatch.setattr(areas, 'region', lambda spec: FC())
-	path = areas.save_region({'basin_id': [9120000010, 9120000020]}, str(tmp_path / 'b.gpkg'))
+	path = areas.save_region({'basin_id': [9120000010, 9120000020]}, str(tmp_path / 'b.gpkg'), max_error=10)
 	from osgeo import ogr
 	ds = ogr.Open(path)
 	lyr = ds.GetLayer(0)
@@ -120,4 +120,77 @@ def test_save_region_refuses_a_region_without_area(monkeypatch, tmp_path):
 
 	monkeypatch.setattr(areas, 'region', lambda spec: FC())
 	with pytest.raises(ValueError, match='has no area'):
-		areas.save_region({'point': [0, 0]}, str(tmp_path / 'p.gpkg'))
+		areas.save_region({'point': [0, 0]}, str(tmp_path / 'p.gpkg'), max_error=10)
+
+
+def test_the_whole_credit_of_hydrosheds():
+	"""The License Agreement of HydroSHEDS asks for its whole statement, as save_region redistributes the polygons."""
+	credit = [c for c in cited_credits() if 'HydroSHEDS' in c][0]
+	for part in ('© World Wildlife Fund, Inc. (2006-2013)', 'WWF has not evaluated the data as altered and incorporated '
+	             'within MonitorEO', 'Commonwealth of Australia (2007)', 'http://www.hydrosheds.org'):
+		assert part in credit
+
+
+def test_the_level_from_r_is_an_integer_in_the_text():
+	assert report.region_text({'basin_at': [-3.6, 37.1], 'level': 8.0}).startswith('Watershed of level 8 of')
+
+
+def test_the_help_says_the_outlet_is_that_of_the_basin():
+	def src(name):
+		return open(os.path.join(ROOT, 'src', 'monitoreo', name), encoding='utf-8').read()
+
+	for name in ('cli.py', 'mcp_server.py', 'assistant.py', 'areas.py'):
+		assert 'not the point' in src(name), name
+	r = open(os.path.join(ROOT, 'r', 'monitoreo', 'R', 'monitoreo.R'), encoding='utf-8').read()
+	assert 'not the point' in r
+
+
+def test_the_tolerance_grows_with_the_region():
+	assert areas.region_max_error(0) == 10
+	assert areas.region_max_error(400e6) == 10
+	assert 100 < areas.region_max_error(77000e6) < 200
+	assert areas.region_max_error(None) == 10
+
+
+class _FC:
+	def __init__(self, feats, error=None):
+		self.feats, self.error = feats, error
+
+	def map(self, f):
+		return self
+
+	def getInfo(self):
+		if self.error:
+			raise self.error
+		return {'features': self.feats}
+
+
+_SQUARE = {'type': 'Polygon', 'coordinates': [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]]}
+
+
+def test_save_region_names_the_id_field_and_warns_of_coastal_basins(monkeypatch, tmp_path):
+	pytest.importorskip('osgeo')
+	feats = [{'geometry': _SQUARE, 'properties': {'name': 'HydroBASINS 9120000010', 'hybas_id': 9120000010,
+	                                              'coast': 1, 'endo': 0}},
+	         {'geometry': _SQUARE, 'properties': {'name': 'HydroBASINS 9120000020', 'hybas_id': 9120000020,
+	                                              'coast': 0, 'endo': 2}}]
+	monkeypatch.setattr(areas, 'region', lambda spec: _FC(feats))
+	with pytest.warns(UserWarning) as got:
+		path = areas.save_region({'basin_id': [9120000010, 9120000020]}, str(tmp_path / 'w.gpkg'), max_error=10,
+		                         id_field='ws_id')
+	texts = [str(w.message) for w in got]
+	assert any('COAST basin' in t and '9120000010' in t for t in texts)
+	assert any('endorheic' in t and '9120000020' in t for t in texts)
+	from osgeo import ogr
+	ds = ogr.Open(path)
+	lyr = ds.GetLayer(0)
+	assert [f['ws_id'] for f in lyr] == [1, 2]
+	with pytest.raises(ValueError, match='id_field'):
+		areas.save_region({'basin_id': 9120000010}, str(tmp_path / 'x.gpkg'), max_error=10, id_field='name')
+
+
+def test_save_region_explains_a_region_too_large_for_earth_engine(monkeypatch, tmp_path):
+	error = areas.ee.EEException('Collection query aborted after accumulating over 5000 elements; too large')
+	monkeypatch.setattr(areas, 'region', lambda spec: _FC([], error))
+	with pytest.raises(ValueError, match='larger max_error, a smaller region'):
+		areas.save_region({'basin_id': 9120000010}, str(tmp_path / 'x.gpkg'), max_error=10)

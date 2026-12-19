@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Python package, Command line, MCP server, Assistant, R package**: The watersheds of HydroBASINS (HydroSHEDS) as regions: `{"basin_at": [lon, lat], "level": 1 to 12}` or `{"basin_id": HYBAS_ID}` (R `mo_basin()`), with `"upstream": true` the whole watershed upstream of the basin; in Python, `areas.basins_in` lists the watersheds of a box to choose them on a map, and `areas.save_region` writes any region to a GeoPackage, GeoJSON or shapefile (for the watersheds of the models of InVEST in ecoser). The QGIS plugin and the Earth Engine app do not offer them yet.
+- **Python package, Command line, MCP server, Assistant, R package**: The watersheds of HydroBASINS (HydroSHEDS) as regions: `{"basin_at": [lon, lat], "level": 1 to 12}` or `{"basin_id": HYBAS_ID}` (R `mo_basin()`), with `"upstream": true` the whole watershed upstream of the basin (its outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, level 12); in Python, `areas.basins_in` lists the watersheds of a box to choose them on a map, and `areas.save_region` writes any region to a GeoPackage, GeoJSON or shapefile, simplified by a tolerance that grows with its size (for the watersheds of the models of InVEST in ecoser). The QGIS plugin and the Earth Engine app do not offer them yet.
 
 ### [v0.3.122](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.122) · 2026-12-19 · package 0.3.132
 
