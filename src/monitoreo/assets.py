@@ -329,8 +329,11 @@ def cite(asset):
 	references [(id, {'citation', 'doi' or 'url'})] and methods the IDs of catalog.json to cite with them. From its
 	STAC record in the Earth Engine data catalog (the articles of sci:citation and sci:publications, and the dataset
 	with its DOI, or its page), or its record in the GEE Community Catalog (the dataset with its page, which says how
-	to cite it, and the catalog), or else the asset itself."""
+	to cite it, and the catalog), those of the images of MonitorEO (monitoreo.bedrock), or else the asset itself."""
 	asset = normalize(asset)
+	own = _own(asset)
+	if own:
+		return own
 	rec, com = stac(asset), community.record(asset)
 	refs, credits, methods = [], [], []
 	if rec:
@@ -362,6 +365,15 @@ def cite(asset):
 		refs.append((asset, {'citation': f'Earth Engine asset {asset}.',
 		                     'url': f'https://code.earthengine.google.com/?asset={asset}'}))
 	return refs, credits, methods
+
+
+def _own(asset):
+	"""(references, credits, methods) of a public image that MonitorEO made from the data of others (the depth to
+	bedrock of SoilGrids, monitoreo.bedrock), or None."""
+	from . import bedrock
+	if asset == bedrock.ASSET:
+		return bedrock.references(), [bedrock.CREDIT], []
+	return None
 
 
 def in_data_catalog(asset):
