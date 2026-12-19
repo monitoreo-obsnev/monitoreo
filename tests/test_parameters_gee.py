@@ -529,6 +529,10 @@ rightAxis().opts.onChange(input.aqua);
 out.aqua = show();
 apply(out.aqua.json);
 out.aquaApplied = rightAxis().opts.value;
+// the second LST of MOD11A1 (another band, the same collection): the parameters cannot name it, and say so
+apply({analysis: 'time_series', parameters: input.profiles[0]});
+rightAxis().opts.onChange(input.lst);
+out.lst = show();
 """
 
 BBOX = {'bbox': [-3.62, 36.86, -3.5, 36.93]}
@@ -566,7 +570,9 @@ def test_the_profile_on_two_axes_writes_the_filters_of_both():
 	the right axis), and Apply takes them back; a filter that no value gives both axes, and a right axis that the
 	services cannot name (the second collection of a variable and sensor), are said."""
 	aqua = catalog.find('NDVI', 'Modis', 'MODIS/061/MYD13Q1')
-	out = _app(PROFILE, profiles=PROFILES, aqua=aqua['ref'])
+	lst = [e for e in catalog.variables() if (e['index'], e['col']) == ('LST', 'MODIS/061/MOD11A1')]
+	assert len(lst) == 2 and catalog.find('LST', 'Modis', 'MODIS/061/MOD11A1')['ref'] == lst[0]['ref']
+	out = _app(PROFILE, profiles=PROFILES, aqua=aqua['ref'], lst=lst[1]['ref'])
 	for given, want, case in zip(PROFILES, PROFILE_QUALITY, out['cases']):
 		assert not _not_applied(case['applied']), (given, case['applied'])
 		shown = case['shown']['json']
@@ -590,13 +596,17 @@ def test_the_profile_on_two_axes_writes_the_filters_of_both():
 	assert out['cases'][-1]['shown']['report'][-1] == 'Right axis: the app computes NDSI Sentinel-2 without the snow ' \
 	                                                  'filter; the other tools, with the same pixel filters on both ' \
 	                                                  'axes, with it.'
-	# the NDVI of MODIS Aqua on the right axis: named by its variable and sensor, which the services take as Terra
+	# the NDVI of MODIS Aqua on the right axis: with its collection (other_collection), which the services take too
 	parameters_aqua = out['aqua']['json']['parameters']
-	assert (parameters_aqua['other_variable'], parameters_aqua['other_sensor']) == ('NDVI', 'Modis')
-	terra = catalog.find('NDVI', 'Modis')
-	assert terra['col'] == 'MODIS/061/MOD13Q1' and out['aquaApplied'] == terra['ref']
-	assert out['aqua']['report'][-1] == 'Right axis: NDVI Modis of MODIS/061/MYD13Q1; the other tools take the first ' \
-	                                    'collection of its variable and sensor, MODIS/061/MOD13Q1.'
+	assert (parameters_aqua['other_variable'], parameters_aqua['other_sensor'], parameters_aqua['other_collection']) == \
+		('NDVI', 'Modis', 'MODIS/061/MYD13Q1')
+	assert catalog.find('NDVI', 'Modis')['col'] == 'MODIS/061/MOD13Q1' and out['aquaApplied'] == aqua['ref']
+	assert not any('Right axis' in r for r in out['aqua']['report'])
+	assert parameters.check(out['aqua']['json'])['not_applied'] == []
+	said = [r for r in out['lst']['report'] if r.startswith('Right axis: ')]
+	assert len(said) == 1 and 'the other tools take the first entry of the collection MODIS/061/MOD11A1' in said[0], \
+		out['lst']['report']
+	assert out['lst']['json']['parameters']['other_variable'] == 'LST'
 
 
 FIRE_AND_TRENDS = r"""

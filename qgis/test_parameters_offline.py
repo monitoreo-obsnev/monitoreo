@@ -490,10 +490,21 @@ reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {
 	          {'landcover': 'corine', 'year': 2018, 'exclude': ['Water', 'BUILT']}]}})
 assert reports == [], reports
 assert (dock.variable.currentData()['variable'], dock.variable.currentData()['sensor']) == ('NDVI', 'Landsat')
-assert dock.doy_other.currentData() == {'variable': 'NDSI', 'sensor': 'Sentinel-2'}
+assert dock.doy_other.currentData() == {'variable': 'NDSI', 'sensor': 'Sentinel-2',
+                                       'collection': 'COPERNICUS/S2_SR_HARMONIZED'}
 assert dock.where[0]['on'].isChecked() and dock.where[0]['variable'].currentData()['variable'] == 'ELEVATION'
 assert dock.landcover_box.isChecked() and dock.landcover_map.currentData() == 'CORINE'
 assert sorted(dock.landcover_classes.checkedItemsData()) == ['built', 'water']
+# the NDWI of MODIS of Aqua on the right axis: its own item (other_collection), and back to the parameters
+reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {
+	'region': {'country': 'ESP'}, 'variable': 'ndvi', 'sensor': 'modis', 'start': '2020-01-01', 'end': '2020-12-31',
+	'doy': True, 'other_variable': 'NDWI', 'other_collection': 'MODIS/061/MYD09A1'}})
+assert reports == [], reports
+assert dock.doy_other.currentData()['collection'] == 'MODIS/061/MYD09A1'
+assert dock.doy_other.currentText() == 'NDWI (Modis, MODIS/061/MYD09A1)'
+assert dock.doy_args(dock.variable.currentData())['other_collection'] == 'MODIS/061/MYD09A1'
+dock.doy_other.setCurrentIndex(dock.doy_other.findText('NDWI (Modis, MODIS/061/MOD09A1)'))
+assert 'other_collection' not in dock.doy_args(dock.variable.currentData())  # the default: as without it
 pick(dock.area_map, 'WorldCover')
 reports = dock.apply_parameters({'analysis': 'area_by_class', 'parameters': {
 	'region': {'country': 'ESP'}, 'landcover': 'corine land cover', 'year': 2018}})

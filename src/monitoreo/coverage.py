@@ -56,6 +56,12 @@ class LandsatSensorsWarning(DataDatesWarning):
 	sensors_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class Landsat7Warning(DataDatesWarning):
+	"""The values of a variable of Landsat come in part from images of Landsat 7 after the failure of its scan line
+	corrector (2003-05-31, quality landsat7), with stripes without data (see landsat7_warning): a DataDatesWarning, so
+	that the tools show it with the warnings of the periods."""
+
+
 class PixelFilterWarning(DataDatesWarning):
 	"""A pixel filter on removes what the variable measures (e.g. the snow filter for the NDSI: see
 	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -157,20 +163,23 @@ def parts(entry, quality=None):
 	"""The Earth Engine collections of the images of the variable of the catalog ENTRY, with the dates of their images
 	as MonitorEO reads them with QUALITY: [(ID, first day, last day or None if it goes on)] (a day None if the index does
 	not have it). The Landsat of the catalog is its four collections, Landsat 7 only until 2003-05-31 (sensors.LANDSAT;
-	until its last image with quality landsat7, see sensors.landsat_parts); a
+	until its last image with quality landsat7, and also in the gap between Landsat 5 and 8 with landsat7 'gap', a
+	second part of Landsat 7: see sensors.landsat_parts); a
 	collection with a gap-filled version (sensors.GAP_FILLED: ET and LE of MODIS) is that version up to the date of
 	catalog.json and the collection after it."""
 	if entry.get('col') == LANDSAT:
 		from . import sensors
 		out = []
-		seven = sensors.landsat7(quality) or entry.get('landsat7_slc_off')  # see used
-		for col, _, last in sensors.landsat_parts({'landsat7': bool(seven)}):
+		seven = sensors.landsat7_mode(quality) or entry.get('landsat7_slc_off')  # see used
+		for col, _, first, last in sensors.landsat_parts({'landsat7': seven}):
 			rec = _records().get(col) or {}
-			end = rec.get('end')
+			start, end = rec.get('start'), rec.get('end')
 			if last:  # its images until the day before LAST
 				stop = (dt.date.fromisoformat(last) - dt.timedelta(days=1)).isoformat()
 				end = min(end, stop) if end else stop
-			out.append((col, rec.get('start'), end))
+			if first:  # and from FIRST
+				start = max(start, first) if start else first
+			out.append((col, start, end))
 		return out
 	from . import sensors
 	if entry.get('col') in sensors.GAP_FILLED:  # its gap-filled version up to the date of the catalog, then itself
@@ -218,7 +227,7 @@ def of_entry(entry, periods=()):
 	collections without them): {'collections': [IDs], 'title' (their title, or None), 'start', 'end' (see dates),
 	'text' (e.g. 'COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))')}."""
 	found = _in(parts(entry), [] if entry.get('static') else periods)
-	ids = [p[0] for p in found]
+	ids = list(dict.fromkeys(p[0] for p in found))  # Landsat 7 once, also in two parts (quality landsat7 'gap')
 	name = join_titles([title(i) for i in ids])
 	return dict({'collections': ids, 'title': name, 'text': text(ids, name)}, **dates(entry))
 
@@ -321,8 +330,8 @@ def used(spec, entry=None):
 		return
 	from . import sensors
 	if entry and entry.get('col') == LANDSAT and sensors.landsat7(spec.get('quality')):  # Landsat 7 after 2003 too
-		entry = dict(entry, landsat7_slc_off=True)  # (see parts)
-	key = (('entry', entry['col'], bool(entry.get('landsat7_slc_off'))) if entry else ('asset', asset))
+		entry = dict(entry, landsat7_slc_off=sensors.landsat7_mode(spec.get('quality')))  # 'all' or 'gap' (see parts)
+	key = (('entry', entry['col'], entry.get('landsat7_slc_off')) if entry else ('asset', asset))
 	period = spec.get('period')
 	periods = [(str(period[0])[:10], str(period[1])[:10])] if period and not (entry or {}).get('static') else []
 	notes.data.setdefault(key, [entry, asset, []])[2].extend(periods)
@@ -417,7 +426,8 @@ def _verdict(spec, entry=None, today=None):
 			gap = ((dt.date.fromisoformat(before) + dt.timedelta(days=1)).isoformat(),
 			       (dt.date.fromisoformat(after) - dt.timedelta(days=1)).isoformat())
 			seven = ('' if entry is None or entry.get('col') != LANDSAT else ' Or add Landsat 7 after 2003, with the '
-			         'gaps of its scan line corrector, which has images then (quality landsat7: true).')
+			         'gaps of its scan line corrector, which has images then (quality landsat7: "gap", only from '
+			         '2011-11-18 to 2013-03-17, or true).')
 			return (f'The images of {data} have none from {gap[0]} to {gap[1]}: the period asked for{season}, {a} to '
 			        f'{b}, has no data. Choose a period before or after those days.{seven}'), []
 		return None, []
@@ -451,7 +461,38 @@ def check(spec, entry=None, today=None):
 		raise ValueError(error)
 	out = [_warn(w) for w in found]
 	crossed = sensors_warning(spec, entry)
-	return out + [crossed] if crossed else out
+	stripes = landsat7_warning(spec, entry)
+	return out + [w for w in (crossed, stripes) if w]
+
+
+def landsat7_warning(spec, entry):
+	"""The warning that the values of the variable of Landsat ENTRY in the period of SPEC (with its season and quality
+	landsat7) come in part from images of Landsat 7 after the failure of its scan line corrector, with about 22 % of
+	their pixels without data, in stripes (see sensors.LANDSAT7): noted for the answer of the call and given as a Python
+	warning (Landsat7Warning), once in a call; None if its period has none of them."""
+	from . import composite, sensors
+	if entry is None or entry.get('col') != LANDSAT or entry.get('static') or not spec.get('period'):
+		return None
+	mode = sensors.landsat7_mode(spec.get('quality'))
+	if mode is None:
+		return None
+	wins = composite.windows(spec['period'], spec.get('season'))
+	a, b = wins[0][1].isoformat(), (wins[-1][2] - dt.timedelta(days=1)).isoformat()
+	failure = sensors.LANDSAT7['slc_failure']
+	after = (dt.date.fromisoformat(failure) + dt.timedelta(days=1)).isoformat()
+	seven = [p for p in parts(entry, spec.get('quality')) if p[0] == sensors.LANDSAT7['collection'] and
+	         (p[2] is None or p[2] > failure)]  # its parts after the failure
+	used = [(max(p[1] or after, after, a), min(p[2] or b, b)) for p in seven if _overlaps(p, a, b)]
+	used = [u for u in used if u[0] <= u[1]]
+	if not used:
+		return None
+	days = ', '.join(f'{u[0]} to {u[1]}' for u in used)
+	return _warn(f"Part of the values come from Landsat 7 after the failure of its scan line corrector on {failure} "
+	             f"(quality landsat7{': gap' if mode == 'gap' else ''}): its images of {days} have about "
+	             f"{round(100 * sensors.LANDSAT7['no_data'])} % of their pixels without data, in stripes that widen "
+	             'towards the edges of the scene, so a step with few images may have no value in those stripes, or show '
+	             'them. Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, '
+	             'https://doi.org/10.1016/j.rse.2015.12.024).', Landsat7Warning)
 
 
 def landsat_sensors(spec, entry):
@@ -517,7 +558,7 @@ def refused(spec, entry=None, today=None):
 
 
 def _text_of(found):
-	ids = [p[0] for p in found]
+	ids = list(dict.fromkeys(p[0] for p in found))  # Landsat 7 once, also in two parts (quality landsat7 'gap')
 	return text(ids, join_titles([title(i) for i in ids]))
 
 

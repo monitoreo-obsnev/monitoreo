@@ -177,6 +177,8 @@ def _cited(fn):
 			sea = sea_warning(a)
 			if sea and sea not in (out.get('warnings') or []):
 				out['warnings'] = list(out.get('warnings') or []) + [sea]
+				# as the warnings of the periods, so that the command line and the console show it
+				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -660,6 +662,8 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 			row['topographic'] = True  # a surface reflectance of Landsat: quality {'topographic': True}
 		if not sensors.no_harmonize(e):
 			row['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9: on by default, quality {'harmonize': False} off
+		if not sensors.no_view_zenith(e):  # the daily surface reflectance of MODIS: its default largest view zenith
+			row['view_zenith'] = sensors.VIEW_ZENITH_DEFAULT  # angle, quality {'view_zenith': 30} or false (off)
 		if text and str(text).lower() not in f"{row['variable']} {e['vname']} {e.get('vname_en', '')}".lower():
 			continue
 		out.append(row)
@@ -1036,7 +1040,7 @@ def _slug(text):
 # Time series -------------------------------------------------------------------------------------------------------
 
 # the options of the chart by day of the year (time_series with doy): the seasonal profile, its other variable and axes
-DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim')
+DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim', 'other_collection')
 
 
 def check_ylim(ylim, name='ylim'):
@@ -1057,20 +1061,21 @@ def check_ylim(ylim, name='ylim'):
 	return lo, hi
 
 
-def _other_spec(variable, sensor, start, end, metric, season, quality, source):
+def _other_spec(variable, sensor, start, end, metric, season, quality, source, collection=None):
 	"""The spec of the other variable of a profile by day of the year (the right axis): a variable of the catalog with
 	dates, with the period, season, metric, pixel filters (never that of what it measures, as the snow filter of the
 	NDSI) and pixels of the region (where, exclude_landcover) of the
 	first one (its topographic correction and its harmonization of Landsat 5 and 7 only if it is a surface reflectance
 	of Landsat, Landsat 7 after 2003 only for Landsat, its snow by the NDSI only for Sentinel-2 and Landsat), and its own
-	rules (the SCF and the CF only take the metric mean); ValueError otherwise."""
+	rules (the SCF and the CF only take the metric mean); ValueError otherwise. COLLECTION: that of the variable, when
+	several have it (the NDWI of MODIS of Terra or of Aqua; default that of catalog.find)."""
 	if '/' in str(variable):
 		raise ValueError(f'other_variable {variable}: the variable of the right axis is a variable of the catalog of '
 		                 'MonitorEO (e.g. NDVI, see list_variables), not data of Earth Engine by its ID')
 	if not sensor:
 		raise ValueError(f'other_variable {variable}: give its sensor (other_sensor), e.g. Sentinel-2')
 	try:
-		e = catalog.find(variable, sensor)
+		e = catalog.find(variable, sensor, collection or None)
 		if sensors.topographic(quality) and sensors.no_topographic(e):  # as 'auto': the correction of the first one
 			quality = {k: v for k, v in quality.items() if k != 'topographic'}  # only for the reflectances
 		if sensors.snow_ndsi(quality) is not None and e['sensor'] not in sensors.SNOW_NDSI:  # only Sentinel-2, Landsat
@@ -1079,10 +1084,13 @@ def _other_spec(variable, sensor, start, end, metric, season, quality, source):
 			quality = {k: v for k, v in quality.items() if k != 'harmonize'}
 		if sensors.landsat7(quality) and e['sensor'] != 'Landsat':  # Landsat 7 after 2003: only Landsat
 			quality = {k: v for k, v in quality.items() if k != 'landsat7'}
+		if quality and sensors.no_view_zenith(e):  # the view zenith angle: only the daily surface reflectance of MODIS
+			quality = {k: v for k, v in quality.items() if k != 'view_zenith'}
 		# never the filter of what it measures (the snow of the NDSI), as the Earth Engine app: the first one keeps it
 		quality = dict(quality or {}, **{f: False for f in sensors.conflicts(e, quality)})
 		spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality,
-		                 where=source.get('where'), exclude_landcover=source.get('exclude_landcover'))
+		                 collection=collection or None, where=source.get('where'),
+		                 exclude_landcover=source.get('exclude_landcover'))
 		variables.check_dates(spec, 'time series')
 	except KeyError as e:
 		raise ValueError(f'other_variable (the right axis): {e.args[0]}') from None
@@ -1100,7 +1108,7 @@ def _sensor_of(spec, sensor=None):
 def time_series(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, csv=None, chart=None, progress=None, doy=False,
                 interannual=None, other_variable=None, other_sensor=None, ylim=None, other_ylim=None, min_coverage=None,
-                ring=None, other_metric=None, **source):
+                ring=None, other_metric=None, other_collection=None, **source):
 	"""Time series of a variable over REGION (one or several features): a value per STEP ('daily', '16-day',
 	'monthly', 'annual') and region, reduced in time with METRIC and over the region with STAT (mean, median, min,
 	max, std or pN). Writes the table to CSV and the chart to CHART (PNG) if given. With DOY, the rows have also the
@@ -1112,8 +1120,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	With DOY and INTERANNUAL (mean, median, min, max, std, cv or pN: see timeseries.over_years) or OTHER_VARIABLE, the
 	seasonal profile instead: for each step of the year (each month, 16-day period or calendar day: see
 	timeseries.doy_profile), INTERANNUAL (default median) of its values in the years of the period, a line per
-	variable over the days of the year. OTHER_VARIABLE (and OTHER_SENSOR, default SENSOR) is a second variable of the
-	catalog with dates, computed as the first one (region, period, season, step, metric, statistic, pixel filters,
+	variable over the days of the year. OTHER_VARIABLE (and OTHER_SENSOR, default SENSOR, and OTHER_COLLECTION, when
+	several collections have it: the NDWI of MODIS of Aqua, MODIS/061/MYD09A1) is a second variable of the catalog with
+	dates, computed as the first one (region, period, season, step, metric, statistic, pixel filters,
 	scale), drawn on a right axis (e.g. NDSI and NDVI), with OTHER_METRIC (default its only metric, as the SCD days or
 	the SCF mean, or else the metric of the first one, if that one takes any; else mean). YLIM and OTHER_YLIM: (min, max) of the left and right y axes,
 	only when given; else each axis goes from the minimum to the maximum of the values of its own variable. The CSV of
@@ -1129,7 +1138,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	two. RING (True or the options of monitoreo.control, e.g. {'gap': 150, 'width': 1500}): REGION is the affected area,
 	and the series are those of the affected area, of its control ring (with its pixels matched by elevation) and of
 	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy."""
-	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim))
+	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim,
+	                                         other_collection))
 	         if v is not None and v != '' and v != [] and v != ()]
 	if given and not doy:
 		raise ValueError(f"{', '.join(given)}: only for the chart by day of the year (doy)")
@@ -1137,8 +1147,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		raise ValueError('a line per year over the days of the year (doy) needs a step shorter than a year: daily, '
 		                 '16-day or monthly')
 	other_variable = other_variable or None
-	if not other_variable and ('other_sensor' in given or 'other_ylim' in given or 'other_metric' in given):
-		raise ValueError('other_sensor, other_metric and other_ylim are those of the variable of the right axis: give '
+	if not other_variable and {'other_sensor', 'other_ylim', 'other_metric', 'other_collection'} & set(given):
+		raise ValueError('other_sensor, other_collection, other_metric and other_ylim are those of the variable of the '
+		                 'right axis: give '
 		                 'other_variable')
 	if interannual not in (None, ''):
 		interannual = timeseries.check_interannual(interannual)
@@ -1149,21 +1160,31 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		raise ValueError('ring (the series of the affected area, its control and their difference) is not for the chart '
 		                 'by day of the year (doy)')
 	ring_info = None
+	left_quality = quality
+	if other_variable and sensors.view_zenith(quality) not in (None, 'off'):
+		# the view zenith angle for the right axis only (the daily NDWI of MODIS beside another variable): one quality
+		# for both, so the left one does without it when it cannot have it (as _other_spec)
+		try:
+			left = catalog.find(variable, sensor, source.get('collection') or None, source.get('ref'))
+		except (KeyError, ValueError, TypeError):
+			left = None
+		if left is None or sensors.no_view_zenith(left):
+			left_quality = {k: v for k, v in quality.items() if k != 'view_zenith'}
 	if ring:
 		control.check(ring)  # before Earth Engine
-		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'time series')
 		region, ring_where, ring_info = _ring(region, ring)
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
-	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
 	variables.check_dates(spec, 'time series')
 	if other_variable:  # its own metric: given, its only one (SCD days), that of the first one if it takes any, or mean
-		other_metric = other_metric or only_metric(other_variable, other_sensor or sensor) or (
+		other_metric = other_metric or only_metric(other_variable, other_sensor or sensor, other_collection or None) or (
 			'mean' if only_metric(variable, sensor, source.get('collection')) else metric)
-	other = _other_spec(other_variable, other_sensor or sensor, start, end, other_metric, season, quality, source) \
-		if other_variable else None
+	other = _other_spec(other_variable, other_sensor or sensor, start, end, other_metric, season, quality, source,
+	                    other_collection) if other_variable else None
 	if other:  # the snow melt-out day on the right axis: one per year, refused before Earth Engine
 		try:
 			composite.check_step(other_metric, step)

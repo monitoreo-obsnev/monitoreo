@@ -631,10 +631,49 @@ EXTRA.update({
 		      'hollows at night: the night LST shows the inversions and the cold refuges at 70 m.'})),
 })
 
+# The daily NDWI and LSWI of MODIS: those of the 8-day MOD09A1 and MYD09A1 (entries 169 to 172, the same bands and
+# formulas) from the daily surface reflectance of Collection 6.1 of Terra and Aqua (MOD09GA, MYD09GA), with the pixel
+# filters of their band state_1km (sensors.PRODUCTS, the same bits as StateQA) and the view zenith angle of their band
+# SensorZenith (sensors.VIEW_ZENITH: by default, only the pixels seen at 40° or less). The NDWI of MODIS without
+# collection stays that of MOD09A1 (DEFAULT_COLLECTIONS), and the LSWI that of MOD09A1, the first one of the catalog
+DAILY_MODIS_F = (' MODIS daily surface reflectance at 500 m (Terra MOD09GA since 2000-02-24, Aqua MYD09GA since '
+                 '2002-07-04, v6.1): every observation of each day, not the best of 8 days, so more images and more '
+                 'noise. Pixel filters of its band state_1km: clouds (cloud state cloudy or mixed, cloud shadow, '
+                 'internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high '
+                 'aerosols; and the view zenith angle of its band SensorZenith (quality view_zenith, 40° by default): '
+                 'the pixels seen far from the nadir are larger (up to about 2 x 4.8 km at the edge of the swath) and '
+                 'look through more atmosphere.')
+
+
+def _daily_modis(base, index, col, start, what):
+	"""The entry of the daily INDEX (NDWI or LSWI) of MODIS of the collection COL (images since START), copied from
+	BASE (its 8-day entry), with the text WHAT of its formula."""
+	terra = col.endswith('MOD09GA')
+	return (base, {'template': 'DAILY_MODIS', 'index': index, 'col': col, 'tr': 'daily', 'dr': f"{start.replace('-', '/')}-now",
+	               'ds': start.replace('-', '/'), 'de': 'now', 'QA': 'state_1km',
+	               **{f'{f}_bandQA': 'state_1km' for f in ('clouds', 'water', 'snow', 'aerosols')},
+	               'notes': {'ft': what + DAILY_MODIS_F + (' The NDWI and the LSWI of MODIS without collection are '
+	                                                       'those of the 8-day MOD09A1.' if terra else '')}})
+
+
+EXTRA.update({
+	193: _daily_modis(169, 'NDWI', 'MODIS/061/MOD09GA', '2000-02-24', 'Daily NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) '
+	                  'with band 2 (841-876 nm) and band 5 (1230-1250 nm), of Terra: the water of the vegetation, as '
+	                  'the daily MODIS/MOD09GA_006_NDWI of Collection 6 (which ends in 2023-02), from Collection 6.1.'),
+	194: _daily_modis(169, 'NDWI', 'MODIS/061/MYD09GA', '2002-07-04', 'Daily NDWI of Gao (1996), (NIR - SWIR) / (NIR + SWIR) '
+	                  'with band 2 (841-876 nm) and band 5 (1230-1250 nm), of Aqua: the water of the vegetation.'),
+	195: _daily_modis(171, 'LSWI', 'MODIS/061/MOD09GA', '2000-02-24', 'Daily LSWI of Xiao et al. (2004), (NIR - SWIR) / (NIR + '
+	                  'SWIR) with band 2 (841-876 nm) and band 6 (1628-1652 nm), of Terra: the water of the vegetation '
+	                  'and the soil.'),
+	196: _daily_modis(171, 'LSWI', 'MODIS/061/MYD09GA', '2002-07-04', 'Daily LSWI of Xiao et al. (2004), (NIR - SWIR) / (NIR + '
+	                  'SWIR) with band 2 (841-876 nm) and band 6 (1628-1652 nm), of Aqua: the water of the vegetation '
+	                  'and the soil.'),
+})
+
 TEMPLATES = {'NBR': NBR, 'RBR': dict(NBR, **RBR), 'RdNBR': dict(NBR, **RDNBR), 'SCF': SCF, 'SCD': SCD, 'SMOD': SMOD, 'ELEVATION': DEM, 'SLOPE': DEM, 'ASPECT': ASPECT, 'CF': CF,
              'ERA5L': ERA5L, 'TERRACLIMATE': TERRACLIMATE, 'CHIRPS': CHIRPS, 'WORLDCLIM': WORLDCLIM,
              'MERIT_HYDRO': MERIT_HYDRO, 'RESOLVE': RESOLVE, 'SPEIBASE': SPEIBASE, 'BURNDATE': BURNDATE,
-             'CANOPY': CANOPY, 'LST_NIGHT': {}}  # fields of EXTRA
+             'CANOPY': CANOPY, 'LST_NIGHT': {}, 'DAILY_MODIS': {}}  # fields of EXTRA
 
 # The units of the catalog (as shown) in UDUNITS (the units of the CF conventions, read by cf-units, xarray, R units),
 # for the files: '1' is dimensionless. ET is a total of 8 days (8 kg m-2 per 8 days = 1 kg m-2 per day).
@@ -827,10 +866,16 @@ def name_key(name):
 	return str(name).lower().replace(' ', '')
 
 
+# the collection of a variable without collection when the first one of the catalog has ended: the NDWI of MODIS of
+# the daily reflectance of Collection 6 (MODIS/MOD09GA_006_NDWI, ref 29) ends on 2023-02-17, so it is that of the 8-day
+# reflectance of Collection 6.1 of Terra (ref 169), with the same bands; ref 29 by its collection (core.js: the same)
+DEFAULT_COLLECTIONS = {('ndwi', 'modis'): 'MODIS/061/MOD09A1'}
+
+
 def find(index, sensor=None, collection=None, ref=None):
 	"""Entry of the catalog of a variable: by REF, or by INDEX (e.g. 'NDVI') and SENSOR ('Sentinel-2', 'Landsat',
 	'Modis') and, when several collections have them (e.g. MOD13Q1 and MYD13Q1), COLLECTION. Without COLLECTION
-	the first entry of the catalog is used. Names are case insensitive, and their spaces do not matter (name_key)."""
+	the one of DEFAULT_COLLECTIONS (the NDWI of MODIS), else the first entry of the catalog. Names are case insensitive, and their spaces do not matter (name_key)."""
 	entries = variables()
 	if ref is not None:
 		for e in entries:
@@ -847,6 +892,9 @@ def find(index, sensor=None, collection=None, ref=None):
 		raise KeyError(f"{index} with sensor {sensor}{f' and collection {collection}' if collection else ''} "
 		               f"is not in the catalog of MonitorEO. Options: {', '.join(options) or 'see the list of variables (list_variables)'}"
 		               + _modis_hint(index, sensor))
+	if collection is None and len(matches) > 1:  # the default of a variable whose first collection has ended
+		default = DEFAULT_COLLECTIONS.get((low(matches[0]['index']), low(matches[0]['sensor'])))
+		return next((e for e in matches if e['col'] == default), matches[0])
 	return matches[0]
 
 
@@ -866,7 +914,8 @@ def _modis_hint(index, sensor):
 	text = '. MODIS of Terra and of Aqua are both sensor Modis'
 	if not cols:
 		return text + f' (and {index} has no MODIS entry)'
-	text += f' (by default the first collection: {cols[0]})'
+	default = DEFAULT_COLLECTIONS.get((name_key(index), 'modis'))
+	text += f' (by default {default if default in cols else cols[0]})'
 	return text + (f'; for Aqua give also its collection: {", ".join(aqua)} (command line: --collection; the other '
 	               'tools: collection)' if aqua else f'; {index} of MODIS has no collection of Aqua')
 

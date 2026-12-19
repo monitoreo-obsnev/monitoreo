@@ -356,6 +356,13 @@ HELP = {
 		'which measure snow, and for the NDWI, the chlorophyll and the WAVI, which measure water: open water has a high '
 		'NDSI too.</p>'
 		+ manual('Concepts#per-pixel-filters'),
+	'view_zenith':
+		'<p>Only for the daily NDWI and LSWI of MODIS (MODIS/061/MOD09GA of Terra, MYD09GA of Aqua). Checked, each image '
+		'keeps only the pixels seen at a view zenith angle of at most so many degrees (40 by default; band SensorZenith): '
+		'far from the nadir, a pixel of MODIS is larger (up to about 2 x 4.8 km at the edge of the swath) and looks '
+		'through more atmosphere. Unchecked, every pixel of the swath. The 8-day NDWI and LSWI (MOD09A1) already keep '
+		'the observation of low view angle of each pixel.</p>'
+		+ manual('Concepts#per-pixel-filters'),
 	'harmonize':
 		'<p>Only for the variables of Landsat computed from its reflectance (not the land surface temperature, the snow '
 		'or cloud frequency, nor the NDWI and the NDSI: the functions were fitted on land without water or snow). '
@@ -373,7 +380,10 @@ HELP = {
 		'<p>Only for Landsat. Landsat 7 is used until 2003-05-31, when the scan line corrector of its sensor failed; '
 		'after it, each image has stripes without data (about 22 % of the scene). Checked, its images after that day are '
 		'used too: more images in cloudy places, and images between Landsat 5 (until 2012-05-05) and Landsat 8 (from '
-		'2013-03-18), a period that has no data without them.</p>'
+		'2013-03-18), a period that has no data without them. With <b>Only in the gap between Landsat 5 and 8</b> also '
+		'checked, only its images of 2011-11-18 to 2013-03-17: the series of other years keep Landsat 5, 8 and 9 alone. '
+		'The results warn of the stripes; the reflectance of Landsat 7 (ETM+) is not that of Landsat 8 and 9 (OLI): Roy '
+		'et al. 2016.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'min_coverage':
 		'<p>For the time series, the comparison of periods, the trend table and the export of the series. Checked, a step '

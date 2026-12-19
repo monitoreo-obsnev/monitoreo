@@ -282,7 +282,11 @@ percentiles_arg <- function(percentiles) {
 #'   and snow);
 #'   \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 #'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
-#'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; off by default, for Landsat.
+#'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
+#'   images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
+#'   \code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
+#'   \code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
+#'   \code{FALSE} for no limit.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
 #'   e.g. 0.5 (the others have none, and the rows get their coverage); default none.
 #' @param where only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
@@ -1223,6 +1227,8 @@ mo_sf <- function(x, name = NULL) {
 #' @param other_metric with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
 #'   SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only
 #'   metric).
+#' @param other_collection with \code{other_variable}: its collection, when several have it (e.g.
+#'   \code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.
 #' @param ylim,other_ylim with \code{doy}: \code{c(min, max)} of the left and of the right y axis, only if given; by
 #'   default each axis goes from the minimum to the maximum of the values of its own variable.
 #' @param chart optional path of a PNG chart.
@@ -1273,7 +1279,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                            where = NULL, image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
                            band_offset = NULL, unit = NULL, doy = FALSE, chart = NULL, interannual = NULL,
                            other_variable = NULL, other_sensor = NULL, ylim = NULL, other_ylim = NULL,
-                           min_coverage = NULL, ring = NULL, other_metric = NULL) {
+                           min_coverage = NULL, ring = NULL, other_metric = NULL, other_collection = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(other_variable) && grepl("/", other_variable, fixed = TRUE)) {
     stop("other_variable ", other_variable, ": the variable of the right axis is a variable of the catalog of ",
@@ -1286,7 +1292,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 chart = if (is.null(chart)) NULL else path.expand(chart), interannual = interannual,
                                 other_variable = other_variable, other_sensor = other_sensor,
                                 ylim = axis_range(ylim, "ylim"), other_ylim = axis_range(other_ylim, "other_ylim"),
-                                min_coverage = min_coverage, ring = ring, other_metric = other_metric)
+                                min_coverage = min_coverage, ring = ring, other_metric = other_metric,
+                                other_collection = other_collection)
   profiled <- !is.null(res$variables)  # the seasonal profile (doy with interannual or other_variable)
   df <- rows_df(if (profiled) res$profile else res$rows)
   attr(df, "title") <- res$title
@@ -1344,10 +1351,10 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
                             equilibrium = 0.05, path = NULL, where = NULL, collection = NULL, band = NULL,
                             crs = "auto") {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
-  services()$recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
-                          reference_years = as.integer(reference_years), equilibrium = equilibrium,
-                          path = if (is.null(path)) NULL else path.expand(path), where = where,
-                          collection = collection, band = band, crs = crs)
+  answer(services()$recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
+                                 reference_years = as.integer(reference_years), equilibrium = equilibrium,
+                                 path = if (is.null(path)) NULL else path.expand(path), where = where,
+                                 collection = collection, band = band, crs = crs))
 }
 
 #' Control ring of an affected area
@@ -1379,7 +1386,7 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
   res <- services()$control_ring(region, gap, width, exclude, within,
                                  if (is.null(match)) NULL else as.list(match),
                                  path = if (is.null(path)) NULL else path.expand(path))
-  res
+  answer(res)
 }
 
 #' Severity and recovery after a disturbance
@@ -3189,6 +3196,7 @@ mo_run_parameters <- function(source, ...) {
   checked <- m$check(source)
   if (length(checked$not_applied)) warning("computed without: ", m$text(checked$not_applied), call. = FALSE)
   out <- do.call(s[[checked$analysis]], c(checked$parameters, list(...)))
+  if (is.list(out)) data_warnings(out)  # the warnings of its period, as the other functions give them
   out$not_applied <- checked$not_applied
   out
 }

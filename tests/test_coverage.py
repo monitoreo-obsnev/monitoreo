@@ -70,7 +70,9 @@ def test_the_dates_and_the_data_of_each_variable():
 	assert recent['text'] == ('LANDSAT/LC08/C02/T1_L2 and LANDSAT/LC09/C02/T1_L2 (USGS Landsat 8 and 9 Level 2, '
 	                          'Collection 2, Tier 1)')
 	assert coverage.dates(catalog.find('PRECIP', 'TerraClimate'))['start'] == '1958-01-01'
-	assert coverage.dates(catalog.find('NDWI', 'Modis')) == {'start': '2000-02-24', 'end': '2023-02-17'}  # it ended
+	assert coverage.dates(catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI')) == {'start': '2000-02-24',
+	                                                                                    'end': '2023-02-17'}  # it ended
+	assert coverage.dates(catalog.find('NDWI', 'Modis')) == {'start': '2000-02-18', 'end': None}  # MOD09A1: it goes on
 	assert coverage.dates(catalog.find('ELEVATION', 'Copernicus')) == {'start': None, 'end': None}  # a fixed layer
 	assert coverage.of_asset('COPERNICUS/S2_HARMONIZED')['text'] == \
 		'COPERNICUS/S2_HARMONIZED (Harmonized Sentinel-2 MSI, Level-1C (TOA))'
@@ -268,7 +270,8 @@ def test_a_variable_of_landsat_not_harmonized_across_2013_warns():
 	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2012-05-05', '2013-03-18')[0]
 	assert _spec_warnings('NDSI', 'Landsat', '2012-05-05', '2013-03-17') == []
 	assert _spec_warnings('NDSI', 'Landsat', '2012-05-06', '2013-03-18') == []
-	assert _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2013-03-17', quality={'landsat7': True}) == []
+	only = _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2013-03-17', quality={'landsat7': True})
+	assert len(only) == 1 and only[0].startswith('Part of the values come from Landsat 7')  # its stripes, not a cross
 	assert ACROSS in _spec_warnings('NDSI', 'Landsat', '2012-06-01', '2013-03-18', quality={'landsat7': True})[0]
 	# the cloud frequency too (the cloud flags of each sensor), not the counts of images (they do not read reflectances)
 	assert 'CF (Landsat) counts clouds, not reflectances' in _spec_warnings('CF', 'Landsat', '1990-01-01', '2020-12-31')[0]
@@ -554,7 +557,7 @@ function setPeriod(a, b) {  // the first and last day, in their boxes
 	});
 	period = [a, b];
 }
-// the NDWI of MODIS, whose images end on 2023-02-17 (in the copy of the index): no data in 2024
+// the daily NDWI of MODIS (ref 29), whose images end on 2023-02-17 (in the copy of the index): no data in 2024
 selectWith('vegetation').opts.onChange('water');
 selectWith(input.ndwi).opts.onChange(input.ndwi);
 setPeriod('2024-01-01', '2024-12-31');
@@ -593,12 +596,13 @@ def test_the_panel_of_the_app_keeps_the_notes_of_each_computation():
 	script = head.replace('onDraw: nothing', 'onDraw: function (f) { drawn = f; }').replace(
 		'var map = new Widget', 'var drawn; var map = new Widget') + APP
 	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': {},
-	        'ndwi': catalog.find('NDWI', 'Modis')['ref'], 'ndvi': catalog.find('NDVI', 'Sentinel-2')['ref']}
+	        'ndwi': catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI')['ref'],  # its daily images, which ended
+	        'ndvi': catalog.find('NDVI', 'Sentinel-2')['ref']}
 	run = subprocess.run(['node', '-e', script, GEE], input=json.dumps(data), capture_output=True, text=True,
 	                     timeout=120)
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
-	ndwi = coverage.of_entry(catalog.find('NDWI', 'Modis'))['text']
+	ndwi = coverage.of_entry(catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI'))['text']
 	assert out['noData'] == [
 		f'⚠ The images of {ndwi} end on 2023-02-17 (in the copy of the Earth Engine data catalog of '
 		f'{coverage.checked()}): the period asked for, 2024-01-01 to 2024-12-31, begins after them, so it may have no '

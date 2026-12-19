@@ -201,6 +201,9 @@ class _Spin:
 	def setValue(self, value):
 		self.number = value
 
+	def setEnabled(self, on):
+		self.enabled = on
+
 
 class _Colours:
 	"""The Colour range of a group of the panel (dock.ColourRange) on fakes of its fields: its percentiles (by default
@@ -235,7 +238,10 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.topographic = _Check(False)  # the topographic correction: off by default
 	p.snow_ndsi = _Check(False)  # the snow by its NDSI: off by default
 	# Landsat 5 and 7 as 8 and 9: on by default (sensors.OPTIONS); Landsat 7 after 2003: off
-	p.harmonize, p.landsat7 = _Check(True), _Check(False)
+	p.harmonize, p.landsat7, p.landsat7_gap = _Check(True), _Check(False), _Check(False)
+	# the view zenith angle of the daily NDWI and LSWI of MODIS: checked, 40 degrees, greyed out for the others
+	p.view_zenith, p.view_zenith_degrees = _Check(True), _Spin(float(sensors.VIEW_ZENITH_DEFAULT))
+	p.view_zenith.enabled = False
 	p.min_coverage = _Check(False)  # the minimum coverage of the steps of the series: off
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')
@@ -859,6 +865,19 @@ def test_the_landsat_options_and_the_minimum_coverage(plugin, monkeypatch, tmp_p
 	                                                                                  'quality.landsat7']
 	panel.harmonize.enabled = panel.landsat7.enabled = True
 	assert panel.put_quality(quality, True, 'quality') == [] and panel.harmonize.isChecked()
+	# only the images of Landsat 7 of the gap between Landsat 5 and 8 (quality landsat7 'gap'), and back
+	assert not panel.landsat7_gap.isChecked() and panel.quality_args()['landsat7'] is True
+	panel.landsat7_gap.setChecked(True)
+	assert panel.quality_args()['landsat7'] == 'gap'
+	for given in ('gap', 'GAP', ' gap'):
+		_, fields, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'landsat7': given}))
+		gap = fields['quality']['value']
+		assert gap['filters']['landsat7'] == 'gap' and not reports, given
+	panel.landsat7_gap.setChecked(False)
+	assert panel.put_quality(gap, True, 'quality') == [] and panel.landsat7.isChecked() and panel.landsat7_gap.isChecked()
+	assert panel.put_quality(quality, True, 'quality') == [] and not panel.landsat7_gap.isChecked()
+	_, _, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'landsat7': 'gaps'}))
+	assert [r['name'] for r in reports] == ['quality.landsat7']
 	panel.min_coverage.setChecked(True)
 	assert panel.coverage_args() == {'min_coverage': plugin.dock.MIN_COVERAGE == 0.5 and 0.5}
 	for analysis in ('time_series', 'compare_series', 'trend_table', 'time_series_to_drive'):

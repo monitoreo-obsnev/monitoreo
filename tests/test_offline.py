@@ -16,7 +16,7 @@ from monitoreo.grid import Grid
 
 def test_catalog():
 	entries = catalog.variables()
-	assert len(entries) == 124  # the 50 of catalog.json (CLre, WAVI and CLreB7 of Sentinel-2: refs 158 to 160; MSI and
+	assert len(entries) == 128  # the 50 of catalog.json (CLre, WAVI and CLreB7 of Sentinel-2: refs 158 to 160; MSI and
 	# MSAVI2 of Landsat and Sentinel-2, the NDWI and LSWI of MODIS MOD09A1 and MYD09A1, the GPP and NPP of MOD17A3HGF and
 	# MYD17A3HGF: 165 to 176; the Tasseled Cap brightness, greenness and wetness of Landsat: 185 to 187), NBR and RBR of Landsat and Sentinel-2, SCF of Landsat, the
 	# elevation and slope of the Copernicus DEM, the cloud frequency of MODIS (Terra and Aqua), Sentinel-2 and Landsat,
@@ -28,7 +28,8 @@ def test_catalog():
 	# Aqua) and Sentinel-2 (161 to 164), the PDSI of TerraClimate (177), the SPEI of 1, 3, 6 and 12 months of SPEIbase
 	# (178 to 181), the burn date of MCD64A1 and FireCCI51 (182, 183), the aspect of the Copernicus DEM (184) and the
 	# canopy height of ETH and the tree cover of Hansen (188, 189: fixed layers of the structure of the canopy) and the
-	# night land surface temperature of MODIS Terra and Aqua and of ECOSTRESS (190 to 192)
+	# night land surface temperature of MODIS Terra and Aqua and of ECOSTRESS (190 to 192) and the daily NDWI and LSWI of
+	# MODIS Terra and Aqua (MOD09GA, MYD09GA: 193 to 196)
 	assert len({e['ref'] for e in entries}) == len(entries)  # the refs are unique
 	# the night land surface temperature: the QA of the night of MODIS (product), the night hours of ECOSTRESS
 	from monitoreo import sensors
@@ -166,8 +167,9 @@ def test_the_new_variables_of_modis_climate_and_fire():
 	"""The NDWI (bands 2 and 5, as MOD09GA_006_NDWI) and the LSWI (bands 2 and 6) of the 8-day reflectance of MODIS, with
 	the filters of StateQA; the yearly GPP and NPP without their fill values; the PDSI of TerraClimate and the SPEI of
 	SPEIbase; the burn date of MCD64A1 and FireCCI51, with the only metric min; each in its theme, cited, in UDUNITS."""
-	old = catalog.find('NDWI', 'Modis')
-	assert old['col'] == 'MODIS/MOD09GA_006_NDWI' and 'MOD09A1' in old['notes']['dr']  # still the first: no change
+	old = catalog.find('NDWI', 'Modis', 'MODIS/MOD09GA_006_NDWI')  # ended in 2023-02: only by its collection
+	assert old['ref'] == 29 and 'MOD09A1' in old['notes']['dr']
+	assert catalog.find('NDWI', 'Modis')['ref'] == 169 == catalog.find('ndwi', 'MODIS')['ref']  # the one that goes on
 	for index, band, refs in (('NDWI', 'sur_refl_b05', ['gao1996']), ('LSWI', 'sur_refl_b06', ['xiao2004'])):
 		for col in ('MODIS/061/MOD09A1', 'MODIS/061/MYD09A1'):
 			e = catalog.find(index, 'Modis', col)

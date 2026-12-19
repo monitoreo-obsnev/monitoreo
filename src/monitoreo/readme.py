@@ -633,6 +633,8 @@ def recipe_folder(folder, result=None, record='monitoreo.json'):
 		         if any((src.get('pixel_filters') or {}).values()) else '',
 		         f"topographic correction {src['topographic_correction']}" if src.get('topographic_correction') else '',
 		         f"snow also where the NDSI (green, SWIR1) is {src['snow_ndsi']:g} or more" if src.get('snow_ndsi') else '',
+		         f"view zenith angle at most {src['view_zenith_max']:g}° (band SensorZenith)"
+		         if src.get('view_zenith_max') else '',
 		         f"water: the {src['water_filter']}" if src.get('water_filter') else '',
 		         f"Landsat 5 and 7 harmonized: {src['harmonization']}" if src.get('harmonization') else '',
 		         f"Landsat 7: {src['landsat7']}" if src.get('landsat7') else '',

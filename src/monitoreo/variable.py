@@ -38,7 +38,8 @@ interannual over period and season (see composite). Other keys:
                      Landsat 5 and 7 as that of Landsat 8 and 9 (see sensors.HARMONIZE), on by
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
-                     corrector (see sensors.LANDSAT7; off by default)
+                     corrector, or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
+                     sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
                      'nearest' (rasterized at the output pixel)
@@ -89,6 +90,15 @@ HARMONIZE_TEXT = ('the surface reflectance of Landsat 5 (TM) and 7 (ETM+) transf
                               for sensor, table in sensors.HARMONIZE.items()))
 LANDSAT7_TEXT = (f"the images of Landsat 7 after the failure of its scan line corrector "
                  f"({sensors.LANDSAT7['slc_failure']}) too, with stripes without data (about 22 % of each scene)")
+LANDSAT7_GAP_TEXT = (f"the images of Landsat 7 of {sensors.LANDSAT7['gap'][0]} to {sensors.LANDSAT7['gap'][1]}, between "
+                     f"Landsat 5 and Landsat 8, too, after the failure of its scan line corrector "
+                     f"({sensors.LANDSAT7['slc_failure']}), with stripes without data (about 22 % of each scene)")
+
+
+def landsat7_text(quality):
+	"""What quality landsat7 of QUALITY adds (LANDSAT7_TEXT or LANDSAT7_GAP_TEXT), or None."""
+	mode = sensors.landsat7_mode(quality)
+	return LANDSAT7_GAP_TEXT if mode == 'gap' else LANDSAT7_TEXT if mode else None
 # what an image of class codes given by its ID (categorical: true) is, in the errors and the files
 CATEGORICAL_TEXT = ('class codes (categorical: true): nearest neighbour, never interpolated, and on pixels more than '
                     'twice as big as its own the majority class (mode) of its pixels; no scale, offset, unit, terrain '
@@ -246,6 +256,17 @@ def specs(var, defaults=None, two_periods=False):
 			else:
 				base['quality'][o] = ndsi
 			continue
+		if o == 'view_zenith':  # a number of degrees, 'off' or None: kept as given until the entry is known (below)
+			zenith = sensors.view_zenith(base['quality'])
+			base['quality'].pop(o, None)
+			continue
+		if o == 'landsat7':  # true (as before: True in the spec) or 'gap' (only its images of the gap of 2011-2013)
+			mode = sensors.landsat7_mode({o: v})
+			if mode is None:
+				base['quality'].pop(o, None)
+			else:
+				base['quality'][o] = True if mode == 'all' else mode
+			continue
 		if v in (None, False, 0, '') or str(v).strip().lower() in ('false', 'no', 'off', '0'):
 			base['quality'].pop(o, None)
 		elif v is True or str(v).strip().lower() in ('true', 'yes', 'on', '1'):
@@ -255,6 +276,14 @@ def specs(var, defaults=None, two_periods=False):
 	k = kind(base)
 	e = entry_of(base) if k == 'catalog' else {}
 	check_categorical(base, k)
+	if k == 'catalog' and not sensors.no_view_zenith(e):
+		# the daily surface reflectance of MODIS: its largest view zenith angle, the default (40) unless given, false
+		# when off (so that the spec says it: without it, the default)
+		limit = sensors.view_zenith_of(e, {} if zenith is None else {'view_zenith': False if zenith == 'off' else zenith})
+		base['quality']['view_zenith'] = limit if limit is not None else False
+	elif zenith not in (None, 'off') and 'view_zenith' in (var.get('quality') or {}):
+		raise ValueError(f"quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: "
+		                 f"{sensors.no_view_zenith(e) if k == 'catalog' else 'not for the data of Earth Engine given by their ID'}")
 	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
 		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies
 	if sensors.topographic(base['quality']):
@@ -905,10 +934,12 @@ def describe(spec, rgb=False):
 			d['topographic_correction'] = TOPOGRAPHIC_TEXT
 		if sensors.snow_ndsi_of(e, spec['quality']) is not None:
 			d['snow_ndsi'] = sensors.snow_ndsi_of(e, spec['quality'])
+		if sensors.view_zenith_of(e, spec['quality']) is not None:  # the daily surface reflectance of MODIS
+			d['view_zenith_max'] = sensors.view_zenith_of(e, spec['quality'])
 		if sensors.harmonize(spec['quality']) and not sensors.no_harmonize(e):
 			d['harmonization'] = HARMONIZE_TEXT
 		if sensors.landsat7(spec['quality']) and e.get('sensor') == 'Landsat':
-			d['landsat7'] = LANDSAT7_TEXT
+			d['landsat7'] = landsat7_text(spec['quality'])
 		if sensors.permanent_water_of(e, spec['quality']):
 			w = sensors.PERMANENT_WATER
 			d['water_filter'] = (f"permanent water of the JRC Global Surface Water ({w['image']}, band {w['band']} >= "

@@ -8,7 +8,8 @@
   - band names of the formulas are matched without case (LST_day_1km is the band LST_Day_1km);
   - flag values of the MODIS products (e.g. 250 = cloud in NDSI_Snow_Cover) are masked;
   - Landsat 7 is only used until 2003-05-31, as the catalog says (failure of its scan line corrector), unless asked
-    (quality landsat7: its images with the gaps of the failure, see LANDSAT7);
+    (quality landsat7: its images with the gaps of the failure, see LANDSAT7; 'gap': only those of the gap between
+    Landsat 5 and Landsat 8, 2011-11-18 to 2013-03-17);
   - the surface reflectance of Landsat 5 and 7 can be harmonized with that of Landsat 8 and 9 (quality harmonize, see
     HARMONIZE: functions fitted by MonitorEO on Collection 2 with the method of Roy et al. 2016 and the reduced major
     axis of Warton et al. 2006);
@@ -33,7 +34,7 @@ References (monitoreo.references gives them, with those of the data, with each r
     Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016).
       Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index
       continuity. Remote Sensing of Environment, 185, 57–70. https://doi.org/10.1016/j.rse.2015.12.024 (the method
-      of the pairs of harmonize)
+      of the pairs of harmonize, and the differences between ETM+ and OLI of quality landsat7)
     Warton, D. I., Wright, I. J., Falster, D. S., & Westoby, M. (2006). Bivariate line-fitting methods for allometry.
       Biological Reviews, 81(2), 259–291. https://doi.org/10.1017/S1464793106007007 (the functions of harmonize)
     Chander, G., Markham, B. L., & Helder, D. L. (2009). Summary of current radiometric calibration coefficients for
@@ -41,6 +42,7 @@ References (monitoreo.references gives them, with those of the data, with each r
       https://doi.org/10.1016/j.rse.2009.01.007 (the TOA reflectance of the snow in the shadow of the SCF)
 """
 
+import datetime as dt
 import math
 import re
 
@@ -99,8 +101,17 @@ FILTERS = ('clouds', 'water', 'snow', 'aerosols')
 # NDMI. Not for the variables that measure water (open water has a high NDSI too: see snow_ndsi_of).
 # 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE), on by default where
 # it applies, so that the series of Landsat that cross 2013 have no step of sensor. 'landsat7': the
-# images of Landsat 7 after 2003-05-31 too (see LANDSAT7).
-OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False}
+# images of Landsat 7 after 2003-05-31 too (true), or only those of the gap between Landsat 5 and 8 ('gap'; see
+# LANDSAT7 and landsat7_mode). 'view_zenith': the largest view zenith angle (degrees) of the pixels of the daily
+# surface reflectance of MODIS (see VIEW_ZENITH), VIEW_ZENITH_DEFAULT where it applies unless given (false: off).
+OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False, 'view_zenith': None}
+# The view zenith angle of the daily surface reflectance of MODIS (MOD09GA, MYD09GA, Collection 6.1): its band
+# SensorZenith, in degrees x 100 (1 km). A pixel seen far from the nadir is larger (up to about 2 x 4.8 km at the edge
+# of the swath, 55°) and looks through more atmosphere, so the daily NDWI and LSWI keep only those seen at
+# VIEW_ZENITH_DEFAULT degrees or less unless asked (quality view_zenith: a number, or false). The 8-day MOD09A1 already
+# chooses the observation of low view angle of each pixel; the RdNBR and the CF of MOD09GA do not use it.
+VIEW_ZENITH = {'MODIS/061/MOD09GA': ('SensorZenith', 0.01), 'MODIS/061/MYD09GA': ('SensorZenith', 0.01)}
+VIEW_ZENITH_DEFAULT = 40
 # the bands of the NDSI of snow_ndsi: (green, SWIR1) with their scale and offset to surface reflectance
 SNOW_NDSI = {'Sentinel-2': ('B3', 'B11', 0.0001, 0.0), 'Landsat': ('green', 'swir1', 2.75e-05, -0.2)}
 SNOW_NDSI_DEFAULT = 0.4  # the threshold of the check boxes of the QGIS plugin and the Earth Engine app
@@ -287,8 +298,14 @@ LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of 
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
 # of the scene; they add images to every year from 2003 to 2024 and fill the gap between Landsat 5 (until 2012-05-05)
-# and Landsat 8 (from 2013-03-18). Their reflectance is that of ETM+ (harmonize turns it into that of OLI).
-LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31'}
+# and Landsat 8 (from 2013-03-18). Their reflectance is that of ETM+ (harmonize turns it into that of OLI; Roy et al.
+# 2016 for the differences between ETM+ and OLI). With quality {'landsat7': 'gap'}, only its images of the gap: from
+# 2011-11-18 (when Landsat 5 TM stopped its regular acquisitions; its collection has few images after it) to
+# 2013-03-17 (the day before the first image of Landsat 8), first and last days. With them, the results warn of their
+# stripes (Landsat7Warning, see coverage.landsat7_warning).
+LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31', 'gap': ('2011-11-18', '2013-03-17'),
+            'no_data': 0.22}
+LANDSAT7_MODES = ('all', 'gap')  # the values of quality landsat7 (also true and false), see landsat7_mode
 
 
 def snow_ndsi(quality):
@@ -314,6 +331,54 @@ def snow_ndsi_of(entry, quality):
 	if ndsi is None or entry.get('sensor') not in SNOW_NDSI or entry.get('index') in MEASURES['water']:
 		return None
 	return ndsi if filters(entry, quality)['snow'] else None
+
+
+def view_zenith(quality):
+	"""The largest view zenith angle of QUALITY (view_zenith, see OPTIONS): a number of degrees greater than 0 and at
+	most 90, 'off' (false: no limit), or None (not given). ValueError if it is something else."""
+	if not isinstance(quality, dict) or 'view_zenith' not in quality or quality['view_zenith'] is None:
+		return None
+	v = quality['view_zenith']
+	if v is False or (isinstance(v, str) and v.strip().lower() in ('', 'none', 'null', 'false', 'off', 'no')):
+		return 'off'
+	try:
+		x = float(v)
+	except (TypeError, ValueError):
+		raise ValueError(f'quality view_zenith: give the largest view zenith angle in degrees, a number such as '
+		                 f'{VIEW_ZENITH_DEFAULT}, or false, not {v!r}') from None
+	if isinstance(v, bool) or not 0 < x <= 90:
+		raise ValueError(f'quality view_zenith: the largest view zenith angle is greater than 0 and at most 90 degrees '
+		                 f'(e.g. {VIEW_ZENITH_DEFAULT}), or false, not {v!r}')
+	return x
+
+
+def no_view_zenith(entry):
+	"""Why the filter of the view zenith angle (see VIEW_ZENITH) cannot be applied to the variable of ENTRY (a text),
+	or None if it can: only to the indices of the daily surface reflectance of MODIS (not its CF nor its RdNBR)."""
+	if entry.get('custom') or entry.get('col') not in VIEW_ZENITH or entry.get('two_periods') or is_cf(entry):
+		return (f"{entry.get('index')} ({entry.get('sensor')}"
+		        f"{', ' + entry['col'] if entry.get('col') else ''}) is not the daily NDWI or LSWI of MODIS of the "
+		        'catalog (MOD09GA, MYD09GA)')
+	return None
+
+
+def view_zenith_of(entry, quality):
+	"""The largest view zenith angle (degrees) of the pixels of ENTRY with QUALITY, or None (no limit): the one given,
+	VIEW_ZENITH_DEFAULT if not given, for the indices of the daily surface reflectance of MODIS (see no_view_zenith)."""
+	if no_view_zenith(entry):
+		return None
+	v = view_zenith(quality)
+	if v == 'off':
+		return None
+	return float(VIEW_ZENITH_DEFAULT) if v is None else v
+
+
+def check_view_zenith(entry, quality):
+	"""ValueError if QUALITY gives a view zenith angle (a number) for ENTRY, which has no such filter."""
+	v = view_zenith(quality)
+	if v is not None and v != 'off' and no_view_zenith(entry):
+		raise ValueError(f'quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: '
+		                 f'{no_view_zenith(entry)}')
 
 
 def check_snow_ndsi(entry, quality):
@@ -351,9 +416,29 @@ def harmonize_args(quality):
 	return harmonize(quality)
 
 
+def landsat7_mode(quality):
+	"""Which images of Landsat 7 after the failure of its scan line corrector QUALITY asks for (see LANDSAT7): 'all'
+	(true, 'all', 'yes'...), 'gap' (only those of the gap between Landsat 5 and Landsat 8), or None (false, missing).
+	ValueError for another text."""
+	v = (quality or {}).get('landsat7') if isinstance(quality, dict) else None
+	if isinstance(v, str):
+		t = v.strip().lower()
+		if t in LANDSAT7_MODES:
+			return t
+		if t in ('true', 'yes', 'on', '1'):
+			return 'all'
+		if t in ('false', 'no', 'off', '0', '', 'none', 'null'):
+			return None
+		raise ValueError(f'quality landsat7: true (Landsat 7 after 2003-05-31, with the stripes of the failure of its '
+		                 f'scan line corrector), "gap" (only from {LANDSAT7["gap"][0]} to {LANDSAT7["gap"][1]}, between '
+		                 f'Landsat 5 and Landsat 8) or false, not {v!r}')
+	return 'all' if v else None
+
+
 def landsat7(quality):
-	"""Whether QUALITY asks for the images of Landsat 7 after the failure of its scan line corrector (see LANDSAT7)."""
-	return _yes(quality, 'landsat7')
+	"""Whether QUALITY asks for images of Landsat 7 after the failure of its scan line corrector, all of them or those
+	of the gap between Landsat 5 and Landsat 8 (see landsat7_mode)."""
+	return landsat7_mode(quality) is not None
 
 
 def no_harmonize(entry):
@@ -388,11 +473,24 @@ def check_landsat7(entry, quality):
 		                 f"of Landsat, not for {entry.get('index')} of {entry.get('sensor')}")
 
 
+def _next_day(day):
+	return (dt.date.fromisoformat(day) + dt.timedelta(days=1)).isoformat()
+
+
 def landsat_parts(quality=None):
-	"""The Landsat collections that MonitorEO reads with QUALITY: [(collection, bands, last date or None)], as LANDSAT,
-	Landsat 7 without its last date with quality landsat7."""
-	seven = landsat7(quality)
-	return [(c, b, None if seven and c == LANDSAT7['collection'] else last) for c, b, last in LANDSAT]
+	"""The Landsat collections that MonitorEO reads with QUALITY, as filterDate takes their dates: [(collection, bands,
+	first date or None, date after the last or None)], as LANDSAT; Landsat 7 without its last date with quality
+	landsat7 true, and also from the first to the last day of the gap with landsat7 'gap' (two parts of Landsat 7)."""
+	mode = landsat7_mode(quality)
+	out = []
+	for c, b, last in LANDSAT:
+		if c == LANDSAT7['collection'] and mode == 'all':
+			out.append((c, b, None, None))
+		else:
+			out.append((c, b, None, last))
+		if c == LANDSAT7['collection'] and mode == 'gap':
+			out.append((c, b, LANDSAT7['gap'][0], _next_day(LANDSAT7['gap'][1])))
+	return out
 
 
 def _harmonized(col, sensor):
@@ -825,6 +923,10 @@ def quality_mask(img, entry, quality):
 		green, swir1, scale, offset = SNOW_NDSI[sensor]
 		refl = img.select([green, swir1]).multiply(scale).add(offset)
 		masks.append(refl.normalizedDifference([green, swir1]).lt(ndsi))
+	zenith = view_zenith_of(entry, quality)
+	if zenith is not None:  # the pixels seen far from the nadir (the daily surface reflectance of MODIS)
+		band, factor = VIEW_ZENITH[col]
+		masks.append(img.select(band).multiply(factor).lte(zenith))
 	permanent = permanent_water_of(entry, quality)  # the permanent water instead of the flags of each image
 	if sensor == 'Sentinel-2':
 		scl = img.select('SCL')
@@ -893,11 +995,12 @@ def raw_collection(entry, region, start, end, quality):
 		scf = is_scf(entry)
 		harm = harmonize(quality) and not no_harmonize(entry)
 		cols = []
-		for col_id, aliases, last in landsat_parts(quality):
+		for col_id, aliases, first, last in landsat_parts(quality):
 			end_l = min(end, last) if last else end
-			if end_l <= start:
+			start_l = max(start, first) if first else start
+			if end_l <= start_l:
 				continue
-			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start, end_l))
+			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start_l, end_l))
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
 			c = c.select(list(aliases), list(aliases.values()))
@@ -906,7 +1009,7 @@ def raw_collection(entry, region, start, end, quality):
 			if 'SR_QA_AEROSOL' not in aliases:  # Landsat 5 and 7 have no aerosol QA: nothing is removed
 				c = c.map(lambda i: i.addBands(ee.Image.constant(0).toUint8().rename('SR_QA_AEROSOL')))
 			if scf:
-				c = _with_toa(c, col_id, region, start, end_l)
+				c = _with_toa(c, col_id, region, start_l, end_l)
 			cols.append(c)
 		col = cols[0]
 		for c in cols[1:]:
@@ -953,6 +1056,7 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 	used = list(bands) if kind == 'nd' else sorted(set(bands.values()))
 	check_topographic(entry, quality)
 	check_snow_ndsi(entry, quality)
+	check_view_zenith(entry, quality)
 	topo = topographic(quality)
 
 	def compute(img):

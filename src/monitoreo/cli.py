@@ -291,6 +291,10 @@ HARMONIZE_HELP = ('the surface reflectance of Landsat 5 and 7 as that of Landsat
 LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without data of the failure of its scan line '
                  'corrector: more images from 2003 to 2024, and images between Landsat 5 and Landsat 8 (2012-05-05 to '
                  '2013-03-18)')
+LANDSAT7_GAP_HELP = ('use Landsat 7 after 2003-05-31 only in the gap between Landsat 5 and Landsat 8, its images of '
+                     '2011-11-18 to 2013-03-17 (quality landsat7 "gap")')
+VIEW_ZENITH_HELP = ('the daily NDWI and LSWI of MODIS (--collection MODIS/061/MOD09GA or MYD09GA): keep only the pixels '
+                    'seen at this view zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
 MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after the pixel filters) are less than this '
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
@@ -350,7 +354,10 @@ def _topographic_option(p):
 	p.add_argument('--topographic-correction', action='store_true', help=TOPOGRAPHIC_HELP)
 	p.add_argument('--snow-ndsi', type=float, metavar='NDSI', help=SNOW_NDSI_HELP)
 	p.add_argument('--harmonize', action=argparse.BooleanOptionalAction, default=None, help=HARMONIZE_HELP)
-	p.add_argument('--landsat7', action='store_true', help=LANDSAT7_HELP)
+	p.add_argument('--view-zenith', type=_view_zenith, metavar='DEGREES', help=VIEW_ZENITH_HELP)
+	seven = p.add_mutually_exclusive_group()
+	seven.add_argument('--landsat7', action='store_const', const=True, default=False, help=LANDSAT7_HELP)
+	seven.add_argument('--landsat7-gap', dest='landsat7', action='store_const', const='gap', help=LANDSAT7_GAP_HELP)
 
 
 # the themes of the data of Earth Engine outside the catalog (catalog.OTHER_THEMES), with the commands and options of
@@ -444,6 +451,9 @@ def _source(args, parser):
 		if getattr(args, o, False):
 			parser.error(f'--{o} is for the variables of Landsat of the catalog, not for the data of Earth Engine given '
 			             'by its ID')
+	if getattr(args, 'view_zenith', None) is not None:
+		parser.error('--view-zenith is for the daily NDWI and LSWI of MODIS of the catalog, not for the data of Earth '
+		             'Engine given by its ID')
 	return dict(given, **({'collection': args.collection} if args.collection else {}))
 
 
@@ -465,8 +475,20 @@ def _topographic(args):
 	if getattr(args, 'harmonize', None) is not None:
 		q['harmonize'] = bool(args.harmonize)
 	if getattr(args, 'landsat7', False):
-		q['landsat7'] = True
+		q['landsat7'] = args.landsat7  # True, or 'gap' (sensors.landsat7_mode)
+	if getattr(args, 'view_zenith', None) is not None:
+		q['view_zenith'] = args.view_zenith  # degrees, or False (off): the daily surface reflectance of MODIS
 	return {'quality': q} if q else {}
+
+
+def _view_zenith(text):
+	"""The value of --view-zenith: a number of degrees, or False for off (sensors.view_zenith)."""
+	from . import sensors
+	try:
+		v = sensors.view_zenith({'view_zenith': text})
+	except ValueError as e:
+		raise argparse.ArgumentTypeError(str(e).replace('quality view_zenith: ', '')) from None
+	return False if v == 'off' else v
 
 
 def _table(rows, cols):
@@ -619,6 +641,9 @@ def main(argv=None):
 	                    'NDSI as VARIABLE), computed as VARIABLE: the same region, period, step, metrics and pixel '
 	                    'filters')
 	p.add_argument('--other-sensor', help='the sensor of --other-variable (default: --sensor)')
+	p.add_argument('--other-collection', metavar='ID',
+	               help='the collection of --other-variable, when several have it (e.g. MODIS/061/MYD09A1, the NDWI of '
+	                    'MODIS of Aqua; default: the one of the catalog without collection)')
 	p.add_argument('--other-metric', help='the metric of --other-variable (default: its only metric, e.g. days of SCD, '
 	                                      'or else --metric)')
 	p.add_argument('--ylim', nargs=2, type=float, metavar=('MIN', 'MAX'),
@@ -1070,6 +1095,8 @@ def main(argv=None):
 			areas.error('--snow-ndsi is for the variables of Sentinel-2 and Landsat, not for --landcover')
 		if args.harmonize or args.landsat7:
 			areas.error('--harmonize and --landsat7 are for the variables of Landsat, not for --landcover')
+		if args.view_zenith is not None:
+			areas.error('--view-zenith is for the daily NDWI and LSWI of MODIS, not for --landcover')
 		off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
 		if getattr(args, 'water', None):
 			off.append('--water')
@@ -1084,13 +1111,14 @@ def main(argv=None):
 	if args.cmd == 'series':  # the options of the chart by day of the year, before Earth Engine
 		given = [o for o, v in (('--interannual', args.interannual), ('--other-variable', args.other_variable),
 		                        ('--other-sensor', args.other_sensor), ('--other-metric', args.other_metric),
-		                        ('--ylim', args.ylim),
+		                        ('--other-collection', args.other_collection), ('--ylim', args.ylim),
 		                        ('--other-ylim', args.other_ylim)) if v]
 		if given and not args.doy:
 			computes['series'].error(f"{', '.join(given)}: only with --doy (the chart by day of the year)")
-		if (args.other_sensor or args.other_metric or args.other_ylim) and not args.other_variable:
-			computes['series'].error('--other-sensor, --other-metric and --other-ylim are those of the variable of the '
-			                         'right axis: give --other-variable')
+		if (args.other_sensor or args.other_metric or args.other_ylim or args.other_collection) and \
+				not args.other_variable:
+			computes['series'].error('--other-sensor, --other-collection, --other-metric and --other-ylim are those of '
+			                         'the variable of the right axis: give --other-variable')
 	if args.cmd == 'image' and not (args.out or args.rgb):
 		image.error('give --out (GeoTIFF of the variable), --rgb (GeoTIFF of its true colour) or both')
 	if args.cmd == 'image' and args.rgb and not args.variable:
@@ -1457,7 +1485,8 @@ def _compute(args, services):
 		                           progress=progress, where=_where(args), doy=args.doy, interannual=args.interannual,
 		                           other_variable=args.other_variable, other_sensor=args.other_sensor, ylim=args.ylim,
 		                           other_ylim=args.other_ylim, min_coverage=args.min_coverage, ring=_ring(args),
-		                           other_metric=args.other_metric, **args.source)
+		                           other_metric=args.other_metric, other_collection=args.other_collection,
+		                           **args.source)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')

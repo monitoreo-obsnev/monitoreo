@@ -402,7 +402,8 @@ dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.Ma
 dock.step.setCurrentIndex(dock.step.findData('monthly'))
 assert enabled(dock.temporal, 'monthly') and dock.doy.isEnabled()
 dock.doy.setChecked(True)
-other = lambda v, s: dock.doy_other.findData({'variable': v, 'sensor': s})  # noqa: E731
+other = lambda v, s: next(i for i in range(1, dock.doy_other.count()) if  # noqa: E731
+                          (dock.doy_other.itemData(i)['variable'], dock.doy_other.itemData(i)['sensor']) == (v, s))
 item = lambda v, s: dock.doy_other.model().item(other(v, s)).isEnabled()  # noqa: E731
 assert dock.doy_other.isEnabled() and item('NDSI', 'Sentinel-2') and not item('SCD', 'Modis') and not item('SMOD', 'Modis')
 assert not item('NDVI', 'Sentinel-2')  # the variable of the left axis

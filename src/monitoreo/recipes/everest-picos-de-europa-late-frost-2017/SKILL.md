@@ -74,7 +74,8 @@ needs specific monitoring, and whether the satellite sees what the OAPN phytosan
     "start": "2003-01-01", "end": "2026-10-31", "step": "16-day",
     "where": [{"variable": "ELEVATION", "sensor": "Copernicus", "min": 1214, "max": 1574}]}}
    ```
-   NDWI (MODIS daily NDWI ends 2023-02): same with `"start": "2010-01-01", "end": "2023-02-15", "season": ["04-01",
+   NDWI (MODIS daily NDWI ends 2023-02): same with `"collection": "MODIS/MOD09GA_006_NDWI"` (the NDWI of MODIS
+   without collection is now the 8-day MOD09A1), `"start": "2010-01-01", "end": "2023-02-15", "season": ["04-01",
    "10-31"]`. Snow melt-out day: `"variable": "SMOD", "step": "annual", "metric": "melt"`. Sentinel-2 check:
    `"variable": "NDVI", "sensor": "Sentinel-2", "start": "2017-03-28", "step": "monthly"` (and `"16-day"`), `"scale": 20`.
 5. Seasonal curve and anomaly of 2017: `compare_series` with `"start": "2003-01-01", "end": "2016-12-31",
@@ -134,7 +135,8 @@ From `estado/parques/picos_de_europa.json` (`analisis`) and the files named:
 - STL with a one-year window smooths a signal of weeks: RRT 0.43 years vs a direct return of z to |z| < 1 after ~0.25
   years. Read both.
 - 500 m and 1 km variables (LAI, ET, NDWI, ALBEDO, LST) mix the affected area with its surroundings: conservative
-  impacts. MODIS NDWI (MOD09GA_006_NDWI) stops in 2023-02.
+  impacts. The daily MODIS NDWI used here (MOD09GA_006_NDWI) stops in 2023-02; the 8-day MOD09A1 (the default
+  NDWI of MODIS) goes on, but was not used for these numbers.
 - Spring 2018 was also anomalous (possible new frost) and overlaps the recovery. EFDA v2.1.1 does not see the frost
   (2.4 ha disturbed in 2017): frost does not kill the trees.
 - No MonitorEO warnings in any result.

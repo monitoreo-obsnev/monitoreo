@@ -76,8 +76,7 @@ with the pixel filters of MonitorEO (clouds, water, snow, aerosols). MSI (moistu
 drier) and MSAVI2 (modified soil adjusted vegetation index) of Sentinel-2 and Landsat. The Tasseled Cap of Landsat (Crist
 1985): TCB (brightness), TCG (greenness) and TCW (wetness, for forest disturbance and recovery; harmonized by default). The NDWI and LSWI of MODIS from
 the 8-day surface reflectance (collection "MODIS/061/MOD09A1", Terra, or "MODIS/061/MYD09A1", Aqua, 500 m, since 2000,
-with the filters of its StateQA): without collection the NDWI of MODIS is MODIS/MOD09GA_006_NDWI, which ends in
-2023-02. GPP and NPP (sensor "Modis", MOD17A3HGF Terra or MYD17A3HGF Aqua, 500 m, in kg C/m²/year): an image per
+with the filters of its StateQA), Terra without collection. GPP and NPP (sensor "Modis", MOD17A3HGF Terra or MYD17A3HGF Aqua, 500 m, in kg C/m²/year): an image per
 year, 2001-2025 (Aqua since 2003), so step "annual". The burn date (BURNDATE, sensor "Modis": collection "MODIS/061/MCD64A1", 500 m,
 since 2000-11, the default, or "ESA/CCI/FireCCI/5_1", 250 m, 2001-2020) is the day of the year when each pixel burned,
 only on the burned pixels: always with metric "min" (the first day it burned in the period; give a period within one
@@ -121,6 +120,8 @@ Landsat the pixels whose NDSI (green, SWIR1; Hall et al. 1995) is 0.4 or more: t
 band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum of a moisture index (NDMI, LSWI) in
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
+Daily NDWI and LSWI of MODIS: collection MODIS/061/MOD09GA (Terra) or MYD09GA (Aqua); quality {"view_zenith": 40}
+(the default; false: off) keeps the pixels seen at 40° or less. Without collection, the 8-day MOD09A1.
 Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
 9 (OLI), with functions that MonitorEO fitted on Landsat Collection 2 (one for TM, one for ETM+), so that series and
 trends that cross 2013 (e.g. NDVI 1985-2025) have no step of sensor; quality {"harmonize": false} turns it off. Not for
@@ -131,7 +132,8 @@ be the sensor: tell the user (e.g. the snow over the whole period of Landsat). N
 Landsat 7 after 2003: quality {"landsat7": true} also uses the images of Landsat 7 after the failure of its scan line
 corrector (2003-05-31), each with stripes without data (about 22 % of the scene): more images in cloudy places, and
 images from 2012-05-05 to 2013-03-18, between Landsat 5 and Landsat 8 (a period there is an error without it); a
-condition of where on Landsat in those days needs its own quality {"landsat7": true}.
+condition of where on Landsat in those days needs its own quality {"landsat7": true}. "gap": only 2011-11-18 to
+2013-03-17.
 min_coverage of time_series, compare_series, trend_table and export_time_series_to_drive (a fraction, e.g. 0.5): the
 steps whose valid pixels are less than that fraction of the pixels of the region (clouds, shadow, snow, the stripes of
 Landsat 7) have no value; the rows say their coverage. The pixels of the region are those that where and
@@ -745,17 +747,18 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 doy: bool = False, interannual: Optional[str] = None, other_variable: Optional[str] = None,
                 other_sensor: Optional[str] = None, ylim: Optional[List[float]] = None,
                 other_ylim: Optional[List[float]] = None, min_coverage: Optional[float] = None,
-                ring: Optional[Union[bool, dict]] = None, other_metric: Optional[str] = None):
+                ring: Optional[Union[bool, dict]] = None, other_metric: Optional[str] = None,
+                other_collection: Optional[str] = None):
 	"""Time series of a variable over a region: one value per step ('daily', '16-day', 'monthly', 'annual') and
 	feature of the region, reduced in time with METRIC (mean, median, min, max, std, cv, pN) and over the region with
 	STAT (mean, median, min, max, std, cv, pN; cv: coefficient of variation, 100 * std / mean, in %), with the number
 	of images and of valid pixels of each value. Writes a CSV
 	table and a PNG chart (paths in the answer) and returns the chart. Required: region, start and end, and variable
 	and sensor or collection and band. quality: pixel filters, e.g. {"snow": false} or {"cloud_score": null} (SCL
-	clouds), or {"water": "permanent"} (the permanent water of the JRC Global Surface Water instead of the water flagged
-	in each image, which takes burned land for water: for the series of a burned area); scale: pixel size of the statistics in metres. doy: a line per year over the days of the year (not with
+	clouds), or {"water": "permanent"} (the permanent water of the JRC instead of that flagged in each image, which takes
+	burned land for water: for a burned area); scale: pixel size of the statistics in metres. doy: a line per year over the days of the year (not with
 	step annual); with interannual (the metric between the years of each step, default median) or other_variable (and
-	other_sensor and other_metric, default its only metric, e.g. SCD days, or else metric; right axis), a line per
+	other_sensor, other_collection, other_metric: default its only metric, else metric; right axis), a line per
 	variable. ylim, other_ylim: [min, max] of the y axes (default: the data's).
 	min_coverage: e.g. 0.5, no value in the steps with valid pixels in less than that fraction of the region. ring: true
 	(or {"gap": 150, "width": 1500, "exclude": region, "within": region}) when the region is an affected area (a burned
@@ -772,7 +775,7 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	                           quality=quality, scale=scale, csv=_out(stem, 'csv'), chart=_out(stem, 'png'),
 	                           where=where, doy=doy, interannual=interannual, other_variable=other_variable,
 	                           other_sensor=other_sensor, ylim=ylim, other_ylim=other_ylim, min_coverage=min_coverage, ring=ring,
-	                           other_metric=other_metric, **source)
+	                           other_metric=other_metric, other_collection=other_collection, **source)
 	rows = res['rows']
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'n_steps', 'regions', 'csv', 'chart', 'readme', 'parameters',
 	                                    'references', 'credits', 'manual', 'ring')}

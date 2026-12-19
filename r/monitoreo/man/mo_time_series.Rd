@@ -34,7 +34,8 @@ mo_time_series(
   other_ylim = NULL,
   min_coverage = NULL,
   ring = NULL,
-  other_metric = NULL
+  other_metric = NULL,
+  other_collection = NULL
 )
 }
 \arguments{
@@ -99,7 +100,11 @@ long series and trends that cross 2013 have no step of sensor (not for the NDWI 
 and snow);
 \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
-failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; off by default, for Landsat.}
+failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
+images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
+\code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
+\code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
+\code{FALSE} for no limit.}
 
 \item{scale}{pixel size of the statistics in metres (default: automatic).}
 
@@ -184,6 +189,9 @@ elevation, and of their difference (region "affected - control").}
 \item{other_metric}{with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
 SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only
 metric).}
+
+\item{other_collection}{with \code{other_variable}: its collection, when several have it (e.g.
+\code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.}
 }
 \value{
 A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the
