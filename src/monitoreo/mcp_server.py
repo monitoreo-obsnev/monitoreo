@@ -233,7 +233,9 @@ list: the union of its ecoregions; list_classes of BIOME gives them), {"biome_at
 of Spain, with the code of the INE that find_admin_units gives with level 3), {"island_at": [lon, lat]} (the
 island at a point), {"sea": 3324} or {"sea": "Alboran Sea"} (an ocean or sea: a sea area of the IHO of Marine Regions,
 by the MRGID or the name that find_seas gives, or a list of them), {"sea_at": [lon, lat]} (the sea at a point),
-{"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres},
+{"basin_id": HYBAS_ID} or {"basin_at": [lon, lat], "level": 1 to 12} (a watershed of HydroBASINS, HydroSHEDS; with
+"upstream": true, all upstream; the outlet is the basin's, not the point; a basin_id only as the user or a result gives it, never made
+up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres},
 {"geojson": <GeoJSON geometry, Feature or FeatureCollection>} or {"file": "<path of a vector file>"}. Official
 perimeters are regions too, downloaded once: {"ems": "EMSR375"} (the observed event, e.g. the burnt area, of each area
 of interest of a rapid mapping activation of Copernicus EMS, from its grading or its last delineation; "aoi", "product"
