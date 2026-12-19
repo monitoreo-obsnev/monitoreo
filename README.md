@@ -100,6 +100,10 @@ Earth Engine app, which gives it its version and date.
 
 - **Earth Engine app**: «Query pixel», on the map: on, a click gives the value at that point of each layer of the results shown on the map (at the scale of the map view, as the Inspector of the Code Editor), and the time series computed last in that region at that pixel, with the same data, dates, step and metric (the value of the pixel, at the scale of that series); off, a click chooses the regions again.
 
+### [v0.3.119](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.119) · 2026-12-19 · package 0.3.129
+
+- **Assistant**: The page works better with the keyboard and screen readers: in a narrow window the panels Conversation and Results are tabs (the arrows, Home and End move between them), the status of a computation is announced once, the groups of buttons (actions of the conversation, map controls, comparison of two maps) and the windows (Create report, Send the logs) have names, and every control reached with Tab has a visible outline.
+
 ### [v0.3.118](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.118) · 2026-12-19 · package 0.3.128
 
 - **Results viewer**: With the swipe, the layer on the left of the line has its legend too, and each legend says its side; each result of a report gives its parameters as `<id>.parameters.json` (Download, and a button to copy them) to repeat it with other dates or another region in any tool; the footer of every page has «Suggest a change or report an error» (an issue of GitHub or the anonymous form, filled with the viewer and its version).

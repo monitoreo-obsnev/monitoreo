@@ -143,6 +143,9 @@ body.dragging main { outline: 3px dashed var(--accent); outline-offset: -6px; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+/* where the keyboard is: an outline on every control reached with Tab (and on a text box, also on a click) */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 footer { padding-top: 6px; padding-bottom: 12px; }
 .status { font-size: .88em; color: var(--muted); margin-bottom: 6px; }
 form#ask { display: flex; gap: 8px; align-items: flex-end; }
@@ -233,14 +236,14 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
   <div id="documents" class="layers" hidden></div>
 </header>
 
-<nav id="tabs">
-  <button type="button" data-pane="talk" class="on">Conversation</button>
-  <button type="button" data-pane="work">Results (<span id="nres2">0</span>)</button>
+<nav id="tabs" role="tablist" aria-label="Panels">
+  <button type="button" role="tab" id="tab-talk" data-pane="talk" class="on" aria-selected="true" aria-controls="talk">Conversation</button>
+  <button type="button" role="tab" id="tab-work" data-pane="work" aria-selected="false" aria-controls="work" tabindex="-1">Results (<span id="nres2">0</span>)</button>
 </nav>
 
 <div id="panes">
 <section id="talk">
-<main id="chat" aria-live="polite">
+<main id="chat" aria-live="polite" aria-label="Conversation">
   <div id="intro" class="intro">
     <p>Ask which variable or sensor suits you, or ask for a computation over a protected area or a zone. The results
       appear here and you can gather them in a report to print or save as PDF. To compute over your own polygons,
@@ -258,12 +261,13 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 
 <footer>
   <div id="status" class="status" hidden></div>
+  <span id="statusLive" class="visually-hidden" role="status" aria-live="polite"></span>
   <form id="ask">
     <textarea id="text" rows="2" placeholder="Write your request (Enter to send, Shift+Enter for another line)"
               aria-label="Request"></textarea>
-    <button id="send" class="primary">Send</button>
+    <button id="send" type="submit" class="primary">Send</button>
   </form>
-  <div class="actions">
+  <div class="actions" role="group" aria-label="Actions of the conversation">
     <button id="addLayer" type="button">Upload study area</button>
     <input id="layerFile" type="file" accept=".gpkg,.geojson,.json,.kml,.zip" multiple hidden>
     <button id="addDocument" type="button" title="Reports, tables or notes that help to explain your question (PDF, Word, OpenDocument, Excel, CSV, TSV, text; 10 MB in all): the language model reads their text">Upload documents</button>
@@ -276,7 +280,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 
 <aside id="work" aria-label="Results">
   <div id="mapbox" hidden>
-    <div class="maphead">
+    <div class="maphead" role="group" aria-label="Map controls">
       <label>Map <select id="mapsel"></select></label>
       <label id="steplabel" hidden title="The map of each year, month or period of the result (prepared in Google Earth Engine when you choose it)"><span id="steptitle">Date</span> <select id="mapstep"></select>
         <input id="stepslider" type="range" min="0" max="0" step="1" value="0" aria-label="Date of the map" title="Move it to see the map of each date (each one is prepared in Google Earth Engine the first time)">
@@ -292,7 +296,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
         <option value="eox">Sentinel-2 cloudless (EOX, whole world)</option>
         <option value="pnoa">PNOA orthophoto (Spain only)</option>
       </select></label>
-      <label>Opacity <input id="opacity" type="range" min="0" max="1" step="0.1" value="0.85"></label>
+      <label>Opacity <input id="opacity" aria-label="Opacity of the map" type="range" min="0" max="1" step="0.1" value="0.85"></label>
       <span id="rangelabel" class="range" hidden title="The colours of the map of the result are stretched between the percentiles 1 and 99 of its values over the region, and its dates have the same colours, so that they can be compared (a sum or a count: each date its own). Give other percentiles, or the value of the first and of the last colour (empty: from the percentile), and press Apply: the maps of this result are made again with them in Google Earth Engine. The maps of classes keep the colour of each class.">Colours: percentiles
         <input id="plo" type="number" min="0" max="100" step="0.5" value="1" aria-label="Low percentile of the colours"> –
         <input id="phi" type="number" min="0" max="100" step="0.5" value="99" aria-label="High percentile of the colours">
@@ -304,7 +308,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
     </div>
     <h3 id="maptitle"></h3>
     <div id="map"></div>
-    <div class="swipebar" id="swipebar" hidden>
+    <div class="swipebar" id="swipebar" role="group" aria-label="Compare two maps" hidden>
       <label title="Another map of the results (or of the dates of this one) on the left of a line that you move over the map shown, to compare them">Compare with <select id="swipesel"><option value="">—</option></select></label>
       <input id="swipe" type="range" min="0" max="100" step="1" value="50" aria-label="Position of the line between the two maps" disabled>
       <span id="swipenote" class="muted"></span>
@@ -317,7 +321,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 </aside>
 </div>
 
-<dialog id="reportDialog">
+<dialog id="reportDialog" aria-label="Create report">
   <form method="dialog">
     <label>Title of the report<input id="reportTitle" required></label>
     <p class="muted" id="reportContents">It has every result, with its chart or map, its table of values, how it was
@@ -336,7 +340,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
   </form>
 </dialog>
 
-<dialog id="logsDialog">
+<dialog id="logsDialog" aria-label="Send the logs">
   <form method="dialog">
     <p id="logsHelp" class="muted"></p>
     <label><span id="logsDescriptionLabel"></span><textarea id="logsDescription" rows="3"></textarea></label>
@@ -383,7 +387,9 @@ const ES = {
   'Update MonitorEO': 'Actualizar MonitorEO',
   'Closes the assistant and the engine of the models': 'Cierra el asistente y el motor de los modelos',
   'Close the assistant': 'Cerrar el asistente',
-  'Settings': 'Ajustes', '· all ready': '· todo listo', '· to be completed': '· por completar',
+  'Settings': 'Ajustes', 'Panels': 'Paneles', 'Actions of the conversation': 'Acciones de la conversación',
+  'Map controls': 'Controles del mapa', 'Compare two maps': 'Comparar dos mapas', 'Opacity of the map': 'Opacidad del mapa',
+  'Create report': 'Crear informe', 'Send the logs': 'Enviar los registros', '· all ready': '· todo listo', '· to be completed': '· por completar',
   'Earth Engine account': 'Cuenta de Earth Engine',
   'Use my Google account': 'Usar mi cuenta de Google', 'Change account': 'Cambiar de cuenta',
   'Signs out the Google account of Earth Engine on this computer; the assistant goes back to the shared account of MonitorEO':
@@ -1460,19 +1466,34 @@ function fmt(v) {
   return Number(v).toLocaleString('en-US', {maximumSignificantDigits: 4});
 }
 
-function status(text) {
+function status(text, said = true) {  // SAID: read by a screen reader (not when the chat, which is read, says it too)
   $('status').hidden = !text;
-  $('status').replaceChildren(el('span', {class: 'spinner'}), text || '');
+  $('status').replaceChildren(el('span', {class: 'spinner', 'aria-hidden': 'true'}), text || '');
+  // an element always there: a live region that appears with its text is not read by every screen reader
+  $('statusLive').textContent = said && text ? text : '';
 }
 
 // --- the panels and the map of the results ------------------------------------------------------------------------
 document.body.dataset.pane = 'talk';
-function showPane(name) {
+function showPane(name, focus = false) {
   document.body.dataset.pane = name;
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.pane === name));
+  document.querySelectorAll('#tabs button').forEach(b => {
+    const on = b.dataset.pane === name;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;  // one stop of Tab for the tabs; the arrows move between them
+    if (on && focus) b.focus();
+  });
   if (name === 'work' && leaflet) setTimeout(() => leaflet.invalidateSize(), 50);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showPane(b.dataset.pane));
+$('tabs').addEventListener('keydown', e => {  // the keys of tabs: the arrows, Home and End
+  const panes = ['talk', 'work'], i = panes.indexOf(document.body.dataset.pane);
+  const to = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: panes.length - 1}[e.key];
+  if (to === undefined) return;
+  e.preventDefault();
+  showPane(panes[(to + panes.length) % panes.length], true);
+});
 
 // overlay: the map shown (that of the variable, or its true colour), which Opacity changes; under: the true colour
 // under the map of the variable («Both»)
@@ -1891,7 +1912,7 @@ function show(e) {
   else if (e.type === 'sources') $('chat').append(el('div', {class: 'notice'}, 'From the manual: ',
     ...e.sources.flatMap((s, i) => [i ? ' · ' : '', el('a', {href: s.url, target: '_blank', rel: 'noopener', text: s.title})])));
   else if (e.type === 'running') {
-    status(e.text);
+    status(e.text, false);  // its card in the chat says it
     running = el('article', {class: 'card'}, el('div', {}, el('span', {class: 'spinner'}), e.text), facts(e.facts, true));
     $('chat').append(running);
   } else if (e.type === 'result') {
