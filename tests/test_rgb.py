@@ -50,7 +50,7 @@ def test_which_variables_have_true_colour():
 	({'variable': 'NDVI', 'sensor': 'Sentinel-2', 'metric': 'std'}, 'not a colour'),
 	({'variable': 'NDVI', 'sensor': 'Sentinel-2', 'metric': 'count'}, 'not a colour'),
 	({'variable': 'NDVI', 'sensor': 'Sentinel-2', 'temporal': 'annual', 'interannual': 'std'}, 'not a colour'),
-	({'variable': 'SCF', 'sensor': 'Landsat'}, "only takes the metric 'mean'"),  # its metric, as its map
+	({'variable': 'SCF', 'sensor': 'Landsat', 'metric': 'median'}, "only takes the metric 'mean'"),  # as its map
 	({'collection': 'IDAHO_EPSCOR/TERRACLIMATE', 'band': 'pr', 'metric': 'mean'}, 'only the variables of the catalog'),
 ])
 @pytest.mark.parametrize('tool', ['rgb_map', 'download_rgb'])

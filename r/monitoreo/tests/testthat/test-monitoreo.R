@@ -24,8 +24,8 @@ test_that("catalog and regions", {
   expect_true("TWI" %in% mo_variables(theme = "terrain")$variable)
   expect_error(mo_time_series(mo_bbox(-3.4, 37.0, -3.3, 37.1), "TWI", "MERIT Hydro", "2020-01-01", "2020-12-31"),
                "fixed layer, without dates")
-  expect_error(mo_map_layer(mo_bbox(-3.4, 37.0, -3.3, 37.1), "SCF", "Landsat", "2020-10-01", "2021-05-31"),
-               "only takes the metric 'mean'")
+  expect_error(mo_map_layer(mo_bbox(-3.4, 37.0, -3.3, 37.1), "SCF", "Landsat", "2020-10-01", "2021-05-31",
+                            metric = "median"), "only takes the metric 'mean'")
   # true colour: the variables of Sentinel-2 and Landsat and the cloud frequency of MODIS, refused before Earth Engine
   expect_true(isTRUE(v$rgb[v$variable == "NDVI"]))
   expect_true(mo_describe("NDVI", "Sentinel-2")$rgb)
@@ -338,7 +338,8 @@ test_that("mo_image of data of Earth Engine by its ID: its name, and the argumen
   variables <- reticulate::import("monitoreo.variable", convert = TRUE)
   real_import <- reticulate::import
   sent <- list()
-  s <- list(make_spec = real$make_spec, variable_entry = real$variable_entry, composite_image = function(...) {
+  s <- list(make_spec = real$make_spec, variable_entry = real$variable_entry, only_metric = real$only_metric,
+            composite_image = function(...) {
     sent$composite_image <<- list(...)
     list("image", list(geometry = function() "geometry"))
   })
@@ -382,6 +383,9 @@ test_that("mo_image of data of Earth Engine by its ID: its name, and the argumen
   expect_equal(mo_image(region, "NDVI", "Modis", "2020-01-01", "2020-12-31")$name,
                "NDVI Modis median 2020-01-01 2020-12-31")
   expect_equal(mo_image(region, "ELEVATION", "Copernicus")$name, "ELEVATION Copernicus")
+  # the only metric of a variable, when none is given: that of the SCF, not the median
+  expect_equal(mo_image(region, "SCF", "Modis", "2020-10-01", "2021-05-31")$name,
+               "SCF Modis mean 2020-10-01 2021-05-31")
   # a categorical layer: the colour of each class of those in the region, not the percentiles of its codes
   biome <- mo_image(region, "BIOME", "RESOLVE")
   expect_equal(biome$name, "BIOME RESOLVE")
@@ -911,7 +915,8 @@ test_that("the seasonal profile of two indices from Python, without Earth Engine
   expect_error(run(doy = TRUE, interannual = "sum"), "unknown metric between the years (interannual) sum",
                fixed = TRUE)
   expect_error(run(doy = TRUE, other_sensor = "Modis"), "give other_variable")
-  expect_error(run(doy = TRUE, metric = "median", other_variable = "SCF", other_sensor = "Landsat"),
+  expect_error(run(doy = TRUE, metric = "median", other_variable = "SCF", other_sensor = "Landsat",
+                   other_metric = "median"),
                "other_variable (the right axis): SCF (Landsat) only takes the metric 'mean'", fixed = TRUE)
   expect_error(run(doy = TRUE, other_variable = "ELEVATION", other_sensor = "Copernicus"),
                "is a fixed layer, without dates")

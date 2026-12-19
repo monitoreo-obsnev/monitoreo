@@ -10,8 +10,8 @@ mo_export_time_series(
   sensor = NULL,
   start,
   end,
-  step = "monthly",
-  metric = "mean",
+  step = NULL,
+  metric = NULL,
   stat = "mean",
   season = NULL,
   quality = NULL,
@@ -59,11 +59,15 @@ Engine may have added images since), gives an R warning, as those days may have 
 (data_source, an attribute or element: the Earth Engine collections and their product level, e.g.
 "COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))") and keep the warnings (warnings).}
 
-\item{step}{\code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}.}
+\item{step}{\code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}; \code{NULL} (default):
+\code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.}
 
 \item{metric}{temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},
-\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.}
+\code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.
+\code{NULL} (default): that of the function (the median for maps and images, the mean for series, trends,
+anomalies and recovery), or the only metric of a variable that has one (\code{"mean"} of the SCF and the CF,
+\code{"days"} of the SCD, \code{"melt"} of the SMOD).}
 
 \item{stat}{spatial statistic over each feature of the region: \code{"mean"}, \code{"median"}, \code{"min"},
 \code{"max"}, \code{"std"}, \code{"cv"} (coefficient of variation, in \%) or \code{"pN"}.}

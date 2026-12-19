@@ -255,6 +255,9 @@ percentiles_arg <- function(percentiles) {
 #' @param metric temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 #'   \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},
 #'   \code{"count"}, \code{"mode"} or \code{"pN"} (percentile N, e.g. \code{"p95"}), for any variable.
+#'   \code{NULL} (default): that of the function (the median for maps and images, the mean for series, trends,
+#'   anomalies and recovery), or the only metric of a variable that has one (\code{"mean"} of the SCF and the CF,
+#'   \code{"days"} of the SCD, \code{"melt"} of the SMOD).
 #' @param stat spatial statistic over each feature of the region: \code{"mean"}, \code{"median"}, \code{"min"},
 #'   \code{"max"}, \code{"std"}, \code{"cv"} (coefficient of variation, in \%) or \code{"pN"}.
 #' @param temporal \code{"period"} (the metric over all the images of the period), \code{"annual"},
@@ -1182,7 +1185,8 @@ mo_sf <- function(x, name = NULL) {
 #' collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band} (see
 #' \code{mo_asset()}).
 #' @inheritParams mo_params
-#' @param step \code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}.
+#' @param step \code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}; \code{NULL} (default):
+#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.
 #' @param doy \code{TRUE}: the chart (\code{chart}, and that of \code{mo_plot()}) with a line per year over the days
 #'   of the year, and the columns year and doy (day of the year), to compare the years; not with
 #'   \code{step = "annual"}. With \code{interannual} or \code{other_variable}, the seasonal profile instead.
@@ -1196,6 +1200,9 @@ mo_sf <- function(x, name = NULL) {
 #'   Engine by its ID) and its sensor (default: \code{sensor}), computed as the first one (the same region, period,
 #'   season, step, metric, statistic, pixel filters and scale) and drawn on the right y axis of the seasonal profile,
 #'   e.g. the NDSI on the left and the NDVI on the right.
+#' @param other_metric with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
+#'   SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only
+#'   metric).
 #' @param ylim,other_ylim with \code{doy}: \code{c(min, max)} of the left and of the right y axis, only if given; by
 #'   default each axis goes from the minimum to the maximum of the values of its own variable.
 #' @param chart optional path of a PNG chart.
@@ -1241,12 +1248,12 @@ mo_sf <- function(x, name = NULL) {
 #' mo_plot(p)
 #' }
 #' @export
-mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, step = "monthly", metric = "mean",
+mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, step = NULL, metric = NULL,
                            stat = "mean", season = NULL, quality = NULL, scale = NULL, csv = NULL, collection = NULL,
                            where = NULL, image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
                            band_offset = NULL, unit = NULL, doy = FALSE, chart = NULL, interannual = NULL,
                            other_variable = NULL, other_sensor = NULL, ylim = NULL, other_ylim = NULL,
-                           min_coverage = NULL, ring = NULL) {
+                           min_coverage = NULL, ring = NULL, other_metric = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(other_variable) && grepl("/", other_variable, fixed = TRUE)) {
     stop("other_variable ", other_variable, ": the variable of the right axis is a variable of the catalog of ",
@@ -1259,7 +1266,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 chart = if (is.null(chart)) NULL else path.expand(chart), interannual = interannual,
                                 other_variable = other_variable, other_sensor = other_sensor,
                                 ylim = axis_range(ylim, "ylim"), other_ylim = axis_range(other_ylim, "other_ylim"),
-                                min_coverage = min_coverage, ring = ring)
+                                min_coverage = min_coverage, ring = ring, other_metric = other_metric)
   profiled <- !is.null(res$variables)  # the seasonal profile (doy with interannual or other_variable)
   df <- rows_df(if (profiled) res$profile else res$rows)
   attr(df, "title") <- res$title
@@ -1312,7 +1319,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' terra::plot(terra::rast(x$file)[["RRT_years"]])
 #' }
 #' @export
-mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, event, metric = "median",
+mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, event, metric = NULL,
                             season = NULL, quality = NULL, resolution = NULL, reference_years = 3,
                             equilibrium = 0.05, path = NULL, where = NULL, collection = NULL, band = NULL,
                             crs = "auto") {
@@ -1368,7 +1375,8 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #' @param event the date of the disturbance, \code{"YYYY-MM-DD"}.
 #' @param affected name of the affected feature of the region (default: the only one).
 #' @param control optional name of the control feature (unburned land near it, of the same vegetation).
-#' @param step \code{"monthly"} (default, the best), \code{"16-day"} or \code{"annual"}.
+#' @param step \code{"monthly"} (the best), \code{"16-day"} or \code{"annual"}; \code{NULL} (default):
+#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.
 #' @param reference_years years before the event of the reference (default 3).
 #' @param equilibrium relative change of the yearly medians below which the series is stable (default 0.05).
 #' @param min_coverage optional minimum coverage of the steps (see \code{mo_time_series()}).
@@ -1404,7 +1412,7 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #' }
 #' @export
 mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, end, event, affected = NULL,
-                                control = NULL, step = "monthly", metric = "mean", stat = "mean", season = NULL,
+                                control = NULL, step = NULL, metric = NULL, stat = "mean", season = NULL,
                                 quality = NULL, scale = NULL, reference_years = 3, equilibrium = 0.05,
                                 min_coverage = NULL, csv = NULL, chart = NULL, collection = NULL, band = NULL,
                                 where = NULL, ring = NULL, pairs = NULL) {
@@ -1434,7 +1442,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' deviation; and the episodes, runs of consecutive steps with |z| at or above \code{threshold} of the same sign
 #' (droughts, defoliations, unusually green years), with their start, end, steps, peak, intensity (sum of z) and mean z.
 #' @inheritParams mo_params
-#' @param step \code{"monthly"} (default), \code{"16-day"} or \code{"annual"}.
+#' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
+#'   \code{"annual"} for the snow melt-out day (SMOD), one per year.
 #' @param reference optional reference period, \code{c(first, last)} inside \code{start} to \code{end} (default: the
 #'   whole period).
 #' @param threshold |z| of an anomalous step (default 1.5).
@@ -1455,7 +1464,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' attr(x, "episodes")
 #' }
 #' @export
-mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, step = "monthly", metric = "mean",
+mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, step = NULL, metric = NULL,
                          stat = "mean", reference = NULL, threshold = 1.5, min_years = 3, season = NULL,
                          quality = NULL, scale = NULL, min_coverage = NULL, csv = NULL, chart = NULL,
                          collection = NULL, band = NULL, where = NULL) {
@@ -1807,7 +1816,7 @@ plot_profile <- function(ts, title, ylabel, starts, gg, src = NULL) {
 #' mo_map_layer(mo_wdpa(389011), image = "projects/sat-io/open-datasets/FABDEM", band = "b1", terrain = "slope")
 #' }
 #' @export
-mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
+mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
                          temporal = "period", interannual = "mean", season = NULL, quality = NULL, vmin = NULL,
                          vmax = NULL, thumbnail = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                          band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, terrain = NULL,
@@ -1873,7 +1882,7 @@ mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, e
 #' a$frames
 #' }
 #' @export
-mo_timelapse <- function(region, variable = NULL, sensor = NULL, start, end, path, step = "annual", metric = "median",
+mo_timelapse <- function(region, variable = NULL, sensor = NULL, start, end, path, step = "annual", metric = NULL,
                          season = NULL, quality = NULL, vmin = NULL, vmax = NULL, fps = 1, dimensions = 600L,
                          collection = NULL, where = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
                          band_offset = NULL, unit = NULL, percentiles = NULL, same_colours = TRUE) {
@@ -1905,7 +1914,7 @@ mo_timelapse <- function(region, variable = NULL, sensor = NULL, start, end, pat
 #' mo_map_figure(mo_wdpa(389011), "NDVI", "Modis", "2023-06-01", "2023-08-31", "ndvi.pdf")
 #' }
 #' @export
-mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, path, metric = "median",
+mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, path, metric = NULL,
                           temporal = "period", interannual = "mean", season = NULL, quality = NULL, vmin = NULL,
                           vmax = NULL, title = NULL, dpi = 300L, collection = NULL, where = NULL, image = NULL,
                           band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
@@ -1964,7 +1973,7 @@ mo_map_figure <- function(region, variable = NULL, sensor = NULL, start = NULL, 
 #' mo_rgb_map(mo_wdpa(389011), "NDVI", "Landsat", "2023-06-01", "2023-08-31", metric = "max")
 #' }
 #' @export
-mo_rgb_map <- function(region, variable, sensor, start = NULL, end = NULL, metric = "median", temporal = "period",
+mo_rgb_map <- function(region, variable, sensor, start = NULL, end = NULL, metric = NULL, temporal = "period",
                        interannual = "mean", season = NULL, quality = NULL, vmin = NULL, vmax = NULL,
                        thumbnail = NULL, collection = NULL, where = NULL, percentiles = NULL) {
   res <- services()$rgb_map(region = region, variable = variable, sensor = sensor, start = start, end = end,
@@ -2058,7 +2067,7 @@ rgb_caption <- function(l) {
 #' rgee::Map$addLayer(bio$image, bio$vis, bio$name)
 #' }
 #' @export
-mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
+mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
                      temporal = "period", interannual = "mean", season = NULL, quality = NULL, clip = TRUE,
                      collection = NULL, where = NULL, rgb = FALSE, image = NULL, band = NULL, band_reducer = NULL,
                      band_scale = NULL, band_offset = NULL, unit = NULL, terrain = NULL,
@@ -2068,6 +2077,10 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
              band_reducer = band_reducer, categorical = categorical)
   percentiles <- percentiles_arg(percentiles)
   s <- services()
+  if (is.null(metric) && is.null(image)) {  # the median, or the only metric of the variable (SCF mean, SCD days...)
+    metric <- s$only_metric(variable, sensor, collection)
+    if (is.null(metric)) metric <- "median"
+  }
   maps <- reticulate::import("monitoreo.maps", convert = TRUE)
   variables <- reticulate::import("monitoreo.variable", convert = TRUE)
   # NULL: None, as the services take them
@@ -2173,7 +2186,7 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #' mo_region_stats(mo_wdpa(389011), "BIOME", "RESOLVE")
 #' }
 #' @export
-mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
+mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
                             temporal = "period", season = NULL, quality = NULL, scale = NULL, collection = NULL,
                             where = NULL, image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL,
                             band_offset = NULL, unit = NULL, terrain = NULL,
@@ -2219,7 +2232,7 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
 #' plot(p$distance_m, p$value, type = "l")
 #' }
 #' @export
-mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
+mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
                         temporal = "period", interannual = "mean", season = NULL, quality = NULL, spacing = NULL,
                         points = 100L, csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL,
                         band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
@@ -2345,7 +2358,7 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
 #' mo_export_image(mo_wdpa(389011), image = "WORLDCLIM/V1/BIO", band = "bio12", unit = "mm")
 #' }
 #' @export
-mo_export_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = "median",
+mo_export_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
                             temporal = "period", season = NULL, quality = NULL, resolution = NULL, crs = "auto",
                             folder = "MonitorEO", name = NULL, collection = NULL, where = NULL, image = NULL,
                             band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
@@ -2388,7 +2401,7 @@ mo_export_image <- function(region, variable = NULL, sensor = NULL, start = NULL
 #'                       start = "1958-01-01", end = "2024-12-31")
 #' }
 #' @export
-mo_export_time_series <- function(region, variable = NULL, sensor = NULL, start, end, step = "monthly", metric = "mean",
+mo_export_time_series <- function(region, variable = NULL, sensor = NULL, start, end, step = NULL, metric = NULL,
                                   stat = "mean", season = NULL, quality = NULL, scale = NULL, folder = "MonitorEO",
                                   name = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                                   band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
@@ -2431,7 +2444,7 @@ mo_export_time_series <- function(region, variable = NULL, sensor = NULL, start,
 #'                            path = "bio12.tif")
 #' }
 #' @export
-mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, path, metric = "median",
+mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, path, metric = NULL,
                               temporal = "period", interannual = "mean", season = NULL, quality = NULL,
                               resolution = NULL, crs = "auto", clip = TRUE, collection = NULL, where = NULL,
                               image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
@@ -2490,7 +2503,7 @@ mo_download_image <- function(region, variable = NULL, sensor = NULL, start = NU
 #' ndvi <- mo_download_image(region, "NDVI", "Sentinel-2", "2023-06-01", "2023-08-31", "ndvi.tif")
 #' }
 #' @export
-mo_download_rgb <- function(region, variable, sensor, start = NULL, end = NULL, path, metric = "median",
+mo_download_rgb <- function(region, variable, sensor, start = NULL, end = NULL, path, metric = NULL,
                             temporal = "period", interannual = "mean", season = NULL, quality = NULL,
                             resolution = NULL, crs = "auto", clip = TRUE, collection = NULL, where = NULL,
                             percentiles = NULL, vmin = NULL, vmax = NULL) {
@@ -2601,7 +2614,7 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'                start = "1991-01-01", end = "2024-12-31", metric = "sum")
 #' }
 #' @export
-mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, step = "annual", metric = "mean",
+mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, step = "annual", metric = NULL,
                            stat = "mean", season = NULL, quality = NULL, scale = NULL, alpha = 0.05, test = "mk",
                            csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                            band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
@@ -2670,7 +2683,7 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' }
 #' @export
 mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, step = "annual", part = NULL,
-                         output = "slope", metric = "mean", season = NULL, quality = NULL, alpha = NULL,
+                         output = "slope", metric = NULL, season = NULL, quality = NULL, alpha = NULL,
                          test = "mk", thumbnail = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                          band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
                          vmax = NULL, percentiles = NULL) {
@@ -2729,7 +2742,7 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
 #' }
 #' @export
 mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end, path, step = "annual", part = NULL,
-                              metric = "mean", season = NULL, quality = NULL, alpha = NULL, test = "mk",
+                              metric = NULL, season = NULL, quality = NULL, alpha = NULL, test = "mk",
                               resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL, band = NULL,
                               band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
                               vmax = NULL, percentiles = NULL) {
@@ -2751,7 +2764,8 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #' of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
 #' (see \code{mo_asset()}).
 #' @inheritParams mo_params
-#' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}.
+#' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
+#'   \code{"annual"} for the snow melt-out day (SMOD), one per year.
 #' @return A data.frame (region, key, label, reference, other, difference, n_reference, n_other) with the attributes
 #'   rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y axis of the
 #'   chart), scale, csv, references and credits (see \code{mo_references()}).
@@ -2774,7 +2788,7 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #' }
 #' @export
 mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end, other_start, other_end,
-                              step = "monthly", metric = "mean", stat = "mean", season = NULL, quality = NULL,
+                              step = NULL, metric = NULL, stat = "mean", season = NULL, quality = NULL,
                               scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL,
                               band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
                               min_coverage = NULL) {
@@ -2822,7 +2836,7 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
 #' }
 #' @export
 mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, other_start, other_end,
-                           metric = "median", temporal = "period", season = NULL, quality = NULL, thumbnail = NULL,
+                           metric = NULL, temporal = "period", season = NULL, quality = NULL, thumbnail = NULL,
                            collection = NULL, where = NULL, image = NULL, band = NULL, band_reducer = NULL,
                            band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL, vmax = NULL,
                            percentiles = NULL, z = FALSE, interannual = "mean") {
@@ -2865,7 +2879,7 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
 #' }
 #' @export
 mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start, end, other_start, other_end, path,
-                                   metric = "median", temporal = "period", season = NULL, quality = NULL,
+                                   metric = NULL, temporal = "period", season = NULL, quality = NULL,
                                    resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL,
                                    band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
                                    unit = NULL, percentiles = NULL, vmin = NULL, vmax = NULL, z = FALSE,

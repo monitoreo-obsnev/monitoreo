@@ -730,6 +730,12 @@ def open_end(args, said, today=None):
 	return args
 
 
+def metric_of(a, default):
+	"""The metric of the arguments A of a result: given, else the only one of its variable (SCF and CF mean, SCD days,
+	SMOD melt: another one would be refused), else DEFAULT, that of the tool that is called with it."""
+	return a.get('metric') or services.only_metric(a.get('variable'), a.get('sensor'), a.get('collection')) or default
+
+
 def dated(args):
 	"""Whether a map of ARGS has a period: not those of the fixed layers without dates (elevation, slope, an image of
 	Earth Engine given with image=), even when the model gives them dates, which they do not use."""
@@ -746,7 +752,7 @@ def true_colour(m):
 		return False
 	try:
 		check_rgb(services.make_spec(**{k: a[k] for k in RGB_SPEC if a.get(k) is not None},
-		                             metric=a.get('metric') or 'median'))
+		                             metric=metric_of(a, 'median')))
 	except Exception:  # what has no true colour (and an unknown variable) never breaks a map
 		return False
 	return True
@@ -2170,7 +2176,7 @@ class Assistant:
 		tool = 'map_layer'
 		if item['tool'] == 'trend_table':  # the trend of the values of each year on each pixel
 			tool = 'trend_map'
-			args.update(step='annual', metric=a.get('metric') or 'mean')
+			args.update(step='annual', metric=metric_of(a, 'mean'))
 			if a.get('test') not in (None, 'mk'):  # the same trend test on each pixel
 				args['test'] = a['test']
 		elif item['tool'] == 'region_stats':
@@ -2231,7 +2237,7 @@ class Assistant:
 				else:  # that of the variable, or of the true colour of its images (a result of rgb_map)
 					tool = 'rgb_map' if main['tool'] == 'rgb_map' else 'map_layer'
 					args = {k: a[k] for k in ('region', 'variable', 'sensor', 'quality') + SOURCE if a.get(k) is not None}
-					args.update(start=step['start'], end=step['end'], metric=a.get('metric') or 'median')
+					args.update(start=step['start'], end=step['end'], metric=metric_of(a, 'median'))
 					if a.get('where'):
 						args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
 					if not rgb or main['tool'] == 'rgb_map':  # the percentiles (or ends) the model gave to the result
@@ -2467,7 +2473,7 @@ class Assistant:
 			ma = m['args']
 			error, texts, _ = await self.call('trend_table', {
 				**base, 'region': point, 'start': ma['start'], 'end': ma['end'], 'step': ma.get('step') or 'annual',
-				'metric': ma.get('metric') or 'mean',
+				'metric': metric_of({**a, **ma}, 'mean'),
 				**({'test': ma['test']} if ma.get('test') not in (None, 'mk') else {})})
 			trend = json.loads(texts[0]) if not error and texts else {}
 			row = next((r for r in trend.get('trends') or [] if not ma.get('part') or r.get('part') == ma['part']), {})
@@ -2475,7 +2481,7 @@ class Assistant:
 		elif m['tool'] == 'map_layer':
 			ma = m['args']
 			error, texts, _ = await self.call('region_stats', {  # the value of the map at the pixel: also between years
-				**base, 'region': point, 'start': ma['start'], 'end': ma['end'], 'metric': ma.get('metric') or 'median',
+				**base, 'region': point, 'start': ma['start'], 'end': ma['end'], 'metric': metric_of({**a, **ma}, 'median'),
 				'temporal': ma.get('temporal') or 'period', 'interannual': ma.get('interannual') or 'mean',
 				'stats': ['mean']})
 			stats = json.loads(texts[0]) if not error and texts else []
@@ -2484,9 +2490,14 @@ class Assistant:
 		days = (dt.date.fromisoformat(end[:10]) - dt.date.fromisoformat(start[:10])).days
 		step = a.get('step') if a.get('step') in UNITS else a.get('temporal') if a.get('temporal') in UNITS else \
 		       '16-day' if days <= 400 else 'monthly' if days <= 6 * 366 else 'annual'  # that of the result, if any
-		only = a.get('metric') if composite.is_only(a.get('metric')) else None  # SCD and SMOD: their only metric
-		step = 'annual' if composite.is_melt(only) else step  # the snow melt-out day: one per year
-		args = {**base, 'region': point, 'start': start, 'end': end, 'step': step, **({'metric': only} if only else {})}
+		# the metric of the map shown (that of its date, or of the result), so that the series and the value at the pixel
+		# agree: given, the only one of its variable (SCD days, SMOD melt), or the default of its tool (the median of a
+		# map, the mean of a trend or a series)
+		metric = metric_of({**a, **(m.get('args') or {})}, 'median' if m['tool'] in ('map_layer', 'rgb_map',
+		                                                                    'compare_map') else None)
+		metric = metric if isinstance(metric, str) else None  # several (percentiles): that of the series, the mean
+		step = 'annual' if composite.is_melt(metric) else step  # the snow melt-out day: one per year
+		args = {**base, 'region': point, 'start': start, 'end': end, 'step': step, **({'metric': metric} if metric else {})}
 		error, texts, images = await self.call('time_series', args)
 		if error:
 			raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))

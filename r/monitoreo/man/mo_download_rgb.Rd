@@ -11,7 +11,7 @@ mo_download_rgb(
   start = NULL,
   end = NULL,
   path,
-  metric = "median",
+  metric = NULL,
   temporal = "period",
   interannual = "mean",
   season = NULL,

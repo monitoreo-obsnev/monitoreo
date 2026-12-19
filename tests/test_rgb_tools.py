@@ -31,6 +31,7 @@ def downloads(monkeypatch):
 		             interannual='mean', **kw):
 			calls.append(dict(kw, tool=tool, region=region, variable=variable, sensor=sensor, start=start, end=end,
 			                  metric=metric, temporal=temporal, interannual=interannual))
+			metric = metric or 'median'  # None: its default, as the services (services.with_defaults)
 			kw['progress'](1, 1)
 			res = kw.get('resolution') or 20.0
 			out = {'file': kw['path'], 'grid': {'width': 60, 'height': 40, 'resolution': res, 'crs': 'EPSG:32630'},
@@ -60,7 +61,7 @@ def test_the_command_line_writes_the_true_colour(downloads, capsys, tmp_path):
 	assert call['tool'] == 'download_rgb' and call['path'] == rgb and call['resolution'] == 30.0
 	assert (call['region'], call['variable'], call['sensor'], call['start'], call['end']) == \
 	       (REGION, 'NDVI', 'Sentinel-2') + JUNE
-	assert (call['metric'], call['temporal'], call['interannual'], call['where']) == ('median', 'period', 'mean', None)
+	assert (call['metric'], call['temporal'], call['interannual'], call['where']) == (None, 'period', 'mean', None)
 	out = capsys.readouterr()
 	assert out.out == (f'{rgb}: NDVI Sentinel-2 | 2021-06-01 / 2021-06-30 (median), true colour | 60 x 40 pixels of '
 	                   '30 m | 6 images | bands red, green, blue | reflectance 0.01234 to 0.3104 (p2-p98)\n')
@@ -131,7 +132,7 @@ def test_the_command_line_gives_the_errors_of_the_services(monkeypatch):
 	with pytest.raises(SystemExit, match=r'^ERROR: LST \(Modis\) has no true colour'):
 		cli.main(['image', 'LST', '--sensor', 'Modis'] + ARGS + ['--rgb', 'x.tif'])
 	with pytest.raises(SystemExit, match="^ERROR: .*only takes the metric 'mean'"):  # the map alone too
-		cli.main(['image', 'SCF', '--sensor', 'Landsat'] + ARGS + ['--out', 'x.tif'])
+		cli.main(['image', 'SCF', '--sensor', 'Landsat'] + ARGS + ['--out', 'x.tif', '--metric', 'median'])
 
 
 def test_the_command_line_without_valid_pixels(downloads, monkeypatch, capsys):

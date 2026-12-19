@@ -40,10 +40,23 @@ header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; pad
              box-shadow: 0 0 3px rgba(0, 0, 0, .6); z-index: 450; pointer-events: none; }
 .swipebar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .85em; margin-top: 6px; }
 .swipebar input[type=range] { flex: 1; min-width: 120px; }
-.maphead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .9em; }
+.maphead { position: relative; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .9em; }
 .maphead select { max-width: 100%; }
 #mapsel { max-width: min(520px, 100%); }
-#maptitle { margin: 8px 0 0; font-size: 1em; font-weight: 600; line-height: 1.35; }
+#maptitle { margin: 8px 0 0; font-size: 1em; font-weight: 600; line-height: 1.35; min-height: 1.35em; }
+/* the settings of the map (layer, base map, opacity, colours) folded in a menu over the map: the bar above it keeps
+   one height whatever the result shows, so the map does not jump when it loads */
+#mapmenu > summary { cursor: pointer; list-style: none; padding: 4px 10px; border: 1px solid var(--line);
+                     border-radius: 6px; background: var(--panel); }
+#mapmenu > summary::-webkit-details-marker { display: none; }
+#mapmenu > summary::after { content: ' ▾'; }
+#mapmenu[open] > summary::after { content: ' ▴'; }
+.mapmenu { position: absolute; z-index: 1100; /* over the zoom of Leaflet, 1000 */ top: calc(100% + 4px); left: 0; width: max-content; max-width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+           padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+           box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+.mapmenu label[hidden], .mapmenu span[hidden] { display: none; }
+/* the dates of the map keep their place when a result has none: the bar does not change height between results */
+#steplabel[hidden] { display: inline; visibility: hidden; }
 #pixel:not(:empty) { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: var(--soft); font-size: .92em; }
 #pixel img { max-width: 100%; margin-top: 6px; border-radius: 6px; background: #fff; }
 @media (max-width: 999px) {
@@ -130,6 +143,7 @@ ol.refs li { margin: 2px 0; overflow-wrap: anywhere; }
 .legend .swatch { width: 14px; height: 14px; border: 1px solid var(--line); flex: none; }
 .legend .how { flex-basis: 100%; font-size: .9em; }
 .range input[type=number] { width: 4.5em; }
+.mapmenu .range { line-height: 2.2; }
 .files a { margin-right: 12px; font-size: .9em; color: var(--accent); }
 .layers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: .85em; margin: 0 2px 6px; }
 .layers[hidden] { display: none; }  /* without study areas or documents, not even their label */
@@ -285,25 +299,30 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
       <label id="steplabel" hidden title="The map of each year, month or period of the result (prepared in Google Earth Engine when you choose it)"><span id="steptitle">Date</span> <select id="mapstep"></select>
         <input id="stepslider" type="range" min="0" max="0" step="1" value="0" aria-label="Date of the map" title="Move it to see the map of each date (each one is prepared in Google Earth Engine the first time)">
         <button id="play" type="button" aria-pressed="false" title="Shows the map of each date, one after another">▶ Play</button></label>
-      <label id="siglabel" hidden title="Shows only the pixels whose trend is significant (Mann-Kendall test, p &lt; 0.05)"><input type="checkbox" id="significant"> Significant pixels only (p &lt; 0.05)</label>
-      <label id="layerlabel" hidden title="Index: the map of the variable. True colour (RGB): the red, green and blue reflectance of the same images, dates and pixels, to see what the index shows (prepared in Google Earth Engine when you choose it). Both: the index over its true colour (Opacity changes the index). Only in the maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS: not in fixed layers, the climate, other MODIS products, trends or comparisons.">Layer <select id="layer">
-        <option value="index">Index</option>
-        <option value="rgb">True colour (RGB)</option>
-        <option value="both">Both</option>
-      </select></label>
-      <label>Base map <select id="basemap">
-        <option value="osm">Mapa (OpenStreetMap)</option>
-        <option value="eox">Sentinel-2 cloudless (EOX, whole world)</option>
-        <option value="pnoa">PNOA orthophoto (Spain only)</option>
-      </select></label>
-      <label>Opacity <input id="opacity" aria-label="Opacity of the map" type="range" min="0" max="1" step="0.1" value="0.85"></label>
-      <span id="rangelabel" class="range" hidden title="The colours of the map of the result are stretched between the percentiles 1 and 99 of its values over the region, and its dates have the same colours, so that they can be compared (a sum or a count: each date its own). Give other percentiles, or the value of the first and of the last colour (empty: from the percentile), and press Apply: the maps of this result are made again with them in Google Earth Engine. The maps of classes keep the colour of each class.">Colours: percentiles
-        <input id="plo" type="number" min="0" max="100" step="0.5" value="1" aria-label="Low percentile of the colours"> –
-        <input id="phi" type="number" min="0" max="100" step="0.5" value="99" aria-label="High percentile of the colours">
-        or min <input id="cmin" type="number" step="any" placeholder="auto" aria-label="Value of the first colour">
-        max <input id="cmax" type="number" step="any" placeholder="auto" aria-label="Value of the last colour">
-        <button id="applyrange" type="button">Apply</button></span>
       <button id="query" type="button" aria-pressed="false" title="With the query on, click on the map to see the value of a pixel and its time series">Query pixel</button>
+      <details id="mapmenu">
+        <summary title="The layer, the base map, the opacity and the colours of the map">Map settings</summary>
+        <div class="mapmenu" role="group" aria-label="Map settings">
+        <label id="siglabel" hidden title="Shows only the pixels whose trend is significant (Mann-Kendall test, p &lt; 0.05)"><input type="checkbox" id="significant"> Significant pixels only (p &lt; 0.05)</label>
+        <label id="layerlabel" hidden title="Index: the map of the variable. True colour (RGB): the red, green and blue reflectance of the same images, dates and pixels, to see what the index shows (prepared in Google Earth Engine when you choose it). Both: the index over its true colour (Opacity changes the index). Only in the maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS: not in fixed layers, the climate, other MODIS products, trends or comparisons.">Layer <select id="layer">
+          <option value="index">Index</option>
+          <option value="rgb">True colour (RGB)</option>
+          <option value="both">Both</option>
+        </select></label>
+        <label>Base map <select id="basemap">
+          <option value="osm">Mapa (OpenStreetMap)</option>
+          <option value="eox">Sentinel-2 cloudless (EOX, whole world)</option>
+          <option value="pnoa">PNOA orthophoto (Spain only)</option>
+        </select></label>
+        <label>Opacity <input id="opacity" aria-label="Opacity of the map" type="range" min="0" max="1" step="0.1" value="0.85"></label>
+        <span id="rangelabel" class="range" hidden title="The colours of the map of the result are stretched between the percentiles 1 and 99 of its values over the region, and its dates have the same colours, so that they can be compared (a sum or a count: each date its own). Give other percentiles, or the value of the first and of the last colour (empty: from the percentile), and press Apply: the maps of this result are made again with them in Google Earth Engine. The maps of classes keep the colour of each class.">Colours: percentiles
+          <input id="plo" type="number" min="0" max="100" step="0.5" value="1" aria-label="Low percentile of the colours"> –
+          <input id="phi" type="number" min="0" max="100" step="0.5" value="99" aria-label="High percentile of the colours">
+          or min <input id="cmin" type="number" step="any" placeholder="auto" aria-label="Value of the first colour">
+          max <input id="cmax" type="number" step="any" placeholder="auto" aria-label="Value of the last colour">
+          <button id="applyrange" type="button">Apply</button></span>
+        </div>
+      </details>
       <button id="snapshot" type="button" title="Keeps what the map shows (base map, extent and marked pixel) as a result">Add this view to the report</button>
     </div>
     <h3 id="maptitle"></h3>
@@ -388,7 +407,8 @@ const ES = {
   'Closes the assistant and the engine of the models': 'Cierra el asistente y el motor de los modelos',
   'Close the assistant': 'Cerrar el asistente',
   'Settings': 'Ajustes', 'Panels': 'Paneles', 'Actions of the conversation': 'Acciones de la conversación',
-  'Map controls': 'Controles del mapa', 'Compare two maps': 'Comparar dos mapas', 'Opacity of the map': 'Opacidad del mapa',
+  'Map controls': 'Controles del mapa', 'Map settings': 'Ajustes del mapa',
+  'The layer, the base map, the opacity and the colours of the map': 'La capa, el mapa base, la opacidad y los colores del mapa', 'Compare two maps': 'Comparar dos mapas', 'Opacity of the map': 'Opacidad del mapa',
   'Create report': 'Crear informe', 'Send the logs': 'Enviar los registros', '· all ready': '· todo listo', '· to be completed': '· por completar',
   'Earth Engine account': 'Cuenta de Earth Engine',
   'Use my Google account': 'Usar mi cuenta de Google', 'Change account': 'Cambiar de cuenta',
@@ -716,6 +736,14 @@ $('uiLang').onchange = () => setLanguage($('uiLang').value, true);
 setLanguage((() => {
   try { return localStorage.getItem('monitoreo-ui-lang'); } catch (e) { return null; }
 })() || (/^es\b/i.test(navigator.language || '') ? 'es' : 'en'), false);
+
+// the menu of the settings of the map closes with Escape or with a click out of it (it stays open while it is used)
+document.addEventListener('click', e => {
+  if ($('mapmenu').open && !$('mapmenu').contains(e.target)) $('mapmenu').open = false;
+});
+$('mapmenu').addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('mapmenu').open) { $('mapmenu').open = false; $('mapmenu').querySelector('summary').focus(); }
+});
 
 async function stream(path, body, onEvent, method = 'POST') {
   const r = await fetch(path, {method, headers: {'X-Token': token, 'Content-Type': 'application/json'},

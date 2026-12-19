@@ -18,6 +18,7 @@ COMMANDS = {
 	'compare': ('compare_series', ['--region', REGION, '--other-start', '2023-01-01', '--other-end', '2024-12-31']),
 	'count': ('image_count', ['--region', REGION]),
 	'recovery': ('recovery_metrics', ['--region', REGION, '--event', '2020-07-01', '--ring']),
+	'recovery-map': ('recovery_map', ['--region', REGION, '--event', '2020-07-01']),
 	'anomalies': ('anomalies', ['--region', REGION]),
 	'image': ('download_image', ['--region', REGION, '--out', 'x.tif']),
 	'stats': ('region_stats', ['--region', REGION]),
@@ -66,7 +67,7 @@ def test_the_maps_of_the_trend_and_of_the_comparison(calls):
 	kw = calls['download_trend'][1]
 	assert (kw['step'], kw['part'], kw['test'], kw['alpha'], kw['path'], kw['resolution']) == \
 		('monthly', 7, 'hamed-rao', 0.05, 'trend.tif', 100.0)
-	assert (kw['variable'], kw['sensor'], kw['metric']) == ('NDVI', 'Sentinel-2', 'mean')
+	assert (kw['variable'], kw['sensor'], kw['metric']) == ('NDVI', 'Sentinel-2', None)  # the service chooses it
 	with pytest.raises(SystemExit):
 		cli.main(['compare-map', 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--region', REGION, '--other-start',
 		          '2023-01-01', '--other-end', '2024-12-31', '--z', '--temporal', 'annual'])
@@ -127,3 +128,22 @@ def test_the_assistant_asks_which_of_the_closest_names():
 	exact = municipalities.find('Monachil')
 	assert not assistant.units_must_choose(exact, 'Monachil')
 	assert 'closest' not in assistant.units_text(exact)
+
+
+def test_the_recovery_map_takes_the_data_of_earth_engine_by_its_id(calls):
+	"""recovery-map, as recovery: VARIABLE and --sensor, or --collection and --band (with --band-reducer, --unit...)."""
+	with pytest.raises(SystemExit):
+		cli.main(['recovery-map', '--collection', 'IDAHO_EPSCOR/TERRACLIMATE', '--band', 'aet,def', '--band-reducer',
+		          'sum', '--unit', 'mm', *DATES, '--region', REGION, '--event', '2020-07-01'])
+	args, kw = calls['recovery_map']
+	assert (kw['collection'], kw['band'], kw['band_reducer'], kw['unit'], kw['event']) == \
+		('IDAHO_EPSCOR/TERRACLIMATE', 'aet,def', 'sum', 'mm', '2020-07-01'), kw
+	assert 'variable' not in kw and 'sensor' not in kw
+	with pytest.raises(SystemExit):
+		cli.main(['recovery-map', 'NBR', '--sensor', 'Sentinel-2', *DATES, '--region', REGION, '--event', '2020-07-01',
+		          '--no-clouds'])
+	kw = calls['recovery_map'][1]
+	assert (kw['variable'], kw['sensor'], kw['quality']) == ('NBR', 'Sentinel-2', {'clouds': False}), kw
+	for wrong in (['NBR', '--sensor', 'Sentinel-2', '--band', 'B4'], ['--collection', 'IDAHO_EPSCOR/TERRACLIMATE']):
+		with pytest.raises(SystemExit):  # a variable with --band, or a collection without it: errors before Earth Engine
+			cli.main(['recovery-map', *wrong, *DATES, '--region', REGION, '--event', '2020-07-01'])

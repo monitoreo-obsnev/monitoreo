@@ -338,3 +338,16 @@ def test_the_swipe_of_the_viewer_has_the_legend_of_each_layer():
 	assert '.legend[hidden] { display: none; }' in _read('viewer', 'assets', 'viewer.css')  # .legend is flex
 	# every change of the bands, of the left layer and of the significance redraws both legends
 	assert js.count('legends();') == 5 and 'legend(box, result, band, dim);' not in js
+
+
+def test_the_swipe_of_the_viewer_draws_its_line_on_the_map():
+	"""A line on the map where the swipe divides the two layers, moved with the slider, only while they are compared
+	and the layer is shown; not a control (the slider is), so hidden from screen readers and from the mouse."""
+	js, css = _read('viewer', 'assets', 'map.js'), _read('viewer', 'assets', 'viewer.css')
+	assert "el('div', {class: 'swipe-line', hidden: true, 'aria-hidden': 'true'})" in js and 'target.append(line);' in js
+	assert "line.style.left = `${Number(swipe.value)}%`;" in js and 'line.hidden = !left || !layer.getVisible();' in js
+	assert 'oninput: () => { placeLine(); map && map.render(); }' in js
+	assert js.count('placeLine();') == 3  # the slider, the layer on the left and the layer shown or not
+	assert '.swipe-line[hidden] { display: none; }' in css and 'pointer-events: none' in css
+	# the line is where the scissor of the layer on the left ends: the same fraction of the width of the map
+	assert 'Math.round((topRight[0] - bottomLeft[0]) * Number(swipe.value) / 100)' in js

@@ -1315,6 +1315,7 @@ def test_map_and_pixel():
 	                                     'end': '2024-08-31', 'metric': 'median', 'temporal': 'period',
 	                                     'interannual': 'mean', 'stats': ['mean']})
 	assert calls[1][0] == 'time_series' and calls[1][1]['step'] == '16-day'  # a period of months: by 16 days
+	assert calls[1][1]['metric'] == 'median'  # the series of the pixel with the metric of the map: its default
 	assert rid == 2 and a.results[1]['tool'] == 'time_series' and a.events[-1]['type'] == 'result'
 	assert px['title'] == '16-day time series of NDVI at the pixel 36.95000, -3.55000' and px['label'] == 'value'
 	assert report.region_text(a.results[1]['args']['region']) == 'Pixel at 36.95000, -3.55000 (lat., lon.)'
@@ -1359,6 +1360,7 @@ def test_map_and_pixel():
 	assert px['value'] == 0.42 and calls[0][1]['metric'] == 'median' and calls[0][1]['start'] == '2024-01-01'
 	assert calls[1][1]['start'] == '2018-01-01'  # the series of the pixel, over the whole period
 	assert calls[1][0] == 'time_series' and calls[1][1]['step'] == 'monthly'  # 7 years, but monthly as the result
+	assert calls[1][1]['metric'] == 'median'  # that of the map shown, so that its value and the series agree
 
 	# the map of a month, with the colours of that of the result; its pixel, and its tiles again
 	async def step():
@@ -1375,6 +1377,7 @@ def test_map_and_pixel():
 	                                  'start': '2019-03-01', 'end': '2019-03-31', 'metric': 'mean', 'quick': False,
 	                                  'preview': False})  # each step stretched between its own percentiles
 	assert calls[1][0] == 'region_stats' and calls[1][1]['start'] == '2019-03-01' and calls[2][0] == 'time_series'
+	assert calls[2][1]['metric'] == 'mean'  # the map of the month: the metric of the series, as its map
 	# the value of the map at the pixel: with its metric between the years, and only the mean
 	assert (calls[1][1]['interannual'], calls[1][1]['stats']) == ('mean', ['mean'])
 	with pytest.raises(ValueError, match='does not exist'):
@@ -1584,7 +1587,7 @@ def test_data_of_earth_engine_by_its_id(monkeypatch):
 	                                       'end': '2020-12-31', 'metric': 'sum', 'temporal': 'annual',
 	                                       'interannual': 'mean', 'stats': ['mean']})
 	assert a.calls[4] == ('time_series', {**same, 'region': {'point': [-3.25, 37.1]}, 'start': '2015-01-01',
-	                                      'end': '2020-12-31', 'step': 'annual'})
+	                                      'end': '2020-12-31', 'step': 'annual', 'metric': 'sum'})  # that of the map
 	assert px['value'] == 512.5 and px['unit'] == 'mm'
 	assert px['title'] == 'Annual time series of IDAHO_EPSCOR/TERRACLIMATE pr at the pixel 37.10000, -3.25000'
 
@@ -3204,3 +3207,83 @@ def test_the_page_for_the_keyboard_and_screen_readers():
 		assert f'aria-label="{name}"' in page and f"'{name}': '" in page  # and its Spanish
 	# the legend of the map is not live: it is drawn again at each date of Play and of the slider
 	assert '<button id="send" type="submit"' in page and '<div id="maplegend" class="legend"></div>' in page
+
+
+def test_the_pixel_series_takes_the_metric_of_the_map():
+	"""The series of a pixel takes the metric of the map shown (given, or the default of its tool), or the only one of
+	its variable (SCD days; SMOD melt, with the step annual): its value at the pixel and the series agree."""
+	calls = []
+
+	class Maps(FakeAssistant):
+		async def call(self, name, args):
+			calls.append((name, args))
+			if name == 'region_stats':
+				return None, [json.dumps({'rows': [{'region': 'point', 'mean': 3, 'n_pixels': 1}], 'unit': '[d]'})], []
+			return None, [json.dumps(SERIES)], []
+
+	def series_of(args):
+		a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+		a.results.append({'id': 1, 'tool': 'map_layer', 'args': args, 'image': None, 'title': 'Map',
+		                  'result': {'url': 'u', 'bounds': [-3.6, 36.9, -3.5, 37.0], 'unit': '[d]'}})
+		calls.clear()
+		asyncio.run(a.pixel(1, -3.55, 36.95))
+		return next(c[1] for c in calls if c[0] == 'time_series')
+
+	region = ARGS['region']
+	got = series_of({'region': region, 'variable': 'SMOD', 'sensor': 'Modis', 'start': '2015-01-01',
+	                 'end': '2020-12-31'})
+	assert (got['metric'], got['step']) == ('melt', 'annual')
+	got = series_of({'region': region, 'variable': 'SCD', 'sensor': 'Modis', 'start': '2015-01-01',
+	                 'end': '2020-12-31'})
+	assert got['metric'] == 'days'
+	got = series_of({**ARGS, 'start': '2015-01-01', 'end': '2020-12-31', 'metric': 'p90'})
+	assert got['metric'] == 'p90'
+
+
+def test_the_settings_of_the_map_are_in_a_menu():
+	"""The layer, the significance, the base map, the opacity and the colours of the map, folded in a menu over the map:
+	the bar above it keeps one height whatever the result shows, so the map does not jump when it loads."""
+	with open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8') as f:
+		page = f.read()
+	menu = page[page.index('<details id="mapmenu">'):page.index('</details>', page.index('<details id="mapmenu">'))]
+	for part in ('id="siglabel"', 'id="layerlabel"', 'id="basemap"', 'id="opacity"', 'id="rangelabel"'):
+		assert part in menu, part
+	for part in ('id="mapsel"', 'id="steplabel"', 'id="query"', 'id="snapshot"'):  # at hand, out of the menu
+		assert part not in menu and part in page, part
+	assert '.mapmenu { position: absolute; z-index: 1100;' in page and '#steplabel[hidden] { display: inline; visibility: hidden; }' in page
+	assert '.mapmenu { position: absolute;' in page and '#maptitle {' in page and 'min-height: 1.35em' in page
+	assert "if ($('mapmenu').open && !$('mapmenu').contains(e.target)) $('mapmenu').open = false;" in page
+	assert "'Map settings': 'Ajustes del mapa'" in page
+
+
+def test_the_maps_of_a_result_take_the_only_metric_of_its_variable():
+	"""A result of a variable with only one metric and none given (SCF and CF mean, SCD days, SMOD melt): its other maps
+	(true colour, dates, trend) and its pixel take that metric, not the median or the mean that it would refuse."""
+	region = ARGS['region']
+	cf = {'region': region, 'variable': 'CF', 'sensor': 'Sentinel-2', 'start': '2021-06-01', 'end': '2021-06-30'}
+	assert assistant.metric_of(cf, 'median') == 'mean' and assistant.true_colour({'tool': 'map_layer', 'args': cf})
+	assert assistant.metric_of({'variable': 'SCD', 'sensor': 'Modis'}, 'mean') == 'days'
+	assert assistant.metric_of({'variable': 'NDVI', 'sensor': 'Modis'}, 'median') == 'median'
+	assert assistant.metric_of({'variable': 'NDVI', 'metric': 'p90'}, 'median') == 'p90'
+	calls = []
+
+	class Maps(FakeAssistant):
+		async def call(self, name, args):
+			calls.append((name, args))
+			if name == 'region_stats':
+				return None, [json.dumps({'rows': [{'region': 'point', 'mean': 3, 'n_pixels': 1}], 'unit': '[d]'})], []
+			return None, [json.dumps(SERIES)], []
+
+	a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+	a.results.append({'id': 1, 'tool': 'map_layer', 'image': None, 'title': 'Map',
+	                  'args': {'region': region, 'variable': 'SCD', 'sensor': 'Modis', 'start': '2015-01-01',
+	                           'end': '2020-12-31'},
+	                  'result': {'url': 'u', 'bounds': [-3.6, 36.9, -3.5, 37.0], 'unit': '[d]'}})
+	asyncio.run(a.pixel(1, -3.55, 36.95))
+	assert [c[1]['metric'] for c in calls] == ['days', 'days']  # the value of the map and the series
+	# a comparison of two periods: its maps are of the median, and so is the series of its pixel
+	a.results[0] = {**a.results[0], 'tool': 'compare_map',
+	                'args': {**ARGS, 'start': '2015-01-01', 'end': '2020-12-31'}}
+	calls.clear()
+	asyncio.run(a.pixel(1, -3.55, 36.95))
+	assert next(c[1] for c in calls if c[0] == 'time_series')['metric'] == 'median'
