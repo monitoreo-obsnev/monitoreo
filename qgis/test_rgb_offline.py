@@ -390,6 +390,41 @@ assert monitoreo_qgis.dock.references_text(links).startswith(
 box = result_windows.references_box(dict(links, references=[{'citation': 'A (2020).', 'url': None, 'text': 'A'}]))
 assert 'What it is (manual of MonitorEO)' in box.toHtml() and wiki.variable_section('NDVI')['url'] in box.toHtml()
 print('manual links: OK')
+
+# SMOD (one value per year): the temporal aggregation Each month and Line per year greyed out, not only reset; in Right
+# axis, SCD and SMOD only with their own metric, and the notes of the panel in the muted colour of the palette
+enabled = lambda box, value: box.model().item(box.findData(value)).isEnabled()  # noqa: E731
+dock.temporal.setCurrentIndex(dock.temporal.findData('monthly'))
+dock.variable.setCurrentIndex(dock.variable.findText('SMOD', Qt.MatchFlag.MatchStartsWith))
+assert dock.temporal.currentData() == 'period' and not enabled(dock.temporal, 'monthly') and enabled(dock.temporal, 'annual')
+assert dock.step.currentData() == 'annual' and not dock.doy.isEnabled() and not dock.doy_other.isEnabled()
+dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
+dock.step.setCurrentIndex(dock.step.findData('monthly'))
+assert enabled(dock.temporal, 'monthly') and dock.doy.isEnabled()
+dock.doy.setChecked(True)
+other = lambda v, s: dock.doy_other.findData({'variable': v, 'sensor': s})  # noqa: E731
+item = lambda v, s: dock.doy_other.model().item(other(v, s)).isEnabled()  # noqa: E731
+assert dock.doy_other.isEnabled() and item('NDSI', 'Sentinel-2') and not item('SCD', 'Modis') and not item('SMOD', 'Modis')
+assert not item('NDVI', 'Sentinel-2')  # the variable of the left axis
+dock.doy_other.setCurrentIndex(other('NDSI', 'Sentinel-2'))
+dock.variable.setCurrentIndex(dock.variable.findText('SCD · Modis', Qt.MatchFlag.MatchStartsWith))
+assert dock.ts_metric.currentData() == 'days' and not item('SCD', 'Modis') and not item('NDSI', 'Sentinel-2')
+assert item('SCD', 'Landsat')  # the days with snow of another sensor
+assert dock.doy_other.currentData() is None  # NDSI cannot take the days with snow: back to None
+assert '#444' not in inspect.getsource(monitoreo_qgis.dock) and dock.context.styleSheet() == 'font-size: 11px;'
+# nor from a file of parameters: each month for SMOD, SCD on the right axis of the NDVI, reported and not chosen
+dock.variable.setCurrentIndex(dock.variable.findText('SMOD', Qt.MatchFlag.MatchStartsWith))
+reports = dock.choose(dock.temporal, 'monthly', 'temporal')
+assert reports and dock.temporal.currentData() == 'period', reports
+dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
+dock.step.setCurrentIndex(dock.step.findData('monthly'))
+dock.doy.setChecked(True)
+reports = dock.put_doy_other({'variable': 'SCD', 'sensor': 'Modis'}, True, 'other_variable')
+assert reports and dock.doy_other.currentData() is None, reports
+dock.step.setCurrentIndex(dock.step.findData('annual'))
+dock.doy.setChecked(False)
+assert dock.put_doy(True, True, 'doy') and not dock.doy.isChecked()
+print('SMOD and the right axis: OK')
 plugin.unload()
 QgsProject.instance().removeAllMapLayers()
 print('OK')

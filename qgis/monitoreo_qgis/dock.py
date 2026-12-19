@@ -26,7 +26,7 @@ from qgis.core import (Qgis, QgsApplication, QgsColorRampShader, QgsContrastEnha
                        QgsVectorLayer)
 from qgis.gui import QgsCheckableComboBox, QgsCollapsibleGroupBox, QgsFieldComboBox, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QPoint, Qt, QTime, QTimer, QUrl
-from qgis.PyQt.QtGui import QColor, QDesktopServices, QPixmap
+from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                  QPushButton, QScrollArea, QInputDialog, QMenu, QTabWidget, QToolButton, QVBoxLayout,
@@ -58,6 +58,8 @@ ONLY_METRICS = [('Days (snow cover)', 'days'), ('Melt-out day (snow)', 'melt')]
 # the steps of the variables with one value per year (the snow melt-out day, composite.check_step): only Annual
 YEARLY_METRICS = ('melt',)
 STATS = [('Mean', 'mean'), ('Median', 'median'), ('Minimum', 'min'), ('Maximum', 'max')] + SPREADS + PERCENTILES
+DOY_TIP = ('The chart with a line per year (from January to December), to compare the years: the snow seasons, the '
+           'greening of each spring... Not with the annual step')
 TEMPORAL = [('Whole period', 'period'), ('Each year, then between years', 'annual'),
             ('Each month, then between years', 'monthly')]
 # the chart by day of the year: a line per year, or the seasonal profile, a metric between the years of the values of
@@ -597,6 +599,53 @@ def combo(items, current=None):
 	if current is not None:
 		c.setCurrentIndex([v for _, v in items].index(current))
 	return c
+
+
+def note_style(label):
+	"""LABEL as a note: small and in the muted colour of the palette of the theme (its placeholder text), which reads on
+	the light and the dark themes, not a fixed grey."""
+	label.setStyleSheet('font-size: 11px;')
+	label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+	return label
+
+
+def right_axis_ok(other, metric, left=None):
+	"""Whether the variable OTHER of the catalog (a dict with variable, sensor and, if it has only one, metric) can go on
+	the right axis of the chart by day of the year with the metric METRIC of the images of the variable LEFT of the left
+	axis: computed as the first one (services._other_spec), so only with its own metric if it has one (the days of SCD,
+	the melt-out day of SMOD, the mean of SCF and CF...) and never with the metric of another one (days, melt), and not
+	the variable of the left axis itself."""
+	if left and (other['variable'], other['sensor']) == (left.get('variable'), left.get('sensor')):
+		return False
+	own = other.get('metric')
+	return metric == own if own else metric not in dict(ONLY_METRICS).values() and metric not in YEARLY_METRICS
+
+
+def temporal_ok(value, yearly):
+	"""Whether the temporal aggregation VALUE can be chosen: with one value per year (YEARLY, SMOD), only the whole period
+	or each year."""
+	return not yearly or value in ('period', 'annual')
+
+
+def enable_items(box, ok):
+	"""The items of the list BOX whose value OK(value) refuses, greyed out (not chosen); the current one, if refused,
+	moved to the first one allowed."""
+	model = box.model()
+	for i in range(box.count()):
+		item = model.item(i) if hasattr(model, 'item') else None
+		if item is not None:
+			item.setEnabled(bool(ok(box.itemData(i))))
+	if not ok(box.currentData()):
+		allowed = [i for i in range(box.count()) if ok(box.itemData(i))]
+		if allowed:
+			box.setCurrentIndex(allowed[0])
+
+
+def item_enabled(box, i):
+	"""Whether the item I of the list BOX can be chosen (not greyed out by enable_items)."""
+	model = box.model() if hasattr(box, 'model') else None
+	item = model.item(i) if hasattr(model, 'item') else None
+	return item is None or item.isEnabled()
 
 
 def item_index(box, value=None, test=None):
@@ -1366,7 +1415,7 @@ class MonitorEODock(QDockWidget):
 		# than Data, whose groups set it (refresh_titles)
 		self.context = QLabel()
 		self.context.setWordWrap(True)
-		self.context.setStyleSheet('font-size: 11px; color: #444;')
+		note_style(self.context)
 		main.addWidget(self.context)
 		# the groups of the panel in tabs, each group folded under its title as the sections of the Earth Engine app
 		# (Section): the data (region, variable, pixel filters), then the analyses
@@ -1654,8 +1703,7 @@ class MonitorEODock(QDockWidget):
 		f.addRow(chart)
 		series_form, f = f, QFormLayout(chart.content)
 		self.doy = QCheckBox('a line per year, over the days of the year')
-		self.doy.setToolTip('The chart with a line per year (from January to December), to compare the years: the '
-		                    'snow seasons, the greening of each spring... Not with the annual step')
+		self.doy.setToolTip(DOY_TIP)
 		f.addRow('Line per year', info(self.doy, HELP['doy']))
 		# the seasonal profile instead of a line per year: a metric between the years of each step of the year, and a
 		# second variable of the catalog with dates on a right axis (services.time_series: interannual, other_variable)
@@ -1677,6 +1725,8 @@ class MonitorEODock(QDockWidget):
 		f.addRow('Between years', info(self.doy_interannual, HELP['doy_interannual']))
 		f.addRow('Right axis', info(self.doy_other, HELP['doy_other']))
 		self.doy.toggled.connect(self.doy_changed)
+		self.step.currentIndexChanged.connect(self.doy_changed)
+		self.ts_metric.currentIndexChanged.connect(self.doy_changed)
 		self.doy_interannual.currentIndexChanged.connect(self.doy_interannual_changed)
 		self.doy_other.currentIndexChanged.connect(self.doy_other_changed)
 		self.doy_changed()
@@ -2031,7 +2081,7 @@ class MonitorEODock(QDockWidget):
 	def chart_summary(self):
 		"""The options of the chart of the series that are not the default ones."""
 		parts = []
-		if self.doy.isChecked():
+		if self.doy.isChecked() and self.doy.isEnabled():
 			parts.append('a line per year')
 		if self.doy_interannual.isEnabled() and self.doy_interannual.currentData():
 			parts.append(self.doy_interannual.currentText())
@@ -2209,7 +2259,7 @@ class MonitorEODock(QDockWidget):
 		self.asset_label = QLabel(READ_HINT)  # title, source, licence and page of the data read
 		self.asset_label.setWordWrap(True)
 		self.asset_label.setOpenExternalLinks(True)
-		self.asset_label.setStyleSheet('font-size: 11px; color: #444;')
+		note_style(self.asset_label)
 		form.addRow(self.asset_label)
 		# connected once filled: every change reaches the entry of the list Variable
 		self.asset_id.textEdited.connect(lambda text: self.asset_edited())
@@ -2273,7 +2323,7 @@ class MonitorEODock(QDockWidget):
 		label = QLabel(f'MonitorEO {plugin_version()}' + (f' · released {released}' if released else ''))
 		label.setToolTip(f'QGIS plugin {plugin_version()}, with the package monitoreo {monitoreo.__version__}' +
 		                 (f', released on {released}' if released else ''))
-		label.setStyleSheet('font-size: 11px; color: #666;')
+		note_style(label)
 		self.version_text = label.text()
 		return label
 
@@ -2318,7 +2368,7 @@ class MonitorEODock(QDockWidget):
 			label = QLabel(text)
 			label.setWordWrap(True)
 			label.setOpenExternalLinks(True)
-			label.setStyleSheet('font-size: 11px; color: #444;')
+			note_style(label)
 			lay.addWidget(label)
 		return box
 
@@ -2495,7 +2545,7 @@ class MonitorEODock(QDockWidget):
 			listed = ', '.join(str(box.itemData(j)) for j in range(box.count()))
 			return [missing(name, value, f'not in its list in the panel: {listed}')] if given else []
 		if i != box.currentIndex():
-			if not box.isEnabled():
+			if not box.isEnabled() or not item_enabled(box, i):  # the list or only this item (SMOD: each month)
 				return [missing(name, value, box.toolTip() or 'greyed out in the panel')] if given else []
 			box.setCurrentIndex(i)
 		return []
@@ -2803,6 +2853,8 @@ class MonitorEODock(QDockWidget):
 		return []
 
 	def put_doy(self, value, given, name):
+		if value and not self.doy.isEnabled():  # the annual step: one value per year has no days of the year
+			return [missing(name, value, self.doy.toolTip())] if given else []
 		self.doy.setChecked(bool(value))
 		return []
 
@@ -2813,6 +2865,9 @@ class MonitorEODock(QDockWidget):
 			return [missing(name, value['variable'], 'not a variable with dates of the panel (Right axis)')]
 		if i != self.doy_other.currentIndex() and not self.doy_other.isEnabled():
 			return [missing(name, value['variable'], 'only with Chart checked')] if given else []
+		if not item_enabled(self.doy_other, i):  # not with the metric of the images, or the variable itself
+			return [missing(name, value['variable'], f'not with the metric {self.ts_metric.currentData()} of the images '
+			                'nor as the variable of the left axis (greyed out in Right axis)')] if given else []
 		self.doy_other.setCurrentIndex(i)
 		return []
 
@@ -3788,9 +3843,21 @@ class MonitorEODock(QDockWidget):
 		return args
 
 	def doy_changed(self):
-		"""Between years and Right axis: only with the chart by day of the year."""
+		"""Line per year: greyed out with the annual step (one value per year has no days of the year), and Between years
+		and Right axis only with it; in Right axis, greyed out the variables that cannot be computed with the metric of
+		the images (right_axis_ok: SCD and SMOD only with theirs, no other one with theirs) and the variable itself."""
+		if not hasattr(self, 'doy_other'):  # not built yet
+			return
+		annual = self.step.currentData() == 'annual'
+		self.doy.setEnabled(not annual)
+		self.doy.setToolTip('Not with the annual step: one value per year has no days of the year' if annual else
+		                    DOY_TIP)
+		on = self.doy.isChecked() and not annual
 		for w in (self.doy_interannual, self.doy_other):
-			w.setEnabled(self.doy.isChecked())
+			w.setEnabled(on)
+		left, metric = self.variable.currentData() or {}, self.ts_metric.currentData()
+		enable_items(self.doy_other, lambda o: o is None or right_axis_ok(
+			dict(o, metric=catalog.find(o['variable'], o['sensor']).get('metric')), metric, left))
 
 	def doy_interannual_changed(self):
 		"""A line per year: no variable on the right axis (a line per variable needs a metric between the years)."""
@@ -3852,8 +3919,9 @@ class MonitorEODock(QDockWidget):
 				w.setCurrentIndex(max(0, w.findData(value)))
 			w.setEnabled(not yearly)
 			w.setToolTip(f"{v['variable']} has one value per year: the step is Annual" if yearly else '')
-		if yearly and self.temporal.currentData() not in ('period', 'annual'):
-			self.temporal.setCurrentIndex(max(0, self.temporal.findData('period')))
+		# the temporal aggregation: each month greyed out (one value per year), not only moved to the whole period
+		enable_items(self.temporal, lambda t: temporal_ok(t, yearly))
+		self.temporal.setToolTip(f"{v['variable']} has one value per year: the whole period or each year" if yearly else '')
 		for w in (self.compare_on, self.season_on, self.season_start, self.season_end,
 		          self.temporal, self.interannual, self.series_box, self.trends_box, self.animation_box,
 		          self.export_series_button):
@@ -3887,6 +3955,7 @@ class MonitorEODock(QDockWidget):
 			             f"Fixed filters of {v['variable']}: they cannot be changed" if fixed is not None else
 			             f"Off with {v['variable']}: removing the pixels with {k} would remove what it measures")
 		self.update_map_kind()
+		self.doy_changed()
 
 	def update_map_kind(self):
 		"""The list Layer of the group Map (the map of the variable, its true colour or both): only for the variables

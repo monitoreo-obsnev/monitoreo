@@ -860,3 +860,26 @@ def test_the_landsat_options_and_the_minimum_coverage(plugin, monkeypatch, tmp_p
 		_, fields, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'harmonize': text}))
 		assert fields['quality']['value']['filters']['harmonize'] is False, text
 		assert not [r for r in reports if 'harmonize' in r['name']], (text, reports)
+
+
+def test_the_right_axis_and_the_temporal_aggregation_offer_only_what_can_be_computed(plugin):
+	"""The chart by day of the year takes on its right axis only the variables that can be computed with the metric of
+	the images (SCD only with the days with snow, SMOD only with the melt-out day, the SCF only with the mean, no other
+	one with those) and not the variable of the left axis; with one value per year (SMOD), the temporal aggregation is
+	the whole period or each year (qgis/test_rgb_offline.py checks the lists greyed out in QGIS)."""
+	dock = plugin.dock
+	ok = dock.right_axis_ok
+	ndvi, ndsi = {'variable': 'NDVI', 'sensor': 'Sentinel-2'}, {'variable': 'NDSI', 'sensor': 'Sentinel-2'}
+	scd, smod = {'variable': 'SCD', 'sensor': 'Modis', 'metric': 'days'}, {'variable': 'SMOD', 'sensor': 'Modis', 'metric': 'melt'}
+	scf = {'variable': 'SCF', 'sensor': 'Modis', 'metric': 'mean'}
+	assert ok(ndsi, 'mean', ndvi) and ok(ndsi, 'max', ndvi) and ok(scf, 'mean', ndvi)
+	assert not ok(ndvi, 'mean', ndvi)  # the variable of the left axis
+	assert not ok(scd, 'mean', ndvi) and not ok(smod, 'mean', ndvi) and not ok(scf, 'max', ndvi)
+	assert ok(scd, 'days', {'variable': 'SCD', 'sensor': 'Landsat'}) and not ok(ndsi, 'days', scd)
+	assert not ok(ndsi, 'melt', smod)
+	assert [t for _, t in dock.TEMPORAL if dock.temporal_ok(t, True)] == ['period', 'annual']
+	assert [t for _, t in dock.TEMPORAL if dock.temporal_ok(t, False)] == ['period', 'annual', 'monthly']
+	# the notes of the panel in the colours of the palette of the theme, not a fixed grey
+	with open(os.path.join(ROOT, 'qgis', 'monitoreo_qgis', 'dock.py'), encoding='utf-8') as f:
+		source = f.read()
+	assert 'color: #444' not in source and 'color: #666' not in source and 'note_style(self.context)' in source
