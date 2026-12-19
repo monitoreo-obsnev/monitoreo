@@ -109,6 +109,10 @@ HELP = {
 		'<li><b>Sea or ocean (IHO)</b>: a sea area of the International Hydrographic Organization (Marine Regions), '
 		'searched by its name.</li>'
 		'<li><b>Sea at the center of the map</b>: the sea area of the IHO that contains the center of the view.</li>'
+		'<li><b>Burnt area (EFFIS)</b>: the official perimeter of a fire of the European Forest Fire Information '
+		'System, searched in the map extent.</li>'
+		'<li><b>Copernicus EMS activation</b>: the observed event (the burnt area...) of a rapid mapping activation of '
+		'the Copernicus Emergency Management Service, by its code.</li>'
 		'</ul><p>A region of more than 100,000 km² (a country, a biome, most seas) is a large area: its statistics, '
 		'series and the layers of its maps are computed by default on pixels of 1 to 10 km (its export to Google Drive, '
 		'on the pixels of the data).</p>' + manual('Concepts#regions'),
@@ -139,6 +143,21 @@ HELP = {
 		'accents) or by their code of the INE (5 digits, e.g. 18134, Monachil). The country is Spain. Each entry tells '
 		'the municipality, its province and its code of the INE; the results over it cite the IGN.</li></ul>'
 		+ manual('QGIS-plugin#2-choose-the-region'),
+	'effis':
+		'<p>Move the map to the fire, write its year if you like (and the least hectares) and press <b>Search</b> (or '
+		'Enter): the list <b>Burnt area</b> brings up to 50 burnt areas of the <a '
+		'href="https://forest-fire.emergency.copernicus.eu/">European Forest Fire Information System</a> (EFFIS, from '
+		'2000) that touch the map extent, the largest first, with their place, first day and hectares. Their '
+		'perimeters are downloaded from EFFIS (without Earth Engine) and kept for 7 days; the results over them cite '
+		'EFFIS. In the parameters, <code>{"effis_id": ID}</code>.</p>'
+		+ manual('Concepts#regions'),
+	'ems':
+		'<p>The code of a rapid mapping activation of the <a href="https://mapping.emergency.copernicus.eu/">Copernicus '
+		'Emergency Management Service</a> (e.g. EMSR686): the observed event of each of its areas of interest (AOI), '
+		'from its grading product or, without one, its last delineation, downloaded without Earth Engine. AOI, '
+		'monitoring and Product choose one area, one monitoring product or the kind of product. The results over it '
+		'cite the activation. In the parameters, <code>{"ems": "EMSR686"}</code>.</p>'
+		+ manual('Concepts#regions'),
 	'sea':
 		'<p>Write part of the name of an ocean or sea, in English (e.g. Alboran, Biscay, Mediterranean), and press '
 		'<b>Search</b> (or Enter): the list <b>Sea</b> brings up to 30 of the 101 sea areas of the International '
@@ -766,6 +785,16 @@ HELP = {
 		'before it, as in Miller &amp; Thode 2007, whose classes come from field plots measured one year after the '
 		'fire.</p>'
 		'<p>At first, those of the example of the manual: the fire of August 2023 in Teide National Park.</p>'
+		+ manual('QGIS-plugin#9-burn-severity-of-a-fire'),
+	'fire_metric':
+		'<p>The metric of the images of each period on each pixel, the NBR before and after: the <b>median</b> by '
+		'default, which leaves out the clouds and shadows that the filters miss; the mean, the minimum, the maximum or a '
+		'percentile instead (the parameter <code>metric</code>).</p>'
+		+ manual('QGIS-plugin#9-burn-severity-of-a-fire'),
+	'fire_season':
+		'<p>With the check box <b>only</b>, only the days between those two dates (MM-DD) of each year count, in both '
+		'periods (the parameter <code>season</code>): e.g. the summers of two years, before and after the fire, so that '
+		'the vegetation is compared in the same season.</p>'
 		+ manual('QGIS-plugin#9-burn-severity-of-a-fire'),
 }
 

@@ -218,7 +218,7 @@ def test_the_panel_has_the_mode_sea():
 	assert "['wdpa', 'admin', 'ecoregion', 'biome', 'island', 'sea', 'view', 'draw']" in ui
 	assert "setRegion(sea, names[0], {sea_at: [coords.lon, coords.lat]}, undefined, 'sea')" in ui  # a click on the map
 	assert "setRegion(mo.seaRegion([mrgid]), state.seaNames[mrgid], {sea: mrgid}, undefined, 'sea')" in ui
-	assert "'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point'];" in ui
+	assert "'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems'," in ui
 	assert "} else if (k === 'sea' || k === 'sea_at') {" in ui  # from some parameters
 
 

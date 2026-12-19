@@ -26,6 +26,17 @@ var MonitorEO = (function () {
 		throw new Error('no entry with ref ' + ref + ' in the catalog of MonitorEO');
 	}
 
+	// The short name of the Earth Engine collection COL in the lists of variables (dock.collection_label of the QGIS
+	// plugin): its last part (MOD13Q1), or its last two when another collection of the catalog ends as it does
+	// (MODIS-Aqua/L3SMI and MODIS-Terra/L3SMI: the Chl-a of Aqua and of Terra)
+	function colLabel(col) {
+		var parts = String(col || '').replace(/\/+$/, '').split('/'), last = parts[parts.length - 1];
+		var shared = variables().some(function (e) {
+			return e.col && e.col !== col && String(e.col).replace(/\/+$/, '').split('/').pop() === last;
+		});
+		return shared && parts.length > 1 ? parts.slice(-2).join('/') : last;
+	}
+
 	// catalog.name_key: NAME (of a variable or a sensor) as the catalog compares it, in lower case and without spaces
 	function nameKey(name) {
 		return String(name).toLowerCase().replace(/ /g, '');
@@ -3670,9 +3681,10 @@ var MonitorEO = (function () {
 
 	// timeseries.table: ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS
 	// and region of REGIONS, computed on pixels of SCALE metres in CRS; with MIN_COVERAGE, also coverage, and no value
-	// below it
-	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage) {
+	// below it; with COVERAGE, coverage without a minimum (image_count)
+	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage, coverage) {
 		minCoverage = checkMinCoverage(minCoverage);
+		var covered = Boolean(coverage) || minCoverage !== null;
 		var grid = gridArgs(entryOf(s), scale, crs);  // MODIS at its resolution: on its own grid
 		var col = collection(s, regions.geometry(), scale);
 		checkMetric(metric);
@@ -3686,7 +3698,7 @@ var MonitorEO = (function () {
 			return reduceSpan(col, red, st[0], st[1]).rename(bands[i]);
 		}));
 		var nImages = ee.List(steps.map(function (st) { return col.filterDate(st[0], st[1]).size(); }));
-		if (minCoverage !== null) {  // the pixels of each region (those that where and the land cover mask keep), apart:
+		if (covered) {  // the pixels of each region (those that where and the land cover mask keep), apart:
 			// a band more would change the names of the outputs of the steps (those of count are the names of the bands)
 			var total = (whereMask(s, regions.geometry(), scale) || ee.Image(1)).rename('total');
 			regions = regions.map(function (f) {
@@ -3709,12 +3721,14 @@ var MonitorEO = (function () {
 				var props = {region: f.get('name'), date: st[0],
 					value: onlyCount ? f.get(counted[i]) : statValue(f, stat, out, prefix[i]),
 					n_pixels: f.get(counted[i]), n_images: nImages.get(i)};
-				if (minCoverage !== null) {  // the fraction of the pixels of the region with a value (none without its count)
+				if (covered) {  // the fraction of the pixels of the region with a value (none without its count)
 					var all = ee.Number(f.get('total_count')), valid = f.get(counted[i]);
 					var cover = ee.Algorithms.If(valid, ee.Algorithms.If(all.gt(0), ee.Number(valid).divide(all), 0), null);
 					props.coverage = cover;
-					props.value = ee.Algorithms.If(ee.Algorithms.IsEqual(cover, null), props.value,
-						ee.Algorithms.If(ee.Number(cover).gte(minCoverage), props.value, null));
+					if (minCoverage !== null) {
+						props.value = ee.Algorithms.If(ee.Algorithms.IsEqual(cover, null), props.value,
+							ee.Algorithms.If(ee.Number(cover).gte(minCoverage), props.value, null));
+					}
 				}
 				return ee.Feature(null, props);
 			}));
@@ -3724,10 +3738,11 @@ var MonitorEO = (function () {
 	// timeseries.series (with timeseries._fetch): the rows of STEPS, requested in blocks of at most MAX_ROWS rows,
 	// split in two when Earth Engine runs out of memory or time and repeated when it is busy.
 	// done(error, rows), progress(done steps, total) after each block. With MIN_COVERAGE, also coverage in each row, and
-	// no value in the steps below it (see seriesTable)
-	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage) {
+	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum
+	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage) {
 		onlyMetric(entryOf(s), metric);
 		minCoverage = checkMinCoverage(minCoverage);
+		var covered = Boolean(coverage) || minCoverage !== null;
 		var block = Math.max(1, Math.min(Math.floor(MAX_ROWS / Math.max(nRegions, 1)), MAX_STEPS));
 		var blocks = [];
 		for (var i = 0; i < steps.length; i += block) blocks.push(steps.slice(i, i + block));
@@ -3737,13 +3752,13 @@ var MonitorEO = (function () {
 
 		function fetch(part, attempt, next) {
 			withNotes(noted, function () {
-				return seriesTable(s, regions, metric, stat, scale, part, crs, null, minCoverage);
+				return seriesTable(s, regions, metric, stat, scale, part, crs, null, minCoverage, coverage);
 			}).evaluate(function (fc, error) {
 				if (!error) {
 					fc.features.forEach(function (f) {
 						// Earth Engine leaves out the null properties: a step without images has no value
 						var r = {value: null, n_pixels: 0};
-						if (minCoverage !== null) r.coverage = 0;
+						if (covered) r.coverage = 0;
 						for (var k in f.properties) r[k] = f.properties[k];
 						r.region = String(r.region);
 						rows.push(r);
@@ -6002,7 +6017,7 @@ var MonitorEO = (function () {
 		landsat7Warning: landsat7Warning,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
 		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
-		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER,
+		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER, colLabel: colLabel,
 		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
 		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
 		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,

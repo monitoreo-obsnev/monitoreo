@@ -121,10 +121,17 @@
         </select></label>
         <label class="radio"><input type="checkbox" id="an-topo"> Corrección topográfica SCS+C (reflectancia de Landsat)</label>
         <label class="radio"><input type="checkbox" id="an-snowndsi"> Nieve también por su NDSI ≥ 0,4 (Sentinel-2 y Landsat)</label>
+        <label class="radio"><input type="checkbox" id="an-harmonize" checked> Armonizar Landsat 5 y 7 con Landsat 8 y 9</label>
+        <label>Landsat 7 después de 2003 <select id="an-landsat7">
+          <option value="">no</option>
+          <option value="gap">solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)</option>
+          <option value="all">sí (con franjas sin datos)</option>
+        </select></label>
         <div class="row between" style="margin-top:6px">
           <div id="an-varinfo" class="muted small"></div>
           <button id="an-help" class="small" title="Qué mide y cómo se calcula (manual)" aria-label="Qué mide y cómo se calcula (manual)">?</button>
         </div>
+        <div id="an-warn" class="warn small hidden" role="status" aria-live="polite"></div>
         <div class="row wrap">
           <button id="an-value" class="primary">Valor del periodo</button>
           <button id="an-series">Serie temporal</button>

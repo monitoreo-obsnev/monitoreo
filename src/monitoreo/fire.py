@@ -41,6 +41,8 @@ References (monitoreo.references gives them, with those of the data, with each r
       Greece. Remote Sensing of Environment, 114(11), 2548–2563. https://doi.org/10.1016/j.rse.2010.05.029
 """
 
+import json
+
 import ee
 
 from . import sensors
@@ -306,10 +308,40 @@ def perimeter(value, burned_min, regions, scale, crs, min_ha=PERIMETER_MIN_HA, k
 	return regions.map(one)
 
 
+def valid_polygons(geometry):
+	"""GEOMETRY (GeoJSON) of the perimeter, valid: the polygons of reduceToVectors with eight neighbours touch
+	themselves, or each other, by a corner (a self-intersection for GEOS, GDAL and QGIS), so it is repaired with
+	MakeValid of GDAL (Buffer(0) if GDAL has no MakeValid) and only its polygons are kept, as a MultiPolygon: the pixel
+	joined by a corner becomes a polygon of its own, without losing any area. Without GDAL, or with no polygon,
+	GEOMETRY as it came."""
+	if not geometry or not geometry.get('coordinates'):
+		return geometry
+	try:
+		from . import areas
+		ogr = areas._ogr()
+	except ImportError:
+		return geometry
+	try:  # OGR with exceptions (areas._ogr): an error of GDAL (e.g. built without GEOS) keeps GEOMETRY as it came
+		g = ogr.CreateGeometryFromJson(json.dumps(geometry))
+		if g is None or g.IsValid():
+			return geometry
+		try:
+			fixed = g.MakeValid()
+		except (AttributeError, RuntimeError):  # GDAL without MakeValid (before 3.0) or without its GEOS
+			fixed = g.Buffer(0)
+		if fixed is None or fixed.IsEmpty():
+			return geometry
+		fixed = areas._polygons(fixed, ogr)
+		return json.loads(fixed.ExportToJson()) if fixed is not None and fixed.IsValid() else geometry
+	except RuntimeError:
+		return geometry
+
+
 def perimeter_rows(features):
-	"""[{region, ha, patches, geometry (GeoJSON)}] of the features of perimeter (getInfo)."""
+	"""[{region, ha, patches, geometry (GeoJSON, valid: valid_polygons)}] of the features of perimeter (getInfo)."""
 	return [{'region': str(f['properties'].get('name')), 'ha': f['properties'].get('ha') or 0.0,
-	         'patches': int(f['properties'].get('patches') or 0), 'geometry': f.get('geometry')} for f in features]
+	         'patches': int(f['properties'].get('patches') or 0), 'geometry': valid_polygons(f.get('geometry'))}
+	        for f in features]
 
 
 def table(groups, region, index='dNBR'):

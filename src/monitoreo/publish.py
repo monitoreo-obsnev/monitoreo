@@ -151,9 +151,9 @@ ANIMATIONS = ('.gif', '.mp4')  # the files of the animations (services.timelapse
 # the chart of the CSV of each tool (the others, from its columns: burn_severity has the chart of the severity classes
 # with the dNBR and the RdNBR, and a table of the statistics of each region with the RBR, without classes)
 CHARTS = {'time_series': 'series', 'trend_table': 'trends', 'compare_series': 'comparison', 'area_by_class': 'areas',
-          'transect': 'transect', 'anomalies': 'anomalies'}
+          'transect': 'transect', 'anomalies': 'anomalies', 'image_count': 'images'}
 CHART_TYPES = ('series', 'trends', 'comparison', 'burn_severity', 'areas', 'transitions', 'transect', 'zones', 'doy',
-               'doy_profile', 'series_two', 'anomalies', 'table')
+               'doy_profile', 'series_two', 'anomalies', 'images', 'table')
 
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
           'November', 'December']

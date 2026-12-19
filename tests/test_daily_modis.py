@@ -203,3 +203,27 @@ def test_the_qgis_plugin(plugin, monkeypatch, tmp_path):  # noqa: F811
 	panel.view_zenith.enabled = False
 	_, fields, _ = plugin.dock.panel_fields('map_layer', dict(args, quality={'view_zenith': 25}))
 	assert [r['name'] for r in panel.put_quality(fields['quality']['value'], True, 'quality')] == ['quality.view_zenith']
+
+
+def test_the_qgis_plugin_for_the_right_axis(plugin, monkeypatch, tmp_path):  # noqa: F811
+	"""The NDVI on the left and the daily NDWI of MODIS on the right axis of a seasonal profile: the view zenith angle
+	enabled for that axis only (services.time_series gives it to the axis that can have it), and written only with the
+	profile; without the profile or with another right axis, greyed out."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	panel.doy_other.items.append(('NDWI (Modis, MOD09GA)', {'variable': 'NDWI', 'sensor': 'Modis', 'collection': TERRA}))
+	panel.zenith_enabled()
+	assert not panel.view_zenith.isEnabled()  # NDVI on the left, nothing on the right
+	panel.doy.setChecked(True)
+	panel.doy_other.setCurrentIndex(2)
+	panel.zenith_enabled()
+	assert panel.view_zenith.isEnabled() and panel.view_zenith.tip == 'Only for the variable of the right axis'
+	panel.view_zenith_degrees.setValue(30.0)
+	assert 'view_zenith' not in panel.quality_args()  # the left axis alone: not its option
+	assert panel.quality_args(own=True, auto=True, right=True)['view_zenith'] == 30.0
+	panel.doy_other.setCurrentIndex(1)  # the NDSI of Sentinel-2 on the right: greyed out again
+	panel.zenith_enabled()
+	assert not panel.view_zenith.isEnabled() and 'view_zenith' not in panel.quality_args(right=True)
+	panel.doy_other.setCurrentIndex(2)
+	panel.doy.setChecked(False)  # no profile: no right axis
+	panel.zenith_enabled()
+	assert not panel.view_zenith.isEnabled()

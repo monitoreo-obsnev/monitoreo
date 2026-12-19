@@ -136,7 +136,8 @@ def test_the_results_keep_and_show_their_warnings():
 	assert out['card'] == out['across'] + out['before'] and out['old'] == []
 	# every spec of the app is made with new notes, and every result keeps its warnings
 	assert app.count('mo.spec(') == app.count('noted(function () { return mo.spec(')
-	assert app.count('warnings: c.warnings') == 4  # value, series, trend, layer (the quick card, of each variable)
+	# value and layer (with those of the whole period), series and trend (the quick card, of each variable)
+	assert app.count('warnings: c.warnings') == 2 and app.count('warnings: c.whole.concat(c.warnings)') == 2
 	assert "warningsOf(r).map(function (w) { return '<div class=\"warn\">" in app
 	ai = read(WWW, 'ai.js')
 	assert 'o.avisos = r.warnings' in ai and 'avisos: x.warnings' in ai
@@ -542,7 +543,8 @@ def test_the_own_metric_the_step_of_the_melt_the_checks_first_and_cancel():
 	                     ('Tendencia', 'function () { var c = chosen(); trendYears(c); return c; }')):
 		assert re.search(r"run\(t\('" + label + r"'\), function \(p, project, c(, say)?\) \{.*?\}, " + re.escape(check) + r"\);",
 		                 app, re.S), label
-	assert app.count('chosen()') == 3  # its definition and the checks of the series and the trend: none inside a run
+	# its definition, the checks of the series and the trend and the warnings of the form: none inside a run
+	assert app.count('chosen()') == 4 and 'var c = chosen();' in app_function(app, 'formWarnings')
 	assert 'mo.checkStep(params.metric, params.step);' in app_function(app, 'analysis')
 	for text in ('días con nieve', 'día de fusión de la nieve', 'Cancelar el cálculo'):
 		assert f'"{text}"' in read(WWW, 'en.js'), text
@@ -560,7 +562,8 @@ global.ee = nothing();
 });
 global.mo = MonitorEO;
 global.t = function (x) { return x; };
-var els = {'an-topo': {checked: false}, 'an-snowndsi': {checked: false}, 'an-water': {value: 'qa'}};
+var els = {'an-topo': {checked: false}, 'an-snowndsi': {checked: false}, 'an-water': {value: 'qa'},
+	'an-harmonize': {checked: true}, 'an-landsat7': {value: ''}};
 global.$ = function (id) { return els[id]; };
 vm.runInThisContext(input.functions);
 var out = {};
@@ -597,3 +600,82 @@ def test_the_water_removed_in_the_field_app():
 	assert all(f'<option value="{v}">' in html for v in ('qa', 'permanent', 'off')) and 'id="an-water"' in html
 	english = read(WWW, 'en.js')
 	assert '"Agua que se quita": "Water removed"' in english and '"sin el agua permanente (JRC)"' in english
+
+
+FIRE_LANDSAT = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+global.mo = MonitorEO;
+global.t = function (x) { var a = arguments; return x.replace(/\{(\d)\}/g, function (m, k) { return a[+k + 1]; }); };
+var els = {'an-topo': {checked: false}, 'an-snowndsi': {checked: false}, 'an-water': {value: 'qa'},
+	'an-harmonize': {checked: true}, 'an-landsat7': {value: ''}};
+global.$ = function (id) { return els[id]; };
+vm.runInThisContext(input.functions);
+var out = {}, burn = mo.findEntry('BURNDATE', 'Modis', 'MODIS/061/MCD64A1'),
+	cci = mo.findEntry('BURNDATE', 'Modis', 'ESA/CCI/FireCCI/5_1'), ndvi = mo.findEntry('NDVI', 'Landsat'),
+	s2 = mo.findEntry('NDVI', 'Sentinel-2');
+function run(e, o) {
+	var a = analysis(Object.assign({ref: e.ref, period: ['2021-06-01', '2021-09-30']}, o));
+	return {metric: a.params.metric, quality: a.params.quality || {}, warnings: a.warnings, whole: a.whole};
+}
+out.burnMean = run(burn, {metric: 'mean'});
+out.burnNone = run(burn, {});
+out.burnYears = run(burn, {period: ['2020-06-01', '2021-09-30'], metric: 'min'});
+out.cciAfter = run(cci, {period: ['2021-06-01', '2021-09-30']});
+out.cciIn = run(cci, {period: ['2019-06-01', '2019-09-30']});
+out.landsat = run(ndvi, {period: ['2011-01-01', '2013-12-31'], quality: {harmonize: false, landsat7: 'gap'}});
+out.landsatAll = run(ndvi, {period: ['2011-01-01', '2013-12-31'], quality: {landsat7: true}});
+out.s2 = run(s2, {quality: {harmonize: false, landsat7: 'gap'}});
+els['an-harmonize'].checked = false; els['an-landsat7'].value = 'all';
+out.form = [qualityOf(ndvi), qualityOf(s2)];
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_burndate_its_metric_its_years_and_dates_and_the_options_of_landsat():
+	"""BURNDATE is computed with its only metric (min), said when another is asked for; a period of several years and
+	the dates after FireCCI51 (which ends in 2020) are warned, in the form before computing too; Landsat 7 after 2003
+	(true or 'gap') and harmonize off, from the form and the assistant, only for the variables of Landsat (said for
+	the others)."""
+	app = read(WWW, 'app.js')
+	functions = ''.join(app_function(app, n) for n in ('measuredOff', 'snowNdsiApplies', 'qualityOf', 'noted',
+	                                                      'analysis'))
+	functions = re.search(r"  var BURNDATE_YEARS = '[^\n]*\n", app).group(0) + functions
+	run = subprocess.run(['node', '-e', FIRE_LANDSAT], input=json.dumps({'lib': os.path.join(ROOT, 'gee'),
+	                                                                     'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['burnMean']['metric'] == 'min' and 'BURNDATE solo tiene la métrica min' in out['burnMean']['warnings'][0]
+	assert out['burnNone']['metric'] == 'min' and out['burnNone']['warnings'] == []
+	# several years: a warning of the value and the layer of the period, not of a series or a trend (they have steps)
+	assert out['burnYears']['warnings'] == [] and len(out['burnYears']['whole']) == 1
+	assert 'el valor o la capa de un periodo de varios años' in out['burnYears']['whole'][0]
+	assert out['burnMean']['whole'] == [] and out['cciIn']['whole'] == []
+	for name in ('computeValue', 'computeLayer'):
+		assert 'warnings: c.whole.concat(c.warnings)' in app_function(app, name), name
+	for name in ('computeSeries', 'computeTrend'):
+		assert 'c.whole' not in app_function(app, name), name
+	assert 'w = c.whole.concat(c.warnings);' in app_function(app, 'formWarnings')
+	assert any('end on 2020-12-01' in w and 'begins after them' in w for w in out['cciAfter']['warnings'])
+	assert out['cciIn']['warnings'] == []
+	assert out['landsat']['quality'] == {'harmonize': False, 'landsat7': 'gap'}
+	assert out['landsatAll']['quality'] == {'landsat7': True}
+	assert out['s2']['quality'] == {} and len(out['s2']['warnings']) == 2
+	assert 'no es una variable de Landsat' in out['s2']['warnings'][1]
+	assert out['form'] == [{'harmonize': False, 'landsat7': True}, {}]
+	html = read(WWW, 'index.html')
+	assert 'id="an-harmonize" checked' in html and 'id="an-landsat7"' in html and 'id="an-warn"' in html
+	assert 'formWarnings();' in app_function(app, 'varInfo')
+	en = read(WWW, 'en.js')
+	assert re.search(r"var BURNDATE_YEARS = '([^']*)'", app).group(1) in en
+	ai = read(WWW, 'ai.js')
+	assert "metric: a.metrica," in ai and ai.count('armonizar: P_ARM, landsat7: P_L7') == 4
+	assert "landsat7: a.landsat7 === 'all' ? true : a.landsat7 === 'gap' ? 'gap' : false" in ai
+	assert '10. Incendios: BURNDATE' in ai and 'FireCCI51 termina el 2020-12-31' in ai and '11. Landsat' in ai

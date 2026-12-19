@@ -36,7 +36,7 @@ from . import deps
 
 deps.setup_path()
 from monitoreo import (areas, assets, catalog, categorical, classes, fire, landcover, maps,  # noqa: E402
-                       municipalities, parameters, seas, sensors, services, steps, timeseries, trends)
+                       municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
 from monitoreo import variable as variables  # noqa: E402
 from monitoreo.publish import period_text  # noqa: E402
 
@@ -58,6 +58,8 @@ METRICS = [('Mean', 'mean'), ('Median', 'median'), ('Minimum', 'min'), ('Maximum
 ONLY_METRICS = [('Days (snow cover)', 'days'), ('Melt-out day (snow)', 'melt')]
 # the steps of the variables with one value per year (the snow melt-out day, composite.check_step): only Annual
 YEARLY_METRICS = ('melt',)
+# the metrics of the images of each period of a fire (services.burn_severity: the median by default)
+FIRE_METRICS = [('Median', 'median'), ('Mean', 'mean'), ('Minimum', 'min'), ('Maximum', 'max')] + PERCENTILES
 STATS = [('Mean', 'mean'), ('Median', 'median'), ('Minimum', 'min'), ('Maximum', 'max')] + SPREADS + PERCENTILES
 DOY_TIP = ('The chart with a line per year (from January to December), to compare the years: the snow seasons, the '
            'greening of each spring... Not with the annual step')
@@ -82,7 +84,11 @@ REGIONS = [('Layer (selected features or all)', 'layer'), ('Map extent', 'extent
            ('Protected area (WDPA)', 'wdpa'), ('Administrative unit', 'admin'), ('Country', 'country'),
            ('Ecoregion at the center of the map', 'ecoregion'), ('Biome at the center of the map', 'biome'),
            ('Island at the center of the map', 'island'), ('Sea or ocean (IHO)', 'sea'),
-           ('Sea at the center of the map', 'sea_point')]
+           ('Sea at the center of the map', 'sea_point'), ('Burnt area (EFFIS)', 'effis'),
+           ('Copernicus EMS activation', 'ems')]
+# the products of a rapid mapping activation of Copernicus EMS (monitoreo.perimeters.ems): by default its grading or,
+# without one, its last delineation
+EMS_PRODUCTS = [('Grading, else the last delineation', None), ('Delineation', 'delineation'), ('Grading', 'grading')]
 # the regions of the point at the center of the map: their key in the region, {key: [lon, lat]}
 CENTER_KEYS = {'ecoregion': 'ecoregion_at', 'island': 'island_at', 'sea_point': 'sea_at'}
 # the levels of the administrative units: 1 and 2, those of FAO GAUL 2025 of any country, searched in Earth Engine; 3,
@@ -163,13 +169,15 @@ PANEL = {
 	'export_map': ('export_map_call', 'the export of the map', 'Map (GeoTIFF)'),
 	'export_series': ('export_series_call', 'the export of the series', 'Series (CSV)'),
 	'burn': ('burn_call', 'the burn severity', 'Compute the severity'),
+	'images': ('images_call', 'the count of images and observations', 'Count images and observations'),
 }
 # the analysis of the panel of each analysis of monitoreo.parameters (the tiles of a map and its figure: its map)
 GROUPS = {'time_series': 'series', 'compare_series': 'series', 'trend_table': 'trend_table', 'trend_map': 'trend_map',
           'download_trend': 'trend_map', 'map_layer': 'map', 'download_image': 'map', 'map_figure': 'map',
           'rgb_map': 'map', 'download_rgb': 'map', 'compare_map': 'map', 'download_comparison': 'map',
           'area_by_class': 'areas', 'region_stats': 'zones', 'transect': 'transect', 'timelapse': 'animation',
-          'export_image': 'export_map', 'time_series_to_drive': 'export_series', 'burn_severity': 'burn'}
+          'export_image': 'export_map', 'time_series_to_drive': 'export_series', 'burn_severity': 'burn',
+          'image_count': 'images'}
 # the analyses with Compare with: on for the comparisons of two periods, off for the others
 COMPARED = ('time_series', 'compare_series', 'map_layer', 'download_image', 'map_figure', 'rgb_map', 'download_rgb',
             'compare_map', 'download_comparison')
@@ -178,15 +186,17 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
         'terrain', 'categorical')
 # the fields of the panel that the parameters set, in this order (the variable first: it greys out some of the others);
 # those of COMBOS are the list of the panel of the same name
-FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'quality', 'step', 'ts_metric', 'stat',
-          'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
+# (the pixel filters after the right axis of the chart by day of the year: the view zenith angle is enabled by the
+# variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
+FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
+          'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'quality', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
-          'anim_same', 'fire_index', 'fire_sensor',
-          'fire_before', 'fire_after', 'fire_perimeter')
+          'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
+          'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
 COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'map_metric',
-          'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor')
+          'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
 REGION_LAYER = 'Region of the parameters'  # the temporary layers of a region or a line of some parameters
 LINE_LAYER = 'Line of the parameters'
 _MISSING = object()
@@ -553,6 +563,15 @@ def burn_stem(index):
 	return 'burn_severity' + {'RBR': '_rbr', 'RdNBR': '_rdnbr'}.get(index, '')
 
 
+def collection_label(collection, collections=()):
+	"""The short name of the Earth Engine COLLECTION in the list Variable: its last part (MOD13Q1, S2_SR_HARMONIZED),
+	or its last two when another of COLLECTIONS ends as it does (MODIS-Aqua/L3SMI and MODIS-Terra/L3SMI: the Chl-a of
+	Aqua and of Terra)."""
+	parts = str(collection or '').rstrip('/').split('/')
+	shared = [c for c in collections if c != collection and str(c).rstrip('/').split('/')[-1] == parts[-1]]
+	return '/'.join(parts[-2:]) if shared and len(parts) > 1 else parts[-1]
+
+
 def burn_label(title, collection=None):
 	"""The name of a burn severity of title TITLE in the list of results and of its layer: TITLE, with the product of
 	MODIS of COLLECTION after the sensor (Modis MYD09GA), so that Terra and Aqua can be told apart, if it does not say
@@ -573,6 +592,17 @@ def unit_text(res):
 	given)' for the data of Earth Engine outside the catalog computed without one (whose trends have ' / year')."""
 	unit = str(res.get('unit') or '').strip()
 	return '(unit not given)' if not unit or unit.startswith('/') else unit
+
+
+def effis_item(area):
+	"""The entry of the list Burnt area for the burnt area AREA of EFFIS (a row of services.find_burnt_areas): its
+	text, with its place, first day and hectares, and its data, its id."""
+	place = ', '.join(str(x) for x in (area.get('commune'), area.get('province'), area.get('country'))
+	                  if x and x != 'N.A.')
+	date = str(area.get('firedate') or '')[:10]
+	ha = area.get('area_ha')
+	return (f"EFFIS {area['effis_id']}" + (f' · {place}' if place else '') + (f' · {date}' if date else '')
+	        + (f' · {float(ha):,.0f} ha' if ha not in (None, '') else '')), int(area['effis_id'])
 
 
 def sea_item(sea):
@@ -822,8 +852,9 @@ def region_kind(region):
 	lat], 'within': bbox or None});
 	(None, the reason) if the panel has no region like it (see areas.region)."""
 	kinds = ('the panel takes a layer (geojson), the map extent (bbox), a protected area (wdpa_id), an administrative '
-	         'unit (admin1, admin2, admin3), a country, a sea (sea) or the ecoregion, biome, island or sea at the '
-	         'center of the map (ecoregion_at, biome_at, island_at, sea_at)')
+	         'unit (admin1, admin2, admin3), a country, a sea (sea), the ecoregion, biome, island or sea at the '
+	         'center of the map (ecoregion_at, biome_at, island_at, sea_at), a burnt area of EFFIS (effis_id) or an '
+	         'activation of Copernicus EMS (ems)')
 	keys = [k for k in areas.REGION_KEYS if region.get(k) is not None] if isinstance(region, dict) else []
 	if len(keys) != 1:
 		return None, f'not a region: {kinds}'
@@ -831,6 +862,17 @@ def region_kind(region):
 	within = region.get('within')
 	if within is not None and not (k == 'biome_at' and isinstance(within, dict) and set(within) == {'bbox'}):
 		return None, 'the panel takes within only for the biome at the center of the map (within the map extent)'
+	if k in ('effis_id', 'ems'):  # official perimeters (monitoreo.perimeters), checked without the network
+		try:
+			perimeters.check(k, region)
+		except ValueError as e:
+			return None, str(e)
+		if k == 'effis_id':
+			ids = [int(x) for x in (v if isinstance(v, (list, tuple)) else [v])]
+			return 'effis', ids[0] if len(ids) == 1 else ids
+		return 'ems', {'code': perimeters.ems_code(v), 'aoi': region.get('aoi'),
+		               'product': {'DEL': 'delineation', 'GRA': 'grading'}.get(perimeters.product(region.get('product'))),
+		               'monitoring': region.get('monitoring')}
 	if k == 'geojson':
 		fc = feature_collection(v)
 		return ('layer', (fc, region.get('name_field'))) if fc else (None, 'its geojson is not GeoJSON')
@@ -1069,6 +1111,8 @@ def panel_fields(analysis, params):
 		for name, a, b in (('fire_before', 'start', 'end'), ('fire_after', 'other_start', 'other_end')):
 			if a in p or b in p:
 				field(name, (p.get(a), p.get(b)), True, a)
+		used.add('season')  # the same season of each year in both periods
+		field('fire_season', p.get('season'), 'season' in p)
 	else:
 		if 'start' in p or 'end' in p:
 			field('period', (p.get('start'), p.get('end')), True, 'start')
@@ -1114,6 +1158,8 @@ def panel_fields(analysis, params):
 			             **({'collection': p['other_collection']} if p.get('other_collection') else {})) \
 				if p.get('other_variable') else None
 			field('doy_other', other, other is not None, 'other_variable')
+	elif analysis == 'image_count':  # the images and the valid observations of each step (in the group Time series)
+		take('step', choices=STEPS)
 	elif analysis == 'trend_table':
 		take('trend_step', 'step', TREND_STEPS)
 		take('trend_metric', 'metric', METRICS)
@@ -1195,6 +1241,7 @@ def panel_fields(analysis, params):
 		if p.get('index') is not None:
 			p['index'] = {i.lower(): i for i in services.BURN_INDICES}.get(str(p['index']).lower(), p['index'])
 		take('fire_index', 'index', FIRE_INDICES)
+		take('fire_metric', 'metric', FIRE_METRICS)
 		used.update(('sensor', 'collection', 'perimeter', 'burned_min', 'min_ha', 'seed', 'largest', 'offset_region'))
 		sensor = p.get('sensor', defaults.get('sensor'))
 		modis = sensor is not None and catalog.name_key(sensor) == 'modis'
@@ -1615,6 +1662,51 @@ class MonitorEODock(QDockWidget):
 		self.sea = QComboBox()
 		f.addRow(tr('Sea'), self.sea)
 		self.sea_label = f.labelForField(self.sea)
+		# the official perimeters of the fires (monitoreo.perimeters, downloaded without Earth Engine): the burnt areas
+		# of EFFIS in the map extent, searched by year and size, and the activations of Copernicus EMS by their code
+		self.effis_row = QWidget()
+		el = QHBoxLayout(self.effis_row)
+		el.setContentsMargins(0, 0, 0, 0)
+		self.effis_year = QLineEdit()
+		self.effis_year.setPlaceholderText(tr('year of the fire (e.g. 2022), optional'))
+		self.effis_year.returnPressed.connect(self.search_effis)
+		el.addWidget(self.effis_year)
+		self.effis_min = QLineEdit()
+		self.effis_min.setPlaceholderText(tr('min. ha'))
+		self.effis_min.setToolTip(tr('Only the burnt areas of at least these hectares (optional)'))
+		self.effis_min.setMaximumWidth(70)
+		self.effis_min.returnPressed.connect(self.search_effis)
+		el.addWidget(self.effis_min)
+		b = QPushButton(tr('Search'))
+		b.setToolTip(tr('The burnt areas of EFFIS that touch the map extent, the largest first'))
+		b.clicked.connect(self.search_effis)
+		el.addWidget(b)
+		el.addWidget(InfoButton(HELP['effis']))
+		f.addRow(self.effis_row)
+		self.effis = QComboBox()
+		f.addRow(tr('Burnt area'), self.effis)
+		self.effis_label = f.labelForField(self.effis)
+		self.ems_row = QWidget()
+		ml = QHBoxLayout(self.ems_row)
+		ml.setContentsMargins(0, 0, 0, 0)
+		self.ems_code = QLineEdit()
+		self.ems_code.setPlaceholderText(tr('code of the activation (e.g. EMSR686)'))
+		ml.addWidget(self.ems_code)
+		self.ems_aoi = QLineEdit()
+		self.ems_aoi.setPlaceholderText(tr('AOI'))
+		self.ems_aoi.setToolTip(tr('The number of one of its areas of interest (optional: all of them)'))
+		self.ems_aoi.setMaximumWidth(50)
+		ml.addWidget(self.ems_aoi)
+		self.ems_monitoring = QLineEdit()
+		self.ems_monitoring.setPlaceholderText(tr('monitoring'))
+		self.ems_monitoring.setToolTip(tr('The number of one of its monitoring products (optional: the last one)'))
+		self.ems_monitoring.setMaximumWidth(80)
+		ml.addWidget(self.ems_monitoring)
+		ml.addWidget(InfoButton(HELP['ems']))
+		f.addRow(self.ems_row)
+		self.ems_product = combo(EMS_PRODUCTS, None)
+		f.addRow(tr('Product'), self.ems_product)
+		self.ems_label = f.labelForField(self.ems_product)
 		self.country = QLineEdit()
 		self.country.setPlaceholderText(tr('ISO3 code of the country (e.g. ESP)'))
 		self.country_field = QWidget()
@@ -1838,6 +1930,12 @@ class MonitorEODock(QDockWidget):
 		b = QPushButton(tr('Compute the time series'))
 		b.clicked.connect(self.run_series)
 		f.addRow(self.with_parameters(b, 'series'))
+		b = QPushButton(tr('Count images and observations'))  # services.image_count, with the step of the series
+		b.setToolTip(tr('The images and the valid observations of the variable in each step, after the pixel filters, '
+		                'and the fraction of the region with at least one: to choose a period before analysing it or to '
+		                'see the steps with few clear images'))
+		b.clicked.connect(self.run_images)
+		f.addRow(self.with_parameters(b, 'images'))
 		self.series_list = QComboBox()  # the series computed in this session, to open them again
 		self.series_list.setToolTip(tr('Series computed in this QGIS session'))
 		self.show_series_button = QPushButton(tr('Show'))
@@ -2046,7 +2144,8 @@ class MonitorEODock(QDockWidget):
 		f.addRow(self.with_parameters(b, 'animation'))
 		page.addWidget(box)
 
-		# the analyses of a theme (catalog.THEMES): only in the themes that have them, and with «All the variables»
+		# the analyses of a theme (catalog.THEMES): unfolded in the themes that have them, and with «All the variables»,
+		# folded in the others (show_analyses)
 		page = self.tab('Fire')
 		box = Section('Burn severity of a fire (dNBR, RBR or RdNBR)', open=True)
 		self.fire_box = box
@@ -2080,6 +2179,7 @@ class MonitorEODock(QDockWidget):
 		f.addRow(self.export_status)
 		page.addWidget(box)
 
+		self.fire_theme = None  # whether the theme chosen has the burn severity (show_analyses)
 		self.theme.currentIndexChanged.connect(lambda i: self.show_analyses())
 		self.show_analyses()
 		# the options that do not apply to the variable: the other metrics of the SCF, the filters and the dates of the
@@ -2090,7 +2190,7 @@ class MonitorEODock(QDockWidget):
 		for lay in self.pages.values():
 			lay.addStretch()
 
-		self.group_boxes.update(series=self.series_box, trend_table=self.trends_box, trend_map=self.trends_box,
+		self.group_boxes.update(series=self.series_box, images=self.series_box, trend_table=self.trends_box, trend_map=self.trends_box,
 		                        animation=self.animation_box, burn=self.fire_box)
 		self.setWidget(body)
 		self.region_changed()
@@ -2170,7 +2270,8 @@ class MonitorEODock(QDockWidget):
 		kind = self.region_kind.currentData()
 		name = {'layer': lambda: self.layer.currentText(), 'wdpa': lambda: self.wdpa.currentText(),
 		        'admin': lambda: self.admin.currentText(), 'sea': lambda: self.sea.currentText(),
-		        'country': lambda: self.country.text().strip()}.get(kind, lambda: '')()
+		        'country': lambda: self.country.text().strip(), 'effis': lambda: self.effis.currentText(),
+		        'ems': lambda: self.ems_code.text().strip().upper()}.get(kind, lambda: '')()
 		return name or self.region_kind.currentText()
 
 	def variable_summary(self):
@@ -2246,6 +2347,22 @@ class MonitorEODock(QDockWidget):
 					row.addWidget(QLabel(tr('to')))
 				row.addWidget(d)
 			f.addRow(label, info(row, HELP['fire_' + when]))
+		# the metric of the images of each period, and the season of each year in both (services.burn_severity)
+		self.fire_metric = combo(FIRE_METRICS, 'median')
+		f.addRow(tr('Metric of the images'), info(self.fire_metric, HELP['fire_metric']))
+		self.fire_season_on = QCheckBox(tr('only'))
+		self.fire_season_start, self.fire_season_end = QLineEdit('06-01'), QLineEdit('09-30')
+		row = QHBoxLayout()
+		row.addWidget(self.fire_season_on)
+		for i, w in enumerate((self.fire_season_start, self.fire_season_end)):
+			w.setMaximumWidth(60)
+			w.setPlaceholderText(tr('MM-DD'))
+			if i:
+				row.addWidget(QLabel(tr('to')))
+			row.addWidget(w)
+		row.addWidget(QLabel(tr('of each year')))
+		row.addStretch()
+		f.addRow(tr('Season'), info(row, HELP['fire_season']))
 		# the perimeter of the burned area: its polygons, a layer to choose as the region of other analyses
 		self.fire_perimeter = QCheckBox(tr('polygons of the burned area'))
 		self.fire_perimeter.setChecked(s.value(SETTINGS + 'fire_perimeter', 'true') == 'true')
@@ -2422,6 +2539,8 @@ class MonitorEODock(QDockWidget):
 		for widgets, shown in (((self.wdpa_row, self.wdpa_field, self.wdpa_label), kind == 'wdpa'),
 		                       ((self.admin_row, self.admin, self.admin_label), kind == 'admin'),
 		                       ((self.sea_row, self.sea, self.sea_label), kind == 'sea'),
+		                       ((self.effis_row, self.effis, self.effis_label), kind == 'effis'),
+		                       ((self.ems_row, self.ems_product, self.ems_label), kind == 'ems'),
 		                       ((self.country_field, self.country_label), kind == 'country')):
 			for w in widgets:
 				if w is not None:
@@ -2621,9 +2740,6 @@ class MonitorEODock(QDockWidget):
 		self.applied = []
 		if key == 'burn':  # the parameters give no layer: no Offset region (none is the default of the services)
 			self.fire_offset.setLayer(None)
-		if key == 'burn' and not self.theme_has('burn_severity'):  # its group, only in its theme
-			self.theme.setCurrentIndex(item_index(self.theme, test=lambda k: k is not None and self.theme_has_key(
-				k, 'burn_severity')))
 		for name in FIELDS:
 			f = fields.get(name)
 			if f is None:
@@ -2644,10 +2760,6 @@ class MonitorEODock(QDockWidget):
 		else:
 			self.message(text, 'Success', 10)
 		return reports
-
-	def theme_has_key(self, key, name):
-		"""Whether the theme KEY has the analysis NAME of its own (see theme_has)."""
-		return any(t['key'] == key and name in t['analyses'] for t in services.themes('en'))
 
 	def show_group(self, key):
 		"""Bring the group of the analysis KEY into view, with its title in colour for some seconds."""
@@ -2752,6 +2864,14 @@ class MonitorEODock(QDockWidget):
 			self.country.setText(v)
 		elif kind == 'sea':  # its name: the index of the package
 			self.add_choice(self.sea, v, f'{seas.name_of(v)} (MRGID {v})')
+		elif kind == 'effis':  # one burnt area, or several as one entry of the list
+			ids = v if isinstance(v, list) else [v]
+			self.add_choice(self.effis, v, f"EFFIS {', '.join(map(str, ids))} (from the parameters: Search lists them)")
+		elif kind == 'ems':
+			self.ems_code.setText(v['code'])
+			self.ems_aoi.setText('' if v['aoi'] is None else str(v['aoi']))
+			self.ems_monitoring.setText('' if v['monitoring'] is None else str(v['monitoring']))
+			self.ems_product.setCurrentIndex(max(0, self.ems_product.findData(v['product'])))
 		elif kind == 'extent':
 			canvas.setExtent(tr.transformBoundingBox(QgsRectangle(*v)))
 		else:
@@ -2940,18 +3060,24 @@ class MonitorEODock(QDockWidget):
 		self.compare_on.setChecked(True)
 		return out
 
-	def put_season(self, value, given, name):
-		"""The season VALUE ([MM-DD, MM-DD], or None: every day of the year)."""
+	def put_season(self, value, given, name, fire=False):
+		"""The season VALUE ([MM-DD, MM-DD], or None: every day of the year); FIRE: that of the burn severity."""
+		on, start, end = (self.fire_season_on, self.fire_season_start, self.fire_season_end) if fire else \
+			(self.season_on, self.season_start, self.season_end)
 		if value is None:
-			self.season_on.setChecked(False)
+			on.setChecked(False)
 			return []
 		days = [str(x) for x in value] if isinstance(value, (list, tuple)) else []
 		if len(days) != 2 or not all(re.fullmatch(r'\d\d-\d\d', x) for x in days):
 			return [missing(name, value, 'the panel takes a season of two days MM-DD, e.g. ["06-01", "09-30"]')]
-		self.season_start.setText(days[0])
-		self.season_end.setText(days[1])
-		self.season_on.setChecked(True)
+		start.setText(days[0])
+		end.setText(days[1])
+		on.setChecked(True)
 		return []
+
+	def put_fire_season(self, value, given, name):
+		"""The season of each year of both periods of the burn severity (see put_season)."""
+		return self.put_season(value, given, name, fire=True)
 
 	def put_quality(self, value, given, name):
 		"""The pixel filters VALUE (see quality_fields): the check boxes and, of those that the variable greys out, the
@@ -3187,6 +3313,19 @@ class MonitorEODock(QDockWidget):
 			if len(code) != 3:
 				raise ValueError('write the ISO3 code of the country (e.g. ESP)')
 			return {'country': code}
+		if kind == 'effis':
+			if self.effis.currentData() is None:
+				raise ValueError('search for a burnt area of EFFIS and choose it in the list')
+			return {'effis_id': self.effis.currentData()}
+		if kind == 'ems':
+			region = {'ems': self.ems_code.text().strip().upper()}
+			for key, w in (('aoi', self.ems_aoi), ('monitoring', self.ems_monitoring)):
+				if w.text().strip():
+					region[key] = w.text().strip()
+			if self.ems_product.currentData():
+				region['product'] = self.ems_product.currentData()
+			perimeters.check('ems', region)  # the code and the numbers, without the network
+			return dict(region, **{k: int(region[k]) for k in ('aoi', 'monitoring') if k in region})
 		layer = self.layer.currentLayer()
 		if layer is None:
 			raise ValueError('choose a layer of polygons')
@@ -3525,13 +3664,33 @@ class MonitorEODock(QDockWidget):
 			'page': rec.get('docs'), 'type': rec.get('type')}, read=False))
 		self.read_asset(asset)
 
-	def quality_args(self, own=False, auto=False):
+	def zenith_enabled(self, v=None):
+		"""The view zenith angle (the daily NDWI and LSWI of MODIS), enabled when the variable is one of them or, in a
+		seasonal profile, the variable of its right axis (services.time_series gives it to the axis that can have it)."""
+		v = v if v is not None else (self.variable.currentData() or {})
+		self.zenith_left = bool(v.get('view_zenith')) and not v.get('custom')  # the daily surface reflectance of MODIS
+		self.zenith_right = False
+		other = self.doy_other.currentData() if hasattr(self, 'doy_other') else None
+		if other and self.doy_other.isEnabled() and self.doy.isChecked():
+			try:
+				e = catalog.find(other['variable'], other['sensor'], other.get('collection') or None)
+				self.zenith_right = sensors.no_view_zenith(e) is None
+			except (KeyError, ValueError, TypeError):
+				pass
+		on = self.zenith_left or self.zenith_right
+		self.view_zenith.setEnabled(on)
+		self.view_zenith.setToolTip('' if self.zenith_left else tr('Only for the variable of the right axis') if on else
+		                            NO_VIEW_ZENITH)
+		self.view_zenith_degrees.setEnabled(on and self.view_zenith.isChecked())
+
+	def quality_args(self, own=False, auto=False, right=False):
 		"""The pixel filters checked in the panel (clouds, with Cloud Score+ or the SCL of Sentinel-2). OWN: those the
 		user chose, also while the variable selected greys some out (all of them the fixed filters of the elevation, the
 		slope and the cloud or snow cover frequency; that of what it measures the NDSI, the NDWI...), for the analyses
 		that compute other variables (the burn severity, the NBR). AUTO: 'auto' instead of True, so that each variable
 		computed with them leaves out the filter of what it measures (sensors.filters), as those of a profile on two
-		axes."""
+		axes. RIGHT: also the view zenith angle when only the variable of the right axis of a seasonal profile can have
+		it (zenith_enabled)."""
 		quality = self.own_filters() if own else {k: w.isChecked() for k, w in self.filters.items()}
 		mode = self.water_mode.currentData()  # the water chosen: as the analysis (True), 'qa' or 'permanent'
 		if auto:
@@ -3550,7 +3709,8 @@ class MonitorEODock(QDockWidget):
 			quality['harmonize'] = False
 		if self.landsat7.isChecked() and (own or self.landsat7.isEnabled()):  # Landsat 7 after 2003: when asked
 			quality['landsat7'] = 'gap' if self.landsat7_gap.isChecked() else True  # all, or only in the gap
-		if self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when it is not the default (40)
+		zenith = getattr(self, 'zenith_left', self.view_zenith.isEnabled()) or (right and getattr(self, 'zenith_right', False))
+		if zenith and self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when not the default (40)
 			if not self.view_zenith.isChecked():
 				quality['view_zenith'] = False
 			elif self.view_zenith_degrees.value() != sensors.VIEW_ZENITH_DEFAULT:
@@ -3576,13 +3736,22 @@ class MonitorEODock(QDockWidget):
 		and greys out (set_filters), those checked before choosing it."""
 		return {k: self.chosen_filters[k] if k in self.set_filters else w.isChecked() for k, w in self.filters.items()}
 
+	def variable_index(self, current):
+		"""The item of the list Variable of CURRENT: an entry of services.list_variables (the same ref and collection),
+		or the start of the text of an item (the default, 'NDVI · Sentinel-2'); -1 if not there."""
+		if isinstance(current, dict):
+			return item_index(self.variable, test=lambda v: bool(v) and v.get('ref') == current.get('ref') and
+			                  v.get('collection') == current.get('collection'))
+		return self.variable.findText(current or '', Qt.MatchFlag.MatchStartsWith)
+
 	def fill_variables(self, choose=None):
 		"""The variables of the theme chosen (all of them with «All the variables»), keeping the one chosen if it is
 		there; else CHOOSE (the start of its text) or the first one. In the themes of the data of Earth Engine outside
 		the catalog, only the entry of those data (custom_entry), with their options instead of the list."""
 		key = self.theme.currentData()
 		was = self.variable.currentData() or {}
-		current = (self.catalog_choice if was.get('custom') else self.variable.currentText()) or choose
+		# the one chosen, by its ref and collection (not the start of its text: the Chl-a of Aqua and of Terra), or CHOOSE
+		current = (self.catalog_choice if was.get('custom') else was) or choose
 		self.variable.blockSignals(True)
 		self.variable.clear()
 		if key in self.data_themes:
@@ -3593,14 +3762,15 @@ class MonitorEODock(QDockWidget):
 			if hasattr(self, 'where'):  # built: the options of the data
 				self.variable_changed()
 			return
+		collections = {v['collection'] for v in self.all_variables}
 		for v in self.all_variables:
 			if key is not None and (catalog.theme_of(v['variable']) or {}).get('key') != key:
 				continue
 			self.variable.addItem(f"{v['variable']} · {v['sensor']} · {v['resolution_m']} m · "
-			                      f"{v['collection'].split('/')[-1]}", v)
+			                      f"{collection_label(v['collection'], collections)}", v)
 			self.variable.setItemData(self.variable.count() - 1, f"{v['name']} ({v['unit']}), {v['dates']}",
 			                          Qt.ItemDataRole.ToolTipRole)
-		self.variable.setCurrentIndex(max(0, self.variable.findText(current or '', Qt.MatchFlag.MatchStartsWith)))
+		self.variable.setCurrentIndex(max(0, self.variable_index(current)))
 		self.variable.blockSignals(False)
 		self.show_data()
 		if hasattr(self, 'where'):  # built: the options of the variable chosen
@@ -3739,13 +3909,16 @@ class MonitorEODock(QDockWidget):
 
 	# Tasks ------------------------------------------------------------------------------------------------------
 
-	def run_task(self, description, work, done):
+	def run_task(self, description, work, done, ee=True):
 		"""Run WORK() in a QGIS task and DONE(result) in the main thread; errors go to the message bar. The log of the
-		plugin (sendlogs) has the task, its end and, if it failed, its traceback."""
+		plugin (sendlogs) has the task, its end and, if it failed, its traceback. Without EE, WORK does not use Earth
+		Engine (a download from the web): it is not started."""
 		self.save_settings()
 		project = self.project.text().strip() or None
 
 		def run(task):
+			if not ee:
+				return work()
 			# a tool of MonitorEO, for its broker (a monitoreo older than the plugin, found first, has no set_app)
 			getattr(services, 'set_app', lambda name: None)('qgis')
 			services.init(project, shared=not project, warn=False)  # an empty field: the shared account of MonitorEO
@@ -3899,6 +4072,36 @@ class MonitorEODock(QDockWidget):
 			return
 		self.run_task('Search administrative units', lambda: services.find_admin_units(text, level, country, 30), done)
 
+	def search_effis(self):
+		"""The burnt areas of EFFIS that touch the map extent (that began in the year written, of at least the
+		hectares written), the largest first, in the list Burnt area: from the services of EFFIS, without Earth
+		Engine."""
+		year, least = self.effis_year.text().strip(), self.effis_min.text().strip().replace(',', '.')
+		if year and not re.match(r'^(19|20)\d\d$', year):
+			self.message(f'Burnt area: the year is a number, e.g. 2022, not "{year}"', 'Warning')
+			return
+		try:
+			least = float(least) if least else None
+		except ValueError:
+			self.message(f'Burnt area: the minimum hectares are a number, not "{least}"', 'Warning')
+			return
+		canvas = self.iface.mapCanvas()
+		wgs84 = QgsCoordinateReferenceSystem('EPSG:4326')
+		r = QgsCoordinateTransform(canvas.mapSettings().destinationCrs(), wgs84,
+		                           QgsProject.instance()).transformBoundingBox(canvas.extent())
+		bbox = [r.xMinimum(), r.yMinimum(), r.xMaximum(), r.yMaximum()]
+		dates = (f'{year}-01-01', f'{year}-12-31') if year else (None, None)
+
+		def done(found):
+			self.effis.clear()
+			for a in found:
+				self.effis.addItem(*effis_item(a))
+			self.message(f'{len(found)} burnt areas of EFFIS in the map extent' if found else
+			             'No burnt area of EFFIS in the map extent: move the map or change the year', 'Info', 4)
+
+		self.run_task('Search burnt areas (EFFIS)', lambda: services.find_burnt_areas(
+			{'bbox': bbox}, start=dates[0], end=dates[1], min_area_ha=least, limit=50), done, ee=False)
+
 	def search_seas(self):
 		"""The oceans and seas with the text in their name (in English, any case and accents; or an MRGID), in the list
 		Sea, at once: from the index of the package, without Earth Engine."""
@@ -3943,7 +4146,7 @@ class MonitorEODock(QDockWidget):
 			# each axis with the filters the user chose, not the greyed out ones of the variable of the left axis (all of
 			# them with the SCF, the CF and the data by ID, which ignore them; that of what it measures with the NDSI...),
 			# as 'auto': each variable leaves out the filter of what it measures, e.g. the snow of the NDSI, not the NDVI
-			quality = self.quality_args(own=True, auto=True)
+			quality = self.quality_args(own=True, auto=True, right=True)
 			if not (self.variable.currentData() or {}).get('topographic'):  # greyed out: not for the left axis
 				quality.pop('topographic', None)  # (the right axis gets it only if it can, services._other_spec)
 			if not self.snow_ndsi.isEnabled():  # the snow by its NDSI, likewise
@@ -3954,6 +4157,35 @@ class MonitorEODock(QDockWidget):
 			var = dict(var, quality=quality)
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
 		                           **self.coverage_args())
+
+	def images_call(self):
+		"""The count of the images and the valid observations of each step of the panel ('image_count', its arguments:
+		the variable, the region and the step of Time series); ValueError if the fields are not valid."""
+		return 'image_count', dict(region=self.region(), **self.variable_args(), step=self.step.currentData())
+
+	def run_images(self):
+		call = self.call_of('images')
+		if not call:
+			return
+		analysis, args = call
+		tmp = tempfile.mkdtemp(prefix='monitoreo_')
+
+		def work():
+			return services.image_count(csv=os.path.join(tmp, 'image_count.csv'), **args)
+
+		def done(res):
+			from .results import images_png
+			if not res['rows']:
+				self.message('The count has no steps', 'Warning')
+				return
+			res['chart'] = images_png(res, os.path.join(tmp, 'image_count.png'))  # in the main thread (matplotlib)
+			res['label'] = f"{res['title']} · {', '.join(res['regions'])}"
+			res['kind'] = 'images'
+			res['call'] = parameters.make(analysis, args)
+			res['args'] = dict(args)
+			self.add_result(res)
+
+		self.run_task(f"Images and observations of {data_name(args)}", work, done)
 
 	def run_series(self):
 		call = self.call_of('series')
@@ -4025,6 +4257,7 @@ class MonitorEODock(QDockWidget):
 		left, metric = self.variable.currentData() or {}, self.ts_metric.currentData()
 		enable_items(self.doy_other, lambda o: o is None or right_axis_ok(
 			dict(o, metric=catalog.find(o['variable'], o['sensor'], o.get('collection')).get('metric')), metric, left))
+		self.zenith_enabled()  # the view zenith angle of a daily NDWI or LSWI of MODIS on the right axis
 
 	def doy_interannual_changed(self):
 		"""A line per year: no variable on the right axis (a line per variable needs a metric between the years)."""
@@ -4036,6 +4269,7 @@ class MonitorEODock(QDockWidget):
 		(as services.time_series)."""
 		if self.doy_other.currentData() and self.doy_interannual.currentData() is None:
 			self.doy_interannual.setCurrentIndex(self.doy_interannual.findData('median'))
+		self.zenith_enabled()
 
 	def run_comparison(self, args, tmp):
 		"""The comparison of the periods of the time series with the arguments ARGS (see series_call)."""
@@ -4111,10 +4345,7 @@ class MonitorEODock(QDockWidget):
 		self.landsat7.setEnabled(seven)
 		self.landsat7.setToolTip('' if seven else NO_LANDSAT7)
 		self.landsat7_gap.setEnabled(seven and self.landsat7.isChecked())
-		zenith = bool(v.get('view_zenith')) and not v.get('custom')  # the daily surface reflectance of MODIS
-		self.view_zenith.setEnabled(zenith)
-		self.view_zenith.setToolTip('' if zenith else NO_VIEW_ZENITH)
-		self.view_zenith_degrees.setEnabled(zenith and self.view_zenith.isChecked())
+		self.zenith_enabled(v)
 		measured = set() if fixed is not None else \
 			{f for f in sensors.FILTERS if v.get('variable') in sensors.MEASURES.get(f, ())}
 		own = self.own_filters()
@@ -4782,14 +5013,12 @@ class MonitorEODock(QDockWidget):
 		return key is None or any(t['key'] == key and name in t['analyses'] for t in services.themes('en'))
 
 	def show_analyses(self):
-		"""The groups of the analyses of a theme, shown only in that theme (and with «All the variables»)."""
+		"""The groups of the analyses of a theme (the burn severity of the fires): always there, unfolded in that theme
+		(and with «All the variables») and folded in the others, as the section Fire of the Earth Engine app."""
 		on = self.theme_has('burn_severity')
-		self.fire_box.setVisible(on)
-		i = self.tabs.indexOf(self.tab_widgets['Fire'])
-		if hasattr(self.tabs, 'setTabVisible'):  # Qt 5.15 and later
-			self.tabs.setTabVisible(i, on)
-		else:
-			self.tabs.setTabEnabled(i, on)
+		if on != self.fire_theme:  # only when the theme changes: a fold of the user stays while it does not
+			self.fire_theme = on
+			self.fire_box.setCollapsed(not on)
 
 	def fill_fire_sensors(self, choose=None):
 		"""The sensors of the burn index chosen (services.BURN_SENSORS): Sentinel-2 and Landsat, and MODIS Terra and
@@ -4898,9 +5127,13 @@ class MonitorEODock(QDockWidget):
 		stem = os.path.join(folder, burn_stem(index))
 		more = {'collection': collection} if collection else {}  # MODIS (RdNBR): Terra or Aqua
 		outline = self.perimeter_args(index, stem)  # the polygons of the burned area
+		if self.fire_metric.currentData() != 'median':  # the median: the default of services.burn_severity
+			more['metric'] = self.fire_metric.currentData()
+		if self.fire_season_on.isChecked():  # the same season of each year in both periods
+			more['season'] = [self.fire_season_start.text().strip(), self.fire_season_end.text().strip()]
 		return 'burn_severity', dict(region=region, sensor=sensor, start=before[0], end=before[1], other_start=after[0],
-		                             other_end=after[1], quality=quality, index=index,
-		                             where=where, **more, **outline, **self.offset_args())
+		                             other_end=after[1], quality=quality, index=index, where=where, **more, **outline,
+		                             **self.offset_args())
 
 	def run_burn(self):
 		"""Burn severity of a fire over the region (services.burn_severity, see burn_call): the window of its table

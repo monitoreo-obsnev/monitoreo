@@ -60,6 +60,11 @@ AREA_COLUMNS = [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome
 # class in each zone (mode_label)
 ZONE_COLUMNS = [('region', 'Region'), ('zone_label', 'Zone'), ('p25', 'Percentile 25'), ('p50', 'Median'),
                 ('p75', 'Percentile 75'), ('mean', 'Mean'), ('mode_label', 'Majority class'), ('n_pixels', 'Pixels')]
+IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
+                 ('observations', 'Valid observations per pixel'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
+SUMMARY_COLUMNS = [('region', 'Region'), ('n_steps', 'Steps'), ('n_images', 'Images'),
+                   ('steps_without_data', 'Steps without data'), ('observations_min', 'Minimum observations'),
+                   ('observations_median', 'Median observations'), ('coverage_min', 'Minimum coverage')]
 TRANSECT_COLUMNS = [('distance_m', 'Distance (m)'), ('value', 'Value'), ('elevation', 'Elevation (m)'),
                     ('lon', 'Longitude'), ('lat', 'Latitude')]
 FRAME_COLUMNS = [('frame', 'Frame'), ('label', 'Date'), ('date', 'First day'), ('images', 'Images')]
@@ -117,6 +122,19 @@ def chart_png(res, path):
 		else:
 			charts.time_series_png(res['rows'], path, title=res['title'], ylabel=ylabel(res), source=source,
 			                       bars=bool(res.get('bars')))
+		return path
+	except Exception:
+		return None
+
+
+def images_png(res, path):
+	"""PNG of the chart of the count of images RES (services.image_count): the valid observations of each step as bars,
+	or None without matplotlib (or if it fails). Call it from the main thread."""
+	try:
+		from monitoreo import charts
+		drawn = [dict(r, value=r['observations']) for r in res['rows']]
+		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel',
+		                       source=res.get('data_source'), bars=True)
 		return path
 	except Exception:
 		return None
@@ -439,6 +457,8 @@ class ResultDialog(QDialog):
 		elif kind == 'areas':  # the columns of its kind of classes (a land cover map, breaks or a trend)
 			rows = res['rows']
 			columns = [c for c in AREA_COLUMNS if any(c[0] in r for r in rows)]
+		elif kind == 'images':  # the images and the valid observations of each step (services.image_count)
+			rows, columns = res['rows'], IMAGE_COLUMNS
 		elif kind in ('zones', 'transect'):  # the bands of the elevation, or a profile along a line
 			rows = res['rows']
 			columns = [c for c in (ZONE_COLUMNS if kind == 'zones' else TRANSECT_COLUMNS) if any(c[0] in r for r in rows)]
@@ -454,6 +474,10 @@ class ResultDialog(QDialog):
 		elif kind in ('zones', 'transect'):
 			text = f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m" + (
 				f" · segments of {res['spacing']:.4g} m, elevation in m" if kind == 'transect' else '')
+		elif kind == 'images':
+			text = (f"{res['title']} · pixels of {res['scale']:g} m · observations: the mean, over the pixels of the "
+			        'region with data, of their valid observations in the step; coverage: the fraction of the pixels of '
+			        'the region with at least one')
 		elif kind == 'areas':
 			text = f"{res['title']} · pixels of {res['scale']:g} m · % of the area with classes"
 			for region, ha in (res.get('changed_ha') or {}).items():  # the changes of a land cover map
@@ -479,6 +503,12 @@ class ResultDialog(QDialog):
 		if kind == 'burn' and not rbr:  # the colour of each class, as in its layer (USGS or Miller & Thode 2007)
 			from monitoreo import fire
 			colours = {c['value']: c['color'] for c in fire.legend('RdNBR' if index == 'RdNBR' else 'dNBR')}
+		if kind == 'images' and res.get('summary'):  # a row per feature: its steps without data, observations, coverage
+			summary = table_of(res['summary'], SUMMARY_COLUMNS)
+			summary.setObjectName('images_summary')
+			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
+			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
+			lay.addWidget(summary)
 		lay.addWidget(table_of(rows, columns, colours), 1)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
 			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))

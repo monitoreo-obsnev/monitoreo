@@ -130,6 +130,11 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.8** (2026-12-19): BURNDATE se calcula con su única métrica (mínimo), y se avisa si se pide otra, si el periodo
+  abarca varios años o si cae fuera de las fechas de FireCCI51 (termina en 2020); los avisos de las opciones se ven en
+  el formulario antes de calcular; Landsat 7 después de 2003 (todas sus imágenes o solo el hueco de 2011 a 2013) y la
+  armonización de Landsat 5 y 7 con Landsat 8 y 9, para las variables de Landsat, también desde el asistente; el
+  asistente conoce las reglas de BURNDATE y de Landsat; la clorofila de MODIS-Aqua y de MODIS-Terra con su nombre.
 - **0.5.7** (2026-12-19): las variables de una sola métrica (SCD: días con nieve; SMOD: día de fusión; SCF, CF: media;
   BURNDATE: mínimo) la muestran fija en la métrica, y SMOD su paso anual; las fechas, la temporada y el paso se
   comprueban antes de conectar con Earth Engine; **Cancelar el cálculo** deja de esperar uno en curso (Earth Engine
