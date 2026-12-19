@@ -55,6 +55,7 @@ test_that("catalog and regions", {
   expect_equal(mo_admin("18134", level = 3), list(admin3 = list("18134")))  # a municipality of Spain (INE code)
   expect_equal(mo_admin(4001, level = 3), list(admin3 = list("04001")))  # its 5 digits, with the zero
   expect_error(mo_admin(1, level = 4))
+  expect_error(mo_admin("Granada", level = 2), "codes of FAO GAUL")  # not a code that would be NA
   expect_equal(mo_ecoregion(793), list(ecoregion_id = list(793L)))
   expect_equal(mo_ecoregion(lon = -3.3, lat = 37.1), list(ecoregion_at = list(-3.3, 37.1)))
   # a biome of RESOLVE 2017 by its code or at a point, and only its part within another region
@@ -821,8 +822,12 @@ test_that("the seasonal profile by day of the year: its options reach the servic
   expect_false(inherits(right$scales$get_scales("y")$secondary.axis, "AxisSecondary"))
   expect_equal(right$scales$get_scales("y")$name, "Snow Cover Frequency (SCF) [%]")
   expect_equal(unname(right$scales$get_scales("colour")$palette(1)), "#d62728")
-  # without the attributes (subset()): the variables of the rows, their names as titles, the ranges from the data
-  bare <- mo_plot(subset(p, region == "park"))
+  # a part of it (subset()) keeps its attributes: the titles and the ranges of its axes
+  part <- mo_plot(subset(p, region == "park"))
+  expect_equal(part$scales$get_scales("y")$secondary.axis$name, "Snow Cover Frequency (SCF) [%]")
+  expect_equal(part$coordinates$limits$y, c(-1, 1))
+  # without the attributes (data.frame()): the variables of the rows, their names as titles, the ranges from the data
+  bare <- mo_plot(data.frame(subset(p, region == "park")))
   expect_equal(bare$scales$get_scales("y")$secondary.axis$name, vars[2])
   expect_equal(bare$coordinates$limits$y, c(0.05, 0.55) + c(-1, 1) * 0.025)
   # a line per year in the range that was given
@@ -1166,4 +1171,46 @@ test_that("the sections of the manual of the variables of a result", {
   expect_match(es[["NDVI"]], "wiki/Conceptos#ndvi-")
   df <- structure(data.frame(x = 1), manual = res$manual)  # a data.frame with its attribute (cited)
   capture.output(expect_equal(mo_manual(df), urls))
+})
+
+test_that("the municipalities of Spain by their names, without Earth Engine", {
+  skip_if_no_python()
+  expect_equal(mo_admin("Monachil", level = 3), list(admin3 = list("18134")))
+  expect_equal(mo_admin("monachil", level = 3), mo_admin(18134, level = 3))  # any case
+  expect_equal(mo_admin("Granada", level = 3), list(admin3 = list("18087")))  # that very name, not Alhama de Granada
+  expect_error(mo_admin("Nowhere at all", level = 3), "no municipality of Spain")
+  expect_equal(mo_admin("Malaga", level = 3), list(admin3 = list("29067")))  # without its accent, not Velez-Malaga
+  expect_equal(mo_admin("leon", level = 3), mo_admin("Le\u00f3n", level = 3))
+  expect_error(mo_admin(NA, level = 3), "not NA")
+  expect_equal(mo_admin(100000, level = 2), list(admin2 = list(100000L)))  # not "1e+05"
+  expect_false(any(grepl("NA", unlist(mo_admin(c("18134", "Monachil"), level = 3)))))
+})
+
+test_that("a part of a result keeps its attributes, and the bars of mo_plot", {
+  x <- structure(data.frame(date = as.Date("2020-01-01") + 0:3, value = c(10, 20, 30, 40)), title = "SCD",
+                 unit = "d", bars = TRUE, references = "A (2020).", class = c("mo_result", "data.frame"))
+  part <- x[x$date >= as.Date("2020-01-03"), ]
+  expect_equal(nrow(part), 2)
+  expect_identical(attr(part, "bars"), TRUE)
+  expect_equal(attr(part, "title"), "SCD")
+  expect_equal(attr(head(x, 2), "references"), "A (2020).")
+  expect_s3_class(part, "mo_result")
+  expect_equal(x$value[2], 20)
+  expect_equal(x[, "value"], c(10, 20, 30, 40))  # one column: a vector, as for a data.frame
+  expect_equal(attr(x[, c("date", "value")], "unit"), "d")
+  skip_if_not_installed("ggplot2")
+  expect_true(any(vapply(mo_plot(part)$layers, function(l) inherits(l$geom, "GeomCol"), TRUE)))  # its bars too
+})
+
+test_that("a warning when the versions of the R and Python packages differ", {
+  r <- as.character(utils::packageVersion("monitoreo"))
+  expect_silent(version_check(r))
+  expect_warning(version_check("0.0.1"), "mo_install()", fixed = TRUE)
+})
+
+test_that("the message when attached is short and names the projects", {
+  msg <- paste(.about$short[["en"]], .about$citation)
+  for (code in c("PID2023-151939OB-I00", "C-EXP-074-UGR23", "PCI 2025-163175", "mo_about()")) {
+    expect_true(grepl(code, msg, fixed = TRUE), info = code)
+  }
 })

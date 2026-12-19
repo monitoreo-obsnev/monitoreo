@@ -47,7 +47,8 @@ e.g. \code{"Alboran Sea"}.}
 \item{iso3}{ISO3 codes of countries, e.g. \code{"ESP"}.}
 
 \item{level}{level of the administrative units: 1 (regions, states, provinces...) or 2 (provinces, districts,
-municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their codes of the INE, e.g. "18134").}
+municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their codes of the INE, e.g. "18134", or
+their names, e.g. "Monachil", found with \code{mo_admin_units()}: an error if several have that name).}
 
 \item{west, south, east, north}{limits of the box (degrees).}
 

@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **R package** (fix): `mo_admin(level = 3)` takes the name of a municipality of Spain too (`mo_admin("Monachil", level = 3)`, found without Earth Engine; an error that lists them if several have that name), and a name at levels 1 and 2 is an error that points to `mo_admin_units()`, instead of a code `"000NA"` or `NA`; a part of a result (`x[rows, ]`, `subset()`, `head()`) keeps its attributes (title, unit, references, credits, data source, the bars of the days with snow in `mo_plot()`...); a warning when the R and Python packages are not the same version, pointing to `mo_install()`; the message when the package is attached is two lines (the projects that fund it and how to cite it; `mo_about()` gives the rest).
+
 ### [v0.3.115](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.115) · 2026-12-19 · package 0.3.125
 
 - **Assistant** (fix): The standardized anomalies (`anomalies`) and the recovery after a disturbance (`recovery_metrics`, `recovery_map`) are results: each one has its card (its table, chart or map, and its files) and goes to the report, which left them out; the map of the recovery is drawn from the share of the loss recovered (0 to 100 %), with its legend; the model still gets their values (the episodes, S95, RRT...), cut as those of the other tools it reads.
