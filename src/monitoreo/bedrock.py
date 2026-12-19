@@ -50,7 +50,7 @@ NODATA = -32768
 FILE = 'BDTICM_M_250m_ll.tif'
 SOURCE = f'https://files.isric.org/soilgrids/former/2017-03-10/data/{FILE}'
 SIZE = 8_480_439_859  # bytes, as the listing of ISRIC gives them
-SHA256 = 'b099653ece2716693f6dbfa02ec5fdea38763a7f1a0a875bbe2e77526980e136'  # of checksum.sha256.txt of ISRIC
+SHA256 = 'b099653ece2716693f6dbfa02ec5fdea38763a7f1a0a875bbe2e77526980e136'  # pragma: allowlist secret (of checksum.sha256.txt of ISRIC)
 # west, south, east, north (degrees) of each rectangle of the image
 BOXES = {'peninsula': (-9.6, 35.9, 3.4, 43.9),  # Cabo da Roca, Tarifa, Cap de Creus, Estaca de Bares
          'balearics': (1.1, 38.6, 4.4, 40.1),  # Ibiza and Formentera to Menorca

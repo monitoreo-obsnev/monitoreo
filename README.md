@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **QGIS plugin** (fix): The zip of the plugin is made again: the security scan of plugins.qgis.org took the SHA-256 of the file of ISRIC of the depth to bedrock (`bedrock.py`) for a secret and stopped it, so the releases v0.3.124 and v0.3.125 have no zip of the plugin; this release brings their changes to QGIS.
+
 ### [v0.3.125](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.125) · 2026-12-19 · package 0.3.135
 
 - **All tools**: The water filter has three states in every analysis, not only in the burn severity: the water flagged by the quality band of each image (`qa`, the default), the permanent water of the JRC Global Surface Water (`permanent`, Pekel et al. 2016, doi:10.1038/nature20584; the default of the burn severity) or none (`off`). The flags of each image take dark surfaces, such as the ash of a fire, for water, so the series, maps, recovery and anomalies of a burned area should use the permanent water. Command line `--water qa|permanent|off`, quality `{"water": "qa"|"permanent"|false}` in the Python and R packages, the MCP server and the parameters, a list Water in the pixel filters of the Earth Engine app and of the QGIS plugin, and «Agua que se quita» in the Field app; `{"water": "qa"}` also gives the burn severity the flags of each image.

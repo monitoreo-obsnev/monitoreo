@@ -39,3 +39,31 @@ def test_the_canopy_height_id_keeps_its_allowlist_comment():
 	with open(os.path.join(HERE, '..', 'src', 'monitoreo', 'catalog.py'), encoding='utf-8') as f:
 		lines = [l for l in f if "'col': 'users/nlang/ETH_GlobalCanopyHeight_2020_10m_v1'" in l]
 	assert lines and all('pragma: allowlist secret' in l for l in lines)
+
+
+def test_the_long_hex_strings_of_ours_have_the_allowlist_comment():
+	# detect-secrets takes a long hex string (a checksum, such as that of the file of ISRIC of bedrock.py) for a secret
+	# and stops the zip of the QGIS plugin (the releases v0.3.124 and v0.3.125 had no zip): the line says it is not.
+	# Only the .py files that go into the zip (not those of MONITOREO_UNUSED, such as engine.py); a JSON file cannot
+	# have the comment, and its IDs of Earth Engine go to the .secrets.baseline (asset_id_line). A quoted hex string
+	# is a finding as detect-secrets judges it: Shannon entropy above 3.0 (less when it has only digits)
+	import math
+	import re
+	hexa = re.compile(r"""['"]([0-9a-fA-F]{12,})['"]""")
+
+	def secret(text):
+		h = -sum(text.count(c) / len(text) * math.log2(text.count(c) / len(text)) for c in set(text))
+		if text.isdigit():
+			h -= 1.2 / math.log2(len(text))
+		return h > 3.0
+	for folder in (('src', 'monitoreo'), ('qgis', 'monitoreo_qgis')):
+		root = os.path.join(HERE, '..', *folder)
+		for path, dirs, files in os.walk(root):
+			top = os.path.relpath(path, root) == '.'
+			dirs[:] = [d for d in dirs if d not in ('ext', '__pycache__')
+			           and not (top and folder[0] == 'src' and d in build_plugin.MONITOREO_UNUSED)]
+			for name in files:
+				if name.endswith('.py') and not (top and folder[0] == 'src' and name in build_plugin.MONITOREO_UNUSED):
+					with open(os.path.join(path, name), encoding='utf-8') as f:
+						for n, line in enumerate(f, 1):
+							assert not any(secret(h) for h in hexa.findall(line)) or 'pragma: allowlist secret' in line, f'{path}/{name}:{n}'
