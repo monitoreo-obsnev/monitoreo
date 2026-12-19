@@ -210,8 +210,13 @@ COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
 # the band severity of a GeoTIFF of burn_severity, by its burn index (fire.index_of of its bands)
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
-DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr')
-REVERSED_BANDS = ('rbr', 'rdnbr')  # with the diverging ramp reversed (burned in red), as fire.map_style
+DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'impact', 'impact_pct', 'impact_mad')
+# with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red) and the impact of a
+# recovery_map (the reference minus the year after the event: positive, a loss, in red); impact_pct and impact_mad
+# (the year after minus the reference: negative, a loss) keep it (red, a decrease)
+REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'impact')
+# the categorical bands: their codes, labels and colours (direction of a recovery_map: a decrease in red)
+CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso', '#d73027'), (1, 'Increase', 'Aumento', '#1a9850')]}
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
 
 # Languages ----------------------------------------------------------------------------------------------------------
@@ -1042,6 +1047,9 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			a = arrays[name]
 			values = sorted({int(v) for v in np.unique(np.round(a[np.isfinite(a)]))})
 			legend = {'type': 'categories', 'classes': categorical.legend(entry, values, lang)}
+		elif name in CATEGORY_BANDS:
+			legend = {'type': 'categories', 'classes': [{'value': v, 'label': es_label if es else en, 'color': colour}
+			                                            for v, en, es_label, colour in CATEGORY_BANDS[name]]}
 		elif name == 'p_value':
 			legend = _continuous(0.0, 0.1, trends.P_VALUE)
 		elif name == 'n':

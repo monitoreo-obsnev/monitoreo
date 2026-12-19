@@ -79,7 +79,8 @@ def test_the_command_line_draws_two_indices_on_two_axes(connected, capsys, tmp_p
 	with open(csv, encoding='utf-8') as f:
 		assert f.readline().strip().split(',') == timeseries.PROFILE_COLUMNS + timeseries.PROFILE_META
 	pytest.importorskip('matplotlib')
-	assert last.endswith(f' | chart {png}') and os.path.getsize(png) > 0
+	assert f' | chart {png}' in last and os.path.getsize(png) > 0
+	assert last.endswith(' | parameters ' + os.path.splitext(png)[0] + '.parameters.json')  # monitoreo run repeats it
 
 
 def test_the_command_line_with_one_index_and_a_metric_between_the_years(connected, capsys):

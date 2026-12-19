@@ -672,6 +672,9 @@ input.all.forEach(function (analysis) {
 	assert set(out['analyses']) <= set(parameters.ANALYSES)
 	for analysis in parameters.ANALYSES:
 		applied = out['applied'][analysis]
+		if analysis in parameters.NOT_IN_PANELS:  # the app says where to compute it
+			assert 'monitoreo run' in applied, applied
+			continue
 		target = applied.split(' (')[0].split(' is computed in the app as ')[-1].split('. ')[-1]
 		assert target in out['analyses'], applied  # every analysis of the package is applied
 		assert set(out['taken'][analysis]) <= parameters.accepted(target), (analysis, target)

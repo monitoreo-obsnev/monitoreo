@@ -80,6 +80,18 @@
             <translation>Filtros de píxeles</translation>
         </message>
         <message>
+            <source>As the analysis: flagged in each image (burn severity: permanent water)</source>
+            <translation>Según el análisis: marcados en cada imagen (severidad del fuego: agua permanente)</translation>
+        </message>
+        <message>
+            <source>Flagged as water in each image (its QA band)</source>
+            <translation>Marcados como agua en cada imagen (su banda de calidad)</translation>
+        </message>
+        <message>
+            <source>Permanent water (JRC Global Surface Water)</source>
+            <translation>Agua permanente (JRC Global Surface Water)</translation>
+        </message>
+        <message>
             <source>Series</source>
             <translation>Series</translation>
         </message>
@@ -446,6 +458,10 @@
         <message>
             <source>Remove pixels with</source>
             <translation>Quitar los píxeles con</translation>
+        </message>
+        <message>
+            <source>Water</source>
+            <translation>Agua</translation>
         </message>
         <message>
             <source>Sentinel-2 clouds with Cloud Score+</source>

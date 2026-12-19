@@ -682,6 +682,37 @@ def valid_ranges(product):
 	return [(v[0], v[1], v[2] if len(v) > 2 else None) for v in ([valid] if isinstance(valid[0], str) else valid)]
 
 
+WATER_MODES = ('qa', 'permanent', 'off')  # the three states of the water filter (water_mode)
+OFF = ('off', 'false', 'no', '0', '')  # the words of a filter turned off (quality {'water': 'off'})
+
+
+def is_off(value):
+	"""Whether VALUE, that of a pixel filter in a quality, turns it off: False, None, 0 or one of OFF."""
+	return value is False or value is None or value == 0 or str(value).lower() in OFF
+
+
+def water_mode(quality, burn=False):
+	"""The state of the water filter of QUALITY: 'qa' (the water flagged by the QA band of each image), 'permanent'
+	(the permanent water of the JRC Global Surface Water, PERMANENT_WATER) or 'off'. Its default (True, 'auto' or not
+	given): 'qa', or 'permanent' with BURN (the burn severity, fire.burn_quality)."""
+	w = (quality or {}).get('water', QUALITY['water'])
+	if is_off(w):
+		return 'off'
+	w = str(w).lower()
+	if w in ('qa', 'permanent'):
+		return w
+	return 'permanent' if burn else 'qa'
+
+
+def water_quality(mode):
+	"""The quality {'water': ...} of the state MODE of the water filter (WATER_MODES; e.g. --water of the command
+	line): 'qa', 'permanent' or False."""
+	mode = str(mode).lower()
+	if mode not in WATER_MODES:
+		raise ValueError(f"unknown water filter {mode}: use {', '.join(WATER_MODES)}")
+	return {'water': False if mode == 'off' else mode}
+
+
 def water_permanent(quality):
 	"""Whether QUALITY asks for the permanent water of the JRC Global Surface Water instead of the water flagged by
 	the QA bands ({'water': 'permanent'})."""
@@ -718,7 +749,7 @@ def filters(entry, quality=None):
 		on = quality[f]
 		if str(on).lower() == 'auto':
 			on = entry['index'] not in MEASURES.get(f, ())
-		out[f] = bool(on) and f in available
+		out[f] = not is_off(on) and f in available
 	return out
 
 

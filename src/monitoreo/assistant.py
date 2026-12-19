@@ -330,7 +330,7 @@ since 2000-11, or collection "ESA/CCI/FireCCI/5_1", 250 m, 2001-2020): always me
 - Filters: the pixels with water and snow are removed; with the NDWI, the NDCI, the Chl-a or the WAVI pass quality \
 {{"water": "auto"}}, and with the NDSI quality {{"snow": "auto"}}, so that the filter does not remove what they measure. \
 After a fire, the water flagged in each image takes burned land for water: the burn severity already uses the permanent \
-water of the JRC Global Surface Water instead, and the series of a burned area should too, with quality \
+water of the JRC Global Surface Water instead, and any analysis of a burned area should too, with quality \
 {{"water": "permanent"}}.
 - Topographic correction: in mountains, with Landsat, add "topographic": true to quality (e.g. \
 {{"topographic": true}}) when the user compares slopes of different aspect (north and south faces) or winter dates, or \
@@ -802,8 +802,16 @@ def fix_args(name, args, tools):
 		out['temporal'] = TEMPORAL_ALIASES[out['temporal']]
 	if '/' in str(out.get('variable', '')) and (out.get('collection') or out.get('image')):
 		out = {k: v for k, v in out.items() if k not in ('variable', 'sensor')}  # an ID as variable: no variable has '/'
-	if out.get('variable'):  # with its own collection, band and unit (the collection was hidden before the data by ID)
-		out = {k: v for k, v in out.items() if k not in SOURCE}
+	if out.get('variable'):  # with its own band and unit, and the collection only if it is one of its entries in the
+		# catalog (e.g. NDWI of MODIS/061/MOD09A1, BURNDATE of ESA/CCI/FireCCI/5_1: without it, the first entry)
+		keep = False
+		if out.get('collection') and not out.get('image'):
+			try:
+				catalog.find(out['variable'], out.get('sensor'), out['collection'])
+				keep = True
+			except (KeyError, ValueError, TypeError):
+				pass
+		out = {k: v for k, v in out.items() if k not in SOURCE or (k == 'collection' and keep)}
 	elif name == 'burn_severity':  # a collection only for the RdNBR of MODIS (Terra or Aqua), with its sensor
 		rdnbr = str(out.get('index') or '').lower() == 'rdnbr'
 		if rdnbr and str(out.get('collection') or '').upper() in ('MODIS/061/MOD09GA', 'MODIS/061/MYD09GA'):
