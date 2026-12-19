@@ -624,6 +624,7 @@ def recipe_folder(folder, result=None, record='monitoreo.json'):
 		         f"season {' to '.join(spec['season'])}" if dated and spec.get('season') else '',
 		         f"temporal aggregation {spec.get('temporal')}"
 		         if dated and spec.get('temporal') not in (None, 'period') else '',
+		         src['indicator'] if src.get('indicator') else '',  # above: images counted (variable.ABOVE_TEXT)
 		         f"class codes of the {src.get('classes_table') or src.get('classes')}, without a unit"
 		         if src.get('categorical') else  # a categorical layer (ECOREGION, BIOME)
 		         f"unit {src['unit']} (UDUNITS {src['udunits']})" if src.get('udunits') else
