@@ -18,13 +18,17 @@
   cite_also = c(en = "MonitorEO computes with Google Earth Engine; cite it too, and the references of each result (of its variables, data and methods)",
                 es = "MonitorEO calcula con Google Earth Engine; c\u00edtalo tambi\u00e9n, y las referencias de cada resultado (de sus variables, datos y m\u00e9todos)"),
   how_to_cite = c(en = "How to cite", es = "C\u00f3mo citar"),
+  # the message when the package is attached: the projects of the acknowledgements, each with its code
+  short = c(en = paste("MonitorEO-OBSNEV (University of Granada), an output of the projects EVEREST (PID2023-151939OB-I00,",
+                       "MICIU/AEI/10.13039/501100011033, ERDF \u2013 EU), NevadEO (C-EXP-074-UGR23, ERDF, Junta de Andaluc\u00eda) and PRESINMED",
+                       "(PCI 2025-163175, Biodiversa+). mo_about(): the acknowledgements and the citations.")),
   manual = "https://github.com/monitoreo-obsnev/monitoreo/wiki",
   repository = "https://github.com/monitoreo-obsnev/monitoreo")
 
 .onAttach <- function(libname, pkgname) {
-  packageStartupMessage(paste(.about$description[["en"]], .about$acknowledgements[["en"]],
-                              paste0(.about$how_to_cite[["en"]], ": ", .about$citation, "\n",
-                                     .about$cite_also[["en"]], ": ", .about$earth_engine), sep = "\n\n"))
+  # two lines: the projects that fund it (its acknowledgements in full, the citation of Google Earth Engine and the
+  # description: mo_about()) and how to cite it
+  packageStartupMessage(.about$short[["en"]], "\n", .about$how_to_cite[["en"]], ": ", .about$citation)
 }
 
 #' What MonitorEO-OBSNEV is, who funds it and how to cite it
@@ -134,7 +138,31 @@ cited <- function(df, res) {
   attr(df, "data_source") <- if (is.null(res$data_source)) NULL else as.character(res$data_source)
   attr(df, "warnings") <- if (length(res$warnings)) as.character(unlist(res$warnings)) else NULL
   data_warnings(res)
+  class(df) <- unique(c("mo_result", class(df)))  # its attributes kept when it is subset (`[.mo_result`)
   df
+}
+
+#' Subsets of a result that keep its attributes
+#'
+#' The rows or columns of a result of MonitorEO (a data.frame with attributes: its title, unit, references, credits,
+#' bars, data_source...) keep them, so that \code{mo_plot()}, \code{mo_references()} or \code{mo_manual()} work on a
+#' part of it as on the whole one, e.g. \code{mo_plot(ts[ts$date >= as.Date("2020-01-01"), ])} (with the bars of the
+#' days with snow).
+#' @param x a result of MonitorEO.
+#' @param ... the rows and columns, as for a data.frame.
+#' @return The part of \code{x}, with the attributes of \code{x} (a vector, if one column is taken, as for a
+#'   data.frame).
+#' @examples
+#' x <- structure(data.frame(date = as.Date("2020-01-01") + 0:2, value = 1:3), title = "NDVI",
+#'                class = c("mo_result", "data.frame"))
+#' attr(x[2:3, ], "title")
+#' @export
+`[.mo_result` <- function(x, ...) {
+  out <- NextMethod()
+  if (!is.data.frame(out)) return(out)
+  for (k in setdiff(names(attributes(x)), c("names", "row.names", "class"))) attr(out, k) <- attr(x, k)
+  class(out) <- class(x)
+  out
 }
 
 # The warnings of the period of the answer RES of Python (the days without images of its data: the period begins
@@ -380,10 +408,25 @@ services <- function() {
     # the warnings of the periods come as R warnings (data_warnings), not also as Python warnings on the console
     tryCatch(reticulate::import("warnings")$filterwarnings(
       "ignore", category = reticulate::import("monitoreo.coverage")$DataDatesWarning), error = function(e) NULL)
+    version_check(reticulate::import("monitoreo", convert = TRUE)$`__version__`)  # once, after the rest
   }
   quota_check(.mo$services)
   do.call(on.exit, list(quote(quota_check(.mo$services)), add = TRUE), envir = parent.frame())
   .mo$services
+}
+
+# An R warning when the version of this package (DESCRIPTION) is not that of the Python package monitoreo PY (its
+# __version__), released together: R may then call functions or arguments that the Python package does not have yet,
+# or not have those it added. mo_install() installs the Python package of the branch main, as install_github does
+# the R package.
+version_check <- function(py) {
+  r <- as.character(utils::packageVersion("monitoreo"))
+  if (!is.null(py) && !identical(as.character(py), r)) {
+    warning("the R package monitoreo is version ", r, " and the Python package monitoreo, version ", py, ": install ",
+            "the same version of both, with mo_install() (then restart R) and remotes::install_github(",
+            "\"monitoreo-obsnev/monitoreo\", subdir = \"r/monitoreo\")", call. = FALSE)
+  }
+  invisible(r)
 }
 
 # An R warning, once each time it begins, when Earth Engine has put the project in restricted mode (it has spent its
@@ -895,7 +938,8 @@ mo_recipes <- function(name = NULL) {
 #'   e.g. \code{"Alboran Sea"}.
 #' @param iso3 ISO3 codes of countries, e.g. \code{"ESP"}.
 #' @param level level of the administrative units: 1 (regions, states, provinces...) or 2 (provinces, districts,
-#'   municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their codes of the INE, e.g. "18134").
+#'   municipalities...) of FAO GAUL 2025, or 3: the municipalities of Spain (their codes of the INE, e.g. "18134", or
+#'   their names, e.g. "Monachil", found with \code{mo_admin_units()}: an error if several have that name).
 #' @param lon,lat longitude and latitude (degrees).
 #' @param west,south,east,north limits of the box (degrees).
 #' @param buffer radius of the circle around the point, in metres (0: the pixel at the point).
@@ -952,9 +996,46 @@ mo_country <- function(iso3) list(country = as.list(toupper(iso3)))
 #' @rdname regions
 #' @export
 mo_admin <- function(id, level = 1) {
-  stopifnot(level %in% c(1, 2, 3))
-  codes <- if (level == 3) formatC(as.integer(id), width = 5, flag = "0") else as.integer(id)  # INE codes: 5 digits
+  if (length(level) != 1 || !level %in% c(1, 2, 3)) {
+    stop("level is 1 (regions, states, provinces...), 2 (provinces, districts, municipalities...) or 3 (the ",
+         "municipalities of Spain)", call. = FALSE)
+  }
+  id <- if (is.numeric(id)) format(id, scientific = FALSE, trim = TRUE) else trimws(as.character(id))
+  if (!length(id) || anyNA(id) || any(!nzchar(id))) {
+    stop("mo_admin() takes codes of administrative units (or, at level 3, names of municipalities of Spain), not NA ",
+         "nor empty texts", call. = FALSE)
+  }
+  numeric <- grepl("^[0-9]+$", id)
+  if (level != 3 && !all(numeric)) {
+    stop("mo_admin(level = ", level, ") takes the codes of FAO GAUL (GAUL", level, "_CODE), not ",
+         paste(dQuote(id[!numeric], FALSE), collapse = ", "), ": find them with mo_admin_units(\"",
+         id[!numeric][1], "\", level = ", level, ")", call. = FALSE)
+  }
+  # the municipalities of Spain: their codes of the INE, with 5 digits, or their names (without Earth Engine)
+  codes <- if (level == 3) {
+    vapply(seq_along(id), function(i) {
+      if (numeric[i]) formatC(as.integer(id[i]), width = 5, flag = "0") else municipality_code(id[i])
+    }, "")
+  } else as.integer(id)
   stats::setNames(list(as.list(codes)), paste0("admin", level))
+}
+
+# The code of the INE of the municipality of Spain NAME (mo_admin_units(level = 3): any case and accents): that of the
+# only one found, or of the only one with that very name; an error with those found otherwise.
+municipality_code <- function(name) {
+  found <- mo_admin_units(name, level = 3, limit = 50)
+  if (nrow(found) > 1) {  # that very name, as the Python package compares them (case, accents, apostrophes, "/" and "-")
+    plain <- reticulate::import("monitoreo.municipalities", convert = TRUE)$`_plain`
+    same <- which(vapply(found$NAME, plain, "") == plain(name))
+    if (length(same) >= 1) found <- found[same, , drop = FALSE]
+  }
+  if (nrow(found) == 1) return(as.character(found$ADMIN3_CODE))
+  if (nrow(found) == 0) {
+    stop("no municipality of Spain is named ", dQuote(name, FALSE), ": see mo_admin_units(\"", name,
+         "\", level = 3)", call. = FALSE)
+  }
+  stop(dQuote(name, FALSE), " is the name of several municipalities of Spain: give the code of one (ADMIN3_CODE): ",
+       paste0(utils::head(found$DISP_EN, 10), " ", utils::head(found$ADMIN3_CODE, 10), collapse = ", "), call. = FALSE)
 }
 #' @rdname regions
 #' @export
@@ -1605,8 +1686,9 @@ profile_range <- function(v, lim = NULL) {
 # first variable on the left y axis (YLABEL) and the other on a right y axis, each in the colour of its line, with the
 # ranges ylim and other_ylim (or from the data) and a line at 0 where an axis has it; TITLE over it. GG: with ggplot2
 # (else with base graphics). The rows of one variable (ts[ts$variable == ..., ]) are drawn on one axis, with the
-# range and the title of the axis of that variable; without the attributes (e.g. after subset()), the variables are
-# those of the rows, the titles of the axes their names and the ranges from the data.
+# range and the title of the axis of that variable (a part of the result, e.g. subset(), keeps them: `[.mo_result`);
+# without the attributes (e.g. after data.frame()), the variables are those of the rows, the titles of the axes their
+# names and the ranges from the data.
 plot_profile <- function(ts, title, ylabel, starts, gg, src = NULL) {
   vars <- attr(ts, "variables")
   if (is.null(vars)) vars <- unique(ts$variable)
