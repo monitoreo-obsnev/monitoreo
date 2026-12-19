@@ -2779,7 +2779,7 @@ def _part(step, part):
 	return int(part)
 
 
-TREND_COLUMNS = ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
+TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
                  'first_year', 'last_year', 'n_ratio', 'r1']
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other']
 

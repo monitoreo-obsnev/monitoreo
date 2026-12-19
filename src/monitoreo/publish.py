@@ -778,6 +778,15 @@ def python_call(tool, args):
 	return f"mo.{tool}({', '.join(f'{k}={_py(v)}' for k, v in args.items())})" if tool else None
 
 
+def parameters_of(tool, args):
+	"""The parameters of the call of TOOL with ARGS (monitoreo.parameters.make), or None for a tool that has none."""
+	from . import parameters
+	try:
+		return parameters.make(tool, args)
+	except (ValueError, TypeError):
+		return None
+
+
 # Files --------------------------------------------------------------------------------------------------------------
 
 class _Files:
@@ -1518,6 +1527,8 @@ def _results(item, files, n, lang='en'):
 		# viewer draws the chart from its CSV, in the language of the report), unless the spec gives one (png)
 		res = dict(res, chart=None)
 	call = {'tool': tool, 'args': args, 'python': python_call(tool, args)} if tool else None
+	if call:  # its parameters, which the viewer gives as a file to repeat it (apply_parameters, every tool)
+		call['parameters'] = parameters_of(tool, args)
 	if lang != 'en' and not item.get('png_given'):
 		# the images that the tools draw with their texts in English, which the viewer shows as they are
 		drawn = ('the Sankey diagram of its changes' if transitions and res.get('chart') else
@@ -2155,6 +2166,8 @@ def update_catalog(site=None):
 	for lang in LANGS:
 		a = about_.about(lang)
 		a['logos'] = [f'assets/logos/{os.path.basename(p)}' for p in a['logos']]
+		# suggest a change or report an error: a new issue of GitHub or the anonymous form, filled with the viewer
+		a['feedback'] = dict(about_.FEEDBACK.get(lang, about_.FEEDBACK['en']), links=about_.feedback('viewer', __version__))
 		abouts[lang] = a
 	# about, license, title and analyses: those in English, as before the languages; *_by_lang: those of each language
 	cat = {'schema': SCHEMA, 'title': SITE_TITLE, 'updated': dt.datetime.now().isoformat(timespec='seconds'),

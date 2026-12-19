@@ -46,6 +46,28 @@
 	const region = report.region || {};
 	document.title = `${report.title} · ${region.name || ''} · ${L('Results of MonitorEO', 'Resultados de MonitorEO')}`;
 	const files = new Map((report.files || []).map((f) => [f.path, f]));
+	// the parameters of a result (monitoreo.parameters), as the file <id>.parameters.json that every tool opens
+	// (apply_parameters; Parameters in the QGIS plugin and the assistant) to repeat it, and to copy
+	function parametersBox(r) {
+		const text = JSON.stringify(r.call.parameters, null, 1) + '\n';
+		// the id of the report and of the result (r1, r2... in many reports): not the same name in the Downloads folder
+		const name = `${[report.id, r.id].filter(Boolean).join('_').replace(/[^A-Za-z0-9._-]+/g, '_')}.parameters.json`;
+		const url = URL.createObjectURL(new Blob([text], {type: 'application/json'}));
+		const said = el('span', {class: 'copied', role: 'status', 'aria-live': 'polite'});
+		const copy = el('button', {type: 'button', class: 'button small', onclick: async () => {
+			try {
+				await navigator.clipboard.writeText(text);
+				said.textContent = L('Copied', 'Copiado');
+			} catch (e) {
+				said.textContent = L('Could not copy: download the file', 'No se pudo copiar: descarga el archivo');
+			}
+		}}, L('Copy the parameters', 'Copiar los parámetros'));
+		return el('p', {class: 'parameters'},
+			L('To repeat it with other dates or another region, open its parameters in any tool of MonitorEO: ',
+				'Para repetirlo con otras fechas u otra región, abre sus parámetros en cualquier herramienta de MonitorEO: '),
+			el('a', {class: 'button small', href: url, download: name}, L(`Download ${name}`, `Descargar ${name}`)), ' ',
+			copy, ' ', said);
+	}
 	const link = (path, label, attrs) => MO.safePath(path)
 		? el('a', Object.assign({class: 'button small', href: base + path, download: path.split('/').pop()}, attrs || {}),
 			label + (files.has(path) ? ` · ${MO.bytes(files.get(path).bytes)}` : ''))
@@ -146,7 +168,8 @@
 						' de MonitorEO (servidor MCP, complemento de QGIS, Python y R). En Python:')),
 				el('pre', {}, `import monitoreo.services as mo\nmo.init('<${L('Google Cloud project', 'proyecto de Google Cloud')}>')\n${r.call.python}`),
 				el('p', {}, L('Arguments of the call (JSON):', 'Argumentos de la llamada (JSON):')),
-				el('pre', {}, args)));
+				el('pre', {}, args),
+				r.call.parameters && parametersBox(r)));
 		}
 		parts.push(section);
 	}

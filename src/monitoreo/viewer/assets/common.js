@@ -236,7 +236,20 @@ const MO = (() => {
 				el('img', {src, alt: LOGO_ALT[src.split('/').pop()] || '', loading: 'lazy'}))),
 			el('div', {class: 'footer-links'},
 				about.manual && el('a', {href: about.manual}, L('Manual', 'Manual')),
-				about.repository && el('a', {href: about.repository}, L('Code (GPL-3.0)', 'Código (GPL-3.0)'))));
+				about.repository && el('a', {href: about.repository}, L('Code (GPL-3.0)', 'Código (GPL-3.0)'))),
+			feedbackLinks(about.feedback));
+	}
+
+	// "Suggest a change or report an error" (monitoreo.about.feedback): a new issue of GitHub or the anonymous form,
+	// each with what it is (public with an account, or anonymous); only https links
+	function feedbackLinks(fb) {
+		const links = (fb && fb.links) || {};
+		const ok = (u) => /^https:\/\//.test(u || '');
+		if (!ok(links.issue) && !ok(links.form)) return null;
+		return el('div', {class: 'feedback'}, el('h3', {}, fb.button || L('Suggest a change or report an error', 'Sugerir un cambio o informar de un error')),
+			el('ul', {},
+				ok(links.issue) && el('li', {}, el('a', {href: links.issue, target: '_blank', rel: 'noopener'}, fb.issue || 'GitHub')),
+				ok(links.form) && el('li', {}, el('a', {href: links.form, target: '_blank', rel: 'noopener'}, fb.form || L('Anonymous form', 'Formulario anónimo')))));
 	}
 
 	function fail(container, message) {

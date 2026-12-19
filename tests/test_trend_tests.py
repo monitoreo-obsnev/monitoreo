@@ -180,3 +180,18 @@ process.stdout.write(JSON.stringify(out));
 					assert got[k] == pytest.approx(want[k], rel=1e-9, abs=1e-12), (test, want['region'], k)
 				else:
 					assert got[k] == want[k], (test, want['region'], k)
+
+
+def test_the_csv_of_the_trends_has_the_part(tmp_path):
+	"""The CSV of trend_table has the part of the year as a number (the part of trend_map and download_trend), described
+	in its README."""
+	import csv as csv_
+	from monitoreo import readme, services, timeseries
+	yearly = [{'region': 'A', 'part': p, 'year': y, 'value': y * 0.1 + p} for p in (1, 7) for y in range(2001, 2012)]
+	rows = trends.trend_rows(yearly, 'monthly')
+	assert services.TREND_COLUMNS[:3] == ['region', 'part', 'key']
+	path = timeseries.write_csv(rows, str(tmp_path / 'trends.csv'), {'step': 'monthly'}, services.TREND_COLUMNS)
+	with open(path, encoding='utf-8') as f:
+		read = [r for r in csv_.DictReader(line for line in f if not line.startswith('#'))]
+	assert [(r['part'], r['key'], r['label']) for r in read] == [('1', 'm01', 'January'), ('7', 'm07', 'July')]
+	assert 'the month (1-12)' in readme.COLUMNS['part'] and '0 (the year)' in readme.COLUMNS['part']

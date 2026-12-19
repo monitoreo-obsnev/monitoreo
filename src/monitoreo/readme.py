@@ -75,6 +75,8 @@ COLUMNS = {
 	'equilibrium': 'relative change of the yearly medians below which the series is stable (RET)',
 	'observations': 'valid observations per pixel in the step: the mean, over the pixels of the feature with at least '
 	                'one, of the images with a value on each pixel after the pixel filters (UDUNITS 1)',
+	'part': 'part of the year as a number: the month (1-12), the 16-day period from 1 January (1-23) or 0 (the year); '
+	        'the value of trend_map part and download_trend part (with the same step) that maps it',
 	'key': 'part of the year: m01-m12 (months), p01-p23 (16-day periods from 1 January) or all (the year)',
 	'label': 'name of the part of the year (or of the severity class)',
 	'n': 'years with data',
