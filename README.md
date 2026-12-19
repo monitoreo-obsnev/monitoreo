@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The depth to bedrock of SoilGrids250m 2017 (BDTICM, Shangguan et al. 2017, ODbL 1.0) in a public image of MonitorEO, `projects/ee-ugr-default-project/assets/monitoreo/depth_to_bedrock_soilgrids2017` (band `BDTICM`, cm), used as any image by its ID, with its references and its credit of the ODbL (the Earth Engine app computes it too, and links the asset, whose description has them); `python -m monitoreo.bedrock` downloads the file of ISRIC and makes the image.
+
 ### [v0.3.122](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.122) · 2026-12-19 · package 0.3.132
 
 - **Python package, Command line, MCP server, Assistant, R package**: Without a metric (or a step), a variable with only one takes it, instead of an error: the mean of the snow cover and of the cloud frequency (SCF, CF), the days of the snow cover days (SCD) and the melt-out day of SMOD, with the step annual (one per year); the others keep the default of each tool (the median in maps, the mean in series, trends and recovery). Command line `--metric`/`--step`, MCP and R `metric`/`step`: empty is that default.
