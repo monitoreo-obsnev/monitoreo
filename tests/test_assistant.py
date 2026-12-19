@@ -3185,3 +3185,22 @@ def test_the_map_of_the_recovery_shows_the_share_recovered():
 	                          'yearly': '/x/r_yearly.tif'}})
 	assert card['legend']['unit'] == '%' and card['legend']['max'] == 100 and 'recovered_pct' in card['legend']['stretch']
 	assert [f['name'] for f in card['files']] == ['r.tif', 'r_yearly.tif']
+
+
+def test_the_page_for_the_keyboard_and_screen_readers():
+	"""The page of the assistant: the two panels of a narrow window are tabs (arrows, Home and End; aria-selected), the
+	status is announced, the groups of buttons and the dialogs have names, the spinner is
+	hidden from screen readers, every control reached with Tab has an outline, and the new names are in Spanish."""
+	page = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
+	assert '<nav id="tabs" role="tablist" aria-label="Panels">' in page
+	assert 'role="tab" id="tab-talk" data-pane="talk" class="on" aria-selected="true" aria-controls="talk"' in page
+	assert "b.setAttribute('aria-selected', String(on));" in page and "{ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0" in page
+	# the status is read once: by a live region always there, not when the chat (live too) says the same
+	assert '<span id="statusLive" class="visually-hidden" role="status" aria-live="polite"></span>' in page
+	assert "status(e.text, false);" in page and "$('statusLive').textContent = said && text ? text : '';" in page
+	assert "el('span', {class: 'spinner', 'aria-hidden': 'true'})" in page
+	assert ':focus-visible { outline: 3px solid var(--accent)' in page
+	for name in ('Actions of the conversation', 'Map controls', 'Compare two maps', 'Create report', 'Send the logs'):
+		assert f'aria-label="{name}"' in page and f"'{name}': '" in page  # and its Spanish
+	# the legend of the map is not live: it is drawn again at each date of Play and of the slider
+	assert '<button id="send" type="submit"' in page and '<div id="maplegend" class="legend"></div>' in page

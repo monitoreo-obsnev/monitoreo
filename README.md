@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Assistant**: The page works better with the keyboard and screen readers: in a narrow window the panels Conversation and Results are tabs (the arrows, Home and End move between them), the status of a computation is announced once, the groups of buttons (actions of the conversation, map controls, comparison of two maps) and the windows (Create report, Send the logs) have names, and every control reached with Tab has a visible outline.
+
 ### [v0.3.118](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.118) · 2026-12-19 · package 0.3.128
 
 - **Results viewer**: With the swipe, the layer on the left of the line has its legend too, and each legend says its side; each result of a report gives its parameters as `<id>.parameters.json` (Download, and a button to copy them) to repeat it with other dates or another region in any tool; the footer of every page has «Suggest a change or report an error» (an issue of GitHub or the anonymous form, filled with the viewer and its version).
