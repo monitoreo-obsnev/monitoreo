@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.129](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.129) · 2026-12-19 · package 0.3.139
 
 - **QGIS plugin**: The official perimeters of the fires as regions: **Burnt area (EFFIS)** (the year and the smallest area; **Search** lists those that touch the map extent, the largest first, without Earth Engine) and **Copernicus EMS activation** (its code, AOI, product and monitoring), also when applying the parameters (`effis_id`, `ems`).
 - **Earth Engine app**: Parameters with an official perimeter (`effis_id`, `ems`, `wfs`, `url`) say that the app does not download perimeters and where to compute them, instead of an error about the keys of the region; a view zenith angle for a variable that cannot take it, on either axis, is listed as not applied instead of ignored.
