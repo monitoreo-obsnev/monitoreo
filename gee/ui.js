@@ -3701,9 +3701,9 @@
 		var id = start();
 		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
 		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
-		// every pixel of the data, or in a bigger region a random sample of FDR_PIXELS of them: never bigger pixels
+		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
 		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
-		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_PIXELS : null;
+		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
 			var info = mo.bhThreshold(mo.fdrCounts(h), q);
 			info.scale = fdrScale;

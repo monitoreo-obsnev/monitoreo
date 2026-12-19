@@ -23154,7 +23154,7 @@ var MonitorEO = (function () {
 
 	// trends.check_fdr, fdr_edges, bh_threshold, fdr_histogram, fdr_counts and fdr_mask: the pixels significant at
 	// the false discovery rate Q of Benjamini & Hochberg (1995) over the region, from a histogram of log10 p (of every
-	// pixel of the data, or of a random sample of FDR_PIXELS of them in a bigger region, as trends.FDR_PIXELS)
+	// pixel of the data, or of those under FDR_POINTS random points in a bigger region, as trends.FDR_PIXELS)
 	var FDR_BINS = 1200, FDR_LOG_MIN = -12;
 	function checkFdr(fdr, alpha) {
 		if (fdr === null || fdr === undefined || fdr === false) return null;
@@ -23195,14 +23195,15 @@ var MonitorEO = (function () {
 		}
 		return {q: q, p_star: pStar, m: m, significant: significant};
 	}
-	// with SAMPLE (a number of pixels), on a random sample of that many pixels of SCALE (each the p-value of one pixel of
-	// the data, not of bigger pixels nor averaged: trends.FDR_PIXELS), its histogram in 'histogram'
-	var FDR_PIXELS = 250000;
+	// with SAMPLE (a number of points), on the pixels of SCALE under that many random points (each the p-value of one
+	// pixel of the data, not of bigger pixels nor averaged: trends.FDR_PIXELS), its histogram in 'histogram'
+	var FDR_PIXELS = 250000, FDR_POINTS = 20000;
 	function fdrHistogram(img, geometry, scale, sample) {
 		var lp = img.select('p_value').max(Math.pow(10, FDR_LOG_MIN)).min(1 - 1e-9).log10();
 		if (sample) {
-			return lp.rename('lp').sample({region: geometry, scale: scale, numPixels: sample, seed: 0, dropNulls: true,
-				tileScale: 4, geometries: false}).reduceColumns(ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS), ['lp']);
+			var points = ee.FeatureCollection.randomPoints({region: geometry, points: sample, seed: 0, maxError: 1});
+			return lp.rename('lp').sampleRegions({collection: points, scale: scale, geometries: false, tileScale: 4})
+				.filter(ee.Filter.notNull(['lp'])).reduceColumns(ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS), ['lp']);
 		}
 		return lp.reduceRegion({reducer: ee.Reducer.fixedHistogram(FDR_LOG_MIN, 0, FDR_BINS).unweighted(),
 			geometry: geometry, scale: scale, maxPixels: 1e13, tileScale: 4});
@@ -23223,7 +23224,7 @@ var MonitorEO = (function () {
 		if (!info.p_star) return head + (es ? ': ning\u00fan p\u00edxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
-			(info.sampled ? (es ? ' (una muestra aleatoria)' : ' (a random sample)') : '');
+			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '');
 	}
 
 	// trends.vis
@@ -24920,7 +24921,7 @@ var MonitorEO = (function () {
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
 		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
-		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
+		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
@@ -28661,9 +28662,9 @@ var MonitorEO = (function () {
 		var id = start();
 		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
 		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
-		// every pixel of the data, or in a bigger region a random sample of FDR_PIXELS of them: never bigger pixels
+		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
 		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
-		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_PIXELS : null;
+		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
 			var info = mo.bhThreshold(mo.fdrCounts(h), q);
 			info.scale = fdrScale;
