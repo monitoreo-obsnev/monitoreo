@@ -96,6 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Command line**: `--season MM-DD MM-DD` on every command with dates (series, trend, compare, count, recovery, image, stats, transect, figure, timelapse, areas; anomalies and recovery-map had it); new commands `trend-map` (the GeoTIFF of the trend on each pixel, `services.download_trend`) and `compare-map` (the GeoTIFF of the difference of two periods, or with `--z` the standardized anomaly, `services.download_comparison`); `--scale` on `transect`.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: At level 3, when no municipality of Spain contains the text (a typo, «Monachill»), `find_admin_units` gives the closest names, each with `closest: true`: the command line and the QGIS plugin say they are suggestions, the assistant asks the user which one, and `mo_admin("Monachill", level = 3)` in R lists them instead of choosing one.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: A sensor Terra or Aqua (or MOD…/MYD…) for a variable of MODIS says that both are sensor Modis and gives the collection of Aqua to choose it.
+
 ### [v0.3.116](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.116) · 2026-12-19 · package 0.3.126
 
 - **Field app** (fix): A variable with a single metric (SCD, the days with snow; SMOD, the melt-out day; SCF, CF; BURNDATE) shows it, fixed, in **Métrica de las imágenes**, which was blank, and SMOD its annual step, fixed; the dates, the season and the step are checked before connecting with Earth Engine; **Cancelar el cálculo** stops waiting for a running computation (Earth Engine may finish it, but its result is not kept); buttons of at least 44 px, a visible keyboard focus and names for the screen readers of the icon buttons (MonitorEO Campo 0.5.7).

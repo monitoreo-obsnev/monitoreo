@@ -180,7 +180,7 @@ def find(text, province=None, limit=20):
 	"""The municipalities whose name contains TEXT (any case and accents; also a code of the INE), in PROVINCE (its
 	name or its 2 digits) if given, those whose name begins with it first: [{'ADMIN3_CODE', 'NAME', 'PROVINCE',
 	'REGION', 'ISO3_CODE', 'DISP_EN', 'level'}] (the very name first, then those that begin with it), without Earth
-	Engine."""
+	Engine; when none contains it, the closest names (closest), each with 'closest': True."""
 	t = _plain(text)
 	prov = _plain(province) if province else None
 	found = []
@@ -192,8 +192,29 @@ def find(text, province=None, limit=20):
 			continue
 		found.append(((n != t, not n.startswith(t), n), code, name, pname, region))  # the very name first
 	found.sort()
-	return [{'ADMIN3_CODE': code, 'NAME': name, 'PROVINCE': pname, 'REGION': region, 'ISO3_CODE': COUNTRY,
+	rows = [{'ADMIN3_CODE': code, 'NAME': name, 'PROVINCE': pname, 'REGION': region, 'ISO3_CODE': COUNTRY,
 	         'DISP_EN': f'{name} ({pname})', 'level': LEVEL} for _, code, name, pname, region in found[:int(limit)]]
+	return rows or closest(text, province, limit)
+
+
+def closest(text, province=None, limit=5, cutoff=0.75):
+	"""When no name contains TEXT (a typo: «Monachill», «Sevila»...), the municipalities whose names are the
+	closest to it (difflib, any case and accents), the closest first, at most LIMIT (and 5), each with 'closest': True,
+	so that a tool can say they are suggestions; [] for a code or when none is close."""
+	import difflib
+	t = _plain(text)
+	if not t or t.isdigit():
+		return []
+	prov = _plain(province) if province else None
+	rows = [r for r in load()['rows']
+	        if not prov or (r[0][:2] == prov.zfill(2) if prov.isdigit() else prov in _plain(r[2] or ''))]
+	names = {}
+	for r in rows:
+		names.setdefault(_plain(r[1]), []).append(r)
+	near = difflib.get_close_matches(t, list(names), n=min(int(limit), 5), cutoff=cutoff)
+	return [{'ADMIN3_CODE': code, 'NAME': name, 'PROVINCE': pname, 'REGION': region, 'ISO3_CODE': COUNTRY,
+	         'DISP_EN': f'{name} ({pname})', 'level': LEVEL, 'closest': True}
+	        for n in near for code, name, pname, region in names[n]][:min(int(limit), 5)]
 
 
 def name_of(code):

@@ -3725,7 +3725,11 @@ class MonitorEODock(QDockWidget):
 			for u in units:
 				self.admin.addItem(*admin_item(u, level))
 			what = 'municipalities of Spain' if spain else 'administrative units'
-			self.message(f'{len(units)} {what} with "{text}"', 'Info', 4)
+			if units and units[0].get('closest'):  # none contains it: the closest names, to check
+				self.message(f'No municipality of Spain has "{text}" in its name: the {len(units)} closest names, '
+				             'check the one chosen', 'Warning', 6)
+			else:
+				self.message(f'{len(units)} {what} with "{text}"', 'Info', 4)
 
 		if spain:  # no Earth Engine: no task, and the country is Spain
 			try:

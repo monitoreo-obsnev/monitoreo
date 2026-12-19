@@ -1182,6 +1182,7 @@ test_that("the municipalities of Spain by their names, without Earth Engine", {
   expect_equal(mo_admin("Malaga", level = 3), list(admin3 = list("29067")))  # without its accent, not Velez-Malaga
   expect_equal(mo_admin("leon", level = 3), mo_admin("Le\u00f3n", level = 3))
   expect_error(mo_admin(NA, level = 3), "not NA")
+  expect_error(mo_admin("Monachill", level = 3), "the closest names: Monachil (Granada) 18134", fixed = TRUE)  # a typo
   expect_equal(mo_admin(100000, level = 2), list(admin2 = list(100000L)))  # not "1e+05"
   expect_false(any(grepl("NA", unlist(mo_admin(c("18134", "Monachil"), level = 3)))))
 })

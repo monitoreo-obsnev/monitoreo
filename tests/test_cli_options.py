@@ -1,0 +1,129 @@
+"""The options of the command line that every command with dates takes (--season), the GeoTIFFs of the trend and of
+the comparison on each pixel (trend-map, compare-map), --scale of transect, the closest names of the municipalities of
+Spain and the hint of Terra and Aqua of MODIS: without Earth Engine (the services faked)."""
+
+import json
+
+import pytest
+
+from monitoreo import catalog, cli, municipalities, services
+
+REGION = json.dumps({'bbox': [-3.5, 37.0, -3.4, 37.1]})
+LINE = json.dumps([[-3.5, 37.0], [-3.4, 37.1]])
+DATES = ['--start', '2018-01-01', '--end', '2022-12-31']
+# each command with dates and the service it calls
+COMMANDS = {
+	'series': ('time_series', ['--region', REGION]),
+	'trend': ('trend_table', ['--region', REGION]),
+	'compare': ('compare_series', ['--region', REGION, '--other-start', '2023-01-01', '--other-end', '2024-12-31']),
+	'count': ('image_count', ['--region', REGION]),
+	'recovery': ('recovery_metrics', ['--region', REGION, '--event', '2020-07-01', '--ring']),
+	'anomalies': ('anomalies', ['--region', REGION]),
+	'image': ('download_image', ['--region', REGION, '--out', 'x.tif']),
+	'stats': ('region_stats', ['--region', REGION]),
+	'transect': ('transect', ['--line', LINE]),
+	'figure': ('map_figure', ['--region', REGION, '--out', 'x.png']),
+	'timelapse': ('timelapse', ['--region', REGION, '--out', 'x.gif']),
+	'areas': ('area_by_class', ['--region', REGION, '--breaks', '0.2,0.4']),
+	'trend-map': ('download_trend', ['--region', REGION]),
+	'compare-map': ('download_comparison', ['--region', REGION, '--other-start', '2023-01-01', '--other-end',
+	                                        '2024-12-31']),
+}
+
+
+@pytest.fixture
+def calls(monkeypatch):
+	"""The services faked: each records its arguments and refuses (a ValueError: the command line exits with it)."""
+	out = {}
+
+	def fake(name):
+		def call(*args, **kw):
+			out[name] = (args, kw)
+			raise ValueError('faked')
+		return call
+	for name, _ in COMMANDS.values():
+		monkeypatch.setattr(services, name, fake(name))
+	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: 'p')
+	return out
+
+
+@pytest.mark.parametrize('command', sorted(COMMANDS))
+def test_every_command_with_dates_takes_the_season(command, calls):
+	name, more = COMMANDS[command]
+	with pytest.raises(SystemExit):
+		cli.main([command, 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--season', '06-01', '09-30', *more])
+	assert calls[name][1]['season'] == ['06-01', '09-30'], command
+	calls.clear()
+	with pytest.raises(SystemExit):
+		cli.main([command, 'NDVI', '--sensor', 'Sentinel-2', *DATES, *more])
+	assert calls[name][1].get('season') is None, command  # without it, the whole year
+
+
+def test_the_maps_of_the_trend_and_of_the_comparison(calls):
+	with pytest.raises(SystemExit):
+		cli.main(['trend-map', 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--region', REGION, '--step', 'monthly',
+		          '--part', '7', '--test', 'hamed-rao', '--alpha', '0.05', '--out', 'trend.tif', '--resolution', '100'])
+	kw = calls['download_trend'][1]
+	assert (kw['step'], kw['part'], kw['test'], kw['alpha'], kw['path'], kw['resolution']) == \
+		('monthly', 7, 'hamed-rao', 0.05, 'trend.tif', 100.0)
+	assert (kw['variable'], kw['sensor'], kw['metric']) == ('NDVI', 'Sentinel-2', 'mean')
+	with pytest.raises(SystemExit):
+		cli.main(['compare-map', 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--region', REGION, '--other-start',
+		          '2023-01-01', '--other-end', '2024-12-31', '--z', '--temporal', 'annual'])
+	kw = calls['download_comparison'][1]
+	assert kw['z'] is True and (kw['other_start'], kw['other_end'], kw['temporal']) == ('2023-01-01', '2024-12-31',
+	                                                                                    'annual')
+	assert 'monitoreo trend-map VARIABLE' in cli.__doc__ and 'monitoreo compare-map VARIABLE' in cli.__doc__
+
+
+def test_the_map_of_the_trend_is_printed(monkeypatch, capsys):
+	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: 'p')
+	monkeypatch.setattr(services, 'download_trend', lambda region, **kw: {
+		'file': 'trend.tif', 'name': 'NDVI Sentinel-2 trend', 'grid': {'width': 10, 'height': 12}, 'resolution': 10.0,
+		'bands': ['slope', 'tau', 'z', 'p_value', 'intercept', 'n'], 'min': -0.01, 'max': 0.01,
+		'unit': '[unitless] / year', 'stretch': {'text': 'p1-p99'}})
+	cli.main(['trend-map', 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--region', REGION])
+	out = capsys.readouterr().out
+	assert 'trend.tif: NDVI Sentinel-2 trend | 10 x 12 pixels of 10 m | bands slope, tau, z, p_value, intercept, n' in out
+	assert 'colours of the slope -0.01 to 0.01 [unitless] / year (p1-p99)' in out
+
+
+def test_the_transect_takes_the_scale(calls):
+	with pytest.raises(SystemExit):
+		cli.main(['transect', 'NDVI', '--sensor', 'Sentinel-2', *DATES, '--line', LINE, '--scale', '30'])
+	assert calls['transect'][1]['scale'] == 30.0
+
+
+def test_the_closest_names_of_the_municipalities_of_spain(capsys):
+	assert [r['ADMIN3_CODE'] for r in municipalities.find('Monachil')] == ['18134']
+	assert 'closest' not in municipalities.find('Monachil')[0]
+	near = municipalities.find('Monachill')  # a typo: no name contains it
+	assert near[0]['ADMIN3_CODE'] == '18134' and near[0]['closest'] is True
+	assert municipalities.find('Sevila')[0]['NAME'] == 'Sevilla'
+	assert municipalities.find('zzzqqq') == [] and municipalities.find('99999') == []
+	cli.main(['units', 'Monachill', '--level', '3'])
+	captured = capsys.readouterr()
+	assert 'Monachil (Granada)' in captured.out and 'the closest names' in captured.err
+
+
+def test_terra_and_aqua_are_the_sensor_modis():
+	with pytest.raises(KeyError) as e:
+		catalog.find('NDVI', 'Aqua')
+	assert 'both sensor Modis' in e.value.args[0] and 'MODIS/061/MYD13Q1' in e.value.args[0]
+	with pytest.raises(KeyError) as e:
+		catalog.find('SCF', 'terra')
+	assert 'MODIS/061/MYD10A1' in e.value.args[0]
+	with pytest.raises(KeyError) as e:
+		catalog.find('NDVI', 'Sentinel')
+	assert 'Modis' not in e.value.args[0].split('Options:')[1].replace('NDVI (Modis)', '')
+	assert catalog.find('NDVI', 'Modis', 'MODIS/061/MYD13Q1')['col'] == 'MODIS/061/MYD13Q1'
+
+
+def test_the_assistant_asks_which_of_the_closest_names():
+	from monitoreo import assistant
+	near = municipalities.find('Monachill')
+	assert assistant.units_must_choose(near, 'Monachill')  # one suggestion: not taken as the answer
+	assert 'ask the user which one' in assistant.units_text(near) and '"admin3": "18134"' in assistant.units_text(near)
+	exact = municipalities.find('Monachil')
+	assert not assistant.units_must_choose(exact, 'Monachil')
+	assert 'closest' not in assistant.units_text(exact)
