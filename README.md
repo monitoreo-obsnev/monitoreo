@@ -99,6 +99,7 @@ Earth Engine app, which gives it its version and date.
 ### Unreleased
 
 - **Field app** (fix): A variable with a single metric (SCD, the days with snow; SMOD, the melt-out day; SCF, CF; BURNDATE) shows it, fixed, in **Métrica de las imágenes**, which was blank, and SMOD its annual step, fixed; the dates, the season and the step are checked before connecting with Earth Engine; **Cancelar el cálculo** stops waiting for a running computation (Earth Engine may finish it, but its result is not kept); buttons of at least 44 px, a visible keyboard focus and names for the screen readers of the icon buttons (MonitorEO Campo 0.5.7).
+- **QGIS plugin** (fix): The notes of the panel (what the analyses use, the data read, the version and the references) take the muted colour of the theme, which reads on the dark themes too, instead of a fixed grey; with SMOD (one value per year), **Each month, then between years** of **Temporal aggregation** and **Line per year** are greyed out, not only reset; **Right axis** greys out the variables that cannot be computed with the metric of the images (SCD and SMOD only with theirs, no other one with those, nor the variable itself), instead of failing after connecting.
 
 ### [v0.3.115](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.115) · 2026-12-19 · package 0.3.125
 
