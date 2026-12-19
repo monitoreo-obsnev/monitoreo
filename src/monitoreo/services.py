@@ -3307,8 +3307,8 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 	nbr_before and nbr_after.
 
 	With INDEX 'RdNBR', the relative dNBR of Miller & Thode 2007: RdNBR = dNBR / sqrt(|NBR before|), with |NBR
-	before| at least 0.001 (Howe et al. 2022), with the NBR of the catalog entry RdNBR (B8 and B12 in Sentinel-2, as
-	Howe et al. 2022; NIR and SWIR2 in Landsat; bands 2 and 7 of the daily surface reflectance of MODIS, SENSOR
+	before| at least 0.001 (Howe et al. 2022), with the NBR of the catalog entry RdNBR (B8A and B12 in Sentinel-2, as
+	the dNBR and the RBR; NIR and SWIR2 in Landsat; bands 2 and 7 of the daily surface reflectance of MODIS, SENSOR
 	'Modis': Terra, MOD09GA, or, with COLLECTION 'MODIS/061/MYD09GA', Aqua), without the offset of the dNBR of the
 	unburned area around the fire unless OFFSET_REGION gives it (see below) and on the scale of the dNBR (the article multiplies it by 1000), and its classes
 	of the article (its Table 4: 0 unchanged, RdNBR < 0.069; 1 low, 0.069 to 0.316; 2 moderate, 0.316 to 0.641; 3

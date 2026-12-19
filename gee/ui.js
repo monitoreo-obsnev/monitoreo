@@ -248,7 +248,7 @@
 				'del RdNBR vienen de Landsat (30 m), y un píxel de 500 m mezcla suelo quemado y sin quemar, así que su ' +
 				'RdNBR es menos extremo, las hectáreas de cada clase son aproximadas y los incendios pequeños se pierden.',
 			rdnbrNote: 'RdNBR = dNBR / sqrt(max(|NBR antes|; 0,001)) (Miller y Thode 2007; el 0,001 de Howe et al. ' +
-				'2022), con el NBR de B8 y B12 de Sentinel-2 (NIR y SWIR2 de Landsat, bandas 2 y 7 de MODIS), en la ' +
+				'2022), con el NBR de B8A y B12 de Sentinel-2 (NIR y SWIR2 de Landsat, bandas 2 y 7 de MODIS), en la ' +
 				'escala del dNBR de MonitorEO, sin el factor 1000 del artículo (0,641 aquí es 641 allí) y sin su ' +
 				'desplazamiento (el dNBR de terreno sin quemar fuera del incendio) salvo que lo dé una región de ' +
 				'desplazamiento, como el dNBR y el RBR. Clases ' +
@@ -636,7 +636,7 @@
 				'the RdNBR come from Landsat (30 m), and a pixel of 500 m mixes burned and unburned land, so its RdNBR ' +
 				'is less extreme, the hectares of each class are approximate and small fires are missed.',
 			rdnbrNote: 'RdNBR = dNBR / sqrt(max(|NBR before|, 0.001)) (Miller & Thode 2007; the 0.001 of Howe et al. ' +
-				'2022), with the NBR of B8 and B12 of Sentinel-2 (NIR and SWIR2 of Landsat, bands 2 and 7 of MODIS), on ' +
+				'2022), with the NBR of B8A and B12 of Sentinel-2 (NIR and SWIR2 of Landsat, bands 2 and 7 of MODIS), on ' +
 				'the scale of the dNBR of MonitorEO, without the factor 1000 of the article (0.641 here is 641 there) ' +
 				'and without its offset (the dNBR of unburned land outside the fire) unless an offset region gives it, ' +
 				'as the dNBR and the RBR. ' +

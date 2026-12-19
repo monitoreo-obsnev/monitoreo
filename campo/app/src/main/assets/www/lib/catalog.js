@@ -15564,11 +15564,11 @@ var CATALOG = {
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "dr": "28/03/2017-now",
    "fb": [
-    "B8",
+    "B8A",
     "B12"
    ],
    "fk": "nd",
-   "ft": "N(B8,B12)",
+   "ft": "N(B8A,B12)",
    "hours": null,
    "image_asset": null,
    "index": "NBR",
@@ -18524,11 +18524,11 @@ var CATALOG = {
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "dr": "28/03/2017-now",
    "fb": [
-    "B8",
+    "B8A",
     "B12"
    ],
    "fk": "nd",
-   "ft": "N(B8,B12)",
+   "ft": "N(B8A,B12)",
    "hours": null,
    "image_asset": null,
    "index": "RdNBR",

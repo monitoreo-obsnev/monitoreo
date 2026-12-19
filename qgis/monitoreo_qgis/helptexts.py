@@ -685,8 +685,9 @@ HELP = {
 		+ manual('QGIS-plugin#8-export-to-google-drive'),
 	'fire_sensor':
 		'<p>The images of the burn severity: <b>Sentinel-2</b> (20 m, since 2017) or <b>Landsat</b> (30 m, since 1984, '
-		'for old fires). With the index RBR, Sentinel-2 uses its bands B8A and B12; with the dNBR and the '
-		'RdNBR, B8 and B12 (the RdNBR as in Howe et al. 2022): the pixel is that of B12, 20 m.</p>'
+		'for old fires). Sentinel-2 uses its bands B8A (narrow NIR, as that of Landsat OLI) and B12, of 20 m, with '
+		'every index: until MonitorEO v0.3.127 the dNBR and the RdNBR used B8, so their values are not comparable with '
+		'those of earlier versions (the thresholds of the classes do not change).</p>'
 		'<p>Only with the index <b>RdNBR</b>, also <b>MODIS Terra</b> (since 2000) or <b>MODIS Aqua</b> (since '
 		'2002): bands 2 and 7 of their daily surface reflectance (MOD09GA, MYD09GA), of 500 m (Veraverbeke et al. '
 		'2010), for big fires or when the other images are too cloudy. The classes of the RdNBR come from Landsat (30 '

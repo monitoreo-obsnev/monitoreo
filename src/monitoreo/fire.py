@@ -6,6 +6,8 @@ Silva-Cardoza et al. 2022, https://doi.org/10.3390/rs14133122): dNBR / (NBR befo
 Or the RdNBR (relative dNBR, Miller & Thode 2007, https://doi.org/10.1016/j.rse.2006.12.006; catalog entries 144
 Sentinel-2, 145 Landsat, 146 MODIS Terra and 147 MODIS Aqua): dNBR / sqrt(|NBR before|), with |NBR before| at least
 0.001 (Howe et al. 2022), classified with the thresholds of the article (its Table 4).
+The NBR of Sentinel-2 of the three is that of B8A (narrow NIR, 865 nm, 20 m) and B12 (catalog.NBR_S2_NOTE: until
+v0.3.127 the dNBR and the RdNBR used B8).
 
 The NBR before and after are the METRIC (the median by default) of the images of a period before and of a period
 after the fire, with the pixel filters of MonitorEO (clouds, shadows, water, snow); the water is the permanent water

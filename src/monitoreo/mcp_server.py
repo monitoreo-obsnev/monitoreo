@@ -1490,14 +1490,14 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
                   largest: bool = False) -> str:
 	"""Burn severity of a fire with the dNBR and the official classes of the USGS (Key & Benson 2006): dNBR = NBR of
 	a period before the fire (start to end) minus NBR of a period after it (other_start to other_end), with
-	Sentinel-2 (20 m, since 2017) or Landsat (30 m, since 1984). Returns the hectares of each class over each feature
+	Sentinel-2 (20 m, since 2017; NBR of B8A and B12: its dNBR and RdNBR differ from those of v0.3.127 and before) or
+	Landsat (30 m, since 1984). Returns the hectares of each class over each feature
 	of the region (unburned, low, moderate-low, moderate-high and high severity, and enhanced regrowth) and the burned
 	area (dNBR >= 0.1), writes them to a CSV and downloads a GeoTIFF with the bands dnbr, severity (class -2 to 4),
 	nbr_before and nbr_after. Use periods without the fire: e.g. the 3 months before it and the 2-3 months after it
 	ends. The water left out is the permanent water of the JRC Global Surface Water, not the water flagged in each image
 	(which takes burned land for water); quality {"water": false} keeps the water. For small regions (bigger ones: lower resolution). index "RBR" (only when the user asks for it): the
-	Relativized Burn Ratio, dNBR / (NBR before + 1.001), with the NBR of B8A and B12 of Sentinel-2 (20 m; Landsat:
-	NIR and SWIR2), without phenological correction and on the scale of the dNBR (articles multiply it by 1000): a
+	Relativized Burn Ratio, dNBR / (NBR before + 1.001), with the same NBR, without phenological correction and on the scale of the dNBR (articles multiply it by 1000): a
 	continuous index without classes; returns its mean, median, std, cv (coefficient of variation, %), p10, p90, min
 	and max and the hectares with values
 	over each feature, and a GeoTIFF with the bands rbr, dnbr, nbr_before and nbr_after.
@@ -1506,12 +1506,11 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
 	sqrt(|NBR before|) with |NBR before| at least 0.001 (Howe et al. 2022), the change relative to the vegetation
 	before the fire, with the classes of the article (unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641,
 	high >= 0.641), on the scale of the dNBR, without the factor 1000 of the article (0.641 here is 641 there) and
-	without its offset (the dNBR of an unburned area outside the fire) unless offset_region gives it. Sensors: Sentinel-2 (B8 and B12, 20 m),
+	without its offset (the dNBR of an unburned area outside the fire) unless offset_region gives it. Sensors: Sentinel-2 (20 m),
 	Landsat (30 m) or "Modis" (500 m, only with this index: the daily surface reflectance of Terra, since 2000, or of
 	Aqua, since 2002-07-04, with collection "MODIS/061/MYD09GA"; its classes are approximate, as a pixel of 500 m
 	mixes burned and unburned land, and small fires are missed). Its classes were calibrated with Landsat TM (30 m)
-	and field plots of 14 fires of the Sierra Nevada of California, mostly in conifer and live oak forests (also
-	pinyon pine and sagebrush), with field data one year after the fire: give a period after about
+	and field plots of 14 fires of the Sierra Nevada of California, mostly conifer and oak forests, with field data one year after the fire: give a period after about
 	one year after the fire, in the season of the period before. Returns the hectares of each class (classes),
 	the changed area (burned_ha, RdNBR >= 0.069; unchanged is not unburned) and the mean, median, std, cv (%), p10,
 	p90, min and max of the RdNBR (stats) over each feature, a CSV of the classes and a GeoTIFF with the bands rdnbr, severity (class 0
