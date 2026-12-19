@@ -363,6 +363,8 @@
 				'Aplicar pone el panel con los pegados en ella, sin calcular, y dice cuáles no se aplican y por qué. ' +
 				'Manual: App de Earth Engine.',
 			paramsShown: 'Parámetros de %s: selecciona el texto de la caja y cópialo.',
+			paramsClear: 'Vaciar la caja', paramsReadable: 'Los mismos, para leerlos:',
+			paramsUpdated: 'Parámetros de %s, el último calculado: selecciona el texto de la caja y cópialo.',
 			paramsSet: '%s (%s): pulsa «%s» para calcularlo.', paramsAlias: '%s se calcula en la app como %s.',
 			paramsNotApplied: 'No aplicados:',
 			paramsVersion: 'Guardados con MonitorEO %s, aplicados en la app de %s: los parámetros que cambiaron entre ' +
@@ -730,6 +732,8 @@
 				'from those pasted in it, without computing, and says which ones are not applied and why. Manual: Earth ' +
 				'Engine app.',
 			paramsShown: 'Parameters of %s: select the text of the box and copy it.',
+			paramsClear: 'Empty the box', paramsReadable: 'The same, to read them:',
+			paramsUpdated: 'Parameters of %s, the last one computed: select the text of the box and copy it.',
 			paramsSet: '%s (%s): press «%s» to compute it.', paramsAlias: '%s is computed in the app as %s.',
 			paramsNotApplied: 'Not applied:',
 			paramsVersion: 'Saved with MonitorEO %s, applied in the app of %s: the parameters that changed between them ' +
@@ -4127,11 +4131,23 @@
 		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point'];
 
 	var analysisSelect = null;  // the select of the analysis whose parameters are shown
+	var paramsBox = null, paramsSaid = null;  // the box of the parameters (JSON) and what Show said, when shown
 
 	// NAME (a function of the services) is the analysis of the parameters: the one computed last
 	function computed(name) {
 		state.analysis = name;
 		if (analysisSelect) analysisSelect.setValue(name, false);
+		// parameters shown before: those of this computation now, not of the one before (copied by mistake)
+		// (only if the box still has what Show wrote: not a JSON pasted there to apply)
+		if (state.paramsReport && state.paramsReport.shown && state.paramsText === state.paramsReport.text) {
+			state.paramsReport = parametersReport(name);
+			state.paramsReport.updated = true;
+			if (paramsBox) paramsBox.setValue(state.paramsText, false);
+			if (paramsSaid) {  // without drawing the whole panel again during the computation
+				paramsSaid.clear();
+				reportWidgets().forEach(function (x) { paramsSaid.add(x); });
+			}
+		}
 	}
 
 	function copyOf(x) {
@@ -4393,17 +4409,24 @@
 
 	// Show: the parameters of the analysis chosen in the box, as JSON (parameters.make), to copy them
 	function showParameters() {
-		var report = {shown: state.analysis, notes: [], skipped: []};
+		state.paramsReport = parametersReport(state.analysis);
+		render();
+	}
+
+	// What Show writes for the analysis NAME: its parameters in the box (state.paramsText) and the report of Show
+	function parametersReport(name) {
+		var report = {shown: name, notes: [], skipped: []};
 		try {
-			var out = parametersOf(state.analysis);
-			state.paramsText = JSON.stringify({monitoreo: mo.CATALOG.about.version, analysis: state.analysis,
-				parameters: out.parameters});
+			var out = parametersOf(name);
+			report.json = {monitoreo: mo.CATALOG.about.version, analysis: name, parameters: out.parameters};
+			state.paramsText = JSON.stringify(report.json);
 			report.notes = out.notes;
 		} catch (err) {
 			report.error = err.message || String(err);
+			state.paramsText = '';  // not those of another analysis
 		}
-		state.paramsReport = report;
-		render();
+		report.text = state.paramsText;
+		return report;
 	}
 
 	// The value V of the option NAME as one of the ITEMS of its select (in any case, as the services take the texts):
@@ -5122,7 +5145,7 @@
 		if (r.error) return [ui.Label(r.error, {fontSize: '12px', color: '#b00020', whiteSpace: 'pre-wrap'})];
 		var warn = {fontSize: '12px', color: '#b06000', whiteSpace: 'pre-wrap'};
 		var w = [];
-		if (r.shown) w.push(ui.Label(fmt(t('paramsShown'), r.shown), SMALL));
+		if (r.shown) w.push(ui.Label(fmt(t(r.updated ? 'paramsUpdated' : 'paramsShown'), r.shown), SMALL));
 		if (r.applied) {
 			var a = ANALYSES[r.applied.analysis];
 			w.push(ui.Label((r.applied.given !== r.applied.analysis ? fmt(t('paramsAlias'), r.applied.given,
@@ -5130,6 +5153,17 @@
 				{fontSize: '12px', color: '#1a73e8'}));
 		}
 		r.notes.forEach(function (n) { w.push(ui.Label(n, warn)); });
+		if (r.json) {  // the box has one line: the same, one parameter per line, to read and check them
+			w.push(ui.Label(t('paramsReadable'), SMALL));
+			// a line per parameter, each value in one line (a region of many vertices is not hundreds of lines), wrapped
+			var p = r.json.parameters, lines = Object.keys(p).map(function (k) {
+				return '  ' + JSON.stringify(k) + ': ' + JSON.stringify(p[k]);
+			});
+			w.push(ui.Label('{"monitoreo": ' + JSON.stringify(r.json.monitoreo) + ', "analysis": ' +
+				JSON.stringify(r.json.analysis) + ', "parameters": {\n' + lines.join(',\n') + '\n}}', {fontSize: '11px',
+				fontFamily: 'monospace', whiteSpace: 'pre-wrap', color: '#333', backgroundColor: '#f5f5f5', padding: '4px',
+				margin: '0 8px', maxWidth: '330px'}));
+		}
 		if (r.skipped.length) {
 			w.push(ui.Label(t('paramsNotApplied'), {fontSize: '12px', color: '#b06000', fontWeight: 'bold'}));
 			r.skipped.forEach(function (s) { w.push(ui.Label('· ' + mo.parametersText([s]), warn)); });
@@ -5150,12 +5184,18 @@
 		w.push(row(ui.Label(t('paramsAnalysis')), analysisSelect));
 		var box = ui.Textbox({placeholder: t('paramsHint'), value: state.paramsText,
 			onChange: function (v) { state.paramsText = v; }, style: {width: '320px'}});
+		paramsBox = box;
 		w.push(box);
 		w.push(row(button(t('paramsShow'), showParameters), button(t('paramsApply'), function () {
 			state.paramsText = box.getValue() || '';
 			applyParameters(state.paramsText);
+		}), button(t('paramsClear'), function () {
+			state.paramsText = '';
+			state.paramsReport = null;
+			render();
 		})));
-		return w.concat(reportWidgets());
+		paramsSaid = ui.Panel(reportWidgets(), ui.Panel.Layout.flow('vertical'));
+		return w.concat([paramsSaid]);
 	}
 
 	// About ---------------------------------------------------------------------------------------------------------
