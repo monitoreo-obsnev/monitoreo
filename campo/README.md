@@ -130,6 +130,11 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.7** (2026-12-19): las variables de una sola métrica (SCD: días con nieve; SMOD: día de fusión; SCF, CF: media;
+  BURNDATE: mínimo) la muestran fija en la métrica, y SMOD su paso anual; las fechas, la temporada y el paso se
+  comprueban antes de conectar con Earth Engine; **Cancelar el cálculo** deja de esperar uno en curso (Earth Engine
+  puede acabarlo, pero su resultado no se guarda); botones de al menos 44 px, el foco del teclado visible y nombres
+  accesibles para los botones de iconos.
 - **0.5.6** (2026-12-18): la nieve por NDSI solo se ofrece, se guarda y se muestra donde se aplica (Sentinel-2 y
   Landsat; no con las variables que miden agua o nieve: NDWI, WAVI, NDSI, SCF...); y el filtro de lo que mide una
   variable se desactiva, como en la app de Earth Engine y el complemento de QGIS: el NDSI conserva su nieve y el NDWI,
