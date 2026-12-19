@@ -96,9 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### [v0.3.119](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.119) · 2026-12-19 · package 0.3.129
+### [v0.3.120](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.120) · 2026-12-19 · package 0.3.130
 
 - **Earth Engine app**: Parameters of the analysis (JSON): after Show, the same parameters one per line under the box, to read and check them (the box has one line, to copy them); parameters shown and then another analysis computed are those of the new one, and it says so (not those of the one before, copied by mistake); and a button «Empty the box».
+
+### [v0.3.119](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.119) · 2026-12-19 · package 0.3.129
+
 - **Assistant**: The page works better with the keyboard and screen readers: in a narrow window the panels Conversation and Results are tabs (the arrows, Home and End move between them), the status of a computation is announced once, the groups of buttons (actions of the conversation, map controls, comparison of two maps) and the windows (Create report, Send the logs) have names, and every control reached with Tab has a visible outline.
 
 ### [v0.3.118](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.118) · 2026-12-19 · package 0.3.128
