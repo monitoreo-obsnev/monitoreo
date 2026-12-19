@@ -1,28 +1,29 @@
 """The depth to bedrock of Spain: the absolute depth to bedrock (BDTICM, in cm) of Shangguan et al. (2017),
-SoilGrids250m of 2017-03-10 (ISRIC - World Soil Information, licence ODbL 1.0), clipped to the rectangle of Spain (BBOX:
-the Peninsula, the Balearic and Canary Islands, Ceuta and Melilla; it takes in Portugal, Andorra and parts of France and
-Morocco), in a public image of Earth Engine (ASSET), so that every tool can compute with it: none of the Earth Engine
-catalogs has a global depth to bedrock (only iSDAsoil, of Africa). Use it as any image of Earth Engine
-(monitoreo.assets):
+SoilGrids250m of 2017-03-10 (ISRIC - World Soil Information, licence ODbL 1.0), clipped to three rectangles (BOXES: the
+Iberian Peninsula, the Balearic Islands and the Canary Islands; the first takes in Portugal, Andorra and a strip of the
+south of France; Ceuta and Melilla are left out), in a public image of Earth Engine (ASSET), so that every tool can
+compute with it: none of the Earth Engine catalogs has a global depth to bedrock (only iSDAsoil, of Africa). Use it as
+any image of Earth Engine (monitoreo.assets):
 
     image='projects/ee-ugr-default-project/assets/monitoreo/depth_to_bedrock_soilgrids2017_es', band='BDTICM', unit='cm'
 
 e.g. as the depth to the root restricting layer of the InVEST model Annual Water Yield (band_scale=10 for mm). Its
-pixel is 1/480 degree (about 250 m at the equator), as the original GeoTIFF: the image is the rectangle BBOX of that
-file, with the same values and grid, its pixels without data (-32768) masked.
+pixel is 1/480 degree (about 250 m at the equator), as the original GeoTIFF: the image is the rectangles BOXES of that
+file, with the same values and grid, its pixels without data (-32768), and those between the rectangles, masked.
 
-Outside Spain, with an Earth Engine project of your own: clip the global file of ISRIC (SOURCE, 8.5 GB) to your area
-and upload it as an image of your project (python -m monitoreo.bedrock clip DIR --bbox W S E N, then upload with
---project YOUR_PROJECT --asset projects/YOUR_PROJECT/assets/...), or use the clipped GeoTIFF as a local file.
+Elsewhere, with an Earth Engine project of your own: clip the global file of ISRIC (SOURCE, 8.5 GB) to your area and
+upload it as an image of your project (python -m monitoreo.bedrock clip DIR --bbox W S E N, then upload DIR/FILE
+--bbox W S E N --project YOUR_PROJECT --bucket YOUR_BUCKET --asset projects/YOUR_PROJECT/assets/...), or use the
+clipped GeoTIFF as a local file.
 
 The image is made by its maintainers, again if ISRIC publishes a new version of the file:
 
-    python -m monitoreo.bedrock clip DIR                          # the rectangle of Spain, read from ISRIC (GDAL)
-    python -m monitoreo.bedrock upload DIR/BDTICM_M_250m_ll_es.tif --project ee-ugr-default-project --bucket BUCKET
+    python -m monitoreo.bedrock clip DIR                          # the three rectangles, read from ISRIC (GDAL)
+    python -m monitoreo.bedrock upload DIR/BDTICM_M_250m_ll_*.tif --project ee-ugr-default-project --bucket BUCKET
 
-clip reads only the rows of the rectangle from the file of ISRIC (HTTP ranges, with GDAL), without the whole file;
-upload stages the clipped file in a bucket of Google Cloud Storage of the project (Earth Engine ingests only from
-there), and removes it once the image is made.
+clip reads only the rows of each rectangle from the file of ISRIC (HTTP ranges, with GDAL), without the whole file;
+upload stages the clipped files in a bucket of Google Cloud Storage of the project (Earth Engine ingests only from
+there), makes one image of them, and removes them once the image is made.
 
 Licence: the Open Data Commons Open Database License (ODbL) 1.0, as the metadata of the file says (NOTICE): whoever
 uses the image, or a work produced from it, in public must attribute it as the ODbL asks, keep its licence clear, and
@@ -48,8 +49,10 @@ FILE = 'BDTICM_M_250m_ll.tif'
 SOURCE = f'https://files.isric.org/soilgrids/former/2017-03-10/data/{FILE}'
 SIZE = 8_480_439_859  # bytes, as the listing of ISRIC gives them
 SHA256 = 'b099653ece2716693f6dbfa02ec5fdea38763a7f1a0a875bbe2e77526980e136'  # of checksum.sha256.txt of ISRIC
-BBOX = (-18.2, 27.6, 4.4, 43.9)  # west, south, east, north (degrees): Spain, with El Hierro, Menorca and Estaca de Bares
-CLIP = 'BDTICM_M_250m_ll_es.tif'
+# west, south, east, north (degrees) of each rectangle of the image
+BOXES = {'peninsula': (-9.6, 35.9, 3.4, 43.9),  # Cabo da Roca, Tarifa, Cap de Creus, Estaca de Bares
+         'balearics': (1.1, 38.6, 4.4, 40.1),  # Ibiza and Formentera to Menorca
+         'canaries': (-18.2, 27.6, -13.3, 29.5)}  # El Hierro to Lanzarote and Alegranza
 PIXEL = 1 / 480  # degrees, the pixel of the file of ISRIC
 ORIGIN = (-180.0, 83.99916720600001)  # its upper left corner (degrees)
 LICENSE = 'ODbL-1.0'  # the SPDX identifier
@@ -75,7 +78,8 @@ NOTICE = ('Open Data Commons Open Database License (ODbL). This means that: You 
           'redistribute a version without such measures.')
 CREDIT = ('Depth to bedrock: SoilGrids250m 2017, BDTICM (Shangguan et al. 2017), ISRIC - World Soil Information, '
           f'licence ODbL 1.0 ({LICENSE_URL}); the original file: {SOURCE}')
-MODIFICATIONS = (f'clipped to the rectangle of Spain {BBOX} (west, south, east, north, degrees), none of the values '
+MODIFICATIONS = ('clipped to three rectangles (west, south, east, north, degrees): '
+                 + '; '.join(f'{k} {v}' for k, v in BOXES.items()) + ', none of the values '
                  'changed: the GeoTIFF of ISRIC ingested into Earth Engine with the same grid, its pixels '
                  f'of {NODATA} masked, and pyramids of the mean of the pixels for the coarser scales')
 USER_AGENT = 'MonitorEO (monitoreo.bedrock)'
@@ -93,7 +97,8 @@ def references():
 def metadata():
 	"""The properties of the asset: its title, provider, source, citation, licence (and the notice of the file),
 	modifications and a description (Markdown, as the Code Editor shows it)."""
-	description = (f'Absolute depth to bedrock (cm) of Spain (the rectangle {BBOX}: west, south, east, north), '
+	description = ('Absolute depth to bedrock (cm) of Spain (the Iberian Peninsula, the Balearic and the Canary Islands, '
+	               'three rectangles: see modifications), '
 	               f'SoilGrids250m 2017 (BDTICM), of MonitorEO '
 	               f'(https://github.com/monitoreo-obsnev/monitoreo). Citation: {CITATION} https://doi.org/{DOI} '
 	               f'(through ISRIC - WDC Soils). Licence: ODbL 1.0 ({LICENSE_URL}). {NOTICE} Data policy of ISRIC: '
@@ -105,7 +110,7 @@ def metadata():
 	        'provider': 'ISRIC - World Soil Information', 'source': SOURCE, 'citation': CITATION,
 	        'doi': f'https://doi.org/{DOI}', 'license': LICENSE, 'license_url': LICENSE_URL, 'license_notice': NOTICE,
 	        'modifications': f'modified by MonitorEO: {MODIFICATIONS}', 'unit': UNIT, 'source_sha256': SHA256,
-	        'bbox': ','.join(str(v) for v in BBOX),
+	        'boxes': '; '.join(f"{k}: {','.join(str(v) for v in b)}" for k, b in BOXES.items()),
 	        'description': description}
 
 
@@ -122,7 +127,7 @@ def window(bbox):
 	return c0, r0, c1 - c0, r1 - r0
 
 
-def check(path, bbox=BBOX):
+def check(path, bbox):
 	"""Raise ValueError if the GeoTIFF at PATH is not the clip of the file of ISRIC to BBOX: its band (Int32, NoData
 	-32768), CRS (EPSG:4326), pixel and corner."""
 	from osgeo import gdal, osr
@@ -153,7 +158,22 @@ def check(path, bbox=BBOX):
 		raise ValueError(f"{path}: not the clip of {FILE} of ISRIC to {bbox}: {'; '.join(problems)}")
 
 
-def clip(folder, bbox=BBOX, name=CLIP):
+def clip_name(box):
+	"""The file of the clip of the rectangle BOX (a name of BOXES)."""
+	return FILE.replace('.tif', f'_{box}.tif')
+
+
+def clip_all(folder):
+	"""The clips of the rectangles BOXES in FOLDER (clip): their paths."""
+	return [clip(folder, bbox, clip_name(box)) for box, bbox in BOXES.items()]
+
+
+def box_of(path):
+	"""The rectangle of BOXES of a clip made by clip_all, by its name, or None."""
+	return next((b for k, b in BOXES.items() if os.path.basename(path) == clip_name(k)), None)
+
+
+def clip(folder, bbox, name):
 	"""The rectangle BBOX (west, south, east, north, degrees) of the GeoTIFF of ISRIC (SOURCE), on its grid and with its
 	values, in FOLDER/NAME (GeoTIFF, deflate), checked. GDAL reads only the rows of BBOX over HTTP. Returns its path."""
 	from osgeo import gdal
@@ -168,7 +188,7 @@ def clip(folder, bbox=BBOX, name=CLIP):
 		if src is None:
 			raise RuntimeError(f'cannot read {SOURCE}')
 		tmp = path + '.part'
-		out = gdal.Translate(tmp, src, srcWin=[c0, r0, cols, rows],
+		out = gdal.Translate(tmp, src, format='GTiff', srcWin=[c0, r0, cols, rows],
 		                     creationOptions=['COMPRESS=DEFLATE', 'PREDICTOR=2', 'TILED=YES', 'BIGTIFF=IF_SAFER'])
 		if out is None:
 			raise RuntimeError(f'cannot clip {SOURCE}')
@@ -178,10 +198,11 @@ def clip(folder, bbox=BBOX, name=CLIP):
 	return path
 
 
-def manifest(uri, asset=ASSET):
-	"""The manifest of the ingestion of the GeoTIFF at the URI of Cloud Storage (gs://...) into the image ASSET."""
+def manifest(uris, asset=ASSET):
+	"""The manifest of the ingestion of the GeoTIFFs at the URIS of Cloud Storage (gs://...) into the image ASSET: one
+	tileset of all of them (the rectangles, on the same grid), mosaicked by Earth Engine."""
 	return {'name': asset,
-	        'tilesets': [{'id': 'bdticm', 'sources': [{'uris': [uri]}]}],
+	        'tilesets': [{'id': 'bdticm', 'sources': [{'uris': [u]} for u in uris]}],
 	        'bands': [{'id': BAND, 'tileset_id': 'bdticm', 'tileset_band_index': 0,
 	                   'missing_data': {'values': [NODATA]}, 'pyramiding_policy': 'MEAN'}],
 	        'properties': metadata()}
@@ -278,9 +299,10 @@ def _wait(ee, task, asset, progress, pause, retries=20):
 		time.sleep(pause)
 
 
-def upload(path, project, bucket, asset=ASSET, credentials=None, progress=print, pause=30, bbox=BBOX):
-	"""Make the public image ASSET of PROJECT from the clip to BBOX of the GeoTIFF of ISRIC at PATH (checked first), with
-	the metadata of the image of Spain (metadata), which says its rectangle: staged in the
+def upload(paths, project, bucket, asset=ASSET, credentials=None, progress=print, pause=30, bbox=None):
+	"""Make the public image ASSET of PROJECT from the clips of the GeoTIFF of ISRIC at PATHS (each checked first against
+	its rectangle: BBOX for all of them, or by default that of BOXES of its name), with the metadata of the image of Spain
+	(metadata; for another area, set the properties of the image yourself after): staged in the
 	BUCKET of Cloud Storage, ingested into Earth Engine with its metadata, made public, and removed from the bucket once
 	the ingestion ended (completed or failed). If ASSET is there, only its metadata and its access are set; if its
 	ingestion is running (an upload that stopped), it is waited for. CREDENTIALS: those of an owner of the project
@@ -302,22 +324,31 @@ def upload(path, project, bucket, asset=ASSET, credentials=None, progress=print,
 		tables.set_metadata(ee, asset, metadata())
 		return None
 	session = AuthorizedSession(credentials or ee.data.get_persistent_credentials())
-	name = f'{STAGE}/{os.path.basename(path)}'
+	if isinstance(paths, str):
+		paths = [paths]
+	names = [f'{STAGE}/{os.path.basename(p)}' for p in paths]
 	running = [t['id'] for t in ee.data.getTaskList()
 	           if t.get('task_type') == 'INGEST_IMAGE' and t.get('state') in ('READY', 'RUNNING')
 	           and asset.rsplit('/', 1)[1] in (t.get('description') or '')]
 	if running:
 		task = running[0]
 	else:
-		check(path, bbox)
+		for p in paths:
+			box = bbox or box_of(p)
+			if box is None:
+				raise ValueError(f'{p}: give its rectangle (bbox), or a clip of clip_all ({", ".join(BOXES)})')
+			check(p, box)
 		parent = asset.rsplit('/', 1)[0]
 		if not exists(parent):
 			ee.data.createAsset({'type': 'FOLDER'}, parent)
-		_stage(session, path, bucket, name, progress)
-		task = ee.data.startIngestion(ee.data.newTaskId()[0], manifest(f'gs://{bucket}/{name}', asset))['id']
-	state = _wait(ee, task, asset, progress, pause)  # the object is kept until the ingestion ends
-	_request(session, 'DELETE', f'https://storage.googleapis.com/storage/v1/b/{urllib.parse.quote(bucket, safe="")}/o/'
-	                            f'{urllib.parse.quote(name, safe="")}')
+		for p, name in zip(paths, names):
+			_stage(session, p, bucket, name, progress)
+		task = ee.data.startIngestion(ee.data.newTaskId()[0],
+		                              manifest([f'gs://{bucket}/{n}' for n in names], asset))['id']
+	state = _wait(ee, task, asset, progress, pause)  # the objects are kept until the ingestion ends
+	for name in names:
+		_request(session, 'DELETE', f'https://storage.googleapis.com/storage/v1/b/{urllib.parse.quote(bucket, safe="")}/o/'
+		                            f'{urllib.parse.quote(name, safe="")}')
 	if state['state'] != 'COMPLETED':
 		raise RuntimeError(f"ingestion of {asset}: {state['state']} {state.get('error_message', '')}")
 	tables.set_metadata(ee, asset, metadata())
@@ -328,26 +359,31 @@ def main(argv=None):
 	import argparse
 	p = argparse.ArgumentParser(prog='python -m monitoreo.bedrock', description=__doc__.split('\n\n')[0])
 	sub = p.add_subparsers(dest='cmd', required=True)
-	s = sub.add_parser('clip', help=f'a rectangle (default: Spain) of the GeoTIFF of ISRIC to a folder, checked')
+	s = sub.add_parser('clip', help='rectangles of the GeoTIFF of ISRIC to a folder, checked: BBOX, or the three of '
+	                                 'Spain (BOXES)')
 	s.add_argument('folder')
-	s.add_argument('--bbox', type=float, nargs=4, default=BBOX, metavar=('W', 'S', 'E', 'N'))
-	s = sub.add_parser('upload', help='the public image of Earth Engine, from the clipped GeoTIFF')
-	s.add_argument('path')
-	s.add_argument('--bbox', type=float, nargs=4, default=BBOX, metavar=('W', 'S', 'E', 'N'))
+	s.add_argument('--bbox', type=float, nargs=4, metavar=('W', 'S', 'E', 'N'))
+	s = sub.add_parser('upload', help='one image of Earth Engine from the clipped GeoTIFFs')
+	s.add_argument('paths', nargs='+')
+	s.add_argument('--bbox', type=float, nargs=4, metavar=('W', 'S', 'E', 'N'),
+	               help='the rectangle of a clip of yours (default: those of BOXES, by the names of the files)')
 	s.add_argument('--project', required=True)
 	s.add_argument('--bucket', required=True, help='a bucket of Cloud Storage where the file is staged')
 	s.add_argument('--asset', default=ASSET)
 	s.add_argument('--account', help='the Google account of gcloud that uploads it (default: that of earthengine)')
 	a = p.parse_args(argv)
 	if a.cmd == 'clip':
-		print(clip(a.folder, tuple(a.bbox)))
+		if a.bbox:
+			print(clip(a.folder, tuple(a.bbox), FILE.replace('.tif', '_clip.tif')))
+		else:
+			print('\n'.join(clip_all(a.folder)))
 	else:
 		import ee
 
 		from . import municipalities
 		creds = municipalities.credentials(a.account) if a.account else None
 		ee.Initialize(creds or 'persistent', project=a.project)
-		print(upload(a.path, a.project, a.bucket, a.asset, credentials=creds, bbox=tuple(a.bbox)))
+		print(upload(a.paths, a.project, a.bucket, a.asset, credentials=creds, bbox=tuple(a.bbox) if a.bbox else None))
 
 
 if __name__ == '__main__':

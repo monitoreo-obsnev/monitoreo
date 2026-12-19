@@ -24,28 +24,33 @@ def test_the_asset_carries_its_licence_and_citation():
 	assert m['doi'] == 'https://doi.org/10.1002/2016MS000686' and m['unit'] == 'cm'
 	assert bedrock.SOURCE in m['description'] and bedrock.SHA256 in m['description']
 	assert 'offered under the ODbL 1.0' in m['description'] and 'of Spain' in m['title']
-	assert m['modifications'].startswith('modified by MonitorEO: clipped to the rectangle of Spain (-18.2, 27.6, 4.4, '
-	                                     '43.9)') and 'none of the values changed' in m['modifications']
-	assert m['bbox'] == '-18.2,27.6,4.4,43.9' and bedrock.ASSET.endswith('_es')
+	assert m['modifications'].startswith('modified by MonitorEO: clipped to three rectangles (west, south, east, north, '
+	                                     'degrees): peninsula (-9.6, 35.9, 3.4, 43.9); balearics (1.1, 38.6, 4.4, 40.1); '
+	                                     'canaries (-18.2, 27.6, -13.3, 29.5), none of the values changed')
+	assert m['boxes'] == 'peninsula: -9.6,35.9,3.4,43.9; balearics: 1.1,38.6,4.4,40.1; canaries: -18.2,27.6,-13.3,29.5'
+	assert bedrock.ASSET.endswith('_es')
 	assert all(isinstance(v, str) for v in m.values())  # properties of an asset: texts
 
 
 def test_the_manifest_of_the_ingestion():
-	man = bedrock.manifest('gs://b/monitoreo-ingest/BDTICM_M_250m_ll.tif')
+	man = bedrock.manifest(['gs://b/x/a.tif', 'gs://b/x/b.tif'])
 	assert man['name'] == bedrock.ASSET
-	assert man['tilesets'] == [{'id': 'bdticm', 'sources': [{'uris': ['gs://b/monitoreo-ingest/BDTICM_M_250m_ll.tif']}]}]
+	assert man['tilesets'] == [{'id': 'bdticm', 'sources': [{'uris': ['gs://b/x/a.tif']}, {'uris': ['gs://b/x/b.tif']}]}]
 	band, = man['bands']
 	assert band['id'] == 'BDTICM' and band['missing_data'] == {'values': [-32768]}
 	assert band['pyramiding_policy'] == 'MEAN'
 	assert man['properties'] == bedrock.metadata()
 
 
-def test_the_window_of_spain():
-	c0, r0, cols, rows = bedrock.window(bedrock.BBOX)
-	assert (c0, r0) == (int((180 - 18.2) * 480), int(round((83.99916720600001 - 43.9) * 480 - 0.5)))
-	assert cols == round(22.6 * 480) and rows in (round(16.3 * 480), round(16.3 * 480) + 1)
+def test_the_window_of_the_peninsula():
+	assert bedrock.box_of('/d/' + bedrock.clip_name('canaries')) == bedrock.BOXES['canaries']
+	assert bedrock.box_of('/d/other.tif') is None
+	c0, r0, cols, rows = bedrock.window(bedrock.BOXES['peninsula'])
+	assert c0 == round((180 - 9.6) * 480) and cols == round(13.0 * 480)
+	assert bedrock.ORIGIN[1] - r0 * bedrock.PIXEL >= 43.9 > bedrock.ORIGIN[1] - (r0 + 1) * bedrock.PIXEL
+	assert bedrock.ORIGIN[1] - (r0 + rows) * bedrock.PIXEL <= 35.9 < bedrock.ORIGIN[1] - (r0 + rows - 1) * bedrock.PIXEL
 	with pytest.raises(ValueError, match='west < east'):
-		bedrock.window((4.4, 27.6, -18.2, 43.9))
+		bedrock.window((3.4, 35.9, -9.6, 43.9))
 
 
 def test_a_file_that_is_not_the_clip_is_refused(tmp_path):
@@ -72,7 +77,7 @@ def test_a_file_that_is_not_the_clip_is_refused(tmp_path):
 	with pytest.raises(ValueError, match='band Int16'):
 		bedrock.check(write(tmp_path / 'int16.tif', gdal.GDT_Int16), bbox)
 	with pytest.raises(ValueError, match='pixels, not'):
-		bedrock.check(write(tmp_path / 'ok2.tif'), bedrock.BBOX)
+		bedrock.check(write(tmp_path / 'ok2.tif'), bedrock.BOXES['peninsula'])
 	(tmp_path / 'x.tif').write_bytes(b'not a geotiff')
 	with pytest.raises(ValueError, match='not a GeoTIFF'):
 		bedrock.check(str(tmp_path / 'x.tif'), bbox)

@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The depth to bedrock of SoilGrids250m 2017 (BDTICM, Shangguan et al. 2017, ODbL 1.0) of Spain in a public image of MonitorEO, `projects/ee-ugr-default-project/assets/monitoreo/depth_to_bedrock_soilgrids2017_es` (band `BDTICM`, cm; the rectangle -18.2, 27.6, 4.4, 43.9), used as any image by its ID, with its references and its credit of the ODbL (the Earth Engine app computes it too, and links the asset, whose description has them); `python -m monitoreo.bedrock clip` clips the world file of ISRIC to any rectangle (reading only its rows) and `upload` makes an image of it, in MonitorEO or in a project of your own.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The depth to bedrock of SoilGrids250m 2017 (BDTICM, Shangguan et al. 2017, ODbL 1.0) of Spain in a public image of MonitorEO, `projects/ee-ugr-default-project/assets/monitoreo/depth_to_bedrock_soilgrids2017_es` (band `BDTICM`, cm; three rectangles: the Iberian Peninsula, the Balearic and the Canary Islands), used as any image by its ID, with its references and its credit of the ODbL (the Earth Engine app computes it too, and links the asset, whose description has them); `python -m monitoreo.bedrock clip` clips the world file of ISRIC to any rectangle (reading only its rows) and `upload` makes an image of the clips, in MonitorEO or in a project of your own.
 
 ### [v0.3.123](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.123) · 2026-12-19 · package 0.3.133
 
