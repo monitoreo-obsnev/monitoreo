@@ -61,7 +61,8 @@ def test_the_bands_are_documented():
 	assert facts['Temporal metric'] == 'median' and facts['Event'] == '2005-09-22' and '25 %' in facts['Pixels']
 
 
-def test_the_arguments_and_the_command_line(capsys):
+def test_the_arguments_and_the_command_line(capsys, monkeypatch):
+	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: 'p')  # the command connects first
 	with pytest.raises(ValueError, match='not inside the period'):
 		services.recovery_map({'wdpa_id': 1}, 'NDVI', 'Landsat', '1999-01-01', '2004-12-31', event='2005-09-22')
 	with pytest.raises(ValueError, match='across the new year'):
