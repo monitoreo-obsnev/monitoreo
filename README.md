@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.127](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.127) · 2026-12-19 · package 0.3.137
 
 - **Results viewer, Python package**: Each result of a report keeps its warnings (days without images, Landsat sensors not harmonized, Landsat 7 after 2003, pixel filters that remove what the variable measures, the open sea) and the data of its values (`data_source`) in `report.json`, and the viewer shows them on its card: a notice «Warnings about the data» / «Avisos sobre los datos» and a line «Data:» / «Datos:».
 - **Results viewer, Python package, MCP server, R package, Command line** (fix): The README, the HTML report and the viewer name the collection of the variable of every tool, not only of the burn severity (e.g. the NDWI of MODIS of Aqua, `MODIS/061/MYD09A1`, was named as the daily `MODIS/MOD09GA_006_NDWI`).
