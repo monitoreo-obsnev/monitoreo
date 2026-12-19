@@ -492,6 +492,8 @@ const ES = {
   'Shows only the pixels whose trend is significant (Mann-Kendall test, p < 0.05)':
     'Muestra solo los píxeles cuya tendencia es significativa (prueba de Mann-Kendall, p < 0,05)',
   'Significant pixels only (p < 0.05)': 'Solo píxeles significativos (p < 0,05)',
+  'Shows only the pixels whose trend is significant at the false discovery rate q of Benjamini-Hochberg over the pixels of the region':
+    'Muestra solo los píxeles cuya tendencia es significativa con la tasa de falsos descubrimientos q de Benjamini-Hochberg sobre los píxeles de la región',
   'Index: the map of the variable. True colour (RGB): the red, green and blue reflectance of the same images, dates and pixels, to see what the index shows (prepared in Google Earth Engine when you choose it). Both: the index over its true colour (Opacity changes the index). Only in the maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS: not in fixed layers, the climate, other MODIS products, trends or comparisons.':
     'Índice: el mapa de la variable. Color verdadero (RGB): la reflectancia roja, verde y azul de las mismas imágenes, fechas y píxeles, para ver lo que muestra el índice (se prepara en Google Earth Engine al elegirlo). Ambos: el índice sobre su color verdadero (Opacidad cambia el índice). Solo en los mapas de variables de Sentinel-2, Landsat o la frecuencia de nubes de MODIS: no en capas fijas, el clima, otros productos de MODIS, tendencias ni comparaciones.',
   'Layer': 'Capa', 'Index': 'Índice', 'True colour (RGB)': 'Color verdadero (RGB)', 'Both': 'Ambos',
@@ -611,6 +613,7 @@ Object.assign(ES, {  // GLM (Z.ai), the second model of the automatic choice
 });
 const PATTERNS = [
   [/^(\S+) \(free\)$/, '$1 (gratis)'],
+  [/^Significant pixels only \(FDR q = (\S+)\)$/, (m, q) => `Solo píxeles significativos (FDR q = ${q.replace('.', ',')})`],
   [/^✓ ready: first the model of MonitorEO; if it does not answer, GLM \((.+?)\)(, which needs a key)?; then the model on this computer, if it is downloaded\. The conversation goes to the company of the model that answers: Google or Anthropic, Z\.ai with GLM$/,
    (m, model, key) => `✓ listo: primero el modelo de MonitorEO; si no responde, GLM (${model})` + (key ? ', que necesita una clave' : '') +
                       '; luego el modelo de este ordenador, si está descargado. La conversación va a la empresa del modelo que responde: Google o Anthropic, Z.ai con GLM'],
@@ -1607,6 +1610,13 @@ function display(id, key, m, fit) {  // the map M (that of the result ID or of i
   const top = mode === 'rgb' && rgb ? rgb : m;  // the true colour alone, or the map of the variable (over it: «Both»)
   $('maptitle').textContent = top.heading || top.title || '';  // what the map shows: variable, period and region
   $('siglabel').hidden = !m.map.trend;
+  if (m.map.trend) {  // its pixels with p < 0.05, or those significant at the false discovery rate of its trend map
+    const q = m.map.fdr, label = $('siglabel');
+    label.lastChild.nodeValue = q ? ` Significant pixels only (FDR q = ${q})` : ' Significant pixels only (p < 0.05)';
+    label.title = q ? 'Shows only the pixels whose trend is significant at the false discovery rate q of ' +
+      'Benjamini-Hochberg over the pixels of the region' : 'Shows only the pixels whose trend is significant ' +
+      '(Mann-Kendall test, p < 0.05)';
+  }
   if (overlay) overlay.remove();
   if (under) { under.remove(); under = null; }
   if (mode === 'both' && rgb) under = tiles(id, key + RGB, rgb.map.url, 1);

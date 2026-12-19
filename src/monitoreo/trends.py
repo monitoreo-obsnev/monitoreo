@@ -35,6 +35,17 @@ with data (m: the mean of the years with data), the estimator of pyMannKendall; 
 so a year without data does not join the years before and after it (with every year, as those packages). The slope
 and the intercept are always Sen's, of the values. A correction needs 3 years with data (tfpw: and 2 blended values).
 
+False discovery rate (FDR): a map of a trend tests one hypothesis on each pixel, so that with ALPHA = 0.05 about 5 %
+of the pixels without a trend come out significant. FDR = q (off by default) controls instead the expected share of
+false discoveries among the significant pixels with the procedure of Benjamini & Hochberg (1995): with the m p-values
+of the pixels of the region in order, p(1) <= ... <= p(m), the threshold is p* = the largest p(i) <= (i / m) q, and the
+pixels with p <= p* are significant (none if no p(i) passes). Earth Engine gives p* from a fine cumulative histogram of
+the p-values over the region (FDR_BINS bins of log10 p from FDR_LOG_MIN to 0: logarithmic, fine near 0, where p* is):
+p* is the upper edge of the last bin whose edge e and count of p-values up to it C pass e <= (C / m) q, which is the p*
+of the procedure or a bit smaller (never more significant pixels than the exact one). The values of neighbouring pixels
+are correlated (spatial autocorrelation): BH stays valid, or a bit conservative, with that positive dependence, and
+Wilks (2016) recommends q = 2 alpha (e.g. 0.10 for alpha 0.05) to keep the power of the test.
+
 The comparison of periods aligns the values of a reference period and of another one by part (the same month or
 16 days, or the year): the mean of the part over the years of each period and their difference (other - reference).
 
@@ -49,6 +60,12 @@ References (monitoreo.references gives them, with those of the data, with each r
       Hydrology, 204(1–4), 182–196. https://doi.org/10.1016/S0022-1694(97)00125-X
     Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
       trend in hydrological series. Hydrological Processes, 16(9), 1807–1829. https://doi.org/10.1002/hyp.1095
+    Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
+      multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.
+      https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
+    Wilks, D. S. (2016). "The stippling shows statistically significant grid points": How research results are
+      routinely overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological
+      Society, 97(12), 2263–2273. https://doi.org/10.1175/BAMS-D-15-00267.1
 """
 
 import calendar
@@ -70,6 +87,15 @@ TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}
 Z_LAG = 1.96  # the bound of a significant autocorrelation of the ranks (Hamed-Rao): 1.96 / sqrt(n), 5 %
 TIE = 1e-6  # values without their trend that differ by less than TIE (relative) are tied (rounding of the slope and
 # the float32 values of Earth Engine)
+FDR_BINS = 1200  # bins of log10 p for the threshold of Benjamini-Hochberg: 100 per decade, 2.3 % of p wide each
+FDR_LOG_MIN = -12  # the p-values below 1e-12 go in the first bin (they are all significant for any q above ~1e-9)
+# the pixels of the threshold of a map of tiles (trend_map, the Earth Engine app): every pixel of the data of a region
+# with FDR_PIXELS or fewer, else those under FDR_POINTS random points, at the scale of the data (Earth Engine computes
+# the trend only around the points, not over the whole region): never the p-values of bigger pixels, which Earth
+# Engine would compute from the inputs averaged over them (their pyramids), nor averages of p-values; a GeoTIFF takes
+# every pixel of its grid
+FDR_PIXELS = 250_000
+FDR_POINTS = 20_000
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
           'November', 'December']
 DIVERGING = ['a50026', 'd73027', 'f46d43', 'fdae61', 'fee08b', 'ffffbf', 'd9ef8b', 'a6d96a', '66bd63', '1a9850',
@@ -268,6 +294,94 @@ def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_yea
 	intercept = sen.select('offset').add(slope.multiply(first))
 	out = ee.Image.cat([slope, tau, z, p, intercept, n.toFloat()]).rename(list(OUTPUTS))
 	return out.updateMask(n.gte(min_years))
+
+
+def check_fdr(fdr, alpha=None):
+	"""FDR as a float in (0, 1), or None (off); refused with ALPHA (two thresholds of the same p-values)."""
+	if fdr is None or fdr is False:
+		return None
+	try:
+		q = float(fdr)
+	except (TypeError, ValueError):
+		raise ValueError(f'fdr must be a number between 0 and 1 (e.g. 0.1), not {fdr!r}') from None
+	if not 0 < q < 1:
+		raise ValueError(f'fdr must be between 0 and 1 (e.g. 0.1; Wilks 2016: q = 2 alpha), not {fdr!r}')
+	if alpha:
+		raise ValueError('give alpha (the pixels with p < alpha) or fdr (the false discovery rate of Benjamini-Hochberg), '
+		                 'not both')
+	return q
+
+
+def fdr_edges(bins=FDR_BINS, log_min=FDR_LOG_MIN):
+	"""The upper edges of the bins of log10 p of the histogram of FDR (see the module), as p-values (the last one 1)."""
+	return [10 ** (log_min + (k + 1) * (-log_min) / bins) for k in range(bins)]
+
+
+def bh_threshold(counts, q, bins=FDR_BINS, log_min=FDR_LOG_MIN):
+	"""The threshold p* of Benjamini-Hochberg at the false discovery rate Q from COUNTS, the p-values of the pixels in
+	each bin of log10 p (see the module and fdr_histogram). Returns {'q', 'p_star', 'm', 'significant'}: p* (0 when
+	no p-value passes, None without pixels), m (the p-values, pixels of the region with a trend) and the number of
+	pixels with p <= p*."""
+	counts = [int(round(c or 0)) for c in counts]
+	if len(counts) != bins:
+		raise ValueError(f'the histogram of the p-values has {len(counts)} bins, not {bins}')
+	m = sum(counts)
+	if not m:
+		return {'q': q, 'p_star': None, 'm': 0, 'significant': 0}
+	p_star, significant, cumulative = 0.0, 0, 0
+	for edge, c in zip(fdr_edges(bins, log_min), counts):
+		cumulative += c
+		if c and edge <= cumulative / m * q:  # the largest such edge (a bin without p-values adds no discovery)
+			p_star, significant = edge, cumulative
+	return {'q': q, 'p_star': p_star, 'm': m, 'significant': significant}
+
+
+def fdr_histogram(img, geometry, scale, bins=FDR_BINS, log_min=FDR_LOG_MIN, grid=None, sample=None):
+	"""ee.Dictionary {'p_value': [[bin start, count], ...]}: the histogram of log10 p of the pixels of IMG (the band
+	p_value of trend_image) over GEOMETRY at SCALE metres, or on the pixels of GRID (a grid.Grid: those of a GeoTIFF,
+	its crs and transform), each pixel counted once (unweighted). SAMPLE (a number of points): instead, those of the
+	pixels of SCALE under that many random points of GEOMETRY (randomPoints and sampleRegions: each the p-value of one
+	pixel, not averaged; the points without a value are left out), with the histogram in 'histogram'."""
+	lp = img.select('p_value').max(10 ** log_min).min(1 - 1e-9).log10()
+	if sample:
+		points = ee.FeatureCollection.randomPoints(region=geometry, points=int(sample), seed=0, maxError=1)
+		values = lp.rename('lp').sampleRegions(collection=points, scale=scale, geometries=False, tileScale=4)
+		return values.filter(ee.Filter.notNull(['lp'])).reduceColumns(ee.Reducer.fixedHistogram(log_min, 0, bins),
+		                                                              ['lp'])
+	where = {'crs': grid.crs, 'crsTransform': [grid.res, 0, grid.xmin, 0, -grid.res, grid.ymax]} if grid else \
+		{'scale': scale}
+	return lp.reduceRegion(reducer=ee.Reducer.fixedHistogram(log_min, 0, bins).unweighted(), geometry=geometry,
+	                       maxPixels=1e13, tileScale=4, **where)
+
+
+def fdr_counts(histogram):
+	"""The counts of each bin of the answer of fdr_histogram (its getInfo), [] without pixels."""
+	rows = (histogram or {}).get('p_value') or (histogram or {}).get('histogram') or []
+	return [row[1] for row in rows]
+
+
+def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
+	"""IMG (trend_image) with only its pixels with p <= p* of Benjamini-Hochberg at the rate Q over GEOMETRY (computed
+	in Earth Engine: a histogram of the p-values at SCALE, on the pixels of GRID or on those under SAMPLE random
+	points, see fdr_histogram), and the threshold (bh_threshold)."""
+	counts = fdr_counts(fdr_histogram(img, geometry, scale, grid=grid, sample=sample).getInfo())
+	info = bh_threshold(counts, q) if counts else {'q': q, 'p_star': None, 'm': 0, 'significant': 0}
+	info['scale'] = scale  # the pixels of the p-values (m)
+	if sample:
+		info['sampled'] = True  # m: the pixels under random points of the region
+	p_star = info['p_star'] or 0
+	return img.updateMask(img.select('p_value').lte(p_star) if p_star else ee.Image.constant(0)), info
+
+
+def fdr_note(info):
+	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels'."""
+	head = f"FDR q = {info['q']:g} (Benjamini-Hochberg)"
+	if not info.get('m'):
+		return f'{head}: no pixel with a trend'
+	if not info.get('p_star'):
+		return f"{head}: no significant pixel of {info['m']}"
+	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (
+		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '')
 
 
 def vis(output, lo=None, hi=None):

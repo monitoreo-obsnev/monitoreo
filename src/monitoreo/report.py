@@ -701,6 +701,12 @@ def item_facts(tool, args, result=None, names=None):
 	if tool in ('trend_map', 'download_trend') and args.get('alpha'):
 		facts.append(('Pixels', f"only those with a significant trend ({_test_short(args)}, "
 		                        f"p < {_num(args['alpha'])})"))
+	if tool in ('trend_map', 'download_trend') and args.get('fdr'):  # Benjamini-Hochberg over the pixels of the region
+		got = (result or {}).get('fdr') if isinstance(result, dict) else None
+		threshold = f", p ≤ {got['p_star']:.3g} ({_num(got['significant'])} of {_num(got['m'])} pixels)" \
+			if got and got.get('p_star') else ', no significant pixel' if got and got.get('m') else ''
+		facts.append(('Pixels', f"only those with a significant trend ({_test_short(args)}) at the false discovery "
+		                        f"rate q = {_num(args['fdr'])} of Benjamini-Hochberg{threshold}"))
 	if tool == 'burn_severity' and result.get('burned_ha'):
 		burned = result['burned_ha']
 		# the RdNBR: the area of the classes low to high is changed, not burned (unchanged is not unburned)

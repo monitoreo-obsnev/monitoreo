@@ -531,4 +531,4 @@ def test_the_window_of_the_plugin_sends_what_the_user_left(plugin, tmp_path, mon
 def test_the_menu_of_the_plugin_has_send_the_logs(plugin):
 	with open(os.path.join(ROOT, 'qgis', 'monitoreo_qgis', 'dock.py'), encoding='utf-8') as f:
 		source = f.read()
-	assert "menu.addAction(about.LOGS['en']['menu'])" in source and 'self.send_logs()' in source
+	assert "menu.addAction(about.LOGS[lang()]['menu'])" in source and 'self.send_logs()' in source
