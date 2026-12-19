@@ -96,13 +96,14 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.125](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.125) · 2026-12-19 · package 0.3.135
 
 - **All tools**: The water filter has three states in every analysis, not only in the burn severity: the water flagged by the quality band of each image (`qa`, the default), the permanent water of the JRC Global Surface Water (`permanent`, Pekel et al. 2016, doi:10.1038/nature20584; the default of the burn severity) or none (`off`). The flags of each image take dark surfaces, such as the ash of a fire, for water, so the series, maps, recovery and anomalies of a burned area should use the permanent water. Command line `--water qa|permanent|off`, quality `{"water": "qa"|"permanent"|false}` in the Python and R packages, the MCP server and the parameters, a list Water in the pixel filters of the Earth Engine app and of the QGIS plugin, and «Agua que se quita» in the Field app; `{"water": "qa"}` also gives the burn severity the flags of each image.
 - **Results viewer, Python package**: In the reports, the dNBR is red where it burned (positive), as the RBR and the RdNBR; the impact of the maps of the recovery is red where it is a loss (positive), its percentage and its MADs diverge around 0 (red below), and the direction is two classes, decrease (red) and increase (green).
 - **Command line, Python package, MCP server, R package**: The parameters of the recovery metrics and its map, the control ring, the anomalies and the image count are written with their files (`.parameters.json`), and `monitoreo run` repeats them; the QGIS plugin and the Earth Engine app, which do not compute them, say where to. Every command of the command line gives its README and its parameters, not only the sections of the manual.
-- **Command line**: `burn` takes `--season MM-DD MM-DD`. (fix) An error of `monitoreo ring` (no `--sensor`) ended in another error instead of its message, and `monitoreo run` writes a control ring as a GeoPackage. (fix) `burn` gave the sections of the manual twice.
-- **Assistant**: (fix) The collection that the model gives with a variable is kept when it is one of that variable (e.g. NDWI of MODIS from MODIS/061/MOD09A1, BURNDATE from ESA/CCI/FireCCI/5_1), instead of always the first one of the catalog.
+- **Command line**: `burn` takes `--season MM-DD MM-DD`, and `monitoreo run` writes a control ring as a GeoPackage.
+- **Command line** (fix): An error of `monitoreo ring` (no `--sensor`) ended in another error instead of its message, and `burn` gave the sections of the manual twice.
+- **Assistant** (fix): The collection that the model gives with a variable is kept when it is one of that variable (e.g. NDWI of MODIS from MODIS/061/MOD09A1, BURNDATE from ESA/CCI/FireCCI/5_1), instead of always the first one of the catalog.
 
 ### [v0.3.124](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.124) · 2026-12-19 · package 0.3.134
 
