@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, R package, Earth Engine app** (fix): The recovery metrics of an annual series (`recovery_metrics` with step `annual`, `recovery_map`) leave out the year of the event, both of the reference and of the first year after it: its images are partly before the event and partly after it, and its value dated 1 July lowered the reference (or hid part of the impact). The years are their windows, the calendar year or the season.
+- **Python package, Command line, MCP server, R package**: `recovery_map` warns of a reference of fewer than 5 years (with 3, a pixel without any change is back in the interval median ± MAD only about 28 % of the years, so that its RRT is partly chance), and takes `ring` (`--ring` on the command line; `TRUE` or the options of `control_ring`): the same metrics on the pixels of a control ring around the affected area, which had no disturbance, as their distribution without it (`null` in the summary: the share of its pixels with an RRT and its percentiles, and the percentiles 2.5 and 97.5 of its impact), and the band `beyond_null`: 1 on the pixels of the affected area whose impact is outside them.
+
 ### [v0.3.135](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.135) · 2026-12-20 · package 0.3.145
 
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The FDR of the map of the difference of two periods in standardized anomalies: `compare_map` and `download_comparison` with `z` take `fdr` (the q of Benjamini-Hochberg, e.g. 0.05; `--fdr` on the command line; in QGIS and in the app, the box **Only the pixels significant at a false discovery rate q =** next to that of the standardized anomalies), which keeps only the pixels whose difference is significant: the band `p_value` is that of a t test of Student of the mean of the other period against that of the reference, t = difference / (standard deviation × √(1/k + 1/n)), with n − 1 degrees of freedom (n and k: the years of each period).

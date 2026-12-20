@@ -5251,9 +5251,34 @@ var MonitorEO = (function () {
 		return xs.filter(function (v, i) { return keep(i); });
 	}
 
+	// recovery.year_window: [first day, day after the last] (YYYY-MM-DD) of the window of the value of YEAR of an annual
+	// series: the calendar year, or the SEASON (['MM-DD', 'MM-DD']) of that year (into the next one across the new year)
+	function yearWindow(year, season) {
+		if (!season || !season.length) return [year + '-01-01', (year + 1) + '-01-01'];
+		var a = md(year, season[0]), b = md(year, season[1]);
+		if (b < a) b = md(year + 1, season[1]);
+		return [iso(a), iso(addDays(b, 1))];
+	}
+
+	// recovery.annual_masks: [pre, post, year1] (arrays of booleans) of the values of an annual series of DATES: pre,
+	// the years whose window ends on the EVENT or before it and after REFERENCE_YEARS before it; post, those whose
+	// window begins on the event or after it; year1, the first of them. The year whose window holds the event is in
+	// neither
+	function annualMasks(dates, event, referenceYears, season) {
+		var since = addYears(event, -referenceYears), pre = [], post = [], year1 = [], found = false;
+		dates.forEach(function (x) {
+			var w = yearWindow(Number(x.slice(0, 4)), season);
+			pre.push(w[1] <= event && w[1] > since);
+			post.push(w[0] >= event);
+			year1.push(w[0] >= event && !found);
+			if (w[0] >= event) found = true;
+		});
+		return [pre, post, year1];
+	}
+
 	// recovery.metrics: the metrics of Marcos et al. (2023) of a regular series (DATES, Y) after the day EVENT, with PER
 	// steps per year: notes on what could not be computed, and _series (deseasonalized, trend, seasonal) for the chart
-	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative) {
+	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative, months) {
 		referenceYears = referenceYears || REFERENCE_YEARS;
 		equilibrium = equilibrium || EQUILIBRIUM;
 		relative = relative !== false;
@@ -5273,8 +5298,9 @@ var MonitorEO = (function () {
 			tr = rollingMedian(y, 3);
 			window = 1;
 		}
-		var d = dates, since0 = addYears(event, -referenceYears);
-		function inRef(j) { return d[j] < event && d[j] >= since0; }
+		var d = dates, since0 = addYears(event, -referenceYears), end1 = addYears(event, 1);
+		var masks = per === 1 ? annualMasks(dates, event, referenceYears, months) : null;  // annual: the windows
+		function inRef(j) { return masks ? masks[0][j] : d[j] < event && d[j] >= since0; }
 		var pre = pick(sa, inRef);
 		if (pre.length < Math.max(3, per)) {
 			out.notes.push('only ' + pre.length + ' values in the ' + referenceYears + ' years before the event');
@@ -5284,12 +5310,12 @@ var MonitorEO = (function () {
 		var first = pick(d, inRef);
 		out.reference = {median: med, mad: mad, interval: [med - mad, med + mad], from: first[0],
 			to: first[first.length - 1]};
-		function post(j) { return d[j] >= event; }
+		function post(j) { return masks ? masks[1][j] : d[j] >= event; }
 		if (!d.some(function (x, j) { return post(j); })) {
 			out.notes.push('no values after the event');
 			return out;
 		}
-		var end1 = addYears(event, 1), year1 = pick(sa, function (j) { return post(j) && d[j] < end1; });
+		var year1 = pick(sa, function (j) { return masks ? masks[2][j] : post(j) && d[j] < end1; });
 		if (!year1.length) {
 			out.notes.push('no values in the first year after the event');
 			return out;
@@ -5356,13 +5382,17 @@ var MonitorEO = (function () {
 
 	// recovery.anomalies: the standardized anomalies (z) of the steps after the event against those of the same part
 	// of the year (month, 16 days; the year, in an annual series) of every year before it
-	function anomalies(dates, y, event, step) {
+	function anomalies(dates, y, event, step, season) {
 		var key = dates.map(function (x) {
 			return step === 'monthly' ? Number(x.slice(5, 7)) : step === '16-day' ?
 				Math.floor((dayOfYear(date(x)) - 1) / 16) : 0;
 		});
 		var z = y.map(function () { return NaN; }), groups = {};
-		dates.forEach(function (x, i) { if (x < event) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
+		var end1 = addYears(event, 1), m3 = step === 'annual' ? annualMasks(dates, event, dates.length + 1, season) : null;
+		function before(x, i) { return m3 ? m3[0][i] : x < event; }
+		function after(x, i) { return m3 ? m3[1][i] : x >= event; }
+		function inYear1(x, i) { return m3 ? m3[2][i] : x >= event && x < end1; }
+		dates.forEach(function (x, i) { if (before(x, i)) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
 		Object.keys(groups).forEach(function (k) {
 			var ref = groups[k], m = meanOf(ref), sd = 0;
 			if (ref.length < (step === 'annual' ? 3 : 2)) return;  // as the script: more than 2 years if annual
@@ -5370,13 +5400,11 @@ var MonitorEO = (function () {
 			sd = Math.sqrt(sd / (ref.length - 1));
 			if (sd > 0) key.forEach(function (x, i) { if (String(x) === k) z[i] = (y[i] - m) / sd; });
 		});
-		var end1 = addYears(event, 1), first = [], over = [], years = [];
+		var first = [], over = [], years = [];
 		dates.forEach(function (x, i) {
-			if (x < event) {
-				if (years.indexOf(Number(x.slice(0, 4))) < 0) years.push(Number(x.slice(0, 4)));
-				return;
-			}
-			if (x < end1 && isFinite(z[i])) first.push(z[i]);
+			if (before(x, i) && years.indexOf(Number(x.slice(0, 4))) < 0) years.push(Number(x.slice(0, 4)));
+			if (!after(x, i)) return;
+			if (inYear1(x, i) && isFinite(z[i])) first.push(z[i]);
 			if (Math.abs(z[i]) > 2) over.push(x);
 		});
 		return {z_min_first_year: first.length ? pyRound(Math.min.apply(null, first), 2) : null,
@@ -5442,12 +5470,12 @@ var MonitorEO = (function () {
 
 	// recovery.of_series: every metric of the series ROWS ([{date, value}]) of STEP after the day EVENT, with gaps (the
 	// share of steps filled) and _series for the chart
-	function ofSeries(rows, step, event, referenceYears, equilibrium, relative) {
+	function ofSeries(rows, step, event, referenceYears, equilibrium, relative, season) {
 		var g = regular(rows, step), dates = g[0], y = g[1];
 		if (!dates.length) return {notes: ['no values'], gaps: 1};
-		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative);
+		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative, season);
 		m.gaps = pyRound(g[2], 3);
-		m.anomalies = anomalies(dates, y, event, step);
+		m.anomalies = anomalies(dates, y, event, step, season);
 		m.trends = yearlyTrends(dates, y, event);
 		if (m._series && STEPS_PER_YEAR[step] > 1) m.seasonal_amplitude = seasonalAmplitude(dates, m._series.seasonal, event);
 		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
@@ -5491,12 +5519,13 @@ var MonitorEO = (function () {
 	// services.recovery_metrics after its time series: the metrics of the rows AFFECTED of the affected area and, with
 	// CONTROL (rows of a control area), of the control and of the difference affected - control (BACI), named NAMES
 	// ([affected, control]): {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
-	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium) {
-		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium)}, keys = ['affected'];
+	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium, season) {
+		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium, true, season)}, keys = ['affected'];
 		if (control) {
-			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium);
+			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium, true,
+				season);
 			m.difference = ofSeries(recoveryDifference(affected, control, step), step, event, referenceYears, equilibrium,
-				false);
+				false, season);
 			keys.push('control', 'difference');
 		}
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
@@ -6426,7 +6455,7 @@ var MonitorEO = (function () {
 		yearsBetween: yearsBetween, regular: regular, rollingMedian: rollingMedian, recoveryMetrics: recoveryMetrics,
 		anomalies: anomalies, yearlyTrends: yearlyTrends, seasonalAmplitude: seasonalAmplitude,
 		recoveryClean: recoveryClean, ofSeries: ofSeries, recoveryDifference: recoveryDifference, recoveryCommon: recoveryCommon,
-		recoveryRow: recoveryRow, recoveryOf: recoveryOf,
+		recoveryRow: recoveryRow, recoveryOf: recoveryOf, annualMasks: annualMasks, yearWindow: yearWindow,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
 		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference
 	};

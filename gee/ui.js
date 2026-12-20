@@ -4294,7 +4294,7 @@
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					try {
 						showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-							c[3]), e, name, scale, c[1], label);
+							c[3], s.season), e, name, scale, c[1], label);
 					} catch (err) {
 						message(err.message || String(err), true);
 					}
