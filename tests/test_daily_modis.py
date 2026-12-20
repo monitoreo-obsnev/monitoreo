@@ -110,7 +110,18 @@ def test_a_profile_with_it_only_on_the_right_axis(monkeypatch):
 def test_not_for_the_data_given_by_their_id():
 	custom = dict(catalog.find('NDWI', 'Modis', TERRA), custom=True)
 	assert sensors.no_view_zenith(custom) and sensors.view_zenith_of(custom, {}) is None
-	assert 'the daily NDWI or LSWI of MODIS of the catalog' in sensors.no_view_zenith(catalog.find('RdNBR', 'Modis'))
+	assert 'not of the daily surface reflectance of MODIS' in sensors.no_view_zenith(catalog.find('NDVI', 'Modis'))
+
+
+def test_the_rdnbr_and_the_cloud_frequency_of_modis_too():
+	"""The RdNBR (its NBR before and after the fire) and the cloud frequency of the daily MOD09GA: the pixels seen at
+	40° or less by default too, a number or off as the NDWI and the LSWI."""
+	for e in (catalog.find('RdNBR', 'Modis'), catalog.find('CF', 'Modis')):
+		assert e['col'] == TERRA and sensors.no_view_zenith(e) is None, e['index']
+		assert sensors.view_zenith_of(e, {}) == 40 and sensors.view_zenith_of(e, {'view_zenith': 30}) == 30
+		assert sensors.view_zenith_of(e, {'view_zenith': False}) is None
+	for e in (catalog.find('CF', 'Sentinel-2'), catalog.find('NBR', 'Sentinel-2')):  # without SensorZenith
+		assert sensors.no_view_zenith(e) and sensors.view_zenith_of(e, {}) is None
 
 
 def test_the_command_line(monkeypatch, capsys):

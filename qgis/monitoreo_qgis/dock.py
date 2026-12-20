@@ -149,8 +149,8 @@ NO_HARMONIZE = ('The harmonization of Landsat 5 and 7 with Landsat 8 and 9 is fo
                 'from its surface reflectance (not the land surface temperature, the snow or cloud frequency, the NDWI '
                 'and the NDSI, which measure water and snow, nor the other sensors)')
 NO_LANDSAT7 = 'Landsat 7 after 2003 is for the variables of Landsat of the catalog'
-NO_VIEW_ZENITH = ('The view zenith angle is for the daily NDWI and LSWI of MODIS (MODIS/061/MOD09GA and MYD09GA) of the '
-                  'catalog')
+NO_VIEW_ZENITH = ('The view zenith angle is for the daily surface reflectance of MODIS (MODIS/061/MOD09GA and MYD09GA) '
+                  'of the catalog: its NDWI, LSWI and cloud frequency (CF)')
 MIN_COVERAGE = 0.5  # the fraction of the check box of the minimum coverage of the steps of the series
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
              'press Read: its bands, units, licence and how to cite it')
@@ -197,7 +197,7 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
-          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
+          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
@@ -1248,10 +1248,21 @@ def panel_fields(analysis, params):
 			field('map_kind', 'rgb' if analysis in ('rgb_map', 'download_rgb') else 'index', False, 'analysis')
 			colours('map_colours')
 			if analysis in ('compare_map', 'download_comparison'):  # the difference in standardized anomalies
-				used.add('z')
+				used.update(('z', 'fdr'))
 				field('map_z', bool(p.get('z')), 'z' in p, 'z')
+				if p.get('fdr') is not None:  # only its significant pixels (Benjamini-Hochberg)
+					try:
+						q = services._z_fdr(p['fdr'], p.get('z'))
+						if round(q, 4) != q:  # the box of q has 4 decimals
+							raise ValueError('the panel takes q with 4 decimals at most')
+						field('map_fdr', q, True, 'fdr')
+					except ValueError as e:
+						reports.append(missing('fdr', p['fdr'], str(e)))
+				else:
+					field('map_fdr', None, False, 'fdr')
 			else:  # the map of a period: unchecked, as these parameters say
 				field('map_z', False, False, 'z')
+				field('map_fdr', None, False, 'fdr')
 		if analysis == 'map_figure':
 			reports.append(missing('analysis', analysis, 'the panel adds the map as a layer (Add the layer to the map), '
 			                       'and Figure (print layout)… makes its figure in QGIS'))
@@ -2156,6 +2167,26 @@ class MonitorEODock(QDockWidget):
 		self.map_z.setEnabled(False)
 		self.compare_on.toggled.connect(self.map_z.setEnabled)
 		f.addRow(tr('Standardized'), info(self.map_z, HELP['map_z']))
+		self.map_fdr = QCheckBox(tr('only the pixels significant at a false discovery rate q ='))
+		self.map_fdr_q = QDoubleSpinBox()
+		self.map_fdr_q.setRange(0.0001, 0.9999)  # as trends.check_fdr: 0 < q < 1
+		self.map_fdr_q.setDecimals(4)
+		self.map_fdr_q.setSingleStep(0.01)
+		self.map_fdr_q.setValue(0.1)
+
+		def fdr_enabled(*_):
+			z = self.map_z.isEnabled() and self.map_z.isChecked()
+			self.map_fdr.setEnabled(z)
+			self.map_fdr_q.setEnabled(z and self.map_fdr.isChecked())
+		for w in (self.map_z, self.map_fdr):
+			w.toggled.connect(fdr_enabled)
+		self.compare_on.toggled.connect(fdr_enabled)
+		fdr_enabled()
+		map_fdr_row = QHBoxLayout()
+		map_fdr_row.addWidget(self.map_fdr)
+		map_fdr_row.addWidget(self.map_fdr_q)
+		map_fdr_row.addStretch(1)
+		f.addRow('', info(map_fdr_row, HELP['map_fdr']))
 		colours = Section('Colours', summary=lambda: self.map_colours.summary())
 		self.map_colours_box = colours
 		f.addRow(colours)
@@ -2386,11 +2417,12 @@ class MonitorEODock(QDockWidget):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
 		          self.landsat7, self.landsat7_gap, self.view_zenith, self.min_coverage, self.doy,
-		          self.trend_alpha, self.trend_fdr, self.landcover_box] + list(self.filters.values()) + \
+		          self.trend_alpha, self.trend_fdr, self.map_z, self.map_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
 			c.toggled.connect(refresh)
 		self.trend_fdr_q.valueChanged.connect(refresh)
+		self.map_fdr_q.valueChanged.connect(refresh)
 		self.view_zenith_degrees.valueChanged.connect(refresh)
 		for c in self.where:
 			c['variable'].currentIndexChanged.connect(refresh)
@@ -3396,6 +3428,12 @@ class MonitorEODock(QDockWidget):
 		self.map_z.setChecked(bool(value))
 		return []
 
+	def put_map_fdr(self, value, given, name):
+		self.map_fdr.setChecked(bool(value))
+		if value:
+			self.map_fdr_q.setValue(float(value))
+		return []
+
 	def put_stats(self, value, given, name):
 		"""The statistics of each band, or of the whole region: those of the panel (ZONE_STATS or REGION_STATS; the
 		mode, of a categorical layer)."""
@@ -3886,7 +3924,7 @@ class MonitorEODock(QDockWidget):
 		self.read_asset(asset)
 
 	def zenith_enabled(self, v=None):
-		"""The view zenith angle (the daily NDWI and LSWI of MODIS), enabled when the variable is one of them or, in a
+		"""The view zenith angle (the daily surface reflectance of MODIS), enabled when the variable is one of them or, in a
 		seasonal profile, the variable of its right axis (services.time_series gives it to the axis that can have it)."""
 		v = v if v is not None else (self.variable.currentData() or {})
 		self.zenith_left = bool(v.get('view_zenith')) and not v.get('custom')  # the daily surface reflectance of MODIS
@@ -5078,6 +5116,8 @@ class MonitorEODock(QDockWidget):
 			opts.update(other_start=other[0], other_end=other[1])
 			if self.map_z.isChecked():  # the difference in standardized anomalies (services.compare_map with z)
 				opts['z'] = True
+				if self.map_fdr.isChecked():  # only its significant pixels (Benjamini-Hochberg)
+					opts['fdr'] = self.map_fdr_q.value()
 		analysis = 'download_comparison' if other else 'download_rgb' if self.map_kind_chosen() == 'rgb' else \
 			'download_image'
 		if not (self.variable.currentData() or {}).get('categorical'):  # a categorical layer: the colours of its classes
@@ -5459,7 +5499,7 @@ class MonitorEODock(QDockWidget):
 			quality.pop('topographic', None)
 		if sensor not in sensors.SNOW_NDSI:  # the snow by its NDSI: not for MODIS
 			quality.pop('snow_ndsi', None)
-		quality.pop('view_zenith', None)  # that of the daily NDWI and LSWI of MODIS, not of the NBR
+		quality.pop('view_zenith', None)  # that of the variable of the panel: the RdNBR of MODIS takes the default (40°)
 		if sensor != 'Landsat':  # Landsat 5 and 7 as 8 and 9, Landsat 7 after 2003: only Landsat
 			quality.pop('harmonize', None)
 			quality.pop('landsat7', None)

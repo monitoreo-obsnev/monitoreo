@@ -31,7 +31,8 @@ mo_download_comparison(
   vmin = NULL,
   vmax = NULL,
   z = FALSE,
-  interannual = "mean"
+  interannual = "mean",
+  fdr = NULL
 )
 }
 \arguments{
@@ -99,9 +100,10 @@ and snow);
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
-\code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
-\code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
-\code{FALSE} for no limit.}
+\code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
+\code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
+MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
+limit.}
 
 \item{resolution}{pixel size in metres (default: that of the data).}
 
@@ -162,10 +164,13 @@ symmetric around 0 up to the largest of these percentiles of its values in the f
 \item{vmin, vmax}{range of the colours of the difference (default: from \code{percentiles}).}
 
 \item{z}{\code{TRUE}: the standardized anomaly (see \code{mo_compare_map()}), with the bands z, difference,
-reference, reference_std and other.}
+reference, reference_std, other and p_value.}
 
 \item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
+
+\item{fdr}{with \code{z}: only the pixels significant at this false discovery rate over the pixels of the file
+(see \code{mo_compare_map()}), NoData the others.}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the

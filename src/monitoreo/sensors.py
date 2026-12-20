@@ -108,8 +108,9 @@ OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7
 # The view zenith angle of the daily surface reflectance of MODIS (MOD09GA, MYD09GA, Collection 6.1): its band
 # SensorZenith, in degrees x 100 (1 km). A pixel seen far from the nadir is larger (up to about 2 x 4.8 km at the edge
 # of the swath, 55°) and looks through more atmosphere, so the daily NDWI and LSWI keep only those seen at
-# VIEW_ZENITH_DEFAULT degrees or less unless asked (quality view_zenith: a number, or false). The 8-day MOD09A1 already
-# chooses the observation of low view angle of each pixel; the RdNBR and the CF of MOD09GA do not use it.
+# VIEW_ZENITH_DEFAULT degrees or less unless asked (quality view_zenith: a number, or false), and so do the RdNBR (its
+# NBR before and after the fire) and the cloud frequency (CF: its cloud flags) of MOD09GA. The 8-day MOD09A1 already
+# chooses the observation of low view angle of each pixel.
 VIEW_ZENITH = {'MODIS/061/MOD09GA': ('SensorZenith', 0.01), 'MODIS/061/MYD09GA': ('SensorZenith', 0.01)}
 VIEW_ZENITH_DEFAULT = 40
 # the bands of the NDSI of snow_ndsi: (green, SWIR1) with their scale and offset to surface reflectance
@@ -354,11 +355,12 @@ def view_zenith(quality):
 
 def no_view_zenith(entry):
 	"""Why the filter of the view zenith angle (see VIEW_ZENITH) cannot be applied to the variable of ENTRY (a text),
-	or None if it can: only to the indices of the daily surface reflectance of MODIS (not its CF nor its RdNBR)."""
-	if entry.get('custom') or entry.get('col') not in VIEW_ZENITH or entry.get('two_periods') or is_cf(entry):
+	or None if it can: only to the variables of the daily surface reflectance of MODIS of the catalog (MOD09GA,
+	MYD09GA: the NDWI, the LSWI, the RdNBR and the cloud frequency)."""
+	if entry.get('custom') or entry.get('col') not in VIEW_ZENITH:
 		return (f"{entry.get('index')} ({entry.get('sensor')}"
-		        f"{', ' + entry['col'] if entry.get('col') else ''}) is not the daily NDWI or LSWI of MODIS of the "
-		        'catalog (MOD09GA, MYD09GA)')
+		        f"{', ' + entry['col'] if entry.get('col') else ''}) is not of the daily surface reflectance of MODIS "
+		        'of the catalog (MOD09GA, MYD09GA)')
 	return None
 
 
@@ -377,7 +379,8 @@ def check_view_zenith(entry, quality):
 	"""ValueError if QUALITY gives a view zenith angle (a number) for ENTRY, which has no such filter."""
 	v = view_zenith(quality)
 	if v is not None and v != 'off' and no_view_zenith(entry):
-		raise ValueError(f'quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: '
+		raise ValueError(f'quality view_zenith (the largest view zenith angle) is for the daily surface reflectance of '
+		                 f'MODIS: '
 		                 f'{no_view_zenith(entry)}')
 
 
@@ -1175,11 +1178,16 @@ def cf_collection(entry, region, start, end, quality, rgb=False):
 			return cloud.multiply(100).updateMask(bits(qa, 0).eq(0))
 	else:  # MODIS
 		col = ee.ImageCollection(entry['col']).filterBounds(region).filterDate(start, end)
+		zenith = view_zenith_of(entry, quality)  # the daily MOD09GA, MYD09GA: the pixels seen near the nadir
 
 		def compute(img):
 			img = ee.Image(img)
 			state = bits(img.select('state_1km'), 0, 1)
-			return state.eq(1).Or(state.eq(2)).multiply(100)
+			out = state.eq(1).Or(state.eq(2)).multiply(100)
+			if zenith is not None:
+				band, factor = VIEW_ZENITH[entry['col']]
+				out = out.updateMask(img.select(band).multiply(factor).lte(zenith))
+			return out
 
 	def value(img):
 		out = compute(img).toFloat().rename('value')

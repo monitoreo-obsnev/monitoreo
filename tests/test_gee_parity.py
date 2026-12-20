@@ -84,6 +84,7 @@ out.anomalies = input.anomalies.map(function (c) {
 out.anomalyCheck = input.anomalyCheck.map(function (c) { return attempt(function () { return mo.anomalyCheck.apply(null, c); }); });
 out.stats = mo.regionStatsRows(input.stats);
 out.episodeMaps = (input.episodeMaps || []).map(function (c) { return mo.episodeMap(c[0], c[1], c[2], c[3]); });
+out.studentP = (input.p || []).map(function (c) { return mo.studentP(c[0], c[1]); });
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -356,3 +357,12 @@ def test_the_map_of_each_episode_as_the_package():
 	             'episodeMaps': cases})
 	assert out['episodeMaps'] == [anomalies.episode_map(*c) for c in cases]
 	assert sum(m is None for m in out['episodeMaps']) == 2
+
+
+def test_the_p_value_of_student_as_the_package():
+	"""The p-value of the z map (Student's t, trends.student_p): the same in the app."""
+	from monitoreo import trends
+	cases = [[t, df] for df in (1, 2, 3, 4, 9, 10, 29, 30) for t in (0, 0.5, 1.96, 2.7764, 12.706)]
+	got = _node({'years': [], 'pixels': [], 'check': [], 'anomalies': [], 'anomalyCheck': [], 'stats': [],
+	             'p': cases})['studentP']
+	assert got == pytest.approx([trends.student_p(t, df) for t, df in cases], abs=1e-12)

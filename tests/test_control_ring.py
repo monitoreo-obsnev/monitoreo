@@ -122,3 +122,24 @@ def test_the_ring_of_the_fire_of_lanjaron(tmp_path):
 	assert regions == {'affected', 'control', 'affected - control'}
 	after = [r['value'] for r in res['rows'] if r['region'] == 'affected - control' and r['date'] == '2006-01-01']
 	assert after and after[0] < -0.05  # the burned area below its control the year after the fire
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_ring_outside_the_official_perimeter_of_sierra_bermeja(tmp_path):
+	"""The ring around the official perimeter of EFFIS of the fire of Sierra Bermeja (Estepona, 2021-09-08, 9,296 ha):
+	the affected area is the perimeter, the ring is outside it (150 m of gap) and within 150 + 1500 m of it, and the
+	NDVI of MODIS of the burned area falls more than that of its ring after the fire."""
+	import ee
+	from monitoreo import areas
+	services.init()
+	z = services.control_ring({'effis_id': 55350}, path=str(tmp_path / 'zones.gpkg'))
+	assert 9000 < z['ha']['affected'] < 9500 and z['ha']['control'] > 5000
+	fire = areas.region({'effis_id': 55350}).geometry(10)
+	ring = areas.region({'file': z['file'], 'name_field': 'region'}).filter(ee.Filter.eq('name', 'control')).geometry(10)
+	got = ee.Dictionary({'inside': ring.intersection(fire, 10).area(10), 'distance': ring.distance(fire, 10),
+	                     'beyond': ring.difference(fire.buffer(1700, 10), 10).area(10)}).getInfo()
+	assert got['inside'] < 1 and 120 < got['distance'] < 180 and got['beyond'] < 1  # m²: slivers of the reprojection
+	res = services.recovery_metrics({'effis_id': 55350}, 'NDVI', 'Modis', '2017-01-01', '2024-12-31',
+	                                event='2021-09-08', ring=True)
+	assert res['metrics']['affected']['impact_pct'] < res['metrics']['control']['impact_pct'] - 20

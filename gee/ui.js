@@ -56,6 +56,7 @@
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de píxeles',
 			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
+			zFdr: 'Solo los píxeles significativos con una tasa de falsos descubrimientos q =',
 			zMap: 'En anomalías estandarizadas (z): los años del otro periodo frente a la variación entre los años del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones típicas)',
 			filters: 'Quitar píxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -480,6 +481,7 @@
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
 			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
 			compare: 'Compare with another period', other: 'Other period',
+			zFdr: 'Only the pixels significant at a false discovery rate q =',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -892,7 +894,7 @@
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false,
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -2126,7 +2128,18 @@
 			dates.push(row(ui.Label(t('other') + ':'), box(state.other[0], function (v) { state.other[0] = v.trim(); }),
 				ui.Label(t('to')), box(state.other[1], function (v) { state.other[1] = v.trim(); })));
 			// the map in standardized anomalies (services.compare_map with z)
-			dates.push(check(t('zMap'), state.zOn, function (v) { state.zOn = v; }));
+			dates.push(check(t('zMap'), state.zOn, function (v) {
+				state.zOn = v;
+				render();
+			}));
+			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
+				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
+					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
+				}), box(state.zFdrQ, function (v) {
+					state.zFdrQ = v;
+					if (state.zFdr) state.zFdr = v;
+				}, '50px')));
+			}
 		}
 		var datedWhere = state.whereOn && !mo.byRef(whereRef()).static;  // its period is that of the panel
 		return w.concat(e.static && !datedWhere ? disable(dates) : dates);
@@ -2607,6 +2620,11 @@
 	}
 
 	function addMap() {
+		addMapWith(null);
+	}
+
+	// the map, with the threshold FDR of its p-values (the z with the false discovery rate: computed first)
+	function addMapWith(fdr) {
 		var e = entry();
 		computed(state.compareOn && !e.static ? 'compare_map' : mapLayer() === 'rgb' ? 'rgb_map' : 'map_layer');
 		if (!ready(e)) return;
@@ -2635,6 +2653,25 @@
 		} else {
 			img = mo.image(s, geom).clipToCollection(state.region);
 			name = title(e, [metricName(state.mapMetric), s.period.join('/')]);
+		}
+		// the z with the false discovery rate of Benjamini-Hochberg (services.compare_map with fdr): its threshold p*
+		// first, from the p-values of every pixel of the data or, in a bigger region, of those under FDR_POINTS points
+		var fdrQ = state.compareOn && !e.static && state.zOn && state.zFdr ? mo.checkFdr(state.zFdr) : null;
+		if (fdrQ && !fdr) {
+			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
+			colourRange();  // its errors before Earth Engine
+			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
+				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				info.scale = fdrScale;
+				if (fdrSample) info.sampled = true;
+				mo.resetNotes();  // those of the specs of the map, made again
+				addMapWith(info);
+			}));
+			return;
+		}
+		if (fdrQ) {
+			img = mo.fdrApply(img, fdr);
+			name = name + ' · ' + mo.fdrNote(fdr, state.lang);
 		}
 		// the true colour of the same images and pixels, with the same metric (services.rgb_map)
 		var rgb = layer === 'index' ? null : mo.image(s, geom, null, true).clipToCollection(state.region);
@@ -4337,8 +4374,10 @@
 			state.fireSeason.forEach(function (d) { if (!mo.isMonthDay(d)) throw new Error(fmt(t('badDate'), d)); });
 			season = state.fireSeason.slice();
 		}
+		var q = mo.burnQuality(qualityFor(ref));
+		delete q.view_zenith;  // that of the variable of the panel: the RdNBR of MODIS takes the default (40°), as QGIS
 		var s = mo.spec({ref: ref, period: period.slice(), season: season, metric: state.fireMetric,
-			quality: mo.burnQuality(qualityFor(ref)), where: whereArgs(state.fireBefore)});
+			quality: q, where: whereArgs(state.fireBefore)});
 		mo.windows(s.period, s.season);
 		return s;
 	}
@@ -4696,7 +4735,7 @@
 		rgb_map: {group: 'map', button: 'addMap', takes: ['region'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE),
 			defaults: MAP_DEFAULTS},
 		compare_map: {group: 'map', button: 'addMap',
-			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z']),
+			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z', 'fdr']),
 			defaults: MAP_DEFAULTS},
 		area_by_class: {group: 'areas', button: 'computeAreas',
 			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test'].concat(
@@ -4987,6 +5026,7 @@
 			mo.checkZ({temporal: state.temporal, period: state.period});
 			p.z = true;
 			delete p.interannual;
+			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
 		if (analysis === 'region_stats' && !state.statsWhole) {  // the zones of Gradients: a fixed layer cut at the
 			// breaks, or its classes
@@ -5628,9 +5668,18 @@
 		if (['map_layer', 'rgb_map', 'compare_map', 'region_stats', 'transect'].indexOf(analysis) >= 0) mapOptions();
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
+			state.zFdr = null;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.fdr !== undefined && o.fdr !== null) {
+					try {
+						state.zFdr = mo.checkFdr(o.fdr);
+						state.zFdrQ = String(state.zFdr);
+					} catch (err) {
+						skip('fdr', err.message || String(err));
+					}
+				}
 				if (state.temporal !== 'period') {
 					skip('temporal', 'z takes each period by years already: give no temporal');
 					state.temporal = 'period';
@@ -5639,6 +5688,9 @@
 					skip('interannual', 'z takes the mean of the years of each period: give no interannual');
 				}
 				state.interannual = 'mean';
+			}
+			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
+				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
 		}
 		if (analysis === 'timelapse') {

@@ -19989,9 +19989,9 @@ var MonitorEO = (function () {
 
 	// sensors.no_view_zenith: why the filter of the view zenith angle cannot be applied to ENTRY, or null
 	function noViewZenith(entry) {
-		if (!entry || entry.custom || !VIEW_ZENITH[entry.col] || entry.two_periods || isCf(entry)) {
+		if (!entry || entry.custom || !VIEW_ZENITH[entry.col]) {
 			return (entry ? entry.index + ' (' + entry.sensor + (entry.col ? ', ' + entry.col : '') + ')' : 'the data') +
-				' is not the daily NDWI or LSWI of MODIS of the catalog (MOD09GA, MYD09GA)';
+				' is not of the daily surface reflectance of MODIS of the catalog (MOD09GA, MYD09GA)';
 		}
 		return null;
 	}
@@ -20008,7 +20008,8 @@ var MonitorEO = (function () {
 	function checkViewZenith(entry, quality) {
 		var v = viewZenith(quality);
 		if (v !== null && v !== 'off' && noViewZenith(entry)) {
-			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: ' +
+			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily surface reflectance of ' +
+				'MODIS: ' +
 				noViewZenith(entry));
 		}
 	}
@@ -20544,9 +20545,14 @@ var MonitorEO = (function () {
 			};
 		} else {  // MODIS
 			col = ee.ImageCollection(entry.col).filterBounds(region).filterDate(start, end);
+			var zenith = viewZenithOf(entry, quality);  // the daily MOD09GA, MYD09GA: the pixels seen near the nadir
 			compute = function (img) {
 				var state = bits(img.select('state_1km'), 0, 1);
-				return state.eq(1).or(state.eq(2)).multiply(100);
+				var out = state.eq(1).or(state.eq(2)).multiply(100);
+				if (zenith !== null) {
+					out = out.updateMask(img.select(VIEW_ZENITH[entry.col][0]).multiply(VIEW_ZENITH[entry.col][1]).lte(zenith));
+				}
+				return out;
 			};
 		}
 		return col.map(function (img) {
@@ -23722,7 +23728,7 @@ var MonitorEO = (function () {
 	function bhThreshold(counts, q, bins, logMin) {
 		bins = bins || FDR_BINS;
 		counts = counts.map(function (c) { return Math.round(c || 0); });
-		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a trend (fdr_mask)
+		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a p-value (fdr_mask)
 		if (counts.length !== bins) {
 			throw new Error('the histogram of the p-values has ' + counts.length + ' bins, not ' + bins);
 		}
@@ -23763,7 +23769,7 @@ var MonitorEO = (function () {
 	function fdrNote(info, lang) {
 		var es = lang === 'es';
 		var head = 'FDR q = ' + info.q + ' (Benjamini-Hochberg)';
-		if (!info.m) return head + (es ? ': ning\u00fan p\u00edxel con tendencia' : ': no pixel with a trend');
+		if (!info.m) return head + (es ? ': ning\u00fan p\u00edxel con p-valor' : ': no pixel with a p-value');
 		if (!info.p_star) return head + (es ? ': ning\u00fan p\u00edxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
@@ -24020,7 +24026,7 @@ var MonitorEO = (function () {
 	// sample standard deviation (that of Earth Engine, of the population, x sqrt(n / (n - 1)), n the years with a value
 	// on the pixel), masked where it is 0 or the pixel has fewer than ZMIN_YEARS years; bands Z_BANDS. services._z_check: at least ZMIN_YEARS years in
 	// the reference, and no temporal (the years make it)
-	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other'];
+	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
 	function checkZ(ref) {
 		if ((ref.temporal || 'period') !== 'period') {
@@ -24046,10 +24052,49 @@ var MonitorEO = (function () {
 		var sd = image(annual(ref, 'std'), region);
 		var n = image(annual(ref, 'count'), region);
 		var b = image(annual(other, 'mean'), region);
+		var k = image(annual(other, 'count'), region);
 		sd = sd.multiply(n.divide(n.subtract(1)).sqrt());  // population -> sample
 		sd = sd.updateMask(sd.gt(0).and(n.gte(ZMIN_YEARS)));
 		var diff = b.subtract(a);
-		return ee.Image.cat([diff.divide(sd), diff, a, sd, b]).rename(Z_BANDS);
+		// the p-value of the difference of the means: Student's t, n - 1 degrees of freedom (services._z_comparison)
+		var t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()));
+		var p = studentPImage(t, n.subtract(1).round(), windows(ref.period, ref.season).length - 1);
+		return ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS);
+	}
+
+	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
+	// freedom (Abramowitz & Stegun 1972, 26.7.3-4)
+	function studentTerms(df) {
+		var out = [1], c = 1, odd = df % 2 === 1, last = odd ? Math.floor((df - 1) / 2) : df / 2, j;
+		for (j = 1; j < last; j++) {
+			c *= odd ? (2 * j) / (2 * j + 1) : (2 * j - 1) / (2 * j);
+			out.push(c);
+		}
+		return out;
+	}
+	// trends.student_p: the two-sided p-value of T for Student's t with DF (an integer >= 1) degrees of freedom
+	function studentP(t, df) {
+		var th = Math.atan(Math.abs(t) / Math.sqrt(df)), c2 = Math.pow(Math.cos(th), 2), terms = studentTerms(df);
+		var series = 0, j, a;
+		for (j = terms.length - 1; j >= 0; j--) series = series * c2 + terms[j];
+		if (df % 2) a = df === 1 ? 2 / Math.PI * th : 2 / Math.PI * (th + Math.sin(th) * Math.cos(th) * series);
+		else a = Math.sin(th) * series;
+		return Math.min(1, Math.max(0, 1 - a));
+	}
+	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
+	function studentPImage(t, df, maxDf) {
+		var th = t.abs().divide(df.sqrt()).atan();
+		var c2 = th.cos().pow(2), sin = th.sin(), cos = th.cos(), p = null, d, j;
+		for (d = 2; d <= maxDf; d++) {
+			var terms = studentTerms(d), series = ee.Image.constant(0);
+			for (j = terms.length - 1; j >= 0; j--) series = series.multiply(c2).add(terms[j]);
+			var a = d % 2 ? th.add(sin.multiply(cos).multiply(series)).multiply(2 / Math.PI) : sin.multiply(series);
+			var pd = ee.Image.constant(1).subtract(a).max(0).min(1);
+			// unmasked to begin with: where() does not unmask the pixels of its image (those of the other DF)
+			p = (p === null ? ee.Image.constant(1) : p).where(df.eq(d), pd);
+		}
+		if (p === null) return t.multiply(0).updateMask(0).rename('p_value');
+		return p.updateMask(t.mask()).updateMask(df.gte(2).and(df.lte(maxDf))).rename('p_value');
 	}
 
 	// STL (stl.py): the seasonal-trend decomposition by loess of Cleveland et al. (1990), as the Fortran of the
@@ -25669,7 +25714,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
-		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -25765,6 +25810,7 @@ var MonitorEO = (function () {
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de p\u00edxeles',
 			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
+			zFdr: 'Solo los p\u00edxeles significativos con una tasa de falsos descubrimientos q =',
 			zMap: 'En anomal\u00edas estandarizadas (z): los a\u00f1os del otro periodo frente a la variaci\u00f3n entre los a\u00f1os del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones t\u00edpicas)',
 			filters: 'Quitar p\u00edxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -26189,6 +26235,7 @@ var MonitorEO = (function () {
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
 			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
 			compare: 'Compare with another period', other: 'Other period',
+			zFdr: 'Only the pixels significant at a false discovery rate q =',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -26601,7 +26648,7 @@ var MonitorEO = (function () {
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false,
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -27835,7 +27882,18 @@ var MonitorEO = (function () {
 			dates.push(row(ui.Label(t('other') + ':'), box(state.other[0], function (v) { state.other[0] = v.trim(); }),
 				ui.Label(t('to')), box(state.other[1], function (v) { state.other[1] = v.trim(); })));
 			// the map in standardized anomalies (services.compare_map with z)
-			dates.push(check(t('zMap'), state.zOn, function (v) { state.zOn = v; }));
+			dates.push(check(t('zMap'), state.zOn, function (v) {
+				state.zOn = v;
+				render();
+			}));
+			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
+				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
+					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
+				}), box(state.zFdrQ, function (v) {
+					state.zFdrQ = v;
+					if (state.zFdr) state.zFdr = v;
+				}, '50px')));
+			}
 		}
 		var datedWhere = state.whereOn && !mo.byRef(whereRef()).static;  // its period is that of the panel
 		return w.concat(e.static && !datedWhere ? disable(dates) : dates);
@@ -28316,6 +28374,11 @@ var MonitorEO = (function () {
 	}
 
 	function addMap() {
+		addMapWith(null);
+	}
+
+	// the map, with the threshold FDR of its p-values (the z with the false discovery rate: computed first)
+	function addMapWith(fdr) {
 		var e = entry();
 		computed(state.compareOn && !e.static ? 'compare_map' : mapLayer() === 'rgb' ? 'rgb_map' : 'map_layer');
 		if (!ready(e)) return;
@@ -28344,6 +28407,25 @@ var MonitorEO = (function () {
 		} else {
 			img = mo.image(s, geom).clipToCollection(state.region);
 			name = title(e, [metricName(state.mapMetric), s.period.join('/')]);
+		}
+		// the z with the false discovery rate of Benjamini-Hochberg (services.compare_map with fdr): its threshold p*
+		// first, from the p-values of every pixel of the data or, in a bigger region, of those under FDR_POINTS points
+		var fdrQ = state.compareOn && !e.static && state.zOn && state.zFdr ? mo.checkFdr(state.zFdr) : null;
+		if (fdrQ && !fdr) {
+			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
+			colourRange();  // its errors before Earth Engine
+			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
+				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				info.scale = fdrScale;
+				if (fdrSample) info.sampled = true;
+				mo.resetNotes();  // those of the specs of the map, made again
+				addMapWith(info);
+			}));
+			return;
+		}
+		if (fdrQ) {
+			img = mo.fdrApply(img, fdr);
+			name = name + ' \u00b7 ' + mo.fdrNote(fdr, state.lang);
 		}
 		// the true colour of the same images and pixels, with the same metric (services.rgb_map)
 		var rgb = layer === 'index' ? null : mo.image(s, geom, null, true).clipToCollection(state.region);
@@ -30046,8 +30128,10 @@ var MonitorEO = (function () {
 			state.fireSeason.forEach(function (d) { if (!mo.isMonthDay(d)) throw new Error(fmt(t('badDate'), d)); });
 			season = state.fireSeason.slice();
 		}
+		var q = mo.burnQuality(qualityFor(ref));
+		delete q.view_zenith;  // that of the variable of the panel: the RdNBR of MODIS takes the default (40\u00b0), as QGIS
 		var s = mo.spec({ref: ref, period: period.slice(), season: season, metric: state.fireMetric,
-			quality: mo.burnQuality(qualityFor(ref)), where: whereArgs(state.fireBefore)});
+			quality: q, where: whereArgs(state.fireBefore)});
 		mo.windows(s.period, s.season);
 		return s;
 	}
@@ -30405,7 +30489,7 @@ var MonitorEO = (function () {
 		rgb_map: {group: 'map', button: 'addMap', takes: ['region'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE),
 			defaults: MAP_DEFAULTS},
 		compare_map: {group: 'map', button: 'addMap',
-			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z']),
+			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z', 'fdr']),
 			defaults: MAP_DEFAULTS},
 		area_by_class: {group: 'areas', button: 'computeAreas',
 			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test'].concat(
@@ -30696,6 +30780,7 @@ var MonitorEO = (function () {
 			mo.checkZ({temporal: state.temporal, period: state.period});
 			p.z = true;
 			delete p.interannual;
+			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
 		if (analysis === 'region_stats' && !state.statsWhole) {  // the zones of Gradients: a fixed layer cut at the
 			// breaks, or its classes
@@ -31337,9 +31422,18 @@ var MonitorEO = (function () {
 		if (['map_layer', 'rgb_map', 'compare_map', 'region_stats', 'transect'].indexOf(analysis) >= 0) mapOptions();
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
+			state.zFdr = null;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.fdr !== undefined && o.fdr !== null) {
+					try {
+						state.zFdr = mo.checkFdr(o.fdr);
+						state.zFdrQ = String(state.zFdr);
+					} catch (err) {
+						skip('fdr', err.message || String(err));
+					}
+				}
 				if (state.temporal !== 'period') {
 					skip('temporal', 'z takes each period by years already: give no temporal');
 					state.temporal = 'period';
@@ -31348,6 +31442,9 @@ var MonitorEO = (function () {
 					skip('interannual', 'z takes the mean of the years of each period: give no interannual');
 				}
 				state.interannual = 'mean';
+			}
+			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
+				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
 		}
 		if (analysis === 'timelapse') {

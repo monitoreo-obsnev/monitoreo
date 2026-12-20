@@ -669,9 +669,9 @@ var MonitorEO = (function () {
 
 	// sensors.no_view_zenith: why the filter of the view zenith angle cannot be applied to ENTRY, or null
 	function noViewZenith(entry) {
-		if (!entry || entry.custom || !VIEW_ZENITH[entry.col] || entry.two_periods || isCf(entry)) {
+		if (!entry || entry.custom || !VIEW_ZENITH[entry.col]) {
 			return (entry ? entry.index + ' (' + entry.sensor + (entry.col ? ', ' + entry.col : '') + ')' : 'the data') +
-				' is not the daily NDWI or LSWI of MODIS of the catalog (MOD09GA, MYD09GA)';
+				' is not of the daily surface reflectance of MODIS of the catalog (MOD09GA, MYD09GA)';
 		}
 		return null;
 	}
@@ -688,7 +688,8 @@ var MonitorEO = (function () {
 	function checkViewZenith(entry, quality) {
 		var v = viewZenith(quality);
 		if (v !== null && v !== 'off' && noViewZenith(entry)) {
-			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: ' +
+			throw new Error('quality view_zenith (the largest view zenith angle) is for the daily surface reflectance of ' +
+				'MODIS: ' +
 				noViewZenith(entry));
 		}
 	}
@@ -1224,9 +1225,14 @@ var MonitorEO = (function () {
 			};
 		} else {  // MODIS
 			col = ee.ImageCollection(entry.col).filterBounds(region).filterDate(start, end);
+			var zenith = viewZenithOf(entry, quality);  // the daily MOD09GA, MYD09GA: the pixels seen near the nadir
 			compute = function (img) {
 				var state = bits(img.select('state_1km'), 0, 1);
-				return state.eq(1).or(state.eq(2)).multiply(100);
+				var out = state.eq(1).or(state.eq(2)).multiply(100);
+				if (zenith !== null) {
+					out = out.updateMask(img.select(VIEW_ZENITH[entry.col][0]).multiply(VIEW_ZENITH[entry.col][1]).lte(zenith));
+				}
+				return out;
 			};
 		}
 		return col.map(function (img) {
@@ -4402,7 +4408,7 @@ var MonitorEO = (function () {
 	function bhThreshold(counts, q, bins, logMin) {
 		bins = bins || FDR_BINS;
 		counts = counts.map(function (c) { return Math.round(c || 0); });
-		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a trend (fdr_mask)
+		if (!counts.length) return {q: q, p_star: null, m: 0, significant: 0};  // no pixel with a p-value (fdr_mask)
 		if (counts.length !== bins) {
 			throw new Error('the histogram of the p-values has ' + counts.length + ' bins, not ' + bins);
 		}
@@ -4443,7 +4449,7 @@ var MonitorEO = (function () {
 	function fdrNote(info, lang) {
 		var es = lang === 'es';
 		var head = 'FDR q = ' + info.q + ' (Benjamini-Hochberg)';
-		if (!info.m) return head + (es ? ': ningún píxel con tendencia' : ': no pixel with a trend');
+		if (!info.m) return head + (es ? ': ningún píxel con p-valor' : ': no pixel with a p-value');
 		if (!info.p_star) return head + (es ? ': ningún píxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p ≤ ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' píxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
@@ -4700,7 +4706,7 @@ var MonitorEO = (function () {
 	// sample standard deviation (that of Earth Engine, of the population, x sqrt(n / (n - 1)), n the years with a value
 	// on the pixel), masked where it is 0 or the pixel has fewer than ZMIN_YEARS years; bands Z_BANDS. services._z_check: at least ZMIN_YEARS years in
 	// the reference, and no temporal (the years make it)
-	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other'];
+	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
 	function checkZ(ref) {
 		if ((ref.temporal || 'period') !== 'period') {
@@ -4726,10 +4732,49 @@ var MonitorEO = (function () {
 		var sd = image(annual(ref, 'std'), region);
 		var n = image(annual(ref, 'count'), region);
 		var b = image(annual(other, 'mean'), region);
+		var k = image(annual(other, 'count'), region);
 		sd = sd.multiply(n.divide(n.subtract(1)).sqrt());  // population -> sample
 		sd = sd.updateMask(sd.gt(0).and(n.gte(ZMIN_YEARS)));
 		var diff = b.subtract(a);
-		return ee.Image.cat([diff.divide(sd), diff, a, sd, b]).rename(Z_BANDS);
+		// the p-value of the difference of the means: Student's t, n - 1 degrees of freedom (services._z_comparison)
+		var t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()));
+		var p = studentPImage(t, n.subtract(1).round(), windows(ref.period, ref.season).length - 1);
+		return ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS);
+	}
+
+	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
+	// freedom (Abramowitz & Stegun 1972, 26.7.3-4)
+	function studentTerms(df) {
+		var out = [1], c = 1, odd = df % 2 === 1, last = odd ? Math.floor((df - 1) / 2) : df / 2, j;
+		for (j = 1; j < last; j++) {
+			c *= odd ? (2 * j) / (2 * j + 1) : (2 * j - 1) / (2 * j);
+			out.push(c);
+		}
+		return out;
+	}
+	// trends.student_p: the two-sided p-value of T for Student's t with DF (an integer >= 1) degrees of freedom
+	function studentP(t, df) {
+		var th = Math.atan(Math.abs(t) / Math.sqrt(df)), c2 = Math.pow(Math.cos(th), 2), terms = studentTerms(df);
+		var series = 0, j, a;
+		for (j = terms.length - 1; j >= 0; j--) series = series * c2 + terms[j];
+		if (df % 2) a = df === 1 ? 2 / Math.PI * th : 2 / Math.PI * (th + Math.sin(th) * Math.cos(th) * series);
+		else a = Math.sin(th) * series;
+		return Math.min(1, Math.max(0, 1 - a));
+	}
+	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
+	function studentPImage(t, df, maxDf) {
+		var th = t.abs().divide(df.sqrt()).atan();
+		var c2 = th.cos().pow(2), sin = th.sin(), cos = th.cos(), p = null, d, j;
+		for (d = 2; d <= maxDf; d++) {
+			var terms = studentTerms(d), series = ee.Image.constant(0);
+			for (j = terms.length - 1; j >= 0; j--) series = series.multiply(c2).add(terms[j]);
+			var a = d % 2 ? th.add(sin.multiply(cos).multiply(series)).multiply(2 / Math.PI) : sin.multiply(series);
+			var pd = ee.Image.constant(1).subtract(a).max(0).min(1);
+			// unmasked to begin with: where() does not unmask the pixels of its image (those of the other DF)
+			p = (p === null ? ee.Image.constant(1) : p).where(df.eq(d), pd);
+		}
+		if (p === null) return t.multiply(0).updateMask(0).rename('p_value');
+		return p.updateMask(t.mask()).updateMask(df.gte(2).and(df.lte(maxDf))).rename('p_value');
 	}
 
 	// STL (stl.py): the seasonal-trend decomposition by loess of Cleveland et al. (1990), as the Fortran of the
@@ -6349,7 +6394,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
-		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,

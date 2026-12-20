@@ -50,9 +50,11 @@
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
-    monitoreo compare-map VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--z]
-                          [--out F.tif]              GeoTIFF of the difference of two periods on each pixel (with
-                                                     --z, the standardized anomaly)
+    monitoreo compare-map VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D
+                          [--z [--fdr Q]] [--out F.tif]
+                                                     GeoTIFF of the difference of two periods on each pixel (with
+                                                     --z, the standardized anomaly and its p-value; --fdr: only
+                                                     the pixels significant at the false discovery rate Q)
     The commands that take dates take --season MM-DD MM-DD too: only those days of each year, e.g. 06-01 09-30
     The commands of a variable (and burn) take the pixel filters: --no-clouds, --no-snow, --no-aerosols and
     --water qa|permanent|off (the water flagged in each image, the permanent water of the JRC Global Surface Water,
@@ -304,8 +306,9 @@ LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without 
                  '2013-03-18)')
 LANDSAT7_GAP_HELP = ('use Landsat 7 after 2003-05-31 only in the gap between Landsat 5 and Landsat 8, its images of '
                      '2011-11-18 to 2013-03-17 (quality landsat7 "gap")')
-VIEW_ZENITH_HELP = ('the daily NDWI and LSWI of MODIS (--collection MODIS/061/MOD09GA or MYD09GA): keep only the pixels '
-                    'seen at this view zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
+VIEW_ZENITH_HELP = ('the daily surface reflectance of MODIS (the NDWI and LSWI with --collection MODIS/061/MOD09GA or '
+                    'MYD09GA, the RdNBR and the cloud frequency CF of MODIS): keep only the pixels seen at this view '
+                    'zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
 MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after the pixel filters) are less than this '
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
@@ -463,7 +466,7 @@ def _source(args, parser):
 			parser.error(f'--{o} is for the variables of Landsat of the catalog, not for the data of Earth Engine given '
 			             'by its ID')
 	if getattr(args, 'view_zenith', None) is not None:
-		parser.error('--view-zenith is for the daily NDWI and LSWI of MODIS of the catalog, not for the data of Earth '
+		parser.error('--view-zenith is for the daily surface reflectance of MODIS of the catalog, not for the data of Earth '
 		             'Engine given by its ID')
 	return dict(given, **({'collection': args.collection} if args.collection else {}))
 
@@ -1047,7 +1050,11 @@ def _main(argv):
 			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 			p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 			p.add_argument('--z', action='store_true', help='the standardized anomaly: (other - mean of the years of '
-			                                               'the reference) / their standard deviation (whole years)')
+			                                               'the reference) / their standard deviation (whole years), '
+			                                               "and the p-value of the difference (Student's t)")
+			p.add_argument('--fdr', type=float, metavar='Q',
+			               help='with --z: only the pixels whose other period differs from the reference years at the '
+			                    'false discovery rate Q of Benjamini-Hochberg over all the pixels of the grid, e.g. 0.1')
 		p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 		p.add_argument('--out', help='GeoTIFF file (default: a name from the variable and the dates)')
 		p.add_argument('--vmin', type=float, help='value of the first colour of its preview and QGIS style')
@@ -1266,7 +1273,7 @@ def _main(argv):
 		if args.harmonize or args.landsat7:
 			areas.error('--harmonize and --landsat7 are for the variables of Landsat, not for --landcover')
 		if args.view_zenith is not None:
-			areas.error('--view-zenith is for the daily NDWI and LSWI of MODIS, not for --landcover')
+			areas.error('--view-zenith is for the daily surface reflectance of MODIS, not for --landcover')
 		off = ['--no-' + f for f in FILTER_HELP if getattr(args, f'no_{f}', False)]
 		if getattr(args, 'water', None):
 			off.append('--water')
@@ -1809,7 +1816,8 @@ def _trend_or_compare_map(args, services):
 			                              fdr=args.fdr, deseasonalize=args.deseasonalize, **same)
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
-			                                   temporal=args.temporal, interannual=args.interannual, z=args.z, **same)
+			                                   temporal=args.temporal, interannual=args.interannual, z=args.z,
+			                                   fdr=args.fdr, **same)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	first = res['bands'][0]

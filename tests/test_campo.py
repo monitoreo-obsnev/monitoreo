@@ -679,3 +679,63 @@ def test_burndate_its_metric_its_years_and_dates_and_the_options_of_landsat():
 	assert "metric: a.metrica," in ai and ai.count('armonizar: P_ARM, landsat7: P_L7') == 4
 	assert "landsat7: a.landsat7 === 'all' ? true : a.landsat7 === 'gap' ? 'gap' : false" in ai
 	assert '10. Incendios: BURNDATE' in ai and 'FireCCI51 termina el 2020-12-31' in ai and '11. Landsat' in ai
+
+
+QUICK_WATER = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f});
+});
+global.mo = MonitorEO;
+global.t = function (x) { return x; };
+var asked = [], spec = mo.spec;
+mo.spec = function (o) { asked.push({ref: o.ref, quality: o.quality || {}}); return spec(o); };
+mo.image = function () { return nothing(); };
+global.FICHA = ['NDVI Sentinel-2', 'NDWI Sentinel-2', 'ELEVATION Copernicus'].map(function (name) {
+	var e = mo.findEntry(name.split(' ')[0], name.split(' ')[1]);
+	return e.static ? {ref: e.ref} : {ref: e.ref, days: 30, metric: 'median'};
+});
+global.daysAgo = function (n) { return n ? '2026-01-01' : '2026-01-31'; };
+global.radiusFor = function (e, r) { return r; };
+global.scaleOf = function () { return 10; };
+global.regionOf = function () { return {geometry: function () { return nothing(); }}; };
+global.evaluate = function () { return Promise.resolve({features: []}); };
+global.errText = String;
+vm.runInThisContext(input.functions);
+var pts = [{id: 'p1', lon: -3.4, lat: 37.1}], out = {};
+['qa', 'permanent', 'off'].reduce(function (prev, w) {
+	return prev.then(function () {
+		asked = [];
+		return computeFicha(pts, 100, null, w).then(function (res) {
+			var r = fichaRecord(pts[0], res.p1, 100, 'shared', w);
+			out[w] = {asked: asked.map(function (a) { return a.quality; }), id: r.id, params: r.params};
+		});
+	});
+}, Promise.resolve()).then(function () { process.stdout.write(JSON.stringify(out)); });
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_water_removed_in_the_quick_card():
+	"""The quick card (and the cards of every point computed before going to the field, and that of the assistant of
+	the app) remove the water of the list «Agua que se quita», as the other analyses: the permanent water or none for
+	the variables with dates that have that filter, the NDWI with its water off (what it measures), nothing for the
+	fixed layers; a card of its own, which says it."""
+	app = read(WWW, 'app.js')
+	functions = ''.join(app_function(app, n) for n in ('measuredOff', 'noted', 'fichaPeriod', 'computeFicha',
+	                                                      'fichaRecord'))
+	run = subprocess.run(['node', '-e', QUICK_WATER], input=json.dumps({'lib': os.path.join(ROOT, 'gee'),
+	                                                                    'functions': functions}),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['qa']['asked'] == [{}, {'water': False}, {}]
+	assert out['permanent']['asked'] == [{'water': 'permanent'}, {'water': False}, {}]
+	assert out['off']['asked'] == [{'water': False}, {'water': False}, {}]
+	assert out['qa']['id'] == 'p1|ficha|100' and out['qa']['params'] == {'radius': 100}
+	assert out['permanent']['id'] == 'p1|ficha|100|permanent'
+	assert out['off']['params'] == {'radius': 100, 'quality': {'water': False}}
+	assert "S['an-water'] || 'qa'" in read(WWW, 'ai.js')  # the assistant of the app: the same list

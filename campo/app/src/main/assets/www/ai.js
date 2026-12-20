@@ -298,8 +298,9 @@
     ficha: function (a, ctx) {
       var p = pointOf(a), radius = a.radio === undefined || a.radio === null ? Number(S['an-radius'] || 100) : Number(a.radio);
       return compute(ctx, p, function (project) {
-        return C.computeFicha([p], radius, function (k, n) { ctx.progress(t('{0} de {1} variables', k, n)); })
-          .then(function (out) { return C.fichaRecord(p, out[p.id], radius, project); });
+        var water = S['an-water'] || 'qa';  // the water removed of the form, as its button
+        return C.computeFicha([p], radius, function (k, n) { ctx.progress(t('{0} de {1} variables', k, n)); }, water)
+          .then(function (out) { return C.fichaRecord(p, out[p.id], radius, project, water); });
       });
     },
     valor: function (a, ctx) {

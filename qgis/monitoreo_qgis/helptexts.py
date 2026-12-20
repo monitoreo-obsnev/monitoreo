@@ -376,7 +376,8 @@ HELP = {
 		'NDSI too.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'view_zenith':
-		'<p>Only for the daily NDWI and LSWI of MODIS (MODIS/061/MOD09GA of Terra, MYD09GA of Aqua). Checked, each image '
+		'<p>Only for the daily surface reflectance of MODIS (MODIS/061/MOD09GA of Terra, MYD09GA of Aqua): its NDWI, '
+		'LSWI and cloud frequency (CF); the RdNBR of MODIS of Burn severity takes 40°. Checked, each image '
 		'keeps only the pixels seen at a view zenith angle of at most so many degrees (40 by default; band SensorZenith): '
 		'far from the nadir, a pixel of MODIS is larger (up to about 2 x 4.8 km at the edge of the swath) and looks '
 		'through more atmosphere. Unchecked, every pixel of the swath. The 8-day NDWI and LSWI (MOD09A1) already keep '
@@ -625,6 +626,13 @@ HELP = {
 		'anomalies</b>: the mean of the other period minus that of the reference, divided by the standard deviation '
 		'between the years of the reference (by years of each period). A z of −2: two usual deviations below; it '
 		'compares places with more or less variation from year to year.</p>' + manual('Concepts#comparison-of-two-periods'),
+	'map_fdr':
+		'<p>Only with <b>Standardized</b>. Checked, the map shows only the pixels whose other period differs from the '
+		'years of the reference at the <b>false discovery rate</b> q of Benjamini &amp; Hochberg (1995) over all the '
+		'pixels: the p-value of each pixel is that of Student\'s t of the difference of the means of the years (n − 1 '
+		'degrees of freedom, n the reference years with a value). Among many pixels, some differ by chance; with the '
+		'FDR, at most a share q of those shown is expected to be false. The name of the layer says the threshold p* and '
+		'the pixels that pass.</p>' + manual('Concepts#comparison-of-two-periods'),
 	'zones':
 		'<p>Unchecked, <b>Statistics of the region or each band</b> gives the mean, standard deviation, coefficient of '
 		'variation, minimum, percentiles 5, 50 and 95 and maximum of the map of the variable over each feature of the '

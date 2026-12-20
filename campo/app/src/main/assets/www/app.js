@@ -1370,7 +1370,9 @@
     }
     return f.days ? [daysAgo(f.days), daysAgo(0)] : null;
   }
-  function computeFicha(pts, radius, progress) {
+  // WATER: the water removed of the variables with dates that have that filter and do not measure water, as the other
+  // analyses ('qa', the flags of each image; 'permanent', that of the JRC Global Surface Water; 'off', none)
+  function computeFicha(pts, radius, progress, water) {
     var crs = mo.utmOf(pts[0].lon, pts[0].lat);
     var out = {};  // pointId -> [{ref, period, metric, value, n, error}]
     pts.forEach(function (p) { out[p.id] = []; });
@@ -1391,6 +1393,9 @@
       try {
         var opts = {ref: f.ref}, off = measuredOff(e);
         if (period) { opts.period = period; opts.metric = f.metric; }
+        if (period && water && water !== 'qa' && off.water !== false && mo.filters(e, {}).water) {
+          off.water = water === 'off' ? false : water;  // the water chosen
+        }
         if (period && Object.keys(off).length) opts.quality = off;  // the NDSI with its snow, the NDWI with its water
         var made = noted(function () { return mo.spec(opts); }), s = made.value, fc = regionOf(pts, rad);
         warnings = made.warnings;
@@ -1412,24 +1417,27 @@
       return out;
     });
   }
-  function fichaRecord(p, rows, radius, project) {
+  function fichaRecord(p, rows, radius, project, water) {
     rows.sort(function (a, b) {
       return FICHA.findIndex(function (f) { return f.ref === a.ref; }) - FICHA.findIndex(function (f) { return f.ref === b.ref; });
     });
-    return {id: p.id + '|ficha|' + radius, kind: 'ficha', params: {radius: radius}, project: project, items: rows};
+    var other = water && water !== 'qa';  // the water chosen: a card of its own, and in its description
+    return {id: p.id + '|ficha|' + radius + (other ? '|' + water : ''), kind: 'ficha',
+      params: other ? {radius: radius, quality: {water: water === 'off' ? false : water}} : {radius: radius},
+      project: project, items: rows};
   }
   $('an-ficha').onclick = function () {
     run(t('Ficha rápida'), function (p, project, c, say) {
-      var radius = Number($('an-radius').value);
-      return computeFicha([p], radius, function (k, n) { say(t('Ficha rápida… {0} de {1} variables', k, n)); })
-        .then(function (out) { return fichaRecord(p, out[p.id], radius, project); });
+      var radius = Number($('an-radius').value), water = $('an-water').value;
+      return computeFicha([p], radius, function (k, n) { say(t('Ficha rápida… {0} de {1} variables', k, n)); }, water)
+        .then(function (out) { return fichaRecord(p, out[p.id], radius, project, water); });
     });
   };
 
   $('pt-precompute').onclick = function () {
     if (!points.length) return toast(t('No hay puntos'));
     if (busy) return toast(t('Espera a que termine el cálculo en curso'));
-    var radius = Number($('an-radius').value);
+    var radius = Number($('an-radius').value), water = $('an-water').value;
     var info = S.mode === 'shared' ? usage().catch(function () { return ''; }) : Promise.resolve('');
     info.then(function (u) {
       if (!confirm(t('{0} puntos × {1} variables (radio {2} m).', points.length, FICHA.length, radius) + '\n' +
@@ -1444,9 +1452,9 @@
           return prev.then(function () {
             return computeFicha(groups[z], radius, function (k, n) {
               $('pre-status').textContent = t('Zona {0} de {1}: {2} de {3} variables', i + 1, zones.length, k, n);
-            }).then(function (out) {
+            }, water).then(function (out) {
               return Promise.all(groups[z].map(function (p) {
-                var r = fichaRecord(p, out[p.id], radius, project);
+                var r = fichaRecord(p, out[p.id], radius, project, water);
                 r.point = p.id; r.computed = new Date().toISOString(); r.mode = S.mode;
                 saved++;
                 return saveResult(r);

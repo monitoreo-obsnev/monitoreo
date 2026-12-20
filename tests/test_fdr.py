@@ -112,7 +112,7 @@ def test_the_mask_and_its_note(monkeypatch):
 	note = trends.fdr_note(info)
 	assert note.startswith('FDR q = 0.1 (Benjamini-Hochberg): p <= ') and \
 		note.endswith(f"{info['significant']} of 100000 pixels of 30 m")
-	assert trends.fdr_note({'q': 0.1, 'p_star': None, 'm': 0}) == 'FDR q = 0.1 (Benjamini-Hochberg): no pixel with a trend'
+	assert trends.fdr_note({'q': 0.1, 'p_star': None, 'm': 0}) == 'FDR q = 0.1 (Benjamini-Hochberg): no pixel with a p-value'
 	assert trends.fdr_note({'q': 0.05, 'p_star': 0, 'm': 9}).endswith('no significant pixel of 9')
 
 
@@ -345,7 +345,7 @@ process.stdout.write(JSON.stringify(out));
 		if want['p_star'] is not None:
 			assert got['p_star'] == pytest.approx(want['p_star'], rel=1e-12)
 	assert out['notes'][0].startswith('FDR q = 0.1 (Benjamini-Hochberg): p ≤ ') and out['notes'][-1].endswith(
-		'no pixel with a trend')
+		'no pixel with a p-value')
 	assert out['counts'] == [3, 4] and out['checks'] == [None, 0.1, 0.2, 0.05]  # a decimal comma too
 	assert out['pixels'] == [trends.FDR_PIXELS, trends.FDR_POINTS]
 	assert {'randomPoints', 'sampleRegions', 'notNull', 'reduceColumns'} <= set(out['calls'])  # as fdr_histogram
