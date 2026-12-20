@@ -516,6 +516,7 @@ SMALL = {  # rules 6 and 7 for the small models of Ollama: short answers, which 
 	               'user asks for examples, consult manual with their topic and «article»: it has articles of the team '
 	               'with their questions; cite only those it gives you.',
 	'guide': ''}
+# BIG_RULES: with the tools, under 180,000 characters (the small ones of Ollama, under 90,000: see test_assistant)
 BIG_RULES = {  # for the big models of the cloud, which can explain more: how to use the assistant and the concepts
 	'style': 'clear and to the point: a computation in one or two sentences; an explanation as long as it needs, in short '
 	         'paragraphs or a list of steps. Plain text with lists and bold only: no tables, no LaTeX nor math notation '

@@ -1735,7 +1735,9 @@ def test_tools_of_the_mcp_server():
 	arguments, but compact (see assistant._compact and _description). The assistant asks first the model of MonitorEO
 	and then GLM, models of the cloud with large contexts; the models of Ollama, its last resort, have 32,768 tokens of
 	context (assistant.DEFAULTS; 16,384 until 2026-11-27, when the tools were limited to 44,000 characters) for the
-	instructions, the tools and the conversation: the tools keep under 60,000 characters (some 15,000 tokens)."""
+	instructions, the tools and the conversation: the tools keep under 60,000 characters (some 15,000 tokens), and with
+	the instructions of those models under 90,000. The big models of the cloud get their own instructions (BIG_RULES),
+	with the same tools: twice as much, under 180,000 characters (since 2026-12-20)."""
 	from monitoreo import mcp_server as mcp
 	tools = assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())])
 	names = [t['function']['name'] for t in tools]
@@ -1745,6 +1747,7 @@ def test_tools_of_the_mcp_server():
 	text = json.dumps(tools)
 	assert len(text) < 60000, len(text)
 	assert len(text) + len(assistant.instructions()) < 90000  # with the instructions of the models of Ollama
+	assert len(text) + len(assistant.instructions(big=True)) < 180000  # with those of the big models of the cloud
 	assert '"title"' not in text and '{"type": "null"}' not in text and '"default": null' not in text
 	source = ' '.join(mcp.SOURCE_DOC.split())
 	assert source[:60] not in text  # said once in the instructions
