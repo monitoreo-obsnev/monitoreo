@@ -1331,7 +1331,7 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @param reference_years years before the event of the reference (default 3).
 #' @param equilibrium relative change of the yearly values below which it is stable (default 0.05).
 #' @param path optional path of the GeoTIFF of the metrics (the yearly values go to \code{<path>_yearly.tif}).
-#' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, impact, impact_pct,
+#' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
 #'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years), yearly (a band per year), years,
 #'   summary (pixels, recovered_share, RRT_median, impact_pct_median, recovered_pct_median), readme, references and
 #'   credits.
@@ -1416,8 +1416,8 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #'   \code{list(c("fence1", "around1"), c("fence2", "around2"))}: the BACI of each pair at once, instead of
 #'   \code{affected} and \code{control}.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
-#'   direction, reference_median, reference_mad, S95, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years, tEQ,
-#'   RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
+#'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
+#'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
 #'   series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.

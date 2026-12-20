@@ -46,6 +46,8 @@ COLUMNS = {
 	'reference_mad': 'median absolute deviation of the deseasonalized series in the reference years{u}',
 	'S95': 'severity: the reference median minus the percentile 95 of the deseasonalized series in the first year after '
 	       'the event (Marcos et al. 2023){u}',
+	'impact': 'impact: the reference median minus the extreme of the first year after the event (percentile 5 in a '
+	          'decrease, 95 in an increase; positive: a loss){u}',
 	'impact_pct': 'the extreme of the first year (percentile 5 in a decrease, 95 in an increase) minus the reference '
 	              'median, in % of the median',
 	'impact_mad': 'the same difference in MADs of the reference',
@@ -240,7 +242,7 @@ COLUMNS_RDNBR = {
 BANDS = dict({'value': ('Value of the variable', '{u}')}, **publish.BANDS)
 # the unit of each band in UDUNITS ({u}: that of the variable); the others are dimensionless ('1')
 BAND_UDUNITS = {'value': '{u}', 'slope': '{u} year-1', 'intercept': '{u}', 'difference': '{u}', 'reference': '{u}',
-                'other': '{u}', 'reference_median': '{u}', 'reference_mad': '{u}', 'impact': '{u}', 'impact_pct': '%',
+                'other': '{u}', 'reference_median': '{u}', 'reference_mad': '{u}', 'S95': '{u}', 'impact': '{u}', 'impact_pct': '%',
                 'DIT_years': 'year', 'RRT_years': 'year', 'RET_years': 'year', 'recovered_pct': '%', 'n_years': '1',
                 'reference_std': '{u}', 'z': '1'}
 

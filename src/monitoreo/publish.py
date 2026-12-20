@@ -186,6 +186,8 @@ BANDS = {
 	# recovery_map (monitoreo.recovery.pixel_metrics): the metrics of the annual series of each pixel
 	'reference_median': ('Reference: median of the years before the event', '{u}'),
 	'reference_mad': ('Reference: median absolute deviation of the years before the event', '{u}'),
+	'S95': ('Severity S95: the reference median minus the percentile 95 of the year after the event (Marcos et al. '
+	        '2023; with one value a year, as the impact)', '{u}'),
 	'impact': ('Impact: the reference median minus the value of the year after the event (positive: a loss)', '{u}'),
 	'impact_pct': ('Impact: the value of the year after the event minus the reference median, in % of it', '%'),
 	'impact_mad': ('Impact: the value of the year after the event minus the reference median, in MADs (negative: a '
@@ -210,11 +212,11 @@ COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
 # the band severity of a GeoTIFF of burn_severity, by its burn index (fire.index_of of its bands)
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
-DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'impact', 'impact_pct', 'impact_mad')
+DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'S95', 'impact', 'impact_pct', 'impact_mad')
 # with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red) and the impact of a
 # recovery_map (the reference minus the year after the event: positive, a loss, in red); impact_pct and impact_mad
 # (the year after minus the reference: negative, a loss) keep it (red, a decrease)
-REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'impact')
+REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'S95', 'impact')
 # the categorical bands: their codes, labels and colours (direction of a recovery_map: a decrease in red)
 CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso', '#d73027'), (1, 'Increase', 'Aumento', '#1a9850')]}
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
@@ -260,6 +262,8 @@ BANDS_ES = {
 	'blue': ('Reflectividad de la superficie, azul (color verdadero)', ''),
 	'reference_median': ('Referencia: mediana de los años anteriores al evento', '{u}'),
 	'reference_mad': ('Referencia: desviación absoluta mediana de los años anteriores al evento', '{u}'),
+	'S95': ('Severidad S95: la mediana de referencia menos el percentil 95 del año siguiente al evento (Marcos et al. '
+	        '2023; con un valor al año, como el impacto)', '{u}'),
 	'impact': ('Impacto: la mediana de referencia menos el valor del año siguiente al evento (positivo: una pérdida)',
 	           '{u}'),
 	'impact_pct': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en % de ella', '%'),
@@ -1404,6 +1408,18 @@ def _area_labels_es(args, path, classes_):
 	return out
 
 
+# the columns of the CSV of the changes of a land cover (classes.COLUMNS['transitions']) that the viewer draws
+TRANSITION_COLUMNS = {'region', 'from_landcover', 'to_landcover', 'ha'}
+
+
+def transition_classes(lang='en'):
+	"""The broad land covers of the changes of a land cover map ([{class, label, colour}], in the order of the menus),
+	with their names in LANG and their colours (those of services.area_by_class), for the chart of the viewer."""
+	from . import classes, landcover
+	return [{'class': c['key'], 'label': landcover.label(c['key'], lang),
+	         'colour': classes.LANDCOVER_COLOURS.get(c['key'])} for c in landcover.classes()]
+
+
 def _area_classes(args, path):
 	"""The classes of the CSV of area_by_class PATH ([{class, label, colour}], in their order) with the colours of
 	services.area_by_class, for a result without them (the answer of the MCP server and its log): those of the broad
@@ -1545,7 +1561,11 @@ def _results(item, files, n, lang='en'):
 	es = _es(lang)
 	ft = FILE_TITLES[lang]
 	transitions = res.get('mode') == 'transitions'
-	if lang != 'en' and res.get('chart') and not item.get('png_given') and not transitions:
+	# the changes of a land cover with their broad land covers (TRANSITION_COLUMNS in its CSV): the viewer draws them in
+	# the language of the report, by region, instead of the Sankey diagram of Python (of the first region, in English);
+	# a CSV without them, a table of other origin, keeps the diagram
+	drawn_here = transitions and bool(res.get('csv')) and TRANSITION_COLUMNS <= _columns(res['csv'])
+	if res.get('chart') and not item.get('png_given') and (drawn_here or lang != 'en' and not transitions):
 		# the PNG of the chart that the tool drew has its texts in English: not in a report in another language (the
 		# viewer draws the chart from its CSV, in the language of the report), unless the spec gives one (png)
 		res = dict(res, chart=None)
@@ -1554,7 +1574,7 @@ def _results(item, files, n, lang='en'):
 		call['parameters'] = parameters_of(tool, args)
 	if lang != 'en' and not item.get('png_given'):
 		# the images that the tools draw with their texts in English, which the viewer shows as they are
-		drawn = ('the Sankey diagram of its changes' if transitions and res.get('chart') else
+		drawn = ('the Sankey diagram of its changes' if transitions and res.get('chart') and not drawn_here else
 		         'its animation (GIF, MP4)' if res.get('gif') or str(res.get('file') or '').lower().endswith(ANIMATIONS)
 		         else 'its figure' if tool == 'map_figure' else None)
 		if drawn:
@@ -1668,6 +1688,9 @@ def _results(item, files, n, lang='en'):
 					                 + ', '.join(str(c['label']) for c in entry['classes']))
 				for c, name in zip(entry['classes'], names):
 					c['label'] = name
+		elif chart == 'transitions' and drawn_here:  # the broad land covers in the language of the report, their colours
+			entry['classes'] = transition_classes(lang)
+			entry['years'] = [args.get('year'), args.get('other_year')]
 		elif chart == 'table' and tool == 'burn_severity' and out:  # the RBR: the statistics of the index in each region
 			entry['title'] = item.get('chart_title') or (f'Estadísticas del {burn_index(args)} en cada región' if es
 			                                             else f'Statistics of the {burn_index(args)} in each region')

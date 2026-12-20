@@ -124,7 +124,7 @@ a text with commas, \code{"aet, def"}.}
 longitude) or a code such as \code{"EPSG:25830"}.}
 }
 \value{
-A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, impact, impact_pct,
+A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years), yearly (a band per year), years,
   summary (pixels, recovered_share, RRT_median, impact_pct_median, recovered_pct_median), readme, references and
   credits.
