@@ -1,0 +1,100 @@
+"""The seasonal Kendall test (Hirsch et al. 1982; Hirsch & Slack 1984) and the regional Kendall test (Helsel & Frans
+2006) of the trend tables (monitoreo.trends.combined_kendall and combined_rows)."""
+import math
+import random
+
+import pytest
+
+from monitoreo import trends
+
+
+def _series(seed=3, years=12, parts=12, trend=0.08, common=0.8):
+	rng = random.Random(seed)
+	shocks = [rng.gauss(0, 1) * common for _ in range(years)]  # a value of each year for all the parts: correlated
+	return {p: {2000 + y: rng.gauss(0, 1) + trend * y + shocks[y] for y in range(years)} for p in range(parts)}
+
+
+def test_the_variance_and_the_covariance():
+	"""The covariance of a series with itself is its variance, also with missing years; without ties n (n - 1)
+	(2 n + 5) / 18."""
+	s = _series()[0]
+	years = sorted(s)
+	assert trends.kendall_covariance(s, s, years) == pytest.approx(12 * 11 * 29 / 18)
+	gaps = {y: v for y, v in s.items() if y % 3}
+	assert trends.kendall_covariance(gaps, gaps, years) == pytest.approx(trends._kendall_var(list(gaps.values())))
+	assert trends._kendall_var([1.0, 1.0, 2.0, 3.0]) == pytest.approx((4 * 3 * 13 - 2 * 1 * 9) / 18)
+
+
+def test_the_seasonal_kendall_test():
+	"""S and the variance of independent series as the seasonal test of pyMannKendall 1.4.3 (S 222, var 2552 of this
+	series, computed there), and the variance with the covariances as its correlated_seasonal_test (10249.33; z with
+	the correction for continuity here); the correlated months make the corrected test less significant."""
+	import numpy as np
+	rng = np.random.default_rng(3)
+	x = rng.normal(size=(12, 12)) + np.arange(12)[:, None] * 0.08 + rng.normal(size=(12, 1)) * 0.8
+	series = {m: {2000 + y: float(x[y, m]) for y in range(12)} for m in range(12)}
+	c = trends.combined_kendall(series)
+	assert c['S'] == 222 and c['series'] == 12 and c['n'] == 144 and c['years'] == 12
+	assert c['z'] == pytest.approx(221 / math.sqrt(2552))
+	assert c['z_corrected'] == pytest.approx(221 / math.sqrt(10249.333333333334))
+	assert c['p_corrected'] > c['p_value'] and c['slope'] == pytest.approx(0.14564233239390317)
+	assert c['tau'] == pytest.approx(222 / (12 * 66))
+
+
+def test_the_combined_rows_of_a_table():
+	"""combined_rows: a seasonal row per region (monthly step) and a regional row per month (two regions); one part
+	or one region: none; a series with too few years is left out."""
+	yearly = []
+	for region, seed in (('a', 1), ('b', 2)):
+		for p, s in _series(seed, parts=3).items():
+			yearly += [{'region': region, 'part': p + 1, 'year': y, 'value': v} for y, v in s.items()]
+	yearly.append({'region': 'c', 'part': 1, 'year': 2000, 'value': 1.0})
+	out = trends.combined_rows(yearly, 'monthly')
+	assert [r['region'] for r in out['seasonal']] == ['a', 'b'] and all(r['series'] == 3 for r in out['seasonal'])
+	assert [r['key'] for r in out['regional']] == ['m01', 'm02', 'm03'] and out['regional'][0]['series'] == 2
+	assert all(isinstance(r['significant'], bool) for r in out['seasonal'] + out['regional'])
+	annual = [dict(r, part=0) for r in yearly if r['part'] == 1 and r['region'] == 'a']
+	assert trends.combined_rows(annual, 'annual') == {'seasonal': [], 'regional': []}
+
+
+def test_no_trend_is_rarely_significant():
+	"""Without a trend and with correlated months, the corrected seasonal test keeps its size near 5 % (12 years,
+	200 simulations: at most 10 %), while the test of independent series rejects far more often."""
+	import numpy as np
+	rng = np.random.default_rng(7)
+	naive = corrected = 0
+	for _ in range(200):
+		x = rng.normal(size=(12, 12)) + rng.normal(size=(12, 1)) * 1.5
+		c = trends.combined_kendall({m: {2000 + y: float(x[y, m]) for y in range(12)} for m in range(12)})
+		naive += c['p_value'] < 0.05
+		corrected += c['p_corrected'] < 0.05
+	assert corrected <= 20 and naive > 2 * corrected
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not __import__('os').environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_tests_in_earth_engine(tmp_path):
+	"""The monthly NDVI of MODIS of two boxes of Sierra Nevada, 2005-2020: a seasonal row of each box and a regional
+	row of each month, consistent with the table of the trends of each month, and their references."""
+	import json
+	from monitoreo import services
+	services.init()
+	boxes = {'west': [-3.45, 37.02, -3.38, 37.07], 'east': [-3.10, 37.05, -3.03, 37.10]}
+	fc = {'type': 'FeatureCollection', 'features': [
+		{'type': 'Feature', 'properties': {'name': k},
+		 'geometry': {'type': 'Polygon', 'coordinates': [[[a, b], [c, b], [c, d], [a, d], [a, b]]]}}
+		for k, (a, b, c, d) in boxes.items()]}
+	path = tmp_path / 'boxes.geojson'
+	path.write_text(json.dumps(fc))
+	res = services.trend_table({'file': str(path), 'name_field': 'name'}, 'NDVI', 'Modis', '2005-01-01',
+	                           '2020-12-31', step='monthly')
+	assert sorted(r['region'] for r in res['seasonal']) == ['east', 'west']
+	both = {r['key'] for r in res['rows'] if r['region'] == 'west' and r['n'] >= 2} & \
+		{r['key'] for r in res['rows'] if r['region'] == 'east' and r['n'] >= 2}
+	assert {r['key'] for r in res['regional']} == both and all(r['series'] == 2 for r in res['regional'])
+	for r in res['seasonal']:
+		months = [x for x in res['rows'] if x['region'] == r['region'] and x['n'] >= 2]
+		assert r['series'] == len(months) and r['years'] == 16
+		assert 0 <= r['p_value'] <= 1 and 0 <= r['p_corrected'] <= 1
+	dois = {x.get('doi') for x in res['references']}
+	assert {'10.1029/WR018i001p00107', '10.1029/WR020i006p00727', '10.1021/es051650b'} <= dois

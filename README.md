@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, R package**: The trend tables (`trend_table`, `monitoreo trend`, `mo_trend_table()`) add the seasonal Kendall test of each region over the months or 16-day periods (Hirsch et al. 1982), the trend of the whole year without its seasonal cycle, and the regional Kendall test of each part of the year over the features of the region (Helsel & Frans 2006), a common trend of several places: S summed over the series, with the correction for continuity, and two p-values, that of independent series and that with their covariances (Hirsch & Slack 1984), which the months of a year or neighbouring places need (in simulations with correlated months, the first finds a trend without one about half of the time, the second about 5 %); `significant` is that of the second. Not yet in the trend maps, the assistant's help, the QGIS plugin and the Earth Engine app.
+
 ### [v0.3.135](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.135) · 2026-12-20 · package 0.3.145
 
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The FDR of the map of the difference of two periods in standardized anomalies: `compare_map` and `download_comparison` with `z` take `fdr` (the q of Benjamini-Hochberg, e.g. 0.05; `--fdr` on the command line; in QGIS and in the app, the box **Only the pixels significant at a false discovery rate q =** next to that of the standardized anomalies), which keeps only the pixels whose difference is significant: the band `p_value` is that of a t test of Student of the mean of the other period against that of the reference, t = difference / (standard deviation × √(1/k + 1/n)), with n − 1 degrees of freedom (n and k: the years of each period).

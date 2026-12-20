@@ -1326,6 +1326,7 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
 	summary['trends'] = res['rows']
+	summary.update({k: res[k] for k in ('seasonal', 'regional') if res.get(k)})  # seasonal and regional Kendall
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]

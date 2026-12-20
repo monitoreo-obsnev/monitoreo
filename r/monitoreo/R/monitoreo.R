@@ -2951,7 +2951,12 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
 #'   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
-#'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
+#'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
+#'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
+#'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
+#'   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
+#'   p_value, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
+#'   (p_corrected < alpha).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -2997,6 +3002,7 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                                 unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize)
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly)
+  for (k in c("seasonal", "regional")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   cited(df, res)
 }
