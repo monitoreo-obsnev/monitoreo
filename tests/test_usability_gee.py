@@ -127,15 +127,17 @@ function shown() {
 		nav: map.children[1].styles.shown,
 		navLabels: map.children[1].children.map(function (w) { return w.opts.label; })};
 }
-function top(panel) {
-	return find(panel.children[0] || panel, 'Button').map(function (w) { return w.opts.label; });
+function top(panel) {  // the first row of the top of the panel (its first child, filled at each render)
+	var first = panel.children[0] || panel;
+	first = first.children && first.children[0] || first;
+	return find(first, 'Button').map(function (w) { return w.opts.label; });
 }
 out.narrow = {};
 find(results, 'Button', function (w) { return w.opts.label === 'Close'; })[0].opts.onClick();
 resizes.forEach(function (f) { f({width: 390, height: 844, is_mobile: true}); });
 out.narrow.start = shown();
 out.narrow.top = top(controls);
-find(controls.children[0], 'Button', function (w) { return w.opts.label === 'Map'; })[0].opts.onClick();
+find(controls.children[0].children[0], 'Button', function (w) { return w.opts.label === 'Map'; })[0].opts.onClick();
 out.narrow.map = shown();
 map.children[1].children[0].opts.onClick();  // ☰ Options
 answer = {value_lo: 0.1, value_hi: 0.8};

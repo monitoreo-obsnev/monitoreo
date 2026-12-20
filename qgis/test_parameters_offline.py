@@ -317,6 +317,63 @@ call = roundtrip('areas', lambda: dock.area_breaks.setText('0.3'))
 assert call[1]['breaks'] == [0.2, 0.5]  # numbers, as the app and the MCP server write them
 dock.zone_breaks.setText('1000, 2000')
 roundtrip('zones', lambda: dock.zone_breaks.setText('1500'))
+dock.zones_on.setChecked(False)  # the statistics of the whole region
+call = roundtrip('zones', lambda: dock.zones_on.setChecked(True))
+assert 'zones' not in call[1] and not dock.zones_on.isChecked() and not dock.zone_breaks.isEnabled()
+dock.zones_on.setChecked(True)
+
+# what the Earth Engine app has too: the control ring, the anomalies, the recovery, the years from their months and
+# the difference of two periods in standardized anomalies
+pick(dock.step, 'monthly')
+dock.ring_on.setChecked(True)
+dock.ring_gap.setValue(200)
+call = roundtrip('series', lambda: (dock.ring_on.setChecked(False), dock.ring_gap.setValue(150)))
+assert call[1]['ring'] == {'gap': 200.0, 'width': 1500.0} and dock.ring_on.isChecked()
+dock.anomaly_start.setText('2018-01-01')
+dock.anomaly_end.setText('2020-12-31')
+dock.anomaly_threshold.setValue(2)
+call = roundtrip('anomalies', lambda: (dock.anomaly_start.setText(''), dock.anomaly_end.setText(''),
+                                       dock.anomaly_threshold.setValue(1.5)))
+assert call[1]['reference'] == ['2018-01-01', '2020-12-31'] and call[1]['threshold'] == 2
+dock.recovery_event.setText('2021-08-15')
+pick(dock.recovery_step, '16-day')
+dock.recovery_years.setValue(2)
+call = roundtrip('recovery', lambda: (dock.recovery_event.setText('2020-06-01'), dock.ring_on.setChecked(False)))
+assert (call[1]['event'], call[1]['step'], call[1]['reference_years']) == ('2021-08-15', '16-day', 2)
+assert call[1]['ring'] == {'gap': 200.0, 'width': 1500.0}
+dock.ring_on.setChecked(False)
+pick(dock.trend_step, 'annual')
+assert dock.trend_deseasonalize.isEnabled()
+dock.trend_deseasonalize.setChecked(True)
+call = roundtrip('trend_table', lambda: dock.trend_deseasonalize.setChecked(False))
+assert call[1]['deseasonalize'] is True
+pick(dock.trend_step, 'monthly')
+assert not dock.trend_deseasonalize.isEnabled() and 'deseasonalize' not in dock.call_of('trend_table')[1]
+dock.trend_deseasonalize.setChecked(False)
+dock.compare_on.setChecked(True)
+assert dock.map_z.isEnabled()
+dock.map_z.setChecked(True)
+pick(dock.map_kind, 'index')
+call = roundtrip('map', lambda: dock.map_z.setChecked(False))
+assert call[0] == 'download_comparison' and call[1]['z'] is True
+dock.map_z.setChecked(False)
+dock.compare_on.setChecked(False)
+# the comparison of two periods takes no ring: its parameters leave it unchecked; a number out of the range of its box
+# is reported, and the box keeps its value
+dock.ring_on.setChecked(True)
+dock.compare_on.setChecked(True)
+dock.ring_on.setChecked(False)
+call = dock.call_of('series')
+assert call[0] == 'compare_series', call
+dock.copy_parameters('series')
+dock.ring_on.setChecked(True)
+dock.paste_parameters()
+assert not dock.ring_on.isChecked() and messages[-1][0] == 'Success', messages[-1]
+dock.compare_on.setChecked(False)
+dock.anomaly_threshold.setValue(2)
+reports = dock.put_anomaly_threshold(25, True, 'threshold') + dock.put_recovery_equilibrium(0.1234, True, 'equilibrium')
+assert [r['name'] for r in reports] == ['threshold', 'equilibrium'] and dock.anomaly_threshold.value() == 2, reports
+assert dock.put_recovery_years(5, True, 'reference_years') == [] and dock.recovery_years.value() == 5
 pick(dock.anim_step, 'monthly')
 dock.anim_fps.setValue(4)
 assert dock.anim_same.isChecked()  # the same colours in every frame by default

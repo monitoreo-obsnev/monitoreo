@@ -365,6 +365,6 @@ def test_the_earth_engine_app_has_the_option():
 		ui = f.read()
 	assert "mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(" in ui and \
 		'var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;' in ui and 'mo.fdrApply(trend, info)' in ui
-	assert "'alpha', 'test', 'fdr'].concat(SOURCE, PIXELS, RANGE)" in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
+	assert "'alpha', 'test', 'fdr', 'deseasonalize'].concat(SOURCE," in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:
 		assert 'fdrHistogram' in f.read()  # the app built (gee/build.py --app-only)

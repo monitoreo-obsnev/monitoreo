@@ -269,6 +269,35 @@ CASES += [(name, dict(next(p for n, p in CASES if n == name), **extra)) for name
 	('trend_map', {'percentiles': [2.5, 97.5]}),
 	('timelapse', {'percentiles': [5, 95], 'same_colours': False}))]  # (true: the default, not written)
 
+# the statistics of the whole region (no zones), the trends of the years from their months, the recovery after a
+# disturbance with its control ring and the standardized anomalies with their reference and threshold
+CASES += [
+	('region_stats', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Landsat',
+	                  'start': '2020-01-01', 'end': '2020-12-31', 'metric': 'median', 'temporal': 'period',
+	                  'quality': QUALITY}),
+	('trend_table', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Modis',
+	                 'start': '2010-01-01', 'end': '2020-12-31', 'step': 'annual', 'metric': 'mean', 'stat': 'median',
+	                 'deseasonalize': True, 'quality': QUALITY}),
+	('trend_map', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Modis',
+	               'start': '2010-01-01', 'end': '2020-12-31', 'step': 'annual', 'output': 'slope', 'metric': 'mean',
+	               'test': 'hamed-rao', 'deseasonalize': True, 'quality': QUALITY}),
+	('recovery_metrics', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'variable': 'NBR', 'sensor': 'Sentinel-2',
+	                      'start': '2017-01-01', 'end': '2024-12-31', 'event': '2021-09-08', 'step': 'monthly',
+	                      'metric': 'mean', 'stat': 'mean', 'reference_years': 3, 'equilibrium': 0.05,
+	                      'ring': {'gap': 150, 'width': 1500}, 'quality': S2_QUALITY}),
+	('anomalies', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Modis',
+	               'start': '2010-01-01', 'end': '2023-12-31', 'step': 'monthly', 'metric': 'mean', 'stat': 'median',
+	               'reference': ['2010-01-01', '2019-12-31'], 'threshold': 2.0, 'quality': QUALITY}),
+	('anomalies', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Landsat',
+	               'start': '2000-01-01', 'end': '2020-12-31', 'step': 'annual', 'metric': 'max', 'stat': 'mean',
+	               'threshold': 1.5, 'quality': QUALITY}),
+	# the annual step, the only one with a season, and no control
+	('recovery_metrics', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'variable': 'NBR', 'sensor': 'Landsat',
+	                      'start': '2005-01-01', 'end': '2024-12-31', 'event': '2012-08-30', 'step': 'annual',
+	                      'season': ['06-01', '09-30'], 'metric': 'median', 'stat': 'mean', 'reference_years': 5,
+	                      'equilibrium': 0.1, 'quality': QUALITY}),
+]
+
 def test_the_app_writes_the_parameters_of_the_services():
 	"""Apply sets the panel from the parameters of each analysis of the app (every one applied, without computing:
 	no layer but that of the region, no result), and Show writes them again, the same: the analysis is a function of
@@ -472,7 +501,7 @@ def test_what_cannot_be_applied_is_listed_with_the_reason():
 	fifth = _not_applied(cases[4])
 	assert fifth['region'] == 'ecoregion_at is a point, [lon, lat] in degrees, e.g. [-3.3, 37.1]; not [-3.3]'
 	assert fifth['stats'] == 'not a parameter of region_stats in the Earth Engine app'
-	assert fifth['zones'].startswith('the app computes region_stats by zones')
+	assert 'zones' not in fifth  # without zones: the statistics of the whole region
 	wheres = [line for line in cases[4] if line.startswith('· where (')]
 	assert len(wheres) == 2 and all('one condition on a variable' in line for line in wheres)
 	sixth = cases[5]
@@ -865,3 +894,34 @@ def test_official_perimeters_and_a_view_zenith_angle_that_cannot_be_applied():
 	assert 'quality' not in _not_applied(out[3])  # the daily NDWI on the right axis: its option
 	zenith = _not_applied(out[4])['quality']
 	assert zenith.startswith('neither the left nor the right axis can have the view zenith angle'), zenith
+
+
+def test_what_the_app_does_not_apply_of_the_recovery_and_the_anomalies():
+	"""The control of the recovery as other tools give it (affected, control, pairs) and a min_years of the anomalies
+	other than 3 are reported, each with its reason; a control drawn before is not kept when the parameters have none."""
+	from monitoreo import catalog
+	from test_themes import _build
+	recovery = dict(next(p for n, p in CASES if n == 'recovery_metrics'))
+	recovery.pop('ring')
+	cases = [('recovery_metrics', dict(recovery, affected='a', control='b')),
+	         ('anomalies', dict(next(p for n, p in CASES if n == 'anomalies'), min_years=4))]
+	steps = """
+answer = {info: {area: 8e7, centroid: [-5.17, 36.52], total: 8e7, boundsArea: 9e7}, n: 1};
+selectWith('view').opts.onChange('view');
+button('Use the map view').opts.onClick();
+button('Use this region as the control').opts.onClick();
+out.drawn = texts(controls).filter(function (x) { return x.indexOf('Control: ') === 0; });
+out.cases = input.cases.map(function (c) {
+	var applied = apply({monitoreo: 'x', analysis: c[0], parameters: c[1]});
+	return {applied: applied, controls: texts(controls).filter(function (x) { return x.indexOf('Control: ') === 0; })};
+});
+"""
+	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': ASSETS,
+	        'answer': ANSWER, 'hint': HINT, 'cases': cases}
+	out = _node(_panel() + HELPERS + steps + '\nconsole.log(JSON.stringify(out));', data)
+	rec, anom = out['cases']
+	report = ' '.join(rec['applied']['report'])
+	assert 'affected ("a"): the app takes the control' in report and 'control ("b")' in report
+	assert out['drawn'] and not out['drawn'][0].startswith('Control: none')  # a control drawn before...
+	assert rec['controls'][0].startswith('Control: none')  # ...is no longer the control
+	assert '· min_years (4): the app takes 3 reference years at least' in anom['applied']['report']
