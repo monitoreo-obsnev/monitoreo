@@ -1747,7 +1747,10 @@ def test_tools_of_the_mcp_server():
 	text = json.dumps(tools)
 	assert len(text) < 60000, len(text)
 	assert len(text) + len(assistant.instructions()) < 90000  # with the instructions of the models of Ollama
-	assert len(text) + len(assistant.instructions(big=True)) < 180000  # with those of the big models of the cloud
+	big = json.dumps(assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())], big=True))
+	assert len(big) + len(assistant.instructions(big=True)) < 180000  # with those of the big models of the cloud
+	assert '"vmin"' in big and '"crs"' in big and '"lang"' not in big and '"vmin"' not in text
+
 	assert '"title"' not in text and '{"type": "null"}' not in text and '"default": null' not in text
 	source = ' '.join(mcp.SOURCE_DOC.split())
 	assert source[:60] not in text  # said once in the instructions
@@ -1773,6 +1776,22 @@ def test_tools_of_the_mcp_server():
 	# an argument called title is an argument
 	assert assistant._compact({'title': 'X', 'properties': {'title': {'title': 'Title', 'type': 'string'}}}) == {
 		'properties': {'title': {'type': 'string'}}}
+
+
+def test_the_big_models_see_more_arguments():
+	"""The models of the cloud get the arguments of BIG_SHOWN and HIDDEN_IN (scale, the range of the colours...), and
+	the assistant passes them on; those of Ollama, neither."""
+	small, big = assistant.model_tools(TOOLS), assistant.model_tools(TOOLS, big=True)
+	call = {'region': {'bbox': [-3.5, 37, -3, 37.2]}, 'variable': 'NDVI', 'start': '2020-01-01', 'scale': 500}
+	assert 'scale' not in assistant.fix_args('time_series', call, small)
+	assert assistant.fix_args('time_series', call, big)['scale'] == 500
+	assert big[0]['function']['parameters']['required'] == ['region', 'variable', 'scale']
+	assert 'limit' not in big[1]['function']['parameters']['properties']  # not for any model
+	a = FakeAssistant({**assistant.DEFAULTS, 'provider': 'auto'})
+	a.tools, a.tools_big = small, big
+	assert a.tools_of('monitoreo') is big and a.tools_of('glm') is big and a.tools_of('ollama') is small
+	a.active = 'ollama'
+	assert a.tools_of() is (small if 'ollama' in a.chain() else big)
 
 
 def test_data_text():

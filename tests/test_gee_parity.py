@@ -83,6 +83,7 @@ out.anomalies = input.anomalies.map(function (c) {
 });
 out.anomalyCheck = input.anomalyCheck.map(function (c) { return attempt(function () { return mo.anomalyCheck.apply(null, c); }); });
 out.stats = mo.regionStatsRows(input.stats);
+out.episodeMaps = (input.episodeMaps || []).map(function (c) { return mo.episodeMap(c[0], c[1], c[2], c[3]); });
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -271,6 +272,11 @@ out.bars = find(results, 'Chart', function (c) { return c.opts.type === 'ComboCh
 	return c.opts.table.rows.map(function (r) { return r.c[1].v; });
 });
 out.parameters = parametersReport('anomalies');
+// the map of the strongest episode: its button sets Compare with in z and the dates of the episode
+var episodeSelect = find(results, 'Select', function () { return true; });
+out.episodeItems = episodeSelect.length ? episodeSelect[episodeSelect.length - 1].opts.items.length : 0;
+var mapButton = find(results, 'Button', function (b) { return b.opts.label === 'Map of the episode'; });
+out.episodeButton = mapButton.length;
 // the trends of the years from their months: the box only with the annual step
 out.boxBefore = Boolean(check('Each year from its months (annual step)'));
 rowWith('Parts of the year')[1].opts.onChange('annual');
@@ -284,6 +290,13 @@ answer = {features: [{properties: {name: 'Map view', mean: 0.5, stdDev: 0.1, min
 	max: 0.9, count: 120}}]};
 button('Statistics of the region').opts.onClick();
 out.stats = find(results, 'Chart', function (c) { return c.opts.type === 'Table'; })[0].opts.table;
+// (last: it changes the dates of the panel)
+try { mapButton[0].opts.onClick(); } catch (e) { out.episodeError = String(e); }
+out.episodeOther = textbox(function (w) { return /^\d{4}-01-01$/.test(w.opts.value) && w.opts.value !== '2015-01-01'; });
+out.episodeOther = out.episodeOther ? out.episodeOther.opts.value : null;
+out.episodeZ = find(controls, 'Checkbox', function (c) {
+	return String(c.opts.label).indexOf('In standardized anomalies (z)') === 0;
+}).map(function (c) { return c.opts.value; });
 button('Español').opts.onClick();
 out.spanish = ['Calcular las anomalías', 'Estadísticas de la región'].map(function (b) { return Boolean(button(b)); });
 process.stdout.write(JSON.stringify(out));
@@ -310,6 +323,11 @@ def test_the_panel_computes_the_anomalies_the_years_from_their_months_and_the_re
 	assert episodes[0] == ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z']
 	assert [r[1:5] for r in episodes[1:]] == [[e['sign'], e['start'], e['end'], e['steps']] for e in want['episodes']]
 	assert want['episodes'] and any(t.startswith('Map view: ') for t in out['anomalies']['texts'])
+	strongest = max(want['episodes'], key=lambda e: abs(e['peak']))
+	maps = [e for e in want['episodes'] if anomalies.episode_map(e, 'monthly', ['2015-01-01', '2020-12-31'])]
+	assert out['episodeButton'] == 1 and out['episodeItems'] == len(maps), out
+	assert 'episodeError' not in out, out.get('episodeError')
+	assert out['episodeZ'] == [True] and out['episodeOther'] == strongest['start'][:4] + '-01-01', out
 	# the trend of the years from their months, as trend_table with deseasonalize
 	assert out['boxBefore'] is False and 'from the months' in out['trendTitle']
 	parts = [{'region': 'Map view', 'part': int(r['date'][5:7]), 'year': int(r['date'][:4]), 'value': r['value']}
@@ -319,3 +337,22 @@ def test_the_panel_computes_the_anomalies_the_years_from_their_months_and_the_re
 	assert table[1][1] == trend['n'] and float(table[1][6]) == pytest.approx(trend['slope'], rel=5e-3)  # 3 digits
 	assert out['stats'][0][:4] == ['Region', 'mean', 'std', 'cv'] and out['stats'][1][0] == 'Map view'
 	assert out['spanish'] == [True, True]
+
+
+def test_the_map_of_each_episode_as_the_package():
+	"""The arguments of the map of an episode on each pixel (anomalies.episode_map): the same in the app."""
+	from monitoreo import anomalies
+	ref = ['2010-01-01', '2014-12-31']
+	cases = [[{'start': a, 'end': b}, step, ref, season] for a, b, step, season in (
+		('2020-05-01', '2020-07-01', 'monthly', None), ('2020-02-01', '2020-02-01', 'monthly', None),
+		('2021-11-01', '2022-01-01', 'monthly', None), ('2020-12-18', '2020-12-18', '16-day', None),
+		('2020-06-25', '2020-07-11', '16-day', None), ('2020-07-03', '2020-07-05', 'daily', None),
+		('2018-01-01', '2019-01-01', 'annual', ['06-01', '09-30']), ('2018-01-01', '2018-01-01', 'annual', None),
+		('2019-01-01', '2019-12-01', 'monthly', None), ('2020-01-01', '2020-12-01', 'monthly', None),
+		('2017-11-01', '2017-11-01', 'annual', ['11-01', '03-31']), ('2020-09-21', '2020-09-21', '16-day', ['06-01', '09-30']),
+		('2020-09-01', '2020-09-01', 'monthly', ['06-01', '09-15']), ('2020-02-01', '2020-02-01', 'monthly', ['02-29', '03-31']))]
+	cases.append([{'start': '2020-05-01', 'end': '2020-05-01'}, 'monthly', ['2018-01-01', '2019-12-31'], None])
+	out = _node({'years': [], 'pixels': [], 'check': [], 'anomalies': [], 'anomalyCheck': [], 'stats': [],
+	             'episodeMaps': cases})
+	assert out['episodeMaps'] == [anomalies.episode_map(*c) for c in cases]
+	assert sum(m is None for m in out['episodeMaps']) == 2

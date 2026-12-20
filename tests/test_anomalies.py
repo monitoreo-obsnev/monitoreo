@@ -87,6 +87,9 @@ def test_the_service(monkeypatch, tmp_path):
 	                         reference=['2005-01-01', '2014-12-31'], threshold=4, csv=path)
 	assert [(e['region'], e['start'], e['sign']) for e in res['episodes']] == [('park', '2015-07-01', 'negative')]
 	assert res['summary']['park']['negative_steps'] == 1 and res['reference'] == ['2005-01-01', '2014-12-31']
+	assert res['episode_maps'] == [{'region': 'park', 'start': '2015-07-01', 'end': '2015-07-01', 'map': {
+		'start': '2005-01-01', 'end': '2014-12-31', 'other_start': '2015-01-01', 'other_end': '2015-12-31',
+		'season': ['07-01', '07-31'], 'z': True, 'metric': 'mean'}}]
 	with open(path, encoding='utf-8') as f:
 		assert next(csv.reader(f))[:len(services.ANOMALY_COLUMNS)] == services.ANOMALY_COLUMNS
 	with open(res['episodes_csv'], encoding='utf-8') as f:
@@ -179,3 +182,44 @@ def test_daily_anomalies_use_the_days_around_the_same_date():
 	                                dt.date(2019, 1, 1), dt.date(2020, 12, 31), {'01-01'})
 	assert sorted(v for _, v in ny['01-01']) == [1.0, 2.0]  # across the new year
 	assert anomalies.check('daily', '2018-01-01', '2022-12-31')[0] == 'daily'
+
+
+@pytest.mark.parametrize('episode, step, season, map_', [
+	(('2020-05-01', '2020-07-01'), 'monthly', None, ('2020', ['05-01', '07-31'])),
+	(('2020-02-01', '2020-02-01'), 'monthly', None, ('2020', ['02-01', '02-29'])),  # a leap year
+	(('2020-12-18', '2020-12-18'), '16-day', None, ('2020', ['12-18', '12-31'])),  # the last 16 days, short
+	(('2020-07-03', '2020-07-05'), 'daily', None, ('2020', ['07-03', '07-05'])),
+	(('2018-01-01', '2019-01-01'), 'annual', ['06-01', '09-30'], ('2018', ['06-01', '09-30'])),
+	(('2018-01-01', '2018-01-01'), 'annual', None, ('2018', None)),
+	(('2021-11-01', '2022-01-01'), 'monthly', None, None),  # across the new year
+])
+def test_the_map_of_an_episode(episode, step, season, map_):
+	"""The map of the standardized anomaly of an episode on each pixel: its days of the year in its years, against the
+	reference (compare_map with z)."""
+	got = anomalies.episode_map({'start': episode[0], 'end': episode[1]}, step, ['2010-01-01', '2014-12-31'], season)
+	if map_ is None:
+		assert got is None
+		return
+	assert got['start'] == '2010-01-01' and got['end'] == '2014-12-31' and got['z'] is True
+	assert got['other_start'][:4] == map_[0] and got['other_end'][:4] == episode[1][:4] and got['season'] == map_[1]
+
+
+def test_the_map_of_an_episode_in_the_season_and_its_reference():
+	"""The days of the map are those of the series: within its season, of the seasons across the new year of its years,
+	the whole year as without a season (leap or not), and no map with a reference too short for z."""
+	ref = ['2010-01-01', '2014-12-31']
+	m = anomalies.episode_map({'start': '2017-11-01', 'end': '2017-11-01'}, 'annual', ref, ['11-01', '03-31'])
+	assert (m['other_start'], m['other_end'], m['start'], m['end']) == ('2017-11-01', '2018-03-31', '2010-11-01',
+	                                                                     '2015-03-31')
+	from monitoreo import composite  # its windows: one season, whole, in the episode; five in the reference
+	assert [(w[1].isoformat(), w[2].isoformat()) for w in composite.windows((m['other_start'], m['other_end']),
+	                                                                         m['season'])] == [('2017-11-01', '2018-04-01')]
+	assert len(composite.windows((m['start'], m['end']), m['season'])) == 5
+	m = anomalies.episode_map({'start': '2020-09-21', 'end': '2020-09-21'}, '16-day', ref, ['06-01', '09-30'])
+	assert m['season'] == ['09-21', '09-30']
+	m = anomalies.episode_map({'start': '2020-09-01', 'end': '2020-09-01'}, 'monthly', ref, ['06-01', '09-15'])
+	assert m['season'] == ['09-01', '09-15']
+	for y in (2019, 2020):
+		m = anomalies.episode_map({'start': f'{y}-01-01', 'end': f'{y}-12-01'}, 'monthly', ref)
+		assert m['season'] is None and m['other_start'] == f'{y}-01-01'
+	assert anomalies.episode_map({'start': '2020-05-01', 'end': '2020-05-01'}, 'monthly', ['2018-01-01', '2019-12-31']) is None

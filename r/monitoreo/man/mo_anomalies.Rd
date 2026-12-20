@@ -142,7 +142,9 @@ Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", cla
 \value{
 A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
-  episodes_csv, chart, readme, references and credits. \code{mo_plot()} draws the z of each step as bars, with the
+  episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
+  and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
+  on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the
   lines of the threshold.
 }
 \description{
@@ -162,5 +164,8 @@ mo_init()
 x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual",
                   season = c("06-01", "09-30"), reference = c("2001-01-01", "2015-12-31"))
 attr(x, "episodes")
+# where the first episode was: its standardized anomaly on each pixel
+m <- attr(x, "episode_maps")[[1]]$map
+do.call(mo_compare_map, c(list(mo_wdpa(555700945), "NDVI", "Modis"), m))
 }
 }

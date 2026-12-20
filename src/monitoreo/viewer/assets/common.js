@@ -246,7 +246,8 @@ const MO = (() => {
 		const links = (fb && fb.links) || {};
 		const ok = (u) => /^https:\/\//.test(u || '');
 		if (!ok(links.issue) && !ok(links.form)) return null;
-		return el('div', {class: 'feedback'}, el('h3', {}, fb.button || L('Suggest a change or report an error', 'Sugerir un cambio o informar de un error')),
+		document.querySelectorAll('a[href="#feedback"]').forEach(a => { a.hidden = false; });  // its link in the header
+		return el('div', {class: 'feedback', id: 'feedback'}, el('h3', {}, fb.button || L('Suggest a change or report an error', 'Sugerir un cambio o informar de un error')),
 			el('ul', {},
 				ok(links.issue) && el('li', {}, el('a', {href: links.issue, target: '_blank', rel: 'noopener'}, fb.issue || 'GitHub')),
 				ok(links.form) && el('li', {}, el('a', {href: links.form, target: '_blank', rel: 'noopener'}, fb.form || L('Anonymous form', 'Formulario anónimo')))));

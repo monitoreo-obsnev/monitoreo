@@ -4987,6 +4987,41 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// anomalies.episode_map: the arguments of the map of the standardized anomaly on each pixel of the EPISODE (of STEP)
+	// against the years of REFERENCE ([first, last]): {start, end, other_start, other_end, season (null: the whole
+	// year), z}, for the comparison of periods with z; null for an episode across the new year or a reference of less
+	// than ANOMALY_MIN_YEARS years
+	function episodeMap(episode, step, reference, season) {
+		var first = date(episode.start), last = date(episode.end), days = null;
+		var r0 = date(reference[0]), r1 = date(reference[1]);
+		function md(y, x) {  // MM-DD in the year Y (29 February: the 28th in common years)
+			var m = Number(x.slice(0, 2));
+			return ymd(y, m, Math.min(Number(x.slice(3, 5)), daysInMonth(y, m)));
+		}
+		if (r1.getUTCFullYear() - r0.getUTCFullYear() + 1 < ANOMALY_MIN_YEARS) return null;
+		var ref = [iso(r0), iso(r1)], other = [first.getUTCFullYear() + '-01-01', last.getUTCFullYear() + '-12-31'];
+		if (step === 'annual') {
+			days = season ? [season[0], season[1]] : null;
+			if (season && md(2001, season[1]) < md(2001, season[0])) {  // across the new year: the seasons of its years
+				other = [first.getUTCFullYear() + '-' + season[0], (last.getUTCFullYear() + 1) + '-' + season[1]];
+				ref = [md(r0.getUTCFullYear(), season[0]) >= r0 ? r0.getUTCFullYear() + '-' + season[0] : ref[0],
+					(r1.getUTCFullYear() + 1) + '-' + season[1]];
+			}
+		} else {
+			if (step === 'monthly') last = ymd(last.getUTCFullYear(), last.getUTCMonth() + 1,
+				daysInMonth(last.getUTCFullYear(), last.getUTCMonth() + 1));
+			else if (step === '16-day') last = minDate(addDays(last, 15), ymd(last.getUTCFullYear(), 12, 31));
+			if (season && md(2001, season[1]) >= md(2001, season[0])) {  // within the season of the series
+				first = maxDate(first, md(first.getUTCFullYear(), season[0]));
+				last = minDate(last, md(last.getUTCFullYear(), season[1]));
+			}
+			if (first.getUTCFullYear() !== last.getUTCFullYear()) return null;
+			days = [iso(first).slice(5), iso(last).slice(5)];
+			if (days[0] === '01-01' && days[1] === '12-31') days = null;
+		}
+		return {start: ref[0], end: ref[1], other_start: other[0], other_end: other[1], season: days, z: true};
+	}
+
 	// anomalies.of_series: the anomalies of the series ROWS of one feature ([{date, value}]) against the REFERENCE
 	// [first, last]: {rows: [{date, value, part, reference_mean, reference_std, reference_n, z}], episodes, summary}
 	function anomalyOfSeries(rows, step, reference, threshold, minYears, wins, season) {
@@ -6309,7 +6344,7 @@ var MonitorEO = (function () {
 		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
-		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,

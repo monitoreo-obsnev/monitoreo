@@ -219,7 +219,10 @@ def anomalies(region, csv=None, **opts):
 	                                                                             for e in a['episodes']],
 	        'summary': {'extent': a['summary']}, 'reference': ['2020-01-01', '2022-12-31'], 'threshold': 1.5,
 	        'min_years': 3, 'step': 'monthly', 'csv': csv, 'episodes_csv': None, 'chart': None, 'scale': 250.0,
-	        'unit': '[unitless]', 'title': 'Standardized anomalies of NDVI', 'references': [], 'credits': []}
+	        'unit': '[unitless]', 'title': 'Standardized anomalies of NDVI', 'references': [], 'credits': [],
+	        'episode_maps': [{'region': 'extent', 'start': e['start'], 'end': e['end'],
+	                          'map': dict(anomaly.episode_map(e, 'monthly', ['2020-01-01', '2022-12-31']), metric='mean')}
+	                         for e in a['episodes']]}
 
 
 def recovery_metrics(region, csv=None, **opts):
@@ -530,6 +533,22 @@ assert calls[-1]['tool'] == 'anomalies' and res['kind'] == 'anomalies' and res['
 dlg = dock.series_dialogs[len(dock.series) - 1]
 assert dlg.findChild(QTableWidget).rowCount() == 48 and dlg.findChild(QTableWidget, 'episodes').rowCount() == \
 	len(res['episodes'])
+# the map of an episode: its standardized anomaly on each pixel (download_comparison with z), the strongest first
+from qgis.PyQt.QtWidgets import QComboBox, QPushButton  # noqa: E402
+choice = dlg.findChild(QComboBox, 'map_choice')
+assert choice.count() == len(res['episodes']) and choice.itemText(0).startswith('z of the episode 2023-06-01 to 2023-08-01')
+tasks, asked = [], []
+run_task, check, download = dock.run_task, services.check_pixels, services.download_comparison
+dock.run_task = lambda title, work, done, *a, **k: tasks.append((title, work))
+services.check_pixels = lambda *a, **k: None
+services.download_comparison = lambda region, **k: asked.append(k) or {'file': k['path']}
+next(b for b in dlg.findChildren(QPushButton) if b.text() == 'Add to the map').click()
+dock.run_task = run_task
+tasks[0][1]()  # its work, without its layer
+services.check_pixels, services.download_comparison = check, download
+assert asked[0]['z'] is True and asked[0]['season'] == ['06-01', '08-31'] and asked[0]['start'] == '2020-01-01' and \
+	asked[0]['other_start'] == '2023-01-01' and asked[0]['other_end'] == '2023-12-31' and asked[0]['metric'] == 'mean'
+assert tasks[0][0].startswith('Map of Standardized anomalies of NDVI · z of the episode'), tasks[0][0]
 dock.recovery_event.setText('2021-07-15')
 dock.run_recovery()
 wait()

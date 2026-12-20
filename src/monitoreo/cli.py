@@ -150,11 +150,13 @@ The commands that print tables take --json: their tables as JSON on the standard
 other tables of the command by name: episodes of anomalies, classes and stats of burn, maps and classes of landcover),
 with the values unrounded (NaN as null), and the rest of what they say on the standard error, e.g.
 monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2020-01-01 --end 2020-12-31 --json
-| jq '.rows[].value'. The errors of the arguments (a region, a date, a metric, a statistic, a variable or a sensor
+| jq '.rows[].value'. The commands that write files (image, trend-map, compare-map, figure, recovery-map, ring) take
+it too: {"files": [...]}, each file with its README, parameters, warnings and references. The errors of the arguments (a region, a date, a metric, a statistic, a variable or a sensor
 that is not in the catalog...) stop the command before it connects to Earth Engine.
 """
 
 import argparse
+import functools
 import inspect
 import json
 import os
@@ -539,7 +541,46 @@ JSON_COMMANDS = ('list', 'classes', 'parks', 'units', 'seas', 'burnt', 'datasets
                  'projects', 'series', 'recovery', 'anomalies', 'count', 'stats', 'transect', 'trend', 'compare',
                  'areas', 'timelapse', 'burn', 'run')
 JSON_HELP = ('print the tables as JSON on the standard output, {"rows": [...]} (and the other tables of the command '
-             'by name, e.g. episodes), with their values unrounded; the rest goes to the standard error')
+             'by name, e.g. episodes, and "files": the files written), with their values unrounded; the rest goes to '
+             'the standard error')
+# the commands that write files without a table: with --json, the table files (FILE_KEYS of each result)
+FILE_COMMANDS = ('image', 'trend-map', 'compare-map', 'figure', 'recovery-map', 'ring')
+FILE_HELP = ('print the files written as JSON on the standard output, {"files": [{"file", "readme", "parameters", '
+             '"warnings", "references", ...}]}; the rest goes to the standard error')
+# what the table files says of each result that wrote a file (those it has): its file, what it is, its README and
+# parameters, its other files, its range, its warnings and its references (their texts)
+FILE_KEYS = ('file', 'name', 'title', 'readme', 'parameters', 'csv', 'chart', 'png', 'thumbnail', 'bands', 'unit', 'min',
+             'max', 'resolution', 'crs', 'data_source', 'warnings', 'references', 'credits')
+
+
+def _file_row(res):
+	"""The row of the table files of RES, a result of the services that wrote a file (FILE_KEYS)."""
+	row = {k: res[k] for k in FILE_KEYS if res.get(k) not in (None, '', [])}
+	if isinstance(row.get('references'), list):  # [{'text', 'doi'...}]: their texts
+		row['references'] = [r.get('text', r) if isinstance(r, dict) else r for r in row['references']]
+	return {k: v for k, v in _plain(row).items() if v is not None}  # (a NaN: none)
+
+
+class _FilesWritten:
+	"""The services, keeping (with --json) in the table files each result that wrote a file (a dict with file)."""
+
+	def __init__(self, services):
+		self._services = services
+
+	def __getattr__(self, name):
+		import inspect
+		f = getattr(self._services, name)
+		if not inspect.isfunction(f) or name.startswith('_'):  # (its classes, of the errors: as they are)
+			return f
+
+		@functools.wraps(f)  # (its signature, which run reads)
+		def call(*args, **kwargs):
+			res = f(*args, **kwargs)
+			for r in res if isinstance(res, list) else [res]:
+				if isinstance(r, dict) and r.get('file') and JSON_TABLES is not None:
+					JSON_TABLES.setdefault('files', []).append(_file_row(r))
+			return res
+		return call
 
 
 def _emit_json(stdout):
@@ -1206,6 +1247,8 @@ def _main(argv):
 	p.add_argument('--no-update', action='store_true', help='do not install the last version of GitHub before starting')
 	for name in JSON_COMMANDS:
 		sub.choices[name].add_argument('--json', action='store_true', help=JSON_HELP)
+	for name in FILE_COMMANDS:
+		sub.choices[name].add_argument('--json', action='store_true', help=FILE_HELP)
 	args = parser.parse_args(_list_args(sys.argv[1:] if argv is None else argv))
 	_check_json(args)  # before Earth Engine
 	if getattr(args, 'json', False):  # the tables to the standard output, as JSON; the rest to the standard error
@@ -1274,6 +1317,8 @@ def _main(argv):
 		checked = _parameters(args, run, quiet=True)  # its errors before Earth Engine
 		from . import services
 		services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
+		if JSON_TABLES is not None:
+			services = _FilesWritten(services)  # also the files written (the table files)
 		_before_earth_engine(lambda: _run(args, checked, services))  # the errors of its values, before connecting
 		services.init(args.project, warn=False)
 		try:
@@ -1290,6 +1335,8 @@ def _main(argv):
 		return _assistant(args)
 	from . import services
 	services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
+	if JSON_TABLES is not None:
+		services = _FilesWritten(services)  # --json: also the files written (the table files)
 	if args.cmd == 'list':
 		other = _other_theme(args.theme)
 		if other:  # in the words of the command line, not those of the services (describe_asset, collection=...)
@@ -1673,6 +1720,19 @@ def _anomalies(args, services, progress):
 	files = (f" | CSV {res['csv']} and {res['episodes_csv']}" if res['csv'] else '') + (
 		f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + files + _documented(res))
+	maps = res.get('episode_maps') or []
+	if JSON_TABLES is not None:
+		_table(maps, ['region', 'start', 'end', 'map'], 'episode_maps')
+	strongest = max((e for e, m in zip(res['episodes'], maps) if m.get('map')), key=lambda e: abs(e['peak'] or 0),
+	                default=None)
+	if strongest:  # where it was: the map of its standardized anomaly on each pixel
+		m = maps[res['episodes'].index(strongest)]['map']
+		season = f" --season {' '.join(m['season'])}" if m.get('season') else ''
+		print(f"The map of the strongest episode ({strongest['region']}, {strongest['start']} to {strongest['end']}) "
+		      f"on each pixel: compare-map with the variable, the region and the filters of this command (--quality, --where...) "
+		      f"and --start {m['start']} "
+		      f"--end {m['end']} --other-start {m['other_start']} --other-end {m['other_end']}{season} "
+		      f"--metric {m['metric']} --z", file=sys.stderr)
 
 
 def _count(args, services, progress):

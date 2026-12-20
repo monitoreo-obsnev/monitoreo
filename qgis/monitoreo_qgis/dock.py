@@ -410,6 +410,18 @@ def restretch(res, percentiles=None, given=None, over='the values of the file', 
 	return res
 
 
+def anomaly_maps(res):
+	"""The maps of the result of the anomalies RES (as res['maps'] of the series, for results.map_row): that of each
+	episode with one (services.anomalies, episode_maps), the strongest first."""
+	out = []
+	for e, m in sorted(zip(res.get('episodes') or [], res.get('episode_maps') or []),
+	                   key=lambda p: -abs(p[0].get('peak') or 0)):
+		if m.get('map'):
+			out.append({'label': f"z of the episode {e['start']} to {e['end']} ({e['region']}, peak {e['peak']:+.2f})",
+			            'anomaly': m['map'], 'start': m['map']['other_start'], 'end': m['map']['other_end'], 'key': None})
+	return out
+
+
 def maps_work(kind, region, opts, folder, download, tiles, colors=None, stretch=None, percentiles=None):
 	"""The layers of a map with the arguments OPTS, in a task: with KIND 'index' or 'both', the map of the variable
 	(DOWNLOAD: the GeoTIFF map.tif, or trend.tif, of FOLDER or, if it cannot be downloaded, TILES), stretched between
@@ -4432,7 +4444,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='anomalies', label=f"Anomalies: {res['title']}", call=parameters.make(analysis, args))
+			res.update(kind='anomalies', label=f"Anomalies: {res['title']}", call=parameters.make(analysis, args),
+			           args=args, maps=anomaly_maps(res))
 			self.add_result(res)
 
 		self.run_task(f"Standardized anomalies of {data_name(args)}", work, done)
@@ -5261,6 +5274,10 @@ class MonitorEODock(QDockWidget):
 			opts = dict(var, start=a['start'], end=a['end'], step=entry.get('step') or a['step'], part=entry.get('part'),
 			            metric=a['metric'], alpha=ALPHA if significant else None, test=a.get('test') or 'mk')
 			download, tiles = services.download_trend, services.trend_map
+		elif res['kind'] == 'anomalies':  # an episode: its standardized anomaly on each pixel (compare_map, z)
+			kind = 'index'
+			opts = dict({k: v for k, v in var.items() if k != 'season'}, **entry['anomaly'])
+			download, tiles = services.download_comparison, services.compare_map
 		else:
 			opts = dict(var, start=entry['start'], end=entry['end'], metric=a['metric'])
 			download, tiles = services.download_image, services.map_layer

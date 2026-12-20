@@ -200,6 +200,9 @@
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Región', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
 			anomalyRefNote: 'la app toma la referencia como dos fechas dentro del periodo',
+			episodeMap: 'Mapa del episodio',
+			episodeMapNote: 'Dónde fue: la anomalía estandarizada de cada píxel en los días del episodio frente a los ' +
+				'años de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
 			countStatic: 'una capa fija no tiene imágenes que contar: elige una variable con fechas',
 			countTitle: 'Imágenes y observaciones válidas de %s',
 			countAxis: 'Observaciones válidas por píxel',
@@ -622,6 +625,9 @@
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
 			anomalyRefNote: 'the app takes the reference as two dates inside the period',
+			episodeMap: 'Map of the episode',
+			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
+				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
 			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
 			countTitle: 'Images and valid observations of %s',
 			countAxis: 'Valid observations per pixel',
@@ -3680,6 +3686,7 @@
 						return [x.region, t('e_' + x.sign), x.start, x.end, x.steps, num(x.peak, 3), num(x.intensity, 3),
 							num(x.mean_z, 3)];
 					})), 'Table'));
+					w = w.concat(episodeMapWidgets(episodes, step, ref, s.season));
 				}
 				show(w.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
 					csvWidget(rows, mo.ANOMALY_COLUMNS, name, e)],
@@ -3690,6 +3697,32 @@
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
+	}
+
+	// The map of an episode of the anomalies (anomalies.episode_map): the strongest first; its button sets the dates,
+	// the season and Compare with (z) of the panel, with the metric of the series, and adds the map
+	function episodeMapWidgets(episodes, step, ref, season) {
+		var items = episodes.map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
+			.filter(function (p) { return p.m; })
+			.sort(function (a, b) { return Math.abs(b.x.peak) - Math.abs(a.x.peak); });
+		if (!items.length) return [];
+		var chosen = 0;
+		var choice = select(items.map(function (p, i) {
+			return {value: i, label: p.x.start + ' – ' + p.x.end + ' · ' + p.x.region + ' · z ' + num(p.x.peak, 2)};
+		}), 0, function (v) { chosen = v; }, '250px');
+		return [row(choice, button(t('episodeMap'), function () {
+			var m = items[chosen].m;
+			state.period = [m.start, m.end];
+			state.other = [m.other_start, m.other_end];
+			state.seasonOn = !!m.season;
+			if (m.season) state.season = [m.season[0], m.season[1]];
+			state.compareOn = state.zOn = true;
+			state.temporal = 'period';
+			state.mapMetric = state.stepMetric;
+			state.mapLayer = 'index';
+			render();
+			addMap();
+		})), ui.Label(t('episodeMapNote'), SMALL)];
 	}
 
 	// The chart of the anomalies of a feature: the z of each step as bars (brown below 0, green above), with the
@@ -5912,7 +5945,7 @@
 		}), state.analysis, function (v) { state.analysis = v; }, '270px');
 		w.push(row(ui.Label(t('paramsAnalysis')), analysisSelect));
 		var box = ui.Textbox({placeholder: t('paramsHint'), value: state.paramsText,
-			onChange: function (v) { state.paramsText = v; }, style: {width: '320px'}});
+			onChange: function (v) { state.paramsText = v; }, style: {stretch: 'horizontal', margin: '4px 0'}});  // as wide as the panel
 		paramsBox = box;
 		w.push(box);
 		w.push(row(button(t('paramsShow'), showParameters), button(t('paramsApply'), function () {

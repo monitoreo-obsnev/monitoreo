@@ -1485,7 +1485,9 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
 #'   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
-#'   episodes_csv, chart, readme, references and credits. \code{mo_plot()} draws the z of each step as bars, with the
+#'   episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
+#'   and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
+#'   on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the
 #'   lines of the threshold.
 #' @section References: The result carries its references (with DOI): those of the variable and its data, of the
 #'   region, of Google Earth Engine and of MonitorEO.
@@ -1495,6 +1497,9 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' x <- mo_anomalies(mo_wdpa(555700945), "NDVI", "Modis", "2001-01-01", "2024-12-31", step = "annual",
 #'                   season = c("06-01", "09-30"), reference = c("2001-01-01", "2015-12-31"))
 #' attr(x, "episodes")
+#' # where the first episode was: its standardized anomaly on each pixel
+#' m <- attr(x, "episode_maps")[[1]]$map
+#' do.call(mo_compare_map, c(list(mo_wdpa(555700945), "NDVI", "Modis"), m))
 #' }
 #' @export
 mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, step = NULL, metric = NULL,
@@ -1518,6 +1523,7 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
   attr(df, "csv") <- res$csv
   attr(df, "episodes_csv") <- res$episodes_csv
   attr(df, "chart") <- res$chart
+  attr(df, "episode_maps") <- res$episode_maps
   attr(df, "analysis") <- "anomalies"  # for mo_plot()
   cited(df, res)
 }

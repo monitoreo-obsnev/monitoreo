@@ -133,6 +133,9 @@ HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # and those it does not see in some tools (the trend test of area_by_class: rarely asked)
 # (and interannual in the comparisons and the export to Drive: rarely asked, and the tools of the small models must fit
 # their context; the MCP server has it)
+# the big models of the cloud, with room for them (see test_assistant), see these of HIDDEN and those of HIDDEN_IN: the
+# pixel size, the range of the colours of a map and its CRS, which the user may ask for
+BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
 HIDDEN_IN = {'area_by_class': ('test',),
              'compare_map': ('interannual',), 'download_comparison': ('interannual',),
              'export_image_to_drive': ('interannual',)}
@@ -648,18 +651,19 @@ def variables_text():
 	return '\n'.join(lines)
 
 
-def model_tools(tools):
+def model_tools(tools, big=False):
 	"""The tools of the MCP server (as listed by it, in JSON) that the model may call, as Ollama wants them, without
 	the arguments in HIDDEN, and compact (see _compact and _description): the models of Ollama, the last resort after
 	the model of MonitorEO and GLM, have 32,768 tokens of context (DEFAULTS) for the instructions, the tools and the
-	conversation."""
+	conversation. Those of the BIG models of the cloud also have the arguments of BIG_SHOWN and of HIDDEN_IN."""
+	hidden = tuple(k for k in HIDDEN if k not in BIG_SHOWN) if big else HIDDEN
 	out = []
 	for t in tools:
 		if t['name'] not in ADVICE + RESULTS + TOLD + TASKS:
 			continue
 		schema = _compact(t.get('inputSchema') or {'type': 'object', 'properties': {}})
 		props = schema.setdefault('properties', {})
-		for k in HIDDEN + HIDDEN_IN.get(t['name'], ()):
+		for k in hidden + (() if big else HIDDEN_IN.get(t['name'], ())):
 			props.pop(k, None)
 		if 'band' in props:  # one band, or several in a text with commas (the services split it): shorter than a list
 			props['band'] = {'type': 'string'}
@@ -1626,6 +1630,12 @@ class Assistant:
 		chain = self.chain()
 		return self.active if self.active in chain else chain[0]
 
+	def tools_of(self, provider=None):
+		"""The tools of the model of PROVIDER (default: the one that answered last): those of the big models of the
+		cloud (model_tools, big) or those of the small ones of Ollama."""
+		provider = provider or self.provider()
+		return (getattr(self, 'tools_big', None) or self.tools) if provider != 'ollama' else self.tools
+
 	def cloud(self):
 		"""Whether the model is in the cloud (that of MonitorEO, through its broker, or one of GLM), else one of
 		Ollama."""
@@ -1805,8 +1815,9 @@ class Assistant:
 				async with ClientSession(read, write) as session:
 					await session.initialize()
 					listed = await session.list_tools()
-					self.tools = model_tools([_json(t) for t in listed.tools]) + [MANUAL_TOOL, DOCUMENT_TOOL,
-					                                                                       REPORT_TOOL]
+					listed = [_json(t) for t in listed.tools]
+					self.tools = model_tools(listed) + [MANUAL_TOOL, DOCUMENT_TOOL, REPORT_TOOL]
+					self.tools_big = model_tools(listed, big=True) + [MANUAL_TOOL, DOCUMENT_TOOL, REPORT_TOOL]
 					self.session, self.session_closed, self.answered = session, asyncio.Event(), None
 					closed = self.session_closed
 					self.server_ready.set()
@@ -2014,7 +2025,7 @@ class Assistant:
 			self._tool_message(name, f'Error: there is no tool {name}.')
 			return
 		try:
-			args = fix_args(name, call.get('arguments'), self.tools)
+			args = fix_args(name, call.get('arguments'), self.tools_of())
 			if name == 'find_protected_areas' and args.get('text'):
 				args['text'] = search_name(args['text'])
 			args = self.with_layer(args)
@@ -2666,7 +2677,7 @@ class Assistant:
 				self.model_call = []  # its sockets (Ollama, GLM), to cut it if the user stops it (see stop)
 				message = await asyncio.to_thread(
 					chat_model, {**self.model_settings(), 'provider': provider, 'abort': self.model_call},
-					self.system_prompt(), self.messages, self.tools)
+					self.system_prompt(), self.messages, self.tools_of(provider))
 			except TooLong:  # the conversation is too long (for the others too): the user has to shorten it
 				raise
 			except ModelError as e:
