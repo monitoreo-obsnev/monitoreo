@@ -3530,6 +3530,52 @@ var MonitorEO = (function () {
 		});
 	}
 
+	// The chart of the changes of the broad land covers of REGION (rows of broadTransitions): a stacked bar per broad land
+	// cover of the first year, its hectares split by the one it has in the other year: {table: the data table of a
+	// BarChart (its first column FIRST, the land cover of the first year; then a column per land cover of the other
+	// year), colours: that of each of those columns (LANDCOVER_COLOURS)}, the land covers in the order of the menus;
+	// null without hectares.
+	function transitionChart(broad, region, first) {
+		var mine = broad.filter(function (r) { return r.region === region && r.ha > 0; });
+		if (!mine.length) return null;
+		var order = landcoverClasses().map(function (c) { return c.key; });
+		var pos = function (k) { var i = order.indexOf(k); return i < 0 ? order.length : i; };
+		var keys = function (side) {
+			var out = [];
+			mine.forEach(function (r) { if (out.indexOf(r[side]) < 0) out.push(r[side]); });
+			return out.sort(function (a, b) { return pos(a) - pos(b); });
+		};
+		var froms = keys('from_landcover'), tos = keys('to_landcover');
+		var label = function (k, side) {
+			return mine.filter(function (r) { return r[side] === k; })[0][side === 'from_landcover' ? 'from_label' : 'to_label'];
+		};
+		var table = [[first].concat(tos.map(function (k) { return label(k, 'to_landcover'); }))];
+		froms.forEach(function (f) {
+			table.push([label(f, 'from_landcover')].concat(tos.map(function (k) {
+				return mine.filter(function (r) { return r.from_landcover === f && r.to_landcover === k; })
+					.reduce(function (s, r) { return s + r.ha; }, 0);
+			})));
+		});
+		return {table: table, colours: tos.map(function (k) { return '#' + (LANDCOVER_COLOURS[k] || '9e9e9e'); })};
+	}
+
+	// services._ramp_colour: the colour (hex, without #) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates
+	// it (animation.ramp of 101 colours): the colour of each class of breaks, at the middle of its interval
+	function rampColour(palette, t) {
+		var cols = palette.map(function (c) {
+			c = String(c).replace(/^#/, '');
+			return [0, 2, 4].map(function (i) { return parseInt(c.substr(i, 2), 16); });
+		});
+		if (!cols.length) cols = [[0, 0, 0]];
+		var i = pyRound(Math.max(0, Math.min(1, t)) * 100, 0);
+		var rgb = cols[0];
+		if (cols.length > 1) {
+			var x = i / 100 * (cols.length - 1), j = Math.min(Math.floor(x), cols.length - 2), f = x - j;
+			rgb = [0, 1, 2].map(function (k) { return pyRound(cols[j][k] + (cols[j + 1][k] - cols[j][k]) * f, 0); });
+		}
+		return rgb.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
+	}
+
 	function landcoverName(key, lang) {
 		var c = landcoverClasses().filter(function (x) { return x.key === key; })[0];
 		return c ? (c[lang] || c.en) : key;
@@ -4726,8 +4772,8 @@ var MonitorEO = (function () {
 	var REFERENCE_YEARS = 3;
 	var EQUILIBRIUM = 0.05;
 	// services.RECOVERY_COLUMNS
-	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact_pct',
-		'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
+	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact',
+		'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
 		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
 		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
 
@@ -5083,7 +5129,7 @@ var MonitorEO = (function () {
 		var before = tr.before || {}, after = tr.after || {};
 		function v(x) { return x === undefined ? null : x; }
 		return {series: series, region: region, direction: v(m.direction), reference_median: v(ref.median),
-			reference_mad: v(ref.mad), S95: v(m.S95), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
+			reference_mad: v(ref.mad), S95: v(m.S95), impact: v(m.impact), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
 			tINF: v(m.tINF), DIT_years: v(m.DIT_years), tREF: v(m.tREF), RRT_years: v(m.RRT_years), tEQ: v(m.tEQ),
 			RET_years: v(m.RET_years), recovered_pct: v(m.recovered_pct), z_min_first_year: v(an.z_min_first_year),
 			z_max_first_year: v(an.z_max_first_year), steps_abs_z_over_2_after: v(an.steps_abs_z_over_2_after),
@@ -6004,7 +6050,7 @@ var MonitorEO = (function () {
 		rdnbr: rdnbr, rdnbrSeverity: rdnbrSeverity, rdnbrTable: rdnbrTable, burnedHa: burnedHa,
 		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter, checkKeep: checkKeep,
 		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
-		ramp: ramp, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
+		ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
 		rampEntry: rampEntry,

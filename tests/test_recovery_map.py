@@ -37,11 +37,102 @@ def test_each_pixel_has_the_metrics_of_its_annual_series():
 		m = recovery.of_series(rows, 'annual', event)
 		assert got['reference_median'][i, j] == pytest.approx(m['reference']['median'])
 		assert got['direction'][i, j] == (-1 if m['direction'] == 'decrease' else 1)
-		for band in ('impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct'):
+		for band in ('S95', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
+		             'recovered_pct'):
 			want = m.get(band)
 			assert (np.isnan(got[band][i, j]) if want is None else got[band][i, j] == pytest.approx(want)), (i, j, band)
 	assert np.isnan(got['reference_median'][1, 1]) and got['n_years'][1, 1] == 5 and got['n_years'][1, 0] == 20
 	assert set(got) == set(recovery.PIXEL_BANDS)
+
+
+def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, equilibrium=recovery.EQUILIBRIUM):
+	"""The bands of pixel_metrics computed as before it used NumPy on all the pixels: metrics on each pixel."""
+	stack = np.asarray(stack, dtype=float)
+	_, rows, cols = stack.shape
+	dates = [dt.date(int(y), 7, 1) for y in years]
+	d = np.array(dates)
+	pre = (d < event) & (d >= recovery.add_years(event, -reference_years))
+	post = d >= event
+	out = {b: np.full((rows, cols), np.nan) for b in recovery.PIXEL_BANDS}
+	for i in range(rows):
+		for j in range(cols):
+			y = stack[:, i, j]
+			have = np.isfinite(y)
+			if have.any():
+				out['n_years'][i, j] = have.sum()
+			if not (have & pre).any() or not (have & post).any() or have.sum() < 3:
+				continue
+			k = np.where(have)[0]
+			yy = np.interp(np.arange(k[0], k[-1] + 1), k, y[k])
+			m = recovery.metrics(dates[k[0]:k[-1] + 1], yy, event, 1, reference_years, equilibrium)
+			if 'reference' not in m or 'direction' not in m:
+				continue
+			out['reference_median'][i, j] = m['reference']['median']
+			out['reference_mad'][i, j] = m['reference']['mad']
+			out['direction'][i, j] = -1 if m['direction'] == 'decrease' else 1
+			for band in ('S95', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
+			             'recovered_pct'):
+				if m.get(band) is not None:
+					out[band][i, j] = m[band]
+	return out
+
+
+@pytest.mark.parametrize('seed', range(6))
+def test_numpy_gives_the_metrics_of_each_pixel_one_by_one(seed):
+	"""Simulated pixels: losses and gains, recoveries fast and slow or none, noise, gaps, pixels outside the region,
+	series that start or end at different years, and events at the start or near the end of the period."""
+	rng = np.random.default_rng(seed)
+	years = list(range(1995 + seed, 2016 + seed))
+	event = [dt.date(2003, 8, 1), dt.date(1997 + seed, 3, 1), dt.date(2013 + seed, 7, 1), dt.date(2005, 7, 1),
+	         dt.date(2008, 12, 31), dt.date(2010, 1, 1)][seed]
+	t = np.array(years)[:, None, None]
+	n = 30
+	base = rng.uniform(-0.2, 0.8, (1, n, n)) + rng.normal(0, rng.uniform(0, 0.05), (len(years), n, n))
+	size = rng.uniform(-0.4, 0.4, (1, n, n))
+	pace = rng.uniform(0.5, 15, (1, n, n))
+	stack = base + np.where(t >= event.year + 1, size * np.exp(-(t - event.year - 1) / pace), 0)
+	stack[rng.random(stack.shape) < rng.uniform(0, 0.4)] = np.nan
+	stack[:, :3, :] = np.nan  # outside the region
+	stack[:4, 3:6, :] = np.nan  # the first years without data
+	stack[-6:, 6:9, :] = np.nan  # the last years without data
+	stack[:, 9, :3] = 0.0  # a pixel of zeros: no impact in % nor in MADs
+	got = recovery.pixel_metrics(stack, years, event)
+	want = _one_by_one(stack, years, event)
+	assert list(got) == recovery.PIXEL_BANDS
+	for band in recovery.PIXEL_BANDS:
+		np.testing.assert_allclose(got[band], want[band], rtol=0, atol=1e-12, equal_nan=True, err_msg=band)
+	assert np.isfinite(got['reference_median']).sum() > n  # pixels with metrics
+
+
+@pytest.mark.parametrize('seed', range(8))
+def test_numpy_gives_the_same_values_with_ties(seed, monkeypatch):
+	"""Values of a few levels (zeros, ties, constant pixels: a MAD of 0, rates of change equal to the equilibrium) and
+	long gaps, filled to the last bit as np.interp fills them; a few pixels at a time, as a big grid."""
+	monkeypatch.setattr(recovery, 'PIXELS_AT_ONCE', 37)
+	rng = np.random.default_rng(100 + seed)
+	years = list(range(2000, 2009 + seed))
+	event = dt.date(2000 + seed % 5, 12 - seed, 2)
+	stack = rng.choice([0.0, 0.1, 0.2, -0.2, 1.0, 3.0], size=(len(years), 12, 12))
+	stack[rng.random(stack.shape) < 0.45] = np.nan
+	stack[:, 0, :4] = 0.5  # constant pixels
+	for reference_years, equilibrium in ((1, 0.2), (2, 0.5), (3, 0.05)):
+		got = recovery.pixel_metrics(stack, years, event, reference_years, equilibrium)
+		want = _one_by_one(stack, years, event, reference_years, equilibrium)
+		for band in recovery.PIXEL_BANDS:
+			np.testing.assert_array_equal(got[band], want[band], err_msg=f'{band} {reference_years} {equilibrium}')
+
+
+def test_the_gaps_are_filled_as_np_interp():
+	"""Two series where a value filled otherwise than np.interp (0.10000000000000002 for 0.1) changed the RRT and the
+	RET of the loop of metrics on each pixel."""
+	a = [0.1, 0.0, np.nan, np.nan, np.nan, np.nan, np.nan, 0.2, -0.2]
+	got = recovery.pixel_metrics(np.array(a)[:, None, None], range(2000, 2009), dt.date(2000, 12, 2), 1, 0.2)
+	want = _one_by_one(np.array(a)[:, None, None], range(2000, 2009), dt.date(2000, 12, 2), 1, 0.2)
+	assert got['RRT_years'][0, 0] == want['RRT_years'][0, 0] == 3.58
+	b = [0, np.nan, np.nan, 3, 0, np.nan, np.nan, np.nan, np.nan, 1, np.nan, np.nan]
+	got = recovery.pixel_metrics(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2004, 8, 15), 2, 0.5)
+	want = _one_by_one(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2004, 8, 15), 2, 0.5)
+	assert got['RET_years'][0, 0] == want['RET_years'][0, 0] == 3.88
 
 
 def test_the_bands_are_documented():

@@ -323,8 +323,83 @@ def difference(rows_a, rows_b, step):
 
 
 # The metrics of each pixel of a stack of yearly images (services.recovery_map): the bands of its GeoTIFF
-PIXEL_BANDS = ['reference_median', 'reference_mad', 'impact', 'impact_pct', 'impact_mad', 'direction', 'DIT_years',
-               'RRT_years', 'RET_years', 'recovered_pct', 'n_years']
+PIXEL_BANDS = ['reference_median', 'reference_mad', 'S95', 'impact', 'impact_pct', 'impact_mad', 'direction',
+               'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'n_years']
+
+
+PIXELS_AT_ONCE = 100_000  # pixels of pixel_metrics at a time: some arrays of pixels x years of float64 in memory
+
+
+def _round(values, digits):
+	"""VALUES (an array) rounded as round() of Python (to the nearest decimal of their exact value), NaN kept."""
+	out = np.full(values.shape, np.nan)
+	ok = np.isfinite(values)
+	out[ok] = [round(float(v), digits) for v in values[ok]]
+	return out
+
+
+def _first(cond):
+	"""The index of the first True of each row of COND (pixels x steps), and whether there is one."""
+	return np.argmax(cond, axis=1), cond.any(axis=1)
+
+
+def _group_metrics(y, dates, event, reference_years, equilibrium):
+	"""The bands of pixel_metrics of the pixels Y (pixels x steps: their years DATES, from the first to the last year
+	with a value of all of them, the gaps filled), as metrics computes them, step by step, for an annual series (one
+	value per year, without seasonality; its trend the running median of 3 years), on all the pixels at once:
+	{band: array of the pixels}, or None where none of them has a value in the first year after the event."""
+	n, steps = y.shape
+	d = np.array(dates)
+	pre = (d < event) & (d >= add_years(event, -reference_years))
+	post = d >= event
+	year1 = post & (d < add_years(event, 1))
+	if not year1.any() or not pre.any():
+		return None
+	padded = np.pad(y, ((0, 0), (1, 1)), constant_values=np.nan)
+	trend = np.nanmedian(np.stack([padded[:, :-2], padded[:, 1:-1], padded[:, 2:]]), axis=0)  # _rolling_median(y, 3)
+	med = np.median(y[:, pre], axis=1)
+	mad = np.median(np.abs(y[:, pre] - med[:, None]), axis=1)
+	first = y[:, year1]
+	p95, p05 = np.percentile(first, 95, axis=1), np.percentile(first, 5, axis=1)
+	sign = np.where(np.median(first, axis=1) < med, -1, 1)
+	extreme = np.where(sign < 0, p05, p95)
+	with np.errstate(divide='ignore', invalid='ignore'):
+		pct = np.where(np.abs(med) > 1e-9, 100 * (extreme - med) / np.abs(med), np.nan)
+		in_mad = np.where(mad > 0, (extreme - med) / mad, np.nan)
+	out = {'reference_median': med, 'reference_mad': mad, 'S95': med - p95, 'impact': med - extreme,
+	       'impact_pct': _round(pct, 1), 'impact_mad': _round(in_mad, 2), 'direction': sign.astype(float)}
+	since = np.array([years_between(event, x) for x in dates])  # the years from the event to each date
+	# tINF: the first step after the event whose distance from the median is at least that of its neighbours, with a
+	# step after it
+	idx = np.where(post)[0]
+	away = (trend[:, idx] - med[:, None]) * sign[:, None]
+	peak = np.zeros(away.shape, dtype=bool)
+	if away.shape[1] > 1:
+		peak[:, :-1] = away[:, :-1] >= away[:, 1:]
+		peak[:, 1:-1] &= away[:, 1:-1] >= away[:, :-2]
+	k, has = _first(peak)
+	tinf = np.where(has, idx[k], -1)
+	out['DIT_years'] = np.where(has, since[np.maximum(tinf, 0)], np.nan)
+	at = np.arange(steps)[None, :]
+	after = has[:, None] & (at >= tinf[:, None])
+	# tREF: the trend and the value (the running median of one year) inside the reference interval
+	lo, hi = (med - mad)[:, None], (med + mad)[:, None]
+	k, back = _first(after & (lo <= trend) & (trend <= hi) & (lo <= y) & (y <= hi))
+	out['RRT_years'] = np.where(back, since[k], np.nan)
+	# tEQ: the second of two changes in a row, from tINF, below EQUILIBRIUM of the value before
+	if steps > 2:
+		rate = np.abs(np.diff(y, axis=1)) / np.maximum(np.abs(y[:, :-1]), 1e-9)
+		calm = (rate[:, :-1] < equilibrium) & (rate[:, 1:] < equilibrium) & after[:, :steps - 2]
+		k, eq = _first(calm)
+		out['RET_years'] = np.where(eq, since[np.minimum(k + 1, steps - 1)], np.nan)
+	else:
+		out['RET_years'] = np.full(n, np.nan)
+	# the share of the loss recovered in the last year (its value), from tINF on
+	loss = extreme - med
+	with np.errstate(divide='ignore', invalid='ignore'):
+		rec = 100 * (1 - (np.median(y[:, d > add_years(d[-1], -1)], axis=1) - med) / loss)
+	out['recovered_pct'] = _round(np.where(has & (np.abs(loss) > 0), rec, np.nan), 1)
+	return out
 
 
 def pixel_metrics(stack, years, event, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, progress=None):
@@ -332,39 +407,51 @@ def pixel_metrics(stack, years, event, reference_years=REFERENCE_YEARS, equilibr
 	without value) of the YEARS, as of_series computes them for an annual series (metrics with a step of one value per
 	year, dated on 1 July, its gaps filled by linear interpolation): {band of PIXEL_BANDS: array rows x columns} (NaN where
 	the pixel has no reference, no year after the event or fewer than 3 years with a value; direction -1 for a decrease,
-	1 for an increase; RRT and RET NaN where they did not happen). PROGRESS(done, total, 'rows of pixels') after each
-	row."""
+	1 for an increase; RRT and RET NaN where they did not happen). With NumPy, PIXELS_AT_ONCE pixels at a time (the
+	memory: some arrays of pixels x years) and, among them, those with the same first and last year with a value at
+	once (their series are as long). PROGRESS(done, total, 'groups of pixels') after each PIXELS_AT_ONCE."""
 	stack = np.asarray(stack, dtype=float)
-	_, rows, cols = stack.shape
+	n_years, rows, cols = stack.shape
 	dates = [dt.date(int(y), 7, 1) for y in years]
+	flat = stack.reshape(n_years, -1)
+	out = {b: np.full(rows * cols, np.nan) for b in PIXEL_BANDS}
+	chunks = range(0, rows * cols, PIXELS_AT_ONCE)
+	for done, k in enumerate(chunks, 1):
+		part = slice(k, k + PIXELS_AT_ONCE)
+		for band, values in _chunk_metrics(flat[:, part].T, dates, event, reference_years, equilibrium).items():
+			out[band][part] = values
+		if progress:
+			progress(done, len(chunks), 'groups of pixels')
+	return {b: v.reshape(rows, cols) for b, v in out.items()}
+
+
+def _chunk_metrics(y, dates, event, reference_years, equilibrium):
+	"""The bands of pixel_metrics of the pixels Y (pixels x years of DATES, NaN without value): {band: array of the
+	pixels}."""
+	n_years = y.shape[1]
 	d = np.array(dates)
 	pre = (d < event) & (d >= add_years(event, -reference_years))
 	post = d >= event
-	out = {b: np.full((rows, cols), np.nan) for b in PIXEL_BANDS}
-	keys = (('reference_median', None), ('impact', 'impact'), ('impact_pct', 'impact_pct'),
-	        ('impact_mad', 'impact_mad'), ('DIT_years', 'DIT_years'), ('RRT_years', 'RRT_years'),
-	        ('RET_years', 'RET_years'), ('recovered_pct', 'recovered_pct'))
-	for i in range(rows):
-		for j in range(cols):
-			y = stack[:, i, j]
-			have = np.isfinite(y)
-			if have.any():  # outside the region, no value: NoData
-				out['n_years'][i, j] = have.sum()
-			if not (have & pre).any() or not (have & post).any() or have.sum() < 3:
-				continue
-			k = np.where(have)[0]  # the grid of the years from the first to the last value, filled
-			first, last = k[0], k[-1]
-			yy = np.interp(np.arange(first, last + 1), k, y[k])
-			m = metrics(dates[first:last + 1], yy, event, 1, reference_years, equilibrium)
-			if 'reference' not in m or 'direction' not in m:
-				continue
-			out['reference_median'][i, j] = m['reference']['median']
-			out['reference_mad'][i, j] = m['reference']['mad']
-			out['direction'][i, j] = -1 if m['direction'] == 'decrease' else 1
-			for band, key in keys[1:]:
-				v = m.get(key)
-				if v is not None:
-					out[band][i, j] = v
-		if progress:
-			progress(i + 1, rows, 'rows of pixels')
+	have = np.isfinite(y)
+	count = have.sum(axis=1)
+	out = {b: np.full(len(y), np.nan) for b in PIXEL_BANDS}
+	out['n_years'][count > 0] = count[count > 0]  # outside the region, no value: NoData
+	ok = (have & pre).any(axis=1) & (have & post).any(axis=1) & (count >= 3)
+	at = np.arange(n_years)
+	first = np.where(have, at, n_years).min(axis=1)
+	last = np.where(have, at, -1).max(axis=1)
+	# the gaps filled by linear interpolation between the years with a value around them, in the order of the operations
+	# of np.interp (the slope times the distance, plus the value before), so that the values are the same to the last bit
+	before = np.maximum.accumulate(np.where(have, at, -1), axis=1)
+	behind = np.minimum.accumulate(np.where(have, at, n_years)[:, ::-1], axis=1)[:, ::-1]
+	pix = np.arange(len(y))[:, None]
+	a, b = y[pix, np.clip(before, 0, n_years - 1)], y[pix, np.clip(behind, 0, n_years - 1)]
+	with np.errstate(divide='ignore', invalid='ignore'):
+		filled = np.where(have, y, np.where(behind > before, (b - a) / (behind - before) * (at - before) + a, a))
+	for f, l in sorted({(f, l) for f, l in zip(first[ok].tolist(), last[ok].tolist())}):
+		mine = np.where(ok & (first == f) & (last == l))[0]
+		got = _group_metrics(filled[mine, f:l + 1], dates[f:l + 1], event, reference_years, equilibrium)
+		if got is not None:
+			for band, values in got.items():
+				out[band][mine] = values
 	return out

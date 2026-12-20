@@ -1,8 +1,9 @@
 // Charts of the reports, made with Vega-Lite from the CSV of each result: time series (with the Sen lines of their
 // trends, or a line per year over the days of the year), the seasonal profile of one or two variables by day of the
 // year (on two y axes), trends of each part of the year, comparison of two periods and burn severity (the area of each
-// class), the images and the valid observations of each step (image_count), each with its table; or only a table (the
-// statistics of the RBR of each region).
+// class), the images and the valid observations of each step (image_count), the changes of the broad land covers
+// from a year to another (area_by_class with other_year), each with its table; or only a table (the statistics of the
+// RBR of each region).
 'use strict';
 
 MO.chart = (() => {
@@ -461,6 +462,52 @@ MO.chart = (() => {
 		};
 	}
 
+	// The changes of the broad land covers of one region from a year to another (area_by_class with other_year, its
+	// CSV of pairs of classes): a bar per broad land cover of the first year, its hectares split by the broad land cover
+	// they have in the other year, in its colour; the pairs summed. Interactive: the tooltip of each part (from, to,
+	// hectares, % of the region) and a click on the legend keeps a land cover of the other year. The names of the land
+	// covers are those of the result (RESULT.classes, in the language of the report), the years RESULT.years.
+	function transitionsSpec(rows, result) {
+		const classes = result.classes || [];
+		const name = new Map(classes.map((c) => [c.class, c.label]));
+		const shown = (k) => name.get(k) ?? (k || L('No class', 'Sin clase'));
+		const sums = new Map();
+		let total = 0;
+		for (const r of rows) {
+			if (!(r.ha > 0)) continue;
+			const key = `${r.from_landcover}\u0000${r.to_landcover}`;
+			const s = sums.get(key) || {from: shown(r.from_landcover), to: shown(r.to_landcover), ha: 0,
+				changed: r.from_landcover !== r.to_landcover};
+			s.ha += r.ha;
+			total += r.ha;
+			sums.set(key, s);
+		}
+		const data = [...sums.values()].map((s) => ({...s, percent: total ? 100 * s.ha / total : null,
+			kind: s.changed ? L('Changed', 'Cambió') : L('Unchanged', 'Sin cambios')}));
+		const order = classes.map((c) => c.label).filter((l) => data.some((d) => d.from === l || d.to === l));
+		for (const d of data) for (const l of [d.from, d.to]) if (!order.includes(l)) order.push(l);
+		const colour = new Map(classes.map((c) => [c.label, `#${c.colour || '9e9e9e'}`]));
+		const [year, other] = result.years || [];
+		const inYear = (y) => y ? L(`Land cover in ${y}`, `Cubierta del suelo en ${y}`) : null;
+		const pick = {name: 'to', select: {type: 'point', fields: ['to']}, bind: 'legend'};
+		return {
+			data: {values: data}, width: 'container', height: {step: 30}, params: [pick],
+			mark: {type: 'bar', height: {band: 0.75}, stroke: MO.css('--surface') || '#ffffff', strokeWidth: 0.5},
+			encoding: {
+				y: {field: 'from', type: 'nominal', sort: order, title: inYear(year) || L('From', 'Desde')},
+				x: {field: 'ha', type: 'quantitative', stack: 'zero', title: COLUMNS.ha},
+				color: {field: 'to', type: 'nominal', scale: {domain: order, range: order.map((l) => colour.get(l) || '#9e9e9e')},
+					legend: {title: inYear(other) || L('To', 'A'), orient: narrow ? 'bottom' : 'right', labelLimit: 220}},
+				order: {field: 'changed', type: 'nominal'},
+				opacity: {condition: {param: 'to', value: 1}, value: 0.25},
+				tooltip: [{field: 'from', title: inYear(year) || COLUMNS.from_label},
+					{field: 'to', title: inYear(other) || COLUMNS.to_label}, {field: 'kind', title: L('Change', 'Cambio')},
+					{field: 'ha', title: COLUMNS.ha, format: ',.1f'},
+					{field: 'percent', title: L('% of the region', '% de la región'), format: '.1f'}],
+			},
+		};
+	}
+
 	// The range [min, max] of a y axis of a result (ylim, other_ylim), or null (from the data)
 	const range = (lim) => Array.isArray(lim) && lim.length === 2 && lim.every(Number.isFinite) && lim[0] < lim[1] ?
 		lim : null;
@@ -739,6 +786,13 @@ MO.chart = (() => {
 			if (kind === 'doy_profile') return embed(box, doyProfileSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'series_two') return embed(box, seriesTwoSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'zones') return embed(box, zonesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+			if (kind === 'transitions' && (result.classes || []).length && subset.some((r) => 'from_landcover' in r)) {
+				// the changes of the broad land covers of the region chosen, then its pairs of classes
+				const inner = el('div');
+				box.append(inner);
+				await embed(inner, transitionsSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
+				return box.append(table(subset.filter((r) => r.ha > 0), kind));
+			}
 			if (kind === 'transitions') {  // its Sankey diagram (of the first region, by Python), the pairs of classes
 				if (result.png && MO.safePath(result.png) && (regions.length < 2 || subset[0]?.region === regions[0])) {
 					box.append(el('img', {class: 'sankey', src: base + result.png, loading: 'lazy',

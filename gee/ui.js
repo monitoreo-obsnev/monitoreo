@@ -159,6 +159,7 @@
 			areaTrendNote: 'Con las opciones de Tendencias (partes del año y métrica de cada año); significativa si p < 0,05.',
 			areaChange: 'Sus cambios hasta', areaChanges: 'Cambios de las clases de %s de %s a %s',
 			areaChanged: '%s: cambiaron %s ha y no cambiaron %s ha (por clase del mapa).', areaFrom: 'De', areaTo: 'A',
+			areaIn: 'Cubierta del suelo en %s', areaByOther: 'Hectáreas de cada cubierta del suelo de %s según su cubierta en %s',
 			areaBroad: 'Por usos del suelo generales; cada par de clases, en el CSV.', badYears: 'elige dos años distintos.',
 			gradients: 'Gradientes (franjas de altitud y perfiles)', zonesOf: 'Franjas de', zoneStats: 'Estadísticas de cada franja',
 			zoneTitle: '%s por franjas de %s', zoneBand: 'Franja', zoneNote: 'Con las opciones de Mapa; píxeles de %s m.',
@@ -556,6 +557,7 @@
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
 			areaChange: 'Its changes to', areaChanges: 'Changes of the classes of %s from %s to %s',
 			areaChanged: '%s: %s ha changed and %s ha did not (by class of the map).', areaFrom: 'From', areaTo: 'To',
+			areaIn: 'Land cover in %s', areaByOther: 'Hectares of each land cover of %s by its land cover in %s',
 			areaBroad: 'By broad land cover; each pair of classes, in the CSV.', badYears: 'choose two different years.',
 			gradients: 'Gradients (elevation bands and profiles)', zonesOf: 'Bands of', zoneStats: 'Statistics of each band',
 			zoneTitle: '%s by bands of %s', zoneBand: 'Band', zoneNote: 'With the options of Map; pixels of %s m.',
@@ -2807,7 +2809,8 @@
 					return [c[0], c[1], {value_from: c[2], value_to: c[3]}];
 				});
 				var ramp = mo.ramp(e);
-				colours = legend.map(function (c, i) { return ramp[Math.min(ramp.length - 1, Math.floor((i + 0.5) / legend.length * ramp.length))]; });
+				// the colour at the middle of each interval, interpolated along the ramp (as services.area_by_class)
+				colours = legend.map(function (c, i) { return mo.rampColour(ramp, (i + 0.5) / legend.length); });
 				name = title(e, [metricName(state.mapMetric)].concat(e.static ? [] : [s.period.join('/')]));
 			} else {
 				var ts = specOf(null, state.trendMetric);
@@ -2876,7 +2879,17 @@
 				});
 				return ui.Label(fmt(t('areaChanged'), g, num(ch, 4), num(un, 4)));
 			});
-			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat([
+			// a chart per region: the hectares of each broad land cover of the first year by the one of the other year
+			var charts = [];
+			regionNames.forEach(function (g) {
+				var c = mo.transitionChart(broad, g, fmt(t('areaIn'), year));
+				if (!c) return;
+				charts.push(ui.Chart(c.table, 'BarChart', {isStacked: true, colors: c.colours,
+					title: (regionNames.length > 1 ? g + ': ' : '') + fmt(t('areaByOther'), year, other),
+					hAxis: {title: t('hectares')}, vAxis: {title: fmt(t('areaIn'), year)},
+					legend: {position: 'top', maxLines: 3}}));
+			});
+			show([ui.Label(name, {fontWeight: 'bold'})].concat(notes).concat(charts).concat([
 				ui.Chart([[t('areaFrom'), t('areaTo'), t('hectares'), t('areaPercent')]].concat(broad.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.from_label, r.to_label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];

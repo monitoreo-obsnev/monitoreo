@@ -96,6 +96,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, R package, MCP server, Earth Engine app, Field app**: The severity S95 and the impact are in the same columns in the table of `recovery_metrics` (new column `impact`, in the unit of the variable) and in the GeoTIFF of `recovery_map` (new band `S95`, before `impact`: the bands after `reference_mad` move one place).
+- **Python package, Command line, R package, MCP server**: `recovery_map` computes the metrics of all the pixels at once with NumPy (those with the same first and last year together), with the same values as before, 100 000 pixels at a time: about 130 times faster (200 × 200 pixels and 21 years, from 15.5 s to 0.12 s; 1000 × 1000 pixels and 35 years in some 7 s and less than 1 GB of memory).
+- **Results viewer**: The changes of a land cover map from a year to another (`area_by_class` with `other_year`) are an interactive chart of each region (a bar per broad land cover of the first year, split by its land cover in the other year), in the language of the report, instead of the Sankey diagram (in English) of the first region.
+- **Earth Engine app**: The changes of a land cover map have a chart of each region (the broad land covers of the first year by their land cover in the other year), and the classes of a variable cut at its breaks have the colours of the middle of each interval, interpolated along its colour ramp, as the other tools.
+
 ### [v0.3.129](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.129) · 2026-12-19 · package 0.3.139
 
 - **QGIS plugin**: The official perimeters of the fires as regions: **Burnt area (EFFIS)** (the year and the smallest area; **Search** lists those that touch the map extent, the largest first, without Earth Engine) and **Copernicus EMS activation** (its code, AOI, product and monitoring), also when applying the parameters (`effis_id`, `ems`).

@@ -1189,7 +1189,7 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 	"""The recovery after a disturbance on each pixel (the map of recovery_metrics): the metric of each year from start to
 	end (season, e.g. ["07-01", "09-30"]: the same time each year), and on each pixel the
 	metrics of Marcos et al. (2023) of its annual series: the reference (median ± MAD of the reference_years before the
-	event), the impact of the year after it (impact, impact_pct, impact_mad, direction), DIT, RRT (the recovery time;
+	event), the severity and impact of the year after it (S95, impact, impact_pct, impact_mad, direction), DIT, RRT (the recovery time;
 	no value where not recovered), RET and recovered_pct. Writes a GeoTIFF of those bands and one of a band per year;
 	returns their paths and a summary (pixels, share recovered, median RRT and impact). For small areas (a fire,
 	an avalanche path): every year is downloaded."""

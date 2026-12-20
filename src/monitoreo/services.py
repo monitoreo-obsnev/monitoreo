@@ -1472,7 +1472,7 @@ def _write_bands(path, bands, geotransform, projection, metadata=None, nodata=NO
 
 
 YEARS_PER_REQUEST = 4  # yearly composites in each request of recovery_map
-RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels beyond (some 8 minutes of metrics)
+RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels beyond (the download of every year)
 
 
 @_cited
@@ -1488,7 +1488,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	impact of the year after it (in the unit of the variable, in % and in MADs, with its direction), DIT, RRT (the
 	recovery time: the years until it is back in the reference interval; no value where it is not) and RET, and the
 	share recovered in the last year. Writes them to the GeoTIFF PATH (float32, NoData -9999), a band each
-	(recovery.PIXEL_BANDS). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
+	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
 	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT), RRT_median, impact_pct_median,
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
@@ -1557,7 +1557,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)
-RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact_pct',
+RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact', 'impact_pct',
                     'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
                     'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
                     'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps']
@@ -1571,7 +1571,8 @@ def _recovery_row(series, region, m):
 	amp = m.get('seasonal_amplitude') or {}
 	before, after = tr.get('before') or {}, tr.get('after') or {}
 	return {'series': series, 'region': region, 'direction': m.get('direction'), 'reference_median': ref.get('median'),
-	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'impact_pct': m.get('impact_pct'),
+	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'impact': m.get('impact'),
+	        'impact_pct': m.get('impact_pct'),
 	        'impact_mad': m.get('impact_mad'), 'tINF': m.get('tINF'), 'DIT_years': m.get('DIT_years'),
 	        'tREF': m.get('tREF'), 'RRT_years': m.get('RRT_years'), 'tEQ': m.get('tEQ'), 'RET_years': m.get('RET_years'),
 	        'recovered_pct': m.get('recovered_pct'), 'z_min_first_year': an.get('z_min_first_year'),

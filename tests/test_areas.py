@@ -741,6 +741,13 @@ out.dynamic = {years: years(), texts: compute()};
 input.oldest = 1990;
 selectWith('CORINE').opts.onChange('CORINE');  // ticked, then another map
 out.corine = {years: years(), texts: compute()};
+// two regions with changes: a chart of the broad land covers of each one, stacked by their land cover of the other year
+answer = {features: [{properties: {name: 'park', groups: [{'class': 311311, sum: 60}, {'class': 312333, sum: 15},
+	{'class': 311333, sum: 5}, {'class': 321321, sum: 20}]}}, {properties: {name: 'lake', groups: [{'class': 512512, sum: 8}]}}]};
+button('Compute the areas').opts.onClick();
+out.charts = find(results, 'Chart').filter(function (c) { return c.opts.type === 'BarChart'; }).map(function (c) {
+	return {table: c.opts.table, options: c.opts.options};
+});
 CATALOG.landcover.maps.forEach(function (m) { if (m.key === 'WorldCover') m.years = [2021]; });  // a map of one year
 input.oldest = 2021;
 selectWith('WorldCover').opts.onChange('WorldCover');
@@ -777,6 +784,14 @@ def test_the_app_compares_two_different_years(now, last):
 	for case in ('dynamic', 'corine'):
 		assert not any('choose two different years' in t for t in out[case]['texts']), out[case]
 	assert out['one']['years'] == [2021, 2021]
+	park, lake = out['charts']  # a chart per region, not one of the first region only
+	assert park['options']['isStacked'] and park['options']['title'].startswith('park: Hectares of each land cover of 2012')
+	head, *rows = park['table']
+	got = {(r[0], k): v for r in rows for k, v in zip(head[1:], r[1:])}
+	assert got[('Trees', 'Trees')] == 60 and got[('Trees', 'Bare ground')] == 20 and got[('Grassland', 'Grassland')] == 20
+	colours = dict(zip(head[1:], park['options']['colors']))
+	assert colours['Trees'] == '#' + classes.LANDCOVER_COLOURS['trees']
+	assert lake['table'] == [['Land cover in 2012', 'Water'], ['Water', 8]]
 	assert 'ESA WorldCover has a map of a single year: there are no changes to compute.' in out['one']['controls']
 
 
