@@ -63,7 +63,7 @@ import warnings
 
 import ee
 
-from . import animation, anomalies as anomaly, areas, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
+from . import accuracy, animation, anomalies as anomaly, areas, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
 from . import recipe as recipes
 from . import variable as variables
 from .grid import NODATA, Grid, download
@@ -1572,6 +1572,170 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	        'name': _named(spec, metric), 'unit': _unit(spec),
 	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
 	                 f"each year, reference of {reference_years} years"}
+
+
+# The accuracy of a map of classes and its adjusted areas (Olofsson et al. 2014), and the calibration of the thresholds
+# of the severity of a fire with field plots (monitoreo.accuracy): on local files, without Earth Engine ----------------
+
+SAMPLE_TYPES = {'point': int, 'row': int, 'column': int, 'x': float, 'y': float, 'map_class': int,
+                'reference_class': int}
+
+
+def _class_raster(path, band=None):
+	"""(array of the band BAND (its name or number from 1; default the first) of the GeoTIFF PATH, NaN without value,
+	geotransform, projection, area of a pixel in ha). ValueError for a raster in degrees (its pixels have no single
+	area)."""
+	import numpy as np
+	from osgeo import gdal, osr
+	gdal.UseExceptions()
+	ds = gdal.Open(str(path))
+	k = 1
+	if band is not None:
+		names = [ds.GetRasterBand(i).GetDescription() for i in range(1, ds.RasterCount + 1)]
+		k = names.index(band) + 1 if band in names else int(band)
+	b = ds.GetRasterBand(k)
+	arr = b.ReadAsArray().astype(float)
+	nodata = b.GetNoDataValue()
+	if nodata is not None:
+		arr[arr == nodata] = np.nan
+	gt, proj = ds.GetGeoTransform(), ds.GetProjection()
+	srs = osr.SpatialReference(wkt=proj)
+	if srs.IsGeographic():
+		raise ValueError(f'{path}: the raster is in degrees; give it in a projected CRS (metres), e.g. that of '
+		                 'download_image with crs auto, so that its pixels have an area')
+	return arr, gt, proj, abs(gt[1] * gt[5]) * srs.GetLinearUnits() ** 2 / 1e4
+
+
+@_cited
+def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per_class=accuracy.MIN_PER_CLASS):
+	"""A stratified random sample of the map of classes MAP_PATH (a GeoTIFF of class codes in a projected CRS, its band
+	BAND; e.g. the severity classes of burn_severity) to assess its accuracy (Olofsson et al. 2014: see
+	monitoreo.accuracy): POINTS points (default MIN_PER_CLASS per class and 50 more per class), MIN_PER_CLASS at least in
+	each class and the rest in proportion to their area, at random inside each class (reproducible with SEED), written
+	to PATH (a vector file of points at the centres of their pixels, in the CRS of the map: the fields point, row,
+	column, x, y, map_class, and reference_class empty: label each point with its true class, from the field or images
+	of higher resolution, without looking at the map). Returns {'file', 'points', 'per_class': {class: points},
+	'mapped_ha': {class: ha}}."""
+	import numpy as np
+	from osgeo import ogr, osr
+	arr, gt, proj, ha = _class_raster(map_path, band)
+	codes = arr[np.isfinite(arr)]
+	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
+	if not counts:
+		raise ValueError(f'{map_path}: the map has no pixel with a class')
+	n = int(points) if points else (min_per_class + 50) * len(counts)
+	per = accuracy.allocate(counts, n, min_per_class)
+	points = accuracy.sample(arr, per, seed)
+	path = path or os.path.splitext(str(map_path))[0] + '_sample.gpkg'
+	drv = ogr.GetDriverByName(areas.vector_driver(path))
+	if os.path.exists(path):
+		drv.DeleteDataSource(path)
+	ds = drv.CreateDataSource(path)
+	lyr = ds.CreateLayer('sample', osr.SpatialReference(wkt=proj), ogr.wkbPoint)
+	for name, kind in SAMPLE_TYPES.items():
+		lyr.CreateField(ogr.FieldDefn(name, ogr.OFTInteger if kind is int else ogr.OFTReal))
+	for i, (r, c, k) in enumerate(points, 1):
+		x, y = gt[0] + (c + 0.5) * gt[1] + (r + 0.5) * gt[2], gt[3] + (c + 0.5) * gt[4] + (r + 0.5) * gt[5]
+		f = ogr.Feature(lyr.GetLayerDefn())
+		for name, v in (('point', i), ('row', r), ('column', c), ('x', x), ('y', y), ('map_class', int(k))):
+			f.SetField(name, v)
+		g = ogr.Geometry(ogr.wkbPoint)
+		g.AddPoint_2D(x, y)
+		f.SetGeometry(g)
+		lyr.CreateFeature(f)
+	ds = None
+	return {'file': path, 'points': len(points), 'per_class': per,
+	        'mapped_ha': {k: v * ha for k, v in counts.items()},
+	        'title': f'Stratified random sample of {len(points)} points of {os.path.basename(str(map_path))}'}
+
+
+def _read_points(path, fields):
+	"""[{field: value}] of the FIELDS of the features of the vector file PATH (its first layer)."""
+	from osgeo import ogr
+	ds = ogr.Open(str(path))
+	if ds is None:
+		raise ValueError(f'cannot read the vector file {path}')
+	lyr = ds.GetLayer(0)
+	have = [lyr.GetLayerDefn().GetFieldDefn(i).GetName() for i in range(lyr.GetLayerDefn().GetFieldCount())]
+	missing = [f for f in fields if f not in have]
+	if missing:
+		raise ValueError(f"{path} has no field {', '.join(missing)} (its fields: {', '.join(have)})")
+	out = [{f: feat.GetField(f) for f in fields} for feat in lyr]
+	ds = None
+	return out
+
+
+@_cited
+def adjusted_area(map_path, sample_path, reference_field='reference_class', map_field='map_class', band=None):
+	"""The accuracy of the map of classes MAP_PATH (see accuracy_sample) and the area of each class adjusted by its
+	errors, from the points of SAMPLE_PATH (those of accuracy_sample, or another stratified random sample by the classes
+	of the map) labelled with their true class in REFERENCE_FIELD (their map class in MAP_FIELD; points without a
+	reference are left out, and said): Olofsson et al. 2014 (monitoreo.accuracy.olofsson). Returns {'rows': [{class,
+	points, mapped_ha, adjusted_ha, se_ha, ci95_ha, user, user_se, producer, producer_se}], 'matrix', 'classes',
+	'overall', 'overall_se', 'points', 'unlabelled', 'notes', 'title'}."""
+	import numpy as np
+	arr, _, _, ha = _class_raster(map_path, band)
+	codes = arr[np.isfinite(arr)]
+	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
+	rows = _read_points(sample_path, [map_field, reference_field])
+	pairs = [(int(r[map_field]), int(r[reference_field])) for r in rows
+	         if r[map_field] is not None and r[reference_field] is not None]
+	if not pairs:
+		raise ValueError(f'{sample_path}: no point has a reference class in {reference_field}: label them first')
+	res = accuracy.olofsson(pairs, counts, ha)
+	table = [{'class': k, 'points': a['points'], 'mapped_ha': a['mapped'], 'adjusted_ha': a['adjusted'],
+	          'se_ha': a['se'], 'ci95_ha': a['ci95'], 'user': a['user'], 'user_se': a['user_se'],
+	          'producer': a['producer'], 'producer_se': a['producer_se']} for k, a in res['area'].items()]
+	unlabelled = len(rows) - len(pairs)
+	notes = res['notes'] + ([f'{unlabelled} points without a reference class were left out'] if unlabelled else [])
+	return {'rows': table, 'matrix': res['matrix'], 'classes': res['classes'], 'overall': res['overall'],
+	        'overall_se': res['overall_se'], 'points': len(pairs), 'unlabelled': unlabelled, 'notes': notes,
+	        'title': f'Accuracy and adjusted areas of {os.path.basename(str(map_path))} (Olofsson et al. 2014), '
+	                 f'{len(pairs)} points'}
+
+
+ADJUSTED_COLUMNS = ['class', 'points', 'mapped_ha', 'adjusted_ha', 'se_ha', 'ci95_ha', 'user', 'user_se', 'producer',
+                    'producer_se']
+
+
+@_cited
+def calibrate_severity(plots_path, index_field, cbi_field='CBI', index='dNBR', bootstrap=accuracy.BOOTSTRAP, seed=0,
+                       index_map=None, band=None):
+	"""The thresholds of the classes of severity of a burn INDEX ('dNBR', 'RdNBR', 'RBR') for the fires of the field
+	plots of PLOTS_PATH (a vector file with, in each plot, its value of the index in INDEX_FIELD, on the scale of
+	MonitorEO: without the factor 1000, and its CBI or GeoCBI, 0 to 3, in CBI_FIELD): the curve index = a + b exp(c
+	CBI) and the index at the limits of the CBI classes of Miller & Thode 2007 (CBI 0.1, 1.25, 2.25), with intervals
+	of 95 % from BOOTSTRAP bootstrap resamples (SEED) and the error by leave-one-out (monitoreo.accuracy.calibrate). With
+	INDEX_MAP (a GeoTIFF of the continuous index, its band BAND, in a projected CRS): the hectares of each class with
+	the calibrated thresholds, with those of MonitorEO (fire.CLASSES, for dNBR and RdNBR), and with the calibrated ones
+	moved by accuracy.SHIFTS (the sensitivity of the areas to the thresholds). Returns {'model', 'r2', 'rmse',
+	'loo_rmse', 'plots', 'thresholds', 'default_thresholds', 'areas', 'sensitivity', 'notes', 'title'}."""
+	import numpy as np
+	rows = _read_points(plots_path, [index_field, cbi_field])
+	cbi = np.array([np.nan if r[cbi_field] is None else float(r[cbi_field]) for r in rows])
+	val = np.array([np.nan if r[index_field] is None else float(r[index_field]) for r in rows])
+	res = accuracy.calibrate(cbi, val, bootstrap, seed)
+	key = {k.lower(): k for k in fire.CLASSES}.get(str(index).lower())
+	default = None
+	if key:  # the limits of the classes of MonitorEO from the lowest burned one: low, moderate (-low), ... high
+		lims = [lo for _, lo, _ in fire.CLASSES[key]['classes'] if lo is not None and lo >= fire.CLASSES[key]['burned']]
+		default = lims
+	out = dict(res, default_thresholds=default, areas=None, sensitivity=None, index=index,
+	           title=f'Thresholds of the severity of {index} from {res["plots"]} field plots (CBI)')
+	if index_map:
+		values, _, _, ha = _class_raster(index_map, band)
+		cal = [t['value'] for t in res['thresholds'].values()]
+		names = ['unchanged'] + list(res['thresholds'])
+
+		def areas(ts):
+			edges = [-np.inf] + list(ts) + [np.inf]
+			v = values[np.isfinite(values)]
+			return [float(((v >= lo) & (v < hi)).sum() * ha) for lo, hi in zip(edges[:-1], edges[1:])]
+		out['areas'] = {'classes': names, 'calibrated': areas(cal)}
+		if default and len(default) == len(cal):
+			out['areas']['default'] = areas(default)
+		out['sensitivity'] = accuracy.sensitivity(values, cal, ha)
+	return out
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)

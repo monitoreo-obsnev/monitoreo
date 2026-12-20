@@ -496,6 +496,14 @@
   "burn_severity": [
    "key2006"
   ],
+  "accuracy": [
+   "olofsson2014"
+  ],
+  "severity_calibration": [
+   "key2006",
+   "miller2007",
+   "desantis2009"
+  ],
   "rbr": [
    "parks2014",
    "silvacardoza2022"
@@ -760,6 +768,14 @@
   "key2006": {
    "citation": "Key, C. H., & Benson, N. C. (2006). Landscape assessment (LA): Sampling and analysis methods. In D. C. Lutes, R. E. Keane, J. F. Caratti, C. H. Key, N. C. Benson, S. Sutherland, & L. J. Gangi (Eds.), FIREMON: Fire effects monitoring and inventory system (Gen. Tech. Rep. RMRS-GTR-164-CD, pp. LA-1–LA-55). USDA Forest Service, Rocky Mountain Research Station.",
    "url": "https://www.fs.usda.gov/rm/pubs_series/rmrs/gtr/rmrs_gtr164/rmrs_gtr164_13_land_assess.pdf"
+  },
+  "olofsson2014": {
+   "citation": "Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E., & Wulder, M. A. (2014). Good practices for estimating area and assessing accuracy of land change. Remote Sensing of Environment, 148, 42–57.",
+   "doi": "10.1016/j.rse.2014.02.015"
+  },
+  "desantis2009": {
+   "citation": "De Santis, A., & Chuvieco, E. (2009). GeoCBI: A modified version of the Composite Burn Index for the initial assessment of the short-term burn severity from remotely sensed data. Remote Sensing of Environment, 113(3), 554–562.",
+   "doi": "10.1016/j.rse.2008.10.011"
   },
   "mann1945": {
    "citation": "Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245–259.",

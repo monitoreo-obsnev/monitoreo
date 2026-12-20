@@ -447,6 +447,10 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('recovery')
 	if tool == 'recovery_map':  # Marcos et al. 2023 on the annual series of each pixel (no STL)
 		ids += ['marcos2023']
+	if tool in ('accuracy_sample', 'adjusted_area'):  # the stratified sample and the estimators of Olofsson et al. 2014
+		ids += _methods('accuracy')
+	if tool == 'calibrate_severity':  # the CBI (Key & Benson 2006), its classes (Miller & Thode 2007) and the GeoCBI
+		ids += _methods('severity_calibration')
 	ring = args.get('ring') if tool in ('time_series', 'recovery_metrics') else \
 		{k: args.get(k) for k in ('match', 'exclude', 'within')} if tool == 'control_ring' else None
 	if ring:  # the matching of the pixels of the control ring: the fixed layers of the Copernicus DEM, and its regions
