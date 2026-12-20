@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.131](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.131) · 2026-12-20 · package 0.3.141
 
 - **Python package, Command line, R package, MCP server, Earth Engine app, Field app**: The severity S95 and the impact are in the same columns in the table of `recovery_metrics` (new column `impact`, in the unit of the variable) and in the GeoTIFF of `recovery_map` (new band `S95`, before `impact`: the bands after `reference_mad` move one place).
 - **Python package, Command line, R package, MCP server**: `recovery_map` computes the metrics of all the pixels at once with NumPy (those with the same first and last year together), with the same values as before, 100 000 pixels at a time: about 130 times faster (200 × 200 pixels and 21 years, from 15.5 s to 0.12 s; 1000 × 1000 pixels and 35 years in some 7 s and less than 1 GB of memory).
