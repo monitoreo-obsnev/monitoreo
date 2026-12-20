@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools** (fix): The Mann-Kendall test of the trends (trend tables and maps, also with Hamed-Rao and TFPW) has the continuity correction, as the trends of the recovery metrics: with few years it no longer finds significant trends too often (8.3 % instead of 5 % with 4 years, 6.1 % with 8); a trend of 4 years or fewer is never significant at 0.05.
+
 ### [v0.3.135](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.135) · 2026-12-20 · package 0.3.145
 
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The FDR of the map of the difference of two periods in standardized anomalies: `compare_map` and `download_comparison` with `z` take `fdr` (the q of Benjamini-Hochberg, e.g. 0.05; `--fdr` on the command line; in QGIS and in the app, the box **Only the pixels significant at a false discovery rate q =** next to that of the standardized anomalies), which keeps only the pixels whose difference is significant: the band `p_value` is that of a t test of Student of the mean of the other period against that of the reference, t = difference / (standard deviation × √(1/k + 1/n)), with n − 1 degrees of freedom (n and k: the years of each period).

@@ -4276,9 +4276,11 @@ var MonitorEO = (function () {
 		return withYears(yearlyImages(s, region, step, part, metric));
 	}
 
-	// trends._z_of
+	// trends._z_of: with the continuity correction, (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18), S = tau n (n - 1) / 2
 	function zOf(tau, n) {
-		return tau.multiply(n.multiply(n.subtract(1)).multiply(9).divide(n.multiply(2).add(5).multiply(2)).sqrt());
+		var s = tau.multiply(n.multiply(n.subtract(1)).divide(2));
+		var sd = n.multiply(n.subtract(1)).multiply(n.multiply(2).add(5)).divide(18).sqrt();
+		return s.abs().subtract(1).max(0).multiply(s.gte(0).multiply(2).subtract(1)).divide(sd);
 	}
 
 	// trends._sum
@@ -4523,8 +4525,13 @@ var MonitorEO = (function () {
 			for (var j = i + 1; j < n; j++) s += (pts[j][1] > pts[i][1]) - (pts[j][1] < pts[i][1]);
 		}
 		var tau = s / (n * (n - 1) / 2);
-		var z = tau * Math.sqrt(9 * n * (n - 1) / (2 * (2 * n + 5)));
+		var z = mkZ(s, n);
 		return [n, tau, z, erfc(Math.abs(z) / Math.SQRT2)];
+	}
+
+	// trends.mk_z: the Mann-Kendall Z of S of N values, with the continuity correction
+	function mkZ(s, n) {
+		return s === 0 ? 0 : (s - (s > 0 ? 1 : -1)) / Math.sqrt(n * (n - 1) * (2 * n + 5) / 18);
 	}
 
 	// trends.lag_r: the autocorrelation of lag K (years) of SERIES ({year: value})

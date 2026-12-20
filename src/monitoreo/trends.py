@@ -9,12 +9,22 @@ images of that part in that year:
 The trend of each part is computed on its yearly values (on each pixel, or on a statistic of a region per year):
   n          years with data
   tau        Kendall's tau of the values against the years (-1 to 1)
-  z          Mann-Kendall Z, normal approximation without correction for ties: tau * sqrt(9 n (n - 1) / (2 (2 n + 5)))
+  z          Mann-Kendall Z, normal approximation with the continuity correction (see below), without correction for
+             ties: Z = (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18), S = tau n (n - 1) / 2 (the number of pairs of
+             years whose values rise minus those whose values fall), Z = 0 when S = 0
   p_value    two-sided p-value of Z, 2 (1 - Phi(|Z|))
   slope      Sen's slope: median of the slopes between pairs of years (units of the variable per year)
   intercept  value of the Sen line in the first year of the period (median of value - slope * (year - first year))
 A part needs MIN_YEARS years with data; n is that of each pixel or region (years with data), not the number of
 years of the period.
+
+The continuity correction (as pyMannKendall, Hussain & Mahmud 2019, and recovery_metrics): S takes a
+few integer values, and the normal approximation of S without it finds significant trends too often with few years.
+Under the null hypothesis (no trend, independent values), the share of the series significant at alpha 0.05 is,
+without and with it (exact, all the orders of the values): 8.3 % and 0 % with 4 years, 5.6 % and 1.7 % with 6, 6.1 %
+and 3.1 % with 8; from 9 years both are about 4 to 5 %. With it, a trend of 4 years or fewer is never significant at
+0.05 (the slope is still given), and the p-values of fewer than about 8 years take very few values, so that the FDR
+of a map of so few years finds little.
 
 Serial correlation: yearly values that depend on those of the years before (e.g. a slow recovery of the vegetation)
 make the Mann-Kendall test find significant trends too often. TEST chooses the test of each trend (TESTS):
@@ -60,6 +70,8 @@ References (monitoreo.references gives them, with those of the data, with each r
       Hydrology, 204(1–4), 182–196. https://doi.org/10.1016/S0022-1694(97)00125-X
     Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
       trend in hydrological series. Hydrological Processes, 16(9), 1807–1829. https://doi.org/10.1002/hyp.1095
+    Hussain, M. M., & Mahmud, I. (2019). pyMannKendall: A python package for non parametric Mann Kendall family of
+      trend tests. Journal of Open Source Software, 4(39), 1556. https://doi.org/10.21105/joss.01556
     Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
       multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.
       https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
@@ -235,8 +247,11 @@ def yearly_collection(spec, region, res, step, part, metric='mean'):
 
 
 def _z_of(tau, n):
-	"""Mann-Kendall Z of the images TAU and N (years): tau * sqrt(9 n (n - 1) / (2 (2 n + 5)))."""
-	return tau.multiply(n.multiply(n.subtract(1)).multiply(9).divide(n.multiply(2).add(5).multiply(2)).sqrt())
+	"""Mann-Kendall Z of the images TAU and N (years), with the continuity correction: (S - sign(S)) / sqrt(n (n - 1)
+	(2 n + 5) / 18), S = tau n (n - 1) / 2 (0 when |S| <= 1)."""
+	s = tau.multiply(n.multiply(n.subtract(1)).divide(2))
+	sd = n.multiply(n.subtract(1)).multiply(n.multiply(2).add(5)).divide(18).sqrt()
+	return s.abs().subtract(1).max(0).multiply(s.gte(0).multiply(2).subtract(1)).divide(sd)
 
 
 def _sum(images):
@@ -490,8 +505,14 @@ def mann_kendall(years, values):
 		return n, None, None, None
 	s = sum((pts[j][1] > pts[i][1]) - (pts[j][1] < pts[i][1]) for i in range(n) for j in range(i + 1, n))
 	tau = s / (n * (n - 1) / 2)
-	z = tau * math.sqrt(9 * n * (n - 1) / (2 * (2 * n + 5)))
+	z = mk_z(s, n)
 	return n, tau, z, math.erfc(abs(z) / math.sqrt(2))
+
+
+def mk_z(s, n):
+	"""Mann-Kendall Z of S (the number of pairs that rise minus those that fall) of N values, with the continuity
+	correction: (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18), 0 when S = 0."""
+	return 0.0 if s == 0 else (s - math.copysign(1, s)) / math.sqrt(n * (n - 1) * (2 * n + 5) / 18)
 
 
 def lag_r(series, k):
