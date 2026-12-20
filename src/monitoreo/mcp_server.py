@@ -1287,7 +1287,7 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	rows = res['rows']
 	summary = {k: res.get(k) for k in ('title', 'reference', 'threshold', 'min_years', 'step', 'unit', 'scale',
 	                                    'episodes', 'summary', 'csv', 'episodes_csv', 'chart', 'readme', 'parameters',
-	                                    'references', 'credits', 'manual')}
+	                                    'references', 'credits', 'manual', 'episode_maps')}
 	summary['rows'] = rows if len(rows) <= 120 else rows[:120]
 	if len(rows) > 120:
 		summary['rows_note'] = f'the first 120 of {len(rows)} steps: all of them in the CSV'

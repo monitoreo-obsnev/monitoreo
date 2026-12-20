@@ -139,10 +139,33 @@ def test_json_in_the_help_of_the_commands_with_tables(command, capsys):
 	assert '--json' in capsys.readouterr().out
 
 
-def test_no_json_in_the_commands_without_tables(capsys):
+def test_no_json_in_the_commands_without_tables_nor_files(capsys):
 	with pytest.raises(SystemExit):
-		cli.main(['image', *SOURCE, '--region', REGION, *DATES, '--out', 'x.tif', '--json'])
+		cli.main(['info', 'NDVI', '--json'])
 	assert 'unrecognized arguments: --json' in capsys.readouterr().err
+
+
+@pytest.mark.parametrize('command', cli.FILE_COMMANDS)
+def test_json_in_the_help_of_the_commands_that_write_files(command, capsys):
+	with pytest.raises(SystemExit):
+		cli.main([command, '--help'])
+	assert '"files"' in capsys.readouterr().out
+
+
+def test_json_of_the_files_written(monkeypatch, capsys, connected):
+	"""image --json: the file written, its README, parameters, warnings and references (their texts), as JSON."""
+	res = {'file': 'x.tif', 'name': 'NDVI', 'grid': {'width': 2, 'height': 3}, 'resolution': 10.0, 'images': 4,
+	       'unit': '[unitless]', 'min': 0.1, 'max': float('nan'), 'readme': 'x.README.txt',
+	       'parameters': 'x.parameters.json', 'warnings': ['few images'], 'credits': ['Copernicus'],
+	       'references': [{'text': 'Rouse et al. (1974)', 'doi': None}], 'manual': [], 'classes': None}
+	_fake(monkeypatch, 'download_image', res)
+	cli.main(['image', *SOURCE, '--region', REGION, *DATES, '--out', 'x.tif', '--json'])
+	out = capsys.readouterr()
+	got = json.loads(out.out)
+	assert got == {'files': [{'file': 'x.tif', 'name': 'NDVI', 'readme': 'x.README.txt', 'parameters': 'x.parameters.json',
+	                          'unit': '[unitless]', 'min': 0.1, 'resolution': 10.0, 'warnings': ['few images'],
+	                          'references': ['Rouse et al. (1974)'], 'credits': ['Copernicus']}]}
+	assert 'x.tif: NDVI' in out.err
 
 
 def test_the_warnings_of_the_dates_after_connecting(monkeypatch, capsys):
@@ -175,3 +198,13 @@ def test_json_takes_the_numbers_of_numpy():
 	import numpy as np
 	assert cli._plain(np.int64(3)) == 3 and cli._plain(np.float32(np.nan)) is None and cli._plain(np.bool_(True)) is True
 	assert cli._plain([np.float64(1.5), {'a': np.inf}]) == [1.5, {'a': None}]
+
+
+def test_the_services_that_write_files_keep_their_signature():
+	"""The services of the commands with --json, which note the files they write, keep their arguments: monitoreo run
+	reads them for its outputs (--out)."""
+	import inspect
+	from monitoreo import services
+	wrapped = cli._FilesWritten(services)
+	for name in ('time_series', 'download_image', 'anomalies', 'download_comparison'):
+		assert inspect.signature(getattr(wrapped, name)) == inspect.signature(getattr(services, name))

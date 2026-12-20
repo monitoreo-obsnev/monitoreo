@@ -189,3 +189,43 @@ def _episodes(rows, threshold, step='monthly'):
 			run.append(r)
 	close()
 	return out
+
+
+def episode_map(episode, step, reference, season=None):
+	"""The arguments of the map of the standardized anomaly on each pixel of an EPISODE (one of of_series, of STEP)
+	against the years of REFERENCE ([first, last day]), for compare_map and download_comparison with z: the same days of
+	the year (the season of the episode: its steps, from the first day of the first to the last day of the last, within
+	the SEASON of the series; an annual step, the SEASON or the whole year), the mean of the years of the episode
+	against those of the reference. Its values are those of each pixel, not those of the region (the spatial statistic
+	of the series): the map shows where the episode was. None for an episode across the new year (its days are not
+	those of one year: the map of each year), and for a reference of less than MIN_YEARS years (the map in z needs
+	them). The steps of a daily episode are its days (the z of the series compares each with the days within DAY_WINDOW
+	of it in the reference years: the map, only with the same days)."""
+	from .composite import _md
+	first, last = _date(episode['start']), _date(episode['end'])
+	r0, r1 = _date(reference[0]), _date(reference[1])
+	if r1.year - r0.year + 1 < MIN_YEARS:
+		return None
+	ref = [r0.isoformat(), r1.isoformat()]
+	other = [f'{first.year}-01-01', f'{last.year}-12-31']
+	if step == 'annual':
+		days = tuple(season) if season else None
+		if season and _md(2001, season[1]) < _md(2001, season[0]):  # across the new year: the seasons of its years
+			other = [f'{first.year}-{season[0]}', f'{last.year + 1}-{season[1]}']
+			ref = [f'{r0.year}-{season[0]}' if _md(r0.year, season[0]) >= r0 else ref[0],
+			       f'{r1.year + 1}-{season[1]}']
+	else:
+		if step == 'monthly':
+			nxt = dt.date(last.year + (last.month == 12), last.month % 12 + 1, 1)
+			last = nxt - dt.timedelta(days=1)
+		elif step == '16-day':
+			last = min(last + dt.timedelta(days=15), dt.date(last.year, 12, 31))
+		if season and _md(2001, season[1]) >= _md(2001, season[0]):  # within the season of the series
+			first, last = max(first, _md(first.year, season[0])), min(last, _md(last.year, season[1]))
+		if first.year != last.year:
+			return None
+		days = (first.strftime('%m-%d'), last.strftime('%m-%d'))
+		if days == ('01-01', '12-31'):
+			days = None
+	return {'start': ref[0], 'end': ref[1], 'other_start': other[0], 'other_end': other[1],
+	        'season': list(days) if days else None, 'z': True}

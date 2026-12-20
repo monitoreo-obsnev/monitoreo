@@ -24307,6 +24307,41 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// anomalies.episode_map: the arguments of the map of the standardized anomaly on each pixel of the EPISODE (of STEP)
+	// against the years of REFERENCE ([first, last]): {start, end, other_start, other_end, season (null: the whole
+	// year), z}, for the comparison of periods with z; null for an episode across the new year or a reference of less
+	// than ANOMALY_MIN_YEARS years
+	function episodeMap(episode, step, reference, season) {
+		var first = date(episode.start), last = date(episode.end), days = null;
+		var r0 = date(reference[0]), r1 = date(reference[1]);
+		function md(y, x) {  // MM-DD in the year Y (29 February: the 28th in common years)
+			var m = Number(x.slice(0, 2));
+			return ymd(y, m, Math.min(Number(x.slice(3, 5)), daysInMonth(y, m)));
+		}
+		if (r1.getUTCFullYear() - r0.getUTCFullYear() + 1 < ANOMALY_MIN_YEARS) return null;
+		var ref = [iso(r0), iso(r1)], other = [first.getUTCFullYear() + '-01-01', last.getUTCFullYear() + '-12-31'];
+		if (step === 'annual') {
+			days = season ? [season[0], season[1]] : null;
+			if (season && md(2001, season[1]) < md(2001, season[0])) {  // across the new year: the seasons of its years
+				other = [first.getUTCFullYear() + '-' + season[0], (last.getUTCFullYear() + 1) + '-' + season[1]];
+				ref = [md(r0.getUTCFullYear(), season[0]) >= r0 ? r0.getUTCFullYear() + '-' + season[0] : ref[0],
+					(r1.getUTCFullYear() + 1) + '-' + season[1]];
+			}
+		} else {
+			if (step === 'monthly') last = ymd(last.getUTCFullYear(), last.getUTCMonth() + 1,
+				daysInMonth(last.getUTCFullYear(), last.getUTCMonth() + 1));
+			else if (step === '16-day') last = minDate(addDays(last, 15), ymd(last.getUTCFullYear(), 12, 31));
+			if (season && md(2001, season[1]) >= md(2001, season[0])) {  // within the season of the series
+				first = maxDate(first, md(first.getUTCFullYear(), season[0]));
+				last = minDate(last, md(last.getUTCFullYear(), season[1]));
+			}
+			if (first.getUTCFullYear() !== last.getUTCFullYear()) return null;
+			days = [iso(first).slice(5), iso(last).slice(5)];
+			if (days[0] === '01-01' && days[1] === '12-31') days = null;
+		}
+		return {start: ref[0], end: ref[1], other_start: other[0], other_end: other[1], season: days, z: true};
+	}
+
 	// anomalies.of_series: the anomalies of the series ROWS of one feature ([{date, value}]) against the REFERENCE
 	// [first, last]: {rows: [{date, value, part, reference_mean, reference_std, reference_n, z}], episodes, summary}
 	function anomalyOfSeries(rows, step, reference, threshold, minYears, wins, season) {
@@ -25629,7 +25664,7 @@ var MonitorEO = (function () {
 		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
-		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
@@ -25874,6 +25909,9 @@ var MonitorEO = (function () {
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Regi\u00f3n', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
 			anomalyRefNote: 'la app toma la referencia como dos fechas dentro del periodo',
+			episodeMap: 'Mapa del episodio',
+			episodeMapNote: 'D\u00f3nde fue: la anomal\u00eda estandarizada de cada p\u00edxel en los d\u00edas del episodio frente a los ' +
+				'a\u00f1os de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
 			countStatic: 'una capa fija no tiene im\u00e1genes que contar: elige una variable con fechas',
 			countTitle: 'Im\u00e1genes y observaciones v\u00e1lidas de %s',
 			countAxis: 'Observaciones v\u00e1lidas por p\u00edxel',
@@ -26296,6 +26334,9 @@ var MonitorEO = (function () {
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
 			anomalyRefNote: 'the app takes the reference as two dates inside the period',
+			episodeMap: 'Map of the episode',
+			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
+				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
 			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
 			countTitle: 'Images and valid observations of %s',
 			countAxis: 'Valid observations per pixel',
@@ -29354,6 +29395,7 @@ var MonitorEO = (function () {
 						return [x.region, t('e_' + x.sign), x.start, x.end, x.steps, num(x.peak, 3), num(x.intensity, 3),
 							num(x.mean_z, 3)];
 					})), 'Table'));
+					w = w.concat(episodeMapWidgets(episodes, step, ref, s.season));
 				}
 				show(w.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
 					csvWidget(rows, mo.ANOMALY_COLUMNS, name, e)],
@@ -29364,6 +29406,32 @@ var MonitorEO = (function () {
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
+	}
+
+	// The map of an episode of the anomalies (anomalies.episode_map): the strongest first; its button sets the dates,
+	// the season and Compare with (z) of the panel, with the metric of the series, and adds the map
+	function episodeMapWidgets(episodes, step, ref, season) {
+		var items = episodes.map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
+			.filter(function (p) { return p.m; })
+			.sort(function (a, b) { return Math.abs(b.x.peak) - Math.abs(a.x.peak); });
+		if (!items.length) return [];
+		var chosen = 0;
+		var choice = select(items.map(function (p, i) {
+			return {value: i, label: p.x.start + ' \u2013 ' + p.x.end + ' \u00b7 ' + p.x.region + ' \u00b7 z ' + num(p.x.peak, 2)};
+		}), 0, function (v) { chosen = v; }, '250px');
+		return [row(choice, button(t('episodeMap'), function () {
+			var m = items[chosen].m;
+			state.period = [m.start, m.end];
+			state.other = [m.other_start, m.other_end];
+			state.seasonOn = !!m.season;
+			if (m.season) state.season = [m.season[0], m.season[1]];
+			state.compareOn = state.zOn = true;
+			state.temporal = 'period';
+			state.mapMetric = state.stepMetric;
+			state.mapLayer = 'index';
+			render();
+			addMap();
+		})), ui.Label(t('episodeMapNote'), SMALL)];
 	}
 
 	// The chart of the anomalies of a feature: the z of each step as bars (brown below 0, green above), with the
@@ -31586,7 +31654,7 @@ var MonitorEO = (function () {
 		}), state.analysis, function (v) { state.analysis = v; }, '270px');
 		w.push(row(ui.Label(t('paramsAnalysis')), analysisSelect));
 		var box = ui.Textbox({placeholder: t('paramsHint'), value: state.paramsText,
-			onChange: function (v) { state.paramsText = v; }, style: {width: '320px'}});
+			onChange: function (v) { state.paramsText = v; }, style: {stretch: 'horizontal', margin: '4px 0'}});  // as wide as the panel
 		paramsBox = box;
 		w.push(box);
 		w.push(row(button(t('paramsShow'), showParameters), button(t('paramsApply'), function () {

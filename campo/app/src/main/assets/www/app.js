@@ -1744,6 +1744,12 @@
     $('about').appendChild(box);
   }
   drawFeedback('');
+  // the button of the header: Settings, at its links of feedback (as the Earth Engine app has them at its top)
+  $('btn-feedback').onclick = function () {
+    showTab('settings');
+    var box = $('about').querySelector('.feedback');
+    if (box) setTimeout(function () { box.scrollIntoView({behavior: 'smooth', block: 'center'}); }, 0);
+  };
 
   // A new version of the app: the newest APK (Android) or .ipa (iPhone) attached to the releases of monitoreo, looked
   // for at most once a day (and with the button of Settings). Whether the APK installed is signed with the release key

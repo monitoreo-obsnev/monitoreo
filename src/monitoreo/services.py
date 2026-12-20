@@ -1712,7 +1712,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	_episodes) and the chart of the z to CHART (PNG). Returns {'rows': [{region, date, value, reference_mean,
 	reference_std, reference_n, z}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
-	'unit', 'title'}."""
+	'unit', 'title', 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
+	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
 	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -1742,6 +1743,10 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	       'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
 	       'title': title}
+	# where each episode was: the map of its standardized anomaly on each pixel (compare_map, z), with the same metric
+	out['episode_maps'] = [{'region': e['region'], 'start': e['start'], 'end': e['end'],
+	                        'map': (lambda m: m and dict(m, metric=metric))(
+	                            anomaly.episode_map(e, step, ref, season))} for e in out['episodes']]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'metric': metric,
 		        'stat': stat, 'reference': f'{ref[0]}/{ref[1]}', 'threshold': threshold, 'min_years': min_years,

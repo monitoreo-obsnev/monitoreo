@@ -96,6 +96,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The map of an episode of the standardized anomalies on each pixel: `anomalies` gives `episode_maps`, for each episode the arguments of `compare_map` with `z` (its days of the year in its years against the reference years), and the command line prints those of the strongest episode; the QGIS plugin adds the map of the episode chosen to the map (Map of, in the window of the anomalies), and the Earth Engine app has **Map of the episode** under the episodes, which sets the dates, the season and Compare with (z) of the panel.
+- **Command line**: The commands that write files (`image`, `trend-map`, `compare-map`, `figure`, `recovery-map`, `ring`) take `--json` too: `{"files": [...]}`, each file with its README, parameters, warnings and references; the commands with tables add the files they write to their JSON.
+- **Assistant**: The models of the cloud see the arguments that the models of Ollama do not (the pixel size `scale`, the range of the colours `vmin` and `vmax`, `crs`, and the trend test of `area_by_class` and `interannual` of the comparisons), within their budget of 180,000 characters; those of Ollama keep under 90,000.
+- **Earth Engine app, Results viewer, Field app**: The box of the parameters of the app is as wide as the panel; the results viewer has a link **Feedback** at the top of each page (to its links of GitHub and the anonymous form), and the field app a button ✉ in its header, as the app has them at its top.
+
 ### [v0.3.133](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.133) · 2026-12-20 · package 0.3.143
 
 - **Earth Engine app, QGIS plugin**: What the package computes is now in both: the trend table and map with `deseasonalize` (Each year from its months, step annual), the standardized anomalies of the time series and their episodes (`anomalies`: reference period and threshold), the recovery after a disturbance with its parameters (`recovery_metrics`), and the statistics of the whole region without bands (`region_stats` without `zones`: mean, standard deviation, coefficient of variation, minimum, percentiles 5, 50 and 95 and maximum); in QGIS also the control ring of the time series and of the recovery (gap and width) and the difference of two periods in standardized anomalies (`z`). Their parameters are copied, saved and applied in both.
