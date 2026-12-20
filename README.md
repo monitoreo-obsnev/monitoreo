@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **All tools** (fix): The Mann-Kendall test of the trends (trend tables and maps, also with Hamed-Rao and TFPW) has the continuity correction, as the trends of the recovery metrics: with few years it no longer finds significant trends too often (8.3 % instead of 5 % with 4 years, 6.1 % with 8); a trend of 4 years or fewer is never significant at 0.05.
+- **All tools** (fix): The Mann-Kendall test of the trends (trend tables and maps, also with Hamed-Rao and TFPW) has the continuity correction, as the trends of the recovery metrics: with few years it no longer finds significant trends too often (8.3 % instead of 5 % with 4 years, 6.1 % with 8); a trend of 4 years or fewer is never significant at 0.05. The trend maps of variables with tied values (days, counts) no longer find trends too often either: their tau and Z are those of the trend tables.
 
 ### [v0.3.135](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.135) · 2026-12-20 · package 0.3.145
 

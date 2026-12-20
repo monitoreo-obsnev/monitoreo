@@ -4276,11 +4276,24 @@ var MonitorEO = (function () {
 		return withYears(yearlyImages(s, region, step, part, metric));
 	}
 
-	// trends._z_of: with the continuity correction, (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18), S = tau n (n - 1) / 2
-	function zOf(tau, n) {
-		var s = tau.multiply(n.multiply(n.subtract(1)).divide(2));
+	// trends._s_image: S of Mann-Kendall of SERIES ({year: image}), pair by pair (the tau of Earth Engine is tau-b)
+	function sImage(series) {
+		var years = Object.keys(series).map(Number).sort(function (a, b) { return a - b; }), pairs = [];
+		years.forEach(function (a, i) {
+			years.slice(i + 1).forEach(function (b) { pairs.push(series[b].subtract(series[a]).signum()); });
+		});
+		return sumImages(pairs);
+	}
+
+	// trends._tau_of: S / (n (n - 1) / 2), masked with fewer than 2 years
+	function tauOf(s, n) {
+		return s.divide(n.multiply(n.subtract(1)).divide(2)).updateMask(n.gte(2));
+	}
+
+	// trends._z_of: with the continuity correction, (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18)
+	function zOf(s, n) {
 		var sd = n.multiply(n.subtract(1)).multiply(n.multiply(2).add(5)).divide(18).sqrt();
-		return s.abs().subtract(1).max(0).multiply(s.gte(0).multiply(2).subtract(1)).divide(sd);
+		return s.abs().subtract(1).max(0).multiply(s.gte(0).multiply(2).subtract(1)).divide(sd).updateMask(n.gte(2));
 	}
 
 	// trends._sum
@@ -4360,18 +4373,20 @@ var MonitorEO = (function () {
 		if (test === 'tfpw') {
 			var blended = tfpwImages(series, slope, n, y0)[0], nb;
 			if (blended.length) {
-				var bcol = withYears(blended);
-				nb = bcol.select('value').count().toDouble();
-				tau = bcol.select('value').reduce(ee.Reducer.kendallsCorrelation()).select('value_tau');
+				nb = withYears(blended).select('value').count().toDouble();
+				var bs = {};
+				blended.forEach(function (y) { bs[y[0]] = y[1].rename('value').toDouble(); });
+				var sb = sImage(bs);
+				tau = tauOf(sb, nb);
+				z = zOf(sb, nb).updateMask(nb.gte(2).and(n.gte(3)));
 			} else {  // a single year: no blended values
-				nb = ee.Image.constant(0).toDouble();
-				tau = ee.Image.constant(0).toDouble().updateMask(0);
+				tau = z = ee.Image.constant(0).toDouble().updateMask(0);
 			}
-			z = zOf(tau, nb).updateMask(nb.gte(2).and(n.gte(3)));
 			tau = tau.updateMask(z.mask());
 		} else {
-			tau = col.select('value').reduce(ee.Reducer.kendallsCorrelation()).select('value_tau');
-			z = zOf(tau, n);
+			var sAll = sImage(series);
+			tau = tauOf(sAll, n);
+			z = zOf(sAll, n);
 			if (test === 'hamed-rao') {
 				z = z.divide(hamedRaoImage(series, slope, n, y0).sqrt()).updateMask(n.gte(3));
 				tau = tau.updateMask(n.gte(3));
