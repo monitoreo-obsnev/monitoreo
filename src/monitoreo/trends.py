@@ -195,6 +195,34 @@ def _yearly_images(spec, region, res, step, part, metric):
 	return out
 
 
+def _deseasonalized_images(spec, region, res, metric):
+	"""[(year, image 'value')] as deseasonalized_years computes the yearly values of a region, on each pixel: the
+	METRIC of the images of each month of each year; the mean of each month over the years (the climatology); and for
+	each year the mean of those of the months with a value plus the mean of the anomalies of its months with a value
+	(each against its own mean), masked where the year has fewer months with a value than half of the months with a
+	value in any year (rounded up)."""
+	col = variables.collection(spec, region, res)
+	composite.check_metric(metric)
+	composite.check_step(metric, 'monthly')  # the snow melt-out day: one per year, not one per month
+	monthly = {}
+	for u, year, a, b in seasonal_bins(spec, 'monthly'):
+		monthly.setdefault(year, {})[u] = composite.reduce_span(col, metric, a, b).rename('value').toDouble()
+	if not monthly:
+		raise ValueError('the period has no month')
+	months = sorted({u for parts_ in monthly.values() for u in parts_})
+	clim = {u: ee.ImageCollection.fromImages([parts_[u] for parts_ in monthly.values() if u in parts_]).mean()
+	        .rename('value') for u in months}
+	means = ee.ImageCollection.fromImages(list(clim.values()))
+	base = means.mean().rename('value')
+	need = means.count().rename('value').toDouble().divide(2).ceil()  # 9 months: 5
+	out = []
+	for year, parts_ in sorted(monthly.items()):
+		anomalies = ee.ImageCollection.fromImages([img.subtract(clim[u]).rename('value') for u, img in sorted(parts_.items())])
+		value = base.add(anomalies.mean().rename('value'))
+		out.append((year, value.updateMask(anomalies.count().rename('value').gte(need)).rename('value')))
+	return out
+
+
 def _with_years(images):
 	return ee.ImageCollection.fromImages(
 		[ee.Image.constant(year).toFloat().rename('t').updateMask(value.mask()).addBands(value) for year, value in images])
@@ -261,12 +289,16 @@ def _tfpw_images(series, slope, n, first):
 	return blended, r1
 
 
-def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_years=MIN_YEARS, test='mk'):
+def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_years=MIN_YEARS, test='mk',
+                deseasonalize=False):
 	"""ee.Image with the bands of OUTPUTS (see the docstring of the module) of the trend of PART of STEP of the
 	variable SPEC over REGION, on pixels of RES metres, with the trend test TEST (TESTS); masked where there are
-	fewer than MIN_YEARS years."""
+	fewer than MIN_YEARS years. DESEASONALIZE (STEP 'annual'): the value of each year on each pixel from its monthly
+	anomalies, every month weighing the same (see _deseasonalized_images), as trend_table with deseasonalize."""
 	test = check_test(test)
-	images = _yearly_images(spec, region, res, step, part, metric)
+	check_deseasonalize(deseasonalize, step)
+	images = (_deseasonalized_images(spec, region, res, metric) if deseasonalize else
+	          _yearly_images(spec, region, res, step, part, metric))
 	col = _with_years(images)
 	first = float(composite.windows(spec['period'], spec['season'])[0][0])
 	n = col.select('value').count().toDouble().rename('n')  # a double: (n + 1) / 2 and 9 n (n - 1) / ... not truncated
@@ -294,6 +326,13 @@ def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_yea
 	intercept = sen.select('offset').add(slope.multiply(first))
 	out = ee.Image.cat([slope, tau, z, p, intercept, n.toFloat()]).rename(list(OUTPUTS))
 	return out.updateMask(n.gte(min_years))
+
+
+def check_deseasonalize(deseasonalize, step):
+	"""Refuses DESEASONALIZE with a STEP other than 'annual' (before Earth Engine)."""
+	if deseasonalize and step != 'annual':
+		raise ValueError("deseasonalize is for step 'annual' (the year from its months); the monthly and 16-day steps "
+		                 'already compare each part of the year with itself')
 
 
 def check_fdr(fdr, alpha=None):

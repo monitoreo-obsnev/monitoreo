@@ -462,6 +462,8 @@ def check(spec, what='region'):
 			raise ValueError(f"give the region as a dictionary with one of: {', '.join(REGION_KEYS)}")
 		raise ValueError(f"give one region: {', '.join(REGION_KEYS)}")
 	k = keys[0]
+	if k == 'bbox':
+		_bbox(spec[k])
 	if what == 'within' and k == 'point' and not spec.get('buffer'):
 		raise ValueError('within takes a region with an area: give the point a buffer (metres)')
 	if k == 'biome_id':
@@ -490,6 +492,16 @@ def check(spec, what='region'):
 	if spec.get('within') is not None:
 		check(spec['within'], 'within')
 	return k
+
+
+def _bbox(v):
+	"""Error if V is not a box [west, south, east, north] of four numbers in degrees, the south below the north."""
+	try:
+		w, s, e, n = [float(x) for x in v]
+	except (TypeError, ValueError):
+		raise ValueError(f'bbox is [west, south, east, north] in degrees, four numbers, not {v!r}') from None
+	if not s < n:  # (not its range: a box beyond the world, as the extent of a map zoomed out, is cut by Earth Engine)
+		raise ValueError(f'bbox is [west, south, east, north] in degrees, the south below the north, not {v!r}')
 
 
 def municipality_codes(v):

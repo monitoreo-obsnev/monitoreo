@@ -269,7 +269,7 @@ def test_the_assistant_knows_the_profile(mcp):
 	assert 'The seasonal profile of one or two indices on two axes («NDSI and NDVI by day of the year»): doy with ' \
 	       'interannual' in text
 	assert 'other_variable (and other_sensor) for the right axis' in text
-	assert '(else each axis goes from the minimum to the maximum of the values of its own variable)' in text
+	assert '(else each axis spans the values of its own variable)' in text
 	assert 'indices: -1 to 1' not in text
 	tools = _model_tools(mcp)
 	series = next(t['function'] for t in tools if t['function']['name'] == 'time_series')

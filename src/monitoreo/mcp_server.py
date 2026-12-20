@@ -1317,7 +1317,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
-	stem = _stem('trend', _data(variable, sensor, source), step, start, end, _test_stem(test))
+	stem = _stem('trend', _data(variable, sensor, source), step, start, end, _test_stem(test),
+	             'deseasonalized' if deseasonalize else None)
 	res = services.trend_table(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, alpha=alpha, test=test, csv=_out(stem, 'csv'),
 	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage,
@@ -1342,13 +1343,13 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
               band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
               where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
               quick: bool = False, percentiles: Optional[List[float]] = None, preview: bool = True,
-              fdr: Optional[float] = None):
+              fdr: Optional[float] = None, deseasonalize: bool = False):
 	"""Map of the trend of a part of the year computed on each pixel (see trend_table): part is the month (1-12)
 	with step 'monthly', 1-23 with '16-day', nothing with 'annual'; output 'slope' (Sen, per year), 'tau', 'z',
 	'p_value', 'intercept' or 'n' (years with data); alpha (e.g. 0.05) keeps only the significant pixels, or fdr
 	(e.g. 0.1, instead of alpha) those significant at that false discovery rate of Benjamini-Hochberg over all the
-	pixels of the region (fewer false positives among many pixels; Wilks 2016 recommends fdr = 2 alpha; the result
-	gives its threshold p_star and the number of pixels m). Returns
+	pixels of the region (fewer false positives among many pixels; Wilks 2016: fdr = 2 alpha; the result gives its
+	threshold p_star and pixels m). test, deseasonalize: as trend_table. Returns
 	the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview. quick: only the tiles, at once
 	(without the preview, and with a fixed colour ramp instead of that of the map). percentiles (default [1, 99]) or
 	vmin and vmax: the colour ramp (tau and p_value: fixed). Required: region, start and end, and variable and sensor
@@ -1358,10 +1359,11 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
 	thumb = None if quick or not preview else _out(_stem('trend', _data(variable, sensor, source), step, part, output,
-	                                                     _test_stem(test), f'fdr{fdr:g}' if fdr else None), 'png')
+	                                                     _test_stem(test), 'deseasonalized' if deseasonalize else None,
+	                                                     f'fdr{fdr:g}' if fdr else None), 'png')
 	res = services.trend_map(region, variable, sensor, start, end, step, part, output, metric, season=season,
 	                         quality=quality, alpha=alpha, test=test, vmin=vmin, vmax=vmax, thumbnail=thumb, quick=quick,
-	                         where=where, percentiles=percentiles, fdr=fdr, **source)
+	                         where=where, percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize, **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1374,7 +1376,8 @@ def download_trend(region: dict, variable: Optional[str] = None, sensor: Optiona
                    band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                    band_offset: Optional[float] = None, unit: Optional[str] = None,
                    where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
-                   percentiles: Optional[List[float]] = None, fdr: Optional[float] = None) -> str:
+                   percentiles: Optional[List[float]] = None, fdr: Optional[float] = None,
+                   deseasonalize: bool = False) -> str:
 	"""Download the trend of a part of the year on each pixel (see trend_map) to a GeoTIFF on this computer with
 	the bands slope, tau, z, p_value, intercept and n (alpha or fdr: only the significant pixels, see trend_map). For
 	small regions (Earth Engine computes it in tiles).
@@ -1385,11 +1388,11 @@ def download_trend(region: dict, variable: Optional[str] = None, sensor: Optiona
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
 	stem = _stem('trend', _data(variable, sensor, source), step, part, start, end, _test_stem(test),
-	             f'fdr{fdr:g}' if fdr else None)
+	             'deseasonalized' if deseasonalize else None, f'fdr{fdr:g}' if fdr else None)
 	return _text(services.download_trend(region, variable, sensor, start, end, step, part, metric, season=season,
 	                                     quality=quality, alpha=alpha, test=test, resolution=resolution, crs=crs,
 	                                     path=_out(stem, 'tif'), where=where, vmin=vmin, vmax=vmax,
-	                                     percentiles=percentiles, fdr=fdr, **source))
+	                                     percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize, **source))
 
 
 @tool

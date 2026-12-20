@@ -46,7 +46,7 @@
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
                                                      a reference period against another, by part of the year
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
-                        [--alpha A | --fdr Q] [--out F.tif]
+                        [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--out F.tif]
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
@@ -145,6 +145,13 @@ product level). The recipe of download is a YAML
 file with the variables, their metrics and the pixel sizes of the study area and of its ecoregions (see
 monitoreo.recipe). The report of publish is a YAML file with its texts and the results of an analysis (see
 monitoreo.publish); the site is --site, the variable MONITOREO_SITE or ~/MonitorEO/visor.
+
+The commands that print tables take --json: their tables as JSON on the standard output, {"rows": [...]} (and the
+other tables of the command by name: episodes of anomalies, classes and stats of burn, maps and classes of landcover),
+with the values unrounded (NaN as null), and the rest of what they say on the standard error, e.g.
+monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2020-01-01 --end 2020-12-31 --json
+| jq '.rows[].value'. The errors of the arguments (a region, a date, a metric, a statistic, a variable or a sensor
+that is not in the catalog...) stop the command before it connects to Earth Engine.
 """
 
 import argparse
@@ -185,9 +192,9 @@ def _landcover(args, services):
 		return
 	_table([{'key': m['key'], 'map': m['name'], 'resolution_m': m['resolution_m'], 'coverage': m['coverage'],
 	         'years': m['years'], 'default_year': m['default_year']} for m in d['maps']],
-	       ['key', 'map', 'resolution_m', 'coverage', 'years', 'default_year'])
+	       ['key', 'map', 'resolution_m', 'coverage', 'years', 'default_year'], 'maps')
 	print()
-	_table(d['classes'], ['key', 'name', 'help'])
+	_table(d['classes'], ['key', 'name', 'help'], 'classes')
 	print(f"\n{d['rule']} E.g. --where '[{{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
 	      f"[\"water\", \"built\"]}}]'; monitoreo landcover --map CORINE lists the classes of a map.")
 
@@ -220,6 +227,8 @@ SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-
                   'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain',
                   'categorical': '--categorical'}
 TREND_TESTS = ('mk', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
+DESEASONALIZE_HELP = ('with --step annual: each year from its monthly anomalies, every month weighing the same (not the '
+                      'mean of its images, which weighs more the months with more clear images)')
 TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), hamed-rao (its variance corrected for the autocorrelation '
              'of the yearly values, Hamed & Rao 1998) or tfpw (trend-free pre-whitening, Yue et al. 2002)')
 
@@ -491,11 +500,110 @@ def _view_zenith(text):
 	return False if v == 'off' else v
 
 
-def _table(rows, cols):
+# --json: the tables of a command as JSON on the standard output (_table keeps them; _emit_json writes them at the
+# end), and the rest of what it says on the standard error
+JSON_TABLES = None
+
+
+def _table(rows, cols, name='rows'):
+	"""Print the ROWS with the columns COLS; with --json, keep them (with those columns, their values as computed) as
+	the table NAME of the JSON that the command writes at the end."""
+	if JSON_TABLES is not None:
+		key, k = name, 2
+		while key in JSON_TABLES:  # (a command with two tables of the same kind: rows, rows_2)
+			key, k = f'{name}_{k}', k + 1
+		JSON_TABLES[key] = [{c: _plain(r.get(c)) for c in cols} for r in rows]
+		return
 	widths = {c: max(len(c), *(len(str(r.get(c, ''))) for r in rows)) if rows else len(c) for c in cols}
 	print('  '.join(c.ljust(widths[c]) for c in cols))
 	for r in rows:
 		print('  '.join(str(r.get(c, '')).ljust(widths[c]) for c in cols))
+
+
+def _plain(v):
+	"""V as JSON takes it: NaN and infinities as null, dates as text."""
+	import math
+	if hasattr(v, 'item') and not isinstance(v, (list, tuple, dict, str)) and getattr(v, 'ndim', 0) == 0:
+		v = v.item()  # a number of NumPy: that of Python
+	if isinstance(v, float) and not math.isfinite(v):
+		return None
+	if isinstance(v, (list, tuple)):
+		return [_plain(x) for x in v]
+	if isinstance(v, dict):
+		return {k: _plain(x) for k, x in v.items()}
+	return v if v is None or isinstance(v, (str, int, float, bool)) else str(v)
+
+
+# the commands that print tables: they take --json
+JSON_COMMANDS = ('list', 'classes', 'parks', 'units', 'seas', 'burnt', 'datasets', 'community', 'landcover',
+                 'projects', 'series', 'recovery', 'anomalies', 'count', 'stats', 'transect', 'trend', 'compare',
+                 'areas', 'timelapse', 'burn', 'run')
+JSON_HELP = ('print the tables as JSON on the standard output, {"rows": [...]} (and the other tables of the command '
+             'by name, e.g. episodes), with their values unrounded; the rest goes to the standard error')
+
+
+def _emit_json(stdout):
+	"""Write the tables kept by _table (--json) to STDOUT, the standard output of the command."""
+	stdout.write(json.dumps(JSON_TABLES, ensure_ascii=False, default=str) + '\n')
+	stdout.flush()
+
+
+# whether the commands that compute run first until their first request to Earth Engine (_before_earth_engine): the
+# tests that fake the services turn it off (their services never ask Earth Engine: the command would run twice)
+CHECK_BEFORE_EARTH_ENGINE = True
+
+
+class _AsksEarthEngine(BaseException):
+	"""The first request to Earth Engine of the run of _before_earth_engine (a BaseException: the services that catch
+	the errors of Earth Engine do not catch it)."""
+
+
+def _before_earth_engine(command):
+	"""Run COMMAND (a function that computes, without arguments) before connecting to Earth Engine, with its output
+	dropped, until its first request to Earth Engine: an error of the arguments that the services find before asking
+	Earth Engine (a region, a date, a metric, a statistic, a variable or a sensor...) then stops the command at once with
+	its message, without connecting (nor asking the broker of the shared account for a token). Then the command runs
+	again, connected, from the start."""
+	import contextlib
+	import io
+	import warnings
+	import ee
+	from ee import ee_exception
+	if not CHECK_BEFORE_EARTH_ENGINE or ee.data.is_initialized():
+		return
+	original = ee_exception.EEException.__init__
+
+	def asks(self, *a, **k):  # the error of a request to Earth Engine without connecting: stop there
+		if a and 'not initialized' in str(a[0]):
+			raise _AsksEarthEngine
+		original(self, *a, **k)
+	global JSON_TABLES
+	tables = None if JSON_TABLES is None else dict(JSON_TABLES)
+	out, err = io.StringIO(), io.StringIO()
+	ee_exception.EEException.__init__ = asks
+	try:
+		# its warnings (of the dates of the data...) once, in the run connected: those of this run are dropped and not
+		# remembered (catch_warnings clears the registry of the warnings shown)
+		with warnings.catch_warnings(), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+			command()
+	except _AsksEarthEngine:
+		pass
+	except SystemExit:  # its own error (and the usage of argparse), before Earth Engine
+		sys.stdout.write(out.getvalue())
+		sys.stderr.write(err.getvalue())
+		raise
+	except KeyError as e:  # a variable or a sensor that the catalog does not have (catalog.find); else a bug: the run
+		message = str(e.args[0]) if e.args else ''  # connected shows it
+		if 'not in the catalog' not in message:
+			return
+		sys.stdout.write(out.getvalue())
+		sys.stderr.write(err.getvalue())
+		sys.exit(f'ERROR: {message}')
+	except Exception:  # noqa: BLE001 - any other error: the run connected says it
+		pass
+	finally:
+		ee_exception.EEException.__init__ = original
+		JSON_TABLES = tables  # the run connected keeps them again
 
 
 # the options of several numbers, which also take them with commas (see _list_args)
@@ -534,6 +642,21 @@ def _check_json(args):
 
 
 def main(argv=None):
+	"""The command line: monitoreo COMMAND ... (see the docstring of this module)."""
+	global JSON_TABLES
+	JSON_TABLES = None
+	stdout = sys.stdout
+	try:
+		out = _main(argv)
+	finally:
+		sys.stdout = stdout  # (--json: the rest went to the standard error)
+	if JSON_TABLES is not None:
+		_emit_json(stdout)
+	return out
+
+
+def _main(argv):
+	global JSON_TABLES
 	from . import about
 	parser = argparse.ArgumentParser(prog='monitoreo', description=about.DESCRIPTION['en'],
 	                                 epilog=f"{about.ACKNOWLEDGEMENTS['en']} How to cite: {about.CITATION}")
@@ -845,9 +968,7 @@ def main(argv=None):
 		p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
-			p.add_argument('--deseasonalize', action='store_true',
-			               help='with --step annual: each year from its monthly anomalies, every month weighing the same '
-			                    '(not the mean of its images, which weighs more the months with more clear images)')
+			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
 		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 		p.add_argument('--scale', type=float)
 		p.add_argument('--csv')
@@ -871,6 +992,7 @@ def main(argv=None):
 			                                        '12) or the 16-day period (1 to 23)')
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
+			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
 			p.add_argument('--alpha', type=float, help='only the pixels whose trend has p_value below ALPHA, e.g. 0.05 '
 			                                         '(the others NoData)')
 			p.add_argument('--fdr', type=float, metavar='Q',
@@ -1082,8 +1204,13 @@ def main(argv=None):
 	p.add_argument('--browser', action='store_true', help='open it in the browser instead of in a window of its own')
 	p.add_argument('--no-browser', action='store_true', help='open neither a window nor the browser (only the server)')
 	p.add_argument('--no-update', action='store_true', help='do not install the last version of GitHub before starting')
+	for name in JSON_COMMANDS:
+		sub.choices[name].add_argument('--json', action='store_true', help=JSON_HELP)
 	args = parser.parse_args(_list_args(sys.argv[1:] if argv is None else argv))
 	_check_json(args)  # before Earth Engine
+	if getattr(args, 'json', False):  # the tables to the standard output, as JSON; the rest to the standard error
+		JSON_TABLES = {}
+		sys.stdout = sys.stderr
 	if args.cmd in computes and not (args.cmd == 'areas' and args.landcover):  # what it computes, or its error before
 		args.source = _source(args, computes[args.cmd])  # Earth Engine
 	elif args.cmd == 'areas':
@@ -1147,6 +1274,7 @@ def main(argv=None):
 		checked = _parameters(args, run, quiet=True)  # its errors before Earth Engine
 		from . import services
 		services.set_app('cli')  # a tool of MonitorEO: without a project, its shared account
+		_before_earth_engine(lambda: _run(args, checked, services))  # the errors of its values, before connecting
 		services.init(args.project, warn=False)
 		try:
 			return _run(args, checked, services)
@@ -1225,6 +1353,7 @@ def main(argv=None):
 			return _download(args, services)
 		finally:
 			_quota_notice(services)
+	_before_earth_engine(lambda: _compute(args, services))  # the errors of the arguments, before connecting
 	services.init(args.project, warn=False)
 	try:
 		_compute(args, services)
@@ -1289,6 +1418,10 @@ def _run(args, checked, services):
 	if isinstance(res, dict) and isinstance(res.get('rows'), list):
 		shown['rows'] = len(res['rows'])
 	print(json.dumps(shown, ensure_ascii=False, indent=1, default=str))
+	for key in ('rows', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
+		table = (res or {}).get(key)
+		if isinstance(table, list) and table and all(isinstance(r, dict) for r in table):
+			_table(table, list(dict.fromkeys(c for r in table for c in r)), key)
 	if checked['not_applied']:
 		print(f"WARNING: computed without: {parameters.text(checked['not_applied'])}", file=sys.stderr)
 
@@ -1394,7 +1527,7 @@ def _compute(args, services):
 		      + '; '.join(r['text'] for r in references.cite('find_burnt_areas', {'region': region})['references']))
 		return
 	if args.cmd == 'seas':
-		seas = [dict(s, BOUNDS=' '.join(f'{b:g}' for b in s['BOUNDS']))
+		seas = [dict(s, BOUNDS=s['BOUNDS'] if JSON_TABLES is not None else ' '.join(f'{b:g}' for b in s['BOUNDS']))
 		        for s in services.find_seas(args.text, args.limit)]
 		_table(_fmt(seas), ['MRGID', 'NAME', 'AREA_KM2', 'BOUNDS'])
 		if not seas:
@@ -1528,8 +1661,10 @@ def _anomalies(args, services, progress):
 		                         csv=args.csv, chart=args.png, progress=progress, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
-	if res['episodes']:
-		_table(_fmt(res['episodes']), services.EPISODE_COLUMNS)
+	if JSON_TABLES is not None:  # --json: the z of each step too
+		_table(res['rows'], services.ANOMALY_COLUMNS)
+	if res['episodes'] or JSON_TABLES is not None:
+		_table(_fmt(res['episodes']), services.EPISODE_COLUMNS, 'episodes')
 	else:
 		print(f"No episode with |z| ≥ {res['threshold']:g}")
 	for name, s in res['summary'].items():
@@ -1611,7 +1746,7 @@ def _trend_or_compare_map(args, services):
 		region = json.loads(args.region)
 		if args.cmd == 'trend-map':
 			res = services.download_trend(region, step=args.step, part=args.part, test=args.test, alpha=args.alpha,
-			                              fdr=args.fdr, **same)
+			                              fdr=args.fdr, deseasonalize=args.deseasonalize, **same)
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
 			                                   temporal=args.temporal, interannual=args.interannual, z=args.z, **same)
@@ -1697,7 +1832,7 @@ def _areas(args, services):
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	if res['mode'] == 'transitions':
-		_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) else v) for k, v in r.items()}
+		_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
 		        for r in res['by_landcover']], ['region', 'from_label', 'to_label', 'ha', 'percent'])
 		print()
 		for region, ha in res['changed_ha'].items():
@@ -1709,7 +1844,7 @@ def _areas(args, services):
 		return
 	cols = ['region', 'class', 'label'] + (['landcover'] if res['mode'] == 'landcover' else []) + \
 		(['group_label'] if res.get('by_group') is not None else []) + ['ha', 'percent']  # the biome of an ecoregion
-	_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) else v) for k, v in r.items()}
+	_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
 	        for r in res['rows'] if r.get('ha')], cols)
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
@@ -1726,9 +1861,13 @@ def _timelapse(args, services):
 		                         progress=lambda d, t: print(f'  {d}/{t} frames', file=sys.stderr), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
-	_table([{'frame': i, 'label': f['label'], 'images': f['images'],
-	         'colours': f"{f['min']:.4g} to {f['max']:.4g}" if f.get('min') is not None else ''}
-	        for i, f in enumerate(res['frames'], 1)], ['frame', 'label', 'images', 'colours'])
+	if JSON_TABLES is not None:  # --json: the range of the colours of each frame as numbers
+		_table([{'frame': i, 'label': f['label'], 'images': f['images'], 'min': f.get('min'), 'max': f.get('max')}
+		        for i, f in enumerate(res['frames'], 1)], ['frame', 'label', 'images', 'min', 'max'])
+	else:
+		_table([{'frame': i, 'label': f['label'], 'images': f['images'],
+		         'colours': f"{f['min']:.4g} to {f['max']:.4g}" if f.get('min') is not None else ''}
+		        for i, f in enumerate(res['frames'], 1)], ['frame', 'label', 'images', 'colours'])
 	print(f"\n{res['file']}: {res['name']} | {res['n_frames']} frames, {res['fps']:g} per second | colours "
 	      f"{res['min']:.4g} to {res['max']:.4g} {res['unit']}".rstrip() + _stretch(res)
 	      + _documented(res))
@@ -1752,6 +1891,8 @@ def _transect(args, services):
 
 
 def _fmt(rows, digits=4):
+	if JSON_TABLES is not None:  # --json: the values as computed
+		return rows
 	return [{k: (f'{v:.{digits}g}' if isinstance(v, float) else v) for k, v in r.items()} for r in rows]
 
 
@@ -1800,21 +1941,23 @@ def _burn(args, services):
 		sys.exit(f'ERROR: {e}')
 
 	def cells(rows):  # hectares with a decimal, the rest with 4 digits, and nothing for the open ends of the classes
+		if JSON_TABLES is not None:  # --json: as computed
+			return rows
 		return [{k: '' if v is None else f'{v:.1f}' if k == 'ha' else f'{v:.4g}' if isinstance(v, float) else v
 		         for k, v in r.items()} for r in rows]
 	stats = services.RBR_COLUMNS  # region, mean, median, std, cv (%), p10, p90, min, max and ha
 	if res['index'] == 'RBR':
-		_table(cells(res['stats']), stats)
+		_table(cells(res['stats']), stats, 'stats')
 	elif res['index'] == 'RdNBR':
-		_table(cells(res['classes']), ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha'])
+		_table(cells(res['classes']), ['region', 'class', 'label', 'rdnbr_min', 'rdnbr_max', 'ha'], 'classes')
 		print()
 		for region, ha in (res.get('burned_ha') or {}).items():  # unchanged is not unburned (Miller & Thode 2007)
 			print(f'{region}: changed area (RdNBR >= {fire.RDNBR_BURNED:g}) {ha:.1f} ha')
 		if res.get('stats'):
 			print()
-			_table(cells(res['stats']), stats)
+			_table(cells(res['stats']), stats, 'stats')
 	else:
-		_table(cells(res['classes']), ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha'])
+		_table(cells(res['classes']), ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha'], 'classes')
 		print()
 		for region, ha in res['burned_ha'].items():
 			print(f'{region}: burned area (dNBR >= {fire.BURNED:g}) {ha:.1f} ha')

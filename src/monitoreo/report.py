@@ -610,7 +610,8 @@ def item_facts(tool, args, result=None, names=None):
 		facts.append(('Temporal aggregation', f"{_stat(metric)} of each {each} and, between the years, "
 		                                       f"{_stat(args.get('interannual') or 'mean')} (interannual value)"))
 	if tool in ('time_series', 'trend_table', 'compare_series', 'recovery_metrics', 'anomalies'):
-		facts.append(('Spatial statistic', _stat(args.get('stat') or 'mean')))
+		facts.append(('Spatial statistic', f"{_stat(args['stat'])} of the pixels" if args.get('stat') else
+		              'mean of the pixels (the default; median, percentiles... with stat)'))
 	ring = args.get('ring') if tool in ('time_series', 'recovery_metrics') else True if tool == 'control_ring' else None
 	if ring:
 		r = (result or {}).get('ring') if tool != 'control_ring' else result
@@ -697,6 +698,9 @@ def item_facts(tool, args, result=None, names=None):
 		facts.append(('Pixel size of the computation', f"{_num(result['scale'])} m"))
 	test = _trend_test(args) if tool in ('trend_table', 'trend_map', 'download_trend') or \
 		(tool == 'area_by_class' and args.get('trend')) else None
+	if args.get('deseasonalize') and tool in ('trend_table', 'trend_map', 'download_trend'):
+		facts.append(('Temporal aggregation', 'each year from its monthly anomalies (each month against its mean over '
+		                                      'the years), every month weighing the same'))
 	if test:
 		facts.append(('Trend test', test))
 	if tool == 'trend_table':
