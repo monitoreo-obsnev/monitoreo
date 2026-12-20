@@ -29,14 +29,15 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QPoint, Qt, QTime, QTimer
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                                 QPushButton, QScrollArea, QInputDialog, QMenu, QTabWidget, QToolButton, QVBoxLayout,
-                                 QWhatsThis, QWidget)
+                                 QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QToolButton,
+                                 QVBoxLayout, QWhatsThis, QWidget)
 
 from . import deps
 
 deps.setup_path()
 from monitoreo import (areas, assets, catalog, categorical, classes, fire, landcover, maps,  # noqa: E402
                        municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
+from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
 from monitoreo.publish import period_text  # noqa: E402
 
@@ -154,6 +155,8 @@ MIN_COVERAGE = 0.5  # the fraction of the check box of the minimum coverage of t
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
              'press Read: its bands, units, licence and how to cite it')
 ZONE_STATS = ['p25', 'p50', 'p75', 'mean']  # the statistics of each band of Gradients (of a categorical layer, mode)
+REGION_STATS = list(catalog.REGION_STATS)  # and of the whole region, without bands (services.region_stats)
+RECOVERY_STEPS = [('Monthly', 'monthly'), ('16 days', '16-day'), ('Annual', 'annual')]  # recovery.check
 # the analyses of the panel: the method that gives its parameters (its function of monitoreo.services and its
 # arguments, without its outputs: see monitoreo.parameters), what it is and its button
 PANEL = {
@@ -163,13 +166,15 @@ PANEL = {
 	'trend_map': ('trend_map_call', 'the trend map', 'Trend map'),
 	'map': ('map_call', 'the map (with Compare with, the difference of the periods)', 'Add the layer to the map'),
 	'areas': ('areas_call', 'the area by class', 'Compute the areas'),
-	'zones': ('zones_call', 'the statistics of each band', 'Statistics of each band'),
+	'zones': ('zones_call', 'the statistics of the region or of each band', 'Statistics of the region or each band'),
 	'transect': ('transect_call', 'the profile along the line', 'Profile along the line'),
 	'animation': ('animation_call', 'the animation', 'Make the animation'),
 	'export_map': ('export_map_call', 'the export of the map', 'Map (GeoTIFF)'),
 	'export_series': ('export_series_call', 'the export of the series', 'Series (CSV)'),
 	'burn': ('burn_call', 'the burn severity', 'Compute the severity'),
 	'images': ('images_call', 'the count of images and observations', 'Count images and observations'),
+	'anomalies': ('anomalies_call', 'the standardized anomalies of the series', 'Compute the anomalies'),
+	'recovery': ('recovery_call', 'the recovery after a disturbance', 'Compute the recovery'),
 }
 # the analysis of the panel of each analysis of monitoreo.parameters (the tiles of a map and its figure: its map)
 GROUPS = {'time_series': 'series', 'compare_series': 'series', 'trend_table': 'trend_table', 'trend_map': 'trend_map',
@@ -177,7 +182,7 @@ GROUPS = {'time_series': 'series', 'compare_series': 'series', 'trend_table': 't
           'rgb_map': 'map', 'download_rgb': 'map', 'compare_map': 'map', 'download_comparison': 'map',
           'area_by_class': 'areas', 'region_stats': 'zones', 'transect': 'transect', 'timelapse': 'animation',
           'export_image': 'export_map', 'time_series_to_drive': 'export_series', 'burn_severity': 'burn',
-          'image_count': 'images'}
+          'image_count': 'images', 'anomalies': 'anomalies', 'recovery_metrics': 'recovery'}
 # the analyses with Compare with: on for the comparisons of two periods, off for the others
 COMPARED = ('time_series', 'compare_series', 'map_layer', 'download_image', 'map_figure', 'rgb_map', 'download_rgb',
             'compare_map', 'download_comparison')
@@ -189,12 +194,14 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # (the pixel filters after the right axis of the chart by day of the year: the view zenith angle is enabled by the
 # variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
-          'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'quality', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
-          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
+          'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
+          'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'quality', 'trend_step',
+          'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
+          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
-COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
+COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'map_metric',
           'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
 REGION_LAYER = 'Region of the parameters'  # the temporary layers of a region or a line of some parameters
@@ -1133,7 +1140,8 @@ def panel_fields(analysis, params):
 	field('where', {'conditions': rows, 'landcover': cover}, 'where' in p)
 
 	# the options of the analysis
-	if analysis in ('time_series', 'compare_series', 'time_series_to_drive', 'trend_table'):
+	if analysis in ('time_series', 'compare_series', 'time_series_to_drive', 'trend_table', 'anomalies',
+	                'recovery_metrics'):
 		used.add('min_coverage')
 		try:
 			m = timeseries.check_min_coverage(p.get('min_coverage'))
@@ -1158,6 +1166,35 @@ def panel_fields(analysis, params):
 			             **({'collection': p['other_collection']} if p.get('other_collection') else {})) \
 				if p.get('other_variable') else None
 			field('doy_other', other, other is not None, 'other_variable')
+			used.add('ring')
+			field('ring', p.get('ring'), 'ring' in p)
+		else:  # the comparison and the export to Drive take no ring: unchecked, as these parameters say
+			field('ring', None, False)
+	elif analysis == 'anomalies':  # with the step, metric and statistic of Time series
+		take('step', choices=STEPS)
+		take('ts_metric', 'metric', METRICS)
+		take('stat', choices=STATS)
+		used.update(('reference', 'threshold', 'min_years'))
+		field('anomaly_reference', p.get('reference'), 'reference' in p, 'reference')
+		field('anomaly_threshold', p.get('threshold', defaults.get('threshold')), 'threshold' in p, 'threshold')
+		if p.get('min_years') not in (None, defaults.get('min_years')):
+			reports.append(missing('min_years', p['min_years'], f"the panel takes {defaults.get('min_years')} years of the "
+			                       'reference at least'))
+	elif analysis == 'recovery_metrics':  # with the metric and statistic of Time series
+		take('recovery_step', 'step', RECOVERY_STEPS)
+		take('ts_metric', 'metric', METRICS)
+		take('stat', choices=STATS)
+		used.update(('event', 'reference_years', 'equilibrium', 'ring', 'affected', 'control', 'pairs'))
+		field('recovery_event', p.get('event'), 'event' in p, 'event')
+		field('recovery_years', p.get('reference_years', defaults.get('reference_years')), 'reference_years' in p,
+		      'reference_years')
+		field('recovery_equilibrium', p.get('equilibrium', defaults.get('equilibrium')), 'equilibrium' in p,
+		      'equilibrium')
+		field('ring', p.get('ring'), 'ring' in p)
+		for k in ('affected', 'control', 'pairs'):  # the control in the panel: the ring of the region, or none
+			if p.get(k) is not None:
+				reports.append(missing(k, p[k], 'the panel takes the region as the affected area and, as the control, '
+				                       'its ring (Control ring) or none'))
 	elif analysis == 'image_count':  # the images and the valid observations of each step (in the group Time series)
 		take('step', choices=STEPS)
 	elif analysis == 'trend_table':
@@ -1165,11 +1202,15 @@ def panel_fields(analysis, params):
 		take('trend_metric', 'metric', METRICS)
 		take('trend_test', 'test', TREND_TESTS)
 		take('stat', choices=STATS)
+		used.add('deseasonalize')
+		field('trend_deseasonalize', bool(p.get('deseasonalize')), 'deseasonalize' in p, 'deseasonalize')
 	elif analysis in ('trend_map', 'download_trend'):
 		take('trend_step', 'step', TREND_STEPS)
 		take('trend_part', 'part')
 		take('trend_metric', 'metric', METRICS)
 		take('trend_test', 'test', TREND_TESTS)
+		used.add('deseasonalize')
+		field('trend_deseasonalize', bool(p.get('deseasonalize')), 'deseasonalize' in p, 'deseasonalize')
 		used.update(('alpha', 'fdr'))
 		if p.get('alpha') not in (None, ALPHA):
 			reports.append(missing('alpha', p['alpha'], f'the panel shows only the pixels with p < {ALPHA:g} '
@@ -1194,6 +1235,11 @@ def panel_fields(analysis, params):
 		if key == 'map':
 			field('map_kind', 'rgb' if analysis in ('rgb_map', 'download_rgb') else 'index', False, 'analysis')
 			colours('map_colours')
+			if analysis in ('compare_map', 'download_comparison'):  # the difference in standardized anomalies
+				used.add('z')
+				field('map_z', bool(p.get('z')), 'z' in p, 'z')
+			else:  # the map of a period: unchecked, as these parameters say
+				field('map_z', False, False, 'z')
 		if analysis == 'map_figure':
 			reports.append(missing('analysis', analysis, 'the panel adds the map as a layer (Add the layer to the map), '
 			                       'and Figure (print layout)… makes its figure in QGIS'))
@@ -1205,9 +1251,11 @@ def panel_fields(analysis, params):
 			zones = p.get('zones')
 			if isinstance(zones, dict) and zones.get('variable'):
 				field('zones', zones)
+			elif zones is None:  # the statistics of the whole region
+				field('zones', None, 'zones' in p)
 			else:
-				reports.append(missing('zones', zones, 'the panel computes the statistics of each band of a fixed layer '
-				                       'or class of a categorical layer (Gradients → Bands of)'))
+				reports.append(missing('zones', zones, 'the panel computes the statistics of the region, or of each band '
+				                       'of a fixed layer or class of a categorical layer (Gradients → Bands of)'))
 			if 'stats' in p:
 				field('stats', list(p['stats']) if isinstance(p['stats'], (list, tuple)) else [p['stats']])
 	elif analysis == 'area_by_class':
@@ -1896,6 +1944,24 @@ class MonitorEODock(QDockWidget):
 		                              'region (also the trend table and the export of the series)')
 		self.min_coverage.setChecked(False)  # off: also for the trend table and the export (the same statistic)
 		f.addRow(tr('Minimum coverage'), info(self.min_coverage, HELP['min_coverage']))
+		# the control ring around the region (services.time_series and recovery_metrics with ring): its series, that of
+		# the region and their difference, with the pixels of the ring matched by elevation
+		self.ring_on = QCheckBox(tr('and its control ring: gap'))
+		self.ring_gap, self.ring_width = QDoubleSpinBox(), QDoubleSpinBox()
+		for w, value in ((self.ring_gap, ring_control.DEFAULTS['gap']), (self.ring_width, ring_control.DEFAULTS['width'])):
+			w.setRange(0 if w is self.ring_gap else 1, 100000)
+			w.setDecimals(0)
+			w.setSuffix(' m')
+			w.setValue(value)
+			w.setEnabled(False)
+			self.ring_on.toggled.connect(w.setEnabled)
+		row = QHBoxLayout()
+		row.addWidget(self.ring_on)
+		row.addWidget(self.ring_gap)
+		row.addWidget(QLabel(tr('width')))
+		row.addWidget(self.ring_width)
+		row.addStretch()
+		f.addRow(tr('Control ring'), info(row, HELP['ring']))
 		chart = Section('Chart', summary=self.chart_summary)
 		self.chart_box = chart
 		f.addRow(chart)
@@ -1948,6 +2014,60 @@ class MonitorEODock(QDockWidget):
 		self.update_series_list()
 		page.addWidget(box)
 
+		box = Section('Standardized anomalies (z)')
+		self.group_boxes['anomalies'] = box
+		f = QFormLayout(box.content)
+		self.anomaly_start, self.anomaly_end = QLineEdit(), QLineEdit()
+		for w in (self.anomaly_start, self.anomaly_end):
+			w.setPlaceholderText(tr('YYYY-MM-DD'))
+			w.setMaximumWidth(100)
+		row = QHBoxLayout()
+		row.addWidget(self.anomaly_start)
+		row.addWidget(QLabel(tr('to')))
+		row.addWidget(self.anomaly_end)
+		row.addWidget(QLabel(tr('(empty: the whole period)')))
+		row.addStretch()
+		f.addRow(tr('Reference period'), info(row, HELP['anomaly_reference']))
+		self.anomaly_threshold = QDoubleSpinBox()
+		self.anomaly_threshold.setRange(0.1, 10)
+		self.anomaly_threshold.setDecimals(2)
+		self.anomaly_threshold.setSingleStep(0.5)
+		self.anomaly_threshold.setValue(services.anomaly.THRESHOLD)
+		f.addRow(tr('Threshold |z|'), info(self.anomaly_threshold, HELP['anomaly_threshold']))
+		b = QPushButton(tr('Compute the anomalies'))
+		b.setToolTip(tr('The z of each step of the time series (its step, metric and statistic) against the same part of '
+		                'the year in the reference years, and the episodes of steps with |z| at or beyond the threshold'))
+		b.clicked.connect(self.run_anomalies)
+		f.addRow(self.with_parameters(b, 'anomalies'))
+		page.addWidget(box)
+
+		box = Section('Recovery after a disturbance')
+		self.group_boxes['recovery'] = box
+		f = QFormLayout(box.content)
+		self.recovery_event = QLineEdit()
+		self.recovery_event.setPlaceholderText(tr('YYYY-MM-DD'))
+		self.recovery_event.setMaximumWidth(100)
+		f.addRow(tr('Event'), info(self.recovery_event, HELP['recovery_event']))
+		self.recovery_step = combo(RECOVERY_STEPS, 'monthly')
+		f.addRow(tr('Step'), self.recovery_step)
+		self.recovery_years = QSpinBox()
+		self.recovery_years.setRange(1, 30)
+		self.recovery_years.setValue(services.recovery.REFERENCE_YEARS)
+		f.addRow(tr('Years of the reference'), self.recovery_years)
+		self.recovery_equilibrium = QDoubleSpinBox()
+		self.recovery_equilibrium.setRange(0.001, 0.999)
+		self.recovery_equilibrium.setDecimals(3)
+		self.recovery_equilibrium.setSingleStep(0.01)
+		self.recovery_equilibrium.setValue(services.recovery.EQUILIBRIUM)
+		f.addRow(tr('Equilibrium'), self.recovery_equilibrium)
+		b = QPushButton(tr('Compute the recovery'))
+		b.setToolTip(tr('The metrics of Marcos et al. (2023) of the series of the region (the metric and statistic of '
+		                'Time series) after the event: impact, the times to the inflection point, to the reference and to '
+		                'the equilibrium; with Control ring, also those of the ring and of the difference'))
+		b.clicked.connect(self.run_recovery)
+		f.addRow(self.with_parameters(b, 'recovery'))
+		page.addWidget(box)
+
 		box = Section('Trends (Mann-Kendall and Sen)')
 		self.trends_box = box
 		box.setToolTip(tr("Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and "
@@ -1975,6 +2095,11 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Parts of the year'), info(self.trend_step, HELP['trend_step']))
 		f.addRow(tr('Metric of each year'), info(self.trend_metric, HELP['trend_metric']))
 		f.addRow(tr('Test'), info(self.trend_test, HELP['trend_test']))
+		self.trend_deseasonalize = QCheckBox(tr('each year from its months (each month weighs the same)'))
+		self.trend_step.currentIndexChanged.connect(
+			lambda i: self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual'))
+		self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual')
+		f.addRow(tr('Deseasonalize'), info(self.trend_deseasonalize, HELP['trend_deseasonalize']))
 		b = QPushButton(tr('Trend table of the region'))
 		b.setToolTip(tr('Trend of each part of the year of the statistic of the region (that of the time series)'))
 		b.clicked.connect(self.run_trend_table)
@@ -2015,6 +2140,10 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Metric between years'), info(self.interannual, HELP['interannual']))
 		self.map_kind = combo(MAP_KINDS, 'index')  # the map of the variable, its true colour or both
 		f.addRow(tr('Layer'), info(self.map_kind, HELP['map_kind']))
+		self.map_z = QCheckBox(tr('the difference in standardized anomalies (z), with Compare with'))
+		self.map_z.setEnabled(False)
+		self.compare_on.toggled.connect(self.map_z.setEnabled)
+		f.addRow(tr('Standardized'), info(self.map_z, HELP['map_z']))
 		colours = Section('Colours', summary=lambda: self.map_colours.summary())
 		self.map_colours_box = colours
 		f.addRow(colours)
@@ -2092,15 +2221,22 @@ class MonitorEODock(QDockWidget):
 		self.zone_variable.setCurrentIndex(max(0, self.zone_variable.findText('ELEVATION', Qt.MatchFlag.MatchStartsWith)))
 		self.zone_breaks = QLineEdit(s.value(SETTINGS + 'zone_breaks', '1500, 2000, 2500, 3000'))
 		self.zone_breaks.setPlaceholderText(tr('e.g. 1500, 2000, 2500'))
+		self.zones_on = QCheckBox(tr('by'))  # unchecked: the statistics of the whole region
+		self.zones_on.setChecked(True)
+		self.zones_on.toggled.connect(self.zone_variable.setEnabled)
+		self.zones_on.toggled.connect(lambda on: self.zone_variable_changed())
 		row = QHBoxLayout()
+		row.addWidget(self.zones_on)
 		row.addWidget(self.zone_variable, 1)
 		row.addWidget(self.zone_breaks, 1)
 		f.addRow(tr('Bands of'), info(row, HELP['zones']))
 		self.zone_variable.currentIndexChanged.connect(lambda i: self.zone_variable_changed())
 		self.zone_variable_changed()
-		b = QPushButton(tr('Statistics of each band'))
+		b = QPushButton(tr('Statistics of the region or each band'))
 		b.setToolTip(tr('The percentiles 25, 50 and 75 and the mean of the map of the variable (with the options of the group '
-		             'Map) in each band of the elevation (or of another fixed layer), over each feature of the region'))
+		             'Map) in each band of the elevation (or of another fixed layer), over each feature of the region; '
+		             'with Bands of unchecked, the mean, standard deviation, coefficient of variation, minimum, '
+		             'percentiles 5, 50 and 95 and maximum of the whole region'))
 		b.clicked.connect(self.run_zones)
 		f.addRow(self.with_parameters(b, 'zones'))
 		self.line_layer = QgsMapLayerComboBox()
@@ -3162,7 +3298,11 @@ class MonitorEODock(QDockWidget):
 		return []
 
 	def put_zones(self, value, given, name):
-		"""The bands of a fixed layer or the classes of a categorical layer VALUE ({'variable', 'sensor', 'breaks'})."""
+		"""The bands of a fixed layer or the classes of a categorical layer VALUE ({'variable', 'sensor', 'breaks'});
+		none: the statistics of the whole region (Bands of unchecked)."""
+		self.zones_on.setChecked(value is not None)
+		if value is None:
+			return []
 		which = {k: value.get(k) for k in ('variable', 'sensor')}  # the other keys: reported below
 		i = item_index(self.zone_variable, test=lambda v: same_variable(v, which))
 		if i < 0:
@@ -3178,11 +3318,80 @@ class MonitorEODock(QDockWidget):
 				out.append(missing(f'{name}.breaks', value['breaks'], self.zone_breaks.toolTip()))
 		return out
 
+	def put_ring(self, value, given, name):
+		"""The control ring of the series or the recovery VALUE (True or {gap, width}; none: unchecked)."""
+		if not value:
+			self.ring_on.setChecked(False)
+			return []
+		ring = ring_control.check(value)
+		out = [missing(f'{name}.{k}', ring[k], 'the panel matches the pixels of the ring by elevation, without exclude '
+		               'or within') for k in ('exclude', 'within') if ring.get(k)]
+		if ring.get('match') not in (None, ['ELEVATION']):
+			out.append(missing(f'{name}.match', ring['match'], 'the panel matches the pixels of the ring by elevation'))
+		self.ring_on.setChecked(True)
+		self.ring_gap.setValue(float(ring['gap']))
+		self.ring_width.setValue(float(ring['width']))
+		return out
+
+	def put_anomaly_reference(self, value, given, name):
+		"""The reference period of the anomalies VALUE ([first, last day]; none: the whole period)."""
+		if value is None:
+			self.anomaly_start.setText('')
+			self.anomaly_end.setText('')
+			return []
+		if not isinstance(value, (list, tuple)) or len(value) != 2:
+			return [missing(name, value, 'the reference period is [first day, last day] (YYYY-MM-DD)')]
+		self.anomaly_start.setText(str(value[0])[:10])
+		self.anomaly_end.setText(str(value[1])[:10])
+		return []
+
+	def put_anomaly_threshold(self, value, given, name):
+		return self.put_number(self.anomaly_threshold, value, name)
+
+	def put_recovery_event(self, value, given, name):
+		self.recovery_event.setText('' if value is None else str(value)[:10])
+		return []
+
+	def put_recovery_years(self, value, given, name):
+		return self.put_number(self.recovery_years, value, name)
+
+	def put_recovery_equilibrium(self, value, given, name):
+		return self.put_number(self.recovery_equilibrium, value, name)
+
+	@staticmethod
+	def put_number(box, value, name):
+		"""The number VALUE in the spin box BOX, or the report of why not (out of its range, or more decimals than
+		it shows): the box would change it silently."""
+		try:
+			v = float(value)
+		except (TypeError, ValueError):
+			return [missing(name, value, 'not a number')]
+		decimals = box.decimals() if hasattr(box, 'decimals') else 0
+		if not box.minimum() <= v <= box.maximum() or round(v, decimals) != v:
+			return [missing(name, value, f'the panel takes {box.minimum():g} to {box.maximum():g}'
+			                + (f' with {decimals} decimals at most' if decimals else ', whole numbers'))]
+		box.setValue(v if decimals else int(v))
+		return []
+
+	def put_trend_deseasonalize(self, value, given, name):
+		"""Each year from its months: only with the annual step."""
+		if value and self.trend_step.currentData() != 'annual':
+			return [missing(name, value, "deseasonalize is for step 'annual' (the year from its months)")]
+		self.trend_deseasonalize.setChecked(bool(value))
+		return []
+
+	def put_map_z(self, value, given, name):
+		self.map_z.setChecked(bool(value))
+		return []
+
 	def put_stats(self, value, given, name):
-		"""The statistics of each band: those of the panel (ZONE_STATS; the mode, of a categorical layer)."""
-		want = ['mode'] if (self.variable.currentData() or {}).get('categorical') else ZONE_STATS
-		return [] if list(value) == want else [missing(name, value, f"the panel computes {', '.join(want)} in each "
-		                                                            'band')]
+		"""The statistics of each band, or of the whole region: those of the panel (ZONE_STATS or REGION_STATS; the
+		mode, of a categorical layer)."""
+		whole = not self.zones_on.isChecked()
+		want = ['mode'] if (self.variable.currentData() or {}).get('categorical') else \
+			REGION_STATS if whole else ZONE_STATS
+		where = 'over the whole region (Bands of unchecked)' if whole else 'in each band'
+		return [] if list(value) == want else [missing(name, value, f"the panel computes {', '.join(want)} {where}")]
 
 	def put_area_map(self, value, given, name):
 		"""The land cover map of Area by class VALUE ({'landcover', 'year', 'other_year'}): its year (by default its
@@ -4135,12 +4344,18 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		step, metric, stat = self.step.currentData(), self.ts_metric.currentData(), self.stat.currentData()
 		other = self.other_period()
+		if other and self.ring_on.isChecked():
+			raise ValueError('The control ring is for the time series of the region, not the comparison of two periods: '
+			                 'uncheck Compare with or Control ring')
 		if other:
 			if step not in trends.STEPS:
 				raise ValueError('To compare periods, choose the step Monthly, 16 days or Annual')
 			return 'compare_series', dict(region=region, **var, other_start=other[0], other_end=other[1], step=step,
 			                              metric=metric, stat=stat, **self.coverage_args())
 		doy = self.doy.isChecked() and step != 'annual'  # a line per year: not with a value per year
+		if doy and self.ring_on.isChecked():
+			raise ValueError('The control ring is for the series by date, not the chart by day of the year: uncheck '
+			                 'Line per year or Control ring')
 		profile = self.doy_args(var) if doy else {}
 		if profile.get('other_variable'):
 			# each axis with the filters the user chose, not the greyed out ones of the variable of the left axis (all of
@@ -4156,7 +4371,91 @@ class MonitorEODock(QDockWidget):
 			# harmonize is only there as false (unchecked): kept, as services._other_spec passes it on to the right axis
 			var = dict(var, quality=quality)
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
-		                           **self.coverage_args())
+		                           **self.coverage_args(), **self.ring_args())
+
+	def ring_args(self):
+		"""{'ring': {gap, width}} (in metres) when Control ring is checked, else {}."""
+		if not self.ring_on.isChecked():
+			return {}
+		ring = {'gap': self.ring_gap.value(), 'width': self.ring_width.value()}
+		ring_control.check(ring)  # before Earth Engine
+		return {'ring': ring}
+
+	def anomalies_call(self):
+		"""The standardized anomalies of the time series of the panel ('anomalies', its arguments: the step, metric and
+		statistic of Time series, the reference period, empty for the whole one, and the threshold); ValueError if the
+		fields are not valid."""
+		region, var = self.region(), self.variable_args()
+		ref = [self.anomaly_start.text().strip(), self.anomaly_end.text().strip()]
+		if any(ref) and not all(ref):
+			raise ValueError('Give both days of the reference period (YYYY-MM-DD), or neither for the whole period')
+		args = dict(region=region, **var, step=self.step.currentData(), metric=self.ts_metric.currentData(),
+		            stat=self.stat.currentData(), reference=ref if all(ref) else None,
+		            threshold=round(self.anomaly_threshold.value(), 2), **self.coverage_args())
+		services.anomaly.check(args['step'], args.get('start'), args.get('end'), args['reference'], args['threshold'])
+		return 'anomalies', args
+
+	def recovery_call(self):
+		"""The recovery after a disturbance ('recovery_metrics', its arguments: the event, step, years of the reference
+		and equilibrium of its group, the metric and statistic of Time series and, with Control ring, the ring of the
+		region as the control); ValueError if the fields are not valid."""
+		region, var = self.region(), self.variable_args()
+		args = dict(region=region, **var, event=self.recovery_event.text().strip(),
+		            step=self.recovery_step.currentData(), metric=self.ts_metric.currentData(),
+		            stat=self.stat.currentData(), reference_years=self.recovery_years.value(),
+		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(), **self.ring_args())
+		services.recovery.check(args['step'], args['event'], args.get('start'), args.get('end'),
+		                        args['reference_years'], args['equilibrium'], args.get('season'))
+		return 'recovery_metrics', args
+
+	def run_anomalies(self):
+		"""The standardized anomalies (services.anomalies, see anomalies_call), in a window with their chart, table and
+		episodes."""
+		call = self.call_of('anomalies')
+		if not call:
+			return
+		analysis, args = call
+		tmp = tempfile.mkdtemp(prefix='monitoreo_')
+
+		def work():
+			return services.anomalies(csv=os.path.join(tmp, 'anomalies.csv'), **args)
+
+		def done(res):
+			from monitoreo import charts
+			if not any(r['z'] is not None for r in res['rows']):
+				self.message('No step has a z: the reference needs at least 3 years with a value of each part of the '
+				             'year', 'Warning')
+				return
+			path = os.path.join(tmp, 'anomalies.png')
+			try:  # in the main thread (matplotlib)
+				charts.anomalies_png(res['rows'], res['threshold'], path, res['title'], source=res.get('data_source'))
+				res['chart'] = path
+			except ImportError:
+				res['chart'] = None
+			res.update(kind='anomalies', label=f"Anomalies: {res['title']}", call=parameters.make(analysis, args))
+			self.add_result(res)
+
+		self.run_task(f"Standardized anomalies of {data_name(args)}", work, done)
+
+	def run_recovery(self):
+		"""The recovery after a disturbance (services.recovery_metrics, see recovery_call), in a window with its chart
+		and the table of its metrics."""
+		call = self.call_of('recovery')
+		if not call:
+			return
+		analysis, args = call
+		tmp = tempfile.mkdtemp(prefix='monitoreo_')
+
+		def work():
+			return services.recovery_metrics(csv=os.path.join(tmp, 'recovery.csv'), **args)
+
+		def done(res):
+			from .results import recovery_chart
+			res['chart'] = recovery_chart(res, os.path.join(tmp, 'recovery.png'))  # in the main thread
+			res.update(kind='recovery', label=f"Recovery: {res['title']}", call=parameters.make(analysis, args))
+			self.add_result(res)
+
+		self.run_task(f"Recovery of {data_name(args)}", work, done)
 
 	def images_call(self):
 		"""The count of the images and the valid observations of each step of the panel ('image_count', its arguments:
@@ -4399,7 +4698,12 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		return 'trend_table', dict(region=region, **var, step=self.trend_step.currentData(),
 		                           metric=self.trend_metric.currentData(), test=self.trend_test.currentData(),
-		                           stat=self.stat.currentData(), **self.coverage_args())
+		                           stat=self.stat.currentData(), **self.coverage_args(), **self.deseasonalize_args())
+
+	def deseasonalize_args(self):
+		"""{'deseasonalize': True} for the annual step with Deseasonalize checked (each year from its months), else {}."""
+		on = self.trend_deseasonalize.isChecked() and self.trend_step.currentData() == 'annual'
+		return {'deseasonalize': True} if on else {}
 
 	def run_trend_table(self):
 		call = self.call_of('trend_table')
@@ -4436,7 +4740,7 @@ class MonitorEODock(QDockWidget):
 		                              metric=self.trend_metric.currentData(),
 		                              alpha=ALPHA if self.trend_alpha.isChecked() else None,
 		                              fdr=self.trend_fdr_q.value() if self.trend_fdr.isChecked() else None,
-		                              test=self.trend_test.currentData(),
+		                              test=self.trend_test.currentData(), **self.deseasonalize_args(),
 		                              **self.trend_colours.args(services.download_trend))
 
 	def run_trend_map(self):
@@ -4479,8 +4783,10 @@ class MonitorEODock(QDockWidget):
 		"""The breaks of the bands of a fixed layer, greyed out for a categorical layer (ECOREGION, BIOME): its classes
 		are the zones."""
 		klass = bool((self.zone_variable.currentData() or {}).get('categorical'))
-		self.zone_breaks.setEnabled(not klass)
-		self.zone_breaks.setToolTip(tr('The classes of the layer are the zones: no breaks') if klass else '')
+		on = self.zones_on.isChecked() if hasattr(self, 'zones_on') else True  # unchecked: the whole region
+		self.zone_breaks.setEnabled(on and not klass)
+		self.zone_breaks.setToolTip(tr('The classes of the layer are the zones: no breaks') if klass else
+		                            '' if on else tr('Bands of unchecked: the statistics of the whole region'))
 
 	def area_kind_changed(self):
 		"""The map and year for the classes of a land cover map, the breaks for the classes of the variable; neither
@@ -4581,6 +4887,10 @@ class MonitorEODock(QDockWidget):
 		"""The statistics of the map of the variable in each band of a fixed layer or class of a categorical layer
 		('region_stats' with zones, its arguments); ValueError if the fields are not valid."""
 		region, var = self.region(), self.variable_args()
+		klass = bool((self.variable.currentData() or {}).get('categorical'))
+		if not self.zones_on.isChecked():  # the statistics of the whole region (services.region_stats without zones)
+			return 'region_stats', dict(region=region, **self.map_options(var),
+			                            stats=['mode'] if klass else list(REGION_STATS))
 		z = self.zone_variable.currentData() or {}
 		zones = {'variable': z.get('variable'), 'sensor': z.get('sensor')}
 		if not z.get('categorical'):  # the bands of a fixed layer; those of a categorical layer are its classes
@@ -4596,9 +4906,19 @@ class MonitorEODock(QDockWidget):
 		if not call:
 			return
 		analysis, args = call
-		stats, zones = args['stats'], args['zones']
+		stats, zones = args['stats'], args.get('zones')
 		klass = stats == ['mode']
 		tmp = tempfile.mkdtemp(prefix='monitoreo_')
+		if zones is None:  # the statistics of the whole region: a table
+			def whole():
+				return services.region_stats(csv=os.path.join(tmp, 'region_stats.csv'), **args)
+
+			def shown(res):
+				res.update(kind='stats', chart=None, label=f'Statistics of {data_name(args)}',
+				           call=parameters.make(analysis, args))
+				self.add_result(res)
+
+			return self.run_task(f'Statistics of {data_name(args)}', whole, shown)
 
 		def work():
 			return services.region_stats(csv=os.path.join(tmp, 'zones.csv'), **args)
@@ -4743,6 +5063,8 @@ class MonitorEODock(QDockWidget):
 		opts = self.map_options(var)  # no temporal metric for the fixed layers
 		if other:
 			opts.update(other_start=other[0], other_end=other[1])
+			if self.map_z.isChecked():  # the difference in standardized anomalies (services.compare_map with z)
+				opts['z'] = True
 		analysis = 'download_comparison' if other else 'download_rgb' if self.map_kind_chosen() == 'rgb' else \
 			'download_image'
 		if not (self.variable.currentData() or {}).get('categorical'):  # a categorical layer: the colours of its classes

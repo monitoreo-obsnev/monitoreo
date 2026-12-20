@@ -3364,6 +3364,28 @@ var MonitorEO = (function () {
 			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs)));
 	}
 
+	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
+	// pixels of the image VALUE over each feature of REGIONS
+	function regionStats(value, regions, scale, crs, entry) {
+		var red = ee.Reducer.count().combine(ee.Reducer.mean(), '', true).combine(ee.Reducer.stdDev(), '', true)
+			.combine(ee.Reducer.min(), '', true).combine(ee.Reducer.percentile([5, 50, 95]), '', true)
+			.combine(ee.Reducer.max(), '', true);
+		return ee.Image(value).rename('value').reduceRegions(withGrid({collection: regions, reducer: red, tileScale: 4},
+			gridArgs(entry, scale, crs)));
+	}
+
+	// The rows of the evaluated FEATURES of regionStats: {region, mean, std, cv (100 std / mean, composite.cv_number:
+	// null with a mean of 0), min, p5, p50, p95, max, n_pixels}
+	function regionStatsRows(features) {
+		return features.map(function (f) {
+			var p = f.properties, v = function (k) { return p[k] === undefined ? null : p[k]; };
+			var mean = v('mean'), sd = v('stdDev');
+			return {region: String(p.name), mean: mean, std: sd,
+				cv: mean === null || sd === null || mean === 0 ? null : 100 * sd / mean, min: v('min'), p5: v('p5'),
+				p50: v('p50'), p95: v('p95'), max: v('max'), n_pixels: v('count')};  // (as region_stats: none without a count)
+		});
+	}
+
 	// The rows of the evaluated FEATURES of zoneStats for the zones of LEGEND (breakClasses)
 	function zoneRows(features, legend) {
 		var out = [];
@@ -4151,6 +4173,91 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// trends._deseasonalized_images: [[year, image 'value']] of each year on each pixel from the METRIC of its months
+	// (trends.deseasonalized_years on each pixel): the mean of the means of its months over the years plus the mean of
+	// the anomalies of its months with a value, masked where the year has fewer of them than half of the months with a
+	// value in any year (rounded up)
+	function deseasonalizedImages(s, region, metric) {
+		onlyMetric(entryOf(s), metric || 'mean');
+		var col = collection(s, region);
+		var red = metric || 'mean';
+		checkMetric(red);
+		checkStep(red, 'monthly');  // the snow melt-out day: one per year, not one per month
+		var monthly = {}, months = {};
+		seasonalBins(s, 'monthly').forEach(function (b) {
+			monthly[b[1]] = monthly[b[1]] || {};
+			monthly[b[1]][b[0]] = reduceSpan(col, red, b[2], b[3]).rename('value').toDouble();
+			months[b[0]] = true;
+		});
+		if (!Object.keys(monthly).length) throw new Error('the period has no month');
+		return deseasonalize(monthly, Object.keys(months));
+	}
+
+	// The yearly images of deseasonalizedImages from the images MONTHLY ({year: {month: image 'value'}}) of the MONTHS
+	// with a value in any year
+	function deseasonalize(monthly, months) {
+		var years = Object.keys(monthly).map(Number).sort(function (a, b) { return a - b; });
+		var clim = {};
+		months.forEach(function (u) {
+			clim[u] = ee.ImageCollection.fromImages(years.filter(function (y) { return monthly[y][u]; })
+				.map(function (y) { return monthly[y][u]; })).mean().rename('value');
+		});
+		var means = ee.ImageCollection.fromImages(Object.keys(clim).map(function (u) { return clim[u]; }));
+		var base = means.mean().rename('value');
+		var need = means.count().rename('value').toDouble().divide(2).ceil();  // 9 months: 5
+		return years.map(function (y) {
+			var anomalies = ee.ImageCollection.fromImages(Object.keys(monthly[y]).sort(function (a, b) { return a - b; })
+				.map(function (u) { return monthly[y][u].subtract(clim[u]).rename('value'); }));
+			var value = base.add(anomalies.mean().rename('value'));
+			return [y, value.updateMask(anomalies.count().rename('value').gte(need)).rename('value')];
+		});
+	}
+
+	// trends.deseasonalized_years: the yearly values of each region from its MONTHLY values ([{region, part 1-12, year,
+	// value, n_pixels, n_images}]), each month weighing the same: [{region, part 0, year, value, n_months, n_pixels,
+	// n_images}]
+	function deseasonalizedYears(monthly, minMonths) {
+		var byRegion = {}, out = [];
+		monthly.forEach(function (r) {
+			if (r.value !== null && r.value !== undefined && isFinite(Number(r.value))) {
+				(byRegion[r.region] = byRegion[r.region] || []).push(r);
+			}
+		});
+		Object.keys(byRegion).sort().forEach(function (region) {
+			var rows = byRegion[region], months = {};
+			rows.forEach(function (r) { (months[r.part] = months[r.part] || []).push(Number(r.value)); });
+			var clim = {}, keys = Object.keys(months);
+			keys.forEach(function (m) {
+				clim[m] = months[m].reduce(function (a, b) { return a + b; }, 0) / months[m].length;
+			});
+			var base = keys.reduce(function (a, m) { return a + clim[m]; }, 0) / keys.length;
+			var need = minMonths !== undefined && minMonths !== null ? minMonths : Math.ceil(keys.length / 2);
+			var years = {};
+			rows.forEach(function (r) { (years[r.year] = years[r.year] || []).push(r); });
+			Object.keys(years).map(Number).sort(function (a, b) { return a - b; }).forEach(function (y) {
+				var part = years[y];
+				if (part.length < need) return;
+				var anomaly = part.reduce(function (a, r) { return a + Number(r.value) - clim[r.part]; }, 0) / part.length;
+				var pix = part.filter(function (r) { return r.n_pixels !== null && r.n_pixels !== undefined; })
+					.map(function (r) { return r.n_pixels; });
+				var imgs = part.filter(function (r) { return r.n_images !== null && r.n_images !== undefined; })
+					.map(function (r) { return r.n_images; });
+				out.push({region: region, part: 0, year: y, value: base + anomaly, n_months: part.length,
+					n_pixels: pix.length ? Math.min.apply(null, pix) : null,
+					n_images: imgs.length ? imgs.reduce(function (a, b) { return a + b; }, 0) : null});
+			});
+		});
+		return out;
+	}
+
+	// trends.check_deseasonalize
+	function checkDeseasonalize(deseasonalize, step) {
+		if (deseasonalize && step !== 'annual') {
+			throw new Error("deseasonalize is for step 'annual' (the year from its months); the monthly and 16-day " +
+				'steps already compare each part of the year with itself');
+		}
+	}
+
 	// trends._with_years
 	function withYears(images) {
 		return ee.ImageCollection.fromImages(images.map(function (y) {
@@ -4230,9 +4337,11 @@ var MonitorEO = (function () {
 	}
 
 	// trends.trend_image
-	function trendImage(s, region, step, part, metric, minYears, test) {
+	function trendImage(s, region, step, part, metric, minYears, test, deseasonalize) {
 		test = checkTest(test);
-		var images = yearlyImages(s, region, step, part, metric);
+		checkDeseasonalize(deseasonalize, step);
+		var images = deseasonalize ? deseasonalizedImages(s, region, metric) :
+			yearlyImages(s, region, step, part, metric);
 		var col = withYears(images);
 		var first = windows(s.period, s.season)[0][0];
 		var n = col.select('value').count().toDouble().rename('n');
@@ -4776,6 +4885,168 @@ var MonitorEO = (function () {
 		'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
 		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
 		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
+
+	// The standardized anomalies (z) of a time series and their episodes (monitoreo.anomalies) -----------------------
+	var ANOMALY_STEPS = ['daily', 'monthly', '16-day', 'annual'];
+	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7;
+	var ANOMALY_GAP_DAYS = {daily: 3, monthly: 45, '16-day': 24, annual: 400};
+	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z'];
+	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
+
+	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
+	// whole period START to END
+	function anomalyCheck(step, start, end, reference, threshold, minYears) {
+		if (ANOMALY_STEPS.indexOf(step) < 0) {
+			throw new Error('step of the anomalies: ' + ANOMALY_STEPS.join(', ') + ', not ' + step);
+		}
+		if (!isDate(start) || !isDate(end)) throw new Error('give the period: start and end, YYYY-MM-DD');
+		var ref;
+		if (reference === null || reference === undefined) {
+			ref = [start, end];
+		} else {
+			if (!Array.isArray(reference) || reference.length !== 2 || !isDate(reference[0]) || !isDate(reference[1])) {
+				throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD)');
+			}
+			ref = [String(reference[0]), String(reference[1])];
+			if (ref[0] > ref[1]) throw new Error('reference: its first day is after its last day');
+			if (ref[0] < start || ref[1] > end) {
+				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must be inside the period ' + start +
+					' / ' + end + ': the series must cover it');
+			}
+		}
+		threshold = threshold === null || threshold === undefined ? ANOMALY_THRESHOLD :
+			Number(String(threshold).replace(',', '.'));
+		if (!(threshold > 0) || !isFinite(threshold)) {
+			throw new Error('threshold is the |z| of an anomalous step, a number above 0, not ' + threshold);
+		}
+		minYears = minYears === null || minYears === undefined ? ANOMALY_MIN_YEARS : Math.trunc(Number(minYears)) || 0;
+		if (minYears < 2) throw new Error('min_years: at least 2 reference years (a standard deviation needs two values)');
+		if (Number(ref[1].slice(0, 4)) - Number(ref[0].slice(0, 4)) + 1 < minYears) {
+			throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' has fewer than ' + minYears +
+				' years (min_years): give a longer one');
+		}
+		return [step, ref, threshold, minYears];
+	}
+
+	function anomalyPart(day, step, wins, season) {
+		return step === 'annual' ? 0 : partOf(day, step, wins || [], season);
+	}
+
+	function finite(v) {
+		return v !== null && v !== undefined && isFinite(Number(v));
+	}
+
+	// anomalies._daily_reference: {'MM-DD': [[year, value]]}, the values of the reference within ANOMALY_DAY_WINDOW days
+	// of each calendar day of PARTS
+	function dailyReference(pts, first, last, parts) {
+		var vals = pts.filter(function (p) { return p[2] >= first && p[2] <= last && finite(p[1]); });
+		var out = {};
+		Object.keys(parts).forEach(function (k) {
+			var m = Number(k.slice(0, 2)), dd = Number(k.slice(3));
+			out[k] = [];
+			vals.forEach(function (p) {
+				var d = p[0], best = null;
+				[-1, 0, 1].forEach(function (dy) {
+					var y = d.getUTCFullYear() + dy;
+					var c = dd > daysInMonth(y, m) ? ymd(y, m, 28) : ymd(y, m, dd);  // 29 February of a common year: 28
+					var gap = Math.abs(Math.round((d - c) / 864e5));
+					best = best === null ? gap : Math.min(best, gap);
+				});
+				if (best <= ANOMALY_DAY_WINDOW) out[k].push([d.getUTCFullYear(), Number(p[1])]);
+			});
+		});
+		return out;
+	}
+
+	// anomalies._episodes: the runs of consecutive ROWS with z at or beyond THRESHOLD of the same sign
+	function anomalyEpisodes(rows, threshold, step) {
+		var out = [], run = [], sign = null, last = null;
+		function close() {
+			if (!run.length) return;
+			var zs = run.map(function (r) { return r.z; });
+			var sum = zs.reduce(function (a, b) { return a + b; }, 0);
+			var peak = sign === 'negative' ? Math.min.apply(null, zs) : Math.max.apply(null, zs);
+			out.push({sign: sign, start: run[0].date, end: run[run.length - 1].date, steps: run.length,
+				peak: pyRound(peak, 3), intensity: pyRound(sum, 3), mean_z: pyRound(sum / zs.length, 3)});
+		}
+		rows.forEach(function (r) {
+			if (step === 'daily' && r.z === null) return;  // a cloudy day does not end an episode: a gap does
+			var z = r.z;
+			var s = z === null ? null : z <= -threshold ? 'negative' : z >= threshold ? 'positive' : null;
+			var day = date(r.date);
+			var gap = last !== null && Math.round((day - last) / 864e5) > (ANOMALY_GAP_DAYS[step] || 45);
+			last = day;
+			if (s !== sign || s === null || gap) {
+				close();
+				run = [];
+			}
+			sign = s;
+			if (s !== null) run.push(r);
+		});
+		close();
+		return out;
+	}
+
+	// anomalies.of_series: the anomalies of the series ROWS of one feature ([{date, value}]) against the REFERENCE
+	// [first, last]: {rows: [{date, value, part, reference_mean, reference_std, reference_n, z}], episodes, summary}
+	function anomalyOfSeries(rows, step, reference, threshold, minYears, wins, season) {
+		threshold = threshold === undefined || threshold === null ? ANOMALY_THRESHOLD : threshold;
+		minYears = minYears || ANOMALY_MIN_YEARS;
+		var pts = rows.map(function (r) {
+			var d = date(String(r.date).slice(0, 10));
+			return [d, r.value, iso(d)];
+		}).sort(function (a, b) { return a[0] - b[0]; });
+		var first = reference[0], last = reference[1], ref = {}, k;
+		if (step === 'daily') {
+			var parts = {};
+			pts.forEach(function (p) { parts[anomalyPart(p[0], step, wins, season)] = true; });
+			ref = dailyReference(pts, first, last, parts);
+		} else {
+			pts.forEach(function (p) {
+				if (p[2] >= first && p[2] <= last && finite(p[1])) {
+					k = anomalyPart(p[0], step, wins, season);
+					(ref[k] = ref[k] || []).push(Number(p[1]));
+				}
+			});
+		}
+		var stats = {};
+		Object.keys(ref).forEach(function (key) {
+			var vals = ref[key], years;
+			if (step === 'daily') {
+				var ys = {};
+				vals.forEach(function (v) { ys[v[0]] = true; });
+				years = Object.keys(ys).length;
+				vals = vals.map(function (v) { return v[1]; });
+			} else {
+				years = vals.length;
+			}
+			if (years >= minYears && vals.length >= 2) {
+				var mean = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+				var ss = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+				stats[key] = [mean, Math.sqrt(ss / (vals.length - 1)), vals.length];
+			}
+		});
+		var out = pts.map(function (p) {
+			var part = anomalyPart(p[0], step, wins, season);
+			var st = stats[part] || [null, null, (ref[part] || []).length];
+			var z = finite(p[1]) && st[0] !== null && st[1] > 0 ? (Number(p[1]) - st[0]) / st[1] : null;
+			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
+				z: z};
+		});
+		var episodes = anomalyEpisodes(out, threshold, step);
+		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
+		var withZ = out.filter(function (r) { return r.z !== null; });
+		var mostIntense = null;
+		episodes.forEach(function (e) {
+			if (mostIntense === null || Math.abs(e.intensity) > Math.abs(mostIntense.intensity)) mostIntense = e;
+		});
+		return {rows: out, episodes: episodes, summary: {steps: out.length, steps_with_z: withZ.length,
+			negative_steps: withZ.filter(function (r) { return r.z <= -threshold; }).length,
+			positive_steps: withZ.filter(function (r) { return r.z >= threshold; }).length,
+			episodes: episodes.length, negative_episodes: neg.length, positive_episodes: episodes.length - neg.length,
+			longest_steps: episodes.reduce(function (a, e) { return Math.max(a, e.steps); }, 0),
+			most_intense: mostIntense ? mostIntense.start : null}};
+	}
 
 	// round of Python: X to N decimals, of its exact binary value, the ties to the even digit
 	function pyRound(x, n) {
@@ -6035,7 +6306,11 @@ var MonitorEO = (function () {
 		MONTH_STARTS: MONTH_STARTS, withDoy: withDoy, checkInterannual: checkInterannual, overYears: overYears,
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
-		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
+		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
+		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
+		regionStats: regionStats, regionStatsRows: regionStatsRows,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,

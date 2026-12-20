@@ -192,6 +192,14 @@
             <translation>Una línea por año</translation>
         </message>
         <message>
+            <source>Standardized anomalies (z)</source>
+            <translation>Anomalías estandarizadas (z)</translation>
+        </message>
+        <message>
+            <source>Recovery after a disturbance</source>
+            <translation>Recuperación tras una perturbación</translation>
+        </message>
+        <message>
             <source>Trends (Mann-Kendall and Sen)</source>
             <translation>Tendencias (Mann-Kendall y Sen)</translation>
         </message>
@@ -568,6 +576,14 @@
             <translation>Cobertura mínima</translation>
         </message>
         <message>
+            <source>and its control ring: gap</source>
+            <translation>y su anillo de control: separación</translation>
+        </message>
+        <message>
+            <source>Control ring</source>
+            <translation>Anillo de control</translation>
+        </message>
+        <message>
             <source>a line per year, over the days of the year</source>
             <translation>una línea por año, sobre los días del año</translation>
         </message>
@@ -620,6 +636,46 @@
             <translation>Abrir de nuevo el gráfico y la tabla de la serie elegida</translation>
         </message>
         <message>
+            <source>Reference period</source>
+            <translation>Periodo de referencia</translation>
+        </message>
+        <message>
+            <source>Threshold |z|</source>
+            <translation>Umbral |z|</translation>
+        </message>
+        <message>
+            <source>Compute the anomalies</source>
+            <translation>Calcular las anomalías</translation>
+        </message>
+        <message>
+            <source>The z of each step of the time series (its step, metric and statistic) against the same part of the year in the reference years, and the episodes of steps with |z| at or beyond the threshold</source>
+            <translation>La z de cada paso de la serie temporal (su paso, métrica y estadística) frente a la misma parte del año en los años de referencia, y los episodios de pasos con |z| igual o mayor que el umbral</translation>
+        </message>
+        <message>
+            <source>YYYY-MM-DD</source>
+            <translation>AAAA-MM-DD</translation>
+        </message>
+        <message>
+            <source>Event</source>
+            <translation>Evento</translation>
+        </message>
+        <message>
+            <source>Years of the reference</source>
+            <translation>Años de referencia</translation>
+        </message>
+        <message>
+            <source>Equilibrium</source>
+            <translation>Equilibrio</translation>
+        </message>
+        <message>
+            <source>Compute the recovery</source>
+            <translation>Calcular la recuperación</translation>
+        </message>
+        <message>
+            <source>The metrics of Marcos et al. (2023) of the series of the region (the metric and statistic of Time series) after the event: impact, the times to the inflection point, to the reference and to the equilibrium; with Control ring, also those of the ring and of the difference</source>
+            <translation>Las métricas de Marcos et al. (2023) de la serie de la región (la métrica y la estadística de Serie temporal) tras el evento: impacto y tiempos hasta el punto de inflexión, la referencia y el equilibrio; con Anillo de control, también las del anillo y de la diferencia</translation>
+        </message>
+        <message>
             <source>Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and p-value (or corrected for autocorrelation: Hamed-Rao, TFPW), and Sen's slope (change per year). Better with 8 years or more</source>
             <translation>Tendencia de cada parte del año a lo largo de los años del periodo: τ de Kendall, Z y p-valor de Mann-Kendall (o corregidos por la autocorrelación: Hamed-Rao, TFPW) y pendiente de Sen (cambio por año). Mejor con 8 años o más</translation>
         </message>
@@ -642,6 +698,14 @@
         <message>
             <source>Test</source>
             <translation>Prueba</translation>
+        </message>
+        <message>
+            <source>each year from its months (each month weighs the same)</source>
+            <translation>cada año a partir de sus meses (cada mes pesa lo mismo)</translation>
+        </message>
+        <message>
+            <source>Deseasonalize</source>
+            <translation>Desestacionalizar</translation>
         </message>
         <message>
             <source>Trend table of the region</source>
@@ -678,6 +742,14 @@
         <message>
             <source>Metric between years</source>
             <translation>Métrica entre años</translation>
+        </message>
+        <message>
+            <source>the difference in standardized anomalies (z), with Compare with</source>
+            <translation>la diferencia en anomalías estandarizadas (z), con Comparar con</translation>
+        </message>
+        <message>
+            <source>Standardized</source>
+            <translation>Estandarizada</translation>
         </message>
         <message>
             <source>Same colours in every map of a series or trends (those of its first map)</source>
@@ -732,16 +804,20 @@
             <translation>p. ej. 1500, 2000, 2500</translation>
         </message>
         <message>
+            <source>by</source>
+            <translation>por</translation>
+        </message>
+        <message>
             <source>Bands of</source>
             <translation>Franjas de</translation>
         </message>
         <message>
-            <source>Statistics of each band</source>
-            <translation>Estadísticas de cada franja</translation>
+            <source>Statistics of the region or each band</source>
+            <translation>Estadísticas de la región o de cada franja</translation>
         </message>
         <message>
-            <source>The percentiles 25, 50 and 75 and the mean of the map of the variable (with the options of the group Map) in each band of the elevation (or of another fixed layer), over each feature of the region</source>
-            <translation>Los percentiles 25, 50 y 75 y la media del mapa de la variable (con las opciones del grupo Mapa) en cada franja de altitud (o de otra capa fija), en cada entidad de la región</translation>
+            <source>The percentiles 25, 50 and 75 and the mean of the map of the variable (with the options of the group Map) in each band of the elevation (or of another fixed layer), over each feature of the region; with Bands of unchecked, the mean, standard deviation, coefficient of variation, minimum, percentiles 5, 50 and 95 and maximum of the whole region</source>
+            <translation>Los percentiles 25, 50 y 75 y la media del mapa de la variable (con las opciones del grupo Mapa) en cada franja de altitud (o de otra capa fija), sobre cada elemento de la región; con Franjas de sin marcar, la media, desviación típica, coeficiente de variación, mínimo, percentiles 5, 50 y 95 y máximo de toda la región</translation>
         </message>
         <message>
             <source>Line</source>
@@ -1032,6 +1108,14 @@
             <translation>Elige una clase de la capa en su lista (código y nombre): su código se añade a los códigos</translation>
         </message>
         <message>
+            <source>width</source>
+            <translation>anchura</translation>
+        </message>
+        <message>
+            <source>(empty: the whole period)</source>
+            <translation>(vacío: todo el periodo)</translation>
+        </message>
+        <message>
             <source>About</source>
             <translation>Acerca de</translation>
         </message>
@@ -1058,6 +1142,10 @@
         <message>
             <source>Shared account of MonitorEO (empty project)</source>
             <translation>Cuenta compartida de MonitorEO (proyecto vacío)</translation>
+        </message>
+        <message>
+            <source>No step has a z: the reference needs at least 3 years with a value of each part of the year</source>
+            <translation>Ningún paso tiene z: la referencia necesita al menos 3 años con valor de cada parte del año</translation>
         </message>
         <message>
             <source>The count has no steps</source>
@@ -1110,6 +1198,10 @@
         <message>
             <source>Only for the variable of the right axis</source>
             <translation>Solo para la variable del eje derecho</translation>
+        </message>
+        <message>
+            <source>Bands of unchecked: the statistics of the whole region</source>
+            <translation>Franjas de sin marcar: las estadísticas de toda la región</translation>
         </message>
         <message>
             <source>Paste parameters</source>
@@ -1166,6 +1258,10 @@
         <message>
             <source>Save CSV…</source>
             <translation>Guardar CSV…</translation>
+        </message>
+        <message>
+            <source>Episodes: runs of consecutive steps with |z| at or beyond the threshold</source>
+            <translation>Episodios: rachas de pasos seguidos con |z| igual o mayor que el umbral</translation>
         </message>
         <message>
             <source>RdNBR over each feature of the region</source>

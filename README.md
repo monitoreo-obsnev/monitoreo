@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app, QGIS plugin**: What the package computes is now in both: the trend table and map with `deseasonalize` (Each year from its months, step annual), the standardized anomalies of the time series and their episodes (`anomalies`: reference period and threshold), the recovery after a disturbance with its parameters (`recovery_metrics`), and the statistics of the whole region without bands (`region_stats` without `zones`: mean, standard deviation, coefficient of variation, minimum, percentiles 5, 50 and 95 and maximum); in QGIS also the control ring of the time series and of the recovery (gap and width) and the difference of two periods in standardized anomalies (`z`). Their parameters are copied, saved and applied in both.
+- **Earth Engine app**: The side panel keeps its sections when it changes (a click, a choice): only the content of each section is filled again, not the whole panel.
+
 ### [v0.3.132](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.132) · 2026-12-20 · package 0.3.142
 
 - **Python package, Command line, R package, MCP server, Assistant**: The trend maps on each pixel (`trend_map`, `download_trend`, `monitoreo trend-map`, `mo_trend_map()`, `mo_download_trend()`) take `deseasonalize` (step annual): the value of each year on each pixel from its monthly anomalies, every month weighing the same, as `trend_table` computes it for an area.

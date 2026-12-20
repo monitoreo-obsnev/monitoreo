@@ -185,6 +185,10 @@ for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclud
 
 def region_stats(region, csv=None, **opts):
 	calls.append(dict(opts, region=region, tool='region_stats'))
+	if not opts.get('zones'):  # the statistics of the whole region
+		return {'rows': [{'region': 'extent', 'mean': 0.3, 'std': 0.1, 'cv': 33.3, 'min': 0.0, 'p5': 0.1, 'p50': 0.3,
+		                  'p95': 0.5, 'max': 0.6, 'n_pixels': 10}], 'stats': opts.get('stats'), 'scale': 250.0,
+		        'unit': '[unitless]', 'title': 'NDVI over the region', 'csv': csv, 'references': [], 'credits': []}
 	rows = [{'region': 'extent', 'zone': z, 'zone_label': label, 'p25': 0.2, 'p50': 0.3, 'p75': 0.4, 'mean': 0.3,
 	         'n_pixels': 10} for z, label in ((0, 'below 1500 m'), (1, '1500 m or more'))]
 	return {'rows': rows, 'stats': opts.get('stats'), 'scale': 250.0, 'unit': '[unitless]', 'ylabel': 'NDVI',
@@ -200,6 +204,45 @@ def transect(line, csv=None, **opts):
 
 services.region_stats = region_stats
 services.transect = transect
+
+
+def anomalies(region, csv=None, **opts):
+	"""services.anomalies of a monthly series of 2020-2023 with a dry summer in 2023 (an episode)."""
+	calls.append(dict(opts, region=region, tool='anomalies'))
+	from monitoreo import anomalies as anomaly
+	rows = [{'date': f'{y}-{m:02d}-01', 'value': 0.1 * m + 0.01 * ((y + m) % 3) - (0.3 if y == 2023 and m in (6, 7, 8)
+	                                                                                  else 0)}
+	        for y in range(2020, 2024) for m in range(1, 13)]
+	a = anomaly.of_series(rows, 'monthly', anomaly.check('monthly', '2020-01-01', '2023-12-31', ['2020-01-01', '2022-12-31'])[1],
+	                      opts.get('threshold', 1.5))
+	return {'rows': [dict(r, region='extent') for r in a['rows']], 'episodes': [dict(e, region='extent')
+	                                                                             for e in a['episodes']],
+	        'summary': {'extent': a['summary']}, 'reference': ['2020-01-01', '2022-12-31'], 'threshold': 1.5,
+	        'min_years': 3, 'step': 'monthly', 'csv': csv, 'episodes_csv': None, 'chart': None, 'scale': 250.0,
+	        'unit': '[unitless]', 'title': 'Standardized anomalies of NDVI', 'references': [], 'credits': []}
+
+
+def recovery_metrics(region, csv=None, **opts):
+	"""services.recovery_metrics of a monthly series with a drop in July 2021 and its recovery (no control)."""
+	calls.append(dict(opts, region=region, tool='recovery_metrics'))
+	import datetime
+	from monitoreo import recovery
+	series = [{'region': 'affected', 'date': f'{y}-{m:02d}-01', 'value': 0.5 + 0.1 * ((m % 12) / 12)
+	           - (0.3 * max(0.0, 1 - ((y - 2021) * 12 + m - 7) / 24) if (y, m) >= (2021, 7) else 0)}
+	          for y in range(2017, 2025) for m in range(1, 13)]
+	ev = datetime.date(2021, 7, 15)
+	m = recovery.of_series(series, 'monthly', ev, 3, 0.05)
+	row = {'series': 'affected', 'region': 'affected', 'direction': m['direction'], 'S95': m.get('S95'),
+	       'impact_pct': m.get('impact_pct'), 'DIT_years': m.get('DIT_years'), 'RRT_years': m.get('RRT_years'),
+	       'RET_years': m.get('RET_years'), 'recovered_pct': m.get('recovered_pct')}
+	return {'metrics': {'affected': recovery.clean(m)}, 'rows': [row], 'series': series, 'event': str(ev),
+	        'step': 'monthly', 'affected': 'affected', 'control': None, 'reference_years': 3, 'equilibrium': 0.05,
+	        'csv': csv, 'chart': None, 'scale': 250.0, 'unit': '[unitless]', 'title': 'Recovery of NDVI',
+	        'references': [], 'credits': []}
+
+
+services.anomalies = anomalies
+services.recovery_metrics = recovery_metrics
 
 
 def time_series(region, csv=None, **opts):
@@ -466,6 +509,38 @@ assert t['tool'] == 'transect' and t['line'] == [[-3.6, 37.15], [-3.45, 37.1]] a
 res = dock.series[-1]
 assert res['kind'] == 'transect' and dock.series_dialogs[len(dock.series) - 1].findChild(QTableWidget).rowCount() == 2
 print('gradients:', z['zones'], '| line', t['line'])
+
+# the statistics of the whole region (Bands of unchecked), the standardized anomalies and the recovery: their windows
+dock.zones_on.setChecked(False)
+dock.run_zones()
+wait()
+assert calls[-1]['tool'] == 'region_stats' and 'zones' not in calls[-1] and calls[-1]['stats'][:3] == ['mean', 'std',
+                                                                                                       'cv']
+table = dock.series_dialogs[len(dock.series) - 1].findChild(QTableWidget)
+assert [table.horizontalHeaderItem(i).text() for i in range(3)] == ['Region', 'Mean', 'Standard deviation']
+dock.zones_on.setChecked(True)
+from qgis.PyQt.QtCore import QDate  # noqa: E402
+period = dock.start.date(), dock.end.date()
+dock.start.setDate(QDate(2017, 1, 1))  # years enough for the reference of the anomalies and of the recovery
+dock.end.setDate(QDate(2024, 12, 31))
+dock.run_anomalies()
+wait()
+res = dock.series[-1]
+assert calls[-1]['tool'] == 'anomalies' and res['kind'] == 'anomalies' and res['episodes'], res.get('episodes')
+dlg = dock.series_dialogs[len(dock.series) - 1]
+assert dlg.findChild(QTableWidget).rowCount() == 48 and dlg.findChild(QTableWidget, 'episodes').rowCount() == \
+	len(res['episodes'])
+dock.recovery_event.setText('2021-07-15')
+dock.run_recovery()
+wait()
+res = dock.series[-1]
+assert calls[-1]['tool'] == 'recovery_metrics' and calls[-1]['event'] == '2021-07-15' and res['kind'] == 'recovery'
+table = dock.series_dialogs[len(dock.series) - 1].findChild(QTableWidget)
+assert table.rowCount() == 1 and table.horizontalHeaderItem(2).text() == 'Direction'
+dock.start.setDate(period[0])
+dock.end.setDate(period[1])
+print('statistics of the region, anomalies:', len(res['rows']), 'row of recovery; episodes', len(
+	dock.series[-2]['episodes']))
 QgsProject.instance().removeMapLayer(lines.id())
 
 # the time series with a line per year over the days of the year: the chart of Qt (no matplotlib in QGIS)

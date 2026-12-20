@@ -22684,6 +22684,28 @@ var MonitorEO = (function () {
 			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs)));
 	}
 
+	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
+	// pixels of the image VALUE over each feature of REGIONS
+	function regionStats(value, regions, scale, crs, entry) {
+		var red = ee.Reducer.count().combine(ee.Reducer.mean(), '', true).combine(ee.Reducer.stdDev(), '', true)
+			.combine(ee.Reducer.min(), '', true).combine(ee.Reducer.percentile([5, 50, 95]), '', true)
+			.combine(ee.Reducer.max(), '', true);
+		return ee.Image(value).rename('value').reduceRegions(withGrid({collection: regions, reducer: red, tileScale: 4},
+			gridArgs(entry, scale, crs)));
+	}
+
+	// The rows of the evaluated FEATURES of regionStats: {region, mean, std, cv (100 std / mean, composite.cv_number:
+	// null with a mean of 0), min, p5, p50, p95, max, n_pixels}
+	function regionStatsRows(features) {
+		return features.map(function (f) {
+			var p = f.properties, v = function (k) { return p[k] === undefined ? null : p[k]; };
+			var mean = v('mean'), sd = v('stdDev');
+			return {region: String(p.name), mean: mean, std: sd,
+				cv: mean === null || sd === null || mean === 0 ? null : 100 * sd / mean, min: v('min'), p5: v('p5'),
+				p50: v('p50'), p95: v('p95'), max: v('max'), n_pixels: v('count')};  // (as region_stats: none without a count)
+		});
+	}
+
 	// The rows of the evaluated FEATURES of zoneStats for the zones of LEGEND (breakClasses)
 	function zoneRows(features, legend) {
 		var out = [];
@@ -23471,6 +23493,91 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// trends._deseasonalized_images: [[year, image 'value']] of each year on each pixel from the METRIC of its months
+	// (trends.deseasonalized_years on each pixel): the mean of the means of its months over the years plus the mean of
+	// the anomalies of its months with a value, masked where the year has fewer of them than half of the months with a
+	// value in any year (rounded up)
+	function deseasonalizedImages(s, region, metric) {
+		onlyMetric(entryOf(s), metric || 'mean');
+		var col = collection(s, region);
+		var red = metric || 'mean';
+		checkMetric(red);
+		checkStep(red, 'monthly');  // the snow melt-out day: one per year, not one per month
+		var monthly = {}, months = {};
+		seasonalBins(s, 'monthly').forEach(function (b) {
+			monthly[b[1]] = monthly[b[1]] || {};
+			monthly[b[1]][b[0]] = reduceSpan(col, red, b[2], b[3]).rename('value').toDouble();
+			months[b[0]] = true;
+		});
+		if (!Object.keys(monthly).length) throw new Error('the period has no month');
+		return deseasonalize(monthly, Object.keys(months));
+	}
+
+	// The yearly images of deseasonalizedImages from the images MONTHLY ({year: {month: image 'value'}}) of the MONTHS
+	// with a value in any year
+	function deseasonalize(monthly, months) {
+		var years = Object.keys(monthly).map(Number).sort(function (a, b) { return a - b; });
+		var clim = {};
+		months.forEach(function (u) {
+			clim[u] = ee.ImageCollection.fromImages(years.filter(function (y) { return monthly[y][u]; })
+				.map(function (y) { return monthly[y][u]; })).mean().rename('value');
+		});
+		var means = ee.ImageCollection.fromImages(Object.keys(clim).map(function (u) { return clim[u]; }));
+		var base = means.mean().rename('value');
+		var need = means.count().rename('value').toDouble().divide(2).ceil();  // 9 months: 5
+		return years.map(function (y) {
+			var anomalies = ee.ImageCollection.fromImages(Object.keys(monthly[y]).sort(function (a, b) { return a - b; })
+				.map(function (u) { return monthly[y][u].subtract(clim[u]).rename('value'); }));
+			var value = base.add(anomalies.mean().rename('value'));
+			return [y, value.updateMask(anomalies.count().rename('value').gte(need)).rename('value')];
+		});
+	}
+
+	// trends.deseasonalized_years: the yearly values of each region from its MONTHLY values ([{region, part 1-12, year,
+	// value, n_pixels, n_images}]), each month weighing the same: [{region, part 0, year, value, n_months, n_pixels,
+	// n_images}]
+	function deseasonalizedYears(monthly, minMonths) {
+		var byRegion = {}, out = [];
+		monthly.forEach(function (r) {
+			if (r.value !== null && r.value !== undefined && isFinite(Number(r.value))) {
+				(byRegion[r.region] = byRegion[r.region] || []).push(r);
+			}
+		});
+		Object.keys(byRegion).sort().forEach(function (region) {
+			var rows = byRegion[region], months = {};
+			rows.forEach(function (r) { (months[r.part] = months[r.part] || []).push(Number(r.value)); });
+			var clim = {}, keys = Object.keys(months);
+			keys.forEach(function (m) {
+				clim[m] = months[m].reduce(function (a, b) { return a + b; }, 0) / months[m].length;
+			});
+			var base = keys.reduce(function (a, m) { return a + clim[m]; }, 0) / keys.length;
+			var need = minMonths !== undefined && minMonths !== null ? minMonths : Math.ceil(keys.length / 2);
+			var years = {};
+			rows.forEach(function (r) { (years[r.year] = years[r.year] || []).push(r); });
+			Object.keys(years).map(Number).sort(function (a, b) { return a - b; }).forEach(function (y) {
+				var part = years[y];
+				if (part.length < need) return;
+				var anomaly = part.reduce(function (a, r) { return a + Number(r.value) - clim[r.part]; }, 0) / part.length;
+				var pix = part.filter(function (r) { return r.n_pixels !== null && r.n_pixels !== undefined; })
+					.map(function (r) { return r.n_pixels; });
+				var imgs = part.filter(function (r) { return r.n_images !== null && r.n_images !== undefined; })
+					.map(function (r) { return r.n_images; });
+				out.push({region: region, part: 0, year: y, value: base + anomaly, n_months: part.length,
+					n_pixels: pix.length ? Math.min.apply(null, pix) : null,
+					n_images: imgs.length ? imgs.reduce(function (a, b) { return a + b; }, 0) : null});
+			});
+		});
+		return out;
+	}
+
+	// trends.check_deseasonalize
+	function checkDeseasonalize(deseasonalize, step) {
+		if (deseasonalize && step !== 'annual') {
+			throw new Error("deseasonalize is for step 'annual' (the year from its months); the monthly and 16-day " +
+				'steps already compare each part of the year with itself');
+		}
+	}
+
 	// trends._with_years
 	function withYears(images) {
 		return ee.ImageCollection.fromImages(images.map(function (y) {
@@ -23550,9 +23657,11 @@ var MonitorEO = (function () {
 	}
 
 	// trends.trend_image
-	function trendImage(s, region, step, part, metric, minYears, test) {
+	function trendImage(s, region, step, part, metric, minYears, test, deseasonalize) {
 		test = checkTest(test);
-		var images = yearlyImages(s, region, step, part, metric);
+		checkDeseasonalize(deseasonalize, step);
+		var images = deseasonalize ? deseasonalizedImages(s, region, metric) :
+			yearlyImages(s, region, step, part, metric);
 		var col = withYears(images);
 		var first = windows(s.period, s.season)[0][0];
 		var n = col.select('value').count().toDouble().rename('n');
@@ -24096,6 +24205,168 @@ var MonitorEO = (function () {
 		'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
 		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
 		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
+
+	// The standardized anomalies (z) of a time series and their episodes (monitoreo.anomalies) -----------------------
+	var ANOMALY_STEPS = ['daily', 'monthly', '16-day', 'annual'];
+	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7;
+	var ANOMALY_GAP_DAYS = {daily: 3, monthly: 45, '16-day': 24, annual: 400};
+	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z'];
+	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
+
+	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
+	// whole period START to END
+	function anomalyCheck(step, start, end, reference, threshold, minYears) {
+		if (ANOMALY_STEPS.indexOf(step) < 0) {
+			throw new Error('step of the anomalies: ' + ANOMALY_STEPS.join(', ') + ', not ' + step);
+		}
+		if (!isDate(start) || !isDate(end)) throw new Error('give the period: start and end, YYYY-MM-DD');
+		var ref;
+		if (reference === null || reference === undefined) {
+			ref = [start, end];
+		} else {
+			if (!Array.isArray(reference) || reference.length !== 2 || !isDate(reference[0]) || !isDate(reference[1])) {
+				throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD)');
+			}
+			ref = [String(reference[0]), String(reference[1])];
+			if (ref[0] > ref[1]) throw new Error('reference: its first day is after its last day');
+			if (ref[0] < start || ref[1] > end) {
+				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must be inside the period ' + start +
+					' / ' + end + ': the series must cover it');
+			}
+		}
+		threshold = threshold === null || threshold === undefined ? ANOMALY_THRESHOLD :
+			Number(String(threshold).replace(',', '.'));
+		if (!(threshold > 0) || !isFinite(threshold)) {
+			throw new Error('threshold is the |z| of an anomalous step, a number above 0, not ' + threshold);
+		}
+		minYears = minYears === null || minYears === undefined ? ANOMALY_MIN_YEARS : Math.trunc(Number(minYears)) || 0;
+		if (minYears < 2) throw new Error('min_years: at least 2 reference years (a standard deviation needs two values)');
+		if (Number(ref[1].slice(0, 4)) - Number(ref[0].slice(0, 4)) + 1 < minYears) {
+			throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' has fewer than ' + minYears +
+				' years (min_years): give a longer one');
+		}
+		return [step, ref, threshold, minYears];
+	}
+
+	function anomalyPart(day, step, wins, season) {
+		return step === 'annual' ? 0 : partOf(day, step, wins || [], season);
+	}
+
+	function finite(v) {
+		return v !== null && v !== undefined && isFinite(Number(v));
+	}
+
+	// anomalies._daily_reference: {'MM-DD': [[year, value]]}, the values of the reference within ANOMALY_DAY_WINDOW days
+	// of each calendar day of PARTS
+	function dailyReference(pts, first, last, parts) {
+		var vals = pts.filter(function (p) { return p[2] >= first && p[2] <= last && finite(p[1]); });
+		var out = {};
+		Object.keys(parts).forEach(function (k) {
+			var m = Number(k.slice(0, 2)), dd = Number(k.slice(3));
+			out[k] = [];
+			vals.forEach(function (p) {
+				var d = p[0], best = null;
+				[-1, 0, 1].forEach(function (dy) {
+					var y = d.getUTCFullYear() + dy;
+					var c = dd > daysInMonth(y, m) ? ymd(y, m, 28) : ymd(y, m, dd);  // 29 February of a common year: 28
+					var gap = Math.abs(Math.round((d - c) / 864e5));
+					best = best === null ? gap : Math.min(best, gap);
+				});
+				if (best <= ANOMALY_DAY_WINDOW) out[k].push([d.getUTCFullYear(), Number(p[1])]);
+			});
+		});
+		return out;
+	}
+
+	// anomalies._episodes: the runs of consecutive ROWS with z at or beyond THRESHOLD of the same sign
+	function anomalyEpisodes(rows, threshold, step) {
+		var out = [], run = [], sign = null, last = null;
+		function close() {
+			if (!run.length) return;
+			var zs = run.map(function (r) { return r.z; });
+			var sum = zs.reduce(function (a, b) { return a + b; }, 0);
+			var peak = sign === 'negative' ? Math.min.apply(null, zs) : Math.max.apply(null, zs);
+			out.push({sign: sign, start: run[0].date, end: run[run.length - 1].date, steps: run.length,
+				peak: pyRound(peak, 3), intensity: pyRound(sum, 3), mean_z: pyRound(sum / zs.length, 3)});
+		}
+		rows.forEach(function (r) {
+			if (step === 'daily' && r.z === null) return;  // a cloudy day does not end an episode: a gap does
+			var z = r.z;
+			var s = z === null ? null : z <= -threshold ? 'negative' : z >= threshold ? 'positive' : null;
+			var day = date(r.date);
+			var gap = last !== null && Math.round((day - last) / 864e5) > (ANOMALY_GAP_DAYS[step] || 45);
+			last = day;
+			if (s !== sign || s === null || gap) {
+				close();
+				run = [];
+			}
+			sign = s;
+			if (s !== null) run.push(r);
+		});
+		close();
+		return out;
+	}
+
+	// anomalies.of_series: the anomalies of the series ROWS of one feature ([{date, value}]) against the REFERENCE
+	// [first, last]: {rows: [{date, value, part, reference_mean, reference_std, reference_n, z}], episodes, summary}
+	function anomalyOfSeries(rows, step, reference, threshold, minYears, wins, season) {
+		threshold = threshold === undefined || threshold === null ? ANOMALY_THRESHOLD : threshold;
+		minYears = minYears || ANOMALY_MIN_YEARS;
+		var pts = rows.map(function (r) {
+			var d = date(String(r.date).slice(0, 10));
+			return [d, r.value, iso(d)];
+		}).sort(function (a, b) { return a[0] - b[0]; });
+		var first = reference[0], last = reference[1], ref = {}, k;
+		if (step === 'daily') {
+			var parts = {};
+			pts.forEach(function (p) { parts[anomalyPart(p[0], step, wins, season)] = true; });
+			ref = dailyReference(pts, first, last, parts);
+		} else {
+			pts.forEach(function (p) {
+				if (p[2] >= first && p[2] <= last && finite(p[1])) {
+					k = anomalyPart(p[0], step, wins, season);
+					(ref[k] = ref[k] || []).push(Number(p[1]));
+				}
+			});
+		}
+		var stats = {};
+		Object.keys(ref).forEach(function (key) {
+			var vals = ref[key], years;
+			if (step === 'daily') {
+				var ys = {};
+				vals.forEach(function (v) { ys[v[0]] = true; });
+				years = Object.keys(ys).length;
+				vals = vals.map(function (v) { return v[1]; });
+			} else {
+				years = vals.length;
+			}
+			if (years >= minYears && vals.length >= 2) {
+				var mean = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+				var ss = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+				stats[key] = [mean, Math.sqrt(ss / (vals.length - 1)), vals.length];
+			}
+		});
+		var out = pts.map(function (p) {
+			var part = anomalyPart(p[0], step, wins, season);
+			var st = stats[part] || [null, null, (ref[part] || []).length];
+			var z = finite(p[1]) && st[0] !== null && st[1] > 0 ? (Number(p[1]) - st[0]) / st[1] : null;
+			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
+				z: z};
+		});
+		var episodes = anomalyEpisodes(out, threshold, step);
+		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
+		var withZ = out.filter(function (r) { return r.z !== null; });
+		var mostIntense = null;
+		episodes.forEach(function (e) {
+			if (mostIntense === null || Math.abs(e.intensity) > Math.abs(mostIntense.intensity)) mostIntense = e;
+		});
+		return {rows: out, episodes: episodes, summary: {steps: out.length, steps_with_z: withZ.length,
+			negative_steps: withZ.filter(function (r) { return r.z <= -threshold; }).length,
+			positive_steps: withZ.filter(function (r) { return r.z >= threshold; }).length,
+			episodes: episodes.length, negative_episodes: neg.length, positive_episodes: episodes.length - neg.length,
+			longest_steps: episodes.reduce(function (a, e) { return Math.max(a, e.steps); }, 0),
+			most_intense: mostIntense ? mostIntense.start : null}};
+	}
 
 	// round of Python: X to N decimals, of its exact binary value, the ties to the even digit
 	function pyRound(x, n) {
@@ -25355,7 +25626,11 @@ var MonitorEO = (function () {
 		MONTH_STARTS: MONTH_STARTS, withDoy: withDoy, checkInterannual: checkInterannual, overYears: overYears,
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
-		seasonalBins: seasonalBins, trendImage: trendImage, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
+		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
+		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
+		regionStats: regionStats, regionStatsRows: regionStatsRows,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
@@ -25588,6 +25863,17 @@ var MonitorEO = (function () {
 			cvAxis: 'Coeficiente de variaci\u00f3n',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar im\u00e1genes y observaciones',
+			anomalies: 'Anomal\u00edas estandarizadas (z)', anomalyReference: 'Periodo de referencia',
+			anomalyThreshold: 'Umbral |z|', computeAnomalies: 'Calcular las anomal\u00edas',
+			anomalyHelp: 'La z de cada paso es su valor menos la media de la misma parte del a\u00f1o (mes, 16 d\u00edas, a\u00f1o) en ' +
+				'los a\u00f1os de referencia, dividido por su desviaci\u00f3n t\u00edpica (al menos 3 a\u00f1os); un episodio es una racha ' +
+				'de pasos seguidos con |z| igual o mayor que el umbral del mismo signo. Sin referencia: todo el periodo.',
+			anomalyTitle: 'Anomal\u00edas estandarizadas de %s, referencia %s, |z| \u2265 %s',
+			anomalySummary: '%s: %s pasos con z, %s bajo \u2212%s y %s sobre %s; %s episodios (%s negativos, %s positivos).',
+			anomalyNone: 'Ning\u00fan paso tiene z: la referencia necesita al menos 3 a\u00f1os con valor de cada parte del a\u00f1o.',
+			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
+			episodeCols: ['Regi\u00f3n', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
+			anomalyRefNote: 'la app toma la referencia como dos fechas dentro del periodo',
 			countStatic: 'una capa fija no tiene im\u00e1genes que contar: elige una variable con fechas',
 			countTitle: 'Im\u00e1genes y observaciones v\u00e1lidas de %s',
 			countAxis: 'Observaciones v\u00e1lidas por p\u00edxel',
@@ -25614,6 +25900,11 @@ var MonitorEO = (function () {
 				'referencia (mediana \u00b1 MAD de los a\u00f1os antes del evento). El periodo tiene que empezar esos a\u00f1os antes ' +
 				'del evento.',
 			recControlUse: 'Usar esta regi\u00f3n como control', recControlClear: 'Quitar',
+			recControlParams: 'el control es una regi\u00f3n dibujada: los par\u00e1metros no la guardan (da affected y control, o ' +
+				'el anillo)',
+			recControlApply: 'la app toma el control como el anillo o una regi\u00f3n que eliges en el panel',
+			recManyParams: 'la app toma las %s partes de la regi\u00f3n como un \u00e1rea: en las otras herramientas, da affected (el ' +
+				'nombre de la parte afectada) o una regi\u00f3n de una parte',
 			recControlNone: 'Control: ninguno (opcional). Una zona sin perturbar cerca, de la misma vegetaci\u00f3n: ' +
 				'el\u00edgela como regi\u00f3n y pulsa el bot\u00f3n; luego elige la regi\u00f3n afectada.',
 			recControlIs: 'Control: %s. Se calculan tambi\u00e9n su serie y la diferencia afectada \u2212 control (BACI), que ' +
@@ -25638,6 +25929,11 @@ var MonitorEO = (function () {
 				'se espera que una fracci\u00f3n q como mucho sean falsos (con p < 0,05, un 5 % de los p\u00edxeles sin ' +
 				'tendencia salen significativos). Earth Engine calcula primero el umbral p* con un histograma de los ' +
 				'p. Wilks (2016) recomienda q = 2\u00b7alfa, p. ej. 0,1.',
+			deseasonalize: 'Cada a\u00f1o a partir de sus meses (paso anual)',
+			deseasonalizeNote: 'El valor de cada a\u00f1o es la media de los meses de la climatolog\u00eda m\u00e1s la anomal\u00eda media de ' +
+				'sus meses: cada mes pesa lo mismo (no pesan m\u00e1s los meses con m\u00e1s im\u00e1genes despejadas, como el verano de ' +
+				'la LST). Un a\u00f1o necesita la mitad de los meses con valor.',
+			deseasonalized: 'a partir de los meses',
 			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelaci\u00f3n)',
 			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelaci\u00f3n de los valores ' +
 				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de m\u00e1s.',
@@ -25810,8 +26106,10 @@ var MonitorEO = (function () {
 			whereOne: 'la app toma una condici\u00f3n sobre una variable y una de usos del suelo',
 			whereOwn: 'la app calcula la condici\u00f3n con la media en el periodo del an\u00e1lisis',
 			onlyAlpha: 'la app toma como significativas las tendencias con p < 0,05',
-			noZones: 'la app calcula region_stats por zonas (Gradientes): las franjas de una capa fija o las clases de una ' +
-				'categ\u00f3rica',
+			regionStats: 'Estad\u00edsticas de la regi\u00f3n', regionStatsTitle: '%s en la regi\u00f3n',
+			regionStatsNote: 'Con las opciones de Mapa; p\u00edxeles de %s m. cv: coeficiente de variaci\u00f3n (%%), 100 \u00d7 ' +
+				'desviaci\u00f3n t\u00edpica / media.',
+			zoneOrRegion: 'Estad\u00edsticas de la regi\u00f3n o de cada franja',
 			zonesFixed: 'las zonas de la app son una capa fija cortada en unos valores (ELEVATION, SLOPE, TWI...) o las ' +
 				'clases de una capa categ\u00f3rica',
 			inResults: 'se da en los resultados de la severidad (Per\u00edmetro de la superficie quemada)',
@@ -25986,6 +26284,18 @@ var MonitorEO = (function () {
 			cvAxis: 'Coefficient of variation',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',
+			anomalies: 'Standardized anomalies (z)', anomalyReference: 'Reference period',
+			anomalyThreshold: 'Threshold |z|', computeAnomalies: 'Compute the anomalies',
+			anomalyHelp: 'The z of each step is its value minus the mean of the same part of the year (month, 16 days, ' +
+				'year) in the reference years, divided by their standard deviation (at least 3 years); an episode is a ' +
+				'run of consecutive steps with |z| at or beyond the threshold, of the same sign. Without a reference: the ' +
+				'whole period.',
+			anomalyTitle: 'Standardized anomalies of %s, reference %s, |z| \u2265 %s',
+			anomalySummary: '%s: %s steps with z, %s below \u2212%s and %s above %s; %s episodes (%s negative, %s positive).',
+			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
+			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
+			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
+			anomalyRefNote: 'the app takes the reference as two dates inside the period',
 			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
 			countTitle: 'Images and valid observations of %s',
 			countAxis: 'Valid observations per pixel',
@@ -26010,6 +26320,11 @@ var MonitorEO = (function () {
 				'pixel filters of the panel), without its seasonality (STL, Cleveland et al. 1990), and its reference ' +
 				'(median \u00b1 MAD of the years before the event). The period has to start those years before the event.',
 			recControlUse: 'Use this region as the control', recControlClear: 'Clear',
+			recControlParams: 'the control is a drawn region: the parameters do not keep it (give affected and control, ' +
+				'or the ring)',
+			recControlApply: 'the app takes the control as the ring or a region chosen in the panel',
+			recManyParams: 'the app takes the %s parts of the region as one area: in the other tools, give affected (the ' +
+				'name of the affected part) or a region of one part',
 			recControlNone: 'Control: none (optional). An undisturbed area near it, of the same vegetation: choose ' +
 				'it as the region and press the button; then choose the affected region.',
 			recControlIs: 'Control: %s. Its series and the difference affected \u2212 control (BACI) are computed too, ' +
@@ -26035,6 +26350,11 @@ var MonitorEO = (function () {
 				'most a share q are expected to be false (with p < 0.05, 5 % of the pixels without a trend come out ' +
 				'significant). Earth Engine computes the threshold p* first, from a histogram of the p-values. ' +
 				'Wilks (2016) recommends q = 2 alpha, e.g. 0.1.',
+			deseasonalize: 'Each year from its months (annual step)',
+			deseasonalizeNote: 'The value of each year is the mean of the months of the climatology plus the mean ' +
+				'anomaly of its months: every month weighs the same (the months with more clear images, as the summer of ' +
+				'the LST, do not weigh more). A year needs half of the months with a value.',
+			deseasonalized: 'from the months',
 			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
 			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
 				'yearly values, which makes Mann-Kendall find significant trends too often.',
@@ -26204,8 +26524,10 @@ var MonitorEO = (function () {
 			whereOne: 'the app takes one condition on a variable and one of land cover',
 			whereOwn: 'the app computes the condition with its mean over the period of the analysis',
 			onlyAlpha: 'the app takes as significant the trends with p < 0.05',
-			noZones: 'the app computes region_stats by zones (Gradients): the bands of a fixed layer or the classes of a ' +
-				'categorical one',
+			regionStats: 'Statistics of the region', regionStatsTitle: '%s over the region',
+			regionStatsNote: 'With the options of Map; pixels of %s m. cv: coefficient of variation (%%), 100 \u00d7 ' +
+				'standard deviation / mean.',
+			zoneOrRegion: 'Statistics of the region or of each band',
 			zonesFixed: 'the zones of the app are a fixed layer cut at some values (ELEVATION, SLOPE, TWI...) or the ' +
 				'classes of a categorical layer',
 			inResults: 'given in the results of the severity (Perimeter of the burned area)',
@@ -26255,7 +26577,7 @@ var MonitorEO = (function () {
 		// the series, comparisons and trend tables without value in the steps whose valid pixels are less than this
 		// fraction of those of the region (min_coverage; null: all of them)
 		minCoverage: null,
-		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', trendPart: 7, output: 'slope', significant: false,
+		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', deseasonalize: false, trendPart: 7, output: 'slope', significant: false,
 		fdr: null, fdrQ: '0.1',
 		animStep: 'annual', animMetric: 'median', doy: false,
 		// the colour range of every map (Colour range, with the options of Map): its percentiles (maps.STRETCH by
@@ -26268,7 +26590,7 @@ var MonitorEO = (function () {
 		doyBetween: 'years', doyOther: 'none',
 		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '',  // area by class
 		areaChangeOn: false, areaOther: null,  // the changes of the land cover map to another year
-		zoneRef: null, zoneBreaks: '1500, 2000, 2500, 3000', drawingLine: false,  // gradients: the bands and the line
+		zoneRef: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
 		fireSensor: 'Sentinel-2', fireBefore: ['2025-06-01', '2025-07-31'], fireAfter: ['2025-09-01', '2025-10-31'],
 		fireIndex: 'dNBR',
 		// the metric of the images of each period of a fire and the season of each year of both (services.burn_severity)
@@ -26282,6 +26604,7 @@ var MonitorEO = (function () {
 		recoveryName: null,
 		// the control ring (services.time_series and recovery_metrics with ring) of the series and of the recovery, and
 		// its gap and width as written (both sections)
+		anomalyStart: '', anomalyEnd: '', anomalyThreshold: '1.5',  // services.anomalies: reference, threshold
 		ringOn: false, recoveryRing: false, ringGap: '150', ringWidth: '1500',
 		// the data of Earth Engine of the themes of catalog.OTHER_THEMES: the ID written and the one read (mo.assetInfo),
 		// its band, or how several are combined (combine: 'one', 'sum' or 'mean', the band_reducer of the package) and
@@ -26479,18 +26802,38 @@ var MonitorEO = (function () {
 	// the panel of its WIDGETS, built even when folded (only hidden: the parameters applied and the tests find them).
 	// Whether it is open (state.open[KEY]) is kept when the panel is drawn again
 	var SECTION = {fontWeight: 'bold', fontSize: '14px', margin: '10px 0 2px 0', padding: '0', color: '#1a1a1a'};
-	function section(key, title, widgets, summary) {
-		function label() {
-			return (state.open[key] ? '\u25be ' : '\u25b8 ') + title + (!state.open[key] && summary ? ' \u00b7 ' + summary : '');
-		}
-		var content = ui.Panel(widgets, ui.Panel.Layout.flow('vertical'), {shown: Boolean(state.open[key]),
+	// The sections of the panel, made once (sectionOf) and filled again at each render (fillSection), so that the
+	// panel is not cleared and the page keeps its scroll: {key: {head, content, title, summary}}
+	var sections = {};
+	function sectionLabel(key) {
+		var s = sections[key];
+		return (state.open[key] ? '\u25be ' : '\u25b8 ') + s.title + (!state.open[key] && s.summary ? ' \u00b7 ' + s.summary : '');
+	}
+
+	// The title button and the panel of the section KEY, made once: [head, content]
+	function sectionOf(key) {
+		if (sections[key]) return sections[key];
+		var s = sections[key] = {title: '', summary: ''};
+		s.content = ui.Panel([], ui.Panel.Layout.flow('vertical'), {shown: Boolean(state.open[key]),
 			margin: '0 0 6px 6px'});
-		var head = ui.Button({label: label(), style: SECTION, onClick: function () {
+		s.head = ui.Button({label: '', style: SECTION, onClick: function () {
 			state.open[key] = !state.open[key];
-			content.style().set('shown', state.open[key]);
-			head.setLabel(label());
+			s.content.style().set('shown', state.open[key]);
+			s.head.setLabel(sectionLabel(key));
 		}});
-		return [head, content];
+		return s;
+	}
+
+	// The section KEY with its TITLE, WIDGETS and SUMMARY (on its title while it is folded), in place
+	function fillSection(key, title, widgets, summary) {
+		var s = sectionOf(key);
+		s.title = title;
+		s.summary = summary;
+		s.head.setLabel(sectionLabel(key));
+		s.content.style().set('shown', Boolean(state.open[key]));
+		s.content.clear();
+		widgets.forEach(function (w) { s.content.add(w); });
+		return s;
 	}
 
 	// The title of a group of the panel with a button ? beside it that shows or hides, under it, its help (the text
@@ -26581,7 +26924,7 @@ var MonitorEO = (function () {
 			if (state.analysis === 'time_series' && state.doyOther && state.doyOther !== 'none' && isProfile()) {
 				names.push(mo.byRef(state.doyOther).index);
 			}
-			if (state.analysis === 'region_stats') names.push(zoneEntry().index);
+			if (state.analysis === 'region_stats' && !state.statsWhole) names.push(zoneEntry().index);
 		}
 		var seen = {}, links = [];
 		names.forEach(function (n) {
@@ -28218,7 +28561,7 @@ var MonitorEO = (function () {
 					state.trendTest), 0.05);
 				legend = mo.TREND_CLASSES.map(function (c) { return [c[0], state.lang === 'es' ? c[3] : c[1], {}]; });
 				colours = mo.TREND_CLASSES.map(function (c) { return c[2]; });
-				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName()));
+				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName(true)));  // not from the months
 			}
 		}
 		var scale = mo.areaScale(native, state.info.area);
@@ -28428,6 +28771,31 @@ var MonitorEO = (function () {
 		}));
 	}
 
+	// services.region_stats without zones: the statistics REGION_STATS of the map over each feature of the region, a
+	// table and its CSV (a categorical layer: its classes have no mean, as with zones)
+	var REGION_STATS = ['mean', 'std', 'cv', 'min', 'p5', 'p50', 'p95', 'max'];
+	function regionStatistics() {
+		var e = entry();
+		state.statsWhole = true;  // the parameters: without zones (before computed: its parameters)
+		computed('region_stats');
+		if (!ready(e)) return;
+		if (mo.isCategorical(e)) return message(t('zoneNoCategorical'), true);
+		var geom = state.region.geometry();
+		var m = mapImage(geom);
+		var scale = mo.autoScale(e, state.info.area);
+		var name = fmt(t('regionStatsTitle'), m.name);
+		var id = start();
+		mo.regionStats(m.image, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.regionStatsRows(fc.features);
+			show([ui.Label(name, {fontWeight: 'bold'}),
+				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels'])].concat(rows.map(function (r) {
+					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels]);
+				})), 'Table'),
+				ui.Label(fmt(t('regionStatsNote'), num(scale)), SMALL),
+				csvWidget(rows, ['region'].concat(REGION_STATS, ['n_pixels']), name, e)]);
+		}));
+	}
+
 	// The profile of the map along the LINE drawn, with the elevation: 100 segments (at least a pixel of the data)
 	function profile(line) {
 		var e = entry();
@@ -28471,7 +28839,10 @@ var MonitorEO = (function () {
 		w.push(row(ui.Label(t('zonesOf')), select(statics, state.zoneRef, function (v) { state.zoneRef = v; }, '150px'),
 			ui.Textbox({placeholder: t('breaksHint'), value: state.zoneBreaks,
 				onChange: function (v) { state.zoneBreaks = v; }, style: {width: '120px'}})));
-		w.push(button(t('zoneStats'), guarded(zoneStatistics)));
+		w.push(row(button(t('regionStats'), guarded(regionStatistics)), button(t('zoneStats'), guarded(function () {
+			state.statsWhole = false;
+			zoneStatistics();
+		}))));
 		w.push(button(t('drawLine'), function () {
 			state.drawingLine = true;
 			drawing.setShown(true);
@@ -28932,6 +29303,84 @@ var MonitorEO = (function () {
 		}));
 	}
 
+	// The reference period of the anomalies of the panel: null (the whole period) when both boxes are empty
+	function anomalyReference() {
+		if (!state.anomalyStart && !state.anomalyEnd) return null;
+		return [state.anomalyStart || state.period[0], state.anomalyEnd || state.period[1]];
+	}
+
+	// services.anomalies: the series of the panel (its step, metric and statistic), the z of each step against the
+	// reference years and the episodes of each feature, a chart of each feature and the tables
+	function computeAnomalies() {
+		var e = entry();
+		computed('anomalies');
+		lastSeries = null;
+		if (!ready(e)) return;
+		var s = specOf();
+		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
+		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
+		mo.checkDates(s, 'anomalies');
+		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
+			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
+		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
+		var id = start();
+		function go(steps) {
+			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
+				var named = {}, seen = {}, order = [];  // the features of the same name numbered (as services.anomalies)
+				series.forEach(function (r) {
+					var key = r.region + '|' + r.date;
+					var k = seen[key] = (seen[key] || 0) + 1;
+					var g = k === 1 ? r.region : r.region + ' (' + k + ')';
+					if (!named[g]) {
+						named[g] = [];
+						order.push(g);
+					}
+					named[g].push(r);
+				});
+				var rows = [], episodes = [], w = [ui.Label(name, {fontWeight: 'bold'})];
+				order.sort().forEach(function (g) {
+					var out = mo.anomalyOfSeries(named[g], step, ref, threshold, minYears, wins, s.season);
+					out.rows.forEach(function (r) { r.region = g; rows.push(r); });
+					out.episodes.forEach(function (x) { x.region = g; episodes.push(x); });
+					var m = out.summary;
+					w.push(anomalyChart(out.rows, g, threshold));
+					w.push(ui.Label(fmt(t('anomalySummary'), g, m.steps_with_z, m.negative_steps, num(threshold),
+						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
+				});
+				if (!rows.some(function (r) { return r.z !== null; })) w.push(ui.Label(t('anomalyNone'), SMALL));
+				if (episodes.length) {
+					w.push(ui.Label(t('episodes'), {fontWeight: 'bold'}));
+					w.push(ui.Chart([t('episodeCols')].concat(episodes.map(function (x) {
+						return [x.region, t('e_' + x.sign), x.start, x.end, x.steps, num(x.peak, 3), num(x.intensity, 3),
+							num(x.mean_z, 3)];
+					})), 'Table'));
+				}
+				show(w.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
+					csvWidget(rows, mo.ANOMALY_COLUMNS, name, e)],
+					episodes.length ? [csvWidget(episodes, mo.EPISODE_COLUMNS, name + ' \u00b7 ' + t('episodes'), e)] : []));
+			});
+		}
+		if (step !== 'daily') return go(mo.seriesBins(s, step));
+		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
+			go(mo.dailyBins(days));
+		}));
+	}
+
+	// The chart of the anomalies of a feature: the z of each step as bars (brown below 0, green above), with the
+	// lines of \u00b1 the threshold (as charts.anomalies_png)
+	function anomalyChart(rows, region, threshold) {
+		var data = {cols: [{id: 'd', label: t('date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
+			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
+			{id: 'n', label: '\u2212' + num(threshold), type: 'number'}],
+			rows: rows.map(function (r) {
+				return {c: [{v: r.date}, {v: r.z}, {v: r.z !== null && r.z < 0 ? 'color: #8c510a' : 'color: #1b7837'},
+					{v: threshold}, {v: -threshold}]};
+			})};
+		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', legend: {position: 'none'},
+			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
+				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'}, hAxis: {slantedText: true}});
+	}
+
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
 	function countChart(rows, name) {
@@ -29138,6 +29587,15 @@ var MonitorEO = (function () {
 		w.push(minCoverageBox());
 		w.push(button(t('computeSeries'), guarded(computeSeries)));
 		w.push(button(t('countImages'), guarded(countImages)));  // services.image_count
+		// the standardized anomalies of the series and their episodes (services.anomalies)
+		w.push(header(t('anomalies')));
+		w.push(ui.Label(t('anomalyHelp'), SMALL));
+		w.push(row(ui.Label(t('anomalyReference')), box(state.anomalyStart, function (v) { state.anomalyStart = v.trim(); },
+			'90px'), box(state.anomalyEnd, function (v) { state.anomalyEnd = v.trim(); }, '90px')));
+		w.push(row(ui.Label(t('anomalyThreshold')), box(state.anomalyThreshold, function (v) {
+			state.anomalyThreshold = v.trim();
+		}, '50px')));
+		w.push(button(t('computeAnomalies'), guarded(computeAnomalies)));
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no time series
 	}
 
@@ -29208,11 +29666,14 @@ var MonitorEO = (function () {
 		var s = specOf();
 		enoughYears(s);
 		var step = state.trendStep;
+		var des = deseasonalizing();
 		var first = mo.windows(s.period, s.season)[0][0];
 		var name = title(e, [t('trends'), metricName(state.trendMetric).toLowerCase()].concat(testName()));
 		var id = start();
 		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
-		seasonalSeries(s, step, state.trendMetric, id, function (yearly, scale) {
+		// deseasonalize: the months of each year, then each year from them (services.trend_table)
+		seasonalSeries(s, des ? 'monthly' : step, state.trendMetric, id, function (yearly, scale) {
+			if (des) yearly = mo.deseasonalizedYears(yearly);
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
 			var unit = unitText(e, state.trendMetric, null, state.stat);
 			var cols = [t('part'), 'n', '\u03c4', 'Z', 'p', t('significantShort'), unit ? 'Sen (' + unit + '/' +
@@ -29257,7 +29718,7 @@ var MonitorEO = (function () {
 		if (step === '16-day' && part > 23) part = 23;
 		var geom = state.region.geometry();
 		var q = mo.checkFdr(state.fdr);  // before Earth Engine
-		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest);
+		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest, deseasonalizing());
 		var cr = colourRange();  // tau and p_value keep their fixed ramps
 		var id = start();
 		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
@@ -29311,9 +29772,16 @@ var MonitorEO = (function () {
 		}
 	}
 
-	// the trend test in the titles (none for Mann-Kendall)
-	function testName() {
-		return state.trendTest === 'mk' ? [] : [t('tt_' + state.trendTest).replace(/ \(.*\)$/, '')];
+	// the trend test in the titles (none for Mann-Kendall), and the years from their months
+	function testName(alone) {
+		return (state.trendTest === 'mk' ? [] : [t('tt_' + state.trendTest).replace(/ \(.*\)$/, '')])
+			.concat(!alone && state.deseasonalize && state.trendStep === 'annual' ? [t('deseasonalized')] : []);
+	}
+
+	// Each year from its months (services.trend_table and trend_map with deseasonalize): only with the annual step (its
+	// box is only there with it: with another step it is not used)
+	function deseasonalizing() {
+		return Boolean(state.deseasonalize) && state.trendStep === 'annual';
 	}
 
 	function trendWidgets() {
@@ -29327,6 +29795,10 @@ var MonitorEO = (function () {
 		var tests = mo.TREND_TESTS.map(function (x) { return {value: x, label: t('tt_' + x)}; });
 		w.push(row(ui.Label(t('trendTest')), select(tests, state.trendTest, function (v) { state.trendTest = v; })));
 		w.push(ui.Label(t('trendTestNote'), SMALL));
+		if (state.trendStep === 'annual') {  // the monthly and 16-day steps compare each part of the year with itself
+			w.push(check(t('deseasonalize'), state.deseasonalize, function (v) { state.deseasonalize = v; }));
+			w.push(ui.Label(t('deseasonalizeNote'), SMALL));
+		}
 		w.push(minCoverageBox());
 		w.push(button(t('trendTable'), guarded(trendTable)));
 		if (state.trendStep !== 'annual') {
@@ -29400,6 +29872,7 @@ var MonitorEO = (function () {
 	// with the step, metric, statistic and pixels of the time series, then the metrics in the browser (mo.recoveryOf)
 	function computeRecovery() {
 		var e = entry();
+		computed('recovery_metrics');
 		if (!ready(e)) return;
 		var s = specOf();
 		var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, s.period[0], s.period[1], state.recoveryRef,
@@ -29870,7 +30343,7 @@ var MonitorEO = (function () {
 			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test'].concat(
 				SOURCE, PIXELS, MAP_OPTIONS),
 			defaults: {temporal: 'period', interannual: 'mean', step: 'annual', alpha: 0.05, test: 'mk'}},
-		region_stats: {group: 'gradients', button: 'zoneStats', takes: ['region', 'zones'].concat(SOURCE, PIXELS,
+		region_stats: {group: 'gradients', button: 'zoneOrRegion', takes: ['region', 'zones'].concat(SOURCE, PIXELS,
 			MAP_OPTIONS), defaults: MAP_DEFAULTS},
 		transect: {group: 'gradients', button: 'drawLine', takes: ['line'].concat(SOURCE, PIXELS, MAP_OPTIONS),
 			defaults: MAP_DEFAULTS},
@@ -29885,11 +30358,22 @@ var MonitorEO = (function () {
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean'}},
 		image_count: {group: 'series', button: 'countImages', takes: ['region', 'step'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual'}},
+		recovery_metrics: {group: 'recovery', button: 'computeRecovery',
+			// (affected, control and pairs: applied as not, with the reason: recControlApply)
+			takes: ['region', 'event', 'step', 'metric', 'stat', 'reference_years', 'equilibrium', 'ring',
+				'min_coverage', 'affected', 'control', 'pairs'].concat(SOURCE, PIXELS),
+			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', reference_years: 3, equilibrium: 0.05}},
+		anomalies: {group: 'series', button: 'computeAnomalies',
+			takes: ['region', 'step', 'metric', 'stat', 'reference', 'threshold', 'min_years', 'min_coverage'].concat(SOURCE,
+				PIXELS),  // (min_years other than 3: applied as not)
+			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', threshold: 1.5}},
 		trend_table: {group: 'trends', button: 'trendTable',
-			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'min_coverage'].concat(SOURCE, PIXELS),
+			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'deseasonalize', 'min_coverage'].concat(SOURCE,
+				PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
 		trend_map: {group: 'trends', button: 'trendMap',
-			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr'].concat(SOURCE, PIXELS, RANGE),
+			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize'].concat(SOURCE,
+				PIXELS, RANGE),
 			defaults: {step: 'annual', output: 'slope', metric: 'mean', test: 'mk'}},
 		burn_severity: {group: 'fire', button: 'burn',
 			takes: ['region', 'sensor', 'collection', 'start', 'end', 'other_start', 'other_end', 'index', 'metric',
@@ -29903,8 +30387,9 @@ var MonitorEO = (function () {
 	// the order of the parameters written, as that of the arguments of the services
 	var PARAMETER_ORDER = ['region', 'line', 'variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer',
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
-		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat', 'alpha', 'fdr',
-		'test', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
+		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat',
+		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'alpha', 'fdr',
+		'test', 'deseasonalize', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
@@ -30144,17 +30629,41 @@ var MonitorEO = (function () {
 			p.z = true;
 			delete p.interannual;
 		}
-		if (analysis === 'region_stats') {  // the zones of Gradients: a fixed layer cut at the breaks, or its classes
+		if (analysis === 'region_stats' && !state.statsWhole) {  // the zones of Gradients: a fixed layer cut at the
+			// breaks, or its classes
 			var z = zoneEntry();
 			p.zones = variableParameters(z);
 			if (!mo.isCategorical(z)) p.zones.breaks = mo.checkBreaks(state.zoneBreaks);
 		}
 		if (kind === 'breaks') p.breaks = mo.checkBreaks(state.areaBreaks);
 		if (kind === 'trend') p.trend = true;
-		if (analysis === 'time_series' || analysis === 'compare_series') {
+		if (analysis === 'time_series' || analysis === 'compare_series' || analysis === 'anomalies') {
 			p.step = state.step;
 			p.metric = state.stepMetric;
 			p.stat = state.stat;
+		}
+		if (analysis === 'recovery_metrics') {  // the event, the step and the reference of the recovery (mo.recoveryCheck)
+			var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, state.period[0], state.period[1],
+				state.recoveryRef, state.recoveryEq, state.seasonOn ? state.season : null);
+			p.event = c[1];
+			p.step = c[0];
+			p.metric = state.stepMetric;
+			p.stat = state.stat;
+			p.reference_years = c[2];
+			p.equilibrium = c[3];
+			if (state.recoveryRing) {
+				var rr = ringOptions();
+				p.ring = {gap: rr.gap, width: rr.width};
+			} else if (state.recoveryControl) {
+				notes.push(t('recControlParams'));
+			}
+			if (state.info && state.info.n > 1) notes.push(fmt(t('recManyParams'), state.info.n));
+		}
+		if (analysis === 'anomalies') {  // the reference (the whole period unless given) and the threshold of |z|
+			var an = mo.anomalyCheck(state.step, state.period[0], state.period[1], anomalyReference(),
+				state.anomalyThreshold);
+			if (anomalyReference()) p.reference = an[1];
+			p.threshold = an[2];
 		}
 		if (analysis === 'image_count') p.step = state.step;
 		if (analysis === 'time_series' && state.doy && state.step !== 'annual') {  // a line per year, or the profile
@@ -30177,9 +30686,11 @@ var MonitorEO = (function () {
 			}
 			p.metric = state.trendMetric;
 			if (state.trendTest !== 'mk') p.test = state.trendTest;
+			if (analysis !== 'area_by_class' && deseasonalizing()) p.deseasonalize = true;
 		}
 		if (analysis === 'trend_table') p.stat = state.stat;
-		if (['time_series', 'compare_series', 'trend_table'].indexOf(analysis) >= 0 && state.minCoverage) {
+		if (['time_series', 'compare_series', 'trend_table', 'anomalies', 'recovery_metrics'].indexOf(analysis) >= 0 &&
+			state.minCoverage) {
 			p.min_coverage = state.minCoverage;
 		}
 		if (analysis === 'time_series' && state.ringOn) {
@@ -30776,11 +31287,51 @@ var MonitorEO = (function () {
 			metric('metric', function (m) { state.animMetric = m; });
 		}
 		if (analysis === 'image_count') choose('step', options.step, mo.STEPS, function (v) { state.step = v; }, skip);
-		if (analysis === 'time_series' || analysis === 'compare_series') {
-			choose('step', options.step, analysis === 'time_series' ? mo.STEPS : mo.TREND_STEPS,
+		if (analysis === 'time_series' || analysis === 'compare_series' || analysis === 'anomalies') {
+			choose('step', options.step, analysis !== 'compare_series' ? mo.STEPS : mo.TREND_STEPS,
 				function (v) { state.step = v; }, skip);
 			metric('metric', function (m) { state.stepMetric = m; });
 			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
+		}
+		if (analysis === 'recovery_metrics') {  // its event, step, reference years, equilibrium and control ring
+			if (o.event !== undefined) state.recoveryEvent = String(o.event);
+			choose('step', options.step, Object.keys(mo.STEPS_PER_YEAR), function (v) { state.recoveryStep = v; }, skip);
+			metric('metric', function (m) { state.stepMetric = m; });
+			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
+			state.recoveryRef = String(o.reference_years !== undefined ? o.reference_years : 3);
+			state.recoveryEq = String(o.equilibrium !== undefined ? o.equilibrium : 0.05);
+			state.recoveryRing = false;
+			state.recoveryControl = state.recoveryName = null;  // the control is that of the parameters, or none
+			if (o.ring !== undefined && o.ring !== false && o.ring !== null) {
+				try {
+					var rring = mo.checkRing(o.ring);
+					if (rring.exclude || rring.within || rring.match.join() !== 'ELEVATION') throw new Error(t('ringOnly'));
+					state.recoveryRing = true;
+					state.ringGap = String(rring.gap);
+					state.ringWidth = String(rring.width);
+				} catch (err) {
+					skip('ring', err.message || String(err));
+				}
+			}
+			['affected', 'control', 'pairs'].forEach(function (k) {
+				if (o[k] !== undefined && o[k] !== null) skip(k, t('recControlApply'));
+			});
+		}
+		if (analysis === 'anomalies') {  // its reference period and threshold (services.anomalies)
+			var ref = o.reference;
+			state.anomalyStart = state.anomalyEnd = '';
+			if (ref !== undefined && ref !== null) {
+				if (Array.isArray(ref) && ref.length === 2 && mo.isDate(String(ref[0])) && mo.isDate(String(ref[1]))) {
+					state.anomalyStart = String(ref[0]);
+					state.anomalyEnd = String(ref[1]);
+				} else {
+					skip('reference', t('anomalyRefNote'));
+				}
+			}
+			var th = o.threshold === undefined || o.threshold === null ? 1.5 : Number(o.threshold);
+			if (th > 0 && isFinite(th)) state.anomalyThreshold = String(th);
+			else skip('threshold', 'threshold > 0');
+			if (o.min_years !== undefined && Number(o.min_years) !== 3) skip('min_years', 'the app takes 3 reference years at least');
 		}
 		if (analysis === 'time_series') {  // a line per year over the days of the year, or the seasonal profile
 			state.doy = Boolean(o.doy);
@@ -30823,6 +31374,15 @@ var MonitorEO = (function () {
 			choose('step', options.step, mo.TREND_STEPS, function (v) { state.trendStep = v; }, skip);
 			metric('metric', function (m) { state.trendMetric = m; });
 			choose('test', options.test, mo.TREND_TESTS, function (v) { state.trendTest = v; }, skip);
+			state.deseasonalize = false;
+			if (o.deseasonalize) {
+				try {
+					mo.checkDeseasonalize(true, state.trendStep);
+					state.deseasonalize = true;
+				} catch (err) {
+					skip('deseasonalize', err.message || String(err));
+				}
+			}
 		}
 		if (analysis === 'trend_table') {
 			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
@@ -30847,9 +31407,8 @@ var MonitorEO = (function () {
 		}
 		if (analysis === 'region_stats') {  // the zones of Gradients
 			var zones = o.zones;
-			if (zones === undefined) {
-				skip('zones', t('noZones'), null);
-			} else {
+			state.statsWhole = zones === undefined || zones === null;  // the statistics of the region
+			if (!state.statsWhole) {
 				try {
 					if (!zones || typeof zones !== 'object' || Array.isArray(zones)) throw new Error(t('zonesFixed'));
 					var z = mo.findEntry(zones.variable, zones.sensor, zones.collection, zones.ref);
@@ -31061,48 +31620,61 @@ var MonitorEO = (function () {
 
 	// The panel of controls, rebuilt from STATE when something changes its options --------------------------------
 
+	// the top of the panel (the title, the language, the feedback), filled again at each render, and the sections under
+	// it: the panel itself is never cleared, so that a click does not take the page back to its top
+	var top = ui.Panel([], ui.Panel.Layout.flow('vertical'), {padding: '0', margin: '0'});
+	var SECTIONS = ['region', 'variable', 'pixels', 'map', 'areas', 'gradients', 'animation', 'series', 'trends',
+		'recovery', 'fire', 'params', 'about'];
+	var built = false;
+
 	function render() {
 		queryButton.setLabel(t(querying ? 'queryOn' : 'query'));  // in the language of the panel
-		controls.clear();
-		if (narrow) controls.add(ui.Panel(navRow('controls'), ui.Panel.Layout.flow('horizontal')));
+		if (!built) {  // once: the top and the sections, in their order
+			controls.add(top);
+			SECTIONS.forEach(function (key) {
+				var s = sectionOf(key);
+				controls.add(s.head);
+				controls.add(s.content);
+			});
+			built = true;
+		}
+		top.clear();
+		if (narrow) top.add(ui.Panel(navRow('controls'), ui.Panel.Layout.flow('horizontal')));
 		var fb = mo.CATALOG.about.feedback;
-		controls.add(row(ui.Label('MonitorEO', {fontWeight: 'bold', fontSize: '22px', stretch: 'horizontal'}),
+		top.add(row(ui.Label('MonitorEO', {fontWeight: 'bold', fontSize: '22px', stretch: 'horizontal'}),
 			button(t('language'), function () {
 				state.lang = state.lang === 'es' ? 'en' : 'es';
 				render();
 			})));
-		controls.add(ui.Label(t('subtitle'), SMALL));
+		top.add(ui.Label(t('subtitle'), SMALL));
 		// what to do first, as the groups are folded: the region, the variable, then an analysis and its button
-		controls.add(ui.Label(t('firstSteps'), {fontSize: '12px', color: '#1a73e8', whiteSpace: 'pre-wrap'}));
+		top.add(ui.Label(t('firstSteps'), {fontSize: '12px', color: '#1a73e8', whiteSpace: 'pre-wrap'}));
 		// the version of the package that the app was built from, and the date of its release (build.py)
-		controls.add(ui.Label(fmt(t('version'), mo.CATALOG.about.version, mo.CATALOG.about.released),
+		top.add(ui.Label(fmt(t('version'), mo.CATALOG.about.version, mo.CATALOG.about.released),
 			{fontSize: '11px', color: '#777'}));
 		// suggestions and errors: an issue of GitHub or the anonymous form, filled with the app and its version
-		controls.add(button(fb[state.lang].button, function () {
+		top.add(button(fb[state.lang].button, function () {
 			state.feedbackOpen = !state.feedbackOpen;
 			render();
 		}));
 		if (state.feedbackOpen) {
-			controls.add(ui.Label('\u2192 ' + fb[state.lang].issue, {fontSize: '12px', margin: '2px 8px'}, fb.links.issue));
-			controls.add(ui.Label('\u2192 ' + fb[state.lang].form, {fontSize: '12px', margin: '2px 8px'}, fb.links.form));
+			top.add(ui.Label('\u2192 ' + fb[state.lang].issue, {fontSize: '12px', margin: '2px 8px'}, fb.links.issue));
+			top.add(ui.Label('\u2192 ' + fb[state.lang].form, {fontSize: '12px', margin: '2px 8px'}, fb.links.form));
 		}
 		var pixels = filterWidgets().concat(landcoverWidgets(), whereWidgets());
-		var groups = [
-			section('region', t('region'), regionWidgets(), state.regionName),
-			section('variable', t('sectionVariable'), variableWidgets(), variableSummary()),
-			section('pixels', t('sectionPixels'), pixels, pixelSummary()),
-			section('map', t('map'), mapWidgets()),
-			section('areas', t('areas'), areaWidgets()),
-			section('gradients', t('gradients'), gradientWidgets()),
-			section('animation', t('animation'), animationWidgets()),
-			section('series', t('series'), seriesWidgets()),
-			section('trends', t('trends'), trendWidgets()),
-			section('recovery', t('recovery'), recoveryWidgets())];
-		groups.push(section('fire', t('fire'), fireWidgets()));  // in every theme, folded unless opened (a fire is any place)
-		groups.push(section('params', t('params'), parametersWidgets()), section('about', t('about'), aboutWidgets()));
-		groups.forEach(function (ws) {
-			ws.forEach(function (w) { controls.add(w); });
-		});
+		fillSection('region', t('region'), regionWidgets(), state.regionName);
+		fillSection('variable', t('sectionVariable'), variableWidgets(), variableSummary());
+		fillSection('pixels', t('sectionPixels'), pixels, pixelSummary());
+		fillSection('map', t('map'), mapWidgets());
+		fillSection('areas', t('areas'), areaWidgets());
+		fillSection('gradients', t('gradients'), gradientWidgets());
+		fillSection('animation', t('animation'), animationWidgets());
+		fillSection('series', t('series'), seriesWidgets());
+		fillSection('trends', t('trends'), trendWidgets());
+		fillSection('recovery', t('recovery'), recoveryWidgets());
+		fillSection('fire', t('fire'), fireWidgets());  // in every theme, folded unless opened (a fire is any place)
+		fillSection('params', t('params'), parametersWidgets());
+		fillSection('about', t('about'), aboutWidgets());
 	}
 
 	// What is chosen in the variable and in the pixel filters, shown on the title of their section while it is folded

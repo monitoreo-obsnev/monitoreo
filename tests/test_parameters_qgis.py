@@ -27,7 +27,7 @@ OUTPUTS = ('csv', 'path', 'folder', 'chart')
 RUNS = {'series': 'run_series', 'trend_table': 'run_trend_table', 'trend_map': 'run_trend_map', 'map': 'run_map',
         'areas': 'run_areas', 'zones': 'run_zones', 'transect': 'run_transect', 'animation': 'run_timelapse',
         'export_map': 'run_export_image', 'export_series': 'run_export_series', 'burn': 'run_burn',
-        'images': 'run_images'}
+        'images': 'run_images', 'anomalies': 'run_anomalies', 'recovery': 'run_recovery'}
 
 
 def _read(name):
@@ -83,7 +83,8 @@ def fake(monkeypatch):
 
 	for name in ('time_series', 'compare_series', 'trend_table', 'download_trend', 'trend_map', 'download_image',
 	             'map_layer', 'download_rgb', 'rgb_map', 'download_comparison', 'compare_map', 'area_by_class',
-	             'region_stats', 'timelapse', 'export_image', 'time_series_to_drive', 'burn_severity', 'image_count'):
+	             'region_stats', 'timelapse', 'export_image', 'time_series_to_drive', 'burn_severity', 'image_count',
+	             'anomalies', 'recovery_metrics'):
 		tool(name)
 	tool('transect', 'line')
 	# the pixels of the maps fit (issue #86), without Earth Engine; not a call of an analysis
@@ -250,6 +251,12 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.view_zenith, p.view_zenith_degrees = _Check(True), _Spin(float(sensors.VIEW_ZENITH_DEFAULT))
 	p.view_zenith.enabled = False
 	p.min_coverage = _Check(False)  # the minimum coverage of the steps of the series: off
+	# the control ring of the series and the recovery: off, 150 m off the region, 1500 m wide
+	p.ring_on, p.ring_gap, p.ring_width = _Check(False), _Spin(150.0), _Spin(1500.0)
+	# the anomalies: the whole period as the reference, |z| ≥ 1.5; the recovery after a fire of 2022
+	p.anomaly_start, p.anomaly_end, p.anomaly_threshold = _Text(''), _Text(''), _Spin(1.5)
+	p.recovery_event, p.recovery_step = _Text('2022-07-15'), _Combo(d.RECOVERY_STEPS, 'monthly')
+	p.recovery_years, p.recovery_equilibrium = _Spin(1), _Spin(0.05)
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')
 	p.doy, p.doy_interannual = _Check(False), _Combo(d.DOY_INTERANNUAL)
@@ -258,13 +265,16 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.trend_metric, p.trend_alpha = _Combo(d.METRICS, 'mean'), _Check(True)
 	p.trend_test = _Combo(d.TREND_TESTS, 'mk')
 	p.trend_fdr, p.trend_fdr_q = _Check(False), _Spin(0.1)  # the false discovery rate: off by default
+	p.trend_deseasonalize = _Check(False)  # each year from its months (the annual step): off
 	p.map_metric, p.temporal = _Combo(d.METRICS, 'median'), _Combo(d.TEMPORAL, 'period')
 	p.interannual, p.map_kind = _Combo(d.METRICS, 'mean'), _Combo(d.MAP_KINDS, 'index')
+	p.map_z = _Check(False)  # the difference of two periods in standardized anomalies: off
 	p.trend_colours, p.map_colours, p.anim_colours = _Colours(d), _Colours(d), _Colours(d)
 	p.map_same, p.anim_same = _Check(False), _Check(False)
 	p.area_kind, p.area_breaks = _Combo(d.AREA_KINDS, 'landcover'), _Text('0.2, 0.4')
 	p.area_map, p.area_change = _Combo([('CORINE Land Cover · 100 m · Europe', 'CORINE')]), _Check(False)
 	p.area_year, p.area_other_year = _Combo([('2018', 2018), ('2012', 2012)]), _Combo([('2018', 2018)])
+	p.zones_on = _Check(True)  # by bands (unchecked: the whole region)
 	p.zone_variable, p.zone_breaks = _Combo([('ELEVATION · Copernicus', _row('ELEVATION', 'Copernicus'))]), \
 		_Text('1500, 2000')
 	p.anim_step, p.anim_metric, p.anim_fps = _Combo(d.ANIMATION_STEPS, 'annual'), _Combo(d.METRICS, 'median'), \
@@ -424,6 +434,80 @@ def test_the_trends_the_map_and_the_exports(plugin, monkeypatch, tmp_path, fake)
 	assert fake[-1][1]['folder'] == 'MonitorEO'
 	analysis, args, fields = _same_as_run(plugin, panel, fake, 'export_series')
 	assert analysis == 'time_series_to_drive' and args['step'] == 'monthly'
+
+
+def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, monkeypatch, tmp_path, fake):
+	"""What the Earth Engine app has too: the control ring of the series, the standardized anomalies, the recovery after
+	a disturbance (with its ring as the control), the trends of the years from their months, the difference of two
+	periods in standardized anomalies and the statistics of the whole region; each with its parameters applied back."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	d = plugin.dock
+	panel.ring_on.setChecked(True)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'series')
+	assert args['ring'] == {'gap': 150.0, 'width': 1500.0} and fields['ring']['value'] == args['ring']
+	panel.doy.setChecked(True)  # the ring: not with a line per year nor the comparison of periods
+	assert panel.call_of('series') is None and 'day of the year' in panel.messages.pop()[1]
+	panel.doy.setChecked(False)
+	panel.compare_on.setChecked(True)
+	assert panel.call_of('series') is None and 'comparison of two periods' in panel.messages.pop()[1]
+	panel.compare_on.setChecked(False)
+
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'recovery')
+	assert analysis == 'recovery_metrics' and fake[-1][0] == 'recovery_metrics'
+	assert (args['event'], args['step'], args['reference_years'], args['equilibrium'], args['ring']) == \
+		('2022-07-15', 'monthly', 1, 0.05, {'gap': 150.0, 'width': 1500.0})
+	assert fields['recovery_event']['value'] == '2022-07-15' and fields['recovery_step']['value'] == 'monthly'
+	panel.recovery_event.setText('2021-03-01')  # no year of reference before it: refused before Earth Engine
+	assert panel.call_of('recovery') is None and panel.messages.pop()[0] == 'Warning'
+	panel.recovery_event.setText('2022-07-15')
+	panel.ring_on.setChecked(False)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'recovery')
+	assert 'ring' not in args and fields['ring']['value'] is None
+	_, fields, reports = d.panel_fields('recovery_metrics', {'region': REGION, 'variable': 'NBR', 'sensor': 'Landsat',
+	                                                         'event': '2022-07-15', 'affected': 'a', 'control': 'b'})
+	assert [r['name'] for r in reports] == ['affected', 'control'] and 'ring' in reports[0]['reason']
+	for name in ('compare_series', 'time_series_to_drive'):  # no ring: unchecked (the anomalies leave it as it is)
+		params = {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat'}
+		if name == 'compare_series':
+			params.update(other_start='2023-01-01', other_end='2023-12-31')
+		assert d.panel_fields(name, params)[1]['ring'] == {'value': None, 'given': False, 'name': 'ring'}, name
+	map_fields = d.panel_fields('map_layer', {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat'})[1]
+	assert map_fields['map_z']['value'] is False  # the map of a period: not in standardized anomalies
+
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'anomalies')
+	assert analysis == 'anomalies' and (args['reference'], args['threshold'], args['step']) == (None, 1.5, 'monthly')
+	panel.anomaly_start.setText('2021-01-01')
+	panel.anomaly_end.setText('2023-06-30')  # 3 years, as min_years
+	panel.anomaly_threshold.setValue(2.0)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'anomalies')
+	assert args['reference'] == ['2021-01-01', '2023-06-30'] and args['threshold'] == 2.0
+	assert fields['anomaly_reference']['value'] == args['reference'] and fields['anomaly_threshold']['value'] == 2.0
+	panel.anomaly_end.setText('')  # one day of the reference only
+	assert panel.call_of('anomalies') is None and 'both days' in panel.messages.pop()[1]
+	panel.anomaly_start.setText('')
+	_, fields, reports = d.panel_fields('anomalies', {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat',
+	                                                  'min_years': 5})
+	assert [r['name'] for r in reports] == ['min_years']
+
+	panel.trend_deseasonalize.setChecked(True)  # the annual step: each year from its months
+	for key in ('trend_table', 'trend_map'):
+		analysis, args, fields = _same_as_run(plugin, panel, fake, key)
+		assert args['deseasonalize'] is True and fields['trend_deseasonalize']['value'] is True, key
+	panel.trend_step.setCurrentIndex(1)  # months: not taken
+	assert 'deseasonalize' not in panel.call_of('trend_table')[1]
+	panel.trend_step.setCurrentIndex(0)
+
+	panel.compare_on.setChecked(True)
+	panel.map_z.setChecked(True)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'map')
+	assert analysis == 'download_comparison' and args['z'] is True and fields['map_z']['value'] is True
+	panel.compare_on.setChecked(False)
+	assert 'z' not in panel.call_of('map')[1]
+
+	panel.zones_on.setChecked(False)  # the statistics of the whole region
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'zones')
+	assert analysis == 'region_stats' and 'zones' not in args and args['stats'] == d.REGION_STATS
+	assert fields['zones']['value'] is None
 
 
 def test_the_areas_the_gradients_and_the_animation(plugin, monkeypatch, tmp_path, fake):
@@ -618,7 +702,8 @@ def test_what_the_panel_cannot_apply_is_reported_with_the_reason(plugin):
 	assert 'p < 0.05' in why['alpha'] and 'up to 4,000,000 pixels' in why['max_pixels']
 	_, fields, reports = dock.panel_fields('region_stats', {'region': {'country': 'ESP'}, 'variable': 'NDVI',
 	                                                        'sensor': 'Landsat', 'stats': ['mean']})
-	assert [r['name'] for r in reports] == ['zones'] and fields['stats']['value'] == ['mean']
+	# without zones: the statistics of the whole region (Bands of unchecked)
+	assert reports == [] and fields['zones']['value'] is None and fields['stats']['value'] == ['mean']
 	_, fields, reports = dock.panel_fields('map_figure', {'region': {'country': 'ESP'}, 'variable': 'NDVI',
 	                                                      'sensor': 'Landsat', 'dpi': 600, 'width': 7.0})
 	assert [r['name'] for r in reports] == ['analysis', 'dpi'] and fields['map_kind']['value'] == 'index'
@@ -993,3 +1078,27 @@ def test_the_three_states_of_the_water_filter(plugin, monkeypatch, tmp_path):
 			assert (q['water'], q['water_mode'], reports) == (on, mode, []), (analysis, value)
 			assert panel.put_quality(fields['quality']['value'], True, 'quality') == []
 			assert panel.filters['water'].isChecked() is on and panel.water_mode.currentData() == mode
+
+
+def test_the_chart_of_the_recovery_is_drawn_from_its_series(plugin, tmp_path):
+	"""The window of the recovery draws its chart in the main thread of QGIS (results.recovery_chart) from the series
+	that services.recovery_metrics returns: the affected area and, with a control, the control and their difference;
+	None without values of the affected area."""
+	pytest.importorskip('matplotlib')
+	import datetime as dt
+	from monitoreo import recovery
+	ev = dt.date(2021, 7, 15)
+
+	def series(name, drop):
+		return [{'region': name, 'date': f'{y}-{m:02d}-01',
+		         'value': 0.5 + 0.1 * m / 12 - (drop * max(0.0, 1 - ((y - 2021) * 12 + m - 7) / 24)
+		                                         if (y, m) >= (2021, 7) else 0)}
+		        for y in range(2017, 2025) for m in range(1, 13)]
+	rows = series('affected', 0.3) + series('control', 0.0)
+	res = {'series': rows, 'step': 'monthly', 'event': str(ev), 'reference_years': 3, 'equilibrium': 0.05,
+	       'affected': 'affected', 'control': 'control', 'title': 'Recovery of NDVI'}
+	path = plugin.results.recovery_chart(res, str(tmp_path / 'recovery.png'))
+	assert path and os.path.getsize(path) > 10000
+	m = recovery.of_series(rows[:96], 'monthly', ev)
+	assert m['direction'] == 'decrease'
+	assert plugin.results.recovery_chart(dict(res, affected='other'), str(tmp_path / 'x.png')) is None

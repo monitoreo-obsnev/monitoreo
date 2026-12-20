@@ -586,8 +586,49 @@ HELP = {
 		'biome, or the biomes.</li></ul>'
 		'<p>The area of each pixel is its true area; the % is of the area with a class.</p>'
 		+ manual('Concepts#area-by-class'),
+	'ring':
+		'<p>Checked, the time series has three lines: that of the region (the affected area: a burnt area, a plot), that '
+		'of its <b>control ring</b>, the land around it from <b>gap</b> metres off its edge to <b>gap + width</b> '
+		'metres, with only the pixels of the ring within the range of elevation of the region (and in the land covers '
+		'of the conditions), and their <b>difference</b> (region − ring). The ring shares the weather of the region, so '
+		'the difference keeps what happened to the region alone (BACI: before-after control-impact). Also the control '
+		'of the <b>Recovery after a disturbance</b>. Not with the comparison of periods or a line per year.</p>'
+		+ manual('Concepts#the-control-ring'),
+	'anomaly_reference':
+		'<p>The z of each step (of the step, metric and statistic of <b>Time series</b>) is its value minus the mean '
+		'of the same part of the year (that month, those 16 days; the year, in an annual series) in the years of this '
+		'<b>reference period</b>, divided by their standard deviation: how many usual deviations between years it is '
+		'above (z &gt; 0) or below (z &lt; 0) the usual value of that time of the year. Each part of the year needs at '
+		'least 3 years with a value in the reference. Empty: the whole period. The reference must be inside the period.'
+		'</p>' + manual('Concepts#standardized-anomalies'),
+	'anomaly_threshold':
+		'<p>An <b>episode</b> is a run of consecutive steps with z at or beyond this threshold of the same sign (at '
+		'most −threshold: a drought, a defoliation; at least the threshold: an unusually green or wet spell), with its '
+		'first and last step, its number of steps, its peak (the most extreme z), its intensity (the sum of its z) and '
+		'its mean z. 1.5 by default; 2 for rarer events.</p>' + manual('Concepts#standardized-anomalies'),
+	'recovery_event':
+		'<p>The date of the disturbance (a fire, a frost, an avalanche...), inside the period, with at least the years '
+		'of the reference before it. The time series of the region (the metric and statistic of <b>Time series</b>) '
+		'gives the metrics of Marcos et al. (2023): the reference (median ± MAD of the years before), the impact, and '
+		'the years to the inflection point (DIT), back to the reference interval (RRT) and to the equilibrium (RET: '
+		'the relative change of the yearly medians below <b>Equilibrium</b>). With <b>Control ring</b> (Time series), '
+		'also those of the ring and of the difference region − ring, which removes the weather of the years. A season '
+		'only with the annual step.</p>' + manual('Concepts#recovery-after-a-disturbance'),
+	'trend_deseasonalize':
+		'<p>Only with the parts of the year <b>Year</b>. Checked, the value of each year is not that of all its images '
+		'together but the mean of the months of the climatology plus the mean anomaly of its months: every month '
+		'weighs the same, so the months with more clear images (the summer, for the land surface temperature) do not '
+		'weigh more, and a missing month does not move the year by its usual value. A year needs half of the months '
+		'with a value. For the trend table and the trend map.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
+	'map_z':
+		'<p>Only with <b>Compare with</b>. Checked, the map is the difference between the periods in <b>standardized '
+		'anomalies</b>: the mean of the other period minus that of the reference, divided by the standard deviation '
+		'between the years of the reference (by years of each period). A z of −2: two usual deviations below; it '
+		'compares places with more or less variation from year to year.</p>' + manual('Concepts#comparison-of-two-periods'),
 	'zones':
-		'<p><b>Statistics of each band</b>: the percentiles 25, 50 and 75 and the mean of the map of the variable (with '
+		'<p>Unchecked, <b>Statistics of the region or each band</b> gives the mean, standard deviation, coefficient of '
+		'variation, minimum, percentiles 5, 50 and 95 and maximum of the map of the variable over each feature of the '
+		'region. Checked, <b>by bands</b>: the percentiles 25, 50 and 75 and the mean of the map of the variable (with '
 		'the options of the group <b>Map</b>) in each band of the elevation (or of the slope, of the topographic '
 		'wetness index, or of a variable of WorldClim) cut at the values written, e.g. <code>1500, 2000, 2500</code>: '
 		'below 1500 m, 1500 to 2000 m, ... '

@@ -60,6 +60,21 @@ AREA_COLUMNS = [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome
 # class in each zone (mode_label)
 ZONE_COLUMNS = [('region', 'Region'), ('zone_label', 'Zone'), ('p25', 'Percentile 25'), ('p50', 'Median'),
                 ('p75', 'Percentile 75'), ('mean', 'Mean'), ('mode_label', 'Majority class'), ('n_pixels', 'Pixels')]
+# the statistics of the whole region (services.region_stats without zones), of a categorical variable its majority
+# class (mode_label)
+STATS_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('std', 'Standard deviation'),
+                 ('cv', 'Coefficient of variation (%)'), ('min', 'Minimum'), ('p5', 'Percentile 5'), ('p50', 'Median'),
+                 ('p95', 'Percentile 95'), ('max', 'Maximum'), ('mode', 'Majority class'), ('mode_label', 'Majority class'),
+                 ('n_pixels', 'Pixels')]
+# the standardized anomalies of each step and their episodes (services.anomalies)
+ANOMALY_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), ('reference_mean', 'Reference mean'),
+                   ('reference_std', 'Reference standard deviation'), ('reference_n', 'Reference values'), ('z', 'z')]
+EPISODE_COLUMNS = [('region', 'Region'), ('sign', 'Sign'), ('start', 'Start'), ('end', 'End'), ('steps', 'Steps'),
+                   ('peak', 'Peak z'), ('intensity', 'Intensity (sum of z)'), ('mean_z', 'Mean z')]
+# the metrics of the recovery after a disturbance (services.recovery_metrics; all of them in its CSV)
+RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'Direction'), ('S95', 'S95'),
+                    ('impact_pct', 'Impact (%)'), ('DIT_years', 'DIT (years)'), ('RRT_years', 'RRT (years)'),
+                    ('RET_years', 'RET (years)'), ('recovered_pct', 'Recovered (%)')]
 IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
                  ('observations', 'Valid observations per pixel'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
 SUMMARY_COLUMNS = [('region', 'Region'), ('n_steps', 'Steps'), ('n_images', 'Images'),
@@ -440,6 +455,34 @@ def swatch(color):
 	return QIcon(pixmap)
 
 
+def recovery_chart(res, path):
+	"""The chart of the recovery RES (services.recovery_metrics, without its chart: drawn here, in the main thread of
+	QGIS) at PATH, from the rows of its series: the metrics of the affected area and, with a control, of the control and
+	of their difference (as services.recovery_metrics); None without matplotlib or without values."""
+	from monitoreo import charts, recovery
+	try:
+		of = {}
+		for r in res.get('series') or []:
+			of.setdefault(str(r['region']), []).append(r)
+		step, ev = res['step'], res['event']
+		years, eq = res['reference_years'], res['equilibrium']
+		affected, control = res['affected'], res.get('control')
+		if affected not in of:
+			return None
+		event = dt.date.fromisoformat(str(ev)[:10])
+		a = recovery.of_series(of[affected], step, event, years, eq)
+		c = d = None
+		if control and control in of:
+			c = recovery.of_series(recovery.common(of[affected], of[control], step), step, event, years, eq)
+			d = recovery.of_series(recovery.difference(of[affected], of[control], step), step, event, years, eq,
+			                       relative=False)
+		charts.recovery_png(a, d, event, path, res['title'], None, (affected, control or ''), c,
+		                    source=res.get('data_source'))
+		return path
+	except (ImportError, ValueError):
+		return None
+
+
 class ResultDialog(QDialog):
 	"""Window of the trends, of the comparison of periods or of the burn severity: chart (PNG), table and buttons to
 	save them."""
@@ -459,6 +502,15 @@ class ResultDialog(QDialog):
 			columns = [c for c in AREA_COLUMNS if any(c[0] in r for r in rows)]
 		elif kind == 'images':  # the images and the valid observations of each step (services.image_count)
 			rows, columns = res['rows'], IMAGE_COLUMNS
+		elif kind == 'stats':  # the statistics of the whole region
+			rows = res['rows']
+			columns = [c for c in STATS_COLUMNS if any(c[0] in r for r in rows)]
+			if any(c[0] == 'mode_label' for c in columns):  # the majority class by its name, else by its value
+				columns = [c for c in columns if c[0] != 'mode']
+		elif kind == 'anomalies':
+			rows, columns = res['rows'], ANOMALY_COLUMNS
+		elif kind == 'recovery':
+			rows, columns = res['rows'], RECOVERY_COLUMNS
 		elif kind in ('zones', 'transect'):  # the bands of the elevation, or a profile along a line
 			rows = res['rows']
 			columns = [c for c in (ZONE_COLUMNS if kind == 'zones' else TRANSECT_COLUMNS) if any(c[0] in r for r in rows)]
@@ -474,6 +526,14 @@ class ResultDialog(QDialog):
 		elif kind in ('zones', 'transect'):
 			text = f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m" + (
 				f" · segments of {res['spacing']:.4g} m, elevation in m" if kind == 'transect' else '')
+		elif kind == 'stats':
+			text = f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m · cv: 100 × std / mean"
+		elif kind == 'anomalies':
+			text = (f"{res['title']} · pixels of {res['scale']:g} m · z: the value minus the mean of the same part of "
+			        'the year in the reference years, divided by their standard deviation')
+		elif kind == 'recovery':
+			text = (f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m · Marcos et al. (2023): "
+			        'DIT, the years to the inflection point; RRT, to the reference interval; RET, to the equilibrium')
 		elif kind == 'images':
 			text = (f"{res['title']} · pixels of {res['scale']:g} m · observations: the mean, over the pixels of the "
 			        'region with data, of their valid observations in the step; coverage: the fraction of the pixels of '
@@ -510,6 +570,12 @@ class ResultDialog(QDialog):
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
 		lay.addWidget(table_of(rows, columns, colours), 1)
+		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
+			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
+			episodes = table_of(res['episodes'], EPISODE_COLUMNS)
+			episodes.setObjectName('episodes')
+			episodes.setMaximumHeight(220)
+			lay.addWidget(episodes)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
 			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))
 			stats = table_of(res['stats'], RBR_COLUMNS)
@@ -526,6 +592,7 @@ class ResultDialog(QDialog):
 		row = QHBoxLayout()
 		row.addStretch()
 		for text, path, filt in (('Save CSV…', res.get('csv'), 'CSV (*.csv)'),
+		                         ('Save episodes…', res.get('episodes_csv'), 'CSV (*.csv)'),
 		                         ('Save chart…', res.get('chart'), 'PNG (*.png)'),
 		                         ('Save GeoTIFF…', res.get('file'), 'GeoTIFF (*.tif)'),
 		                         ('Save perimeter…', res.get('perimeter'), 'GeoPackage (*.gpkg)')):
