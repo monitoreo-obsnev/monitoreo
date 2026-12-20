@@ -217,6 +217,10 @@
 			recRingNote: 'El anillo sustituye al control elegido con el botón: uno u otro, no los dos.',
 			ringAreas: 'Área afectada: %s ha; anillo de control: %s ha, de %s a %s m de ella.',
 			ringMatch: 'Píxeles de ambas entre %s y %s m de altitud.',
+			ringBalance: 'Equilibrio de los píxeles (media del área afectada / del anillo, diferencia de medias ' +
+				'estandarizada SMD; |SMD| > 0,25 es un desequilibrio que la diferencia afectada − control puede arrastrar): %s.',
+			recPreFit: 'Antes del evento, %s: r de las anomalías %s, desviación típica de la diferencia %s, tendencia de ' +
+				'la diferencia %s al año (p %s).',
 			ringDoy: 'El anillo de control no es para la serie por día del año: desmarca uno de los dos.',
 			ringCompare: 'El anillo de control no es para la comparación de periodos: desmarca uno de los dos.',
 			ringLayer: 'Anillo de control',
@@ -643,6 +647,10 @@
 			recRingNote: 'The ring replaces the control chosen with the button: one or the other, not both.',
 			ringAreas: 'Affected area: %s ha; control ring: %s ha, from %s to %s m from it.',
 			ringMatch: 'Pixels of both between %s and %s m of elevation.',
+			ringBalance: 'Balance of the pixels (mean of the affected area / of the ring, standardized mean difference ' +
+				'SMD; an |SMD| > 0.25 is an imbalance that the difference affected − control may carry): %s.',
+			recPreFit: 'Before the event, %s: r of the anomalies %s, standard deviation of the difference %s, trend of the ' +
+				'difference %s per year (p %s).',
 			ringDoy: 'The control ring is not for the series by day of the year: uncheck one of them.',
 			ringCompare: 'The control ring is not for the comparison of periods: uncheck one of them.',
 			ringLayer: 'Control ring',
@@ -3865,13 +3873,23 @@
 		var opts = ringOptions();
 		var regions = mo.ringZones(state.region, opts);
 		mo.ringInfo(regions, opts.match).evaluate(guardedAsync(id, function (info) {
-			var r = mo.ringOf(info, opts), el = r.match.ELEVATION;
+			var r = mo.ringOf(info, opts), el = r.match.ELEVATION, s = specOf(null, null, null, r.where);
 			if (ringLayer) map.layers().remove(ringLayer);  // the ring of the last run only
 			ringLayer = outline(map.addLayer(regions.style({color: '4f81bd', fillColor: '4f81bd33', width: 1}), {},
 				t('ringLayer')));
-			then(specOf(null, null, null, r.where), regions, ui.Label(fmt(t('ringAreas'), num(r.ha.affected),
-				num(r.ha.control), num(r.gap), num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]),
-				num(el[1])) : ''), SMALL));
+			// the balance of the covariates of the pixels kept of both areas (services._ring: control.balance)
+			mo.ringBalance(regions, s).evaluate(guardedAsync(id, function (fc) {
+				var stats = {};
+				((fc || {}).features || []).forEach(function (f) { stats[f.properties.name] = f.properties; });
+				var b = mo.ringBalanceOf(stats), text = Object.keys(b[0]).map(function (k) {
+					var v = b[0][k];
+					return k.toLowerCase() + ' ' + (v.affected === null ? '–' : num(v.affected, 3)) + ' / ' +
+						(v.control === null ? '–' : num(v.control, 3)) + ', SMD ' + (v.smd === null ? '–' : num(v.smd, 3));
+				}).join('; ');
+				then(s, regions, ui.Panel([ui.Label(fmt(t('ringAreas'), num(r.ha.affected), num(r.ha.control), num(r.gap),
+					num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]), num(el[1])) : ''), SMALL),
+					ui.Label((b[1].length ? '⚠ ' : '') + fmt(t('ringBalance'), text), b[1].length ? WARNING : SMALL)]));
+			}));
 		}));
 	}
 
@@ -4353,12 +4371,17 @@
 		Object.keys(r.metrics).forEach(function (k) {
 			if (r.metrics[k].notes.length) notes.push(label[k] + ': ' + r.metrics[k].notes.join('; '));
 		});
+		if (r.pre_fit_warning) notes.push('⚠ ' + r.pre_fit_warning);  // the control did not follow the affected area
+		var fit = r.pre_fit, tr = fit && fit.trend || {};
+		function n3(x) { return x === null || x === undefined ? '–' : num(x, 3); }
+		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
+			n3(fit.difference_sd), n3(tr.sen_per_year), n3(tr.p_value)), SMALL)] : [];
 		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name)];
 		if (m.difference && m.difference._series) {
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' · ' +
 				fmt(t('recEventIs'), ev)));
 		}
-		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
+		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 			csvWidget(r.rows, mo.RECOVERY_COLUMNS, name, e)]));
 	}

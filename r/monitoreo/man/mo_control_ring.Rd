@@ -32,7 +32,9 @@ mo_control_ring(
 }
 \value{
 A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-  affected area and the ring), match, gap, width, file, readme, references and credits.
+  affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+  standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
+  and credits.
 }
 \description{
 The control area of a disturbance: a ring from \code{gap} to \code{gap + width} metres around the affected area

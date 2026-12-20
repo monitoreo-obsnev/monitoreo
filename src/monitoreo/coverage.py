@@ -67,6 +67,18 @@ class PixelFilterWarning(DataDatesWarning):
 	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class ControlBalanceWarning(DataDatesWarning):
+	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
+	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
+
+
+class ControlFitWarning(DataDatesWarning):
+	"""The difference affected - control has a trend before the event (recovery.pre_fit): the control did not follow
+	the affected area, as a BACI design assumes; a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
+
+
 def filters_warning(entry, quality, condition=False):
 	"""Warn (PixelFilterWarning, and in 'warnings' of the answer) of each pixel filter on, with QUALITY, that removes
 	what the variable of the catalog ENTRY measures, with how to turn it off (CONDITION: that of a condition of where,

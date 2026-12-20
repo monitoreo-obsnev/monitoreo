@@ -1192,7 +1192,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'time series')
-		region, ring_where, ring_info = _ring(region, ring)
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
@@ -1391,11 +1391,13 @@ def _polygons(geometry):
 	return {'type': 'MultiPolygon', 'coordinates': coords}
 
 
-def _ring(region, ring):
+def _ring(region, ring, analysis_where=None, period=None):
 	"""The affected area of REGION (the union of its features) and its control ring (monitoreo.control) with the options
 	RING: (the region of both, {'geojson': a FeatureCollection of 'affected' and 'control'}, the conditions of where that
-	match their pixels, {'gap', 'width', 'ha': {affected, control}, 'match': {variable: [p5, p95]}}). ValueError if the
-	ring is empty."""
+	match their pixels, {'gap', 'width', 'ha': {affected, control}, 'match': {variable: [p5, p95]}, 'balance':
+	{covariate: {affected, control, smd}}}). The balance (control.balance) is that of the pixels kept by the conditions
+	that match them and by ANALYSIS_WHERE (those of the analysis, with its PERIOD (start, end) where they have none),
+	with a ControlBalanceWarning for an |SMD| above control.SMD_LIMIT. ValueError if the ring is empty."""
 	opts = control.check(ring)
 	regions = areas.region(region)
 	fc = control.zones(regions, opts, areas.region(opts['exclude']) if opts['exclude'] else None,
@@ -1420,8 +1422,44 @@ def _ring(region, ring):
 	gj = {'type': 'FeatureCollection', 'features': [
 		{'type': 'Feature', 'properties': {'name': f['properties']['name']}, 'geometry': _polygons(f['geometry'])}
 		for f in feats]}
+	kept = _where_list(analysis_where) + where
+	if period and period[0]:
+		kept = variables.pin_where(kept, *period)
+	bal, off = control.balance(_balance_stats(fc, kept))
+	if off:
+		coverage._warn('the pixels of the control ring differ from those of the affected area in '
+		               + ', '.join(f"{k.lower()} (SMD {bal[k]['smd']:+.2f}: mean {_g(bal[k]['affected'])} against "
+		                           f"{_g(bal[k]['control'])})" for k in off)
+		               + f': an |SMD| above {control.SMD_LIMIT:g} is an imbalance that the difference affected - control '
+		               'may carry; narrow the ring, add conditions of where (a land cover, the slope) or give another '
+		               'control', coverage.ControlBalanceWarning)
 	return {'geojson': gj, 'name_field': 'name'}, where, {'gap': opts['gap'], 'width': opts['width'], 'ha': ha,
-	                                                     'match': matched}
+	                                                     'match': matched, 'balance': bal}
+
+
+def _g(x):
+	"""X with 4 significant digits, for the warnings."""
+	return 'no value' if x is None else f'{x:.4g}'
+
+
+def _balance_stats(fc, where):
+	"""{name of the area of FC: {'<covariate>_mean', '<covariate>_variance'}} of the covariates of control.BALANCE at
+	30 m on the pixels kept by the conditions WHERE (NORTHNESS: the cosine of the aspect)."""
+	geom = fc.geometry()
+	bands = []
+	for name, sensor in control.BALANCE.items():
+		if name == 'NORTHNESS':
+			bands.append(variables.image(make_spec('ASPECT', sensor), geom, 30).multiply(math.pi / 180).cos().rename(name))
+		else:
+			bands.append(variables.image(make_spec(name, sensor), geom, 30).rename(name))
+	img = ee.Image.cat(bands)
+	if where:
+		m = variables.mask(make_spec('ELEVATION', 'Copernicus', where=where), geom, 30)
+		if m is not None:
+			img = img.updateMask(m)
+	red = ee.Reducer.mean().combine(ee.Reducer.variance(), sharedInputs=True)
+	got = timeseries.get_info(img.reduceRegions(fc, red, 30, tileScale=4))['features']
+	return {f['properties']['name']: f['properties'] for f in got}
 
 
 @_cited
@@ -1434,7 +1472,9 @@ def control_ring(region, gap=control.DEFAULTS['gap'], width=control.DEFAULTS['wi
 	Writes both areas to PATH (a vector file, .gpkg, .geojson or .shp: the fields region, ha, gap_m, width_m and match),
 	to use as the region of the analyses with the where of the answer ({'file': PATH, 'name_field': 'region'}). Returns
 	{'region' (the two areas as a region of the tools, GeoJSON), 'where', 'ha': {affected, control}, 'match': {variable:
-	[p5, p95]}, 'gap', 'width', 'file'}."""
+	[p5, p95]}, 'balance': {covariate: {affected, control, smd}} (the standardized mean differences of elevation, slope
+	and northness of the matched pixels of both areas, control.balance: a ControlBalanceWarning above
+	control.SMD_LIMIT), 'gap', 'width', 'file'}."""
 	if path:
 		areas.vector_driver(path)
 	ring = {'gap': gap, 'width': width, 'exclude': exclude, 'within': within,
@@ -1616,12 +1656,15 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	of the trajectories to CHART (PNG). Returns {'metrics': {'affected', 'control', 'difference'} (those of
 	monitoreo.recovery, without the last two without a control), 'rows': the table (RECOVERY_COLUMNS), 'series': the
 	rows of the time series, 'event', 'step', 'affected', 'control', 'reference_years', 'equilibrium', 'csv', 'chart',
-	'scale', 'unit', 'title'}. RING (True or the options of monitoreo.control): REGION is the affected area, and the
-	control its ring (with its pixels matched by elevation; see control_ring), instead of AFFECTED and CONTROL; the
-	answer has also 'ring'. PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
+	'scale', 'unit', 'title', 'pre_fit': with a control, how it followed the affected area before the event
+	(recovery.pre_fit: the correlation of their anomalies, the standard deviation of their difference and its trend; a
+	ControlFitWarning when the difference had a significant trend or the anomalies do not go together), or None}. RING
+	(True or the options of monitoreo.control): REGION is the affected area, and the control its ring (with its pixels
+	matched by elevation; see control_ring), instead of AFFECTED and CONTROL; the answer has also 'ring', with the
+	balance of the covariates of both areas (control.balance). PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
 	plots and the land around each, treated and untreated stands, lakes with and without fish), a list of [affected,
 	control] (names of features of the region), instead of AFFECTED and CONTROL; the rows have the three series of each
-	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics}], and the chart has the
+	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics, pre_fit}], and the chart has the
 	difference of each pair."""
 	check_stat(stat)  # before Earth Engine
 	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season)
@@ -1635,7 +1678,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'recovery metrics')
-		region, ring_where, ring_info = _ring(region, ring)
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 		affected, control = 'affected', 'control'
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -1670,13 +1713,17 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		                                               reference_years, equilibrium, relative=False)
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
+	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
+	text = recovery.pre_fit_warning(fit, affected, control)
+	if text:
+		coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_series_name(spec)} after {ev} | {step} {metric}, spatial {stat}, reference of "
 	         f"{reference_years} years")
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	       'pre_fit': fit, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'event': str(ev), 'step': step,
 		        'metric': metric, 'stat': stat, 'reference_years': reference_years, 'equilibrium': equilibrium,
@@ -1806,7 +1853,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		raise ValueError(f"pairs: the region has several features named {', '.join(shared)}: give each feature its "
 		                 'own name (name_field)')
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	table, metrics, raw = [], {}, []
+	table, metrics, raw, fits = [], {}, [], {}
 	for a, c in pairs:
 		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium),
 		     'control': recovery.of_series(recovery.common(of[a], of[c], step), step, ev, reference_years,
@@ -1817,11 +1864,15 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		          for k, v in m.items()]
 		metrics[f'{a} | {c}'] = {k: recovery.clean(v) for k, v in m.items()}
 		raw.append((f'{a} - {c}', m['difference']))
+		fits[f'{a} | {c}'] = recovery.pre_fit(of[a], of[c], step, ev)
+		text = recovery.pre_fit_warning(fits[f'{a} | {c}'], a, c)
+		if text:
+			coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_series_name(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
 	         f"reference of {reference_years} years")
-	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}']}
-	                                     for a, c in pairs],
+	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}'],
+	                                      'pre_fit': fits[f'{a} | {c}']} for a, c in pairs],
 	       'rows': table, 'series': rows, 'event': str(ev), 'step': step, 'affected': [a for a, _ in pairs],
 	       'control': [c for _, c in pairs], 'reference_years': reference_years, 'equilibrium': equilibrium,
 	       'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title}

@@ -1374,7 +1374,9 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #'   \code{character(0)} for none.
 #' @param path optional vector file to write (.gpkg, .geojson or .shp).
 #' @return A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-#'   affected area and the ring), match, gap, width, file, readme, references and credits.
+#'   affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+#'   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
+#'   and credits.
 #' @examples
 #' \dontrun{
 #' mo_init()
@@ -1420,7 +1422,9 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
-#'   series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
+#'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
+#'   significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
@@ -1456,7 +1460,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
-  attr(df, "ring") <- res$ring
+  attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
+  attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series)
   attr(df, "event") <- res$event

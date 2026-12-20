@@ -544,6 +544,13 @@
   "landsat7": [
    "roy2016"
   ],
+  "control_ring": [
+   "austin2009",
+   "stuart2010"
+  ],
+  "baci": [
+   "stewartoaten1986"
+  ],
   "recovery": [
    "marcos2023",
    "cleveland1990",
@@ -1040,6 +1047,18 @@
   "hook2022ecostress": {
    "citation": "Hook, S., & Hulley, G. (2022). ECOSTRESS Tiled Land Surface Temperature and Emissivity Instantaneous L2 Global 70 m v002 [Data set]. NASA Land Processes Distributed Active Archive Center.",
    "doi": "10.5067/ECOSTRESS/ECO_L2T_LSTE.002"
+  },
+  "austin2009": {
+   "citation": "Austin, P. C. (2009). Balance diagnostics for comparing the distribution of baseline covariates between treatment groups in propensity-score matched samples. Statistics in Medicine, 28(25), 3083–3107.",
+   "doi": "10.1002/sim.3697"
+  },
+  "stuart2010": {
+   "citation": "Stuart, E. A. (2010). Matching methods for causal inference: A review and a look forward. Statistical Science, 25(1), 1–21.",
+   "doi": "10.1214/09-STS313"
+  },
+  "stewartoaten1986": {
+   "citation": "Stewart-Oaten, A., Murdoch, W. W., & Parker, K. R. (1986). Environmental impact assessment: \"Pseudoreplication\" in time? Ecology, 67(4), 929–940.",
+   "doi": "10.2307/1939815"
   },
   "marcos2023": {
    "citation": "Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories. Remote Sensing of Environment, 286, 113441.",
