@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.134](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.134) · 2026-12-20 · package 0.3.144
 
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The map of an episode of the standardized anomalies on each pixel: `anomalies` gives `episode_maps`, for each episode the arguments of `compare_map` with `z` (its days of the year in its years against the reference years), and the command line prints those of the strongest episode; the QGIS plugin adds the map of the episode chosen to the map (Map of, in the window of the anomalies), and the Earth Engine app has **Map of the episode** under the episodes, which sets the dates, the season and Compare with (z) of the panel.
 - **Command line**: The commands that write files (`image`, `trend-map`, `compare-map`, `figure`, `recovery-map`, `ring`) take `--json` too: `{"files": [...]}`, each file with its README, parameters, warnings and references; the commands with tables add the files they write to their JSON.
