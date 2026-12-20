@@ -103,6 +103,11 @@ Earth Engine app, which gives it its version and date.
 - **Results viewer**: The changes of a land cover map from a year to another (`area_by_class` with `other_year`) are an interactive chart of each region (a bar per broad land cover of the first year, split by its land cover in the other year), in the language of the report, instead of the Sankey diagram (in English) of the first region.
 - **Earth Engine app**: The changes of a land cover map have a chart of each region (the broad land covers of the first year by their land cover in the other year), and the classes of a variable cut at its breaks have the colours of the middle of each interval, interpolated along its colour ramp, as the other tools.
 
+### [v0.3.130](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.130) · 2026-12-20 · package 0.3.140
+
+- **R package**: `mo_plot()` draws the results of `mo_recovery_metrics()` (the series with the event, the reference interval and the times tINF, tREF and tEQ), `mo_anomalies()` (the z of each step as bars, with the lines of the threshold), `mo_image_count()` (the valid observations as bars and the coverage on a right axis), `mo_area_by_class()` (the hectares of each class in its colour, and the largest changes between two years) and `mo_burn_severity()` (the hectares of each class in the colours of its legend, or the range of the RBR), with ggplot2 or base graphics, as the charts of Python; `mo_area_by_class()` keeps the classes and their colours (attribute `classes`).
+- **R package** (fix): `mo_image_count()`, `mo_anomalies()`, `mo_recovery_metrics()` and `mo_burn_severity()` expand `~` in the path of the CSV.
+
 ### [v0.3.129](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.129) · 2026-12-19 · package 0.3.139
 
 - **QGIS plugin**: The official perimeters of the fires as regions: **Burnt area (EFFIS)** (the year and the smallest area; **Search** lists those that touch the map extent, the largest first, without Earth Engine) and **Copernicus EMS activation** (its code, AOI, product and monitoring), also when applying the parameters (`effis_id`, `ems`).
