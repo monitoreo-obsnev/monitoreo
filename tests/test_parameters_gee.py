@@ -890,7 +890,7 @@ def test_official_perimeters_and_a_view_zenith_angle_that_cannot_be_applied():
 		region = _not_applied(report)['region']
 		assert region.startswith(f'an official perimeter ({key}: EFFIS, Copernicus EMS') and 'QGIS' in region, region
 		assert 'geojson, file' not in region
-	assert 'is not the daily NDWI or LSWI of MODIS' in _not_applied(out[2])['quality']
+	assert 'is not of the daily surface reflectance of MODIS' in _not_applied(out[2])['quality']
 	assert 'quality' not in _not_applied(out[3])  # the daily NDWI on the right axis: its option
 	zenith = _not_applied(out[4])['quality']
 	assert zenith.startswith('neither the left nor the right axis can have the view zenith angle'), zenith

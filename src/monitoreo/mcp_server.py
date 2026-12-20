@@ -121,7 +121,7 @@ band (SCL, QA_PIXEL) misses, which raise the standard deviation or the minimum o
 mountains. Off by default; not for the NDSI, SCF, SCD and SMOD (snow), MODIS or the data by their ID (an error says so), and
 not applied to the variables that measure water (NDWI, Chl-a, NDCI, WAVI: open water has a high NDSI too).
 Daily NDWI and LSWI of MODIS: collection MODIS/061/MOD09GA (Terra) or MYD09GA (Aqua); quality {"view_zenith": 40}
-(the default; false: off) keeps the pixels seen at 40° or less. Without collection, the 8-day MOD09A1.
+(default; false: off; also RdNBR, CF of MODIS) keeps the pixels seen at 40° or less. Without collection, the 8-day MOD09A1.
 Landsat 5 and 7 harmonized: by default the surface reflectance of Landsat 5 (TM) and 7 (ETM+) is that of Landsat 8 and
 9 (OLI), with functions that MonitorEO fitted on Landsat Collection 2 (one for TM, one for ETM+), so that series and
 trends that cross 2013 (e.g. NDVI 1985-2025) have no step of sensor; quality {"harmonize": false} turns it off. Not for
@@ -1436,7 +1436,7 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                 band_offset: Optional[float] = None, unit: Optional[str] = None, where: Optional[list] = None,
                 vmin: Optional[float] = None, vmax: Optional[float] = None,
-                percentiles: Optional[List[float]] = None, z: bool = False):
+                percentiles: Optional[List[float]] = None, z: bool = False, fdr: Optional[float] = None):
 	"""Map of the difference between the variable aggregated over another period (other_start to other_end) and
 	over the reference period (start to end), e.g. the median NDVI of 2023 minus that of 2018-2021; z true: in standard
 	deviations of the years of the reference (at least 3), no temporal. Returns the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview; percentiles (default
@@ -1450,7 +1450,7 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	thumb = _out(_stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric), 'png')
 	res = services.compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
 	                           interannual=interannual, season=season, quality=quality, thumbnail=thumb, where=where, vmin=vmin, vmax=vmax,
-	                           percentiles=percentiles, z=z, **source)
+	                           percentiles=percentiles, z=z, fdr=fdr, **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1463,9 +1463,10 @@ def download_comparison(region: dict, variable: Optional[str] = None, sensor: Op
                         band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                         band_offset: Optional[float] = None, unit: Optional[str] = None,
                         where: Optional[list] = None, percentiles: Optional[List[float]] = None,
-                        vmin: Optional[float] = None, vmax: Optional[float] = None, z: bool = False) -> str:
+                        vmin: Optional[float] = None, vmax: Optional[float] = None, z: bool = False,
+                        fdr: Optional[float] = None) -> str:
 	"""Download the comparison of two periods (see compare_map) to a GeoTIFF on this computer with the bands
-	difference (other - reference), reference and other (z true: also z and reference_std); percentiles or vmin, vmax:
+	difference (other - reference), reference and other (z true: also z, reference_std, p_value); percentiles or vmin, vmax:
 	its colours. For small regions.
 	Required: region, start, end,
 	other_start and other_end, and variable and sensor or collection and band."""
@@ -1475,12 +1476,12 @@ def download_comparison(region: dict, variable: Optional[str] = None, sensor: Op
 	       other_end=other_end)
 	_ready()
 	stem = _stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric, start, end, other_start,
-	             other_end)
+	             other_end, f'fdr{fdr:g}' if fdr else None)
 	return _text(services.download_comparison(
 		region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual=interannual,
 		season=season,
 		quality=quality, resolution=resolution, crs=crs, path=_out(stem, 'tif'), where=where, percentiles=percentiles,
-		vmin=vmin, vmax=vmax, z=z, **source))
+		vmin=vmin, vmax=vmax, z=z, fdr=fdr, **source))
 
 
 @tool

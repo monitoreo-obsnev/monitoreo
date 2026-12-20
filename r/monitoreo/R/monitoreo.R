@@ -284,9 +284,10 @@ percentiles_arg <- function(percentiles) {
 #'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 #'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 #'   images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
-#'   \code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
-#'   \code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
-#'   \code{FALSE} for no limit.
+#'   \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
+#'   \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
+#'   MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
+#'   limit.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
 #'   e.g. 0.5 (the others have none, and the rows get their coverage); default none.
 #' @param where only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
@@ -3211,6 +3212,10 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
 #' @param z \code{TRUE}: the standardized anomaly instead of the difference: the metric of each year of the other
 #'   period (in its season), their mean, minus the mean of those of the years of the reference period (at least 3), in
 #'   standard deviations of the reference years; no \code{temporal} nor \code{interannual} with it.
+#' @param fdr with \code{z}: a false discovery rate (e.g. 0.1): only the pixels whose other period differs from the
+#'   years of the reference at that rate of Benjamini-Hochberg over the pixels of the region (the p-value of each
+#'   pixel: Student's t of the difference of the means of the years, n - 1 degrees of freedom); the result gives the
+#'   threshold in \code{fdr}.
 #' @return A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
 #'   bounds, thumbnail, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
@@ -3231,13 +3236,13 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
                            metric = NULL, temporal = "period", season = NULL, quality = NULL, thumbnail = NULL,
                            collection = NULL, where = NULL, image = NULL, band = NULL, band_reducer = NULL,
                            band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL, vmax = NULL,
-                           percentiles = NULL, z = FALSE, interannual = "mean") {
+                           percentiles = NULL, z = FALSE, interannual = "mean", fdr = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
                                 interannual = interannual, season = season, quality = quality, thumbnail = thumbnail, collection = collection,
                                 where = where, image = image, band = band, band_reducer = band_reducer,
                                 band_scale = band_scale, band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
-                                percentiles = percentiles_arg(percentiles), z = isTRUE(z))
+                                percentiles = percentiles_arg(percentiles), z = isTRUE(z), fdr = fdr)
   answer(res)
 }
 
@@ -3252,7 +3257,9 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
 #'   symmetric around 0 up to the largest of these percentiles of its values in the file in absolute value.
 #' @param vmin,vmax range of the colours of the difference (default: from \code{percentiles}).
 #' @param z \code{TRUE}: the standardized anomaly (see \code{mo_compare_map()}), with the bands z, difference,
-#'   reference, reference_std and other.
+#'   reference, reference_std, other and p_value.
+#' @param fdr with \code{z}: only the pixels significant at this false discovery rate over the pixels of the file
+#'   (see \code{mo_compare_map()}), NoData the others.
 #' @return A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the
 #'   colour ramp was stretched, with its text, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
@@ -3275,7 +3282,7 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
                                    resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL,
                                    band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
                                    unit = NULL, percentiles = NULL, vmin = NULL, vmax = NULL, z = FALSE,
-                                   interannual = "mean") {
+                                   interannual = "mean", fdr = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$download_comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
                                         interannual = interannual, season = season, quality = quality, resolution = resolution, crs = crs,
@@ -3283,7 +3290,7 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
                                         band = band, band_reducer = band_reducer, band_scale = band_scale,
                                         band_offset = band_offset, unit = unit,
                                         percentiles = percentiles_arg(percentiles), vmin = vmin, vmax = vmax,
-                                        z = isTRUE(z))
+                                        z = isTRUE(z), fdr = fdr)
   answer(res)
 }
 

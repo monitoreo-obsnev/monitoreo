@@ -29,7 +29,8 @@ mo_compare_map(
   vmax = NULL,
   percentiles = NULL,
   z = FALSE,
-  interannual = "mean"
+  interannual = "mean",
+  fdr = NULL
 )
 }
 \arguments{
@@ -95,9 +96,10 @@ and snow);
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
-\code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
-\code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
-\code{FALSE} for no limit.}
+\code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
+\code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
+MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
+limit.}
 
 \item{thumbnail}{optional path of a PNG preview. If Earth Engine cannot make it in 5 minutes, the map comes without
 it: thumbnail \code{NULL} and the reason in thumbnail_error (the map tiles are the map).}
@@ -162,6 +164,11 @@ standard deviations of the reference years; no \code{temporal} nor \code{interan
 
 \item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
+
+\item{fdr}{with \code{z}: a false discovery rate (e.g. 0.1): only the pixels whose other period differs from the
+years of the reference at that rate of Benjamini-Hochberg over the pixels of the region (the p-value of each
+pixel: Student's t of the difference of the means of the years, n - 1 degrees of freedom); the result gives the
+threshold in \code{fdr}.}
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,

@@ -282,7 +282,7 @@ def specs(var, defaults=None, two_periods=False):
 		limit = sensors.view_zenith_of(e, {} if zenith is None else {'view_zenith': False if zenith == 'off' else zenith})
 		base['quality']['view_zenith'] = limit if limit is not None else False
 	elif zenith not in (None, 'off') and 'view_zenith' in (var.get('quality') or {}):
-		raise ValueError(f"quality view_zenith (the largest view zenith angle) is for the daily NDWI and LSWI of MODIS: "
+		raise ValueError(f"quality view_zenith (the largest view zenith angle) is for the daily surface reflectance of MODIS: "
 		                 f"{sensors.no_view_zenith(e) if k == 'catalog' else 'not for the data of Earth Engine given by their ID'}")
 	if 'harmonize' in unasked and k == 'catalog' and not sensors.no_harmonize(e):
 		base['quality']['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9, by default where it applies

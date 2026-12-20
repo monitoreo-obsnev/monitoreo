@@ -752,6 +752,10 @@
             <translation>Estandarizada</translation>
         </message>
         <message>
+            <source>only the pixels significant at a false discovery rate q =</source>
+            <translation>solo los píxeles significativos con una tasa de falsos descubrimientos q =</translation>
+        </message>
+        <message>
             <source>Same colours in every map of a series or trends (those of its first map)</source>
             <translation>Los mismos colores en todos los mapas de una serie o de tendencias (los de su primer mapa)</translation>
         </message>

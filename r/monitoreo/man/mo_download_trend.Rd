@@ -100,9 +100,10 @@ and snow);
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
 images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
-\code{list(view_zenith = 40)}: the daily NDWI and LSWI of MODIS (\code{collection = "MODIS/061/MOD09GA"} or
-\code{"MODIS/061/MYD09GA"}) keep only the pixels seen at that view zenith angle (degrees) or less; 40 by default,
-\code{FALSE} for no limit.}
+\code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
+\code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
+MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
+limit.}
 
 \item{alpha}{optional significance level: only the pixels with a significant trend.}
 

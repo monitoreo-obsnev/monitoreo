@@ -412,11 +412,53 @@ def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
 	return img.updateMask(img.select('p_value').lte(p_star) if p_star else ee.Image.constant(0)), info
 
 
+def _student_terms(df):
+	"""The coefficients of the series in cos² θ of the two-sided Student's t of DF degrees of freedom (an integer >= 1,
+	Abramowitz & Stegun 1972, 26.7.3 and 26.7.4): [1, 2/3, 2·4/(3·5), ...] (odd DF, up to cos^(DF-3)) or [1, 1/2,
+	1·3/(2·4), ...] (even DF, up to cos^(DF-2))."""
+	out, c = [1.0], 1.0
+	for j in range(1, (df - 1) // 2 if df % 2 else df // 2):
+		c *= (2 * j) / (2 * j + 1) if df % 2 else (2 * j - 1) / (2 * j)
+		out.append(c)
+	return out
+
+
+def student_p(t, df):
+	"""The two-sided p-value of T for Student's t with DF (an integer >= 1) degrees of freedom: 1 - A(|t| | DF), with
+	A of Abramowitz & Stegun (1972), 26.7.3-4 (exact, a finite series in θ = atan(|t| / sqrt(DF)))."""
+	th = math.atan(abs(t) / math.sqrt(df))
+	c2, terms = math.cos(th) ** 2, _student_terms(df)
+	series = sum(k * c2 ** j for j, k in enumerate(terms))
+	if df % 2:
+		a = 2 / math.pi * th if df == 1 else 2 / math.pi * (th + math.sin(th) * math.cos(th) * series)
+	else:
+		a = math.sin(th) * series
+	return min(1.0, max(0.0, 1 - a))
+
+
+def student_p_image(t, df, max_df):
+	"""ee.Image of student_p of the image T with the degrees of freedom of the image DF (integers 2 to MAX_DF on each
+	pixel; masked elsewhere): the same series, each where DF is that number."""
+	th = t.abs().divide(df.sqrt()).atan()
+	c2, sin, cos = th.cos().pow(2), th.sin(), th.cos()
+	p = None  # unmasked to begin with: where() does not unmask the pixels of its image (those of the other DF)
+	for d in range(2, int(max_df) + 1):
+		series = ee.Image.constant(0)
+		for k in reversed(_student_terms(d)):  # Horner
+			series = series.multiply(c2).add(k)
+		a = th.add(sin.multiply(cos).multiply(series)).multiply(2 / math.pi) if d % 2 else sin.multiply(series)
+		pd = ee.Image.constant(1).subtract(a).max(0).min(1)
+		p = ee.Image.constant(1).where(df.eq(d), pd) if p is None else p.where(df.eq(d), pd)
+	if p is None:
+		return t.multiply(0).updateMask(0).rename('p_value')
+	return p.updateMask(t.mask()).updateMask(df.gte(2).And(df.lte(max_df))).rename('p_value')
+
+
 def fdr_note(info):
 	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels'."""
 	head = f"FDR q = {info['q']:g} (Benjamini-Hochberg)"
 	if not info.get('m'):
-		return f'{head}: no pixel with a trend'
+		return f'{head}: no pixel with a p-value'
 	if not info.get('p_star'):
 		return f"{head}: no significant pixel of {info['m']}"
 	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (

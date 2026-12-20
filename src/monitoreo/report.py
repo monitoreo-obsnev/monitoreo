@@ -714,6 +714,12 @@ def item_facts(tool, args, result=None, names=None):
 			if got and got.get('p_star') else ', no significant pixel' if got and got.get('m') else ''
 		facts.append(('Pixels', f"only those with a significant trend ({_test_short(args)}) at the false discovery "
 		                        f"rate q = {_num(args['fdr'])} of Benjamini-Hochberg{threshold}"))
+	if tool in ('compare_map', 'download_comparison') and args.get('fdr') and args.get('z'):
+		got = (result or {}).get('fdr') if isinstance(result, dict) else None
+		threshold = f", p ≤ {got['p_star']:.3g} ({_num(got['significant'])} of {_num(got['m'])} pixels)" \
+			if got and got.get('p_star') else ', no significant pixel' if got and got.get('m') else ''
+		facts.append(('Pixels', f"only those whose other period differs from the years of the reference (Student's t) "
+		                        f"at the false discovery rate q = {_num(args['fdr'])} of Benjamini-Hochberg{threshold}"))
 	if tool == 'burn_severity' and result.get('burned_ha'):
 		burned = result['burned_ha']
 		# the RdNBR: the area of the classes low to high is changed, not burned (unchanged is not unburned)

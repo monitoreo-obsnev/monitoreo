@@ -208,6 +208,11 @@ ANOMALY_Z = {'en': ('Standardized anomaly (z): other minus reference, in standar
                     '1'),
              'es': ('Anomalía estandarizada (z): el otro periodo menos el de referencia, en desviaciones típicas de los '
                     'años de referencia', '1')}
+# its band p_value: Student's t of the difference of the means of the years, not the p-value of Mann-Kendall
+ANOMALY_P = {'en': ("p-value (two-sided) of the difference of the means of the years: Student's t, n - 1 degrees of "
+                    'freedom', '1'),
+             'es': ('Valor p (bilateral) de la diferencia de las medias de los años: t de Student, n - 1 grados de '
+                    'libertad', '1')}
 COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
 # the band severity of a GeoTIFF of burn_severity, by its burn index (fire.index_of of its bands)
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
@@ -334,10 +339,13 @@ def burn_index(args):
 def band_text(name, bands=None, lang='en'):
 	"""(label, unit) of the band NAME of a GeoTIFF of the tools with the bands BANDS (None for an unknown band) in LANG:
 	the band severity, that of the burn index of the GeoTIFF (the classes of the USGS or those of Miller & Thode
-	2007); the band z, the Z of Mann-Kendall of a trend, or the standardized anomaly of a comparison of periods."""
+	2007); the band z, the Z of Mann-Kendall of a trend, or the standardized anomaly of a comparison of periods (and its
+	p_value, that of Student's t)."""
 	table, severity = (BANDS_ES, SEVERITY_BANDS_ES) if _es(lang) else (BANDS, SEVERITY_BANDS)
 	if name == 'z' and any(b in COMPARISON_BANDS for b in bands or ()):  # of a comparison: the anomaly
 		return ANOMALY_Z[lang_of(lang)]
+	if name == 'p_value' and any(b in COMPARISON_BANDS for b in bands or ()):
+		return ANOMALY_P[lang_of(lang)]
 	if name == 'severity':
 		return severity.get(fire.index_of(bands), table['severity'])
 	return table.get(name, (None, '{u}'))

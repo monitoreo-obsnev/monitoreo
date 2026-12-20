@@ -3192,7 +3192,16 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
 	return ref, regions, img, native, name
 
 
-Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other']
+def _z_fdr(fdr, z):
+	"""FDR of a comparison of periods (trends.check_fdr), only with Z (the p-values of its standardized anomaly)."""
+	q = trends.check_fdr(fdr)
+	if q and not z:
+		raise ValueError('fdr is for the comparison in standardized anomalies (z true): the p-values of the difference '
+		                 'of the means of the years')
+	return q
+
+
+Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value']
 
 
 def _z_comparison(region, variable, sensor, start, end, other_start, other_end, metric, season, quality, res, source,
@@ -3202,8 +3211,11 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	standard deviation of those of the reference years (that of Earth Engine, of the population, × sqrt(n / (n - 1)),
 	n the years with a value on the pixel, as anomalies does in the series); masked where that deviation is 0 or the
 	pixel has fewer than anomalies.MIN_YEARS years. Bands Z_BANDS: z, the
-	difference other - reference, the reference (mean of its years), its standard deviation between years and the
-	other period (mean of its years)."""
+	difference other - reference, the reference (mean of its years), its standard deviation between years, the
+	other period (mean of its years) and the two-sided p-value of the difference of the means: Student's t =
+	difference / (reference_std sqrt(1/k + 1/n)), n - 1 degrees of freedom (n and k the years with a value of the
+	reference and of the other period on the pixel; years independent and normal, of the same variance), the test of
+	whether the years of the other period belong to those of the reference (trends.student_p_image)."""
 	ref = make_spec(variable, sensor, start, end, metric=metric, temporal='annual', interannual='mean', season=season,
 	                quality=quality, **source)
 	sd_spec = make_spec(variable, sensor, start, end, metric=metric, temporal='annual', interannual='std',
@@ -3212,6 +3224,8 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	                   season=season, quality=quality, **source)
 	oth = make_spec(variable, sensor, other_start, other_end, metric=metric, temporal='annual', interannual='mean',
 	                season=season, quality=quality, **same_area(source, start, end))
+	k_spec = make_spec(variable, sensor, other_start, other_end, metric=metric, temporal='annual',
+	                   interannual='count', season=season, quality=quality, **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
@@ -3220,10 +3234,14 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	sd = variables.image(sd_spec, geom, res or native)
 	n = variables.image(n_spec, geom, res or native)
 	b = variables.image(oth, geom, res or native)
+	k = variables.image(k_spec, geom, res or native)
 	sd = sd.multiply(n.divide(n.subtract(1)).sqrt())  # population -> sample
 	sd = sd.updateMask(sd.gt(0).And(n.gte(anomaly.MIN_YEARS)))
 	diff = b.subtract(a)
-	img = ee.Image.cat([diff.divide(sd), diff, a, sd, b]).rename(Z_BANDS)
+	t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()))
+	years = len(composite.windows(ref['period'], ref.get('season')))  # at most the years of the reference
+	p = trends.student_p_image(t, n.subtract(1).round(), years - 1)
+	img = ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS)
 	img = img.clipToCollection(regions) if clip else img
 	name = (f"{_title(dict(ref, period=None))} ({metric} of each year) | standardized anomaly of "
 	        f"{oth['period'][0]} / {oth['period'][1]} against {ref['period'][0]} / {ref['period'][1]}")
@@ -3233,7 +3251,7 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 @_cited
 def compare_map(region, variable=None, sensor=None, start=None, end=None, other_start=None, other_end=None,
                 metric='median', temporal='period', interannual='mean', season=None, quality=None, vmin=None,
-                vmax=None, palette=None, thumbnail=None, percentiles=None, z=False, **source):
+                vmax=None, palette=None, thumbnail=None, percentiles=None, z=False, fdr=None, **source):
 	"""Map of the difference between the variable aggregated in time over another period (OTHER_START to OTHER_END)
 	and over the reference period (START to END), over REGION (e.g. the median NDVI of 2023 minus that of
 	2018-2021). Earth Engine tiles (the values cannot be queried: download_comparison for that). The colour ramp is
@@ -3241,12 +3259,23 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	over the region, or from VMIN to VMAX. With Z, the standardized anomaly instead (see _z_comparison): the METRIC of
 	each year of the other period minus the mean of those of the years of the reference period (at least 3), divided
 	by their standard deviation; its unit is the standard deviation (z, unitless), with the same symmetric ramp.
+	FDR (e.g. 0.1; only with Z): only the pixels whose other period differs from the years of the reference at that
+	false discovery rate of Benjamini-Hochberg over the pixels of the region (the p-values of Student's t of the
+	difference of the means, see _z_comparison; as trend_map: every pixel of the data, or in a bigger region those
+	under trends.FDR_POINTS random points); the result says it in fdr.
 	Returns {'url', 'min', 'max', 'palette', 'stretch', 'name', 'unit', 'bounds', 'thumbnail'} (thumbnail None, and the
 	reason in thumbnail_error, if Earth Engine cannot make the PNG preview)."""
 	pct = maps.check_percentiles(percentiles)
 	_z_check(z, start, end, temporal, interannual=interannual)
+	fdr = _z_fdr(fdr, z)
 	spec, regions, img, native, name = _comparison(region, variable, sensor, start, end, other_start, other_end, metric,
 	                                               temporal, interannual, season, quality, None, source, clip=False, z=z)
+	fdr_info = None
+	if fdr:
+		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
+		                                sample=trends.FDR_POINTS if fit > native else None)
+		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select('z' if z else 'difference')  # the preview is clipped on its own pixels (see _preview)
 	diff = whole.clipToCollection(regions)
 	if vmin is None or vmax is None:
@@ -3271,7 +3300,8 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	if palette:
 		vis['palette'] = maps.ramp(None, palette)
 	out = dict(vis, url=maps.tile_url(diff, vis), stretch=stretch, name=name if z else f'{name}: difference',
-	           unit='[unitless]' if z else _unit(spec), bounds=_bounds(regions), thumbnail=None)
+	           unit='[unitless]' if z else _unit(spec), bounds=_bounds(regions), thumbnail=None,
+	           **({'fdr': fdr_info} if fdr_info else {}))
 	return _preview(out, whole, vis, regions, native, thumbnail)
 
 
@@ -3279,17 +3309,20 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 def download_comparison(region, variable=None, sensor=None, start=None, end=None, other_start=None, other_end=None,
                         metric='median', temporal='period', interannual='mean', season=None, quality=None,
                         resolution=None, crs='auto', path=None, max_pixels=None, tile=512, workers=8, progress=None,
-                        percentiles=None, vmin=None, vmax=None, z=False, **source):
+                        percentiles=None, vmin=None, vmax=None, z=False, fdr=None, **source):
 	"""Download the comparison of two periods (see compare_map) to the GeoTIFF PATH, with the bands 'difference'
 	(other - reference), 'reference' and 'other' (NoData -9999), on a grid of RESOLUTION metres (default: that of the
 	data; 2, 3, ... times bigger if the grid has more than MAX_PIXELS).
 	Returns {'file', 'bands', 'grid', 'resolution', 'native_resolution', 'name', 'unit', 'min', 'max' (symmetric
 	range of the difference: up to the largest in absolute value of its PERCENTILES, default [1, 99]; or VMIN and
 	VMAX), 'palette', 'stretch'}. With Z, the standardized anomaly (see compare_map): the bands z, difference,
-	reference (mean of its years), reference_std (their standard deviation) and other (mean of its years), and the
-	colours of the z."""
+	reference (mean of its years), reference_std (their standard deviation), other (mean of its years) and p_value
+	(Student's t of the difference of the means, see _z_comparison), and the colours of the z; with FDR (only with
+	Z), NoData where p_value > p* of Benjamini-Hochberg over the pixels of the grid, and 'fdr' in the result and in
+	the metadata of the GeoTIFF."""
 	pct = maps.check_percentiles(percentiles)
 	z = _z_check(z, start, end, temporal, interannual=interannual)
+	fdr = _z_fdr(fdr, z)
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
 	                  season=season, quality=quality, **source)
@@ -3297,18 +3330,22 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, variables.native_scale(spec0))
 	spec, regions, img, native, name = _comparison(regions_, variable, sensor, start, end, other_start, other_end,
 	                                               metric, temporal, interannual, season, quality, res, source, z=z)
+	fdr_info = None
+	if fdr:  # the p-values of the pixels of the grid: those of the file
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
+		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	path = path or _slug(f"{'anomaly' if z else 'comparison'}_{_what(variable, sensor, source)}_{metric}_{start}_{end}_"
-	                     f"{other_start}_{other_end}") + '.tif'
+	                     f"{other_start}_{other_end}" + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
 	bands = Z_BANDS if z else ['difference', 'reference', 'other']
 	download(img, grid, path, tile=tile, workers=workers, progress=progress, bands=bands,
 	         metadata={'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(
 	             variables.describe(spec), reference=[start, end], other=[other_start, other_end],
-	             **({'z': True} if z else {})), default=str)})
+	             **({'z': True} if z else {}), **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True,
 	                                 over='the z in the file' if z else 'the difference in the file')
 	vis = dict(trends.vis('difference'), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=bands, grid=grid.describe(), resolution=res, native_resolution=native, name=name,
-	            unit='[unitless]' if z else _unit(spec))
+	            unit='[unitless]' if z else _unit(spec), **({'fdr': fdr_info} if fdr_info else {}))
 
 
 BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha']

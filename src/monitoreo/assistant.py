@@ -137,7 +137,7 @@ HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # pixel size, the range of the colours of a map and its CRS, which the user may ask for
 BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
 HIDDEN_IN = {'area_by_class': ('test',),
-             'compare_map': ('interannual',), 'download_comparison': ('interannual',),
+             'compare_map': ('interannual', 'fdr'), 'download_comparison': ('interannual', 'fdr'),
              'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
 
@@ -556,6 +556,9 @@ mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure 
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
+- On a map of many pixels some come out significant by chance: for the pixels where the change is real, give fdr \
+(0.1; the false discovery rate of Benjamini-Hochberg) to trend_map, download_trend, and compare_map and \
+download_comparison with z true (its p-value: Student's t of the difference of the means of the years).
 
 The page of the assistant (to explain how to use it):
 - On the left, the conversation; on the right, the results, with the map at the top (in a narrow window, the tabs \
