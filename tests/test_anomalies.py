@@ -44,6 +44,47 @@ def test_the_z_of_each_step_against_its_month():
 	assert a['summary']['longest_steps'] >= 3 and a['summary']['negative_episodes'] >= 2
 
 
+def test_the_p_value_of_each_step_and_the_false_alarms():
+	"""The p_value of a step outside the reference is the predictive t of its reference values (n - 1 degrees of
+	freedom); inside it, the same without the step (leave-one-out). With few reference years |z| >= 1.5 is common
+	without any change: false_alarm is 32 % with 3 years, 19 % with 10."""
+	from monitoreo import trends
+	values = [1.0, 2.0, 4.0, 3.0, 9.0]
+	rows = [{'date': f'{2001 + i}-01-01', 'value': v} for i, v in enumerate(values)]
+	a = anomalies.of_series(rows, 'annual', (dt.date(2001, 1, 1), dt.date(2004, 12, 31)), 1.5, 3)
+	last = a['rows'][-1]
+	ref = np.array(values[:4])
+	t = (9 - ref.mean()) / (ref.std(ddof=1) * np.sqrt(1 + 1 / 4))
+	assert not last['in_reference'] and last['p_value'] == pytest.approx(trends.student_p(t, 3))
+	first = a['rows'][0]
+	loo = np.array(values[1:4])
+	t = (1 - loo.mean()) / (loo.std(ddof=1) * np.sqrt(1 + 1 / 3))
+	assert first['in_reference'] and first['p_value'] == pytest.approx(trends.student_p(t, 2))
+	assert a['summary']['reference_n_min'] == 4 and a['summary']['steps_in_reference'] == 4
+	assert anomalies.false_alarm(1.5, 3) == pytest.approx(0.324, abs=1e-3)
+	assert anomalies.false_alarm(1.5, 10) == pytest.approx(0.186, abs=1e-3)
+	assert a['summary']['false_alarm'] == pytest.approx(anomalies.false_alarm(1.5, 4), abs=1e-4)
+	# a simulation without any change: the share of the steps outside a reference of 3 years with |z| >= 1.5
+	rng = np.random.default_rng(0)
+	x = rng.normal(size=(20000, 4))
+	z = (x[:, 3] - x[:, :3].mean(1)) / x[:, :3].std(1, ddof=1)
+	assert np.mean(np.abs(z) >= 1.5) == pytest.approx(anomalies.false_alarm(1.5, 3), abs=0.01)
+
+
+def test_the_warnings_of_a_short_reference_and_of_the_steps_inside_it():
+	"""A reference of 3 years: the share of false alarms; and when it is the whole period, the bound of the z of its
+	own steps, (n - 1) / sqrt(n) = 1.15, below the threshold 1.5."""
+	rows = [{'date': f'{2001 + i}-01-01', 'value': v} for i, v in enumerate([1.0, 2.0, 4.0])]
+	ref = (dt.date(2001, 1, 1), dt.date(2003, 12, 31))
+	a = anomalies.of_series(rows, 'annual', ref, 1.5, 3)
+	assert max(abs(r['z']) for r in a['rows']) <= 2 / np.sqrt(3) + 1e-12 and not a['episodes']
+	w = anomalies.warnings_of({'x': a['summary']}, 'annual', 1.5, ref)
+	assert len(w) == 2 and 'about 32 %' in w[0] and 'cannot exceed 1.15, below the threshold 1.5' in w[1]
+	long = [{'date': f'{2001 + i}-01-01', 'value': float(i % 5)} for i in range(15)]
+	b = anomalies.of_series(long, 'annual', (dt.date(2001, 1, 1), dt.date(2012, 12, 31)), 1.5, 3)
+	assert anomalies.warnings_of({'x': b['summary']}, 'annual', 1.5, (dt.date(2001, 1, 1), dt.date(2012, 12, 31))) == []
+
+
 def test_episodes_and_missing_values():
 	rows = [{'date': f'{y}-01-01', 'value': v} for y, v in zip(range(2000, 2012),
 	                                                          [1, 2, 1, 2, 1, 2, None, -5, -6, 9, 1, 1])]

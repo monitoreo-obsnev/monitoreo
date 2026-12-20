@@ -19,6 +19,22 @@ first day each year. A season across the new year makes the first and last years
 2018-2020 with a season from November to March: January-March 2018, two whole seasons and November-December 2020):
 their values count as those of their years; give a reference that starts and ends with the season.
 
+How unusual a z is depends on the number n of reference values of its part of the year: their mean and standard
+deviation are estimates. Without any change (independent, normal values), the z of a step outside the reference is
+sqrt(1 + 1/n) times a Student's t with n - 1 degrees of freedom, so that |z| >= 1.5 happens in 32 % of the steps with
+3 reference years, 19 % with 10 and 13 % with many (the normal distribution); and a step inside the reference is part
+of its own mean and standard deviation, so that its |z| cannot exceed (n - 1) / sqrt(n) (1.15 with 3 years: below
+the default threshold, those steps are never anomalous). So each step also gets:
+  p_value       the two-sided probability of a value at least as far from the reference mean without any change, of
+                the predictive t of the value, (value - mean) / (sd sqrt(1 + 1/n)), with n - 1 degrees of freedom
+                (p_value); a step inside the reference is left out of it (leave-one-out: n - 1 values, n - 2
+                degrees of freedom). None for a daily step, whose reference days are within and between years.
+  in_reference  whether the step is inside the reference period
+and the summary of each feature, reference_n_min (the fewest reference values of a part of the year with z),
+steps_in_reference and false_alarm (the expected share of the steps outside the reference with |z| >= THRESHOLD
+without any change, with reference_n_min values: see false_alarm). The answers warn (warnings_of) of a reference of
+fewer than FEW_YEARS years and of steps whose z the reference bounds below the threshold.
+
 References: the standardized anomaly (z-score) of a variable against its reference years, as in the anomalies of
 recovery_metrics (Marcos et al. 2023, https://doi.org/10.1016/j.rse.2022.113441).
 """
@@ -32,6 +48,7 @@ STEPS = ('daily', 'monthly', '16-day', 'annual')
 DAY_WINDOW = 7  # a daily step: its reference, the days within these days of the same date (15 days a year)
 THRESHOLD = 1.5  # |z| from which a step is anomalous (as the default of the episodes)
 MIN_YEARS = 3  # the values of the reference years that a part of the year needs for its z
+FEW_YEARS = 10  # fewer reference years than these: a warning, as their mean and standard deviation are unsure
 
 
 def _date(x):
@@ -109,7 +126,7 @@ def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, w
 			ref.setdefault(part(d, step, wins, season), []).append(float(v))
 	if step == 'daily':  # the days of the reference within DAY_WINDOW days of the same date (see _daily_reference)
 		ref = _daily_reference(pts, first, last, {part(d, step, wins, season) for d, _ in pts})
-	stats = {}
+	stats, values = {}, {}
 	for k, vals in ref.items():
 		years = len({y for y, _ in vals}) if step == 'daily' else len(vals)
 		vals = [v for _, v in vals] if step == 'daily' else vals
@@ -117,15 +134,19 @@ def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, w
 			a = np.array(vals)
 			sd = float(np.std(a, ddof=1))
 			stats[k] = (float(a.mean()), sd, len(vals))
+			values[k] = vals
 	out = []
 	for d, v in pts:
 		k = part(d, step, wins, season)
 		mean, sd, n = stats.get(k, (None, None, len(ref.get(k, []))))
-		z = None
+		z = p = None
+		inside = first <= d <= last
 		if v is not None and math.isfinite(float(v)) and mean is not None and sd and sd > 0:
 			z = (float(v) - mean) / sd
+			if step != 'daily':
+				p = p_value(float(v), values[k], inside)
 		out.append({'date': d.isoformat(), 'value': v, 'part': k, 'reference_mean': mean, 'reference_std': sd,
-		            'reference_n': n, 'z': z})
+		            'reference_n': n, 'z': z, 'p_value': p, 'in_reference': inside})
 	episodes = _episodes(out, threshold, step)
 	neg = [e for e in episodes if e['sign'] == 'negative']
 	pos = [e for e in episodes if e['sign'] == 'positive']
@@ -135,7 +156,77 @@ def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, w
 	           'episodes': len(episodes), 'negative_episodes': len(neg), 'positive_episodes': len(pos),
 	           'longest_steps': max((e['steps'] for e in episodes), default=0),
 	           'most_intense': max(episodes, key=lambda e: abs(e['intensity']))['start'] if episodes else None}
+	ns = [r['reference_n'] for r in out if r['z'] is not None]
+	summary['reference_n_min'] = min(ns) if ns else None
+	summary['steps_in_reference'] = sum(r['z'] is not None and r['in_reference'] for r in out)
+	summary['false_alarm'] = (round(false_alarm(threshold, min(ns)), 4) if ns and step != 'daily' else None)
 	return {'rows': out, 'episodes': episodes, 'summary': summary}
+
+
+def p_value(value, reference, inside):
+	"""The two-sided probability of a value at least as far from the reference mean as VALUE, without any change (the
+	values of the reference years REFERENCE and VALUE independent and normal): the predictive t of VALUE,
+	(value - m) / (s sqrt(1 + 1/n)), with n - 1 degrees of freedom (m, s: mean and sample standard deviation of the n
+	values). A step INSIDE the reference is one of its values: it is left out of them (leave-one-out), so that it is not
+	part of its own mean, and the test has n - 2 degrees of freedom. None with too few values (or none that vary)."""
+	vals = list(reference)
+	if inside:
+		for i, x in enumerate(vals):
+			if x == value:
+				del vals[i]
+				break
+	n = len(vals)
+	if n < 2:
+		return None
+	m = sum(vals) / n
+	sd = math.sqrt(sum((x - m) ** 2 for x in vals) / (n - 1))
+	if not sd > 0:
+		return None
+	from .trends import student_p
+	return student_p((value - m) / (sd * math.sqrt(1 + 1 / n)), n - 1)
+
+
+def false_alarm(threshold, n):
+	"""The expected share of the steps outside a reference of N years with |z| at or beyond THRESHOLD without any
+	change (normal, independent values): (value - mean) / sd is sqrt(1 + 1/n) times a Student's t with n - 1 degrees of
+	freedom, so P(|t| >= threshold / sqrt(1 + 1/n)); e.g. 32 % with 3 years and 19 % with 10 for |z| >= 1.5, 13 %
+	with many years (the normal distribution)."""
+	from .trends import student_p
+	return student_p(threshold / math.sqrt(1 + 1 / n), n - 1)
+
+
+def warnings_of(summary, step, threshold, reference):
+	"""The warnings of the anomalies of the SUMMARY of each feature ({name: summary of of_series}) of STEP with
+	THRESHOLD against REFERENCE ([first, last day]): a short reference (fewer than FEW_YEARS years), and the steps
+	inside it, whose z it bounds (|z| <= (n - 1) / sqrt(n)), when every step is inside it (the reference by default,
+	the whole period) or that bound is below THRESHOLD."""
+	out = []
+	ns = [s['reference_n_min'] for s in summary.values() if s.get('reference_n_min')]
+	if not ns:
+		return out
+	n = min(ns)
+	years = n if step != 'daily' else reference[1].year - reference[0].year + 1
+	if years < FEW_YEARS:
+		if step == 'daily':
+			out.append(f'the reference has {years} years (fewer than {FEW_YEARS}): the mean and the standard deviation '
+			           'of each day are unsure, and |z| reaches the threshold more often than without change')
+		else:
+			out.append(f'the reference has {n} values of some part of the year (fewer than {FEW_YEARS} years): their '
+			           f'mean and standard deviation are unsure, so that about {100 * false_alarm(threshold, n):.0f} % of '
+			           f'the steps outside it reach |z| >= {threshold:g} without any change '
+			           f'({100 * math.erfc(threshold / math.sqrt(2)):.0f} % with many years); see p_value, and give a '
+			           'longer reference if you can')
+	bound = (n - 1) / math.sqrt(n)
+	only_inside = all(s.get('steps_in_reference') == s.get('steps_with_z') for s in summary.values())
+	if step != 'daily' and any(s.get('steps_in_reference') for s in summary.values()) and (
+			only_inside or bound < threshold):
+		text = (f'the steps inside the reference ({reference[0]} / {reference[1]}) are part of their own mean and '
+		        f'standard deviation: with {n} years their |z| cannot exceed {bound:.2f}')
+		if bound < threshold:
+			text += f', below the threshold {threshold:g}, so that none of them can be anomalous'
+		out.append(text + '; their p_value leaves each one out of the reference. Give a reference before the years you '
+		                  'study (reference) to compare them with it')
+	return out
 
 
 def _daily_reference(pts, first, last, parts):

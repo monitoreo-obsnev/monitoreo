@@ -68,7 +68,8 @@ STATS_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('std', 'Standard devia
                  ('n_pixels', 'Pixels')]
 # the standardized anomalies of each step and their episodes (services.anomalies)
 ANOMALY_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), ('reference_mean', 'Reference mean'),
-                   ('reference_std', 'Reference standard deviation'), ('reference_n', 'Reference values'), ('z', 'z')]
+                   ('reference_std', 'Reference standard deviation'), ('reference_n', 'Reference values'), ('z', 'z'),
+                   ('p_value', 'p (predictive t)'), ('in_reference', 'In the reference')]
 EPISODE_COLUMNS = [('region', 'Region'), ('sign', 'Sign'), ('start', 'Start'), ('end', 'End'), ('steps', 'Steps'),
                    ('peak', 'Peak z'), ('intensity', 'Intensity (sum of z)'), ('mean_z', 'Mean z')]
 # the metrics of the recovery after a disturbance (services.recovery_metrics; all of them in its CSV)

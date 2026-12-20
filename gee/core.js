@@ -4933,9 +4933,10 @@ var MonitorEO = (function () {
 
 	// The standardized anomalies (z) of a time series and their episodes (monitoreo.anomalies) -----------------------
 	var ANOMALY_STEPS = ['daily', 'monthly', '16-day', 'annual'];
-	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7;
+	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7, ANOMALY_FEW_YEARS = 10;
 	var ANOMALY_GAP_DAYS = {daily: 3, monthly: 45, '16-day': 24, annual: 400};
-	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z'];
+	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
+		'in_reference'];
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
@@ -5089,7 +5090,7 @@ var MonitorEO = (function () {
 				}
 			});
 		}
-		var stats = {};
+		var stats = {}, values = {};
 		Object.keys(ref).forEach(function (key) {
 			var vals = ref[key], years;
 			if (step === 'daily') {
@@ -5104,14 +5105,17 @@ var MonitorEO = (function () {
 				var mean = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
 				var ss = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
 				stats[key] = [mean, Math.sqrt(ss / (vals.length - 1)), vals.length];
+				values[key] = vals;
 			}
 		});
 		var out = pts.map(function (p) {
 			var part = anomalyPart(p[0], step, wins, season);
 			var st = stats[part] || [null, null, (ref[part] || []).length];
 			var z = finite(p[1]) && st[0] !== null && st[1] > 0 ? (Number(p[1]) - st[0]) / st[1] : null;
+			var inside = p[2] >= first && p[2] <= last;
+			var pv = z !== null && step !== 'daily' ? anomalyPValue(Number(p[1]), values[part], inside) : null;
 			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
-				z: z};
+				z: z, p_value: pv, in_reference: inside};
 		});
 		var episodes = anomalyEpisodes(out, threshold, step);
 		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
@@ -5125,7 +5129,65 @@ var MonitorEO = (function () {
 			positive_steps: withZ.filter(function (r) { return r.z >= threshold; }).length,
 			episodes: episodes.length, negative_episodes: neg.length, positive_episodes: episodes.length - neg.length,
 			longest_steps: episodes.reduce(function (a, e) { return Math.max(a, e.steps); }, 0),
-			most_intense: mostIntense ? mostIntense.start : null}};
+			most_intense: mostIntense ? mostIntense.start : null,
+			reference_n_min: withZ.length ? Math.min.apply(null, withZ.map(function (r) { return r.reference_n; })) : null,
+			steps_in_reference: withZ.filter(function (r) { return r.in_reference; }).length,
+			false_alarm: withZ.length && step !== 'daily' ? pyRound(anomalyFalseAlarm(threshold,
+				Math.min.apply(null, withZ.map(function (r) { return r.reference_n; }))), 4) : null}};
+	}
+
+	// anomalies.p_value: the two-sided predictive t of VALUE against the values REFERENCE (leave-one-out if INSIDE)
+	function anomalyPValue(value, reference, inside) {
+		var vals = reference.slice();
+		if (inside) {
+			var i = vals.indexOf(value);
+			if (i >= 0) vals.splice(i, 1);
+		}
+		var n = vals.length;
+		if (n < 2) return null;
+		var m = vals.reduce(function (a, b) { return a + b; }, 0) / n;
+		var sd = Math.sqrt(vals.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (n - 1));
+		if (!(sd > 0)) return null;
+		return studentP((value - m) / (sd * Math.sqrt(1 + 1 / n)), n - 1);
+	}
+
+	// anomalies.false_alarm: the expected share of the steps outside a reference of N years with |z| >= THRESHOLD
+	function anomalyFalseAlarm(threshold, n) {
+		return studentP(threshold / Math.sqrt(1 + 1 / n), n - 1);
+	}
+
+	// anomalies.warnings_of: the warnings of the SUMMARY of each feature ({name: summary}) against REFERENCE [first, last]
+	function anomalyWarnings(summary, step, threshold, reference) {
+		var out = [], names = Object.keys(summary);
+		var ns = names.map(function (k) { return summary[k].reference_n_min; }).filter(function (n) { return n; });
+		if (!ns.length) return out;
+		var n = Math.min.apply(null, ns);
+		var years = step !== 'daily' ? n : Number(reference[1].slice(0, 4)) - Number(reference[0].slice(0, 4)) + 1;
+		if (years < ANOMALY_FEW_YEARS) {
+			if (step === 'daily') {
+				out.push('the reference has ' + years + ' years (fewer than ' + ANOMALY_FEW_YEARS + '): the mean and the ' +
+					'standard deviation of each day are unsure, and |z| reaches the threshold more often than without change');
+			} else {
+				out.push('the reference has ' + n + ' values of some part of the year (fewer than ' + ANOMALY_FEW_YEARS +
+					' years): their mean and standard deviation are unsure, so that about ' +
+					(100 * anomalyFalseAlarm(threshold, n)).toFixed(0) + ' % of the steps outside it reach |z| >= ' +
+					String(threshold) + ' without any change (' + (100 * erfc(threshold / Math.SQRT2)).toFixed(0) +
+					' % with many years); see p_value, and give a longer reference if you can');
+			}
+		}
+		var bound = (n - 1) / Math.sqrt(n);
+		var onlyInside = names.every(function (k) { return summary[k].steps_in_reference === summary[k].steps_with_z; });
+		var someInside = names.some(function (k) { return summary[k].steps_in_reference; });
+		if (step !== 'daily' && someInside && (onlyInside || bound < threshold)) {
+			var text = 'the steps inside the reference (' + reference[0] + ' / ' + reference[1] + ') are part of their ' +
+				'own mean and standard deviation: with ' + n + ' years their |z| cannot exceed ' + bound.toFixed(2);
+			if (bound < threshold) {
+				text += ', below the threshold ' + String(threshold) + ', so that none of them can be anomalous';
+			}
+			out.push(text + '; their p_value leaves each one out of the reference. Give a reference before the years ' +
+				'you study (reference) to compare them with it');
+		}
+		return out;
 	}
 
 	// round of Python: X to N decimals, of its exact binary value, the ties to the even digit
@@ -6389,7 +6451,7 @@ var MonitorEO = (function () {
 		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
-		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
