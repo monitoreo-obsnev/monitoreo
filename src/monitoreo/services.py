@@ -1043,6 +1043,22 @@ def _slug(text):
 DOY_OPTIONS = ('interannual', 'other_variable', 'other_sensor', 'other_metric', 'ylim', 'other_ylim', 'other_collection')
 
 
+def check_stat(stat):
+	"""Error before Earth Engine if STAT is not a statistic of the pixels of a region (a metric of composite.reducer:
+	mean, median, mode, min, max, sum, std, cv, count or a percentile pN)."""
+	if stat is None:
+		return
+	m = str(stat).strip().lower()
+	try:
+		composite.check_metric(stat)
+		if m in composite.ONLY:  # the snow cover days and melt-out day: metrics of images, not of pixels
+			raise ValueError
+	except ValueError:
+		raise ValueError(f"unknown statistic of the region stat={stat!r}: use mean, median, mode, min, max, sum, std "
+		                 "(standard deviation), cv (coefficient of variation, %), count or pN (percentile N, e.g. "
+		                 "p95)") from None
+
+
 def check_ylim(ylim, name='ylim'):
 	"""(min, max) of a y axis given as YLIM (two numbers, or a text 'min, max'), or None if it is not given; ValueError
 	(about the argument NAME) if it is not two numbers, the first smaller."""
@@ -1138,6 +1154,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	two. RING (True or the options of monitoreo.control, e.g. {'gap': 150, 'width': 1500}): REGION is the affected area,
 	and the series are those of the affected area, of its control ring (with its pixels matched by elevation) and of
 	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy."""
+	check_stat(stat)  # before Earth Engine
 	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim,
 	                                         other_collection))
 	         if v is not None and v != '' and v != [] and v != ()]
@@ -1284,6 +1301,7 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	"""Export the time series to a CSV file in FOLDER of Google Drive (for long series or many regions); with
 	MIN_COVERAGE, also the coverage of each step, and no value below it (see time_series).
 	Returns {'operation', 'file', 'folder'}."""
+	check_stat(stat)  # before Earth Engine
 	need_own_account()
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
@@ -1605,6 +1623,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	control] (names of features of the region), instead of AFFECTED and CONTROL; the rows have the three series of each
 	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics}], and the chart has the
 	difference of each pair."""
+	check_stat(stat)  # before Earth Engine
 	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season)
 	pairs = _check_pairs(pairs, affected, control, ring)
 	ring_info = None
@@ -1694,6 +1713,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	reference_std, reference_n, z}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
 	'unit', 'title'}."""
+	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	composite.check_step(metric, step)
@@ -2886,6 +2906,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
 	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images}], 'csv', 'chart', 'scale',
 	'unit', 'title'}."""
+	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -3072,6 +3093,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	[{period ('reference' or 'other'), region, part, year, date, value, n_pixels, n_images}], 'csv', 'chart',
 	'scale', 'unit', 'title', 'periods': {'reference': [first, last day], 'other': [...]}, 'names' (short names
 	of both periods, e.g. 2018-2021)}."""
+	check_stat(stat)  # before Earth Engine
 	if not other_start or not other_end:
 		raise ValueError('give the other period: other_start and other_end')
 	ref = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)

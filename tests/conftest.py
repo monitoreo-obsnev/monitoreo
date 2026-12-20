@@ -38,6 +38,14 @@ def no_stac(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def command_line_run_once(monkeypatch):
+	"""The commands of the command line without their run before Earth Engine (cli._before_earth_engine): the services
+	that the tests fake never ask Earth Engine, so the command would run twice (tests/test_cli_json.py tests it)."""
+	from monitoreo import cli
+	monkeypatch.setattr(cli, 'CHECK_BEFORE_EARTH_ENGINE', False)
+
+
+@pytest.fixture(autouse=True)
 def no_app(monkeypatch):
 	"""The package alone (services.set_app not called) at the start of every test, and after it as before."""
 	from monitoreo import services
