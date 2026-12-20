@@ -46,7 +46,7 @@
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
                                                      a reference period against another, by part of the year
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
-                        [--alpha A | --fdr Q] [--out F.tif]
+                        [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--out F.tif]
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
@@ -220,6 +220,8 @@ SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-
                   'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain',
                   'categorical': '--categorical'}
 TREND_TESTS = ('mk', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
+DESEASONALIZE_HELP = ('with --step annual: each year from its monthly anomalies, every month weighing the same (not the '
+                      'mean of its images, which weighs more the months with more clear images)')
 TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), hamed-rao (its variance corrected for the autocorrelation '
              'of the yearly values, Hamed & Rao 1998) or tfpw (trend-free pre-whitening, Yue et al. 2002)')
 
@@ -845,9 +847,7 @@ def main(argv=None):
 		p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
-			p.add_argument('--deseasonalize', action='store_true',
-			               help='with --step annual: each year from its monthly anomalies, every month weighing the same '
-			                    '(not the mean of its images, which weighs more the months with more clear images)')
+			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
 		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 		p.add_argument('--scale', type=float)
 		p.add_argument('--csv')
@@ -871,6 +871,7 @@ def main(argv=None):
 			                                        '12) or the 16-day period (1 to 23)')
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
+			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
 			p.add_argument('--alpha', type=float, help='only the pixels whose trend has p_value below ALPHA, e.g. 0.05 '
 			                                         '(the others NoData)')
 			p.add_argument('--fdr', type=float, metavar='Q',
@@ -1611,7 +1612,7 @@ def _trend_or_compare_map(args, services):
 		region = json.loads(args.region)
 		if args.cmd == 'trend-map':
 			res = services.download_trend(region, step=args.step, part=args.part, test=args.test, alpha=args.alpha,
-			                              fdr=args.fdr, **same)
+			                              fdr=args.fdr, deseasonalize=args.deseasonalize, **same)
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
 			                                   temporal=args.temporal, interannual=args.interannual, z=args.z, **same)

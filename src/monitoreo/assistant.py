@@ -130,10 +130,10 @@ TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status') 
 NOT_FOR_MODEL = ('recipes',)
 # arguments the model does not see (it sees collection: the ID of a collection of Earth Engine, see describe_asset)
 HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
-# and those it does not see in some tools (the trend test: in trend_table, which the maps of its pixels copy)
+# and those it does not see in some tools (the trend test of area_by_class: rarely asked)
 # (and interannual in the comparisons and the export to Drive: rarely asked, and the tools of the small models must fit
 # their context; the MCP server has it)
-HIDDEN_IN = {'trend_map': ('test',), 'download_trend': ('test',), 'area_by_class': ('test',),
+HIDDEN_IN = {'area_by_class': ('test',),
              'compare_map': ('interannual',), 'download_comparison': ('interannual',),
              'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
@@ -432,43 +432,40 @@ which map and year you used.
 compare the years (phenology, snow seasons), doy true: a line per year over the days of the year. The seasonal \
 profile of one or two indices on two axes («NDSI and NDVI by day of the year»): doy with interannual (the metric \
 between the years of each step: "median" by default, "mean", "p25"...) and other_variable (and other_sensor) for \
-the right axis; ylim and other_ylim [min, max] only when the user asks for other axes (else each axis goes from \
-the minimum to the maximum of the values of its own variable). Map of a period: map_layer; its statistics: \
-region_stats. Interannual value (e.g. the mean of the annual medians): temporal \
-"annual" (or "monthly"), metric that of each year ("median") and interannual that between the years ("mean"); \
-temporal takes no other values. Any statistic of any variable: mean, median, min, max, std (standard deviation), \
-cv (coefficient of variation: 100 × std / mean, in %) and pN (percentile N, e.g. p90), of the images of each pixel \
-(metric), between the years (interannual: e.g. how much the annual precipitation changes from year to year, temporal \
-"annual", metric "sum", interannual "cv") or over the region (stat of time_series, stats of region_stats, e.g. \
-["mean", "median", "cv", "p10", "p90"]). Say that the cv is in % and only means something for variables with a true \
-zero and positive values (precipitation, NDVI of vegetation), not with a mean near 0 (a temperature in °C, an index \
-around 0). Trend over the years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, \
-with step "monthly" for that of each month; with test "hamed-rao" or "tfpw" when the user asks for a correction for \
-the autocorrelation (serial correlation) of the yearly values; it gives the table and the chart of the area and the map of the trend on \
-each pixel (of each month, in the page), so trend_map is not needed. Compare a period with a reference one: \
-compare_series and compare_map. Hectares of each class: area_by_class, of a land cover map (landcover, year), of a \
-variable cut at some values (breaks, e.g. elevation bands) or of its trend (trend true); the changes of a land cover \
-map between two years (year and other_year: each pair of classes and a Sankey diagram). Gradients of altitude: \
-region_stats with zones (e.g. the NDVI of each elevation band of 500 m) and transect (a profile along a line with \
-the elevation). A figure of a map for a report or a paper (grid, scale bar, north arrow): map_layer with figure \
-true. Animation of the change, a frame per year (or month) with its date: timelapse \
-(step "annual" or "monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
-- Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of the \
-maps of a result and the frames of an animation all have the same colours, those of the map of the whole period, so \
-that they can be compared (sums and counts in the page: each date its own). Other percentiles: percentiles (e.g. \
-[2, 98]); each frame of an animation with its own range: timelapse with same_colours false; an exact minimum and \
-maximum: the box «Colours» over the map of the page.
-- True colour (red, green, blue) of the images of a map, so that the user can interpret the map of an index with the \
-colours of its images (burned areas, bare soil, snow, water, clouds): rgb_map, with the same arguments as map_layer, \
-and download_rgb, with those of download_image, for its GeoTIFF; only variables of Sentinel-2, Landsat and the cloud \
-frequency of MODIS, with metric median, mean, min, max or a percentile.
+the right axis; ylim and other_ylim [min, max] only when the user asks for other axes (else each axis spans the \
+values of its own variable). Map of a period: map_layer; its statistics: region_stats. Interannual value (e.g. the \
+mean of the annual medians): temporal "annual" (or "monthly"), metric that of each year ("median") and interannual \
+that between the years ("mean"); temporal takes no other values. Statistics: mean, median, min, max, std, cv \
+(coefficient of variation: 100 × std / mean) and pN (percentile N, e.g. p90), of the images of each pixel (metric), \
+between the years (interannual: e.g. how much the annual precipitation changes, temporal "annual", metric "sum", \
+interannual "cv") or over the region (stat of time_series, stats of region_stats, e.g. ["mean", "median", "p90"]); \
+stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in % and only means \
+something for positive variables with a true zero (precipitation, NDVI), not around 0 (°C): say so. Trend over the \
+years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
+"hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation (serial correlation) of the yearly values; \
+deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
+download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
+the page), so trend_map is not needed. Compare a period with a reference one: compare_series and compare_map. \
+Hectares of each class: area_by_class, of a land cover map (landcover, year), of a variable cut at some values \
+(breaks, e.g. elevation bands) or of its trend (trend true); the changes of a land cover map between two years (year \
+and other_year). Gradients of altitude: region_stats with zones (e.g. the NDVI of each elevation band of 500 m) and \
+transect (a profile along a line with the elevation). A figure of a map for a report (grid, scale bar, north arrow): \
+map_layer with figure true. Animation, a frame per year (or month) with its date: timelapse (step "annual" or \
+"monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
+- Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
+result and the frames of an animation share the colours of the map of the whole period, so that they compare (sums \
+and counts in the page: each date its own). Other percentiles: percentiles (e.g. [2, 98]); each frame its own range: \
+timelapse with same_colours false; an exact minimum and maximum: the box «Colours» over the map of the page.
+- True colour (red, green, blue) of the images of a map, to interpret the map of an index (burned areas, bare soil, \
+snow, water, clouds): rgb_map, with the arguments of map_layer, and download_rgb, with those of download_image, for \
+its GeoTIFF; only variables of Sentinel-2, Landsat and the cloud frequency of MODIS, with metric median, mean, min, \
+max or a percentile.
 - Download as GeoTIFF (for a GIS): a map with download_image, a trend with download_trend and a comparison with \
 download_comparison; for small regions or, in big ones, with resolution (metres of pixel) coarser than that of the \
 data. Several variables on aligned grids (for a model): download_variables, first with dry_run. Big regions at full \
-resolution: export_image_to_drive (or export_time_series_to_drive for a long series), which export to Google Drive; \
-then task_status with the operation they return tells whether they have finished. The exports to Google Drive need \
-the user's account: with the shared account, tell them to sign in with their Google account and put their project in \
-Settings.
+resolution: export_image_to_drive (or export_time_series_to_drive for a long series) to Google Drive; task_status \
+with the operation they return tells whether they have finished. Exports need the user's account: with the shared \
+account, tell them to sign in with their Google account and put their project in Settings.
 
 Other tools of MonitorEO (the same functions and the same results):
 - Earth Engine app: in the browser, without installing anything nor an Earth Engine account; maps, series, trends, \
@@ -2191,6 +2188,8 @@ class Assistant:
 			args.update(step='annual', metric=metric_of(a, 'mean'))
 			if a.get('test') not in (None, 'mk'):  # the same trend test on each pixel
 				args['test'] = a['test']
+			if a.get('deseasonalize') and (a.get('step') or 'annual') == 'annual':  # the same yearly values
+				args['deseasonalize'] = True
 		elif item['tool'] == 'region_stats':
 			args.update({k: a[k] for k in ('metric', 'temporal', 'interannual') if a.get(k) is not None})
 		else:
@@ -2492,7 +2491,8 @@ class Assistant:
 			error, texts, _ = await self.call('trend_table', {
 				**base, 'region': point, 'start': ma['start'], 'end': ma['end'], 'step': ma.get('step') or 'annual',
 				'metric': metric_of({**a, **ma}, 'mean'),
-				**({'test': ma['test']} if ma.get('test') not in (None, 'mk') else {})})
+				**({'test': ma['test']} if ma.get('test') not in (None, 'mk') else {}),
+				**({'deseasonalize': True} if ma.get('deseasonalize') else {})})
 			trend = json.loads(texts[0]) if not error and texts else {}
 			row = next((r for r in trend.get('trends') or [] if not ma.get('part') or r.get('part') == ma['part']), {})
 			out.update(value=row.get('slope'), p_value=row.get('p_value'), label="Sen's slope")

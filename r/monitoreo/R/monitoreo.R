@@ -3063,7 +3063,7 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
                          output = "slope", metric = NULL, season = NULL, quality = NULL, alpha = NULL,
                          test = "mk", thumbnail = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                          band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
-                         vmax = NULL, percentiles = NULL, fdr = NULL) {
+                         vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(part)) part <- as.integer(part)
   res <- services()$trend_map(region, variable, sensor, start, end, step, part, output, metric, season = season,
@@ -3071,7 +3071,7 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
                               collection = collection,
                               where = where, image = image, band = band, band_reducer = band_reducer,
                               band_scale = band_scale, band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
-                              percentiles = percentiles_arg(percentiles), fdr = fdr)
+                              percentiles = percentiles_arg(percentiles), fdr = fdr, deseasonalize = deseasonalize)
   answer(res)
 }
 
@@ -3130,7 +3130,7 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
                               metric = NULL, season = NULL, quality = NULL, alpha = NULL, test = "mk",
                               resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL, band = NULL,
                               band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
-                              vmax = NULL, percentiles = NULL, fdr = NULL) {
+                              vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(part)) part <- as.integer(part)
   res <- services()$download_trend(region, variable, sensor, start, end, step, part, metric, season, quality, alpha,
@@ -3138,7 +3138,8 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
                                    collection = collection, where = where,
                                    image = image, band = band, band_reducer = band_reducer, band_scale = band_scale,
                                    band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
-                                   percentiles = percentiles_arg(percentiles), fdr = fdr)
+                                   percentiles = percentiles_arg(percentiles), fdr = fdr,
+                                   deseasonalize = deseasonalize)
   answer(res)
 }
 

@@ -31,7 +31,8 @@ mo_download_trend(
   vmin = NULL,
   vmax = NULL,
   percentiles = NULL,
-  fdr = NULL
+  fdr = NULL,
+  deseasonalize = FALSE
 )
 }
 \arguments{
@@ -173,6 +174,9 @@ procedure of Benjamini & Hochberg (1995) over all the pixels of the region (Eart
 \code{p_star} first, from a histogram of the p-values; the result gives it in \code{fdr}, with \code{m}, the
 pixels). With the positive spatial autocorrelation of the pixels it stays valid or a bit conservative; Wilks (2016)
 recommends \code{fdr = 2 * alpha}.}
+
+\item{deseasonalize}{with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
+same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the

@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, R package, MCP server, Assistant**: The trend maps on each pixel (`trend_map`, `download_trend`, `monitoreo trend-map`, `mo_trend_map()`, `mo_download_trend()`) take `deseasonalize` (step annual): the value of each year on each pixel from its monthly anomalies, every month weighing the same, as `trend_table` computes it for an area.
+- **Assistant**: The model can ask for the trend test (`test`: Mann-Kendall, Hamed-Rao or TFPW) and `deseasonalize` in `trend_map` and `download_trend`; the map of the pixels of a trend of an area and the trend at a pixel clicked on it keep its test and `deseasonalize`; the model is told that the statistic over the region is the mean of the pixels unless it gives `stat` (and to say it), and the card and the report say «mean of the pixels (the default)».
+
 ### [v0.3.131](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.131) · 2026-12-20 · package 0.3.141
 
 - **Python package, Command line, R package, MCP server, Earth Engine app, Field app**: The severity S95 and the impact are in the same columns in the table of `recovery_metrics` (new column `impact`, in the unit of the variable) and in the GeoTIFF of `recovery_map` (new band `S95`, before `impact`: the bands after `reference_mad` move one place).

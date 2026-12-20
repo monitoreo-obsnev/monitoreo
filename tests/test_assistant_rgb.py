@@ -91,9 +91,10 @@ def test_the_model_calls_the_true_colour():
 		assert not {'vmin', 'vmax', 'quick', 'crs'} & set(props) and 'variable' in props, name
 		assert tools[name]['description'].endswith(assistant.RECEIPT_NOTE)
 	for text in (assistant.instructions(), assistant.instructions(big=True)):
-		assert 'rgb_map, with the same arguments as map_layer' in text
+		text = ' '.join(text.split())
+		assert 'rgb_map, with the arguments of map_layer' in text
 		assert 'download_rgb, with those of download_image' in text
-		assert 'interpret the map of an index with the colours of its images' in text
+		assert 'to interpret the map of an index' in text
 	big = assistant.instructions(big=True)
 	assert 'Layer shows the Index, the True colour (RGB) of the same images and dates, or Both' in big
 

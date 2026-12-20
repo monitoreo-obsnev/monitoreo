@@ -357,7 +357,7 @@ def test_the_assistant_knows_the_statistics():
 	from monitoreo import assistant
 	prompt = assistant.system_prompt() if hasattr(assistant, 'system_prompt') else assistant.PROMPT
 	text = ' '.join(prompt.split())
-	assert 'cv (coefficient of variation: 100 × std / mean, in %)' in text
+	assert 'cv (coefficient of variation: 100 × std / mean)' in text and 'The cv is in %' in text
 	assert 'interannual "cv"' in text
 
 

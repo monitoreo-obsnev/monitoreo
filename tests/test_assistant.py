@@ -3287,3 +3287,49 @@ def test_the_maps_of_a_result_take_the_only_metric_of_its_variable():
 	calls.clear()
 	asyncio.run(a.pixel(1, -3.55, 36.95))
 	assert next(c[1] for c in calls if c[0] == 'time_series')['metric'] == 'median'
+
+
+def test_the_maps_and_pixels_of_a_trend_keep_its_test_and_deseasonalize():
+	"""The trend test and deseasonalize of a trend of the area: the map of its pixels and the trend at a pixel are
+	computed with them (the same yearly values and test); the model sees them in trend_map and download_trend."""
+	calls = []
+
+	class Maps(FakeAssistant):
+		async def call(self, name, args):
+			calls.append((name, args))
+			if name == 'trend_map':
+				return None, [json.dumps({'url': 'https://ee/{z}/{x}/{y}', 'bounds': [-3.6, 36.9, -3.5, 37.0],
+				                          'unit': '[unitless] / year'})], []
+			if name == 'trend_table':
+				return None, [json.dumps({'trends': [{'part': 0, 'slope': 0.002, 'p_value': 0.01}]})], []
+			return None, [json.dumps(SERIES)], []
+
+	async def run(extra):
+		a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+		args = {**ARGS, 'start': '2001-01-01', 'end': '2024-12-31', 'step': 'annual', **extra}
+		a.results.append({'id': 1, 'tool': 'trend_table', 'args': args, 'result': {}, 'image': None, 'title': 'T'})
+		calls.clear()
+		await a.period_map(a.results[0])
+		return await a.pixel(1, -3.55, 36.95)
+
+	px = asyncio.run(run({'test': 'tfpw', 'deseasonalize': True}))
+	assert calls[0][0] == 'trend_map' and calls[0][1]['test'] == 'tfpw' and calls[0][1]['deseasonalize'] is True
+	assert calls[1][0] == 'trend_table' and calls[1][1]['test'] == 'tfpw' and calls[1][1]['deseasonalize'] is True
+	assert px['value'] == 0.002
+	asyncio.run(run({}))
+	assert 'deseasonalize' not in calls[0][1] and 'test' not in calls[0][1]
+	assert 'deseasonalize' not in calls[1][1] and 'test' not in calls[1][1]
+	from monitoreo import mcp_server as mcp
+	tools = {t['function']['name']: t['function']['parameters']['properties']
+	         for t in assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())])}
+	for name in ('trend_map', 'download_trend', 'trend_table'):
+		assert {'test', 'deseasonalize'} <= set(tools[name]), name
+	assert 'test' not in tools['area_by_class']
+	assert 'stat is the mean of the pixels unless given' in assistant.instructions()
+	facts = dict(report.item_facts('time_series', {**ARGS, 'start': '2020-01-01', 'end': '2020-12-31'}))
+	assert facts['Spatial statistic'].startswith('mean of the pixels (the default')
+	facts = dict(report.item_facts('time_series', {**ARGS, 'start': '2020-01-01', 'end': '2020-12-31', 'stat': 'p90'}))
+	assert facts['Spatial statistic'] == 'percentile 90 of the pixels'
+	facts = dict(report.item_facts('trend_map', {**ARGS, 'start': '2001-01-01', 'end': '2020-12-31',
+	                                             'deseasonalize': True}))
+	assert facts['Temporal aggregation'].startswith('each year from its monthly anomalies')

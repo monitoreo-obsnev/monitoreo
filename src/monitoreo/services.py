@@ -2887,9 +2887,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images}], 'csv', 'chart', 'scale',
 	'unit', 'title'}."""
 	test = trends.check_test(test)  # before computing
-	if deseasonalize and step != 'annual':
-		raise ValueError("deseasonalize is for step 'annual' (the year from its months); the monthly and 16-day steps "
-		                 'already compare each part of the year with itself')
+	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	composite.check_step(metric, 'monthly' if deseasonalize else step)  # the melt-out day: one per year
 	variables.check_dates(spec, 'trends')
@@ -2921,25 +2919,28 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 
 
 def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, alpha, res, source, clip=True,
-           test='mk'):
+           test='mk', deseasonalize=False):
 	test = trends.check_test(test)
+	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
+	composite.check_step(metric, 'monthly' if deseasonalize else step)  # the snow melt-out day: one per year
 	variables.check_dates(spec, 'trends')
 	regions = areas.region(region)
 	part = _part(step, part)
 	native = float(variables.native_scale(spec))
-	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, test=test)
+	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, test=test,
+	                         deseasonalize=deseasonalize)
 	if alpha:
 		img = img.updateMask(img.select('p_value').lt(alpha))
-	name = f"{_title(spec)} | trend {trends.part_key(step, part)} ({metric}{trends.test_note(test)})"
+	name = (f"{_title(spec)} | trend {trends.part_key(step, part)}{' (from the months)' if deseasonalize else ''} "
+	        f"({metric}{trends.test_note(test)})")
 	return spec, regions, img.clipToCollection(regions) if clip else img, part, native, name
 
 
 @_cited
 def trend_map(region, variable=None, sensor=None, start=None, end=None, step='annual', part=None, output='slope',
               metric='mean', season=None, quality=None, alpha=None, test='mk', vmin=None, vmax=None, palette=None,
-              thumbnail=None, quick=False, percentiles=None, fdr=None, **source):
+              thumbnail=None, quick=False, percentiles=None, fdr=None, deseasonalize=False, **source):
 	"""Map of the trend of a part of the year (PART: month 1-12 with STEP 'monthly', 1-23 with '16-day', none with
 	'annual') of a variable over REGION, computed on each pixel: OUTPUT is 'slope' (Sen, per year), 'tau', 'z',
 	'p_value', 'intercept' or 'n' (years with data); ALPHA (e.g. 0.05) leaves only the pixels with p_value < ALPHA;
@@ -2948,7 +2949,8 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	of the p-values first, on every pixel of the data, or in a region with more than trends.FDR_PIXELS of them
 	on those under trends.FDR_POINTS random points; Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale and,
 	with a sample, sampled};
-	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table).
+	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table); DESEASONALIZE (STEP 'annual'): the value of
+	each year on each pixel from its monthly anomalies, every month weighing the same (as trend_table).
 	Earth Engine tiles (the values cannot be queried: download_trend for that). QUICK: with a fixed colour ramp
 	(slope: ±2 % of the range of the variable in the catalog per year) instead of that of the map, which takes
 	minutes over big regions and long periods. The colour ramp of the slope and z: symmetric around 0, up to the
@@ -2961,7 +2963,8 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		raise ValueError(f"unknown output {output}: use {', '.join(trends.OUTPUTS)}")
 	fdr = trends.check_fdr(fdr, alpha)  # before Earth Engine
 	spec, regions, img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, alpha, None, source, clip=False, test=test)
+	                                                quality, alpha, None, source, clip=False, test=test,
+	                                                deseasonalize=deseasonalize)
 	fdr_info = None
 	if fdr:  # every pixel of the data, or in a bigger region those under FDR_POINTS random points (as the app)
 		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
@@ -3014,11 +3017,12 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 def download_trend(region, variable=None, sensor=None, start=None, end=None, step='annual', part=None, metric='mean',
                    season=None, quality=None, alpha=None, test='mk', resolution=None, crs='auto', path=None,
                    max_pixels=None,
-                   tile=512, workers=8, progress=None, vmin=None, vmax=None, percentiles=None, fdr=None, **source):
+                   tile=512, workers=8, progress=None, vmin=None, vmax=None, percentiles=None, fdr=None,
+                   deseasonalize=False, **source):
 	"""Download the trend of a part of the year of a variable over REGION (see trend_map) to the GeoTIFF PATH, with a
 	band per output: slope, tau, z, p_value, intercept, n (NoData -9999 where there are fewer than 2 years or, with
 	ALPHA, p_value >= ALPHA of the trend test TEST, or with FDR, p_value > p* of Benjamini-Hochberg over the pixels of
-	the grid: see trend_map), on a grid of RESOLUTION metres (default: that of the data, or 1 to 10 km in a large area;
+	the grid: see trend_map; DESEASONALIZE: see trend_map), on a grid of RESOLUTION metres (default: that of the data, or 1 to 10 km in a large area;
 	2, 3, ... times bigger if the grid has more than MAX_PIXELS).
 	Returns {'file', 'bands', 'grid', 'resolution', 'native_resolution', 'name', 'unit' (of the slope), 'min', 'max'
 	(the colours of the slope: symmetric around 0, up to the largest in absolute value of its PERCENTILES, default
@@ -3027,23 +3031,26 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	pct = maps.check_percentiles(percentiles)
 	test = trends.check_test(test)
 	fdr = trends.check_fdr(fdr, alpha)
+	trends.check_deseasonalize(deseasonalize, step)
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec0, 'trends')
 	native = float(variables.native_scale(spec0))
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, native)
 	spec, regions, img, part, native, name = _trend(regions_, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, alpha, res, source, test=test)
+	                                                quality, alpha, res, source, test=test, deseasonalize=deseasonalize)
 	fdr_info = None
 	if fdr:  # the p-values of the pixels of the grid (its resolution): those of the file
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	path = path or _slug(f"trend_{_file_stem(variable, sensor, metric, start, end, source)}_{trends.part_key(step, part)}"
-	                     + ('' if test == 'mk' else f'_{test}') + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
+	                     + ('' if test == 'mk' else f'_{test}') + ('_deseasonalized' if deseasonalize else '')
+	                     + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
 	download(img, grid, path, tile=tile, workers=workers, progress=progress, bands=list(trends.OUTPUTS),
 	         metadata={'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(
 	             variables.describe(spec), trend=step, part=trends.part_key(step, part), alpha=alpha,
-	             test=test, **({'fdr': fdr_info} if fdr_info else {})), default=str)})
+	             test=test, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
+	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True, over='the slope in the file')
 	vis = dict(trends.vis('slope'), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
