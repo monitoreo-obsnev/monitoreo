@@ -1358,6 +1358,48 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
                                  collection = collection, band = band, crs = crs))
 }
 
+#' The greatest change of each pixel (LandTrendr)
+#'
+#' The \code{metric} of each year from \code{start} to \code{end} (within \code{season}: the same time each year; 6
+#' years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and the segment
+#' of its greatest change in \code{direction}. Every pixel has a greatest change, also one without a disturbance (its
+#' noise): \code{min_magnitude} keeps only the bigger ones; choose it from an undisturbed area.
+#' @inheritParams mo_params
+#' @param metric the temporal metric of each year (default \code{"median"}).
+#' @param direction \code{"decrease"} (a loss, e.g. the NDVI after a fire; default) or \code{"increase"}.
+#' @param min_magnitude optional smallest change to keep, a positive number in the unit of the variable.
+#' @param max_segments the most segments of the model of a pixel (default 6).
+#' @param resolution pixel size in metres (default: that of the data).
+#' @param path optional path of the GeoTIFF.
+#' @return A list: file (the GeoTIFF, bands year (the first year of the change), magnitude (negative for a decrease),
+#'   duration_years (1: abrupt), pre_value, rate, rmse and n_segments), years, summary (pixels, years: the pixels per
+#'   first year, magnitude_median, abrupt_share), readme, references and credits.
+#' @references Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery
+#'   using yearly Landsat time series: 1. LandTrendr - Temporal segmentation algorithms. Remote Sensing of Environment,
+#'   114(12), 2897-2910. \doi{10.1016/j.rse.2010.07.008}
+#'
+#'   Kennedy, R. E., Yang, Z., Gorelick, N., Braaten, J., Cavalcante, L., Cohen, W. B., & Healey, S. (2018).
+#'   Implementation of the LandTrendr algorithm on Google Earth Engine. Remote Sensing, 10(5), 691.
+#'   \doi{10.3390/rs10050691}
+#' @examples
+#' \dontrun{
+#' mo_init()
+#' x <- mo_breaks_map(mo_sf(sf::read_sf("fire.gpkg"), "region"), "NDVI", "Landsat", "1999-01-01", "2020-12-31",
+#'                    season = c("07-01", "09-15"), min_magnitude = 0.1, path = "breaks.tif")
+#' terra::plot(terra::rast(x$file)[["year"]])
+#' }
+#' @export
+mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, metric = NULL, season = NULL,
+                          quality = NULL, resolution = NULL, direction = "decrease", min_magnitude = NULL,
+                          max_segments = 6, path = NULL, where = NULL, collection = NULL, band = NULL, crs = "auto") {
+  check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
+  answer(services()$breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs = crs,
+                               direction = direction, min_magnitude = min_magnitude,
+                               max_segments = as.integer(max_segments),
+                               path = if (is.null(path)) NULL else path.expand(path), where = where,
+                               collection = collection, band = band))
+}
+
 #' Control ring of an affected area
 #'
 #' The control area of a disturbance: a ring from \code{gap} to \code{gap + width} metres around the affected area

@@ -63,7 +63,7 @@ import warnings
 
 import ee
 
-from . import animation, anomalies as anomaly, areas, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
+from . import animation, anomalies as anomaly, areas, breaks, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
 from . import recipe as recipes
 from . import variable as variables
 from .grid import NODATA, Grid, download
@@ -1572,6 +1572,75 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	        'name': _named(spec, metric), 'unit': _unit(spec),
 	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
 	                 f"each year, reference of {reference_years} years"}
+
+
+BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at most: bigger pixels beyond
+
+
+@_cited
+def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric='median', season=None, quality=None,
+               resolution=None, crs='auto', direction='decrease', min_magnitude=None, max_segments=breaks.MAX_SEGMENTS,
+               path=None, max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, **source):
+	"""The greatest change of each pixel of REGION with LandTrendr (monitoreo.breaks): the METRIC of the images of each
+	year of START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in
+	Earth Engine, and the segment of the greatest change in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
+	'increase'), as a GeoTIFF on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS
+	gets bigger pixels) with the bands of breaks.BANDS: year (its first year), magnitude (in the unit of the variable,
+	negative for a decrease), duration_years, pre_value, rate, rmse and n_segments; no value where the change is smaller
+	than MIN_MAGNITUDE (a positive number in the unit of the variable) or the pixel has fewer than 6 years with a value.
+	MAX_SEGMENTS: the most segments of a model (6). Every pixel has a greatest change, also one without a disturbance
+	(its noise): choose MIN_MAGNITUDE from an undisturbed area. A SEASON across the new year is refused. Returns {'file',
+	'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary': {pixels (with a change), years: {year: the
+	pixels whose change starts that year}, magnitude_median, abrupt_share (the share of changes of one year)}, 'name',
+	'unit', 'title'}."""
+	import numpy as np
+	if season and len(season) == 2 and str(season[0]) > str(season[1]):
+		raise ValueError(f'breaks_map takes a season inside the calendar year (one value per year), not one across the '
+		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
+	try:
+		first, last = int(str(start)[:4]), int(str(end)[:4])
+	except (TypeError, ValueError):
+		raise ValueError('start and end: the dates of the period, YYYY-MM-DD') from None
+	direction, min_magnitude, max_segments = breaks.check(direction, min_magnitude, max_segments, last - first + 1)
+	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+	variables.check_dates(spec, 'breaks map')
+	regions = areas.region(region)
+	native = float(variables.native_scale(spec))
+	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
+	geom = regions.geometry()
+	steps = timeseries.bins(spec, 'annual', geom)
+	years = [int(a[:4]) for a, _ in steps]
+	if len(set(years)) != len(years):
+		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
+	col = variables.collection(spec, geom, res)
+	img = breaks.image([(int(a[:4]), composite.reduce_span(col, metric, a, b)) for a, b in steps], direction,
+	                   min_magnitude, max_segments)
+	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
+	part = f'{path}.part.tif'
+	try:
+		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS)
+		stack, gt, proj = _read_stack(part)
+	finally:
+		if os.path.exists(part):
+			os.remove(part)
+	got = {b: stack[i] for i, b in enumerate(breaks.BANDS)}
+	desc = variables.describe(spec)
+	meta = {'source': 'Google Earth Engine (ee.Algorithms.TemporalSegmentation.LandTrendr) and MonitorEO',
+	        'monitoreo': json.dumps(dict(desc, years=years, direction=direction, min_magnitude=min_magnitude,
+	                                     landtrendr=dict(breaks.PARAMS, maxSegments=max_segments),
+	                                     method='LandTrendr, Kennedy et al. 2010, 2018'), default=str)}
+	_write_bands(path, got, gt, proj, meta)
+	have = np.isfinite(got['year'])
+	n = int(have.sum())
+	starts = got['year'][have].astype(int)
+	summary = {'pixels': n, 'years': {int(y): int((starts == y).sum()) for y in sorted(set(starts.tolist()))},
+	           'magnitude_median': float(np.median(got['magnitude'][have])) if n else None,
+	           'abrupt_share': float((got['duration_years'][have] == 1).mean()) if n else None}
+	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
+	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
+	        'name': _named(spec, metric), 'unit': _unit(spec),
+	        'title': f"Greatest {direction} of {_series_name(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
+	                 f"{metric} of each year"}
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)

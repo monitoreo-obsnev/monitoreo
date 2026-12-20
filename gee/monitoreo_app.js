@@ -25518,7 +25518,7 @@ var MonitorEO = (function () {
 	var PARAMETER_ANALYSES = ['time_series', 'time_series_to_drive', 'map_layer', 'map_figure', 'rgb_map', 'timelapse',
 		'region_stats', 'transect', 'area_by_class', 'export_image', 'download_image', 'download_rgb', 'trend_table',
 		'trend_map', 'download_trend', 'compare_series', 'compare_map', 'download_comparison', 'burn_severity',
-		'recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count'];
+		'recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count', 'breaks_map'];
 	var PARAMETER_OUTPUTS = ['csv', 'chart', 'path', 'thumbnail', 'progress', 'log', 'folder', 'tile', 'workers', 'record',
 		'wait', 'drive_dir', 'overwrite', 'dry_run', 'quick'];
 	var PARAMETER_META = ['monitoreo', 'analysis', 'parameters'];
