@@ -159,7 +159,8 @@ A data.frame with a row per series (affected, control, difference) and the colum
   direction, reference_median, reference_mad, S95, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years, tEQ,
   RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
-  series (the time series), title, csv, chart, readme, references and credits.
+  series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+  the series with the event, the reference interval and the times tINF, tREF and tEQ.
 }
 \description{
 The metrics of the post-fire trajectories of Marcos et al. (2023) of the time series of a variable over an affected

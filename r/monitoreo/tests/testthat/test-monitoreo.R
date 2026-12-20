@@ -1220,3 +1220,216 @@ test_that("the message when attached is short and names the projects", {
     expect_true(grepl(code, msg, fixed = TRUE), info = code)
   }
 })
+
+# The chart of a result R with base graphics (without ggplot2), to a null device: what mo_plot returns.
+base_plot <- function(r) {
+  base <- mo_plot
+  environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  base(r)
+}
+
+# The classes of the geoms of the layers of the ggplot P.
+geoms <- function(p) vapply(p$layers, function(l) class(l$geom)[1], "")
+
+test_that("mo_plot of the recovery metrics: the series, the event, the reference and its times", {
+  dates <- format(seq(as.Date("2000-01-01"), by = "month", length.out = 48))
+  series <- c(lapply(seq_along(dates), function(i) list(region = "burned", date = dates[i], value = 0.6 - 0.3 * (i > 24))),
+              lapply(seq_along(dates), function(i) list(region = "control", date = dates[i], value = 0.6)))
+  sent <- NULL
+  local_mocked_bindings(services = function() list(recovery_metrics = function(...) {
+    sent <<- list(...)
+    list(rows = list(list(series = "affected", region = "burned", reference_median = 0.6, reference_mad = 0.02,
+                          S95 = -0.3, RRT_years = NULL, tINF = "2002-06-01", tREF = NULL, tEQ = "2003-01-01"),
+                     list(series = "control", region = "control", reference_median = 0.6, reference_mad = 0.01,
+                          S95 = 0, RRT_years = NULL, tINF = NULL, tREF = NULL, tEQ = NULL)),
+         series = series, event = "2002-01-01", unit = "1", title = "Recovery of NDVI after 2002-01-01",
+         metrics = list(), references = list(), credits = list())
+  }), .package = "monitoreo")
+  x <- mo_recovery_metrics(mo_bbox(-3.0, 36.9, -2.9, 37.0), "NDVI", "Landsat", "2000-01-01", "2003-12-31",
+                           event = "2002-01-01", affected = "burned", control = "control", csv = "~/rec.csv")
+  expect_equal(sent$csv, path.expand("~/rec.csv"))
+  expect_equal(attr(x, "analysis"), "recovery_metrics")
+  expect_equal(attr(x, "event"), "2002-01-01")
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_s3_class(p, "ggplot")
+  expect_equal(nrow(p$data), 96)  # the series of both features
+  expect_equal(rlang::as_label(p$mapping$colour), "region")
+  vlines <- p$layers[geoms(p) == "GeomVline"]
+  expect_equal(vlines[[1]]$data$xintercept, as.Date("2002-01-01"))  # the event
+  expect_equal(vlines[[2]]$data$xintercept, as.Date(c("2002-06-01", "2003-01-01")))  # tINF and tEQ, not tREF
+  rect <- p$layers[[which(geoms(p) == "GeomRect")]]
+  expect_equal(unlist(rect$data[c("ymin", "ymax")], use.names = FALSE), c(0.58, 0.62))  # median ± MAD of the affected area
+  expect_s3_class(base_plot(x), "mo_result")
+  # without the columns of the reference: the chart without its interval
+  expect_false("GeomRect" %in% geoms(mo_plot(x[, c("series", "S95")])))
+  # a result without its series: a clear error
+  expect_error(mo_plot(structure(data.frame(series = "affected", S95 = 1, RRT_years = 1),
+                                 analysis = "recovery_metrics")), "no time series")
+})
+
+test_that("mo_plot of the anomalies: the z of each step, not the value, with the lines of the threshold", {
+  rows <- lapply(1:6, function(i) list(region = if (i <= 3) "a" else "b", date = sprintf("200%d-01-01", (i - 1) %% 3),
+                                       value = 100 + i, reference_mean = 100, reference_std = 2,
+                                       reference_n = 3L, z = c(-2, 0.5, 1.8, NA, -0.3, 2.5)[i]))
+  sent <- NULL
+  local_mocked_bindings(services = function() list(anomalies = function(...) {
+    sent <<- list(...)
+    list(rows = rows, episodes = list(), threshold = 1.5, title = "Anomalies of NDVI", references = list(),
+         credits = list())
+  }), .package = "monitoreo")
+  x <- mo_anomalies(mo_bbox(-3.0, 36.9, -2.9, 37.0), "NDVI", "Modis", "2000-01-01", "2002-12-31", step = "annual",
+                    csv = "~/anomalies.csv")
+  expect_equal(sent$csv, path.expand("~/anomalies.csv"))
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_equal(rlang::as_label(p$mapping$y), "z")
+  expect_false("value" %in% names(p$data))
+  expect_equal(p$data$z, c(-2, 0.5, 1.8, -0.3, 2.5))  # without the step without z
+  expect_equal(p$data$below, c(TRUE, FALSE, FALSE, TRUE, FALSE))  # brown below 0, green above
+  h <- p$layers[geoms(p) == "GeomHline"]
+  expect_equal(sort(h[[1]]$data$yintercept), c(-1.5, 1.5))
+  expect_s3_class(p$facet, "FacetWrap")  # a panel per region
+  expect_s3_class(base_plot(x), "mo_result")
+  # the threshold of the result
+  attr(x, "threshold") <- 2
+  expect_equal(sort(mo_plot(x)$layers[geoms(p) == "GeomHline"][[1]]$data$yintercept), c(-2, 2))
+})
+
+test_that("mo_plot of the image count: the observations as bars, the coverage on a right axis; csv expanded", {
+  rows <- lapply(1:4, function(i) list(region = "valley", date = sprintf("199%d-01-01", i), n_images = 10L * i,
+                                       observations = c(4, 0, 8, 6)[i], coverage = c(1, 0, 0.5, 0.75)[i],
+                                       n_pixels = 100L))
+  sent <- NULL
+  local_mocked_bindings(services = function() list(image_count = function(...) {
+    sent <<- list(...)
+    list(rows = rows, summary = list(list(region = "valley", n_steps = 4L)), title = "Images of NDVI",
+         scale = 30, references = list(), credits = list())
+  }), .package = "monitoreo")
+  x <- mo_image_count(mo_bbox(-0.10, 42.64, -0.03, 42.68), "NDVI", "Landsat", "1991-01-01", "1994-12-31",
+                      csv = "~/images.csv", chart = "~/images.png")
+  expect_equal(sent$csv, path.expand("~/images.csv"))
+  expect_equal(sent$chart, path.expand("~/images.png"))
+  expect_false(startsWith(sent$csv, "~"))
+  mo_image_count(mo_bbox(-0.10, 42.64, -0.03, 42.68), "NDVI", "Landsat", "1991-01-01", "1994-12-31")
+  expect_null(sent$csv)
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_true(all(c("GeomCol", "GeomLine") %in% geoms(p)))
+  expect_equal(rlang::as_label(p$layers[[1]]$mapping$y), "observations")
+  b <- ggplot2::ggplot_build(p)
+  expect_equal(max(b$data[[2]]$y), 8)  # the coverage 1 at the top of the bars (8 observations)
+  expect_equal(p$scales$get_scales("y")$secondary.axis$name, "coverage (0 to 1)")
+  expect_s3_class(base_plot(x), "mo_result")
+  # a period without any valid observation: an empty chart, not an error
+  empty <- x
+  empty$observations <- NA_real_
+  empty$coverage <- NA_real_
+  expect_s3_class(mo_plot(empty), "ggplot")
+  expect_s3_class(base_plot(empty), "mo_result")
+})
+
+test_that("mo_plot of the area of each class: its classes keep their colours; the changes of a land cover map", {
+  answer <- list(mode = "landcover", title = "Area of each class of CORINE Land Cover 2018", unit = "", scale = 100,
+                 rows = list(list(region = "park", class = 311L, label = "311 Broad-leaved forest", landcover = "trees",
+                                  ha = 120.5, percent = 60),
+                             list(region = "park", class = 321L, label = "321 Natural grasslands",
+                                  landcover = "grassland", ha = 80.3, percent = 40),
+                             list(region = "park", class = 512L, label = "512 Water bodies", landcover = "water",
+                                  ha = 0, percent = 0)),
+                 # as Python: each class of the map with the colour of its broad land cover
+                 classes = list(list(class = 311L, label = "311 Broad-leaved forest", colour = "397d49"),
+                                list(class = 321L, label = "321 Natural grasslands", colour = "88b053"),
+                                list(class = 512L, label = "512 Water bodies", colour = "419bdf")),
+                 references = list(), credits = list())
+  sent <- NULL
+  local_mocked_bindings(services = function() list(area_by_class = function(...) {
+    sent <<- list(...)
+    answer
+  }), .package = "monitoreo")
+  x <- mo_area_by_class(mo_bbox(-3.45, 37.02, -3.30, 37.12), landcover = "CORINE", year = 2018)
+  expect_equal(attr(x, "classes")$colour, c("397d49", "88b053", "419bdf"))  # the palette
+  expect_equal(attr(x[1:2, ], "classes")$class, c(311L, 321L, 512L))  # also of a part
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_equal(nrow(p$data), 2)  # the classes with area
+  fill <- p$scales$get_scales("fill")$palette(2)
+  expect_equal(unname(fill[c("311 Broad-leaved forest", "321 Natural grasslands")]), c("#397d49", "#88b053"))
+  expect_true("GeomText" %in% geoms(p))  # its percent
+  # two features with the same name: apart, as in the chart of Python, not stacked
+  same <- answer
+  same$rows <- c(answer$rows[1:2], answer$rows[1:2])
+  same$rows[[3]]$ha <- 2
+  answer <- same
+  p <- mo_plot(mo_area_by_class(mo_bbox(-3.45, 37.02, -3.30, 37.12), landcover = "CORINE", year = 2018))
+  expect_equal(unique(p$data$region), c("park", "park (2)"))
+  expect_equal(p$data$ha, c(120.5, 80.3, 2, 80.3))
+  # the classes of a categorical layer, by their codes; of the breaks, by their labels
+  answer$mode <- "classes"
+  answer$rows <- list(list(region = "park", class = 805L, label = "805 Southwest Iberian", ha = 100, percent = 100))
+  answer$classes <- list(list(class = 805L, label = "805 Southwest Iberian", colour = "#a87000"))
+  p <- mo_plot(mo_area_by_class(mo_bbox(-3.45, 37.02, -3.30, 37.12), "ECOREGION", "RESOLVE"))
+  expect_equal(unname(p$scales$get_scales("fill")$palette(1)), "#a87000")
+  # the changes from one year to another: the largest ones, without the classes that stay, by the class they go to
+  answer <- list(mode = "transitions", title = "Changes of the classes of CORINE from 2006 to 2018",
+                 rows = list(list(region = "park", from_class = 311L, from_label = "311 Broad-leaved forest",
+                                  from_landcover = "trees", to_class = 311L, to_label = "311 Broad-leaved forest",
+                                  to_landcover = "trees", ha = 100, percent = 80),
+                             list(region = "park", from_class = 311L, from_label = "311 Broad-leaved forest",
+                                  from_landcover = "trees", to_class = 321L, to_label = "321 Natural grasslands",
+                                  to_landcover = "grassland", ha = 20, percent = 16),
+                             list(region = "park", from_class = 321L, from_label = "321 Natural grasslands",
+                                  from_landcover = "grassland", to_class = 311L, to_label = "311 Broad-leaved forest",
+                                  to_landcover = "trees", ha = 5, percent = 4)),
+                 classes = answer$classes, references = list(), credits = list())
+  answer$classes <- list(list(class = "trees", label = "Trees", colour = "397d49"),
+                         list(class = "grassland", label = "Grassland", colour = "88b053"))
+  x <- mo_area_by_class(mo_bbox(-3.45, 37.02, -3.30, 37.12), landcover = "CORINE", year = 2006, other_year = 2018)
+  expect_equal(sent$other_year, 2018L)
+  p <- mo_plot(x)
+  expect_equal(as.character(p$data$what), c("311 Broad-leaved forest -> 321 Natural grasslands",
+                                            "321 Natural grasslands -> 311 Broad-leaved forest"))
+  expect_equal(p$data$colour, c("#88b053", "#397d49"))  # the colour of the class it goes to
+  expect_s3_class(base_plot(x), "mo_result")
+})
+
+test_that("mo_plot of the burn severity: the hectares of each class in its colour; the range of the RBR", {
+  cls <- function(c, label, ha) list(region = "fire", class = c, label = label, dnbr_min = NULL, dnbr_max = NULL,
+                                     ha = ha)
+  answer <- list(index = "dNBR", classes = list(cls(0L, "Unburned", 50), cls(1L, "Low severity", 10),
+                                                cls(4L, "High severity", 3)),
+                 burned_ha = list(fire = 13), title = "Burn severity (dNBR)", references = list(), credits = list())
+  local_mocked_bindings(services = function() list(burn_severity = function(...) answer),
+                        burn_legend = function(index) data.frame(value = c(0L, 1L, 4L),
+                                                                 label = c("Unburned", "Low severity", "High severity"),
+                                                                 color = c("#0ae042", "#fff70b", "#a41fd6")),
+                        .package = "monitoreo")
+  region <- mo_bbox(-3.0, 36.9, -2.9, 37.0)
+  x <- mo_burn_severity(region, "2022-06-01", "2022-08-31", "2022-10-01", "2022-11-30")
+  expect_equal(attr(x, "index"), "dNBR")
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_equal(as.character(p$data$what), c("Unburned", "Low severity", "High severity"))
+  expect_equal(p$data$colour, c("#0ae042", "#fff70b", "#a41fd6"))
+  expect_s3_class(base_plot(x), "mo_result")
+  answer <- list(index = "RBR", stats = list(list(region = "fire", mean = 0.2, median = 0.18, std = 0.1, cv = 50,
+                                                  p10 = -0.02, p90 = 0.5, min = -0.3, max = 1.1, ha = 20)),
+                 title = "Relativized Burn Ratio (RBR)", references = list(), credits = list())
+  rbr <- mo_burn_severity(region, "2022-06-01", "2022-08-31", "2022-10-01", "2022-11-30", index = "RBR")
+  p <- mo_plot(rbr)
+  expect_true(all(c("GeomLinerange", "GeomPoint") %in% geoms(p)))
+  expect_equal(ggplot2::get_labs(p)$x, "RBR")
+  expect_s3_class(base_plot(rbr), "mo_result")
+})
+
+test_that("mo_plot knows a result by its columns, also without its attribute analysis", {
+  z <- data.frame(region = "a", date = as.Date("2001-01-01") + 0:1, value = 1:2, reference_mean = 1, z = c(-1, 1))
+  expect_equal(result_kind(z), "anomalies")
+  expect_equal(result_kind(data.frame(region = "a", class = 1, label = "x", ha = 1, percent = 100)), "area_by_class")
+  expect_equal(result_kind(data.frame(region = "a", label = "x", dnbr_min = 0, ha = 1)), "burn_severity")
+  expect_null(result_kind(data.frame(region = "a", date = as.Date("2001-01-01"), value = 1)))  # a time series
+  skip_if_not_installed("ggplot2")
+  expect_equal(rlang::as_label(mo_plot(z)$mapping$y), "z")
+})

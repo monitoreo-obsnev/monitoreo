@@ -142,7 +142,8 @@ Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", cla
 \value{
 A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
-  episodes_csv, chart, readme, references and credits.
+  episodes_csv, chart, readme, references and credits. \code{mo_plot()} draws the z of each step as bars, with the
+  lines of the threshold.
 }
 \description{
 The z of each step of the time series of a variable over each feature of a region: its value minus the mean of the

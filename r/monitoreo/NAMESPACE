@@ -71,9 +71,13 @@ export(mo_wfs)
 importFrom(graphics,
   abline,
   axis,
+  barplot,
   legend,
   lines,
   mtext,
   par,
-  rect
+  points,
+  rect,
+  segments,
+  text
 )
