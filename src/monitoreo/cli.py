@@ -22,9 +22,11 @@
                        [--affected A --control C | --ring | --pairs JSON]
                                                      severity and recovery after a disturbance (Marcos et al. 2023)
     monitoreo recovery-map VARIABLE --sensor S --region JSON --start D --end D --event D [--season MM-DD MM-DD]
-    monitoreo breaks-map VARIABLE --sensor S --region JSON --start D --end D [--season MM-DD MM-DD] [--min-magnitude X]
                                                      the recovery on each pixel: a GeoTIFF of the metrics
                                                      (or --collection ID --band B instead of VARIABLE and --sensor)
+    monitoreo breaks-map VARIABLE --sensor S --region JSON --start D --end D [--season MM-DD MM-DD] [--min-magnitude X]
+                                                     the greatest change of each pixel (LandTrendr): its year,
+                                                     magnitude and duration
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
                                                      the control ring of an affected area, matched by elevation
     monitoreo count VARIABLE --sensor S --region JSON --start D --end D [--step annual] [--csv F] [--png F]
