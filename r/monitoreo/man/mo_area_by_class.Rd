@@ -188,7 +188,9 @@ several).}
 \value{
 A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
   value_from and value_to; ha, percent) with the attributes title, mode, unit, scale, by_landcover (the hectares of
-  each broad land cover), csv, chart, references and credits (see \code{mo_references()}).
+  each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
+  chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
+  with its colour (with \code{other_year}, the largest changes).
 }
 \description{
 The area of each class of one of: a land cover map of a year (\code{landcover}, see \code{mo_landcover_maps()}),

@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **R package**: `mo_plot()` draws the results of `mo_recovery_metrics()` (the series with the event, the reference interval and the times tINF, tREF and tEQ), `mo_anomalies()` (the z of each step as bars, with the lines of the threshold), `mo_image_count()` (the valid observations as bars and the coverage on a right axis), `mo_area_by_class()` (the hectares of each class in its colour, and the largest changes between two years) and `mo_burn_severity()` (the hectares of each class in the colours of its legend, or the range of the RBR), with ggplot2 or base graphics, as the charts of Python; `mo_area_by_class()` keeps the classes and their colours (attribute `classes`).
+- **R package** (fix): `mo_image_count()`, `mo_anomalies()`, `mo_recovery_metrics()` and `mo_burn_severity()` expand `~` in the path of the CSV.
+
 ### [v0.3.129](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.129) · 2026-12-19 · package 0.3.139
 
 - **QGIS plugin**: The official perimeters of the fires as regions: **Burnt area (EFFIS)** (the year and the smallest area; **Search** lists those that touch the map extent, the largest first, without Earth Engine) and **Copernicus EMS activation** (its code, AOI, product and monitoring), also when applying the parameters (`effis_id`, `ems`).

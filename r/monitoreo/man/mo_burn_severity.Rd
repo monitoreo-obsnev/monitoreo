@@ -126,9 +126,10 @@ A data.frame of the hectares of each class by region (region, class, label, dnbr
   the RdNBR, those that changed, RdNBR >= 0.069, the classes "Low severity" to "High severity"; none for the RBR),
   stats (RdNBR: the statistics of the RdNBR by region, with the columns of those of the RBR), legend (dNBR and
   RdNBR: the classes with the colours of their maps, value, label, color and their limits, to draw the band severity
-  of the GeoTIFF), title, file, readme, references and credits; with \code{perimeter}, also perimeter (its path),
-  perimeter_ha (its hectares by region), perimeter_patches, burned_min and min_ha (and perimeter_kept with
-  \code{seed} or \code{largest}); with \code{offset_region}, offset.
+  of the GeoTIFF), index, title, file, readme, references and credits; with \code{perimeter}, also perimeter (its
+  path), perimeter_ha (its hectares by region), perimeter_patches, burned_min and min_ha (and perimeter_kept with
+  \code{seed} or \code{largest}); with \code{offset_region}, offset. \code{mo_plot()} draws the hectares of each
+  class with its colour or, for the RBR, its range by region (minimum to maximum, p10 to p90 and the median).
 }
 \description{
 The dNBR (NBR of a period before the fire minus NBR of a period after it) and the classes of the USGS (Key and

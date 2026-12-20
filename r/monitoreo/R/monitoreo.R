@@ -1419,7 +1419,8 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #'   direction, reference_median, reference_mad, S95, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years, tEQ,
 #'   RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
-#'   series (the time series), title, csv, chart, readme, references and credits.
+#'   series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
@@ -1447,7 +1448,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
   res <- services()$recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat,
                                      season = season, quality = quality, scale = scale, affected = affected,
                                      control = control, reference_years = as.integer(reference_years),
-                                     equilibrium = equilibrium, min_coverage = min_coverage, csv = csv,
+                                     equilibrium = equilibrium, min_coverage = min_coverage,
+                                     csv = if (is.null(csv)) NULL else path.expand(csv),
                                      chart = if (is.null(chart)) NULL else path.expand(chart),
                                      collection = collection, band = band, where = where, ring = ring,
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
@@ -1456,9 +1458,12 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
   attr(df, "ring") <- res$ring
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series)
+  attr(df, "event") <- res$event
+  attr(df, "unit") <- res$unit
   attr(df, "title") <- res$title
   attr(df, "csv") <- res$csv
   attr(df, "chart") <- res$chart
+  attr(df, "analysis") <- "recovery_metrics"  # for mo_plot()
   cited(df, res)
 }
 
@@ -1480,7 +1485,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
 #'   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
-#'   episodes_csv, chart, readme, references and credits.
+#'   episodes_csv, chart, readme, references and credits. \code{mo_plot()} draws the z of each step as bars, with the
+#'   lines of the threshold.
 #' @section References: The result carries its references (with DOI): those of the variable and its data, of the
 #'   region, of Google Earth Engine and of MonitorEO.
 #' @examples
@@ -1499,7 +1505,8 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
   res <- services()$anomalies(region, variable, sensor, start, end, step, metric, stat,
                               reference = if (is.null(reference)) NULL else as.list(reference),
                               threshold = threshold, min_years = as.integer(min_years), season = season,
-                              quality = quality, scale = scale, min_coverage = min_coverage, csv = csv,
+                              quality = quality, scale = scale, min_coverage = min_coverage,
+                              csv = if (is.null(csv)) NULL else path.expand(csv),
                               chart = if (is.null(chart)) NULL else path.expand(chart), collection = collection,
                               band = band, where = where)
   df <- rows_df(res$rows)
@@ -1511,6 +1518,7 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
   attr(df, "csv") <- res$csv
   attr(df, "episodes_csv") <- res$episodes_csv
   attr(df, "chart") <- res$chart
+  attr(df, "analysis") <- "anomalies"  # for mo_plot()
   cited(df, res)
 }
 
@@ -1529,7 +1537,8 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
 #'   the step over the region), observations (valid images per pixel, the mean over the pixels with data), coverage
 #'   (fraction of the pixels of the region with at least one valid image) and n_pixels; with the attributes summary
 #'   (by region: n_steps, n_images, steps_without_data, observations_min, observations_median and coverage_min), title,
-#'   scale, csv, chart, readme, references and credits.
+#'   scale, csv, chart, readme, references and credits. \code{mo_plot()} draws the observations of each step as bars and
+#'   the coverage as a line on a right axis (0 to 1).
 #' @section References: The result carries the references (with DOI) of its Earth Engine datasets, of the pixel
 #'   filters, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
 #'   data ask for. \code{mo_references()} prints them.
@@ -1547,7 +1556,8 @@ mo_image_count <- function(region, variable = NULL, sensor = NULL, start, end, s
                            where = NULL) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$image_count(region, variable, sensor, start, end, step, season = season, quality = quality,
-                                scale = scale, csv = csv, chart = if (is.null(chart)) NULL else path.expand(chart),
+                                scale = scale, csv = if (is.null(csv)) NULL else path.expand(csv),
+                                chart = if (is.null(chart)) NULL else path.expand(chart),
                                 collection = collection, band = band, where = where)
   df <- rows_df(res$rows)
   attr(df, "summary") <- rows_df(res$summary)
@@ -1555,6 +1565,7 @@ mo_image_count <- function(region, variable = NULL, sensor = NULL, start, end, s
   attr(df, "scale") <- res$scale
   attr(df, "csv") <- res$csv
   attr(df, "chart") <- res$chart
+  attr(df, "analysis") <- "image_count"  # for mo_plot()
   cited(df, res)
 }
 
@@ -1592,12 +1603,24 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' those of the regions side by side: with the step \code{"daily"}, a bar per day with images (the share of its clear
 #' pixels with snow, 0 to 1 day); with \code{"monthly"} or \code{"annual"}, the days of each month or season.
 #'
+#' The other results of MonitorEO have their own charts, as those of Python: \code{mo_recovery_metrics()} the time
+#' series of each feature with the date of the event (black), the reference interval of the affected area (median ±
+#' MAD, grey) and its times tINF, tREF and tEQ (dashed); \code{mo_anomalies()} the z of each step as bars (below 0
+#' brown, above 0 green) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+#' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
+#' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
+#' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
+#' largest changes of each region, from one class to another, in the colour of the class they go to);
+#' \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
+#' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
+#'
 #' Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 #' (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized
 #' Sentinel-2 MSI, Level-2A (SR))"), as the charts of the other tools of MonitorEO.
-#' @param ts a time series of \code{mo_time_series()}.
+#' @param ts a time series of \code{mo_time_series()}, or a result of \code{mo_recovery_metrics()},
+#'   \code{mo_anomalies()}, \code{mo_image_count()}, \code{mo_area_by_class()} or \code{mo_burn_severity()}.
 #' @return A ggplot object, or \code{ts} invisibly.
-#' @importFrom graphics abline axis legend lines mtext par rect
+#' @importFrom graphics abline axis barplot legend lines mtext par points rect segments text
 #' @examples
 #' \dontrun{
 #' mo_plot(mo_time_series(mo_wdpa(389011), "NDVI", "Modis", "2015-01-01", "2024-12-31"))
@@ -1613,6 +1636,12 @@ mo_plot <- function(ts) {
   starts <- c(1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335)  # the day of the year of the first of each month
   gg <- requireNamespace("ggplot2", quietly = TRUE)
   src <- source_line(ts)  # "Data: ..." under the chart
+  kind <- result_kind(ts)  # the other results, with their own charts
+  if (!is.null(kind)) {
+    return(switch(kind, recovery_metrics = plot_recovery(ts, title, gg, src), anomalies = plot_anomalies(ts, title, gg, src),
+                  image_count = plot_image_count(ts, title, gg, src), area_by_class = plot_areas(ts, title, gg, src),
+                  burn_severity = plot_burn(ts, title, gg, src)))
+  }
   if (all(c("variable", "doy", "n_years") %in% names(ts))) return(plot_profile(ts, title, unit, starts, gg, src))
   by_doy <- all(c("year", "doy") %in% names(ts))  # a line per year over the days of the year (doy = TRUE)
   ylim <- attr(ts, "ylim")  # with doy, the range of the y axis if it was given (NULL: from the data)
@@ -1688,6 +1717,308 @@ plot_bars <- function(ts, title, unit, gg, src) {
     rect(x - step / 2, 0, x + step / 2, s$value, col = i, border = NA)
   }
   if (length(regions) > 1) legend("topleft", legend = regions, fill = seq_along(regions), bty = "n")
+  base_source(src)
+  invisible(ts)
+}
+
+# The analysis of the result TS whose chart is not that of a time series (its attribute analysis, or, for a result
+# without it, e.g. a data.frame saved by an earlier version, its columns): "recovery_metrics", "anomalies",
+# "image_count", "area_by_class", "burn_severity" or NULL.
+result_kind <- function(ts) {
+  kind <- attr(ts, "analysis")
+  kinds <- c("recovery_metrics", "anomalies", "image_count", "area_by_class", "burn_severity")
+  if (length(kind) == 1 && kind %in% kinds) return(kind)
+  cols <- names(ts)
+  if (all(c("series", "S95", "RRT_years") %in% cols)) return("recovery_metrics")
+  if (all(c("z", "reference_mean") %in% cols)) return("anomalies")
+  if (all(c("observations", "coverage", "n_images") %in% cols)) return("image_count")
+  if (any(c("dnbr_min", "rdnbr_min") %in% cols)) return("burn_severity")
+  if (all(c("ha", "percent") %in% cols)) return("area_by_class")
+  NULL
+}
+
+# A colour of MonitorEO ("rrggbb" or "#rrggbb") as "#rrggbb", NA where there is none.
+hex_colour <- function(x) {
+  x <- as.character(x)
+  ifelse(is.na(x) | !nzchar(x), NA_character_, ifelse(startsWith(x, "#"), x, paste0("#", x)))
+}
+
+# The width of the bars of steps at the dates D: 80 % of the shortest gap between two of them (charts.bar_width).
+bar_days <- function(d) {
+  days <- sort(unique(as.numeric(d)))
+  0.8 * (if (length(days) > 1) min(diff(days)) else 1)
+}
+
+# Panels of base graphics, one per region of NAMES, one above the other, with the margins MAR and, when there are
+# several, room above them for the title (base_title); returns the old settings, which the function that called it
+# puts back on exit (on.exit(par(old))).
+base_panels <- function(names, mar = c(3, 4, 2, 1)) {
+  par(mfrow = c(max(1, length(names)), 1), mar = mar, oma = c(0, 0, if (length(names) > 1) 2 else 0, 0))
+}
+
+# The TITLE above the panels of base_panels, when there are several (with one, the title of its plot).
+base_title <- function(title, names) {
+  if (length(names) > 1 && !is.null(title)) mtext(title, side = 3, outer = TRUE, font = 2, line = 0.5)
+}
+
+# The chart of the recovery metrics TS (mo_recovery_metrics): its time series by feature, the event, the reference
+# interval of the affected area (median ± MAD) and its times tINF, tREF and tEQ (recovery_png of Python).
+plot_recovery <- function(ts, title, gg, src) {
+  s <- attr(ts, "series")
+  if (is.null(s) || nrow(s) == 0 || !all(c("region", "date", "value") %in% names(s))) {
+    stop("mo_plot: the recovery metrics have no time series (the attribute series of mo_recovery_metrics())",
+         call. = FALSE)
+  }
+  s <- s[!is.na(s$value), ]
+  event <- as.Date(attr(ts, "event"))
+  first <- ts[ts$series == "affected", ]
+  if (nrow(first) == 0) first <- ts
+  first <- as.data.frame(first)[1, ]
+  ref <- function(k) if (k %in% names(first) && length(first[[k]]) == 1) as.numeric(first[[k]]) else NA_real_
+  lo <- ref("reference_median") - ref("reference_mad")  # NA without the reference: no interval drawn
+  hi <- ref("reference_median") + ref("reference_mad")
+  marks <- data.frame(mark = c("tINF", "tREF", "tEQ"), colour = c("#e69f00", "#009e73", "#56b4e9"),
+                      stringsAsFactors = FALSE)
+  marks$date <- as.Date(vapply(marks$mark, function(k) {
+    v <- if (k %in% names(first)) first[[k]] else NA
+    if (is.null(v) || length(v) == 0 || is.na(v)) NA_character_ else as.character(v)
+  }, ""))
+  marks <- marks[!is.na(marks$date), ]
+  unit <- attr(ts, "unit")
+  if (gg) {
+    p <- ggplot2::ggplot(s, ggplot2::aes(x = date, y = value, colour = region))
+    if (is.finite(lo) && is.finite(hi)) {
+      p <- p + ggplot2::annotate("rect", xmin = min(s$date), xmax = max(s$date), ymin = lo, ymax = hi,
+                                 fill = "#999999", alpha = 0.25)
+    }
+    p <- p + ggplot2::geom_line(linewidth = 0.5)
+    if (length(event) == 1 && !is.na(event)) p <- p + ggplot2::geom_vline(xintercept = event, colour = "black")
+    if (nrow(marks)) {
+      p <- p + ggplot2::geom_vline(xintercept = marks$date, colour = marks$colour, linetype = "dashed") +
+        ggplot2::annotate("text", x = marks$date, y = Inf, label = marks$mark, colour = marks$colour, vjust = 1.3,
+                          hjust = -0.1, size = 3)
+    }
+    return(p + ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(src)) +
+             ggplot2::theme_minimal())
+  }
+  regions <- unique(s$region)
+  plot(s$date, s$value, type = "n", main = title, xlab = "", ylab = if (is.null(unit)) "" else unit)
+  if (is.finite(lo) && is.finite(hi)) rect(par("usr")[1], lo, par("usr")[2], hi, col = "#99999940", border = NA)
+  for (i in seq_along(regions)) {
+    r <- s[s$region == regions[i], ]
+    lines(r$date, r$value, col = i)
+  }
+  if (length(event) == 1 && !is.na(event)) abline(v = event, lwd = 1.5)
+  if (nrow(marks)) abline(v = marks$date, col = marks$colour, lty = 2)
+  legend("topleft", legend = c(regions, marks$mark), col = c(seq_along(regions), marks$colour),
+         lty = c(rep(1, length(regions)), rep(2, nrow(marks))), bty = "n", cex = 0.8)
+  base_source(src)
+  invisible(ts)
+}
+
+# The chart of the standardized anomalies TS (mo_anomalies): the z of each step as bars, below 0 brown and above 0
+# green, with the lines of ± the threshold, a panel per region (anomalies_png of Python).
+plot_anomalies <- function(ts, title, gg, src) {
+  d <- as.data.frame(ts)[!is.na(ts$z), c("region", "date", "z")]
+  th <- attr(ts, "threshold")
+  th <- if (length(th) == 1 && is.finite(th)) as.numeric(th) else 1.5
+  width <- bar_days(d$date)
+  regions <- unique(d$region)
+  if (gg) {
+    d$below <- d$z < 0
+    p <- ggplot2::ggplot(d, ggplot2::aes(x = date, y = z, fill = below)) +
+      ggplot2::geom_col(width = width) +
+      ggplot2::scale_fill_manual(values = c(`TRUE` = "#8c510a", `FALSE` = "#01665e"), guide = "none") +
+      ggplot2::geom_hline(yintercept = c(-th, th), colour = "#999999", linetype = "dashed") +
+      ggplot2::geom_hline(yintercept = 0, colour = "#333333") +
+      ggplot2::labs(title = title, x = NULL, y = "z", caption = wrapped(src)) +
+      ggplot2::theme_minimal()
+    return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
+  }
+  old <- base_panels(regions)
+  on.exit(par(old), add = TRUE)
+  for (g in regions) {
+    r <- d[d$region == g, ]
+    plot(r$date, r$z, type = "n", main = if (length(regions) > 1) g else title, xlab = "", ylab = "z",
+         xlim = range(r$date) + c(-width, width), ylim = range(c(r$z, th, -th)))
+    rect(as.numeric(r$date) - width / 2, 0, as.numeric(r$date) + width / 2, r$z,
+         col = ifelse(r$z < 0, "#8c510a", "#01665e"), border = NA)
+    abline(h = c(-th, th), col = "#999999", lty = 2)
+    abline(h = 0, col = "#333333")
+  }
+  base_title(title, regions)
+  base_source(src)
+  invisible(ts)
+}
+
+# The chart of the images and observations TS (mo_image_count): the valid observations of each step as bars and the
+# coverage (fraction of the region with data, 0 to 1) as a red line on a right axis, a panel per region.
+plot_image_count <- function(ts, title, gg, src) {
+  d <- as.data.frame(ts)[, intersect(c("region", "date", "observations", "coverage", "n_images"), names(ts))]
+  d$observations[is.na(d$observations)] <- 0  # a step without data: no valid observation
+  top <- suppressWarnings(max(d$observations, na.rm = TRUE))
+  k <- if (is.finite(top) && top > 0) top else 1  # the coverage 1 at the top of the bars
+  width <- bar_days(d$date)
+  regions <- unique(d$region)
+  label <- "valid observations per pixel"
+  if (gg) {
+    p <- ggplot2::ggplot(d, ggplot2::aes(x = date)) +
+      ggplot2::geom_col(ggplot2::aes(y = observations), width = width, fill = "#6baed6") +
+      ggplot2::geom_line(ggplot2::aes(y = coverage * k), colour = "#d62728", na.rm = TRUE) +
+      ggplot2::geom_point(ggplot2::aes(y = coverage * k), colour = "#d62728", size = 0.8, na.rm = TRUE) +
+      ggplot2::scale_y_continuous(sec.axis = ggplot2::sec_axis(~ . / k, name = "coverage (0 to 1)")) +
+      ggplot2::labs(title = title, x = NULL, y = label, caption = wrapped(src)) +
+      ggplot2::theme_minimal() +
+      ggplot2::theme(axis.title.y.right = ggplot2::element_text(colour = "#d62728"))
+    return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
+  }
+  old <- base_panels(regions, c(3, 4, 2, 4))
+  on.exit(par(old), add = TRUE)
+  for (g in regions) {
+    r <- d[d$region == g, ]
+    xlim <- range(r$date) + c(-width, width)  # the first and last bars whole
+    plot(r$date, r$observations, type = "n", xlim = xlim, ylim = c(0, k), main = if (length(regions) > 1) g else title,
+         xlab = "", ylab = label)
+    rect(as.numeric(r$date) - width / 2, 0, as.numeric(r$date) + width / 2, r$observations, col = "#6baed6", border = NA)
+    par(new = TRUE)
+    plot(r$date, r$coverage, type = "o", pch = 20, col = "#d62728", xlim = xlim, ylim = c(0, 1), axes = FALSE, xlab = "",
+         ylab = "")
+    axis(4, col.axis = "#d62728")
+    mtext("coverage (0 to 1)", side = 4, line = 2.5, col = "#d62728", cex = 0.8)
+  }
+  base_title(title, regions)
+  base_source(src)
+  invisible(ts)
+}
+
+# Horizontal bars of the hectares D (region, what: the name of each bar, ha, colour, and percent or NA), a panel per
+# region, for mo_plot (plot_areas, plot_burn); the first row of each region on top.
+plot_hectares <- function(d, title, gg, src, ts) {
+  d$colour[is.na(d$colour)] <- "#6baed6"
+  regions <- unique(d$region)
+  if (gg) {
+    d$what <- factor(d$what, levels = rev(unique(d$what)))
+    d$text <- ifelse(is.na(d$percent), "", sprintf(" %.1f %%", d$percent))
+    cols <- stats::setNames(d$colour, as.character(d$what))
+    cols <- cols[!duplicated(names(cols))]
+    p <- ggplot2::ggplot(d, ggplot2::aes(x = ha, y = what, fill = what)) +
+      ggplot2::geom_col(colour = "#555555", linewidth = 0.2) +
+      ggplot2::geom_text(ggplot2::aes(label = text), hjust = 0, size = 3) +
+      ggplot2::scale_fill_manual(values = cols, guide = "none") +
+      ggplot2::scale_x_continuous(expand = ggplot2::expansion(mult = c(0, 0.15))) +
+      ggplot2::labs(title = title, x = "ha", y = NULL, caption = wrapped(src)) +
+      ggplot2::theme_minimal()
+    return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1, scales = "free_y") else p)
+  }
+  old <- base_panels(regions, c(4, 12, 2, 2))
+  on.exit(par(old), add = TRUE)
+  for (g in regions) {
+    r <- d[d$region == g, ]
+    r <- r[rev(seq_len(nrow(r))), ]
+    y <- barplot(r$ha, names.arg = substr(r$what, 1, 30), horiz = TRUE, las = 1, col = r$colour, cex.names = 0.7,
+                 main = if (length(regions) > 1) g else title, xlab = "ha", xlim = c(0, max(r$ha, 0) * 1.2 + 1e-9))
+    pct <- !is.na(r$percent)
+    if (any(pct)) text(r$ha[pct], y[pct], sprintf(" %.1f %%", r$percent[pct]), pos = 4, cex = 0.7)
+  }
+  base_title(title, regions)
+  base_source(src)
+  invisible(ts)
+}
+
+# The features of the rows of the area of each class with their REGION and LABEL: a new one where the region changes
+# or a label comes again (features with the same name, as areas_png of Python), numbered as "park (2)".
+area_features <- function(region, label) {
+  n <- integer(length(region))
+  k <- 0L
+  seen <- character(0)
+  for (i in seq_along(region)) {
+    if (i == 1 || region[i] != region[i - 1] || label[i] %in% seen) {
+      k <- k + 1L
+      seen <- character(0)
+    }
+    seen <- c(seen, label[i])
+    n[i] <- k
+  }
+  first <- region[match(seq_len(k), n)]  # the name of each feature
+  times <- stats::ave(seq_len(k), first, FUN = seq_along)
+  names <- ifelse(times > 1, paste0(first, " (", times, ")"), first)
+  names[n]
+}
+
+# The chart of the area of each class TS (mo_area_by_class): the hectares of each class with its colour (the attribute
+# classes: by its class, its label or, for a land cover map, its broad land cover) and its percent (areas_png of Python);
+# with other_year, the 15 largest changes of each region from one class to another, in the colour of the class they
+# go to.
+plot_areas <- function(ts, title, gg, src) {
+  d <- as.data.frame(ts)
+  cl <- attr(ts, "classes")
+  # the colours of the rows of D, by the first of the columns COLS (e.g. class, label, landcover) whose values are
+  # the classes or the labels of the attribute classes: the codes of the classes of a map, the broad land covers of
+  # its changes, the labels of the breaks and of the trend
+  colour_of <- function(d, cols) {
+    none <- rep(NA_character_, nrow(d))
+    if (is.null(cl) || nrow(cl) == 0 || !"colour" %in% names(cl)) return(none)
+    for (col in intersect(cols, names(d))) {
+      keys <- as.character(d[[col]])
+      for (by in list(as.character(cl$class), as.character(cl$label))) {
+        if (length(keys) && all(keys %in% by)) return(hex_colour(cl$colour[match(keys, by)]))
+      }
+    }
+    none
+  }
+  if (all(c("from_label", "to_label") %in% names(d))) {  # the changes of a land cover map (other_year)
+    d <- d[d$ha > 0 & as.character(d$from_class) != as.character(d$to_class), ]
+    d <- do.call(rbind, lapply(split(d, factor(d$region, levels = unique(d$region))), function(r) {
+      utils::head(r[order(-r$ha), ], 15)
+    }))
+    if (is.null(d) || nrow(d) == 0) stop("mo_plot: no change of class in the region", call. = FALSE)
+    out <- data.frame(region = d$region, what = paste(d$from_label, "->", d$to_label), ha = d$ha,
+                      colour = colour_of(d, c("to_class", "to_landcover", "to_label")), percent = if ("percent" %in% names(d)) d$percent else NA,
+                      stringsAsFactors = FALSE)
+  } else {
+    d$region <- area_features(as.character(d$region), as.character(d$label))  # those with the same name apart
+    d <- d[!is.na(d$ha) & d$ha > 0, ]
+    out <- data.frame(region = d$region, what = d$label, ha = d$ha,
+                      colour = colour_of(d, c("class", "label", "landcover")),
+                      percent = if ("percent" %in% names(d)) d$percent else NA, stringsAsFactors = FALSE)
+  }
+  plot_hectares(out, title, gg, src, ts)
+}
+
+# The chart of the burn severity TS (mo_burn_severity): the hectares of each class with the colours of its legend, a
+# panel per region; for the RBR (no classes), the range of the index in each region: minimum to maximum (thin), p10 to
+# p90 (thick) and the median (a point).
+plot_burn <- function(ts, title, gg, src) {
+  d <- as.data.frame(ts)
+  if ("label" %in% names(d)) {
+    lg <- attr(ts, "legend")
+    colour <- if (!is.null(lg) && "color" %in% names(lg)) hex_colour(lg$color[match(d$label, lg$label)]) else NA
+    out <- data.frame(region = d$region, what = d$label, ha = d$ha, colour = colour, percent = NA,
+                      stringsAsFactors = FALSE)
+    return(plot_hectares(out, title, gg, src, ts))
+  }
+  index <- attr(ts, "index")
+  xlab <- if (length(index) == 1) index else "RBR"
+  if (gg) {
+    return(ggplot2::ggplot(d, ggplot2::aes(y = region)) +
+      ggplot2::geom_vline(xintercept = 0, colour = "#bbbbbb") +
+      ggplot2::geom_linerange(ggplot2::aes(xmin = min, xmax = max), colour = "#888888", linewidth = 0.5) +
+      ggplot2::geom_linerange(ggplot2::aes(xmin = p10, xmax = p90), colour = "#b2182b", linewidth = 3) +
+      ggplot2::geom_point(ggplot2::aes(x = median), size = 2.5) +
+      ggplot2::labs(title = title, x = xlab, y = NULL, caption = wrapped(src)) +
+      ggplot2::theme_minimal())
+  }
+  y <- seq_len(nrow(d))
+  old <- par(no.readonly = TRUE)
+  on.exit(par(old), add = TRUE)
+  par(mar = c(4, 8, 3, 1))
+  plot(range(c(d$min, d$max), na.rm = TRUE), range(y) + c(-0.5, 0.5), type = "n", yaxt = "n", main = title,
+       xlab = xlab, ylab = "")
+  axis(2, at = y, labels = d$region, las = 1, cex.axis = 0.8)
+  abline(v = 0, col = "#bbbbbb")
+  segments(d$min, y, d$max, y, col = "#888888")
+  segments(d$p10, y, d$p90, y, col = "#b2182b", lwd = 6)
+  points(d$median, y, pch = 19)
   base_source(src)
   invisible(ts)
 }
@@ -2307,7 +2638,9 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
 #' @return A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
 #'   value_from and value_to; ha, percent) with the attributes title, mode, unit, scale, by_landcover (the hectares of
-#'   each broad land cover), csv, chart, references and credits (see \code{mo_references()}).
+#'   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
+#'   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
+#'   with its colour (with \code{other_year}, the largest changes).
 #' @section References: The result carries its references (with DOI): those of the land cover map and of its table of
 #'   correspondences, or of the formula or algorithm of the variable, of its Earth Engine datasets, of the method
 #'   (Mann-Kendall and Sen for the trend), of the region, of Google Earth Engine and of MonitorEO, and the credits that
@@ -2357,6 +2690,9 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
   if (!is.null(res$by_landcover)) attr(df, "by_landcover") <- rows_df(res$by_landcover)
   if (!is.null(res$by_group)) attr(df, "by_group") <- rows_df(res$by_group)  # the biomes of the ecoregions
   for (k in c("changed_ha", "unchanged_ha")) if (!is.null(res[[k]])) attr(df, k) <- unlist(res[[k]])
+  # the classes with their colours (class, label, colour), the palette of mo_plot() and of the maps
+  if (!is.null(res$classes)) attr(df, "classes") <- rows_df(res$classes)
+  attr(df, "analysis") <- "area_by_class"  # for mo_plot()
   cited(df, res)
 }
 
@@ -3016,9 +3352,10 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
 #'   the RdNBR, those that changed, RdNBR >= 0.069, the classes "Low severity" to "High severity"; none for the RBR),
 #'   stats (RdNBR: the statistics of the RdNBR by region, with the columns of those of the RBR), legend (dNBR and
 #'   RdNBR: the classes with the colours of their maps, value, label, color and their limits, to draw the band severity
-#'   of the GeoTIFF), title, file, readme, references and credits; with \code{perimeter}, also perimeter (its path),
-#'   perimeter_ha (its hectares by region), perimeter_patches, burned_min and min_ha (and perimeter_kept with
-#'   \code{seed} or \code{largest}); with \code{offset_region}, offset.
+#'   of the GeoTIFF), index, title, file, readme, references and credits; with \code{perimeter}, also perimeter (its
+#'   path), perimeter_ha (its hectares by region), perimeter_patches, burned_min and min_ha (and perimeter_kept with
+#'   \code{seed} or \code{largest}); with \code{offset_region}, offset. \code{mo_plot()} draws the hectares of each
+#'   class with its colour or, for the RBR, its range by region (minimum to maximum, p10 to p90 and the median).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -3089,7 +3426,8 @@ mo_burn_severity <- function(region, start, end, other_start, other_end, sensor 
                              largest = FALSE) {
   res <- services()$burn_severity(region, sensor, start, end, other_start, other_end, metric, season = season,
                                   quality = quality, resolution = resolution, crs = crs,
-                                  path = if (is.null(path)) NULL else path.expand(path), csv = csv, index = index,
+                                  path = if (is.null(path)) NULL else path.expand(path),
+                                  csv = if (is.null(csv)) NULL else path.expand(csv), index = index,
                                   where = where, collection = collection,
                                   perimeter = if (is.null(perimeter)) NULL else path.expand(perimeter),
                                   burned_min = burned_min, min_ha = min_ha, offset_region = offset_region,
@@ -3110,6 +3448,8 @@ mo_burn_severity <- function(region, start, end, other_start, other_end, sensor 
     attr(df, "perimeter_kept") <- res$perimeter_kept
   }
   attr(df, "offset") <- res$offset
+  attr(df, "index") <- res$index
+  attr(df, "analysis") <- "burn_severity"  # for mo_plot()
   cited(df, res)
 }
 
