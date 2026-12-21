@@ -21,7 +21,8 @@ mo_recovery_map(
   where = NULL,
   collection = NULL,
   band = NULL,
-  crs = "auto"
+  crs = "auto",
+  ring = NULL
 )
 }
 \arguments{
@@ -123,12 +124,17 @@ a text with commas, \code{"aet, def"}.}
 
 \item{crs}{\code{"auto"} (UTM zone of the region; EPSG:6933, equal area, for a region wider than 40 degrees of
 longitude) or a code such as \code{"EPSG:25830"}.}
+
+\item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
+within, match): the same metrics on the pixels of a control ring around the region (matched by elevation), which
+had no disturbance, as their distribution without it (\code{summary$null}), and the band beyond_null: 1 where the
+impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of that of the control.}
 }
 \value{
 A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
-  impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years), yearly (a band per year), years,
-  summary (pixels, recovered_share, RRT_median, impact_pct_median, recovered_pct_median), readme, references and
-  credits.
+  impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
+  yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
+  recovered_pct_median and, with ring, null and beyond_null_share), ring, readme, references and credits.
 }
 \description{
 The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
@@ -137,6 +143,12 @@ series: the reference (median and MAD of the \code{reference_years} before the e
 it, DIT, RRT (the recovery time; no value where not recovered), RET and the share recovered. Instead of a variable
 of the catalog, any collection of images of Earth Engine with dates, by its ID: \code{collection} and \code{band}
 (see \code{mo_asset()}).
+}
+\details{
+The reference and the first year are those of the windows of the years (the calendar year, or
+  \code{season}): the year whose window holds the event is in neither. With fewer than 5 reference years the answer
+  warns: a pixel without any change is back in the interval median +/- MAD only about 28 \% of the years with 3
+  (46 \% with 20), so that its RRT is partly chance.
 }
 \examples{
 \dontrun{

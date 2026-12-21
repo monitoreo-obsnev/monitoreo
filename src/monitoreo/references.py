@@ -452,7 +452,10 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('landtrendr')
 	ring = args.get('ring') if tool in ('time_series', 'recovery_metrics') else \
 		{k: args.get(k) for k in ('match', 'exclude', 'within')} if tool == 'control_ring' else None
+	if tool == 'recovery_metrics' and (args.get('control') or args.get('ring') or args.get('pairs')):
+		ids += _methods('baci')  # the difference affected - control and its fit before the event
 	if ring:  # the matching of the pixels of the control ring: the fixed layers of the Copernicus DEM, and its regions
+		ids += _methods('control_ring')  # the balance of its covariates (SMD)
 		from . import control
 		try:
 			opts = control.check(ring if isinstance(ring, dict) else True)

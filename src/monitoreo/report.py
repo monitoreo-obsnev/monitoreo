@@ -180,7 +180,7 @@ TABLES = {
 	                            ('n_pixels', 'Valid pixels')]),
 	'anomalies': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),
 	                           ('reference_mean', 'Reference mean{u}'), ('reference_std', 'Reference std. dev.'),
-	                           ('z', 'z')]),
+	                           ('z', 'z'), ('p_value', 'p')]),
 	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'), ('S95', 'S95{u}'),
 	                                  ('impact_pct', 'Impact (%)'), ('DIT_years', 'DIT (years)'),
 	                                  ('RRT_years', 'RRT (years)'), ('RET_years', 'RET (years)'),

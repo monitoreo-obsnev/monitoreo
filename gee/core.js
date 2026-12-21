@@ -4276,9 +4276,24 @@ var MonitorEO = (function () {
 		return withYears(yearlyImages(s, region, step, part, metric));
 	}
 
-	// trends._z_of
-	function zOf(tau, n) {
-		return tau.multiply(n.multiply(n.subtract(1)).multiply(9).divide(n.multiply(2).add(5).multiply(2)).sqrt());
+	// trends._s_image: S of Mann-Kendall of SERIES ({year: image}), pair by pair (the tau of Earth Engine is tau-b)
+	function sImage(series) {
+		var years = Object.keys(series).map(Number).sort(function (a, b) { return a - b; }), pairs = [];
+		years.forEach(function (a, i) {
+			years.slice(i + 1).forEach(function (b) { pairs.push(series[b].subtract(series[a]).signum()); });
+		});
+		return sumImages(pairs);
+	}
+
+	// trends._tau_of: S / (n (n - 1) / 2), masked with fewer than 2 years
+	function tauOf(s, n) {
+		return s.divide(n.multiply(n.subtract(1)).divide(2)).updateMask(n.gte(2));
+	}
+
+	// trends._z_of: with the continuity correction, (S - sign(S)) / sqrt(n (n - 1) (2 n + 5) / 18)
+	function zOf(s, n) {
+		var sd = n.multiply(n.subtract(1)).multiply(n.multiply(2).add(5)).divide(18).sqrt();
+		return s.abs().subtract(1).max(0).multiply(s.gte(0).multiply(2).subtract(1)).divide(sd).updateMask(n.gte(2));
 	}
 
 	// trends._sum
@@ -4358,18 +4373,20 @@ var MonitorEO = (function () {
 		if (test === 'tfpw') {
 			var blended = tfpwImages(series, slope, n, y0)[0], nb;
 			if (blended.length) {
-				var bcol = withYears(blended);
-				nb = bcol.select('value').count().toDouble();
-				tau = bcol.select('value').reduce(ee.Reducer.kendallsCorrelation()).select('value_tau');
+				nb = withYears(blended).select('value').count().toDouble();
+				var bs = {};
+				blended.forEach(function (y) { bs[y[0]] = y[1].rename('value').toDouble(); });
+				var sb = sImage(bs);
+				tau = tauOf(sb, nb);
+				z = zOf(sb, nb).updateMask(nb.gte(2).and(n.gte(3)));
 			} else {  // a single year: no blended values
-				nb = ee.Image.constant(0).toDouble();
-				tau = ee.Image.constant(0).toDouble().updateMask(0);
+				tau = z = ee.Image.constant(0).toDouble().updateMask(0);
 			}
-			z = zOf(tau, nb).updateMask(nb.gte(2).and(n.gte(3)));
 			tau = tau.updateMask(z.mask());
 		} else {
-			tau = col.select('value').reduce(ee.Reducer.kendallsCorrelation()).select('value_tau');
-			z = zOf(tau, n);
+			var sAll = sImage(series);
+			tau = tauOf(sAll, n);
+			z = zOf(sAll, n);
 			if (test === 'hamed-rao') {
 				z = z.divide(hamedRaoImage(series, slope, n, y0).sqrt()).updateMask(n.gte(3));
 				tau = tau.updateMask(n.gte(3));
@@ -4523,8 +4540,13 @@ var MonitorEO = (function () {
 			for (var j = i + 1; j < n; j++) s += (pts[j][1] > pts[i][1]) - (pts[j][1] < pts[i][1]);
 		}
 		var tau = s / (n * (n - 1) / 2);
-		var z = tau * Math.sqrt(9 * n * (n - 1) / (2 * (2 * n + 5)));
+		var z = mkZ(s, n);
 		return [n, tau, z, erfc(Math.abs(z) / Math.SQRT2)];
+	}
+
+	// trends.mk_z: the Mann-Kendall Z of S of N values, with the continuity correction
+	function mkZ(s, n) {
+		return s === 0 ? 0 : (s - (s > 0 ? 1 : -1)) / Math.sqrt(n * (n - 1) * (2 * n + 5) / 18);
 	}
 
 	// trends.lag_r: the autocorrelation of lag K (years) of SERIES ({year: value})
@@ -4933,9 +4955,10 @@ var MonitorEO = (function () {
 
 	// The standardized anomalies (z) of a time series and their episodes (monitoreo.anomalies) -----------------------
 	var ANOMALY_STEPS = ['daily', 'monthly', '16-day', 'annual'];
-	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7;
+	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7, ANOMALY_FEW_YEARS = 10;
 	var ANOMALY_GAP_DAYS = {daily: 3, monthly: 45, '16-day': 24, annual: 400};
-	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z'];
+	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
+		'in_reference'];
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
@@ -5089,7 +5112,7 @@ var MonitorEO = (function () {
 				}
 			});
 		}
-		var stats = {};
+		var stats = {}, values = {};
 		Object.keys(ref).forEach(function (key) {
 			var vals = ref[key], years;
 			if (step === 'daily') {
@@ -5104,14 +5127,17 @@ var MonitorEO = (function () {
 				var mean = vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
 				var ss = vals.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
 				stats[key] = [mean, Math.sqrt(ss / (vals.length - 1)), vals.length];
+				values[key] = vals;
 			}
 		});
 		var out = pts.map(function (p) {
 			var part = anomalyPart(p[0], step, wins, season);
 			var st = stats[part] || [null, null, (ref[part] || []).length];
 			var z = finite(p[1]) && st[0] !== null && st[1] > 0 ? (Number(p[1]) - st[0]) / st[1] : null;
+			var inside = p[2] >= first && p[2] <= last;
+			var pv = z !== null && step !== 'daily' ? anomalyPValue(Number(p[1]), values[part], inside) : null;
 			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
-				z: z};
+				z: z, p_value: pv, in_reference: inside};
 		});
 		var episodes = anomalyEpisodes(out, threshold, step);
 		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
@@ -5125,7 +5151,72 @@ var MonitorEO = (function () {
 			positive_steps: withZ.filter(function (r) { return r.z >= threshold; }).length,
 			episodes: episodes.length, negative_episodes: neg.length, positive_episodes: episodes.length - neg.length,
 			longest_steps: episodes.reduce(function (a, e) { return Math.max(a, e.steps); }, 0),
-			most_intense: mostIntense ? mostIntense.start : null}};
+			most_intense: mostIntense ? mostIntense.start : null,
+			reference_n_min: withZ.length ? Math.min.apply(null, withZ.map(function (r) { return r.reference_n; })) : null,
+			reference_n_max: withZ.length ? Math.max.apply(null, withZ.map(function (r) { return r.reference_n; })) : null,
+			steps_in_reference: withZ.filter(function (r) { return r.in_reference; }).length,
+			false_alarm: withZ.length && step !== 'daily' ? pyRound(anomalyFalseAlarm(threshold,
+				Math.min.apply(null, withZ.map(function (r) { return r.reference_n; }))), 4) : null}};
+	}
+
+	// anomalies.p_value: the two-sided predictive t of VALUE against the values REFERENCE (leave-one-out if INSIDE)
+	function anomalyPValue(value, reference, inside) {
+		var vals = reference.slice();
+		if (inside) {
+			var i = vals.indexOf(value);
+			if (i >= 0) vals.splice(i, 1);
+		}
+		var n = vals.length;
+		if (n < 2) return null;
+		var m = vals.reduce(function (a, b) { return a + b; }, 0) / n;
+		var sd = Math.sqrt(vals.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (n - 1));
+		if (!(sd > 0)) return null;
+		return studentP((value - m) / (sd * Math.sqrt(1 + 1 / n)), n - 1);
+	}
+
+	// anomalies.false_alarm: the expected share of the steps outside a reference of N years with |z| >= THRESHOLD
+	function anomalyFalseAlarm(threshold, n) {
+		return studentP(threshold / Math.sqrt(1 + 1 / n), n - 1);
+	}
+
+	// anomalies.warnings_of: the warnings of the SUMMARY of each feature ({name: summary}) against REFERENCE [first, last]
+	function anomalyWarnings(summary, step, threshold, reference) {
+		var out = [], names = Object.keys(summary);
+		var ns = names.map(function (k) { return summary[k].reference_n_min; }).filter(function (n) { return n; });
+		if (!ns.length) return out;
+		var n = Math.min.apply(null, ns);
+		var years = step !== 'daily' ? n : Number(reference[1].slice(0, 4)) - Number(reference[0].slice(0, 4)) + 1;
+		if (years < ANOMALY_FEW_YEARS) {
+			if (step === 'daily') {
+				out.push('the reference has ' + years + ' years (fewer than ' + ANOMALY_FEW_YEARS + '): the mean and the ' +
+					'standard deviation of each day are unsure, and |z| reaches the threshold more often than without change');
+			} else {
+				out.push('the reference has ' + n + ' values of some part of the year (fewer than ' + ANOMALY_FEW_YEARS +
+					' years): their mean and standard deviation are unsure, so that about ' +
+					(100 * anomalyFalseAlarm(threshold, n)).toFixed(0) + ' % of the steps outside it reach |z| >= ' +
+					String(threshold) + ' without any change (' + (100 * erfc(threshold / Math.SQRT2)).toFixed(0) +
+					' % with many years); see p_value, and give a longer reference if you can');
+			}
+		}
+		var bound = (n - 1) / Math.sqrt(n);
+		var top = Math.max.apply(null, names.map(function (k) { return summary[k].reference_n_max || n; }));
+		var topBound = (top - 1) / Math.sqrt(top);
+		var onlyInside = names.every(function (k) { return summary[k].steps_in_reference === summary[k].steps_with_z; });
+		var someInside = names.some(function (k) { return summary[k].steps_in_reference; });
+		if (step !== 'daily' && someInside && (onlyInside || bound < threshold)) {
+			var text = 'the steps inside the reference (' + reference[0] + ' / ' + reference[1] + ') are part of their ' +
+				'own mean and standard deviation: with ' + n + ' years their |z| cannot exceed ' + bound.toFixed(2) +
+				(top !== n ? ' (' + topBound.toFixed(2) + ' with ' + top + ' years)' : '');
+			if (topBound < threshold) {
+				text += ', below the threshold ' + String(threshold) + ', so that none of them can be anomalous';
+			} else if (bound < threshold) {
+				text += ', below the threshold ' + String(threshold) + ', so that those of the parts of the year with ' +
+					'few years cannot be anomalous';
+			}
+			out.push(text + '; their p_value leaves each one out of the reference. Give a reference before the years ' +
+				'you study (reference) to compare them with it');
+		}
+		return out;
 	}
 
 	// round of Python: X to N decimals, of its exact binary value, the ties to the even digit
@@ -5251,9 +5342,34 @@ var MonitorEO = (function () {
 		return xs.filter(function (v, i) { return keep(i); });
 	}
 
+	// recovery.year_window: [first day, day after the last] (YYYY-MM-DD) of the window of the value of YEAR of an annual
+	// series: the calendar year, or the SEASON (['MM-DD', 'MM-DD']) of that year (into the next one across the new year)
+	function yearWindow(year, season) {
+		if (!season || !season.length) return [year + '-01-01', (year + 1) + '-01-01'];
+		var a = md(year, season[0]), b = md(year, season[1]);
+		if (b < a) b = md(year + 1, season[1]);
+		return [iso(a), iso(addDays(b, 1))];
+	}
+
+	// recovery.annual_masks: [pre, post, year1] (arrays of booleans) of the values of an annual series of DATES: pre,
+	// the years whose window ends on the EVENT or before it and after REFERENCE_YEARS before it; post, those whose
+	// window begins on the event or after it; year1, the first of them. The year whose window holds the event is in
+	// neither
+	function annualMasks(dates, event, referenceYears, season) {
+		var since = addYears(event, -referenceYears), pre = [], post = [], year1 = [], found = false;
+		dates.forEach(function (x) {
+			var w = yearWindow(Number(x.slice(0, 4)), season);
+			pre.push(w[1] <= event && w[1] > since);
+			post.push(w[0] >= event);
+			year1.push(w[0] >= event && !found);
+			if (w[0] >= event) found = true;
+		});
+		return [pre, post, year1];
+	}
+
 	// recovery.metrics: the metrics of Marcos et al. (2023) of a regular series (DATES, Y) after the day EVENT, with PER
 	// steps per year: notes on what could not be computed, and _series (deseasonalized, trend, seasonal) for the chart
-	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative) {
+	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative, months) {
 		referenceYears = referenceYears || REFERENCE_YEARS;
 		equilibrium = equilibrium || EQUILIBRIUM;
 		relative = relative !== false;
@@ -5273,8 +5389,9 @@ var MonitorEO = (function () {
 			tr = rollingMedian(y, 3);
 			window = 1;
 		}
-		var d = dates, since0 = addYears(event, -referenceYears);
-		function inRef(j) { return d[j] < event && d[j] >= since0; }
+		var d = dates, since0 = addYears(event, -referenceYears), end1 = addYears(event, 1);
+		var masks = per === 1 ? annualMasks(dates, event, referenceYears, months) : null;  // annual: the windows
+		function inRef(j) { return masks ? masks[0][j] : d[j] < event && d[j] >= since0; }
 		var pre = pick(sa, inRef);
 		if (pre.length < Math.max(3, per)) {
 			out.notes.push('only ' + pre.length + ' values in the ' + referenceYears + ' years before the event');
@@ -5284,12 +5401,12 @@ var MonitorEO = (function () {
 		var first = pick(d, inRef);
 		out.reference = {median: med, mad: mad, interval: [med - mad, med + mad], from: first[0],
 			to: first[first.length - 1]};
-		function post(j) { return d[j] >= event; }
+		function post(j) { return masks ? masks[1][j] : d[j] >= event; }
 		if (!d.some(function (x, j) { return post(j); })) {
 			out.notes.push('no values after the event');
 			return out;
 		}
-		var end1 = addYears(event, 1), year1 = pick(sa, function (j) { return post(j) && d[j] < end1; });
+		var year1 = pick(sa, function (j) { return masks ? masks[2][j] : post(j) && d[j] < end1; });
 		if (!year1.length) {
 			out.notes.push('no values in the first year after the event');
 			return out;
@@ -5356,13 +5473,17 @@ var MonitorEO = (function () {
 
 	// recovery.anomalies: the standardized anomalies (z) of the steps after the event against those of the same part
 	// of the year (month, 16 days; the year, in an annual series) of every year before it
-	function anomalies(dates, y, event, step) {
+	function anomalies(dates, y, event, step, season) {
 		var key = dates.map(function (x) {
 			return step === 'monthly' ? Number(x.slice(5, 7)) : step === '16-day' ?
 				Math.floor((dayOfYear(date(x)) - 1) / 16) : 0;
 		});
 		var z = y.map(function () { return NaN; }), groups = {};
-		dates.forEach(function (x, i) { if (x < event) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
+		var end1 = addYears(event, 1), m3 = step === 'annual' ? annualMasks(dates, event, dates.length + 1, season) : null;
+		function before(x, i) { return m3 ? m3[0][i] : x < event; }
+		function after(x, i) { return m3 ? m3[1][i] : x >= event; }
+		function inYear1(x, i) { return m3 ? m3[2][i] : x >= event && x < end1; }
+		dates.forEach(function (x, i) { if (before(x, i)) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
 		Object.keys(groups).forEach(function (k) {
 			var ref = groups[k], m = meanOf(ref), sd = 0;
 			if (ref.length < (step === 'annual' ? 3 : 2)) return;  // as the script: more than 2 years if annual
@@ -5370,13 +5491,11 @@ var MonitorEO = (function () {
 			sd = Math.sqrt(sd / (ref.length - 1));
 			if (sd > 0) key.forEach(function (x, i) { if (String(x) === k) z[i] = (y[i] - m) / sd; });
 		});
-		var end1 = addYears(event, 1), first = [], over = [], years = [];
+		var first = [], over = [], years = [];
 		dates.forEach(function (x, i) {
-			if (x < event) {
-				if (years.indexOf(Number(x.slice(0, 4))) < 0) years.push(Number(x.slice(0, 4)));
-				return;
-			}
-			if (x < end1 && isFinite(z[i])) first.push(z[i]);
+			if (before(x, i) && years.indexOf(Number(x.slice(0, 4))) < 0) years.push(Number(x.slice(0, 4)));
+			if (!after(x, i)) return;
+			if (inYear1(x, i) && isFinite(z[i])) first.push(z[i]);
 			if (Math.abs(z[i]) > 2) over.push(x);
 		});
 		return {z_min_first_year: first.length ? pyRound(Math.min.apply(null, first), 2) : null,
@@ -5442,12 +5561,12 @@ var MonitorEO = (function () {
 
 	// recovery.of_series: every metric of the series ROWS ([{date, value}]) of STEP after the day EVENT, with gaps (the
 	// share of steps filled) and _series for the chart
-	function ofSeries(rows, step, event, referenceYears, equilibrium, relative) {
+	function ofSeries(rows, step, event, referenceYears, equilibrium, relative, season) {
 		var g = regular(rows, step), dates = g[0], y = g[1];
 		if (!dates.length) return {notes: ['no values'], gaps: 1};
-		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative);
+		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative, season);
 		m.gaps = pyRound(g[2], 3);
-		m.anomalies = anomalies(dates, y, event, step);
+		m.anomalies = anomalies(dates, y, event, step, season);
 		m.trends = yearlyTrends(dates, y, event);
 		if (m._series && STEPS_PER_YEAR[step] > 1) m.seasonal_amplitude = seasonalAmplitude(dates, m._series.seasonal, event);
 		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
@@ -5473,6 +5592,83 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// recovery.pre_fit: how the control B followed the affected area A before the event (the assumption of a BACI
+	// design): {steps, r (of their anomalies), difference_sd, trend (of the yearly means of their difference)}
+	function preFit(rowsA, rowsB, step, event) {
+		var a = regular(rowsA, step), b = regular(rowsB, step), of = {}, keep = [], year = Number(event.slice(0, 4));
+		b[0].forEach(function (x, i) { of[x] = b[1][i]; });
+		a[0].forEach(function (x, i) {
+			if (of.hasOwnProperty(x) && Number(x.slice(0, 4)) < year) keep.push([x, a[1][i], of[x]]);
+		});
+		var out = {steps: keep.length, r: null, difference_sd: null, trend: null};
+		if (!keep.length) return out;
+		var d = keep.map(function (k) { return k[0]; });
+		var va = keep.map(function (k) { return k[1]; }), vc = keep.map(function (k) { return k[2]; });
+		if (step !== 'annual') {
+			var key = d.map(function (x) {
+				return step === 'monthly' ? Number(x.slice(5, 7)) : Math.floor((dayOfYear(date(x)) - 1) / 16);
+			}), groups = {};
+			key.forEach(function (k, i) { (groups[k] = groups[k] || []).push(i); });
+			Object.keys(groups).forEach(function (k) {
+				var ma = meanOf(groups[k].map(function (i) { return va[i]; }));
+				var mc = meanOf(groups[k].map(function (i) { return vc[i]; }));
+				groups[k].forEach(function (i) { va[i] -= ma; vc[i] -= mc; });
+			});
+		}
+		function sd(xs) {
+			var m = meanOf(xs), s = 0;
+			xs.forEach(function (v) { s += (v - m) * (v - m); });
+			return Math.sqrt(s / xs.length);
+		}
+		if (va.length >= 3 && sd(va) > 0 && sd(vc) > 0) {
+			var ma = meanOf(va), mc = meanOf(vc), sab = 0, saa = 0, scc = 0;
+			va.forEach(function (v, i) {
+				sab += (v - ma) * (vc[i] - mc);
+				saa += (v - ma) * (v - ma);
+				scc += (vc[i] - mc) * (vc[i] - mc);
+			});
+			out.r = pyRound(sab / Math.sqrt(saa * scc), 3);
+		}
+		var diff = keep.map(function (k) { return k[1] - k[2]; });
+		if (diff.length >= 2) {
+			var md = meanOf(diff), s2 = 0;
+			diff.forEach(function (v) { s2 += (v - md) * (v - md); });
+			out.difference_sd = Math.sqrt(s2 / (diff.length - 1));
+		}
+		out.trend = yearlyTrends(d, diff, event).before;
+		return out;
+	}
+
+	// %g of Python with N significant digits (the numbers of the warnings)
+	function pyG(x, n) {
+		if (x === 0) return '0';
+		var e = Math.floor(Math.log10(Math.abs(x)));
+		if (e < -4 || e >= n) {
+			var m = x.toExponential(n - 1).replace(/\.?0+e/, 'e');
+			return m.replace(/e([+-])(\d)$/, 'e$10$2');
+		}
+		return String(Number(x.toFixed(Math.max(0, n - 1 - e))));
+	}
+
+	// recovery.pre_fit_warning: the text of the warning of a FIT (preFit) of AFFECTED and CONTROL, or null
+	function preFitWarning(fit, affected, control) {
+		if (!fit) return null;
+		var problems = [], tr = fit.trend;
+		if (tr && tr.significant) {
+			problems.push('their difference had a trend before the event (' + (tr.sen_per_year >= 0 ? '+' : '') +
+				pyG(tr.sen_per_year, 3) + ' per year, Mann-Kendall p ' + pyG(tr.p_value, 3) + ', ' + tr.n + ' years)');
+		}
+		if (fit.r !== null && fit.r <= 0) {
+			problems.push('their anomalies before the event do not go together (r ' + (fit.r >= 0 ? '+' : '') +
+				fit.r.toFixed(2) + ')');
+		}
+		if (!problems.length) return null;
+		return 'the control ' + control + ' did not follow the affected area ' + affected + ': ' + problems.join('; ') +
+			', so that the difference affected - control after the event mixes the effect of the disturbance with that ' +
+			'of the divergence (a BACI design assumes a stable difference before it); give another control or a ring ' +
+			'with conditions of where';
+	}
+
 	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
 	// difference) of REGION
 	function recoveryRow(series, region, m) {
@@ -5491,16 +5687,19 @@ var MonitorEO = (function () {
 	// services.recovery_metrics after its time series: the metrics of the rows AFFECTED of the affected area and, with
 	// CONTROL (rows of a control area), of the control and of the difference affected - control (BACI), named NAMES
 	// ([affected, control]): {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
-	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium) {
-		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium)}, keys = ['affected'];
+	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium, season) {
+		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium, true, season)}, keys = ['affected'];
 		if (control) {
-			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium);
+			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium, true,
+				season);
 			m.difference = ofSeries(recoveryDifference(affected, control, step), step, event, referenceYears, equilibrium,
-				false);
+				false, season);
 			keys.push('control', 'difference');
 		}
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
-		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); })};
+		var fit = control ? preFit(affected, control, step, event) : null;
+		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); }), pre_fit: fit,
+			pre_fit_warning: control ? preFitWarning(fit, names[0], names[1]) : null};
 	}
 
 	// The control area of a disturbance (control.py): a ring from gap to gap + width metres around the affected area,
@@ -5606,6 +5805,50 @@ var MonitorEO = (function () {
 		});
 		return ee.Dictionary({ha: ee.Dictionary({affected: affected.area(RING_MAX_ERROR).divide(1e4),
 			control: part(RING_NAMES[1]).area(RING_MAX_ERROR).divide(1e4)}), match: ee.Dictionary(got)});
+	}
+
+	// control.BALANCE and SMD_LIMIT: the covariates of the balance of the pixels of both areas (NORTHNESS, the cosine
+	// of the aspect) and the |SMD| above which they are not balanced
+	var RING_BALANCE = ['ELEVATION', 'SLOPE', 'NORTHNESS'], RING_SMD_LIMIT = 0.25;
+
+	// services._balance_stats, in Earth Engine: ee.FeatureCollection of the areas of FC (ringZones) with the mean and the
+	// variance of each covariate of RING_BALANCE at 30 m on the pixels kept by the conditions of where of the spec S
+	function ringBalance(fc, s) {
+		var geom = fc.geometry();
+		var bands = RING_BALANCE.map(function (name) {
+			if (name === 'NORTHNESS') {
+				return image(spec({ref: findEntry('ASPECT', 'Copernicus').ref}), geom, 30).multiply(Math.PI / 180).cos()
+					.rename(name);
+			}
+			return image(spec({ref: findEntry(name, 'Copernicus').ref}), geom, 30).rename(name);
+		});
+		var img = ee.Image.cat(bands), m = s && s.where && s.where.length ? whereMask(s, geom, 30) : null;
+		if (m) img = img.updateMask(m);
+		var red = ee.Reducer.mean().combine({reducer2: ee.Reducer.variance(), sharedInputs: true});
+		return img.reduceRegions({collection: fc, reducer: red, scale: 30, tileScale: 4});
+	}
+
+	// control.smd: the standardized mean difference of a covariate, or null
+	function smd(ma, va, mc, vc) {
+		if ([ma, va, mc, vc].some(function (x) { return x === null || x === undefined; })) return null;
+		var pooled = Math.sqrt((va + vc) / 2);
+		if (pooled === 0) return ma === mc ? 0 : null;
+		return (ma - mc) / pooled;
+	}
+
+	// control.balance: [{covariate: {affected, control, smd}}, the covariates whose |SMD| is above RING_SMD_LIMIT] of
+	// STATS ({name of the area: {'<covariate>_mean', '<covariate>_variance'}})
+	function ringBalanceOf(stats) {
+		var out = {}, off = [], a = stats[RING_NAMES[0]] || {}, c = stats[RING_NAMES[1]] || {};
+		RING_BALANCE.forEach(function (name) {
+			var ma = a[name + '_mean'], mc = c[name + '_mean'];
+			ma = ma === undefined ? null : ma;
+			mc = mc === undefined ? null : mc;
+			var d = smd(ma, a[name + '_variance'], mc, c[name + '_variance']);
+			out[name] = {affected: ma, control: mc, smd: d === null ? null : pyRound(d, 3)};
+			if (d !== null && Math.abs(d) > RING_SMD_LIMIT) off.push(name);
+		});
+		return [out, off];
 	}
 
 	// services._ring, after it: of the evaluated INFO (ringInfo) and the options OPTS, {gap, width, ha: {affected,
@@ -6389,7 +6632,7 @@ var MonitorEO = (function () {
 		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
-		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
@@ -6426,7 +6669,9 @@ var MonitorEO = (function () {
 		yearsBetween: yearsBetween, regular: regular, rollingMedian: rollingMedian, recoveryMetrics: recoveryMetrics,
 		anomalies: anomalies, yearlyTrends: yearlyTrends, seasonalAmplitude: seasonalAmplitude,
 		recoveryClean: recoveryClean, ofSeries: ofSeries, recoveryDifference: recoveryDifference, recoveryCommon: recoveryCommon,
-		recoveryRow: recoveryRow, recoveryOf: recoveryOf,
+		recoveryRow: recoveryRow, recoveryOf: recoveryOf, annualMasks: annualMasks, yearWindow: yearWindow,
+		preFit: preFit, preFitWarning: preFitWarning,
+		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
 		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference
 	};

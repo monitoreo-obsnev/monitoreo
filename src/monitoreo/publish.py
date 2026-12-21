@@ -199,6 +199,8 @@ BANDS = {
 	'RET_years': ('Years from the event to a new equilibrium (RET)', 'years'),
 	'recovered_pct': ('Share of the loss recovered in the last year with data', '%'),
 	'n_years': ('Years with a value', ''),
+	'beyond_null': ('Impact beyond that of the control pixels without the disturbance (1; 0: within their 2.5-97.5 '
+	                'percentiles)', ''),
 	# breaks_map (monitoreo.breaks, LandTrendr): the greatest change of each pixel
 	'year': ('First year of the greatest change (LandTrendr)', ''),
 	'magnitude': ('Magnitude of the greatest change: the fitted value at its end minus at its start (negative: a '
@@ -290,6 +292,8 @@ BANDS_ES = {
 	'RET_years': ('Años desde el evento hasta un nuevo equilibrio (RET)', 'años'),
 	'recovered_pct': ('Parte de la pérdida recuperada en el último año con datos', '%'),
 	'n_years': ('Años con valor', ''),
+	'beyond_null': ('Impacto fuera del de los píxeles de control sin la perturbación (1; 0: entre sus percentiles '
+	                '2,5 y 97,5)', ''),
 	'year': ('Primer año del mayor cambio (LandTrendr)', ''),
 	'magnitude': ('Magnitud del mayor cambio: el valor ajustado al final menos al principio (negativo: una bajada)',
 	              '{u}'),

@@ -1332,10 +1332,18 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @param reference_years years before the event of the reference (default 3).
 #' @param equilibrium relative change of the yearly values below which it is stable (default 0.05).
 #' @param path optional path of the GeoTIFF of the metrics (the yearly values go to \code{<path>_yearly.tif}).
+#' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
+#'   within, match): the same metrics on the pixels of a control ring around the region (matched by elevation), which
+#'   had no disturbance, as their distribution without it (\code{summary$null}), and the band beyond_null: 1 where the
+#'   impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of that of the control.
+#' @details The reference and the first year are those of the windows of the years (the calendar year, or
+#'   \code{season}): the year whose window holds the event is in neither. With fewer than 5 reference years the answer
+#'   warns: a pixel without any change is back in the interval median +/- MAD only about 28 \% of the years with 3
+#'   (46 \% with 20), so that its RRT is partly chance.
 #' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
-#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years), yearly (a band per year), years,
-#'   summary (pixels, recovered_share, RRT_median, impact_pct_median, recovered_pct_median), readme, references and
-#'   credits.
+#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
+#'   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
+#'   recovered_pct_median and, with ring, null and beyond_null_share), ring, readme, references and credits.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
 #'   resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories.
 #'   Remote Sensing of Environment, 286, 113441. \doi{10.1016/j.rse.2022.113441}
@@ -1350,12 +1358,12 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, event, metric = NULL,
                             season = NULL, quality = NULL, resolution = NULL, reference_years = 3,
                             equilibrium = 0.05, path = NULL, where = NULL, collection = NULL, band = NULL,
-                            crs = "auto") {
+                            crs = "auto", ring = NULL) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   answer(services()$recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
                                  reference_years = as.integer(reference_years), equilibrium = equilibrium,
                                  path = if (is.null(path)) NULL else path.expand(path), where = where,
-                                 collection = collection, band = band, crs = crs))
+                                 collection = collection, band = band, crs = crs, ring = ring))
 }
 
 #' The greatest change of each pixel (LandTrendr)
@@ -1416,7 +1424,9 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
 #'   \code{character(0)} for none.
 #' @param path optional vector file to write (.gpkg, .geojson or .shp).
 #' @return A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-#'   affected area and the ring), match, gap, width, file, readme, references and credits.
+#'   affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+#'   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
+#'   and credits.
 #' @examples
 #' \dontrun{
 #' mo_init()
@@ -1462,7 +1472,9 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
-#'   series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
+#'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
+#'   significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
@@ -1498,7 +1510,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
-  attr(df, "ring") <- res$ring
+  attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
+  attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series)
   attr(df, "event") <- res$event
@@ -1527,7 +1540,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param csv optional path of a CSV file of the steps (the episodes go to \code{<csv>_episodes.csv}).
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
-#'   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
+#'   reference_n, z, p_value: the two-sided predictive t of the reference values, how unusual the step is without any
+#'   change, leaving a step inside the reference out of it; in_reference), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
 #'   episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
 #'   and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
 #'   on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the
