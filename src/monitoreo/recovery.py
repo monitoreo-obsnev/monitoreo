@@ -24,7 +24,7 @@ interpolation (their share is in the answer). Then:
   S95 in a drop and percentile 5 - median in a rise (-S05): positive when the bulk of the first year moved in the
   direction of the change, whatever it is. The impact is the extreme (percentile 5 in a drop, 95 in a rise) minus the
   reference median, in the unit of the variable, in % of the median and in MADs: negative in a drop, all three with
-  the same sign (until package 0.3.147 the impact in the unit was the median minus the extreme, positive in a drop).
+  the same sign (up to package 0.3.147, changed in 0.3.148, the impact in the unit was the median minus the extreme, positive in a drop).
 - tINF, the first inflection of the trend after the event (its first local maximum of distance from the reference
   median, with a quarter of a year on each side); DIT = tINF - event.
 - tREF, the first step from tINF when both the trend and the running median of a year of the deseasonalized series are

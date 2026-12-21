@@ -1922,7 +1922,8 @@ def _recovery(args, services, progress):
 	if JSON_TABLES is not None:  # --json: every column of the table (those of the CSV), and the checks of the control
 		_table(res['rows'], services.RECOVERY_COLUMNS)
 		for k in ('pre_fit', 'gaps', 'placebo'):
-			got = {f"{p['affected']} | {p['control']}": p.get(k) for p in res['pairs']} if res.get('pairs') else res.get(k)
+			got = {f"{p['affected']} | {p['control']}": p[k] for p in res['pairs'] if p.get(k)} if res.get('pairs') \
+			      else res.get(k)
 			if got:
 				JSON_TABLES[k] = _plain(got)
 		if res.get('ring'):

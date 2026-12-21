@@ -1617,7 +1617,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	impact of the year after it (in the unit of the variable, in % and in MADs, with its direction), DIT, RRT (the
 	recovery time: the years until it is back in the reference interval; no value where it is not) and RET, and the
 	share recovered in the last year. Writes them to the GeoTIFF PATH (float32, NoData -9999), a band each
-	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
+	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics; no severity band: with one value a year it is S95 in a drop and -S95 in a rise). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
 	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT), RRT_median, impact_pct_median,
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.

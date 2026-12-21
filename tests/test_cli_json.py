@@ -208,3 +208,25 @@ def test_the_services_that_write_files_keep_their_signature():
 	wrapped = cli._FilesWritten(services)
 	for name in ('time_series', 'download_image', 'anomalies', 'download_comparison'):
 		assert inspect.signature(getattr(wrapped, name)) == inspect.signature(getattr(services, name))
+
+
+def test_json_of_the_recovery_has_every_column_and_the_checks_of_the_control(monkeypatch, capsys, connected):
+	"""recovery --json: every column of the CSV (services.RECOVERY_COLUMNS) and the tables pre_fit, gaps, placebo and
+	ring, by pair; a pair without null events has no entry in placebo (not a null)."""
+	row = {c: None for c in services.RECOVERY_COLUMNS} | {'series': 'difference', 'region': 'a', 'impact': -0.1,
+	                                                      'severity': 0.05}
+	fit = {'r': 0.5, 'difference_sd': 0.02, 'trend': {'sen_per_year': 0.0, 'p_value': 0.9}}
+	gaps = {'affected': 0.1, 'control': 0.1, 'union': 0.15}
+	null = {'difference': {'n': 2, 'events': ['2010-04-25', '2011-04-25'],
+	                       'metrics': {'impact_mad': {'observed': -3.0, 'p_value': 0.3},
+	                                   'RRT_years': {'percentile': 50.0}}}}
+	res = {'rows': [row], 'affected': 'a', 'control': 'c', 'csv': None, 'chart': None, 'title': 't', 'scale': 250.0,
+	       'references': [], 'credits': [], 'manual': [], 'ring': {'ha': 10.0, 'where': [{'x': 1}]},
+	       'pairs': [{'affected': 'a', 'control': 'c', 'pre_fit': fit, 'gaps': gaps, 'placebo': null},
+	                 {'affected': 'b', 'control': 'c', 'pre_fit': fit, 'gaps': gaps, 'placebo': None}]}
+	_fake(monkeypatch, 'recovery_metrics', res)
+	cli.main(['recovery', *SOURCE, '--region', REGION, *DATES, '--event', '2017-04-25', '--json'])
+	got = json.loads(capsys.readouterr().out)
+	assert list(got['rows'][0]) == services.RECOVERY_COLUMNS and got['rows'][0]['impact'] == -0.1
+	assert list(got['pre_fit']) == ['a | c', 'b | c'] and got['gaps']['a | c']['union'] == 0.15
+	assert list(got['placebo']) == ['a | c'] and got['ring'] == {'ha': 10.0}

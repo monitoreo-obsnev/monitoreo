@@ -50,7 +50,7 @@ METHODS = {
 	'recovery_metrics': 'The time series of the affected area (and of the control, and of their difference), its gaps '
 	                    'filled by linear interpolation, decomposed with a robust STL (Cleveland et al. 1990); on the '
 	                    'deseasonalized series and its trend, the metrics of Marcos et al. (2023): the reference (median '
-	                    '± MAD of the years before the event), the severity S95, the times DIT, RRT and RET, the share '
+	                    '± MAD of the years before the event), S95 and the severity (S95 in a drop, the percentile 5 minus the median in a rise), the impact (the extreme minus the median: negative, a decrease), the times DIT, RRT and RET, the share '
 	                    'recovered, the standardized anomalies after the event and the Mann-Kendall test and Sen slope '
 	                    'of the yearly means before and after it.',
 	'time_series_profile': 'For each time step, the temporal metric of the images of the step on each pixel and, over '

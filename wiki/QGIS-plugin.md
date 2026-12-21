@@ -540,7 +540,7 @@ The group **Recovery after a disturbance**: the **Event** (YYYY-MM-DD, e.g. the 
 (`Monthly`, `16 days` or `Annual`), the **Years of the reference** before it (3 by default) and the **Equilibrium**
 (0.05). **Compute the recovery** takes the period, season, metric, statistic and pixel filters of the panel, and opens
 a window with the series of the affected region without its seasonality, its trend, the reference interval and the
-metrics of Marcos et al. (2023) (direction, S95, impact, DIT, RRT, RET and recovered share), in a table and a chart.
+metrics of Marcos et al. (2023) (direction, severity, impact in % and in MADs, DIT, RRT, RET and recovered share), in a table and a chart.
 With **Control ring** checked in **Time series** (its gap and width in metres), also those of the ring around the
 region and the difference affected − control (BACI). See [Concepts](Concepts#recovery-after-a-disturbance).
 ## Parameters of an analysis

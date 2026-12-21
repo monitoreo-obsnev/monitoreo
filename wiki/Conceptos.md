@@ -2899,10 +2899,11 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
 - **Severidad**: S95 = la mediana de referencia menos el percentil 95 del primer año tras el evento (Marcos et al.
   2023: en una bajada, positiva cuando incluso los mejores valores de ese año siguen por debajo de lo normal);
   `severity`, la misma medida en el sentido del cambio (S95 en una bajada, el percentil 5 menos la mediana en una
-  subida: positiva cuando el cambio duró todo el año, negativa cuando parte del año ya volvió a lo normal); y el impacto
+  subida: positiva cuando al menos el 95 % del primer año siguió más allá de la mediana de referencia en el sentido del
+  cambio, negativa cuando más del 5 % ya volvió al otro lado de la mediana); y el impacto
   (`impact`: el extremo de ese año menos la mediana de referencia, el percentil 5 en una bajada y el 95 en una subida,
   así que negativo es un descenso, con el mismo signo que `impact_pct` e `impact_mad`, el extremo frente a la mediana en
-  % y en MAD; hasta el paquete 0.3.147 `impact` era la mediana menos el extremo, con el signo contrario); `direction`
+  % y en MAD; hasta el paquete 0.3.147, cambiado en el 0.3.148, `impact` era la mediana menos el extremo, con el signo contrario); `direction`
   dice si la variable bajó o subió. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
   `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
@@ -2932,7 +2933,7 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   que la perturbación real nunca entre en ellos. Es un placebo en el tiempo, como los estudios placebo de
   [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): sus valores son los de las métricas sin ninguna
   perturbación, con lo que varía la serie. `placebo` en la respuesta tiene, para cada serie, los eventos nulos y, para
-  cada métrica (S95, los impactos, DIT, RRT y RET), su valor con cada uno, el percentil del valor observado entre ellos
+  cada métrica (S95, severity, los impactos, DIT, RRT y RET), su valor con cada uno, el percentil del valor observado entre ellos
   y, para los impactos, el p-valor empírico (1 + los eventos nulos con un impacto al menos tan grande en valor
   absoluto) / (1 + los eventos nulos) ([North et al. 2002](https://doi.org/10.1086/341527)). Un aviso indica un impacto
   de la diferencia (del área afectada sin control) dentro de los eventos nulos (p > 0,05), o menos de 19 eventos

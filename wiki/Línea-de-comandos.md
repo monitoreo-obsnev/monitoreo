@@ -746,7 +746,7 @@ Las órdenes que escriben tablas (`list`, `classes`, `parks`, `units`, `seas`, `
 `landcover`, `projects`, `series`, `count`, `trend`, `compare`, `stats`, `areas`, `transect`, `timelapse`, `anomalies`,
 `recovery`, `burn` y `run`) admiten `--json`: sus tablas salen por la salida estándar en JSON, `{"rows": [...]}` (y
 las demás tablas de la orden por su nombre: `episodes` de `anomalies`, `classes` y `stats` de `burn`, `maps` y
-`classes` de `landcover`), cada fila con las columnas de la tabla y los valores tal como se calculan (sin redondear;
+`classes` de `landcover`, `pre_fit`, `gaps`, `placebo` y `ring` de `recovery`), cada fila con las columnas de la tabla y los valores tal como se calculan (sin redondear;
 NaN como `null`), y el resto de lo que dice la orden (notas, ficheros escritos, avisos) va a la salida de errores. Para
 usarlas en un script o con `jq`:
 
