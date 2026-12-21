@@ -181,8 +181,9 @@ TABLES = {
 	'anomalies': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),
 	                           ('reference_mean', 'Reference mean{u}'), ('reference_std', 'Reference std. dev.'),
 	                           ('z', 'z'), ('p_value', 'p')]),
-	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'), ('S95', 'S95{u}'),
-	                                  ('impact_pct', 'Impact (%)'), ('DIT_years', 'DIT (years)'),
+	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'),
+	                                  ('severity', 'Severity{u}'), ('impact_pct', 'Impact (%)'),
+	                                  ('impact_mad', 'Impact (MAD)'), ('DIT_years', 'DIT (years)'),
 	                                  ('RRT_years', 'RRT (years)'), ('RET_years', 'RET (years)'),
 	                                  ('recovered_pct', 'Recovered (%)')]),
 	# the seasonal profile of time_series with doy and interannual or other_variable (see is_profile)

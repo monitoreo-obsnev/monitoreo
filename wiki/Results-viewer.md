@@ -50,9 +50,9 @@ the PNOA orthophoto.
   the layer of the result are its own (its percentiles 1 and 99, or others with `percentiles`, or `vmin` and `vmax`),
   and those of the other continuous layers are stretched between the percentiles 1 and 99 of their values (symmetric
   around 0 the slope, the z and the difference; fixed the τ, −1 to 1, the p-value, 0 to 0.1, and the classes); the
-  dNBR, the RBR, the RdNBR and the impact of a map of the recovery (the reference median minus the value after the
-  event) are red where they are positive, a loss (the burned area), and green where negative; the impact in % and in
-  MADs (the value after minus the median) are red below 0, and the direction of the change is two classes, decrease
+  dNBR, the RBR, the RdNBR and the S95 of a map of the recovery are red where they are positive, a loss (the burned
+  area), and green where negative; the impact of a map of the recovery, in the unit, in % and in MADs (the value after
+  the event minus the median), is red below 0, and the direction of the change is two classes, decrease
   (red) and increase (green); under the colour bar, the legend says how (*Colours: stretched between the percentiles 1 and 99 of ...*; see
   [Concepts](Concepts#map-colours)).
 - **One bar chart per area by class** (`area_by_class`): the hectares of each class with its colour and its %, and a

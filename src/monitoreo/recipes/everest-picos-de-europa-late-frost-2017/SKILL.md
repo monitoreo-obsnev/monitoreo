@@ -112,7 +112,12 @@ From `estado/parques/picos_de_europa.json` (`analisis`) and the files named:
   at 1,500-1,800 m; positive below 1,200 m.
 - NDVI MODIS (`metricas_NDVI_MODIS.json`): affected S95 −0.13, −11.2 %, −3.24 MAD, RRT 0.43 years; difference
   affected − control −3.83 MAD, tINF 2017-05-09, RRT 0.43, RET 1.04 years. z of the difference −7.05 in the composite
-  of 25 May 2017; back to |z| < 1 on 28 July 2017.
+  of 25 May 2017; back to |z| < 1 on 28 July 2017. S95 (= `severity` in a drop) is negative: the best 5 % of the
+  first year were above the reference median, i.e. the canopy refoliated within the year and the loss did not last;
+  the size of the loss is in `impact_pct` and `impact_mad`. These numbers come from packages before 0.3.147, which
+  filled the gaps of the affected area and the control separately; with the difference on the steps observed in both
+  (0.3.147) the end-to-end test of December 2026 gave −3.71 MAD, and it did not reproduce the z −7.05, so take that z
+  as indicative.
 - Impact of the difference in MAD: LAI −7.39, NDWI −5.23, EVI −4.44, ET −4.33, LST +4.21, ALBEDO −3.87, NDVI −3.83.
   RRT of the difference (years): LST 0.08, ET 0.26, EVI 0.30, NDVI 0.43, ALBEDO 0.52, LAI 0.61, NDWI 1.95
   (`metricas_<VAR>_MODIS.json`).

@@ -4952,8 +4952,8 @@ var MonitorEO = (function () {
 	var REFERENCE_YEARS = 3;
 	var EQUILIBRIUM = 0.05;
 	// services.RECOVERY_COLUMNS
-	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact',
-		'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
+	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'severity',
+		'impact', 'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
 		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
 		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
 
@@ -5509,7 +5509,8 @@ var MonitorEO = (function () {
 		out.S95 = med - p95;
 		out.S05 = med - p05;
 		out.direction = sign < 0 ? 'decrease' : 'increase';
-		out.impact = med - extreme;
+		out.impact = extreme - med;
+		out.severity = sign < 0 ? med - p95 : p05 - med;
 		out.impact_pct = relative && Math.abs(med) > 1e-9 ? pyRound(100 * (extreme - med) / Math.abs(med), 1) : null;
 		out.impact_mad = mad > 0 ? pyRound((extreme - med) / mad, 2) : null;
 		// tINF: the first local maximum of the distance of the trend from the reference median, after the event
@@ -5767,7 +5768,7 @@ var MonitorEO = (function () {
 		var before = tr.before || {}, after = tr.after || {};
 		function v(x) { return x === undefined ? null : x; }
 		return {series: series, region: region, direction: v(m.direction), reference_median: v(ref.median),
-			reference_mad: v(ref.mad), S95: v(m.S95), impact: v(m.impact), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
+			reference_mad: v(ref.mad), S95: v(m.S95), severity: v(m.severity), impact: v(m.impact), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
 			tINF: v(m.tINF), DIT_years: v(m.DIT_years), tREF: v(m.tREF), RRT_years: v(m.RRT_years), tEQ: v(m.tEQ),
 			RET_years: v(m.RET_years), recovered_pct: v(m.recovered_pct), z_min_first_year: v(an.z_min_first_year),
 			z_max_first_year: v(an.z_max_first_year), steps_abs_z_over_2_after: v(an.steps_abs_z_over_2_after),

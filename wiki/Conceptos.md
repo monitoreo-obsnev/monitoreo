@@ -2896,11 +2896,15 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   del evento y parte de después (un verano del 1 de julio al 30 de septiembre y un incendio el 22 de septiembre: ese
   verano queda fuera; da una estación que acabe antes del evento, p. ej. 07-01 a 09-15, para que entre en la
   referencia).
-- **Severidad**: S95 = la mediana de referencia menos el percentil 95 del primer año tras el evento, y el impacto
-  (`impact`: la mediana de referencia menos el extremo de ese año, el percentil 5 en una bajada y el 95 en una subida; y
-  el extremo frente a la mediana en % y en MAD, `impact_pct` e `impact_mad`); `direction` dice si la variable bajó o
-  subió. La tabla de `recovery_metrics` y el GeoTIFF de `recovery_map` tienen las mismas columnas: `S95`, `impact`,
-  `impact_pct` e `impact_mad`.
+- **Severidad**: S95 = la mediana de referencia menos el percentil 95 del primer año tras el evento (Marcos et al.
+  2023: en una bajada, positiva cuando incluso los mejores valores de ese año siguen por debajo de lo normal);
+  `severity`, la misma medida en el sentido del cambio (S95 en una bajada, el percentil 5 menos la mediana en una
+  subida: positiva cuando el cambio duró todo el año, negativa cuando parte del año ya volvió a lo normal); y el impacto
+  (`impact`: el extremo de ese año menos la mediana de referencia, el percentil 5 en una bajada y el 95 en una subida,
+  así que negativo es un descenso, con el mismo signo que `impact_pct` e `impact_mad`, el extremo frente a la mediana en
+  % y en MAD; hasta el paquete 0.3.147 `impact` era la mediana menos el extremo, con el signo contrario); `direction`
+  dice si la variable bajó o subió. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
+  `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si
   aún no se ha recuperado); RET, hasta que dos medianas anuales seguidas cambian menos de `equilibrium` (5 %): un nuevo
@@ -2956,8 +2960,9 @@ anillo de control, con una referencia de 10 años, da una caída del 61 % (S95 d
 cartografía dónde se ha recuperado el área: la métrica temporal de cada año del periodo (dentro de una estación, p. ej.
 el verano, para que todos los años comparen la misma época), y en cada píxel las métricas de una serie anual (sin
 estacionalidad: sin STL, la tendencia es una mediana móvil de 3 años), las mismas que da `recovery_metrics` con el paso
-`annual` (en los píxeles con al menos 3 años con valor). Una estación que cruza el año nuevo se rechaza. Escribe un GeoTIFF con una banda cada una: `reference_median`, `reference_mad`, `S95` e `impact` (la
-mediana de referencia menos el valor del año siguiente: positivo, una pérdida; con un valor al año, los dos son iguales),
+`annual` (en los píxeles con al menos 3 años con valor). Una estación que cruza el año nuevo se rechaza. Escribe un GeoTIFF con una banda cada una: `reference_median`, `reference_mad`, `S95` e `impact` (el
+valor del año siguiente menos la mediana de referencia: negativo, una pérdida; con un valor al año, S95 e impact tienen el
+mismo tamaño y signos contrarios),
 `impact_pct` e `impact_mad` (negativos, una bajada), `direction`, `DIT_years`, `RRT_years` (el tiempo de recuperación; sin valor donde no se ha recuperado),
 `RET_years`, `recovered_pct` y `n_years`; y otro con una banda por año. Descarga todos los años, así que es para áreas
 pequeñas (un incendio, un canal de aludes). En el área quemada de Lanjarón (2005), el NDVI de Landsat de los veranos de

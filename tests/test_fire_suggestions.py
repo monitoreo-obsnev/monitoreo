@@ -42,8 +42,7 @@ def test_the_maps_of_the_recovery():
 	a = np.linspace(-0.5, 0.5, 100).reshape(10, 10)
 	legends = _legends('recovery_map', {'impact': a, 'impact_pct': a * 100, 'impact_mad': a * 3,
 	                                    'direction': np.sign(a)})
-	assert legends['impact']['palette'] == GREEN_TO_RED  # the median minus the value after: positive is a loss
-	for band in ('impact_pct', 'impact_mad'):  # the value after minus the median: negative is a loss
+	for band in ('impact', 'impact_pct', 'impact_mad'):  # the value after minus the median: negative is a loss
 		assert legends[band]['palette'] == RED_TO_GREEN and legends[band]['min'] == -legends[band]['max'], band
 	assert legends['direction'] == {'type': 'categories', 'classes': [
 		{'value': -1, 'label': 'Decrease', 'color': '#d73027'}, {'value': 1, 'label': 'Increase', 'color': '#1a9850'}]}

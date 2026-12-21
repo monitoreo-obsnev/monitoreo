@@ -2002,8 +2002,8 @@ def calibrate_severity(plots_path, index_field, cbi_field='CBI', index='dNBR', b
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)
-RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'impact', 'impact_pct',
-                    'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
+RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'severity', 'impact',
+                    'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
                     'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
                     'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps']
 
@@ -2016,7 +2016,7 @@ def _recovery_row(series, region, m):
 	amp = m.get('seasonal_amplitude') or {}
 	before, after = tr.get('before') or {}, tr.get('after') or {}
 	return {'series': series, 'region': region, 'direction': m.get('direction'), 'reference_median': ref.get('median'),
-	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'impact': m.get('impact'),
+	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'severity': m.get('severity'), 'impact': m.get('impact'),
 	        'impact_pct': m.get('impact_pct'),
 	        'impact_mad': m.get('impact_mad'), 'tINF': m.get('tINF'), 'DIT_years': m.get('DIT_years'),
 	        'tREF': m.get('tREF'), 'RRT_years': m.get('RRT_years'), 'tEQ': m.get('tEQ'), 'RET_years': m.get('RET_years'),

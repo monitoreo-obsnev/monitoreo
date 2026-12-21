@@ -44,10 +44,12 @@ COLUMNS = {
 	'direction': 'the change of the variable in the first year after the event: decrease or increase',
 	'reference_median': 'median of the deseasonalized series in the reference years before the event{u}',
 	'reference_mad': 'median absolute deviation of the deseasonalized series in the reference years{u}',
-	'S95': 'severity: the reference median minus the percentile 95 of the deseasonalized series in the first year after '
-	       'the event (Marcos et al. 2023){u}',
-	'impact': 'impact: the reference median minus the extreme of the first year after the event (percentile 5 in a '
-	          'decrease, 95 in an increase; positive: a loss){u}',
+	'S95': 'S95: the reference median minus the percentile 95 of the deseasonalized series in the first year after the '
+	       'event (Marcos et al. 2023; negative when that percentile is above the median, also in a decrease){u}',
+	'severity': 'severity: S95 in a decrease, the percentile 5 of the first year minus the reference median in an '
+	            'increase (positive: the bulk of the first year moved in the direction of the change){u}',
+	'impact': 'impact: the extreme of the first year after the event (percentile 5 in a decrease, 95 in an increase) '
+	          'minus the reference median (negative: a decrease, as impact_pct and impact_mad){u}',
 	'impact_pct': 'the extreme of the first year (percentile 5 in a decrease, 95 in an increase) minus the reference '
 	              'median, in % of the median',
 	'impact_mad': 'the same difference in MADs of the reference',

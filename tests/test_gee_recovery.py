@@ -363,8 +363,8 @@ def test_the_panel_has_the_recovery_in_both_languages():
 	ms = {'affected': recovery.of_series(affected, 'monthly', ev), 'control': recovery.of_series(control, 'monthly', ev)}
 	ms['difference'] = recovery.of_series(recovery.difference(affected, control, 'monthly'), 'monthly', ev,
 	                                      relative=False)
-	assert table[0] == ['Series', 'Region', 'direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
-	                    'recovered_pct']
+	assert table[0] == ['Series', 'Region', 'direction', 'severity', 'impact_pct', 'impact_mad', 'DIT_years',
+	                    'RRT_years', 'RET_years', 'recovered_pct']
 	assert [r[:3] for r in table[1:]] == [['affected', 'Map view', 'decrease'], ['control', 'Map view',
 	                                      ms['control']['direction']], ['difference', 'Map view - Map view', 'decrease']]
 	for i, k in enumerate(table[0][3:], 3):  # the numbers with 4 significant digits (num of ui.js)
