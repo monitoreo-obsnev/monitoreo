@@ -66,6 +66,7 @@
   ],
   "references": [
     "Abatzoglou, J. T., Dobrowski, S. Z., Parks, S. A., & Hegewisch, K. C. (2018). TerraClimate, a high-resolution global dataset of monthly climate and climatic water balance from 1958–2015. Scientific Data, 5, 170191. https://doi.org/10.1038/sdata.2017.191",
+    "Austin, P. C. (2009). Balance diagnostics for comparing the distribution of baseline covariates between treatment groups in propensity-score matched samples. Statistics in Medicine, 28(25), 3083–3107. https://doi.org/10.1002/sim.3697",
     "Barrou Dumont, Z., Gascoin, S., Inglada, J., Dietz, A., Köhler, J., Lafaysse, M., Monteiro, D., Carmagnola, C., Bayle, A., Dedieu, J.-P., Hagolle, O., & Choler, P. (2025). Trends in the annual snow melt-out day over the French Alps and Pyrenees from 38 years of high-resolution satellite data (1986–2023). The Cryosphere, 19(7), 2407–2429. https://doi.org/10.5194/tc-19-2407-2025",
     "Beguería, S., Vicente Serrano, S. M., Reig-Gracia, F., & Latorre Garcés, B. (2024). SPEIbase v.2.10 [Data set]. DIGITAL.CSIC. https://doi.org/10.20350/digitalCSIC/16497",
     "Beguería, S., Vicente-Serrano, S. M., Reig, F., & Latorre, B. (2014). Standardized precipitation evapotranspiration index (SPEI) revisited: Parameter fitting, evapotranspiration models, tools, datasets and drought monitoring. International Journal of Climatology, 34(10), 3001–3023. https://doi.org/10.1002/joc.3887",
@@ -179,6 +180,8 @@
     "Sen, P. K. (1968). Estimates of the regression coefficient based on Kendall's tau. Journal of the American Statistical Association, 63(324), 1379–1389. https://doi.org/10.1080/01621459.1968.10480934",
     "Silva-Cardoza, A. I., Vega-Nieva, D. J., Briseño-Reyes, J., Briones-Herrera, C. I., López-Serrano, P. M., Corral-Rivas, J. J., Parks, S. A., & Holsinger, L. M. (2022). Evaluating a new relative phenological correction and the effect of Sentinel-based Earth Engine compositing approaches to map fire severity and burned area. Remote Sensing, 14(13), 3122. https://doi.org/10.3390/rs14133122",
     "Soenen, S. A., Peddle, D. R., & Coburn, C. A. (2005). SCS+C: A modified sun-canopy-sensor topographic correction in forested terrain. IEEE Transactions on Geoscience and Remote Sensing, 43(9), 2148–2159. https://doi.org/10.1109/TGRS.2005.852480",
+    "Stewart-Oaten, A., Murdoch, W. W., & Parker, K. R. (1986). Environmental impact assessment: \"Pseudoreplication\" in time? Ecology, 67(4), 929–940. https://doi.org/10.2307/1939815",
+    "Stuart, E. A. (2010). Matching methods for causal inference: A review and a look forward. Statistical Science, 25(1), 1–21. https://doi.org/10.1214/09-STS313",
     "Tucker, C. J. (1979). Red and photographic infrared linear combinations for monitoring vegetation. Remote Sensing of Environment, 8(2), 127–150. https://doi.org/10.1016/0034-4257(79)90013-0",
     "UNEP-WCMC & IUCN. Protected Planet: The World Database on Protected Areas (WDPA) [On-line]. Cambridge, UK: UNEP-WCMC and IUCN. https://www.protectedplanet.net",
     "Venter, Z. S., Barton, D. N., Chakraborty, T., Simensen, T., & Singh, G. (2022). Global 10 m land use land cover datasets: A comparison of Dynamic World, World Cover and Esri Land Cover. Remote Sensing, 14(16), 4101. https://doi.org/10.3390/rs14164101",

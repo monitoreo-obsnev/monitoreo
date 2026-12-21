@@ -1675,6 +1675,7 @@ def _compute(args, services):
 		for name, ha in res['ha'].items():
 			print(f'{name}: {ha:,.1f} ha')
 		print('matched: ' + ('; '.join(f'{k} {v[0]:g} to {v[1]:g}' for k, v in res['match'].items()) or 'nothing'))
+		_balance(res.get('balance'))
 		print(f"\n{res['title']} | {res['file']} | region: {{\"file\": \"{res['file']}\", \"name_field\": \"region\"}} "
 		      f"with --where '{json.dumps(res['where'])}'" + _documented(res))
 		return
@@ -1699,6 +1700,18 @@ def _compute(args, services):
 	      + _documented(res))
 
 
+def _num(x):
+	return '-' if x is None else f'{x:.3g}'
+
+
+def _balance(balance):
+	"""Print the balance of the covariates of the control ring (control.balance): the means and the SMD of each."""
+	if balance:
+		print('balance (SMD, |SMD| > 0.25 an imbalance): ' + '; '.join(
+			f"{k.lower()} {_num(v.get('affected'))} / {_num(v.get('control'))}, SMD {_num(v.get('smd'))}"
+			for k, v in balance.items()))
+
+
 def _recovery(args, services, progress):
 	"""The recovery metrics after a disturbance (services.recovery_metrics): a row per series."""
 	try:
@@ -1713,6 +1726,16 @@ def _recovery(args, services, progress):
 		sys.exit(_error(e, args))
 	_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
 	                           'recovered_pct'])
+	if res.get('ring'):
+		_balance(res['ring'].get('balance'))
+	fits = [(f"{p['affected']} | {p['control']}", p.get('pre_fit')) for p in res.get('pairs') or []] or \
+		[(f"{res['affected']} | {res['control']}", res.get('pre_fit'))]
+	for name, fit in fits:
+		if fit:
+			t = fit.get('trend') or {}
+			print(f"before the event, {name}: r of the anomalies {_num(fit.get('r'))}, sd of the difference "
+			      f"{_num(fit.get('difference_sd'))}, trend of the difference {_num(t.get('sen_per_year'))} per year "
+			      f"(p {_num(t.get('p_value'))})")
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
 	      + _documented(res))

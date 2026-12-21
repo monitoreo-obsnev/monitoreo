@@ -366,6 +366,59 @@ def difference(rows_a, rows_b, step):
 	return [{'date': str(x), 'value': float(v - b[x])} for x, v in zip(da, ya) if x in b]
 
 
+def pre_fit(rows_a, rows_b, step, event):
+	"""How the control B followed the affected area A before the EVENT (the assumption of a BACI design, Stewart-Oaten
+	et al. 1986, doi 10.2307/1939815: before it, their difference is stable), on the steps of the regular grid of STEP
+	that both have, of the years before that of the event: {'steps', 'r' (Pearson's correlation of their anomalies,
+	each value minus the mean of the same month or 16 days of those years in its series; the values themselves in an
+	annual series: the seasons alone would correlate any two series), 'difference_sd' (the standard deviation of the
+	difference A - B: the noise against which its change after the event is seen), 'trend' (the Mann-Kendall test and
+	the Sen slope of the yearly means of the difference: a significant trend is a control that did not follow the
+	affected area)}, the values None where they cannot be computed (r with fewer than 3 steps)."""
+	da, ya, _ = regular(rows_a, step)
+	db, yb, _ = regular(rows_b, step)
+	b = dict(zip(db, yb))
+	keep = [(x, v, b[x]) for x, v in zip(da, ya) if x in b and x.year < event.year]
+	out = {'steps': len(keep), 'r': None, 'difference_sd': None, 'trend': None}
+	if not keep:
+		return out
+	d = [x for x, _, _ in keep]
+	a = np.array([v for _, v, _ in keep], dtype=float)
+	c = np.array([w for _, _, w in keep], dtype=float)
+	if step != 'annual':
+		key = np.array([x.month if step == 'monthly' else (x.timetuple().tm_yday - 1) // 16 for x in d])
+		for k in set(key.tolist()):
+			a[key == k] -= a[key == k].mean()
+			c[key == k] -= c[key == k].mean()
+	if len(a) >= 3 and np.std(a) > 0 and np.std(c) > 0:
+		out['r'] = round(float(np.corrcoef(a, c)[0, 1]), 3)
+	diff = np.array([v - w for _, v, w in keep], dtype=float)
+	if len(diff) >= 2:
+		out['difference_sd'] = float(np.std(diff, ddof=1))
+	out['trend'] = yearly_trends(d, diff, event)['before']
+	return out
+
+
+def pre_fit_warning(fit, affected='affected', control='control'):
+	"""The text of the warning of a PRE_FIT (pre_fit) of AFFECTED and CONTROL, or None: a significant trend of the
+	difference before the event (at 0.05), or anomalies that do not go together (r of 0 or less)."""
+	if not fit:
+		return None
+	problems = []
+	t = fit.get('trend')
+	if t and t.get('significant'):
+		problems.append(f"their difference had a trend before the event ({t['sen_per_year']:+.3g} per year, Mann-Kendall p "
+		                f"{t['p_value']:.3g}, {t['n']} years)")
+	if fit.get('r') is not None and fit['r'] <= 0:
+		problems.append(f"their anomalies before the event do not go together (r {fit['r']:+.2f})")
+	if not problems:
+		return None
+	return (f'the control {control} did not follow the affected area {affected}: ' + '; '.join(problems) + ', so that '
+	        'the difference affected - control after the event mixes the effect of the disturbance with that of the '
+	        'divergence (a BACI design assumes a stable difference before it); give another control or a ring with '
+	        'conditions of where')
+
+
 # The metrics of each pixel of a stack of yearly images (services.recovery_map): the bands of its GeoTIFF
 PIXEL_BANDS = ['reference_median', 'reference_mad', 'S95', 'impact', 'impact_pct', 'impact_mad', 'direction',
                'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'n_years']

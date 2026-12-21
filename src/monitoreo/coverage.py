@@ -75,6 +75,16 @@ class PixelFilterWarning(DataDatesWarning):
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+class ControlBalanceWarning(DataDatesWarning):
+	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
+	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
+
+
+class ControlFitWarning(DataDatesWarning):
+	"""The difference affected - control has a trend before the event (recovery.pre_fit): the control did not follow
+	the affected area, as a BACI design assumes; a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
 
 
 def filters_warning(entry, quality, condition=False):

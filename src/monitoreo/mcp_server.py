@@ -1215,8 +1215,8 @@ def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: O
 	_ready()
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
 	res = services.control_ring(region, gap, width, exclude, within, match, path=path)
-	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'where', 'gap', 'width', 'file', 'readme', 'references',
-	                                       'credits')})
+	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'balance', 'where', 'gap', 'width', 'file', 'readme',
+	                                       'references', 'credits')})
 
 
 @tool
@@ -1253,9 +1253,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                where=where, ring=ring, pairs=pairs, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
-	                                    'credits', 'manual', 'ring')}
+	                                    'credits', 'manual', 'ring', 'pre_fit')}
 	if pairs:  # many pairs: the table has them all; the metrics of each, in the CSV and the rows
 		summary.pop('metrics', None)
+		summary['pre_fit'] = {f"{p['affected']} | {p['control']}": p.get('pre_fit') for p in res['pairs']}
 	_notes(summary, res)
 	out = [_text(summary)]
 	if res.get('chart'):

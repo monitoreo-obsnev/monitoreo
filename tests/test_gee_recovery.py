@@ -45,7 +45,7 @@ var out = {stl: input.stl.map(function (c) {
 	return mo.recoveryDifference(c.a, c.b, c.step);
 }), of: input.of.map(function (c) {
 	var r = mo.recoveryOf(c.affected, c.control, c.names, c.step, c.event);
-	return r.rows;
+	return {rows: r.rows, pre_fit: r.pre_fit, warning: r.pre_fit_warning};
 }), check: input.check.map(function (c) {
 	try { return mo.recoveryCheck.apply(null, c); } catch (e) { return 'error: ' + e.message; }
 }), round: input.round.map(function (c) { return mo.pyRound(c[0], c[1]); }),
@@ -192,7 +192,12 @@ def test_the_app_computes_the_recovery_as_the_package():
 	years = [f'{y}-07-01' for y in range(2010, 2021)]
 	masks = [[years, e, r, s] for e in ('2015-01-01', '2015-07-15', '2015-12-31', '2016-02-29')
 	         for r in (1, 3) for s in (None, ['06-01', '08-31'], ['11-01', '02-29'])]
-	of_cases = [(affected, control, ['Burned', 'Unburned']), (affected, None, ['Burned', None])]
+	drift = _monthly(2014, 10, lambda i, d: 0.6 + 0.004 * i + 0.1 * math.sin(2 * math.pi * i / 12))
+	of_cases = [(affected, control, ['Burned', 'Unburned']), (affected, None, ['Burned', None]),
+	            (affected, drift, ['Burned', 'Drifting']),
+	            (_monthly(2008, 16, _drop(ev, 0.3, 4, 12, 0.02, 8)),  # 10 years before: a significant trend
+	             _monthly(2008, 16, lambda i, d, f=_drop(ev, 0.0, 0, 12, 0.02, 9): f(i, d) + 0.002 * i),
+	             ['Burned', 'Rising'])]
 	data = {'stl': [{'y': list(y), 'period': p, 'seasonal': s, 'trend': tr, 'low_pass': lp, 'robust': rb}
 	                for y, p, s, tr, lp, rb in stl_cases],
 	        'series': [{'rows': rows, 'step': step, 'event': str(e), 'reference_years': kw.get('reference_years'),
@@ -233,7 +238,11 @@ def test_the_app_computes_the_recovery_as_the_package():
 			ms['control'] = recovery.of_series(c, 'monthly', ev)
 			ms['difference'] = recovery.of_series(recovery.difference(a, c, 'monthly'), 'monthly', ev, relative=False)
 		region = {'affected': names[0], 'control': names[1], 'difference': f'{names[0]} - {names[1]}'}
-		_same([services._recovery_row(k, region[k], m) for k, m in ms.items()], got, 'rows')
+		_same([services._recovery_row(k, region[k], m) for k, m in ms.items()], got['rows'], 'rows')
+		fit = recovery.pre_fit(a, c, 'monthly', ev) if c else None
+		_same(fit, got['pre_fit'], 'pre_fit')
+		assert got['warning'] == (recovery.pre_fit_warning(fit, names[0], names[1]) if c else None)
+	assert 'had a trend before the event' in app['of'][3]['warning'] and 'r -' in app['of'][2]['warning']
 	assert app['columns'] == services.RECOVERY_COLUMNS
 
 	def check(c):
