@@ -2891,8 +2891,11 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   events, with which the p-value cannot reach 0.05: it needs some 22 years of series before the event. In the late
   frost of 2017 in the beech forests of Picos de Europa, the impact of the mean series (−3.8 MAD) was within that of
   200 simulated series without any event (−3.4 to +3.5), while a frost of −0.15 for 60 days gave −11 MAD: there the
-  map of z sees the defoliation, but the recovery metrics of the mean series cannot be read. The null events of a
-  short series have fewer years after them than the real one, so their RRT and RET are cut sooner (`years_after`).
+  map of z sees the defoliation, but the recovery metrics of the mean series cannot be read. The null events close to
+  the real one have fewer years after them (`years_after`): a time (DIT, RRT, RET) is compared only with the null
+  events with at least as many years after them as its value, those that did not reach it in their years counted as
+  later (`compared` says with how many). In an annual series the year whose window holds the real event is in no null
+  event.
 - **Several pairs at once** (`pairs`, instead of `affected` and `control`: a list of `[affected, control]`, names of
   features of the region; `monitoreo recovery --pairs '[["fence1", "around1"], ["fence2", "around2"]]'`,
   `mo_recovery_metrics(pairs = list(c("fence1", "around1"), ...))`): the same BACI of each pair in one call, e.g. the
@@ -2990,15 +2993,18 @@ affected area, the region (e.g. the perimeter of a fire from `burn_severity`), a
   `gap` of `exclude` (a region: other fires or disturbances) and only inside `within` (a region, e.g. the protected
   area).
 - **The matching, by strata** (`strata`, by default): the pixels of both areas are grouped in strata of elevation
-  (bands of 100 m) and aspect (8 sectors of 45°: north, north-east, east and so on) of the Copernicus DEM, and the pixels of the ring
-  of each stratum are kept at random (a fixed seed, so that every image and tool keeps the same ones) in the share of
+  (bands of 100 m) and aspect (8 sectors of 45°: north, north-east, east and so on, and the flat pixels apart) of the Copernicus DEM, and the
+  pixels of the ring of each stratum are kept at random (a fixed seed on a grid of 30 m, so that every image and tool
+  keeps the same ones) in the share of
   that stratum in the affected area: the ring has then the same distribution of elevation and aspect as the affected
   area. It is a coarsened exact matching ([Iacus, King & Porro 2012](https://doi.org/10.1093/pan/mpr013)) that keeps
   pixels instead of weighting them, so that it is a condition of where like the others (`{"strata": {...},
   "affected": <the affected area>}`, in the where of the answer). The strata of the affected area without pixels in
   the ring, and those with the fewest pixels of the ring for their pixels, up to 5 % of the affected area, are left out
-  of both (`strata.dropped_share` says how much; a warning above 5 %, or when fewer than 100 pixels of the ring are
-  kept). `strata` takes `{"elevation_step": 50, "aspect_classes": 8}` (or 0: no aspect), or `false`: then the pixels of
+  of both, so that the affected series loses them too (`strata.dropped_share` says how much; a warning above 5 %, or
+  when fewer than 100 pixels of the ring are kept). The strata are those of pixels of 30 m: a series computed with
+  coarser pixels (MODIS, 250 m and more) mixes several elevations and aspects in each, and its balance may be worse
+  than the SMD of 30 m says (a warning above 60 m). `strata` takes `{"elevation_step": 50, "aspect_classes": 8}` (or 0: no aspect), or `false`: then the pixels of
   both areas are only those between the percentiles 5 and 95 of the elevation of the affected area (the matching until
   package 0.3.146; `match` also takes the slope). In a fire of 2022 in the south of Spain, that matching left an SMD
   of the elevation of 0.86 (see the balance, below).

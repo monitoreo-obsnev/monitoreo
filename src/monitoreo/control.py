@@ -12,8 +12,8 @@ same ecosystem are not guaranteed, only those of the same elevation; check the m
 (e.g. a land cover) or give another control area (a feature of the region) when they differ.
 
 The strata (STRATA, by default): the pixels of both areas are matched by strata of elevation (of ELEVATION_STEP m)
-and aspect (ASPECT_CLASSES sectors: north, east, south and west), a coarsened exact matching (Iacus, King & Porro 2012,
-doi 10.1093/pan/mpr013): the share of each stratum in the control is made that of the affected area by keeping, at
+and aspect (ASPECT_CLASSES sectors of 45 degrees, and the flat pixels apart), a coarsened exact matching (Iacus,
+King & Porro 2012, doi 10.1093/pan/mpr013): the share of each stratum in the control is made that of the affected area by keeping, at
 random (a fixed seed), a fraction of the control pixels of each stratum (fractions: the ratio of its share in the
 affected area to its share in the control, divided by the greatest ratio kept), the expected value of the weights of
 CEM with pixels instead of weights, so that every tool that reads the pixels of a where (a mask) reads it. The strata
@@ -165,24 +165,27 @@ def is_strata(condition):
 
 
 def strata_codes(elevation, aspect, base, step, classes):
-	"""ee.Image of the stratum of each pixel: its band of elevation from BASE (m) in steps of STEP, times CLASSES, plus
-	its sector of the aspect (CLASSES sectors centred on the north, the first; 1: no aspect). ELEVATION and ASPECT
-	(degrees from the north) are ee.Image."""
+	"""ee.Image of the stratum of each pixel: its band of elevation from BASE (m) in steps of STEP, times CLASSES + 1,
+	plus its sector of the aspect (CLASSES sectors centred on the north, the first; the last, CLASSES, the flat pixels,
+	which have no aspect: they are a stratum of their own, not left out; 1: no aspect). ELEVATION and ASPECT (degrees
+	from the north) are ee.Image."""
 	band = elevation.subtract(base).divide(step).floor().max(0)
 	if classes <= 1:
 		return band.toInt().rename('stratum')
 	width = 360.0 / classes
-	sector = aspect.add(width / 2).mod(360).divide(width).floor()
-	return band.multiply(classes).add(sector).toInt().rename('stratum')
+	sector = aspect.add(width / 2).mod(360).divide(width).floor().unmask(classes)
+	return band.multiply(classes + 1).add(sector).toInt().rename('stratum')
 
 
 def stratum_text(code, base, step, classes):
 	"""The stratum CODE (see strata_codes) in words, e.g. '1500-1600 m, south'."""
 	names = {4: ['north', 'east', 'south', 'west'],
 	         8: ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']}
-	band, sector = divmod(int(code), classes) if classes > 1 else (int(code), None)
+	band, sector = divmod(int(code), classes + 1) if classes > 1 else (int(code), None)
 	low = base + band * step
 	text = f'{low:g}-{low + step:g} m'
+	if sector == classes:
+		return f'{text}, flat'
 	return f'{text}, {names[classes][sector]}' if sector is not None and classes in names else text
 
 

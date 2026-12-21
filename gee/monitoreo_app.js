@@ -25284,12 +25284,14 @@ var MonitorEO = (function () {
 	}
 
 	// control.strata_codes: ee.Image of the stratum of each pixel: its band of elevation from BASE in steps of STEP, times
-	// CLASSES, plus its sector of the aspect (CLASSES sectors centred on the north; 1: no aspect)
+	// CLASSES + 1, plus its sector of the aspect (CLASSES sectors centred on the north; CLASSES, the flat pixels without
+	// aspect; 1: no aspect)
 	function strataCodes(elevation, aspect, base, step, classes) {
 		var band = elevation.subtract(base).divide(step).floor().max(0);
 		if (classes <= 1) return band.toInt().rename('stratum');
 		var width = 360 / classes;
-		return band.multiply(classes).add(aspect.add(width / 2).mod(360).divide(width).floor()).toInt().rename('stratum');
+		return band.multiply(classes + 1).add(aspect.add(width / 2).mod(360).divide(width).floor().unmask(classes))
+			.toInt().rename('stratum');
 	}
 
 	// control.fractions: [{stratum: fraction} of the strata kept, {dropped_share, control_kept, control_share, strata,

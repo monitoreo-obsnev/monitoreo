@@ -455,6 +455,7 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 # The null events (placebos in time): the metrics of fictitious events on the same day of each year before the event
 PLACEBO_METRICS = ('S95', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years')
 PLACEBO_TWO_SIDED = ('impact', 'impact_pct', 'impact_mad')  # p-values of |value| (the impact, both directions)
+PLACEBO_TIMES = ('DIT_years', 'RRT_years', 'RET_years')  # years: compared with the null events that had as many after
 PLACEBO_MIN = 19  # fewer null events cannot give an empirical p-value of 0.05 or less ((1 + 0) / (1 + 19))
 
 
@@ -469,9 +470,10 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	{'events': [null events], 'years_after': [years of series after each], 'n', 'metrics': {metric of PLACEBO_METRICS:
 	{'observed', 'null' (a value per null event, None where it has none: no recovery within its years), 'percentile'
 	(the % of the null values below the observed one), 'p_value' (the impacts: (1 + the null values with |value| at
-	least |observed|) / (1 + those with a value), North et al. 2002)}}}, or None when no null event
-	fits. Each null event has REFERENCE_YEARS before it and the years after it up to the real event: its RRT and RET
-	are cut off sooner than the observed ones when it has fewer years (years_after)."""
+	least |observed|) / (1 + those with a value), North et al. 2002), 'compared' (the null values it is compared with)}}},
+	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
+	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
+	after them as its value, those without a value (not reached in their years) counted as later."""
 	dates, _ = _grid(rows, step)
 	if not dates:
 		return None
@@ -487,7 +489,7 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 		if add_years(e, -reference_years) < first:
 			break
 		end = min(add_years(e, after), cut)
-		part = [r for r in rows if dt.date.fromisoformat(str(r['date'])[:10]) < end]
+		part = [r for r in rows if _before(r, end, event, step, season)]
 		m = of_series(part, step, e, reference_years, equilibrium, relative, season)
 		events.append(str(e))
 		years.append(years_between(e, end))
@@ -497,19 +499,37 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 		return None
 	out = {'events': events[::-1], 'years_after': years[::-1], 'n': len(events), 'metrics': {}}
 	got = got[::-1]
+	window = years[::-1]
 	for name in PLACEBO_METRICS:
 		null = [m.get(name) for m in got]
 		null = [None if v is None or (isinstance(v, float) and math.isnan(v)) else round(float(v), 4) for v in null]
 		obs = (observed or {}).get(name)
-		valid = [v for v in null if v is not None]
 		item = {'observed': None if obs is None else round(float(obs), 4), 'null': null, 'percentile': None,
-		        'p_value': None}
-		if obs is not None and valid:
-			item['percentile'] = round(100 * sum(v < obs for v in valid) / len(valid), 1)
+		        'p_value': None, 'compared': 0}
+		if obs is not None and name in PLACEBO_TIMES:
+			# a time: only against the null events with at least as many years after them, where one without a value
+			# (no inflection, recovery or equilibrium in its years) is later than the observed one (right-censored)
+			pool = [math.inf if v is None else v for v, w in zip(null, window) if w >= obs]
+		else:
+			pool = [v for v in null if v is not None]
+		item['compared'] = len(pool)
+		if obs is not None and pool:
+			item['percentile'] = round(100 * sum(v < obs for v in pool) / len(pool), 1)
 			if name in PLACEBO_TWO_SIDED:
-				item['p_value'] = round((1 + sum(abs(v) >= abs(obs) for v in valid)) / (1 + len(valid)), 4)
+				item['p_value'] = round((1 + sum(abs(v) >= abs(obs) for v in pool)) / (1 + len(pool)), 4)
 		out['metrics'][name] = item
 	return out
+
+
+def _before(row, end, event, step, season):
+	"""Whether the ROW of a series of STEP is in the series of a null event that ends on END: dated before END and,
+	in an annual series, of a year whose window (year_window with SEASON) ends on the real EVENT or before it (a row of
+	an annual series is dated at the start of its window: that of the year of a fire of September begins before the
+	start of its step on the grid, 1 July)."""
+	d = dt.date.fromisoformat(str(row['date'])[:10])
+	if d >= end:
+		return False
+	return step != 'annual' or year_window(d.year, season)[1] <= event
 
 
 def placebo_warning(p, series='the series'):
@@ -520,14 +540,14 @@ def placebo_warning(p, series='the series'):
 	item = p['metrics'].get('impact_mad') or {}
 	if item.get('p_value') is None:
 		return None
-	if p['n'] < PLACEBO_MIN:
-		return (f"only {p['n']} null events in {series}: the p-value of its impact ({item['observed']:+.3g} MAD) among "
-		        f"them is {item['p_value']:.2f}, and cannot go below {1 / (1 + p['n']):.2f}; a longer series before the "
-		        'event gives more')
+	if item['compared'] < PLACEBO_MIN:
+		return (f"only {item['compared']} null events in {series}: the p-value of its impact ({item['observed']:+.3g} "
+		        f"MAD) among them is {item['p_value']:.2f}, and cannot go below {1 / (1 + item['compared']):.2f}; a "
+		        'longer series before the event gives more')
 	if item['p_value'] > 0.05:
-		return (f"the impact of {series} ({item['observed']:+.3g} MAD) is within those of {p['n']} null events on the "
-		        f"same day of the years before (p {item['p_value']:.2f}): its severity and recovery times are not told "
-		        'apart from a year without any disturbance')
+		return (f"the impact of {series} ({item['observed']:+.3g} MAD) is within those of {item['compared']} null "
+		        f"events on the same day of the years before (p {item['p_value']:.2f}): its severity and recovery times "
+		        'are not told apart from a year without any disturbance')
 	return None
 
 

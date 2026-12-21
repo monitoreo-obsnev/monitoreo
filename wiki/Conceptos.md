@@ -2936,8 +2936,10 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   helada tardía de 2017 en los hayedos de Picos de Europa, el impacto de la serie media (−3,8 MAD) quedaba dentro del
   de 200 series simuladas sin evento (−3,4 a +3,5), mientras que una helada de −0,15 durante 60 días daba −11 MAD:
   allí el mapa de z ve la defoliación, pero las métricas de recuperación de la serie media no se pueden leer. Los
-  eventos nulos de una serie corta tienen menos años después que el real, así que su RRT y su RET se cortan antes
-  (`years_after`).
+  eventos nulos cercanos al real tienen menos años después (`years_after`): un tiempo (DIT, RRT, RET) se compara solo
+  con los eventos nulos con al menos tantos años después como su valor, y los que no lo alcanzaron en sus años cuentan
+  como más tardíos (`compared` dice con cuántos). En una serie anual, el año cuya ventana contiene el evento real no
+  entra en ningún evento nulo.
 - **Varias parejas a la vez** (`pairs`, en lugar de `affected` y `control`: una lista de `[afectada, control]`,
   nombres de polígonos de la región; `monitoreo recovery --pairs '[["vallado1", "entorno1"], ["vallado2",
   "entorno2"]]'`, `mo_recovery_metrics(pairs = list(c("vallado1", "entorno1"), ...))`): el mismo BACI de cada pareja
@@ -3038,15 +3040,18 @@ de estudio de EVEREST:
   `gap` de `exclude` (una región: otros incendios o perturbaciones) y solo dentro de `within` (una región, p. ej. el
   espacio protegido).
 - **El emparejamiento, por estratos** (`strata`, por defecto): los píxeles de las dos áreas se agrupan en estratos de
-  altitud (bandas de 100 m) y orientación (8 sectores de 45°: norte, noreste, este, etc.) del DEM de Copernicus, y los píxeles
-  del anillo de cada estrato se conservan al azar (con una semilla fija, para que todas las imágenes y herramientas
-  conserven los mismos) en la proporción de ese estrato en el área afectada: el anillo tiene entonces la misma
+  altitud (bandas de 100 m) y orientación (8 sectores de 45°: norte, noreste, este, etc., y los píxeles llanos aparte) del DEM de
+  Copernicus, y los píxeles del anillo de cada estrato se conservan al azar (con una semilla fija en una malla de 30 m,
+  para que todas las imágenes y herramientas conserven los mismos) en la proporción de ese estrato en el área afectada: el anillo tiene entonces la misma
   distribución de altitud y orientación que el área afectada. Es un emparejamiento exacto con categorías amplias (CEM,
   *coarsened exact matching*; [Iacus, King y Porro 2012](https://doi.org/10.1093/pan/mpr013)) que conserva píxeles en
   vez de ponderarlos, así que es una condición de where como las demás (`{"strata": {...}, "affected": <el área
   afectada>}`, en el where de la respuesta). Los estratos del área afectada sin píxeles en el anillo, y los que tienen
-  menos píxeles del anillo para los suyos, hasta un 5 % del área afectada, se dejan fuera de las dos
-  (`strata.dropped_share` dice cuánto; un aviso por encima del 5 %, o si quedan menos de 100 píxeles del anillo).
+  menos píxeles del anillo para los suyos, hasta un 5 % del área afectada, se dejan fuera de las dos, así que la serie
+  afectada también los pierde (`strata.dropped_share` dice cuánto; un aviso por encima del 5 %, o si quedan menos de
+  100 píxeles del anillo). Los estratos son de píxeles de 30 m: una serie calculada con píxeles más gruesos (MODIS, 250
+  m o más) mezcla varias altitudes y orientaciones en cada uno, y su equilibrio puede ser peor de lo que dice el SMD a
+  30 m (un aviso por encima de 60 m).
   `strata` admite `{"elevation_step": 50, "aspect_classes": 8}` (o 0: sin orientación), o `false`: entonces los
   píxeles de las dos áreas son solo los que están entre los percentiles 5 y 95 de la altitud del área afectada (el
   emparejamiento hasta el paquete 0.3.146; `match` admite también la pendiente). En un incendio de 2022 en el sur de

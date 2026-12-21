@@ -113,6 +113,24 @@ def test_the_null_events():
 	assert recovery.placebo(_monthly(2023, 3, f(0.3)), 'monthly', event) is None
 
 
+def test_the_null_events_of_an_annual_series():
+	"""An annual series dated on 1 January of each year and a fire of September: the year of the fire (its window holds
+	it) is never in a null event, so that no null event sees the drop; and a recovery time is compared only with the
+	null events with as many years after them."""
+	rng = np.random.default_rng(2)
+	rows = [{'date': f'{y}-01-01', 'value': 0.6 + rng.normal(0, 0.01) - (0.3 if y in (2015, 2016) else 0)}
+	        for y in range(1995, 2024)]
+	event = dt.date(2015, 9, 15)
+	p = recovery.placebo(rows, 'annual', event, recovery.of_series(rows, 'annual', event))
+	impact = p['metrics']['impact_mad']
+	assert p['events'][-1] == '2014-09-15' and impact['null'][-1] is None  # its first year would be that of the fire
+	assert max(abs(v) for v in impact['null'] if v is not None) < 50 < abs(impact['observed'])
+	assert impact['p_value'] == pytest.approx(1 / 17, abs=1e-4) and impact['compared'] == 16
+	rrt = p['metrics']['RRT_years']
+	if rrt['observed'] is not None:
+		assert rrt['compared'] == sum(w >= rrt['observed'] for w in p['years_after'])
+
+
 def test_the_trend_does_not_fall_before_the_event():
 	"""A monthly series of 0.6 with a season that falls to 0.15 the month of a fire (8 September 2022) and recovers in
 	2 years: a single STL spreads the fall over its window of 13 months, so that its trend fell months before the event

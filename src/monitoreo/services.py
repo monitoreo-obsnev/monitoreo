@@ -1229,6 +1229,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		**cover) if other else ([], None)
 	if ring_info:  # the difference affected - control, a series more
 		rows = rows + control.difference_rows(rows)
+		_strata_scale(ring_info, used_scale)
 	if doy:
 		timeseries.with_doy(rows)
 		timeseries.with_doy(other_rows)
@@ -1480,6 +1481,21 @@ def _strata(region, fc, where, opts):
 		               f'{control.MIN_CONTROL}): its series is noisy; widen the ring, or give strata with a larger '
 		               'elevation_step or fewer aspect_classes', coverage.ControlBalanceWarning)
 	return condition, summary
+
+
+STRATA_SCALE = 60  # m: coarser pixels of the analysis than those of the matching (30 m), a warning
+
+
+def _strata_scale(info, scale):
+	"""A ControlBalanceWarning when the series of a ring matched by strata (INFO of _ring) were computed at a SCALE
+	(m) coarser than STRATA_SCALE: the strata and the balance are those of the pixels of 30 m, and a coarse pixel mixes
+	elevations and aspects, so that both areas may differ more than the balance says."""
+	if info and info.get('strata') and scale and scale > STRATA_SCALE:
+		coverage._warn(f'the control ring was matched by strata of elevation and aspect on pixels of 30 m, and its series '
+		               f'were computed at {scale:g} m: a pixel of {scale:g} m mixes several elevations and aspects, so that '
+		               'the balance of both areas at that scale may be worse than its SMD at 30 m; give a scale of 30 m '
+		               'or a sensor of finer pixels (Sentinel-2, Landsat) to keep the matching',
+		               coverage.ControlBalanceWarning)
 
 
 def _g(x):
@@ -2065,6 +2081,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
 	names = sorted({r['region'] for r in rows})
+	if ring_info:
+		_strata_scale(ring_info, used_scale)
 	if pairs:
 		return _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable,
 		                       sensor, metric, stat, source, csv, chart, placebo)

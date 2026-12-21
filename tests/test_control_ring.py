@@ -148,7 +148,8 @@ def test_the_strata_of_elevation_and_aspect():
 	assert keep == {0: 1.0} and info['dropped_share'] == 0.2 and info['strata_affected'] == 2
 	assert control.fractions({}, {0: 1}) == ({}, {'dropped_share': 1.0, 'control_kept': 0.0, 'control_share': 0.0,
 	                                             'strata': 0, 'strata_affected': 0})
-	assert control.stratum_text(13, 1200, 100, 4) == '1500-1600 m, east'
+	assert control.stratum_text(16, 1200, 100, 4) == '1500-1600 m, east'  # band 3 of 5 codes: 4 sectors and flat
+	assert control.stratum_text(19, 1200, 100, 4) == '1500-1600 m, flat' and control.stratum_text(3, 1200, 100, 1) == '1500-1600 m'
 	c = control.strata_condition({'wdpa_id': 1}, 1200.0, 100.0, 4, {13: 0.5, 2: 1.0})
 	assert control.is_strata(c) and not control.is_strata({'variable': 'ELEVATION'})
 	assert c['strata']['control'] == {'2': 1.0, '13': 0.5} and c['affected'] == {'wdpa_id': 1}
