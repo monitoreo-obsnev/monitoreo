@@ -1185,22 +1185,43 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
                  event: str, season: Optional[List[str]] = None, metric: str = 'median', quality: Optional[dict] = None,
                  resolution: Optional[float] = None, crs: str = 'auto', reference_years: int = 3,
                  equilibrium: float = 0.05, collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
-                 where: Optional[list] = None) -> str:
-	"""The recovery after a disturbance on each pixel (the map of recovery_metrics): the metric of each year from start to
-	end (season, e.g. ["07-01", "09-30"]: the same time each year), and on each pixel the
-	metrics of Marcos et al. (2023) of its annual series: the reference (median ± MAD of the reference_years before the
-	event), the severity and impact of the year after it (S95, impact, impact_pct, impact_mad, direction), DIT, RRT (the recovery time;
-	no value where not recovered), RET and recovered_pct. Writes a GeoTIFF of those bands and one of a band per year;
-	returns their paths and a summary (pixels, share recovered, median RRT and impact). For small areas (a fire,
-	an avalanche path): every year is downloaded."""
+                 where: Optional[list] = None, ring: Optional[Union[bool, dict]] = None) -> str:
+	"""Recovery after a disturbance on each pixel (map of recovery_metrics): the metric of each year (season: the same
+	time each year) and, per pixel, the metrics of Marcos et al. (2023) of its annual series: reference (median ± MAD
+	of reference_years before the event), S95, impact, impact_pct, impact_mad, direction, DIT, RRT (none: not
+	recovered), RET, recovered_pct. ring: also the control ring as a null distribution (summary null, band
+	beyond_null). GeoTIFFs of the bands and of the years; a summary. Small areas."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'recovery maps', start=start, end=end)
 	_ready()
 	path = _out(_stem('recovery_map', _data(variable, sensor, source), event, start, end), 'tif')
 	res = services.recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
 	                            crs=crs, reference_years=reference_years, equilibrium=equilibrium, path=path,
-	                            where=where, **source)
+	                            where=where, ring=ring, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'yearly', 'bands', 'years', 'resolution', 'readme',
+	                                       'references', 'credits', 'manual', 'ring', 'warnings')})
+
+
+@tool
+def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
+               season: Optional[List[str]] = None, metric: str = 'median', direction: str = 'decrease',
+               min_magnitude: Optional[float] = None, max_segments: int = 6, quality: Optional[dict] = None,
+               resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
+               band: Optional[Union[str, List[str]]] = None, where: Optional[list] = None) -> str:
+	"""The greatest change of each pixel with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
+	to end (season: the same time each year; 6 years at least), segmented on each pixel, and the segment of the
+	greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase"). Writes a GeoTIFF of
+	the bands year (its first year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and n_segments; returns
+	its path and a summary (pixels, pixels per year, median magnitude, share abrupt). Every pixel has a greatest change,
+	also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones."""
+	source = _source(variable, sensor, collection, None, band, None, None, None)
+	_dates(variable, sensor, source, 'breaks maps', start=start, end=end)
+	_ready()
+	path = _out(_stem('breaks_map', _data(variable, sensor, source), direction, start, end), 'tif')
+	res = services.breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs=crs,
+	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments, path=path,
+	                          where=where, **source)
+	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'readme',
 	                                       'references', 'credits', 'manual')})
 
 
@@ -1217,8 +1238,51 @@ def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: O
 	_ready()
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
 	res = services.control_ring(region, gap, width, exclude, within, match, path=path)
-	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'where', 'gap', 'width', 'file', 'readme', 'references',
-	                                       'credits')})
+	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'balance', 'where', 'gap', 'width', 'file', 'readme',
+	                                       'references', 'credits')})
+
+
+@tool
+def accuracy_sample(map_path: str, points: Optional[int] = None, band: Optional[str] = None, seed: int = 0,
+                    min_per_class: int = 50) -> str:
+	"""A stratified random sample of a map of classes (map_path: a GeoTIFF of class codes in a projected CRS on this
+	computer, e.g. the severity classes of burn_severity) to assess its accuracy (Olofsson et al. 2014): points
+	(default 100 per class), min_per_class at least in each class and the rest in proportion to its area, at random
+	inside each class (seed). Writes a GeoPackage of points (field map_class, and reference_class empty): the user
+	labels each point with its true class, without looking at the map, and then calls adjusted_area. No Earth
+	Engine."""
+	path = _out(_stem('accuracy_sample', os.path.splitext(os.path.basename(map_path))[0]), 'gpkg')
+	res = services.accuracy_sample(map_path, points, band, path, seed, min_per_class)
+	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'file', 'readme', 'references')})
+
+
+@tool
+def adjusted_area(map_path: str, sample_path: str, reference_field: str = 'reference_class',
+                  map_field: str = 'map_class', band: Optional[str] = None) -> str:
+	"""The accuracy of a map of classes (map_path, a GeoTIFF) and the area of each class adjusted by its errors, with
+	its standard error and 95 % interval, from a stratified random sample by its classes (sample_path, a vector file:
+	that of accuracy_sample) labelled with the true class in reference_field: the estimators of Olofsson et al. 2014
+	(user's, producer's and overall accuracy with their standard errors, the error matrix in proportions of area).
+	No Earth Engine."""
+	res = services.adjusted_area(map_path, sample_path, reference_field, map_field, band)
+	return _text({k: res.get(k) for k in ('title', 'rows', 'overall', 'overall_se', 'matrix', 'classes', 'points',
+	                                       'unlabelled', 'notes', 'references')})
+
+
+@tool
+def calibrate_severity(plots_path: str, index_field: str, cbi_field: str = 'CBI', index: str = 'dNBR',
+                       index_map: Optional[str] = None, band: Optional[str] = None, bootstrap: int = 1000,
+                       seed: int = 0) -> str:
+	"""The thresholds of the severity classes of a burn index (index: dNBR, RdNBR or RBR, without the factor 1000)
+	from field plots (plots_path, a vector file with the index in index_field and the CBI or GeoCBI, 0 to 3, in
+	cbi_field): the curve index = a + b exp(c CBI) fitted to the plots and its values at the limits of the CBI classes
+	of Miller & Thode 2007 (0.1, 1.25, 2.25), with bootstrap 95 % intervals and the leave-one-out error, next to the
+	thresholds of MonitorEO. With index_map (a GeoTIFF of the index): the hectares of each class with both and with
+	the calibrated thresholds shifted (the sensitivity of the areas). Fewer than 30 plots, or of few fires, overfit.
+	No Earth Engine."""
+	res = services.calibrate_severity(plots_path, index_field, cbi_field, index, bootstrap, seed, index_map, band)
+	return _text({k: res.get(k) for k in ('title', 'model', 'r2', 'rmse', 'loo_rmse', 'plots', 'thresholds',
+	                                       'default_thresholds', 'areas', 'sensitivity', 'notes', 'references')})
 
 
 @tool
@@ -1255,9 +1319,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                where=where, ring=ring, pairs=pairs, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
-	                                    'credits', 'manual', 'ring')}
+	                                    'credits', 'manual', 'ring', 'pre_fit')}
 	if pairs:  # many pairs: the table has them all; the metrics of each, in the CSV and the rows
 		summary.pop('metrics', None)
+		summary['pre_fit'] = {f"{p['affected']} | {p['control']}": p.get('pre_fit') for p in res['pairs']}
 	_notes(summary, res)
 	out = [_text(summary)]
 	if res.get('chart'):

@@ -102,7 +102,7 @@ def test_the_core_checks_the_ring_and_its_difference_as_the_package():
 
 
 KEYS = ('ringOn', 'recRing', 'ringGap', 'ringWidth', 'ringHelp', 'recRingNote', 'ringAreas', 'ringMatch', 'ringDoy',
-        'ringLayer', 'ringOnly')
+        'ringLayer', 'ringOnly', 'ringBalance', 'recPreFit')
 
 # the ee of the panel records its calls (CALLS: [name, the numbers and texts of its arguments]) and the ee.Feature of
 # the rows of a CSV (CSV), and evaluate answers ANSWER(), if it is a function
@@ -125,6 +125,12 @@ var rows = [];
 	}
 });
 var ringInfo = {ha: {affected: 812.3, control: 6120}, match: {ELEVATION: {value_lo: 1210.5, value_hi: 1830}}};
+// the balance of the covariates of both areas (mo.ringBalance): the slope differs (SMD 0.5), the rest is balanced
+var balance = {features: [
+	{properties: {name: 'affected', ELEVATION_mean: 1500, ELEVATION_variance: 10000, SLOPE_mean: 25, SLOPE_variance: 100,
+		NORTHNESS_mean: 0.1, NORTHNESS_variance: 0.4}},
+	{properties: {name: 'control', ELEVATION_mean: 1490, ELEVATION_variance: 12000, SLOPE_mean: 20, SLOPE_variance: 100,
+		NORTHNESS_mean: 0.05, NORTHNESS_variance: 0.5}}]};
 function queue(answers) {
 	answer = function () { return answers.shift(); };
 }
@@ -148,7 +154,7 @@ out.gapBoxes = [boxes('150').length, boxes('1500').length];
 boxes('150')[0].opts.onChange('200');
 boxes('1500')[0].opts.onChange('1000');
 CALLS.length = 0;
-queue([ringInfo, {features: rows}]);
+queue([ringInfo, balance, {features: rows}]);
 button('Compute the time series').opts.onClick();
 out.calls = ringCalls();
 out.matched = CALLS.some(function (c) { return c[1].indexOf(1210.5) >= 0; }) &&
@@ -163,7 +169,7 @@ out.csv = CSV.filter(function (p) { return p.region === 'affected - control'; })
 out.shown = show('time_series').json.parameters;
 boxes('200')[0].opts.onChange('0');
 CALLS.length = 0;
-queue([ringInfo, {features: rows}]);
+queue([ringInfo, balance, {features: rows}]);
 button('Compute the time series').opts.onClick();
 out.noGap = ringCalls();
 check('A line per year, over the days of the year').opts.onChange(true);
@@ -204,7 +210,7 @@ rows = [];
 	}
 });
 CALLS.length = 0;
-queue([ringInfo, {features: rows}]);
+queue([ringInfo, balance, {features: rows}]);
 button('Compute the recovery').opts.onClick();
 out.recoveryCalls = ringCalls();
 out.recovery = last();
@@ -277,6 +283,12 @@ def test_the_panel_has_the_ring_in_both_languages():
 	assert [r[0] for r in out['table'][0][1:]] == ['affected', 'control', 'difference']
 	assert [r[1] for r in out['table'][0][1:]] == ['affected', 'control', 'affected - control']
 	assert any(t.startswith('Affected area: 812.3 ha; control ring: 6120 ha') for t in out['recovery']['texts'])
+	# the balance of the covariates (the slope, SMD 0.5: a warning) and the fit of the control before the event
+	assert ('⚠ Balance of the pixels (mean of the affected area / of the ring, standardized mean difference SMD; an '
+	        '|SMD| > 0.25 is an imbalance that the difference affected − control may carry): elevation 1500 / 1490, SMD '
+	        '0.0950; slope 25 / 20, SMD 0.500; northness 0.100 / 0.0500, SMD 0.0750.') in out['series']['texts']
+	assert any(t.startswith('Before the event, affected | control: r of the anomalies ')
+	           for t in out['recovery']['texts'])
 	assert out['back'][0].startswith('Control: none')  # the control of the button was cleared by the ring
 	assert out['spanish'] == [True, True, True, True]
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:

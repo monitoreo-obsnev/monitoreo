@@ -127,7 +127,8 @@ TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status') 
 # tools of the MCP server that the model of the assistant does not get (model_tools keeps only those of ADVICE, RESULTS
 # and TASKS): the recipes of the case studies (their text is long, for the clients that run a case step by step; the
 # assistant answers from the manual)
-NOT_FOR_MODEL = ('recipes',)
+NOT_FOR_MODEL = ('recipes', 'breaks_map', 'accuracy_sample', 'adjusted_area',
+                 'calibrate_severity')  # LandTrendr and the three on local files: not yet in the help of the assistant
 # arguments the model does not see (it sees collection: the ID of a collection of Earth Engine, see describe_asset)
 HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # and those it does not see in some tools (the trend test of area_by_class: rarely asked)

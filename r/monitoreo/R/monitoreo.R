@@ -1332,10 +1332,18 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @param reference_years years before the event of the reference (default 3).
 #' @param equilibrium relative change of the yearly values below which it is stable (default 0.05).
 #' @param path optional path of the GeoTIFF of the metrics (the yearly values go to \code{<path>_yearly.tif}).
+#' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
+#'   within, match): the same metrics on the pixels of a control ring around the region (matched by elevation), which
+#'   had no disturbance, as their distribution without it (\code{summary$null}), and the band beyond_null: 1 where the
+#'   impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of that of the control.
+#' @details The reference and the first year are those of the windows of the years (the calendar year, or
+#'   \code{season}): the year whose window holds the event is in neither. With fewer than 5 reference years the answer
+#'   warns: a pixel without any change is back in the interval median +/- MAD only about 28 \% of the years with 3
+#'   (46 \% with 20), so that its RRT is partly chance.
 #' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
-#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years), yearly (a band per year), years,
-#'   summary (pixels, recovered_share, RRT_median, impact_pct_median, recovered_pct_median), readme, references and
-#'   credits.
+#'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
+#'   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
+#'   recovered_pct_median and, with ring, null and beyond_null_share), ring, readme, references and credits.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
 #'   resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories.
 #'   Remote Sensing of Environment, 286, 113441. \doi{10.1016/j.rse.2022.113441}
@@ -1350,12 +1358,54 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, event, metric = NULL,
                             season = NULL, quality = NULL, resolution = NULL, reference_years = 3,
                             equilibrium = 0.05, path = NULL, where = NULL, collection = NULL, band = NULL,
-                            crs = "auto") {
+                            crs = "auto", ring = NULL) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   answer(services()$recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
                                  reference_years = as.integer(reference_years), equilibrium = equilibrium,
                                  path = if (is.null(path)) NULL else path.expand(path), where = where,
-                                 collection = collection, band = band, crs = crs))
+                                 collection = collection, band = band, crs = crs, ring = ring))
+}
+
+#' The greatest change of each pixel (LandTrendr)
+#'
+#' The \code{metric} of each year from \code{start} to \code{end} (within \code{season}: the same time each year; 6
+#' years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and the segment
+#' of its greatest change in \code{direction}. Every pixel has a greatest change, also one without a disturbance (its
+#' noise): \code{min_magnitude} keeps only the bigger ones; choose it from an undisturbed area.
+#' @inheritParams mo_params
+#' @param metric the temporal metric of each year (default \code{"median"}).
+#' @param direction \code{"decrease"} (a loss, e.g. the NDVI after a fire; default) or \code{"increase"}.
+#' @param min_magnitude optional smallest change to keep, a positive number in the unit of the variable.
+#' @param max_segments the most segments of the model of a pixel (default 6).
+#' @param resolution pixel size in metres (default: that of the data).
+#' @param path optional path of the GeoTIFF.
+#' @return A list: file (the GeoTIFF, bands year (the first year of the change), magnitude (negative for a decrease),
+#'   duration_years (1: abrupt), pre_value, rate, rmse and n_segments), years, summary (pixels, years: the pixels per
+#'   first year, magnitude_median, abrupt_share), readme, references and credits.
+#' @references Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery
+#'   using yearly Landsat time series: 1. LandTrendr - Temporal segmentation algorithms. Remote Sensing of Environment,
+#'   114(12), 2897-2910. \doi{10.1016/j.rse.2010.07.008}
+#'
+#'   Kennedy, R. E., Yang, Z., Gorelick, N., Braaten, J., Cavalcante, L., Cohen, W. B., & Healey, S. (2018).
+#'   Implementation of the LandTrendr algorithm on Google Earth Engine. Remote Sensing, 10(5), 691.
+#'   \doi{10.3390/rs10050691}
+#' @examples
+#' \dontrun{
+#' mo_init()
+#' x <- mo_breaks_map(mo_sf(sf::read_sf("fire.gpkg"), "region"), "NDVI", "Landsat", "1999-01-01", "2020-12-31",
+#'                    season = c("07-01", "09-15"), min_magnitude = 0.1, path = "breaks.tif")
+#' terra::plot(terra::rast(x$file)[["year"]])
+#' }
+#' @export
+mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, metric = NULL, season = NULL,
+                          quality = NULL, resolution = NULL, direction = "decrease", min_magnitude = NULL,
+                          max_segments = 6, path = NULL, where = NULL, collection = NULL, band = NULL, crs = "auto") {
+  check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
+  answer(services()$breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs = crs,
+                               direction = direction, min_magnitude = min_magnitude,
+                               max_segments = as.integer(max_segments),
+                               path = if (is.null(path)) NULL else path.expand(path), where = where,
+                               collection = collection, band = band))
 }
 
 #' Control ring of an affected area
@@ -1374,7 +1424,9 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #'   \code{character(0)} for none.
 #' @param path optional vector file to write (.gpkg, .geojson or .shp).
 #' @return A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-#'   affected area and the ring), match, gap, width, file, readme, references and credits.
+#'   affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+#'   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
+#'   and credits.
 #' @examples
 #' \dontrun{
 #' mo_init()
@@ -1388,6 +1440,104 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
                                  if (is.null(match)) NULL else as.list(match),
                                  path = if (is.null(path)) NULL else path.expand(path))
   answer(res)
+}
+
+#' A stratified random sample of a map of classes
+#'
+#' The sample of the assessment of the accuracy of a map of classes (Olofsson et al. 2014): \code{points} pixels drawn
+#' at random inside each class, \code{min_per_class} at least in each and the rest in proportion to its area, written
+#' as points (at the centres of their pixels) to a vector file. Label each point with its true class in its field
+#' \code{reference_class}, from the field or from images of higher resolution and without looking at the map, and then
+#' call \code{\link{mo_adjusted_area}}. Without Earth Engine.
+#' @param map_path path of a GeoTIFF of class codes in a projected CRS (e.g. the severity classes of
+#'   \code{\link{mo_burn_severity}}).
+#' @param points the points of the sample (default 100 per class).
+#' @param band its band, by name or number from 1 (default the first).
+#' @param path the vector file of the points (default \code{<map>_sample.gpkg}).
+#' @param seed seed of the random draw.
+#' @param min_per_class the points of each class at least (default 50; all the pixels of a smaller class).
+#' @return A list: file, points, per_class (the points of each class), mapped_ha (the hectares of each class in the
+#'   map), readme and references.
+#' @references Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E., & Wulder, M. A. (2014). Good
+#'   practices for estimating area and assessing accuracy of land change. Remote Sensing of Environment, 148, 42-57.
+#'   \doi{10.1016/j.rse.2014.02.015}
+#' @examples
+#' \dontrun{
+#' s <- mo_accuracy_sample("severity.tif", points = 300)
+#' # label s$file in QGIS (field reference_class), then:
+#' a <- mo_adjusted_area("severity.tif", s$file)
+#' }
+#' @export
+mo_accuracy_sample <- function(map_path, points = NULL, band = NULL, path = NULL, seed = 0, min_per_class = 50) {
+  services()$accuracy_sample(path.expand(map_path), if (is.null(points)) NULL else as.integer(points),
+                             if (is.null(band)) NULL else as.character(band),
+                             if (is.null(path)) NULL else path.expand(path), as.integer(seed), as.integer(min_per_class))
+}
+
+#' The accuracy of a map of classes and its areas adjusted by its errors
+#'
+#' The estimators of Olofsson et al. (2014) from a stratified random sample by the classes of the map (that of
+#' \code{\link{mo_accuracy_sample}}) labelled with the true classes: the error matrix in proportions of area, the
+#' user's, producer's and overall accuracy with their standard errors, and the area of each class adjusted by the
+#' errors of the map, with its standard error and its 95 \% interval. The area counted from the map (mapped_ha) is
+#' biased by its errors; the adjusted one is not. Without Earth Engine.
+#' @param map_path path of the GeoTIFF of class codes, that of the sample.
+#' @param sample_path path of the vector file of the points, labelled.
+#' @param reference_field the field of the true class.
+#' @param map_field the field of the class of the map.
+#' @param band the band of the map, by name or number from 1 (default the first).
+#' @return A list: rows (a data frame: class, points, mapped_ha, adjusted_ha, se_ha, ci95_ha, user, user_se, producer,
+#'   producer_se), matrix, classes, overall, overall_se, points, unlabelled, notes and references.
+#' @references Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E., & Wulder, M. A. (2014). Good
+#'   practices for estimating area and assessing accuracy of land change. Remote Sensing of Environment, 148, 42-57.
+#'   \doi{10.1016/j.rse.2014.02.015}
+#' @export
+mo_adjusted_area <- function(map_path, sample_path, reference_field = "reference_class", map_field = "map_class", band = NULL) {
+  res <- services()$adjusted_area(path.expand(map_path), path.expand(sample_path), reference_field, map_field,
+                                  if (is.null(band)) NULL else as.character(band))
+  res$rows <- do.call(rbind, lapply(res$rows, function(r) {
+    as.data.frame(lapply(r, function(v) if (is.null(v)) NA else v))
+  }))
+  res
+}
+
+#' Thresholds of burn severity calibrated with field plots
+#'
+#' The thresholds of the severity classes of a burn index for the fires of the field plots: the curve
+#' \code{index = a + b exp(c CBI)} fitted to the plots (their CBI of Key & Benson 2006, or the GeoCBI of De Santis &
+#' Chuvieco 2009, 0 to 3) and its values at the limits of the classes of Miller & Thode (2007) (CBI 0.1, 1.25, 2.25),
+#' with 95 \% intervals from bootstrap resamples of the plots and the error of prediction by leave-one-out (above that
+#' of the fit: the overfitting), next to the default thresholds of MonitorEO. With \code{index_map}: the hectares of
+#' each class with both and with the calibrated thresholds shifted together by -0.1 to 0.1 (the sensitivity of the
+#' areas to the thresholds). Few plots (fewer than 30) or plots of one fire give thresholds for those plots, not for a
+#' region. Without Earth Engine.
+#' @param plots_path path of a vector file of the field plots.
+#' @param index_field its field of the value of the index (as MonitorEO computes it: without the factor 1000).
+#' @param cbi_field its field of the CBI or GeoCBI.
+#' @param index \code{"dNBR"}, \code{"RdNBR"} or \code{"RBR"}.
+#' @param index_map optional path of a GeoTIFF of the continuous index.
+#' @param band its band, by name or number from 1 (default the first).
+#' @param bootstrap the bootstrap resamples.
+#' @param seed seed of the bootstrap.
+#' @return A list: model (a, b, c), r2, rmse, loo_rmse, plots, thresholds (value and ci95 of each class), default_thresholds,
+#'   areas, sensitivity, notes and references.
+#' @references Key, C. H., & Benson, N. C. (2006). Landscape assessment (LA): Sampling and analysis methods. In FIREMON:
+#'   Fire effects monitoring and inventory system (Gen. Tech. Rep. RMRS-GTR-164-CD, pp. LA-1-LA-55). USDA Forest
+#'   Service.
+#'
+#'   Miller, J. D., & Thode, A. E. (2007). Quantifying burn severity in a heterogeneous landscape with a relative
+#'   version of the delta Normalized Burn Ratio (dNBR). Remote Sensing of Environment, 109(1), 66-80.
+#'   \doi{10.1016/j.rse.2006.12.006}
+#'
+#'   De Santis, A., & Chuvieco, E. (2009). GeoCBI: A modified version of the Composite Burn Index for the initial
+#'   assessment of the short-term burn severity from remotely sensed data. Remote Sensing of Environment, 113(3),
+#'   554-562. \doi{10.1016/j.rse.2008.10.011}
+#' @export
+mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", index = "dNBR", index_map = NULL, band = NULL,
+                                  bootstrap = 1000, seed = 0) {
+  services()$calibrate_severity(path.expand(plots_path), index_field, cbi_field, index, as.integer(bootstrap),
+                                as.integer(seed), if (is.null(index_map)) NULL else path.expand(index_map),
+                                if (is.null(band)) NULL else as.character(band))
 }
 
 #' Severity and recovery after a disturbance
@@ -1420,7 +1570,9 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
 #'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
-#'   series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
+#'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
+#'   significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
@@ -1456,7 +1608,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
-  attr(df, "ring") <- res$ring
+  attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
+  attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series)
   attr(df, "event") <- res$event
@@ -1485,7 +1638,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param csv optional path of a CSV file of the steps (the episodes go to \code{<csv>_episodes.csv}).
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
-#'   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
+#'   reference_n, z, p_value: the two-sided predictive t of the reference values, how unusual the step is without any
+#'   change, leaving a step inside the reference out of it; in_reference), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
 #'   episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
 #'   and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
 #'   on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the

@@ -39,7 +39,8 @@ EARTH_ENGINE = TRENDS + ('time_series', 'time_series_to_drive', 'export_time_ser
                          'region_stats', 'thumbnail', 'composite_image', 'export_image', 'export_image_to_drive',
                          'download_image', 'download_variables', 'compare_series', 'compare_map', 'download_comparison',
                          'burn_severity', 'find_protected_areas', 'timelapse', 'area_by_class', 'transect',
-                         'map_figure', 'image_count', 'recovery_metrics', 'control_ring', 'recovery_map', 'anomalies') + RGB
+                         'map_figure', 'image_count', 'recovery_metrics', 'control_ring', 'recovery_map', 'anomalies',
+                         'breaks_map') + RGB
 
 
 # The references of the data of Earth Engine outside the datasets of catalog.json met so far (see of_asset): {id:
@@ -449,9 +450,18 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('recovery')
 	if tool == 'recovery_map':  # Marcos et al. 2023 on the annual series of each pixel (no STL)
 		ids += ['marcos2023']
+	if tool == 'breaks_map':  # LandTrendr, and its implementation in Earth Engine
+		ids += _methods('landtrendr')
+	if tool in ('accuracy_sample', 'adjusted_area'):  # the stratified sample and the estimators of Olofsson et al. 2014
+		ids += _methods('accuracy')
+	if tool == 'calibrate_severity':  # the CBI (Key & Benson 2006), its classes (Miller & Thode 2007) and the GeoCBI
+		ids += _methods('severity_calibration')
 	ring = args.get('ring') if tool in ('time_series', 'recovery_metrics') else \
 		{k: args.get(k) for k in ('match', 'exclude', 'within')} if tool == 'control_ring' else None
+	if tool == 'recovery_metrics' and (args.get('control') or args.get('ring') or args.get('pairs')):
+		ids += _methods('baci')  # the difference affected - control and its fit before the event
 	if ring:  # the matching of the pixels of the control ring: the fixed layers of the Copernicus DEM, and its regions
+		ids += _methods('control_ring')  # the balance of its covariates (SMD)
 		from . import control
 		try:
 			opts = control.check(ring if isinstance(ring, dict) else True)

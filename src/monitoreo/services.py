@@ -63,7 +63,7 @@ import warnings
 
 import ee
 
-from . import animation, anomalies as anomaly, areas, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
+from . import accuracy, animation, anomalies as anomaly, areas, breaks, catalog, categorical, charts, classes, composite, control, coverage, drive, figures, fire, landcover, maps, recovery, references, sensors, timeseries, trends
 from . import recipe as recipes
 from . import variable as variables
 from .grid import NODATA, Grid, download
@@ -1193,7 +1193,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'time series')
-		region, ring_where, ring_info = _ring(region, ring)
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
@@ -1392,11 +1392,13 @@ def _polygons(geometry):
 	return {'type': 'MultiPolygon', 'coordinates': coords}
 
 
-def _ring(region, ring):
+def _ring(region, ring, analysis_where=None, period=None):
 	"""The affected area of REGION (the union of its features) and its control ring (monitoreo.control) with the options
 	RING: (the region of both, {'geojson': a FeatureCollection of 'affected' and 'control'}, the conditions of where that
-	match their pixels, {'gap', 'width', 'ha': {affected, control}, 'match': {variable: [p5, p95]}}). ValueError if the
-	ring is empty."""
+	match their pixels, {'gap', 'width', 'ha': {affected, control}, 'match': {variable: [p5, p95]}, 'balance':
+	{covariate: {affected, control, smd}}}). The balance (control.balance) is that of the pixels kept by the conditions
+	that match them and by ANALYSIS_WHERE (those of the analysis, with its PERIOD (start, end) where they have none),
+	with a ControlBalanceWarning for an |SMD| above control.SMD_LIMIT. ValueError if the ring is empty."""
 	opts = control.check(ring)
 	regions = areas.region(region)
 	fc = control.zones(regions, opts, areas.region(opts['exclude']) if opts['exclude'] else None,
@@ -1421,8 +1423,44 @@ def _ring(region, ring):
 	gj = {'type': 'FeatureCollection', 'features': [
 		{'type': 'Feature', 'properties': {'name': f['properties']['name']}, 'geometry': _polygons(f['geometry'])}
 		for f in feats]}
+	kept = _where_list(analysis_where) + where
+	if period and period[0]:
+		kept = variables.pin_where(kept, *period)
+	bal, off = control.balance(_balance_stats(fc, kept))
+	if off:
+		coverage._warn('the pixels of the control ring differ from those of the affected area in '
+		               + ', '.join(f"{k.lower()} (SMD {bal[k]['smd']:+.2f}: mean {_g(bal[k]['affected'])} against "
+		                           f"{_g(bal[k]['control'])})" for k in off)
+		               + f': an |SMD| above {control.SMD_LIMIT:g} is an imbalance that the difference affected - control '
+		               'may carry; narrow the ring, add conditions of where (a land cover, the slope) or give another '
+		               'control', coverage.ControlBalanceWarning)
 	return {'geojson': gj, 'name_field': 'name'}, where, {'gap': opts['gap'], 'width': opts['width'], 'ha': ha,
-	                                                     'match': matched}
+	                                                     'match': matched, 'balance': bal}
+
+
+def _g(x):
+	"""X with 4 significant digits, for the warnings."""
+	return 'no value' if x is None else f'{x:.4g}'
+
+
+def _balance_stats(fc, where):
+	"""{name of the area of FC: {'<covariate>_mean', '<covariate>_variance'}} of the covariates of control.BALANCE at
+	30 m on the pixels kept by the conditions WHERE (NORTHNESS: the cosine of the aspect)."""
+	geom = fc.geometry()
+	bands = []
+	for name, sensor in control.BALANCE.items():
+		if name == 'NORTHNESS':
+			bands.append(variables.image(make_spec('ASPECT', sensor), geom, 30).multiply(math.pi / 180).cos().rename(name))
+		else:
+			bands.append(variables.image(make_spec(name, sensor), geom, 30).rename(name))
+	img = ee.Image.cat(bands)
+	if where:
+		m = variables.mask(make_spec('ELEVATION', 'Copernicus', where=where), geom, 30)
+		if m is not None:
+			img = img.updateMask(m)
+	red = ee.Reducer.mean().combine(ee.Reducer.variance(), sharedInputs=True)
+	got = timeseries.get_info(img.reduceRegions(fc, red, 30, tileScale=4))['features']
+	return {f['properties']['name']: f['properties'] for f in got}
 
 
 @_cited
@@ -1435,7 +1473,9 @@ def control_ring(region, gap=control.DEFAULTS['gap'], width=control.DEFAULTS['wi
 	Writes both areas to PATH (a vector file, .gpkg, .geojson or .shp: the fields region, ha, gap_m, width_m and match),
 	to use as the region of the analyses with the where of the answer ({'file': PATH, 'name_field': 'region'}). Returns
 	{'region' (the two areas as a region of the tools, GeoJSON), 'where', 'ha': {affected, control}, 'match': {variable:
-	[p5, p95]}, 'gap', 'width', 'file'}."""
+	[p5, p95]}, 'balance': {covariate: {affected, control, smd}} (the standardized mean differences of elevation, slope
+	and northness of the matched pixels of both areas, control.balance: a ControlBalanceWarning above
+	control.SMD_LIMIT), 'gap', 'width', 'file'}."""
 	if path:
 		areas.vector_driver(path)
 	ring = {'gap': gap, 'width': width, 'exclude': exclude, 'within': within,
@@ -1492,13 +1532,17 @@ def _write_bands(path, bands, geotransform, projection, metadata=None, nodata=NO
 
 YEARS_PER_REQUEST = 4  # yearly composites in each request of recovery_map
 RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels beyond (the download of every year)
+RECOVERY_FEW_YEARS = 5  # recovery_map warns of a reference of fewer years
+# the share of the years of a pixel without any change inside the median ± MAD of its reference of n years (independent
+# normal values; 200 000 series simulated): with so few, the RRT of a pixel is partly chance
+RECOVERY_COVERAGE = {1: 0.0, 2: 0.33, 3: 0.28, 4: 0.33, 5: 0.36, 10: 0.43, 20: 0.46}
 
 
 @_cited
 def recovery_map(region, variable=None, sensor=None, start=None, end=None, event=None, metric='median', season=None,
                  quality=None, resolution=None, crs='auto', reference_years=recovery.REFERENCE_YEARS,
                  equilibrium=recovery.EQUILIBRIUM, path=None, max_pixels=RECOVERY_MAP_PIXELS, tile=512, workers=8,
-                 progress=None, **source):
+                 progress=None, ring=None, **source):
 	"""The recovery after a disturbance on the date EVENT on each pixel of REGION: the METRIC of the images of each year
 	of START to END (within SEASON, e.g. the summer: one value per year), on a grid of RESOLUTION metres in CRS (as
 	download_image), downloaded as a GeoTIFF of a band per year (the file '<PATH>_yearly.tif'), and on each pixel the
@@ -1512,9 +1556,29 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
 	11-01 to 03-31) is refused: its windows would not be one per calendar year. PROGRESS(done, total, what) for the
-	years and then for the rows of pixels."""
+	years and then for the rows of pixels.
+
+	The reference and the first year are those of the windows of the years (the calendar year, or SEASON): the year
+	whose window holds the event is in neither (recovery.annual_masks). With few reference years the interval median ±
+	MAD is narrow and unsure, so that a pixel without any change is back in it only part of the years (with 3 years
+	about 28 % of them, 46 % with 20, for independent normal values) and its RRT is partly chance: the answer warns
+	below RECOVERY_FEW_YEARS. RING (true, or the options of control_ring): the same metrics on the pixels of the control
+	ring around REGION (matched by elevation; see control_ring), which had no disturbance, as their distribution without
+	it (a null distribution, 'null' in the summary: its pixels, the share with an RRT and its percentiles, and the
+	percentiles 2.5 and 97.5 of its impact), and the band beyond_null: 1 on the pixels of the affected area whose impact
+	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only."""
 	import numpy as np
 	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium)
+	if reference_years < RECOVERY_FEW_YEARS:
+		coverage._warn(f'a reference of {reference_years} years: the interval median ± MAD of so few values is narrow and '
+		               'unsure, so that a pixel without any change is back in it only about '
+		               f"{100 * RECOVERY_COVERAGE.get(reference_years, 0.3):.0f} % of the years (46 % with 20), and its "
+		               'RRT is partly chance; give reference_years 5 or more if the images allow it, and ring to see the '
+		               'metrics of the pixels without the disturbance', coverage.RecoveryReferenceWarning)
+	ring_info = None
+	if ring:
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
+		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
 		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
@@ -1554,7 +1618,21 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	del arrays
 	_write_bands(yearly, {f'y{y}': stack[i] for i, y in enumerate(years)}, gt, proj,
 	             {'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(desc, years=years), default=str)})
-	got = recovery.pixel_metrics(stack, years, ev, reference_years, equilibrium, progress)
+	zone = None
+	if ring_info:  # which pixels are of the affected area (1) and of the control (2)
+		fc = lambda name: regions.filter(ee.Filter.eq('name', name))
+		img = ee.Image.constant(0).toByte().paint(fc('control'), 2).paint(fc('affected'), 1).rename('zone')
+		part = f'{yearly}.zone.tif'
+		try:
+			download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=['zone'])
+			zone = _read_stack(part)[0][0]
+		finally:
+			if os.path.exists(part):
+				os.remove(part)
+	got = recovery.pixel_metrics(stack, years, ev, reference_years, equilibrium, progress, spec.get('season'))
+	null = None
+	if zone is not None:
+		got, null = recovery.null_of_control(got, zone == 1, zone == 2)
 	meta = {'source': 'Google Earth Engine and MonitorEO (monitoreo.recovery.pixel_metrics)',
 	        'monitoreo': json.dumps(dict(desc, years=years, event=str(ev), reference_years=reference_years,
 	                                     equilibrium=equilibrium, method='Marcos et al. 2023, annual'), default=str)}
@@ -1568,11 +1646,256 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	summary = {'pixels': n, 'recovered_share': float(np.isfinite(got['RRT_years'][have]).mean()) if n else None,
 	           'RRT_median': median('RRT_years'), 'impact_pct_median': median('impact_pct'),
 	           'recovered_pct_median': median('recovered_pct')}
-	return {'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
+	if null is not None:
+		summary['null'] = null
+		beyond = got['beyond_null'][have & np.isfinite(got['beyond_null'])]
+		summary['beyond_null_share'] = float(beyond.mean()) if len(beyond) else None
+	extra = {'ring': dict(ring_info, where=source['where'])} if ring_info else {}
+	return {**extra, 'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
 	        'grid': grid.describe(), 'resolution': res, 'native_resolution': native, 'summary': summary,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
 	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
 	                 f"each year, reference of {reference_years} years"}
+
+
+BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at most: bigger pixels beyond
+
+
+@_cited
+def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric='median', season=None, quality=None,
+               resolution=None, crs='auto', direction='decrease', min_magnitude=None, max_segments=breaks.MAX_SEGMENTS,
+               path=None, max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, **source):
+	"""The greatest change of each pixel of REGION with LandTrendr (monitoreo.breaks): the METRIC of the images of each
+	year of START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in
+	Earth Engine, and the segment of the greatest change in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
+	'increase'), as a GeoTIFF on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS
+	gets bigger pixels) with the bands of breaks.BANDS: year (its first year), magnitude (in the unit of the variable,
+	negative for a decrease), duration_years, pre_value, rate, rmse and n_segments; no value where the change is smaller
+	than MIN_MAGNITUDE (a positive number in the unit of the variable) or the pixel has fewer than 6 years with a value.
+	MAX_SEGMENTS: the most segments of a model (6). Every pixel has a greatest change, also one without a disturbance
+	(its noise): choose MIN_MAGNITUDE from an undisturbed area. A SEASON across the new year is refused. Returns {'file',
+	'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary': {pixels (with a change), years: {year: the
+	pixels whose change starts that year}, magnitude_median, abrupt_share (the share of changes of one year)}, 'name',
+	'unit', 'title'}."""
+	import numpy as np
+	if season and len(season) == 2 and str(season[0]) > str(season[1]):
+		raise ValueError(f'breaks_map takes a season inside the calendar year (one value per year), not one across the '
+		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
+	try:
+		first, last = int(str(start)[:4]), int(str(end)[:4])
+	except (TypeError, ValueError):
+		raise ValueError('start and end: the dates of the period, YYYY-MM-DD') from None
+	direction, min_magnitude, max_segments = breaks.check(direction, min_magnitude, max_segments, last - first + 1)
+	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
+	variables.check_dates(spec, 'breaks map')
+	regions = areas.region(region)
+	native = float(variables.native_scale(spec))
+	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
+	geom = regions.geometry()
+	steps = timeseries.bins(spec, 'annual', geom)
+	years = [int(a[:4]) for a, _ in steps]
+	if len(set(years)) != len(years):
+		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
+	col = variables.collection(spec, geom, res)
+	img = breaks.image([(int(a[:4]), composite.reduce_span(col, metric, a, b)) for a, b in steps], direction,
+	                   min_magnitude, max_segments)
+	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
+	part = f'{path}.part.tif'
+	try:
+		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS)
+		stack, gt, proj = _read_stack(part)
+	finally:
+		if os.path.exists(part):
+			os.remove(part)
+	got = {b: stack[i] for i, b in enumerate(breaks.BANDS)}
+	desc = variables.describe(spec)
+	meta = {'source': 'Google Earth Engine (ee.Algorithms.TemporalSegmentation.LandTrendr) and MonitorEO',
+	        'monitoreo': json.dumps(dict(desc, years=years, direction=direction, min_magnitude=min_magnitude,
+	                                     landtrendr=dict(breaks.PARAMS, maxSegments=max_segments),
+	                                     method='LandTrendr, Kennedy et al. 2010, 2018'), default=str)}
+	_write_bands(path, got, gt, proj, meta)
+	have = np.isfinite(got['year'])
+	n = int(have.sum())
+	starts = got['year'][have].astype(int)
+	summary = {'pixels': n, 'years': {int(y): int((starts == y).sum()) for y in sorted(set(starts.tolist()))},
+	           'magnitude_median': float(np.median(got['magnitude'][have])) if n else None,
+	           'abrupt_share': float((got['duration_years'][have] == 1).mean()) if n else None}
+	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
+	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
+	        'name': _named(spec, metric), 'unit': _unit(spec),
+	        'title': f"Greatest {direction} of {_series_name(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
+	                 f"{metric} of each year"}
+# The accuracy of a map of classes and its adjusted areas (Olofsson et al. 2014), and the calibration of the thresholds
+# of the severity of a fire with field plots (monitoreo.accuracy): on local files, without Earth Engine ----------------
+
+SAMPLE_TYPES = {'point': int, 'row': int, 'column': int, 'x': float, 'y': float, 'map_class': int,
+                'reference_class': int}
+
+
+def _class_raster(path, band=None, classes=False):
+	"""(array of the band BAND (its name or number from 1; default the first) of the GeoTIFF PATH, NaN without value,
+	geotransform, projection, area of a pixel in ha). ValueError for a raster in degrees (its pixels have no single
+	area)."""
+	import numpy as np
+	from osgeo import gdal, osr
+	gdal.UseExceptions()
+	ds = gdal.Open(str(path))
+	k = 1
+	names = [ds.GetRasterBand(i).GetDescription() for i in range(1, ds.RasterCount + 1)]
+	if band is not None:
+		k = names.index(band) + 1 if band in names else int(band)
+	elif classes and 'severity' in names:  # the GeoTIFF of burn_severity: its classes, not the dNBR of its first band
+		k = names.index('severity') + 1
+	b = ds.GetRasterBand(k)
+	arr = b.ReadAsArray().astype(float)
+	nodata = b.GetNoDataValue()
+	if nodata is not None:
+		arr[arr == nodata] = np.nan
+	gt, proj = ds.GetGeoTransform(), ds.GetProjection()
+	srs = osr.SpatialReference(wkt=proj)
+	if not proj or gt[2] or gt[4]:
+		raise ValueError(f'{path}: the raster has no CRS or is rotated: give it north up in a projected CRS (metres)')
+	if classes:
+		v = arr[np.isfinite(arr)]
+		if v.size and not np.all(v == np.round(v)):
+			raise ValueError(f'{path}: band {names[k - 1] or k} has values that are not class codes (whole numbers): '
+			                 'give the band of the classes (band)')
+	if srs.IsGeographic():
+		raise ValueError(f'{path}: the raster is in degrees; give it in a projected CRS (metres), e.g. that of '
+		                 'download_image with crs auto, so that its pixels have an area')
+	return arr, gt, proj, abs(gt[1] * gt[5]) * srs.GetLinearUnits() ** 2 / 1e4
+
+
+@_cited
+def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per_class=accuracy.MIN_PER_CLASS):
+	"""A stratified random sample of the map of classes MAP_PATH (a GeoTIFF of class codes in a projected CRS, its band
+	BAND, by default the band severity if it has one, e.g. that of burn_severity, else the first) to assess its accuracy (Olofsson et al. 2014: see
+	monitoreo.accuracy): POINTS points (default MIN_PER_CLASS per class and 50 more per class), MIN_PER_CLASS at least in
+	each class and the rest in proportion to their area, at random inside each class (reproducible with SEED), written
+	to PATH (a vector file of points at the centres of their pixels, in the CRS of the map: the fields point, row,
+	column, x, y, map_class, and reference_class empty: label each point with its true class, from the field or images
+	of higher resolution, without looking at the map). Returns {'file', 'points', 'per_class': {class: points},
+	'mapped_ha': {class: ha}}."""
+	import numpy as np
+	from osgeo import ogr, osr
+	arr, gt, proj, ha = _class_raster(map_path, band, classes=True)
+	codes = arr[np.isfinite(arr)]
+	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
+	if not counts:
+		raise ValueError(f'{map_path}: the map has no pixel with a class')
+	n = int(points) if points else (min_per_class + 50) * len(counts)
+	per = accuracy.allocate(counts, n, min_per_class)
+	points = accuracy.sample(arr, per, seed)
+	path = path or os.path.splitext(str(map_path))[0] + '_sample.gpkg'
+	drv = ogr.GetDriverByName(areas.vector_driver(path))
+	if os.path.exists(path):
+		drv.DeleteDataSource(path)
+	ds = drv.CreateDataSource(path)
+	lyr = ds.CreateLayer('sample', osr.SpatialReference(wkt=proj), ogr.wkbPoint)
+	for name, kind in SAMPLE_TYPES.items():
+		lyr.CreateField(ogr.FieldDefn(name, ogr.OFTInteger if kind is int else ogr.OFTReal))
+	for i, (r, c, k) in enumerate(points, 1):
+		x, y = gt[0] + (c + 0.5) * gt[1] + (r + 0.5) * gt[2], gt[3] + (c + 0.5) * gt[4] + (r + 0.5) * gt[5]
+		f = ogr.Feature(lyr.GetLayerDefn())
+		for name, v in (('point', i), ('row', r), ('column', c), ('x', x), ('y', y), ('map_class', int(k))):
+			f.SetField(name, v)
+		g = ogr.Geometry(ogr.wkbPoint)
+		g.AddPoint_2D(x, y)
+		f.SetGeometry(g)
+		lyr.CreateFeature(f)
+	ds = None
+	return {'file': path, 'points': len(points), 'per_class': per,
+	        'mapped_ha': {k: v * ha for k, v in counts.items()},
+	        'title': f'Stratified random sample of {len(points)} points of {os.path.basename(str(map_path))}'}
+
+
+def _read_points(path, fields):
+	"""[{field: value}] of the FIELDS of the features of the vector file PATH (its first layer)."""
+	from osgeo import ogr
+	ds = ogr.Open(str(path))
+	if ds is None:
+		raise ValueError(f'cannot read the vector file {path}')
+	lyr = ds.GetLayer(0)
+	have = [lyr.GetLayerDefn().GetFieldDefn(i).GetName() for i in range(lyr.GetLayerDefn().GetFieldCount())]
+	missing = [f for f in fields if f not in have]
+	if missing:
+		raise ValueError(f"{path} has no field {', '.join(missing)} (its fields: {', '.join(have)})")
+	out = [{f: feat.GetField(f) for f in fields} for feat in lyr]
+	ds = None
+	return out
+
+
+@_cited
+def adjusted_area(map_path, sample_path, reference_field='reference_class', map_field='map_class', band=None):
+	"""The accuracy of the map of classes MAP_PATH (see accuracy_sample) and the area of each class adjusted by its
+	errors, from the points of SAMPLE_PATH (those of accuracy_sample, or another stratified random sample by the classes
+	of the map) labelled with their true class in REFERENCE_FIELD (their map class in MAP_FIELD; points without a
+	reference are left out, and said): Olofsson et al. 2014 (monitoreo.accuracy.olofsson). Returns {'rows': [{class,
+	points, mapped_ha, adjusted_ha, se_ha, ci95_ha, user, user_se, producer, producer_se}], 'matrix', 'classes',
+	'overall', 'overall_se', 'points', 'unlabelled', 'notes', 'title'}."""
+	import numpy as np
+	arr, _, _, ha = _class_raster(map_path, band, classes=True)
+	codes = arr[np.isfinite(arr)]
+	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
+	rows = _read_points(sample_path, [map_field, reference_field])
+	pairs = [(int(r[map_field]), int(r[reference_field])) for r in rows
+	         if r[map_field] is not None and r[reference_field] is not None]
+	if not pairs:
+		raise ValueError(f'{sample_path}: no point has a reference class in {reference_field}: label them first')
+	res = accuracy.olofsson(pairs, counts, ha)
+	table = [{'class': k, 'points': a['points'], 'mapped_ha': a['mapped'], 'adjusted_ha': a['adjusted'],
+	          'se_ha': a['se'], 'ci95_ha': a['ci95'], 'user': a['user'], 'user_se': a['user_se'],
+	          'producer': a['producer'], 'producer_se': a['producer_se']} for k, a in res['area'].items()]
+	unlabelled = len(rows) - len(pairs)
+	notes = res['notes'] + ([f'{unlabelled} points without a reference class were left out'] if unlabelled else [])
+	return {'rows': table, 'matrix': res['matrix'], 'classes': res['classes'], 'overall': res['overall'],
+	        'overall_se': res['overall_se'], 'points': len(pairs), 'unlabelled': unlabelled, 'notes': notes,
+	        'title': f'Accuracy and adjusted areas of {os.path.basename(str(map_path))} (Olofsson et al. 2014), '
+	                 f'{len(pairs)} points'}
+
+
+ADJUSTED_COLUMNS = ['class', 'points', 'mapped_ha', 'adjusted_ha', 'se_ha', 'ci95_ha', 'user', 'user_se', 'producer',
+                    'producer_se']
+
+
+@_cited
+def calibrate_severity(plots_path, index_field, cbi_field='CBI', index='dNBR', bootstrap=accuracy.BOOTSTRAP, seed=0,
+                       index_map=None, band=None):
+	"""The thresholds of the classes of severity of a burn INDEX ('dNBR', 'RdNBR', 'RBR') for the fires of the field
+	plots of PLOTS_PATH (a vector file with, in each plot, its value of the index in INDEX_FIELD, on the scale of
+	MonitorEO: without the factor 1000, and its CBI or GeoCBI, 0 to 3, in CBI_FIELD): the curve index = a + b exp(c
+	CBI) and the index at the limits of the CBI classes of Miller & Thode 2007 (CBI 0.1, 1.25, 2.25), with intervals
+	of 95 % from BOOTSTRAP bootstrap resamples (SEED) and the error by leave-one-out (monitoreo.accuracy.calibrate). With
+	INDEX_MAP (a GeoTIFF of the continuous index, its band BAND, in a projected CRS): the hectares of each class with
+	the calibrated thresholds, with those of MonitorEO (fire.CLASSES, for dNBR and RdNBR), and with the calibrated ones
+	moved by accuracy.SHIFTS (the sensitivity of the areas to the thresholds). Returns {'model', 'r2', 'rmse',
+	'loo_rmse', 'plots', 'thresholds', 'default_thresholds', 'areas', 'sensitivity', 'notes', 'title'}."""
+	import numpy as np
+	rows = _read_points(plots_path, [index_field, cbi_field])
+	cbi = np.array([np.nan if r[cbi_field] is None else float(r[cbi_field]) for r in rows])
+	val = np.array([np.nan if r[index_field] is None else float(r[index_field]) for r in rows])
+	res = accuracy.calibrate(cbi, val, bootstrap, seed)
+	key = {k.lower(): k for k in fire.CLASSES}.get(str(index).lower())
+	default = None
+	if key:  # the limits of the classes of MonitorEO from the lowest burned one: low, moderate (-low), ... high
+		lims = [lo for _, lo, _ in fire.CLASSES[key]['classes'] if lo is not None and lo >= fire.CLASSES[key]['burned']]
+		default = lims
+	out = dict(res, default_thresholds=default, areas=None, sensitivity=None, index=index,
+	           title=f'Thresholds of the severity of {index} from {res["plots"]} field plots (CBI)')
+	if index_map:
+		values, _, _, ha = _class_raster(index_map, band)
+		cal = [t['value'] for t in res['thresholds'].values()]
+		names = ['unchanged'] + list(res['thresholds'])
+
+		def areas(ts):
+			edges = [-np.inf] + list(ts) + [np.inf]
+			v = values[np.isfinite(values)]
+			return [float(((v >= lo) & (v < hi)).sum() * ha) for lo, hi in zip(edges[:-1], edges[1:])]
+		out['areas'] = {'classes': names, 'calibrated': areas(cal)}
+		if default and len(default) == len(cal):
+			out['areas']['default'] = areas(default)
+		out['sensitivity'] = accuracy.sensitivity(values, cal, ha)
+	return out
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)
@@ -1617,12 +1940,15 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	of the trajectories to CHART (PNG). Returns {'metrics': {'affected', 'control', 'difference'} (those of
 	monitoreo.recovery, without the last two without a control), 'rows': the table (RECOVERY_COLUMNS), 'series': the
 	rows of the time series, 'event', 'step', 'affected', 'control', 'reference_years', 'equilibrium', 'csv', 'chart',
-	'scale', 'unit', 'title'}. RING (True or the options of monitoreo.control): REGION is the affected area, and the
-	control its ring (with its pixels matched by elevation; see control_ring), instead of AFFECTED and CONTROL; the
-	answer has also 'ring'. PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
+	'scale', 'unit', 'title', 'pre_fit': with a control, how it followed the affected area before the event
+	(recovery.pre_fit: the correlation of their anomalies, the standard deviation of their difference and its trend; a
+	ControlFitWarning when the difference had a significant trend or the anomalies do not go together), or None}. RING
+	(True or the options of monitoreo.control): REGION is the affected area, and the control its ring (with its pixels
+	matched by elevation; see control_ring), instead of AFFECTED and CONTROL; the answer has also 'ring', with the
+	balance of the covariates of both areas (control.balance). PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
 	plots and the land around each, treated and untreated stands, lakes with and without fish), a list of [affected,
 	control] (names of features of the region), instead of AFFECTED and CONTROL; the rows have the three series of each
-	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics}], and the chart has the
+	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics, pre_fit}], and the chart has the
 	difference of each pair."""
 	check_stat(stat)  # before Earth Engine
 	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season)
@@ -1636,7 +1962,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 		composite.check_step(metric, step)
 		variables.check_dates(checked, 'recovery metrics')
-		region, ring_where, ring_info = _ring(region, ring)
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 		affected, control = 'affected', 'control'
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -1663,21 +1989,27 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		                                'as two features of the region')
 	control = str(control) if control is not None else None
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	out_metrics = {'affected': recovery.of_series(of[affected], step, ev, reference_years, equilibrium)}
+	out_metrics = {'affected': recovery.of_series(of[affected], step, ev, reference_years, equilibrium,
+	                                              season=spec.get('season'))}
 	if control:
 		out_metrics['control'] = recovery.of_series(recovery.common(of[affected], of[control], step), step, ev,
-		                                            reference_years, equilibrium)
+		                                            reference_years, equilibrium, season=spec.get('season'))
 		out_metrics['difference'] = recovery.of_series(recovery.difference(of[affected], of[control], step), step, ev,
-		                                               reference_years, equilibrium, relative=False)
+		                                               reference_years, equilibrium, relative=False,
+		                                               season=spec.get('season'))
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
+	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
+	text = recovery.pre_fit_warning(fit, affected, control)
+	if text:
+		coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_series_name(spec)} after {ev} | {step} {metric}, spatial {stat}, reference of "
 	         f"{reference_years} years")
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	       'pre_fit': fit, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'event': str(ev), 'step': step,
 		        'metric': metric, 'stat': stat, 'reference_years': reference_years, 'equilibrium': equilibrium,
@@ -1694,7 +2026,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	return out
 
 
-ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z']
+ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
+                   'in_reference']
 EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z']
 
 
@@ -1710,8 +2043,11 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
 	monitoreo.anomalies. Writes the table of the steps to CSV (and that of the episodes next to it, CSV with
-	_episodes) and the chart of the z to CHART (PNG). Returns {'rows': [{region, date, value, reference_mean,
-	reference_std, reference_n, z}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
+	_episodes) and the chart of the z to CHART (PNG). Each step also has p_value (the probability of a value so far
+	from the reference mean without any change: the predictive t of the reference years, leaving out a step inside
+	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
+	reference (see monitoreo.anomalies). Returns {'rows': [{region, date, value, reference_mean, reference_std,
+	reference_n, z, p_value, in_reference}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
 	'unit', 'title', 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
@@ -1736,6 +2072,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		rows += [dict(r, region=name) for r in a['rows']]
 		episodes += [dict(e, region=name) for e in a['episodes']]
 		summary[name] = a['summary']
+	for text in anomaly.warnings_of(summary, step, threshold, ref):
+		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
 	title = (f"Standardized anomalies of {_series_name(spec)} | {step} {metric}, spatial {stat}, reference "
 	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
@@ -1807,22 +2145,27 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		raise ValueError(f"pairs: the region has several features named {', '.join(shared)}: give each feature its "
 		                 'own name (name_field)')
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	table, metrics, raw = [], {}, []
+	table, metrics, raw, fits = [], {}, [], {}
 	for a, c in pairs:
-		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium),
+		season = spec.get('season')
+		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium, season=season),
 		     'control': recovery.of_series(recovery.common(of[a], of[c], step), step, ev, reference_years,
-		                                   equilibrium),
+		                                   equilibrium, season=season),
 		     'difference': recovery.of_series(recovery.difference(of[a], of[c], step), step, ev, reference_years,
-		                                      equilibrium, relative=False)}
+		                                      equilibrium, relative=False, season=season)}
 		table += [_recovery_row(k, a if k == 'affected' else c if k == 'control' else f'{a} - {c}', v)
 		          for k, v in m.items()]
 		metrics[f'{a} | {c}'] = {k: recovery.clean(v) for k, v in m.items()}
 		raw.append((f'{a} - {c}', m['difference']))
+		fits[f'{a} | {c}'] = recovery.pre_fit(of[a], of[c], step, ev)
+		text = recovery.pre_fit_warning(fits[f'{a} | {c}'], a, c)
+		if text:
+			coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_series_name(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
 	         f"reference of {reference_years} years")
-	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}']}
-	                                     for a, c in pairs],
+	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}'],
+	                                      'pre_fit': fits[f'{a} | {c}']} for a, c in pairs],
 	       'rows': table, 'series': rows, 'event': str(ev), 'step': step, 'affected': [a for a, _ in pairs],
 	       'control': [c for _, c in pairs], 'reference_years': reference_years, 'equilibrium': equilibrium,
 	       'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title}

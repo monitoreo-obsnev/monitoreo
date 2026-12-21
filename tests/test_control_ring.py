@@ -69,6 +69,55 @@ def test_the_ring_command_runs(monkeypatch, capsys, tmp_path):
 	assert 'control: 20.0 ha' in capsys.readouterr().out
 
 
+def test_the_balance_of_the_covariates():
+	"""The standardized mean difference (Austin 2009) of each covariate: (mean a - mean c) / sqrt((var a + var c) / 2),
+	without unit; an |SMD| above 0.25 is an imbalance."""
+	assert control.smd(1500, 10000, 1400, 10000) == 1.0 and control.smd(1, 0, 1, 0) == 0.0
+	assert control.smd(1, 0, 2, 0) is None and control.smd(None, 1, 2, 1) is None
+	stats = {'affected': {'ELEVATION_mean': 1500, 'ELEVATION_variance': 10000, 'SLOPE_mean': 25, 'SLOPE_variance': 100,
+	                      'NORTHNESS_mean': 0.1, 'NORTHNESS_variance': 0.4},
+	         'control': {'ELEVATION_mean': 1490, 'ELEVATION_variance': 12000, 'SLOPE_mean': 20, 'SLOPE_variance': 100,
+	                     'NORTHNESS_mean': 0.05, 'NORTHNESS_variance': 0.5}}
+	bal, off = control.balance(stats)
+	assert bal['SLOPE'] == {'affected': 25, 'control': 20, 'smd': 0.5} and off == ['SLOPE']
+	assert bal['ELEVATION']['smd'] == 0.095 and bal['NORTHNESS']['smd'] == 0.075
+	bal, off = control.balance({'affected': {}, 'control': {}})
+	assert off == [] and all(v['smd'] is None for v in bal.values())
+
+
+def test_the_ring_warns_of_an_imbalance(monkeypatch):
+	"""services._ring with the balance of its pixels faked: a ControlBalanceWarning names the covariate."""
+	import warnings
+	from monitoreo import coverage
+	monkeypatch.setattr(services, '_balance_stats', lambda fc, where: {
+		'affected': {'ELEVATION_mean': 1500, 'ELEVATION_variance': 100, 'SLOPE_mean': 20, 'SLOPE_variance': 1},
+		'control': {'ELEVATION_mean': 1400, 'ELEVATION_variance': 100, 'SLOPE_mean': 20, 'SLOPE_variance': 1}})
+	monkeypatch.setattr(services.timeseries, 'get_info', lambda x: {'features': [
+		{'properties': {'name': 'affected', 'ha': 10.0}, 'geometry': None},
+		{'properties': {'name': 'control', 'ha': 20.0}, 'geometry': None}]})
+	monkeypatch.setattr(services.ee.Filter, 'eq', staticmethod(lambda *a: None))
+	monkeypatch.setattr(services.areas, 'region', lambda r: _FakeFC())
+	monkeypatch.setattr(services.control, 'zones', lambda *a, **k: _FakeFC())
+	with warnings.catch_warnings(record=True) as caught:
+		warnings.simplefilter('always')
+		_, where, info = services._ring({'wdpa_id': 1}, {'match': []})
+	got = [str(w.message) for w in caught if issubclass(w.category, coverage.ControlBalanceWarning)]
+	assert info['balance']['ELEVATION']['smd'] == 10.0 and len(got) == 1
+	assert got[0].startswith('the pixels of the control ring differ from those of the affected area in elevation '
+	                         '(SMD +10.00: mean 1500 against 1400)')
+
+
+class _FakeFC:
+	def map(self, f):
+		return self
+
+	def filter(self, f):
+		return self
+
+	def geometry(self, *a):
+		return self
+
+
 def test_where_as_one_condition_and_a_gap_of_0():
 	assert services._where_list({'variable': 'ELEVATION', 'min': 1}) == [{'variable': 'ELEVATION', 'min': 1}]
 	assert services._where_list(None) == []
@@ -116,12 +165,19 @@ def test_the_ring_of_the_fire_of_lanjaron(tmp_path):
 	assert 3000 < z['ha']['affected'] < 4500 and z['ha']['control'] > 3000
 	lo, hi = z['match']['ELEVATION']
 	assert 900 < lo < 1500 and 2000 < hi < 2500 and os.path.exists(z["file"])  # the perimeter of Landsat reaches lower
+	# the balance of the matched pixels: elevation close (both cut to the same range), slope and northness measured
+	assert set(z['balance']) == set(control.BALANCE) and all(v['smd'] is not None for v in z['balance'].values())
+	assert abs(z['balance']['ELEVATION']['smd']) < 1 and -1 <= z['balance']['NORTHNESS']['control'] <= 1
 	res = services.time_series({'file': fire['perimeter'], 'name_field': 'region'}, 'NDVI', 'Modis', '2004-01-01',
 	                           '2007-12-31', step='annual', ring=True)
 	regions = {r['region'] for r in res['rows']}
 	assert regions == {'affected', 'control', 'affected - control'}
 	after = [r['value'] for r in res['rows'] if r['region'] == 'affected - control' and r['date'] == '2006-01-01']
 	assert after and after[0] < -0.05  # the burned area below its control the year after the fire
+	# the ring followed the burned area before the fire: anomalies together, no trend of their difference
+	rec = services.recovery_metrics({'file': fire['perimeter'], 'name_field': 'region'}, 'NDVI', 'Modis', '2001-01-01',
+	                                '2012-12-31', event='2005-09-22', ring=True)
+	assert rec['pre_fit']['steps'] == 48 and rec['pre_fit']['r'] > 0.6 and not rec['pre_fit']['trend']['significant']
 
 
 @pytest.mark.ee
@@ -143,3 +199,4 @@ def test_the_ring_outside_the_official_perimeter_of_sierra_bermeja(tmp_path):
 	res = services.recovery_metrics({'effis_id': 55350}, 'NDVI', 'Modis', '2017-01-01', '2024-12-31',
 	                                event='2021-09-08', ring=True)
 	assert res['metrics']['affected']['impact_pct'] < res['metrics']['control']['impact_pct'] - 20
+	assert res['pre_fit']['steps'] >= 48 and res['pre_fit']['r'] is not None and res['ring']['balance']

@@ -122,7 +122,8 @@ def test_the_service(monkeypatch, tmp_path):
 	with open(path, encoding='utf-8') as f:
 		assert next(csv.reader(f))[:len(services.RECOVERY_COLUMNS)] == services.RECOVERY_COLUMNS
 	ids = [r['id'] for r in res['references']]
-	assert {'marcos2023', 'cleveland1990', 'mann1945', 'sen1968'} <= set(ids)
+	assert {'marcos2023', 'cleveland1990', 'mann1945', 'sen1968', 'stewartoaten1986'} <= set(ids)
+	assert set(res['pre_fit']) == {'steps', 'r', 'difference_sd', 'trend'} and res['pre_fit']['steps'] > 0
 	with pytest.raises(ValueError, match='one of burned, ring'):
 		services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event))
 	with pytest.raises(ValueError, match='another feature'):
@@ -151,6 +152,7 @@ def test_pairs_the_baci_of_several_affected_areas(monkeypatch, tmp_path):
 	assert [r['region'] for r in res['rows']] == ['fence1', 'around1', 'fence1 - around1', 'fence2', 'around2',
 	                                              'fence2 - around2']
 	assert set(res['metrics']) == {'fence1 | around1', 'fence2 | around2'} and len(res['pairs']) == 2
+	assert all(p['pre_fit']['steps'] > 0 for p in res['pairs'])
 	assert res['rows'][2]['direction'] == 'increase' and res['affected'] == ['fence1', 'fence2']
 	assert os.path.exists(res['csv']) and (res['chart'] is None or os.path.exists(res['chart']))
 	facts = dict(report.item_facts('recovery_metrics', {'region': {'file': 'plots.gpkg'}, 'variable': 'MSAVI2',
@@ -208,3 +210,61 @@ def test_the_fire_of_lanjaron():
 	assert a['direction'] == 'decrease' and abs(a['S95'] - 0.1524) < 0.0005 and a['impact_pct'] == -61.3
 	assert (a['DIT_years'], a['RRT_years'], a['RET_years'], a['recovered_pct']) == (0.52, 6.61, 8.52, 95.4)
 	assert abs(d['S95'] - 0.1493) < 0.0005 and d['RRT_years'] is None and d['RET_years'] == 15.52
+
+
+def test_the_year_of_the_event_is_neither_reference_nor_first_year():
+	"""Annual values dated 1 July: the year whose window (the calendar year, or the season) holds the event is out of
+	the reference and of the first year after it, as part of its images are before the event and part after it."""
+	d = [dt.date(y, 7, 1) for y in range(2010, 2021)]
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3)
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014]
+	assert [x.year for x, k in zip(d, post) if k][0] == 2016 and [x.year for x, k in zip(d, year1) if k] == [2016]
+	# a summer season (06-01 to 08-31) that holds the event: 2015 out; one after it (09-01 to 10-31): 2015 is the first
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['06-01', '08-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2016]
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['09-01', '10-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2015]
+	# a spring season (03-01 to 05-31) before the event: 2015 is in the reference
+	pre, _, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['03-01', '05-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2013, 2014, 2015] and [x.year for x, k in zip(d, year1) if k] == [2016]
+	# a season across the new year (11-01 to 03-31): the window of 2014 ends on 1 April 2015
+	pre, _, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['11-01', '03-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2015]
+	assert recovery.year_window(2015, ['11-01', '03-31']) == (dt.date(2015, 11, 1), dt.date(2016, 4, 1))
+
+
+def test_an_annual_series_has_not_the_year_of_the_event_in_its_reference():
+	"""A drop in August 2010 seen in the yearly values of 2010 (half of the year after it): the reference is 2007-2009
+	(not 2008-2010, lowered by the drop) and the impact is that of 2011, the first whole year after it."""
+	values = {y: 1.0 for y in range(2000, 2021)}
+	values.update({2010: 0.7, 2011: 0.4, 2012: 0.6, 2013: 0.8, 2014: 1.0})
+	rows = [{'date': f'{y}-01-01', 'value': v} for y, v in values.items()]
+	m = recovery.of_series(rows, 'annual', dt.date(2010, 8, 1))
+	assert m['reference']['from'] == '2007-07-01' and m['reference']['to'] == '2009-07-01'
+	assert m['reference']['median'] == 1.0 and m['impact'] == pytest.approx(0.6) and m['direction'] == 'decrease'
+	assert m['anomalies']['reference_years'] == list(range(2000, 2010))
+def test_how_the_control_followed_the_affected_area_before_the_event():
+	"""pre_fit: the correlation of the anomalies (the seasons out: two series with the same season and independent
+	noise have r near 0, not near 1), the standard deviation of the difference and its trend; a warning when the
+	difference had a trend before the event (a control that diverged) or when the anomalies do not go together."""
+	rng = np.random.default_rng(5)
+	n = 12 * 8
+	common_ = rng.normal(0, 0.05, n)  # the weather of the region, in both
+	a = _monthly(2010, 8, lambda i: 0.5 + _season(i) + common_[i] + rng.normal(0, 0.01))
+	c = _monthly(2010, 8, lambda i: 0.4 + _season(i) + common_[i] + rng.normal(0, 0.01))
+	event = dt.date(2016, 8, 1)
+	fit = recovery.pre_fit(a, c, 'monthly', event)
+	assert fit['steps'] == 72 and fit['r'] > 0.9 and fit['difference_sd'] < 0.03
+	assert not fit['trend']['significant'] and recovery.pre_fit_warning(fit) is None
+	noise = _monthly(2010, 8, lambda i: 0.4 + _season(i) + rng.normal(0, 0.05))
+	assert abs(recovery.pre_fit(a, noise, 'monthly', event)['r']) < 0.3  # the season alone does not correlate them
+	drift = _monthly(2010, 8, lambda i: 0.4 + _season(i) + common_[i] + 0.002 * i)  # the control rises before the event
+	fit = recovery.pre_fit(a, drift, 'monthly', event)
+	text = recovery.pre_fit_warning(fit, 'burned', 'ring')
+	assert fit['trend']['significant'] and fit['trend']['sen_per_year'] < 0
+	assert text.startswith('the control ring did not follow the affected area burned: their difference had a trend '
+	                       'before the event (-0.0243 per year, Mann-Kendall p ')
+	opposite = _monthly(2010, 8, lambda i: 0.4 + _season(i) - common_[i])
+	assert 'do not go together (r -' in recovery.pre_fit_warning(recovery.pre_fit(a, opposite, 'monthly', event))
+	assert recovery.pre_fit(a, c, 'monthly', dt.date(2010, 3, 1)) == {'steps': 0, 'r': None, 'difference_sd': None,
+	                                                                    'trend': None}
