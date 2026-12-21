@@ -1981,7 +1981,7 @@ def _trend_or_compare(args, services):
 		_table(_fmt(res['rows']), ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope',
 		                           'intercept'])
 		extra = f" | slope in {res['unit']} / year" if res['unit'] else ' | slope per year'  # no unit given
-		cols = ['series', 'n', 'years', 'tau', 'z', 'p_value', 'z_corrected', 'p_corrected', 'significant', 'slope']
+		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'slope']
 		if res.get('seasonal'):
 			print('\nSeasonal Kendall test of each region over the parts of the year (Hirsch et al. 1982; corrected: with '
 			      'the covariance of the parts, Hirsch & Slack 1984; significant: p_corrected < alpha):')

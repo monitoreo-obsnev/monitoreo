@@ -37,7 +37,7 @@ def test_the_seasonal_kendall_test():
 	assert c['S'] == 222 and c['series'] == 12 and c['n'] == 144 and c['years'] == 12
 	assert c['z'] == pytest.approx(221 / math.sqrt(2552))
 	assert c['z_corrected'] == pytest.approx(221 / math.sqrt(10249.333333333334))
-	assert c['p_corrected'] > c['p_value'] and c['slope'] == pytest.approx(0.14564233239390317)
+	assert c['p_corrected'] > c['p_independent'] and c['slope'] == pytest.approx(0.14564233239390317)
 	assert c['tau'] == pytest.approx(222 / (12 * 66))
 
 
@@ -66,7 +66,7 @@ def test_no_trend_is_rarely_significant():
 	for _ in range(200):
 		x = rng.normal(size=(12, 12)) + rng.normal(size=(12, 1)) * 1.5
 		c = trends.combined_kendall({m: {2000 + y: float(x[y, m]) for y in range(12)} for m in range(12)})
-		naive += c['p_value'] < 0.05
+		naive += c['p_independent'] < 0.05
 		corrected += c['p_corrected'] < 0.05
 	assert corrected <= 20 and naive > 2 * corrected
 
@@ -95,6 +95,6 @@ def test_the_tests_in_earth_engine(tmp_path):
 	for r in res['seasonal']:
 		months = [x for x in res['rows'] if x['region'] == r['region'] and x['n'] >= 2]
 		assert r['series'] == len(months) and r['years'] == 16
-		assert 0 <= r['p_value'] <= 1 and 0 <= r['p_corrected'] <= 1
+		assert 0 <= r['p_independent'] <= 1 and 0 <= r['p_corrected'] <= 1
 	dois = {x.get('doi') for x in res['references']}
 	assert {'10.1029/WR018i001p00107', '10.1029/WR020i006p00727', '10.1021/es051650b'} <= dois

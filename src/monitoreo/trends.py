@@ -52,7 +52,7 @@ the trend of the whole year without the seasonal cycle) or the regions of a part
 2006: a consistent trend over the features of a region, when none of them alone has enough years). S is the sum of the
 S of the series and z = (S - sgn S) / sqrt(variance) (with the correction for continuity of Hirsch et al. 1982). Its
 variance is given twice: the sum of the variances of the series (corrected for ties), the test of independent series
-(p_value), and that plus their covariances (p_corrected, Hirsch & Slack 1984, with the estimator of Dietz & Killeen as
+(p_independent), and that plus their covariances (p_corrected, Hirsch & Slack 1984, with the estimator of Dietz & Killeen as
 they use it with missing years), because the months of a year, or neighbouring regions, are correlated (a dry year
 lowers them all) and then the first test finds a common trend too often. The covariances are estimated from the years
 themselves: with few years (fewer than about 10) they are noisy, and so is p_corrected. The slope is the median of
@@ -706,7 +706,7 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	covariances (kendall_covariance, Hirsch & Slack 1984); z = (S - sgn S) / sqrt(variance) (with the correction for
 	continuity of Hirsch et al. 1982). The slope is the median of the slopes between the pairs of years of each series
 	(not between series: the seasonal or regional Sen slope). {series, n (values), years, S, tau (S / its pairs), z,
-	p_value (independent series), z_corrected, p_corrected (with the covariances), slope}; None with fewer than
+	p_independent (independent series), z_corrected, p_corrected (with the covariances), slope}; None with fewer than
 	COMBINED_MIN series."""
 	used = {k: {y: v for y, v in s.items() if v is not None and math.isfinite(float(v))} for k, s in series.items()}
 	used = {k: s for k, s in used.items() if len(s) >= max(min_years, 2)}
@@ -730,7 +730,7 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	z, zc = z_of(var), z_of(cov)
 	return {'series': len(used), 'n': sum(len(s) for s in used.values()), 'years': len(years), 'S': big_s,
 	        'tau': big_s / pairs if pairs else None, 'z': z,
-	        'p_value': None if z is None else math.erfc(abs(z) / math.sqrt(2)), 'z_corrected': zc,
+	        'p_independent': None if z is None else math.erfc(abs(z) / math.sqrt(2)), 'z_corrected': zc,
 	        'p_corrected': None if zc is None else math.erfc(abs(zc) / math.sqrt(2)),
 	        'slope': _median(slopes) if slopes else None}
 

@@ -175,7 +175,7 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
-  p_value, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
+  p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
   (p_corrected < alpha).
 }
 \description{
