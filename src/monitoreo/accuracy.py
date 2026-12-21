@@ -113,18 +113,26 @@ def olofsson(pairs, counts, pixel_area=1.0):
 	overall = float(np.trace(p))
 	overall_se = float(math.sqrt(np.nansum(w ** 2 * np.where(ni > 1, user * (1 - user) / (ni - 1), 0.0))))
 	area = total * pixel_area
-	notes = [f"the class {classes[i]} has {int(ni[i])} points (fewer than {MIN_PER_CLASS}): its intervals are wide and "
+	single = [classes[i] for i in range(q) if big_n[i] > 0 and ni[i] == 1]
+	if single:  # the variance of a stratum of one point cannot be estimated: the standard errors are not 0 but unknown
+		se_p = np.full(q, np.nan)
+		producer_se = np.full(q, np.nan)
+		overall_se = float('nan')
+	notes = [f"the classes {', '.join(map(str, single))} of the map have a single labelled point: the variance of their "
+	         'stratum cannot be estimated, so no standard error nor interval is given; label 2 or more (50 better)'
+	         ] if single else []
+	notes += [f"the class {classes[i]} has {int(ni[i])} points (fewer than {MIN_PER_CLASS}): its intervals are wide and "
 	         'unsure' for i in range(q) if 0 < ni[i] < MIN_PER_CLASS]
 
 	def num(x):
 		return None if x is None or not np.isfinite(x) else float(x)
 	return {'classes': classes, 'matrix': n.astype(int).tolist(), 'proportions': p.tolist(),
 	        'area': {k: {'mapped': float(big_n[i] * pixel_area), 'adjusted': float(col[i] * area),
-	                     'se': float(se_p[i] * area), 'ci95': float(Z95 * se_p[i] * area),
+	                     'se': num(se_p[i] * area), 'ci95': num(Z95 * se_p[i] * area),
 	                     'user': num(user[i]) if ni[i] else None, 'user_se': num(user_se[i]) if ni[i] else None,
 	                     'producer': num(producer[i]), 'producer_se': num(producer_se[i]), 'points': int(ni[i])}
 	                 for i, k in enumerate(classes)},
-	        'overall': overall, 'overall_se': overall_se, 'notes': notes}
+	        'overall': overall, 'overall_se': num(overall_se), 'notes': notes}
 
 
 def _fit(cbi, index):
@@ -158,6 +166,9 @@ def calibrate(cbi, index, boot=BOOTSTRAP, seed=0):
 		raise ValueError(f'the calibration needs 10 plots with a CBI and a value of the index at least: {len(cbi)} given')
 	if cbi.min() < 0 or cbi.max() > 3:
 		raise ValueError('the CBI (and the GeoCBI) goes from 0 to 3')
+	if np.ptp(cbi) < 0.5:
+		raise ValueError(f'the CBI of the plots spans {np.ptp(cbi):.2g} only: the calibration needs plots of several '
+		                 'severities (unburned to high)')
 	a, b, c, ss = _fit(cbi, index)
 	tss = float(((index - index.mean()) ** 2).sum())
 	loo = []
@@ -167,13 +178,14 @@ def calibrate(cbi, index, boot=BOOTSTRAP, seed=0):
 		loo.append(float(_predict(fa, fb, fc, cbi[i]) - index[i]))
 	rng = np.random.default_rng(seed)
 	limits = np.array(list(CBI_LIMITS.values()))
-	draws = []
+	draws, edges = [], []
 	for _ in range(int(boot)):
 		k = rng.integers(0, len(cbi), len(cbi))
 		if np.ptp(cbi[k]) == 0:
 			continue
 		fa, fb, fc, _ = _fit(cbi[k], index[k])
 		draws.append(_predict(fa, fb, fc, limits))
+		edges.append((fa, fb, fc, fc in (C_GRID[0], C_GRID[-1])))
 	draws = np.array(draws)
 	at = _predict(a, b, c, limits)
 	thresholds = {name: {'value': float(at[i]),
@@ -181,6 +193,13 @@ def calibrate(cbi, index, boot=BOOTSTRAP, seed=0):
 	                     if len(draws) else None}
 	              for i, name in enumerate(CBI_LIMITS)}
 	notes = []
+	if c in (C_GRID[0], C_GRID[-1]):
+		notes.append(f'the exponent c of the fit is at the end of its range ({c:g}, of {C_GRID[0]:g} to {C_GRID[-1]:g}): '
+		             'the curve does not describe these plots well; do not use its thresholds')
+	edge = float(np.mean([d[3] for d in edges])) if edges else 0.0
+	if edge > 0.05:
+		notes.append(f'{100 * edge:.0f} % of the bootstrap fits have the exponent at the end of its range: the '
+		             'intervals may be too narrow')
 	if len(cbi) < 30:
 		notes.append(f'{len(cbi)} plots: few for thresholds (wide intervals); the fit may follow these plots more than the '
 		             'fires (overfitting): compare loo_rmse with rmse')

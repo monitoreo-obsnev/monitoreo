@@ -171,3 +171,33 @@ def test_the_commands_of_the_accuracy_and_the_calibration(tmp_path, capsys):
 	assert len(res['sensitivity']) == len(accuracy.SHIFTS) and res['areas'][0]['class'] == 'unchanged'
 	with pytest.raises(SystemExit, match='ERROR'):
 		cli.main(['calibrate-severity', plots, '--index-field', 'nope'])
+
+
+def test_the_band_of_the_classes_and_the_strata_of_one_point(tmp_path):
+	"""A GeoTIFF of burn_severity (dnbr first, severity second): the sample takes the band severity; a continuous band
+	is refused; a stratum with one labelled point gives no standard errors (unknown, not 0); plots of one CBI and a
+	fit at the end of the range of c are said."""
+	from osgeo import gdal, osr
+	path = str(tmp_path / 'burn.tif')
+	ds = gdal.GetDriverByName('GTiff').Create(path, 30, 30, 2, gdal.GDT_Float32)
+	ds.SetGeoTransform([500000, 30, 0, 4100000, 0, -30])
+	srs = osr.SpatialReference()
+	srs.ImportFromEPSG(25830)
+	ds.SetProjection(srs.ExportToWkt())
+	rng = np.random.default_rng(0)
+	ds.GetRasterBand(1).WriteArray(rng.uniform(-0.2, 1, (30, 30)))
+	ds.GetRasterBand(1).SetDescription('dnbr')
+	ds.GetRasterBand(2).WriteArray(np.repeat(np.arange(3), 300).reshape(30, 30).astype(float))
+	ds.GetRasterBand(2).SetDescription('severity')
+	ds = None
+	s = services.accuracy_sample(path, path=str(tmp_path / 's.gpkg'))
+	assert set(s['per_class']) == {0, 1, 2}
+	with pytest.raises(ValueError, match='not class codes'):
+		services.accuracy_sample(path, band='dnbr', path=str(tmp_path / 's2.gpkg'))
+	res = accuracy.olofsson([(1, 1), (2, 2), (2, 2), (2, 1)], {1: 100, 2: 900}, 0.09)
+	assert res['area'][1]['se'] is None and res['overall_se'] is None and 'single labelled point' in res['notes'][0]
+	with pytest.raises(ValueError, match='several'):
+		accuracy.calibrate([1.0] * 12 + [1.2] * 3, list(range(15)))
+	cbi = np.linspace(0, 3, 40)
+	steep = accuracy.calibrate(cbi, np.exp(5 * cbi) / 1e4, boot=20)
+	assert any('end of its range' in n for n in steep['notes'])

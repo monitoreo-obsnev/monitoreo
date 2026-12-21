@@ -1581,7 +1581,7 @@ SAMPLE_TYPES = {'point': int, 'row': int, 'column': int, 'x': float, 'y': float,
                 'reference_class': int}
 
 
-def _class_raster(path, band=None):
+def _class_raster(path, band=None, classes=False):
 	"""(array of the band BAND (its name or number from 1; default the first) of the GeoTIFF PATH, NaN without value,
 	geotransform, projection, area of a pixel in ha). ValueError for a raster in degrees (its pixels have no single
 	area)."""
@@ -1590,9 +1590,11 @@ def _class_raster(path, band=None):
 	gdal.UseExceptions()
 	ds = gdal.Open(str(path))
 	k = 1
+	names = [ds.GetRasterBand(i).GetDescription() for i in range(1, ds.RasterCount + 1)]
 	if band is not None:
-		names = [ds.GetRasterBand(i).GetDescription() for i in range(1, ds.RasterCount + 1)]
 		k = names.index(band) + 1 if band in names else int(band)
+	elif classes and 'severity' in names:  # the GeoTIFF of burn_severity: its classes, not the dNBR of its first band
+		k = names.index('severity') + 1
 	b = ds.GetRasterBand(k)
 	arr = b.ReadAsArray().astype(float)
 	nodata = b.GetNoDataValue()
@@ -1600,6 +1602,13 @@ def _class_raster(path, band=None):
 		arr[arr == nodata] = np.nan
 	gt, proj = ds.GetGeoTransform(), ds.GetProjection()
 	srs = osr.SpatialReference(wkt=proj)
+	if not proj or gt[2] or gt[4]:
+		raise ValueError(f'{path}: the raster has no CRS or is rotated: give it north up in a projected CRS (metres)')
+	if classes:
+		v = arr[np.isfinite(arr)]
+		if v.size and not np.all(v == np.round(v)):
+			raise ValueError(f'{path}: band {names[k - 1] or k} has values that are not class codes (whole numbers): '
+			                 'give the band of the classes (band)')
 	if srs.IsGeographic():
 		raise ValueError(f'{path}: the raster is in degrees; give it in a projected CRS (metres), e.g. that of '
 		                 'download_image with crs auto, so that its pixels have an area')
@@ -1609,7 +1618,7 @@ def _class_raster(path, band=None):
 @_cited
 def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per_class=accuracy.MIN_PER_CLASS):
 	"""A stratified random sample of the map of classes MAP_PATH (a GeoTIFF of class codes in a projected CRS, its band
-	BAND; e.g. the severity classes of burn_severity) to assess its accuracy (Olofsson et al. 2014: see
+	BAND, by default the band severity if it has one, e.g. that of burn_severity, else the first) to assess its accuracy (Olofsson et al. 2014: see
 	monitoreo.accuracy): POINTS points (default MIN_PER_CLASS per class and 50 more per class), MIN_PER_CLASS at least in
 	each class and the rest in proportion to their area, at random inside each class (reproducible with SEED), written
 	to PATH (a vector file of points at the centres of their pixels, in the CRS of the map: the fields point, row,
@@ -1618,7 +1627,7 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 	'mapped_ha': {class: ha}}."""
 	import numpy as np
 	from osgeo import ogr, osr
-	arr, gt, proj, ha = _class_raster(map_path, band)
+	arr, gt, proj, ha = _class_raster(map_path, band, classes=True)
 	codes = arr[np.isfinite(arr)]
 	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
 	if not counts:
@@ -1674,7 +1683,7 @@ def adjusted_area(map_path, sample_path, reference_field='reference_class', map_
 	points, mapped_ha, adjusted_ha, se_ha, ci95_ha, user, user_se, producer, producer_se}], 'matrix', 'classes',
 	'overall', 'overall_se', 'points', 'unlabelled', 'notes', 'title'}."""
 	import numpy as np
-	arr, _, _, ha = _class_raster(map_path, band)
+	arr, _, _, ha = _class_raster(map_path, band, classes=True)
 	codes = arr[np.isfinite(arr)]
 	counts = {int(k): int((codes == k).sum()) for k in np.unique(codes)}
 	rows = _read_points(sample_path, [map_field, reference_field])
