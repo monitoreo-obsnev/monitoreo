@@ -2138,9 +2138,9 @@ def test_manual_with_the_articles_of_the_team(tmp_path):
 	"""The real pages Publicaciones and Publications of the wiki (with a page of concepts): an example question finds
 	an article of the team; a question about a concept still finds the concept."""
 	from monitoreo import manual
-	wiki = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), '..', 'monitoreo.wiki')
+	wiki = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'wiki')
 	if not os.path.exists(os.path.join(wiki, 'Publicaciones.md')):
-		pytest.skip('no clone of the wiki with the page Publicaciones next to this repository')
+		pytest.skip('no page Publicaciones in wiki/ of this repository')
 	for name in ('Publicaciones', 'Publications'):
 		with open(os.path.join(wiki, name + '.md'), encoding='utf-8') as f:
 			(tmp_path / f'{name}.md').write_text(f.read(), encoding='utf-8')

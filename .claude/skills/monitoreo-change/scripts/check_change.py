@@ -2,7 +2,7 @@
 
 Run it from the root of the repository, with a Python that has earthengine-api (the environment of environment.yml):
 
-    python .claude/skills/monitoreo-change/scripts/check_change.py [--no-fetch] [--tests] [--wiki ../monitoreo.wiki]
+    python .claude/skills/monitoreo-change/scripts/check_change.py [--no-fetch] [--tests] [--wiki wiki]
 
 It reads and computes nothing in Earth Engine, and changes no file. It checks:
 
@@ -364,15 +364,13 @@ def check_gee(now):
 def check_wiki(wiki, now, new):
 	print('\n== Wiki')
 	if not wiki or not os.path.isdir(wiki):
-		say('WARN', f'no clone of the wiki at {wiki} (git clone git@github.com:monitoreo-obsnev/monitoreo.wiki.git): '
-		            'its pages are not checked')
+		say('WARN', f'no wiki at {wiki} (the folder wiki/ of this repository): its pages are not checked')
 		return
-	branch = git('branch', '--show-current').stdout.strip()
-	wiki_branches = subprocess.run(['git', 'branch', '--list', branch], cwd=wiki, capture_output=True, text=True).stdout
-	if branch and branch not in ('main', 'master') and wiki_branches.strip():
-		say('OK', f'the wiki has a branch {branch}')
+	changed = git('diff', '--name-only', 'origin/main...HEAD', '--', os.path.relpath(wiki, ROOT)).stdout.split()
+	if changed:
+		say('OK', f'the branch changes {len(changed)} files of the wiki')
 	elif new:
-		say('WARN', f'the wiki has no branch {branch}: document the change there (Spanish and English pages)')
+		say('WARN', 'the branch adds variables but changes no page of wiki/: document them (Spanish and English pages)')
 	for page in ('Conceptos.md', 'Concepts.md'):
 		path = os.path.join(wiki, page)
 		if not os.path.exists(path):
@@ -381,13 +379,9 @@ def check_wiki(wiki, now, new):
 		missing = sorted({i for _, i, _, _, _ in now if not mentioned(text, i, None)})  # by index: its table
 		level = 'FAIL' if any(i in missing for _, i, _, _, _ in new) else 'WARN'
 		if missing:
-			say(level, f'{page} (wiki branch {current_branch(wiki)}) does not name: {", ".join(missing)}')
+			say(level, f'wiki/{page} does not name: {", ".join(missing)}')
 		else:
 			say('OK', f'{page} names every variable')
-
-
-def current_branch(repo):
-	return subprocess.run(['git', 'branch', '--show-current'], cwd=repo, capture_output=True, text=True).stdout.strip()
 
 
 # Generated files ------------------------------------------------------------------------------------------------
@@ -514,7 +508,7 @@ def main():
 	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 	parser.add_argument('--no-fetch', action='store_true', help=f'do not fetch origin before comparing with {MAIN}')
 	parser.add_argument('--tests', action='store_true', help='also run the offline tests')
-	parser.add_argument('--wiki', default=os.path.join('..', 'monitoreo.wiki'), help='the clone of the wiki')
+	parser.add_argument('--wiki', default='wiki', help='the pages of the wiki (the folder wiki/ of this repository)')
 	parser.add_argument('--base', default=MAIN, help='the branch to compare with (default: origin/main)')
 	args = parser.parse_args()
 	MAIN = args.base

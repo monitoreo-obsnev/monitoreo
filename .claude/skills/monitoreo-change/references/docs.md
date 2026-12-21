@@ -3,11 +3,10 @@
 ## Where it goes
 
 - **The wiki** of `monitoreo-obsnev/monitoreo` holds the manual of every tool, the concepts and the notes for
-  developers. It is a git repository of its own, with a flat folder of Markdown pages and only the branch `master`:
-
-  ```bash
-  git clone git@github.com:monitoreo-obsnev/monitoreo.wiki.git ../monitoreo.wiki   # once, next to this repository
-  ```
+  developers. Its pages live in the folder `wiki/` of this repository (a flat folder of Markdown pages, with
+  `images/` and `scripts/sidebar.py`), and the workflow **Wiki** (`.github/workflows/wiki.yml`) copies them over the
+  `master` of the wiki repository (`monitoreo-obsnev/monitoreo.wiki`) each time `main` changes them (team decision,
+  2026-12-21, as in `ecoser`). The wiki repository is no longer cloned nor pushed by hand.
 
 - **`README.md`** has only the table of tools (with links to their wiki pages), how to cite (DOI) and the
   acknowledgements with the logos, first in Spanish and then in English, and at the end the changelog, in English
@@ -53,17 +52,19 @@ with the same content:
 
 ## How to publish it
 
-GitHub only shows the wiki's `master`, and the wiki has no pull requests. So:
+GitHub shows the wiki's `master`, and the workflow **Wiki** is the only one that writes it:
 
-1. In `../monitoreo.wiki`, `git fetch && git switch -c <same name as the code branch> origin/master`.
-2. Edit the Spanish and English pages, and commit, with a message in the language of the page edited (the history mixes
-   both).
-3. Mention the wiki branch and its pages in the code PR, with what changes in each: the branch stays on this computer
-   until the merge.
-4. As soon as the code PR is merged, without asking again (team decision, 2026-11-09): fetch, merge the branch into an
-   up-to-date `master`, push it and tell the developer. If two branches changed the same lines, keep both sides, as in
-   the code; if a conflict cannot be resolved that way, ask. Never push the wiki before its code is merged: it would
-   document something users don't have yet. A change of the wiki alone that the developer asked for (documentation,
-   without code) is merged into `master` and pushed when it is done, also without asking again.
-5. Then delete the wiki branch: `git branch -d <branch>`, and `git push origin --delete <branch>` if it was ever
-   pushed. Merged branches are always deleted.
+1. Edit the Spanish and English pages in `wiki/` on the branch of the change, and commit them with the code they
+   document (a message in English, as the other commits). After adding, renaming or removing a section or a page, run
+   `python wiki/scripts/sidebar.py` (it rewrites `wiki/_Sidebar.md`).
+2. The PR shows the pages with the code; the reviewers read both. If two branches changed the same lines, keep both
+   sides when merging `main`, as in the code.
+3. When the PR is merged, the workflow **Wiki** publishes `wiki/` (pages deleted from `wiki/` are deleted from the
+   wiki). Check its run: `gh run list --workflow wiki.yml --limit 1`. It uses the token of the workflow, or the secret
+   `WIKI_TOKEN` (a token with write access to the wiki) if a run fails because the token cannot push.
+4. Never edit the wiki in the web editor of GitHub: the next run overwrites it. Documentation alone that the developer
+   asked for is a PR that changes only `wiki/`: open it and merge it when **Tests** is green, without asking again; it
+   needs no release.
+
+Links between pages are `[text](Page-name#anchor)`, as before: the folder `wiki/` is published as the root of the wiki,
+so the links of the pages do not name it.
