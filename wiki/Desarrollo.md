@@ -27,8 +27,9 @@ siguen el mismo camino:
 4. **Pruebas** que cubren el cambio, y las pruebas sin conexión pasan (ver [Pruebas](#pruebas)). Si cambió el
    roxygen de R, la ayuda se regenera con roxygen2. Si cambió el catálogo, la app de Earth Engine se rehace con
    `gee/build.py`; la prueba `test_app_has_the_catalog` avisa si no.
-5. **La wiki**, en las páginas en español y en inglés, en una rama de la wiki con el mismo nombre. Si cambian sus
-   secciones o sus páginas, la barra lateral (con todas las secciones) se rehace con `python scripts/sidebar.py`.
+5. **La wiki**, en las páginas en español y en inglés de la carpeta `wiki/` del repositorio, en la misma rama y el
+   mismo pull request que el código. Si cambian sus secciones o sus páginas, la barra lateral (con todas las
+   secciones) se rehace con `python wiki/scripts/sidebar.py`; la prueba `tests/test_wiki_folder.py` avisa si no.
 6. **El registro de cambios** (*changelog*), al final del `README.md`: lo que notan los usuarios va, en inglés, bajo
    `### Unreleased`, una línea por cambio con las herramientas a las que llega:
    `- **QGIS plugin, Earth Engine app**: <lo que reciben los usuarios>.`, o
@@ -43,10 +44,12 @@ siguen el mismo camino:
    request solo se fusiona con ese flujo en verde (la protección de `main` puede exigirlo). Lo fusiona quien lo abrió
    cuando está listo y en verde
    (`gh pr checks <n> --watch` y luego `gh pr merge <n> --merge --delete-branch`); a `main` no se sube nada
-   directamente. Justo después, la rama de la wiki se fusiona en su `master` y se sube.
+   directamente. Al fusionarlo, el flujo **Wiki** (`.github/workflows/wiki.yml`) copia `wiki/` en el `master` de la
+   wiki y la publica: nadie sube la wiki a mano ni la edita en el editor web de GitHub, que la siguiente ejecución
+   sobrescribe (decisión del equipo de 2026-12-21).
 9. **Las ramas fusionadas se borran siempre.** El flujo `.github/workflows/delete-merged-branch.yml` borra la rama
    de GitHub al fusionar su pull request. En local se borran con `git branch -d <rama>` (no borra una rama sin
-   fusionar), igual que la de la wiki. Con `git config fetch.prune true`, `git fetch` olvida las ramas borradas en
+   fusionar). Con `git config fetch.prune true`, `git fetch` olvida las ramas borradas en
    GitHub.
 
 **Con Claude Code**, el repositorio trae esta metodología como un *skill*, `monitoreo-change`
@@ -64,16 +67,16 @@ El comprobador mira:
   rama atrasada seguiría las reglas antiguas hasta fusionar `main`);
 - en una versión: que su etiqueta es nueva y posterior a la última, y que no hay otra versión en curso;
 - las referencias, los datos y las unidades UDUNITS de cada variable;
-- que la app de Earth Engine, la wiki (con `--wiki`) y la ayuda de las herramientas conocen las variables nuevas;
+- que la app de Earth Engine, la wiki (`wiki/`) y la ayuda de las herramientas conocen las variables nuevas;
 - la ayuda de R, `.zenodo.json` y las versiones;
 - el registro de cambios del README: su formato, su última versión frente a las de los ficheros y, si la rama cambia
   lo que reciben los usuarios, que tenga sus líneas.
 
 Claude pide permiso antes de subir una rama, de abrir o fusionar un pull request, de actualizar la app de Earth Engine
 en el Code Editor o de desplegar el intermediario de la cuenta compartida; el issue que anuncia un cambio lo abre sin
-preguntar. Tras cada fusión sube la wiki y, si
-cambia lo que reciben los usuarios, publica una versión, sin volver a preguntar; la documentación que le pidas sin
-código la sube al terminarla (decisiones del equipo de 2026-11-09).
+preguntar. Tras cada fusión que cambia lo que reciben los usuarios publica una versión, sin volver a preguntar
+(decisión del equipo de 2026-11-09); la documentación que le pidas sin código va en un pull request que solo cambia
+`wiki/`, que abre y fusiona cuando **Tests** está en verde, también sin volver a preguntar (2026-12-21).
 Antes de calcular en Earth Engine, dice con qué proyecto lo hará. Para mejorar el skill, cámbialo en un pull request
 como cualquier otro cambio; `evals/` tiene sus casos de prueba. Cada uno tiene su propio Claude, y la memoria de uno
 no la ven los demás: las decisiones del equipo van al skill o a `CLAUDE.md`, en un pull request, nunca solo a la
