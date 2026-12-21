@@ -94,7 +94,7 @@ Lists of variables are written out in several places. Find them all, in this rep
 
 ```bash
 git grep -n -E "LSWI, NDSI|NDVI, EVI" -- . ':!gee/*.js'
-grep -n -E "LSWI, NDSI|NDVI, EVI" ../monitoreo.wiki/*.md
+grep -n -E "LSWI, NDSI|NDVI, EVI" wiki/*.md
 ```
 
 and add the new variable where it belongs:
@@ -130,7 +130,7 @@ Run the offline tests, and the checker of the skill.
 
 ## 7. The wiki
 
-In both `Conceptos.md` and `Concepts.md`:
+In both `wiki/Conceptos.md` and `wiki/Concepts.md`:
 
 - a row in the table of `## Variables`;
 - a subsection in `## Qué mide cada variable` / `## What each variable measures`, saying what it measures, its formula,

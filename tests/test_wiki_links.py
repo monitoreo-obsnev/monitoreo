@@ -11,7 +11,7 @@ import pytest
 
 from monitoreo import catalog, readme, wiki
 
-WIKI = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'monitoreo.wiki')
+WIKI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'wiki')  # the pages of the wiki
 
 
 def test_every_variable_of_the_catalog_has_its_section():
@@ -27,7 +27,7 @@ def test_every_variable_of_the_catalog_has_its_section():
 	assert wiki.variable_section('PRECIP')['title'].startswith('Climate') and wiki.variable_section('UNKNOWN') is None
 
 
-@pytest.mark.skipif(not os.path.isdir(WIKI), reason='the clone of the wiki is not next to the repository')
+@pytest.mark.skipif(not os.path.isdir(WIKI), reason='no folder wiki/ in this checkout')
 def test_the_headings_are_those_of_the_wiki():
 	for page, i in (('Conceptos', 0), ('Concepts', 1)):
 		with open(os.path.join(WIKI, page + '.md'), encoding='utf-8') as f:

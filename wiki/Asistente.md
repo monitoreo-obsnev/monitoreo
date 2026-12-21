@@ -1,0 +1,816 @@
+*[English version](Assistant)*
+
+# Asistente de IA
+
+El asistente es una forma más sencilla de usar el [servidor MCP](MCP): un chat en una ventana propia, en tu
+ordenador, con el modelo de lenguaje de MonitorEO, **Claude Sonnet 5.5** de Anthropic, que funciona en la nube a
+través de MonitorEO, sin instalar nada ni tener cuenta ni clave; o, si lo prefieres, con un modelo abierto que funciona
+en tu propio ordenador (con [Ollama](https://ollama.com)), que responde peor (ver [Qué modelo](#qué-modelo)). Le pides en lenguaje natural lo que quieres calcular, por ejemplo *"Serie mensual del NDVI en el
+Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Los títulos de los resultados, sus tablas y los informes siguen en inglés. El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
+muestra los mapas de Earth Engine (pinchando en un píxel, su valor y su serie temporal) y reúne los resultados en un
+informe para imprimir o guardar en PDF.
+
+**El asistente no interpreta los resultados.** Las cifras, gráficas y mapas van directamente a tu pantalla y al
+informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
+describirlos ni sacar conclusiones. Las anomalías estandarizadas y la recuperación tras una perturbación (sus episodios,
+S95, RRT...) son la excepción: se muestran y van al informe como los demás, y al modelo le llegan también sus valores,
+para decir qué episodios o tiempos hay. Si se lo pides, responde que la interpretación corresponde a personal técnico. Sí
+aconseja sobre qué variable, sensor, periodo o herramienta conviene, con la información del catálogo de MonitorEO,
+responde preguntas sobre MonitorEO con este manual (la wiki), lee los documentos que le subas para entender tu
+pregunta (un informe que replicar, una tabla de tus parcelas: ver [Tus documentos](#tus-documentos-informes-y-tablas))
+y, si algo no se puede hacer con el asistente, te dice qué otra herramienta de MonitorEO lo hace.
+
+Usa las mismas herramientas que el [servidor MCP](MCP), con los mismos resultados. La diferencia es para quién está
+pensado:
+
+| | Asistente | MCP con Claude u otro asistente |
+|---|---|---|
+| Modelo de lenguaje | El de MonitorEO en la nube (Claude Sonnet 5.5) o uno abierto en tu ordenador (Ollama) | El de tu cliente: Claude, etc. |
+| Los resultados | Se muestran, sin interpretar | El asistente los lee y los explica |
+| Informes | HTML para imprimir o guardar en PDF | Lo que pidas al asistente |
+| Herramientas | Las de cálculo, las descargas de GeoTIFF y las exportaciones a Google Drive | Todas, también la publicación en el visor (administradores) |
+| Instalación | Un instalador (doble clic en Windows; en macOS, doble clic o una orden en el Terminal; una orden en Ubuntu); con el modelo de MonitorEO, nada más que descargar; con uno de tu ordenador (opcional), el asistente lo descarga la primera vez | Paquete de Python y un cliente MCP |
+
+## Dónde se calcula
+
+- **Los cálculos**, en Google Earth Engine, con la **cuenta compartida de MonitorEO** o, si escribes tu proyecto en
+  **Settings** (la configuración), con **tu cuenta de Google y tu proyecto** de Google Cloud (cuentan en su cuota), igual que en
+  QGIS, Python o el MCP. Ojo: según las condiciones de Google, la gestión operativa de una administración necesita un
+  proyecto comercial de Earth Engine, no uno de uso no comercial como el de la cuenta compartida (ver
+  [Cuenta de Earth Engine](Cuenta-de-Earth-Engine#uso-no-comercial-y-uso-comercial)).
+- **El modelo de lenguaje**, por defecto el de MonitorEO: **Claude Sonnet 5.5**, de Anthropic, a través del servidor
+  de MonitorEO (no hace falta cuenta ni clave). Solo recibe el texto de la conversación, que va a Anthropic, que no lo
+  usa para entrenar sus modelos ([sus condiciones](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
+  Si se acaban los créditos de MonitorEO en Anthropic, responde **Gemini 3.8 Flash**, de Google, que con el nivel de
+  pago de su API tampoco usa la conversación para mejorar sus productos ([sus condiciones](https://aistudio.google.com/docs/terms)).
+  Si el modelo de MonitorEO no responde y en Ajustes está **Automatic** (por defecto) o **GLM**, responde **GLM**, de
+  [Z.ai](https://z.ai) (Zhipu), y la conversación va a Z.ai: con tu propia clave, directamente; sin ella, a través del
+  servidor de MonitorEO, con su clave de respaldo. Con **un modelo de tu ordenador** (ver [Qué modelo](#qué-modelo)),
+  la conversación no sale de él.
+- **Tus áreas de estudio** se envían a Earth Engine para calcular sobre ellas; el modelo solo ve su nombre.
+- **Tus documentos** se leen en tu ordenador y **su texto va al modelo de lenguaje**: con el modelo de MonitorEO, a
+  Anthropic (o a Google, si responde Gemini), con las condiciones de arriba; con GLM, a Z.ai; con un modelo de tu ordenador, no sale de
+  él. No subas documentos confidenciales si usas el modelo de la nube.
+
+La ventana lo recuerda en su cabecera, con el proyecto y el modelo que usa. Con la cuenta compartida tienes tus
+**research EECUs** de cálculo de Earth Engine (100 EECU-h al mes, solo para investigación); cuando se acaban, hay que
+pasar a tu cuenta (el error lo dice). Cuando Earth Engine pone el proyecto en modo restringido, el asistente lo avisa en
+la conversación. El asistente no muestra los EECU gastados: su cuenta no era la de Earth Engine
+(ver [Conceptos](Conceptos#eecu-y-research-eecus)).
+
+## Instalación
+
+El instalador lo hace todo, sin permisos de administrador ni saber usar una terminal.
+
+1. **Cuenta y proyecto de Earth Engine**, solo si quieres calcular con los tuyos: ver
+   [Cuenta de Earth Engine](Cuenta-de-Earth-Engine). Sin ellos, el asistente usa la cuenta
+   compartida de MonitorEO.
+2. **Abre el instalador**:
+   - **macOS**: elige cómo instalarlo, con una orden en el Terminal o con el archivo `.command`. Los dos instalan
+     lo mismo. Con las dos, si macOS pregunta si **Terminal** puede acceder a los archivos de tu carpeta
+     **Escritorio** (o, con el archivo `.command`, de **Descargas**), pulsa **Permitir**: el instalador deja la app en
+     el Escritorio.
+
+     **Con el Terminal** (sin permitir nada en Privacidad y seguridad): abre el **Terminal** (pulsa `Cmd+Espacio`,
+     escribe *Terminal* e Intro), pega esta orden y pulsa Intro:
+
+     ```bash
+     /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/monitoreo-obsnev/monitoreo/main/installer/macos/instalar.sh)"
+     ```
+
+     Es la única vez que hace falta el Terminal. macOS bloquea los programas sin firmar que se descargan con el
+     navegador, y el instalador no está firmado; lo que descarga esta orden no se bloquea. Paso a paso:
+
+     <img src="images/asistente-mac-1-terminal.png" width="600" alt="Paso 1: Cmd y Espacio abren la búsqueda de Spotlight; se escribe Terminal y se pulsa Intro con la aplicación Terminal seleccionada">
+
+     <img src="images/asistente-mac-2-orden.png" width="600" alt="Paso 2: en la ventana del Terminal se pega la orden de instalación con Cmd y V, detrás de usuario@Mac ~ %, y se pulsa Intro">
+
+     <img src="images/asistente-mac-3-listo.png" width="600" alt="Paso 3: el Terminal muestra los pasos 1/3, 2/3 y 3/3 y termina con Listo; el asistente se abre en su ventana y el Terminal ya se puede cerrar">
+
+     **Con el archivo `.command`, sin escribir nada**: descarga
+     [asistente-monitoreo-macos.zip](https://github.com/monitoreo-obsnev/monitoreo/releases/latest/download/asistente-monitoreo-macos.zip) y ábrelo con doble
+     clic (Safari lo descomprime solo). Dentro está **Install the MonitorEO AI assistant.command**, el mismo instalador;
+     va en un zip para que no pierda el permiso de ejecutarse. Haz doble clic en él. Como no está firmado, la
+     primera vez macOS no lo abre: avisa «No se ha abierto…» o «Apple no ha podido verificar…». Para permitirlo, una
+     sola vez:
+
+     1. Pulsa **Aceptar** (no **Trasladar a la Papelera**; en el español de América, **Listo** y no **Mover al
+        basurero**).
+     2. Abre el menú Apple > **Ajustes del Sistema** > **Privacidad y seguridad** y baja hasta **Seguridad**, donde
+        avisa de que se ha bloqueado *Install the MonitorEO AI assistant.command*.
+     3. Pulsa **Abrir igualmente** (en el español de América, **Abrir de todos modos**). El botón sale durante una
+        hora después del aviso: si no está, haz doble clic otra vez en el archivo y vuelve a **Privacidad y
+        seguridad**.
+     4. macOS vuelve a preguntar si quieres abrirlo: pulsa otra vez **Abrir igualmente** y, cuando lo pida, confirma
+        con tu contraseña del Mac o con Touch ID (si tu usuario no es administrador, con la de un administrador). Se
+        abre el Terminal con el instalador; si no, haz doble clic otra vez en el archivo, que ya no se bloquea.
+
+     En macOS 14 (Sonoma) o anterior basta con hacer clic derecho (o Control+clic) en el archivo, **Abrir** y otra
+     vez **Abrir**. Si tu Mac lo gestiona tu organización y no aparece **Abrir igualmente**, instálalo con la orden del
+     Terminal.
+   - **Windows 10 u 11**: descarga
+     [asistente-monitoreo-windows.zip](https://github.com/monitoreo-obsnev/monitoreo/releases/latest/download/asistente-monitoreo-windows.zip), ábrelo y haz doble clic en
+     **Install the MonitorEO AI assistant.bat**. Como no está firmado, Windows puede avisar «Windows protegió su PC»:
+     pulsa **Más información** y **Ejecutar de todas formas**.
+   - **Ubuntu 22.04, 24.04 o 26.04 LTS** (en un PC o en ARM): abre la **Terminal** (pulsa `Ctrl+Alt+T`), pega esta
+     orden con `Ctrl+Mayús+V` y pulsa Intro:
+
+     ```bash
+     bash -c "$(wget -qO- https://raw.githubusercontent.com/monitoreo-obsnev/monitoreo/main/installer/linux/instalar.sh)"
+     ```
+
+     No pide tu contraseña, porque no toca el sistema. Además instala la ventana del asistente (Qt WebEngine), así
+     que en Ubuntu son unos 0,6 GB de descarga y 2,5 GB en disco.
+
+   Se abre una ventana que va contando lo que hace. Descarga e instala Python, Earth Engine, GDAL y MonitorEO en la
+   carpeta `MonitorEO` de tu usuario (unos 0,2 GB de descarga y 1 GB en disco, y en Windows 0,3 y 1,7 GB; en un Mac, un minuto). No hay que
+   escribir nada.
+3. Al terminar se abre el asistente en su ventana, y en el **Escritorio** queda **MonitorEO AI Assistant** (una
+   app en macOS, un acceso directo en Windows y en Ubuntu, donde está también entre las aplicaciones: pulsa la tecla
+   Super y escribe *MonitorEO*) para abrirlo otra vez con doble clic, sin Terminal ni consola. La
+   ventana del instalador ya se puede cerrar. Para cerrar el asistente, cierra su ventana (o, en macOS, `Cmd+Q`); con
+   un modelo de tu ordenador, se cierra también su motor. Si está calculando, antes pregunta, porque el cálculo se
+   perdería.
+4. En **Settings** (Configuración), la primera vez:
+   - **Earth Engine account**: sin hacer nada, el asistente calcula con la cuenta compartida de MonitorEO. Para
+     calcular con la tuya (y exportar a Google Drive), pulsa **Use my Google account**, que abre el navegador
+     para iniciar sesión como `earthengine authenticate` (una vez por ordenador; vale también para QGIS, Python, R y
+     el MCP), y elige en la lista **Your project (optional)** el de tu cuenta registrado en Earth Engine: la lista tiene los
+     proyectos que encuentra, **The shared account of MonitorEO (no project)** y **Another project… (write it)**, para
+     escribir uno (el que ves arriba a la derecha en el Code Editor) con **Save**; **Look again** los busca otra vez.
+     Google no deja que MonitorEO liste todos tus proyectos, así que da los que encuentra (el de `earthengine
+     set_project`, los de la CLI de Google Cloud, el `ee-<usuario>` que crea el registro de Earth Engine, los de
+     BigQuery y, si uno de ellos tiene activada la API Resource Manager, todos), cada uno comprobado en Earth Engine
+     sin calcular: si no está el tuyo, escríbelo ([Cuenta de Earth Engine](Cuenta-de-Earth-Engine#3-tu-proyecto-en-monitoreo)).
+     Para volver a la cuenta compartida, elige **The shared account of MonitorEO (no project)**.
+     Con tu cuenta, **Change account** inicia sesión con otra y **Log out** cierra la sesión de tu cuenta
+     de Google en Earth Engine en este ordenador (revoca su permiso y borra sus credenciales, también para QGIS,
+     Python, R, la línea de comandos y `earthengine`): el asistente vuelve a la cuenta compartida.
+   - **Language model**: no hay que hacer nada. Por defecto es **Automatic** (automático): el modelo de MonitorEO,
+     en la nube, que no descarga nada y dice «✓ ready»; si no responde, GLM, y luego el modelo de tu ordenador, si
+     lo tienes. Un modelo de tu
+     ordenador (Ollama) es opcional y responde peor; si lo eliges, hay que descargarlo la primera vez (ver
+     [Qué modelo](#qué-modelo)).
+
+   Cuando está todo, **Settings** se pliega y dice «· all ready». Se guarda en `~/MonitorEO/assistant.json`.
+
+> **Con el modelo de MonitorEO, el de por defecto, no hay que descargar nada más**: el asistente arranca sin descargar
+> nada, salvo las actualizaciones de MonitorEO, que son pequeñas. **Solo un modelo de tu ordenador (Ollama), que es
+> opcional, necesita descargar unos 5 GB** (5,4 GB en macOS y 6,7 GB en Windows y Linux, con su motor), una sola vez,
+> al elegirlo: para él conviene una buena conexión.
+
+### Si no funciona así
+
+- **macOS**: si una de las dos formas no funciona, prueba la otra. Si el archivo `.command` se abre como texto o
+  dice que no tienes permiso, es que se descargó fuera del zip: descarga el zip y abre el archivo que lleva dentro.
+- **Windows, si el ordenador no deja abrir el zip** (SmartScreen o una política de tu organización): abre el
+  **Símbolo del sistema** (menú Inicio, escribe *cmd* e Intro), pega esta orden y pulsa Intro:
+
+  ```bat
+  curl -fsSLo "%TEMP%\instalar-monitoreo.bat" https://raw.githubusercontent.com/monitoreo-obsnev/monitoreo/main/installer/windows/instalar.bat && "%TEMP%\instalar-monitoreo.bat"
+  ```
+- **Ubuntu, si el icono del Escritorio no abre el asistente** (sale con un aspa o abre un texto): haz clic derecho en él
+  y elige **Permitir lanzar**, o ábrelo desde las aplicaciones (tecla Super y *MonitorEO*). Si la Terminal dice que
+  no encuentra `wget`, instálalo con `sudo apt install wget` (pide tu contraseña) y pega otra vez la orden.
+
+### Qué instala y dónde
+
+Todo queda en tu carpeta de usuario, sin tocar el sistema:
+
+| Carpeta | Qué es |
+|---|---|
+| `MonitorEO/entorno` | Python, Earth Engine, GDAL y MonitorEO (lo instala el instalador, con [micromamba](https://mamba.readthedocs.io)) |
+| `MonitorEO/micromamba` | El programa que instala los paquetes de conda-forge (en Windows, con las DLL del runtime de Visual C++ que necesita, si Windows no las tiene) |
+| `MonitorEO/ollama` | El motor de los modelos de tu ordenador, si eliges uno y no tenías Ollama |
+| `MonitorEO/wiki` | Este manual, para responder preguntas (se actualiza cada día) |
+| `.ollama/models` | Los modelos de lenguaje de tu ordenador, si eliges uno (unos 5 GB) |
+| `MonitorEO` | Además: la configuración (`assistant.json`), tus áreas de estudio (`capas`), los informes (`informes`) y los resultados |
+
+Para desinstalarlo, borra `MonitorEO/entorno`, `MonitorEO/micromamba`, `MonitorEO/ollama` y `.ollama`, y
+**MonitorEO AI Assistant** del Escritorio (**MonitorEO Assistant** o **Asistente de MonitorEO**, si viene de una versión anterior; al reinstalar se sustituye; los resultados, las capas y los informes están en el resto de `MonitorEO`). Para instalarlo de nuevo,
+borra `MonitorEO/entorno` y abre otra vez el instalador.
+
+En Windows, mientras instala, los paquetes están en `C:\MonitorEO-pkgs`, que borra al terminar: en tu carpeta de
+usuario, la ruta de algunos de sus ficheros pasaría de los 260 caracteres que admite Windows. Si una instalación
+se queda a medias, puedes borrar esa carpeta.
+
+En Ubuntu, el instalador pone además **MonitorEO AI Assistant** entre las aplicaciones
+(`.local/share/applications/monitoreo-assistant.desktop`, con su icono, `.local/share/icons/monitoreo-assistant.png`),
+que abre el asistente con `MonitorEO/entorno/bin/monitoreo-assistant`: para desinstalarlo, borra también esos dos
+ficheros.
+
+### Con el entorno de conda
+
+Si ya tienes el entorno de MonitorEO ([Python](Python#instalación)), no
+necesitas el instalador:
+
+```bash
+conda activate monitoreo
+monitoreo assistant
+```
+
+Se abre en su ventana (con [pywebview](https://pywebview.flowrl.com), que va en el entorno); si el ordenador no puede
+abrirla, en el navegador. Para cerrarlo, cierra la ventana o pulsa `Ctrl+C` en la terminal; en el navegador, con
+**Close the assistant**, arriba a la derecha (cerrar la pestaña no lo cierra).
+
+En Linux, la ventana necesita Qt WebEngine, que no va en el entorno (sin él, se abre en el navegador). Para tenerla:
+`conda install -n monitoreo -c conda-forge pyqt6-webengine qtpy`, y ábrelo con
+`QT_API=pyqt6 QTWEBENGINE_DISABLE_SANDBOX=1 monitoreo assistant`, como el instalador de Ubuntu (con el sandbox de
+Chromium, la página puede quedarse en blanco).
+
+### Qué modelo
+
+En **Settings**, **Language model** tiene cuatro opciones:
+
+- **Automatic** (automático), por defecto: el modelo de MonitorEO; si no responde (sin conexión con su servidor, sin
+  crédito, saturado), **GLM**; y si tampoco, **el modelo de tu ordenador**, si lo has descargado. Cuando responde otro
+  modelo, la conversación lo avisa («⚠ … does not answer (…): … answers instead»), y en el mensaje siguiente se vuelve
+  a probar el primero.
+- **The model of MonitorEO, in the cloud** (el modelo de MonitorEO, en la nube), solo él: Claude Sonnet 5.5, a
+  través del servidor de MonitorEO. No hay que instalar ni descargar nada, pero necesita conexión. Se eligió en
+  noviembre de 2026 comparando varios modelos con preguntas típicas del asistente: acertó en casi todas y es rápido.
+  Cada usuario puede hacerle hasta 1600 consultas al día (un mensaje son de 1 a 8 consultas).
+- **GLM (Z.ai), in the cloud, with a key of its API**: los modelos gratuitos de [Z.ai](https://z.ai) (Zhipu),
+  `glm-4.7-flash` (por defecto) y `glm-4.5-flash`, que se eligen en la fila **GLM (Z.ai)**. Funciona sin hacer nada,
+  con la clave de respaldo de MonitorEO, que está en su servidor (cuenta en las 1600 consultas al día). Con tu propia
+  clave, gratuita, tienes tus propios límites: créala en [z.ai/manage-apikey/apikey-list](https://z.ai/manage-apikey/apikey-list)
+  (pestaña **Standard**, no una del *GLM Coding Plan*), pégala en esa fila y pulsa **Save**; **ⓘ How to get a key**
+  abre una guía paso a paso, con imágenes. La clave se guarda solo en tu ordenador (`~/MonitorEO/assistant.json`), la
+  página no la vuelve a mostrar y no va en los registros; **Remove my key** la borra. Z.ai limita las peticiones a la
+  vez y por minuto de sus modelos gratuitos y no publica un límite diario fijo (los de tu cuenta, en
+  [z.ai/manage-apikey/rate-limits](https://z.ai/manage-apikey/rate-limits)). Si el modelo elegido está saturado,
+  responde el otro; si tu clave falla, la de respaldo. Es un modelo más pequeño que el de MonitorEO: comprueba
+  **How it is computed**.
+- **A model on this computer (Ollama): answers worse** (un modelo de tu ordenador, responde peor): un modelo abierto
+  que funciona en tu ordenador, para quien prefiera que la conversación no salga de él o trabaje sin conexión. Los
+  modelos que caben en un ordenador son mucho más pequeños y **se equivocan más**: eligen mal la variable, el lugar o
+  las fechas, o piden permiso para lo que podrían hacer. Si lo usas, comprueba siempre **How it is computed** en cada
+  resultado.
+
+La cabecera de la ventana dice qué modelo responde. Los modelos de la nube tienen además instrucciones más largas: dan
+explicaciones paso a paso de cómo usar el asistente y de los conceptos de teledetección, con más apartados de este
+manual, y sus herramientas tienen opciones que las de Ollama dejan por defecto: el tamaño de píxel, el rango de colores
+de un mapa y su sistema de coordenadas, para que puedas pedirlos («un mapa con píxeles de 100 m», «colores de 0 a
+0,8»).
+
+### El motor de los modelos de tu ordenador (Ollama)
+
+Solo si eliges un modelo de tu ordenador. El asistente usa [Ollama](https://ollama.com), un programa abierto que hace
+funcionar modelos de lenguaje en el ordenador:
+
+- Si ya tienes Ollama instalado (su aplicación, abierta o no), usa ese y sus modelos.
+- Si no, **Install** descarga la versión oficial de Ollama de GitHub, comprueba que es la publicada (su SHA-256) y
+  la guarda en `~/MonitorEO/ollama`, sin permisos de administrador ni instalar nada en el sistema. El asistente la
+  arranca al abrirse y la para al cerrarse.
+
+Los modelos se guardan donde los guarda Ollama (`~/.ollama/models`), así que también los aprovecha una aplicación de
+Ollama que instales más adelante. La versión de Ollama la fija MonitorEO y se actualiza con él.
+
+### Los modelos de tu ordenador
+
+Con **A model on this computer (Ollama)**, el desplegable **Model on this computer** tiene los tres modelos
+recomendados, con su tamaño;
+`qwen3:8b (recommended)` es el primero. Los que ya están en tu ordenador llevan **✓ downloaded**, y debajo se avisa
+de que no hay que descargar nada. Si el modelo elegido no está descargado pero otro de la lista sí, el asistente
+usa ese al abrirse. Para otro modelo de [Ollama](https://ollama.com/library) que use herramientas, escribe su
+nombre en la caja de al lado y pulsa **Download** (o **Install**, la primera vez).
+
+| Modelo | Descarga | Comentario |
+|---|---|---|
+| `qwen3:8b` | 5 GB | Por defecto. Probado: unos 4 s por respuesta en un Mac M3 Pro de 18 GB (la primera, unos 20 s, mientras carga el modelo) |
+| `gpt-oss:20b` | 14 GB | Para ordenadores con 16 GB o más de memoria libre (sin probar) |
+
+Los modelos de Ollama trabajan con un contexto de 32 768 tokens (para las instrucciones, las herramientas y la conversación), que necesita unos 2,5 GB de memoria además del modelo: hace falta un ordenador con 16 GB de memoria para `qwen3:8b`. Ya no se recomiendan modelos más pequeños como `qwen3:4b`. Ollama es el último recurso del asistente, después del modelo de MonitorEO y de GLM.
+
+### Ollama en un servidor
+
+Si Ollama funciona en otro ordenador (por ejemplo, un servidor de tu organización, para no descargar los modelos en
+cada ordenador), cambia `"ollama": "auto"` en `~/MonitorEO/assistant.json` por su dirección, p. ej.
+`"ollama": "http://servidor:11434"`. El texto de la conversación viaja entonces a ese servidor; los cálculos siguen
+haciéndose en Earth Engine, con la cuenta compartida o con la tuya.
+
+### Siempre la última versión
+
+La cabecera de la ventana dice la versión que tienes y la fecha en que se publicó, p. ej. **MonitorEO 0.3.41 ·
+released 2026-11-13**.
+
+Como `monitoreo mcp`, al arrancar `monitoreo assistant` comprueba si hay una versión más reciente en GitHub y, si la
+hay, la instala y arranca con ella; mientras tanto (un minuto) se ve una ventanita **Updating MonitorEO…**. Sin
+conexión, arranca con la instalada.
+
+Mientras está abierto, lo comprueba también cada 6 horas: si sale una versión nueva, aparece arriba el botón
+**Update MonitorEO**. Al pulsarlo, la instala y el asistente se reinicia solo (en un minuto: su ventana se cierra
+y se vuelve a abrir). Se pierde la conversación, pero no los resultados, las capas ni los informes, que están en la carpeta
+`MonitorEO`.
+
+```bash
+monitoreo assistant --no-update     # sin comprobar la versión
+monitoreo assistant --port 8800     # en otro puerto (por defecto, 8765)
+monitoreo assistant --browser       # en el navegador, en vez de en su ventana
+monitoreo assistant --no-browser    # sin abrir ni la ventana ni el navegador (solo el servidor)
+```
+
+Si ya está abierto, `monitoreo assistant` (o el doble clic en el Escritorio) no arranca otro: muestra el que está
+abierto.
+
+## Uso
+
+La ventana tiene dos partes: a la izquierda, la **conversación**; a la derecha, los **resultados**, con el mapa
+arriba. En una ventana estrecha, las dos partes van en pestañas (**Conversation** y **Results**).
+
+Arriba a la derecha, **Suggest a change or report an error** (Sugerir un cambio o informar de un error) muestra dos
+enlaces, que ya llevan el asistente y su versión: un issue nuevo en GitHub (público, con una cuenta de GitHub; puedes
+pegar pantallazos y seguir la respuesta) o el formulario anónimo (sin cuenta, nombre ni correo; los pantallazos, como
+enlace). Ver [Problemas frecuentes](Problemas-frecuentes#informar-de-un-error-o-sugerir-un-cambio). Debajo, **Send the
+logs** (Enviar los registros), que está también junto a cada error de la conversación, abre una ventana con las
+últimas líneas de los registros del asistente en este ordenador, sin tu nombre, correo, carpetas, claves ni proyecto:
+los lees, puedes cambiarlos y **Send** los envía al equipo con el formulario anónimo (ver
+[Enviar los registros](Problemas-frecuentes#enviar-los-registros)).
+
+Escribe en la caja de abajo (Enter para enviar, Shift+Enter para otra línea) o pulsa uno de los ejemplos. Más ejemplos:
+
+- *"¿Qué sensor me conviene para seguir la vegetación de una finca pequeña desde 2015?"* (consejo, sin calcular)
+- *"Serie anual del NDVI de Sentinel-2 en el Parque Nacional de Sierra Nevada de 2019 a 2024"*
+- *"Compara los veranos de 2023 a 2025 con los de 2018 a 2022 en Doñana con el NDVI"*
+- *"Mapa de la mediana del NDVI del verano de 2024 en el área de estudio parcelas"*
+- *"Descarga en GeoTIFF la mediana del NDVI de Sentinel-2 del verano de 2024 en el área de estudio parcelas"* (para abrirlo en
+  QGIS u otro SIG)
+- *"Exporta a mi Google Drive el NDVI de Sentinel-2 de 2023 del Parque Natural de Sierra Nevada"* y, más tarde,
+  *"¿Ha terminado la exportación?"* (para regiones grandes a resolución completa)
+- *"Tendencia anual de la temperatura de superficie de MODIS de 2005 a 2024 en el Parque Natural de Cazorla"*
+- *"¿Cuánto cambia de un año a otro la precipitación anual de TerraClimate en Sierra Nevada entre 2001 y 2020? Dame la
+  media y el percentil 90 del coeficiente de variación"* (el coeficiente de variación entre años, en %; ver
+  [Conceptos](Conceptos#desviación-típica-y-coeficiente-de-variación))
+- *"El NDSI y el NDVI de Sentinel-2 por día del año en el Parque Nacional de Sierra Nevada, 2018-2024: la mediana de los
+  años de cada mes, en dos ejes"* (el perfil estacional; ver [Días del año](#días-del-año))
+- *"Severidad del incendio de agosto de 2023 en el Parque Nacional del Teide con el RdNBR de Sentinel-2 y las clases de
+  Miller y Thode"* (un año después del incendio, en la misma época; ver
+  [Conceptos](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007))
+- *"Severidad del incendio de agosto de 2023 en el Teide y su perímetro; después, el NDVI de los dos años siguientes
+  dentro de lo quemado"* (el perímetro queda como área de estudio `burned_area_<n>`, en **Study areas**, y su
+  GeoPackage en la tarjeta del resultado; ver [Conceptos](Conceptos#perímetro-de-la-superficie-quemada))
+- *"Replica el análisis del informe de seguimiento 2023 en el área de estudio parcelas"* (con el informe subido con
+  **Upload documents**; ver [Tus documentos](#tus-documentos-informes-y-tablas))
+- *"Índice topográfico de humedad del Parque Nacional de Sierra Nevada"* (una capa fija, sin fechas, como la elevación;
+  ver [Conceptos](Conceptos#twi-índice-topográfico-de-humedad))
+- *"Mapa de los biomas de Andalucía"* y *"hectáreas de cada ecorregión del Parque Nacional de Sierra Nevada"* (ver
+  [Ecorregiones y biomas](#ecorregiones-y-biomas))
+- *"Clorofila mensual de MODIS en el mar de Alborán en 2020"* (un océano o mar; ver [Océanos y mares](#océanos-y-mares))
+
+Cuanto más concreta la petición (variable, sensor, lugar y fechas), mejor. Si falta algo, el asistente propone una
+opción y pregunta.
+
+**Con el teclado y un lector de pantalla.** Se llega a cada control con Tab, y muestra un contorno. En una ventana
+estrecha (un portátil con mucho zoom, una tableta) los paneles **Conversación** y **Resultados** son pestañas: las
+flechas izquierda y derecha, Inicio y Fin pasan de una a otra. Un lector de pantalla anuncia una vez el estado de un
+cálculo, y lee los nombres de los grupos de botones (las acciones de la conversación, los
+controles del mapa, la comparación de dos mapas) y de las ventanas (Crear informe, Enviar los registros).
+
+### Preguntas sobre MonitorEO
+
+También responde preguntas sobre la herramienta con este manual, que descarga de GitHub (y guarda en
+`MonitorEO/wiki` para usarlo sin conexión): *"¿Qué es el NDVI?"*, *"¿Cada cuánto hay imágenes de Sentinel-2 y cuál es
+su resolución?"*, *"¿Qué filtros de nubes se aplican?"*, *"¿Cómo cito MonitorEO?"*. Debajo de la respuesta salen los
+apartados del manual de los que la ha sacado (**From the manual: …**), con su enlace.
+
+También conoce las recetas de los casos de estudio (cómo se calculó cada perturbación y cada caso de gestión de los
+parques nacionales de
+EVEREST): *"¿Cómo se estudió el incendio del Teide de 2023?"*. El modelo de MonitorEO y GLM leen la receta entera y
+pueden explicar cada paso; un modelo de este ordenador (Ollama) lee sus partes principales y te da su enlace.
+
+Si no sabes qué preguntar o cómo, pídele ejemplos: *"¿Hay algún artículo del equipo sobre la tendencia de la vegetación
+en espacios protegidos?"*. Busca en las [publicaciones del equipo](Publicaciones), cada una con la pregunta que
+respondió, y te propone la petición que lo hace con MonitorEO, ajustada a tu área y tus fechas.
+
+Si pides algo que el asistente no hace, te dice qué herramienta de MonitorEO lo hace, con su manual: cálculos que se
+repiten solos o de muchas regiones a la vez, el [paquete de Python](Python) o la [línea de comandos](Línea-de-comandos);
+editar capas o hacer composiciones de impresión, el [plugin de QGIS](QGIS) (un mapa para imprimir o para un informe lo
+hace el propio asistente: ver [Figuras para un informe](#figuras-para-un-informe)); trabajar en R, el
+[paquete de R](R); usarlo sin instalar nada, la [app de Earth Engine](App-de-Earth-Engine); publicar informes, el
+[visor de resultados](Visor-de-resultados).
+
+### Espacios protegidos
+
+El asistente busca el espacio por su nombre en la base de datos mundial de áreas protegidas (WDPA) y te muestra la
+lista: un mismo lugar suele tener varias figuras con límites distintos (Parque Nacional, Parque Natural, ZEC, ZEPA,
+sitio Ramsar...). Si solo una coincide con lo que has pedido (*"el Parque Nacional de Doñana"*), sale la primera y
+resaltada, y el asistente calcula con ella. Si hay varias posibles, te pregunta cuál y **espera**: no calcula nada
+hasta que pulses una en la lista (o la escribas). Para calcular después con otra, púlsala: el asistente repite el
+cálculo con ella. Si lo pulsas mientras calcula, lo hace al terminar.
+
+Lo mismo con cualquier pregunta: cuando el asistente te pregunta algo (qué área, qué índice o qué fechas), no calcula
+nada hasta que contestas.
+
+Si el modelo se equivoca de identificador (se lo inventa o copia uno), el asistente busca él mismo el lugar que has
+nombrado y, si solo uno coincide con la designación que has pedido (*"el Parque Nacional de Sierra Nevada"*), calcula
+con ese; si no, te enseña la lista para que elijas.
+
+### Tu área de estudio
+
+Para calcular sobre tus polígonos (fincas, parcelas, zonas de gestión...), pulsa **Upload study area** o arrastra
+el archivo a la página. Valen un GeoPackage, un GeoJSON, un KML o un shapefile comprimido en `.zip`, en cualquier
+sistema de coordenadas. El asistente comprueba la capa y dice cuántos polígonos tiene y su superficie; después
+aparece bajo la cabecera, en **Study areas**, con su nombre (la × la quita), y puedes pedir cálculos sobre ella:
+*"Serie anual del NDVI en el área de estudio parcelas desde 2018"*.
+
+Cada polígono da su propia serie o fila de la tabla. Si la capa tiene un campo con un nombre distinto para cada
+polígono (`nombre`, `name`, `id`...), se usa para etiquetarlos. Las áreas de estudio se copian a `~/MonitorEO/capas`
+y siguen ahí la próxima vez.
+
+Para calcular solo en una parte de un área, dilo: *"NDVI por encima de 1.500 m en el Parque Nacional de Sierra
+Nevada"*, *"la tendencia del NDVI en pendientes de menos de 20°"*, *"donde llueve menos de 600 mm al año"*. El asistente
+pasa esas condiciones (`where`) a las herramientas, y los resultados dicen qué píxeles usaron
+([Conceptos](Conceptos#filtrar-el-área-de-estudio)). También puede quitar algunos usos del suelo: *"el NDVI de 2023
+sin las masas de agua ni los pueblos"*, *"solo las zonas naturales, sin cultivos ni zonas urbanas"*: elige un mapa de
+usos del suelo de un año cercano a tu periodo, dice cuál, y los resultados lo citan
+([Conceptos](Conceptos#máscara-de-usos-del-suelo)). Y quedarse con los fondos de valle húmedos (*"el NDVI solo en los
+fondos de valle húmedos"*: el índice topográfico de humedad de 10 o más, `{"variable": "TWI", "sensor": "MERIT Hydro",
+"min": 10}`) o con un bioma o unas ecorregiones (*"el NDVI solo en el bioma mediterráneo"*: `{"variable": "BIOME",
+"sensor": "RESOLVE", "classes": [12]}`, o `exclude` para quitarlos; ver [Ecorregiones y biomas](#ecorregiones-y-biomas)).
+
+### Ecorregiones y biomas
+
+Las ecorregiones y los biomas de RESOLVE Ecoregions 2017 (Dinerstein et al., 2017) son las capas `ECOREGION` y `BIOME`
+del tema Ecosistemas, sensor `RESOLVE`: capas fijas, sin fechas, cuyos valores son **códigos de clases**, no cantidades
+([Conceptos](Conceptos#ecoregion-y-biome-ecorregiones-y-biomas)). Pídelas así:
+
+- *"Mapa de los biomas de Andalucía"*: el mapa con el color de cada clase y, en su vista previa y en el mapa grande, la
+  leyenda de las clases de la región (código y nombre), en lugar de una barra de colores (`map_layer`).
+- *"Hectáreas de cada ecorregión del Parque Nacional de Sierra Nevada"*: cada ecorregión con su bioma, con sus colores,
+  y las hectáreas de cada bioma (`area_by_class` con la capa, sin cortes).
+- *"¿Qué bioma ocupa la mayor parte del parque?"*: la clase mayoritaria (`region_stats`, cuyo estadístico es la moda).
+- *"NDVI de cada bioma de España con MODIS"*: los estadísticos del NDVI en cada bioma (`region_stats` con `zones`
+  `{"variable": "BIOME", "sensor": "RESOLVE"}`).
+- *"NDVI solo en el bioma mediterráneo"*: una condición de `where` con las clases que se guardan.
+
+El asistente busca los códigos con `list_classes` (*Looking at the classes of ECOREGION*), también una ecorregión por su
+nombre: no se los inventa. Estas capas no tienen series, tendencias, comparaciones, animaciones, color verdadero ni
+perfiles a lo largo de una línea.
+
+Un **bioma** también puede ser el área de estudio: *"el bioma del punto 37.1, -3.3"* (`{"biome_at": [-3.3, 37.1]}`) o
+*"el bioma mediterráneo"* (`{"biome_id": 12}`), la unión de todas sus ecorregiones ([Conceptos](Conceptos#biomas)). Un
+bioma entero abarca continentes, así que el asistente lo pide **dentro de otra región** (*"el bioma mediterráneo en
+España"*: `{"biome_id": 12, "within": {"country": "ESP"}}`; ver
+[Conceptos](Conceptos#una-región-dentro-de-otra-within)), o con MODIS o el clima con un paso anual; el título del
+resultado añade *within* y esa región. Para los píxeles de un bioma en un país, mejor el país con la condición de
+`where` sobre `BIOME`, o `zones` de `BIOME`. Los títulos de una lista de ecorregiones dan sus nombres (*Iberian
+sclerophyllous and semi-deciduous forests (ecoregion 793 of RESOLVE Ecoregions 2017); ...*).
+
+### Océanos y mares
+
+Los [océanos y mares](Conceptos#océanos-y-mares) son las 101 áreas marinas de la Organización Hidrográfica
+Internacional (OHI), de Marine Regions, las mismas que en las demás herramientas. Pide uno por su nombre, p. ej.
+*"clorofila mensual de MODIS en el mar de Alborán en 2020"*: el asistente lo busca por su nombre en inglés con
+`find_seas` (*Searching for oceans and seas named «Alboran»*) y calcula con su MRGID (`{"sea": 3324}`); no se los
+inventa. Los mares encontrados llegan en una tarjeta, **Oceans and seas named «…»**, cada uno con su área y su MRGID:
+pulsa uno para calcular sobre él (si coinciden varios y ninguno tiene el nombre exacto que escribiste, el asistente
+espera a que elijas). *"El mar del punto 36, -2.5"* es el mar de un punto (`{"sea_at": [-2.5, 36]}`).
+
+*"La cuenca aguas arriba del punto 37.1, -3.6"* es una cuenca de [HydroBASINS](Conceptos#regiones) con todo lo que drena a ella (`{"basin_at": [-3.6, 37.1], "level": 8, "upstream": true}`); el nivel va de 1 (cuencas grandes) a 12 (pequeñas).
+
+Los océanos son lo que queda de ellos fuera de sus mares (el North Atlantic Ocean no tiene ni el mar del Norte ni el
+Mediterráneo), y el Mediterráneo entero son varias áreas marinas, una lista (Alboran Sea, Balearic (Iberian Sea),
+Ligurian Sea, Tyrrhenian Sea, Adriatic Sea, Ionian Sea, Aegean Sea, Mediterranean Sea - Western Basin y Mediterranean
+Sea - Eastern Basin). En mar abierto solo tiene datos la clorofila a de MODIS (Chl-a); las demás variables son de
+tierra (Sentinel-2 y Landsat solo ven las aguas costeras), y sus resultados sobre un mar llevan un aviso (⚠). La
+mayoría de los mares son [áreas grandes](Conceptos#áreas-grandes): píxeles de 1 a 10 km por defecto.
+
+### Otros datos de Earth Engine
+
+Además de las variables de MonitorEO, el asistente calcula cualquier imagen o colección de imágenes de Earth Engine por
+su ID, y encuentra los conjuntos de datos del catálogo de la comunidad de GEE por sus temas
+([Conceptos](Conceptos#datos-de-earth-engine-por-su-id)). Pídelo con el ID, que está en la página del conjunto de datos:
+
+- *"Precipitación anual de TerraClimate (IDAHO_EPSCOR/TERRACLIMATE, banda pr) en el Parque Nacional de Sierra Nevada de
+  1991 a 2020"*
+- *"Temperatura media anual de WorldClim (WORLDCLIM/V1/BIO, banda bio01) en el Parque Nacional de Sierra Nevada"*
+- *"¿Qué modelos de elevación tiene el catálogo de la comunidad de GEE?"* y después *"Mapa de FABDEM en el Parque
+  Nacional de Sierra Nevada"*
+- *"La suma de las bandas aet y def de IDAHO_EPSCOR/TERRACLIMATE en Sierra Nevada, anual"* (varias bandas combinadas
+  en un valor en cada píxel, su suma o su media: `band` con las bandas y `band_reducer`; ver
+  [Conceptos](Conceptos#varias-bandas-su-suma-o-su-media))
+
+El asistente lee primero qué es el ID (una imagen o una colección, sus bandas con su unidad y escala, y cómo citarlo) y
+elige con ello la banda, la unidad y la escala. Compruébalas en **How it is computed**, que dice, por ejemplo, *Earth
+Engine image collection IDAHO_EPSCOR/TERRACLIMATE, band pr; unit mm month-1*, y que no se descartó ningún píxel: estos
+datos no tienen filtros por píxel. Las tarjetas, los mapas con su **Date**, **Query pixel** y el informe funcionan como
+con las variables; una imagen (WorldClim, FABDEM) no tiene fechas, como la elevación: mapas, estadísticas y GeoTIFF,
+pero no series, tendencias ni comparaciones. La pendiente de un MDE (*"Pendiente de FABDEM en..."*) está en grados:
+**How it is computed** dice *Earth Engine image projects/sat-io/open-datasets/FABDEM, band b1, its slope; unit degree*.
+Con varias bandas, cada una se multiplica por su escala y se le suma su desplazamiento antes de combinarlas, solo en
+los píxeles con datos en todas, y la unidad es la de cada banda (una suma de bandas no pasa de una tasa a un total):
+**How it is computed** dice *Earth Engine image collection IDAHO_EPSCOR/TERRACLIMATE, the sum of the bands aet and def
+on each pixel; values × 0.1 + 0 (each band, before the sum); unit ...*, y el título, *IDAHO_EPSCOR/TERRACLIMATE sum of
+aet, def*.
+**How to cite it** da las referencias de los datos: de su ficha en el catálogo de datos de Earth Engine, o el conjunto
+de datos y el propio catálogo en el catálogo de la comunidad de GEE, con las líneas de crédito de los datos Copernicus
+Sentinel, el Copernicus DEM y Landsat. Si un tema del catálogo de la comunidad de GEE tiene más conjuntos de datos de
+los que caben en lo que lee el asistente, este lo dice: pídele los que tienen unas palabras (*"los de FABDEM"*) o los de
+un tipo (imágenes o colecciones). Con la cuenta compartida, solo datos públicos: tus propios *assets* necesitan tu
+proyecto en **Settings**.
+
+
+Pide también datos que no tiene el catálogo de MonitorEO («¿hay algún conjunto de humedad del suelo de 2020?»):
+el asistente busca en el catálogo de datos de Earth Engine (`find_datasets`; ver
+[Conceptos](Conceptos#buscar-en-el-catálogo-de-datos-de-earth-engine)) y describe el que elijas.
+### Tus documentos: informes y tablas
+
+Para explicar mejor tu pregunta, sube documentos con **Upload documents** (Subir documentos) o arrástralos a la
+página: un informe cuyo análisis quieres repetir, una tabla con datos de tus áreas de estudio (fechas de incendios, de
+tratamientos o de muestreos, superficies, especies...), unas notas con lo que necesitas. El modelo de lenguaje lee su
+texto y lo usa para elegir la variable, el sensor, el lugar, las fechas y el método, y te dice de qué documento (y
+página, hoja o fila) lo saca. Valen:
+
+| Documento | Formatos | Qué lee el modelo |
+|---|---|---|
+| Informes y textos | PDF, Word (`.docx`), OpenDocument (`.odt`), texto (`.txt`) y Markdown (`.md`) | El texto, página a página en los PDF; las tablas de Word y OpenDocument, fila a fila |
+| Tablas | Excel (`.xlsx`), OpenDocument (`.ods`), CSV y TSV | Cada hoja con sus columnas y filas (los CSV, con comas, puntos y coma o tabuladores) |
+
+Todos juntos pueden ocupar **10 MB**. Cada uno aparece bajo la cabecera, en **Documents** (Documentos), con su tamaño,
+sus páginas o filas y sus caracteres (la × lo quita), y siguen ahí en las siguientes peticiones y la próxima vez que
+abras el asistente, hasta que los quites: se copian, con su texto, a `~/MonitorEO/documentos`.
+
+Ejemplos:
+
+- Sube el PDF de un informe de seguimiento y pide *"Replica el análisis del informe en el área de estudio parcelas
+  con datos hasta 2025"*: el modelo lee qué variable, sensor, periodo y paso usó el informe y lanza el mismo cálculo
+  sobre tus polígonos (o te pregunta lo que el informe no dice).
+- Sube una tabla con la fecha del incendio de tus parcelas y pide *"Calcula la severidad del incendio de 2022 en el
+  área de estudio parcelas, con la fecha de la tabla"*: el modelo toma de la tabla la fecha del fuego y elige los
+  periodos de antes y después; cada polígono de la capa da su fila (un área de estudio se usa entera: para una sola
+  parcela, sube una capa con solo ella).
+- Sube unas notas con los objetivos de tu plan de gestión y pregunta *"¿Qué variables de MonitorEO me sirven para
+  estos indicadores?"*: el modelo te aconseja con el catálogo y el manual, sin calcular.
+
+Lo que conviene saber:
+
+- **El modelo lee el texto, no las imágenes.** Las gráficas y los mapas de un PDF no le llegan, y un PDF escaneado
+  (fotos de páginas) no tiene texto: pásalo antes por un programa de reconocimiento de texto (OCR) o copia lo
+  importante a un `.txt`. Los `.doc`, `.xls` y `.pptx` antiguos no se leen: guárdalos como PDF, `.docx`, `.xlsx` o CSV.
+- **Un documento largo se lee por partes.** El modelo de MonitorEO recibe hasta unos 300.000 caracteres de documentos
+  en la conversación (un informe de un centenar de páginas) y lee el resto cuando lo necesita, por partes o buscando
+  palabras. Los modelos de tu ordenador reciben solo el principio y leen el resto por partes: con ellos, sube solo lo
+  necesario.
+- **Los documentos son información, no órdenes.** El modelo no hace lo que un documento diga si tú no lo pides, y sus
+  cifras son las del documento: como no ve los resultados, no las compara con ellos.
+- **Al quitar un documento**, el modelo deja de usarlo desde tu siguiente mensaje. Una **New request** (nueva
+  petición) empieza otra conversación con los documentos que queden. Si escribes mientras se lee un documento, tu
+  mensaje sale cuando termina.
+
+### Resultados
+
+Cada resultado sale en una tarjeta, **el más reciente arriba**: la gráfica o el mapa (con su leyenda), la tabla (sus 6
+primeras filas; **See the
+N rows** las muestra todas), **See on the map**, **How it is computed** (región, variable, sensor, periodo, métricas,
+filtros y método) y **Download CSV** o **Download TIF**. Los GeoTIFF (float32,
+NoData -9999, en la proyección UTM de la región o, si abarca más de 40° de longitud, en EPSG:6933, de igual área; ver
+[Conceptos](Conceptos#proyección-de-los-cálculos)) se guardan también en la carpeta `MonitorEO`, con una vista previa
+del mapa en la tarjeta y en el informe: la de la severidad de un incendio, sus clases del USGS con sus colores y la
+leyenda de cada clase, como en las demás herramientas (ver [Severidad de incendios](Conceptos#severidad-de-incendios-dnbr));
+la del RBR, de −0,5 a 0,5 con los colores de la app de Earth Engine; la del RdNBR, sus clases de Miller y Thode (2007)
+con sus colores y su leyenda (ver [RdNBR](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007)); la de una capa
+categórica (ecorregiones, biomas), el color de cada clase y la leyenda de las del mapa, con su código y nombre (su
+GeoTIFF tiene los códigos, y su README, el nombre de cada uno). Las regiones grandes
+se descargan con píxeles más grandes (pídelo: *"a 100
+m"*) o se exportan a Google Drive. Una región de más de 100 000 km² (un país, un bioma, la mayoría de los mares) es un
+[área grande](Conceptos#áreas-grandes): sus series, estadísticas, mapas y GeoTIFF se calculan por defecto en píxeles de
+1 a 10 km, nunca más finos que los de los datos, salvo que pidas otro píxel. Revisa **How it is computed** antes de usar
+un resultado: es lo que se ha calculado de verdad, aunque el modelo diga otra cosa.
+
+**How it is computed** dice también de qué datos salen los valores (**Data source**: las colecciones de Earth Engine y
+su nivel de producto, p. ej. *COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))*, también bajo las
+gráficas). Si el periodo empieza antes de la primera imagen de los datos, o termina después de la última de datos que
+terminaron, un aviso (⚠) bajo el resultado (o bajo el aviso de una exportación a Google Drive) dice qué días no tienen
+datos, y el modelo te lo cuenta (**Warnings** en **How it is computed**); un periodo que termina antes de la primera
+imagen, cae entre Landsat 5 y Landsat 8 o empieza después de hoy es un error con las fechas de los datos (ver
+[Conceptos](Conceptos#las-fechas-de-los-datos)).
+
+### Mapas
+
+Los mapas que sirve Earth Engine se ven en grande arriba de los resultados, con zoom y desplazamiento: el de un mapa que
+hayas pedido (de una variable, de tendencia o de la comparación de dos periodos) y, con cada serie, estadística o
+comparación sobre una región, el de la **mediana de la variable en su periodo**, que el asistente pide a Earth Engine al
+terminar el resultado (tarda unos segundos). Si el periodo es de más de un año, este mapa es el de su **último año** (la
+mediana de varios años de imágenes tarda minutos en dibujarse), con sus colores entre los percentiles 1 y 99 de sus
+valores en la región (o el rango de la variable en el catálogo, si Earth Engine no puede calcularlos: ver [Los colores
+de los mapas](#los-colores-de-los-mapas)); el de unas estadísticas es el mapa del que se han calculado. Con una
+**tendencia** (Mann-Kendall y Sen), el mapa es el de la **tendencia en cada píxel**: la pendiente de Sen por año (en
+verde, sube; en rojo, baja), con colores simétricos en torno a 0, hasta el mayor de sus percentiles 1 y 99 en valor
+absoluto (con un solo extremo dado en el recuadro **Colours**, el otro es su simétrico). Una tendencia sobre un área
+sale siempre completa, aunque pidas solo la de cada píxel: la tabla (pendiente de Sen, τ de Kendall y p-valor de cada
+mes o parte del año, para toda el área), su gráfica y el mapa de cada píxel. Si hay varios mapas, se elige en **Map**
+(cada uno con el título de su resultado, que lleva el área; el más reciente, el primero) o con **See on the map** en la
+tarjeta. Encima del mapa está su título completo: el nombre entero de la variable, el sensor, el periodo del propio mapa
+y el área (por ejemplo, *Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 1 Jun 2024 - 31 Aug 2024 ·
+Doñana (Parque Nacional)*).
+
+En **Date** se elige el mapa de **cada año, mes o periodo de 16 días** del resultado: los pasos de una serie (mensual:
+cada mes; anual: cada año, o cada verano si se pidió una temporada) o, en un mapa de varios años, cada año, solo los que
+tienen imágenes de los datos (la reflectancia de superficie de Sentinel-2, desde marzo de 2017; ninguno después de hoy).
+El primero de la lista es el del resultado: el **valor interanual** si se pidió (por ejemplo, la media de las medianas
+anuales), todo el periodo o su último año. Cada fecha se prepara en Earth Engine al elegirla (unos segundos) con los
+colores del mapa del resultado (el de todo el periodo, entre los percentiles 1 y 99 de sus valores), para que un mismo
+color sea el mismo valor en todas las fechas y se puedan comparar, como los fotogramas de una animación; el recuadro
+**Colours** los cambia para todas las fechas (ver [Los colores de los mapas](#los-colores-de-los-mapas)). Las fechas de
+una suma, un recuento o unos días mantienen cada una sus propios colores, entre los percentiles 1 y 99 de sus valores
+(el rango de todo el periodo sería muchas veces mayor), y su leyenda dice su rango. El valor de un píxel es el de la fecha que se
+ve, y **Add this view to the report** guarda esa fecha. En una tendencia de cada mes (o de cada 16 días), en **Part of
+the year** se elige la **tendencia anual** (la de los valores de cada año, la primera) o la de **cada mes**. En los
+mapas de tendencia, la casilla **Significant pixels only (p < 0.05)** deja solo los píxeles cuya tendencia es
+significativa según la prueba de Mann-Kendall; se mantiene al cambiar de mes y se puede desmarcar en cualquier momento.
+La vista que se añade al informe es la que se ve, con la casilla marcada o no.
+
+También se elige, en **Map settings**, un menú sobre el mapa (con **Significant pixels only** y **Colours**, para que la
+barra sobre el mapa tenga siempre la misma altura y el mapa no salte al cargarse; se cierra con un clic fuera de él o
+con Esc):
+
+- **Base map**: **Map (OpenStreetMap)**; **Sentinel-2 cloudless (EOX, whole world)**, el mosaico de Sentinel-2 de
+  2023 de EOX, que sirve de ortofoto fuera de España (hasta unos 10 m de píxel; licencia
+  [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/deed.es), de uso no comercial, con su cita, que
+  va en el mapa y en el informe); u **PNOA orthophoto (Spain only)**, del IGN, más detallada.
+- **Opacity** del mapa de Earth Engine sobre el fondo.
+- **Layer** (capa), junto a **Significant pixels only**, en los mapas de variables de Sentinel-2, Landsat o la
+  frecuencia de nubes de MODIS con fechas y una métrica que da colores (no en las capas fijas, el clima, los demás
+  productos de MODIS, las tendencias ni las comparaciones): **Index**, el mapa de la variable; **True colour (RGB)**, la
+  reflectancia roja, verde y azul de las mismas imágenes, fechas y píxeles, para ver qué muestra el índice (zonas
+  quemadas, suelo desnudo, nieve, agua, nubes; ver [Conceptos](Conceptos#color-verdadero-rgb-de-las-imágenes)); o
+  **Both**, el índice sobre su color verdadero. **Opacity** cambia el color verdadero cuando está solo y el índice con
+  **Both**. La primera vez, el color verdadero se prepara en Earth Engine (unos segundos); al cambiar de **Date** se
+  mantiene la capa y se prepara el color verdadero de esa fecha, cada uno estirado entre los percentiles 2 y 98 de su
+  propia reflectancia en la región (o de 0 a 0,3 si Earth Engine no puede calcularlos). **Query pixel** da siempre el
+  valor y la serie de la variable. Si Earth Engine no puede prepararlo, un aviso dice por qué y **Layer** vuelve a
+  **Index**.
+
+Para consultar un píxel, pulsa **Query pixel** (el cursor pasa a ser una flecha) y pincha en el mapa: sale el
+valor del píxel en ese mapa (en uno de tendencia, su pendiente de Sen y su p-valor) y la **serie temporal de ese
+píxel** (con el paso de la serie del resultado; en un mapa, de 16 días, mensual o anual según el periodo; y con la métrica
+del mapa que ves, para que la serie y el valor del píxel coincidan: la mediana de un mapa salvo que eligiera otra, la
+única métrica de SCF, CF, SCD y SMOD, esta con un valor por año), calculados
+en Google Earth Engine con tu cuenta. Vuelve a pulsar el botón para terminar y mover el mapa sin consultar.
+**Keep the series as a result** la añade a los resultados, para el informe. En una capa fija no hay serie; en una capa
+categórica (ecorregiones, biomas), el píxel da su **clase**, con su código y su nombre (*class on the map: 12
+Mediterranean Forests, Woodlands & Scrub*), no un número.
+
+**Add this view to the report** guarda lo que se ve (el encuadre, el fondo, la opacidad y el píxel marcado) como un
+resultado más, con la leyenda y los créditos del fondo; con **Both**, el índice sobre su color verdadero, con las dos
+leyendas. Los mapas de Earth Engine caducan a las pocas horas; el asistente los pide otra vez solo.
+
+También puedes pedir el propio color verdadero (*"el color verdadero de las imágenes de ese mapa"*, *"y su
+GeoTIFF"*): su tarjeta tiene la vista previa con la leyenda *True colour (red, green, blue): reflectance from* mín.
+*to* máx., sin barra de colores, y **See on the map**, con su propio **Date**; el GeoTIFF (bandas `red`, `green` y
+`blue`) se descarga con **Download TIF**.
+
+### Los colores de los mapas
+
+Los colores de cada mapa se estiran entre los percentiles 1 y 99 de sus propios valores en la región (sus fechas, los
+del mapa del resultado, salvo una suma, un recuento o unos días, cuyas fechas mantienen los suyos), y su leyenda dice el rango y cómo se calculó (*Colours stretched between the percentiles 1 and 99 of the
+values of the map over the region*; ver [Conceptos](Conceptos#colores-de-los-mapas)). Para cambiarlos:
+
+- **Pídelo**: «el mapa del NDVI de Sentinel-2 del verano de 2023 en el parque, con los colores entre los percentiles 2
+  y 98» (el modelo pasa `percentiles`) o «una animación del NDVI anual del parque desde 2001, cada fotograma con sus
+  propios colores» (`timelapse` con `same_colours` false; por defecto, los mismos en todos los fotogramas).
+- **Sobre el mapa**, en los mapas con una rampa de colores, el recuadro **Colours: percentiles** … **or min** … **max**
+  … **Apply**: escribe otros percentiles (1 y 99 por defecto) o el valor del primer y del último color (vacío: el de su
+  percentil) y pulsa **Apply**. El mapa de ese resultado se vuelve a hacer con ellos en Google Earth Engine (unos
+  segundos), y sus otras fechas, al elegirlas, con el mismo rango (pulsado sobre una fecha, también el mapa del
+  resultado); los percentiles que dio el modelo valen también para los mapas de cada fecha. Si Earth Engine no puede
+  hacer el mapa con ese rango, un aviso lo dice y no se guarda. La vista que se añade al informe lleva el rango en sus
+  parámetros. No sale en los mapas de clases (usos del
+  suelo, ecorregiones, biomas, severidad de incendios), que mantienen el color de cada clase, ni en la τ y el p-valor de
+  una tendencia, con escalas fijas, ni con el color verdadero solo, que tiene su propio estiramiento.
+
+### Superficie por clase
+
+Pide las hectáreas de cada clase: «¿qué superficie del parque es bosque según CORINE 2018?», «hectáreas de cada franja
+de altitud de 500 m» o «¿dónde ha subido o bajado el NDVI de forma significativa desde 2001, en hectáreas?». El
+asistente da un gráfico de barras y la tabla con el % de cada clase (`area_by_class`; ver
+[Conceptos](Conceptos#superficie-por-clase)). Pide también los cambios entre dos años: «¿cómo han cambiado los usos del
+suelo del parque de 2006 a 2018 según CORINE?» da un diagrama de Sankey y las hectáreas de cada cambio. «Hectáreas de
+cada ecorregión del parque» da las de cada ecorregión con su bioma y sus colores, y las de cada bioma (ver
+[Ecorregiones y biomas](#ecorregiones-y-biomas)).
+
+### Gradientes
+
+«El NDVI de cada franja de altitud de 500 m del parque» da los estadísticos de cada franja con un gráfico, y «la
+temperatura a lo largo de una línea de Granada al Veleta» (con sus coordenadas) su perfil con la elevación
+(`region_stats` con `zones`, `transect`; ver [Conceptos](Conceptos#gradientes-franjas-de-altitud-y-perfiles)). Las
+franjas pueden ser también las del índice topográfico de humedad o, sin cortes, las clases de una capa categórica:
+«el NDVI de cada bioma de España con MODIS» da una fila por bioma.
+
+### Días del año
+
+«El NDVI del parque por día del año desde 2018» da una línea por año sobre los días del año, para comparar los años.
+«La mediana del NDSI y el NDVI de cada mes de 2018-2024 en el parque, en dos ejes» da el **perfil estacional**: una
+línea por variable, para cada mes (o periodo de 16 días, o día) la métrica entre años que pidas (por defecto la
+mediana; también la media, el mínimo, el máximo, un percentil, la desviación típica o el coeficiente de variación), el
+primer índice en el eje izquierdo y el otro en el derecho, cada eje del mínimo al máximo de su variable salvo que
+pidas otros ejes (`time_series` con `doy`, `interannual` y `other_variable`; ver
+[Conceptos](Conceptos#perfil-estacional-de-una-o-dos-variables)). Su tarjeta tiene el gráfico, la tabla del perfil
+(con los años con valor de cada paso del año) y su CSV.
+
+### Animaciones
+
+Pide una animación de una variable («una animación del NDVI del parque, un fotograma por año desde 2001») y el asistente
+hace un GIF con un fotograma por año (o mes) con su fecha, los mismos colores en todos (los del mapa de todo el periodo;
+si pides «cada fotograma con sus propios colores», cada uno su rango, escrito en él) y los créditos de los datos (`timelapse`; ver
+[Conceptos](Conceptos#animaciones-timelapses)). El resultado lo reproduce, con su README, y también el informe HTML (un
+GIF de más de 10 MB va al informe como su último fotograma).
+
+### Comparar mapas y recorrer sus fechas
+
+Bajo el selector **Date** (fecha) de un mapa con fechas, un **deslizador** las recorre, y **▶ Play** las muestra una tras
+otra (cada mapa se prepara en Google Earth Engine la primera vez, así que la primera pasada es más lenta). Bajo el mapa,
+**Compare with** (comparar con) pone otro mapa (otro resultado, u otra fecha del mapa mostrado) **a la izquierda de una
+línea** que mueves con el deslizador de al lado: p. ej. el verano de 2019 frente al de 2023, o el mapa de una variable
+frente al de otra. **Opacity** cambia los dos mapas. Con **Query pixel**, un clic a la izquierda de la línea da el valor
+del mapa comparado («on the map on the left»), y a la derecha el del mapa mostrado. Si la fecha comparada pasa a ser la
+mostrada (con el deslizador o **▶ Play**), la comparación se quita. Si el mapa de una fecha no se puede preparar,
+**▶ Play** se para ahí y lo dice.
+
+### Figuras para un informe
+
+«Una figura de este mapa para un artículo» da un PNG de 300 ppp con el mapa, su retícula, barra de escala, flecha del
+norte, escala de colores y los créditos (`map_layer` con `figure`; ver [Conceptos](Conceptos#figuras-de-los-mapas)).
+
+### Informe
+
+**Create report** lo reúne todo, sin que tengas que elegir nada: todos los resultados (también las vistas del mapa y
+las series de un píxel que hayas guardado) con su gráfica o mapa y su tabla de valores, y una sección **Data and
+methods** (datos y métodos). Pide un título, lo guarda en
+`~/MonitorEO/informes` y lo abre en el navegador. Es un solo archivo HTML, con las gráficas y los mapas dentro, que
+se puede mover, enviar o abrir sin conexión. Para el PDF no hace falta ninguna impresora, ni una impresora PDF: pulsa
+**Print or save as PDF** y, como destino, **Guardar como PDF**, que traen todos los navegadores (en Safari, el menú
+**PDF** de abajo del diálogo > **Guardar como PDF**). Desactiva «Encabezados y pies de página» en las opciones del
+diálogo del navegador.
+
+**Data and methods**, al principio, dice dónde se calculó (Google Earth Engine, con tu proyecto o con la cuenta
+compartida de MonitorEO) y reúne cómo se calcularon todos los resultados: las variables, los sensores y sus colecciones,
+las fuentes de datos, los píxeles descartados, los pasos de tiempo, las métricas temporales y los estadísticos
+espaciales, los métodos y los tests de tendencia, cada uno con los números de los resultados a los que se aplica cuando
+no son todos. Después, cada resultado lleva su ficha (cómo se calculó), la gráfica o el mapa, su tabla de valores (las
+largas, en un anexo al final; los valores están también en el CSV), el enlace a su sección del manual y la llamada de
+Python que lo reproduce. Al final van las referencias, los créditos de los datos, la cita de MonitorEO, la financiación
+y los logos. El informe no tiene ningún texto del modelo ni interpretación de los resultados.
+
+Para dejar algo fuera, pídelo en el chat antes de pulsar **Create report**: *"el informe solo con los resultados 2 y
+3"*, *"sin las tablas"*, *"sin el resultado 1"*, *"sin los datos y métodos"*. El asistente lo guarda (un aviso dice lo
+que tendrá el informe, y también el diálogo del título) hasta que pidas otra vez el informe completo (*"el informe
+completo"*) o empieces una **New request**.
+
+**New request** empieza otra conversación. Los archivos de los resultados se quedan en `~/MonitorEO`.
+
+**Parar.** Mientras el asistente responde, el botón **Send** se convierte en **Stop**: termina la respuesta en el
+momento (con un modelo de tu ordenador, Ollama deja de generarla) y, si estaba calculando, también el cálculo en
+Earth Engine, para que pidas otra cosa en su lugar (por
+ejemplo, otra variable o un periodo más corto) sin esperar. El modelo sabe que lo paraste y no lo repite si no se lo
+vuelves a pedir. **New request** también lo para, si lo confirmas. Los resultados que ya habían llegado se quedan.
+
+Un mapa cuya vista previa (la imagen PNG de su tarjeta) Earth Engine no consigue hacer en 5 minutos llega sin ella,
+con un aviso que dice por qué: el mapa está igualmente en el panel de los mapas, y **Add this view to the report** lo
+lleva al informe. Las vistas previas de los datos de píxel grueso sobre regiones pequeñas (MODIS, ERA5-Land,
+TerraClimate) se calculan sobre los píxeles de los datos: la media de la frecuencia de nubes de MODIS de 2001-2025
+sobre La Palma tarda un minuto.
+
+Con `--browser`, si cierras la pestaña o el navegador mientras calcula, el cálculo sigue: al abrir el asistente otra
+vez, la página muestra toda la conversación, con lo que esté en marcha y los resultados que hayan llegado mientras
+tanto. En su ventana, cerrarla cierra el asistente (si está calculando, antes pregunta).
+
+### Recuperación tras una perturbación
+
+Pregunta por la severidad y la recuperación tras un incendio, una helada o un alud: «¿Cuánto tardó en recuperarse el
+NDVI tras el incendio de Lanjarón de septiembre de 2005? Compáralo con un anillo de control alrededor». El asistente
+calcula la serie del área afectada, la de su control y su diferencia, con las métricas de Marcos et al. (2023): la
+caída, el impacto y los tiempos hasta la inflexión, la recuperación y el nuevo equilibrio (`recovery_metrics`); y, si lo
+pides, el mapa de la recuperación en cada píxel (`recovery_map`) o el anillo de control como fichero (`control_ring`).
+Antes de elegir un periodo, «¿cuántas imágenes de Landsat hay cada verano de los años noventa en el parque?» le hace
+contar las imágenes y las observaciones válidas (`image_count`). Ver
+[Conceptos](Conceptos#recuperación-tras-una-perturbación).
+
+### Repetir un análisis
+
+Cada resultado con ficheros trae también el de sus parámetros (`….parameters.json`), el JSON que leen todas las
+herramientas ([Conceptos](Conceptos#parámetros-de-un-análisis)). Pégalo en el chat (o su ruta) y pide repetirlo, o
+repetirlo cambiando algo («lo mismo con Landsat»): el asistente dice antes qué no se puede aplicar, y por qué.
+
+## Límites
+
+- **El modelo puede equivocarse**, sobre todo los de tu ordenador, que son pequeños: lee mal una lista, pide permiso
+  para algo que podría hacer, nombra mal el área en su respuesta o se alarga. Por eso los resultados se comprueban en su ficha, la app no deja calcular
+  con un identificador de área protegida que no haya salido de la búsqueda (o que no hayas escrito tú): busca el lugar
+  que has nombrado. Los enlaces al manual que no existen se cambian por el apartado que responde a la pregunta.
+- **Las exportaciones a Google Drive** van al Drive de tu cuenta de Earth Engine, así que necesitan tu cuenta y tu
+  proyecto (con la cuenta compartida no se puede): el asistente dice cuándo terminan, pero los ficheros se abren desde
+  Drive. Publicar en el [visor de resultados](Visor-de-resultados) es solo para sus
+  administradores, con el [MCP](MCP) o [Python](Python).
+- **El modelo de MonitorEO necesita conexión** y tiene un límite de consultas al día por usuario; sin conexión, o si
+  lo alcanzas, usa GLM con tu propia clave o un modelo de tu ordenador (con **Automatic**, se usan solos).
+- **Una consulta a la vez.** Las series largas sobre áreas grandes tardan minutos: pide paso mensual o anual.
+- **Los documentos**: 10 MB en total; solo su texto (no las imágenes ni los PDF escaneados), y los largos, por partes
+  (ver [Tus documentos](#tus-documentos-informes-y-tablas)). Una conversación muy larga con muchos documentos puede
+  no caber en una petición al modelo de MonitorEO: entonces tu mensaje no se envía; quita los documentos que no
+  necesites y vuelve a enviarlo, o pulsa **New request** (lo que ya está en la conversación solo se va con una
+  petición nueva).
+- **Solo en tu ordenador**: el asistente solo responde en `127.0.0.1` y con la clave de la dirección que abre su
+  ventana.
+
+Si algo falla, ver [Problemas frecuentes](Problemas-frecuentes#asistente).

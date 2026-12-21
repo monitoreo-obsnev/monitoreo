@@ -26,9 +26,9 @@ in order, and tell the developer what you are doing at each step, in their langu
 - **Ask before anything that leaves this computer**: pushing a branch, opening or merging a PR, updating the Earth
   Engine app in the Code Editor or deploying the broker. Show what will be published, then wait for a clear yes. An
   approval covers only the step it was given for. The exceptions are the issue that announces a change (section 3),
-  the wiki (after the merge of its PR, or documentation that the developer asked for without code, when
-  it is done), the release that follows a merge (next rules) and the deletion of merged branches, code and wiki
-  (section 7): the team approved them once for all. A release that the developer asks for is approved by their
+  the pull request of documentation alone (`wiki/`) that the developer asked for and its merge when **Tests** is
+  green, the release that follows a merge (next rules) and the deletion of merged branches (section 7): the team
+  approved them once for all. A release that the developer asks for is approved by their
   request: all its steps, unless they say otherwise.
 - **The method is the one in `main`.** Claude reads this skill and `CLAUDE.md` from the checkout, so a branch that
   started before the team changed them still has the old rules. When you go on with a branch that already exists, run
@@ -39,11 +39,10 @@ in order, and tell the developer what you are doing at each step, in their langu
   memory of one Claude is invisible to the others. A decision of the team (a rule, an account, a model, the name of
   something, what not to offer) goes into this skill or `CLAUDE.md` through a PR, and the wiki if users or other
   developers need it. Keep in the personal memory only what is personal: your own account, the paths of your computer.
-- **The wiki after every merge** (team decision, 2026-11-09). As soon as a PR is merged, merge its wiki branch into
-  the wiki's `master` and push it, without asking again, then tell the developer (`references/docs.md`). A change of
-  the wiki alone that the developer asked for (documentation, without code) is pushed when it is done. Wiki pages
-  changed as part of a code change wait on their wiki branch for the merge of the PR: never push the wiki of a PR that
-  is not merged, as it would document something users do not have yet.
+- **The wiki in the repository** (team decision, 2026-12-21; before, a wiki branch pushed by hand after each merge).
+  Its pages live in `wiki/` and change in the same PR as the code they document; when the PR is merged, the workflow
+  **Wiki** copies `wiki/` over the wiki's `master` and publishes it. Nobody pushes the wiki by hand, and nobody edits it
+  in the web editor of GitHub: the next run overwrites it (`references/docs.md`).
 - **A release after every merge** (team decision, 2026-11-09). As soon as a PR that changes what users get is merged
   (anything under `src/`, `qgis/`, `r/` or `gee/`, or the catalog), make a release with `references/release.md`: new
   versions, their PR, its merge and the tag, without asking again; then tell the developer. The QGIS plugin reaches its
@@ -64,7 +63,7 @@ in order, and tell the developer what you are doing at each step, in their langu
   |---|---|---|
   | `main` on GitHub | only by a PR, merged when the workflow **Tests** is green | the workflow **Tests**, which the protection of `main` can require |
   | Versions, tags and releases | one release at a time (`references/release.md`) | the checker |
-  | The wiki's `master` | after the merge of its PR (`references/docs.md`) | |
+  | The wiki's `master` | only by the workflow **Wiki**, from `wiki/` of `main` (`references/docs.md`) | the workflow overwrites any other change |
   | The Earth Engine app | `python gee/push_app.py` from `main` after the merge, then the Code Editor | `push_app.py` refuses another checkout |
   | The broker of the shared account (Cloud Run) | `broker/deploy.sh ee-ugr-default-project` from `main` after the merge of its PR | `deploy.sh` refuses another checkout (`ALLOW_ANY=1` only for a test project) |
   | The quota of the shared account | say where it computes, before computing | |
@@ -183,9 +182,9 @@ python .claude/skills/monitoreo-change/scripts/check_change.py
 ```
 
 GitHub runs the offline tests and the checker again on every PR (the workflow **Tests**,
-`.github/workflows/tests.yml`), on the merge of the branch with `main`, in a clean environment. They are the same
-checks except the wiki, which GitHub does not have, so run them here first: a red PR waits for its fix, and `main`
-takes only green ones.
+`.github/workflows/tests.yml`), on the merge of the branch with `main`, in a clean environment, with the pages of
+`wiki/`. They are the same checks, so run them here first: a red PR waits for its fix, and `main` takes only green
+ones.
 
 Then, as the change requires:
 
@@ -218,12 +217,12 @@ Then, as the change requires:
 
 ## 6. Document it
 
-- Documentation lives in the **wiki**, a separate git repository (`git@github.com:monitoreo-obsnev/monitoreo.wiki.git`;
-  the team keeps its clone next to this repository, in `../monitoreo.wiki`), with every page in Spanish and English.
-  `references/docs.md` has the page pairs and what goes where.
+- Documentation lives in the **wiki**, whose pages are in the folder `wiki/` of this repository, every page in Spanish
+  and English. `references/docs.md` has the page pairs and what goes where.
 - `README.md` changes only for the table of tools, how to cite, the acknowledgements and the changelog (section 4).
-- The wiki has no pull requests. Prepare the pages on a wiki branch with the same name as the code branch, and push
-  them to the wiki's `master` right after the PR is merged, without asking again (`references/docs.md`).
+- Change the pages in `wiki/` on the same branch and in the same PR as the code, so that the wiki is published with the
+  merge, never before it (`references/docs.md`). After adding, renaming or removing a section, run
+  `python wiki/scripts/sidebar.py`.
 - The assistant answers from the wiki (`manual.py` searches it), so what is not in the wiki does not exist for its
   users.
 
@@ -249,7 +248,7 @@ Then, as the change requires:
   a PR.
 - **After the merge**, when `git fetch origin` shows it in `main`:
   - make the release, if the PR changed what users get (`references/release.md`);
-  - merge the wiki branch into the wiki's `master` and push it, without asking again;
+  - check that the workflow **Wiki** published the pages, if the PR changed `wiki/` (`gh run list --workflow wiki.yml`);
   - if the catalog, `about.py` or `gee/` changed, offer to update the Earth Engine app in the Code Editor.
 - **Merged branches are always deleted** (team decision, 2026-11-09):
   - **The code branch on GitHub.** The workflow `.github/workflows/delete-merged-branch.yml` deletes it when its PR is
@@ -264,8 +263,7 @@ Then, as the change requires:
 
     `git branch -d` refuses a branch that is not merged. Do not force it with `-D`: if it refuses, look at what is
     missing first.
-  - **The wiki branch**, local and remote, once it is merged into the wiki's `master`.
-  - Set `git config fetch.prune true` in both clones, so that `git fetch` forgets the branches deleted on GitHub.
+  - Set `git config fetch.prune true`, so that `git fetch` forgets the branches deleted on GitHub.
 
 ## 8. Report
 
@@ -274,7 +272,7 @@ End with a short report for the developer:
 - the branch, its commits and the PR link (or the compare link);
 - the tests you ran and their result;
 - what was not verified (Earth Engine, QGIS, the rebuild of the Earth Engine app) and why;
-- what is still pending: the Earth Engine app, and the wiki push or the release if they are not done yet, and the
-  steps of a shared resource that the developer could not do (section 1), with who can do them.
+- what is still pending: the Earth Engine app, and the run of the workflow Wiki or the release if they are not done,
+  and the steps of a shared resource that the developer could not do (section 1), with who can do them.
 
 Saying plainly what was not checked is part of the method. A reviewer needs to know where to look.

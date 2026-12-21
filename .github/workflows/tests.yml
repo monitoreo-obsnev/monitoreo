@@ -8,8 +8,8 @@
 # The environment is that of environment.yml (conda-forge; tests/test_check_change.py checks that it has its packages),
 # without the window of the assistant (pywebview) and with the package from this checkout (PYTHONPATH=src), not from
 # GitHub. Its cache is renewed every week, so that the tests also meet the new versions of the packages that users
-# get. The wiki is not cloned: its pages of a change are pushed after the merge (references/docs.md of the skill), so
-# the tests and the checks of the wiki are left out here.
+# get. The pages of the wiki are in wiki/ (published by the workflow Wiki after the merge), so the tests and the
+# checks of the wiki run here too.
 name: Tests
 
 on:
