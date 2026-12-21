@@ -225,6 +225,20 @@ def test_trend_on_a_pixel_as_in_python(test):
 		assert abs(got[k] - v) < 1e-4 * max(1, abs(v)), (k, got[k], v)
 
 
+def test_trend_with_tied_values_as_in_python():
+	"""With tied yearly values (days, counts, classes), the S, tau and Z of a pixel are those of the trends of a series:
+	S counted pair by pair, not from the tau-b of ee.Reducer.kendallsCorrelation (0.371 here instead of 0.321)."""
+	from monitoreo import trends
+	years, values = list(range(2001, 2009)), [1, 2, 2, 3, 1, 3, 3, 2]
+	series = {y: ee.Image.constant(v).rename('value').toDouble() for y, v in zip(years, values)}
+	n = ee.Image.constant(len(values)).toDouble()
+	s = trends._s_image(series)
+	got = ee.Image.cat([s.rename('s'), trends._tau_of(s, n).rename('tau'), trends._z_of(s, n).rename('z')]).reduceRegion(
+		ee.Reducer.first(), ee.Geometry.Point(0, 0), 1000).getInfo()
+	_, tau, z, _ = trends.mann_kendall(years, values)
+	assert got['s'] == 9 and got['tau'] == pytest.approx(tau) and got['z'] == pytest.approx(z)
+
+
 def test_trend_table_and_maps(tmp_path):
 	res = services.trend_table(GUAJARES, 'NDVI', 'Modis', '2014-01-01', '2021-12-31', step='annual',
 	                           csv=str(tmp_path / 't.csv'), chart=str(tmp_path / 't.png'))
@@ -592,3 +606,17 @@ def test_primary_production_drought_and_burn_date():
 	cci = services.region_stats({'bbox': [-4.9, 36.5, -4.6, 36.75]}, 'BURNDATE', 'Modis', '2012-01-01', '2012-12-31',
 	                            metric='min', collection='ESA/CCI/FireCCI/5_1')['rows'][0]
 	assert 240 <= cci['p50'] <= 255 and cci['min'] >= 1  # the fire of Coín and Mijas of 30 August 2012 (day 243)
+
+
+def test_anomalies_with_their_p_values_and_the_warnings_of_their_reference():
+	"""Each step has its p_value and in_reference; a reference of 3 years warns of its false alarms and of the bound of
+	the z of its own steps (below the threshold 1.5), one of 10 years before the studied years does not."""
+	short = services.anomalies(GUAJARES, 'NDVI', 'Modis', '2016-01-01', '2018-12-31', step='annual')
+	assert all(r['in_reference'] for r in short['rows']) and all(r['p_value'] is not None for r in short['rows'])
+	assert not short['episodes'] and any('cannot exceed 1.15' in w for w in short.get('warnings', []))
+	assert any('about 32 %' in w for w in short.get('warnings', []))
+	long = services.anomalies(GUAJARES, 'NDVI', 'Modis', '2005-01-01', '2016-12-31', step='annual',
+	                          reference=['2005-01-01', '2014-12-31'])
+	after = [r for r in long['rows'] if not r['in_reference']]
+	assert [r['date'][:4] for r in after] == ['2015', '2016'] and all(0 < r['p_value'] <= 1 for r in after)
+	assert not any('reference' in w for w in long.get('warnings', []))

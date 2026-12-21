@@ -1493,7 +1493,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param csv optional path of a CSV file of the steps (the episodes go to \code{<csv>_episodes.csv}).
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
-#'   reference_n, z), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
+#'   reference_n, z, p_value: the two-sided predictive t of the reference values, how unusual the step is without any
+#'   change, leaving a step inside the reference out of it; in_reference), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
 #'   episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
 #'   and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
 #'   on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the

@@ -2,8 +2,8 @@
 correction of Hamed & Rao (1998) and the trend-free pre-whitening of Yue et al. (2002), without Earth Engine. The
 expected values are those of pyMannKendall 1.4.3 (hamed_rao_modification_test, trend_free_pre_whitening_modification_test)
 on series without missing years: n/n* (its var_s / that of original_test), the lag-1 autocorrelation r1 and the S of
-the blended series; MonitorEO computes Z without the continuity and ties corrections of pyMannKendall, as its
-Mann-Kendall test. The same in the port of the Earth Engine app (gee/core.js, in Node), in the references, the README
+the blended series; MonitorEO computes Z with the continuity correction of pyMannKendall but without its correction for
+ties, as its Mann-Kendall test. The same in the port of the Earth Engine app (gee/core.js, in Node), in the references, the README
 and every tool that takes the test."""
 
 import inspect
@@ -15,7 +15,7 @@ import subprocess
 
 import pytest
 
-from monitoreo import cli, references, readme, report, services, trends
+from monitoreo import cli, recovery, references, readme, report, services, trends
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 YEARS20 = list(range(2001, 2021))
@@ -64,7 +64,31 @@ def test_tfpw_as_pymannkendall():
 		t = trends.trend_test(years, values, 'tfpw')
 		m = len(bv)
 		assert t['n'] == len(values) and t['r1'] == got and t['tau'] == pytest.approx(s / (m * (m - 1) / 2))
-		assert t['z'] == pytest.approx(t['tau'] * math.sqrt(9 * m * (m - 1) / (2 * (2 * m + 5))))
+		assert t['z'] == pytest.approx((s - math.copysign(1, s)) / math.sqrt(m * (m - 1) * (2 * m + 5) / 18))
+
+
+def test_mann_kendall_has_the_continuity_correction():
+	"""Z = (S - sign(S)) / sqrt(var S), as pyMannKendall and recovery_metrics: four rising yearly values are not
+	significant (p 0.0894; 0.0415 without the correction), the same p as the trends of recovery_metrics."""
+	n, tau, z, p = trends.mann_kendall([2001, 2002, 2003, 2004], [1.0, 2.0, 3.0, 4.0])
+	assert (n, tau) == (4, 1.0) and z == pytest.approx(5 / math.sqrt(4 * 3 * 13 / 18))
+	assert p == pytest.approx(0.0894, abs=1e-4)
+	assert p == pytest.approx(recovery._trend([2001, 2002, 2003, 2004], [1.0, 2.0, 3.0, 4.0])['p_value'], abs=1e-4)
+	assert trends.mann_kendall([1, 2, 3], [1.0, 3.0, 2.0])[2] == 0.0  # S = 1: Z = 0
+
+
+def test_mann_kendall_keeps_its_level_with_few_years():
+	"""Under the null hypothesis (every order of n distinct values equally likely), the share of the series with p
+	< 0.05 is at most 0.05 for 4 to 8 years (without the continuity correction it was 8.3 % with 4 years, 5.6 % with
+	6 and 6.1 % with 8)."""
+	import itertools
+	for n in range(4, 9):
+		years = list(range(n))
+		hits = total = 0
+		for order in itertools.permutations(range(n)):
+			total += 1
+			hits += trends.mann_kendall(years, [float(v) for v in order])[3] < 0.05
+		assert hits / total <= 0.05, (n, hits / total)
 
 
 def test_missing_years_are_years_of_the_calendar():

@@ -72,6 +72,11 @@ class PixelFilterWarning(DataDatesWarning):
 	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class AnomalyReferenceWarning(DataDatesWarning):
+	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
+	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 def filters_warning(entry, quality, condition=False):
 	"""Warn (PixelFilterWarning, and in 'warnings' of the answer) of each pixel filter on, with QUALITY, that removes
 	what the variable of the catalog ENTRY measures, with how to turn it off (CONDITION: that of a condition of where,
