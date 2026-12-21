@@ -224,6 +224,10 @@ COLUMNS_ANOMALIES = {
 	'reference_n': 'number of reference years with a value for that part of the year',
 	'z': 'standardized anomaly: (value - reference_mean) / reference_std; empty with fewer than min_years reference '
 	     'years or without variation between them',
+	'p_value': 'probability of a value at least as far from reference_mean without any change: the two-sided predictive '
+	           't of the reference values, (value - mean) / (sd sqrt(1 + 1/n)), n - 1 degrees of freedom; a step inside '
+	           'the reference left out of it (n - 2); empty for a daily step',
+	'in_reference': 'true if the step is inside the reference period (its z is bounded: |z| <= (n - 1) / sqrt(n))',
 	'reference': 'reference period (first/last day)',
 	'threshold': '|z| from which a step is anomalous (episodes)',
 	'min_years': 'reference years that a part of the year needs for its z',
@@ -244,7 +248,7 @@ BANDS = dict({'value': ('Value of the variable', '{u}')}, **publish.BANDS)
 BAND_UDUNITS = {'value': '{u}', 'slope': '{u} year-1', 'intercept': '{u}', 'difference': '{u}', 'reference': '{u}',
                 'other': '{u}', 'reference_median': '{u}', 'reference_mad': '{u}', 'S95': '{u}', 'impact': '{u}', 'impact_pct': '%',
                 'DIT_years': 'year', 'RRT_years': 'year', 'RET_years': 'year', 'recovered_pct': '%', 'n_years': '1',
-                'reference_std': '{u}', 'z': '1'}
+                'reference_std': '{u}', 'z': '1', 'p_value': '1'}
 
 
 def _now():

@@ -85,6 +85,7 @@ out.anomalyCheck = input.anomalyCheck.map(function (c) { return attempt(function
 out.stats = mo.regionStatsRows(input.stats);
 out.episodeMaps = (input.episodeMaps || []).map(function (c) { return mo.episodeMap(c[0], c[1], c[2], c[3]); });
 out.studentP = (input.p || []).map(function (c) { return mo.studentP(c[0], c[1]); });
+out.anomalyWarnings = (input.anomalyWarnings || []).map(function (c) { return mo.anomalyWarnings(c[0], c[1], c[2], c[3]); });
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -200,6 +201,14 @@ def test_the_anomalies_and_their_episodes_as_the_package():
 		want = anomalies.of_series(c['rows'], c['step'], ref, c['threshold'], c['min_years'], wins, c['season'])
 		_close(want, got, c['step'])
 	assert any(r['episodes'] for r in out['anomalies'])
+	# the warnings of their references (anomalies.warnings_of), with the summaries of the package
+	cases = [[{'x': a['summary']}, c['step'], c['threshold'], c['reference']] for c, a in zip(data, out['anomalies'])]
+	warned = _node({'years': [], 'pixels': [], 'check': [], 'anomalies': [], 'anomalyCheck': [], 'stats': [],
+	                'anomalyWarnings': cases})['anomalyWarnings']
+	for (summary, step, th, ref), got in zip(cases, warned):
+		dates = tuple(dt.date.fromisoformat(x) for x in ref)
+		assert got == anomalies.warnings_of(summary, step, th, dates), step
+	assert any(warned)
 
 
 def test_the_reference_and_the_threshold_refused_as_the_package():

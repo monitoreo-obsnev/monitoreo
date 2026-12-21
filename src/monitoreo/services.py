@@ -1693,7 +1693,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	return out
 
 
-ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z']
+ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
+                   'in_reference']
 EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z']
 
 
@@ -1709,8 +1710,11 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
 	monitoreo.anomalies. Writes the table of the steps to CSV (and that of the episodes next to it, CSV with
-	_episodes) and the chart of the z to CHART (PNG). Returns {'rows': [{region, date, value, reference_mean,
-	reference_std, reference_n, z}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
+	_episodes) and the chart of the z to CHART (PNG). Each step also has p_value (the probability of a value so far
+	from the reference mean without any change: the predictive t of the reference years, leaving out a step inside
+	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
+	reference (see monitoreo.anomalies). Returns {'rows': [{region, date, value, reference_mean, reference_std,
+	reference_n, z, p_value, in_reference}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
 	'unit', 'title', 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
@@ -1735,6 +1739,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		rows += [dict(r, region=name) for r in a['rows']]
 		episodes += [dict(e, region=name) for e in a['episodes']]
 		summary[name] = a['summary']
+	for text in anomaly.warnings_of(summary, step, threshold, ref):
+		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
 	title = (f"Standardized anomalies of {_series_name(spec)} | {step} {metric}, spatial {stat}, reference "
 	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
