@@ -125,6 +125,8 @@ def server_env(environ=None, prefix=None):
 		for share in (os.path.join(prefix, 'share', folder), os.path.join(prefix, 'Library', 'share', folder)):
 			if os.path.isfile(os.path.join(share, marker)):  # conda (Library on Windows)
 				env[name] = share
+				if name == 'PROJ_DATA':  # PROJ before 9.1 reads only PROJ_LIB
+					env['PROJ_LIB'] = share
 				break
 	return env
 

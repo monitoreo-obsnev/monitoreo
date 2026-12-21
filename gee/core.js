@@ -3042,7 +3042,8 @@ var MonitorEO = (function () {
 	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
 	function wdpaRank(x) {
 		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
-		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(ee.Number(x.get('GIS_AREA')));
+		var area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0));  // 0 without it
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area);
 	}
 
 	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
@@ -4496,7 +4497,7 @@ var MonitorEO = (function () {
 		return head + ': p ≤ ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' píxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
 			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '') + (info.z_star ? '; |z| ≥ ' +
-			Number(info.z_star.toPrecision(2)) + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
+			Math.ceil(info.z_star * 10) / 10 + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
 			info.years[1] + (es ? ' años' : ' years') : '');
 	}
 

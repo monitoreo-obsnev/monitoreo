@@ -2574,9 +2574,9 @@ q = 2·alfa. MonitorEO muestra p\* en el resultado.
 - **Un mapa de z con FDR** (una comparación de periodos en anomalías estandarizadas): el resultado dice además la |z|
   que necesita un píxel para pasar p\* (`z_star`, con los años de la referencia y del otro periodo: la t\* de Student
   con n − 1 grados de libertad × √(1/k + 1/n); un píxel con menos años necesita más). Con pocos años y muchos píxeles es
-  alta: en Picos de Europa (MODIS 250 m, primavera de 2017 frente a 2003–2016, 11 570 píxeles) q = 0,1 pidió |z| ≥ 4,6
-  y dejó 73 píxeles, y q = 0,2 (2·alfa) |z| ≥ 3,8 y 179, cuando 761 píxeles tenían z ≤ −2 (y 149 z ≥ 2). Ese mapa es el núcleo
-  donde el cambio es seguro y grande, no su extensión: para la extensión, el mapa de z sin FDR, su distribución o una
+  alta: en Picos de Europa (MODIS 250 m, primavera de 2017 frente a 2003–2016, 11 570 píxeles) q = 0,1 pidió |z| ≥ 4,7
+  y dejó 73 píxeles, y q = 0,2 (2·alfa, con alfa = 0,1) |z| ≥ 3,8 y 179, cuando 761 píxeles tenían z ≤ −2 (y 149 z ≥ 2). Ese mapa es el núcleo
+  donde el cambio es seguro (y, con tan pocos años, solo donde es grande), no su extensión: para la extensión, el mapa de z sin FDR, su distribución o una
   zona de control.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to

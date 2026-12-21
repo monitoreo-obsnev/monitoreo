@@ -947,7 +947,7 @@ answer = {info: {area: 1e6, centroid: [-5.17, 36.5], total: 1e6, boundsArea: 1e6
 out.cases = input.cases.map(function (c) {
 	var applied = apply({monitoreo: 'x', analysis: 'recovery_metrics', parameters: c});
 	return {applied: applied, controls: texts(controls).filter(function (x) { return x.indexOf('Control: ') === 0; }),
-		shown: show('recovery_metrics').json};
+		shown: show('recovery_metrics').json, series: show('time_series').json};
 });
 """
 	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': ASSETS,
@@ -958,4 +958,7 @@ out.cases = input.cases.map(function (c) {
 	assert own['controls'][0].startswith('Control: control')
 	params = own['shown']['parameters']
 	assert params['affected'] == 'afectada' and params['control'] == 'control' and params['region'] == region
+	# another analysis: the region of the panel, the affected feature alone
+	assert [f['properties']['zona'] for f in own['series']['parameters']['region']['geojson']['features']] == \
+		['afectada']
 	assert any('not the name of a part of the region (afectada, control)' in r for r in wrong['applied']['report'])

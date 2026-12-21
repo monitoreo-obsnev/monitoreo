@@ -380,7 +380,7 @@ def test_the_z_that_the_fdr_of_a_map_of_z_asks():
 	assert trends.z_threshold(0.05, 20, 1) == pytest.approx(2.093 * (1 + 1 / 20) ** 0.5, abs=1e-3)
 	assert trends.z_threshold(None, 20, 1) is None and trends.z_threshold(0.05, 1, 1) is None
 	note = trends.fdr_note({'q': 0.1, 'p_star': 0.001, 'm': 3184, 'significant': 73, 'z_star': 4.31, 'years': [14, 1]})
-	assert note.endswith('73 of 3184 pixels; |z| >= 4.3 with 14 and 1 years')
+	assert note.endswith('73 of 3184 pixels; |z| >= 4.4 with 14 and 1 years')  # rounded up: 4.31 fails 4.3
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')

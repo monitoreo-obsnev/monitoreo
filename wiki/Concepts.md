@@ -2531,9 +2531,9 @@ recommends q = 2·alpha. MonitorEO shows p\* in the result.
 - **A map of z with FDR** (a comparison of periods in standardized anomalies): the result also says the |z| that a
   pixel needs to pass p\* (`z_star`, with the years of the reference and of the other period: t\* of Student with
   n − 1 degrees of freedom × √(1/k + 1/n); a pixel with fewer years needs more). With few years and many pixels it is
-  high: in Picos de Europa (MODIS 250 m, spring 2017 against 2003–2016, 11 570 pixels) q = 0.1 asked for |z| ≥ 4.6 and
-  kept 73 pixels, and q = 0.2 (2·alpha) |z| ≥ 3.8 and 179, while 761 pixels had z ≤ −2 (and 149 z ≥ 2). Read such a map as the
-  core where the change is surely large, not as its extent: for the extent, the map of z without FDR, its
+  high: in Picos de Europa (MODIS 250 m, spring 2017 against 2003–2016, 11 570 pixels) q = 0.1 asked for |z| ≥ 4.7 and
+  kept 73 pixels, and q = 0.2 (2·alpha, with alpha = 0.1) |z| ≥ 3.8 and 179, while 761 pixels had z ≤ −2 (and 149 z ≥ 2). Read such a map as the
+  core where the change is surely there (and, with so few years, only where it is large), not as its extent: for the extent, the map of z without FDR, its
   distribution, or a control area.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to

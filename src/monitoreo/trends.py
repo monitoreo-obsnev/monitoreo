@@ -535,7 +535,7 @@ def fdr_note(info):
 		return f"{head}: no significant pixel of {info['m']}"
 	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (
 		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '') + (
-		f"; |z| >= {info['z_star']:.2g} with {info['years'][0]} and {info['years'][1]} years"
+		f"; |z| >= {math.ceil(info['z_star'] * 10) / 10:g} with {info['years'][0]} and {info['years'][1]} years"
 		if info.get('z_star') else '')
 
 

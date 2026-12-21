@@ -3367,7 +3367,7 @@ def test_the_mcp_server_gets_the_data_of_proj_and_gdal(tmp_path):
 		(tmp_path / share).parent.mkdir(parents=True)
 		(tmp_path / share).write_text('')
 	env = assistant.server_env({'PATH': '/bin', 'HTTPS_PROXY': 'p'}, str(tmp_path))
-	assert env == {'HTTPS_PROXY': 'p', 'PROJ_DATA': str(tmp_path / 'share/proj'),
+	assert env == {'HTTPS_PROXY': 'p', 'PROJ_DATA': str(tmp_path / 'share/proj'), 'PROJ_LIB': str(tmp_path / 'share/proj'),
 	               'GDAL_DATA': str(tmp_path / 'share/gdal')}
 	assert assistant.server_env({'PROJ_LIB': '/x', 'GDAL_DATA': '/y'}, str(tmp_path)) == {'PROJ_LIB': '/x',
 	                                                                                     'GDAL_DATA': '/y'}

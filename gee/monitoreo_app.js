@@ -22362,7 +22362,8 @@ var MonitorEO = (function () {
 	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
 	function wdpaRank(x) {
 		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
-		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(ee.Number(x.get('GIS_AREA')));
+		var area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0));  // 0 without it
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area);
 	}
 
 	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
@@ -23816,7 +23817,7 @@ var MonitorEO = (function () {
 		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
 			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '') + (info.z_star ? '; |z| \u2265 ' +
-			Number(info.z_star.toPrecision(2)) + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
+			Math.ceil(info.z_star * 10) / 10 + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
 			info.years[1] + (es ? ' a\u00f1os' : ' years') : '');
 	}
 
@@ -31383,7 +31384,8 @@ var MonitorEO = (function () {
 			} else if (state.recoveryControl) {
 				var parts = state.recoveryParts;
 				if (parts && parts.region === state.region && parts.control === state.recoveryControl) {
-					p.affected = parts.affected_name;  // the region of the parameters: both features (regionSpec)
+					p.region = copyOf(parts.spec);  // both features, by their names
+					p.affected = parts.affected_name;
 					p.control = parts.control_name;
 				} else {
 					notes.push(t('recControlParams'));
@@ -31618,12 +31620,16 @@ var MonitorEO = (function () {
 						skip(affected ? 'control' : 'affected', fmt(t('recPartMissing'), names.join(', ')),
 							affected ? parts.control : parts.affected);
 					} else {
-						setRegion(affected, String(parts.affected), spec);
+						// the region of the panel is the affected feature (its spec too, for the other analyses); the
+						// spec of both is kept while this region and control are those of the panel: the parameters
+						// of the recovery give it again, with affected and control
+						var one = copyOf(spec), ai = names.indexOf(String(parts.affected));
+						one.geojson = {type: 'FeatureCollection', features: [feats[ai]]};
+						setRegion(affected, String(parts.affected), one);
 						state.recoveryControl = control;
 						state.recoveryName = String(parts.control);
-						// kept while this region and control are those of the panel: the parameters give them again
-						state.recoveryParts = {region: affected, control: control, affected_name: String(parts.affected),
-							control_name: String(parts.control)};
+						state.recoveryParts = {region: affected, control: control, spec: spec,
+							affected_name: String(parts.affected), control_name: String(parts.control)};
 						return;
 					}
 				}

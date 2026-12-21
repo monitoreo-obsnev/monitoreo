@@ -477,6 +477,10 @@ def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, mon
 	assert panel.call_of('recovery') is None and 'choose Region → Layer' in panel.messages.pop()[1]
 	two = {'geojson': {'type': 'FeatureCollection', 'features': [
 		{'type': 'Feature', 'properties': {'name': n}, 'geometry': None} for n in ('a', 'b')]}}
+	panel.name_field = types.SimpleNamespace(currentField=lambda: '')  # the features by their ids: refused
+	with pytest.raises(ValueError, match='choose that field'):
+		panel.control_args(two)
+	panel.name_field = types.SimpleNamespace(currentField=lambda: 'zona')
 	assert panel.control_args(two) == {'affected': 'a', 'control': 'b'}
 	panel.recovery_control.setText('c')
 	with pytest.raises(ValueError, match='c is not a feature of the region'):

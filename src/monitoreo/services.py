@@ -1370,7 +1370,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		out['csv'] = timeseries.write_csv(out_rows, csv, meta, IMAGE_COUNT_COLUMNS)
 	if chart and out_rows:
 		try:
-			# composites (16 days, monthly...): at most one observation per pixel, so the bars are the coverage
+			# at most one observation per pixel in every step (composites of 16 days or a month, or sparse data): the
+			# observations would be all 1, so the bars are the coverage
 			composite = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
 			drawn = [dict(r, value=r['coverage' if composite else 'observations']) for r in out_rows]
 			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel'
@@ -3613,7 +3614,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 		r['key'], r['label'] = trends.part_key(step, r['part']), trends.part_label(step, r['part'])
 	unit = _unit(ref, stat)
 	title = (f"{_title(dict(ref, period=None))} | {ref['period'][0]} / {ref['period'][1]} vs "
-	         f"{oth['period'][0]} / {oth['period'][1]} | {step} {metric}, spatial {stat}")
+	         f"{oth['period'][0]} / {oth['period'][1]}{_season_text(ref)} | {step} {metric}, spatial {stat}")
 	names = tuple(a[:4] if a[:4] == b[:4] else f'{a[:4]}-{b[:4]}' for a, b in (ref['period'], oth['period']))
 	out = {'profile': profile, 'rows': ref_rows + oth_rows, 'csv': None, 'chart': None, 'scale': scale, 'unit': unit,
 	       'ylabel': _ylabel(ref, stat), 'title': title, 'periods': {'reference': ref['period'], 'other': oth['period']},
@@ -3683,7 +3684,7 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
 	img = ee.Image.cat([b.subtract(a), a, b]).rename(['difference', 'reference', 'other'])
 	img = img.clipToCollection(regions) if clip else img
 	name = (f"{_title(dict(ref, period=None))} ({metric}) | {oth['period'][0]} / {oth['period'][1]} - "
-	        f"{ref['period'][0]} / {ref['period'][1]}")
+	        f"{ref['period'][0]} / {ref['period'][1]}{_season_text(ref)}")
 	return ref, regions, img, native, name
 
 

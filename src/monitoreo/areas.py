@@ -913,9 +913,11 @@ def find_protected_areas(text, limit=20, designation=None):
 
 def wdpa_rank(x):
 	"""The order of the protected area X of WDPA (ee.Feature) in a search: the strict reserves and national parks
-	(IUCN Ia, Ib and II) first, then the others, each from the largest (GIS_AREA, km²)."""
+	(IUCN Ia, Ib and II) first, then the others, each from the largest (GIS_AREA, km², the area of its polygons, sea
+	included; 0 without it)."""
 	strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'))
-	return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(ee.Number(x.get('GIS_AREA')))
+	area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0))
+	return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area)
 
 
 def wdpa_row(p):

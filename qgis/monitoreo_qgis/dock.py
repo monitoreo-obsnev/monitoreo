@@ -3167,21 +3167,29 @@ class MonitorEODock(QDockWidget):
 		if not os.path.isfile(path):
 			return [missing('region', {'file': path}, 'no such file on this computer: add it as a layer, or give its '
 			                'path here')]
-		layer = next((x for x in QgsProject.instance().mapLayers().values()
-		              if isinstance(x, QgsVectorLayer) and same(x.source())), None)
+		layer = next((x for x in QgsProject.instance().mapLayers().values()  # not one filtered (subset)
+		              if isinstance(x, QgsVectorLayer) and same(x.source()) and not x.subsetString()), None)
 		if layer is None:
 			layer = QgsVectorLayer(path + (f'|layername={sublayer}' if sublayer else ''),
 			                       sublayer or os.path.splitext(os.path.basename(path))[0], 'ogr')
 			if not layer.isValid():
 				return [missing('region', {'file': path}, 'QGIS cannot read it as a layer')]
 			QgsProject.instance().addMapLayer(layer)
-			self.applied.append(f'the region: the file {path} added as a layer')
+			added = True
+		else:
+			added = False
 		self.layer.setLayer(layer)
-		if self.layer.currentLayer() is not layer:  # not polygons
+		if self.layer.currentLayer() is not layer:  # not polygons (the list takes only layers of polygons)
+			if added:
+				QgsProject.instance().removeMapLayer(layer.id())
 			return [missing('region', {'file': path}, 'its layer has no polygons')]
+		if added:
+			self.applied.append(f'the region: the file {path} added as a layer')
+		layer.removeSelection()  # the whole file, as the other tools read it
 		self.sync_fields()
 		names = [f.name() for f in layer.fields()]
-		field = name_field if name_field in names else 'name' if 'name' in names and not name_field else ''
+		# without name_field, the other tools number the features 1, 2...: no field here (QGIS gives their ids)
+		field = name_field if name_field in names else ''
 		self.name_field.setField(field)
 		return [] if field or not name_field else [missing('region.name_field', name_field, 'not a field of the layer')]
 
@@ -4499,10 +4507,14 @@ class MonitorEODock(QDockWidget):
 		features = (region.get('geojson') or {}).get('features') if isinstance(region, dict) else None
 		if features is None:
 			raise ValueError('Affected and Control are the names of two features of a layer: choose Region → Layer')
+		if not self.name_field.currentField():
+			raise ValueError('Affected and Control are names of the field of names of the layer: choose that field in '
+			                 'Region → Layer')
 		have = [str((f.get('properties') or {}).get('name')) for f in features]
 		for k, v in names.items():
 			if v not in have:
-				raise ValueError(f'{v} is not a feature of the region (its field of names gives: {", ".join(have)})')
+				raise ValueError(f'{v} is not a feature of the region (its field of names gives: {", ".join(have)}; '
+				                 'with features selected in the layer, select both or none)')
 		return names
 
 	def ring_args(self):

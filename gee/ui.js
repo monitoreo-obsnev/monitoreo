@@ -5105,7 +5105,8 @@
 			} else if (state.recoveryControl) {
 				var parts = state.recoveryParts;
 				if (parts && parts.region === state.region && parts.control === state.recoveryControl) {
-					p.affected = parts.affected_name;  // the region of the parameters: both features (regionSpec)
+					p.region = copyOf(parts.spec);  // both features, by their names
+					p.affected = parts.affected_name;
 					p.control = parts.control_name;
 				} else {
 					notes.push(t('recControlParams'));
@@ -5340,12 +5341,16 @@
 						skip(affected ? 'control' : 'affected', fmt(t('recPartMissing'), names.join(', ')),
 							affected ? parts.control : parts.affected);
 					} else {
-						setRegion(affected, String(parts.affected), spec);
+						// the region of the panel is the affected feature (its spec too, for the other analyses); the
+						// spec of both is kept while this region and control are those of the panel: the parameters
+						// of the recovery give it again, with affected and control
+						var one = copyOf(spec), ai = names.indexOf(String(parts.affected));
+						one.geojson = {type: 'FeatureCollection', features: [feats[ai]]};
+						setRegion(affected, String(parts.affected), one);
 						state.recoveryControl = control;
 						state.recoveryName = String(parts.control);
-						// kept while this region and control are those of the panel: the parameters give them again
-						state.recoveryParts = {region: affected, control: control, affected_name: String(parts.affected),
-							control_name: String(parts.control)};
+						state.recoveryParts = {region: affected, control: control, spec: spec,
+							affected_name: String(parts.affected), control_name: String(parts.control)};
 						return;
 					}
 				}
