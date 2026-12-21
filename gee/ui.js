@@ -236,7 +236,7 @@
 				'temporada y los filtros de píxeles del panel), sin estacionalidad (STL, Cleveland et al. 1990), y su ' +
 				'referencia (mediana ± MAD de los años antes del evento). El periodo tiene que empezar esos años antes ' +
 				'del evento.',
-			recControlUse: 'Usar esta región como control', recControlClear: 'Quitar',
+			recControlUse: 'Usar esta región como control', recPartMissing: 'no es el nombre de una parte de la región (%s)', recControlClear: 'Quitar',
 			recControlParams: 'el control es una región dibujada: los parámetros no la guardan (da affected y control, o ' +
 				'el anillo)',
 			recControlApply: 'la app toma el control como el anillo o una región que eliges en el panel',
@@ -668,7 +668,7 @@
 				'the variable over the affected region (with the step, metric, spatial statistic, period, season and ' +
 				'pixel filters of the panel), without its seasonality (STL, Cleveland et al. 1990), and its reference ' +
 				'(median ± MAD of the years before the event). The period has to start those years before the event.',
-			recControlUse: 'Use this region as the control', recControlClear: 'Clear',
+			recControlUse: 'Use this region as the control', recPartMissing: 'not the name of a part of the region (%s)', recControlClear: 'Clear',
 			recControlParams: 'the control is a drawn region: the parameters do not keep it (give affected and control, ' +
 				'or the ring)',
 			recControlApply: 'the app takes the control as the ring or a region chosen in the panel',
@@ -5103,7 +5103,13 @@
 				var rr = ringOptions();
 				p.ring = {gap: rr.gap, width: rr.width};
 			} else if (state.recoveryControl) {
-				notes.push(t('recControlParams'));
+				var parts = state.recoveryParts;
+				if (parts && parts.region === state.region && parts.control === state.recoveryControl) {
+					p.affected = parts.affected_name;  // the region of the parameters: both features (regionSpec)
+					p.control = parts.control_name;
+				} else {
+					notes.push(t('recControlParams'));
+				}
 			}
 			if (state.info && state.info.n > 1) notes.push(fmt(t('recManyParams'), state.info.n));
 		}
@@ -5230,8 +5236,10 @@
 	// The region R of the parameters (areas.region) as the region of the panel: a protected area (wdpa_id), an
 	// administrative unit (admin1, admin2, admin3), seas (sea, by their MRGIDs or names), the ecoregion, island, sea or
 	// biome (within a bbox: its part in the map view) at a point, a box (bbox) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
-	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...)
-	function applyRegion(r, skip) {
+	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...). PARTS: the parameters of a
+	// recovery with affected and control, two features of the GeoJSON by their names: the region is the affected one
+	// and the control of the panel the other (services.recovery_metrics)
+	function applyRegion(r, skip, parts) {
 		function refuse(reason) {
 			skip('region', reason, r);
 		}
@@ -5321,6 +5329,26 @@
 					return String(name === undefined || name === null ? i + 1 : name);
 				});
 				state.mode = 'draw';
+				var of = function (keep) {
+					var i = names.indexOf(String(keep));
+					return i < 0 ? null : ee.FeatureCollection([ee.Feature(ee.Geometry(feats[i].geometry, null, false),
+						{name: names[i]})]);
+				};
+				if (parts) {  // the affected feature as the region and the control as the control of the recovery
+					var affected = of(parts.affected), control = of(parts.control);
+					if (!affected || !control) {
+						skip(affected ? 'control' : 'affected', fmt(t('recPartMissing'), names.join(', ')),
+							affected ? parts.control : parts.affected);
+					} else {
+						setRegion(affected, String(parts.affected), spec);
+						state.recoveryControl = control;
+						state.recoveryName = String(parts.control);
+						// kept while this region and control are those of the panel: the parameters give them again
+						state.recoveryParts = {region: affected, control: control, affected_name: String(parts.affected),
+							control_name: String(parts.control)};
+						return;
+					}
+				}
 				setRegion(ee.FeatureCollection(feats.map(function (f, i) {
 					return ee.Feature(ee.Geometry(f.geometry, null, false), {name: names[i]});
 				})), names.join(', '), spec);
@@ -5773,8 +5801,10 @@
 					skip('ring', err.message || String(err));
 				}
 			}
+			// affected and control: two features of a region in GeoJSON (applyRegion), unless the ring is the control
+			var own = !state.recoveryRing && o.region && typeof o.region === 'object' && o.region.geojson !== undefined;
 			['affected', 'control', 'pairs'].forEach(function (k) {
-				if (o[k] !== undefined && o[k] !== null) skip(k, t('recControlApply'));
+				if (o[k] !== undefined && o[k] !== null && !(own && k !== 'pairs')) skip(k, t('recControlApply'));
 			});
 		}
 		if (analysis === 'anomalies') {  // its reference period and threshold (services.anomalies)
@@ -5996,7 +6026,10 @@
 		if (a.takes.indexOf('where') >= 0) {
 			applyWhere(o.where, e, o, skip, analysis === 'burn_severity' ? state.fireBefore : state.period);
 		}
-		if (o.region !== undefined) applyRegion(o.region, skip);
+		if (o.region !== undefined) {
+			applyRegion(o.region, skip, analysis === 'recovery_metrics' && !state.recoveryRing && (o.affected !== undefined &&
+				o.affected !== null || o.control !== undefined && o.control !== null) ? o : null);
+		}
 		if (o.line !== undefined) skip('line', t('lineDrawn'));
 		render();
 	}

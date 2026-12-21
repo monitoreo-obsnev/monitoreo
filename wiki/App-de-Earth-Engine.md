@@ -221,8 +221,10 @@ CSV). Con
   la serie del control y la diferencia afectada − control (BACI). La misma casilla del anillo está en **Time series**
   (ver [Conceptos](Conceptos#recuperación-tras-una-perturbación)). El mapa de la recuperación en cada píxel no está en
   la app. Sus parámetros (`recovery_metrics`) guardan el evento, el paso, la métrica, el estadístico, los años de
-  referencia, el equilibrio y el anillo; un control elegido como otra región no se guarda (es una región dibujada), y
-  **Apply parameters** lista `affected`, `control` y `pairs` como no aplicados. Una región de varias partes es un área
+  referencia, el equilibrio y el anillo; un control elegido como otra región no se guarda (es una región dibujada).
+  **Apply parameters** toma `affected` y `control` cuando la región es un GeoJSON con las dos entidades (como las da una
+  receta): la afectada pasa a ser la región y la otra el control, y sus parámetros los devuelven; lista `pairs`, y
+  `affected` y `control` de otro tipo de región, como no aplicados. Una región de varias partes es un área
   afectada en la app; sus parámetros avisan de que las otras herramientas necesitan `affected` (el nombre de la parte
   afectada) o una región de una parte.
 - **About MonitorEO**: financiación, cómo citar (**How to cite**) y enlaces.

@@ -553,8 +553,11 @@ El grupo **Recovery after a disturbance**: el **Event** (evento, AAAA-MM-DD, p. 
 los filtros de píxeles del panel, y abre una ventana con la serie de la región afectada sin su estacionalidad, su
 tendencia, el intervalo de referencia y las métricas de Marcos et al. (2023) (dirección, S95, impacto, DIT, RRT, RET y
 parte recuperada), en una tabla y un gráfico. Con **Control ring** marcado en **Time series** (su separación y anchura
-en metros), también las del anillo alrededor de la región y la diferencia afectada − control (BACI). Ver
-[Conceptos](Conceptos#recuperación-tras-una-perturbación).
+en metros), también las del anillo alrededor de la región y la diferencia afectada − control (BACI). O un control
+propio: **Affected** y **Control** (afectada y control), los nombres de dos entidades de la capa de la región
+(**Region → Layer**, en su campo de nombres), p. ej. las zonas de una receta; **Apply parameters** los rellena desde
+`affected` y `control`, y toma una región `{"file": ...}` como la capa del proyecto que lee ese fichero, o añade el
+fichero como capa. Ver [Conceptos](Conceptos#recuperación-tras-una-perturbación).
 
 ## Parámetros de un análisis
 

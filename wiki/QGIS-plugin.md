@@ -542,7 +542,11 @@ The group **Recovery after a disturbance**: the **Event** (YYYY-MM-DD, e.g. the 
 a window with the series of the affected region without its seasonality, its trend, the reference interval and the
 metrics of Marcos et al. (2023) (direction, S95, impact, DIT, RRT, RET and recovered share), in a table and a chart.
 With **Control ring** checked in **Time series** (its gap and width in metres), also those of the ring around the
-region and the difference affected − control (BACI). See [Concepts](Concepts#recovery-after-a-disturbance).
+region and the difference affected − control (BACI). Or a control of its own: **Affected** and **Control**, the
+names of two features of the layer of the region (**Region → Layer**, in its field of names), e.g. the zones of a
+recipe; **Apply parameters** fills them from `affected` and `control`, and takes a region `{"file": ...}` as the layer
+of the project that reads that file, or adds the file as a layer. See
+[Concepts](Concepts#recovery-after-a-disturbance).
 ## Parameters of an analysis
 
 The parameters of each analysis can be saved and applied again, in the JSON that every tool of MonitorEO reads

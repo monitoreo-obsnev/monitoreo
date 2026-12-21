@@ -195,7 +195,8 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
           'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
-          'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'quality', 'trend_step',
+          'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_affected',
+          'recovery_control', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
@@ -870,7 +871,7 @@ def region_kind(region):
 	('country', ISO3), ('sea', MRGID), ('ecoregion', 'island' or 'sea_point', [lon, lat]) or ('biome', {'at': [lon,
 	lat], 'within': bbox or None});
 	(None, the reason) if the panel has no region like it (see areas.region)."""
-	kinds = ('the panel takes a layer (geojson), the map extent (bbox), a protected area (wdpa_id), an administrative '
+	kinds = ('the panel takes a layer (geojson), a vector file (file), the map extent (bbox), a protected area (wdpa_id), an administrative '
 	         'unit (admin1, admin2, admin3), a country, a sea (sea), the ecoregion, biome, island or sea at the '
 	         'center of the map (ecoregion_at, biome_at, island_at, sea_at), a burnt area of EFFIS (effis_id) or an '
 	         'activation of Copernicus EMS (ems)')
@@ -892,6 +893,11 @@ def region_kind(region):
 		return 'ems', {'code': perimeters.ems_code(v), 'aoi': region.get('aoi'),
 		               'product': {'DEL': 'delineation', 'GRA': 'grading'}.get(perimeters.product(region.get('product'))),
 		               'monitoring': region.get('monitoring')}
+	if k == 'file':  # a vector file: the layer of the project that reads it, or the file added as a layer
+		path = v[0] if isinstance(v, (list, tuple)) and len(v) == 1 else v
+		return ('file', (str(path), region.get('name_field'), region.get('layer'))) \
+			if isinstance(path, str) and path.strip() else \
+			(None, 'file is the path of a vector file')
 	if k == 'geojson':
 		fc = feature_collection(v)
 		return ('layer', (fc, region.get('name_field'))) if fc else (None, 'its geojson is not GeoJSON')
@@ -1203,10 +1209,12 @@ def panel_fields(analysis, params):
 		field('recovery_equilibrium', p.get('equilibrium', defaults.get('equilibrium')), 'equilibrium' in p,
 		      'equilibrium')
 		field('ring', p.get('ring'), 'ring' in p)
-		for k in ('affected', 'control', 'pairs'):  # the control in the panel: the ring of the region, or none
-			if p.get(k) is not None:
-				reports.append(missing(k, p[k], 'the panel takes the region as the affected area and, as the control, '
-				                       'its ring (Control ring) or none'))
+		# a control of its own: two features of the layer of the region (affected and control); several pairs, not
+		field('recovery_affected', p.get('affected'), 'affected' in p, 'affected')
+		field('recovery_control', p.get('control'), 'control' in p, 'control')
+		if p.get('pairs') is not None:
+			reports.append(missing('pairs', p['pairs'], 'the panel takes one affected feature and its control (Affected '
+			                       'and Control), or the ring (Control ring)'))
 	elif analysis == 'image_count':  # the images and the valid observations of each step (in the group Time series)
 		take('step', choices=STEPS)
 	elif analysis == 'trend_table':
@@ -2083,6 +2091,12 @@ class MonitorEODock(QDockWidget):
 		self.recovery_equilibrium.setSingleStep(0.01)
 		self.recovery_equilibrium.setValue(services.recovery.EQUILIBRIUM)
 		f.addRow(tr('Equilibrium'), self.recovery_equilibrium)
+		# a control of its own: two features of the layer of the region, by the names of its field (affected, control)
+		self.recovery_affected, self.recovery_control = QLineEdit(), QLineEdit()
+		self.recovery_affected.setPlaceholderText(tr('name of the affected feature'))
+		self.recovery_control.setPlaceholderText(tr('name of the control feature'))
+		f.addRow(tr('Affected'), info(self.recovery_affected, HELP['recovery_affected']))
+		f.addRow(tr('Control'), self.recovery_control)
 		b = QPushButton(tr('Compute the recovery'))
 		b.setToolTip(tr('The metrics of Marcos et al. (2023) of the series of the region (the metric and statistic of '
 		                'Time series) after the event: impact, the times to the inflection point, to the reference and to '
@@ -3033,6 +3047,8 @@ class MonitorEODock(QDockWidget):
 		out = []
 		if kind == 'layer':
 			out = self.region_layer(*v)
+		elif kind == 'file':
+			out = self.file_layer(*v)
 		elif kind == 'wdpa':
 			self.add_choice(self.wdpa, v, f'WDPA {v} (from the parameters: Search gives its name)')
 		elif kind == 'admin':
@@ -3133,6 +3149,41 @@ class MonitorEODock(QDockWidget):
 			if field in fields and [str(f[field]) for f in feats] == [str(n) for n in names]:
 				return field
 		return '' if [str(f.id()) for f in feats] == [str(n) for n in names] else None
+
+	def file_layer(self, path, name_field=None, sublayer=None):
+		"""Choose in Region → Layer the vector file PATH of some parameters: the layer of the project that reads it (the
+		same file, whatever its layer name; e.g. one added by hand), or else the file added to the project as a layer;
+		with its field of names NAME_FIELD (by default the field name, if it has it); SUBLAYER: the layer of a
+		GeoPackage with several."""
+		def same(source):
+			parts = source.split('|')
+			named = {p.split('=', 1)[0]: p.split('=', 1)[1] for p in parts[1:] if '=' in p}
+			if sublayer and named.get('layername') != sublayer:
+				return False
+			try:
+				return os.path.samefile(parts[0], path)
+			except OSError:
+				return False
+		if not os.path.isfile(path):
+			return [missing('region', {'file': path}, 'no such file on this computer: add it as a layer, or give its '
+			                'path here')]
+		layer = next((x for x in QgsProject.instance().mapLayers().values()
+		              if isinstance(x, QgsVectorLayer) and same(x.source())), None)
+		if layer is None:
+			layer = QgsVectorLayer(path + (f'|layername={sublayer}' if sublayer else ''),
+			                       sublayer or os.path.splitext(os.path.basename(path))[0], 'ogr')
+			if not layer.isValid():
+				return [missing('region', {'file': path}, 'QGIS cannot read it as a layer')]
+			QgsProject.instance().addMapLayer(layer)
+			self.applied.append(f'the region: the file {path} added as a layer')
+		self.layer.setLayer(layer)
+		if self.layer.currentLayer() is not layer:  # not polygons
+			return [missing('region', {'file': path}, 'its layer has no polygons')]
+		self.sync_fields()
+		names = [f.name() for f in layer.fields()]
+		field = name_field if name_field in names else 'name' if 'name' in names and not name_field else ''
+		self.name_field.setField(field)
+		return [] if field or not name_field else [missing('region.name_field', name_field, 'not a field of the layer')]
 
 	def geojson_layer(self, fc, name):
 		"""A layer NAME of the GeoJSON FC (a temporary file), added to the project."""
@@ -3394,6 +3445,14 @@ class MonitorEODock(QDockWidget):
 
 	def put_recovery_event(self, value, given, name):
 		self.recovery_event.setText('' if value is None else str(value)[:10])
+		return []
+
+	def put_recovery_affected(self, value, given, name):
+		self.recovery_affected.setText('' if value is None else str(value))
+		return []
+
+	def put_recovery_control(self, value, given, name):
+		self.recovery_control.setText('' if value is None else str(value))
 		return []
 
 	def put_recovery_years(self, value, given, name):
@@ -4423,6 +4482,29 @@ class MonitorEODock(QDockWidget):
 		return 'time_series', dict(region=region, **var, step=step, metric=metric, stat=stat, doy=doy, **profile,
 		                           **self.coverage_args(), **self.ring_args())
 
+	def control_args(self, region):
+		"""{'affected', 'control'}: the names of two features of the layer of REGION (Region → Layer, by its field of
+		names) given in Affected and Control, a control of its own instead of the ring (services.recovery_metrics);
+		{} without them; ValueError if only one is given, with Control ring, or if the layer has no such feature."""
+		names = {k: w.text().strip() for k, w in (('affected', self.recovery_affected),
+		                                         ('control', self.recovery_control))}
+		if not any(names.values()):
+			return {}
+		if not all(names.values()):
+			raise ValueError('Give both names, Affected and Control (two features of the layer of the region), or '
+			                 'neither')
+		if self.ring_on.isChecked():
+			raise ValueError('The control is the ring (Control ring) or a feature of the layer (Affected and Control), '
+			                 'not both: uncheck Control ring or empty Affected and Control')
+		features = (region.get('geojson') or {}).get('features') if isinstance(region, dict) else None
+		if features is None:
+			raise ValueError('Affected and Control are the names of two features of a layer: choose Region → Layer')
+		have = [str((f.get('properties') or {}).get('name')) for f in features]
+		for k, v in names.items():
+			if v not in have:
+				raise ValueError(f'{v} is not a feature of the region (its field of names gives: {", ".join(have)})')
+		return names
+
 	def ring_args(self):
 		"""{'ring': {gap, width}} (in metres) when Control ring is checked, else {}."""
 		if not self.ring_on.isChecked():
@@ -4453,7 +4535,8 @@ class MonitorEODock(QDockWidget):
 		args = dict(region=region, **var, event=self.recovery_event.text().strip(),
 		            step=self.recovery_step.currentData(), metric=self.ts_metric.currentData(),
 		            stat=self.stat.currentData(), reference_years=self.recovery_years.value(),
-		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(), **self.ring_args())
+		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(), **self.ring_args(),
+		            **self.control_args(region))
 		services.recovery.check(args['step'], args['event'], args.get('start'), args.get('end'),
 		                        args['reference_years'], args['equilibrium'], args.get('season'))
 		return 'recovery_metrics', args

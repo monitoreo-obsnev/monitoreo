@@ -210,8 +210,10 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   other; with it, also the series of the control and the difference affected − control (BACI). The same ring checkbox
   is in **Time series** (see [Concepts](Concepts#recovery-after-a-disturbance)). The map of the recovery on each pixel
   is not in the app. Its parameters (`recovery_metrics`) keep the event, the step, the metric, the statistic, the
-  reference years, the equilibrium and the ring; a control chosen as another region is not kept (it is a drawn region),
-  and **Apply parameters** lists `affected`, `control` and `pairs` as not applied. A region of several parts is one
+  reference years, the equilibrium and the ring; a control chosen as another region is not kept (it is a drawn region).
+  **Apply parameters** takes `affected` and `control` when the region is a GeoJSON with both features (as a recipe
+  gives them): the affected one becomes the region and the other the control, and its parameters give them back; it
+  lists `pairs`, and `affected` and `control` of another kind of region, as not applied. A region of several parts is one
   affected area in the app; its parameters note that the other tools need `affected` (the name of the affected part)
   or a region of one part.
 - **About MonitorEO**: funding, **How to cite** and links.
