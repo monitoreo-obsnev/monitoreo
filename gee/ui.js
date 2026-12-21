@@ -2678,7 +2678,7 @@
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again

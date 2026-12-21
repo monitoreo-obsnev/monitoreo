@@ -3699,6 +3699,16 @@ def _z_fdr(fdr, z):
 Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value']
 
 
+def _z_star(info, spec, other_start, other_end):
+	"""Into the FDR INFO of a map of z of the reference SPEC against OTHER_START to OTHER_END: 'years' (those of the
+	reference and of the other period, in its season) and 'z_star', the |z| that a pixel with all of them needs
+	(trends.z_threshold; None without a threshold)."""
+	n = len(composite.windows(spec['period'], spec.get('season')))
+	k = len(composite.windows([other_start, other_end], spec.get('season')))
+	info.update(years=[n, k], z_star=trends.z_threshold(info.get('p_star'), n, k))
+	return info
+
+
 def _z_comparison(region, variable, sensor, start, end, other_start, other_end, metric, season, quality, res, source,
                   clip=True):
 	"""The standardized anomaly (z) of each pixel: the METRIC of each year (in its SEASON) of the other period, their
@@ -3739,7 +3749,7 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	img = ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS)
 	img = img.clipToCollection(regions) if clip else img
 	name = (f"{_title(dict(ref, period=None))} ({metric} of each year) | standardized anomaly of "
-	        f"{oth['period'][0]} / {oth['period'][1]} against {ref['period'][0]} / {ref['period'][1]}")
+	        f"{oth['period'][0]} / {oth['period'][1]} against {ref['period'][0]} / {ref['period'][1]}{_season_text(ref)}")
 	return ref, regions, img, native, name
 
 
@@ -3770,6 +3780,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
 		                                sample=trends.FDR_POINTS if fit > native else None)
+		_z_star(fdr_info, spec, other_start, other_end)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select('z' if z else 'difference')  # the preview is clipped on its own pixels (see _preview)
 	diff = whole.clipToCollection(regions)
@@ -3828,6 +3839,7 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	fdr_info = None
 	if fdr:  # the p-values of the pixels of the grid: those of the file
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
+		_z_star(fdr_info, spec, other_start, other_end)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	path = path or _slug(f"{'anomaly' if z else 'comparison'}_{_what(variable, sensor, source)}_{metric}_{start}_{end}_"
 	                     f"{other_start}_{other_end}" + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'

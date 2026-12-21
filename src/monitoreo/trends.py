@@ -503,15 +503,40 @@ def student_p_image(t, df, max_df):
 	return p.updateMask(t.mask()).updateMask(df.gte(2).And(df.lte(max_df))).rename('p_value')
 
 
+def student_t(p, df):
+	"""The |t| whose two-sided p-value (student_p) with DF degrees of freedom is P (bisection: student_p decreases)."""
+	lo, hi = 0.0, 1.0
+	while student_p(hi, df) > p and hi < 1e6:
+		hi *= 2
+	for _ in range(100):
+		mid = (lo + hi) / 2
+		lo, hi = (mid, hi) if student_p(mid, df) > p else (lo, mid)
+	return hi
+
+
+def z_threshold(p_star, n, k):
+	"""The |z| that a pixel needs to pass the threshold P_STAR of a map of standardized anomalies (services
+	._z_comparison: t = z / sqrt(1/K + 1/N), N - 1 degrees of freedom) with N years of reference and K of the other
+	period, all of them with a value on the pixel (with fewer, a pixel needs more): what the FDR asks in units of z,
+	to read the map as the pixels where the change is surely large, not as the whole extent of the change. None
+	without a threshold or with fewer than 2 years of reference."""
+	if not p_star or n < 2 or k < 1:
+		return None
+	return student_t(p_star, n - 1) * math.sqrt(1 / k + 1 / n)
+
+
 def fdr_note(info):
-	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels'."""
+	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels' and, in
+	a map of z, the |z| it asks ('|z| >= 4.3 with 20 and 1 years')."""
 	head = f"FDR q = {info['q']:g} (Benjamini-Hochberg)"
 	if not info.get('m'):
 		return f'{head}: no pixel with a p-value'
 	if not info.get('p_star'):
 		return f"{head}: no significant pixel of {info['m']}"
 	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (
-		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '')
+		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '') + (
+		f"; |z| >= {info['z_star']:.2g} with {info['years'][0]} and {info['years'][1]} years"
+		if info.get('z_star') else '')
 
 
 def vis(output, lo=None, hi=None):

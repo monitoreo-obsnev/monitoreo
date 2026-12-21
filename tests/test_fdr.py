@@ -368,3 +368,41 @@ def test_the_earth_engine_app_has_the_option():
 	assert "'alpha', 'test', 'fdr', 'deseasonalize'].concat(SOURCE," in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:
 		assert 'fdrHistogram' in f.read()  # the app built (gee/build.py --app-only)
+
+
+def test_the_z_that_the_fdr_of_a_map_of_z_asks():
+	"""The |z| that a pixel needs to pass p*: t* (two-sided, n - 1 degrees of freedom) × sqrt(1/k + 1/n). Student's t
+	of reference (tables): 2.093 for p 0.05 and 19 df, 12.706 for p 0.05 and 1 df, 2.861 for p 0.01 and 19 df. The
+	review of the end-to-end test (December 2026): with m = 3184 pixels a threshold near |z| 4.3."""
+	assert trends.student_t(0.05, 19) == pytest.approx(2.093, abs=1e-3)
+	assert trends.student_t(0.05, 1) == pytest.approx(12.706, abs=1e-3)
+	assert trends.student_t(0.01, 19) == pytest.approx(2.861, abs=1e-3)
+	assert trends.z_threshold(0.05, 20, 1) == pytest.approx(2.093 * (1 + 1 / 20) ** 0.5, abs=1e-3)
+	assert trends.z_threshold(None, 20, 1) is None and trends.z_threshold(0.05, 1, 1) is None
+	note = trends.fdr_note({'q': 0.1, 'p_star': 0.001, 'm': 3184, 'significant': 73, 'z_star': 4.31, 'years': [14, 1]})
+	assert note.endswith('73 of 3184 pixels; |z| >= 4.3 with 14 and 1 years')
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_z_of_the_fdr_in_the_earth_engine_app():
+	script = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+var info = mo.zStar({q: 0.1, p_star: 0.001, m: 3184, significant: 73}, {period: ['2003-01-01', '2016-12-31'],
+	season: ['05-09', '06-25']}, ['2017-01-01', '2017-12-31']);
+process.stdout.write(JSON.stringify({t: [mo.studentT(0.05, 19), mo.studentT(0.01, 7)], z: mo.zThreshold(0.002, 12, 2),
+	info: info, note: mo.fdrNote(info, 'en')}));
+"""
+	run = subprocess.run(['node', '-e', script, GEE], capture_output=True, text=True, timeout=120)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['t'] == pytest.approx([trends.student_t(0.05, 19), trends.student_t(0.01, 7)], rel=1e-9)
+	assert out['z'] == pytest.approx(trends.z_threshold(0.002, 12, 2), rel=1e-9)
+	assert out['info']['years'] == [14, 1]
+	assert out['info']['z_star'] == pytest.approx(trends.z_threshold(0.001, 14, 1), rel=1e-9)
+	assert out['note'].replace('≤', '<=').replace('≥', '>=') == trends.fdr_note(out['info'])

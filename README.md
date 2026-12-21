@@ -103,6 +103,7 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: the titles of the results with a season say it (e.g. `season 05-09 to 06-25`), also that of `recovery_map` and the z map of the Earth Engine app; the fire results of the app give the season of the fire panel.
 - **Python package, Command line, Earth Engine app**: the chart of `image_count` draws the coverage in composites (16 days or a month of MODIS, one observation per pixel at most), and its date labels no longer overlap.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: the search of protected areas lists the strict reserves and national parks first, gives the area of the polygons where WDPA reports 0 km² (the Natura 2000 sites of Spain) and writes «National Park» where WDPA has «Nacional Park».
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: a map of z with FDR says the |z| that a pixel needs to pass the threshold (`z_star` in `fdr`, with the years of both periods): e.g. |z| ≥ 4.6 with 14 years of reference and 11 570 pixels, so the map is the core of the change, not its extent.
 - **Results viewer**: it works without access to cdn.jsdelivr.net: OpenLayers, proj4, geotiff.js and Vega come with the viewer, with their licences.
 
 ### [v0.3.137](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.137) · 2026-12-21 · package 0.3.147

@@ -23815,7 +23815,9 @@ var MonitorEO = (function () {
 		if (!info.p_star) return head + (es ? ': ning\u00fan p\u00edxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
-			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '');
+			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '') + (info.z_star ? '; |z| \u2265 ' +
+			Number(info.z_star.toPrecision(2)) + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
+			info.years[1] + (es ? ' a\u00f1os' : ' years') : '');
 	}
 
 	// trends.vis
@@ -24127,6 +24129,28 @@ var MonitorEO = (function () {
 		if (df % 2) a = df === 1 ? 2 / Math.PI * th : 2 / Math.PI * (th + Math.sin(th) * Math.cos(th) * series);
 		else a = Math.sin(th) * series;
 		return Math.min(1, Math.max(0, 1 - a));
+	}
+	// trends.student_t: the |t| whose two-sided p-value with DF degrees of freedom is P (bisection)
+	function studentT(p, df) {
+		var lo = 0, hi = 1, i, mid;
+		while (studentP(hi, df) > p && hi < 1e6) hi *= 2;
+		for (i = 0; i < 100; i++) {
+			mid = (lo + hi) / 2;
+			if (studentP(mid, df) > p) lo = mid; else hi = mid;
+		}
+		return hi;
+	}
+	// trends.z_threshold: the |z| that a pixel with N years of reference and K of the other period needs to pass P_STAR
+	function zThreshold(pStar, n, k) {
+		if (!pStar || n < 2 || k < 1) return null;
+		return studentT(pStar, n - 1) * Math.sqrt(1 / k + 1 / n);
+	}
+	// services._z_star: the years of the reference spec REF and of the other period OTHER (in its season), and z_star
+	function zStar(info, ref, other) {
+		var n = windows(ref.period, ref.season).length, k = windows(other, ref.season).length;
+		info.years = [n, k];
+		info.z_star = zThreshold(info.p_star, n, k);
+		return info;
 	}
 	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
 	function studentPImage(t, df, maxDf) {
@@ -26210,7 +26234,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
-		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -28932,7 +28956,7 @@ var MonitorEO = (function () {
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
