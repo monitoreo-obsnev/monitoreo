@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.136](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.136) · 2026-12-21 · package 0.3.146
 
 - **All tools** (fix): The Mann-Kendall test of the trends (trend tables and maps, also with Hamed-Rao and TFPW) has the continuity correction, as the trends of the recovery metrics: with few years it no longer finds significant trends too often (8.3 % instead of 5 % with 4 years, 6.1 % with 8); a trend of 4 years or fewer is never significant at 0.05. The trend maps of variables with tied values (days, counts) no longer find trends too often either: their tau and Z are those of the trend tables.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The standardized anomalies give each step its p-value (how unusual its value is without any change, with the predictive t of the reference years: a step inside the reference is left out of it) and whether it is inside the reference, and warn of a reference of fewer than 10 years (with 3 years, about 32 % of the steps reach |z| ≥ 1.5 without any change) and of the steps inside the reference, whose z it bounds (with 3 years never beyond 1.15: below the threshold 1.5).
