@@ -10,7 +10,7 @@ import os
 import numpy as np
 import pytest
 
-from monitoreo import cli, readme, recovery, references, report, services, stl, timeseries
+from monitoreo import cli, coverage, readme, recovery, references, report, services, stl, timeseries
 
 
 def _monthly(start_year, years, f):
@@ -62,6 +62,55 @@ def test_the_metrics_of_a_drop_and_its_recovery():
 	assert m['reference']['from'] >= '2007-07-01' and m['gaps'] == 0
 	assert m['trends']['before']['n'] == 5 and m['anomalies']['z_min_first_year'] < -2
 	assert 0.15 < m['seasonal_amplitude']['before'] < 0.22  # the 0.1 * sin of the season, smoothed by STL
+
+
+def test_the_difference_uses_the_steps_of_both():
+	"""The same seasonal series in both areas, the affected one without its winters (snow): their difference is 0 on
+	every step, without the winter peaks of subtracting two series filled each on its own, and the gaps are told."""
+	import math
+	months = [dt.date(2010 + i // 12, i % 12 + 1, 1) for i in range(120)]
+	value = {d: 0.5 + 0.3 * math.sin(2 * math.pi * (d.month - 4) / 12) for d in months}
+	control = [{'date': str(d), 'value': value[d]} for d in months]
+	affected = [{'date': str(d), 'value': None if d.month in (12, 1, 2) else value[d]} for d in months]
+	diff = recovery.difference(affected, control, 'monthly')
+	assert len(diff) == 90 and max(abs(r['value']) for r in diff) < 1e-12
+	assert [r['date'] for r in recovery.common(affected, control, 'monthly')] == [r['date'] for r in diff]
+	m = recovery.of_series(diff, 'monthly', dt.date(2015, 7, 1), relative=False)
+	assert max(abs(v) for v in m['_series']['values']) < 1e-12
+	g = recovery.gaps(affected, control, 'monthly')
+	assert g['control'] == 0 and g['affected'] == g['union'] > 0.2
+	assert 'fills the rest' in recovery.gaps_warning(g) and recovery.gaps_warning(recovery.gaps(control, control, 'monthly')) is None
+
+
+def test_the_null_events():
+	"""A monthly series of 25 years with a drop of 0.3 the month of the event (2025-07) and one without it: 21 null
+	events on 15 July of 2004 to 2024, each with 3 years before it and at most a year after it, all before the month of
+	the event; the drop is beyond all of them (p 1/22), the series without it is not (and warns)."""
+	event = dt.date(2025, 7, 15)
+	noise = np.random.default_rng(7).normal(0, 0.02, 12 * 27)
+
+	def f(drop):
+		def value(i):
+			d = dt.date(2001 + i // 12, i % 12 + 1, 1)
+			return 0.6 - (drop if dt.date(2025, 7, 1) <= d < dt.date(2026, 7, 1) else 0) + _season(i) + noise[i]
+		return value
+	for drop in (0.3, 0.0):
+		rows = _monthly(2001, 26, f(drop))
+		m = recovery.of_series(rows, 'monthly', event)
+		p = recovery.placebo(rows, 'monthly', event, m)
+		assert p['n'] == 21 and p['events'][0] == '2004-07-15' and p['events'][-1] == '2024-07-15'
+		assert p['years_after'][-1] == pytest.approx(0.96, abs=0.01) and max(p['years_after']) <= 1.01
+		item = p['metrics']['impact_mad']
+		assert item['observed'] == round(m['impact_mad'], 4) and len(item['null']) == 21
+		if drop:
+			assert item['p_value'] == pytest.approx(1 / 22, abs=1e-4) and item['percentile'] == 0
+			assert recovery.placebo_warning(p) is None
+		else:
+			assert item['p_value'] > 0.05 and 'null events' in recovery.placebo_warning(p, 'the flat one')
+	short = _monthly(2018, 8, f(0.3))
+	few = recovery.placebo(short, 'monthly', event, recovery.of_series(short, 'monthly', event))
+	assert few['n'] == 4 and 'cannot go below 0.20' in recovery.placebo_warning(few)
+	assert recovery.placebo(_monthly(2023, 3, f(0.3)), 'monthly', event) is None
 
 
 def test_the_trend_does_not_fall_before_the_event():
@@ -155,6 +204,13 @@ def test_the_service(monkeypatch, tmp_path):
 	ids = [r['id'] for r in res['references']]
 	assert {'marcos2023', 'cleveland1990', 'mann1945', 'sen1968', 'stewartoaten1986'} <= set(ids)
 	assert set(res['pre_fit']) == {'steps', 'r', 'difference_sd', 'trend'} and res['pre_fit']['steps'] > 0
+	assert res['gaps'] == {'affected': 0, 'control': 0, 'union': 0} and 'placebo' not in res
+	with pytest.warns(coverage.PlaceboWarning, match='only 2 null events in burned - ring'):
+		res = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31',
+		                                event=str(event), affected='burned', control='ring', placebo=True)
+	assert set(res['placebo']) == {'affected', 'control', 'difference'}
+	assert res['placebo']['difference']['events'] == ['2008-07-15', '2009-07-15']
+	assert {'abadie2010', 'north2002'} <= {r['id'] for r in res['references']}
 	with pytest.raises(ValueError, match='one of burned, ring'):
 		services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event))
 	with pytest.raises(ValueError, match='another feature'):
@@ -221,6 +277,7 @@ def test_readme_report_and_command_line(capsys):
 		cli.main(['recovery', '--help'])
 	text = ' '.join(capsys.readouterr().out.split())
 	assert '--event' in text and '--control' in text and '--reference-years' in text and '--pairs' in text
+	assert '--placebo' in text and 'null events' in text
 
 
 ZONES = '/Users/javier/Downloads/Claude/everest/resultados/sierra_nevada/zonas.gpkg'

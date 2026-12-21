@@ -4387,6 +4387,7 @@
 			if (r.metrics[k].notes.length) notes.push(label[k] + ': ' + r.metrics[k].notes.join('; '));
 		});
 		if (r.pre_fit_warning) notes.push('⚠ ' + r.pre_fit_warning);  // the control did not follow the affected area
+		if (r.gaps_warning) notes.push('⚠ ' + r.gaps_warning);  // the gaps of both areas differ
 		var fit = r.pre_fit, tr = fit && fit.trend || {};
 		function n3(x) { return x === null || x === undefined ? '–' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),

@@ -940,6 +940,9 @@ def _main(argv):
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05,
 	               help='relative change of the yearly medians below which the series is stable, RET (default 0.05)')
+	p.add_argument('--placebo', action='store_true',
+	               help='also the metrics of null events, the same day of each year before the event (a placebo in '
+	                    'time): the p-value of the impact and the percentile of each metric among them')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 	p.add_argument('--scale', type=float)
 	p.add_argument('--csv')
@@ -1913,7 +1916,7 @@ def _recovery(args, services, progress):
 		                                reference_years=args.reference_years, equilibrium=args.equilibrium,
 		                                min_coverage=args.min_coverage, csv=args.csv, chart=args.png, progress=progress,
 		                                ring=_ring(args), pairs=json.loads(args.pairs) if args.pairs else None,
-		                                where=_where(args), **args.source)
+		                                placebo=args.placebo, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
@@ -1928,6 +1931,21 @@ def _recovery(args, services, progress):
 			print(f"before the event, {name}: r of the anomalies {_num(fit.get('r'))}, sd of the difference "
 			      f"{_num(fit.get('difference_sd'))}, trend of the difference {_num(t.get('sen_per_year'))} per year "
 			      f"(p {_num(t.get('p_value'))})")
+	gaps = [(f"{p['affected']} | {p['control']}", p.get('gaps')) for p in res.get('pairs') or []] or \
+		[(f"{res['affected']} | {res['control']}", res.get('gaps'))]
+	for name, g in gaps:
+		if g:
+			print(f"gaps, {name}: {100 * g['affected']:.0f} % and {100 * g['control']:.0f} %, {100 * g['union']:.0f} % "
+			      'in either (filled in the difference)')
+	nulls = [(f"{p['affected']} - {p['control']}", p.get('placebo')) for p in res.get('pairs') or []] or \
+		[(res['affected'] if not res.get('control') else f"{res['affected']} - {res['control']}", res.get('placebo'))]
+	for name, placebo in nulls:
+		got = (placebo or {}).get('difference' if (placebo or {}).get('difference') else 'affected')
+		if got:
+			im = got['metrics']['impact_mad']
+			rrt = got['metrics']['RRT_years']
+			print(f"null events, {name}: {got['n']} ({got['events'][0]} to {got['events'][-1]}); impact "
+			      f"{_num(im['observed'])} MAD, p {_num(im['p_value'])}; RRT percentile {_num(rrt['percentile'])}")
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
 	      + _documented(res))

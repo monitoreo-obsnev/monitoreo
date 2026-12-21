@@ -1576,17 +1576,24 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' @param chart optional path of a PNG chart of the trajectories.
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
 #'   within, match) with the affected area alone as the region: the control is a ring around it, its pixels matched by
-#'   elevation, instead of \code{affected} and \code{control}.
+#'   strata of elevation and aspect, instead of \code{affected} and \code{control}.
 #' @param pairs optional list of pairs \code{c(affected, control)} (names of features of the region), e.g.
 #'   \code{list(c("fence1", "around1"), c("fence2", "around2"))}: the BACI of each pair at once, instead of
 #'   \code{affected} and \code{control}.
+#' @param placebo \code{TRUE} for the same metrics with null events, the same day of each year before the event (a
+#'   placebo in time, as the placebo studies of Abadie et al. 2010): the attribute placebo has, for each series, the
+#'   null events, the value of each metric with each of them, the percentile of the observed value among them and the
+#'   empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
+#'   fewer than 19.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
 #'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
 #'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
 #'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
-#'   significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   significant), gaps (with a control: the shares of gaps of both series and of either; the control and the
+#'   difference use only the steps with a value in both), placebo (with \code{placebo}), series (the time series),
+#'   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
@@ -1610,7 +1617,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                 control = NULL, step = NULL, metric = NULL, stat = "mean", season = NULL,
                                 quality = NULL, scale = NULL, reference_years = 3, equilibrium = 0.05,
                                 min_coverage = NULL, csv = NULL, chart = NULL, collection = NULL, band = NULL,
-                                where = NULL, ring = NULL, pairs = NULL) {
+                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat,
                                      season = season, quality = quality, scale = scale, affected = affected,
@@ -1619,9 +1626,12 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      csv = if (is.null(csv)) NULL else path.expand(csv),
                                      chart = if (is.null(chart)) NULL else path.expand(chart),
                                      collection = collection, band = band, where = where, ring = ring,
-                                     pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
+                                     pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list),
+                                     placebo = isTRUE(placebo))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
+  attr(df, "gaps") <- res$gaps  # with a control: the gaps of both series and of either
+  attr(df, "placebo") <- res$placebo  # with placebo: the metrics of the null events
   attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
   attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "pairs") <- res$pairs

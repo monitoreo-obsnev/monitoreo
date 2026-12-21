@@ -461,6 +461,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		if tool == 'control_ring' else None
 	if tool == 'recovery_metrics' and (args.get('control') or args.get('ring') or args.get('pairs')):
 		ids += _methods('baci')  # the difference affected - control and its fit before the event
+	if tool == 'recovery_metrics' and args.get('placebo'):
+		ids += _methods('placebo')  # the null events: placebos in time and their empirical p-values
 	if ring:  # the matching of the pixels of the control ring: the fixed layers of the Copernicus DEM, and its regions
 		ids += _methods('control_ring')  # the balance of its covariates (SMD)
 		from . import control

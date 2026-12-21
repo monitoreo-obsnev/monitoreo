@@ -570,6 +570,10 @@
   "baci": [
    "stewartoaten1986"
   ],
+  "placebo": [
+   "abadie2010",
+   "north2002"
+  ],
   "landtrendr": [
    "kennedy2010",
    "kennedy2018"
@@ -1107,6 +1111,14 @@
   "stuart2010": {
    "citation": "Stuart, E. A. (2010). Matching methods for causal inference: A review and a look forward. Statistical Science, 25(1), 1–21.",
    "doi": "10.1214/09-STS313"
+  },
+  "abadie2010": {
+   "citation": "Abadie, A., Diamond, A., & Hainmueller, J. (2010). Synthetic control methods for comparative case studies: Estimating the effect of California's tobacco control program. Journal of the American Statistical Association, 105(490), 493–505.",
+   "doi": "10.1198/jasa.2009.ap08746"
+  },
+  "north2002": {
+   "citation": "North, B. V., Curtis, D., & Sham, P. C. (2002). A note on the calculation of empirical P values from Monte Carlo procedures. The American Journal of Human Genetics, 71(2), 439–441.",
+   "doi": "10.1086/341527"
   },
   "stewartoaten1986": {
    "citation": "Stewart-Oaten, A., Murdoch, W. W., & Parker, K. R. (1986). Environmental impact assessment: \"Pseudoreplication\" in time? Ecology, 67(4), 929–940.",

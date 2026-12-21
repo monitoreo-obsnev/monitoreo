@@ -28,7 +28,8 @@ mo_recovery_metrics(
   band = NULL,
   where = NULL,
   ring = NULL,
-  pairs = NULL
+  pairs = NULL,
+  placebo = FALSE
 )
 }
 \arguments{
@@ -149,11 +150,17 @@ Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", cla
 
 \item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
 within, match) with the affected area alone as the region: the control is a ring around it, its pixels matched by
-elevation, instead of \code{affected} and \code{control}.}
+strata of elevation and aspect, instead of \code{affected} and \code{control}.}
 
 \item{pairs}{optional list of pairs \code{c(affected, control)} (names of features of the region), e.g.
 \code{list(c("fence1", "around1"), c("fence2", "around2"))}: the BACI of each pair at once, instead of
 \code{affected} and \code{control}.}
+
+\item{placebo}{\code{TRUE} for the same metrics with null events, the same day of each year before the event (a
+placebo in time, as the placebo studies of Abadie et al. 2010): the attribute placebo has, for each series, the
+null events, the value of each metric with each of them, the percentile of the observed value among them and the
+empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
+fewer than 19.}
 }
 \value{
 A data.frame with a row per series (affected, control, difference) and the columns series, region,
@@ -162,7 +169,9 @@ A data.frame with a row per series (affected, control, difference) and the colum
   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
-  significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+  significant), gaps (with a control: the shares of gaps of both series and of either; the control and the
+  difference use only the steps with a value in both), placebo (with \code{placebo}), series (the time series),
+  event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 }
 \description{

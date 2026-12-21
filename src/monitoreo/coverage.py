@@ -91,6 +91,11 @@ class SampleSizeWarning(DataDatesWarning):
 	monitoreo.accuracy): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class PlaceboWarning(DataDatesWarning):
+	"""The impact after the event is within those of null events, the same day of the years before it
+	(recovery.placebo), or there are too few of them; a DataDatesWarning, so that the tools show it."""
+
+
 class ControlFitWarning(DataDatesWarning):
 	"""The difference affected - control has a trend before the event (recovery.pre_fit): the control did not follow
 	the affected area, as a BACI design assumes; a DataDatesWarning, so that the tools show it with the warnings of the

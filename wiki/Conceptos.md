@@ -2913,6 +2913,31 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   del incendio, como segundo polígono de la región): lo mismo para el control y para la diferencia afectada − control
   (un diseño BACI), que quita la variabilidad del clima de la región; en la diferencia, cuyo valor ronda 0, el
   equilibrio es un cambio de menos de 1 MAD.
+- **Los huecos de las dos áreas**: el control y la diferencia usan solo los pasos con valor en las dos series, y las
+  métricas rellenan los huecos de la diferencia después de restarlas. Hasta el paquete 0.3.146 cada serie se rellenaba
+  por su cuenta y luego se restaban: donde el área afectada tenía un hueco y el control no (nieve en invierno, un
+  `min_coverage` que una zona alcanza y la otra no), la recta trazada a través del hueco frente al valor real del
+  control hacía picos en la diferencia (+0,2 a +0,4 de NDVI en los inviernos de una prueba en Picos de Europa, con un
+  19 % de huecos en el área afectada y ninguno en el control), que movían S95 y la MAD. `gaps` en la respuesta tiene la
+  parte de huecos de cada serie y de alguna de ellas (los pasos que rellena la diferencia), con un aviso cuando los de
+  las dos áreas difieren en más de 10 puntos.
+- **¿Se distingue el impacto de un año sin el evento?** (`placebo`: `placebo=True` en Python, `--placebo` en la línea
+  de comandos, `placebo: true` en el servidor MCP, `placebo = TRUE` en R): las mismas métricas con **eventos nulos**,
+  el mismo día de cada año antes del evento que tiene `reference_years` de serie antes de él, cada uno sobre la serie
+  hasta el evento real (y como mucho tantos años después del evento nulo como tiene la serie después del real), para
+  que la perturbación real nunca entre en ellos. Es un placebo en el tiempo, como los estudios placebo de
+  [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): sus valores son los de las métricas sin ninguna
+  perturbación, con lo que varía la serie. `placebo` en la respuesta tiene, para cada serie, los eventos nulos y, para
+  cada métrica (S95, los impactos, DIT, RRT y RET), su valor con cada uno, el percentil del valor observado entre ellos
+  y, para los impactos, el p-valor empírico (1 + los eventos nulos con un impacto al menos tan grande en valor
+  absoluto) / (1 + los eventos nulos) ([North et al. 2002](https://doi.org/10.1086/341527)). Un aviso indica un impacto
+  de la diferencia (del área afectada sin control) dentro de los eventos nulos (p > 0,05), o menos de 19 eventos
+  nulos, con los que el p-valor no puede llegar a 0,05: hacen falta unos 22 años de serie antes del evento. En la
+  helada tardía de 2017 en los hayedos de Picos de Europa, el impacto de la serie media (−3,8 MAD) quedaba dentro del
+  de 200 series simuladas sin evento (−3,4 a +3,5), mientras que una helada de −0,15 durante 60 días daba −11 MAD:
+  allí el mapa de z ve la defoliación, pero las métricas de recuperación de la serie media no se pueden leer. Los
+  eventos nulos de una serie corta tienen menos años después que el real, así que su RRT y su RET se cortan antes
+  (`years_after`).
 - **Varias parejas a la vez** (`pairs`, en lugar de `affected` y `control`: una lista de `[afectada, control]`,
   nombres de polígonos de la región; `monitoreo recovery --pairs '[["vallado1", "entorno1"], ["vallado2",
   "entorno2"]]'`, `mo_recovery_metrics(pairs = list(c("vallado1", "entorno1"), ...))`): el mismo BACI de cada pareja

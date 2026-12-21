@@ -2869,6 +2869,30 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the second feature of the region): the same for the control and for the difference affected − control (a BACI
   design), which removes the variability of the climate of the region; in the difference, whose value is about 0, the
   equilibrium is a change of less than 1 MAD.
+- **The gaps of both areas**: the control and the difference use only the steps with a value in both series, and the
+  metrics fill the gaps of the difference after subtracting them. Until package 0.3.146 each series was filled on its
+  own and then subtracted: where the affected area had a gap and the control did not (snow in winter, a `min_coverage`
+  that one area reaches and the other does not), the line drawn across the gap against the real value of the control
+  made peaks in the difference (+0.2 to +0.4 of NDVI in the winters of a test in Picos de Europa, with 19 % of gaps in
+  the affected area and none in the control), which moved S95 and the MAD. `gaps` in the answer has the share of
+  gaps of each series and of either (the steps the difference fills), with a warning when those of both areas differ
+  by more than 10 points.
+- **Is the impact told apart from a year without the event?** (`placebo`: `placebo=True` in Python, `--placebo` in the
+  command line, `placebo: true` in the MCP server, `placebo = TRUE` in R): the same metrics with **null events**, the
+  same day of each year before the event that has `reference_years` of series before it, each on the series up to the
+  real event (and at most as many years after the null event as the series has after the real one), so that the real
+  disturbance never enters them. It is a placebo in time, as the placebo studies of
+  [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): their values are those of the metrics without any
+  disturbance, as the series varies. `placebo` in the answer has, for each series, the null events and, for each
+  metric (S95, the impacts, DIT, RRT and RET), its value with each of them, the percentile of the observed value among
+  them and, for the impacts, the empirical p-value (1 + the null events with an impact at least as large in absolute
+  value) / (1 + the null events) ([North et al. 2002](https://doi.org/10.1086/341527)). A warning tells an impact of
+  the difference (of the affected area without a control) within the null events (p > 0.05), or fewer than 19 null
+  events, with which the p-value cannot reach 0.05: it needs some 22 years of series before the event. In the late
+  frost of 2017 in the beech forests of Picos de Europa, the impact of the mean series (−3.8 MAD) was within that of
+  200 simulated series without any event (−3.4 to +3.5), while a frost of −0.15 for 60 days gave −11 MAD: there the
+  map of z sees the defoliation, but the recovery metrics of the mean series cannot be read. The null events of a
+  short series have fewer years after them than the real one, so their RRT and RET are cut sooner (`years_after`).
 - **Several pairs at once** (`pairs`, instead of `affected` and `control`: a list of `[affected, control]`, names of
   features of the region; `monitoreo recovery --pairs '[["fence1", "around1"], ["fence2", "around2"]]'`,
   `mo_recovery_metrics(pairs = list(c("fence1", "around1"), ...))`): the same BACI of each pair in one call, e.g. the

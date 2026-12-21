@@ -45,7 +45,7 @@ var out = {stl: input.stl.map(function (c) {
 	return mo.recoveryDifference(c.a, c.b, c.step);
 }), of: input.of.map(function (c) {
 	var r = mo.recoveryOf(c.affected, c.control, c.names, c.step, c.event);
-	return {rows: r.rows, pre_fit: r.pre_fit, warning: r.pre_fit_warning};
+	return {rows: r.rows, pre_fit: r.pre_fit, warning: r.pre_fit_warning, gaps: r.gaps, gaps_warning: r.gaps_warning};
 }), check: input.check.map(function (c) {
 	try { return mo.recoveryCheck.apply(null, c); } catch (e) { return 'error: ' + e.message; }
 }), round: input.round.map(function (c) { return mo.pyRound(c[0], c[1]); }),
@@ -197,7 +197,9 @@ def test_the_app_computes_the_recovery_as_the_package():
 	            (affected, drift, ['Burned', 'Drifting']),
 	            (_monthly(2008, 16, _drop(ev, 0.3, 4, 12, 0.02, 8)),  # 10 years before: a significant trend
 	             _monthly(2008, 16, lambda i, d, f=_drop(ev, 0.0, 0, 12, 0.02, 9): f(i, d) + 0.002 * i),
-	             ['Burned', 'Rising'])]
+	             ['Burned', 'Rising']),
+	            ([dict(r, value=None) if r['date'][5:7] in ('12', '01', '02') else r for r in affected], control,
+	             ['Snowy', 'Unburned'])]  # gaps of the affected area only (snow): a warning, and no winter peaks
 	data = {'stl': [{'y': list(y), 'period': p, 'seasonal': s, 'trend': tr, 'low_pass': lp, 'robust': rb}
 	                for y, p, s, tr, lp, rb in stl_cases],
 	        'series': [{'rows': rows, 'step': step, 'event': str(e), 'reference_years': kw.get('reference_years'),
@@ -235,13 +237,19 @@ def test_the_app_computes_the_recovery_as_the_package():
 	for (a, c, names), got in zip(of_cases, app['of']):
 		ms = {'affected': recovery.of_series(a, 'monthly', ev)}
 		if c:
-			ms['control'] = recovery.of_series(c, 'monthly', ev)
+			ms['control'] = recovery.of_series(recovery.common(a, c, 'monthly'), 'monthly', ev)
 			ms['difference'] = recovery.of_series(recovery.difference(a, c, 'monthly'), 'monthly', ev, relative=False)
 		region = {'affected': names[0], 'control': names[1], 'difference': f'{names[0]} - {names[1]}'}
 		_same([services._recovery_row(k, region[k], m) for k, m in ms.items()], got['rows'], 'rows')
 		fit = recovery.pre_fit(a, c, 'monthly', ev) if c else None
 		_same(fit, got['pre_fit'], 'pre_fit')
 		assert got['warning'] == (recovery.pre_fit_warning(fit, names[0], names[1]) if c else None)
+		gaps = recovery.gaps(a, c, 'monthly') if c else None
+		assert got['gaps'] == gaps and got['gaps_warning'] == (recovery.gaps_warning(gaps, names[0], names[1]) if c else None)
+	snowy = app['of'][4]['gaps']
+	assert snowy['affected'] > 0.25 and snowy['control'] == 0 and snowy['union'] == snowy['affected']
+	assert 'Snowy' in app['of'][4]['gaps_warning']
+	assert app['of'][0]['gaps_warning'] is None
 	assert 'had a trend before the event' in app['of'][3]['warning'] and 'r -' in app['of'][2]['warning']
 	assert app['columns'] == services.RECOVERY_COLUMNS
 

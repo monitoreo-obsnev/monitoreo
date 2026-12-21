@@ -24623,6 +24623,18 @@ var MonitorEO = (function () {
 	// day of each month, the start of each 16 days from 1 January, 1 July of each year), the steps without value filled
 	// by linear interpolation and, before the first or after the last value, with the nearest one
 	function regular(rows, step) {
+		var g = recoveryGrid(rows, step), vals = g[1].slice(), have = [], gaps = 0, k;
+		if (!g[0].length) return [[], [], 1];
+		vals.forEach(function (v, i) { if (v === null) gaps += 1; else have.push(i); });
+		for (var j = 0; j + 1 < have.length; j++) {  // np.interp between the steps with a value
+			var a = have[j], b = have[j + 1], slope = (vals[b] - vals[a]) / (b - a);
+			for (k = a + 1; k < b; k++) vals[k] = slope * (k - a) + vals[a];
+		}
+		return [g[0], vals, gaps / vals.length];
+	}
+
+	// recovery._grid: [dates, values] of ROWS on the regular grid of STEP, null in the steps without a value
+	function recoveryGrid(rows, step) {
 		var pts = {}, lo = Infinity, hi = -Infinity;
 		rows.forEach(function (r) {
 			if (r.value === null || r.value === undefined || (typeof r.value === 'number' && isNaN(r.value))) return;
@@ -24633,24 +24645,48 @@ var MonitorEO = (function () {
 			lo = Math.min(lo, k);
 			hi = Math.max(hi, k);
 		});
-		if (lo === Infinity) return [[], [], 1];
-		var keys = [], vals = [], have = [], gaps = 0, k;
-		for (k = lo; k <= hi; k++) {
+		if (lo === Infinity) return [[], []];
+		var keys = [], vals = [];
+		for (var k = lo; k <= hi; k++) {
 			keys.push(k);
 			vals.push(pts[k] ? meanOf(pts[k]) : null);
-			if (pts[k]) have.push(k - lo);
-			else gaps += 1;
-		}
-		for (var j = 0; j + 1 < have.length; j++) {  // np.interp between the steps with a value
-			var a = have[j], b = have[j + 1], slope = (vals[b] - vals[a]) / (b - a);
-			for (k = a + 1; k < b; k++) vals[k] = slope * (k - a) + vals[a];
 		}
 		var dates = keys.map(function (x) {
 			if (step === 'monthly') return Math.floor(x / 12) + '-' + pad2(x % 12 + 1) + '-01';
 			if (step === '16-day') return iso(addDays(date(Math.floor(x / 23) + '-01-01'), (x % 23) * 16));
 			return x + '-07-01';
 		});
-		return [dates, vals, gaps / keys.length];
+		return [dates, vals];
+	}
+
+	// recovery.observed: {date of the regular grid of STEP: value} of the steps of ROWS with a value (not filled)
+	function recoveryObserved(rows, step) {
+		var g = recoveryGrid(rows, step), out = {};
+		g[0].forEach(function (x, i) { if (g[1][i] !== null) out[x] = g[1][i]; });
+		return out;
+	}
+
+	// recovery.gaps: the shares of gaps of A, B and of either, on the steps from the first to the last of both
+	function recoveryGaps(rowsA, rowsB, step) {
+		var a = recoveryObserved(rowsA, step), b = recoveryObserved(rowsB, step), every = {};
+		recoveryGrid(rowsA, step)[0].concat(recoveryGrid(rowsB, step)[0]).forEach(function (x) { every[x] = true; });
+		var keys = Object.keys(every), n = keys.length;
+		if (!n) return {affected: 1, control: 1, union: 1};
+		function share(f) { return pyRound(keys.filter(f).length / n, 3); }
+		return {affected: share(function (x) { return !a.hasOwnProperty(x); }),
+			control: share(function (x) { return !b.hasOwnProperty(x); }),
+			union: share(function (x) { return !a.hasOwnProperty(x) || !b.hasOwnProperty(x); })};
+	}
+
+	// recovery.GAPS_APART and gaps_warning: the text of the warning of the gaps G of AFFECTED and CONTROL, or null
+	var GAPS_APART = 0.1;
+	function gapsWarning(g, affected, control) {
+		if (!g || Math.abs(g.affected - g.control) <= GAPS_APART) return null;
+		return 'the series of ' + affected + ' has ' + (100 * g.affected).toFixed(0) + ' % of gaps and that of its ' +
+			'control ' + control + ' ' + (100 * g.control).toFixed(0) + ' %: their difference uses only the steps with a ' +
+			'value in both, and fills the rest (' + (100 * g.union).toFixed(0) + ' %) by interpolation; gaps that differ ' +
+			'so much (snow, clouds, a min_coverage that one area does not reach) make the control a weak reference of the ' +
+			'same dates';
 	}
 
 	// recovery._rolling_median: the centred running median of WINDOW steps of X, with at least WINDOW // 2 values
@@ -24954,28 +24990,26 @@ var MonitorEO = (function () {
 	// recovery.difference: the rows of the difference A - B on the steps that both have
 	// recovery.common: the rows of B (its regular grid, filled) on the steps that A has too
 	function recoveryCommon(rowsA, rowsB, step) {
-		var a = regular(rowsA, step), b = regular(rowsB, step), have = {};
-		a[0].forEach(function (x) { have[x] = true; });
-		var out = [];
-		b[0].forEach(function (x, i) { if (have[x]) out.push({date: x, value: b[1][i]}); });
-		return out;
+		var a = recoveryObserved(rowsA, step), b = recoveryObserved(rowsB, step);
+		return Object.keys(b).sort().filter(function (x) { return a.hasOwnProperty(x); }).map(function (x) {
+			return {date: x, value: b[x]};
+		});
 	}
 
 	function recoveryDifference(rowsA, rowsB, step) {
-		var a = regular(rowsA, step), b = regular(rowsB, step), of = {};
-		b[0].forEach(function (x, i) { of[x] = b[1][i]; });
-		var out = [];
-		a[0].forEach(function (x, i) { if (of.hasOwnProperty(x)) out.push({date: x, value: a[1][i] - of[x]}); });
-		return out;
+		var a = recoveryObserved(rowsA, step), b = recoveryObserved(rowsB, step);
+		return Object.keys(a).sort().filter(function (x) { return b.hasOwnProperty(x); }).map(function (x) {
+			return {date: x, value: a[x] - b[x]};
+		});
 	}
 
 	// recovery.pre_fit: how the control B followed the affected area A before the event (the assumption of a BACI
 	// design): {steps, r (of their anomalies), difference_sd, trend (of the yearly means of their difference)}
 	function preFit(rowsA, rowsB, step, event) {
-		var a = regular(rowsA, step), b = regular(rowsB, step), of = {}, keep = [], year = Number(event.slice(0, 4));
-		b[0].forEach(function (x, i) { of[x] = b[1][i]; });
-		a[0].forEach(function (x, i) {
-			if (of.hasOwnProperty(x) && Number(x.slice(0, 4)) < year) keep.push([x, a[1][i], of[x]]);
+		var a = recoveryObserved(rowsA, step), of = recoveryObserved(rowsB, step), keep = [];
+		var year = Number(event.slice(0, 4));
+		Object.keys(a).sort().forEach(function (x) {
+			if (of.hasOwnProperty(x) && Number(x.slice(0, 4)) < year) keep.push([x, a[x], of[x]]);
 		});
 		var out = {steps: keep.length, r: null, difference_sd: null, trend: null};
 		if (!keep.length) return out;
@@ -25075,8 +25109,10 @@ var MonitorEO = (function () {
 		}
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
 		var fit = control ? preFit(affected, control, step, event) : null;
+		var gaps = control ? recoveryGaps(affected, control, step) : null;
 		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); }), pre_fit: fit,
-			pre_fit_warning: control ? preFitWarning(fit, names[0], names[1]) : null};
+			pre_fit_warning: control ? preFitWarning(fit, names[0], names[1]) : null, gaps: gaps,
+			gaps_warning: control ? gapsWarning(gaps, names[0], names[1]) : null};
 	}
 
 	// The control area of a disturbance (control.py): a ring from gap to gap + width metres around the affected area,
@@ -26182,7 +26218,8 @@ var MonitorEO = (function () {
 		RECOVERY_COLUMNS: RECOVERY_COLUMNS, pyRound: pyRound, recoveryCheck: recoveryCheck, addYears: addYears,
 		yearsBetween: yearsBetween, regular: regular, rollingMedian: rollingMedian, recoveryMetrics: recoveryMetrics,
 		anomalies: anomalies, yearlyTrends: yearlyTrends, seasonalAmplitude: seasonalAmplitude,
-		recoveryClean: recoveryClean, ofSeries: ofSeries, recoveryDifference: recoveryDifference, recoveryCommon: recoveryCommon,
+		recoveryClean: recoveryClean, ofSeries: ofSeries, recoveryDifference: recoveryDifference, recoveryCommon: recoveryCommon, recoveryGaps: recoveryGaps,
+		gapsWarning: gapsWarning,
 		recoveryRow: recoveryRow, recoveryOf: recoveryOf, annualMasks: annualMasks, yearWindow: yearWindow,
 		preFit: preFit, preFitWarning: preFitWarning,
 		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
@@ -30581,6 +30618,7 @@ var MonitorEO = (function () {
 			if (r.metrics[k].notes.length) notes.push(label[k] + ': ' + r.metrics[k].notes.join('; '));
 		});
 		if (r.pre_fit_warning) notes.push('\u26a0 ' + r.pre_fit_warning);  // the control did not follow the affected area
+		if (r.gaps_warning) notes.push('\u26a0 ' + r.gaps_warning);  // the gaps of both areas differ
 		var fit = r.pre_fit, tr = fit && fit.trend || {};
 		function n3(x) { return x === null || x === undefined ? '\u2013' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),

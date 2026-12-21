@@ -220,13 +220,20 @@ def test_the_ring_of_the_fire_of_lanjaron(tmp_path):
 	fire = services.burn_severity({'bbox': [-3.60, 36.88, -3.36, 37.06]}, sensor='Landsat', start='2005-06-01',
 	                              end='2005-09-15', other_start='2005-10-01', other_end='2005-11-30',
 	                              perimeter=str(tmp_path / 'fire.gpkg'), largest=True)
-	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'))
+	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'),
+	                          strata=False)
 	assert 3000 < z['ha']['affected'] < 4500 and z['ha']['control'] > 3000
 	lo, hi = z['match']['ELEVATION']
 	assert 900 < lo < 1500 and 2000 < hi < 2500 and os.path.exists(z["file"])  # the perimeter of Landsat reaches lower
 	# the balance of the matched pixels: elevation close (both cut to the same range), slope and northness measured
 	assert set(z['balance']) == set(control.BALANCE) and all(v['smd'] is not None for v in z['balance'].values())
 	assert abs(z['balance']['ELEVATION']['smd']) < 1 and -1 <= z['balance']['NORTHNESS']['control'] <= 1
+	# the default: strata of 100 m and 8 sectors (2026-12-21: elevation SMD 0.01, northness -0.03; with 4 sectors the
+	# northness was -0.24, worse than the range of elevation, -0.12), and at most 5 % of the burned pixels left out
+	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'))
+	assert not z['match'] and z['strata']['aspect_classes'] == 8 and z['strata']['dropped_share'] <= 0.05
+	assert all(abs(v['smd']) < 0.1 for k, v in z['balance'].items() if k != 'SLOPE')
+	assert abs(z['balance']['SLOPE']['smd']) < 0.25 and z['strata']['control_kept'] > 1000
 	res = services.time_series({'file': fire['perimeter'], 'name_field': 'region'}, 'NDVI', 'Modis', '2004-01-01',
 	                           '2007-12-31', step='annual', ring=True)
 	regions = {r['region'] for r in res['rows']}

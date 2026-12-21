@@ -2015,7 +2015,7 @@ def _recovery_row(series, region, m):
 def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, event=None, step='monthly',
                      metric='mean', stat='mean', season=None, quality=None, scale=None, affected=None, control=None,
                      reference_years=recovery.REFERENCE_YEARS, equilibrium=recovery.EQUILIBRIUM, min_coverage=None,
-                     csv=None, chart=None, progress=None, ring=None, pairs=None, **source):
+                     csv=None, chart=None, progress=None, ring=None, pairs=None, placebo=False, **source):
 	"""Severity and recovery after a disturbance on the date EVENT (a fire, a frost, an avalanche...): the time series
 	of the variable over REGION from START to END (as time_series: STEP monthly, the best, 16-day or annual; METRIC,
 	STAT, SEASON, QUALITY, SCALE, MIN_COVERAGE), and the metrics of the post-fire trajectories of Marcos et al. (2023)
@@ -2035,8 +2035,13 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	balance of the covariates of both areas (control.balance). PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
 	plots and the land around each, treated and untreated stands, lakes with and without fish), a list of [affected,
 	control] (names of features of the region), instead of AFFECTED and CONTROL; the rows have the three series of each
-	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics, pre_fit}], and the chart has the
-	difference of each pair."""
+	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics, pre_fit, gaps}], and the
+	chart has the difference of each pair. With a control, 'gaps' has the shares of gaps of both series and of either
+	(recovery.gaps): the control and the difference use only the steps with a value in both, and a ControlFitWarning
+	tells gaps that differ by more than 10 points. PLACEBO: the same metrics with null events, the same day of each year
+	before the event (recovery.placebo, a placebo in time): 'placebo' {series: {'events', 'years_after', 'n', 'metrics':
+	{metric: {'observed', 'null', 'percentile', 'p_value'}}}}, and a PlaceboWarning when the impact of the difference (of
+	the affected area without a control) is within those of the null events, or there are fewer than 19 of them."""
 	check_stat(stat)  # before Earth Engine
 	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season)
 	pairs = _check_pairs(pairs, affected, control, ring)
@@ -2062,7 +2067,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	names = sorted({r['region'] for r in rows})
 	if pairs:
 		return _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable,
-		                       sensor, metric, stat, source, csv, chart)
+		                       sensor, metric, stat, source, csv, chart, placebo)
 	if affected is None and len(names) == 1:
 		affected = names[0]
 	if affected is None or str(affected) not in names:
@@ -2076,18 +2081,20 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		                                'as two features of the region')
 	control = str(control) if control is not None else None
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	out_metrics = {'affected': recovery.of_series(of[affected], step, ev, reference_years, equilibrium,
-	                                              season=spec.get('season'))}
+	series = {'affected': of[affected]}
 	if control:
-		out_metrics['control'] = recovery.of_series(recovery.common(of[affected], of[control], step), step, ev,
-		                                            reference_years, equilibrium, season=spec.get('season'))
-		out_metrics['difference'] = recovery.of_series(recovery.difference(of[affected], of[control], step), step, ev,
-		                                               reference_years, equilibrium, relative=False,
-		                                               season=spec.get('season'))
+		series['control'] = recovery.common(of[affected], of[control], step)
+		series['difference'] = recovery.difference(of[affected], of[control], step)
+	out_metrics = {k: recovery.of_series(v, step, ev, reference_years, equilibrium, relative=k != 'difference',
+	                                     season=spec.get('season')) for k, v in series.items()}
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
 	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
 	text = recovery.pre_fit_warning(fit, affected, control)
+	if text:
+		coverage._warn(text, coverage.ControlFitWarning)
+	gaps = recovery.gaps(of[affected], of[control], step) if control else None
+	text = recovery.gaps_warning(gaps, affected, control)
 	if text:
 		coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
@@ -2096,7 +2103,10 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       'pre_fit': fit, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	       'pre_fit': fit, 'gaps': gaps, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	if placebo:
+		out['placebo'] = _placebos(series, out_metrics, step, ev, reference_years, equilibrium, spec.get('season'),
+		                           f'{affected} - {control}' if control else affected)
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'event': str(ev), 'step': step,
 		        'metric': metric, 'stat': stat, 'reference_years': reference_years, 'equilibrium': equilibrium,
@@ -2110,6 +2120,20 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
+	return out
+
+
+def _placebos(series, metrics, step, ev, reference_years, equilibrium, season, label):
+	"""{name: recovery.placebo} of each of SERIES ({name: rows}: affected, control, difference) with the METRICS of
+	the real event, and the PlaceboWarning of the difference (of the affected area without it), named LABEL."""
+	out = {k: recovery.placebo(rows, step, ev, metrics[k], reference_years, equilibrium, k != 'difference', season)
+	       for k, rows in series.items()}
+	text = recovery.placebo_warning(out.get('difference', out.get('affected')), label)
+	if text:
+		coverage._warn(text, coverage.PlaceboWarning)
+	if not any(out.values()):
+		coverage._warn(f'no null event fits before the event: the series needs more than {reference_years} years '
+		               'before the event of the year before it', coverage.PlaceboWarning)
 	return out
 
 
@@ -2216,7 +2240,7 @@ def _check_pairs(pairs, affected, control, ring):
 
 
 def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable, sensor,
-                    metric, stat, source, csv, chart):
+                    metric, stat, source, csv, chart, placebo=False):
 	"""recovery_metrics of each pair of PAIRS (see its docstring) from the time series ROWS of the features NAMES."""
 	missing = sorted({x for p in pairs for x in p} - set(names))
 	if missing:
@@ -2232,14 +2256,15 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		raise ValueError(f"pairs: the region has several features named {', '.join(shared)}: give each feature its "
 		                 'own name (name_field)')
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	table, metrics, raw, fits = [], {}, [], {}
+	table, metrics, raw, fits, gaps, nulls = [], {}, [], {}, {}, {}
 	for a, c in pairs:
 		season = spec.get('season')
-		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium, season=season),
-		     'control': recovery.of_series(recovery.common(of[a], of[c], step), step, ev, reference_years,
-		                                   equilibrium, season=season),
-		     'difference': recovery.of_series(recovery.difference(of[a], of[c], step), step, ev, reference_years,
-		                                      equilibrium, relative=False, season=season)}
+		series = {'affected': of[a], 'control': recovery.common(of[a], of[c], step),
+		          'difference': recovery.difference(of[a], of[c], step)}
+		m = {k: recovery.of_series(v, step, ev, reference_years, equilibrium, relative=k != 'difference', season=season)
+		     for k, v in series.items()}
+		if placebo:
+			nulls[f'{a} | {c}'] = _placebos(series, m, step, ev, reference_years, equilibrium, season, f'{a} - {c}')
 		table += [_recovery_row(k, a if k == 'affected' else c if k == 'control' else f'{a} - {c}', v)
 		          for k, v in m.items()]
 		metrics[f'{a} | {c}'] = {k: recovery.clean(v) for k, v in m.items()}
@@ -2248,11 +2273,16 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		text = recovery.pre_fit_warning(fits[f'{a} | {c}'], a, c)
 		if text:
 			coverage._warn(text, coverage.ControlFitWarning)
+		gaps[f'{a} | {c}'] = recovery.gaps(of[a], of[c], step)
+		text = recovery.gaps_warning(gaps[f'{a} | {c}'], a, c)
+		if text:
+			coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_series_name(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
 	         f"reference of {reference_years} years")
 	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}'],
-	                                      'pre_fit': fits[f'{a} | {c}']} for a, c in pairs],
+	                                      'pre_fit': fits[f'{a} | {c}'], 'gaps': gaps[f'{a} | {c}'],
+	                                      **({'placebo': nulls[f'{a} | {c}']} if placebo else {})} for a, c in pairs],
 	       'rows': table, 'series': rows, 'event': str(ev), 'step': step, 'affected': [a for a, _ in pairs],
 	       'control': [c for _, c in pairs], 'reference_years': reference_years, 'equilibrium': equilibrium,
 	       'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title}
