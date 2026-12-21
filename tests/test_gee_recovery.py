@@ -39,7 +39,7 @@ var out = {stl: input.stl.map(function (c) {
 	var r = mo.stl(c.y, c.period, c.seasonal, c.trend, c.low_pass, c.robust);
 	return [r.seasonal, r.trend, r.residual];
 }), series: input.series.map(function (c) {
-	var m = mo.ofSeries(c.rows, c.step, c.event, c.reference_years, c.equilibrium, c.relative);
+	var m = mo.ofSeries(c.rows, c.step, c.event, c.reference_years, c.equilibrium, c.relative, c.season);
 	return {clean: mo.recoveryClean(m), series: series(m)};
 }), difference: input.difference.map(function (c) {
 	return mo.recoveryDifference(c.a, c.b, c.step);
@@ -50,6 +50,7 @@ var out = {stl: input.stl.map(function (c) {
 	try { return mo.recoveryCheck.apply(null, c); } catch (e) { return 'error: ' + e.message; }
 }), round: input.round.map(function (c) { return mo.pyRound(c[0], c[1]); }),
 	addYears: input.addYears.map(function (c) { return mo.addYears(c[0], c[1]); }),
+	masks: input.masks.map(function (c) { return mo.annualMasks(c[0], c[1], c[2], c[3]); }),
 	columns: mo.RECOVERY_COLUMNS};
 process.stdout.write(JSON.stringify(out));
 """
@@ -133,6 +134,12 @@ def _cases():
 		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 6)), ev3, {}),
 		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 6)), ev3, {'relative': False}),
 		('monthly', [], ev1, {}),
+		# the year of the event out of the reference and of the first year: its window (the season) holds the event,
+		# or the event is before it (that year is the first one), or the season crosses the new year
+		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['06-01', '08-31']}),
+		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['09-01', '10-31']}),
+		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['11-01', '03-31'],
+		                                                                   'reference_years': 5}),
 	]
 	return series, affected, control, ev1
 
@@ -182,6 +189,9 @@ def test_the_app_computes_the_recovery_as_the_package():
 	rounds = [[0.125, 2], [-0.125, 2], [0.375, 2], [2.5, 0], [3.5, 0], [0.15, 1], [1.005, 2], [-12.345678, 3],
 	          [7, 4], [0.0001234567, 4], [123.45, 1], [-0.5, 0], [0.285, 2]]
 	adds = [['2016-02-29', 1], ['2016-02-29', -4], ['2018-07-15', -3], ['2019-12-31', 1]]
+	years = [f'{y}-07-01' for y in range(2010, 2021)]
+	masks = [[years, e, r, s] for e in ('2015-01-01', '2015-07-15', '2015-12-31', '2016-02-29')
+	         for r in (1, 3) for s in (None, ['06-01', '08-31'], ['11-01', '02-29'])]
 	drift = _monthly(2014, 10, lambda i, d: 0.6 + 0.004 * i + 0.1 * math.sin(2 * math.pi * i / 12))
 	of_cases = [(affected, control, ['Burned', 'Unburned']), (affected, None, ['Burned', None]),
 	            (affected, drift, ['Burned', 'Drifting']),
@@ -191,12 +201,13 @@ def test_the_app_computes_the_recovery_as_the_package():
 	data = {'stl': [{'y': list(y), 'period': p, 'seasonal': s, 'trend': tr, 'low_pass': lp, 'robust': rb}
 	                for y, p, s, tr, lp, rb in stl_cases],
 	        'series': [{'rows': rows, 'step': step, 'event': str(e), 'reference_years': kw.get('reference_years'),
-	                    'equilibrium': kw.get('equilibrium'), 'relative': kw.get('relative', True)}
+	                    'equilibrium': kw.get('equilibrium'), 'relative': kw.get('relative', True),
+	                    'season': kw.get('season')}
 	                   for step, rows, e, kw in series],
 	        'difference': [{'a': a, 'b': b, 'step': s} for a, b, s in diff_cases],
 	        'of': [{'affected': a, 'control': c, 'names': n, 'step': 'monthly', 'event': str(ev)}
 	               for a, c, n in of_cases],
-	        'check': checks, 'round': rounds, 'addYears': adds}
+	        'check': checks, 'round': rounds, 'addYears': adds, 'masks': masks}
 	app = _node(CORE, data)
 	# STL, to 1e-9 of monitoreo.stl
 	for (y, p, s, tr, lp, rb), got in zip(stl_cases, app['stl']):
@@ -206,7 +217,7 @@ def test_the_app_computes_the_recovery_as_the_package():
 	# every metric, its notes and the series of the chart
 	for (step, rows, e, kw), got in zip(series, app['series']):
 		m = recovery.of_series(rows, step, e, kw.get('reference_years', 3), kw.get('equilibrium', 0.05),
-		                       kw.get('relative', True))
+		                       kw.get('relative', True), season=kw.get('season'))
 		_same(recovery.clean(m), got['clean'], f'{step} {e}')
 		s = m.get('_series') or {}
 		for k in ('dates', 'values', 'deseasonalized', 'trend', 'seasonal'):
@@ -244,6 +255,9 @@ def test_the_app_computes_the_recovery_as_the_package():
 		_same([str(x) if isinstance(x, dt.date) else x for x in want] if isinstance(want, list) else want, got, c)
 	assert [round(x, n) for x, n in rounds] == app['round']
 	assert [str(recovery.add_years(dt.date.fromisoformat(d), n)) for d, n in adds] == app['addYears']
+	for (d, e, r, s), got in zip(masks, app['masks']):
+		want = recovery.annual_masks([dt.date.fromisoformat(x) for x in d], dt.date.fromisoformat(e), r, s)
+		assert [list(map(bool, w)) for w in want] == got, (e, r, s)
 
 
 STEPS = r"""

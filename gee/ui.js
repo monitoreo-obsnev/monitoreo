@@ -3714,15 +3714,19 @@
 					}
 					named[g].push(r);
 				});
-				var rows = [], episodes = [], w = [ui.Label(name, {fontWeight: 'bold'})];
+				var rows = [], episodes = [], w = [ui.Label(name, {fontWeight: 'bold'})], summaries = {};
 				order.sort().forEach(function (g) {
 					var out = mo.anomalyOfSeries(named[g], step, ref, threshold, minYears, wins, s.season);
+					summaries[g] = out.summary;
 					out.rows.forEach(function (r) { r.region = g; rows.push(r); });
 					out.episodes.forEach(function (x) { x.region = g; episodes.push(x); });
 					var m = out.summary;
 					w.push(anomalyChart(out.rows, g, threshold));
 					w.push(ui.Label(fmt(t('anomalySummary'), g, m.steps_with_z, m.negative_steps, num(threshold),
 						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
+				});
+				mo.withNotes(runNotes, function () {  // the warnings of its reference, with those of its period
+					mo.anomalyWarnings(summaries, step, threshold, ref).forEach(function (x) { mo.noteWarning(x); });
 				});
 				if (!rows.some(function (r) { return r.z !== null; })) w.push(ui.Label(t('anomalyNone'), SMALL));
 				if (episodes.length) {
@@ -4312,7 +4316,7 @@
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					try {
 						showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-							c[3]), e, name, scale, c[1], label);
+							c[3], s.season), e, name, scale, c[1], label);
 					} catch (err) {
 						message(err.message || String(err), true);
 					}

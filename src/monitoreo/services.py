@@ -1531,13 +1531,17 @@ def _write_bands(path, bands, geotransform, projection, metadata=None, nodata=NO
 
 YEARS_PER_REQUEST = 4  # yearly composites in each request of recovery_map
 RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels beyond (the download of every year)
+RECOVERY_FEW_YEARS = 5  # recovery_map warns of a reference of fewer years
+# the share of the years of a pixel without any change inside the median ± MAD of its reference of n years (independent
+# normal values; 200 000 series simulated): with so few, the RRT of a pixel is partly chance
+RECOVERY_COVERAGE = {1: 0.0, 2: 0.33, 3: 0.28, 4: 0.33, 5: 0.36, 10: 0.43, 20: 0.46}
 
 
 @_cited
 def recovery_map(region, variable=None, sensor=None, start=None, end=None, event=None, metric='median', season=None,
                  quality=None, resolution=None, crs='auto', reference_years=recovery.REFERENCE_YEARS,
                  equilibrium=recovery.EQUILIBRIUM, path=None, max_pixels=RECOVERY_MAP_PIXELS, tile=512, workers=8,
-                 progress=None, **source):
+                 progress=None, ring=None, **source):
 	"""The recovery after a disturbance on the date EVENT on each pixel of REGION: the METRIC of the images of each year
 	of START to END (within SEASON, e.g. the summer: one value per year), on a grid of RESOLUTION metres in CRS (as
 	download_image), downloaded as a GeoTIFF of a band per year (the file '<PATH>_yearly.tif'), and on each pixel the
@@ -1551,9 +1555,29 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
 	11-01 to 03-31) is refused: its windows would not be one per calendar year. PROGRESS(done, total, what) for the
-	years and then for the rows of pixels."""
+	years and then for the rows of pixels.
+
+	The reference and the first year are those of the windows of the years (the calendar year, or SEASON): the year
+	whose window holds the event is in neither (recovery.annual_masks). With few reference years the interval median ±
+	MAD is narrow and unsure, so that a pixel without any change is back in it only part of the years (with 3 years
+	about 28 % of them, 46 % with 20, for independent normal values) and its RRT is partly chance: the answer warns
+	below RECOVERY_FEW_YEARS. RING (true, or the options of control_ring): the same metrics on the pixels of the control
+	ring around REGION (matched by elevation; see control_ring), which had no disturbance, as their distribution without
+	it (a null distribution, 'null' in the summary: its pixels, the share with an RRT and its percentiles, and the
+	percentiles 2.5 and 97.5 of its impact), and the band beyond_null: 1 on the pixels of the affected area whose impact
+	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only."""
 	import numpy as np
 	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium)
+	if reference_years < RECOVERY_FEW_YEARS:
+		coverage._warn(f'a reference of {reference_years} years: the interval median ± MAD of so few values is narrow and '
+		               'unsure, so that a pixel without any change is back in it only about '
+		               f"{100 * RECOVERY_COVERAGE.get(reference_years, 0.3):.0f} % of the years (46 % with 20), and its "
+		               'RRT is partly chance; give reference_years 5 or more if the images allow it, and ring to see the '
+		               'metrics of the pixels without the disturbance', coverage.RecoveryReferenceWarning)
+	ring_info = None
+	if ring:
+		region, ring_where, ring_info = _ring(region, ring)
+		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
 		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
@@ -1593,7 +1617,21 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	del arrays
 	_write_bands(yearly, {f'y{y}': stack[i] for i, y in enumerate(years)}, gt, proj,
 	             {'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(desc, years=years), default=str)})
-	got = recovery.pixel_metrics(stack, years, ev, reference_years, equilibrium, progress)
+	zone = None
+	if ring_info:  # which pixels are of the affected area (1) and of the control (2)
+		fc = lambda name: regions.filter(ee.Filter.eq('name', name))
+		img = ee.Image.constant(0).toByte().paint(fc('control'), 2).paint(fc('affected'), 1).rename('zone')
+		part = f'{yearly}.zone.tif'
+		try:
+			download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=['zone'])
+			zone = _read_stack(part)[0][0]
+		finally:
+			if os.path.exists(part):
+				os.remove(part)
+	got = recovery.pixel_metrics(stack, years, ev, reference_years, equilibrium, progress, spec.get('season'))
+	null = None
+	if zone is not None:
+		got, null = recovery.null_of_control(got, zone == 1, zone == 2)
 	meta = {'source': 'Google Earth Engine and MonitorEO (monitoreo.recovery.pixel_metrics)',
 	        'monitoreo': json.dumps(dict(desc, years=years, event=str(ev), reference_years=reference_years,
 	                                     equilibrium=equilibrium, method='Marcos et al. 2023, annual'), default=str)}
@@ -1607,7 +1645,12 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	summary = {'pixels': n, 'recovered_share': float(np.isfinite(got['RRT_years'][have]).mean()) if n else None,
 	           'RRT_median': median('RRT_years'), 'impact_pct_median': median('impact_pct'),
 	           'recovered_pct_median': median('recovered_pct')}
-	return {'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
+	if null is not None:
+		summary['null'] = null
+		beyond = got['beyond_null'][have & np.isfinite(got['beyond_null'])]
+		summary['beyond_null_share'] = float(beyond.mean()) if len(beyond) else None
+	extra = {'ring': dict(ring_info, where=source['where'])} if ring_info else {}
+	return {**extra, 'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
 	        'grid': grid.describe(), 'resolution': res, 'native_resolution': native, 'summary': summary,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
 	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
@@ -1705,12 +1748,14 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		                                'as two features of the region')
 	control = str(control) if control is not None else None
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	out_metrics = {'affected': recovery.of_series(of[affected], step, ev, reference_years, equilibrium)}
+	out_metrics = {'affected': recovery.of_series(of[affected], step, ev, reference_years, equilibrium,
+	                                              season=spec.get('season'))}
 	if control:
 		out_metrics['control'] = recovery.of_series(recovery.common(of[affected], of[control], step), step, ev,
-		                                            reference_years, equilibrium)
+		                                            reference_years, equilibrium, season=spec.get('season'))
 		out_metrics['difference'] = recovery.of_series(recovery.difference(of[affected], of[control], step), step, ev,
-		                                               reference_years, equilibrium, relative=False)
+		                                               reference_years, equilibrium, relative=False,
+		                                               season=spec.get('season'))
 	table = [_recovery_row(k, affected if k == 'affected' else control if k == 'control' else
 	                        f'{affected} - {control}', m) for k, m in out_metrics.items()]
 	fit = recovery.pre_fit(of[affected], of[control], step, ev) if control else None
@@ -1740,7 +1785,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	return out
 
 
-ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z']
+ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
+                   'in_reference']
 EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z']
 
 
@@ -1756,8 +1802,11 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
 	monitoreo.anomalies. Writes the table of the steps to CSV (and that of the episodes next to it, CSV with
-	_episodes) and the chart of the z to CHART (PNG). Returns {'rows': [{region, date, value, reference_mean,
-	reference_std, reference_n, z}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
+	_episodes) and the chart of the z to CHART (PNG). Each step also has p_value (the probability of a value so far
+	from the reference mean without any change: the predictive t of the reference years, leaving out a step inside
+	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
+	reference (see monitoreo.anomalies). Returns {'rows': [{region, date, value, reference_mean, reference_std,
+	reference_n, z, p_value, in_reference}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
 	'unit', 'title', 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
@@ -1782,6 +1831,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		rows += [dict(r, region=name) for r in a['rows']]
 		episodes += [dict(e, region=name) for e in a['episodes']]
 		summary[name] = a['summary']
+	for text in anomaly.warnings_of(summary, step, threshold, ref):
+		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
 	title = (f"Standardized anomalies of {_series_name(spec)} | {step} {metric}, spatial {stat}, reference "
 	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
@@ -1855,11 +1906,12 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
 	table, metrics, raw, fits = [], {}, [], {}
 	for a, c in pairs:
-		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium),
+		season = spec.get('season')
+		m = {'affected': recovery.of_series(of[a], step, ev, reference_years, equilibrium, season=season),
 		     'control': recovery.of_series(recovery.common(of[a], of[c], step), step, ev, reference_years,
-		                                   equilibrium),
+		                                   equilibrium, season=season),
 		     'difference': recovery.of_series(recovery.difference(of[a], of[c], step), step, ev, reference_years,
-		                                      equilibrium, relative=False)}
+		                                      equilibrium, relative=False, season=season)}
 		table += [_recovery_row(k, a if k == 'affected' else c if k == 'control' else f'{a} - {c}', v)
 		          for k, v in m.items()]
 		metrics[f'{a} | {c}'] = {k: recovery.clean(v) for k, v in m.items()}
