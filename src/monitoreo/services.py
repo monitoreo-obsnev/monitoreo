@@ -1153,7 +1153,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	({name: unit or pixel size}), 'interannual', 'other_ylabel' (None without OTHER_VARIABLE) and 'other_ylim'
 	(OTHER_YLIM, or None: from the data), and the rows of both variables, each with its 'variable' when there are
 	two. RING (True or the options of monitoreo.control, e.g. {'gap': 150, 'width': 1500}): REGION is the affected area,
-	and the series are those of the affected area, of its control ring (with its pixels matched by elevation) and of
+	and the series are those of the affected area, of its control ring (with its pixels matched by strata of elevation and aspect) and of
 	their difference (region 'affected - control'); the answer has also 'ring' (see control_ring), not with doy."""
 	check_stat(stat)  # before Earth Engine
 	given = [k for k, v in zip(DOY_OPTIONS, (interannual, other_variable, other_sensor, other_metric, ylim, other_ylim,
@@ -1426,6 +1426,11 @@ def _ring(region, ring, analysis_where=None, period=None):
 	kept = _where_list(analysis_where) + where
 	if period and period[0]:
 		kept = variables.pin_where(kept, *period)
+	strata = None
+	if opts['strata']:
+		condition, strata = _strata(region, fc, kept, opts['strata'])
+		where.append(condition)
+		kept = kept + [condition]
 	bal, off = control.balance(_balance_stats(fc, kept))
 	if off:
 		coverage._warn('the pixels of the control ring differ from those of the affected area in '
@@ -1435,7 +1440,46 @@ def _ring(region, ring, analysis_where=None, period=None):
 		               'may carry; narrow the ring, add conditions of where (a land cover, the slope) or give another '
 		               'control', coverage.ControlBalanceWarning)
 	return {'geojson': gj, 'name_field': 'name'}, where, {'gap': opts['gap'], 'width': opts['width'], 'ha': ha,
-	                                                     'match': matched, 'balance': bal}
+	                                                     'match': matched, 'balance': bal,
+	                                                     **({'strata': strata} if strata else {})}
+
+
+def _strata(region, fc, where, opts):
+	"""(the condition of where of the strata of elevation and aspect of the control ring FC (monitoreo.control), the
+	summary of the matching: {'elevation_step', 'aspect_classes', 'strata' (kept), 'strata_affected', 'dropped_share'
+	(of the affected pixels), 'control_kept' (pixels, expected), 'control_share'}) from the pixels of both areas kept
+	by WHERE, at 30 m; REGION: the affected area as given. Warns (ControlBalanceWarning) when the strata leave out more
+	than control.MAX_DROP of the affected pixels, or keep fewer than control.MIN_CONTROL control pixels."""
+	step, classes = opts['elevation_step'], opts['aspect_classes']
+	geom = fc.geometry()
+	elev = variables.image(make_spec('ELEVATION', 'Copernicus'), geom, 30)
+	aspect = variables.image(make_spec('ASPECT', 'Copernicus'), geom, 30)
+	m = variables.mask(make_spec('ELEVATION', 'Copernicus', where=where), geom, 30) if where else None
+	if m is not None:
+		elev = elev.updateMask(m)
+	low = timeseries.get_info(elev.reduceRegion(ee.Reducer.min(), geom, 30, maxPixels=1e13, tileScale=4)) or {}
+	low = next(iter(low.values()), None)
+	if low is None:
+		raise ValueError('the control ring and the affected area have no pixel with an elevation (with the conditions of '
+		                 'where): no strata to match')
+	base = math.floor(low / step) * step
+	codes = control.strata_codes(elev, aspect, base, step, classes)
+	hist = timeseries.get_info(codes.reduceRegions(fc, ee.Reducer.frequencyHistogram(), 30, tileScale=4))['features']
+	counts = {f['properties']['name']: {int(float(k)): v for k, v in (f['properties'].get('histogram') or {}).items()}
+	          for f in hist}
+	keep, info = control.fractions(counts.get('affected') or {}, counts.get('control') or {})
+	condition = control.strata_condition(region, base, step, classes, keep)
+	summary = {'elevation_step': step, 'aspect_classes': classes, **info}
+	if info['dropped_share'] > control.MAX_DROP:
+		coverage._warn(f"{100 * info['dropped_share']:.0f} % of the pixels of the affected area are in strata of "
+		               'elevation and aspect without pixels in the control ring, and are left out of the comparison: '
+		               'widen the ring (width), or give strata with a larger elevation_step or fewer aspect_classes',
+		               coverage.ControlBalanceWarning)
+	if info['control_kept'] < control.MIN_CONTROL:
+		coverage._warn(f"the strata keep {info['control_kept']:.0f} pixels of 30 m of the control ring (fewer than "
+		               f'{control.MIN_CONTROL}): its series is noisy; widen the ring, or give strata with a larger '
+		               'elevation_step or fewer aspect_classes', coverage.ControlBalanceWarning)
+	return condition, summary
 
 
 def _g(x):
@@ -1465,26 +1509,32 @@ def _balance_stats(fc, where):
 
 @_cited
 def control_ring(region, gap=control.DEFAULTS['gap'], width=control.DEFAULTS['width'], exclude=None, within=None,
-                 match=None, path=None):
+                 match=None, path=None, strata=True):
 	"""The control area of a disturbance over REGION (its affected area: a perimeter, a burned area...): a ring from GAP
 	to GAP + WIDTH metres around it, without the land within GAP of EXCLUDE (a region: other fires or disturbances) and
 	only inside WITHIN (a region, e.g. the protected area), with the conditions of where that match the pixels of both
-	by MATCH (default ['ELEVATION']: between its percentiles 5 and 95 in the affected area); see monitoreo.control.
+	by strata of elevation and aspect (STRATA: true, the default, of 100 m and 8 sectors, or {'elevation_step',
+	'aspect_classes'}: the control pixels of each stratum kept at random in its share of the affected area, a coarsened
+	exact matching; false: none) and by MATCH (between its percentiles 5 and 95 in the affected area; default none with
+	strata, ['ELEVATION'] without them); see monitoreo.control.
 	Writes both areas to PATH (a vector file, .gpkg, .geojson or .shp: the fields region, ha, gap_m, width_m and match),
 	to use as the region of the analyses with the where of the answer ({'file': PATH, 'name_field': 'region'}). Returns
 	{'region' (the two areas as a region of the tools, GeoJSON), 'where', 'ha': {affected, control}, 'match': {variable:
-	[p5, p95]}, 'balance': {covariate: {affected, control, smd}} (the standardized mean differences of elevation, slope
-	and northness of the matched pixels of both areas, control.balance: a ControlBalanceWarning above
+	[p5, p95]}, 'strata': {elevation_step, aspect_classes, strata, strata_affected, dropped_share, control_kept,
+	control_share} (with strata), 'balance': {covariate: {affected, control, smd}} (the standardized mean differences of
+	elevation, slope and northness of the matched pixels of both areas, control.balance: a ControlBalanceWarning above
 	control.SMD_LIMIT), 'gap', 'width', 'file'}."""
 	if path:
 		areas.vector_driver(path)
-	ring = {'gap': gap, 'width': width, 'exclude': exclude, 'within': within,
+	ring = {'gap': gap, 'width': width, 'exclude': exclude, 'within': within, 'strata': strata,
 	        **({'match': match} if match is not None else {})}
 	reg, where, info = _ring(region, ring)
 	out = dict(info, region=reg, where=where, file=None,
 	           title=f"Control ring of {info['width']:g} m at {info['gap']:g} m of the affected area")
 	if path:
-		text = '; '.join(f'{k} {v[0]:g} to {v[1]:g}' for k, v in info['match'].items())
+		text = '; '.join([f'{k} {v[0]:g} to {v[1]:g}' for k, v in info['match'].items()]
+		                 + ([f"strata of {info['strata']['elevation_step']:g} m and {info['strata']['aspect_classes']} "
+		                     'sectors of aspect'] if info.get('strata') else []))
 		rows = [{'region': f['properties']['name'], 'ha': info['ha'].get(f['properties']['name']), 'gap_m': info['gap'],
 		         'width_m': info['width'], 'match': text, 'geometry': f['geometry']} for f in reg['geojson']['features']]
 		out['file'] = areas.save_polygons(rows, path, 'zones', CONTROL_TYPES)
@@ -1563,7 +1613,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	MAD is narrow and unsure, so that a pixel without any change is back in it only part of the years (with 3 years
 	about 28 % of them, 46 % with 20, for independent normal values) and its RRT is partly chance: the answer warns
 	below RECOVERY_FEW_YEARS. RING (true, or the options of control_ring): the same metrics on the pixels of the control
-	ring around REGION (matched by elevation; see control_ring), which had no disturbance, as their distribution without
+	ring around REGION (matched by strata of elevation and aspect; see control_ring), which had no disturbance, as their distribution without
 	it (a null distribution, 'null' in the summary: its pixels, the share with an RRT and its percentiles, and the
 	percentiles 2.5 and 97.5 of its impact), and the band beyond_null: 1 on the pixels of the affected area whose impact
 	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only."""
@@ -1664,19 +1714,25 @@ BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at m
 @_cited
 def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric='median', season=None, quality=None,
                resolution=None, crs='auto', direction='decrease', min_magnitude=None, max_segments=breaks.MAX_SEGMENTS,
-               path=None, max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, **source):
+               recovery_threshold=breaks.RECOVERY_THRESHOLD, pval_threshold=breaks.PVAL_THRESHOLD, path=None,
+               max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, **source):
 	"""The greatest change of each pixel of REGION with LandTrendr (monitoreo.breaks): the METRIC of the images of each
 	year of START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in
 	Earth Engine, and the segment of the greatest change in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
 	'increase'), as a GeoTIFF on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS
-	gets bigger pixels) with the bands of breaks.BANDS: year (its first year), magnitude (in the unit of the variable,
-	negative for a decrease), duration_years, pre_value, rate, rmse and n_segments; no value where the change is smaller
-	than MIN_MAGNITUDE (a positive number in the unit of the variable) or the pixel has fewer than 6 years with a value.
-	MAX_SEGMENTS: the most segments of a model (6). Every pixel has a greatest change, also one without a disturbance
-	(its noise): choose MIN_MAGNITUDE from an undisturbed area. A SEASON across the new year is refused. Returns {'file',
-	'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary': {pixels (with a change), years: {year: the
-	pixels whose change starts that year}, magnitude_median, abrupt_share (the share of changes of one year)}, 'name',
-	'unit', 'title'}."""
+	gets bigger pixels) with the bands of breaks.BANDS: year (the first year of the change: the year after its vertex),
+	magnitude (in the unit of the variable, negative for a decrease), duration_years, pre_value, rate, rmse and
+	n_segments; no value where the change is smaller than MIN_MAGNITUDE (a positive number in the unit of the variable)
+	or the pixel has fewer than 6 years with a value, and only rmse and n_segments (1) where the model has no vertex
+	(breaks.split: its straight line is not a break). MAX_SEGMENTS: the most segments of a model (6);
+	RECOVERY_THRESHOLD (0.25: a recovery of 4 years at least) and PVAL_THRESHOLD (0.05), those of LandTrendr (see
+	monitoreo.breaks): a BreaksWarning when the period has fewer than breaks.SHORT_SERIES years, or more than
+	breaks.NO_VERTEX_SHARE of the pixels with a model have no vertex. Every pixel has a greatest change, also one
+	without a disturbance (its noise): choose MIN_MAGNITUDE from an undisturbed area. A SEASON across the new year is
+	refused. Returns {'file', 'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary': {pixels (with a
+	change), years: {year: the pixels whose change starts that year}, magnitude_median, abrupt_share (the share of
+	changes of one year), modelled (the pixels with a model), no_vertex (those without a vertex), no_vertex_share},
+	'landtrendr' (its parameters), 'name', 'unit', 'title'}."""
 	import numpy as np
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'breaks_map takes a season inside the calendar year (one value per year), not one across the '
@@ -1685,7 +1741,8 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 		first, last = int(str(start)[:4]), int(str(end)[:4])
 	except (TypeError, ValueError):
 		raise ValueError('start and end: the dates of the period, YYYY-MM-DD') from None
-	direction, min_magnitude, max_segments = breaks.check(direction, min_magnitude, max_segments, last - first + 1)
+	direction, min_magnitude, max_segments, recovery_threshold, pval_threshold = breaks.check(
+		direction, min_magnitude, max_segments, last - first + 1, recovery_threshold, pval_threshold)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec, 'breaks map')
 	regions = areas.region(region)
@@ -1697,31 +1754,48 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	if len(set(years)) != len(years):
 		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
 	col = variables.collection(spec, geom, res)
+	if len(years) < breaks.SHORT_SERIES:
+		coverage._warn(f'LandTrendr on {len(years)} years: it was built and tested on series of 20 years or more, and with '
+		               f'fewer than {breaks.SHORT_SERIES} its F test refuses many models with a vertex (pixels with no '
+		               'vertex have no change); give a longer period if the images allow it, or a pval_threshold of 0.1',
+		               coverage.BreaksWarning)
 	img = breaks.image([(int(a[:4]), composite.reduce_span(col, metric, a, b)) for a, b in steps], direction,
-	                   min_magnitude, max_segments)
+	                   min_magnitude, max_segments, recovery_threshold, pval_threshold)
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
 	part = f'{path}.part.tif'
 	try:
-		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS)
+		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS + ['kept'])
 		stack, gt, proj = _read_stack(part)
 	finally:
 		if os.path.exists(part):
 			os.remove(part)
-	got = {b: stack[i] for i, b in enumerate(breaks.BANDS)}
+	got, counts = breaks.split({b: stack[i] for i, b in enumerate(breaks.BANDS + ['kept'])})
+	lt_params = breaks.params(max_segments, recovery_threshold, pval_threshold)
+	no_vertex_share = counts['no_vertex'] / counts['modelled'] if counts['modelled'] else None
+	if no_vertex_share is not None and no_vertex_share > breaks.NO_VERTEX_SHARE:
+		coverage._warn(f"{100 * no_vertex_share:.0f} % of the pixels have no vertex in the model of LandTrendr (a straight "
+		               'line over the whole period, not a break), so they have no change: its F test (pval_threshold '
+		               f'{pval_threshold:g}) or its slowest recovery allowed (recovery_threshold {recovery_threshold:g}: '
+		               f'{1 / recovery_threshold:g} years at least) refused every model with a vertex; with a fast '
+		               'recovery (a shrubland after a fire) give recovery_threshold 1, with few years pval_threshold 0.1, '
+		               'and look at the band n_segments', coverage.BreaksWarning)
 	desc = variables.describe(spec)
 	meta = {'source': 'Google Earth Engine (ee.Algorithms.TemporalSegmentation.LandTrendr) and MonitorEO',
 	        'monitoreo': json.dumps(dict(desc, years=years, direction=direction, min_magnitude=min_magnitude,
-	                                     landtrendr=dict(breaks.PARAMS, maxSegments=max_segments),
-	                                     method='LandTrendr, Kennedy et al. 2010, 2018'), default=str)}
+	                                     landtrendr=lt_params, method='LandTrendr, Kennedy et al. 2010, 2018'),
+	                                default=str)}
 	_write_bands(path, got, gt, proj, meta)
 	have = np.isfinite(got['year'])
 	n = int(have.sum())
 	starts = got['year'][have].astype(int)
 	summary = {'pixels': n, 'years': {int(y): int((starts == y).sum()) for y in sorted(set(starts.tolist()))},
 	           'magnitude_median': float(np.median(got['magnitude'][have])) if n else None,
-	           'abrupt_share': float((got['duration_years'][have] == 1).mean()) if n else None}
+	           'abrupt_share': float((got['duration_years'][have] == 1).mean()) if n else None,
+	           'modelled': counts['modelled'], 'no_vertex': counts['no_vertex'],
+	           'no_vertex_share': round(no_vertex_share, 4) if no_vertex_share is not None else None}
 	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
 	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
+	        'landtrendr': lt_params,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
 	        'title': f"Greatest {direction} of {_series_name(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
 	                 f"{metric} of each year"}
@@ -1774,8 +1848,9 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 	each class and the rest in proportion to their area, at random inside each class (reproducible with SEED), written
 	to PATH (a vector file of points at the centres of their pixels, in the CRS of the map: the fields point, row,
 	column, x, y, map_class, and reference_class empty: label each point with its true class, from the field or images
-	of higher resolution, without looking at the map). Returns {'file', 'points', 'per_class': {class: points},
-	'mapped_ha': {class: ha}}."""
+	of higher resolution, without looking at the map). A class with fewer than MIN_PER_CLASS points (a class of fewer
+	pixels gets all of them) gets a SampleSizeWarning. Returns {'file', 'points', 'per_class': {class: points},
+	'mapped_ha': {class: ha} (the whole pixels of the raster: see note), 'note'}."""
 	import numpy as np
 	from osgeo import ogr, osr
 	arr, gt, proj, ha = _class_raster(map_path, band, classes=True)
@@ -1785,6 +1860,14 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 		raise ValueError(f'{map_path}: the map has no pixel with a class')
 	n = int(points) if points else (min_per_class + 50) * len(counts)
 	per = accuracy.allocate(counts, n, min_per_class)
+	few = {k: v for k, v in per.items() if v < min_per_class}
+	if few:
+		coverage._warn('the classes ' + ', '.join(f'{k} ({v} points{", all its pixels" if v >= counts[k] else ""})'
+		                                         for k, v in sorted(few.items()))
+		               + f' have fewer than {min_per_class} points (Olofsson et al. 2014, section 5.1.2): their user\'s '
+		               'accuracy and the adjusted areas that depend on them have wide and unsure intervals; merge a class '
+		               'of a few pixels with a neighbour class, leave it out of the map, or give more points',
+		               coverage.SampleSizeWarning)
 	points = accuracy.sample(arr, per, seed)
 	path = path or os.path.splitext(str(map_path))[0] + '_sample.gpkg'
 	drv = ogr.GetDriverByName(areas.vector_driver(path))
@@ -1806,6 +1889,10 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 	ds = None
 	return {'file': path, 'points': len(points), 'per_class': per,
 	        'mapped_ha': {k: v * ha for k, v in counts.items()},
+	        'note': 'mapped_ha: the whole pixels of each class of this raster, the map that the sample assesses (its '
+	                'strata, as adjusted_area weighs them); the areas of burn_severity weigh the pixels of the edge of '
+	                'the region by the share inside it, on the grid of Earth Engine, and can differ from them by some '
+	                '% in a small or narrow class',
 	        'title': f'Stratified random sample of {len(points)} points of {os.path.basename(str(map_path))}'}
 
 
@@ -1944,7 +2031,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	(recovery.pre_fit: the correlation of their anomalies, the standard deviation of their difference and its trend; a
 	ControlFitWarning when the difference had a significant trend or the anomalies do not go together), or None}. RING
 	(True or the options of monitoreo.control): REGION is the affected area, and the control its ring (with its pixels
-	matched by elevation; see control_ring), instead of AFFECTED and CONTROL; the answer has also 'ring', with the
+	matched by strata of elevation and aspect; see control_ring), instead of AFFECTED and CONTROL; the answer has also 'ring', with the
 	balance of the covariates of both areas (control.balance). PAIRS: several affected areas and their controls at once (a BACI of each pair: the fenced
 	plots and the land around each, treated and untreated stands, lakes with and without fish), a list of [affected,
 	control] (names of features of the region), instead of AFFECTED and CONTROL; the rows have the three series of each

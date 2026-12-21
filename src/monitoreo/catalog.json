@@ -564,6 +564,9 @@
    "austin2009",
    "stuart2010"
   ],
+  "control_strata": [
+   "iacus2012"
+  ],
   "baci": [
    "stewartoaten1986"
   ],
@@ -1096,6 +1099,10 @@
   "austin2009": {
    "citation": "Austin, P. C. (2009). Balance diagnostics for comparing the distribution of baseline covariates between treatment groups in propensity-score matched samples. Statistics in Medicine, 28(25), 3083–3107.",
    "doi": "10.1002/sim.3697"
+  },
+  "iacus2012": {
+   "citation": "Iacus, S. M., King, G., & Porro, G. (2012). Causal inference without balance checking: Coarsened exact matching. Political Analysis, 20(1), 1–24.",
+   "doi": "10.1093/pan/mpr013"
   },
   "stuart2010": {
    "citation": "Stuart, E. A. (2010). Matching methods for causal inference: A review and a look forward. Statistical Science, 25(1), 1–21.",

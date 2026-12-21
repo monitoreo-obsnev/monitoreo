@@ -964,13 +964,16 @@ def where_text(where):
 	(TerraClimate, sum of each year, mean between the years) ≤ 600 mm/month»; a land cover condition, as «the land
 	cover is not water or built-up (CORINE Land Cover 2018)» (see monitoreo.landcover); a condition on a categorical
 	layer, as «BIOME (RESOLVE) is 12 Mediterranean Forests, Woodlands & Scrub» (see monitoreo.categorical)."""
-	from . import categorical, landcover
+	from . import categorical, control, landcover
 	parts = []
 	for c in [where] if isinstance(where, dict) else where or []:
 		if not isinstance(c, dict):
 			continue
 		if landcover.is_landcover(c):
 			parts.append(landcover.text(c))
+			continue
+		if control.is_strata(c):  # the strata of a control ring
+			parts.append(control.strata_text(c))
 			continue
 		if c.get('classes') is not None or c.get('exclude') is not None or \
 				categorical.is_categorical(_entry(c.get('variable'), c.get('sensor'))):  # e.g. «BIOME (RESOLVE) is 12 ...»

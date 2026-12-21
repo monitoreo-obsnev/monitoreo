@@ -185,7 +185,7 @@ e.g. 0.5 (the others have none, and the rows get their coverage); default none.}
 
 \item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
-elevation, and of their difference (region "affected - control").}
+strata of elevation and aspect, and of their difference (region "affected - control").}
 
 \item{other_metric}{with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
 SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only

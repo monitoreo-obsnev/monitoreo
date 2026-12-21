@@ -2851,7 +2851,11 @@ estratificada** por las clases del mapa, etiquetada con su clase verdadera:
    al azar dentro de cada clase de un GeoTIFF de clases en un sistema de coordenadas proyectado: **50 por clase como
    mínimo** (todos los píxeles de una clase más pequeña) y el resto en proporción a su superficie (100 por clase por
    defecto; `--points` para otro total, `--seed` para repetir el sorteo). Escribe un GeoPackage de puntos en el centro de
-   sus píxeles con el campo `map_class` y el campo `reference_class` vacío.
+   sus píxeles con el campo `map_class` y el campo `reference_class` vacío. Un aviso nombra las clases con menos de 50
+   puntos (una clase de pocos píxeles los recibe todos, p. ej. 1 punto en una clase de 1 píxel): únela a una clase
+   vecina, quítala del mapa o pide más puntos. Sus superficies (`mapped_ha`) son las de los píxeles enteros del GeoTIFF,
+   el mapa que evalúa la muestra; las de `burn_severity` ponderan los píxeles del borde por la parte dentro de la
+   región, así que una clase pequeña o estrecha puede diferir algún % (un 12 % en una prueba).
 2. **El etiquetado**: rellena `reference_class` con la **clase verdadera** de cada punto, de campo o de imágenes de más
    resolución (ortofotos del PNOA, imágenes de muy alta resolución), **sin mirar el mapa** (para no copiar sus errores).
    Es la parte que cuesta tiempo y la que da valor al resultado.
@@ -2879,9 +2883,15 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
 - **La serie**: la serie temporal de la variable en el **área afectada** desde unos años antes del evento hasta hoy
   (mensual es lo mejor; 16 días o anual), con los pasos sin valor rellenados por interpolación lineal (`gaps` dice qué
   parte), descompuesta con un **STL** robusto (Cleveland et al. 1990; MonitorEO lo calcula con código propio, igual que
-  statsmodels) en estacionalidad, tendencia y resto.
+  statsmodels) en estacionalidad, tendencia y resto. **El STL se ajusta por separado antes y después del evento**
+  (desde el paso que lo contiene): un ajuste único suaviza la tendencia en una ventana de 13 meses, así que una caída
+  brusca se reparte en ella y la tendencia empieza a bajar unos meses antes del incendio (en un incendio de septiembre
+  de 2022 en el sur de España, 5 meses antes), lo que movía la inflexión (tINF, DIT) y bajaba la referencia (hasta el
+  paquete 0.3.146). Con menos de dos años a un lado, ese lado toma la estacionalidad del otro y, como tendencia, la
+  mediana móvil de un año (una nota lo dice).
 - **La referencia**: la mediana ± 1 MAD de la serie sin estacionalidad en los `reference_years` anteriores al evento
-  (3 por defecto). En una serie anual, los años son sus ventanas (el año natural, o la estación): el año cuya ventana
+  (3 por defecto), de los pasos que terminan antes de él: el mes (o los 16 días) que contiene el evento tiene imágenes
+  de antes y de después, así que no está ni en la referencia ni en el primer año tras el evento. En una serie anual, los años son sus ventanas (el año natural, o la estación): el año cuya ventana
   contiene el evento no está ni en la referencia ni es el primer año tras él, porque parte de sus imágenes son de antes
   del evento y parte de después (un verano del 1 de julio al 30 de septiembre y un incendio el 22 de septiembre: ese
   verano queda fuera; da una estación que acabe antes del evento, p. ej. 07-01 a 09-15, para que entre en la
@@ -2938,7 +2948,7 @@ unos 7 s y menos de 1 GB de memoria (100 000 píxeles a la vez). El plugin de QG
   por debajo de 5 años.
 - **La distribución nula del anillo de control** (`ring`: `ring=True` en Python y R, `--ring` en la línea de comandos,
   `ring: true` en el servidor MCP, o las opciones de [el anillo de control](#el-anillo-de-control)): las mismas métricas
-  en los píxeles del anillo alrededor del área, emparejados por altitud, que no tuvieron la perturbación. Sus valores
+  en los píxeles del anillo alrededor del área, emparejados por estratos de altitud y orientación, que no tuvieron la perturbación. Sus valores
   son lo que dan las métricas sin ella: `null` en el resumen tiene sus píxeles, la parte con RRT y sus percentiles 50 y
   90, y los percentiles 2,5 y 97,5 de su impacto (y en %). La banda `beyond_null` es 1 en los píxeles del área afectada
   cuyo impacto está fuera de esos percentiles (un impacto que el terreno sin perturbar no tiene), 0 dentro; las demás
@@ -2959,12 +2969,26 @@ ajuste se acerca al del mejor (los parámetros de la tabla 1 de Kennedy et al. 2
 cambio en la dirección de la perturbación (`direction`: `decrease`, una pérdida, como el NDVI tras un incendio, o
 `increase`) da las bandas del GeoTIFF:
 
-- `year`: el primer año del cambio (el siguiente al vértice donde empieza, como el año de detección de LandTrendr);
+- `year`: el primer año del cambio, el siguiente al vértice donde empieza (el vértice es el último año antes de él),
+  como el año de detección de LandTrendr: un incendio de septiembre de 2022 visto en los veranos es un cambio de 2023;
 - `magnitude`: el valor ajustado al final menos al principio (negativo en una bajada), en la unidad de la variable;
 - `duration_years`: los años del segmento (1: brusco, un incendio, una corta; varios: gradual, un decaimiento, una
   sequía);
 - `pre_value`: el valor ajustado antes del cambio; `rate`: la magnitud por año;
 - `rmse`: la raíz del error cuadrático medio del ajuste de toda la serie; `n_segments`: los segmentos del modelo.
+
+**Un modelo sin vértice no es una ruptura.** LandTrendr solo se queda con un modelo con vértices si su prueba F tiene un
+p-valor menor que `pval_threshold` (0,05), y rechaza una recuperación más rápida que 1 / `recovery_threshold` años
+(0,25: 4 años como mínimo). Con pocos años, o con una recuperación rápida (un matorral mediterráneo que rebrota en 2 o 3
+años tras un incendio), puede rechazar todos los modelos con vértice, y el píxel se queda con una recta de su primer
+año al último (un segmento, `n_segments` 1): en un incendio de 2022 en el sur de España con 9 veranos, el 45 % de los
+píxeles quemados no tenía vértice, y su «mayor cambio» era una recta lenta en todo el periodo en vez de la caída de
+2023 (su RMSE 0,089 de NDVI frente a 0,012 en el resto). Desde el paquete 0.3.147 esos píxeles no tienen cambio (solo
+`rmse` y `n_segments` 1), el resumen los cuenta (`no_vertex`, `no_vertex_share`) y un aviso lo dice cuando son más del
+20 % de los píxeles con modelo, o cuando el periodo tiene menos de 15 años (LandTrendr se diseñó y probó con series de
+20 años o más). `recovery_threshold` (1: se admite una recuperación de un año) y `pval_threshold` (p. ej. 0,1) relajan
+los dos filtros (`--recovery-threshold` y `--pval-threshold` en la línea de comandos); mira la banda `n_segments` al
+cambiarlos.
 
 **Un cambio no es una perturbación**: todo píxel tiene un mayor cambio, también el ruido de uno sin perturbar.
 `min_magnitude` (positivo, en la unidad de la variable, p. ej. 0,1 de NDVI) deja solo los cambios de al menos ese
@@ -2988,19 +3012,34 @@ de estudio de EVEREST:
 - **El anillo**: el terreno de `gap` (150 m) a `gap` + `width` (1.500 m) del área afectada, sin el terreno a menos de
   `gap` de `exclude` (una región: otros incendios o perturbaciones) y solo dentro de `within` (una región, p. ej. el
   espacio protegido).
-- **El emparejamiento**: los píxeles de las dos áreas solo entre los percentiles 5 y 95 de la altitud del área afectada
-  (una condición de where que se añade a las tuyas; `match` admite también la pendiente, o nada).
+- **El emparejamiento, por estratos** (`strata`, por defecto): los píxeles de las dos áreas se agrupan en estratos de
+  altitud (bandas de 100 m) y orientación (8 sectores de 45°: norte, noreste, este, etc.) del DEM de Copernicus, y los píxeles
+  del anillo de cada estrato se conservan al azar (con una semilla fija, para que todas las imágenes y herramientas
+  conserven los mismos) en la proporción de ese estrato en el área afectada: el anillo tiene entonces la misma
+  distribución de altitud y orientación que el área afectada. Es un emparejamiento exacto con categorías amplias (CEM,
+  *coarsened exact matching*; [Iacus, King y Porro 2012](https://doi.org/10.1093/pan/mpr013)) que conserva píxeles en
+  vez de ponderarlos, así que es una condición de where como las demás (`{"strata": {...}, "affected": <el área
+  afectada>}`, en el where de la respuesta). Los estratos del área afectada sin píxeles en el anillo, y los que tienen
+  menos píxeles del anillo para los suyos, hasta un 5 % del área afectada, se dejan fuera de las dos
+  (`strata.dropped_share` dice cuánto; un aviso por encima del 5 %, o si quedan menos de 100 píxeles del anillo).
+  `strata` admite `{"elevation_step": 50, "aspect_classes": 8}` (o 0: sin orientación), o `false`: entonces los
+  píxeles de las dos áreas son solo los que están entre los percentiles 5 y 95 de la altitud del área afectada (el
+  emparejamiento hasta el paquete 0.3.146; `match` admite también la pendiente). En un incendio de 2022 en el sur de
+  España, ese emparejamiento dejaba una SMD de la altitud de 0,86 (ver el equilibrio, abajo).
 - **Qué da**: las series del área afectada, del anillo y de su diferencia (`affected - control`) en `time_series`, y
   las métricas de las tres en `recovery_metrics`; `control_ring` (`monitoreo ring`, `mo_control_ring()`) escribe las
   dos áreas en un GeoPackage, con sus hectáreas y el where que las empareja.
 
-Alrededor de las 3.383 ha quemadas en Lanjarón en 2005, el anillo tiene 5.142 ha, y el emparejamiento toma los píxeles
-entre 1.300 y 2.292 m. El anillo no siempre es del mismo ecosistema: míralo en el mapa y añade condiciones de where (una
+Alrededor de las 3.383 ha quemadas en Lanjarón en 2005, el anillo tiene 5.142 ha, y el emparejamiento por percentiles
+tomaba los píxeles entre 1.300 y 2.292 m. El anillo no siempre es del mismo ecosistema: míralo en el mapa y añade condiciones de where (una
 cubierta) o dibuja otro control cuando no lo sea. Las islas sin quemar del interior del perímetro que quedan a más de
 `gap` del terreno quemado forman parte del anillo, como en los casos de EVEREST.
 
-**¿Es un buen control?** El emparejamiento por percentiles recorta las colas de la altitud, pero no iguala su
-distribución dentro de ellas ni las demás covariables. Por eso cada análisis con anillo comprueba dos cosas:
+**¿Es un buen control?** Los estratos igualan la distribución de la altitud y la orientación, dentro de sus bandas y
+sectores, pero no la de la pendiente ni la de la vegetación (los percentiles, sin estratos, solo recortaban las colas
+de la altitud). Los estratos gruesos dejan diferencias dentro de ellos: con 4 sectores de 90°, el sector oeste del
+anillo de Lanjarón miraba más al noroeste que lo quemado, y la *northness* difería en 0,24 desviaciones típicas; con 8
+sectores, en 0,03 (y la altitud en 0,01). Por eso cada análisis con anillo comprueba dos cosas:
 
 - **El equilibrio de los píxeles** (`balance` en la respuesta de `control_ring` y en `ring` de `time_series` y
   `recovery_metrics`; una línea bajo el anillo en la app de Earth Engine): la media de la altitud, la pendiente y la

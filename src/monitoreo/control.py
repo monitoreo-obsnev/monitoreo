@@ -11,6 +11,20 @@ The ring is a buffer in metres of the affected area (Earth Engine, with an error
 same ecosystem are not guaranteed, only those of the same elevation; check the map of the ring, add conditions of where
 (e.g. a land cover) or give another control area (a feature of the region) when they differ.
 
+The strata (STRATA, by default): the pixels of both areas are matched by strata of elevation (of ELEVATION_STEP m)
+and aspect (ASPECT_CLASSES sectors: north, east, south and west), a coarsened exact matching (Iacus, King & Porro 2012,
+doi 10.1093/pan/mpr013): the share of each stratum in the control is made that of the affected area by keeping, at
+random (a fixed seed), a fraction of the control pixels of each stratum (fractions: the ratio of its share in the
+affected area to its share in the control, divided by the greatest ratio kept), the expected value of the weights of
+CEM with pixels instead of weights, so that every tool that reads the pixels of a where (a mask) reads it. The strata
+of the affected area without control pixels, and those with the fewest control pixels for their affected pixels, up to
+MAX_DROP of the affected pixels, are left out of both areas: without them, a single stratum with almost no control
+would leave almost no control in the others. The strata are a condition of where of their own ({'strata': {...}}, see
+strata_mask), with the affected area (the region given), the limits of the strata and the fraction of each one.
+Without strata (strata false), the pixels of both areas are only those between the percentiles 5 and 95 of MATCH in
+the affected area (the method until v0.3.146), which trims the tails of the elevation but not its distribution inside
+them: in a fire of 2022 in the south of Spain its SMD of the elevation was 0.86.
+
 The balance of the matched pixels (balance): the standardized mean difference (SMD) of each covariate of BALANCE
 (elevation, slope and northness, the cosine of the aspect) between both areas, after every condition of where, as the
 matching of observational studies checks it (Austin 2009, doi 10.1002/sim.3697; Stuart 2010, doi 10.1214/09-STS313):
@@ -22,7 +36,14 @@ MATCH trim the tails of the elevation, but not its distribution inside them, nor
 
 import ee
 
-DEFAULTS = {'gap': 150.0, 'width': 1500.0, 'exclude': None, 'within': None, 'match': ['ELEVATION']}
+DEFAULTS = {'gap': 150.0, 'width': 1500.0, 'exclude': None, 'within': None, 'match': None, 'strata': True}
+MATCH_DEFAULT = ['ELEVATION']  # without strata: the percentiles of the elevation (with strata, none by default)
+ELEVATION_STEP = 100.0  # m, the strata of elevation
+ASPECT_CLASSES = 8  # sectors of 45 degrees of the aspect: north (337.5 to 22.5), north-east... (with 4, the
+# northness still differed inside each sector: SMD -0.24 in the ring of Lanjarón, -0.03 with 8)
+MAX_DROP = 0.05  # the share of the affected pixels that the strata with fewest control pixels may leave out
+SEED = 0
+MIN_CONTROL = 100  # control pixels kept at least: fewer, a warning
 MATCH = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus'}  # the fixed layers that can match the pixels
 PERCENTILES = (5, 95)
 BALANCE = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus', 'NORTHNESS': 'Copernicus'}  # NORTHNESS: cos(ASPECT)
@@ -34,8 +55,8 @@ NAMES = ('affected', 'control')
 def check(ring):
 	"""The options of RING (True, or a dictionary of DEFAULTS' keys) with their defaults, checked before Earth Engine:
 	ValueError for an unknown key, a gap below 0, a width of 0 or less, or a variable of match that cannot match."""
-	if ring is True or ring == {}:
-		return dict(DEFAULTS)
+	if ring is True:
+		ring = {}
 	if not isinstance(ring, dict):
 		raise ValueError(f'ring: true, or the options of the control ring {sorted(DEFAULTS)}, not {ring!r}')
 	unknown = sorted(set(ring) - set(DEFAULTS))
@@ -49,7 +70,30 @@ def check(ring):
 	if out['gap'] < 0 or out['width'] <= 0:
 		raise ValueError('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the '
 		                 'ring) more than 0')
-	match = out['match']
+	strata = out['strata']
+	if strata in (True, None) or strata == {}:
+		strata = {}
+	elif strata is False:
+		strata = None
+	elif isinstance(strata, dict):
+		unknown = sorted(set(strata) - {'elevation_step', 'aspect_classes'})
+		if unknown:
+			raise ValueError(f"ring: strata takes elevation_step (m) and aspect_classes, not {', '.join(unknown)}")
+	else:
+		raise ValueError(f'ring: strata is true (the default), false, or {{"elevation_step": 100, "aspect_classes": 8}}, '
+		                 f'not {strata!r}')
+	if strata is not None:
+		try:
+			step = float(strata.get('elevation_step', ELEVATION_STEP))
+			classes = int(strata.get('aspect_classes', ASPECT_CLASSES))
+		except (TypeError, ValueError):
+			raise ValueError('ring: strata has elevation_step (metres, e.g. 100) and aspect_classes (0, 4 or 8)') from None
+		if step <= 0 or classes not in (0, 1, 4, 8):
+			raise ValueError('ring: the elevation_step of strata is more than 0 metres, and aspect_classes 0 or 1 (no '
+			                 'aspect), 4 or 8')
+		strata = {'elevation_step': step, 'aspect_classes': max(classes, 1)}
+	out['strata'] = strata
+	match = out['match'] if out['match'] is not None else ([] if strata else MATCH_DEFAULT)
 	match = [match] if isinstance(match, str) else list(match or [])
 	wrong = [m for m in match if str(m).upper() not in MATCH]
 	if wrong:
@@ -113,3 +157,97 @@ def balance(stats):
 		if d is not None and abs(d) > SMD_LIMIT:
 			off.append(name)
 	return out, off
+
+
+def is_strata(condition):
+	"""Whether CONDITION of where is that of the strata of a control ring (see strata_mask)."""
+	return isinstance(condition, dict) and 'strata' in condition
+
+
+def strata_codes(elevation, aspect, base, step, classes):
+	"""ee.Image of the stratum of each pixel: its band of elevation from BASE (m) in steps of STEP, times CLASSES, plus
+	its sector of the aspect (CLASSES sectors centred on the north, the first; 1: no aspect). ELEVATION and ASPECT
+	(degrees from the north) are ee.Image."""
+	band = elevation.subtract(base).divide(step).floor().max(0)
+	if classes <= 1:
+		return band.toInt().rename('stratum')
+	width = 360.0 / classes
+	sector = aspect.add(width / 2).mod(360).divide(width).floor()
+	return band.multiply(classes).add(sector).toInt().rename('stratum')
+
+
+def stratum_text(code, base, step, classes):
+	"""The stratum CODE (see strata_codes) in words, e.g. '1500-1600 m, south'."""
+	names = {4: ['north', 'east', 'south', 'west'],
+	         8: ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west']}
+	band, sector = divmod(int(code), classes) if classes > 1 else (int(code), None)
+	low = base + band * step
+	text = f'{low:g}-{low + step:g} m'
+	return f'{text}, {names[classes][sector]}' if sector is not None and classes in names else text
+
+
+def fractions(affected, control, max_drop=MAX_DROP):
+	"""The fraction of the control pixels of each stratum to keep, so that the control has the shares of the strata of
+	the affected area: AFFECTED and CONTROL are {stratum: pixels}. The strata are kept from the best supported (the
+	least ratio of the share in the affected area to that in the control) while the affected pixels left out (those of
+	the strata not kept) are at most MAX_DROP of them; the fraction of each stratum kept is its ratio divided by the
+	greatest ratio kept. Returns ({stratum: fraction} of the strata kept, {'dropped_share': the share of the affected
+	pixels left out, 'control_kept': the control pixels kept (expected), 'control_share': their share of the control,
+	'strata': the strata kept, 'strata_affected': the strata of the affected area})."""
+	na, nc = float(sum(affected.values())), float(sum(control.values()))
+	if not na or not nc:
+		return {}, {'dropped_share': 1.0, 'control_kept': 0.0, 'control_share': 0.0, 'strata': 0,
+		            'strata_affected': len([k for k, v in affected.items() if v])}
+	ratio = {k: (affected[k] / na) / (control.get(k, 0) / nc) for k in affected if affected[k] and control.get(k)}
+	order = sorted(ratio, key=lambda k: (ratio[k], k))
+	kept, covered = [], 0.0
+	for k in order:  # the best supported first
+		kept.append(k)
+		covered += affected[k] / na
+	# leave out the worst supported strata while the affected pixels left out stay within max_drop
+	while len(kept) > 1 and 1 - (covered - affected[kept[-1]] / na) <= max_drop + 1e-12:
+		covered -= affected[kept.pop()] / na
+	top = max(ratio[k] for k in kept) if kept else 1.0
+	out = {k: ratio[k] / top for k in kept}
+	control_kept = sum(control[k] * f for k, f in out.items())
+	return out, {'dropped_share': round(1 - covered, 4), 'control_kept': round(control_kept, 1),
+	             'control_share': round(control_kept / nc, 4), 'strata': len(out),
+	             'strata_affected': len([k for k, v in affected.items() if v])}
+
+
+def strata_condition(region, base, step, classes, keep, seed=SEED):
+	"""The condition of where of the strata (see strata_mask) of the affected area REGION (a region of the tools)."""
+	return {'strata': {'elevation_from': base, 'elevation_step': step, 'aspect_classes': classes,
+	                   'control': {str(k): round(float(f), 6) for k, f in sorted(keep.items())}, 'seed': seed},
+	        'affected': region}
+
+
+def strata_mask(condition, image, region_of):
+	"""The mask (1) of the pixels kept by the CONDITION of the strata: those of the affected area (CONDITION['affected'],
+	read with REGION_OF, e.g. monitoreo.areas.region) in a stratum kept, and those outside it (the control) in a stratum
+	kept with the probability of its fraction (a random number of SEED on a grid of 30 m, so that a pixel is kept or
+	not in every image and tool). IMAGE(name): the ee.Image of the fixed layer NAME (ELEVATION, ASPECT) of the
+	Copernicus DEM."""
+	st = condition['strata']
+	classes = int(st.get('aspect_classes') or 1)
+	codes = strata_codes(image('ELEVATION'), image('ASPECT') if classes > 1 else None, float(st['elevation_from']),
+	                     float(st['elevation_step']), classes)
+	keys = [int(k) for k in st['control']]
+	frac = [float(v) for v in st['control'].values()]
+	if not keys:
+		return ee.Image(0).selfMask()
+	supported = codes.remap(keys, [1] * len(keys), 0)
+	share = codes.remap(keys, frac, 0)
+	random = ee.Image.random(int(st.get('seed') or 0)).reproject(ee.Projection('EPSG:4326').atScale(30))
+	inside = ee.Image(0).paint(region_of(condition['affected']), 1)
+	return inside.multiply(supported).add(inside.Not().multiply(random.lt(share))).gt(0)
+
+
+def strata_text(condition):
+	"""The CONDITION of the strata in words, for the README and the reports."""
+	st = condition['strata']
+	classes = int(st.get('aspect_classes') or 1)
+	aspect = f' and {classes} sectors of aspect' if classes > 1 else ''
+	return (f"matched by strata of elevation of {st['elevation_step']:g} m (from {st['elevation_from']:g} m){aspect} "
+	        f"(Copernicus DEM): the control pixels of each stratum kept at random (seed {st.get('seed', 0)}) in the "
+	        f"share of the stratum in the affected area ({len(st['control'])} strata)")

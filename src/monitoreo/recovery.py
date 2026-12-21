@@ -8,9 +8,16 @@ The series (rows of time_series, a step monthly, 16-day or annual) is put on a r
 interpolation (their share is in the answer). Then:
 
 - STL (Cleveland et al. 1990, robust; monitoreo.stl) with windows of the seasonal and the trend smoothers equal to the
-  smallest odd number greater than the steps per year (13 monthly, 25 of 16 days); the deseasonalized series is the
-  series minus its seasonal component. An annual series has no seasonality: its trend is a running median of 3 years.
-- The reference: the median ± 1 MAD of the deseasonalized series in the REFERENCE_YEARS before the event.
+  smallest odd number greater than the steps per year (13 monthly, 25 of 16 days), fitted apart on the steps before
+  the event and on those from the step that holds it (split_stl): a loess across the event spreads its fall over the
+  window of the trend, so that the trend of a single fit begins to fall months before the event (it moved tINF and
+  DIT, and lowered the reference; until v0.3.146). A part shorter than two years takes the seasonal component of the
+  other (the mean of each month, or 16 days) and, as its trend, the running median of a year of its deseasonalized
+  values (a note says so). The deseasonalized series is the series minus its seasonal component. An annual series
+  has no seasonality: its trend is a running median of 3 years.
+- The reference: the median ± 1 MAD of the deseasonalized series in the REFERENCE_YEARS before the event, of the steps
+  that end on the event or before it (the step that holds the event, a month with images before and after it, is in
+  neither the reference nor the steps after the event, as the year of an annual series: annual_masks).
 - S95 = reference median - percentile 95 of the deseasonalized series in the first year after the event (S05 with
   the percentile 5): the direction of the change is that of the median of that year, and the extreme (percentile 5
   in a drop, 95 in a rise) gives the impact, in % of the reference median and in MADs.
@@ -141,6 +148,58 @@ def regular(rows, step):
 	return dates, vals, gaps
 
 
+def step_ends(dates):
+	"""The day after the last of the step of each of DATES (a regular grid, see regular): the date of the next step, and
+	for the last one, its date plus the length of the step before it."""
+	d = list(dates)
+	if len(d) < 2:
+		return np.array(d)
+	return np.array(d[1:] + [d[-1] + (d[-1] - d[-2])])
+
+
+def _position(dates, per):
+	"""The position in the year of each of DATES of a series of PER steps a year: the month (0 to 11) or the 16 days (0 to
+	22)."""
+	return np.array([x.month - 1 if per == 12 else (x.timetuple().tm_yday - 1) // 16 for x in dates])
+
+
+def split_stl(dates, y, event, per, window):
+	"""STL (see the module) of Y on DATES fitted apart before the EVENT (the steps that end on it or before it) and from
+	the step that holds it: (seasonal, trend, notes). A part shorter than two years and a step takes the seasonal
+	component of the other (its mean at each position of the year) and, as its trend, the running median of WINDOW steps
+	of its deseasonalized values; with both parts that short, a single fit of the whole series (and a note)."""
+	y = np.asarray(y, dtype=float)
+	k = int((step_ends(dates) <= event).sum())  # the steps before the event come first: a regular grid
+	parts = [(0, k), (k, len(y))]
+	fits = {}
+	for a, b in parts:
+		if b - a >= 2 * per + 1:
+			season, tr, _ = stl.stl(y[a:b], per, seasonal=window, trend=window, robust=True)
+			fits[a] = (season, tr)
+	if not fits:
+		season, tr, _ = stl.stl(y, per, seasonal=window, trend=window, robust=True)
+		return season, tr, ['STL of the whole series: fewer than two years before and after the event, so its trend '
+		                    'begins to change before the event']
+	pos = _position(dates, per)
+	notes = []
+	season, tr = np.zeros(len(y)), np.zeros(len(y))
+	for (a, b), name in zip(parts, ('before', 'after')):
+		if b <= a:
+			continue
+		if a in fits:
+			season[a:b], tr[a:b] = fits[a]
+			continue
+		other_a = [x for x in fits][0]
+		other_b = dict(parts)[other_a]
+		other = fits[other_a][0]
+		clim = {p: float(np.mean(other[pos[other_a:other_b] == p])) for p in set(pos[other_a:other_b].tolist())}
+		season[a:b] = [clim.get(p, 0.0) for p in pos[a:b]]
+		tr[a:b] = _rolling_median(y[a:b] - season[a:b], window)
+		notes.append(f'fewer than two years {name} the event: the seasonal component there is that of the other years, '
+		             'and its trend a running median of a year')
+	return season, tr, notes
+
+
 def _rolling_median(x, window):
 	"""The centred running median of WINDOW steps of X, with at least WINDOW // 2 values at its ends (as pandas)."""
 	half, least = window // 2, max(1, window // 2)
@@ -165,7 +224,9 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		if len(y) < 2 * per + 1:
 			out['notes'].append('the series is too short for STL (two years at least)')
 			return out
-		season, tr, _ = stl.stl(y, per, seasonal=window, trend=window, robust=True)
+		season, tr, notes = split_stl(dates, y, event, per, window)
+		out['notes'] += notes
+		tr = np.where(np.isfinite(tr), tr, y - season)  # the ends of a running median of a short part
 		sa = y - season
 	else:  # annual: no seasonality
 		season = np.zeros(len(y))
@@ -174,8 +235,8 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	d = np.array(dates)
 	if per == 1:
 		in_ref, post, in_year1 = annual_masks(dates, event, reference_years, months)
-	else:
-		in_ref = (d < event) & (d >= add_years(event, -reference_years))
+	else:  # the step that holds the event (it ends after it, begins before it) is in neither
+		in_ref = (step_ends(dates) <= event) & (d >= add_years(event, -reference_years))
 		post = d >= event
 		in_year1 = post & (d < add_years(event, 1))
 	pre = sa[in_ref]
@@ -264,9 +325,9 @@ def anomalies(dates, y, event, step, season=None):
 	z = np.full(len(y), np.nan)
 	if step == 'annual':
 		before, post, year1 = annual_masks(dates, event, len(dates) + 1, season)
-	else:
-		before = d < event
-		post = ~before
+	else:  # the step that holds the event is in neither
+		before = step_ends(dates) <= event
+		post = d >= event
 		year1 = post & (d < add_years(event, 1))
 	least = 3 if step == 'annual' else 2  # as the script: more than 2 years before an annual series
 	for k in set(key.tolist()):

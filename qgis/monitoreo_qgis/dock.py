@@ -1968,7 +1968,7 @@ class MonitorEODock(QDockWidget):
 		self.min_coverage.setChecked(False)  # off: also for the trend table and the export (the same statistic)
 		f.addRow(tr('Minimum coverage'), info(self.min_coverage, HELP['min_coverage']))
 		# the control ring around the region (services.time_series and recovery_metrics with ring): its series, that of
-		# the region and their difference, with the pixels of the ring matched by elevation
+		# the region and their difference, with the pixels of the ring matched by strata of elevation and aspect
 		self.ring_on = QCheckBox(tr('and its control ring: gap'))
 		self.ring_gap, self.ring_width = QDoubleSpinBox(), QDoubleSpinBox()
 		for w, value in ((self.ring_gap, ring_control.DEFAULTS['gap']), (self.ring_width, ring_control.DEFAULTS['width'])):

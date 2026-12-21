@@ -457,7 +457,8 @@ def cite(tool, args=None, date=None, datasets=()):
 	if tool == 'calibrate_severity':  # the CBI (Key & Benson 2006), its classes (Miller & Thode 2007) and the GeoCBI
 		ids += _methods('severity_calibration')
 	ring = args.get('ring') if tool in ('time_series', 'recovery_metrics') else \
-		{k: args.get(k) for k in ('match', 'exclude', 'within')} if tool == 'control_ring' else None
+		{k: args.get(k) for k in ('match', 'exclude', 'within', 'strata') if args.get(k) is not None} or True \
+		if tool == 'control_ring' else None
 	if tool == 'recovery_metrics' and (args.get('control') or args.get('ring') or args.get('pairs')):
 		ids += _methods('baci')  # the difference affected - control and its fit before the event
 	if ring:  # the matching of the pixels of the control ring: the fixed layers of the Copernicus DEM, and its regions
@@ -467,7 +468,9 @@ def cite(tool, args=None, date=None, datasets=()):
 			opts = control.check(ring if isinstance(ring, dict) else True)
 		except ValueError:
 			opts = dict(control.DEFAULTS)
-		for name in opts['match']:
+		if opts.get('strata'):  # the strata of elevation and aspect, a coarsened exact matching
+			ids += _methods('control_strata')
+		for name in opts['match'] + (['ELEVATION'] if opts.get('strata') else []):
 			more, cred = of_spec({'index': name, 'sensor': control.MATCH.get(name, 'Copernicus')}, period)
 			ids += more
 			credits += [c for c in cred if c not in credits]

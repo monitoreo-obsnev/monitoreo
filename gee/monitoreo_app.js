@@ -21919,7 +21919,7 @@ var MonitorEO = (function () {
 	// variable.class_conditions: [[entry, codes, keep]] of the conditions of S.where on a categorical layer
 	function classConditions(s) {
 		return (s.where || []).filter(function (c) {
-			return !isLandcover(c) && isCategorical(byRef(c.ref));
+			return !isLandcover(c) && !isStrata(c) && isCategorical(byRef(c.ref));
 		}).map(function (c) { return classCondition(c); });
 	}
 
@@ -21929,7 +21929,7 @@ var MonitorEO = (function () {
 		return (where || []).map(function (c) {
 			var out = {};
 			for (var k in c) out[k] = c[k];
-			if (!out.period && start && !isLandcover(c)) out.period = [start, end];
+			if (!out.period && start && !isLandcover(c) && !isStrata(c)) out.period = [start, end];
 			return out;
 		});
 	}
@@ -21939,7 +21939,7 @@ var MonitorEO = (function () {
 	// S, or its own; the fixed layers have no period
 	function whereSpecs(s) {
 		return (s.where || []).filter(function (c) {
-			if (isLandcover(c)) return false;
+			if (isLandcover(c) || isStrata(c)) return false;  // the strata of a control ring: strataMask
 			var e = byRef(c.ref);
 			if (isCategorical(e) || (c.classes !== undefined && c.classes !== null) ||
 				(c.exclude !== undefined && c.exclude !== null)) {
@@ -21987,6 +21987,10 @@ var MonitorEO = (function () {
 			return landcoverKeep(c, region, res);
 		}).concat(classConditions(s).map(function (x) {
 			return classKeep(x[0], x[1], x[2], res);
+		})).concat((s.where || []).filter(isStrata).map(function (c) {
+			return strataMask(c, function (name) {
+				return image(spec({ref: findEntry(name, 'Copernicus').ref}), region, res);
+			});
 		})).concat(whereSpecs(s).map(function (w) {
 			var value = image(w[0], region, res);
 			var m = ee.Image(1).updateMask(value.mask());
@@ -24687,6 +24691,56 @@ var MonitorEO = (function () {
 		return [pre, post, year1];
 	}
 
+	// recovery.step_ends: the day after the last of the step of each of DATES (a regular grid): the date of the next step,
+	// and for the last one, its date plus the length of the step before it
+	function stepEnds(dates) {
+		if (dates.length < 2) return dates.slice();
+		var a = date(dates[dates.length - 2]), b = date(dates[dates.length - 1]);
+		return dates.slice(1).concat([iso(addDays(b, Math.round((b - a) / 864e5)))]);
+	}
+
+	// recovery.split_stl: STL of Y on DATES fitted apart before the EVENT (the steps that end on it or before it) and
+	// from the step that holds it: {seasonal, trend, notes}; a part shorter than two years and a step takes the seasonal
+	// component of the other (its mean at each position of the year) and, as its trend, the running median of WINDOW
+	// steps of its deseasonalized values; with both parts that short, a single fit of the whole series (and a note)
+	function splitStl(dates, y, event, per, window) {
+		var ends = stepEnds(dates), k = ends.filter(function (e) { return e <= event; }).length;
+		var parts = [[0, k], [k, y.length]], fits = {}, names = ['before', 'after'];
+		parts.forEach(function (p) {
+			if (p[1] - p[0] >= 2 * per + 1) fits[p[0]] = stl(y.slice(p[0], p[1]), per, window, window, null, true);
+		});
+		var have = Object.keys(fits);
+		if (!have.length) {
+			var dec = stl(y, per, window, window, null, true);
+			return {seasonal: dec.seasonal, trend: dec.trend, notes: ['STL of the whole series: fewer than two years ' +
+				'before and after the event, so its trend begins to change before the event']};
+		}
+		var pos = dates.map(function (x) {
+			return per === 12 ? Number(x.slice(5, 7)) - 1 : Math.floor((dayOfYear(date(x)) - 1) / 16);
+		});
+		var seasonal = [], trend = [], notes = [];
+		parts.forEach(function (p, n) {
+			if (p[1] <= p[0]) return;
+			if (fits[p[0]]) {
+				seasonal = seasonal.concat(fits[p[0]].seasonal);
+				trend = trend.concat(fits[p[0]].trend);
+				return;
+			}
+			var oa = Number(have[0]), ob = oa === 0 ? k : y.length, other = fits[oa].seasonal, sums = {}, counts = {};
+			for (var j = oa; j < ob; j++) {
+				sums[pos[j]] = (sums[pos[j]] || 0) + other[j - oa];
+				counts[pos[j]] = (counts[pos[j]] || 0) + 1;
+			}
+			var part = [];
+			for (j = p[0]; j < p[1]; j++) part.push(counts[pos[j]] ? sums[pos[j]] / counts[pos[j]] : 0);
+			seasonal = seasonal.concat(part);
+			trend = trend.concat(rollingMedian(y.slice(p[0], p[1]).map(function (v, i) { return v - part[i]; }), window));
+			notes.push('fewer than two years ' + names[n] + ' the event: the seasonal component there is that of the other ' +
+				'years, and its trend a running median of a year');
+		});
+		return {seasonal: seasonal, trend: trend, notes: notes};
+	}
+
 	// recovery.metrics: the metrics of Marcos et al. (2023) of a regular series (DATES, Y) after the day EVENT, with PER
 	// steps per year: notes on what could not be computed, and _series (deseasonalized, trend, seasonal) for the chart
 	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative, months) {
@@ -24699,10 +24753,11 @@ var MonitorEO = (function () {
 				out.notes.push('the series is too short for STL (two years at least)');
 				return out;
 			}
-			var dec = stl(y, per, window, window, null, true);
+			var dec = splitStl(dates, y, event, per, window);
 			season = dec.seasonal;
-			tr = dec.trend;
+			out.notes = out.notes.concat(dec.notes);
 			sa = y.map(function (v, j) { return v - season[j]; });
+			tr = dec.trend.map(function (v, j) { return isFinite(v) ? v : sa[j]; });  // the ends of a running median
 		} else {  // annual: no seasonality
 			season = y.map(function () { return 0; });
 			sa = y.slice();
@@ -24711,7 +24766,8 @@ var MonitorEO = (function () {
 		}
 		var d = dates, since0 = addYears(event, -referenceYears), end1 = addYears(event, 1);
 		var masks = per === 1 ? annualMasks(dates, event, referenceYears, months) : null;  // annual: the windows
-		function inRef(j) { return masks ? masks[0][j] : d[j] < event && d[j] >= since0; }
+		var ends = stepEnds(dates);  // the step that holds the event (it ends after it, begins before it) is in neither
+		function inRef(j) { return masks ? masks[0][j] : ends[j] <= event && d[j] >= since0; }
 		var pre = pick(sa, inRef);
 		if (pre.length < Math.max(3, per)) {
 			out.notes.push('only ' + pre.length + ' values in the ' + referenceYears + ' years before the event');
@@ -24800,7 +24856,8 @@ var MonitorEO = (function () {
 		});
 		var z = y.map(function () { return NaN; }), groups = {};
 		var end1 = addYears(event, 1), m3 = step === 'annual' ? annualMasks(dates, event, dates.length + 1, season) : null;
-		function before(x, i) { return m3 ? m3[0][i] : x < event; }
+		var ends = stepEnds(dates);  // the step that holds the event is in neither
+		function before(x, i) { return m3 ? m3[0][i] : ends[i] <= event; }
 		function after(x, i) { return m3 ? m3[1][i] : x >= event; }
 		function inYear1(x, i) { return m3 ? m3[2][i] : x >= event && x < end1; }
 		dates.forEach(function (x, i) { if (before(x, i)) (groups[key[i]] = groups[key[i]] || []).push(y[i]); });
@@ -25026,8 +25083,11 @@ var MonitorEO = (function () {
 	// its pixels matched with those of the affected area by elevation (a condition of where with its percentiles 5 and
 	// 95 in the affected area, for both areas) ---------------------------------------------------------------------
 
-	// control.DEFAULTS, MATCH, PERCENTILES, MAX_ERROR (metres, of the buffers of the ring) and NAMES
-	var RING = {gap: 150, width: 1500, exclude: null, within: null, match: ['ELEVATION']};
+	// control.DEFAULTS, MATCH, PERCENTILES, MAX_ERROR (metres, of the buffers of the ring) and NAMES; the strata of
+	// elevation and aspect: control.MATCH_DEFAULT (without strata), ELEVATION_STEP, ASPECT_CLASSES, MAX_DROP, SEED
+	var RING = {gap: 150, width: 1500, exclude: null, within: null, match: null, strata: true};
+	var RING_MATCH_DEFAULT = ['ELEVATION'], RING_ELEVATION_STEP = 100, RING_ASPECT_CLASSES = 8, RING_MAX_DROP = 0.05;
+	var RING_SEED = 0;
 	var RING_MATCH = {ELEVATION: 'Copernicus', SLOPE: 'Copernicus'};
 	var RING_PERCENTILES = [5, 95], RING_MAX_ERROR = 10, RING_NAMES = ['affected', 'control'];
 
@@ -25064,7 +25124,10 @@ var MonitorEO = (function () {
 		var keys = Object.keys(RING).sort(), out = {}, k;
 		var object = ring !== null && typeof ring === 'object' && !Array.isArray(ring);
 		for (k in RING) out[k] = RING[k] && RING[k].slice ? RING[k].slice() : RING[k];
-		if (ring === true || (object && !Object.keys(ring).length)) return out;
+		if (ring === true) {
+			ring = {};
+			object = true;
+		}
 		if (!object) {
 			throw new Error('ring: true, or the options of the control ring ' + pyRepr(keys) + ', not ' + pyRepr(ring));
 		}
@@ -25083,7 +25146,40 @@ var MonitorEO = (function () {
 			throw new Error('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the ' +
 				'ring) more than 0');
 		}
-		var match = typeof out.match === 'string' ? [out.match] : out.match ? [].concat(out.match) : [];
+		var strata = out.strata;
+		if (strata === true || strata === null || strata === undefined ||
+			(strata && typeof strata === 'object' && !Array.isArray(strata) && !Object.keys(strata).length)) {
+			strata = {};
+		} else if (strata === false) {
+			strata = null;
+		} else if (strata && typeof strata === 'object' && !Array.isArray(strata)) {
+			var odd = Object.keys(strata).filter(function (x) {
+				return ['elevation_step', 'aspect_classes'].indexOf(x) < 0;
+			}).sort();
+			if (odd.length) throw new Error('ring: strata takes elevation_step (m) and aspect_classes, not ' + odd.join(', '));
+		} else {
+			throw new Error('ring: strata is true (the default), false, or {"elevation_step": 100, "aspect_classes": 8}, ' +
+				'not ' + pyRepr(strata));
+		}
+		if (strata !== null) {
+			var step, classes;
+			try {
+				step = strata.elevation_step === undefined ? RING_ELEVATION_STEP : pyFloat(strata.elevation_step);
+				classes = strata.aspect_classes === undefined ? RING_ASPECT_CLASSES : pyFloat(strata.aspect_classes);
+				if (!isFinite(classes)) throw new Error('not a number');
+				classes = Math.trunc(classes);
+			} catch (err) {
+				throw new Error('ring: strata has elevation_step (metres, e.g. 100) and aspect_classes (0, 4 or 8)');
+			}
+			if (!(step > 0) || [0, 1, 4, 8].indexOf(classes) < 0) {
+				throw new Error('ring: the elevation_step of strata is more than 0 metres, and aspect_classes 0 or 1 (no ' +
+					'aspect), 4 or 8');
+			}
+			strata = {elevation_step: step, aspect_classes: Math.max(classes, 1)};
+		}
+		out.strata = strata;
+		var given = out.match !== null && out.match !== undefined ? out.match : strata ? [] : RING_MATCH_DEFAULT;
+		var match = typeof given === 'string' ? [given] : given ? [].concat(given) : [];
 		var up = match.map(function (m) { return pyStr(m).toUpperCase(); });
 		var wrong = match.filter(function (m, i) { return !RING_MATCH.hasOwnProperty(up[i]); });
 		if (wrong.length) {
@@ -25092,6 +25188,13 @@ var MonitorEO = (function () {
 		}
 		out.match = up;
 		return out;
+	}
+
+	// Whether the options OPTS of a ring (checkRing) are those the app takes: its gap and width, without exclude, within
+	// nor match, with the strata by default
+	function ringDefault(opts) {
+		return !opts.exclude && !opts.within && !opts.match.length && !!opts.strata &&
+			opts.strata.elevation_step === RING_ELEVATION_STEP && opts.strata.aspect_classes === RING_ASPECT_CLASSES;
 	}
 
 	// control.zones: ee.FeatureCollection of two features, the affected area (the union of the features of REGIONS) and
@@ -25113,18 +25216,91 @@ var MonitorEO = (function () {
 	// services._ring, in Earth Engine: ee.Dictionary of the hectares of both areas of FC (ringZones), {ha: {affected,
 	// control}}, and of the 5th and 95th percentiles of each fixed layer of MATCH over the affected area at 30 m, {match:
 	// {ELEVATION: {value_lo, value_hi}}}, to evaluate and give to ringOf
-	function ringInfo(fc, match) {
+	function ringInfo(fc, match, strata) {
 		function part(n) {
 			return fc.filter(ee.Filter.eq('name', n)).geometry();
 		}
-		var affected = part(RING_NAMES[0]), got = {};
+		var affected = part(RING_NAMES[0]), got = {}, more = {};
+		if (strata) {  // services._strata: the lowest elevation of both areas, and the pixels of each stratum in each
+			var geom = fc.geometry();
+			var elev = image(spec({ref: findEntry('ELEVATION', 'Copernicus').ref}), geom, 30);
+			var aspect = image(spec({ref: findEntry('ASPECT', 'Copernicus').ref}), geom, 30);
+			var low = ee.Number(elev.reduceRegion({reducer: ee.Reducer.min(), geometry: geom, scale: 30, maxPixels: 1e13,
+				tileScale: 4}).values().get(0));
+			var base = low.divide(strata.elevation_step).floor().multiply(strata.elevation_step);
+			var codes = strataCodes(elev, aspect, base, strata.elevation_step, strata.aspect_classes);
+			more.strata = ee.Dictionary({base: base, histograms: codes.reduceRegions({collection: fc,
+				reducer: ee.Reducer.frequencyHistogram(), scale: 30, tileScale: 4})
+				.aggregate_array('histogram'), names: fc.aggregate_array('name')});
+		}
 		match.forEach(function (name) {
 			var img = image(spec({ref: findEntry(name, RING_MATCH[name]).ref}), affected, 30);
 			got[name] = img.reduceRegion({reducer: ee.Reducer.percentile(RING_PERCENTILES, ['lo', 'hi']),
 				geometry: affected, scale: 30, maxPixels: 1e13, tileScale: 4});
 		});
 		return ee.Dictionary({ha: ee.Dictionary({affected: affected.area(RING_MAX_ERROR).divide(1e4),
-			control: part(RING_NAMES[1]).area(RING_MAX_ERROR).divide(1e4)}), match: ee.Dictionary(got)});
+			control: part(RING_NAMES[1]).area(RING_MAX_ERROR).divide(1e4)}), match: ee.Dictionary(got)}).combine(more);
+	}
+
+	// control.is_strata: whether the condition C of where is that of the strata of a control ring
+	function isStrata(c) {
+		return !!c && typeof c === 'object' && !Array.isArray(c) && c.hasOwnProperty('strata');
+	}
+
+	// control.strata_codes: ee.Image of the stratum of each pixel: its band of elevation from BASE in steps of STEP, times
+	// CLASSES, plus its sector of the aspect (CLASSES sectors centred on the north; 1: no aspect)
+	function strataCodes(elevation, aspect, base, step, classes) {
+		var band = elevation.subtract(base).divide(step).floor().max(0);
+		if (classes <= 1) return band.toInt().rename('stratum');
+		var width = 360 / classes;
+		return band.multiply(classes).add(aspect.add(width / 2).mod(360).divide(width).floor()).toInt().rename('stratum');
+	}
+
+	// control.fractions: [{stratum: fraction} of the strata kept, {dropped_share, control_kept, control_share, strata,
+	// strata_affected}] of AFFECTED and CONTROL ({stratum: pixels})
+	function ringFractions(affected, control, maxDrop) {
+		maxDrop = maxDrop === undefined ? RING_MAX_DROP : maxDrop;
+		function total(x) { return Object.keys(x).reduce(function (a, k) { return a + x[k]; }, 0); }
+		var na = total(affected), nc = total(control);
+		var nAffected = Object.keys(affected).filter(function (k) { return affected[k]; }).length;
+		if (!na || !nc) {
+			return [{}, {dropped_share: 1, control_kept: 0, control_share: 0, strata: 0, strata_affected: nAffected}];
+		}
+		var ratio = {};
+		Object.keys(affected).forEach(function (k) {
+			if (affected[k] && control[k]) ratio[k] = (affected[k] / na) / (control[k] / nc);
+		});
+		var kept = Object.keys(ratio).sort(function (a, b) { return ratio[a] - ratio[b] || Number(a) - Number(b); });
+		var covered = kept.reduce(function (a, k) { return a + affected[k] / na; }, 0);
+		while (kept.length > 1 && 1 - (covered - affected[kept[kept.length - 1]] / na) <= maxDrop + 1e-12) {
+			covered -= affected[kept.pop()] / na;
+		}
+		var top = kept.length ? Math.max.apply(null, kept.map(function (k) { return ratio[k]; })) : 1, out = {};
+		var controlKept = 0;
+		kept.forEach(function (k) {
+			out[k] = ratio[k] / top;
+			controlKept += control[k] * out[k];
+		});
+		return [out, {dropped_share: pyRound(1 - covered, 4), control_kept: pyRound(controlKept, 1),
+			control_share: pyRound(controlKept / nc, 4), strata: kept.length, strata_affected: nAffected}];
+	}
+
+	// control.strata_mask: the mask (1) of the pixels kept by the condition C of the strata: those of the affected area
+	// (C.affected, an ee.Geometry in the app) in a stratum kept, and those outside it (the control) in a stratum kept with
+	// the probability of its fraction (a random number of its seed on a grid of 30 m); IMAGE(name): the fixed layer NAME
+	function strataMask(c, image) {
+		var st = c.strata, classes = Number(st.aspect_classes || 1);
+		var codes = strataCodes(image('ELEVATION'), classes > 1 ? image('ASPECT') : null, Number(st.elevation_from),
+			Number(st.elevation_step), classes);
+		var keys = Object.keys(st.control).map(Number), frac = Object.keys(st.control).map(function (k) {
+			return Number(st.control[k]);
+		});
+		if (!keys.length) return ee.Image(0).selfMask();
+		var supported = codes.remap(keys, keys.map(function () { return 1; }), 0);
+		var share = codes.remap(keys, frac, 0);
+		var random = ee.Image.random(Number(st.seed || 0)).reproject(ee.Projection('EPSG:4326').atScale(30));
+		var inside = ee.Image(0).paint(ee.FeatureCollection([ee.Feature(c.affected)]), 1);
+		return inside.multiply(supported).add(inside.not().multiply(random.lt(share))).gt(0);
 	}
 
 	// control.BALANCE and SMD_LIMIT: the covariates of the balance of the pixels of both areas (NORTHNESS, the cosine
@@ -25174,8 +25350,8 @@ var MonitorEO = (function () {
 	// services._ring, after it: of the evaluated INFO (ringInfo) and the options OPTS, {gap, width, ha: {affected,
 	// control}, match: {variable: [p5, p95]}, where: the conditions of where that match the pixels of both areas}; an
 	// Error if the ring is empty
-	function ringOf(info, opts) {
-		var ha = {affected: info.ha.affected || 0, control: info.ha.control || 0}, where = [], matched = {};
+	function ringOf(info, opts, affected) {
+		var ha = {affected: info.ha.affected || 0, control: info.ha.control || 0}, where = [], matched = {}, strata = null;
 		if (!ha.control) {
 			throw new Error('the control ring is empty: give a larger width, a smaller gap, or fewer areas in exclude or a ' +
 				'larger within');
@@ -25187,7 +25363,25 @@ var MonitorEO = (function () {
 			matched[name] = [lo, hi];
 			where.push({ref: findEntry(name, RING_MATCH[name]).ref, min: lo, max: hi});
 		});
-		return {gap: opts.gap, width: opts.width, ha: ha, match: matched, where: where};
+		if (opts.strata && info.strata) {  // services._strata: the fractions of the control pixels of each stratum
+			var counts = {};
+			(info.strata.names || []).forEach(function (n, i) {
+				var h = (info.strata.histograms || [])[i] || {}, c = {};
+				Object.keys(h).forEach(function (k) { c[String(Math.round(Number(k)))] = h[k]; });
+				counts[n] = c;
+			});
+			var f = ringFractions(counts[RING_NAMES[0]] || {}, counts[RING_NAMES[1]] || {}), control = {};
+			Object.keys(f[0]).sort(function (a, b) { return Number(a) - Number(b); }).forEach(function (k) {
+				control[k] = pyRound(f[0][k], 6);
+			});
+			where.push({strata: {elevation_from: info.strata.base, elevation_step: opts.strata.elevation_step,
+				aspect_classes: opts.strata.aspect_classes, control: control, seed: RING_SEED}, affected: affected});
+			strata = {elevation_step: opts.strata.elevation_step, aspect_classes: opts.strata.aspect_classes};
+			for (var k in f[1]) strata[k] = f[1][k];
+		}
+		var out = {gap: opts.gap, width: opts.width, ha: ha, match: matched, where: where};
+		if (strata) out.strata = strata;
+		return out;
 	}
 
 	// control.difference_rows: the rows of the difference affected - control of the series ROWS (those of both, by
@@ -25993,7 +26187,8 @@ var MonitorEO = (function () {
 		preFit: preFit, preFitWarning: preFitWarning,
 		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
-		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference
+		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference,
+		isStrata: isStrata, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
 	};
 })();
 
@@ -26211,11 +26406,14 @@ var MonitorEO = (function () {
 			ringOn: 'Anillo de control alrededor de la regi\u00f3n (\u00e1rea afectada)',
 			recRing: 'Anillo de control alrededor de la regi\u00f3n', ringGap: 'Separaci\u00f3n (m)', ringWidth: 'Anchura (m)',
 			ringHelp: 'Series del \u00e1rea afectada (la regi\u00f3n), de un anillo de control desde la separaci\u00f3n hasta la ' +
-				'separaci\u00f3n + la anchura alrededor de ella, con sus p\u00edxeles de la misma altitud (entre sus percentiles 5.\u00ba y 95.\u00ba ' +
-				'del \u00e1rea afectada, DEM de Copernicus), y de su diferencia afectada \u2212 control (BACI).',
+				'separaci\u00f3n + la anchura alrededor de ella, con sus p\u00edxeles emparejados por estratos de altitud (100 m) y ' +
+				'orientaci\u00f3n (8 sectores de 45\u00b0; DEM de Copernicus): los del anillo de cada estrato se conservan al azar en la ' +
+				'proporci\u00f3n de ese estrato en el \u00e1rea afectada; y de su diferencia afectada \u2212 control (BACI).',
 			recRingNote: 'El anillo sustituye al control elegido con el bot\u00f3n: uno u otro, no los dos.',
 			ringAreas: '\u00c1rea afectada: %s ha; anillo de control: %s ha, de %s a %s m de ella.',
 			ringMatch: 'P\u00edxeles de ambas entre %s y %s m de altitud.',
+			ringStrata: 'Emparejados por %s estratos de altitud de %s m y %s sectores de orientaci\u00f3n: se conserva el %s % ' +
+				'del anillo y se deja fuera el %s % del \u00e1rea afectada.',
 			ringBalance: 'Equilibrio de los p\u00edxeles (media del \u00e1rea afectada / del anillo, diferencia de medias ' +
 				'estandarizada SMD; |SMD| > 0,25 es un desequilibrio que la diferencia afectada \u2212 control puede arrastrar): %s.',
 			recPreFit: 'Antes del evento, %s: r de las anomal\u00edas %s, desviaci\u00f3n t\u00edpica de la diferencia %s, tendencia de ' +
@@ -26224,7 +26422,7 @@ var MonitorEO = (function () {
 			ringCompare: 'El anillo de control no es para la comparaci\u00f3n de periodos: desmarca uno de los dos.',
 			ringLayer: 'Anillo de control',
 			ringOnly: 'la app toma el anillo con su separaci\u00f3n y anchura (gap, width), sin exclude ni within, emparejado ' +
-				'por la altitud',
+				'por estratos de altitud y orientaci\u00f3n',
 			recovery: 'Recuperaci\u00f3n tras una perturbaci\u00f3n', recEvent: 'Fecha del evento (AAAA-MM-DD)',
 			recReference: 'A\u00f1os de referencia', recEquilibrium: 'Equilibrio (cambio relativo)',
 			recHelp: 'Severidad y recuperaci\u00f3n tras un incendio, una helada, un alud... (Marcos et al. 2023): la serie ' +
@@ -26641,11 +26839,14 @@ var MonitorEO = (function () {
 			ringOn: 'Control ring around the region (affected area)',
 			recRing: 'Control ring around the region', ringGap: 'Gap (m)', ringWidth: 'Width (m)',
 			ringHelp: 'Series of the affected area (the region), of a control ring from the gap to the gap + width ' +
-				'around it, with its pixels of the same elevation (between the 5th and 95th percentiles of the affected area, ' +
-				'Copernicus DEM), and of their difference affected \u2212 control (BACI).',
+				'around it, with its pixels matched by strata of elevation (100 m) and aspect (8 sectors of 45\u00b0; Copernicus ' +
+				'DEM): those of the ring of each stratum are kept at random in the share of that stratum in the affected ' +
+				'area; and of their difference affected \u2212 control (BACI).',
 			recRingNote: 'The ring replaces the control chosen with the button: one or the other, not both.',
 			ringAreas: 'Affected area: %s ha; control ring: %s ha, from %s to %s m from it.',
 			ringMatch: 'Pixels of both between %s and %s m of elevation.',
+			ringStrata: 'Matched by %s strata of elevation of %s m and %s sectors of aspect: %s % of the ring kept, and ' +
+				'%s % of the affected area left out.',
 			ringBalance: 'Balance of the pixels (mean of the affected area / of the ring, standardized mean difference ' +
 				'SMD; an |SMD| > 0.25 is an imbalance that the difference affected \u2212 control may carry): %s.',
 			recPreFit: 'Before the event, %s: r of the anomalies %s, standard deviation of the difference %s, trend of the ' +
@@ -26653,7 +26854,8 @@ var MonitorEO = (function () {
 			ringDoy: 'The control ring is not for the series by day of the year: uncheck one of them.',
 			ringCompare: 'The control ring is not for the comparison of periods: uncheck one of them.',
 			ringLayer: 'Control ring',
-			ringOnly: 'the app takes the ring with its gap and width, without exclude or within, matched by elevation',
+			ringOnly: 'the app takes the ring with its gap and width, without exclude or within, matched by strata of ' +
+				'elevation and aspect',
 			recovery: 'Recovery after a disturbance', recEvent: 'Date of the event (YYYY-MM-DD)',
 			recReference: 'Reference years', recEquilibrium: 'Equilibrium (relative change)',
 			recHelp: 'Severity and recovery after a fire, a frost, an avalanche... (Marcos et al. 2023): the series of ' +
@@ -29875,8 +30077,10 @@ var MonitorEO = (function () {
 	function withRing(id, then) {
 		var opts = ringOptions();
 		var regions = mo.ringZones(state.region, opts);
-		mo.ringInfo(regions, opts.match).evaluate(guardedAsync(id, function (info) {
-			var r = mo.ringOf(info, opts), el = r.match.ELEVATION, s = specOf(null, null, null, r.where);
+		mo.ringInfo(regions, opts.match, opts.strata).evaluate(guardedAsync(id, function (info) {
+			var affected = regions.filter(ee.Filter.eq('name', mo.RING_NAMES[0])).geometry();
+			var r = mo.ringOf(info, opts, affected), el = r.match.ELEVATION, s = specOf(null, null, null, r.where);
+			var st = r.strata;
 			if (ringLayer) map.layers().remove(ringLayer);  // the ring of the last run only
 			ringLayer = outline(map.addLayer(regions.style({color: '4f81bd', fillColor: '4f81bd33', width: 1}), {},
 				t('ringLayer')));
@@ -29890,7 +30094,9 @@ var MonitorEO = (function () {
 						(v.control === null ? '\u2013' : num(v.control, 3)) + ', SMD ' + (v.smd === null ? '\u2013' : num(v.smd, 3));
 				}).join('; ');
 				then(s, regions, ui.Panel([ui.Label(fmt(t('ringAreas'), num(r.ha.affected), num(r.ha.control), num(r.gap),
-					num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]), num(el[1])) : ''), SMALL),
+					num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]), num(el[1])) : '') +
+					(st ? ' ' + fmt(t('ringStrata'), st.strata, num(st.elevation_step), st.aspect_classes,
+						num(Math.round(100 * st.control_share)), num(Math.round(1000 * st.dropped_share) / 10)) : ''), SMALL),
 					ui.Label((b[1].length ? '\u26a0 ' : '') + fmt(t('ringBalance'), text), b[1].length ? WARNING : SMALL)]));
 			}));
 		}));
@@ -31742,7 +31948,7 @@ var MonitorEO = (function () {
 			if (o.ring !== undefined && o.ring !== false && o.ring !== null) {
 				try {
 					var rring = mo.checkRing(o.ring);
-					if (rring.exclude || rring.within || rring.match.join() !== 'ELEVATION') throw new Error(t('ringOnly'));
+					if (!mo.ringDefault(rring)) throw new Error(t('ringOnly'));
 					state.recoveryRing = true;
 					state.ringGap = String(rring.gap);
 					state.ringWidth = String(rring.width);
@@ -31798,7 +32004,7 @@ var MonitorEO = (function () {
 			if (o.ring !== undefined && o.ring !== false) {
 				try {
 					var ring = mo.checkRing(o.ring);
-					if (ring.exclude || ring.within || ring.match.join() !== 'ELEVATION') throw new Error(t('ringOnly'));
+					if (!mo.ringDefault(ring)) throw new Error(t('ringOnly'));
 					state.ringOn = true;
 					state.ringGap = String(ring.gap);
 					state.ringWidth = String(ring.width);

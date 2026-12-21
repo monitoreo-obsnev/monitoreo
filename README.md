@@ -96,6 +96,16 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The control ring matches its pixels to those of the affected area by strata of elevation (100 m) and aspect (8 sectors of 45°), a coarsened exact matching (Iacus et al. 2012), instead of only the range of elevation of the affected area: in the fire of Los Guájares (2022) the range left a difference of elevation of 0.86 standard deviations between both areas. Each stratum of the ring keeps the share of its pixels that the affected area has, the strata without enough control pixels are left out (at most 5 % of the affected area), and the summary says how many strata, the share of the ring kept and of the affected area left out. `strata` (`--ring-strata METRES SECTORS`, `--ring-no-strata`) changes or turns it off.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics of a monthly or 16-day series fit the seasonal decomposition (STL) separately before and after the event, so that the trend no longer starts falling months before a fire; the reference leaves out the step that holds the event.
+- **Python package, Command line, MCP server, R package** (fix): `breaks_map` no longer reports a change in the pixels whose LandTrendr model has no vertex (a single segment, which in the fire of Los Guájares were 45 % of the burnt pixels, with an RMSE seven times larger): their change bands are empty, the summary counts them (`no_vertex`) and warns above 20 %. It warns of series shorter than 15 years, takes `recovery_threshold` and `pval_threshold` of LandTrendr, and its help says that the year of a change is the first year after its vertex (a fire of September is seen in the next summer).
+- **Command line** (fix): `monitoreo breaks-map` takes its `--season`.
+- **Python package, Command line, MCP server, R package**: `accuracy_sample` warns of the classes with fewer points than the minimum of 50 (Olofsson et al. 2014), and notes that its mapped hectares count whole pixels, while those of `burn_severity` weigh the pixels at the edge of the region by their share inside it.
+- **MCP server** (fix): The tools return their results as JSON objects with every version of the MCP library, not as a string of JSON inside an object.
+- **Command line, MCP server** (fix): A region of a file without GDAL installed says how to install it, instead of an error of `osgeo`.
+
 ### [v0.3.136](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.136) · 2026-12-21 · package 0.3.146
 
 - **All tools** (fix): The Mann-Kendall test of the trends (trend tables and maps, also with Hamed-Rao and TFPW) has the continuity correction, as the trends of the recovery metrics: with few years it no longer finds significant trends too often (8.3 % instead of 5 % with 4 years, 6.1 % with 8); a trend of 4 years or fewer is never significant at 0.05. The trend maps of variables with tied values (days, counts) no longer find trends too often either: their tau and Z are those of the trend tables.

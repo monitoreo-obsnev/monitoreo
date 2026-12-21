@@ -719,7 +719,7 @@ m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # la caída (en la unida
 r['metrics']['difference']                   # las del área afectada menos su anillo de control (BACI)
 
 anillo = mo.control_ring(quemado, path='lanjaron_control.gpkg')   # las dos áreas, para verlas en un mapa
-anillo['ha'], anillo['where']                # sus hectáreas, y la condición que empareja sus píxeles por altitud
+anillo['ha'], anillo['where']                # sus hectáreas, y las condiciones que emparejan sus píxeles por altitud y orientación
 
 mo.recovery_map(quemado, 'NDVI', 'Landsat', '1999-01-01', '2025-12-31', event='2005-09-22',
                 season=['07-01', '09-30'], path='recuperacion.tif')   # RRT_years y las demás, una banda cada una

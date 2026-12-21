@@ -366,6 +366,11 @@ def tool(fn):
 			out = fn(*args, **kwargs)
 		except ToolError:
 			raise
+		except ImportError as e:
+			from .areas import gdal_message, is_gdal_missing
+			if is_gdal_missing(e):  # e.g. a region {"file": ...} of a server installed with pip
+				raise ToolError(gdal_message()) from e
+			raise ToolError(f'{type(e).__name__}: {e}') from e
 		except Exception as e:
 			error = f'{type(e).__name__}: {e}'
 			quota = None if fn.__name__ in NO_QUOTA_WARNING or isinstance(e, (ValueError, KeyError, TypeError)) else \
@@ -377,7 +382,7 @@ def tool(fn):
 		wrapped.__signature__ = sig.replace(parameters=[
 			p.replace(default=None, annotation=Optional[str]) if k in ('metric', 'step') and isinstance(p.default, str)
 			else p for k, p in sig.parameters.items()])
-	return server.tool()(wrapped)
+	return server.tool(structured_output=False)(wrapped)  # text JSON, as every tool: no {"result": "<JSON>"}
 
 
 NO_QUOTA_WARNING = ('about', 'connect', 'own_projects', 'list_variables', 'describe_variable', 'publish_report',
@@ -762,8 +767,8 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	variable. ylim, other_ylim: [min, max] of the y axes (default: the data's).
 	min_coverage: e.g. 0.5, no value in the steps with valid pixels in less than that fraction of the region. ring: true
 	(or {"gap": 150, "width": 1500, "exclude": region, "within": region}) when the region is an affected area (a burned
-	perimeter): also the series of a control ring around it, its pixels matched by elevation, and of their difference
-	(BACI; see control_ring)."""
+	perimeter): also the series of a control ring around it, its pixels matched by elevation and aspect, and
+	of their difference (BACI; see control_ring)."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'time series', start=start, end=end)
@@ -1205,41 +1210,49 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 @tool
 def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
                season: Optional[List[str]] = None, metric: str = 'median', direction: str = 'decrease',
-               min_magnitude: Optional[float] = None, max_segments: int = 6, quality: Optional[dict] = None,
+               min_magnitude: Optional[float] = None, max_segments: int = 6, recovery_threshold: float = 0.25,
+               pval_threshold: float = 0.05, quality: Optional[dict] = None,
                resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
                band: Optional[Union[str, List[str]]] = None, where: Optional[list] = None) -> str:
 	"""The greatest change of each pixel with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
-	to end (season: the same time each year; 6 years at least), segmented on each pixel, and the segment of the
-	greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase"). Writes a GeoTIFF of
-	the bands year (its first year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and n_segments; returns
-	its path and a summary (pixels, pixels per year, median magnitude, share abrupt). Every pixel has a greatest change,
-	also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones."""
+	to end (season: the same time each year; 6 years at least, 15 or more advised), segmented on each pixel, and the
+	segment of the greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase").
+	Writes a GeoTIFF of the bands year (the first year of the change, the year after its vertex: a fire of September
+	seen in the summers is a change of the next year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and
+	n_segments; returns its path and a summary (pixels, pixels per year, median magnitude, share abrupt, and the pixels
+	whose model has no vertex, no_vertex: a straight line, no change, only rmse and n_segments 1). Every pixel has a
+	greatest change, also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones.
+	recovery_threshold: LandTrendr refuses a recovery faster than 1/recovery_threshold years (0.25: 4 years; give 1 for
+	a fast recovery, a shrubland after a fire); pval_threshold: it refuses the models whose F test has a greater p-value
+	(0.05; e.g. 0.1 with few years). A warning says when many pixels have no vertex."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'breaks maps', start=start, end=end)
 	_ready()
 	path = _out(_stem('breaks_map', _data(variable, sensor, source), direction, start, end), 'tif')
 	res = services.breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs=crs,
-	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments, path=path,
+	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments,
+	                          recovery_threshold=recovery_threshold, pval_threshold=pval_threshold, path=path,
 	                          where=where, **source)
-	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'readme',
-	                                       'references', 'credits', 'manual')})
+	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'landtrendr',
+	                                       'warnings', 'readme', 'references', 'credits', 'manual')})
 
 
 @tool
 def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: Optional[dict] = None,
-                 within: Optional[dict] = None, match: Optional[List[str]] = None) -> str:
-	"""The control area of a disturbance: a ring from gap to gap + width metres around the region (the affected area: a
-	burned perimeter, the area of an avalanche...), without the land within gap of exclude (a region: other fires or
-	disturbances) and only inside within (a region, e.g. the protected area), and the where that matches the pixels of
-	both by elevation (match: ["ELEVATION"], the default, and/or "SLOPE"; [] for none: its percentiles 5 and 95 in the
-	affected area). Writes both areas to a GeoPackage (file): use {"file": <file>, "name_field": "region"} with that where
-	as the region of time_series or recovery_metrics (affected "affected", control "control"), or simply ring true in
-	them. Returns the hectares of both areas, the where and the file."""
+                 within: Optional[dict] = None, match: Optional[List[str]] = None,
+                 strata: Union[bool, dict] = True) -> str:
+	"""The control area of a disturbance: a ring from gap to gap + width metres around the region (the affected area,
+	e.g. a burned perimeter), without the land within gap of exclude (a region: other fires) and only inside within (a
+	region, e.g. the protected area), and the where that matches the pixels of
+	both by strata of elevation and aspect (strata: true, 100 m and 8 sectors, or {"elevation_step", "aspect_classes"};
+	false: none) and match (["ELEVATION"], "SLOPE": percentiles 5-95 of the affected area). Writes both areas to a
+	GeoPackage (file): use {"file": <file>, "name_field": "region"} with that where as the region of time_series or
+	recovery_metrics, or ring true in them. Returns hectares, strata, balance (SMD), where, file."""
 	_ready()
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
-	res = services.control_ring(region, gap, width, exclude, within, match, path=path)
-	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'balance', 'where', 'gap', 'width', 'file', 'readme',
-	                                       'references', 'credits')})
+	res = services.control_ring(region, gap, width, exclude, within, match, path=path, strata=strata)
+	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'strata', 'balance', 'where', 'gap', 'width', 'file',
+	                                       'warnings', 'readme', 'references', 'credits')})
 
 
 @tool
@@ -1249,11 +1262,13 @@ def accuracy_sample(map_path: str, points: Optional[int] = None, band: Optional[
 	computer, e.g. the severity classes of burn_severity) to assess its accuracy (Olofsson et al. 2014): points
 	(default 100 per class), min_per_class at least in each class and the rest in proportion to its area, at random
 	inside each class (seed). Writes a GeoPackage of points (field map_class, and reference_class empty): the user
-	labels each point with its true class, without looking at the map, and then calls adjusted_area. No Earth
-	Engine."""
+	labels each point with its true class, without looking at the map, and then calls adjusted_area. A warning names
+	the classes with fewer than min_per_class points (a class of fewer pixels gets them all). mapped_ha are the whole
+	pixels of the raster (see note). No Earth Engine."""
 	path = _out(_stem('accuracy_sample', os.path.splitext(os.path.basename(map_path))[0]), 'gpkg')
 	res = services.accuracy_sample(map_path, points, band, path, seed, min_per_class)
-	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'file', 'readme', 'references')})
+	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'note', 'warnings', 'file',
+	                                       'readme', 'references')})
 
 
 @tool
@@ -1305,7 +1320,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	affected and control are their names (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
 	and the difference affected - control (BACI), which removes the climate of the region. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
-	matched by elevation. pairs: several [affected, control], a BACI each (fenced plots, treated stands). Writes a
+	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots, treated stands). Writes a
 	CSV of the metrics and a PNG chart of the trajectories. Required: region, start, end, event, and variable and
 	sensor."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)

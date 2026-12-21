@@ -30,8 +30,13 @@ var mo = MonitorEO;
 function attempt(f) {
 	try { return f(); } catch (e) { return 'error: ' + e.message; }
 }
-var opts = mo.checkRing(true);
+var opts = mo.checkRing({strata: false}), strata = mo.checkRing(true);
+var stratified = {ha: {affected: 120.5, control: 900}, match: {},
+	strata: {base: 1200, names: ['affected', 'control'], histograms: [{'4': 50, '5': 30, '13': 20},
+		{'4': 500, '5': 100, '13': 400, '20': 7}]}};
 process.stdout.write(JSON.stringify({
+	fractions: input.fractions.map(function (x) { return mo.ringFractions(x[0], x[1]); }),
+	strata: attempt(function () { return mo.ringOf(stratified, strata, 'AFFECTED'); }),
 	check: input.check.map(function (c) { return attempt(function () { return mo.checkRing(c); }); }),
 	difference: input.difference.map(mo.ringDifference),
 	of: attempt(function () {
@@ -49,7 +54,15 @@ CASES = [True, {}, {'gap': 0}, {'gap': '200', 'width': '1000.5'}, {'gap': ' 1e2 
          {'width': [1]}, {'foo': 1}, {'foo': 1, 'bar': 2, 'gap': 3}, {'match': 'slope'},
          {'match': ['elevation', 'SLOPE']}, {'match': ['NDVI', 'x']}, {'match': ''}, {'match': []}, {'match': None},
          {'match': [None, 1.5]}, {'exclude': {'wdpa_id': 1}, 'within': {'bbox': [1, 2, 3, 4]}}, False, 'yes', 5,
-         [1, 2], None]
+         [1, 2], None, {'strata': False}, {'strata': True}, {'strata': None}, {'strata': {}},
+         {'strata': {'elevation_step': '50', 'aspect_classes': 8}}, {'strata': {'aspect_classes': 0}},
+         {'strata': {'aspect_classes': '4'}}, {'strata': {'aspect_classes': 3}}, {'strata': {'elevation_step': 0}},
+         {'strata': {'elevation_step': 'x'}}, {'strata': {'step': 1}}, {'strata': 'yes'}, {'strata': [1]},
+         {'strata': False, 'match': []}, {'strata': {'elevation_step': 200}, 'match': 'SLOPE'}]
+
+FRACTIONS = [({0: 50, 1: 30, 2: 20}, {0: 500, 1: 100, 2: 400}), ({0: 50, 1: 47, 2: 3}, {0: 500, 1: 470, 2: 1}),
+             ({0: 80, 5: 20}, {0: 100}), ({}, {0: 1}), ({3: 10, 7: 10}, {3: 10, 7: 10}),
+             ({1: 1, 2: 1, 3: 1, 4: 97}, {1: 1000, 2: 1, 3: 2, 4: 50})]
 
 
 def _node(script, data):
@@ -84,9 +97,19 @@ def test_the_core_checks_the_ring_and_its_difference_as_the_package():
 	gives the conditions of where of services._ring (the percentiles 5 and 95 of the elevation of the Copernicus DEM),
 	none without them, and the error of an empty ring."""
 	without_images = [{k: v for k, v in r.items() if k != 'n_images'} for r in _rows()]
-	app = _node(CORE, {'check': CASES, 'difference': [_rows(), without_images, []]})
+	app = _node(CORE, {'check': CASES, 'difference': [_rows(), without_images, []],
+	                   'fractions': [[{str(k): v for k, v in a.items()}, {str(k): v for k, v in c.items()}]
+	                                 for a, c in FRACTIONS]})
 	for ring, got in zip(CASES, app['check']):
 		assert got == _python(ring), (ring, got)
+	for (a, c), got in zip(FRACTIONS, app['fractions']):  # control.fractions, with the strata as texts in JSON
+		keep, info = control.fractions(a, c)
+		assert got[1] == info and got[0] == pytest.approx({str(k): v for k, v in keep.items()}), (a, c, got)
+	# the condition of where of the strata, as services._strata makes it (the affected area: the geometry of the app)
+	keep, info = control.fractions({4: 50, 5: 30, 13: 20}, {4: 500, 5: 100, 13: 400, 20: 7})
+	cond = control.strata_condition('AFFECTED', 1200, 100.0, control.ASPECT_CLASSES, keep)
+	assert app['strata']['where'] == [cond] and app['strata']['strata'] == dict(elevation_step=100, aspect_classes=control.ASPECT_CLASSES,
+	                                                                             **info)
 	for rows, got in zip([_rows(), without_images, []], app['difference']):
 		assert got == control.difference_rows(rows)
 	assert [r['date'] for r in app['difference'][0]] == ['2021-01-01', '2021-02-01', '2021-03-01']
@@ -124,7 +147,9 @@ var rows = [];
 			n_pixels: 4, n_images: 1}});
 	}
 });
-var ringInfo = {ha: {affected: 812.3, control: 6120}, match: {ELEVATION: {value_lo: 1210.5, value_hi: 1830}}};
+var ringInfo = {ha: {affected: 812.3, control: 6120}, match: {},
+	strata: {base: 1200, names: ['affected', 'control'], histograms: [{'4': 50, '5': 30, '13': 20},
+		{'4': 500, '5': 100, '13': 400}]}};
 // the balance of the covariates of both areas (mo.ringBalance): the slope differs (SMD 0.5), the rest is balanced
 var balance = {features: [
 	{properties: {name: 'affected', ELEVATION_mean: 1500, ELEVATION_variance: 10000, SLOPE_mean: 25, SLOPE_variance: 100,
@@ -136,7 +161,7 @@ function queue(answers) {
 }
 function ringCalls() {
 	return CALLS.filter(function (c) {
-		return ['dissolve', 'buffer', 'difference', 'intersection', 'Reducer.percentile'].indexOf(c[0]) >= 0;
+		return ['dissolve', 'buffer', 'difference', 'intersection', 'Reducer.frequencyHistogram'].indexOf(c[0]) >= 0;
 	});
 }
 function boxes(value) {
@@ -157,8 +182,9 @@ CALLS.length = 0;
 queue([ringInfo, balance, {features: rows}]);
 button('Compute the time series').opts.onClick();
 out.calls = ringCalls();
-out.matched = CALLS.some(function (c) { return c[1].indexOf(1210.5) >= 0; }) &&
-	CALLS.some(function (c) { return c[1].indexOf(1830) >= 0; });
+out.matched = CALLS.some(function (c) {  // the strata kept, with their fractions of the control
+	return c[0] === 'remap' && JSON.stringify(c[1][0]) === '[4,5,13]';
+});
 out.series = last();
 out.lines = find(results, 'Chart', function (c) { return c.opts.type === 'LineChart'; }).map(function (c) {
 	return c.opts.table.cols.map(function (x) { return x.label; });
@@ -258,14 +284,15 @@ def test_the_panel_has_the_ring_in_both_languages():
 	assert out['boxes'] == [True, True] and out['off'] == 0 and out['on'] == 1 and out['gapBoxes'] == [1, 1]
 	e = control.MAX_ERROR
 	assert out['calls'] == [['dissolve', [e]], ['buffer', [1200, e]], ['buffer', [200, e]], ['difference', [None, e]],
-	                        ['Reducer.percentile', [[5, 95], None]]]
+	                        ['Reducer.frequencyHistogram', []]]
 	assert out['noGap'] == [['dissolve', [e]], ['buffer', [1000, e]], ['difference', [None, e]],
-	                        ['Reducer.percentile', [[5, 95], None]]]
+	                        ['Reducer.frequencyHistogram', []]]
 	assert out['matched']  # the where of the elevation of the affected area, in the series of both
 	assert out['lines'] == [['Date', 'affected', 'control', 'affected - control']]
 	assert 'Control ring' in out['layers']
-	assert ('Affected area: 812.3 ha; control ring: 6120 ha, from 200 to 1200 m from it. Pixels of both between 1210.5 '
-	        'and 1830 m of elevation.') in out['series']['texts']
+	assert ('Affected area: 812.3 ha; control ring: 6120 ha, from 200 to 1200 m from it. Matched by 3 strata of '
+	        'elevation of 100 m and 8 sectors of aspect: 33 % of the ring kept, and 0 % of the affected area left '
+	        'out.') in out['series']['texts']
 	assert len(out['csv']) == 12 and all(math.isclose(r['value'], 0.1) for r in out['csv'])
 	assert out['shown']['ring'] == {'gap': 200, 'width': 1000}
 	assert out['doy'] == ['The control ring is not for the series by day of the year: uncheck one of them.']
@@ -279,7 +306,7 @@ def test_the_panel_has_the_ring_in_both_languages():
 	assert out['note'] >= 0 and not out['useButton']
 	# the gap and width applied, shared by both sections
 	assert out['recoveryCalls'] == [['dissolve', [e]], ['buffer', [2300, e]], ['buffer', [300, e]],
-	                                ['difference', [None, e]], ['Reducer.percentile', [[5, 95], None]]]
+	                                ['difference', [None, e]], ['Reducer.frequencyHistogram', []]]
 	assert [r[0] for r in out['table'][0][1:]] == ['affected', 'control', 'difference']
 	assert [r[1] for r in out['table'][0][1:]] == ['affected', 'control', 'affected - control']
 	assert any(t.startswith('Affected area: 812.3 ha; control ring: 6120 ha') for t in out['recovery']['texts'])

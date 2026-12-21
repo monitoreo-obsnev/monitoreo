@@ -64,6 +64,35 @@ def test_the_metrics_of_a_drop_and_its_recovery():
 	assert 0.15 < m['seasonal_amplitude']['before'] < 0.22  # the 0.1 * sin of the season, smoothed by STL
 
 
+def test_the_trend_does_not_fall_before_the_event():
+	"""A monthly series of 0.6 with a season that falls to 0.15 the month of a fire (8 September 2022) and recovers in
+	2 years: a single STL spreads the fall over its window of 13 months, so that its trend fell months before the event
+	(the end-to-end test of 2026-12, Los Guájares); fitted apart before and after it, the trend before the event stays at
+	0.6, the reference is that of the steps that end before it (not September 2022, which holds the event), and tINF is
+	at most 2 months after it."""
+	event = dt.date(2022, 9, 8)
+	noise = np.random.default_rng(7).normal(0, 0.01, 96)
+
+	def f(i):
+		d = dt.date(2018 + i // 12, i % 12 + 1, 1)
+		after = (d - dt.date(2022, 9, 1)).days / 365.25
+		loss = 0 if after < 0 else max(0.0, 0.45 * (1 - after / 2))
+		return 0.6 - loss + _season(i) + noise[i]
+	rows = _monthly(2018, 8, f)
+	dates, y, _ = recovery.regular(rows, 'monthly')
+	season, tr, notes = recovery.split_stl(dates, y, event, 12, 13)
+	before = np.array([d < dt.date(2022, 9, 1) for d in dates])
+	assert notes == [] and np.all(np.abs(tr[before] - 0.6) < 0.03), tr[before][-6:]
+	single = stl.stl(y, 12, seasonal=13, trend=13, robust=True)[1]
+	assert single[before][-3:].min() < 0.5  # the single fit falls before the event
+	m = recovery.of_series(rows, 'monthly', event)
+	assert m['reference']['to'] == '2022-08-01' and m['reference']['median'] == pytest.approx(0.6, abs=0.01)
+	assert m['tINF'] <= '2022-11-01' and m['DIT_years'] < 0.2
+	# a part shorter than two years takes the seasonal component of the other, and says so
+	short = recovery.split_stl(dates[:66], y[:66], event, 12, 13)
+	assert 'fewer than two years after the event' in short[2][0] and np.all(np.isfinite(short[0]))
+
+
 def test_gaps_differences_and_annual_series():
 	rows = _monthly(2000, 6, lambda i: 1.0 + i)
 	rows[5]['value'] = None
@@ -101,9 +130,11 @@ def test_the_trends_have_the_continuity_correction_of_the_script():
 def test_the_service(monkeypatch, tmp_path):
 	event = dt.date(2010, 7, 15)
 
+	noise = np.random.default_rng(5).normal(0, 0.01, 144)  # without it the reference has a MAD of 0, an empty interval
+
 	def affected(i):
 		d = dt.date(2005 + i // 12, i % 12 + 1, 1)
-		return 0.6 - (0.3 if dt.date(2010, 7, 1) <= d < dt.date(2012, 1, 1) else 0) + _season(i)
+		return 0.6 - (0.3 if dt.date(2010, 7, 1) <= d < dt.date(2012, 1, 1) else 0) + _season(i) + noise[i]
 	rows = [dict(r, region='burned', n_pixels=10, n_images=2) for r in _monthly(2005, 12, affected)] + \
 		[dict(r, region='ring', n_pixels=10, n_images=2) for r in _monthly(2005, 12, lambda i: 0.6 + _season(i))]
 	got = {}

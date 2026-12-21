@@ -126,7 +126,8 @@ a text with commas, \code{"aet, def"}.}
 longitude) or a code such as \code{"EPSG:25830"}.}
 
 \item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
-within, match): the same metrics on the pixels of a control ring around the region (matched by elevation), which
+within, match, strata): the same metrics on the pixels of a control ring around the region (matched by strata of
+elevation and aspect), which
 had no disturbance, as their distribution without it (\code{summary$null}), and the band beyond_null: 1 where the
 impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of that of the control.}
 }

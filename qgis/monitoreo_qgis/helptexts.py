@@ -590,8 +590,9 @@ HELP = {
 	'ring':
 		'<p>Checked, the time series has three lines: that of the region (the affected area: a burnt area, a plot), that '
 		'of its <b>control ring</b>, the land around it from <b>gap</b> metres off its edge to <b>gap + width</b> '
-		'metres, with only the pixels of the ring within the range of elevation of the region (and in the land covers '
-		'of the conditions), and their <b>difference</b> (region − ring). The ring shares the weather of the region, so '
+		'metres, with its pixels matched to those of the region by strata of elevation (100 m) and aspect (8 sectors of 45°): '
+		'the pixels of the ring of each stratum are kept at random in the share of that stratum in the region (and in '
+		'the land covers of the conditions), and their <b>difference</b> (region − ring). The ring shares the weather of the region, so '
 		'the difference keeps what happened to the region alone (BACI: before-after control-impact). Also the control '
 		'of the <b>Recovery after a disturbance</b>. Not with the comparison of periods or a line per year.</p>'
 		+ manual('Concepts#the-control-ring'),
