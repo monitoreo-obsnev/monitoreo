@@ -56,6 +56,11 @@ class LandsatSensorsWarning(DataDatesWarning):
 	sensors_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class RecoveryReferenceWarning(DataDatesWarning):
+	"""The reference of the recovery on each pixel (recovery_map) is short: its interval median ± MAD is unsure (see
+	services.recovery_map): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class Landsat7Warning(DataDatesWarning):
 	"""The values of a variable of Landsat come in part from images of Landsat 7 after the failure of its scan line
 	corrector (2003-05-31, quality landsat7), with stripes without data (see landsat7_warning): a DataDatesWarning, so
@@ -65,6 +70,21 @@ class Landsat7Warning(DataDatesWarning):
 class PixelFilterWarning(DataDatesWarning):
 	"""A pixel filter on removes what the variable measures (e.g. the snow filter for the NDSI: see
 	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class AnomalyReferenceWarning(DataDatesWarning):
+	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
+	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+class ControlBalanceWarning(DataDatesWarning):
+	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
+	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
+
+
+class ControlFitWarning(DataDatesWarning):
+	"""The difference affected - control has a trend before the event (recovery.pre_fit): the control did not follow
+	the affected area, as a BACI design assumes; a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
 
 
 def filters_warning(entry, quality, condition=False):

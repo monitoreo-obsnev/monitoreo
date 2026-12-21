@@ -481,7 +481,8 @@
   "trends": [
    "mann1945",
    "kendall1938",
-   "sen1968"
+   "sen1968",
+   "hussain2019"
   ],
   "trends_hamed-rao": [
    "hamed1998"
@@ -552,12 +553,24 @@
   "landsat7": [
    "roy2016"
   ],
+  "control_ring": [
+   "austin2009",
+   "stuart2010"
+  ],
+  "baci": [
+   "stewartoaten1986"
+  ],
+  "landtrendr": [
+   "kennedy2010",
+   "kennedy2018"
+  ],
   "recovery": [
    "marcos2023",
    "cleveland1990",
    "mann1945",
    "kendall1938",
-   "sen1968"
+   "sen1968",
+   "hussain2019"
   ]
  },
  "references": {
@@ -800,6 +813,10 @@
   "benjamini1995": {
    "citation": "Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.",
    "doi": "10.1111/j.2517-6161.1995.tb02031.x"
+  },
+  "hussain2019": {
+   "citation": "Hussain, M. M., & Mahmud, I. (2019). pyMannKendall: A python package for non parametric Mann Kendall family of trend tests. Journal of Open Source Software, 4(39), 1556.",
+   "doi": "10.21105/joss.01556"
   },
   "wilks2016": {
    "citation": "Wilks, D. S. (2016). “The stippling shows statistically significant grid points”: How research results are routinely overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological Society, 97(12), 2263–2273.",
@@ -1056,6 +1073,26 @@
   "hook2022ecostress": {
    "citation": "Hook, S., & Hulley, G. (2022). ECOSTRESS Tiled Land Surface Temperature and Emissivity Instantaneous L2 Global 70 m v002 [Data set]. NASA Land Processes Distributed Active Archive Center.",
    "doi": "10.5067/ECOSTRESS/ECO_L2T_LSTE.002"
+  },
+  "austin2009": {
+   "citation": "Austin, P. C. (2009). Balance diagnostics for comparing the distribution of baseline covariates between treatment groups in propensity-score matched samples. Statistics in Medicine, 28(25), 3083–3107.",
+   "doi": "10.1002/sim.3697"
+  },
+  "stuart2010": {
+   "citation": "Stuart, E. A. (2010). Matching methods for causal inference: A review and a look forward. Statistical Science, 25(1), 1–21.",
+   "doi": "10.1214/09-STS313"
+  },
+  "stewartoaten1986": {
+   "citation": "Stewart-Oaten, A., Murdoch, W. W., & Parker, K. R. (1986). Environmental impact assessment: \"Pseudoreplication\" in time? Ecology, 67(4), 929–940.",
+   "doi": "10.2307/1939815"
+  },
+  "kennedy2010": {
+   "citation": "Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery using yearly Landsat time series: 1. LandTrendr — Temporal segmentation algorithms. Remote Sensing of Environment, 114(12), 2897–2910.",
+   "doi": "10.1016/j.rse.2010.07.008"
+  },
+  "kennedy2018": {
+   "citation": "Kennedy, R. E., Yang, Z., Gorelick, N., Braaten, J., Cavalcante, L., Cohen, W. B., & Healey, S. (2018). Implementation of the LandTrendr algorithm on Google Earth Engine. Remote Sensing, 10(5), 691.",
+   "doi": "10.3390/rs10050691"
   },
   "marcos2023": {
    "citation": "Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories. Remote Sensing of Environment, 286, 113441.",

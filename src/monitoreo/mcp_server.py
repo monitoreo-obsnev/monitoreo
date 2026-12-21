@@ -1185,22 +1185,43 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
                  event: str, season: Optional[List[str]] = None, metric: str = 'median', quality: Optional[dict] = None,
                  resolution: Optional[float] = None, crs: str = 'auto', reference_years: int = 3,
                  equilibrium: float = 0.05, collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
-                 where: Optional[list] = None) -> str:
-	"""The recovery after a disturbance on each pixel (the map of recovery_metrics): the metric of each year from start to
-	end (season, e.g. ["07-01", "09-30"]: the same time each year), and on each pixel the
-	metrics of Marcos et al. (2023) of its annual series: the reference (median ± MAD of the reference_years before the
-	event), the severity and impact of the year after it (S95, impact, impact_pct, impact_mad, direction), DIT, RRT (the recovery time;
-	no value where not recovered), RET and recovered_pct. Writes a GeoTIFF of those bands and one of a band per year;
-	returns their paths and a summary (pixels, share recovered, median RRT and impact). For small areas (a fire,
-	an avalanche path): every year is downloaded."""
+                 where: Optional[list] = None, ring: Optional[Union[bool, dict]] = None) -> str:
+	"""Recovery after a disturbance on each pixel (map of recovery_metrics): the metric of each year (season: the same
+	time each year) and, per pixel, the metrics of Marcos et al. (2023) of its annual series: reference (median ± MAD
+	of reference_years before the event), S95, impact, impact_pct, impact_mad, direction, DIT, RRT (none: not
+	recovered), RET, recovered_pct. ring: also the control ring as a null distribution (summary null, band
+	beyond_null). GeoTIFFs of the bands and of the years; a summary. Small areas."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'recovery maps', start=start, end=end)
 	_ready()
 	path = _out(_stem('recovery_map', _data(variable, sensor, source), event, start, end), 'tif')
 	res = services.recovery_map(region, variable, sensor, start, end, event, metric, season, quality, resolution,
 	                            crs=crs, reference_years=reference_years, equilibrium=equilibrium, path=path,
-	                            where=where, **source)
+	                            where=where, ring=ring, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'yearly', 'bands', 'years', 'resolution', 'readme',
+	                                       'references', 'credits', 'manual', 'ring', 'warnings')})
+
+
+@tool
+def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
+               season: Optional[List[str]] = None, metric: str = 'median', direction: str = 'decrease',
+               min_magnitude: Optional[float] = None, max_segments: int = 6, quality: Optional[dict] = None,
+               resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
+               band: Optional[Union[str, List[str]]] = None, where: Optional[list] = None) -> str:
+	"""The greatest change of each pixel with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
+	to end (season: the same time each year; 6 years at least), segmented on each pixel, and the segment of the
+	greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase"). Writes a GeoTIFF of
+	the bands year (its first year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and n_segments; returns
+	its path and a summary (pixels, pixels per year, median magnitude, share abrupt). Every pixel has a greatest change,
+	also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones."""
+	source = _source(variable, sensor, collection, None, band, None, None, None)
+	_dates(variable, sensor, source, 'breaks maps', start=start, end=end)
+	_ready()
+	path = _out(_stem('breaks_map', _data(variable, sensor, source), direction, start, end), 'tif')
+	res = services.breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs=crs,
+	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments, path=path,
+	                          where=where, **source)
+	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'readme',
 	                                       'references', 'credits', 'manual')})
 
 
@@ -1217,8 +1238,8 @@ def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: O
 	_ready()
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
 	res = services.control_ring(region, gap, width, exclude, within, match, path=path)
-	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'where', 'gap', 'width', 'file', 'readme', 'references',
-	                                       'credits')})
+	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'balance', 'where', 'gap', 'width', 'file', 'readme',
+	                                       'references', 'credits')})
 
 
 @tool
@@ -1298,9 +1319,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                where=where, ring=ring, pairs=pairs, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
-	                                    'credits', 'manual', 'ring')}
+	                                    'credits', 'manual', 'ring', 'pre_fit')}
 	if pairs:  # many pairs: the table has them all; the metrics of each, in the CSV and the rows
 		summary.pop('metrics', None)
+		summary['pre_fit'] = {f"{p['affected']} | {p['control']}": p.get('pre_fit') for p in res['pairs']}
 	_notes(summary, res)
 	out = [_text(summary)]
 	if res.get('chart'):

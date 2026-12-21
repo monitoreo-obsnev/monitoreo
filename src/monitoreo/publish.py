@@ -140,7 +140,7 @@ LICENSES_ES = {
 ANALYSES = {'time_series': 'series', 'trend_table': 'trend', 'download_trend': 'trend', 'compare_series': 'comparison',
             'download_comparison': 'comparison', 'burn_severity': 'burn_severity', 'download_image': 'map',
             'timelapse': 'animation', 'area_by_class': 'areas', 'map_figure': 'map', 'transect': 'gradients',
-            'anomalies': 'anomalies', 'recovery_metrics': 'recovery', 'recovery_map': 'recovery',
+            'anomalies': 'anomalies', 'recovery_metrics': 'recovery', 'recovery_map': 'recovery', 'breaks_map': 'map',
             'image_count': 'images', 'region_stats': 'statistics'}
 ANALYSIS_NAMES = {'series': 'Time series', 'trend': 'Trend', 'comparison': 'Comparison of periods',
                   'burn_severity': 'Burn severity', 'map': 'Map', 'animation': 'Animation',
@@ -199,6 +199,17 @@ BANDS = {
 	'RET_years': ('Years from the event to a new equilibrium (RET)', 'years'),
 	'recovered_pct': ('Share of the loss recovered in the last year with data', '%'),
 	'n_years': ('Years with a value', ''),
+	'beyond_null': ('Impact beyond that of the control pixels without the disturbance (1; 0: within their 2.5-97.5 '
+	                'percentiles)', ''),
+	# breaks_map (monitoreo.breaks, LandTrendr): the greatest change of each pixel
+	'year': ('First year of the greatest change (LandTrendr)', ''),
+	'magnitude': ('Magnitude of the greatest change: the fitted value at its end minus at its start (negative: a '
+	              'decrease)', '{u}'),
+	'duration_years': ('Years of the greatest change (1: abrupt)', 'years'),
+	'pre_value': ('Fitted value before the greatest change', '{u}'),
+	'rate': ('Rate of the greatest change: its magnitude per year', '{u}/year'),
+	'rmse': ('Root mean square error of the fit of LandTrendr', '{u}'),
+	'n_segments': ('Segments of the model of LandTrendr', ''),
 }
 TRUE_COLOUR = ('the true colour (download_rgb) cannot be published in the viewer of results yet: leave it out of the '
                'report (its GeoTIFF and README stay on the computer)')
@@ -281,6 +292,16 @@ BANDS_ES = {
 	'RET_years': ('Años desde el evento hasta un nuevo equilibrio (RET)', 'años'),
 	'recovered_pct': ('Parte de la pérdida recuperada en el último año con datos', '%'),
 	'n_years': ('Años con valor', ''),
+	'beyond_null': ('Impacto fuera del de los píxeles de control sin la perturbación (1; 0: entre sus percentiles '
+	                '2,5 y 97,5)', ''),
+	'year': ('Primer año del mayor cambio (LandTrendr)', ''),
+	'magnitude': ('Magnitud del mayor cambio: el valor ajustado al final menos al principio (negativo: una bajada)',
+	              '{u}'),
+	'duration_years': ('Años del mayor cambio (1: brusco)', 'años'),
+	'pre_value': ('Valor ajustado antes del mayor cambio', '{u}'),
+	'rate': ('Ritmo del mayor cambio: su magnitud por año', '{u}/año'),
+	'rmse': ('Raíz del error cuadrático medio del ajuste de LandTrendr', '{u}'),
+	'n_segments': ('Segmentos del modelo de LandTrendr', ''),
 }
 SEVERITY_BANDS_ES = {'dNBR': BANDS_ES['severity'],
                      'RdNBR': ('Clase de severidad de Miller y Thode 2007 (0 sin cambios, 1 baja, 2 moderada, 3 alta)',

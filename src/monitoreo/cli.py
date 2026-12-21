@@ -24,6 +24,9 @@
     monitoreo recovery-map VARIABLE --sensor S --region JSON --start D --end D --event D [--season MM-DD MM-DD]
                                                      the recovery on each pixel: a GeoTIFF of the metrics
                                                      (or --collection ID --band B instead of VARIABLE and --sensor)
+    monitoreo breaks-map VARIABLE --sensor S --region JSON --start D --end D [--season MM-DD MM-DD] [--min-magnitude X]
+                                                     the greatest change of each pixel (LandTrendr): its year,
+                                                     magnitude and duration
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
                                                      the control ring of an affected area, matched by elevation
     monitoreo accuracy-sample MAP.tif [--points N] [--out F.gpkg] [--seed 0]
@@ -160,7 +163,7 @@ The commands that print tables take --json: their tables as JSON on the standard
 other tables of the command by name: episodes of anomalies, classes and stats of burn, maps and classes of landcover),
 with the values unrounded (NaN as null), and the rest of what they say on the standard error, e.g.
 monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2020-01-01 --end 2020-12-31 --json
-| jq '.rows[].value'. The commands that write files (image, trend-map, compare-map, figure, recovery-map, ring) take
+| jq '.rows[].value'. The commands that write files (image, trend-map, compare-map, figure, recovery-map, breaks-map, ring) take
 it too: {"files": [...]}, each file with its README, parameters, warnings and references. The errors of the arguments (a region, a date, a metric, a statistic, a variable or a sensor
 that is not in the catalog...) stop the command before it connects to Earth Engine.
 """
@@ -321,11 +324,12 @@ MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after th
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
 
-def _ring_options(p, name='--ring'):
-	"""The options of the control ring (monitoreo.control) of the parser P."""
+def _ring_options(p, name='--ring', help=None):
+	"""The options of the control ring (monitoreo.control) of the parser P (HELP: that of the option NAME)."""
 	p.add_argument(name, action='store_true',
-	               help='the region is the affected area: also the series of a control ring around it (its pixels '
-	                    'matched by elevation, percentiles 5 to 95 of the affected area) and of their difference')
+	               help=help or 'the region is the affected area: also the series of a control ring around it (its '
+	                            'pixels matched by elevation, percentiles 5 to 95 of the affected area) and of their '
+	                            'difference')
 	p.add_argument('--ring-gap', type=float, metavar='M', help='metres between the affected area and the ring (150)')
 	p.add_argument('--ring-width', type=float, metavar='M', help='width of the ring in metres (1500)')
 	p.add_argument('--ring-exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
@@ -555,7 +559,7 @@ JSON_HELP = ('print the tables as JSON on the standard output, {"rows": [...]} (
              'by name, e.g. episodes, and "files": the files written), with their values unrounded; the rest goes to '
              'the standard error')
 # the commands that write files without a table: with --json, the table files (FILE_KEYS of each result)
-FILE_COMMANDS = ('image', 'trend-map', 'compare-map', 'figure', 'recovery-map', 'ring', 'accuracy-sample')
+FILE_COMMANDS = ('image', 'trend-map', 'compare-map', 'figure', 'recovery-map', 'breaks-map', 'ring', 'accuracy-sample')
 FILE_HELP = ('print the files written as JSON on the standard output, {"files": [{"file", "readme", "parameters", '
              '"warnings", "references", ...}]}; the rest goes to the standard error')
 # what the table files says of each result that wrote a file (those it has): its file, what it is, its README and
@@ -845,6 +849,30 @@ def _main(argv):
 	p.add_argument('--equilibrium', type=float, default=0.05, help='relative change of a stable year (default 0.05)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
+	_ring_options(p, help='the region is the affected area: also the metrics of the pixels of a control ring around '
+	                      'it (matched by elevation), without the disturbance, as their distribution without it (null), '
+	                      'and the band beyond_null')
+	computes['breaks-map'] = p = sub.add_parser('breaks-map', help='the greatest change of each pixel with LandTrendr '
+	                                                               '(Kennedy et al. 2010, 2018): its year, magnitude '
+	                                                               'and duration')
+	p.add_argument('variable', nargs='?', help='a variable of the catalog (monitoreo list), with --sensor')
+	p.add_argument('--sensor', help=SENSOR_HELP)
+	_source_options(p)
+	p.add_argument('--region', required=True, help='JSON dictionary of the area, e.g. \'{"file": "fire.gpkg"}\'')
+	p.add_argument('--where', help=WHERE_HELP)
+	p.add_argument('--start', required=True, help='first day (6 years at least)')
+	p.add_argument('--end', required=True)
+	p.add_argument('--season', nargs=2, metavar=('MM-DD', 'MM-DD'), help='only these days of each year, e.g. 07-01 09-30')
+	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
+	p.add_argument('--direction', choices=['decrease', 'increase'], default='decrease',
+	               help='the change of a disturbance: decrease (a loss, e.g. the NDVI after a fire; default) or increase')
+	p.add_argument('--min-magnitude', type=float, metavar='VALUE',
+	               help='only the changes at least this big (positive, in the unit of the variable, e.g. 0.1 of NDVI): '
+	                    'every pixel has a greatest change, also its noise')
+	p.add_argument('--max-segments', type=int, default=6, help='the most segments of the model of a pixel (6)')
+	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
+	p.add_argument('--out', help='GeoTIFF of the bands year, magnitude, duration_years, pre_value, rate, rmse and '
+	                             'n_segments')
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -1748,6 +1776,7 @@ def _compute(args, services):
 			                            event=args.event, metric=args.metric,
 			                            resolution=args.resolution, reference_years=args.reference_years,
 			                            equilibrium=args.equilibrium, path=args.out, where=_where(args),
+			                            ring=_ring(args),
 			                            progress=lambda d, t, what='years': print(f'  {d}/{t} {what}', file=sys.stderr),
 			                            **args.source)  # VARIABLE and --sensor, or --collection and --band
 		except ValueError as e:
@@ -1759,8 +1788,30 @@ def _compute(args, services):
 			+ (f"; median impact {s['impact_pct_median']:g} %" if s['impact_pct_median'] is not None else '')
 			+ (f", recovered {s['recovered_pct_median']:g} %" if s['recovered_pct_median'] is not None else '')
 			if s['pixels'] else ': none has a reference and a year after the event'))
+		null = s.get('null')
+		if null:
+			print(f"control without the disturbance ({null['pixels']:,} pixels): recovered "
+			      f"{100 * null['recovered_share']:.0f} %" + (f", in a median of {null['RRT_p50']:g} years"
+			                                                  if null['RRT_p50'] is not None else '')
+			      + f"; impact {null['impact_p2_5']:.3g} to {null['impact_p97_5']:.3g} (percentiles 2.5-97.5); "
+			      f"impact beyond it on {100 * (s.get('beyond_null_share') or 0):.0f} % of the affected pixels")
 		print(f"\n{res['title']} | GeoTIFF {res['file']} (bands {', '.join(res['bands'])}) | yearly {res['yearly']}"
 		      + _documented(res))
+		return
+	if args.cmd == 'breaks-map':
+		try:
+			res = services.breaks_map(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
+			                          resolution=args.resolution, direction=args.direction,
+			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments, path=args.out,
+			                          where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection
+		except ValueError as e:
+			sys.exit(f'ERROR: {e}')
+		s = res['summary']
+		years = ', '.join(f'{y}: {n:,}' for y, n in sorted(s['years'].items(), key=lambda x: -x[1])[:5])
+		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (
+			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; abrupt "
+			f"(one year) {100 * s['abrupt_share']:.0f} %" if s['pixels'] else ''))
+		print(f"\n{res['title']} | GeoTIFF {res['file']} (bands {', '.join(res['bands'])})" + _documented(res))
 		return
 	if args.cmd == 'ring':
 		try:
@@ -1772,6 +1823,7 @@ def _compute(args, services):
 		for name, ha in res['ha'].items():
 			print(f'{name}: {ha:,.1f} ha')
 		print('matched: ' + ('; '.join(f'{k} {v[0]:g} to {v[1]:g}' for k, v in res['match'].items()) or 'nothing'))
+		_balance(res.get('balance'))
 		print(f"\n{res['title']} | {res['file']} | region: {{\"file\": \"{res['file']}\", \"name_field\": \"region\"}} "
 		      f"with --where '{json.dumps(res['where'])}'" + _documented(res))
 		return
@@ -1796,6 +1848,18 @@ def _compute(args, services):
 	      + _documented(res))
 
 
+def _num(x):
+	return '-' if x is None else f'{x:.3g}'
+
+
+def _balance(balance):
+	"""Print the balance of the covariates of the control ring (control.balance): the means and the SMD of each."""
+	if balance:
+		print('balance (SMD, |SMD| > 0.25 an imbalance): ' + '; '.join(
+			f"{k.lower()} {_num(v.get('affected'))} / {_num(v.get('control'))}, SMD {_num(v.get('smd'))}"
+			for k, v in balance.items()))
+
+
 def _recovery(args, services, progress):
 	"""The recovery metrics after a disturbance (services.recovery_metrics): a row per series."""
 	try:
@@ -1810,6 +1874,16 @@ def _recovery(args, services, progress):
 		sys.exit(_error(e, args))
 	_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
 	                           'recovered_pct'])
+	if res.get('ring'):
+		_balance(res['ring'].get('balance'))
+	fits = [(f"{p['affected']} | {p['control']}", p.get('pre_fit')) for p in res.get('pairs') or []] or \
+		[(f"{res['affected']} | {res['control']}", res.get('pre_fit'))]
+	for name, fit in fits:
+		if fit:
+			t = fit.get('trend') or {}
+			print(f"before the event, {name}: r of the anomalies {_num(fit.get('r'))}, sd of the difference "
+			      f"{_num(fit.get('difference_sd'))}, trend of the difference {_num(t.get('sen_per_year'))} per year "
+			      f"(p {_num(t.get('p_value'))})")
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
 	      + _documented(res))

@@ -5,11 +5,12 @@ Lanjarón (2005)."""
 
 import datetime as dt
 import os
+import warnings
 
 import numpy as np
 import pytest
 
-from monitoreo import cli, publish, readme, recovery, references, report, services
+from monitoreo import cli, coverage, publish, readme, recovery, references, report, services
 
 
 def _series(drop, back, years=range(1999, 2021), noise=0.0, seed=0):
@@ -45,14 +46,13 @@ def test_each_pixel_has_the_metrics_of_its_annual_series():
 	assert set(got) == set(recovery.PIXEL_BANDS)
 
 
-def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, equilibrium=recovery.EQUILIBRIUM):
+def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, equilibrium=recovery.EQUILIBRIUM,
+                season=None):
 	"""The bands of pixel_metrics computed as before it used NumPy on all the pixels: metrics on each pixel."""
 	stack = np.asarray(stack, dtype=float)
 	_, rows, cols = stack.shape
 	dates = [dt.date(int(y), 7, 1) for y in years]
-	d = np.array(dates)
-	pre = (d < event) & (d >= recovery.add_years(event, -reference_years))
-	post = d >= event
+	pre, post, _ = recovery.annual_masks(dates, event, reference_years, season)
 	out = {b: np.full((rows, cols), np.nan) for b in recovery.PIXEL_BANDS}
 	for i in range(rows):
 		for j in range(cols):
@@ -64,7 +64,7 @@ def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, e
 				continue
 			k = np.where(have)[0]
 			yy = np.interp(np.arange(k[0], k[-1] + 1), k, y[k])
-			m = recovery.metrics(dates[k[0]:k[-1] + 1], yy, event, 1, reference_years, equilibrium)
+			m = recovery.metrics(dates[k[0]:k[-1] + 1], yy, event, 1, reference_years, equilibrium, season=season)
 			if 'reference' not in m or 'direction' not in m:
 				continue
 			out['reference_median'][i, j] = m['reference']['median']
@@ -126,13 +126,13 @@ def test_the_gaps_are_filled_as_np_interp():
 	"""Two series where a value filled otherwise than np.interp (0.10000000000000002 for 0.1) changed the RRT and the
 	RET of the loop of metrics on each pixel."""
 	a = [0.1, 0.0, np.nan, np.nan, np.nan, np.nan, np.nan, 0.2, -0.2]
-	got = recovery.pixel_metrics(np.array(a)[:, None, None], range(2000, 2009), dt.date(2000, 12, 2), 1, 0.2)
-	want = _one_by_one(np.array(a)[:, None, None], range(2000, 2009), dt.date(2000, 12, 2), 1, 0.2)
-	assert got['RRT_years'][0, 0] == want['RRT_years'][0, 0] == 3.58
+	got = recovery.pixel_metrics(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
+	want = _one_by_one(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
+	assert got['RRT_years'][0, 0] == want['RRT_years'][0, 0] == 3.5
 	b = [0, np.nan, np.nan, 3, 0, np.nan, np.nan, np.nan, np.nan, 1, np.nan, np.nan]
-	got = recovery.pixel_metrics(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2004, 8, 15), 2, 0.5)
-	want = _one_by_one(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2004, 8, 15), 2, 0.5)
-	assert got['RET_years'][0, 0] == want['RET_years'][0, 0] == 3.88
+	got = recovery.pixel_metrics(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
+	want = _one_by_one(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
+	assert got['RET_years'][0, 0] == want['RET_years'][0, 0] == 3.5
 
 
 def test_the_bands_are_documented():
@@ -165,7 +165,7 @@ def test_the_arguments_and_the_command_line(capsys, monkeypatch):
 	with pytest.raises(SystemExit):
 		cli.main(['recovery-map', '--help'])
 	text = ' '.join(capsys.readouterr().out.split())
-	assert '--event' in text and '--season' in text and '--out' in text
+	assert '--event' in text and '--season' in text and '--out' in text and '--ring' in text
 
 
 @pytest.mark.ee
@@ -184,3 +184,68 @@ def test_the_map_of_the_fire_of_lanjaron(tmp_path):
 	assert s['pixels'] > 5000 and s['impact_pct_median'] < -20 and 0 < s['recovered_share'] < 1
 	assert os.path.exists(res['file']) and os.path.exists(res['yearly']) and res['years'][0] == 1999
 	assert res['bands'] == recovery.PIXEL_BANDS
+
+
+def test_the_null_distribution_of_the_control_ring():
+	"""The pixels of the control (2) have no disturbance: the percentiles 2.5 and 97.5 of their impact bound the impact
+	without it, and beyond_null marks the pixels of the affected area (1) outside them; the other bands, of the affected
+	area only."""
+	rng = np.random.default_rng(3)
+	years = list(range(2000, 2021))
+	event = dt.date(2010, 8, 1)
+	t = np.array(years)[:, None, None]
+	stack = 0.6 + rng.normal(0, 0.02, (len(years), 20, 20))
+	zone = np.full((20, 20), 2)
+	zone[5:15, 5:15] = 1
+	zone[:, 0] = 0  # outside both
+	stack = np.where((zone == 1)[None] & (t >= 2011), stack - 0.3 * np.exp(-(t - 2011) / 3), stack)
+	stack[:, 7, 7] = 0.6 + rng.normal(0, 0.02, len(years))  # an affected pixel without any change
+	got = recovery.pixel_metrics(stack, years, event)
+	bands, null = recovery.null_of_control(got, zone == 1, zone == 2)
+	assert null['pixels'] == (zone == 2).sum() and null['impact_p2_5'] < 0 < null['impact_p97_5']
+	assert null['impact_p97_5'] - null['impact_p2_5'] < 0.2 and 0 <= null['recovered_share'] <= 1
+	assert np.isnan(bands['impact'][zone != 1]).all() and np.isfinite(bands['impact'][zone == 1]).all()
+	beyond = bands['beyond_null']
+	assert np.isnan(beyond[zone != 1]).all() and beyond[7, 7] == 0 and beyond[zone == 1].mean() > 0.95
+	assert set(bands) == set(recovery.PIXEL_BANDS) | {'beyond_null'}
+	# without control pixels with an impact: no null, beyond_null empty
+	bands, null = recovery.null_of_control(got, zone == 1, np.zeros_like(zone, dtype=bool))
+	assert null is None and np.isnan(bands['beyond_null']).all()
+
+
+def test_a_short_reference_warns(monkeypatch):
+	"""Fewer than RECOVERY_FEW_YEARS reference years: a RecoveryReferenceWarning with the share of the years of a pixel
+	without change inside median ± MAD (simulated: about 28 % with 3 years, 46 % with 20)."""
+	rng = np.random.default_rng(0)
+	x = rng.normal(size=(200_000, 4))
+	med = np.median(x[:, :3], axis=1)
+	mad = np.median(np.abs(x[:, :3] - med[:, None]), axis=1)
+	assert abs(np.mean(np.abs(x[:, 3] - med) <= mad) - services.RECOVERY_COVERAGE[3]) < 0.01
+	monkeypatch.setattr(services.areas, 'region', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no EE')))
+	for n, warned in ((3, True), (5, False)):
+		with warnings.catch_warnings(record=True) as caught:
+			warnings.simplefilter('always')
+			with pytest.raises(Exception):
+				services.recovery_map({'bbox': [-3.6, 36.9, -3.5, 37.0]}, 'NDVI', 'Landsat', '1999-01-01', '2020-12-31',
+				                      event='2010-08-01', reference_years=n)
+		got = [w for w in caught if issubclass(w.category, coverage.RecoveryReferenceWarning)]
+		assert bool(got) == warned and (not got or '28 %' in str(got[0].message))
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_map_of_the_fire_of_lanjaron_with_its_control_ring(tmp_path):
+	"""The fire of Lanjarón (2005) with a control ring of 1 km around it: the null distribution of its pixels (no fire)
+	has an impact around 0 and most burned pixels are beyond it."""
+	services.init()
+	fire = services.burn_severity({'bbox': [-3.60, 36.88, -3.36, 37.06]}, sensor='Landsat', start='2005-06-01',
+	                              end='2005-09-15', other_start='2005-10-01', other_end='2005-11-30',
+	                              perimeter=str(tmp_path / 'fire.gpkg'), largest=True)
+	with pytest.warns(coverage.RecoveryReferenceWarning):
+		res = services.recovery_map({'file': fire['perimeter'], 'name_field': 'region'}, 'NDVI', 'Landsat',
+		                            '1999-01-01', '2015-12-31', event='2005-09-22', season=['07-01', '09-30'],
+		                            resolution=90, path=str(tmp_path / 'recovery.tif'), ring={'width': 1000})
+	s, null = res['summary'], res['summary']['null']
+	assert null['pixels'] > 500 and null['impact_p2_5'] < 0.05 and null['impact_p97_5'] > -0.05
+	assert s['beyond_null_share'] > 0.5 and s['impact_pct_median'] < -20
+	assert res['bands'][-1] == 'beyond_null' and res['ring']['ha']
