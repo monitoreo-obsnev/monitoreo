@@ -17,6 +17,8 @@ mo_breaks_map(
   direction = "decrease",
   min_magnitude = NULL,
   max_segments = 6,
+  recovery_threshold = 0.25,
+  pval_threshold = 0.05,
   path = NULL,
   where = NULL,
   collection = NULL,
@@ -90,6 +92,12 @@ limit.}
 
 \item{max_segments}{the most segments of the model of a pixel (default 6).}
 
+\item{recovery_threshold}{LandTrendr refuses a recovery faster than \code{1 / recovery_threshold} years (default
+0.25: 4 years at least; 1 for a fast recovery, e.g. a shrubland after a fire).}
+
+\item{pval_threshold}{LandTrendr refuses the models whose F test has a greater p-value (default 0.05; e.g. 0.1
+with few years).}
+
 \item{path}{optional path of the GeoTIFF.}
 
 \item{where}{only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
@@ -125,9 +133,12 @@ a text with commas, \code{"aet, def"}.}
 longitude) or a code such as \code{"EPSG:25830"}.}
 }
 \value{
-A list: file (the GeoTIFF, bands year (the first year of the change), magnitude (negative for a decrease),
-  duration_years (1: abrupt), pre_value, rate, rmse and n_segments), years, summary (pixels, years: the pixels per
-  first year, magnitude_median, abrupt_share), readme, references and credits.
+A list: file (the GeoTIFF, bands year (the first year of the change: the year after its vertex), magnitude
+  (negative for a decrease), duration_years (1: abrupt), pre_value, rate, rmse and n_segments; a pixel whose model
+  has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels,
+  years: the pixels per first year, magnitude_median, abrupt_share, modelled, no_vertex, no_vertex_share),
+  landtrendr (its parameters), warnings (a short series, many pixels without a vertex), readme, references and
+  credits.
 }
 \description{
 The \code{metric} of each year from \code{start} to \code{end} (within \code{season}: the same time each year; 6

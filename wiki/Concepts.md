@@ -2808,7 +2808,11 @@ the classes of the map, labelled with its true class:
    random inside each class of a GeoTIFF of classes in a projected coordinate system: **50 per class at least** (all
    the pixels of a smaller class) and the rest in proportion to its area (100 per class by default; `--points` for
    another total, `--seed` to repeat the draw). It writes a GeoPackage of points at the centres of their pixels with the
-   field `map_class` and the field `reference_class` empty.
+   field `map_class` and the field `reference_class` empty. A warning names the classes with fewer than 50 points (a
+   class of a few pixels gets them all, e.g. 1 point in a class of 1 pixel): merge it with a neighbour class, leave it
+   out of the map or give more points. Its areas (`mapped_ha`) are those of the whole pixels of the GeoTIFF, the map
+   that the sample assesses; those of `burn_severity` weigh the pixels of the edge by the share inside the region, so
+   that a small or narrow class can differ by some % (12 % in a test).
 2. **The labelling**: fill `reference_class` with the **true class** of each point, from the field or from images of
    higher resolution (PNOA orthophotos, very high resolution images), **without looking at the map** (not to copy its
    errors). It is the part that takes time and the one that gives the result its value.
@@ -2836,9 +2840,15 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
 - **The series**: the time series of the variable over the **affected area** from a few years before the event to
   today (monthly is the best; 16 days or annual), its steps without value filled by linear interpolation (`gaps` says
   their share), decomposed with a robust **STL** (Cleveland et al. 1990; MonitorEO computes it with its own code, the
-  same as statsmodels) into seasonality, trend and remainder.
+  same as statsmodels) into seasonality, trend and remainder. **STL is fitted apart before the event and after it**
+  (from the step that holds it): a single fit smooths the trend over a window of 13 months, so that a sudden fall
+  spreads over it and the trend begins to fall some months before the fire (in a fire of September 2022 in the south
+  of Spain, 5 months before), which moved the inflection (tINF, DIT) and lowered the reference (until package
+  0.3.146). With fewer than two years on one side, that side takes the seasonality of the other and, as its trend, the
+  running median of a year (a note says so).
 - **The reference**: the median ± 1 MAD of the series without seasonality in the `reference_years` before the event
-  (3 by default). In an annual series, the years are their windows (the calendar year, or the season): the year whose
+  (3 by default), of the steps that end before it: the month (or the 16 days) that holds the event has images before
+  and after it, so it is neither in the reference nor in the first year after the event. In an annual series, the years are their windows (the calendar year, or the season): the year whose
   window holds the event is neither in the reference nor the first year after it, as part of its images are before
   the event and part after it (a summer from 1 July to 30 September and a fire on 22 September: that summer is out;
   give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference).
@@ -2859,6 +2869,33 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the second feature of the region): the same for the control and for the difference affected − control (a BACI
   design), which removes the variability of the climate of the region; in the difference, whose value is about 0, the
   equilibrium is a change of less than 1 MAD.
+- **The gaps of both areas**: the control and the difference use only the steps with a value in both series, and the
+  metrics fill the gaps of the difference after subtracting them. Until package 0.3.146 each series was filled on its
+  own and then subtracted: where the affected area had a gap and the control did not (snow in winter, a `min_coverage`
+  that one area reaches and the other does not), the line drawn across the gap against the real value of the control
+  made peaks in the difference (+0.2 to +0.4 of NDVI in the winters of a test in Picos de Europa, with 19 % of gaps in
+  the affected area and none in the control), which moved S95 and the MAD. `gaps` in the answer has the share of
+  gaps of each series and of either (the steps the difference fills), with a warning when those of both areas differ
+  by more than 10 points.
+- **Is the impact told apart from a year without the event?** (`placebo`: `placebo=True` in Python, `--placebo` in the
+  command line, `placebo: true` in the MCP server, `placebo = TRUE` in R): the same metrics with **null events**, the
+  same day of each year before the event that has `reference_years` of series before it, each on the series up to the
+  real event (and at most as many years after the null event as the series has after the real one), so that the real
+  disturbance never enters them. It is a placebo in time, as the placebo studies of
+  [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): their values are those of the metrics without any
+  disturbance, as the series varies. `placebo` in the answer has, for each series, the null events and, for each
+  metric (S95, the impacts, DIT, RRT and RET), its value with each of them, the percentile of the observed value among
+  them and, for the impacts, the empirical p-value (1 + the null events with an impact at least as large in absolute
+  value) / (1 + the null events) ([North et al. 2002](https://doi.org/10.1086/341527)). A warning tells an impact of
+  the difference (of the affected area without a control) within the null events (p > 0.05), or fewer than 19 null
+  events, with which the p-value cannot reach 0.05: it needs some 22 years of series before the event. In the late
+  frost of 2017 in the beech forests of Picos de Europa, the impact of the mean series (−3.8 MAD) was within that of
+  200 simulated series without any event (−3.4 to +3.5), while a frost of −0.15 for 60 days gave −11 MAD: there the
+  map of z sees the defoliation, but the recovery metrics of the mean series cannot be read. The null events close to
+  the real one have fewer years after them (`years_after`): a time (DIT, RRT, RET) is compared only with the null
+  events with at least as many years after them as its value, those that did not reach it in their years counted as
+  later (`compared` says with how many). In an annual series the year whose window holds the real event is in no null
+  event.
 - **Several pairs at once** (`pairs`, instead of `affected` and `control`: a list of `[affected, control]`, names of
   features of the region; `monitoreo recovery --pairs '[["fence1", "around1"], ["fence2", "around2"]]'`,
   `mo_recovery_metrics(pairs = list(c("fence1", "around1"), ...))`): the same BACI of each pair in one call, e.g. the
@@ -2895,7 +2932,7 @@ plugin and the Earth Engine app do not have it.
   with 5, 43 % with 10, 46 % with 20; simulated), so that its RRT is partly chance. `recovery_map` warns below 5 years.
 - **The null distribution of the control ring** (`ring`: `ring=True` in Python and R, `--ring` in the command line,
   `ring: true` in the MCP server, or the options of [the control ring](#the-control-ring)): the same metrics on the
-  pixels of the ring around the area, matched by elevation, which had no disturbance. Their values are what the
+  pixels of the ring around the area, matched by strata of elevation and aspect, which had no disturbance. Their values are what the
   metrics give without it: `null` in the summary has its pixels, the share with an RRT and its percentiles 50 and 90,
   and the percentiles 2.5 and 97.5 of its impact (and in %). The band `beyond_null` is 1 on the pixels of the affected
   area whose impact is outside those percentiles (an impact that the undisturbed land does not have), 0 inside; the
@@ -2916,11 +2953,25 @@ to that of the best (the parameters of table 1 of Kennedy et al. 2018). Of the s
 the direction of the disturbance (`direction`: `decrease`, a loss, as the NDVI after a fire, or `increase`) gives the
 bands of the GeoTIFF:
 
-- `year`: the first year of the change (that after the vertex where it starts, as LandTrendr's year of detection);
+- `year`: the first year of the change, the year after the vertex where it starts (the vertex is the last year
+  before it), as LandTrendr's year of detection: a fire of September 2022 seen in the summers is a change of 2023;
 - `magnitude`: the fitted value at its end minus at its start (negative for a decrease), in the unit of the variable;
 - `duration_years`: the years of the segment (1: abrupt, a fire, a harvest; several: gradual, a dieback, a drought);
 - `pre_value`: the fitted value before the change; `rate`: the magnitude per year;
 - `rmse`: the root mean square error of the fit of the whole series; `n_segments`: the segments of the model.
+
+**A model without a vertex is not a break.** LandTrendr keeps a model with vertices only if its F test has a p-value
+below `pval_threshold` (0.05), and it refuses a recovery faster than 1 / `recovery_threshold` years (0.25: 4 years at
+least). With few years, or a fast recovery (a Mediterranean shrubland that regrows in 2 or 3 years after a fire),
+every model with a vertex may be refused, and the pixel keeps a straight line from its first year to its last (one
+segment, `n_segments` 1): in a fire of 2022 in the south of Spain with 9 summers, 45 % of the burned pixels had no
+vertex, and their "greatest change" was a slow line over the whole period instead of the fall of 2023 (its RMSE 0.089
+of NDVI against 0.012 in the rest). Since package 0.3.147 those pixels have no change (only `rmse` and `n_segments`
+1), the summary counts them (`no_vertex`, `no_vertex_share`), and a warning says so when they are more than 20 % of
+the pixels with a model, or when the period has fewer than 15 years (LandTrendr was built and tested on series of 20
+years or more). `recovery_threshold` (1: a recovery of a year allowed) and `pval_threshold` (e.g. 0.1) relax both
+filters (`--recovery-threshold` and `--pval-threshold` in the command line); look at the band `n_segments` after a
+change of them.
 
 **A change is not a disturbance**: every pixel has a greatest change, also the noise of an undisturbed one.
 `min_magnitude` (positive, in the unit of the variable, e.g. 0.1 of NDVI) keeps only the changes at least that big;
@@ -2941,19 +2992,36 @@ affected area, the region (e.g. the perimeter of a fire from `burn_severity`), a
 - **The ring**: the land from `gap` (150 m) to `gap` + `width` (1,500 m) of the affected area, without the land within
   `gap` of `exclude` (a region: other fires or disturbances) and only inside `within` (a region, e.g. the protected
   area).
-- **The matching**: the pixels of both areas only between the percentiles 5 and 95 of the elevation of the affected area
-  (a condition of where added to yours; `match` also takes the slope, or nothing).
+- **The matching, by strata** (`strata`, by default): the pixels of both areas are grouped in strata of elevation
+  (bands of 100 m) and aspect (8 sectors of 45°: north, north-east, east and so on, and the flat pixels apart) of the Copernicus DEM, and the
+  pixels of the ring of each stratum are kept at random (a fixed seed on a grid of 30 m, so that every image and tool
+  keeps the same ones) in the share of
+  that stratum in the affected area: the ring has then the same distribution of elevation and aspect as the affected
+  area. It is a coarsened exact matching ([Iacus, King & Porro 2012](https://doi.org/10.1093/pan/mpr013)) that keeps
+  pixels instead of weighting them, so that it is a condition of where like the others (`{"strata": {...},
+  "affected": <the affected area>}`, in the where of the answer). The strata of the affected area without pixels in
+  the ring, and those with the fewest pixels of the ring for their pixels, up to 5 % of the affected area, are left out
+  of both, so that the affected series loses them too (`strata.dropped_share` says how much; a warning above 5 %, or
+  when fewer than 100 pixels of the ring are kept). The strata are those of pixels of 30 m: a series computed with
+  coarser pixels (MODIS, 250 m and more) mixes several elevations and aspects in each, and its balance may be worse
+  than the SMD of 30 m says (a warning above 60 m). `strata` takes `{"elevation_step": 50, "aspect_classes": 8}` (or 0: no aspect), or `false`: then the pixels of
+  both areas are only those between the percentiles 5 and 95 of the elevation of the affected area (the matching until
+  package 0.3.146; `match` also takes the slope). In a fire of 2022 in the south of Spain, that matching left an SMD
+  of the elevation of 0.86 (see the balance, below).
 - **What it gives**: the series of the affected area, of the ring and of their difference (`affected - control`) in
   `time_series`, and the metrics of the three in `recovery_metrics`; `control_ring` (`monitoreo ring`,
   `mo_control_ring()`) writes both areas to a GeoPackage, with their hectares and the where that matches them.
 
-Around the 3,383 ha burned in Lanjarón in 2005, the ring has 5,142 ha, and the matching takes the pixels between 1,300
-and 2,292 m. The ring is not always of the same ecosystem: check it on the map, and add conditions of where (a land
+Around the 3,383 ha burned in Lanjarón in 2005, the ring has 5,142 ha, and the matching by percentiles took the pixels
+between 1,300 and 2,292 m. The ring is not always of the same ecosystem: check it on the map, and add conditions of where (a land
 cover) or draw another control when it differs. The unburned islands inside the perimeter farther than `gap` from the
 burned land are part of the ring, as in the EVEREST cases.
 
-**Is it a good control?** The matching by percentiles trims the tails of the elevation, but it does not make its
-distribution inside them equal, nor the other covariates. So every analysis with the ring checks two things:
+**Is it a good control?** The strata make the distribution of the elevation and the aspect equal, within their bands
+and sectors, but not that of the slope nor of the vegetation (the percentiles, without strata, only trimmed the tails
+of the elevation). Coarse strata leave differences inside them: with 4 sectors of 90°, the west sector of the ring of
+Lanjarón faced more to the north-west than the burned land, and the northness differed by 0.24 standard deviations;
+with 8 sectors, by 0.03 (and the elevation by 0.01). So every analysis with the ring checks two things:
 
 - **The balance of the pixels** (`balance` in the answer of `control_ring` and in `ring` of `time_series` and
   `recovery_metrics`; a line under the ring in the Earth Engine app): the mean of the elevation, the slope and the

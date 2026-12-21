@@ -35,8 +35,10 @@ Concepts) explains each one.
   of the years before).
 - **Control**: `control_ring` with the affected area as the region (`gap` 150 m, `width` 1500 m by default;
   `exclude` other disturbances, e.g. `{"effis_id": [...]}`; `within` the park): a GeoPackage with `affected` and
-  `control`, and a `where` that matches the pixels of both by elevation (percentiles 5 to 95 of the affected area). Add
-  `ASPECT` to the `where` when the fire burned one slope. Or simply `ring: true` in `time_series` and
+  `control`, and a `where` that matches the pixels of both by strata of elevation (100 m) and aspect (8 sectors of 45°): the
+  control pixels of each stratum are kept at random in the share of that stratum in the affected area (a coarsened
+  exact matching; `strata: false` for the percentiles 5 to 95 of the elevation alone, the method until v0.3.146). Read
+  its `balance` (SMD below 0.25) and `strata.dropped_share`. Or simply `ring: true` in `time_series` and
   `recovery_metrics`.
 - Leave out the land covers that do not belong (water, built-up) with a `where` on a land cover map, e.g.
   `{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}`; split ecosystems with Dynamic World or CORINE.

@@ -8,9 +8,16 @@ The series (rows of time_series, a step monthly, 16-day or annual) is put on a r
 interpolation (their share is in the answer). Then:
 
 - STL (Cleveland et al. 1990, robust; monitoreo.stl) with windows of the seasonal and the trend smoothers equal to the
-  smallest odd number greater than the steps per year (13 monthly, 25 of 16 days); the deseasonalized series is the
-  series minus its seasonal component. An annual series has no seasonality: its trend is a running median of 3 years.
-- The reference: the median ± 1 MAD of the deseasonalized series in the REFERENCE_YEARS before the event.
+  smallest odd number greater than the steps per year (13 monthly, 25 of 16 days), fitted apart on the steps before
+  the event and on those from the step that holds it (split_stl): a loess across the event spreads its fall over the
+  window of the trend, so that the trend of a single fit begins to fall months before the event (it moved tINF and
+  DIT, and lowered the reference; until v0.3.146). A part shorter than two years takes the seasonal component of the
+  other (the mean of each month, or 16 days) and, as its trend, the running median of a year of its deseasonalized
+  values (a note says so). The deseasonalized series is the series minus its seasonal component. An annual series
+  has no seasonality: its trend is a running median of 3 years.
+- The reference: the median ± 1 MAD of the deseasonalized series in the REFERENCE_YEARS before the event, of the steps
+  that end on the event or before it (the step that holds the event, a month with images before and after it, is in
+  neither the reference nor the steps after the event, as the year of an annual series: annual_masks).
 - S95 = reference median - percentile 95 of the deseasonalized series in the first year after the event (S05 with
   the percentile 5): the direction of the change is that of the median of that year, and the extreme (percentile 5
   in a drop, 95 in a rise) gives the impact, in % of the reference median and in MADs.
@@ -113,10 +120,9 @@ def annual_masks(dates, event, reference_years, season=None):
 	return pre, post, year1
 
 
-def regular(rows, step):
-	"""(dates, values, share of gaps) of ROWS ([{date, value}]) on the regular grid of STEP (the first day of each month,
-	the start of each 16 days from 1 January, 1 July of each year), the steps without value filled by linear
-	interpolation and, before the first or after the last value, with the nearest one."""
+def _grid(rows, step):
+	"""(dates, values) of ROWS ([{date, value}]) on the regular grid of STEP (see regular), NaN in the steps without a
+	value (the mean of the values of a step)."""
 	pts = {}
 	for r in rows:
 		if r.get('value') is None or (isinstance(r['value'], float) and math.isnan(r['value'])):
@@ -126,19 +132,114 @@ def regular(rows, step):
 			if step == '16-day' else d.year
 		pts.setdefault(k, []).append(float(r['value']))
 	if not pts:
-		return [], np.array([]), 1.0
+		return [], np.array([])
 	keys = np.arange(min(pts), max(pts) + 1)
 	vals = np.array([np.mean(pts[k]) if k in pts else np.nan for k in keys])
-	gaps = float(np.isnan(vals).mean())
-	have = ~np.isnan(vals)
-	vals = np.interp(keys, keys[have], vals[have])
 	if step == 'monthly':
 		dates = [dt.date(int(k // 12), int(k % 12) + 1, 1) for k in keys]
 	elif step == '16-day':
 		dates = [dt.date(int(k // 23), 1, 1) + dt.timedelta(days=int(k % 23) * 16) for k in keys]
 	else:
 		dates = [dt.date(int(k), 7, 1) for k in keys]
+	return dates, vals
+
+
+def regular(rows, step):
+	"""(dates, values, share of gaps) of ROWS ([{date, value}]) on the regular grid of STEP (the first day of each month,
+	the start of each 16 days from 1 January, 1 July of each year), the steps without value filled by linear
+	interpolation and, before the first or after the last value, with the nearest one."""
+	dates, vals = _grid(rows, step)
+	if not dates:
+		return [], np.array([]), 1.0
+	gaps = float(np.isnan(vals).mean())
+	have = ~np.isnan(vals)
+	keys = np.arange(len(vals))
+	vals = np.interp(keys, keys[have], vals[have])
 	return dates, vals, gaps
+
+
+def observed(rows, step):
+	"""{date of the regular grid of STEP: value} of the steps of ROWS with a value (not filled)."""
+	dates, vals = _grid(rows, step)
+	return {x: float(v) for x, v in zip(dates, vals) if not np.isnan(v)}
+
+
+def gaps(rows_a, rows_b, step):
+	"""The gaps of the affected area A and the control B on the steps of the regular grid of STEP from the first to the
+	last step with a value in either: {'affected', 'control' (the share of those steps without a value in each),
+	'union' (without a value in one of them at least: the steps that their difference fills)}."""
+	a, b = observed(rows_a, step), observed(rows_b, step)
+	every = sorted(set(_grid(rows_a, step)[0]) | set(_grid(rows_b, step)[0]))
+	if not every:
+		return {'affected': 1.0, 'control': 1.0, 'union': 1.0}
+	n = len(every)
+	return {'affected': round(sum(x not in a for x in every) / n, 3), 'control': round(sum(x not in b for x in every) / n, 3),
+	        'union': round(sum(x not in a or x not in b for x in every) / n, 3)}
+
+
+GAPS_APART = 0.1  # a warning when the shares of gaps of the affected area and of its control differ by more
+
+
+def gaps_warning(g, affected='affected', control='control'):
+	"""The text of the warning of the gaps G (gaps) of AFFECTED and CONTROL, or None."""
+	if not g or abs(g['affected'] - g['control']) <= GAPS_APART:
+		return None
+	return (f"the series of {affected} has {100 * g['affected']:.0f} % of gaps and that of its control {control} "
+	        f"{100 * g['control']:.0f} %: their difference uses only the steps with a value in both, and fills the rest "
+	        f"({100 * g['union']:.0f} %) by interpolation; gaps that differ so much (snow, clouds, a min_coverage that one "
+	        'area does not reach) make the control a weak reference of the same dates')
+
+
+def step_ends(dates):
+	"""The day after the last of the step of each of DATES (a regular grid, see regular): the date of the next step, and
+	for the last one, its date plus the length of the step before it."""
+	d = list(dates)
+	if len(d) < 2:
+		return np.array(d)
+	return np.array(d[1:] + [d[-1] + (d[-1] - d[-2])])
+
+
+def _position(dates, per):
+	"""The position in the year of each of DATES of a series of PER steps a year: the month (0 to 11) or the 16 days (0 to
+	22)."""
+	return np.array([x.month - 1 if per == 12 else (x.timetuple().tm_yday - 1) // 16 for x in dates])
+
+
+def split_stl(dates, y, event, per, window):
+	"""STL (see the module) of Y on DATES fitted apart before the EVENT (the steps that end on it or before it) and from
+	the step that holds it: (seasonal, trend, notes). A part shorter than two years and a step takes the seasonal
+	component of the other (its mean at each position of the year) and, as its trend, the running median of WINDOW steps
+	of its deseasonalized values; with both parts that short, a single fit of the whole series (and a note)."""
+	y = np.asarray(y, dtype=float)
+	k = int((step_ends(dates) <= event).sum())  # the steps before the event come first: a regular grid
+	parts = [(0, k), (k, len(y))]
+	fits = {}
+	for a, b in parts:
+		if b - a >= 2 * per + 1:
+			season, tr, _ = stl.stl(y[a:b], per, seasonal=window, trend=window, robust=True)
+			fits[a] = (season, tr)
+	if not fits:
+		season, tr, _ = stl.stl(y, per, seasonal=window, trend=window, robust=True)
+		return season, tr, ['STL of the whole series: fewer than two years before and after the event, so its trend '
+		                    'begins to change before the event']
+	pos = _position(dates, per)
+	notes = []
+	season, tr = np.zeros(len(y)), np.zeros(len(y))
+	for (a, b), name in zip(parts, ('before', 'after')):
+		if b <= a:
+			continue
+		if a in fits:
+			season[a:b], tr[a:b] = fits[a]
+			continue
+		other_a = [x for x in fits][0]
+		other_b = dict(parts)[other_a]
+		other = fits[other_a][0]
+		clim = {p: float(np.mean(other[pos[other_a:other_b] == p])) for p in set(pos[other_a:other_b].tolist())}
+		season[a:b] = [clim.get(p, 0.0) for p in pos[a:b]]
+		tr[a:b] = _rolling_median(y[a:b] - season[a:b], window)
+		notes.append(f'fewer than two years {name} the event: the seasonal component there is that of the other years, '
+		             'and its trend a running median of a year')
+	return season, tr, notes
 
 
 def _rolling_median(x, window):
@@ -165,7 +266,9 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		if len(y) < 2 * per + 1:
 			out['notes'].append('the series is too short for STL (two years at least)')
 			return out
-		season, tr, _ = stl.stl(y, per, seasonal=window, trend=window, robust=True)
+		season, tr, notes = split_stl(dates, y, event, per, window)
+		out['notes'] += notes
+		tr = np.where(np.isfinite(tr), tr, y - season)  # the ends of a running median of a short part
 		sa = y - season
 	else:  # annual: no seasonality
 		season = np.zeros(len(y))
@@ -174,8 +277,8 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	d = np.array(dates)
 	if per == 1:
 		in_ref, post, in_year1 = annual_masks(dates, event, reference_years, months)
-	else:
-		in_ref = (d < event) & (d >= add_years(event, -reference_years))
+	else:  # the step that holds the event (it ends after it, begins before it) is in neither
+		in_ref = (step_ends(dates) <= event) & (d >= add_years(event, -reference_years))
 		post = d >= event
 		in_year1 = post & (d < add_years(event, 1))
 	pre = sa[in_ref]
@@ -264,9 +367,9 @@ def anomalies(dates, y, event, step, season=None):
 	z = np.full(len(y), np.nan)
 	if step == 'annual':
 		before, post, year1 = annual_masks(dates, event, len(dates) + 1, season)
-	else:
-		before = d < event
-		post = ~before
+	else:  # the step that holds the event is in neither
+		before = step_ends(dates) <= event
+		post = d >= event
 		year1 = post & (d < add_years(event, 1))
 	least = 3 if step == 'annual' else 2  # as the script: more than 2 years before an annual series
 	for k in set(key.tolist()):
@@ -349,36 +452,132 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 	return m
 
 
+# The null events (placebos in time): the metrics of fictitious events on the same day of each year before the event
+PLACEBO_METRICS = ('S95', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years')
+PLACEBO_TWO_SIDED = ('impact', 'impact_pct', 'impact_mad')  # p-values of |value| (the impact, both directions)
+PLACEBO_TIMES = ('DIT_years', 'RRT_years', 'RET_years')  # years: compared with the null events that had as many after
+PLACEBO_MIN = 19  # fewer null events cannot give an empirical p-value of 0.05 or less ((1 + 0) / (1 + 19))
+
+
+def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
+            season=None):
+	"""The metrics of the series ROWS (of STEP) with null events, a placebo in time: the same day as the EVENT in each
+	year before it with REFERENCE_YEARS of series before it, each on the series that ends before the step that holds the
+	real event and at most as many whole years after the null event as the series has after the real one (at least 1),
+	so that the real disturbance never enters them. They are the distribution of each metric without a disturbance, as
+	the series varies: an observed value inside it is not told apart from a year without any event (e.g. a short
+	defoliation in a 16-day series with snow), as the placebo studies of Abadie et al. (2010), here in time. OBSERVED: the metrics of the real event (of_series). Returns
+	{'events': [null events], 'years_after': [years of series after each], 'n', 'metrics': {metric of PLACEBO_METRICS:
+	{'observed', 'null' (a value per null event, None where it has none: no recovery within its years), 'percentile'
+	(the % of the null values below the observed one), 'p_value' (the impacts: (1 + the null values with |value| at
+	least |observed|) / (1 + those with a value), North et al. 2002), 'compared' (the null values it is compared with)}}},
+	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
+	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
+	after them as its value, those without a value (not reached in their years) counted as later."""
+	dates, _ = _grid(rows, step)
+	if not dates:
+		return None
+	ends = step_ends(dates)
+	held = [d for d, e in zip(dates, ends) if d <= event < e]
+	cut = held[0] if held else event  # the start of the step that holds the event
+	after = max(1, int((ends[-1] - event).days // 365.25))
+	first = dates[0]
+	events, years, got = [], [], []
+	k = 1
+	while True:
+		e = add_years(event, -k)
+		if add_years(e, -reference_years) < first:
+			break
+		end = min(add_years(e, after), cut)
+		part = [r for r in rows if _before(r, end, event, step, season)]
+		m = of_series(part, step, e, reference_years, equilibrium, relative, season)
+		events.append(str(e))
+		years.append(years_between(e, end))
+		got.append(m)
+		k += 1
+	if not events:
+		return None
+	out = {'events': events[::-1], 'years_after': years[::-1], 'n': len(events), 'metrics': {}}
+	got = got[::-1]
+	window = years[::-1]
+	for name in PLACEBO_METRICS:
+		null = [m.get(name) for m in got]
+		null = [None if v is None or (isinstance(v, float) and math.isnan(v)) else round(float(v), 4) for v in null]
+		obs = (observed or {}).get(name)
+		item = {'observed': None if obs is None else round(float(obs), 4), 'null': null, 'percentile': None,
+		        'p_value': None, 'compared': 0}
+		if obs is not None and name in PLACEBO_TIMES:
+			# a time: only against the null events with at least as many years after them, where one without a value
+			# (no inflection, recovery or equilibrium in its years) is later than the observed one (right-censored)
+			pool = [math.inf if v is None else v for v, w in zip(null, window) if w >= obs]
+		else:
+			pool = [v for v in null if v is not None]
+		item['compared'] = len(pool)
+		if obs is not None and pool:
+			item['percentile'] = round(100 * sum(v < obs for v in pool) / len(pool), 1)
+			if name in PLACEBO_TWO_SIDED:
+				item['p_value'] = round((1 + sum(abs(v) >= abs(obs) for v in pool)) / (1 + len(pool)), 4)
+		out['metrics'][name] = item
+	return out
+
+
+def _before(row, end, event, step, season):
+	"""Whether the ROW of a series of STEP is in the series of a null event that ends on END: dated before END and,
+	in an annual series, of a year whose window (year_window with SEASON) ends on the real EVENT or before it (a row of
+	an annual series is dated at the start of its window: that of the year of a fire of September begins before the
+	start of its step on the grid, 1 July)."""
+	d = dt.date.fromisoformat(str(row['date'])[:10])
+	if d >= end:
+		return False
+	return step != 'annual' or year_window(d.year, season)[1] <= event
+
+
+def placebo_warning(p, series='the series'):
+	"""The text of the warning of a PLACEBO (placebo) of SERIES, or None: an impact that the null events reach, or
+	too few null events to tell it apart from them at 0.05."""
+	if not p:
+		return None
+	item = p['metrics'].get('impact_mad') or {}
+	if item.get('p_value') is None:
+		return None
+	if item['compared'] < PLACEBO_MIN:
+		return (f"only {item['compared']} null events in {series}: the p-value of its impact ({item['observed']:+.3g} "
+		        f"MAD) among them is {item['p_value']:.2f}, and cannot go below {1 / (1 + item['compared']):.2f}; a "
+		        'longer series before the event gives more')
+	if item['p_value'] > 0.05:
+		return (f"the impact of {series} ({item['observed']:+.3g} MAD) is within those of {item['compared']} null "
+		        f"events on the same day of the years before (p {item['p_value']:.2f}): its severity and recovery times "
+		        'are not told apart from a year without any disturbance')
+	return None
+
+
 def common(rows_a, rows_b, step):
-	"""The rows of B (its regular grid, filled) on the steps that A has too: the control on the dates of the affected
-	area, as the script computed its metrics."""
-	da, _, _ = regular(rows_a, step)
-	db, yb, _ = regular(rows_b, step)
-	a = set(da)
-	return [{'date': str(x), 'value': float(v)} for x, v in zip(db, yb) if x in a]
+	"""The rows of B on the steps of the regular grid of STEP with a value in both A and B (not filled): the control
+	with the gaps of the affected area too, so that both are filled alike."""
+	a, b = observed(rows_a, step), observed(rows_b, step)
+	return [{'date': str(x), 'value': v} for x, v in sorted(b.items()) if x in a]
 
 
 def difference(rows_a, rows_b, step):
-	"""The rows of the difference A - B on the steps that both have (dates of the regular grid)."""
-	da, ya, _ = regular(rows_a, step)
-	db, yb, _ = regular(rows_b, step)
-	b = dict(zip(db, yb))
-	return [{'date': str(x), 'value': float(v - b[x])} for x, v in zip(da, ya) if x in b]
+	"""The rows of the difference A - B on the steps of the regular grid of STEP with a value in both (not filled: the
+	metrics fill the gaps of the difference, not those of each series before subtracting them, which made peaks
+	where only one of them had a gap)."""
+	a, b = observed(rows_a, step), observed(rows_b, step)
+	return [{'date': str(x), 'value': v - b[x]} for x, v in sorted(a.items()) if x in b]
 
 
 def pre_fit(rows_a, rows_b, step, event):
 	"""How the control B followed the affected area A before the EVENT (the assumption of a BACI design, Stewart-Oaten
 	et al. 1986, doi 10.2307/1939815: before it, their difference is stable), on the steps of the regular grid of STEP
-	that both have, of the years before that of the event: {'steps', 'r' (Pearson's correlation of their anomalies,
-	each value minus the mean of the same month or 16 days of those years in its series; the values themselves in an
+	with a value in both (not filled), of the years before that of the event: {'steps', 'r' (Pearson's correlation of
+	their anomalies, each value minus the mean of the same month or 16 days of those years in its series; the values
+	themselves in an
 	annual series: the seasons alone would correlate any two series), 'difference_sd' (the standard deviation of the
 	difference A - B: the noise against which its change after the event is seen), 'trend' (the Mann-Kendall test and
 	the Sen slope of the yearly means of the difference: a significant trend is a control that did not follow the
 	affected area)}, the values None where they cannot be computed (r with fewer than 3 steps)."""
-	da, ya, _ = regular(rows_a, step)
-	db, yb, _ = regular(rows_b, step)
-	b = dict(zip(db, yb))
-	keep = [(x, v, b[x]) for x, v in zip(da, ya) if x in b and x.year < event.year]
+	a, b = observed(rows_a, step), observed(rows_b, step)
+	keep = [(x, v, b[x]) for x, v in sorted(a.items()) if x in b and x.year < event.year]
 	out = {'steps': len(keep), 'r': None, 'difference_sd': None, 'trend': None}
 	if not keep:
 		return out

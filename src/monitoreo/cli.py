@@ -28,7 +28,7 @@
                                                      the greatest change of each pixel (LandTrendr): its year,
                                                      magnitude and duration
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
-                                                     the control ring of an affected area, matched by elevation
+                                                     the control ring of an affected area, matched by strata of elevation and aspect
     monitoreo accuracy-sample MAP.tif [--points N] [--out F.gpkg] [--seed 0]
                                                      a stratified random sample of a map of classes to label with
                                                      their true class (without Earth Engine)
@@ -328,29 +328,45 @@ def _ring_options(p, name='--ring', help=None):
 	"""The options of the control ring (monitoreo.control) of the parser P (HELP: that of the option NAME)."""
 	p.add_argument(name, action='store_true',
 	               help=help or 'the region is the affected area: also the series of a control ring around it (its '
-	                            'pixels matched by elevation, percentiles 5 to 95 of the affected area) and of their '
-	                            'difference')
+	                            'pixels matched by strata of elevation and aspect) and of their difference')
 	p.add_argument('--ring-gap', type=float, metavar='M', help='metres between the affected area and the ring (150)')
 	p.add_argument('--ring-width', type=float, metavar='M', help='width of the ring in metres (1500)')
 	p.add_argument('--ring-exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
 	p.add_argument('--ring-within', metavar='JSON', help='a region the ring stays inside, e.g. the protected area')
 	p.add_argument('--ring-match', nargs='*', metavar='VARIABLE',
-	               help='fixed layers that match the pixels, ELEVATION (the default) and SLOPE; none: no matching')
+	               help='fixed layers whose percentiles 5 to 95 in the affected area also keep the pixels, ELEVATION and '
+	                    'SLOPE (none by default; ELEVATION with --ring-no-strata)')
+	p.add_argument('--ring-strata', nargs=2, type=float, metavar=('METRES', 'SECTORS'),
+	               help='the strata that match the pixels of the ring to those of the affected area: bands of elevation '
+	                    'of METRES and SECTORS of aspect (0, 4 or 8; default 100 8)')
+	p.add_argument('--ring-no-strata', action='store_true',
+	               help='no strata: the pixels of the ring only within the percentiles 5 to 95 of the elevation of the '
+	                    'affected area (the method until v0.3.146)')
 
 
 def _ring(args):
 	"""The option ring of the services from the options of _ring_options: None without --ring."""
 	if not getattr(args, 'ring', False):
-		given = [o for o in ('ring_gap', 'ring_width', 'ring_exclude', 'ring_within', 'ring_match')
-		         if getattr(args, o, None) is not None]
+		given = [o for o in ('ring_gap', 'ring_width', 'ring_exclude', 'ring_within', 'ring_match', 'ring_strata')
+		         if getattr(args, o, None) is not None] + (['ring_no_strata'] if getattr(args, 'ring_no_strata', False)
+		                                                   else [])
 		if given:
 			sys.exit(f"ERROR: {', '.join('--' + g.replace('_', '-') for g in given)}: only with --ring")
 		return None
 	out = {'gap': args.ring_gap, 'width': args.ring_width,
 	       'exclude': json.loads(args.ring_exclude) if args.ring_exclude else None,
 	       'within': json.loads(args.ring_within) if args.ring_within else None,
-	       'match': args.ring_match}
+	       'match': args.ring_match, 'strata': _strata(args.ring_strata, args.ring_no_strata)}
 	return {k: v for k, v in out.items() if v is not None} or True
+
+
+def _strata(given, off):
+	"""The option strata of the control ring from --strata METRES SECTORS and --no-strata (GIVEN, OFF)."""
+	if off and given:
+		sys.exit('ERROR: give the strata or no strata, not both')
+	if off:
+		return False
+	return {'elevation_step': given[0], 'aspect_classes': int(given[1])} if given else None
 
 
 FILTER_HELP = {  # the pixel filters that can be turned off (sensors.FILTERS): all of them on by default
@@ -704,6 +720,11 @@ def main(argv=None):
 	stdout = sys.stdout
 	try:
 		out = _main(argv)
+	except ImportError as e:
+		from .areas import gdal_message, is_gdal_missing
+		if not is_gdal_missing(e):
+			raise
+		sys.exit(f'ERROR: {gdal_message()}')
 	finally:
 		sys.stdout = stdout  # (--json: the rest went to the standard error)
 	if JSON_TABLES is not None:
@@ -850,7 +871,7 @@ def _main(argv):
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
 	_ring_options(p, help='the region is the affected area: also the metrics of the pixels of a control ring around '
-	                      'it (matched by elevation), without the disturbance, as their distribution without it (null), '
+	                      'it (matched by strata of elevation and aspect), without the disturbance, as their distribution without it (null), '
 	                      'and the band beyond_null')
 	computes['breaks-map'] = p = sub.add_parser('breaks-map', help='the greatest change of each pixel with LandTrendr '
 	                                                               '(Kennedy et al. 2010, 2018): its year, magnitude '
@@ -870,9 +891,16 @@ def _main(argv):
 	               help='only the changes at least this big (positive, in the unit of the variable, e.g. 0.1 of NDVI): '
 	                    'every pixel has a greatest change, also its noise')
 	p.add_argument('--max-segments', type=int, default=6, help='the most segments of the model of a pixel (6)')
+	p.add_argument('--recovery-threshold', type=float, default=0.25, metavar='VALUE',
+	               help='LandTrendr refuses a recovery faster than 1 / VALUE years (0.25: 4 years at least; 1: a year, '
+	                    'for a fast recovery such as a shrubland after a fire)')
+	p.add_argument('--pval-threshold', type=float, default=0.05, metavar='P',
+	               help='LandTrendr refuses the models whose F test has a greater p-value (0.05; e.g. 0.1 with few '
+	                    'years)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
-	p.add_argument('--out', help='GeoTIFF of the bands year, magnitude, duration_years, pre_value, rate, rmse and '
-	                             'n_segments')
+	p.add_argument('--out', help='GeoTIFF of the bands year (the first year of the change, after its vertex), '
+	                             'magnitude, duration_years, pre_value, rate, rmse and n_segments (a pixel whose model '
+	                             'has no vertex has only rmse and n_segments 1)')
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -881,7 +909,13 @@ def _main(argv):
 	p.add_argument('--width', type=float, default=1500, help='width of the ring in metres (1500)')
 	p.add_argument('--exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
 	p.add_argument('--within', metavar='JSON', help='a region the ring stays inside, e.g. the protected area')
-	p.add_argument('--match', nargs='*', metavar='VARIABLE', help='fixed layers that match the pixels (ELEVATION, SLOPE)')
+	p.add_argument('--match', nargs='*', metavar='VARIABLE',
+	               help='fixed layers whose percentiles 5 to 95 in the affected area also keep the pixels (ELEVATION, '
+	                    'SLOPE; none by default, ELEVATION with --no-strata)')
+	p.add_argument('--strata', nargs=2, type=float, metavar=('METRES', 'SECTORS'),
+	               help='the strata that match the pixels of the ring to those of the affected area: bands of elevation '
+	                    'of METRES and SECTORS of aspect (0, 4 or 8; default 100 8)')
+	p.add_argument('--no-strata', action='store_true', help='no strata: only the percentiles of --match')
 	computes['recovery'] = p = sub.add_parser('recovery', help='severity and recovery after a disturbance (Marcos et al. '
 	                                                           '2023): S95, DIT, RRT, RET of the affected area, its control '
 	                                                           'and their difference')
@@ -906,6 +940,9 @@ def _main(argv):
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05,
 	               help='relative change of the yearly medians below which the series is stable, RET (default 0.05)')
+	p.add_argument('--placebo', action='store_true',
+	               help='also the metrics of null events, the same day of each year before the event (a placebo in '
+	                    'time): the p-value of the impact and the percentile of each metric among them')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
 	p.add_argument('--scale', type=float)
 	p.add_argument('--csv')
@@ -1801,28 +1838,38 @@ def _compute(args, services):
 	if args.cmd == 'breaks-map':
 		try:
 			res = services.breaks_map(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
-			                          resolution=args.resolution, direction=args.direction,
-			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments, path=args.out,
-			                          where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection
+			                          season=args.season, resolution=args.resolution, direction=args.direction,
+			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments,
+			                          recovery_threshold=args.recovery_threshold, pval_threshold=args.pval_threshold,
+			                          path=args.out, where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection
 		except ValueError as e:
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
 		years = ', '.join(f'{y}: {n:,}' for y, n in sorted(s['years'].items(), key=lambda x: -x[1])[:5])
 		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (
 			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; abrupt "
-			f"(one year) {100 * s['abrupt_share']:.0f} %" if s['pixels'] else ''))
+			f"(one year) {100 * s['abrupt_share']:.0f} %" if s['pixels'] else '')
+		      + (f"; {s['no_vertex']:,} pixels ({100 * s['no_vertex_share']:.0f} %) without a vertex in their model"
+		         if s.get('no_vertex') else ''))
 		print(f"\n{res['title']} | GeoTIFF {res['file']} (bands {', '.join(res['bands'])})" + _documented(res))
 		return
 	if args.cmd == 'ring':
 		try:
 			res = services.control_ring(json.loads(args.region), args.gap, args.width,
 			                            json.loads(args.exclude) if args.exclude else None,
-			                            json.loads(args.within) if args.within else None, args.match, path=args.out)
+			                            json.loads(args.within) if args.within else None, args.match, path=args.out,
+			                            strata=_strata(args.strata, args.no_strata) if args.strata or args.no_strata
+			                            else True)
 		except ValueError as e:
 			sys.exit(_error(e, args))
 		for name, ha in res['ha'].items():
 			print(f'{name}: {ha:,.1f} ha')
-		print('matched: ' + ('; '.join(f'{k} {v[0]:g} to {v[1]:g}' for k, v in res['match'].items()) or 'nothing'))
+		st = res.get('strata')
+		print('matched: ' + ('; '.join([f'{k} {v[0]:g} to {v[1]:g}' for k, v in res['match'].items()]
+		                               + ([f"{st['strata']} strata of {st['elevation_step']:g} m and "
+		                                   f"{st['aspect_classes']} sectors of aspect ({100 * st['control_share']:.0f} % "
+		                                   f"of the ring kept, {100 * st['dropped_share']:.1f} % of the affected area "
+		                                   'left out)'] if st else [])) or 'nothing'))
 		_balance(res.get('balance'))
 		print(f"\n{res['title']} | {res['file']} | region: {{\"file\": \"{res['file']}\", \"name_field\": \"region\"}} "
 		      f"with --where '{json.dumps(res['where'])}'" + _documented(res))
@@ -1869,7 +1916,7 @@ def _recovery(args, services, progress):
 		                                reference_years=args.reference_years, equilibrium=args.equilibrium,
 		                                min_coverage=args.min_coverage, csv=args.csv, chart=args.png, progress=progress,
 		                                ring=_ring(args), pairs=json.loads(args.pairs) if args.pairs else None,
-		                                where=_where(args), **args.source)
+		                                placebo=args.placebo, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
@@ -1884,6 +1931,21 @@ def _recovery(args, services, progress):
 			print(f"before the event, {name}: r of the anomalies {_num(fit.get('r'))}, sd of the difference "
 			      f"{_num(fit.get('difference_sd'))}, trend of the difference {_num(t.get('sen_per_year'))} per year "
 			      f"(p {_num(t.get('p_value'))})")
+	gaps = [(f"{p['affected']} | {p['control']}", p.get('gaps')) for p in res.get('pairs') or []] or \
+		[(f"{res['affected']} | {res['control']}", res.get('gaps'))]
+	for name, g in gaps:
+		if g:
+			print(f"gaps, {name}: {100 * g['affected']:.0f} % and {100 * g['control']:.0f} %, {100 * g['union']:.0f} % "
+			      'in either (filled in the difference)')
+	nulls = [(f"{p['affected']} - {p['control']}", p.get('placebo')) for p in res.get('pairs') or []] or \
+		[(res['affected'] if not res.get('control') else f"{res['affected']} - {res['control']}", res.get('placebo'))]
+	for name, placebo in nulls:
+		got = (placebo or {}).get('difference' if (placebo or {}).get('difference') else 'affected')
+		if got:
+			im = got['metrics']['impact_mad']
+			rrt = got['metrics']['RRT_years']
+			print(f"null events, {name}: {got['n']} ({got['events'][0]} to {got['events'][-1]}); impact "
+			      f"{_num(im['observed'])} MAD, p {_num(im['p_value'])}; RRT percentile {_num(rrt['percentile'])}")
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | years from the event; RRT empty: not recovered yet" + files
 	      + _documented(res))

@@ -714,7 +714,7 @@ m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # the drop (in the unit 
 r['metrics']['difference']                   # those of the affected area minus its control ring (BACI)
 
 ring = mo.control_ring(burned, path='lanjaron_control.gpkg')   # both areas, to see them on a map
-ring['ha'], ring['where']                    # their hectares, and the condition that matches their pixels by elevation
+ring['ha'], ring['where']                    # their hectares, and the conditions that match their pixels by elevation and aspect
 
 mo.recovery_map(burned, 'NDVI', 'Landsat', '1999-01-01', '2025-12-31', event='2005-09-22',
                 season=['07-01', '09-30'], path='recovery.tif')   # RRT_years and the others, a band each

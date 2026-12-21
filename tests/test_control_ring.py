@@ -10,10 +10,23 @@ from monitoreo import cli, control, references, report, services
 
 
 def test_the_options_of_the_ring():
-	assert control.check(True) == control.DEFAULTS
+	default = control.check(True)
+	assert default == dict(control.DEFAULTS, match=[], strata={'elevation_step': 100.0, 'aspect_classes': 8})
+	assert control.check({}) == default
 	opts = control.check({'gap': '0', 'width': 800, 'match': 'slope'})
 	assert (opts['gap'], opts['width'], opts['match']) == (0.0, 800.0, ['SLOPE'])
 	assert control.check({'match': []})['match'] == []
+	# without strata, the percentiles of the elevation (the method until v0.3.146)
+	assert control.check({'strata': False}) == dict(control.DEFAULTS, match=['ELEVATION'], strata=None)
+	assert control.check({'strata': {'elevation_step': '50', 'aspect_classes': 8}})['strata'] == \
+		{'elevation_step': 50.0, 'aspect_classes': 8}
+	assert control.check({'strata': {'aspect_classes': 0}})['strata'] == {'elevation_step': 100.0, 'aspect_classes': 1}
+	for bad, match in (({'strata': 'yes'}, 'strata is true'), ({'strata': {'step': 1}}, 'strata takes'),
+	                   ({'strata': {'aspect_classes': 3}}, 'aspect_classes 0 or 1'),
+	                   ({'strata': {'elevation_step': 0}}, 'more than 0 metres'),
+	                   ({'strata': {'elevation_step': 'x'}}, 'elevation_step \\(metres')):
+		with pytest.raises(ValueError, match=match):
+			control.check(bad)
 	for bad, match in (({'width': 0}, 'width'), ({'gap': -1}, 'gap'), ({'size': 3}, 'unknown options size'),
 	                   ({'match': ['NDVI']}, 'match takes'), ('yes', 'true, or the options'),
 	                   ({'width': 'wide'}, 'distances in metres')):
@@ -50,23 +63,31 @@ def test_references_and_facts():
 	                                                                          'match': {'ELEVATION': [1300, 2292]}}}))
 	assert facts['Control ring'].startswith('from 150 to 1650 m of the affected area') and '1300 to 2292' in facts[
 		'Control ring']
-	ids = [r['id'] for r in references.cite('control_ring', {'region': {'wdpa_id': 1}, 'match': []})['references']]
+	ids = [r['id'] for r in references.cite('control_ring', {'region': {'wdpa_id': 1}, 'match': [],
+	                                                         'strata': False})['references']]
 	assert not any('dem' in i for i in ids)  # nothing matched: no elevation
+	ids = [r['id'] for r in references.cite('control_ring', {'region': {'wdpa_id': 1}})['references']]
+	assert 'iacus2012' in ids and any('dem' in i for i in ids)  # the strata: CEM, and the DEM
 
 
 def test_the_ring_command_runs(monkeypatch, capsys, tmp_path):
 	"""monitoreo ring reaches the service with its options (it is not a command of a variable)."""
 	got = {}
 
-	def control_ring(region, gap, width, exclude, within, match, path=None):
-		got.update(region=region, gap=gap, width=width, exclude=exclude, within=within, match=match, path=path)
+	def control_ring(region, gap, width, exclude, within, match, path=None, strata=True):
+		got.update(region=region, gap=gap, width=width, exclude=exclude, within=within, match=match, path=path,
+		           strata=strata)
 		return {'ha': {'affected': 10.0, 'control': 20.0}, 'match': {'ELEVATION': [1000.0, 1500.0]},
 		        'where': [{'variable': 'ELEVATION'}], 'file': path, 'title': 'Control ring'}
 	monkeypatch.setattr(services, 'control_ring', control_ring)
 	monkeypatch.setattr(services, 'init', lambda *a, **k: None)
 	cli.main(['ring', '--region', '{"wdpa_id": 1}', '--out', str(tmp_path / 'z.gpkg'), '--gap', '0', '--match', 'SLOPE'])
 	assert got['gap'] == 0 and got['width'] == 1500 and got['match'] == ['SLOPE'] and got['path'].endswith('z.gpkg')
-	assert 'control: 20.0 ha' in capsys.readouterr().out
+	assert got['strata'] is True and 'control: 20.0 ha' in capsys.readouterr().out
+	cli.main(['ring', '--region', '{"wdpa_id": 1}', '--out', str(tmp_path / 'z.gpkg'), '--strata', '50', '8'])
+	assert got['strata'] == {'elevation_step': 50.0, 'aspect_classes': 8}
+	cli.main(['ring', '--region', '{"wdpa_id": 1}', '--out', str(tmp_path / 'z.gpkg'), '--no-strata'])
+	assert got['strata'] is False
 
 
 def test_the_balance_of_the_covariates():
@@ -100,11 +121,44 @@ def test_the_ring_warns_of_an_imbalance(monkeypatch):
 	monkeypatch.setattr(services.control, 'zones', lambda *a, **k: _FakeFC())
 	with warnings.catch_warnings(record=True) as caught:
 		warnings.simplefilter('always')
-		_, where, info = services._ring({'wdpa_id': 1}, {'match': []})
+		_, where, info = services._ring({'wdpa_id': 1}, {'match': [], 'strata': False})
 	got = [str(w.message) for w in caught if issubclass(w.category, coverage.ControlBalanceWarning)]
 	assert info['balance']['ELEVATION']['smd'] == 10.0 and len(got) == 1
 	assert got[0].startswith('the pixels of the control ring differ from those of the affected area in elevation '
 	                         '(SMD +10.00: mean 1500 against 1400)')
+
+
+def test_the_strata_of_elevation_and_aspect():
+	"""control.fractions: the control of each stratum kept in the share of that stratum in the affected area (a
+	coarsened exact matching by subsampling), the strata without control and the worst supported left out up to
+	MAX_DROP of the affected pixels; the codes of the strata and the condition of where."""
+	affected = {0: 50, 1: 30, 2: 20}
+	control_ = {0: 500, 1: 100, 2: 400}
+	keep, info = control.fractions(affected, control_)
+	# ratios 0.5/0.5=1, 0.3/0.1=3, 0.2/0.4=0.5: divided by the greatest (3)
+	assert keep == pytest.approx({0: 1 / 3, 1: 1.0, 2: 1 / 6}) and info['dropped_share'] == 0.0
+	kept = {k: control_[k] * f for k, f in keep.items()}
+	total = sum(kept.values())
+	assert {k: v / total for k, v in kept.items()} == pytest.approx({0: 0.5, 1: 0.3, 2: 0.2})  # the shares matched
+	# a stratum of 3 % of the affected area with almost no control is left out (3 % <= MAX_DROP): the rest keep more
+	keep, info = control.fractions({0: 50, 1: 47, 2: 3}, {0: 500, 1: 470, 2: 1})
+	assert set(keep) == {0, 1} and info['dropped_share'] == 0.03 and keep == pytest.approx({0: 1.0, 1: 1.0})
+	# a stratum without control at all is left out of both, whatever its share (and said in dropped_share)
+	keep, info = control.fractions({0: 80, 5: 20}, {0: 100})
+	assert keep == {0: 1.0} and info['dropped_share'] == 0.2 and info['strata_affected'] == 2
+	assert control.fractions({}, {0: 1}) == ({}, {'dropped_share': 1.0, 'control_kept': 0.0, 'control_share': 0.0,
+	                                             'strata': 0, 'strata_affected': 0})
+	assert control.stratum_text(16, 1200, 100, 4) == '1500-1600 m, east'  # band 3 of 5 codes: 4 sectors and flat
+	assert control.stratum_text(19, 1200, 100, 4) == '1500-1600 m, flat' and control.stratum_text(3, 1200, 100, 1) == '1500-1600 m'
+	c = control.strata_condition({'wdpa_id': 1}, 1200.0, 100.0, 4, {13: 0.5, 2: 1.0})
+	assert control.is_strata(c) and not control.is_strata({'variable': 'ELEVATION'})
+	assert c['strata']['control'] == {'2': 1.0, '13': 0.5} and c['affected'] == {'wdpa_id': 1}
+	assert 'strata of elevation of 100 m (from 1200 m) and 4 sectors of aspect' in report.where_text([c])
+	from monitoreo import variable
+	assert variable.where_specs({'where': [c]}) == [] and variable.pin_where([c], '2020-01-01', '2020-12-31') == [c]
+	assert variable.strata_conditions({'where': [c]}) == [c]
+	with pytest.raises(ValueError, match='give the where that control_ring answers'):
+		variable.strata_conditions({'where': [{'strata': {}}]})
 
 
 class _FakeFC:
@@ -143,11 +197,17 @@ def test_the_command_line(capsys):
 		text = ' '.join(capsys.readouterr().out.split())
 		assert '--ring ' in text and '--ring-width' in text, cmd
 	import argparse
+	none = {'ring_strata': None, 'ring_no_strata': False}
 	assert cli._ring(argparse.Namespace(ring=True, ring_gap=None, ring_width=1000.0, ring_exclude=None,
-	                                    ring_within='{"wdpa_id": 3}', ring_match=None)) == {'width': 1000.0,
-	                                                                                        'within': {'wdpa_id': 3}}
+	                                    ring_within='{"wdpa_id": 3}', ring_match=None, **none)) == \
+		{'width': 1000.0, 'within': {'wdpa_id': 3}}
 	assert cli._ring(argparse.Namespace(ring=True, ring_gap=None, ring_width=None, ring_exclude=None,
-	                                    ring_within=None, ring_match=None)) is True
+	                                    ring_within=None, ring_match=None, **none)) is True
+	assert cli._ring(argparse.Namespace(ring=True, ring_gap=None, ring_width=None, ring_exclude=None, ring_within=None,
+	                                    ring_match=None, ring_strata=[200, 4], ring_no_strata=False)) == \
+		{'strata': {'elevation_step': 200, 'aspect_classes': 4}}
+	assert cli._ring(argparse.Namespace(ring=True, ring_gap=None, ring_width=None, ring_exclude=None, ring_within=None,
+	                                    ring_match=None, ring_strata=None, ring_no_strata=True)) == {'strata': False}
 
 
 
@@ -161,13 +221,20 @@ def test_the_ring_of_the_fire_of_lanjaron(tmp_path):
 	fire = services.burn_severity({'bbox': [-3.60, 36.88, -3.36, 37.06]}, sensor='Landsat', start='2005-06-01',
 	                              end='2005-09-15', other_start='2005-10-01', other_end='2005-11-30',
 	                              perimeter=str(tmp_path / 'fire.gpkg'), largest=True)
-	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'))
+	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'),
+	                          strata=False)
 	assert 3000 < z['ha']['affected'] < 4500 and z['ha']['control'] > 3000
 	lo, hi = z['match']['ELEVATION']
 	assert 900 < lo < 1500 and 2000 < hi < 2500 and os.path.exists(z["file"])  # the perimeter of Landsat reaches lower
 	# the balance of the matched pixels: elevation close (both cut to the same range), slope and northness measured
 	assert set(z['balance']) == set(control.BALANCE) and all(v['smd'] is not None for v in z['balance'].values())
 	assert abs(z['balance']['ELEVATION']['smd']) < 1 and -1 <= z['balance']['NORTHNESS']['control'] <= 1
+	# the default: strata of 100 m and 8 sectors (2026-12-21: elevation SMD 0.01, northness -0.03; with 4 sectors the
+	# northness was -0.24, worse than the range of elevation, -0.12), and at most 5 % of the burned pixels left out
+	z = services.control_ring({'file': fire['perimeter'], 'name_field': 'region'}, path=str(tmp_path / 'zones.gpkg'))
+	assert not z['match'] and z['strata']['aspect_classes'] == 8 and z['strata']['dropped_share'] <= 0.05
+	assert all(abs(v['smd']) < 0.1 for k, v in z['balance'].items() if k != 'SLOPE')
+	assert abs(z['balance']['SLOPE']['smd']) < 0.25 and z['strata']['control_kept'] > 1000
 	res = services.time_series({'file': fire['perimeter'], 'name_field': 'region'}, 'NDVI', 'Modis', '2004-01-01',
 	                           '2007-12-31', step='annual', ring=True)
 	regions = {r['region'] for r in res['rows']}

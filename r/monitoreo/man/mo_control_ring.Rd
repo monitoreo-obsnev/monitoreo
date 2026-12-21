@@ -11,7 +11,8 @@ mo_control_ring(
   exclude = NULL,
   within = NULL,
   match = NULL,
-  path = NULL
+  path = NULL,
+  strata = TRUE
 )
 }
 \arguments{
@@ -25,14 +26,18 @@ mo_control_ring(
 
 \item{within}{optional region the ring stays inside.}
 
-\item{match}{fixed layers that match the pixels: \code{"ELEVATION"} (default) and/or \code{"SLOPE"};
-\code{character(0)} for none.}
+\item{match}{fixed layers whose percentiles 5 and 95 in the affected area also keep the pixels: \code{"ELEVATION"}
+and/or \code{"SLOPE"} (default none with strata, \code{"ELEVATION"} without them).}
 
 \item{path}{optional vector file to write (.gpkg, .geojson or .shp).}
+
+\item{strata}{\code{TRUE} (default: bands of elevation of 100 m and 8 sectors of aspect), a list
+\code{list(elevation_step = 100, aspect_classes = 4)}, or \code{FALSE} (no strata: only \code{match}).}
 }
 \value{
 A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-  affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+  affected area and the ring), match, strata (the strata kept, the share of the affected pixels left out,
+  dropped_share, and the control pixels kept), balance (of elevation, slope and northness: the means of both areas and their
   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
   and credits.
 }
@@ -40,7 +45,8 @@ A list: region (both areas, as a region), where (the conditions that match them)
 The control area of a disturbance: a ring from \code{gap} to \code{gap + width} metres around the affected area
 (a burned perimeter, the area of an avalanche), without the land within \code{gap} of \code{exclude} (other fires)
 and only inside \code{within} (e.g. the protected area), and the \code{where} that matches the pixels of both by
-elevation (between its percentiles 5 and 95 in the affected area). Both areas are written to \code{path}, to use as
+strata of elevation and aspect (the control pixels of each stratum kept at random in the share of that stratum in
+the affected area, a coarsened exact matching, Iacus et al. 2012). Both areas are written to \code{path}, to use as
 the region of \code{mo_time_series()} or \code{mo_recovery_metrics()}; or give \code{ring = TRUE} to them.
 }
 \examples{

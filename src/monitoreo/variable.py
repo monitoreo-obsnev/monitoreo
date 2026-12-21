@@ -450,8 +450,10 @@ def pin_where(where, start, end):
 	if not where or not start:
 		return where
 	conditions = [where] if isinstance(where, dict) else where
+	from .control import is_strata
 	return [dict(c, period=c.get('period') or [str(start), str(end or dt.date.today().isoformat())])
-	        if isinstance(c, dict) and not landcover.is_landcover(c) else c for c in conditions]  # a map has its year
+	        if isinstance(c, dict) and not landcover.is_landcover(c) and not is_strata(c) else c
+	        for c in conditions]  # a map has its year; the strata of a control ring are fixed layers
 
 
 def where_specs(spec):
@@ -462,9 +464,10 @@ def where_specs(spec):
 	filter any result; a variable with dates needs a period, of the result or of the condition. The land cover
 	conditions (see landcover_conditions) are not variables, and those on a categorical layer (classes or exclude: see
 	class_conditions) are not values between min and max: they are left out here (those, checked)."""
+	from .control import is_strata
 	out = []
 	for c in _conditions(spec):
-		if landcover.is_landcover(c):
+		if landcover.is_landcover(c) or is_strata(c):  # the strata of a control ring: strata_conditions
 			continue
 		if not isinstance(c, dict) or not c.get('variable'):
 			raise ValueError('each condition of where is a dictionary with variable (and sensor), and min and/or max (or, '
@@ -531,6 +534,20 @@ def class_conditions(spec):
 	return out
 
 
+def strata_conditions(spec):
+	"""The conditions of SPEC['where'] of the strata of a control ring (monitoreo.control.strata_mask), checked."""
+	from .control import is_strata
+	out = [c for c in _conditions(spec) if is_strata(c)]
+	for c in out:
+		st = c.get('strata')
+		if not isinstance(st, dict) or not {'elevation_from', 'elevation_step', 'control'} <= set(st) or \
+				not c.get('affected'):
+			raise ValueError('a condition of the strata of a control ring has strata (elevation_from, elevation_step, '
+			                 'aspect_classes, control, seed) and affected (the affected area): give the where that '
+			                 'control_ring answers, as it is')
+	return out
+
+
 def mask(spec, region, res):
 	"""The image (1) of the pixels of SPEC that pass its conditions (where) and are not of the land covers it
 	excludes (exclude_landcover, and the land cover conditions of where), masked elsewhere; None without conditions. A
@@ -538,6 +555,12 @@ def mask(spec, region, res):
 	classes kept cover half of them or more (see monitoreo.categorical.keep)."""
 	masks = [landcover.keep(c, region, res) for c in landcover_conditions(spec)]
 	masks += [categorical.keep(e, codes, kept, res) for e, codes, kept in class_conditions(spec)]
+	strata = strata_conditions(spec)
+	if strata:
+		from . import areas, control
+		for c in strata:
+			masks.append(control.strata_mask(c, lambda name: image(specs({'index': name, 'sensor': 'Copernicus'})[0],
+			                                                       region, res), areas.region))
 	for cs, lo, hi in where_specs(spec):
 		value = image(cs, region, res)
 		m = ee.Image(1).updateMask(value.mask())

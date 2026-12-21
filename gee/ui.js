@@ -212,11 +212,14 @@
 			ringOn: 'Anillo de control alrededor de la región (área afectada)',
 			recRing: 'Anillo de control alrededor de la región', ringGap: 'Separación (m)', ringWidth: 'Anchura (m)',
 			ringHelp: 'Series del área afectada (la región), de un anillo de control desde la separación hasta la ' +
-				'separación + la anchura alrededor de ella, con sus píxeles de la misma altitud (entre sus percentiles 5.º y 95.º ' +
-				'del área afectada, DEM de Copernicus), y de su diferencia afectada − control (BACI).',
+				'separación + la anchura alrededor de ella, con sus píxeles emparejados por estratos de altitud (100 m) y ' +
+				'orientación (8 sectores de 45°; DEM de Copernicus): los del anillo de cada estrato se conservan al azar en la ' +
+				'proporción de ese estrato en el área afectada; y de su diferencia afectada − control (BACI).',
 			recRingNote: 'El anillo sustituye al control elegido con el botón: uno u otro, no los dos.',
 			ringAreas: 'Área afectada: %s ha; anillo de control: %s ha, de %s a %s m de ella.',
 			ringMatch: 'Píxeles de ambas entre %s y %s m de altitud.',
+			ringStrata: 'Emparejados por %s estratos de altitud de %s m y %s sectores de orientación: se conserva el %s % ' +
+				'del anillo y se deja fuera el %s % del área afectada.',
 			ringBalance: 'Equilibrio de los píxeles (media del área afectada / del anillo, diferencia de medias ' +
 				'estandarizada SMD; |SMD| > 0,25 es un desequilibrio que la diferencia afectada − control puede arrastrar): %s.',
 			recPreFit: 'Antes del evento, %s: r de las anomalías %s, desviación típica de la diferencia %s, tendencia de ' +
@@ -225,7 +228,7 @@
 			ringCompare: 'El anillo de control no es para la comparación de periodos: desmarca uno de los dos.',
 			ringLayer: 'Anillo de control',
 			ringOnly: 'la app toma el anillo con su separación y anchura (gap, width), sin exclude ni within, emparejado ' +
-				'por la altitud',
+				'por estratos de altitud y orientación',
 			recovery: 'Recuperación tras una perturbación', recEvent: 'Fecha del evento (AAAA-MM-DD)',
 			recReference: 'Años de referencia', recEquilibrium: 'Equilibrio (cambio relativo)',
 			recHelp: 'Severidad y recuperación tras un incendio, una helada, un alud... (Marcos et al. 2023): la serie ' +
@@ -642,11 +645,14 @@
 			ringOn: 'Control ring around the region (affected area)',
 			recRing: 'Control ring around the region', ringGap: 'Gap (m)', ringWidth: 'Width (m)',
 			ringHelp: 'Series of the affected area (the region), of a control ring from the gap to the gap + width ' +
-				'around it, with its pixels of the same elevation (between the 5th and 95th percentiles of the affected area, ' +
-				'Copernicus DEM), and of their difference affected − control (BACI).',
+				'around it, with its pixels matched by strata of elevation (100 m) and aspect (8 sectors of 45°; Copernicus ' +
+				'DEM): those of the ring of each stratum are kept at random in the share of that stratum in the affected ' +
+				'area; and of their difference affected − control (BACI).',
 			recRingNote: 'The ring replaces the control chosen with the button: one or the other, not both.',
 			ringAreas: 'Affected area: %s ha; control ring: %s ha, from %s to %s m from it.',
 			ringMatch: 'Pixels of both between %s and %s m of elevation.',
+			ringStrata: 'Matched by %s strata of elevation of %s m and %s sectors of aspect: %s % of the ring kept, and ' +
+				'%s % of the affected area left out.',
 			ringBalance: 'Balance of the pixels (mean of the affected area / of the ring, standardized mean difference ' +
 				'SMD; an |SMD| > 0.25 is an imbalance that the difference affected − control may carry): %s.',
 			recPreFit: 'Before the event, %s: r of the anomalies %s, standard deviation of the difference %s, trend of the ' +
@@ -654,7 +660,8 @@
 			ringDoy: 'The control ring is not for the series by day of the year: uncheck one of them.',
 			ringCompare: 'The control ring is not for the comparison of periods: uncheck one of them.',
 			ringLayer: 'Control ring',
-			ringOnly: 'the app takes the ring with its gap and width, without exclude or within, matched by elevation',
+			ringOnly: 'the app takes the ring with its gap and width, without exclude or within, matched by strata of ' +
+				'elevation and aspect',
 			recovery: 'Recovery after a disturbance', recEvent: 'Date of the event (YYYY-MM-DD)',
 			recReference: 'Reference years', recEquilibrium: 'Equilibrium (relative change)',
 			recHelp: 'Severity and recovery after a fire, a frost, an avalanche... (Marcos et al. 2023): the series of ' +
@@ -3876,8 +3883,10 @@
 	function withRing(id, then) {
 		var opts = ringOptions();
 		var regions = mo.ringZones(state.region, opts);
-		mo.ringInfo(regions, opts.match).evaluate(guardedAsync(id, function (info) {
-			var r = mo.ringOf(info, opts), el = r.match.ELEVATION, s = specOf(null, null, null, r.where);
+		mo.ringInfo(regions, opts.match, opts.strata).evaluate(guardedAsync(id, function (info) {
+			var affected = regions.filter(ee.Filter.eq('name', mo.RING_NAMES[0])).geometry();
+			var r = mo.ringOf(info, opts, affected), el = r.match.ELEVATION, s = specOf(null, null, null, r.where);
+			var st = r.strata;
 			if (ringLayer) map.layers().remove(ringLayer);  // the ring of the last run only
 			ringLayer = outline(map.addLayer(regions.style({color: '4f81bd', fillColor: '4f81bd33', width: 1}), {},
 				t('ringLayer')));
@@ -3891,7 +3900,9 @@
 						(v.control === null ? '–' : num(v.control, 3)) + ', SMD ' + (v.smd === null ? '–' : num(v.smd, 3));
 				}).join('; ');
 				then(s, regions, ui.Panel([ui.Label(fmt(t('ringAreas'), num(r.ha.affected), num(r.ha.control), num(r.gap),
-					num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]), num(el[1])) : ''), SMALL),
+					num(r.gap + r.width)) + (el ? ' ' + fmt(t('ringMatch'), num(el[0]), num(el[1])) : '') +
+					(st ? ' ' + fmt(t('ringStrata'), st.strata, num(st.elevation_step), st.aspect_classes,
+						num(Math.round(100 * st.control_share)), num(Math.round(1000 * st.dropped_share) / 10)) : ''), SMALL),
 					ui.Label((b[1].length ? '⚠ ' : '') + fmt(t('ringBalance'), text), b[1].length ? WARNING : SMALL)]));
 			}));
 		}));
@@ -4376,6 +4387,7 @@
 			if (r.metrics[k].notes.length) notes.push(label[k] + ': ' + r.metrics[k].notes.join('; '));
 		});
 		if (r.pre_fit_warning) notes.push('⚠ ' + r.pre_fit_warning);  // the control did not follow the affected area
+		if (r.gaps_warning) notes.push('⚠ ' + r.gaps_warning);  // the gaps of both areas differ
 		var fit = r.pre_fit, tr = fit && fit.trend || {};
 		function n3(x) { return x === null || x === undefined ? '–' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
@@ -5743,7 +5755,7 @@
 			if (o.ring !== undefined && o.ring !== false && o.ring !== null) {
 				try {
 					var rring = mo.checkRing(o.ring);
-					if (rring.exclude || rring.within || rring.match.join() !== 'ELEVATION') throw new Error(t('ringOnly'));
+					if (!mo.ringDefault(rring)) throw new Error(t('ringOnly'));
 					state.recoveryRing = true;
 					state.ringGap = String(rring.gap);
 					state.ringWidth = String(rring.width);
@@ -5799,7 +5811,7 @@
 			if (o.ring !== undefined && o.ring !== false) {
 				try {
 					var ring = mo.checkRing(o.ring);
-					if (ring.exclude || ring.within || ring.match.join() !== 'ELEVATION') throw new Error(t('ringOnly'));
+					if (!mo.ringDefault(ring)) throw new Error(t('ringOnly'));
 					state.ringOn = true;
 					state.ringGap = String(ring.gap);
 					state.ringWidth = String(ring.width);

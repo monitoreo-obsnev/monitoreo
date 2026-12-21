@@ -69,9 +69,11 @@ COLUMNS = {
 	'amplitude_after': 'the same after the event{u}',
 	'gap_m': 'distance between the affected area and the control ring (m)',
 	'width_m': 'width of the control ring (m)',
-	'match': 'conditions on the fixed layers that match the pixels of both areas (percentiles 5 and 95 in the affected area)',
-	'gaps': 'share of the steps without a value, filled by linear interpolation (0 in the difference: its two series '
-	        'are filled first)',
+	'match': 'conditions that match the pixels of both areas: strata of elevation and aspect (the control pixels of each '
+	         'stratum kept at random in its share of the affected area), and percentiles 5 and 95 in the affected area '
+	         'of the fixed layers given',
+	'gaps': 'share of the steps without a value, filled by linear interpolation (in the control and the difference, '
+	        'the steps without a value in either series)',
 	'event': 'date of the disturbance',
 	'reference_years': 'years before the event of the reference',
 	'equilibrium': 'relative change of the yearly medians below which the series is stable (RET)',

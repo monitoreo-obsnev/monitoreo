@@ -81,6 +81,21 @@ class ControlBalanceWarning(DataDatesWarning):
 	periods."""
 
 
+class BreaksWarning(DataDatesWarning):
+	"""The breaks of LandTrendr (services.breaks_map) are unsure: a short series, or many pixels whose model has no
+	vertex (see monitoreo.breaks): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class SampleSizeWarning(DataDatesWarning):
+	"""A class of the sample of the accuracy of a map (services.accuracy_sample) has fewer points than the minimum (see
+	monitoreo.accuracy): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class PlaceboWarning(DataDatesWarning):
+	"""The impact after the event is within those of null events, the same day of the years before it
+	(recovery.placebo), or there are too few of them; a DataDatesWarning, so that the tools show it."""
+
+
 class ControlFitWarning(DataDatesWarning):
 	"""The difference affected - control has a trend before the event (recovery.pre_fit): the control did not follow
 	the affected area, as a BACI design assumes; a DataDatesWarning, so that the tools show it with the warnings of the

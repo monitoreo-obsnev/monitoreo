@@ -113,14 +113,36 @@ NICE_SCALES = [m * 10 ** e for e in range(1, 6) for m in (1, 2, 5)]  # 10, 20, 5
 _wdpa = {}  # protected areas already fetched: {region as JSON: [GeoJSON features]}
 
 
+GDAL_MISSING = ('{what} needs GDAL (the Python package osgeo), which pip does not install: install it with conda '
+                '(conda install -c conda-forge gdal, or the environment of MonitorEO: conda env create -f '
+                'environment.yml), or give the region as GeoJSON ({{"geojson": ...}}), a bbox or a protected area '
+                'instead of a file')
+
+
+def is_gdal_missing(error):
+	"""Whether ERROR is the ImportError of GDAL (osgeo) not installed."""
+	return isinstance(error, ImportError) and (getattr(error, 'name', None) or '').split('.')[0] == 'osgeo'
+
+
+def gdal_message(what='Reading or writing files (vector files, GeoTIFF)'):
+	"""The message of GDAL not installed, for WHAT."""
+	return GDAL_MISSING.format(what=what)
+
+
 def _osr():
-	from osgeo import osr
+	try:
+		from osgeo import osr
+	except ImportError:
+		raise ValueError(gdal_message('Reprojecting a local geometry')) from None
 	osr.UseExceptions()
 	return osr
 
 
 def _ogr():
-	from osgeo import ogr
+	try:
+		from osgeo import ogr
+	except ImportError:
+		raise ValueError(gdal_message('Reading a vector file (a region {"file": ...})')) from None
 	ogr.UseExceptions()
 	return ogr
 

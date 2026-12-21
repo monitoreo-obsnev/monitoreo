@@ -1235,7 +1235,7 @@ mo_sf <- function(x, name = NULL) {
 #' @param chart optional path of a PNG chart.
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 #'   (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
-#'   elevation, and of their difference (region "affected - control").
+#'   strata of elevation and aspect, and of their difference (region "affected - control").
 #' @return A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
@@ -1333,7 +1333,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @param equilibrium relative change of the yearly values below which it is stable (default 0.05).
 #' @param path optional path of the GeoTIFF of the metrics (the yearly values go to \code{<path>_yearly.tif}).
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
-#'   within, match): the same metrics on the pixels of a control ring around the region (matched by elevation), which
+#'   within, match, strata): the same metrics on the pixels of a control ring around the region (matched by strata of
+#'   elevation and aspect), which
 #'   had no disturbance, as their distribution without it (\code{summary$null}), and the band beyond_null: 1 where the
 #'   impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of that of the control.
 #' @details The reference and the first year are those of the windows of the years (the calendar year, or
@@ -1377,11 +1378,18 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #' @param direction \code{"decrease"} (a loss, e.g. the NDVI after a fire; default) or \code{"increase"}.
 #' @param min_magnitude optional smallest change to keep, a positive number in the unit of the variable.
 #' @param max_segments the most segments of the model of a pixel (default 6).
+#' @param recovery_threshold LandTrendr refuses a recovery faster than \code{1 / recovery_threshold} years (default
+#'   0.25: 4 years at least; 1 for a fast recovery, e.g. a shrubland after a fire).
+#' @param pval_threshold LandTrendr refuses the models whose F test has a greater p-value (default 0.05; e.g. 0.1
+#'   with few years).
 #' @param resolution pixel size in metres (default: that of the data).
 #' @param path optional path of the GeoTIFF.
-#' @return A list: file (the GeoTIFF, bands year (the first year of the change), magnitude (negative for a decrease),
-#'   duration_years (1: abrupt), pre_value, rate, rmse and n_segments), years, summary (pixels, years: the pixels per
-#'   first year, magnitude_median, abrupt_share), readme, references and credits.
+#' @return A list: file (the GeoTIFF, bands year (the first year of the change: the year after its vertex), magnitude
+#'   (negative for a decrease), duration_years (1: abrupt), pre_value, rate, rmse and n_segments; a pixel whose model
+#'   has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels,
+#'   years: the pixels per first year, magnitude_median, abrupt_share, modelled, no_vertex, no_vertex_share),
+#'   landtrendr (its parameters), warnings (a short series, many pixels without a vertex), readme, references and
+#'   credits.
 #' @references Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery
 #'   using yearly Landsat time series: 1. LandTrendr - Temporal segmentation algorithms. Remote Sensing of Environment,
 #'   114(12), 2897-2910. \doi{10.1016/j.rse.2010.07.008}
@@ -1399,11 +1407,13 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #' @export
 mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, metric = NULL, season = NULL,
                           quality = NULL, resolution = NULL, direction = "decrease", min_magnitude = NULL,
-                          max_segments = 6, path = NULL, where = NULL, collection = NULL, band = NULL, crs = "auto") {
+                          max_segments = 6, recovery_threshold = 0.25, pval_threshold = 0.05, path = NULL,
+                          where = NULL, collection = NULL, band = NULL, crs = "auto") {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   answer(services()$breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs = crs,
                                direction = direction, min_magnitude = min_magnitude,
-                               max_segments = as.integer(max_segments),
+                               max_segments = as.integer(max_segments), recovery_threshold = recovery_threshold,
+                               pval_threshold = pval_threshold,
                                path = if (is.null(path)) NULL else path.expand(path), where = where,
                                collection = collection, band = band))
 }
@@ -1413,18 +1423,22 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
 #' The control area of a disturbance: a ring from \code{gap} to \code{gap + width} metres around the affected area
 #' (a burned perimeter, the area of an avalanche), without the land within \code{gap} of \code{exclude} (other fires)
 #' and only inside \code{within} (e.g. the protected area), and the \code{where} that matches the pixels of both by
-#' elevation (between its percentiles 5 and 95 in the affected area). Both areas are written to \code{path}, to use as
+#' strata of elevation and aspect (the control pixels of each stratum kept at random in the share of that stratum in
+#' the affected area, a coarsened exact matching, Iacus et al. 2012). Both areas are written to \code{path}, to use as
 #' the region of \code{mo_time_series()} or \code{mo_recovery_metrics()}; or give \code{ring = TRUE} to them.
 #' @param region the affected area (see \code{mo_params}).
 #' @param gap metres between the affected area and the ring (default 150).
 #' @param width width of the ring in metres (default 1500).
 #' @param exclude optional region left out of the ring (with \code{gap} around it).
 #' @param within optional region the ring stays inside.
-#' @param match fixed layers that match the pixels: \code{"ELEVATION"} (default) and/or \code{"SLOPE"};
-#'   \code{character(0)} for none.
+#' @param match fixed layers whose percentiles 5 and 95 in the affected area also keep the pixels: \code{"ELEVATION"}
+#'   and/or \code{"SLOPE"} (default none with strata, \code{"ELEVATION"} without them).
 #' @param path optional vector file to write (.gpkg, .geojson or .shp).
+#' @param strata \code{TRUE} (default: bands of elevation of 100 m and 8 sectors of aspect), a list
+#'   \code{list(elevation_step = 100, aspect_classes = 4)}, or \code{FALSE} (no strata: only \code{match}).
 #' @return A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
-#'   affected area and the ring), match, balance (of elevation, slope and northness: the means of both areas and their
+#'   affected area and the ring), match, strata (the strata kept, the share of the affected pixels left out,
+#'   dropped_share, and the control pixels kept), balance (of elevation, slope and northness: the means of both areas and their
 #'   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
 #'   and credits.
 #' @examples
@@ -1435,10 +1449,10 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
 #' }
 #' @export
 mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, within = NULL, match = NULL,
-                            path = NULL) {
+                            path = NULL, strata = TRUE) {
   res <- services()$control_ring(region, gap, width, exclude, within,
                                  if (is.null(match)) NULL else as.list(match),
-                                 path = if (is.null(path)) NULL else path.expand(path))
+                                 path = if (is.null(path)) NULL else path.expand(path), strata = strata)
   answer(res)
 }
 
@@ -1562,17 +1576,24 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' @param chart optional path of a PNG chart of the trajectories.
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
 #'   within, match) with the affected area alone as the region: the control is a ring around it, its pixels matched by
-#'   elevation, instead of \code{affected} and \code{control}.
+#'   strata of elevation and aspect, instead of \code{affected} and \code{control}.
 #' @param pairs optional list of pairs \code{c(affected, control)} (names of features of the region), e.g.
 #'   \code{list(c("fence1", "around1"), c("fence2", "around2"))}: the BACI of each pair at once, instead of
 #'   \code{affected} and \code{control}.
+#' @param placebo \code{TRUE} for the same metrics with null events, the same day of each year before the event (a
+#'   placebo in time, as the placebo studies of Abadie et al. 2010): the attribute placebo has, for each series, the
+#'   null events, the value of each metric with each of them, the percentile of the observed value among them and the
+#'   empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
+#'   fewer than 19.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
 #'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
 #'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
 #'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
-#'   significant), series (the time series), event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
+#'   significant), gaps (with a control: the shares of gaps of both series and of either; the control and the
+#'   difference use only the steps with a value in both), placebo (with \code{placebo}), series (the time series),
+#'   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 #' @section References: The result carries its references (with DOI): Marcos et al. (2023), Cleveland et al. (1990),
 #'   Mann-Kendall and Sen, those of the variable and its data, of the region, of Google Earth Engine and of MonitorEO.
@@ -1596,7 +1617,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                 control = NULL, step = NULL, metric = NULL, stat = "mean", season = NULL,
                                 quality = NULL, scale = NULL, reference_years = 3, equilibrium = 0.05,
                                 min_coverage = NULL, csv = NULL, chart = NULL, collection = NULL, band = NULL,
-                                where = NULL, ring = NULL, pairs = NULL) {
+                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat,
                                      season = season, quality = quality, scale = scale, affected = affected,
@@ -1605,9 +1626,12 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      csv = if (is.null(csv)) NULL else path.expand(csv),
                                      chart = if (is.null(chart)) NULL else path.expand(chart),
                                      collection = collection, band = band, where = where, ring = ring,
-                                     pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list))
+                                     pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list),
+                                     placebo = isTRUE(placebo))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
+  attr(df, "gaps") <- res$gaps  # with a control: the gaps of both series and of either
+  attr(df, "placebo") <- res$placebo  # with placebo: the metrics of the null events
   attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
   attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
   attr(df, "pairs") <- res$pairs
