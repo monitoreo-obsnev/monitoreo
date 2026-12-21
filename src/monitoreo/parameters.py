@@ -22,10 +22,10 @@ from . import __version__, catalog, publish
 ANALYSES = ('time_series', 'time_series_to_drive', 'map_layer', 'map_figure', 'rgb_map', 'timelapse', 'region_stats',
             'transect', 'area_by_class', 'export_image', 'download_image', 'download_rgb', 'trend_table', 'trend_map',
             'download_trend', 'compare_series', 'compare_map', 'download_comparison', 'burn_severity',
-            'recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count')
+            'recovery_metrics', 'recovery_map', 'control_ring', 'anomalies', 'image_count', 'breaks_map')
 # the analyses that the QGIS plugin and the Earth Engine app do not compute: their parameters are repeated with the Python
 # and R packages, the command line (monitoreo run) and the MCP server
-NOT_IN_PANELS = ('recovery_map', 'control_ring')
+NOT_IN_PANELS = ('recovery_map', 'control_ring', 'breaks_map')
 SUFFIX = '.parameters.json'  # next to the files of a result: <file without extension>.parameters.json
 META = ('monitoreo', 'analysis', 'parameters')
 

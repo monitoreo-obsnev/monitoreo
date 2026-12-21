@@ -1203,6 +1203,29 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 
 
 @tool
+def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
+               season: Optional[List[str]] = None, metric: str = 'median', direction: str = 'decrease',
+               min_magnitude: Optional[float] = None, max_segments: int = 6, quality: Optional[dict] = None,
+               resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
+               band: Optional[Union[str, List[str]]] = None, where: Optional[list] = None) -> str:
+	"""The greatest change of each pixel with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
+	to end (season: the same time each year; 6 years at least), segmented on each pixel, and the segment of the
+	greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase"). Writes a GeoTIFF of
+	the bands year (its first year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and n_segments; returns
+	its path and a summary (pixels, pixels per year, median magnitude, share abrupt). Every pixel has a greatest change,
+	also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones."""
+	source = _source(variable, sensor, collection, None, band, None, None, None)
+	_dates(variable, sensor, source, 'breaks maps', start=start, end=end)
+	_ready()
+	path = _out(_stem('breaks_map', _data(variable, sensor, source), direction, start, end), 'tif')
+	res = services.breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs=crs,
+	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments, path=path,
+	                          where=where, **source)
+	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'readme',
+	                                       'references', 'credits', 'manual')})
+
+
+@tool
 def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: Optional[dict] = None,
                  within: Optional[dict] = None, match: Optional[List[str]] = None) -> str:
 	"""The control area of a disturbance: a ring from gap to gap + width metres around the region (the affected area: a

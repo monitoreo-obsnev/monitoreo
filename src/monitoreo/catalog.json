@@ -552,6 +552,10 @@
   "baci": [
    "stewartoaten1986"
   ],
+  "landtrendr": [
+   "kennedy2010",
+   "kennedy2018"
+  ],
   "recovery": [
    "marcos2023",
    "cleveland1990",
@@ -1065,6 +1069,14 @@
   "stewartoaten1986": {
    "citation": "Stewart-Oaten, A., Murdoch, W. W., & Parker, K. R. (1986). Environmental impact assessment: \"Pseudoreplication\" in time? Ecology, 67(4), 929–940.",
    "doi": "10.2307/1939815"
+  },
+  "kennedy2010": {
+   "citation": "Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery using yearly Landsat time series: 1. LandTrendr — Temporal segmentation algorithms. Remote Sensing of Environment, 114(12), 2897–2910.",
+   "doi": "10.1016/j.rse.2010.07.008"
+  },
+  "kennedy2018": {
+   "citation": "Kennedy, R. E., Yang, Z., Gorelick, N., Braaten, J., Cavalcante, L., Cohen, W. B., & Healey, S. (2018). Implementation of the LandTrendr algorithm on Google Earth Engine. Remote Sensing, 10(5), 691.",
+   "doi": "10.3390/rs10050691"
   },
   "marcos2023": {
    "citation": "Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories. Remote Sensing of Environment, 286, 113441.",
