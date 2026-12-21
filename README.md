@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.137](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.137) · 2026-12-21 · package 0.3.147
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The control ring matches its pixels to those of the affected area by strata of elevation (100 m) and aspect (8 sectors of 45°), a coarsened exact matching (Iacus et al. 2012), instead of only the range of elevation of the affected area: in the fire of Los Guájares (2022) the range left a difference of elevation of 0.86 standard deviations between both areas. Each stratum of the ring keeps the share of its pixels that the affected area has, the strata without enough control pixels are left out (at most 5 % of the affected area), and the summary says how many strata, the share of the ring kept and of the affected area left out. `strata` (`--ring-strata METRES SECTORS`, `--ring-no-strata`) changes or turns it off.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics with a control subtract only the steps with a value in both areas, and fill the gaps of the difference afterwards: filling each series on its own made peaks in the difference where only one of them had a gap (snow in winter: +0.2 to +0.4 of NDVI in a test in Picos de Europa), which moved S95 and the MAD. The answer has the gaps of both series and of either (`gaps`), with a warning when they differ by more than 10 points.
