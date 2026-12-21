@@ -83,7 +83,7 @@ COLUMNS = {
 	'label': 'name of the part of the year (or of the severity class)',
 	'n': 'years with data',
 	'tau': "Kendall's tau of the yearly values against the years (-1 to 1)",
-	'z': 'Z of the trend test (column test; Mann-Kendall: normal approximation, without correction for ties)',
+	'z': 'Z of the trend test (column test; Mann-Kendall: normal approximation with the continuity correction, without correction for ties)',
 	'p_value': 'two-sided p-value of the trend test (column test)',
 	'significant': 'p_value below alpha (True or False)',
 	'slope': "Sen's slope: change of the variable per year{uy}",

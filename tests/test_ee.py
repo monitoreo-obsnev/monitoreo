@@ -225,6 +225,20 @@ def test_trend_on_a_pixel_as_in_python(test):
 		assert abs(got[k] - v) < 1e-4 * max(1, abs(v)), (k, got[k], v)
 
 
+def test_trend_with_tied_values_as_in_python():
+	"""With tied yearly values (days, counts, classes), the S, tau and Z of a pixel are those of the trends of a series:
+	S counted pair by pair, not from the tau-b of ee.Reducer.kendallsCorrelation (0.371 here instead of 0.321)."""
+	from monitoreo import trends
+	years, values = list(range(2001, 2009)), [1, 2, 2, 3, 1, 3, 3, 2]
+	series = {y: ee.Image.constant(v).rename('value').toDouble() for y, v in zip(years, values)}
+	n = ee.Image.constant(len(values)).toDouble()
+	s = trends._s_image(series)
+	got = ee.Image.cat([s.rename('s'), trends._tau_of(s, n).rename('tau'), trends._z_of(s, n).rename('z')]).reduceRegion(
+		ee.Reducer.first(), ee.Geometry.Point(0, 0), 1000).getInfo()
+	_, tau, z, _ = trends.mann_kendall(years, values)
+	assert got['s'] == 9 and got['tau'] == pytest.approx(tau) and got['z'] == pytest.approx(z)
+
+
 def test_trend_table_and_maps(tmp_path):
 	res = services.trend_table(GUAJARES, 'NDVI', 'Modis', '2014-01-01', '2021-12-31', step='annual',
 	                           csv=str(tmp_path / 't.csv'), chart=str(tmp_path / 't.png'))
