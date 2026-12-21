@@ -5131,6 +5131,7 @@ var MonitorEO = (function () {
 			longest_steps: episodes.reduce(function (a, e) { return Math.max(a, e.steps); }, 0),
 			most_intense: mostIntense ? mostIntense.start : null,
 			reference_n_min: withZ.length ? Math.min.apply(null, withZ.map(function (r) { return r.reference_n; })) : null,
+			reference_n_max: withZ.length ? Math.max.apply(null, withZ.map(function (r) { return r.reference_n; })) : null,
 			steps_in_reference: withZ.filter(function (r) { return r.in_reference; }).length,
 			false_alarm: withZ.length && step !== 'daily' ? pyRound(anomalyFalseAlarm(threshold,
 				Math.min.apply(null, withZ.map(function (r) { return r.reference_n; }))), 4) : null}};
@@ -5176,13 +5177,19 @@ var MonitorEO = (function () {
 			}
 		}
 		var bound = (n - 1) / Math.sqrt(n);
+		var top = Math.max.apply(null, names.map(function (k) { return summary[k].reference_n_max || n; }));
+		var topBound = (top - 1) / Math.sqrt(top);
 		var onlyInside = names.every(function (k) { return summary[k].steps_in_reference === summary[k].steps_with_z; });
 		var someInside = names.some(function (k) { return summary[k].steps_in_reference; });
 		if (step !== 'daily' && someInside && (onlyInside || bound < threshold)) {
 			var text = 'the steps inside the reference (' + reference[0] + ' / ' + reference[1] + ') are part of their ' +
-				'own mean and standard deviation: with ' + n + ' years their |z| cannot exceed ' + bound.toFixed(2);
-			if (bound < threshold) {
+				'own mean and standard deviation: with ' + n + ' years their |z| cannot exceed ' + bound.toFixed(2) +
+				(top !== n ? ' (' + topBound.toFixed(2) + ' with ' + top + ' years)' : '');
+			if (topBound < threshold) {
 				text += ', below the threshold ' + String(threshold) + ', so that none of them can be anomalous';
+			} else if (bound < threshold) {
+				text += ', below the threshold ' + String(threshold) + ', so that those of the parts of the year with ' +
+					'few years cannot be anomalous';
 			}
 			out.push(text + '; their p_value leaves each one out of the reference. Give a reference before the years ' +
 				'you study (reference) to compare them with it');

@@ -264,3 +264,15 @@ def test_the_map_of_an_episode_in_the_season_and_its_reference():
 		m = anomalies.episode_map({'start': f'{y}-01-01', 'end': f'{y}-12-01'}, 'monthly', ref)
 		assert m['season'] is None and m['other_start'] == f'{y}-01-01'
 	assert anomalies.episode_map({'start': '2020-05-01', 'end': '2020-05-01'}, 'monthly', ['2018-01-01', '2019-12-31']) is None
+
+
+def test_the_warning_of_the_steps_inside_the_reference_with_unequal_years():
+	"""One part of the year with 3 years in the reference and others with 10: the steps of the parts with 10 years can
+	still be anomalous (|z| up to 2.85), so the warning does not say that none can."""
+	ref = (dt.date(2015, 1, 1), dt.date(2024, 12, 31))
+	summary = {'x': {'reference_n_min': 3, 'reference_n_max': 10, 'steps_in_reference': 100, 'steps_with_z': 100}}
+	text = ' '.join(anomalies.warnings_of(summary, 'monthly', 1.5, ref))
+	assert 'none of them can be anomalous' not in text and 'parts of the year with few years' in text
+	assert '(2.85 with 10 years)' in text
+	summary['x']['reference_n_max'] = 3
+	assert 'none of them can be anomalous' in ' '.join(anomalies.warnings_of(summary, 'monthly', 1.5, ref))

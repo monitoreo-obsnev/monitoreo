@@ -158,6 +158,7 @@ def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, w
 	           'most_intense': max(episodes, key=lambda e: abs(e['intensity']))['start'] if episodes else None}
 	ns = [r['reference_n'] for r in out if r['z'] is not None]
 	summary['reference_n_min'] = min(ns) if ns else None
+	summary['reference_n_max'] = max(ns) if ns else None
 	summary['steps_in_reference'] = sum(r['z'] is not None and r['in_reference'] for r in out)
 	summary['false_alarm'] = (round(false_alarm(threshold, min(ns)), 4) if ns and step != 'daily' else None)
 	return {'rows': out, 'episodes': episodes, 'summary': summary}
@@ -217,13 +218,19 @@ def warnings_of(summary, step, threshold, reference):
 			           f'({100 * math.erfc(threshold / math.sqrt(2)):.0f} % with many years); see p_value, and give a '
 			           'longer reference if you can')
 	bound = (n - 1) / math.sqrt(n)
+	top = max(s.get('reference_n_max') or n for s in summary.values())  # the parts with most years
+	top_bound = (top - 1) / math.sqrt(top)
 	only_inside = all(s.get('steps_in_reference') == s.get('steps_with_z') for s in summary.values())
 	if step != 'daily' and any(s.get('steps_in_reference') for s in summary.values()) and (
 			only_inside or bound < threshold):
 		text = (f'the steps inside the reference ({reference[0]} / {reference[1]}) are part of their own mean and '
-		        f'standard deviation: with {n} years their |z| cannot exceed {bound:.2f}')
-		if bound < threshold:
+		        f'standard deviation: with {n} years their |z| cannot exceed {bound:.2f}' +
+		        (f' ({top_bound:.2f} with {top} years)' if top != n else ''))
+		if top_bound < threshold:
 			text += f', below the threshold {threshold:g}, so that none of them can be anomalous'
+		elif bound < threshold:
+			text += (f', below the threshold {threshold:g}, so that those of the parts of the year with few years '
+			         'cannot be anomalous')
 		out.append(text + '; their p_value leaves each one out of the reference. Give a reference before the years you '
 		                  'study (reference) to compare them with it')
 	return out
