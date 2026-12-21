@@ -27,8 +27,9 @@ same path:
 4. **Tests** that cover the change, and the offline tests pass (see [Tests](#tests)). If the roxygen of R changed,
    the help is regenerated with roxygen2. If the catalog changed, the Earth Engine app is rebuilt with `gee/build.py`;
    the test `test_app_has_the_catalog` warns if not.
-5. **The wiki**, in the Spanish and English pages, on a wiki branch with the same name. If its sections or pages
-   change, the sidebar (with every section) is rebuilt with `python scripts/sidebar.py`.
+5. **The wiki**, in the Spanish and English pages of the folder `wiki/` of the repository, on the same branch and in
+   the same pull request as the code. If its sections or pages change, the sidebar (with every section) is rebuilt
+   with `python wiki/scripts/sidebar.py`; the test `tests/test_wiki_folder.py` warns if not.
 6. **The changelog**, at the end of `README.md`: what users notice goes, in English, under `### Unreleased`, one line
    per change with the tools it reaches: `- **QGIS plugin, Earth Engine app**: <what users get>.`, or
    `- **Assistant** (fix): <the error that no longer happens>.` for a fix. The next version gives it its heading.
@@ -41,10 +42,12 @@ same path:
    merged only with that workflow green (the protection of `main` can require it). Whoever opened it merges it when it
    is ready and green
    (`gh pr checks <n> --watch`, then `gh pr merge <n> --merge --delete-branch`); nothing is pushed to `main` directly.
-   Right after, the wiki branch is merged into its `master` and pushed.
+   When it is merged, the workflow **Wiki** (`.github/workflows/wiki.yml`) copies `wiki/` over the `master` of the
+   wiki and publishes it: nobody pushes the wiki by hand or edits it in the web editor of GitHub, which the next run
+   overwrites (team decision of 2026-12-21).
 9. **Merged branches are always deleted.** The workflow `.github/workflows/delete-merged-branch.yml` deletes the
    branch on GitHub when its pull request is merged. Locally, delete them with `git branch -d <branch>` (it does not
-   delete an unmerged branch), the wiki branch too. With `git config fetch.prune true`, `git fetch` forgets the
+   delete an unmerged branch). With `git config fetch.prune true`, `git fetch` forgets the
    branches deleted on GitHub.
 
 **With Claude Code**, the repository carries this methodology as a *skill*, `monitoreo-change`
@@ -62,16 +65,16 @@ The checker looks at:
   so a branch behind `main` would follow the old rules until `main` is merged in);
 - in a version: that its tag is new and after the last one, and that no other version is in progress;
 - the references, the data and the UDUNITS units of every variable;
-- that the Earth Engine app, the wiki (with `--wiki`) and the help of the tools know the new variables;
+- that the Earth Engine app, the wiki (`wiki/`) and the help of the tools know the new variables;
 - the R help, `.zenodo.json` and the versions;
 - the changelog of the README: its format, its last release against the versions of the files and, if the branch
   changes what users get, that it has its lines.
 
 Claude asks before pushing a branch, opening or merging a pull request, updating the Earth Engine app in the Code
 Editor or deploying the broker of the shared account; the issue that announces a change it opens without asking. After
-each merge it pushes the wiki and, if
-what users get changed, publishes a version, without asking again; documentation you ask for without code is pushed
-when it is done (team decisions of 2026-11-09). Before it computes
+each merge that changes what users get it publishes a version, without asking again (team decision of 2026-11-09);
+documentation you ask for without code goes in a pull request that changes only `wiki/`, which it opens and merges
+when **Tests** is green, also without asking again (2026-12-21). Before it computes
 in Earth Engine, it says with which project. To improve the skill, change it in a pull request like any
 other change; `evals/` has its test cases. Each of us has their own Claude, and the memory of one is invisible to the
 others: the decisions of the team go into the skill or `CLAUDE.md`, through a pull request, never only into the
