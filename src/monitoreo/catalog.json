@@ -490,6 +490,13 @@
   "trends_tfpw": [
    "yue2002"
   ],
+  "trends_seasonal": [
+   "hirsch1982",
+   "hirsch1984"
+  ],
+  "trends_regional": [
+   "helsel2006"
+  ],
   "trends_fdr": [
    "benjamini1995",
    "wilks2016"
@@ -793,6 +800,18 @@
   "mann1945": {
    "citation": "Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245–259.",
    "doi": "10.2307/1907187"
+  },
+  "hirsch1982": {
+   "citation": "Hirsch, R. M., Slack, J. R., & Smith, R. A. (1982). Techniques of trend analysis for monthly water quality data. Water Resources Research, 18(1), 107–121.",
+   "doi": "10.1029/WR018i001p00107"
+  },
+  "hirsch1984": {
+   "citation": "Hirsch, R. M., & Slack, J. R. (1984). A nonparametric trend test for seasonal data with serial dependence. Water Resources Research, 20(6), 727–732.",
+   "doi": "10.1029/WR020i006p00727"
+  },
+  "helsel2006": {
+   "citation": "Helsel, D. R., & Frans, L. M. (2006). Regional Kendall test for trend. Environmental Science & Technology, 40(13), 4066–4073.",
+   "doi": "10.1021/es051650b"
   },
   "kendall1938": {
    "citation": "Kendall, M. G. (1938). A new measure of rank correlation. Biometrika, 30(1–2), 81–93.",

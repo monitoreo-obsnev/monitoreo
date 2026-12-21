@@ -444,6 +444,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('trends_fdr')
 	if tool == 'timelapse':
 		ids += _methods('timelapse')
+	for name in args.get('_methods') or []:  # the methods that the result of the call used (see services._cited)
+		ids += _methods(name)
 	if tool == 'recovery_metrics':  # Marcos et al. 2023, STL, Mann-Kendall and Sen
 		ids += _methods('recovery')
 	if tool == 'recovery_map':  # Marcos et al. 2023 on the annual series of each pixel (no STL)

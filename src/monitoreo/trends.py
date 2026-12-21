@@ -56,6 +56,18 @@ of the procedure or a bit smaller (never more significant pixels than the exact 
 are correlated (spatial autocorrelation): BH stays valid, or a bit conservative, with that positive dependence, and
 Wilks (2016) recommends q = 2 alpha (e.g. 0.10 for alpha 0.05) to keep the power of the test.
 
+Seasonal and regional Kendall tests (trend tables): a common trend of several series, each tested with Mann-Kendall,
+whatever TEST: the parts of the year of a region (seasonal Kendall test, Hirsch et al. 1982: monthly or 16-day steps,
+the trend of the whole year without the seasonal cycle) or the regions of a part (regional Kendall test, Helsel & Frans
+2006: a consistent trend over the features of a region, when none of them alone has enough years). S is the sum of the
+S of the series and z = (S - sgn S) / sqrt(variance) (with the correction for continuity of Hirsch et al. 1982). Its
+variance is given twice: the sum of the variances of the series (corrected for ties), the test of independent series
+(p_independent), and that plus their covariances (p_corrected, Hirsch & Slack 1984, with the estimator of Dietz & Killeen as
+they use it with missing years), because the months of a year, or neighbouring regions, are correlated (a dry year
+lowers them all) and then the first test finds a common trend too often. The covariances are estimated from the years
+themselves: with few years (fewer than about 10) they are noisy, and so is p_corrected. The slope is the median of
+the slopes between the pairs of years within each series (the seasonal or regional Sen slope).
+
 The comparison of periods aligns the values of a reference period and of another one by part (the same month or
 16 days, or the year): the mean of the part over the years of each period and their difference (other - reference).
 
@@ -72,6 +84,12 @@ References (monitoreo.references gives them, with those of the data, with each r
       trend in hydrological series. Hydrological Processes, 16(9), 1807–1829. https://doi.org/10.1002/hyp.1095
     Hussain, M. M., & Mahmud, I. (2019). pyMannKendall: A python package for non parametric Mann Kendall family of
       trend tests. Journal of Open Source Software, 4(39), 1556. https://doi.org/10.21105/joss.01556
+    Hirsch, R. M., Slack, J. R., & Smith, R. A. (1982). Techniques of trend analysis for monthly water quality data.
+      Water Resources Research, 18(1), 107–121. https://doi.org/10.1029/WR018i001p00107
+    Hirsch, R. M., & Slack, J. R. (1984). A nonparametric trend test for seasonal data with serial dependence. Water
+      Resources Research, 20(6), 727–732. https://doi.org/10.1029/WR020i006p00727
+    Helsel, D. R., & Frans, L. M. (2006). Regional Kendall test for trend. Environmental Science & Technology, 40(13),
+      4066–4073. https://doi.org/10.1021/es051650b
     Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
       multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.
       https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
@@ -674,6 +692,110 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 		            'significant': bool(ok and p < alpha), 'slope': slope, 'intercept': intercept,
 		            'first_year': min(valid) if valid else None, 'last_year': max(valid) if valid else None,
 		            'n_ratio': t['n_ratio'] if ok else None, 'r1': t['r1'] if ok else None})
+	return out
+
+
+# Seasonal and regional Kendall tests -------------------------------------------------------------------------------
+
+COMBINED_MIN = 2  # series (parts of the year or regions) with a trend to combine
+
+
+def _sgn(a, b):
+	return 0 if a is None or b is None or _tied(a, b) else (1 if a > b else -1)
+
+
+def _kendall_var(values):
+	"""The variance of S of Mann-Kendall of VALUES (without None), corrected for the ties (TIE):
+	(n (n - 1) (2 n + 5) - sum of t (t - 1) (2 t + 5)) / 18, t the sizes of the groups of tied values."""
+	n = len(values)
+	groups, left = [], sorted(values)
+	while left:
+		g = [v for v in left if _tied(v, left[0])]
+		groups.append(len(g))
+		left = left[len(g):]
+	return (n * (n - 1) * (2 * n + 5) - sum(t * (t - 1) * (2 * t + 5) for t in groups)) / 18
+
+
+def kendall_covariance(a, b, years):
+	"""The covariance of the S of Mann-Kendall of two series A and B ({year: value}) over YEARS (all the years of
+	both), the estimator of Dietz & Killeen (1981) as Hirsch & Slack (1984) use it with missing values: (K + 4 sum_j
+	R_j^A R_j^B - n (n_A + 1) (n_B + 1)) / 3, with K = sum over the pairs of years i < j of sgn(A_j - A_i) sgn(B_j -
+	B_i) (0 when a value is missing), R_j = (n_A + 1 + sum_k sgn(A_j - A_k)) / 2 the rank of the year j in A ((n_A +
+	1) / 2 when it is missing), n the years and n_A, n_B the years with a value of each."""
+	n = len(years)
+	na, nb = len(a), len(b)
+
+	def ranks(x, m):
+		return [(m + 1 + sum(_sgn(x.get(y), x.get(k)) for k in years if k in x)) / 2 if y in x else (m + 1) / 2
+		        for y in years]
+	ra, rb = ranks(a, na), ranks(b, nb)
+	k = sum(_sgn(a.get(years[j]), a.get(years[i])) * _sgn(b.get(years[j]), b.get(years[i]))
+	        for i in range(n) for j in range(i + 1, n))
+	return (k + 4 * sum(x * y for x, y in zip(ra, rb)) - n * (na + 1) * (nb + 1)) / 3
+
+
+def combined_kendall(series, min_years=MIN_YEARS):
+	"""The Kendall test of a common trend of several SERIES ({name: {year: value}}): the parts of the year of one
+	region (the seasonal Kendall test, Hirsch et al. 1982) or the regions of one part (the regional Kendall test,
+	Helsel & Frans 2006). S = sum of the S of Mann-Kendall of each series (those with MIN_YEARS years with a value),
+	its variance the sum of theirs (corrected for ties; the test of independent series) or, corrected for the
+	correlation between the series (that of the months of a year, or of neighbouring regions), the sum of their
+	covariances (kendall_covariance, Hirsch & Slack 1984); z = (S - sgn S) / sqrt(variance) (with the correction for
+	continuity of Hirsch et al. 1982). The slope is the median of the slopes between the pairs of years of each series
+	(not between series: the seasonal or regional Sen slope). {series, n (values), years, S, tau (S / its pairs), z,
+	p_independent (independent series), z_corrected, p_corrected (with the covariances), slope}; None with fewer than
+	COMBINED_MIN series."""
+	used = {k: {y: v for y, v in s.items() if v is not None and math.isfinite(float(v))} for k, s in series.items()}
+	used = {k: s for k, s in used.items() if len(s) >= max(min_years, 2)}
+	if len(used) < COMBINED_MIN:
+		return None
+	years = sorted({y for s in used.values() for y in s})
+	big_s, var, pairs, slopes = 0, 0.0, 0, []
+	for s in used.values():
+		pts = sorted(s.items())
+		big_s += sum(_sgn(pts[j][1], pts[i][1]) for i in range(len(pts)) for j in range(i + 1, len(pts)))
+		var += _kendall_var([v for _, v in pts])
+		pairs += len(pts) * (len(pts) - 1) // 2
+		slopes += [(pts[j][1] - pts[i][1]) / (pts[j][0] - pts[i][0])
+		           for i in range(len(pts)) for j in range(i + 1, len(pts))]
+	names = list(used)
+	cov = var + 2 * sum(kendall_covariance(used[names[i]], used[names[j]], years)
+	                    for i in range(len(names)) for j in range(i + 1, len(names)))
+
+	def z_of(v):
+		return None if v <= 0 else (big_s - (big_s > 0) + (big_s < 0)) / math.sqrt(v)
+	z, zc = z_of(var), z_of(cov)
+	return {'series': len(used), 'n': sum(len(s) for s in used.values()), 'years': len(years), 'S': big_s,
+	        'tau': big_s / pairs if pairs else None, 'z': z,
+	        'p_independent': None if z is None else math.erfc(abs(z) / math.sqrt(2)), 'z_corrected': zc,
+	        'p_corrected': None if zc is None else math.erfc(abs(zc) / math.sqrt(2)),
+	        'slope': _median(slopes) if slopes else None}
+
+
+def combined_rows(yearly, step, min_years=MIN_YEARS, alpha=0.05):
+	"""The seasonal Kendall test of each region over the parts of STEP (monthly or 16-day) and the regional Kendall
+	test of each part over the regions, of YEARLY ([{region, part, year, value}], those of trend_rows):
+	{'seasonal': [{region, ...combined_kendall, significant}], 'regional': [{part, key, label, ...}]}, significant if
+	p_corrected < ALPHA (the test that takes the correlation between the series into account)."""
+	by = {}
+	for r in yearly:
+		by.setdefault((r['region'], r['part']), {})[r['year']] = r['value']
+	regions = sorted({k[0] for k in by})
+	parts = sorted({k[1] for k in by})
+	out = {'seasonal': [], 'regional': []}
+	if len(parts) >= COMBINED_MIN:
+		for region in regions:
+			c = combined_kendall({p: by[(region, p)] for p in parts if (region, p) in by}, min_years)
+			if c:
+				out['seasonal'].append(dict({'region': region}, **c,
+				                            significant=bool(c['p_corrected'] is not None and c['p_corrected'] < alpha)))
+	if len(regions) >= COMBINED_MIN:
+		for part in parts:
+			c = combined_kendall({g: by[(g, part)] for g in regions if (g, part) in by}, min_years)
+			if c:
+				out['regional'].append(dict({'part': part, 'key': part_key(step, part), 'label': part_label(step, part)},
+				                            **c, significant=bool(c['p_corrected'] is not None and
+				                                                   c['p_corrected'] < alpha)))
 	return out
 
 

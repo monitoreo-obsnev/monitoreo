@@ -179,6 +179,7 @@ def _cited(fn):
 				out['warnings'] = list(out.get('warnings') or []) + [sea]
 				# as the warnings of the periods, so that the command line and the console show it
 				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
+			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -3252,8 +3253,11 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
-	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images}], 'csv', 'chart', 'scale',
-	'unit', 'title'}."""
+	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images}],
+	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
+	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
+	the features of REGION (Helsel & Frans 2006) (see trends.combined_rows: whatever TEST, the Mann-Kendall test of
+	each series combined), 'csv', 'chart', 'scale', 'unit', 'title'}."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
@@ -3272,6 +3276,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	         f'spatial {stat}{trends.test_note(test)}')
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
 	       'ylabel': _ylabel(spec, stat), 'title': title}
+	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
+	out['_methods'] = [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional')) if out[k]]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'step': step, 'metric': metric, 'stat': stat, 'test': test, 'unit': catalog.udunits(unit),

@@ -171,7 +171,12 @@ same (not the mean of its images, which weighs more the months with more clear i
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
-  the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
+  the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
+  regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
+  (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
+  regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
+  p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
+  (p_corrected < alpha).
 }
 \description{
 For each part of the year (step \code{"monthly"}: the months; \code{"16-day"}: 23 parts of 16 days from 1
