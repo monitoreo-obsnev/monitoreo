@@ -29,6 +29,14 @@
                                                      magnitude and duration
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
                                                      the control ring of an affected area, matched by elevation
+    monitoreo accuracy-sample MAP.tif [--points N] [--out F.gpkg] [--seed 0]
+                                                     a stratified random sample of a map of classes to label with
+                                                     their true class (without Earth Engine)
+    monitoreo adjusted-area MAP.tif SAMPLE.gpkg      the accuracy of the map and the area of each class adjusted by
+                                                     its errors, with 95 % intervals (Olofsson et al. 2014)
+    monitoreo calibrate-severity PLOTS.gpkg --index-field F [--cbi-field CBI] [--index dNBR] [--index-map F.tif]
+                                                     the thresholds of the severity classes of a burn index from field
+                                                     plots of CBI or GeoCBI, and the sensitivity of the areas to them
     monitoreo count VARIABLE --sensor S --region JSON --start D --end D [--step annual] [--csv F] [--png F]
                                                      the images and valid observations of each step, after the
                                                      pixel filters: to choose a period before analysing it
@@ -546,12 +554,12 @@ def _plain(v):
 # the commands that print tables: they take --json
 JSON_COMMANDS = ('list', 'classes', 'parks', 'units', 'seas', 'burnt', 'datasets', 'community', 'landcover',
                  'projects', 'series', 'recovery', 'anomalies', 'count', 'stats', 'transect', 'trend', 'compare',
-                 'areas', 'timelapse', 'burn', 'run')
+                 'areas', 'timelapse', 'burn', 'run', 'adjusted-area', 'calibrate-severity')
 JSON_HELP = ('print the tables as JSON on the standard output, {"rows": [...]} (and the other tables of the command '
              'by name, e.g. episodes, and "files": the files written), with their values unrounded; the rest goes to '
              'the standard error')
 # the commands that write files without a table: with --json, the table files (FILE_KEYS of each result)
-FILE_COMMANDS = ('image', 'trend-map', 'compare-map', 'figure', 'recovery-map', 'breaks-map', 'ring')
+FILE_COMMANDS = ('image', 'trend-map', 'compare-map', 'figure', 'recovery-map', 'breaks-map', 'ring', 'accuracy-sample')
 FILE_HELP = ('print the files written as JSON on the standard output, {"files": [{"file", "readme", "parameters", '
              '"warnings", "references", ...}]}; the rest goes to the standard error')
 # what the table files says of each result that wrote a file (those it has): its file, what it is, its README and
@@ -1270,6 +1278,40 @@ def _main(argv):
 	p.add_argument('--out', help='stem of the files written (default: <analysis>_<date-time> in this folder): .csv, '
 	                             '.png, .tif or .gif, those of the analysis; an animation, as MP4 with an --out ending '
 	                             'in .mp4')
+	p = sub.add_parser('accuracy-sample', help='a stratified random sample of a map of classes (a GeoTIFF in a projected '
+	                                           'CRS, e.g. the severity classes of burn) to assess its accuracy: a '
+	                                           'vector file of points to label with their true class (Olofsson et al. '
+	                                           '2014), without Earth Engine')
+	p.add_argument('map', help='GeoTIFF of class codes')
+	p.add_argument('--band', help='its band, by name or number from 1 (default the first)')
+	p.add_argument('--points', type=int, help='points of the sample (default: 100 per class)')
+	p.add_argument('--min-per-class', type=int, default=50, help='points of each class at least (50; all the pixels of a '
+	                                                            'smaller class)')
+	p.add_argument('--seed', type=int, default=0, help='seed of the random draw (0)')
+	p.add_argument('--out', help='vector file of the points (default: <map>_sample.gpkg)')
+	p = sub.add_parser('adjusted-area', help='the accuracy of a map of classes (user\'s, producer\'s, overall) and the '
+	                                         'area of each class adjusted by its errors, with 95 %% intervals, from a '
+	                                         'stratified sample labelled with the true classes (Olofsson et al. 2014), '
+	                                         'without Earth Engine')
+	p.add_argument('map', help='GeoTIFF of class codes, that of the sample')
+	p.add_argument('sample', help='vector file of the points (that of accuracy-sample), labelled')
+	p.add_argument('--band', help='band of the map, by name or number from 1 (default the first)')
+	p.add_argument('--reference-field', default='reference_class', help='field of the true class (reference_class)')
+	p.add_argument('--map-field', default='map_class', help='field of the class of the map (map_class)')
+	p.add_argument('--csv', help='CSV file of the table of the classes')
+	p = sub.add_parser('calibrate-severity', help='the thresholds of the severity classes of a burn index (dNBR, RdNBR, '
+	                                              'RBR) from field plots of CBI or GeoCBI (Miller & Thode 2007 classes), '
+	                                              'with bootstrap intervals, and the sensitivity of the burned areas to '
+	                                              'them, without Earth Engine')
+	p.add_argument('plots', help='vector file of the field plots, with the index and the CBI of each')
+	p.add_argument('--index-field', required=True, help='field of the value of the index (without the factor 1000)')
+	p.add_argument('--cbi-field', default='CBI', help='field of the CBI or GeoCBI, 0 to 3 (CBI)')
+	p.add_argument('--index', default='dNBR', choices=('dNBR', 'RdNBR', 'RBR'), help='the burn index (dNBR)')
+	p.add_argument('--index-map', help='GeoTIFF of the continuous index (e.g. that of burn): the hectares of each class '
+	                                   'with the calibrated and the default thresholds, and their sensitivity')
+	p.add_argument('--band', help='band of the index map, by name or number from 1 (default the first)')
+	p.add_argument('--bootstrap', type=int, default=1000, help='bootstrap resamples of the intervals (1000)')
+	p.add_argument('--seed', type=int, default=0, help='seed of the bootstrap (0)')
 	p = sub.add_parser('about', help='what MonitorEO-OBSNEV is, who funds it and how to cite it')
 	p.add_argument('--lang', default='en', choices=('en', 'es'))
 	p = sub.add_parser('mcp', help='server MCP (stdio) for language models')
@@ -1421,6 +1463,8 @@ def _main(argv):
 			print(f"{r['name']}\n  {r['description']}\n")
 		print('monitoreo recipes NAME prints one; the MCP server serves them as skills (skill://monitoreo/NAME/SKILL.md)')
 		return
+	if args.cmd in ('accuracy-sample', 'adjusted-area', 'calibrate-severity'):  # local files: without Earth Engine
+		return _accuracy(args, services)
 	if (args.cmd == 'units' and args.level == 3) or args.cmd == 'seas' or \
 			(args.cmd == 'burnt' and not args.region):  # the municipalities of Spain, the seas, the fires of a country
 		return _compute(args, services)  # (their indexes): without Earth Engine
@@ -1575,6 +1619,71 @@ def _asset(args, services):
 	except ValueError as e:  # an ID that this account cannot read, a table or a folder
 		sys.exit(f'ERROR: {e}')
 	print(json.dumps(res, ensure_ascii=False, indent=1))
+
+
+def _accuracy(args, services):
+	"""The commands of the accuracy of a map and of the calibration of the severity (local files, without Earth
+	Engine)."""
+	def num(v, f='.3g'):
+		return '' if v is None else format(v, f)
+	try:
+		if args.cmd == 'accuracy-sample':
+			res = services.accuracy_sample(args.map, points=args.points, band=args.band, path=args.out, seed=args.seed,
+			                               min_per_class=args.min_per_class)
+			per = ', '.join(f'{k}: {n}' for k, n in res['per_class'].items())
+			print(f"{res['points']} points ({per}) | {res['file']}" + _documented(res))
+			print('Label each point with its true class in the field reference_class, from the field or from images '
+			      'of higher resolution, without looking at the map; then monitoreo adjusted-area MAP SAMPLE.')
+			return
+		if args.cmd == 'adjusted-area':
+			res = services.adjusted_area(args.map, args.sample, args.reference_field, args.map_field, args.band)
+			rows = [dict(r, **{k: round(r[k], 1) for k in ('mapped_ha', 'adjusted_ha', 'se_ha', 'ci95_ha')
+			                   if r.get(k) is not None and JSON_TABLES is None},
+			             **{k: round(r[k], 3) for k in ('user', 'user_se', 'producer', 'producer_se')
+			                if r.get(k) is not None and JSON_TABLES is None}) for r in res['rows']]
+			cols = ['class', 'points', 'mapped_ha', 'adjusted_ha', 'se_ha', 'ci95_ha', 'user', 'user_se', 'producer',
+			        'producer_se']
+			print(res['title'])
+			_table(rows, cols)
+			if args.csv:
+				import csv
+				with open(args.csv, 'w', newline='', encoding='utf-8') as f:
+					w = csv.DictWriter(f, cols)
+					w.writeheader()
+					w.writerows({c: r.get(c) for c in cols} for r in res['rows'])
+			print(f"overall accuracy {num(res['overall'])} ± {num(res['overall_se'] and 1.96 * res['overall_se'])} "
+			      f"(95 %)")
+			for n in res['notes']:
+				print(f'NOTE: {n}')
+			return
+		res = services.calibrate_severity(args.plots, args.index_field, args.cbi_field, args.index, args.bootstrap,
+		                                  args.seed, args.index_map, args.band)
+	except (ValueError, OSError, RuntimeError) as e:
+		sys.exit(f'ERROR: {e}')
+	def r(v, k=3):  # (rounded for the screen; as computed with --json)
+		return v if v is None or JSON_TABLES is not None else round(float(v), k)
+	m = res['model']
+	print(f"{res['title']}\n{args.index} = {num(m['a'])} + {num(m['b'])} exp({num(m['c'])} CBI); R² {num(res['r2'])}, "
+	      f"RMSE {num(res['rmse'])}, leave-one-out RMSE {num(res['loo_rmse'])}")
+	from . import accuracy
+	_table([{'class': k, 'cbi': accuracy.CBI_LIMITS[k], 'value': r(t['value']),
+	         'low95': r((t['ci95'] or [None, None])[0]), 'high95': r((t['ci95'] or [None, None])[1])}
+	        for k, t in res['thresholds'].items()], ['class', 'cbi', 'value', 'low95', 'high95'], name='thresholds')
+	if res.get('default_thresholds'):
+		print(f"MonitorEO thresholds of {args.index}: {', '.join(num(v) for v in res['default_thresholds'])}")
+	if res.get('areas'):
+		a = res['areas']
+		_table([{'class': c, 'calibrated_ha': r(a['calibrated'][i], 2),
+		         'default_ha': r((a.get('default') or [None] * 9)[i], 2)}
+		        for i, c in enumerate(a['classes'])], ['class', 'calibrated_ha', 'default_ha'], name='areas')
+		names = [f'{c}_ha' for c in a['classes']]
+		print(f'The areas with the calibrated thresholds moved together by each shift (in the unit of {args.index}):')
+		_table([dict({'shift': x['shift'], 'thresholds': ' '.join(num(t) for t in x['thresholds'])},
+		             **{n: r(v, 2) for n, v in zip(names, x['areas'])}) for x in res['sensitivity']],
+		       ['shift', 'thresholds'] + names,
+		       name='sensitivity')
+	for n in res['notes']:
+		print(f'NOTE: {n}')
 
 
 def _compute(args, services):

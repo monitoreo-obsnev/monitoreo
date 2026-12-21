@@ -1243,6 +1243,49 @@ def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: O
 
 
 @tool
+def accuracy_sample(map_path: str, points: Optional[int] = None, band: Optional[str] = None, seed: int = 0,
+                    min_per_class: int = 50) -> str:
+	"""A stratified random sample of a map of classes (map_path: a GeoTIFF of class codes in a projected CRS on this
+	computer, e.g. the severity classes of burn_severity) to assess its accuracy (Olofsson et al. 2014): points
+	(default 100 per class), min_per_class at least in each class and the rest in proportion to its area, at random
+	inside each class (seed). Writes a GeoPackage of points (field map_class, and reference_class empty): the user
+	labels each point with its true class, without looking at the map, and then calls adjusted_area. No Earth
+	Engine."""
+	path = _out(_stem('accuracy_sample', os.path.splitext(os.path.basename(map_path))[0]), 'gpkg')
+	res = services.accuracy_sample(map_path, points, band, path, seed, min_per_class)
+	return _text({k: res.get(k) for k in ('title', 'points', 'per_class', 'mapped_ha', 'file', 'readme', 'references')})
+
+
+@tool
+def adjusted_area(map_path: str, sample_path: str, reference_field: str = 'reference_class',
+                  map_field: str = 'map_class', band: Optional[str] = None) -> str:
+	"""The accuracy of a map of classes (map_path, a GeoTIFF) and the area of each class adjusted by its errors, with
+	its standard error and 95 % interval, from a stratified random sample by its classes (sample_path, a vector file:
+	that of accuracy_sample) labelled with the true class in reference_field: the estimators of Olofsson et al. 2014
+	(user's, producer's and overall accuracy with their standard errors, the error matrix in proportions of area).
+	No Earth Engine."""
+	res = services.adjusted_area(map_path, sample_path, reference_field, map_field, band)
+	return _text({k: res.get(k) for k in ('title', 'rows', 'overall', 'overall_se', 'matrix', 'classes', 'points',
+	                                       'unlabelled', 'notes', 'references')})
+
+
+@tool
+def calibrate_severity(plots_path: str, index_field: str, cbi_field: str = 'CBI', index: str = 'dNBR',
+                       index_map: Optional[str] = None, band: Optional[str] = None, bootstrap: int = 1000,
+                       seed: int = 0) -> str:
+	"""The thresholds of the severity classes of a burn index (index: dNBR, RdNBR or RBR, without the factor 1000)
+	from field plots (plots_path, a vector file with the index in index_field and the CBI or GeoCBI, 0 to 3, in
+	cbi_field): the curve index = a + b exp(c CBI) fitted to the plots and its values at the limits of the CBI classes
+	of Miller & Thode 2007 (0.1, 1.25, 2.25), with bootstrap 95 % intervals and the leave-one-out error, next to the
+	thresholds of MonitorEO. With index_map (a GeoTIFF of the index): the hectares of each class with both and with
+	the calibrated thresholds shifted (the sensitivity of the areas). Fewer than 30 plots, or of few fires, overfit.
+	No Earth Engine."""
+	res = services.calibrate_severity(plots_path, index_field, cbi_field, index, bootstrap, seed, index_map, band)
+	return _text({k: res.get(k) for k in ('title', 'model', 'r2', 'rmse', 'loo_rmse', 'plots', 'thresholds',
+	                                       'default_thresholds', 'areas', 'sensitivity', 'notes', 'references')})
+
+
+@tool
 def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str,
                      end: str, event: str, affected: Optional[str] = None, control: Optional[str] = None,
                      step: str = 'monthly', metric: str = 'mean', stat: str = 'mean',

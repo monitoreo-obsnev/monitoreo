@@ -1442,6 +1442,104 @@ mo_control_ring <- function(region, gap = 150, width = 1500, exclude = NULL, wit
   answer(res)
 }
 
+#' A stratified random sample of a map of classes
+#'
+#' The sample of the assessment of the accuracy of a map of classes (Olofsson et al. 2014): \code{points} pixels drawn
+#' at random inside each class, \code{min_per_class} at least in each and the rest in proportion to its area, written
+#' as points (at the centres of their pixels) to a vector file. Label each point with its true class in its field
+#' \code{reference_class}, from the field or from images of higher resolution and without looking at the map, and then
+#' call \code{\link{mo_adjusted_area}}. Without Earth Engine.
+#' @param map_path path of a GeoTIFF of class codes in a projected CRS (e.g. the severity classes of
+#'   \code{\link{mo_burn_severity}}).
+#' @param points the points of the sample (default 100 per class).
+#' @param band its band, by name or number from 1 (default the first).
+#' @param path the vector file of the points (default \code{<map>_sample.gpkg}).
+#' @param seed seed of the random draw.
+#' @param min_per_class the points of each class at least (default 50; all the pixels of a smaller class).
+#' @return A list: file, points, per_class (the points of each class), mapped_ha (the hectares of each class in the
+#'   map), readme and references.
+#' @references Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E., & Wulder, M. A. (2014). Good
+#'   practices for estimating area and assessing accuracy of land change. Remote Sensing of Environment, 148, 42-57.
+#'   \doi{10.1016/j.rse.2014.02.015}
+#' @examples
+#' \dontrun{
+#' s <- mo_accuracy_sample("severity.tif", points = 300)
+#' # label s$file in QGIS (field reference_class), then:
+#' a <- mo_adjusted_area("severity.tif", s$file)
+#' }
+#' @export
+mo_accuracy_sample <- function(map_path, points = NULL, band = NULL, path = NULL, seed = 0, min_per_class = 50) {
+  services()$accuracy_sample(path.expand(map_path), if (is.null(points)) NULL else as.integer(points),
+                             if (is.null(band)) NULL else as.character(band),
+                             if (is.null(path)) NULL else path.expand(path), as.integer(seed), as.integer(min_per_class))
+}
+
+#' The accuracy of a map of classes and its areas adjusted by its errors
+#'
+#' The estimators of Olofsson et al. (2014) from a stratified random sample by the classes of the map (that of
+#' \code{\link{mo_accuracy_sample}}) labelled with the true classes: the error matrix in proportions of area, the
+#' user's, producer's and overall accuracy with their standard errors, and the area of each class adjusted by the
+#' errors of the map, with its standard error and its 95 \% interval. The area counted from the map (mapped_ha) is
+#' biased by its errors; the adjusted one is not. Without Earth Engine.
+#' @param map_path path of the GeoTIFF of class codes, that of the sample.
+#' @param sample_path path of the vector file of the points, labelled.
+#' @param reference_field the field of the true class.
+#' @param map_field the field of the class of the map.
+#' @param band the band of the map, by name or number from 1 (default the first).
+#' @return A list: rows (a data frame: class, points, mapped_ha, adjusted_ha, se_ha, ci95_ha, user, user_se, producer,
+#'   producer_se), matrix, classes, overall, overall_se, points, unlabelled, notes and references.
+#' @references Olofsson, P., Foody, G. M., Herold, M., Stehman, S. V., Woodcock, C. E., & Wulder, M. A. (2014). Good
+#'   practices for estimating area and assessing accuracy of land change. Remote Sensing of Environment, 148, 42-57.
+#'   \doi{10.1016/j.rse.2014.02.015}
+#' @export
+mo_adjusted_area <- function(map_path, sample_path, reference_field = "reference_class", map_field = "map_class", band = NULL) {
+  res <- services()$adjusted_area(path.expand(map_path), path.expand(sample_path), reference_field, map_field,
+                                  if (is.null(band)) NULL else as.character(band))
+  res$rows <- do.call(rbind, lapply(res$rows, function(r) {
+    as.data.frame(lapply(r, function(v) if (is.null(v)) NA else v))
+  }))
+  res
+}
+
+#' Thresholds of burn severity calibrated with field plots
+#'
+#' The thresholds of the severity classes of a burn index for the fires of the field plots: the curve
+#' \code{index = a + b exp(c CBI)} fitted to the plots (their CBI of Key & Benson 2006, or the GeoCBI of De Santis &
+#' Chuvieco 2009, 0 to 3) and its values at the limits of the classes of Miller & Thode (2007) (CBI 0.1, 1.25, 2.25),
+#' with 95 \% intervals from bootstrap resamples of the plots and the error of prediction by leave-one-out (above that
+#' of the fit: the overfitting), next to the default thresholds of MonitorEO. With \code{index_map}: the hectares of
+#' each class with both and with the calibrated thresholds shifted together by -0.1 to 0.1 (the sensitivity of the
+#' areas to the thresholds). Few plots (fewer than 30) or plots of one fire give thresholds for those plots, not for a
+#' region. Without Earth Engine.
+#' @param plots_path path of a vector file of the field plots.
+#' @param index_field its field of the value of the index (as MonitorEO computes it: without the factor 1000).
+#' @param cbi_field its field of the CBI or GeoCBI.
+#' @param index \code{"dNBR"}, \code{"RdNBR"} or \code{"RBR"}.
+#' @param index_map optional path of a GeoTIFF of the continuous index.
+#' @param band its band, by name or number from 1 (default the first).
+#' @param bootstrap the bootstrap resamples.
+#' @param seed seed of the bootstrap.
+#' @return A list: model (a, b, c), r2, rmse, loo_rmse, plots, thresholds (value and ci95 of each class), default_thresholds,
+#'   areas, sensitivity, notes and references.
+#' @references Key, C. H., & Benson, N. C. (2006). Landscape assessment (LA): Sampling and analysis methods. In FIREMON:
+#'   Fire effects monitoring and inventory system (Gen. Tech. Rep. RMRS-GTR-164-CD, pp. LA-1-LA-55). USDA Forest
+#'   Service.
+#'
+#'   Miller, J. D., & Thode, A. E. (2007). Quantifying burn severity in a heterogeneous landscape with a relative
+#'   version of the delta Normalized Burn Ratio (dNBR). Remote Sensing of Environment, 109(1), 66-80.
+#'   \doi{10.1016/j.rse.2006.12.006}
+#'
+#'   De Santis, A., & Chuvieco, E. (2009). GeoCBI: A modified version of the Composite Burn Index for the initial
+#'   assessment of the short-term burn severity from remotely sensed data. Remote Sensing of Environment, 113(3),
+#'   554-562. \doi{10.1016/j.rse.2008.10.011}
+#' @export
+mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", index = "dNBR", index_map = NULL, band = NULL,
+                                  bootstrap = 1000, seed = 0) {
+  services()$calibrate_severity(path.expand(plots_path), index_field, cbi_field, index, as.integer(bootstrap),
+                                as.integer(seed), if (is.null(index_map)) NULL else path.expand(index_map),
+                                if (is.null(band)) NULL else as.character(band))
+}
+
 #' Severity and recovery after a disturbance
 #'
 #' The metrics of the post-fire trajectories of Marcos et al. (2023) of the time series of a variable over an affected
