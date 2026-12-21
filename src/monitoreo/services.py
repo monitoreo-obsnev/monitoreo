@@ -1494,7 +1494,7 @@ RECOVERY_MAP_PIXELS = 1_000_000  # pixels of its grid at most: bigger pixels bey
 RECOVERY_FEW_YEARS = 5  # recovery_map warns of a reference of fewer years
 # the share of the years of a pixel without any change inside the median ± MAD of its reference of n years (independent
 # normal values; 200 000 series simulated): with so few, the RRT of a pixel is partly chance
-RECOVERY_COVERAGE = {2: 0.25, 3: 0.28, 4: 0.33, 5: 0.36, 10: 0.43, 20: 0.46}
+RECOVERY_COVERAGE = {1: 0.0, 2: 0.33, 3: 0.28, 4: 0.33, 5: 0.36, 10: 0.43, 20: 0.46}
 
 
 @_cited
