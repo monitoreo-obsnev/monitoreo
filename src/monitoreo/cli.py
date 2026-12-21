@@ -313,11 +313,12 @@ MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after th
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
 
-def _ring_options(p, name='--ring'):
-	"""The options of the control ring (monitoreo.control) of the parser P."""
+def _ring_options(p, name='--ring', help=None):
+	"""The options of the control ring (monitoreo.control) of the parser P (HELP: that of the option NAME)."""
 	p.add_argument(name, action='store_true',
-	               help='the region is the affected area: also the series of a control ring around it (its pixels '
-	                    'matched by elevation, percentiles 5 to 95 of the affected area) and of their difference')
+	               help=help or 'the region is the affected area: also the series of a control ring around it (its '
+	                            'pixels matched by elevation, percentiles 5 to 95 of the affected area) and of their '
+	                            'difference')
 	p.add_argument('--ring-gap', type=float, metavar='M', help='metres between the affected area and the ring (150)')
 	p.add_argument('--ring-width', type=float, metavar='M', help='width of the ring in metres (1500)')
 	p.add_argument('--ring-exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
@@ -837,6 +838,9 @@ def _main(argv):
 	p.add_argument('--equilibrium', type=float, default=0.05, help='relative change of a stable year (default 0.05)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
+	_ring_options(p, help='the region is the affected area: also the metrics of the pixels of a control ring around '
+	                      'it (matched by elevation), without the disturbance, as their distribution without it (null), '
+	                      'and the band beyond_null')
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -1639,6 +1643,7 @@ def _compute(args, services):
 			                            event=args.event, metric=args.metric,
 			                            resolution=args.resolution, reference_years=args.reference_years,
 			                            equilibrium=args.equilibrium, path=args.out, where=_where(args),
+			                            ring=_ring(args),
 			                            progress=lambda d, t, what='years': print(f'  {d}/{t} {what}', file=sys.stderr),
 			                            **args.source)  # VARIABLE and --sensor, or --collection and --band
 		except ValueError as e:
@@ -1650,6 +1655,13 @@ def _compute(args, services):
 			+ (f"; median impact {s['impact_pct_median']:g} %" if s['impact_pct_median'] is not None else '')
 			+ (f", recovered {s['recovered_pct_median']:g} %" if s['recovered_pct_median'] is not None else '')
 			if s['pixels'] else ': none has a reference and a year after the event'))
+		null = s.get('null')
+		if null:
+			print(f"control without the disturbance ({null['pixels']:,} pixels): recovered "
+			      f"{100 * null['recovered_share']:.0f} %" + (f", in a median of {null['RRT_p50']:g} years"
+			                                                  if null['RRT_p50'] is not None else '')
+			      + f"; impact {null['impact_p2_5']:.3g} to {null['impact_p97_5']:.3g} (percentiles 2.5-97.5); "
+			      f"impact beyond it on {100 * (s.get('beyond_null_share') or 0):.0f} % of the affected pixels")
 		print(f"\n{res['title']} | GeoTIFF {res['file']} (bands {', '.join(res['bands'])}) | yearly {res['yearly']}"
 		      + _documented(res))
 		return

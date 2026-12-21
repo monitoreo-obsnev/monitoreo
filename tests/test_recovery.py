@@ -208,3 +208,36 @@ def test_the_fire_of_lanjaron():
 	assert a['direction'] == 'decrease' and abs(a['S95'] - 0.1524) < 0.0005 and a['impact_pct'] == -61.3
 	assert (a['DIT_years'], a['RRT_years'], a['RET_years'], a['recovered_pct']) == (0.52, 6.61, 8.52, 95.4)
 	assert abs(d['S95'] - 0.1493) < 0.0005 and d['RRT_years'] is None and d['RET_years'] == 15.52
+
+
+def test_the_year_of_the_event_is_neither_reference_nor_first_year():
+	"""Annual values dated 1 July: the year whose window (the calendar year, or the season) holds the event is out of
+	the reference and of the first year after it, as part of its images are before the event and part after it."""
+	d = [dt.date(y, 7, 1) for y in range(2010, 2021)]
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3)
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014]
+	assert [x.year for x, k in zip(d, post) if k][0] == 2016 and [x.year for x, k in zip(d, year1) if k] == [2016]
+	# a summer season (06-01 to 08-31) that holds the event: 2015 out; one after it (09-01 to 10-31): 2015 is the first
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['06-01', '08-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2016]
+	pre, post, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['09-01', '10-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2015]
+	# a spring season (03-01 to 05-31) before the event: 2015 is in the reference
+	pre, _, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['03-01', '05-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2013, 2014, 2015] and [x.year for x, k in zip(d, year1) if k] == [2016]
+	# a season across the new year (11-01 to 03-31): the window of 2014 ends on 1 April 2015
+	pre, _, year1 = recovery.annual_masks(d, dt.date(2015, 8, 10), 3, ['11-01', '03-31'])
+	assert [x.year for x, k in zip(d, pre) if k] == [2012, 2013, 2014] and [x.year for x, k in zip(d, year1) if k] == [2015]
+	assert recovery.year_window(2015, ['11-01', '03-31']) == (dt.date(2015, 11, 1), dt.date(2016, 4, 1))
+
+
+def test_an_annual_series_has_not_the_year_of_the_event_in_its_reference():
+	"""A drop in August 2010 seen in the yearly values of 2010 (half of the year after it): the reference is 2007-2009
+	(not 2008-2010, lowered by the drop) and the impact is that of 2011, the first whole year after it."""
+	values = {y: 1.0 for y in range(2000, 2021)}
+	values.update({2010: 0.7, 2011: 0.4, 2012: 0.6, 2013: 0.8, 2014: 1.0})
+	rows = [{'date': f'{y}-01-01', 'value': v} for y, v in values.items()]
+	m = recovery.of_series(rows, 'annual', dt.date(2010, 8, 1))
+	assert m['reference']['from'] == '2007-07-01' and m['reference']['to'] == '2009-07-01'
+	assert m['reference']['median'] == 1.0 and m['impact'] == pytest.approx(0.6) and m['direction'] == 'decrease'
+	assert m['anomalies']['reference_years'] == list(range(2000, 2010))

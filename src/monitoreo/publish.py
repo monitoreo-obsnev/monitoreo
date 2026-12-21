@@ -199,6 +199,8 @@ BANDS = {
 	'RET_years': ('Years from the event to a new equilibrium (RET)', 'years'),
 	'recovered_pct': ('Share of the loss recovered in the last year with data', '%'),
 	'n_years': ('Years with a value', ''),
+	'beyond_null': ('Impact beyond that of the control pixels without the disturbance (1; 0: within their 2.5-97.5 '
+	                'percentiles)', ''),
 }
 TRUE_COLOUR = ('the true colour (download_rgb) cannot be published in the viewer of results yet: leave it out of the '
                'report (its GeoTIFF and README stay on the computer)')
@@ -281,6 +283,8 @@ BANDS_ES = {
 	'RET_years': ('Años desde el evento hasta un nuevo equilibrio (RET)', 'años'),
 	'recovered_pct': ('Parte de la pérdida recuperada en el último año con datos', '%'),
 	'n_years': ('Años con valor', ''),
+	'beyond_null': ('Impacto fuera del de los píxeles de control sin la perturbación (1; 0: entre sus percentiles '
+	                '2,5 y 97,5)', ''),
 }
 SEVERITY_BANDS_ES = {'dNBR': BANDS_ES['severity'],
                      'RdNBR': ('Clase de severidad de Miller y Thode 2007 (0 sin cambios, 1 baja, 2 moderada, 3 alta)',
