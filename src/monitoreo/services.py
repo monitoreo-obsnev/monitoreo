@@ -1576,7 +1576,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 		               'metrics of the pixels without the disturbance', coverage.RecoveryReferenceWarning)
 	ring_info = None
 	if ring:
-		region, ring_where, ring_info = _ring(region, ring)
+		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
