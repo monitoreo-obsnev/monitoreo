@@ -2048,7 +2048,8 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   (la fracción de la región con al menos una). Úsalo antes de una serie o una tendencia cuando los datos pueden ser
   pocos (los veranos de Landsat 5 en los años noventa, inviernos nubosos, una estación corta) para elegir el periodo,
   el paso y la estación. En QGIS y en la app de Earth Engine, la serie temporal con la métrica **count** da las
-  observaciones.
+  observaciones. En los compuestos (16 días o un mes de MODIS: una imagen por paso, así que como mucho una observación
+  por píxel) el gráfico dibuja en su lugar la cobertura, que sí distingue los pasos.
 - Los valores de relleno de MODIS (p. ej. 250, nube, en la nieve de MOD10A1) se quitan siempre.
 - Los datos que se dan por su ID ([Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id)) no tienen
   filtros por píxel: conservan solo su propia máscara.

@@ -358,7 +358,9 @@ pywebview, or if it cannot open it, it uses the browser (`--browser` forces it).
 (`_update_in_window` in `cli.py`) shows a small window while pip installs and then starts the assistant in another
 process, because pywebview only starts once in each. The maps of the page use [Leaflet](https://leafletjs.com) 1.9.4,
 copied in `ui/vendor/leaflet` (BSD-2 license) so that it works without depending on a CDN, with the Earth Engine tiles
-of `map_layer`, `trend_map` and `compare_map`; the results over regions (`PERIOD_MAP`) also bring the map of the median
+of `map_layer`, `trend_map` and `compare_map` (the viewer of results does the same: OpenLayers, proj4, geotiff.js and
+Vega are copied from their packages of npm in `viewer/assets/vendor`, with their licences and the SRI of those files,
+checked by `tests/test_publish.py`); the results over regions (`PERIOD_MAP`) also bring the map of the median
 of their period, or of their last year if it is longer (`Assistant.period_map`: `map_layer` with `quick=False` and
 `preview=False`, only the tiles, without preview, with its colours between the percentiles 1 and 99 of its values:
 `Assistant.map_call`; if Earth Engine cannot compute them, the colour ramp of the catalog; `quick` is hidden from the

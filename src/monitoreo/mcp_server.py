@@ -1314,10 +1314,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	start to end (step "monthly" is the best; start at least reference_years before the event), decomposed with a robust
 	STL, and for the affected area: the reference (median ± MAD of the years before), the severity S95 and the impact
 	(% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference: the recovery
-	time; empty if not recovered), RET (years to a new equilibrium), the share of the loss recovered, the standardized
-	anomalies after the event and the trends (Mann-Kendall, Sen) of the yearly means. The region
+	time; empty if not recovered), RET (years to a new equilibrium), the share of the loss recovered, the anomalies
+	after the event and the trends of the yearly means. The region
 	has the affected area and, better, a control area (unburned land near it, of the same vegetation) as two features:
-	affected and control are their names (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
+	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
 	and the difference affected - control (BACI), which removes the climate of the region. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).

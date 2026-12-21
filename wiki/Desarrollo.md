@@ -364,7 +364,9 @@ servidor (si hay un cálculo en marcha, pywebview pregunta antes: el evento `clo
 arrancar (`_update_in_window` en `cli.py`) muestra una ventanita mientras pip instala y después arranca el asistente
 en otro proceso, porque pywebview solo arranca una vez en cada uno. Los mapas de la página usan
 [Leaflet](https://leafletjs.com) 1.9.4, copiado en `ui/vendor/leaflet` (licencia BSD-2) para que funcione sin
-depender de un CDN, con las teselas de Earth Engine de `map_layer`, `trend_map` y `compare_map`; los resultados sobre regiones
+depender de un CDN, con las teselas de Earth Engine de `map_layer`, `trend_map` y `compare_map` (el visor de resultados hace lo mismo:
+OpenLayers, proj4, geotiff.js y Vega están copiados de sus paquetes de npm en `viewer/assets/vendor`, con sus
+licencias y el SRI de esos ficheros, que comprueba `tests/test_publish.py`); los resultados sobre regiones
 (`PERIOD_MAP`) traen además el mapa de la mediana de su periodo, o de su último año si es más largo (`Assistant.period_map`: `map_layer` con
 `quick=False` y `preview=False`, solo las teselas, sin vista previa, con sus colores entre los percentiles 1 y 99 de
 sus valores: `Assistant.map_call`; si Earth Engine no puede calcularlos, la rampa del catálogo; `quick` está oculto al

@@ -22062,6 +22062,8 @@ var MonitorEO = (function () {
 	var WDPA = 'WCMC/WDPA/current/polygons';
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
+	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: \u00abWetland of International Importance (Ramsar Site)\u00bb
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
 	var GAUL_FIELDS = {1: ['GAUL0_NAME', 'GAUL1_CODE', 'GAUL1_NAME', 'ISO3_CODE', 'DISP_EN'],
@@ -22351,9 +22353,28 @@ var MonitorEO = (function () {
 		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
 		var filter = ee.Filter.or.apply(null, f);
 		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).limit(limit || 20).map(function (x) {
-			return ee.Feature(null, x.toDictionary(WDPA_FIELDS));
-		});
+		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+			.sort('RANK').limit(limit || 20).map(function (x) {
+				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
+			});
+	}
+
+	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
+	function wdpaRank(x) {
+		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(ee.Number(x.get('GIS_AREA')));
+	}
+
+	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
+	function wdpaRow(p) {
+		var out = {};
+		Object.keys(p).forEach(function (k) { if (k !== 'GIS_AREA') out[k] = p[k]; });
+		if (!p.REP_AREA && p.GIS_AREA) {
+			out.REP_AREA = p.GIS_AREA;
+			out.AREA_FROM = 'GIS_AREA';
+		}
+		if (DESIG_FIXES[p.DESIG_ENG]) out.DESIG_ENG = DESIG_FIXES[p.DESIG_ENG];
+		return out;
 	}
 
 	// The simplified geometries of the protected areas IDS (areas._fetched), to evaluate once: then wdpaRegion
@@ -26154,7 +26175,7 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
@@ -26287,7 +26308,7 @@ var MonitorEO = (function () {
 			drawAgain: 'Dibujar otro', regionIs: 'Regi\u00f3n: ', noRegion: 'Elige primero una regi\u00f3n.',
 			mapView: 'Vista del mapa', polygon: 'Pol\u00edgono dibujado', loadingRegion: 'Cargando la regi\u00f3n\u2026',
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de p\u00edxeles',
-			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)',
+			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los p\u00edxeles significativos con una tasa de falsos descubrimientos q =',
 			zMap: 'En anomal\u00edas estandarizadas (z): los a\u00f1os del otro periodo frente a la variaci\u00f3n entre los a\u00f1os del ' +
@@ -26719,7 +26740,7 @@ var MonitorEO = (function () {
 			drawAgain: 'Draw another', regionIs: 'Region: ', noRegion: 'Choose a region first.',
 			mapView: 'Map view', polygon: 'Drawn polygon', loadingRegion: 'Loading the region\u2026',
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
-			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
+			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
@@ -27827,7 +27848,7 @@ var MonitorEO = (function () {
 			if (error) return regionFailed(error);
 			state.wdpaNames = {};
 			state.wdpaItems = fc.features.map(function (f) {
-				var p = f.properties;
+				var p = mo.wdpaRow(f.properties);
 				var desig = state.lang === 'en' ? p.DESIG_ENG : p.DESIG;
 				state.wdpaNames[p.SITE_ID] = p.NAME + ' \u00b7 ' + desig;
 				return {value: p.SITE_ID, label: [p.NAME, desig, p.ISO3, (p.REP_AREA < 10 ? num(p.REP_AREA, 2) :
@@ -28708,11 +28729,13 @@ var MonitorEO = (function () {
 	}
 
 	// The title of a result of the entry E (or of what LABEL names: the variables of a profile by day of the year),
-	// the region and its condition (where), and EXTRA
-	function title(e, extra, label) {
+	// the region and its condition (where), EXTRA and the SEASON (by default that of the panel; null: none)
+	function title(e, extra, label, season) {
 		var where = whereText();
+		if (season === undefined) season = state.seasonOn && e && !e.static ? state.season : null;  // that of the panel
+		season = season ? [fmt(t('seasonTitle'), season[0], season[1])] : [];
 		return [label || mo.entryName(e), state.regionName + (where ? ' (' + where + ')' : '')].concat(extra || [])
-			.join(' \u00b7 ');
+			.concat(season).join(' \u00b7 ');
 	}
 
 	// The name of a file of the result NAME (its title) of the entry E, ending in SUFFIX: the data of Earth Engine by
@@ -30032,7 +30055,10 @@ var MonitorEO = (function () {
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
 	function countChart(rows, name) {
-		var regions = regionsOf(rows), one = regions.length === 1;
+		var regions = regionsOf(rows);
+		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
+		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
+		var one = regions.length === 1 && !composite, axis = composite ? t('coverage') : t('countAxis');
 		var dates = [], values = {};
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
@@ -30040,16 +30066,18 @@ var MonitorEO = (function () {
 		});
 		dates.sort();
 		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
-			return {id: 'r' + i, label: one ? t('countAxis') : g, type: 'number'};
+			return {id: 'r' + i, label: regions.length === 1 ? axis : g, type: 'number'};
 		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
 		var data = dates.map(function (d) {
 			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
 				var r = values[g + '|' + d];
-				return {v: r && r.observations !== null ? r.observations : null};
+				var v = r ? (composite ? r.coverage : r.observations) : null;
+				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
 		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
-			vAxes: {0: {title: t('countAxis'), viewWindow: {min: 0}}}, legend: {position: one ? 'bottom' : 'right'}};
+			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
+			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
 			options.series = {1: {type: 'line', targetAxisIndex: 1, lineWidth: 1.5, pointSize: 3}};
 			options.vAxes[1] = {title: t('coverage'), viewWindow: {min: 0, max: 1}};
@@ -30668,7 +30696,8 @@ var MonitorEO = (function () {
 		mo.used(before);
 		mo.used(after);
 		var out = mo.burnRatio(before, after, state.region, scale, state.info.crs, offset);
-		var name = title(e, ['RBR', before.period.join('/') + ' \u2192 ' + after.period.join('/')]);
+		var name = title(e, ['RBR', before.period.join('/') + ' \u2192 ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		var vis = {min: -0.5, max: 0.5, palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rbr'), vis, name);
 		colourBar(vis, name);
@@ -30837,7 +30866,8 @@ var MonitorEO = (function () {
 		var modis = e.sensor === 'Modis';
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'RdNBR', offset);
 		var periods = before.period.join('/') + ' \u2192 ' + after.period.join('/');
-		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods]);  // MOD09GA (Terra), MYD09GA (Aqua)
+		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods], null,
+			state.fireSeasonOn ? state.fireSeason : null);  // MOD09GA (Terra), MYD09GA (Aqua)
 		var vis = {min: mo.RDNBR_RANGE[0], max: mo.RDNBR_RANGE[1], palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rdnbr'), vis, name, false);
 		map.addLayer(out.image.select('severity'), {min: 0, max: 3, palette: mo.RDNBR_COLOURS},
@@ -30905,7 +30935,8 @@ var MonitorEO = (function () {
 		mo.used(after);
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'dNBR', offset);
 		var names = mo.SEVERITY.map(function (c) { return state.lang === 'en' ? c[3] : c[2]; });
-		var name = title(e, [t('dnbr'), before.period.join('/') + ' \u2192 ' + after.period.join('/')]);
+		var name = title(e, [t('dnbr'), before.period.join('/') + ' \u2192 ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		map.addLayer(out.image.select('severity'), {min: -2, max: 4, palette: mo.SEVERITY_COLOURS}, name);
 		classLegend(t('dnbrLegend'), names, mo.SEVERITY_COLOURS);
 		var id = start();

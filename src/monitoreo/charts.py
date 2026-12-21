@@ -72,13 +72,15 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 	return _png(fig, path)
 
 
-def _step_labels(ax, dates, most=24):
-	"""Under the bars of the steps DATES, the label of each step (of one in every few, so that there are at most MOST):
+def _step_labels(ax, dates, most=None):
+	"""Under the bars of the steps DATES, the label of each step (of one in every few, so that there are at most MOST,
+	by default as many as fit for the length of the label):
 	its year (a season counts in the year in which it starts), its month or its day, as the steps are."""
 	if not dates:
 		return
 	gap = min(((b - a).days for a, b in zip(dates, dates[1:])), default=1)
 	fmt = '%Y' if gap >= 360 else '%Y-%m' if gap >= 28 else '%Y-%m-%d'
+	most = most or {'%Y': 24, '%Y-%m': 16}.get(fmt, 12)  # the longer the label, the fewer (they do not overlap)
 	shown = dates[::-(-len(dates) // most)]
 	ax.set_xticks([dt.datetime.combine(d, dt.time()) for d in shown], [d.strftime(fmt) for d in shown])
 

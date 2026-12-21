@@ -179,3 +179,32 @@ def test_the_offset_and_the_patch_in_the_readme_and_the_references():
 	assert 'parks2014' not in ids and 'wdpa' not in ids
 	assert 'Offset of the dNBR' not in dict(report.item_facts('burn_severity', dict(args, offset_region=None),
 	                                                           dict(result, offset=None)))
+
+
+def test_the_chart_of_composites_is_the_coverage(monkeypatch, tmp_path):
+	"""In composites (one observation per pixel at most: 16 days of MODIS) the chart draws the coverage, which tells the
+	steps apart, and not the observations, always 1; with more than one, the observations."""
+	from monitoreo import charts
+	drawn = []
+	monkeypatch.setattr(charts, 'time_series_png', lambda rows, path, **kw: drawn.append((rows, kw['ylabel'])))
+	monkeypatch.setattr(services.areas, 'region', lambda r: None)
+	for values, label in (((1.0, 1.0), 'Pixels with a valid value (fraction)'), ((1.0, 3.0), 'Valid observations')):
+		rows = [{'region': 'p', 'date': d, 'value': v, 'n_pixels': 9, 'n_images': 1, 'coverage': c}
+		        for d, v, c in (('2017-05-09', values[0], 0.5), ('2017-05-25', values[1], 0.9))]
+		monkeypatch.setattr(timeseries, 'series', lambda *a, rows=rows, **k: (rows, 250))
+		services.image_count({'wdpa_id': 1}, 'NDVI', 'Modis', '2017-05-01', '2017-06-01', step='16-day',
+		                     chart=str(tmp_path / 'c.png'))
+		got, ylabel = drawn.pop()
+		assert ylabel.startswith(label)
+		assert [r['value'] for r in got] == ([0.5, 0.9] if label.startswith('Pixels') else list(values))
+
+
+def test_the_labels_of_the_steps_do_not_overlap():
+	"""Labels of days (16-day steps over 2 years): at most 12 under the bars."""
+	import datetime as dt
+	from matplotlib.figure import Figure
+	from monitoreo import charts
+	ax = Figure().add_subplot()
+	dates = [dt.date(2017, 1, 1) + dt.timedelta(days=16 * i) for i in range(46)]
+	charts._step_labels(ax, dates)
+	assert len(ax.get_xticks()) <= 12

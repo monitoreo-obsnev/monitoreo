@@ -109,7 +109,26 @@ MAX_ADVICE = 8000  # characters of the answer of an advice tool that the model g
 MAX_ROWS_SHOWN = 1000  # of the tables of the page, which shows the first 6 (and the others with a button)
 CONNECTION_CLOSED = -32000  # the code of the error of a closed connection of the MCP SDK (mcp.types, 1.x and 2.x)
 PASSED_ENV = ('HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy', 'SSL_CERT_FILE',
-              'REQUESTS_CA_BUNDLE', 'PYTHONPATH', 'GOOGLE_APPLICATION_CREDENTIALS', 'MONITOREO_BROKER')
+              'REQUESTS_CA_BUNDLE', 'PYTHONPATH', 'GOOGLE_APPLICATION_CREDENTIALS', 'MONITOREO_BROKER', 'PROJ_DATA',
+              'PROJ_LIB', 'GDAL_DATA')  # PROJ and GDAL: without them a layer in a file fails in the MCP server
+
+
+def server_env(environ=None, prefix=None):
+	"""The variables of the environment of the assistant that its MCP server gets (PASSED_ENV), and the data of PROJ and
+	GDAL of this Python when they are not set: in an environment of conda that was not activated, GDAL would not find
+	proj.db ("PROJ: proj_create_from_database"), and the MCP SDK gives the server only the variables named here."""
+	environ, prefix = os.environ if environ is None else environ, sys.prefix if prefix is None else prefix
+	env = {k: environ[k] for k in PASSED_ENV if environ.get(k)}
+	for name, folder, marker in (('PROJ_DATA', 'proj', 'proj.db'), ('GDAL_DATA', 'gdal', 'gdalvrt.xsd')):
+		if name in env or (name == 'PROJ_DATA' and 'PROJ_LIB' in env):
+			continue
+		for share in (os.path.join(prefix, 'share', folder), os.path.join(prefix, 'Library', 'share', folder)):
+			if os.path.isfile(os.path.join(share, marker)):  # conda (Library on Windows)
+				env[name] = share
+				break
+	return env
+
+
 SWITCH_ACCOUNT = ' In the assistant: press «Use my Google account» and choose your Google Cloud project in Settings.'
 
 ADVICE = ('list_variables', 'describe_variable', 'find_protected_areas',
@@ -1489,6 +1508,14 @@ def load_layers():
 		return {}
 
 
+def _same_file(path, data):
+	"""Whether the file PATH has the bytes DATA."""
+	try:
+		return os.path.getsize(path) == len(data) and open(path, 'rb').read() == data
+	except OSError:
+		return False
+
+
 def save_layers(layers):
 	os.makedirs(LAYERS, exist_ok=True)
 	with open(os.path.join(LAYERS, 'capas.json'), 'w', encoding='utf-8') as f:
@@ -1805,7 +1832,7 @@ class Assistant:
 		error."""
 		from mcp import ClientSession, StdioServerParameters
 		from mcp.client.stdio import stdio_client
-		env = {k: os.environ[k] for k in PASSED_ENV if os.environ.get(k)}
+		env = server_env()
 		env.update({'MONITOREO_OUTPUT': OUTPUT, 'PYTHONIOENCODING': 'utf-8', 'MONITOREO_APP': 'assistant'})
 		if self.settings.get('project'):
 			env['EE_PROJECT'] = self.settings['project']
@@ -2899,6 +2926,9 @@ class Assistant:
 			                 'compressed in a .zip')
 		if len(data) > MAX_LAYER:
 			raise ValueError(f'the layer takes more than {MAX_LAYER // 2 ** 20} MB')
+		for name, layer in self.layers.items():  # the same file again (another session): the layer it already is
+			if layer.get('original') == os.path.basename(filename) and _same_file(layer['path'], data):
+				return {'name': name, **layer, 'text': layer_text(layer)}
 		name = base = re.sub(r'[^a-z0-9_-]+', '_', stem.lower()).strip('_') or 'layer'
 		k = 1
 		while name in self.layers:

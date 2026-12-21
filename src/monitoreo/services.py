@@ -975,10 +975,16 @@ def _series_name(spec):
 	return variables.data_name(spec)
 
 
+def _season_text(spec):
+	"""The season of SPEC in a title (' (season 05-09 to 06-25)'), or ''."""
+	season = spec.get('season')
+	return f' (season {season[0]} to {season[1]})' if season and len(season) == 2 else ''
+
+
 def _title(spec, step=None, metric=None, stat=None, name=None):
 	name = name or _series_name(spec)
 	period = f"{spec['period'][0]} / {spec['period'][1]}" if spec.get('period') and not variables.is_static(spec) else ''
-	parts = [name, period]
+	parts = [name, period + _season_text(spec) if period else period]
 	if step:
 		parts.append(f'{step} {metric}, spatial {stat}')
 	return ' | '.join(p for p in parts if p)
@@ -1333,7 +1339,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	the time series); observations, the mean over the pixels of the region with data of their valid observations in the
 	step (images with a value on the pixel: the metric count of the time series, with the statistic mean); coverage,
 	the fraction of the pixels of the region with at least one (those that where and exclude_landcover keep; see
-	timeseries); and n_pixels, those pixels. Writes the table to CSV and a chart of the observations to CHART (PNG).
+	timeseries); and n_pixels, those pixels. Writes the table to CSV and a chart of the observations to CHART (PNG; of
+	the coverage when no step has more than one observation per pixel, as in composites of 16 days).
 	Returns {'rows': [{region, date, n_images, observations, coverage, n_pixels}], 'summary': [{region, n_steps,
 	n_images, steps_without_data, observations_min, observations_median, coverage_min}], 'csv', 'chart', 'scale',
 	'title', 'n_steps', 'regions'}."""
@@ -1354,7 +1361,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		                'observations_median': obs[len(obs) // 2] if obs else None,
 		                'coverage_min': min((r['coverage'] or 0 for r in part), default=None)})
 	what = _series_name(spec)
-	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}"
+	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}" \
+	        f"{_season_text(spec)}"
 	out = {'rows': out_rows, 'summary': summary, 'csv': None, 'chart': None, 'scale': used_scale, 'title': title,
 	       'n_steps': len({r['date'] for r in out_rows}), 'regions': [s['region'] for s in summary]}
 	if csv:
@@ -1362,8 +1370,11 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		out['csv'] = timeseries.write_csv(out_rows, csv, meta, IMAGE_COUNT_COLUMNS)
 	if chart and out_rows:
 		try:
-			drawn = [dict(r, value=r['observations']) for r in out_rows]
-			charts.time_series_png(drawn, chart, title=title, ylabel='Valid observations per pixel',
+			# composites (16 days, monthly...): at most one observation per pixel, so the bars are the coverage
+			composite = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
+			drawn = [dict(r, value=r['coverage' if composite else 'observations']) for r in out_rows]
+			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel'
+			charts.time_series_png(drawn, chart, title=title, ylabel=ylabel,
 			                       source=coverage.source(), bars=True)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
@@ -1720,8 +1731,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	return {**extra, 'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
 	        'grid': grid.describe(), 'resolution': res, 'native_resolution': native, 'summary': summary,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
-	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
-	                 f"each year, reference of {reference_years} years"}
+	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}{_season_text(spec)}, "
+	                 f"{metric} of each year, reference of {reference_years} years"}
 
 
 BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at most: bigger pixels beyond

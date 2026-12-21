@@ -58,7 +58,7 @@ def test_the_png_has_a_bar_per_step_and_region(monkeypatch, tmp_path):
 	days = [dict(r, date=(dt.date(2022, 1, 1) + dt.timedelta(days=k)).isoformat()) for k in range(60) for r in seasons[:1]]
 	charts.time_series_png(days, str(tmp_path / 'days.png'), bars=True)
 	assert ticks[0] == ['2017', '2018', '2019'] and ticks[1] == ['2021-10', '2021-11', '2021-12']
-	assert ticks[2][:2] == ['2022-01-01', '2022-01-04'] and len(ticks[2]) <= 24  # one in every few days
+	assert ticks[2][:2] == ['2022-01-01', '2022-01-06'] and len(ticks[2]) <= 12  # one in every few days, few as long
 	# the other variables: a line per region, as before
 	bars.clear()
 	charts.time_series_png(_rows(), str(tmp_path / 'ndvi.png'), 'NDVI', 'NDVI')

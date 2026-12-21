@@ -1128,14 +1128,20 @@ def test_server(tmp_path):
 
 
 def test_viewer_files():
-	"""The pages of the viewer load their scripts from the package or from a CDN at exact versions, with SRI."""
+	"""The pages of the viewer load their scripts from the package, none from a CDN (the viewer works without access
+	to it, and no third party sees the visits): the libraries from assets/vendor, at exact versions, with their
+	licences and the SRI of the files of npm, which they match."""
+	import base64
+	import hashlib
 	html = ''.join(open(os.path.join(publish.VIEWER, p), encoding='utf-8').read() for p in ('index.html', 'report.html'))
 	for src in re.findall(r'(?:src|href)="([^"]+\.(?:js|css))"', html):
-		if src.startswith('http'):
-			assert re.match(r'https://cdn\.jsdelivr\.net/npm/[a-z0-9-]+@\d+\.\d+\.\d+/', src), src
-			assert re.search(re.escape(src) + r'" integrity="sha384-', html), src
-		else:
-			assert os.path.isfile(os.path.join(publish.VIEWER, src)), src
+		assert not src.startswith('http') and os.path.isfile(os.path.join(publish.VIEWER, src)), src
+		if src.startswith('assets/vendor/'):
+			assert re.match(r'assets/vendor/[a-z0-9-]+-\d+\.\d+\.\d+/', src), src
+			assert os.path.isfile(os.path.join(publish.VIEWER, os.path.dirname(src), 'LICENSE')), src
+			sri = re.search(re.escape(src) + r'" integrity="(sha384-[^"]+)"', html).group(1)
+			with open(os.path.join(publish.VIEWER, src), 'rb') as f:
+				assert sri == 'sha384-' + base64.b64encode(hashlib.sha384(f.read()).digest()).decode(), src
 	assert html.count('<html lang="en">') == 2 and 'wiki/Results-viewer"' in html
 	# in Spanish too: the texts of the pages (data-es) and the manual in Spanish; the switch and the language of the
 	# page in common.js, the reports of the catalogue in that language and that of the report page

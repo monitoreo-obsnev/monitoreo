@@ -54,7 +54,7 @@
 			drawAgain: 'Dibujar otro', regionIs: 'Región: ', noRegion: 'Elige primero una región.',
 			mapView: 'Vista del mapa', polygon: 'Polígono dibujado', loadingRegion: 'Cargando la región…',
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de píxeles',
-			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)',
+			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los píxeles significativos con una tasa de falsos descubrimientos q =',
 			zMap: 'En anomalías estandarizadas (z): los años del otro periodo frente a la variación entre los años del ' +
@@ -486,7 +486,7 @@
 			drawAgain: 'Draw another', regionIs: 'Region: ', noRegion: 'Choose a region first.',
 			mapView: 'Map view', polygon: 'Drawn polygon', loadingRegion: 'Loading the region…',
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
-			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
+			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
@@ -1594,7 +1594,7 @@
 			if (error) return regionFailed(error);
 			state.wdpaNames = {};
 			state.wdpaItems = fc.features.map(function (f) {
-				var p = f.properties;
+				var p = mo.wdpaRow(f.properties);
 				var desig = state.lang === 'en' ? p.DESIG_ENG : p.DESIG;
 				state.wdpaNames[p.SITE_ID] = p.NAME + ' · ' + desig;
 				return {value: p.SITE_ID, label: [p.NAME, desig, p.ISO3, (p.REP_AREA < 10 ? num(p.REP_AREA, 2) :
@@ -2475,11 +2475,13 @@
 	}
 
 	// The title of a result of the entry E (or of what LABEL names: the variables of a profile by day of the year),
-	// the region and its condition (where), and EXTRA
-	function title(e, extra, label) {
+	// the region and its condition (where), EXTRA and the SEASON (by default that of the panel; null: none)
+	function title(e, extra, label, season) {
 		var where = whereText();
+		if (season === undefined) season = state.seasonOn && e && !e.static ? state.season : null;  // that of the panel
+		season = season ? [fmt(t('seasonTitle'), season[0], season[1])] : [];
 		return [label || mo.entryName(e), state.regionName + (where ? ' (' + where + ')' : '')].concat(extra || [])
-			.join(' · ');
+			.concat(season).join(' · ');
 	}
 
 	// The name of a file of the result NAME (its title) of the entry E, ending in SUFFIX: the data of Earth Engine by
@@ -3799,7 +3801,10 @@
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
 	function countChart(rows, name) {
-		var regions = regionsOf(rows), one = regions.length === 1;
+		var regions = regionsOf(rows);
+		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
+		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
+		var one = regions.length === 1 && !composite, axis = composite ? t('coverage') : t('countAxis');
 		var dates = [], values = {};
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
@@ -3807,16 +3812,18 @@
 		});
 		dates.sort();
 		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
-			return {id: 'r' + i, label: one ? t('countAxis') : g, type: 'number'};
+			return {id: 'r' + i, label: regions.length === 1 ? axis : g, type: 'number'};
 		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
 		var data = dates.map(function (d) {
 			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
 				var r = values[g + '|' + d];
-				return {v: r && r.observations !== null ? r.observations : null};
+				var v = r ? (composite ? r.coverage : r.observations) : null;
+				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
 		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
-			vAxes: {0: {title: t('countAxis'), viewWindow: {min: 0}}}, legend: {position: one ? 'bottom' : 'right'}};
+			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
+			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
 			options.series = {1: {type: 'line', targetAxisIndex: 1, lineWidth: 1.5, pointSize: 3}};
 			options.vAxes[1] = {title: t('coverage'), viewWindow: {min: 0, max: 1}};
@@ -4435,7 +4442,8 @@
 		mo.used(before);
 		mo.used(after);
 		var out = mo.burnRatio(before, after, state.region, scale, state.info.crs, offset);
-		var name = title(e, ['RBR', before.period.join('/') + ' → ' + after.period.join('/')]);
+		var name = title(e, ['RBR', before.period.join('/') + ' → ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		var vis = {min: -0.5, max: 0.5, palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rbr'), vis, name);
 		colourBar(vis, name);
@@ -4604,7 +4612,8 @@
 		var modis = e.sensor === 'Modis';
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'RdNBR', offset);
 		var periods = before.period.join('/') + ' → ' + after.period.join('/');
-		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods]);  // MOD09GA (Terra), MYD09GA (Aqua)
+		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods], null,
+			state.fireSeasonOn ? state.fireSeason : null);  // MOD09GA (Terra), MYD09GA (Aqua)
 		var vis = {min: mo.RDNBR_RANGE[0], max: mo.RDNBR_RANGE[1], palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rdnbr'), vis, name, false);
 		map.addLayer(out.image.select('severity'), {min: 0, max: 3, palette: mo.RDNBR_COLOURS},
@@ -4672,7 +4681,8 @@
 		mo.used(after);
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'dNBR', offset);
 		var names = mo.SEVERITY.map(function (c) { return state.lang === 'en' ? c[3] : c[2]; });
-		var name = title(e, [t('dnbr'), before.period.join('/') + ' → ' + after.period.join('/')]);
+		var name = title(e, [t('dnbr'), before.period.join('/') + ' → ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		map.addLayer(out.image.select('severity'), {min: -2, max: 4, palette: mo.SEVERITY_COLOURS}, name);
 		classLegend(t('dnbrLegend'), names, mo.SEVERITY_COLOURS);
 		var id = start();

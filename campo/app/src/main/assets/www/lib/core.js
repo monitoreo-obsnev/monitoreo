@@ -2742,6 +2742,8 @@ var MonitorEO = (function () {
 	var WDPA = 'WCMC/WDPA/current/polygons';
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
+	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: «Wetland of International Importance (Ramsar Site)»
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
 	var GAUL_FIELDS = {1: ['GAUL0_NAME', 'GAUL1_CODE', 'GAUL1_NAME', 'ISO3_CODE', 'DISP_EN'],
@@ -3031,9 +3033,28 @@ var MonitorEO = (function () {
 		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
 		var filter = ee.Filter.or.apply(null, f);
 		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).limit(limit || 20).map(function (x) {
-			return ee.Feature(null, x.toDictionary(WDPA_FIELDS));
-		});
+		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+			.sort('RANK').limit(limit || 20).map(function (x) {
+				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
+			});
+	}
+
+	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
+	function wdpaRank(x) {
+		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(ee.Number(x.get('GIS_AREA')));
+	}
+
+	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
+	function wdpaRow(p) {
+		var out = {};
+		Object.keys(p).forEach(function (k) { if (k !== 'GIS_AREA') out[k] = p[k]; });
+		if (!p.REP_AREA && p.GIS_AREA) {
+			out.REP_AREA = p.GIS_AREA;
+			out.AREA_FROM = 'GIS_AREA';
+		}
+		if (DESIG_FIXES[p.DESIG_ENG]) out.DESIG_ENG = DESIG_FIXES[p.DESIG_ENG];
+		return out;
 	}
 
 	// The simplified geometries of the protected areas IDS (areas._fetched), to evaluate once: then wdpaRegion
@@ -6834,7 +6855,7 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,

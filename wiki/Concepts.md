@@ -2012,7 +2012,9 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   (`observations`: the images with a value on each pixel, averaged over the pixels with at least one) and the
   **coverage** (the fraction of the region with at least one). Use it before a series or a trend when the data may be
   few (the summers of Landsat 5 in the 1990s, cloudy winters, a short season) to choose the period, the step and the
-  season. In QGIS and the Earth Engine app, the time series with the metric **count** gives the observations.
+  season. In QGIS and the Earth Engine app, the time series with the metric **count** gives the observations. In
+  composites (16 days or a month of MODIS: one image per step, so at most one observation per pixel) the chart draws
+  the coverage instead, which tells the steps apart.
 - The MODIS fill values (e.g. 250, cloud, in the snow of MOD10A1) are always removed.
 - The data given by their ID ([Earth Engine data by its ID](#earth-engine-data-by-its-id)) have no pixel filters: they
   keep only their own mask.

@@ -454,7 +454,7 @@ def test_the_app_draws_the_profile_of_two_indices_on_two_axes():
 	assert steps[305] == '1 nov' and chart['hAxis']['ticks'][0] == {'v': 1, 'f': 'ene'}
 	assert chart['cols'][0]['label'] == es['dayOfYear']
 	# one feature: not named again after the region
-	assert chart['title'] == 'NDVI Sentinel-2 y NDSI Sentinel-2 · Map view · Media 16 días · media · media de los años'
+	assert chart['title'] == 'NDVI Sentinel-2 y NDSI Sentinel-2 · Map view · Media 16 días · media · media de los años · temporada 11-01 a 03-31'
 
 
 def test_the_texts_of_the_profile_are_in_both_languages():

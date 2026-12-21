@@ -401,6 +401,9 @@ def test_layers(tmp_path, monkeypatch):
 	gpkg = a.add_layer('Mis parcelas.gpkg', (tmp_path / 'Mis parcelas.gpkg').read_bytes())
 	assert gpkg['name'] == 'mis_parcelas' and gpkg['features'] == 2 and abs(gpkg['area_ha'] - 200) < 0.5
 	assert gpkg['crs'] == 'EPSG:25830' and gpkg['name_field'] == 'nombre'
+	again = assistant.Assistant({**assistant.DEFAULTS}).add_layer('Mis parcelas.gpkg',
+	                                                             (tmp_path / 'Mis parcelas.gpkg').read_bytes())
+	assert again['name'] == 'mis_parcelas' and set(assistant.load_layers()) == {'mis_parcelas'}  # the same file: no _2
 	shp = a.add_layer('parcelas.zip', (tmp_path / 'parcelas.zip').read_bytes())
 	assert shp['file'].startswith('/vsizip/') and shp['file'].endswith('carpeta/parcelas.shp') and shp['features'] == 2
 	assert '- parcelas (2 polygons, 200 ha, names in the field nombre): region {"layer": "parcelas"}' in a.system_prompt()
@@ -3355,3 +3358,28 @@ def test_the_maps_and_pixels_of_a_trend_keep_its_test_and_deseasonalize():
 	facts = dict(report.item_facts('trend_map', {**ARGS, 'start': '2001-01-01', 'end': '2020-12-31',
 	                                             'deseasonalize': True}))
 	assert facts['Temporal aggregation'].startswith('each year from its monthly anomalies')
+
+
+def test_the_mcp_server_gets_the_data_of_proj_and_gdal(tmp_path):
+	"""The MCP server gets PROJ_DATA and GDAL_DATA: those of the assistant, or else those of its conda environment
+	(not activated: without them a layer in a file failed with «PROJ: proj_create_from_database»)."""
+	for share in ('share/proj/proj.db', 'share/gdal/gdalvrt.xsd'):
+		(tmp_path / share).parent.mkdir(parents=True)
+		(tmp_path / share).write_text('')
+	env = assistant.server_env({'PATH': '/bin', 'HTTPS_PROXY': 'p'}, str(tmp_path))
+	assert env == {'HTTPS_PROXY': 'p', 'PROJ_DATA': str(tmp_path / 'share/proj'),
+	               'GDAL_DATA': str(tmp_path / 'share/gdal')}
+	assert assistant.server_env({'PROJ_LIB': '/x', 'GDAL_DATA': '/y'}, str(tmp_path)) == {'PROJ_LIB': '/x',
+	                                                                                     'GDAL_DATA': '/y'}
+	assert assistant.server_env({}, str(tmp_path / 'none')) == {}
+
+
+def test_gdal_finds_proj_with_the_environment_of_the_mcp_server():
+	"""With only the variables that the MCP SDK passes (its default ones and server_env), GDAL finds proj.db."""
+	osr = pytest.importorskip('osgeo.osr')
+	import subprocess
+	import sys
+	from mcp.client.stdio import get_default_environment
+	env = get_default_environment() | assistant.server_env({})
+	code = 'from osgeo import osr; s = osr.SpatialReference(); assert s.ImportFromEPSG(25830) == 0'
+	assert osr and subprocess.run([sys.executable, '-c', code], env=env, capture_output=True).returncode == 0
