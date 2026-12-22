@@ -13,7 +13,7 @@
 # the tokens per address and hour: the participants of a workshop all come from the same address. The monthly EECU quota
 # of PROJECT is read from the quota counters of Cloud Monitoring (quota/limit and quota/allocation/usage of
 # earthengine.googleapis.com/monthly_eecu_usage_time, as Earth Engine counts it); EECU_LIMIT, the EECU-hours a month of
-# the Earth Engine tier of PROJECT (150 Community, 1000 Contributor, 100000 Partner; default 1000), is only a fallback
+# the Earth Engine tier of PROJECT (150 Community, 1000 Contributor, up to 100000 Partner; default 100000), is only a fallback
 # when they cannot be read. The users of the shared account stop getting tokens when the computations completed of the
 # project have spent all of it but PROJECT_RESERVE (default 10 % of EECU_LIMIT, scaled to the limit of the quota
 # counters), kept for the app of Earth Engine and the team. REQUIRE_USER=0 gives tokens to the versions of the tools
@@ -60,7 +60,7 @@
 set -euo pipefail
 PROJECT=${1:?usage: deploy.sh PROJECT [REGION]}
 REGION=${2:-europe-west1}
-EECU_LIMIT=${EECU_LIMIT:-1000}
+EECU_LIMIT=${EECU_LIMIT:-100000}
 USER_LIMIT=${USER_LIMIT:-100}
 LIMIT=${LIMIT:-240}
 PROJECT_RESERVE=${PROJECT_RESERVE:-$(( EECU_LIMIT / 10 ))}

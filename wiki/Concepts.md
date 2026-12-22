@@ -3260,7 +3260,7 @@ assistant, R, Python, the command line and the MCP server of the same computer s
 **With your project** you compute with its monthly quota, that of the
 [tier](https://developers.google.com/earth-engine/guides/noncommercial_tiers) of the project: **Community**, 150 EECU-h
 per month (that of all non-commercial projects); **Contributor**, 1,000 (with a billing account, at no cost);
-**Partner**, 100,000 (on request). The tier of a project can be seen in the Google Cloud console, in Earth Engine >
+**Partner**, up to 100,000 (on request: Google decides how much each project gets). The tier of a project can be seen in the Google Cloud console, in Earth Engine >
 Configuration. When the quota runs out, Earth Engine does not stop, but it computes much more slowly until the next
 month (restricted mode).
 

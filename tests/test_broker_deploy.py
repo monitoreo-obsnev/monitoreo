@@ -156,6 +156,8 @@ def test_what_it_deploys(setup):
 	# four times the limits of main.py since 2026-12-10 (a workshop), LIMIT among them
 	assert ';USER_LIMIT=100;LIMIT=240;' in call(calls)
 	assert ';CHAT_LIMIT=480;CHAT_USER_DAY=1600;CHAT_DAY=4000;' in call(calls)
+	# the Partner tier, when the quota counters cannot be read, with 10 % kept for the app and the team
+	assert ';EECU_LIMIT=100000;' in call(calls) and ';PROJECT_RESERVE=10000;' in call(calls)
 	assert 'GEMINI_API_KEY=monitoreo-gemini-key:7' in call(calls) and 'ANTHROPIC_API_KEY=monitoreo-claude-key:7' in call(calls)
 	assert ':latest' not in call(calls)
 	running = 'CHAT_DAY\t5\nREQUIRE_APP\t1\nBLOCKED\t203.0.113.7,mo-0123456789abcdef\n'

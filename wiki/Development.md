@@ -600,7 +600,7 @@ while the completed computations were some 45 % of it. `quota_seconds` (in the b
 newest point of each one in the last 50 hours of this month (the limit is written about once a day and the usage
 every 15 minutes while it changes; never the counter of the month before), and gives `None` without them or when the limit is the int64 maximum (no monthly
 limit). Reading them needs only `monitoring.timeSeries.list` (role Monitoring Viewer), as before. In the broker,
-`/usage` takes `project_limit_hours` from `quota/limit` (`EECU_LIMIT`, 1000 by default, only when it cannot be read),
+`/usage` takes `project_limit_hours` from `quota/limit` (`EECU_LIMIT`, 100,000 by default, that of the Partner tier of the project, only when it cannot be read),
 scales `project_reserve_hours` to it and gives `project_left_hours` from the completed computations (as before);
 it adds `quota_reached` (counted ≥ 99.5 % of the limit), `project_quota_used_hours`, `project_quota_limit_hours`,
 `project_quota_percent` and `project_quota_time` (UTC), and `restricted` is also `true` when `quota_reached`. The

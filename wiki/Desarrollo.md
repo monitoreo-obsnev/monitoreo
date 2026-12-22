@@ -606,7 +606,7 @@ EECU-segundos, 1000 EECU-h) de `ee-ugr-default-project` el 2026-11-17 a las 19:4
 restringido, cuando los cálculos completados eran un 45 % de él. `quota_seconds` (en el intermediario) lee el punto más reciente de cada uno en las últimas 50 horas de este mes (el límite se escribe más o menos
 una vez al día y el uso cada 15 minutos mientras cambia; nunca el contador del mes anterior), y da `None` sin ellos o cuando el límite es
 el máximo de int64 (sin límite mensual). Leerlos solo necesita `monitoring.timeSeries.list` (rol Monitoring Viewer),
-como antes. En el intermediario, `/usage` toma `project_limit_hours` de `quota/limit` (`EECU_LIMIT`, 1000 por defecto,
+como antes. En el intermediario, `/usage` toma `project_limit_hours` de `quota/limit` (`EECU_LIMIT`, 100.000 por defecto, el del nivel Partner del proyecto,
 solo si no se puede leer), escala a él `project_reserve_hours` y da `project_left_hours` a partir de los cálculos
 completados (como antes); añade `quota_reached` (lo contado ≥ 99,5 % del límite), `project_quota_used_hours`,
 `project_quota_limit_hours`, `project_quota_percent` y `project_quota_time` (UTC), y `restricted` es también `true`
