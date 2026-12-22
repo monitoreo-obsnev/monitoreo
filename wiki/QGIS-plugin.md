@@ -418,7 +418,9 @@ reference `2005-01-01` – `2009-12-31` and the other period `2020-01-01` – `2
   anomalies (z) of the yearly values instead (`z` in the parameters; see
   [Concepts](Concepts#standardized-anomalies)). With **only the pixels significant at a false discovery rate q =**
   (next to **Standardized**, with its q, e.g. 0.1), only the pixels whose difference is significant (`fdr` in the
-  parameters; see [Concepts](Concepts#comparison-of-two-periods)).
+  parameters; see [Concepts](Concepts#comparison-of-two-periods)). With **against the line of the reference years
+  (their trend taken out)** (under **Standardized**; a reference of at least 4 years), the other period against the
+  prediction of the line of the reference years instead of their mean (`detrend` in the parameters).
 
 ### 8. Export to Google Drive
 
@@ -542,7 +544,11 @@ The group **Recovery after a disturbance**: the **Event** (YYYY-MM-DD, e.g. the 
 a window with the series of the affected region without its seasonality, its trend, the reference interval and the
 metrics of Marcos et al. (2023) (direction, severity, impact in % and in MADs, DIT, RRT, RET and recovered share), in a table and a chart.
 With **Control ring** checked in **Time series** (its gap and width in metres), also those of the ring around the
-region and the difference affected − control (BACI). See [Concepts](Concepts#recovery-after-a-disturbance).
+region and the difference affected − control (BACI). Or a control of its own: **Affected** and **Control**, the
+names of two features of the layer of the region (**Region → Layer**, in its field of names), e.g. the zones of a
+recipe; **Apply parameters** fills them from `affected` and `control`, and takes a region `{"file": ...}` as the layer
+of the project that reads that file, or adds the file as a layer. See
+[Concepts](Concepts#recovery-after-a-disturbance).
 ## Parameters of an analysis
 
 The parameters of each analysis can be saved and applied again, in the JSON that every tool of MonitorEO reads

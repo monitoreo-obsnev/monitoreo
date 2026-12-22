@@ -225,6 +225,21 @@ ANOMALY_P = {'en': ("p-value (two-sided) of the difference of the means of the y
              'es': ('Valor p (bilateral) de la diferencia de las medias de los años: t de Student, n - 1 grados de '
                     'libertad', '1')}
 COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
+# the same bands of a comparison without the trend of the reference (download_comparison with detrend): against the
+# prediction of the least-squares line of the reference years, in its residual standard deviation
+DETRENDED_BANDS = {
+	'en': {'z': ('Standardized anomaly (z) without the trend of the reference: other minus the prediction of the line of '
+	             'the reference years, in residual standard deviations', '1'),
+	       'p_value': ("p-value (two-sided) of the other period against the prediction of the line of the reference "
+	                   "years: Student's t of a prediction, n - 2 degrees of freedom", '1'),
+	       'reference': ('Prediction of the line of the reference years for the comparison period', '{u}'),
+	       'reference_std': ('Residual standard deviation of the reference years around their line', '{u}')},
+	'es': {'z': ('Anomalía estandarizada (z) sin la tendencia de la referencia: el otro periodo menos la predicción de '
+	             'la recta de los años de referencia, en desviaciones típicas residuales', '1'),
+	       'p_value': ('Valor p (bilateral) del otro periodo frente a la predicción de la recta de los años de '
+	                   'referencia: t de Student de una predicción, n - 2 grados de libertad', '1'),
+	       'reference': ('Predicción de la recta de los años de referencia para el periodo de comparación', '{u}'),
+	       'reference_std': ('Desviación típica residual de los años de referencia alrededor de su recta', '{u}')}}
 # the band severity of a GeoTIFF of burn_severity, by its burn index (fire.index_of of its bands)
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
@@ -357,11 +372,13 @@ def burn_index(args):
 	return {'NBR': 'dNBR'}.get(fire_variable(args), fire_variable(args))
 
 
-def band_text(name, bands=None, lang='en'):
+def band_text(name, bands=None, lang='en', detrend=False):
 	"""(label, unit) of the band NAME of a GeoTIFF of the tools with the bands BANDS (None for an unknown band) in LANG:
 	the band severity, that of the burn index of the GeoTIFF (the classes of the USGS or those of Miller & Thode
 	2007); the band z, the Z of Mann-Kendall of a trend, or the standardized anomaly of a comparison of periods (and its
-	p_value, that of Student's t)."""
+	p_value, that of Student's t); with DETREND, those of a comparison without the trend of the reference."""
+	if detrend and name in DETRENDED_BANDS['en'] and any(b in COMPARISON_BANDS for b in bands or ()):
+		return DETRENDED_BANDS[lang_of(lang)][name]
 	table, severity = (BANDS_ES, SEVERITY_BANDS_ES) if _es(lang) else (BANDS, SEVERITY_BANDS)
 	if name == 'z' and any(b in COMPARISON_BANDS for b in bands or ()):  # of a comparison: the anomaly
 		return ANOMALY_Z[lang_of(lang)]
@@ -1074,10 +1091,14 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	pair_range = (min(s['p_low'] for s in pair), max(s['p_high'] for s in pair)) if pair else (None, None)
 	out = []
 	for name, st in stats.items():
-		label, u = band_text(name, list(arrays), lang)
+		detrend = bool(args.get('z') and args.get('detrend'))  # the line of the reference years, not their mean
+		label, u = band_text(name, list(arrays), lang, detrend)
 		if label is None:  # a single band map (download_image): the variable
 			label = _vname(entry, lang) or _var(args) or name
-		if tool == 'download_comparison' and name in ('reference', 'other', 'difference'):
+		if tool == 'download_comparison' and detrend and name == 'reference':
+			label = (f'Predicción de la recta de los años de referencia ({ref}{months}) para {oth}' if es else
+			         f'Prediction of the line of the reference years ({ref}{months}) for {oth}')
+		elif tool == 'download_comparison' and name in ('reference', 'other', 'difference'):
 			label = ({'reference': f'Periodo de referencia ({ref}{months})',
 			          'other': f'Periodo de comparación ({oth}{months})',
 			          'difference': f'Diferencia ({oth} menos {ref}{months})'} if es else

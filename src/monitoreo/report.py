@@ -388,8 +388,8 @@ def item_title(tool, args, result=None):
 		v = _var(args) if not args.get('variable') else \
 			f"{args.get('variable', '')} ({SENSORS.get(args.get('sensor'), args.get('sensor') or '')})"
 		return (f"Standardized anomaly (z) of {v}: {period_text(args['other_start'], args['other_end'])} against "
-		        f"{period_text(args['start'], args['end'])}{season_text(args.get('season'))}"
-		        + (' (GeoTIFF)' if tool == 'download_comparison' else ''))
+		        f"{period_text(args['start'], args['end'])}{' without its trend' if args.get('detrend') else ''}"
+		        f"{season_text(args.get('season'))}" + (' (GeoTIFF)' if tool == 'download_comparison' else ''))
 	if tool in TITLES:
 		v = _var(args) if not args.get('variable') else \
 			f"{args.get('variable', '')} ({SENSORS.get(args.get('sensor'), args.get('sensor') or '')})"
@@ -644,7 +644,13 @@ def item_facts(tool, args, result=None, names=None):
 		                           f"year in its years (at least {args.get('min_years') or 3})"))
 		facts.append(('Episodes', f"consecutive steps with |z| ≥ {float(args.get('threshold') or 1.5):g} of the same "
 		                          'sign'))
-	if tool in ('compare_map', 'download_comparison') and args.get('z'):
+	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):
+		facts.append(('Standardized anomaly', 'z = (the temporal metric of each year of the other period, their mean, '
+		                                      'minus the prediction for its mean year of the least-squares line of '
+		                                      'those of the years of the reference period) / the residual standard '
+		                                      'deviation around that line (n - 2 degrees of freedom); the trend of '
+		                                      'the reference taken out, and extrapolated to the other period'))
+	elif tool in ('compare_map', 'download_comparison') and args.get('z'):
 		facts.append(('Standardized anomaly', 'z = (the temporal metric of each year of the other period, their mean, '
 		                                      'minus the mean of those of the years of the reference period) / their '
 		                                      'standard deviation between years (sample); no value where it is 0'))

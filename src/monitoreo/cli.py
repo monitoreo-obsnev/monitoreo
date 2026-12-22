@@ -62,9 +62,10 @@
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
     monitoreo compare-map VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D
-                          [--z [--fdr Q]] [--out F.tif]
+                          [--z [--detrend] [--fdr Q]] [--out F.tif]
                                                      GeoTIFF of the difference of two periods on each pixel (with
-                                                     --z, the standardized anomaly and its p-value; --fdr: only
+                                                     --z, the standardized anomaly and its p-value; --detrend:
+                                                     against the line of the reference years; --fdr: only
                                                      the pixels significant at the false discovery rate Q)
     The commands that take dates take --season MM-DD MM-DD too: only those days of each year, e.g. 06-01 09-30
     The commands of a variable (and burn) take the pixel filters: --no-clouds, --no-snow, --no-aerosols and
@@ -1125,6 +1126,11 @@ def _main(argv):
 			p.add_argument('--z', action='store_true', help='the standardized anomaly: (other - mean of the years of '
 			                                               'the reference) / their standard deviation (whole years), '
 			                                               "and the p-value of the difference (Student's t)")
+			p.add_argument('--detrend', action='store_true',
+			               help='with --z: take out the linear trend of the reference years (at least 4): the other '
+			                    'period against the prediction of their line for its mean year, in units of the '
+			                    'residual standard deviation, and the p-value of that prediction (n - 2 degrees of '
+			                    'freedom)')
 			p.add_argument('--fdr', type=float, metavar='Q',
 			               help='with --z: only the pixels whose other period differs from the reference years at the '
 			                    'false discovery rate Q of Benjamini-Hochberg over all the pixels of the grid, e.g. 0.1')
@@ -2072,7 +2078,7 @@ def _trend_or_compare_map(args, services):
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
 			                                   temporal=args.temporal, interannual=args.interannual, z=args.z,
-			                                   fdr=args.fdr, **same)
+			                                   fdr=args.fdr, detrend=args.detrend, **same)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	first = res['bands'][0]

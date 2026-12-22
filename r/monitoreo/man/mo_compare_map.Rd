@@ -30,7 +30,8 @@ mo_compare_map(
   percentiles = NULL,
   z = FALSE,
   interannual = "mean",
-  fdr = NULL
+  fdr = NULL,
+  detrend = FALSE
 )
 }
 \arguments{
@@ -169,6 +170,11 @@ standard deviations of the reference years; no \code{temporal} nor \code{interan
 years of the reference at that rate of Benjamini-Hochberg over the pixels of the region (the p-value of each
 pixel: Student's t of the difference of the means of the years, n - 1 degrees of freedom); the result gives the
 threshold in \code{fdr}.}
+
+\item{detrend}{with \code{z}: \code{TRUE} takes out the linear trend of the years of the reference (at least 4):
+the other period against the prediction of their least-squares line for its mean year, in units of the residual
+standard deviation, and the p-value of that prediction (n - 2 degrees of freedom; Draper & Smith 1998,
+\doi{10.1002/9781118625590}). The prediction is an extrapolation, more uncertain the farther the other period.}
 }
 \value{
 A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,

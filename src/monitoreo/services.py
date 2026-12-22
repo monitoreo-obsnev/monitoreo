@@ -975,10 +975,16 @@ def _series_name(spec):
 	return variables.data_name(spec)
 
 
+def _season_text(spec):
+	"""The season of SPEC in a title (' (season 05-09 to 06-25)'), or ''."""
+	season = spec.get('season')
+	return f' (season {season[0]} to {season[1]})' if season and len(season) == 2 else ''
+
+
 def _title(spec, step=None, metric=None, stat=None, name=None):
 	name = name or _series_name(spec)
 	period = f"{spec['period'][0]} / {spec['period'][1]}" if spec.get('period') and not variables.is_static(spec) else ''
-	parts = [name, period]
+	parts = [name, period + _season_text(spec) if period else period]
 	if step:
 		parts.append(f'{step} {metric}, spatial {stat}')
 	return ' | '.join(p for p in parts if p)
@@ -1333,7 +1339,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	the time series); observations, the mean over the pixels of the region with data of their valid observations in the
 	step (images with a value on the pixel: the metric count of the time series, with the statistic mean); coverage,
 	the fraction of the pixels of the region with at least one (those that where and exclude_landcover keep; see
-	timeseries); and n_pixels, those pixels. Writes the table to CSV and a chart of the observations to CHART (PNG).
+	timeseries); and n_pixels, those pixels. Writes the table to CSV and a chart of the observations to CHART (PNG; of
+	the coverage when no step has more than one observation per pixel, as in composites of 16 days).
 	Returns {'rows': [{region, date, n_images, observations, coverage, n_pixels}], 'summary': [{region, n_steps,
 	n_images, steps_without_data, observations_min, observations_median, coverage_min}], 'csv', 'chart', 'scale',
 	'title', 'n_steps', 'regions'}."""
@@ -1354,7 +1361,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		                'observations_median': obs[len(obs) // 2] if obs else None,
 		                'coverage_min': min((r['coverage'] or 0 for r in part), default=None)})
 	what = _series_name(spec)
-	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}"
+	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}" \
+	        f"{_season_text(spec)}"
 	out = {'rows': out_rows, 'summary': summary, 'csv': None, 'chart': None, 'scale': used_scale, 'title': title,
 	       'n_steps': len({r['date'] for r in out_rows}), 'regions': [s['region'] for s in summary]}
 	if csv:
@@ -1362,8 +1370,12 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		out['csv'] = timeseries.write_csv(out_rows, csv, meta, IMAGE_COUNT_COLUMNS)
 	if chart and out_rows:
 		try:
-			drawn = [dict(r, value=r['observations']) for r in out_rows]
-			charts.time_series_png(drawn, chart, title=title, ylabel='Valid observations per pixel',
+			# at most one observation per pixel in every step (composites of 16 days or a month, or sparse data): the
+			# observations would be all 1, so the bars are the coverage
+			composite = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
+			drawn = [dict(r, value=r['coverage' if composite else 'observations']) for r in out_rows]
+			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel'
+			charts.time_series_png(drawn, chart, title=title, ylabel=ylabel,
 			                       source=coverage.source(), bars=True)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
@@ -1720,8 +1732,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	return {**extra, 'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
 	        'grid': grid.describe(), 'resolution': res, 'native_resolution': native, 'summary': summary,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
-	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}, {metric} of "
-	                 f"each year, reference of {reference_years} years"}
+	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}{_season_text(spec)}, "
+	                 f"{metric} of each year, reference of {reference_years} years"}
 
 
 BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at most: bigger pixels beyond
@@ -3602,7 +3614,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 		r['key'], r['label'] = trends.part_key(step, r['part']), trends.part_label(step, r['part'])
 	unit = _unit(ref, stat)
 	title = (f"{_title(dict(ref, period=None))} | {ref['period'][0]} / {ref['period'][1]} vs "
-	         f"{oth['period'][0]} / {oth['period'][1]} | {step} {metric}, spatial {stat}")
+	         f"{oth['period'][0]} / {oth['period'][1]}{_season_text(ref)} | {step} {metric}, spatial {stat}")
 	names = tuple(a[:4] if a[:4] == b[:4] else f'{a[:4]}-{b[:4]}' for a, b in (ref['period'], oth['period']))
 	out = {'profile': profile, 'rows': ref_rows + oth_rows, 'csv': None, 'chart': None, 'scale': scale, 'unit': unit,
 	       'ylabel': _ylabel(ref, stat), 'title': title, 'periods': {'reference': ref['period'], 'other': oth['period']},
@@ -3631,11 +3643,18 @@ def same_area(source, start, end):
 	return dict(source, where=variables.pin_where(where, start, end)) if where else source
 
 
-def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=None):
+def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=None, detrend=False, other=None):
 	"""Whether a comparison is in standardized anomalies (Z), after checking that its reference period (START to END)
-	has at least MIN_YEARS years and that TEMPORAL is not asked (the years make it: see _comparison)."""
+	has at least MIN_YEARS years (trends.DETREND_MIN_YEARS with DETREND) and that TEMPORAL is not asked (the years make
+	it: see _comparison); with DETREND, that the OTHER period (first and last day) does not overlap the reference (the
+	p-value of the prediction is that of new years, not of years inside the line)."""
+	if detrend and not z:
+		raise ValueError('detrend is for the comparison in standardized anomalies (z true): it takes out the trend of '
+		                 'the years of the reference')
 	if not z:
 		return False
+	if detrend:
+		min_years = max(min_years, trends.DETREND_MIN_YEARS)
 	if interannual not in (None, 'mean'):
 		raise ValueError('z takes the mean of the years of each period: give no interannual')
 	if temporal not in (None, 'period'):
@@ -3648,16 +3667,19 @@ def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=N
 	if years < min_years:
 		raise ValueError(f'z needs a reference period of at least {min_years} years (its standard deviation between '
 		                 f'years), not {start} / {end}')
+	if detrend and other and other[0] and other[1] and str(other[0]) <= str(end) and str(other[1]) >= str(start):
+		raise ValueError(f'detrend compares the other period with the line of the reference years carried to it: the '
+		                 f'other period ({other[0]} / {other[1]}) must not overlap the reference ({start} / {end})')
 	return True
 
 
 def _comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual, season,
-                quality, res, source, two_periods=False, clip=True, z=False):
+                quality, res, source, two_periods=False, clip=True, z=False, detrend=False):
 	if not other_start or not other_end:
 		raise ValueError('give the other period: other_start and other_end')
-	if _z_check(z, start, end, temporal, interannual=interannual):
+	if _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end)):
 		return _z_comparison(region, variable, sensor, start, end, other_start, other_end, metric, season, quality, res,
-		                     source, clip)
+		                     source, clip, detrend)
 	ref = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
 	                season=season, quality=quality, two_periods=two_periods, **source)
 	oth = make_spec(variable, sensor, other_start, other_end, metric=metric, temporal=temporal,
@@ -3672,7 +3694,7 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
 	img = ee.Image.cat([b.subtract(a), a, b]).rename(['difference', 'reference', 'other'])
 	img = img.clipToCollection(regions) if clip else img
 	name = (f"{_title(dict(ref, period=None))} ({metric}) | {oth['period'][0]} / {oth['period'][1]} - "
-	        f"{ref['period'][0]} / {ref['period'][1]}")
+	        f"{ref['period'][0]} / {ref['period'][1]}{_season_text(ref)}")
 	return ref, regions, img, native, name
 
 
@@ -3688,8 +3710,19 @@ def _z_fdr(fdr, z):
 Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value']
 
 
+def _z_star(info, spec, other_start, other_end, detrend=False):
+	"""Into the FDR INFO of a map of z of the reference SPEC against OTHER_START to OTHER_END: 'years' (those of the
+	reference and of the other period, in its season) and 'z_star', the |z| that a pixel with all of them needs
+	(trends.z_threshold, with DETREND that of the reference without its trend; None without a threshold)."""
+	ref = [y for y, _, _ in composite.windows(spec['period'], spec.get('season'))]
+	other = [y for y, _, _ in composite.windows([other_start, other_end], spec.get('season'))]
+	lever = trends.detrend_lever(ref, other) if detrend else None
+	info.update(years=[len(ref), len(other)], z_star=trends.z_threshold(info.get('p_star'), len(ref), len(other), lever))
+	return info
+
+
 def _z_comparison(region, variable, sensor, start, end, other_start, other_end, metric, season, quality, res, source,
-                  clip=True):
+                  clip=True, detrend=False):
 	"""The standardized anomaly (z) of each pixel: the METRIC of each year (in its SEASON) of the other period, their
 	mean, minus the mean of the METRIC of each year of the reference period (START to END), divided by the sample
 	standard deviation of those of the reference years (that of Earth Engine, of the population, × sqrt(n / (n - 1)),
@@ -3699,7 +3732,10 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	other period (mean of its years) and the two-sided p-value of the difference of the means: Student's t =
 	difference / (reference_std sqrt(1/k + 1/n)), n - 1 degrees of freedom (n and k the years with a value of the
 	reference and of the other period on the pixel; years independent and normal, of the same variance), the test of
-	whether the years of the other period belong to those of the reference (trends.student_p_image)."""
+	whether the years of the other period belong to those of the reference (trends.student_p_image). With DETREND, the
+	linear trend of the reference years is taken out (trends.detrended_z): reference is the prediction of their line
+	for the mean year of the other period, reference_std the residual standard deviation around it, and the p-value
+	that of that prediction (n - 2 degrees of freedom; at least trends.DETREND_MIN_YEARS years)."""
 	ref = make_spec(variable, sensor, start, end, metric=metric, temporal='annual', interannual='mean', season=season,
 	                quality=quality, **source)
 	sd_spec = make_spec(variable, sensor, start, end, metric=metric, temporal='annual', interannual='std',
@@ -3719,23 +3755,30 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	n = variables.image(n_spec, geom, res or native)
 	b = variables.image(oth, geom, res or native)
 	k = variables.image(k_spec, geom, res or native)
-	sd = sd.multiply(n.divide(n.subtract(1)).sqrt())  # population -> sample
-	sd = sd.updateMask(sd.gt(0).And(n.gte(anomaly.MIN_YEARS)))
-	diff = b.subtract(a)
-	t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()))
-	years = len(composite.windows(ref['period'], ref.get('season')))  # at most the years of the reference
-	p = trends.student_p_image(t, n.subtract(1).round(), years - 1)
-	img = ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS)
+	years = composite.windows(ref['period'], ref.get('season'))  # at most the years of the reference
+	if detrend:  # the years of each period, from their line (trends.yearly_collection: the same values as image)
+		res_ = res or native
+		img = trends.detrended_z(trends.yearly_collection(ref, geom, res_, 'annual', 0, ref['metric']),
+		                         trends.yearly_collection(oth, geom, res_, 'annual', 0, ref['metric']), years[0][0],
+		                         len(years) - 2).rename(Z_BANDS)
+	else:
+		sd = sd.multiply(n.divide(n.subtract(1)).sqrt())  # population -> sample
+		sd = sd.updateMask(sd.gt(0).And(n.gte(anomaly.MIN_YEARS)))
+		diff = b.subtract(a)
+		t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()))
+		p = trends.student_p_image(t, n.subtract(1).round(), len(years) - 1)
+		img = ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS)
 	img = img.clipToCollection(regions) if clip else img
 	name = (f"{_title(dict(ref, period=None))} ({metric} of each year) | standardized anomaly of "
-	        f"{oth['period'][0]} / {oth['period'][1]} against {ref['period'][0]} / {ref['period'][1]}")
+	        f"{oth['period'][0]} / {oth['period'][1]} against {ref['period'][0]} / {ref['period'][1]}"
+	        f"{' without its trend' if detrend else ''}{_season_text(ref)}")
 	return ref, regions, img, native, name
 
 
 @_cited
 def compare_map(region, variable=None, sensor=None, start=None, end=None, other_start=None, other_end=None,
                 metric='median', temporal='period', interannual='mean', season=None, quality=None, vmin=None,
-                vmax=None, palette=None, thumbnail=None, percentiles=None, z=False, fdr=None, **source):
+                vmax=None, palette=None, thumbnail=None, percentiles=None, z=False, fdr=None, detrend=False, **source):
 	"""Map of the difference between the variable aggregated in time over another period (OTHER_START to OTHER_END)
 	and over the reference period (START to END), over REGION (e.g. the median NDVI of 2023 minus that of
 	2018-2021). Earth Engine tiles (the values cannot be queried: download_comparison for that). The colour ramp is
@@ -3747,18 +3790,24 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	false discovery rate of Benjamini-Hochberg over the pixels of the region (the p-values of Student's t of the
 	difference of the means, see _z_comparison; as trend_map: every pixel of the data, or in a bigger region those
 	under trends.FDR_POINTS random points); the result says it in fdr.
+	DETREND (only with Z, a reference of at least 4 years): the linear trend of the years of the reference taken out,
+	so that a steady trend that goes on is not read as a change: the other period against the prediction of the line of
+	the reference years for its mean year, in units of the residual standard deviation (see _z_comparison). The
+	prediction is an extrapolation: it is more uncertain the farther the other period is, and the p-value says so.
 	Returns {'url', 'min', 'max', 'palette', 'stretch', 'name', 'unit', 'bounds', 'thumbnail'} (thumbnail None, and the
 	reason in thumbnail_error, if Earth Engine cannot make the PNG preview)."""
 	pct = maps.check_percentiles(percentiles)
-	_z_check(z, start, end, temporal, interannual=interannual)
+	_z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
 	fdr = _z_fdr(fdr, z)
 	spec, regions, img, native, name = _comparison(region, variable, sensor, start, end, other_start, other_end, metric,
-	                                               temporal, interannual, season, quality, None, source, clip=False, z=z)
+	                                               temporal, interannual, season, quality, None, source, clip=False, z=z,
+	                                               detrend=detrend)
 	fdr_info = None
 	if fdr:
 		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
 		                                sample=trends.FDR_POINTS if fit > native else None)
+		_z_star(fdr_info, spec, other_start, other_end, detrend)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select('z' if z else 'difference')  # the preview is clipped on its own pixels (see _preview)
 	diff = whole.clipToCollection(regions)
@@ -3793,7 +3842,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 def download_comparison(region, variable=None, sensor=None, start=None, end=None, other_start=None, other_end=None,
                         metric='median', temporal='period', interannual='mean', season=None, quality=None,
                         resolution=None, crs='auto', path=None, max_pixels=None, tile=512, workers=8, progress=None,
-                        percentiles=None, vmin=None, vmax=None, z=False, fdr=None, **source):
+                        percentiles=None, vmin=None, vmax=None, z=False, fdr=None, detrend=False, **source):
 	"""Download the comparison of two periods (see compare_map) to the GeoTIFF PATH, with the bands 'difference'
 	(other - reference), 'reference' and 'other' (NoData -9999), on a grid of RESOLUTION metres (default: that of the
 	data; 2, 3, ... times bigger if the grid has more than MAX_PIXELS).
@@ -3803,9 +3852,10 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	reference (mean of its years), reference_std (their standard deviation), other (mean of its years) and p_value
 	(Student's t of the difference of the means, see _z_comparison), and the colours of the z; with FDR (only with
 	Z), NoData where p_value > p* of Benjamini-Hochberg over the pixels of the grid, and 'fdr' in the result and in
-	the metadata of the GeoTIFF."""
+	the metadata of the GeoTIFF. With DETREND (only with Z), the trend of the reference taken out (see compare_map):
+	reference is then the prediction of its line for the other period and reference_std the residual deviation."""
 	pct = maps.check_percentiles(percentiles)
-	z = _z_check(z, start, end, temporal, interannual=interannual)
+	z = _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
 	fdr = _z_fdr(fdr, z)
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
@@ -3813,18 +3863,22 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	variables.check_dates(spec0, 'comparisons of periods')
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, variables.native_scale(spec0))
 	spec, regions, img, native, name = _comparison(regions_, variable, sensor, start, end, other_start, other_end,
-	                                               metric, temporal, interannual, season, quality, res, source, z=z)
+	                                               metric, temporal, interannual, season, quality, res, source, z=z,
+	                                               detrend=detrend)
 	fdr_info = None
 	if fdr:  # the p-values of the pixels of the grid: those of the file
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
+		_z_star(fdr_info, spec, other_start, other_end, detrend)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	path = path or _slug(f"{'anomaly' if z else 'comparison'}_{_what(variable, sensor, source)}_{metric}_{start}_{end}_"
-	                     f"{other_start}_{other_end}" + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
+	                     f"{other_start}_{other_end}" + ('_detrend' if detrend else '') + (f'_fdr{fdr:g}' if fdr else '')
+	                     ) + '.tif'
 	bands = Z_BANDS if z else ['difference', 'reference', 'other']
 	download(img, grid, path, tile=tile, workers=workers, progress=progress, bands=bands,
 	         metadata={'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(
 	             variables.describe(spec), reference=[start, end], other=[other_start, other_end],
-	             **({'z': True} if z else {}), **({'fdr': fdr_info} if fdr_info else {})), default=str)})
+	             **({'z': True} if z else {}), **({'detrend': True} if detrend else {}),
+	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True,
 	                                 over='the z in the file' if z else 'the difference in the file')
 	vis = dict(trends.vis('difference'), **colours)

@@ -442,6 +442,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _test_methods(args.get('test'))
 	if tool in ('trend_map', 'download_trend', 'compare_map', 'download_comparison') and args.get('fdr'):  # Benjamini-Hochberg, and Wilks 2016 on maps
 		ids += _methods('trends_fdr')
+	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):  # the prediction of a line
+		ids += _methods('z_detrend')
 	if tool == 'timelapse':
 		ids += _methods('timelapse')
 	for name in args.get('_methods') or []:  # the methods that the result of the call used (see services._cited)

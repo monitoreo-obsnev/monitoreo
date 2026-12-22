@@ -925,3 +925,40 @@ out.cases = input.cases.map(function (c) {
 	assert out['drawn'] and not out['drawn'][0].startswith('Control: none')  # a control drawn before...
 	assert rec['controls'][0].startswith('Control: none')  # ...is no longer the control
 	assert '· min_years (4): the app takes 3 reference years at least' in anom['applied']['report']
+
+
+def test_the_app_applies_a_control_of_its_own():
+	"""A recovery with affected and control, two features of a region in GeoJSON (as a recipe gives them, e2e P5): the
+	affected one is the region and the other the control of the panel; Show gives both back; a name that is not of a
+	feature is reported."""
+	from monitoreo import catalog
+	from test_themes import _build
+	recovery = dict(next(p for n, p in CASES if n == 'recovery_metrics'))
+	recovery.pop('ring')
+	square = lambda x: {'type': 'Polygon', 'coordinates': [[[x, 36.5], [x + 0.01, 36.5], [x + 0.01, 36.51],
+	                                                        [x, 36.51], [x, 36.5]]]}
+	region = {'geojson': {'type': 'FeatureCollection', 'features': [
+		{'type': 'Feature', 'properties': {'zona': 'afectada'}, 'geometry': square(-5.2)},
+		{'type': 'Feature', 'properties': {'zona': 'control'}, 'geometry': square(-5.1)}]}, 'name_field': 'zona'}
+	cases = [dict(recovery, region=region, affected='afectada', control='control'),
+	         dict(recovery, region=region, affected='afectada', control='otra')]
+	steps = """
+answer = {info: {area: 1e6, centroid: [-5.17, 36.5], total: 1e6, boundsArea: 1e6}, n: 1};
+out.cases = input.cases.map(function (c) {
+	var applied = apply({monitoreo: 'x', analysis: 'recovery_metrics', parameters: c});
+	return {applied: applied, controls: texts(controls).filter(function (x) { return x.indexOf('Control: ') === 0; }),
+		shown: show('recovery_metrics').json, series: show('time_series').json};
+});
+"""
+	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': ASSETS,
+	        'answer': ANSWER, 'hint': HINT, 'cases': cases}
+	out = _node(_panel() + HELPERS + steps + '\nconsole.log(JSON.stringify(out));', data)
+	own, wrong = out['cases']
+	assert not any('affected' in r or 'control (' in r for r in own['applied']['report']), own['applied']['report']
+	assert own['controls'][0].startswith('Control: control')
+	params = own['shown']['parameters']
+	assert params['affected'] == 'afectada' and params['control'] == 'control' and params['region'] == region
+	# another analysis: the region of the panel, the affected feature alone
+	assert [f['properties']['zona'] for f in own['series']['parameters']['region']['geojson']['features']] == \
+		['afectada']
+	assert any('not the name of a part of the region (afectada, control)' in r for r in wrong['applied']['report'])

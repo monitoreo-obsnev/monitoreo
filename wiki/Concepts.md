@@ -2012,7 +2012,9 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   (`observations`: the images with a value on each pixel, averaged over the pixels with at least one) and the
   **coverage** (the fraction of the region with at least one). Use it before a series or a trend when the data may be
   few (the summers of Landsat 5 in the 1990s, cloudy winters, a short season) to choose the period, the step and the
-  season. In QGIS and the Earth Engine app, the time series with the metric **count** gives the observations.
+  season. In QGIS and the Earth Engine app, the time series with the metric **count** gives the observations. In
+  composites (16 days or a month of MODIS: one image per step, so at most one observation per pixel) the chart draws
+  the coverage instead, which tells the steps apart.
 - The MODIS fill values (e.g. 250, cloud, in the snow of MOD10A1) are always removed.
 - The data given by their ID ([Earth Engine data by its ID](#earth-engine-data-by-its-id)) have no pixel filters: they
   keep only their own mask.
@@ -2526,6 +2528,13 @@ recommends q = 2·alpha. MonitorEO shows p\* in the result.
 - **Interactive map**: in regions of more than 250 000 pixels p\* is estimated with 20 000 random points; if the
   significant pixels are very few (< 0.5 %) the threshold is unstable: for conclusions, use the GeoTIFF of
   `download_trend`, which applies BH to all the pixels.
+- **A map of z with FDR** (a comparison of periods in standardized anomalies): the result also says the |z| that a
+  pixel needs to pass p\* (`z_star`, with the years of the reference and of the other period: t\* of Student with
+  n − 1 degrees of freedom × √(1/k + 1/n); a pixel with fewer years needs more). With few years and many pixels it is
+  high: in Picos de Europa (MODIS 250 m, spring 2017 against 2003–2016, 11 570 pixels) q = 0.1 asked for |z| ≥ 4.7 and
+  kept 73 pixels, and q = 0.2 (2·alpha, with alpha = 0.1) |z| ≥ 3.8 and 179, while 761 pixels had z ≤ −2 (and 149 z ≥ 2). Read such a map as the
+  core where the change is surely there (and, with so few years, only where it is large), not as its extent: for the extent, the map of z without FDR, its
+  distribution, or a control area.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to
 multiple testing. *Journal of the Royal Statistical Society: Series B (Methodological)*, 57(1), 289–300.
@@ -2553,6 +2562,53 @@ A **reference period** (`start` to `end`) and **the other period** (`other_start
   of the other period against that of the reference: t = difference / (standard deviation × √(1/k + 1/n)), with n − 1
   degrees of freedom (n: the years of the reference; k: those of the other period). With few reference years (e.g. 3,
   2 degrees of freedom), only very large differences are significant.
+- **Without the trend of the reference** (`detrend=True` with `z=True`; `--detrend` in the command line; the box
+  **Take out the trend of the reference years** of the app and **against the line of the reference years** of QGIS;
+  off by default): when the reference years already have a trend (a greening that goes on, a slow decline), their mean
+  is not what the other period would have been without a change, and the map of z mixes that trend with the change.
+  With `detrend`, each pixel fits the least-squares line of the values of its reference years (at least 4) and the
+  other period is compared with the **prediction of that line for its mean year**: `reference` is that prediction,
+  `reference_std` the residual standard deviation around the line, z = (other − prediction) / residual deviation, and
+  `p_value` is that of Student's t of a prediction, t = difference / (residual deviation × √(1/k + 1/n + (t̄ₒ − t̄)² /
+  Sxx)), with n − 2 degrees of freedom (t̄ₒ and t̄ the mean years of the other period and of the reference, Sxx the sum
+  of the squares of the reference years around their mean; Draper & Smith, 1998,
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). Read its
+  [limitations](#limitations-of-the-map-without-the-trend) before using it.
+
+### Limitations of the map without the trend
+
+`detrend` answers a different question from the map with the mean: not «is the other period unusual for the reference
+years?», but «is it off the line that those years were following?». That answer rests on assumptions that the data
+rarely prove, so it is off by default and is best read next to the map of z with the mean.
+
+- **The line is extrapolated.** The prediction carries the trend of the reference beyond its last year. The farther
+  the other period, the larger (t̄ₒ − t̄)² / Sxx and the less sure the prediction; and nothing says that the trend
+  went on: a greening that stopped, or a decline that levelled off, is read as a change in the other period.
+- **A line is a model.** A cycle (wet and dry years in turn), a break (a fire or a change of management inside the
+  reference) or a curve (a recovery that slows down) are not lines: their residuals are not noise, the residual
+  deviation is too large or too small, and the z is wrong. Look at the [trend](#seasonal-trends-mann-kendall-and-sen)
+  and the time series (`time_series`) of the reference before trusting the line.
+- **It costs power.** The line spends two degrees of freedom (n − 2 instead of n − 1) and its prediction adds its own
+  uncertainty, so only larger changes are significant. In one run in Picos de Europa (MODIS NDVI at 250 m, 9 May to
+  25 June, 2017 against 2003-2016), the map with the mean kept 73 pixels at FDR q = 0.1, and the map without the trend
+  none.
+- **The same |z| means less.** z divides by the residual deviation only, which is smaller than the deviation between
+  years, while the p-value also counts the uncertainty of the line. So a map without the trend has more pixels with
+  |z| ≥ 2 even without any change: compare the two maps by their p-values, or by the |z| that the FDR asks (`z_star`),
+  not by how many pixels pass a |z|.
+- **It needs more years.** At least 4 reference years with a value on the pixel (2 degrees of freedom), and a line of
+  4 or 5 years is fragile: one odd year tilts it. 10 years or more are best.
+- **New years only.** The other period must not overlap the reference (the tools refuse it): the p-value is that of
+  years outside the line, not inside it.
+- **Independent years.** The test takes the years as independent and normal around the line, without a correction
+  for autocorrelation (that of [Hamed and Rao](#autocorrelated-yearly-values-hamed-rao-and-tfpw) in the trend maps): with
+  correlated years the p-values are too small.
+- **Seasons across the new year.** Each season is counted in the year in which it starts, and a period that starts
+  or ends inside a season keeps part of it: the mean years move and with them the prediction. With a season such as
+  `11-01` to `03-31`, start and end both periods with whole seasons.
+- **The bands change meaning.** In the GeoTIFF, `reference` is the prediction of the line for the other period (not
+  the mean of the reference years) and `reference_std` the residual deviation; the README of the file and the viewer
+  say so.
 
 ## Standardized anomalies
 

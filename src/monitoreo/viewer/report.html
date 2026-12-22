@@ -5,7 +5,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title data-es="Informe · Resultados de MonitorEO">Report · Results of MonitorEO</title>
 	<meta name="description" content="Report of a monitoring analysis with satellite data of MonitorEO-OBSNEV: maps, charts and data." data-es-content="Informe de un análisis de seguimiento con datos de satélite de MonitorEO-OBSNEV: mapas, gráficos y datos.">
-	<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.11.0/ol.css" integrity="sha384-Jpg1uvTciFJuHq+90Ly0/2SKRT9yS5OhbIN5FuFoFWji9fc44ok8xxO88CJi8Z5W" crossorigin="anonymous">
+	<link rel="stylesheet" href="assets/vendor/ol-10.11.0/ol.css" integrity="sha384-Jpg1uvTciFJuHq+90Ly0/2SKRT9yS5OhbIN5FuFoFWji9fc44ok8xxO88CJi8Z5W">
 	<link rel="stylesheet" href="assets/viewer.css">
 </head>
 <body>
@@ -24,14 +24,16 @@
 
 	<footer class="site-footer"><div class="wrap"></div></footer>
 
+	<!-- the libraries, copied from their packages of npm (assets/vendor, with their licences; the integrity is that of
+	     the files of npm), so that the viewer works without access to a CDN and no third party sees the visits -->
 	<!-- maps: OpenLayers reads the Cloud Optimized GeoTIFFs by parts; geotiff.js gives the value of a pixel -->
-	<script src="https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js" integrity="sha384-rwbCGPbgxLkcQaFvIra1Vz3KBT1yBeF2/1VgLs/gCCNCJ61GHJGimHpkufVKcqap" crossorigin="anonymous"></script>
-	<script src="https://cdn.jsdelivr.net/npm/proj4@2.22.0/dist/proj4.js" integrity="sha384-RCBbAm8IhfOOoFV7vqUhspSb+BCSvVSd84WJpv5VMq4rNiXJ88VMHtndxQntlbnd" crossorigin="anonymous"></script>
-	<script src="https://cdn.jsdelivr.net/npm/geotiff@3.0.5/dist-browser/geotiff.js" integrity="sha384-QchpYxK+DqZYCChtK4SebrECTZEIQ0ahLhme9vwraN6KNxOGwtS66BG72wo1HQDN" crossorigin="anonymous"></script>
+	<script src="assets/vendor/ol-10.11.0/ol.js" integrity="sha384-rwbCGPbgxLkcQaFvIra1Vz3KBT1yBeF2/1VgLs/gCCNCJ61GHJGimHpkufVKcqap"></script>
+	<script src="assets/vendor/proj4-2.22.0/proj4.js" integrity="sha384-RCBbAm8IhfOOoFV7vqUhspSb+BCSvVSd84WJpv5VMq4rNiXJ88VMHtndxQntlbnd"></script>
+	<script src="assets/vendor/geotiff-3.0.5/geotiff.js" integrity="sha384-QchpYxK+DqZYCChtK4SebrECTZEIQ0ahLhme9vwraN6KNxOGwtS66BG72wo1HQDN"></script>
 	<!-- charts: Vega-Lite -->
-	<script src="https://cdn.jsdelivr.net/npm/vega@6.4.0/build/vega.min.js" integrity="sha384-VKdcJr3ZaBIJMbVcopTAI/JEuUkSY6qnwVu9iLuw0DnQ9gQ1JjsfZJhXFQAgNi43" crossorigin="anonymous"></script>
-	<script src="https://cdn.jsdelivr.net/npm/vega-lite@6.5.0/build/vega-lite.min.js" integrity="sha384-pV2l7nzmyxZh02knvUH7N8zvtyCYsYiGt+SsE/emG/dFiBI6G0YJZFZ2FzEX72P3" crossorigin="anonymous"></script>
-	<script src="https://cdn.jsdelivr.net/npm/vega-embed@7.3.0/build/vega-embed.min.js" integrity="sha384-Muy1QRxYFeNrA1zShc1KtN4OfipkR/61gt+HWqN57c1Zxu3Oe16TsilsruVVjfKL" crossorigin="anonymous"></script>
+	<script src="assets/vendor/vega-6.4.0/vega.min.js" integrity="sha384-VKdcJr3ZaBIJMbVcopTAI/JEuUkSY6qnwVu9iLuw0DnQ9gQ1JjsfZJhXFQAgNi43"></script>
+	<script src="assets/vendor/vega-lite-6.5.0/vega-lite.min.js" integrity="sha384-pV2l7nzmyxZh02knvUH7N8zvtyCYsYiGt+SsE/emG/dFiBI6G0YJZFZ2FzEX72P3"></script>
+	<script src="assets/vendor/vega-embed-7.3.0/vega-embed.min.js" integrity="sha384-Muy1QRxYFeNrA1zShc1KtN4OfipkR/61gt+HWqN57c1Zxu3Oe16TsilsruVVjfKL"></script>
 
 	<script src="assets/common.js"></script>
 	<script src="assets/map.js"></script>

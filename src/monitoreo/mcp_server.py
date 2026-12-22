@@ -1313,11 +1313,11 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	metrics of Marcos et al. (2023): the time series of the variable over the region from
 	start to end (step "monthly" is the best; start at least reference_years before the event), decomposed with a robust
 	STL, and for the affected area: the reference (median ± MAD before), S95, severity, the impact (extreme − median;
-	% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference: the recovery
-	time; empty if not recovered), RET (years to a new equilibrium), the share of the loss recovered, the standardized
-	anomalies after the event and the trends (Mann-Kendall, Sen) of the yearly means. The region
+	% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference; empty if not
+	recovered), RET (years to a new equilibrium), the share of the loss recovered, the anomalies after the event and
+	the trends of the yearly means. The region
 	has the affected area and, better, a control area (unburned land near it, of the same vegetation) as two features:
-	affected and control are their names (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
+	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
 	and the difference affected - control (BACI), which removes the climate of the region. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).
@@ -1518,10 +1518,11 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                 band_offset: Optional[float] = None, unit: Optional[str] = None, where: Optional[list] = None,
                 vmin: Optional[float] = None, vmax: Optional[float] = None,
-                percentiles: Optional[List[float]] = None, z: bool = False, fdr: Optional[float] = None):
+                percentiles: Optional[List[float]] = None, z: bool = False, fdr: Optional[float] = None,
+                detrend: bool = False):
 	"""Map of the difference between the variable aggregated over another period (other_start to other_end) and
-	over the reference period (start to end), e.g. the median NDVI of 2023 minus that of 2018-2021; z true: in standard
-	deviations of the years of the reference (at least 3), no temporal. Returns the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview; percentiles (default
+	over the reference period (start to end); z true: in standard deviations of the reference years (at least 3), no
+	temporal; detrend true: against their line. Returns the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview; percentiles (default
 	[1, 99]) or vmin and vmax: its colour ramp. Required: region, start, end, other_start and other_end, and variable
 	and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
@@ -1532,7 +1533,7 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	thumb = _out(_stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric), 'png')
 	res = services.compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
 	                           interannual=interannual, season=season, quality=quality, thumbnail=thumb, where=where, vmin=vmin, vmax=vmax,
-	                           percentiles=percentiles, z=z, fdr=fdr, **source)
+	                           percentiles=percentiles, z=z, fdr=fdr, detrend=detrend, **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1546,7 +1547,7 @@ def download_comparison(region: dict, variable: Optional[str] = None, sensor: Op
                         band_offset: Optional[float] = None, unit: Optional[str] = None,
                         where: Optional[list] = None, percentiles: Optional[List[float]] = None,
                         vmin: Optional[float] = None, vmax: Optional[float] = None, z: bool = False,
-                        fdr: Optional[float] = None) -> str:
+                        fdr: Optional[float] = None, detrend: bool = False) -> str:
 	"""Download the comparison of two periods (see compare_map) to a GeoTIFF on this computer with the bands
 	difference (other - reference), reference and other (z true: also z, reference_std, p_value); percentiles or vmin, vmax:
 	its colours. For small regions.
@@ -1558,12 +1559,12 @@ def download_comparison(region: dict, variable: Optional[str] = None, sensor: Op
 	       other_end=other_end)
 	_ready()
 	stem = _stem('anomaly' if z else 'comparison', _data(variable, sensor, source), metric, start, end, other_start,
-	             other_end, f'fdr{fdr:g}' if fdr else None)
+	             other_end, 'detrend' if detrend else None, f'fdr{fdr:g}' if fdr else None)
 	return _text(services.download_comparison(
 		region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual=interannual,
 		season=season,
 		quality=quality, resolution=resolution, crs=crs, path=_out(stem, 'tif'), where=where, percentiles=percentiles,
-		vmin=vmin, vmax=vmax, z=z, fdr=fdr, **source))
+		vmin=vmin, vmax=vmax, z=z, fdr=fdr, detrend=detrend, **source))
 
 
 @tool

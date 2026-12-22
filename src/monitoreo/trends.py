@@ -503,15 +503,97 @@ def student_p_image(t, df, max_df):
 	return p.updateMask(t.mask()).updateMask(df.gte(2).And(df.lte(max_df))).rename('p_value')
 
 
+def student_t(p, df):
+	"""The |t| whose two-sided p-value (student_p) with DF degrees of freedom is P (bisection: student_p decreases)."""
+	lo, hi = 0.0, 1.0
+	while student_p(hi, df) > p and hi < 1e6:
+		hi *= 2
+	for _ in range(100):
+		mid = (lo + hi) / 2
+		lo, hi = (mid, hi) if student_p(mid, df) > p else (lo, mid)
+	return hi
+
+
+def z_threshold(p_star, n, k, lever=None):
+	"""The |z| that a pixel needs to pass the threshold P_STAR of a map of standardized anomalies (services
+	._z_comparison: t = z / sqrt(1/K + 1/N), N - 1 degrees of freedom) with N years of reference and K of the other
+	period, all of them with a value on the pixel (with fewer, a pixel usually needs more): what the FDR asks in units of z,
+	to read the map as the pixels where the change is surely large, not as the whole extent of the change. With LEVER,
+	the map with the trend of the reference taken out (detrend): t = z / sqrt(1/K + 1/N + LEVER), N - 2 degrees of
+	freedom, LEVER = (mean year of the other period - mean year of the reference)^2 / Sxx (detrend_lever). None
+	without a threshold or with too few years of reference."""
+	if not p_star or k < 1 or n < (DETREND_MIN_YEARS if lever is not None else 2):
+		return None
+	if lever is not None:
+		return student_t(p_star, n - 2) * math.sqrt(1 / k + 1 / n + lever)
+	return student_t(p_star, n - 1) * math.sqrt(1 / k + 1 / n)
+
+
+DETREND_MIN_YEARS = 4  # the years of reference of a pixel of a z map without its trend: 2 degrees of freedom
+
+
+def detrend_lever(ref_years, other_years):
+	"""(mean of OTHER_YEARS - mean of REF_YEARS)^2 / Sxx, Sxx = sum of (year - mean)^2 over REF_YEARS: how far the
+	trend of the reference is carried to the other period, in the variance of its prediction (Draper & Smith
+	1998)."""
+	m = sum(ref_years) / len(ref_years)
+	sxx = sum((y - m) ** 2 for y in ref_years)
+	return (sum(other_years) / len(other_years) - m) ** 2 / sxx
+
+
+def detrended_z(ref, other, t0, max_df):
+	"""Image of the bands z, difference, reference, reference_std, other and p_value (services.Z_BANDS) of a map of
+	standardized anomalies with the linear trend of the reference taken out, from the collections REF and OTHER of
+	yearly_collection (bands 't', the year, and 'value'). On each pixel, the least-squares line of the values of the
+	reference years (y = a + b t, n years with a value), its residual standard deviation s = sqrt(SSE / (n - 2)) and
+	its prediction at the mean year of the other period (t_o, of its k years with a value): reference = that
+	prediction, difference = the mean of the other period - reference, z = difference / s, and the two-sided p-value
+	of Student's t of a prediction of the mean of k new values (Draper & Smith 1998): t = difference / (s sqrt(1/k
+	+ 1/n + (t_o - mean year)^2 / Sxx)), n - 2 degrees of freedom (the mean of k predictions is the prediction at their
+	mean year; the years taken as independent). Every band masked where the pixel has fewer than DETREND_MIN_YEARS
+	years, and z and p_value also where the line goes through every value (s 0 but for rounding). T0 (a year) centres the years, for the precision of the sums; MAX_DF the largest n - 2."""
+	def terms(img):
+		t = img.select('t').toDouble().subtract(t0)
+		y = img.select('value').toDouble()
+		return (ee.Image.cat([t.multiply(0).add(1), t, y, t.multiply(t), t.multiply(y), y.multiply(y)])
+		        .rename(['n', 'st', 'sy', 'stt', 'sty', 'syy']).updateMask(y.mask()))
+	s = ee.ImageCollection(ref.map(terms)).sum()
+	n = s.select('n')
+	tbar, ybar = s.select('st').divide(n), s.select('sy').divide(n)
+	sxx = s.select('stt').subtract(s.select('st').multiply(tbar))
+	sxy = s.select('sty').subtract(s.select('st').multiply(ybar))
+	syy = s.select('syy').subtract(s.select('sy').multiply(ybar))
+	slope = sxy.divide(sxx)
+	sse = syy.subtract(slope.multiply(sxy))
+	# a line through every value: what is left of SSE is rounding (of the order of 1e-16 of the sum of the squares)
+	exact = sse.lte(s.select('syy').multiply(1e-10))
+	sd = sse.max(0).divide(n.subtract(2)).sqrt()
+	sd = sd.updateMask(exact.Not().And(n.gte(DETREND_MIN_YEARS)))
+	oth = ee.ImageCollection(other.map(lambda img: ee.Image.cat([
+		img.select('t').toDouble().subtract(t0), img.select('value').toDouble()]).rename(['t', 'value'])
+		.updateMask(img.select('value').mask())))
+	k = oth.select('value').count().toDouble()
+	mean = oth.mean()
+	t_o, b = mean.select('t'), mean.select('value')
+	pred = ybar.add(slope.multiply(t_o.subtract(tbar)))
+	diff = b.subtract(pred)
+	se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(t_o.subtract(tbar).pow(2).divide(sxx)).sqrt())
+	p = student_p_image(diff.divide(se), n.subtract(2).round(), max_df)
+	return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]).updateMask(n.gte(DETREND_MIN_YEARS))
+
+
 def fdr_note(info):
-	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels'."""
+	"""The FDR of a map in words, e.g. 'FDR q = 0.1 (Benjamini-Hochberg): p <= 0.0031, 1520 of 48210 pixels' and, in
+	a map of z, the |z| it asks ('|z| >= 4.3 with 20 and 1 years')."""
 	head = f"FDR q = {info['q']:g} (Benjamini-Hochberg)"
 	if not info.get('m'):
 		return f'{head}: no pixel with a p-value'
 	if not info.get('p_star'):
 		return f"{head}: no significant pixel of {info['m']}"
 	return f"{head}: p <= {info['p_star']:.3g}, {info['significant']} of {info['m']} pixels" + (
-		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '')
+		f" of {info['scale']:g} m" if info.get('scale') else '') + (' (random points)' if info.get('sampled') else '') + (
+		f"; |z| >= {math.ceil(info['z_star'] * 10) / 10:g} with {info['years'][0]} and {info['years'][1]} years"
+		if info.get('z_star') else '')
 
 
 def vis(output, lo=None, hi=None):

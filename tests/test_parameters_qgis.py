@@ -257,6 +257,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.anomaly_start, p.anomaly_end, p.anomaly_threshold = _Text(''), _Text(''), _Spin(1.5)
 	p.recovery_event, p.recovery_step = _Text('2022-07-15'), _Combo(d.RECOVERY_STEPS, 'monthly')
 	p.recovery_years, p.recovery_equilibrium = _Spin(1), _Spin(0.05)
+	p.recovery_affected, p.recovery_control = _Text(''), _Text('')  # a control of its own: none
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')
 	p.doy, p.doy_interannual = _Check(False), _Combo(d.DOY_INTERANNUAL)
@@ -269,6 +270,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.map_metric, p.temporal = _Combo(d.METRICS, 'median'), _Combo(d.TEMPORAL, 'period')
 	p.interannual, p.map_kind = _Combo(d.METRICS, 'mean'), _Combo(d.MAP_KINDS, 'index')
 	p.map_z = _Check(False)  # the difference of two periods in standardized anomalies: off
+	p.map_detrend = _Check(False)  # against the line of the reference years: off
 	p.map_fdr, p.map_fdr_q = _Check(False), _Spin(0.1)  # only its significant pixels: off
 	p.trend_colours, p.map_colours, p.anim_colours = _Colours(d), _Colours(d), _Colours(d)
 	p.map_same, p.anim_same = _Check(False), _Check(False)
@@ -464,9 +466,32 @@ def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, mon
 	panel.ring_on.setChecked(False)
 	analysis, args, fields = _same_as_run(plugin, panel, fake, 'recovery')
 	assert 'ring' not in args and fields['ring']['value'] is None
+	# a control of its own (e2e P5): two features of the layer of the region, by their names; pairs, not
 	_, fields, reports = d.panel_fields('recovery_metrics', {'region': REGION, 'variable': 'NBR', 'sensor': 'Landsat',
-	                                                         'event': '2022-07-15', 'affected': 'a', 'control': 'b'})
-	assert [r['name'] for r in reports] == ['affected', 'control'] and 'ring' in reports[0]['reason']
+	                                                         'event': '2022-07-15', 'affected': 'a', 'control': 'b',
+	                                                         'pairs': [['a', 'b']]})
+	assert [r['name'] for r in reports] == ['pairs'] and 'Affected and Control' in reports[0]['reason']
+	assert (fields['recovery_affected']['value'], fields['recovery_control']['value']) == ('a', 'b')
+	panel.recovery_affected.setText('a')  # only one: refused; over a box (not a layer): refused
+	assert panel.call_of('recovery') is None and 'both names' in panel.messages.pop()[1]
+	panel.recovery_control.setText('b')
+	assert panel.call_of('recovery') is None and 'choose Region → Layer' in panel.messages.pop()[1]
+	two = {'geojson': {'type': 'FeatureCollection', 'features': [
+		{'type': 'Feature', 'properties': {'name': n}, 'geometry': None} for n in ('a', 'b')]}}
+	panel.name_field = types.SimpleNamespace(currentField=lambda: '')  # the features by their ids: refused
+	with pytest.raises(ValueError, match='choose that field'):
+		panel.control_args(two)
+	panel.name_field = types.SimpleNamespace(currentField=lambda: 'zona')
+	assert panel.control_args(two) == {'affected': 'a', 'control': 'b'}
+	panel.recovery_control.setText('c')
+	with pytest.raises(ValueError, match='c is not a feature of the region'):
+		panel.control_args(two)
+	panel.ring_on.setChecked(True)
+	with pytest.raises(ValueError, match='not both'):
+		panel.control_args(two)
+	panel.ring_on.setChecked(False)
+	panel.recovery_affected.setText('')
+	panel.recovery_control.setText('')
 	for name in ('compare_series', 'time_series_to_drive'):  # no ring: unchecked (the anomalies leave it as it is)
 		params = {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat'}
 		if name == 'compare_series':
@@ -511,6 +536,15 @@ def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, mon
 	                                               'other_start': '2024-01-01', 'other_end': '2024-12-31', 'fdr': 0.1})
 	assert [r['name'] for r in reports] == ['fdr']  # without z: no p-values
 	panel.map_fdr.setChecked(False)
+	panel.map_detrend.setChecked(True)  # against the line of the reference years
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'map')
+	assert args['z'] is True and args['detrend'] is True and fields['map_detrend']['value'] is True
+	_, _, reports = d.panel_fields('compare_map', {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat',
+	                                               'other_start': '2024-01-01', 'other_end': '2024-12-31',
+	                                               'detrend': True})
+	assert [r['name'] for r in reports] == ['detrend']  # without z: no line of the years
+	panel.map_detrend.setChecked(False)
+	assert 'detrend' not in panel.call_of('map')[1]
 	panel.compare_on.setChecked(False)
 	assert 'z' not in panel.call_of('map')[1]
 
@@ -669,6 +703,9 @@ def test_the_regions_of_the_panel(plugin):
 		('ems', {'code': 'EMSR686', 'aoi': 2, 'product': 'delineation', 'monitoring': 1})
 	assert kind({'ems': 'EMS686'})[0] is None and 'Copernicus EMS' in kind({'ems': 'EMS686'})[1]
 	assert kind({'effis_id': 'x'})[0] is None and 'find_burnt_areas' in kind({'effis_id': 'x'})[1]
+	# a vector file (e2e P5): the layer of the project that reads it, or the file added as a layer
+	assert kind({'file': 'zonas.gpkg', 'name_field': 'zona'}) == ('file', ('zonas.gpkg', 'zona', None))
+	assert kind({'file': 'zonas.gpkg', 'layer': 'zonas'}) == ('file', ('zonas.gpkg', None, 'zonas'))
 	for region, words in (({'wdpa_id': [1, 2]}, 'one protected area'), ({'ecoregion_id': 793}, 'no region ecoregion_id'),
 	                      ({'point': [0, 0], 'buffer': 100}, 'no region point'), ({'biome_id': 12}, 'no region biome'),
 	                      ({'country': 'ESP', 'within': {'bbox': [0, 0, 1, 1]}}, 'within only for the biome'),

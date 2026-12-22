@@ -54,9 +54,11 @@
 			drawAgain: 'Dibujar otro', regionIs: 'Región: ', noRegion: 'Elige primero una región.',
 			mapView: 'Vista del mapa', polygon: 'Polígono dibujado', loadingRegion: 'Cargando la región…',
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de píxeles',
-			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)',
+			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los píxeles significativos con una tasa de falsos descubrimientos q =',
+			zDetrend: 'Quitar la tendencia de los años de referencia (al menos 4): frente a la predicción de su recta',
+			zDetrended: 'sin su tendencia',
 			zMap: 'En anomalías estandarizadas (z): los años del otro periodo frente a la variación entre los años del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones típicas)',
 			filters: 'Quitar píxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -236,7 +238,7 @@
 				'temporada y los filtros de píxeles del panel), sin estacionalidad (STL, Cleveland et al. 1990), y su ' +
 				'referencia (mediana ± MAD de los años antes del evento). El periodo tiene que empezar esos años antes ' +
 				'del evento.',
-			recControlUse: 'Usar esta región como control', recControlClear: 'Quitar',
+			recControlUse: 'Usar esta región como control', recPartMissing: 'no es el nombre de una parte de la región (%s)', recControlClear: 'Quitar',
 			recControlParams: 'el control es una región dibujada: los parámetros no la guardan (da affected y control, o ' +
 				'el anillo)',
 			recControlApply: 'la app toma el control como el anillo o una región que eliges en el panel',
@@ -486,9 +488,11 @@
 			drawAgain: 'Draw another', regionIs: 'Region: ', noRegion: 'Choose a region first.',
 			mapView: 'Map view', polygon: 'Drawn polygon', loadingRegion: 'Loading the region…',
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
-			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
+			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
+			zDetrend: 'Take out the trend of the reference years (at least 4): against the prediction of their line',
+			zDetrended: 'without its trend',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -668,7 +672,7 @@
 				'the variable over the affected region (with the step, metric, spatial statistic, period, season and ' +
 				'pixel filters of the panel), without its seasonality (STL, Cleveland et al. 1990), and its reference ' +
 				'(median ± MAD of the years before the event). The period has to start those years before the event.',
-			recControlUse: 'Use this region as the control', recControlClear: 'Clear',
+			recControlUse: 'Use this region as the control', recPartMissing: 'not the name of a part of the region (%s)', recControlClear: 'Clear',
 			recControlParams: 'the control is a drawn region: the parameters do not keep it (give affected and control, ' +
 				'or the ring)',
 			recControlApply: 'the app takes the control as the ring or a region chosen in the panel',
@@ -909,7 +913,7 @@
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1', zDetrend: false,
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -1594,7 +1598,7 @@
 			if (error) return regionFailed(error);
 			state.wdpaNames = {};
 			state.wdpaItems = fc.features.map(function (f) {
-				var p = f.properties;
+				var p = mo.wdpaRow(f.properties);
 				var desig = state.lang === 'en' ? p.DESIG_ENG : p.DESIG;
 				state.wdpaNames[p.SITE_ID] = p.NAME + ' · ' + desig;
 				return {value: p.SITE_ID, label: [p.NAME, desig, p.ISO3, (p.REP_AREA < 10 ? num(p.REP_AREA, 2) :
@@ -2147,6 +2151,9 @@
 				state.zOn = v;
 				render();
 			}));
+			if (state.zOn) {  // against the line of the reference years (services.compare_map with detrend)
+				dates.push(check(t('zDetrend'), state.zDetrend, function (v) { state.zDetrend = v; }));
+			}
 			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
 				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
 					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
@@ -2475,11 +2482,13 @@
 	}
 
 	// The title of a result of the entry E (or of what LABEL names: the variables of a profile by day of the year),
-	// the region and its condition (where), and EXTRA
-	function title(e, extra, label) {
+	// the region and its condition (where), EXTRA and the SEASON (by default that of the panel; null: none)
+	function title(e, extra, label, season) {
 		var where = whereText();
+		if (season === undefined) season = state.seasonOn && e && !e.static ? state.season : null;  // that of the panel
+		season = season ? [fmt(t('seasonTitle'), season[0], season[1])] : [];
 		return [label || mo.entryName(e), state.regionName + (where ? ' (' + where + ')' : '')].concat(extra || [])
-			.join(' · ');
+			.concat(season).join(' · ');
 	}
 
 	// The name of a file of the result NAME (its title) of the entry E, ending in SUFFIX: the data of Earth Engine by
@@ -2659,8 +2668,9 @@
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
-				img = mo.zComparisonImage(s, o, geom).clipToCollection(state.region);
-				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/')]);
+				img = mo.zComparisonImage(s, o, geom, state.zDetrend).clipToCollection(state.region);
+				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/') +
+					(state.zDetrend ? ' ' + t('zDetrended') : '')]);
 			} else {
 				img = mo.comparisonImage(s, o, geom).clipToCollection(state.region);
 				name = title(e, [metricName(state.mapMetric), o.period.join('/') + ' − ' + s.period.join('/')]);
@@ -2676,7 +2686,7 @@
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other, state.zDetrend);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
@@ -3773,6 +3783,7 @@
 			state.seasonOn = !!m.season;
 			if (m.season) state.season = [m.season[0], m.season[1]];
 			state.compareOn = state.zOn = true;
+			state.zDetrend = false;  // as episode_maps: the z of the reference years
 			state.temporal = 'period';
 			state.mapMetric = state.stepMetric;
 			state.mapLayer = 'index';
@@ -3799,7 +3810,10 @@
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
 	function countChart(rows, name) {
-		var regions = regionsOf(rows), one = regions.length === 1;
+		var regions = regionsOf(rows);
+		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
+		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
+		var one = regions.length === 1 && !composite, axis = composite ? t('coverage') : t('countAxis');
 		var dates = [], values = {};
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
@@ -3807,16 +3821,18 @@
 		});
 		dates.sort();
 		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
-			return {id: 'r' + i, label: one ? t('countAxis') : g, type: 'number'};
+			return {id: 'r' + i, label: regions.length === 1 ? axis : g, type: 'number'};
 		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
 		var data = dates.map(function (d) {
 			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
 				var r = values[g + '|' + d];
-				return {v: r && r.observations !== null ? r.observations : null};
+				var v = r ? (composite ? r.coverage : r.observations) : null;
+				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
 		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
-			vAxes: {0: {title: t('countAxis'), viewWindow: {min: 0}}}, legend: {position: one ? 'bottom' : 'right'}};
+			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
+			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
 			options.series = {1: {type: 'line', targetAxisIndex: 1, lineWidth: 1.5, pointSize: 3}};
 			options.vAxes[1] = {title: t('coverage'), viewWindow: {min: 0, max: 1}};
@@ -4436,7 +4452,8 @@
 		mo.used(before);
 		mo.used(after);
 		var out = mo.burnRatio(before, after, state.region, scale, state.info.crs, offset);
-		var name = title(e, ['RBR', before.period.join('/') + ' → ' + after.period.join('/')]);
+		var name = title(e, ['RBR', before.period.join('/') + ' → ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		var vis = {min: -0.5, max: 0.5, palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rbr'), vis, name);
 		colourBar(vis, name);
@@ -4605,7 +4622,8 @@
 		var modis = e.sensor === 'Modis';
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'RdNBR', offset);
 		var periods = before.period.join('/') + ' → ' + after.period.join('/');
-		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods]);  // MOD09GA (Terra), MYD09GA (Aqua)
+		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods], null,
+			state.fireSeasonOn ? state.fireSeason : null);  // MOD09GA (Terra), MYD09GA (Aqua)
 		var vis = {min: mo.RDNBR_RANGE[0], max: mo.RDNBR_RANGE[1], palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rdnbr'), vis, name, false);
 		map.addLayer(out.image.select('severity'), {min: 0, max: 3, palette: mo.RDNBR_COLOURS},
@@ -4673,7 +4691,8 @@
 		mo.used(after);
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'dNBR', offset);
 		var names = mo.SEVERITY.map(function (c) { return state.lang === 'en' ? c[3] : c[2]; });
-		var name = title(e, [t('dnbr'), before.period.join('/') + ' → ' + after.period.join('/')]);
+		var name = title(e, [t('dnbr'), before.period.join('/') + ' → ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		map.addLayer(out.image.select('severity'), {min: -2, max: 4, palette: mo.SEVERITY_COLOURS}, name);
 		classLegend(t('dnbrLegend'), names, mo.SEVERITY_COLOURS);
 		var id = start();
@@ -5063,8 +5082,9 @@
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period});
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend, state.other);
 			p.z = true;
+			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;
 			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
@@ -5094,7 +5114,14 @@
 				var rr = ringOptions();
 				p.ring = {gap: rr.gap, width: rr.width};
 			} else if (state.recoveryControl) {
-				notes.push(t('recControlParams'));
+				var parts = state.recoveryParts;
+				if (parts && parts.region === state.region && parts.control === state.recoveryControl) {
+					p.region = copyOf(parts.spec);  // both features, by their names
+					p.affected = parts.affected_name;
+					p.control = parts.control_name;
+				} else {
+					notes.push(t('recControlParams'));
+				}
 			}
 			if (state.info && state.info.n > 1) notes.push(fmt(t('recManyParams'), state.info.n));
 		}
@@ -5221,8 +5248,10 @@
 	// The region R of the parameters (areas.region) as the region of the panel: a protected area (wdpa_id), an
 	// administrative unit (admin1, admin2, admin3), seas (sea, by their MRGIDs or names), the ecoregion, island, sea or
 	// biome (within a bbox: its part in the map view) at a point, a box (bbox) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
-	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...)
-	function applyRegion(r, skip) {
+	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...). PARTS: the parameters of a
+	// recovery with affected and control, two features of the GeoJSON by their names: the region is the affected one
+	// and the control of the panel the other (services.recovery_metrics)
+	function applyRegion(r, skip, parts) {
 		function refuse(reason) {
 			skip('region', reason, r);
 		}
@@ -5312,6 +5341,30 @@
 					return String(name === undefined || name === null ? i + 1 : name);
 				});
 				state.mode = 'draw';
+				var of = function (keep) {
+					var i = names.indexOf(String(keep));
+					return i < 0 ? null : ee.FeatureCollection([ee.Feature(ee.Geometry(feats[i].geometry, null, false),
+						{name: names[i]})]);
+				};
+				if (parts) {  // the affected feature as the region and the control as the control of the recovery
+					var affected = of(parts.affected), control = of(parts.control);
+					if (!affected || !control) {
+						skip(affected ? 'control' : 'affected', fmt(t('recPartMissing'), names.join(', ')),
+							affected ? parts.control : parts.affected);
+					} else {
+						// the region of the panel is the affected feature (its spec too, for the other analyses); the
+						// spec of both is kept while this region and control are those of the panel: the parameters
+						// of the recovery give it again, with affected and control
+						var one = copyOf(spec), ai = names.indexOf(String(parts.affected));
+						one.geojson = {type: 'FeatureCollection', features: [feats[ai]]};
+						setRegion(affected, String(parts.affected), one);
+						state.recoveryControl = control;
+						state.recoveryName = String(parts.control);
+						state.recoveryParts = {region: affected, control: control, spec: spec,
+							affected_name: String(parts.affected), control_name: String(parts.control)};
+						return;
+					}
+				}
 				setRegion(ee.FeatureCollection(feats.map(function (f, i) {
 					return ee.Feature(ee.Geometry(f.geometry, null, false), {name: names[i]});
 				})), names.join(', '), spec);
@@ -5709,9 +5762,12 @@
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
 			state.zFdr = null;
+			state.zDetrend = false;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.detrend !== undefined && typeof o.detrend !== 'boolean') skip('detrend', 'detrend is true or false');
+				else state.zDetrend = Boolean(o.detrend);
 				if (o.fdr !== undefined && o.fdr !== null) {
 					try {
 						state.zFdr = mo.checkFdr(o.fdr);
@@ -5732,6 +5788,7 @@
 			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
 				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
+			if (!state.zOn && o.detrend) skip('detrend', 'detrend is for the comparison in standardized anomalies (z true)');
 		}
 		if (analysis === 'timelapse') {
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);
@@ -5764,8 +5821,10 @@
 					skip('ring', err.message || String(err));
 				}
 			}
+			// affected and control: two features of a region in GeoJSON (applyRegion), unless the ring is the control
+			var own = !state.recoveryRing && o.region && typeof o.region === 'object' && o.region.geojson !== undefined;
 			['affected', 'control', 'pairs'].forEach(function (k) {
-				if (o[k] !== undefined && o[k] !== null) skip(k, t('recControlApply'));
+				if (o[k] !== undefined && o[k] !== null && !(own && k !== 'pairs')) skip(k, t('recControlApply'));
 			});
 		}
 		if (analysis === 'anomalies') {  // its reference period and threshold (services.anomalies)
@@ -5987,7 +6046,10 @@
 		if (a.takes.indexOf('where') >= 0) {
 			applyWhere(o.where, e, o, skip, analysis === 'burn_severity' ? state.fireBefore : state.period);
 		}
-		if (o.region !== undefined) applyRegion(o.region, skip);
+		if (o.region !== undefined) {
+			applyRegion(o.region, skip, analysis === 'recovery_metrics' && !state.recoveryRing && (o.affected !== undefined &&
+				o.affected !== null || o.control !== undefined && o.control !== null) ? o : null);
+		}
 		if (o.line !== undefined) skip('line', t('lineDrawn'));
 		render();
 	}

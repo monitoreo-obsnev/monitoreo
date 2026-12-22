@@ -668,6 +668,22 @@
             <translation>Equilibrio</translation>
         </message>
         <message>
+            <source>name of the affected feature</source>
+            <translation>nombre de la entidad afectada</translation>
+        </message>
+        <message>
+            <source>name of the control feature</source>
+            <translation>nombre de la entidad de control</translation>
+        </message>
+        <message>
+            <source>Affected</source>
+            <translation>Afectada</translation>
+        </message>
+        <message>
+            <source>Control</source>
+            <translation>Control</translation>
+        </message>
+        <message>
             <source>Compute the recovery</source>
             <translation>Calcular la recuperación</translation>
         </message>
@@ -750,6 +766,10 @@
         <message>
             <source>Standardized</source>
             <translation>Estandarizada</translation>
+        </message>
+        <message>
+            <source>against the line of the reference years (their trend taken out)</source>
+            <translation>frente a la recta de los años de referencia (sin su tendencia)</translation>
         </message>
         <message>
             <source>only the pixels significant at a false discovery rate q =</source>

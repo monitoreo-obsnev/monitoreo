@@ -616,6 +616,13 @@ HELP = {
 		'the relative change of the yearly medians below <b>Equilibrium</b>). With <b>Control ring</b> (Time series), '
 		'also those of the ring and of the difference region − ring, which removes the weather of the years. A season '
 		'only with the annual step.</p>' + manual('Concepts#recovery-after-a-disturbance'),
+	'recovery_affected':
+		'<p>A control area of its own, instead of the <b>Control ring</b>: the names of two features of the layer of '
+		'the region (<b>Region → Layer</b>, in its field of names), the affected one and the control (unburned land '
+		'near it, of the same vegetation, e.g. drawn by hand and matched by elevation and aspect). Then the series and '
+		'metrics of both and of their difference affected − control (BACI) are computed, as in the other tools with '
+		'<code>affected</code> and <code>control</code>. Empty both for the region as one area.</p>'
+		+ manual('Concepts#recovery-after-a-disturbance'),
 	'trend_deseasonalize':
 		'<p>Only with the parts of the year <b>Year</b>. Checked, the value of each year is not that of all its images '
 		'together but the mean of the months of the climatology plus the mean anomaly of its months: every month '
@@ -627,6 +634,13 @@ HELP = {
 		'anomalies</b>: the mean of the other period minus that of the reference, divided by the standard deviation '
 		'between the years of the reference (by years of each period). A z of −2: two usual deviations below; it '
 		'compares places with more or less variation from year to year.</p>' + manual('Concepts#comparison-of-two-periods'),
+	'map_detrend':
+		'<p>Only with <b>Standardized</b>, and a reference of at least 4 years. Checked, the linear trend of the years '
+		'of the reference is taken out: the other period is compared with the prediction of their least-squares line '
+		'for its mean year, in units of the residual standard deviation around the line, so that a steady greening or '
+		'browning that goes on is not read as a change. The p-value is that of the prediction (n − 2 degrees of '
+		'freedom; Draper &amp; Smith 1998): it grows with the distance to the other period, since the line is '
+		'extrapolated. Unchecked (by default), the mean of the reference years.</p>' + manual('Concepts#comparison-of-two-periods'),
 	'map_fdr':
 		'<p>Only with <b>Standardized</b>. Checked, the map shows only the pixels whose other period differs from the '
 		'years of the reference at the <b>false discovery rate</b> q of Benjamini &amp; Hochberg (1995) over all the '

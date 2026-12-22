@@ -221,8 +221,10 @@ CSV). Con
   la serie del control y la diferencia afectada − control (BACI). La misma casilla del anillo está en **Time series**
   (ver [Conceptos](Conceptos#recuperación-tras-una-perturbación)). El mapa de la recuperación en cada píxel no está en
   la app. Sus parámetros (`recovery_metrics`) guardan el evento, el paso, la métrica, el estadístico, los años de
-  referencia, el equilibrio y el anillo; un control elegido como otra región no se guarda (es una región dibujada), y
-  **Apply parameters** lista `affected`, `control` y `pairs` como no aplicados. Una región de varias partes es un área
+  referencia, el equilibrio y el anillo; un control elegido como otra región no se guarda (es una región dibujada).
+  **Apply parameters** toma `affected` y `control` cuando la región es un GeoJSON con las dos entidades (como las da una
+  receta): la afectada pasa a ser la región y la otra el control, y sus parámetros los devuelven; lista `pairs`, y
+  `affected` y `control` de otro tipo de región, como no aplicados. Una región de varias partes es un área
   afectada en la app; sus parámetros avisan de que las otras herramientas necesitan `affected` (el nombre de la parte
   afectada) o una región de una parte.
 - **About MonitorEO**: financiación, cómo citar (**How to cite**) y enlaces.
@@ -420,7 +422,11 @@ leen todas las herramientas de MonitorEO ([Conceptos](Conceptos#parámetros-de-u
   ([Conceptos](Conceptos#anomalías-estandarizadas)), así que **Apply parameters** lista como no aplicados un
   `temporal` o un `interannual` dados con ella. Con la casilla **Only the pixels significant at a false discovery rate
   q =** (bajo **In standardized anomalies (z)**, con su q) va también `fdr`: el mapa se queda solo con los píxeles cuya
-  diferencia es significativa ([Conceptos](Conceptos#comparación-de-dos-periodos)), y su nombre lo dice.
+  diferencia es significativa ([Conceptos](Conceptos#comparación-de-dos-periodos)), y su nombre lo dice. Con la
+  casilla **Quitar la tendencia de los años de referencia** (también bajo **En anomalías estandarizadas (z)**; una
+  referencia de al menos 4 años) va también `detrend: true`: el otro periodo frente a la predicción de la recta de los
+  años de referencia, no su media ([Conceptos](Conceptos#comparación-de-dos-periodos)); el mapa de un episodio de las
+  anomalías la deja desmarcada.
 
 ## Límites
 

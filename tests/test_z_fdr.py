@@ -40,3 +40,16 @@ def test_the_p_value_image_begins_unmasked():
 	core = open(os.path.join(os.path.dirname(__file__), '..', 'gee', 'core.js'), encoding='utf-8').read()
 	body = core[core.index('function studentPImage'):core.index('// STL (stl.py)')]
 	assert '(p === null ? ee.Image.constant(1) : p).where(df.eq(d), pd)' in body and 'updateMask(df.eq(d))' not in body
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_z_that_the_fdr_asks_in_picos_de_europa():
+	"""The late frost of 2017 in Picos de Europa (MODIS NDVI 250 m, spring against 2003-2016): with 14 years of
+	reference and one year, q = 0.1 asks for |z| above 4 (4.6 on 2026-12-21), the map is the core of the change."""
+	from monitoreo import services
+	services.init()
+	r = services.compare_map({'wdpa_id': 71213}, 'NDVI', 'Modis', '2003-01-01', '2016-12-31', '2017-01-01',
+	                         '2017-12-31', metric='median', season=['05-09', '06-25'], z=True, fdr=0.1)
+	assert r['fdr']['years'] == [14, 1] and r['fdr']['z_star'] > 4 and '|z| >= ' in r['name']
+	assert 'season 05-09 to 06-25' in r['name']

@@ -494,7 +494,9 @@ def text(tool, args, result, computed=None):
 			names = [b for _, b, _ in bands]
 			klass = categorical_entry(given)
 			for i, b, bu in bands:
-				label = publish.band_text(b, names)[0] if b in ('severity', 'z', 'p_value') else \
+				detrend = bool(args.get('z') and args.get('detrend'))  # the line of the reference years
+				label = publish.band_text(b, names, detrend=detrend)[0] if b in ('severity', 'z', 'p_value') or (
+					detrend and b in ('reference', 'reference_std')) else \
 					f'Value of the variable in {b[1:]}' if re.fullmatch(r'y\d{4}', b) else BANDS.get(b, ('', ''))[0]
 				if klass and b == 'value':  # class codes, without a unit
 					label = f"Class of each pixel: its code ({klass['band']} of {klass['col']}), without a unit"

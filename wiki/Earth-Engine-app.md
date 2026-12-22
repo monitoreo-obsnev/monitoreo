@@ -210,8 +210,10 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   other; with it, also the series of the control and the difference affected − control (BACI). The same ring checkbox
   is in **Time series** (see [Concepts](Concepts#recovery-after-a-disturbance)). The map of the recovery on each pixel
   is not in the app. Its parameters (`recovery_metrics`) keep the event, the step, the metric, the statistic, the
-  reference years, the equilibrium and the ring; a control chosen as another region is not kept (it is a drawn region),
-  and **Apply parameters** lists `affected`, `control` and `pairs` as not applied. A region of several parts is one
+  reference years, the equilibrium and the ring; a control chosen as another region is not kept (it is a drawn region).
+  **Apply parameters** takes `affected` and `control` when the region is a GeoJSON with both features (as a recipe
+  gives them): the affected one becomes the region and the other the control, and its parameters give them back; it
+  lists `pairs`, and `affected` and `control` of another kind of region, as not applied. A region of several parts is one
   affected area in the app; its parameters note that the other tools need `affected` (the name of the affected part)
   or a region of one part.
 - **About MonitorEO**: funding, **How to cite** and links.
@@ -404,7 +406,10 @@ JSON that every tool of MonitorEO reads ([Concepts](Concepts#parameters-of-an-an
   ([Concepts](Concepts#standardized-anomalies)), so **Apply parameters** lists a `temporal` or an `interannual` given
   with it as not applied. With the box **Only the pixels significant at a false discovery rate q =** (under **In
   standardized anomalies (z)**, with its q), `fdr` goes too: the map keeps only the pixels whose difference is
-  significant ([Concepts](Concepts#comparison-of-two-periods)), and its name says so.
+  significant ([Concepts](Concepts#comparison-of-two-periods)), and its name says so. With the box **Take out the
+  trend of the reference years** (also under **In standardized anomalies (z)**; a reference of at least 4 years),
+  `detrend: true` goes too: the other period against the prediction of the line of the reference years, not their mean
+  ([Concepts](Concepts#comparison-of-two-periods)); the map of an episode of the anomalies leaves it off.
 
 ## Limits
 

@@ -47,6 +47,8 @@ WDPA = 'WCMC/WDPA/current/polygons'
 # Fields of WDPA since 2025: the WDPA ID is SITE_ID (WDPAID before) and NAME_ENG the English name (ORIG_NAME before)
 WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
                'STATUS_YR']
+STRICT_IUCN = ['Ia', 'Ib', 'II']  # strict nature reserves, wilderness areas and national parks: first in a search
+DESIG_FIXES = {'Nacional Park': 'National Park'}  # misspellings of DESIG_ENG in WDPA (checked 2026-12-21)
 RAMSAR = 'Ramsar Site'  # in DESIG_ENG of WDPA: «Wetland of International Importance (Ramsar Site)»
 # FAO GAUL 2025: the first (states, regions, provinces...) and second (districts, provinces, municipalities...) levels
 # of every country; it has no level 0, so a country is the union of its first level (simplified to 500 m: its border
@@ -904,8 +906,31 @@ def find_protected_areas(text, limit=20, designation=None):
 		if str(designation).strip().lower() != 'ramsar':
 			raise ValueError(f'unknown designation {designation}: use "ramsar" (or none)')
 		f = ee.Filter.And(f, ee.Filter.stringContains('DESIG_ENG', RAMSAR))
-	fc = ee.FeatureCollection(WDPA).filter(f).limit(int(limit))
-	return [x['properties'] for x in fc.map(lambda x: ee.Feature(None, x.toDictionary(WDPA_FIELDS))).getInfo()['features']]
+	fc = ee.FeatureCollection(WDPA).filter(f).map(lambda x: x.set('RANK', wdpa_rank(x))).sort('RANK').limit(int(limit))
+	rows = fc.map(lambda x: ee.Feature(None, x.toDictionary(WDPA_FIELDS + ['GIS_AREA']))).getInfo()['features']
+	return [wdpa_row(x['properties']) for x in rows]
+
+
+def wdpa_rank(x):
+	"""The order of the protected area X of WDPA (ee.Feature) in a search: the strict reserves and national parks
+	(IUCN Ia, Ib and II) first, then the others, each from the largest (GIS_AREA, km², the area of its polygons, sea
+	included; 0 without it)."""
+	strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'))
+	area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0))
+	return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area)
+
+
+def wdpa_row(p):
+	"""The fields of a protected area P of WDPA as shown: REP_AREA, when WDPA reports 0 (e.g. the Natura 2000 sites
+	of Spain), the area of its polygons (GIS_AREA), with AREA_FROM 'GIS_AREA'; and the misspelling of WDPA «Nacional
+	Park» (the national parks of Spain in DESIG_ENG) as National Park."""
+	p = dict(p)
+	gis = p.pop('GIS_AREA', None)
+	if not p.get('REP_AREA') and gis:
+		p.update(REP_AREA=gis, AREA_FROM='GIS_AREA')
+	if p.get('DESIG_ENG') in DESIG_FIXES:
+		p['DESIG_ENG'] = DESIG_FIXES[p['DESIG_ENG']]
+	return p
 
 
 def find_admin_units(text, level=1, country=None, limit=20):

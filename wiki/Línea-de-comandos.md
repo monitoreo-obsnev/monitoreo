@@ -470,7 +470,8 @@ significativos a una tasa de falsos descubrimientos de 0,1 sobre los píxeles de
 [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia)) y `compare-map` (bandas
 difference, reference y other; con `--z`, la anomalía estandarizada del otro periodo frente a los años de la
 referencia, y con `--z --fdr 0.05` solo los píxeles cuya diferencia es significativa a esa tasa de falsos
-descubrimientos, a partir de la banda p_value de una prueba t de Student: ver
+descubrimientos, a partir de la banda p_value de una prueba t de Student; con `--z --detrend`, frente a la recta de
+los años de referencia en vez de su media: ver
 [Conceptos](Conceptos#comparación-de-dos-periodos)):
 
 ```bash

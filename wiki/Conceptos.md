@@ -2048,7 +2048,8 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   (la fracción de la región con al menos una). Úsalo antes de una serie o una tendencia cuando los datos pueden ser
   pocos (los veranos de Landsat 5 en los años noventa, inviernos nubosos, una estación corta) para elegir el periodo,
   el paso y la estación. En QGIS y en la app de Earth Engine, la serie temporal con la métrica **count** da las
-  observaciones.
+  observaciones. En los compuestos (16 días o un mes de MODIS: una imagen por paso, así que como mucho una observación
+  por píxel) el gráfico dibuja en su lugar la cobertura, que sí distingue los pasos.
 - Los valores de relleno de MODIS (p. ej. 250, nube, en la nieve de MOD10A1) se quitan siempre.
 - Los datos que se dan por su ID ([Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id)) no tienen
   filtros por píxel: conservan solo su propia máscara.
@@ -2570,6 +2571,13 @@ q = 2·alfa. MonitorEO muestra p\* en el resultado.
 - **Mapa interactivo**: en regiones de más de 250 000 píxeles p\* se estima con 20 000 puntos aleatorios; si los
   píxeles significativos son muy pocos (< 0,5 %) el umbral es inestable: para conclusiones, usar el GeoTIFF de
   `download_trend`, que aplica BH a todos los píxeles.
+- **Un mapa de z con FDR** (una comparación de periodos en anomalías estandarizadas): el resultado dice además la |z|
+  que necesita un píxel para pasar p\* (`z_star`, con los años de la referencia y del otro periodo: la t\* de Student
+  con n − 1 grados de libertad × √(1/k + 1/n); un píxel con menos años necesita más). Con pocos años y muchos píxeles es
+  alta: en Picos de Europa (MODIS 250 m, primavera de 2017 frente a 2003–2016, 11 570 píxeles) q = 0,1 pidió |z| ≥ 4,7
+  y dejó 73 píxeles, y q = 0,2 (2·alfa, con alfa = 0,1) |z| ≥ 3,8 y 179, cuando 761 píxeles tenían z ≤ −2 (y 149 z ≥ 2). Ese mapa es el núcleo
+  donde el cambio es seguro (y, con tan pocos años, solo donde es grande), no su extensión: para la extensión, el mapa de z sin FDR, su distribución o una
+  zona de control.
 
 Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: a practical and powerful approach to
 multiple testing. *Journal of the Royal Statistical Society: Series B (Methodological)*, 57(1), 289–300.
@@ -2598,6 +2606,54 @@ Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `othe
   prueba t de Student de la media del otro periodo frente a la de la referencia: t = diferencia / (desviación típica ×
   √(1/k + 1/n)), con n − 1 grados de libertad (n: los años de la referencia; k: los del otro periodo). Con pocos años
   de referencia (p. ej., 3, 2 grados de libertad), solo diferencias muy grandes resultan significativas.
+- **Sin la tendencia de la referencia** (`detrend=True` junto a `z=True`; `--detrend` en la línea de órdenes; la
+  casilla **Quitar la tendencia de los años de referencia** de la app y **against the line of the reference years** de
+  QGIS; desactivado por defecto): cuando los años de referencia ya tienen una tendencia (un reverdecimiento que sigue, un
+  declive lento), su media no es lo que el otro periodo habría sido sin un cambio, y el mapa de z mezcla esa tendencia
+  con el cambio. Con `detrend`, cada píxel ajusta la recta de mínimos cuadrados de los valores de sus años de referencia
+  (al menos 4) y el otro periodo se compara con la **predicción de esa recta para su año medio**: `reference` es esa
+  predicción, `reference_std` la desviación típica residual alrededor de la recta, z = (otro − predicción) / desviación
+  residual, y `p_value` es la de la t de Student de una predicción, t = diferencia / (desviación residual × √(1/k + 1/n
+  + (t̄ₒ − t̄)² / Sxx)), con n − 2 grados de libertad (t̄ₒ y t̄ los años medios del otro periodo y de la referencia, Sxx
+  la suma de los cuadrados de los años de referencia alrededor de su media; Draper y Smith, 1998,
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). Lee sus
+  [limitaciones](#limitaciones-del-mapa-sin-la-tendencia) antes de usarlo.
+
+### Limitaciones del mapa sin la tendencia
+
+`detrend` responde a otra pregunta que el mapa con la media: no «¿es el otro periodo inusual para los años de
+referencia?», sino «¿se sale de la recta que seguían esos años?». Esa respuesta descansa en supuestos que los datos rara
+vez prueban, así que está desactivado por defecto y conviene leerlo junto al mapa de z con la media.
+
+- **La recta se extrapola.** La predicción lleva la tendencia de la referencia más allá de su último año. Cuanto más
+  lejos el otro periodo, mayor (t̄ₒ − t̄)² / Sxx y menos segura la predicción; y nada dice que la tendencia siguiera:
+  un reverdecimiento que se paró, o un declive que se estabilizó, se lee como un cambio en el otro periodo.
+- **Una recta es un modelo.** Un ciclo (años húmedos y secos alternos), una ruptura (un incendio o un cambio de gestión
+  dentro de la referencia) o una curva (una recuperación que se frena) no son rectas: sus residuos no son ruido, la
+  desviación residual sale demasiado grande o demasiado pequeña, y la z es errónea. Mira la
+  [tendencia](#tendencias-estacionales-mann-kendall-y-sen) y la serie temporal (`time_series`) de la referencia antes
+  de fiarte de la recta.
+- **Cuesta potencia.** La recta gasta dos grados de libertad (n − 2 en vez de n − 1) y su predicción añade su propia
+  incertidumbre, así que solo cambios mayores resultan significativos. En una ejecución en Picos de Europa (NDVI de
+  MODIS a 250 m, del 9 de mayo al 25 de junio, 2017 frente a 2003-2016), el mapa con la media conservó 73 píxeles con
+  FDR q = 0,1, y el mapa sin la tendencia ninguno.
+- **La misma |z| significa menos.** z divide solo por la desviación residual, que es menor que la desviación entre
+  años, mientras que la p cuenta también la incertidumbre de la recta. Por eso un mapa sin la tendencia tiene más
+  píxeles con |z| ≥ 2 aunque no haya ningún cambio: compara los dos mapas por sus p, o por la |z| que pide el FDR
+  (`z_star`), no por cuántos píxeles pasan una |z|.
+- **Necesita más años.** Al menos 4 años de referencia con valor en el píxel (2 grados de libertad), y una recta de 4
+  o 5 años es frágil: un año raro la inclina. Lo mejor son 10 años o más.
+- **Solo años nuevos.** El otro periodo no debe solaparse con la referencia (las herramientas lo rechazan): la p es
+  la de años fuera de la recta, no dentro de ella.
+- **Años independientes.** La prueba toma los años como independientes y normales alrededor de la recta, sin
+  corrección por autocorrelación (la de [Hamed y Rao](#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw) en los mapas de
+  tendencia): con años correlacionados las p salen demasiado pequeñas.
+- **Temporadas que cruzan el año nuevo.** Cada temporada cuenta en el año en que empieza, y un periodo que empieza o
+  acaba dentro de una temporada se queda con parte de ella: los años medios se mueven y con ellos la predicción. Con
+  una temporada como `11-01` a `03-31`, empieza y acaba los dos periodos con temporadas enteras.
+- **Las bandas cambian de significado.** En el GeoTIFF, `reference` es la predicción de la recta para el otro periodo
+  (no la media de los años de referencia) y `reference_std` la desviación residual; el README del archivo y el visor
+  lo dicen.
 
 ## Anomalías estandarizadas
 

@@ -2742,6 +2742,8 @@ var MonitorEO = (function () {
 	var WDPA = 'WCMC/WDPA/current/polygons';
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
+	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: «Wetland of International Importance (Ramsar Site)»
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
 	var GAUL_FIELDS = {1: ['GAUL0_NAME', 'GAUL1_CODE', 'GAUL1_NAME', 'ISO3_CODE', 'DISP_EN'],
@@ -3031,9 +3033,29 @@ var MonitorEO = (function () {
 		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
 		var filter = ee.Filter.or.apply(null, f);
 		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).limit(limit || 20).map(function (x) {
-			return ee.Feature(null, x.toDictionary(WDPA_FIELDS));
-		});
+		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+			.sort('RANK').limit(limit || 20).map(function (x) {
+				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
+			});
+	}
+
+	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
+	function wdpaRank(x) {
+		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
+		var area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0));  // 0 without it
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area);
+	}
+
+	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
+	function wdpaRow(p) {
+		var out = {};
+		Object.keys(p).forEach(function (k) { if (k !== 'GIS_AREA') out[k] = p[k]; });
+		if (!p.REP_AREA && p.GIS_AREA) {
+			out.REP_AREA = p.GIS_AREA;
+			out.AREA_FROM = 'GIS_AREA';
+		}
+		if (DESIG_FIXES[p.DESIG_ENG]) out.DESIG_ENG = DESIG_FIXES[p.DESIG_ENG];
+		return out;
 	}
 
 	// The simplified geometries of the protected areas IDS (areas._fetched), to evaluate once: then wdpaRegion
@@ -4474,7 +4496,9 @@ var MonitorEO = (function () {
 		if (!info.p_star) return head + (es ? ': ningún píxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p ≤ ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' píxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
-			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '');
+			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '') + (info.z_star ? '; |z| ≥ ' +
+			Math.ceil(info.z_star * 10) / 10 + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
+			info.years[1] + (es ? ' años' : ' years') : '');
 	}
 
 	// trends.vis
@@ -4734,20 +4758,34 @@ var MonitorEO = (function () {
 	// the reference, and no temporal (the years make it)
 	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
-	function checkZ(ref) {
+	var DETREND_MIN_YEARS = 4;  // trends.DETREND_MIN_YEARS
+	function checkZ(ref, detrend, other) {
+		var min = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		if ((ref.temporal || 'period') !== 'period') {
 			throw new Error('z compares the other period with the variation between the years of the reference: each ' +
 				'period is aggregated by years (temporal annual) already; give no temporal');
 		}
 		var years = Number(String(ref.period[1]).slice(0, 4)) - Number(String(ref.period[0]).slice(0, 4)) + 1;
-		if (!(years >= ZMIN_YEARS)) {
-			throw new Error('z needs a reference period of at least ' + ZMIN_YEARS + ' years (its standard deviation ' +
+		if (!(years >= min)) {
+			throw new Error('z needs a reference period of at least ' + min + ' years (its standard deviation ' +
 				'between years), not ' + ref.period[0] + ' / ' + ref.period[1]);
 		}
+		// services._z_check: the line of the reference years is carried to new years, not to years inside it
+		if (detrend && other && other[0] && other[1] && String(other[0]) <= String(ref.period[1]) &&
+			String(other[1]) >= String(ref.period[0])) {
+			throw new Error('detrend compares the other period with the line of the reference years carried to it: the ' +
+				'other period (' + other[0] + ' / ' + other[1] + ') must not overlap the reference (' + ref.period[0] +
+				' / ' + ref.period[1] + ')');
+		}
 	}
-	function zComparisonImage(ref, other, region) {
-		checkZ(ref);
+	function zComparisonImage(ref, other, region, detrend) {
+		checkZ(ref, detrend, other.period);
 		checkDates(ref, 'comparisons of periods');
+		var years = windows(ref.period, ref.season);
+		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
+			return detrendedZ(yearlyCollection(ref, region, 'annual', 0, ref.metric),
+				yearlyCollection(other, region, 'annual', 0, ref.metric), years[0][0], years.length - 2).rename(Z_BANDS);
+		}
 		function annual(s, interannual) {
 			var c = JSON.parse(JSON.stringify(s));
 			c.temporal = 'annual';
@@ -4764,8 +4802,38 @@ var MonitorEO = (function () {
 		var diff = b.subtract(a);
 		// the p-value of the difference of the means: Student's t, n - 1 degrees of freedom (services._z_comparison)
 		var t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()));
-		var p = studentPImage(t, n.subtract(1).round(), windows(ref.period, ref.season).length - 1);
+		var p = studentPImage(t, n.subtract(1).round(), years.length - 1);
 		return ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS);
+	}
+
+	// trends.detrended_z: the z of the other period against the least-squares line of the years of the reference (its
+	// prediction for the mean year of the other period, the residual standard deviation, n - 2 degrees of freedom)
+	function detrendedZ(ref, other, t0, maxDf) {
+		var s = ee.ImageCollection(ref.map(function (img) {
+			var t = img.select('t').toDouble().subtract(t0), y = img.select('value').toDouble();
+			return ee.Image.cat([t.multiply(0).add(1), t, y, t.multiply(t), t.multiply(y), y.multiply(y)])
+				.rename(['n', 'st', 'sy', 'stt', 'sty', 'syy']).updateMask(y.mask());
+		})).sum();
+		var n = s.select('n'), tbar = s.select('st').divide(n), ybar = s.select('sy').divide(n);
+		var sxx = s.select('stt').subtract(s.select('st').multiply(tbar));
+		var sxy = s.select('sty').subtract(s.select('st').multiply(ybar));
+		var syy = s.select('syy').subtract(s.select('sy').multiply(ybar));
+		var slope = sxy.divide(sxx);
+		var sse = syy.subtract(slope.multiply(sxy));
+		var exact = sse.lte(s.select('syy').multiply(1e-10));  // a line through every value: rounding is left
+		var sd = sse.max(0).divide(n.subtract(2)).sqrt();
+		sd = sd.updateMask(exact.not().and(n.gte(DETREND_MIN_YEARS)));
+		var oth = ee.ImageCollection(other.map(function (img) {
+			return ee.Image.cat([img.select('t').toDouble().subtract(t0), img.select('value').toDouble()])
+				.rename(['t', 'value']).updateMask(img.select('value').mask());
+		}));
+		var k = oth.select('value').count().toDouble(), mean = oth.mean();
+		var to = mean.select('t'), b = mean.select('value');
+		var pred = ybar.add(slope.multiply(to.subtract(tbar)));
+		var diff = b.subtract(pred);
+		var se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(to.subtract(tbar).pow(2).divide(sxx)).sqrt());
+		var p = studentPImage(diff.divide(se), n.subtract(2).round(), maxDf);
+		return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]).updateMask(n.gte(DETREND_MIN_YEARS));
 	}
 
 	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
@@ -4786,6 +4854,38 @@ var MonitorEO = (function () {
 		if (df % 2) a = df === 1 ? 2 / Math.PI * th : 2 / Math.PI * (th + Math.sin(th) * Math.cos(th) * series);
 		else a = Math.sin(th) * series;
 		return Math.min(1, Math.max(0, 1 - a));
+	}
+	// trends.student_t: the |t| whose two-sided p-value with DF degrees of freedom is P (bisection)
+	function studentT(p, df) {
+		var lo = 0, hi = 1, i, mid;
+		while (studentP(hi, df) > p && hi < 1e6) hi *= 2;
+		for (i = 0; i < 100; i++) {
+			mid = (lo + hi) / 2;
+			if (studentP(mid, df) > p) lo = mid; else hi = mid;
+		}
+		return hi;
+	}
+	// trends.z_threshold: the |z| that a pixel with N years of reference and K of the other period needs to pass P_STAR
+	// (with LEVER, detrendLever: the map without the trend of the reference, n - 2 degrees of freedom)
+	function zThreshold(pStar, n, k, lever) {
+		var detrend = lever !== undefined && lever !== null;
+		if (!pStar || k < 1 || n < (detrend ? DETREND_MIN_YEARS : 2)) return null;
+		if (detrend) return studentT(pStar, n - 2) * Math.sqrt(1 / k + 1 / n + lever);
+		return studentT(pStar, n - 1) * Math.sqrt(1 / k + 1 / n);
+	}
+	// trends.detrend_lever: (mean of OTHER - mean of REF)^2 / Sxx of the years REF
+	function detrendLever(ref, other) {
+		function mean(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+		var m = mean(ref), sxx = ref.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0);
+		return Math.pow(mean(other) - m, 2) / sxx;
+	}
+	// services._z_star: the years of the reference spec REF and of the other period OTHER (in its season), and z_star
+	function zStar(info, ref, other, detrend) {
+		function first(w) { return w[0]; }
+		var n = windows(ref.period, ref.season).map(first), k = windows(other, ref.season).map(first);
+		info.years = [n.length, k.length];
+		info.z_star = zThreshold(info.p_star, n.length, k.length, detrend ? detrendLever(n, k) : null);
+		return info;
 	}
 	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
 	function studentPImage(t, df, maxDf) {
@@ -6835,7 +6935,7 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
@@ -6870,7 +6970,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
-		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
+		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,

@@ -22062,6 +22062,8 @@ var MonitorEO = (function () {
 	var WDPA = 'WCMC/WDPA/current/polygons';
 	var WDPA_FIELDS = ['SITE_ID', 'NAME', 'NAME_ENG', 'DESIG', 'DESIG_ENG', 'DESIG_TYPE', 'IUCN_CAT', 'ISO3', 'REP_AREA',
 		'STATUS_YR'];
+	var STRICT_IUCN = ['Ia', 'Ib', 'II'];  // areas.STRICT_IUCN
+	var DESIG_FIXES = {'Nacional Park': 'National Park'};  // areas.DESIG_FIXES
 	var RAMSAR = 'Ramsar Site';  // in DESIG_ENG: \u00abWetland of International Importance (Ramsar Site)\u00bb
 	var GAUL = {1: 'FAO/GAUL/2025/level1', 2: 'FAO/GAUL/2025/level2'};  // areas.GAUL
 	var GAUL_FIELDS = {1: ['GAUL0_NAME', 'GAUL1_CODE', 'GAUL1_NAME', 'ISO3_CODE', 'DISP_EN'],
@@ -22351,9 +22353,29 @@ var MonitorEO = (function () {
 		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
 		var filter = ee.Filter.or.apply(null, f);
 		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).limit(limit || 20).map(function (x) {
-			return ee.Feature(null, x.toDictionary(WDPA_FIELDS));
-		});
+		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+			.sort('RANK').limit(limit || 20).map(function (x) {
+				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
+			});
+	}
+
+	// areas.wdpa_rank: the strict reserves and national parks (IUCN Ia, Ib and II) first, each from the largest
+	function wdpaRank(x) {
+		var strict = ee.List(STRICT_IUCN).contains(x.get('IUCN_CAT'));
+		var area = ee.Number(ee.Algorithms.If(x.get('GIS_AREA'), x.get('GIS_AREA'), 0));  // 0 without it
+		return ee.Number(ee.Algorithms.If(strict, 0, 1)).multiply(1e8).subtract(area);
+	}
+
+	// areas.wdpa_row: REP_AREA from the polygons (GIS_AREA) when WDPA reports 0, and its misspellings of DESIG_ENG
+	function wdpaRow(p) {
+		var out = {};
+		Object.keys(p).forEach(function (k) { if (k !== 'GIS_AREA') out[k] = p[k]; });
+		if (!p.REP_AREA && p.GIS_AREA) {
+			out.REP_AREA = p.GIS_AREA;
+			out.AREA_FROM = 'GIS_AREA';
+		}
+		if (DESIG_FIXES[p.DESIG_ENG]) out.DESIG_ENG = DESIG_FIXES[p.DESIG_ENG];
+		return out;
 	}
 
 	// The simplified geometries of the protected areas IDS (areas._fetched), to evaluate once: then wdpaRegion
@@ -23794,7 +23816,9 @@ var MonitorEO = (function () {
 		if (!info.p_star) return head + (es ? ': ning\u00fan p\u00edxel significativo de ' : ': no significant pixel of ') + info.m;
 		return head + ': p \u2264 ' + Number(info.p_star.toPrecision(3)) + ', ' + info.significant + (es ? ' de ' : ' of ') +
 			info.m + (es ? ' p\u00edxeles' : ' pixels') + (info.scale ? (es ? ' de ' : ' of ') + info.scale + ' m' : '') +
-			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '');
+			(info.sampled ? (es ? ' (puntos aleatorios)' : ' (random points)') : '') + (info.z_star ? '; |z| \u2265 ' +
+			Math.ceil(info.z_star * 10) / 10 + (es ? ' con ' : ' with ') + info.years[0] + (es ? ' y ' : ' and ') +
+			info.years[1] + (es ? ' a\u00f1os' : ' years') : '');
 	}
 
 	// trends.vis
@@ -24054,20 +24078,34 @@ var MonitorEO = (function () {
 	// the reference, and no temporal (the years make it)
 	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
-	function checkZ(ref) {
+	var DETREND_MIN_YEARS = 4;  // trends.DETREND_MIN_YEARS
+	function checkZ(ref, detrend, other) {
+		var min = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		if ((ref.temporal || 'period') !== 'period') {
 			throw new Error('z compares the other period with the variation between the years of the reference: each ' +
 				'period is aggregated by years (temporal annual) already; give no temporal');
 		}
 		var years = Number(String(ref.period[1]).slice(0, 4)) - Number(String(ref.period[0]).slice(0, 4)) + 1;
-		if (!(years >= ZMIN_YEARS)) {
-			throw new Error('z needs a reference period of at least ' + ZMIN_YEARS + ' years (its standard deviation ' +
+		if (!(years >= min)) {
+			throw new Error('z needs a reference period of at least ' + min + ' years (its standard deviation ' +
 				'between years), not ' + ref.period[0] + ' / ' + ref.period[1]);
 		}
+		// services._z_check: the line of the reference years is carried to new years, not to years inside it
+		if (detrend && other && other[0] && other[1] && String(other[0]) <= String(ref.period[1]) &&
+			String(other[1]) >= String(ref.period[0])) {
+			throw new Error('detrend compares the other period with the line of the reference years carried to it: the ' +
+				'other period (' + other[0] + ' / ' + other[1] + ') must not overlap the reference (' + ref.period[0] +
+				' / ' + ref.period[1] + ')');
+		}
 	}
-	function zComparisonImage(ref, other, region) {
-		checkZ(ref);
+	function zComparisonImage(ref, other, region, detrend) {
+		checkZ(ref, detrend, other.period);
 		checkDates(ref, 'comparisons of periods');
+		var years = windows(ref.period, ref.season);
+		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
+			return detrendedZ(yearlyCollection(ref, region, 'annual', 0, ref.metric),
+				yearlyCollection(other, region, 'annual', 0, ref.metric), years[0][0], years.length - 2).rename(Z_BANDS);
+		}
 		function annual(s, interannual) {
 			var c = JSON.parse(JSON.stringify(s));
 			c.temporal = 'annual';
@@ -24084,8 +24122,38 @@ var MonitorEO = (function () {
 		var diff = b.subtract(a);
 		// the p-value of the difference of the means: Student's t, n - 1 degrees of freedom (services._z_comparison)
 		var t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()));
-		var p = studentPImage(t, n.subtract(1).round(), windows(ref.period, ref.season).length - 1);
+		var p = studentPImage(t, n.subtract(1).round(), years.length - 1);
 		return ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS);
+	}
+
+	// trends.detrended_z: the z of the other period against the least-squares line of the years of the reference (its
+	// prediction for the mean year of the other period, the residual standard deviation, n - 2 degrees of freedom)
+	function detrendedZ(ref, other, t0, maxDf) {
+		var s = ee.ImageCollection(ref.map(function (img) {
+			var t = img.select('t').toDouble().subtract(t0), y = img.select('value').toDouble();
+			return ee.Image.cat([t.multiply(0).add(1), t, y, t.multiply(t), t.multiply(y), y.multiply(y)])
+				.rename(['n', 'st', 'sy', 'stt', 'sty', 'syy']).updateMask(y.mask());
+		})).sum();
+		var n = s.select('n'), tbar = s.select('st').divide(n), ybar = s.select('sy').divide(n);
+		var sxx = s.select('stt').subtract(s.select('st').multiply(tbar));
+		var sxy = s.select('sty').subtract(s.select('st').multiply(ybar));
+		var syy = s.select('syy').subtract(s.select('sy').multiply(ybar));
+		var slope = sxy.divide(sxx);
+		var sse = syy.subtract(slope.multiply(sxy));
+		var exact = sse.lte(s.select('syy').multiply(1e-10));  // a line through every value: rounding is left
+		var sd = sse.max(0).divide(n.subtract(2)).sqrt();
+		sd = sd.updateMask(exact.not().and(n.gte(DETREND_MIN_YEARS)));
+		var oth = ee.ImageCollection(other.map(function (img) {
+			return ee.Image.cat([img.select('t').toDouble().subtract(t0), img.select('value').toDouble()])
+				.rename(['t', 'value']).updateMask(img.select('value').mask());
+		}));
+		var k = oth.select('value').count().toDouble(), mean = oth.mean();
+		var to = mean.select('t'), b = mean.select('value');
+		var pred = ybar.add(slope.multiply(to.subtract(tbar)));
+		var diff = b.subtract(pred);
+		var se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(to.subtract(tbar).pow(2).divide(sxx)).sqrt());
+		var p = studentPImage(diff.divide(se), n.subtract(2).round(), maxDf);
+		return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]).updateMask(n.gte(DETREND_MIN_YEARS));
 	}
 
 	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
@@ -24106,6 +24174,38 @@ var MonitorEO = (function () {
 		if (df % 2) a = df === 1 ? 2 / Math.PI * th : 2 / Math.PI * (th + Math.sin(th) * Math.cos(th) * series);
 		else a = Math.sin(th) * series;
 		return Math.min(1, Math.max(0, 1 - a));
+	}
+	// trends.student_t: the |t| whose two-sided p-value with DF degrees of freedom is P (bisection)
+	function studentT(p, df) {
+		var lo = 0, hi = 1, i, mid;
+		while (studentP(hi, df) > p && hi < 1e6) hi *= 2;
+		for (i = 0; i < 100; i++) {
+			mid = (lo + hi) / 2;
+			if (studentP(mid, df) > p) lo = mid; else hi = mid;
+		}
+		return hi;
+	}
+	// trends.z_threshold: the |z| that a pixel with N years of reference and K of the other period needs to pass P_STAR
+	// (with LEVER, detrendLever: the map without the trend of the reference, n - 2 degrees of freedom)
+	function zThreshold(pStar, n, k, lever) {
+		var detrend = lever !== undefined && lever !== null;
+		if (!pStar || k < 1 || n < (detrend ? DETREND_MIN_YEARS : 2)) return null;
+		if (detrend) return studentT(pStar, n - 2) * Math.sqrt(1 / k + 1 / n + lever);
+		return studentT(pStar, n - 1) * Math.sqrt(1 / k + 1 / n);
+	}
+	// trends.detrend_lever: (mean of OTHER - mean of REF)^2 / Sxx of the years REF
+	function detrendLever(ref, other) {
+		function mean(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+		var m = mean(ref), sxx = ref.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0);
+		return Math.pow(mean(other) - m, 2) / sxx;
+	}
+	// services._z_star: the years of the reference spec REF and of the other period OTHER (in its season), and z_star
+	function zStar(info, ref, other, detrend) {
+		function first(w) { return w[0]; }
+		var n = windows(ref.period, ref.season).map(first), k = windows(other, ref.season).map(first);
+		info.years = [n.length, k.length];
+		info.z_star = zThreshold(info.p_star, n.length, k.length, detrend ? detrendLever(n, k) : null);
+		return info;
 	}
 	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
 	function studentPImage(t, df, maxDf) {
@@ -26155,7 +26255,7 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
@@ -26190,7 +26290,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
-		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP,
+		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
+		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -26288,9 +26389,11 @@ var MonitorEO = (function () {
 			drawAgain: 'Dibujar otro', regionIs: 'Regi\u00f3n: ', noRegion: 'Elige primero una regi\u00f3n.',
 			mapView: 'Vista del mapa', polygon: 'Pol\u00edgono dibujado', loadingRegion: 'Cargando la regi\u00f3n\u2026',
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de p\u00edxeles',
-			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)',
+			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los p\u00edxeles significativos con una tasa de falsos descubrimientos q =',
+			zDetrend: 'Quitar la tendencia de los a\u00f1os de referencia (al menos 4): frente a la predicci\u00f3n de su recta',
+			zDetrended: 'sin su tendencia',
 			zMap: 'En anomal\u00edas estandarizadas (z): los a\u00f1os del otro periodo frente a la variaci\u00f3n entre los a\u00f1os del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones t\u00edpicas)',
 			filters: 'Quitar p\u00edxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -26470,7 +26573,7 @@ var MonitorEO = (function () {
 				'temporada y los filtros de p\u00edxeles del panel), sin estacionalidad (STL, Cleveland et al. 1990), y su ' +
 				'referencia (mediana \u00b1 MAD de los a\u00f1os antes del evento). El periodo tiene que empezar esos a\u00f1os antes ' +
 				'del evento.',
-			recControlUse: 'Usar esta regi\u00f3n como control', recControlClear: 'Quitar',
+			recControlUse: 'Usar esta regi\u00f3n como control', recPartMissing: 'no es el nombre de una parte de la regi\u00f3n (%s)', recControlClear: 'Quitar',
 			recControlParams: 'el control es una regi\u00f3n dibujada: los par\u00e1metros no la guardan (da affected y control, o ' +
 				'el anillo)',
 			recControlApply: 'la app toma el control como el anillo o una regi\u00f3n que eliges en el panel',
@@ -26720,9 +26823,11 @@ var MonitorEO = (function () {
 			drawAgain: 'Draw another', regionIs: 'Region: ', noRegion: 'Choose a region first.',
 			mapView: 'Map view', polygon: 'Drawn polygon', loadingRegion: 'Loading the region\u2026',
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
-			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)',
+			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
+			zDetrend: 'Take out the trend of the reference years (at least 4): against the prediction of their line',
+			zDetrended: 'without its trend',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -26902,7 +27007,7 @@ var MonitorEO = (function () {
 				'the variable over the affected region (with the step, metric, spatial statistic, period, season and ' +
 				'pixel filters of the panel), without its seasonality (STL, Cleveland et al. 1990), and its reference ' +
 				'(median \u00b1 MAD of the years before the event). The period has to start those years before the event.',
-			recControlUse: 'Use this region as the control', recControlClear: 'Clear',
+			recControlUse: 'Use this region as the control', recPartMissing: 'not the name of a part of the region (%s)', recControlClear: 'Clear',
 			recControlParams: 'the control is a drawn region: the parameters do not keep it (give affected and control, ' +
 				'or the ring)',
 			recControlApply: 'the app takes the control as the ring or a region chosen in the panel',
@@ -27143,7 +27248,7 @@ var MonitorEO = (function () {
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1', zDetrend: false,
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -27828,7 +27933,7 @@ var MonitorEO = (function () {
 			if (error) return regionFailed(error);
 			state.wdpaNames = {};
 			state.wdpaItems = fc.features.map(function (f) {
-				var p = f.properties;
+				var p = mo.wdpaRow(f.properties);
 				var desig = state.lang === 'en' ? p.DESIG_ENG : p.DESIG;
 				state.wdpaNames[p.SITE_ID] = p.NAME + ' \u00b7 ' + desig;
 				return {value: p.SITE_ID, label: [p.NAME, desig, p.ISO3, (p.REP_AREA < 10 ? num(p.REP_AREA, 2) :
@@ -28381,6 +28486,9 @@ var MonitorEO = (function () {
 				state.zOn = v;
 				render();
 			}));
+			if (state.zOn) {  // against the line of the reference years (services.compare_map with detrend)
+				dates.push(check(t('zDetrend'), state.zDetrend, function (v) { state.zDetrend = v; }));
+			}
 			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
 				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
 					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
@@ -28709,11 +28817,13 @@ var MonitorEO = (function () {
 	}
 
 	// The title of a result of the entry E (or of what LABEL names: the variables of a profile by day of the year),
-	// the region and its condition (where), and EXTRA
-	function title(e, extra, label) {
+	// the region and its condition (where), EXTRA and the SEASON (by default that of the panel; null: none)
+	function title(e, extra, label, season) {
 		var where = whereText();
+		if (season === undefined) season = state.seasonOn && e && !e.static ? state.season : null;  // that of the panel
+		season = season ? [fmt(t('seasonTitle'), season[0], season[1])] : [];
 		return [label || mo.entryName(e), state.regionName + (where ? ' (' + where + ')' : '')].concat(extra || [])
-			.join(' \u00b7 ');
+			.concat(season).join(' \u00b7 ');
 	}
 
 	// The name of a file of the result NAME (its title) of the entry E, ending in SUFFIX: the data of Earth Engine by
@@ -28893,8 +29003,9 @@ var MonitorEO = (function () {
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
-				img = mo.zComparisonImage(s, o, geom).clipToCollection(state.region);
-				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/')]);
+				img = mo.zComparisonImage(s, o, geom, state.zDetrend).clipToCollection(state.region);
+				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/') +
+					(state.zDetrend ? ' ' + t('zDetrended') : '')]);
 			} else {
 				img = mo.comparisonImage(s, o, geom).clipToCollection(state.region);
 				name = title(e, [metricName(state.mapMetric), o.period.join('/') + ' \u2212 ' + s.period.join('/')]);
@@ -28910,7 +29021,7 @@ var MonitorEO = (function () {
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.bhThreshold(mo.fdrCounts(h), fdrQ);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other, state.zDetrend);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
@@ -30007,6 +30118,7 @@ var MonitorEO = (function () {
 			state.seasonOn = !!m.season;
 			if (m.season) state.season = [m.season[0], m.season[1]];
 			state.compareOn = state.zOn = true;
+			state.zDetrend = false;  // as episode_maps: the z of the reference years
 			state.temporal = 'period';
 			state.mapMetric = state.stepMetric;
 			state.mapLayer = 'index';
@@ -30033,7 +30145,10 @@ var MonitorEO = (function () {
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
 	function countChart(rows, name) {
-		var regions = regionsOf(rows), one = regions.length === 1;
+		var regions = regionsOf(rows);
+		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
+		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
+		var one = regions.length === 1 && !composite, axis = composite ? t('coverage') : t('countAxis');
 		var dates = [], values = {};
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
@@ -30041,16 +30156,18 @@ var MonitorEO = (function () {
 		});
 		dates.sort();
 		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
-			return {id: 'r' + i, label: one ? t('countAxis') : g, type: 'number'};
+			return {id: 'r' + i, label: regions.length === 1 ? axis : g, type: 'number'};
 		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
 		var data = dates.map(function (d) {
 			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
 				var r = values[g + '|' + d];
-				return {v: r && r.observations !== null ? r.observations : null};
+				var v = r ? (composite ? r.coverage : r.observations) : null;
+				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
 		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
-			vAxes: {0: {title: t('countAxis'), viewWindow: {min: 0}}}, legend: {position: one ? 'bottom' : 'right'}};
+			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
+			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
 			options.series = {1: {type: 'line', targetAxisIndex: 1, lineWidth: 1.5, pointSize: 3}};
 			options.vAxes[1] = {title: t('coverage'), viewWindow: {min: 0, max: 1}};
@@ -30670,7 +30787,8 @@ var MonitorEO = (function () {
 		mo.used(before);
 		mo.used(after);
 		var out = mo.burnRatio(before, after, state.region, scale, state.info.crs, offset);
-		var name = title(e, ['RBR', before.period.join('/') + ' \u2192 ' + after.period.join('/')]);
+		var name = title(e, ['RBR', before.period.join('/') + ' \u2192 ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		var vis = {min: -0.5, max: 0.5, palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rbr'), vis, name);
 		colourBar(vis, name);
@@ -30839,7 +30957,8 @@ var MonitorEO = (function () {
 		var modis = e.sensor === 'Modis';
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'RdNBR', offset);
 		var periods = before.period.join('/') + ' \u2192 ' + after.period.join('/');
-		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods]);  // MOD09GA (Terra), MYD09GA (Aqua)
+		var name = title(e, modis ? [e.col.split('/').pop(), periods] : [periods], null,
+			state.fireSeasonOn ? state.fireSeason : null);  // MOD09GA (Terra), MYD09GA (Aqua)
 		var vis = {min: mo.RDNBR_RANGE[0], max: mo.RDNBR_RANGE[1], palette: mo.DIVERGING.slice().reverse()};
 		map.addLayer(out.image.select('rdnbr'), vis, name, false);
 		map.addLayer(out.image.select('severity'), {min: 0, max: 3, palette: mo.RDNBR_COLOURS},
@@ -30907,7 +31026,8 @@ var MonitorEO = (function () {
 		mo.used(after);
 		var out = mo.burnSeverity(before, after, state.region, scale, state.info.crs, 'dNBR', offset);
 		var names = mo.SEVERITY.map(function (c) { return state.lang === 'en' ? c[3] : c[2]; });
-		var name = title(e, [t('dnbr'), before.period.join('/') + ' \u2192 ' + after.period.join('/')]);
+		var name = title(e, [t('dnbr'), before.period.join('/') + ' \u2192 ' + after.period.join('/')], null,
+			state.fireSeasonOn ? state.fireSeason : null);
 		map.addLayer(out.image.select('severity'), {min: -2, max: 4, palette: mo.SEVERITY_COLOURS}, name);
 		classLegend(t('dnbrLegend'), names, mo.SEVERITY_COLOURS);
 		var id = start();
@@ -31297,8 +31417,9 @@ var MonitorEO = (function () {
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period});
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend, state.other);
 			p.z = true;
+			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;
 			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
@@ -31328,7 +31449,14 @@ var MonitorEO = (function () {
 				var rr = ringOptions();
 				p.ring = {gap: rr.gap, width: rr.width};
 			} else if (state.recoveryControl) {
-				notes.push(t('recControlParams'));
+				var parts = state.recoveryParts;
+				if (parts && parts.region === state.region && parts.control === state.recoveryControl) {
+					p.region = copyOf(parts.spec);  // both features, by their names
+					p.affected = parts.affected_name;
+					p.control = parts.control_name;
+				} else {
+					notes.push(t('recControlParams'));
+				}
 			}
 			if (state.info && state.info.n > 1) notes.push(fmt(t('recManyParams'), state.info.n));
 		}
@@ -31455,8 +31583,10 @@ var MonitorEO = (function () {
 	// The region R of the parameters (areas.region) as the region of the panel: a protected area (wdpa_id), an
 	// administrative unit (admin1, admin2, admin3), seas (sea, by their MRGIDs or names), the ecoregion, island, sea or
 	// biome (within a bbox: its part in the map view) at a point, a box (bbox) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
-	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...)
-	function applyRegion(r, skip) {
+	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...). PARTS: the parameters of a
+	// recovery with affected and control, two features of the GeoJSON by their names: the region is the affected one
+	// and the control of the panel the other (services.recovery_metrics)
+	function applyRegion(r, skip, parts) {
 		function refuse(reason) {
 			skip('region', reason, r);
 		}
@@ -31546,6 +31676,30 @@ var MonitorEO = (function () {
 					return String(name === undefined || name === null ? i + 1 : name);
 				});
 				state.mode = 'draw';
+				var of = function (keep) {
+					var i = names.indexOf(String(keep));
+					return i < 0 ? null : ee.FeatureCollection([ee.Feature(ee.Geometry(feats[i].geometry, null, false),
+						{name: names[i]})]);
+				};
+				if (parts) {  // the affected feature as the region and the control as the control of the recovery
+					var affected = of(parts.affected), control = of(parts.control);
+					if (!affected || !control) {
+						skip(affected ? 'control' : 'affected', fmt(t('recPartMissing'), names.join(', ')),
+							affected ? parts.control : parts.affected);
+					} else {
+						// the region of the panel is the affected feature (its spec too, for the other analyses); the
+						// spec of both is kept while this region and control are those of the panel: the parameters
+						// of the recovery give it again, with affected and control
+						var one = copyOf(spec), ai = names.indexOf(String(parts.affected));
+						one.geojson = {type: 'FeatureCollection', features: [feats[ai]]};
+						setRegion(affected, String(parts.affected), one);
+						state.recoveryControl = control;
+						state.recoveryName = String(parts.control);
+						state.recoveryParts = {region: affected, control: control, spec: spec,
+							affected_name: String(parts.affected), control_name: String(parts.control)};
+						return;
+					}
+				}
 				setRegion(ee.FeatureCollection(feats.map(function (f, i) {
 					return ee.Feature(ee.Geometry(f.geometry, null, false), {name: names[i]});
 				})), names.join(', '), spec);
@@ -31943,9 +32097,12 @@ var MonitorEO = (function () {
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
 			state.zFdr = null;
+			state.zDetrend = false;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.detrend !== undefined && typeof o.detrend !== 'boolean') skip('detrend', 'detrend is true or false');
+				else state.zDetrend = Boolean(o.detrend);
 				if (o.fdr !== undefined && o.fdr !== null) {
 					try {
 						state.zFdr = mo.checkFdr(o.fdr);
@@ -31966,6 +32123,7 @@ var MonitorEO = (function () {
 			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
 				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
+			if (!state.zOn && o.detrend) skip('detrend', 'detrend is for the comparison in standardized anomalies (z true)');
 		}
 		if (analysis === 'timelapse') {
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);
@@ -31998,8 +32156,10 @@ var MonitorEO = (function () {
 					skip('ring', err.message || String(err));
 				}
 			}
+			// affected and control: two features of a region in GeoJSON (applyRegion), unless the ring is the control
+			var own = !state.recoveryRing && o.region && typeof o.region === 'object' && o.region.geojson !== undefined;
 			['affected', 'control', 'pairs'].forEach(function (k) {
-				if (o[k] !== undefined && o[k] !== null) skip(k, t('recControlApply'));
+				if (o[k] !== undefined && o[k] !== null && !(own && k !== 'pairs')) skip(k, t('recControlApply'));
 			});
 		}
 		if (analysis === 'anomalies') {  // its reference period and threshold (services.anomalies)
@@ -32221,7 +32381,10 @@ var MonitorEO = (function () {
 		if (a.takes.indexOf('where') >= 0) {
 			applyWhere(o.where, e, o, skip, analysis === 'burn_severity' ? state.fireBefore : state.period);
 		}
-		if (o.region !== undefined) applyRegion(o.region, skip);
+		if (o.region !== undefined) {
+			applyRegion(o.region, skip, analysis === 'recovery_metrics' && !state.recoveryRing && (o.affected !== undefined &&
+				o.affected !== null || o.control !== undefined && o.control !== null) ? o : null);
+		}
 		if (o.line !== undefined) skip('line', t('lineDrawn'));
 		render();
 	}
