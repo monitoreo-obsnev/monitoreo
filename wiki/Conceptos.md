@@ -2403,6 +2403,20 @@ pocos píxeles extremos (agua, nubes que quedan): en un área de montaña, su ND
 tendencias, anomalías, `region_stats`) se calculan en la rejilla sinusoidal de sus productos (píxeles de 231,7, 463,3
 o 926,6 m), cada píxel una vez, y no en píxeles de 1000 m de la zona UTM (desde el paquete 0.3.98).
 
+**Datos de píxel grande (clima)**: ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim, la
+clorofila-a del mar de MODIS (4,6 km) y cualquier otro dato de 1 km o más fuera de la rejilla de MODIS se promedian en píxeles hasta 16 veces más finos (unos 700 m para ERA5-Land; menos finos en regiones muy grandes),
+sin interpolar: cada píxel del dato pesa según la superficie que ocupa dentro de la región. Hasta el paquete 0.3.150 se
+usaban píxeles UTM del tamaño del dato y la media de una región de pocos píxeles dependía de dónde cayera esa rejilla:
+la `TMEAN` de ERA5-Land en Ordesa (157 km²) en agosto de 2026 salía 19,4 °C y es 17,7 °C. En 15 áreas protegidas de
+montaña, la media anual cambia 0,3 °C de media y hasta 1,1 °C; las tendencias y las anomalías, mucho menos, porque la
+diferencia es casi la misma cada año. Una serie calculada antes no se debe unir a otra calculada después.
+Igual se calculan sus superficies por clase (`area_by_class`), y las condiciones (`where`) y las franjas de otra
+variable se aplican en los píxeles finos. Los mapas, las descargas y los transectos siguen en píxeles del tamaño del
+dato, que pueden quedar desplazados hasta medio píxel. `n_pixels` es, para estos datos, aproximadamente la superficie
+con dato medida en píxeles del dato (al menos 1): si es 1 o 2, el valor
+es el de una o pocas celdas del modelo, no el de la zona. En montaña, además, el relieve del modelo está suavizado y su
+temperatura puede diferir en más de un grado de la real.
+
 ¿Ha cambiado la variable a lo largo de los años, y en qué época del año?
 
 1. Cada año da un valor de cada **parte del año** (`step`):

@@ -35,10 +35,11 @@ COLUMNS = {
 	'date': 'first day of the time step (YYYY-MM-DD)',
 	'value': 'value of the variable{u}: the spatial statistic, over the feature, of the temporal metric of the images '
 	         'of the step on each pixel',
-	'n_pixels': 'valid pixels of the feature in the step (those left by the pixel filters)',
+	'n_pixels': 'valid pixels of the feature in the step (those left by the pixel filters); of coarse data (1 km or '
+	            'more, as the climate), about the area with data in pixels of the data, at least 1',
 	'n_images': 'images of the step',
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
-	            'the step (n_pixels over them, 0 to 1): with min_coverage, the steps below it have no value',
+	            'the step (0 to 1): with min_coverage, the steps below it have no value',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
 	'direction': 'the change of the variable in the first year after the event: decrease or increase',

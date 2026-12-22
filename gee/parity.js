@@ -65,17 +65,17 @@ function prepare(c, done) {
 function setup(entry, regions, done) {
 	ee.Dictionary({info: mo.regionInfo(regions), n: regions.size()}).evaluate(function (d, error) {
 		if (error) return done(error);
-		done(null, {scale: mo.autoScale(entry, d.info.area), crs: mo.regionCrs(d.info), n: d.n});
+		done(null, {scale: mo.autoScale(entry, d.info.area), crs: mo.regionCrs(d.info), n: d.n, area: d.info.area});
 	});
 }
 
-function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done) {
+function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area) {
 	var sbins = mo.seasonalBins(s, step);
 	mo.series(s, regions, n, metric, stat, scale, crs, sbins.map(function (b) { return [b[2], b[3]]; }),
 		function (error, rows) {
 			if (error) return done(error);
 			done(null, mo.withParts(rows, sbins));
-		});
+		}, null, null, false, area);
 }
 
 // The spec of the burn indices: with the burn quality (fire.burn_quality, core.burnQuality: water as the permanent
@@ -96,7 +96,7 @@ var CASES = {
 			function run(steps) {
 				mo.series(s, regions, g.n, c.metric, c.stat, g.scale, g.crs, steps, function (err, rows) {
 					done(err, {rows: rows, scale: g.scale});
-				});
+				}, null, null, false, g.area);
 			}
 			if (c.step !== 'daily') return run(mo.seriesBins(s, c.step));
 			mo.dailyDays(s, regions.geometry()).evaluate(function (days, err) {
@@ -112,7 +112,7 @@ var CASES = {
 			seasonalRows(s, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (err, yearly) {
 				if (err) return done(err);
 				done(null, {rows: mo.trendRows(yearly, c.step, mo.windows(s.period, s.season)[0][0], 'en'), yearly: yearly});
-			});
+			}, g.area);
 		});
 	},
 	compare: function (c, regions, done) {
@@ -125,8 +125,8 @@ var CASES = {
 				if (e1) return done(e1);
 				seasonalRows(other, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (e2, b) {
 					done(e2, e2 ? null : {profile: mo.profile(a, b)});
-				});
-			});
+				}, g.area);
+			}, g.area);
 		});
 	},
 	percentiles: function (c, regions, done) {
