@@ -25003,10 +25003,10 @@ var MonitorEO = (function () {
 		return s / xs.length;
 	}
 
-	// recovery.check: [step, event, reference years, equilibrium] checked, before Earth Engine; an Error if the step is
-	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it
 	var RECOVERY_DIRECTIONS = ['decrease', 'increase'];  // recovery.DIRECTIONS
 
+	// recovery.check: [step, event, reference years, equilibrium] checked, before Earth Engine; an Error if the step is
+	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it
 	function recoveryCheck(step, event, start, end, referenceYears, equilibrium, season) {
 		if (!STEPS_PER_YEAR.hasOwnProperty(step)) {
 			throw new Error('the recovery metrics need a series of step monthly (the best), 16-day or annual, not ' + step);
@@ -25544,6 +25544,10 @@ var MonitorEO = (function () {
 	// ([affected, control]), with DIRECTION ('decrease', 'increase' or none: that of the first year after the event):
 	// {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
 	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium, season, direction) {
+		if (direction !== undefined && direction !== null && RECOVERY_DIRECTIONS.indexOf(direction) < 0) {
+			throw new Error("direction: 'decrease' or 'increase' (the direction of the change caused by the disturbance), or " +
+				'none to take that of the first year after the event, not ' + JSON.stringify(direction));
+		}
 		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium, true, season, direction)},
 			keys = ['affected'];
 		if (control) {
@@ -25726,7 +25730,7 @@ var MonitorEO = (function () {
 
 	// control.is_strata: whether the condition C of where is that of the strata of a control ring
 	function isStrata(c) {
-		return !!c && typeof c === 'object' && !Array.isArray(c) && c.strata !== undefined && c.strata !== null;
+		return !!c && typeof c === 'object' && !Array.isArray(c) && 'strata' in c;  // control.is_strata
 	}
 
 	// control.strata_codes: ee.Image of the stratum of each pixel: its band of elevation from BASE in steps of STEP, times

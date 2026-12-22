@@ -348,4 +348,4 @@ def test_a_condition_without_the_methods_of_object_is_no_strata():
 	Engine app, a map with the land cover mask gave «c.hasOwnProperty is not a function» (app 0.3.147 to 0.3.155)."""
 	run = subprocess.run(['node', '-e', ISSTRATA, GEE], capture_output=True, text=True, timeout=300)
 	assert run.returncode == 0, run.stderr
-	assert json.loads(run.stdout) == [False, True, False, True, False, False, False, False]
+	assert json.loads(run.stdout) == [False, True, False, True, True, False, False, False]  # as control.is_strata

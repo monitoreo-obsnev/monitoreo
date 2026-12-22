@@ -3010,7 +3010,11 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   de comandos, `direction` en el servidor MCP y en R, **Dirección** en el grupo Recuperación del plugin de QGIS y
   **Dirección del cambio** en la app de Earth Engine. Decide el extremo del impacto, el signo de la severidad y la
   inflexión de la tendencia de todas las series (afectada, control, diferencia) y de los eventos nulos; una nota de las
-  métricas avisa cuando la mediana del primer año va en sentido contrario (columna `direction_given` del CSV). La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
+  métricas avisa cuando la mediana del primer año va en sentido contrario (el CSV tiene la dirección dada en su columna
+  `direction_given`). Contra los datos, los tiempos siguen la tendencia en la dirección dada (DIT puede ser el primer
+  paso tras el evento) y el impacto puede tener el otro signo: léelos con esa nota. Los eventos nulos de `placebo` toman
+  la misma dirección, y el p-valor del impacto sigue siendo bilateral. `recovery_map` mantiene la dirección del primer
+  año de cada píxel. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
   `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si

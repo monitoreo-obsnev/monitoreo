@@ -620,8 +620,8 @@ HELP = {
 		'<p>The direction of the change caused by the disturbance, when it is known: <b>Decrease</b> for the NDVI after '
 		'a fire or a frost. By default, that of the median of the first year after the event, which a few extreme '
 		'steps can turn (a winter with snow, with few clear images). It decides which extreme is the impact (percentile '
-		'5 in a decrease, 95 in an increase), the sign of the severity and the inflection of the trend, for every series '
-		'(and the null events of the placebo). The notes say when the median of the first year goes the other way.</p>'
+		'5 in a decrease, 95 in an increase), the sign of the severity and the inflection of the trend, for every series. '
+		'The notes say when the median of the first year goes the other way.</p>'
 		+ manual('Concepts#recovery-after-a-disturbance'),
 	'recovery_affected':
 		'<p>A control area of its own, instead of the <b>Control ring</b>: the names of two features of the layer of '

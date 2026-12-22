@@ -279,6 +279,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	An annual series (PER 1) has its reference, its values after the event and its first year from the windows of its
 	years (annual_masks, with SEASON). DIRECTION: 'decrease' or 'increase', the direction of the change when it is known
 	(None: that of the median of the first year after the event)."""
+	direction = check_direction(direction)
 	out = {'notes': []}
 	months = season  # the season of the values (the name season is that of the seasonal component below)
 	y = np.asarray(y, dtype=float)

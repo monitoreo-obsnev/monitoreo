@@ -245,6 +245,13 @@ def test_the_service(monkeypatch, tmp_path):
 	with open(path, encoding='utf-8') as f:
 		table = list(csv.DictReader(f))
 	assert {r['direction_given'] for r in table} == {'increase'}
+	# the null events take it too: their impact is the percentile 95 of their first year, not that of their own median
+	burned = [r for r in rows if r['region'] == 'burned']
+	null = res['placebo']['affected']['metrics']['impact']['null']
+	assert null == recovery.placebo(burned, 'monthly', event, direction='increase')['metrics']['impact']['null']
+	assert null != recovery.placebo(burned, 'monthly', event)['metrics']['impact']['null']
+	with pytest.raises(ValueError, match="direction: 'decrease' or 'increase'"):
+		recovery.of_series(rows[:120], 'monthly', event, direction='Decrease')
 	given = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event),
 	                                  affected='burned', control='ring', direction='decrease')
 	auto = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event),
@@ -287,6 +294,10 @@ def test_pairs_the_baci_of_several_affected_areas(monkeypatch, tmp_path):
 	assert set(res['metrics']) == {'fence1 | around1', 'fence2 | around2'} and len(res['pairs']) == 2
 	assert all(p['pre_fit']['steps'] > 0 for p in res['pairs'])
 	assert res['rows'][2]['direction'] == 'increase' and res['affected'] == ['fence1', 'fence2']
+	given = services.recovery_metrics({'file': 'plots.gpkg'}, 'MSAVI2', 'Sentinel-2', '2014-01-01', '2023-12-31',
+	                                  event=str(event), pairs=[['fence1', 'around1'], ['fence2', 'around2']],
+	                                  direction='decrease')
+	assert {r['direction'] for r in given['rows']} == {'decrease'} and given['direction'] == 'decrease'
 	assert os.path.exists(res['csv']) and (res['chart'] is None or os.path.exists(res['chart']))
 	facts = dict(report.item_facts('recovery_metrics', {'region': {'file': 'plots.gpkg'}, 'variable': 'MSAVI2',
 	                                                    'sensor': 'Sentinel-2', 'start': '2014-01-01',

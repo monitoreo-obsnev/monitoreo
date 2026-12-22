@@ -2965,7 +2965,10 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   server and in R, **Direction** in the group Recovery of the QGIS plugin and **Direction of the change** in the Earth
   Engine app. It decides the extreme of the impact, the sign of the severity and the inflection of the trend of every
   series (affected, control, difference) and of the null events; a note of the metrics tells when the median of the
-  first year goes the other way (CSV column `direction_given`). The table of `recovery_metrics` has the columns `S95`, `severity`, `impact`, `impact_pct` and
+  first year goes the other way (the CSV has the direction given in its column `direction_given`). Against the data,
+  the times follow the trend in the direction given (DIT can be the first step after the event) and the impact can
+  have the other sign: read them with that note. The null events of `placebo` take the same direction, and the p-value
+  of the impact stays two-sided. `recovery_map` keeps the direction of the first year of each pixel. The table of `recovery_metrics` has the columns `S95`, `severity`, `impact`, `impact_pct` and
   `impact_mad`; the GeoTIFF of `recovery_map` has `S95`, `impact`, `impact_pct` and `impact_mad`.
 - **Times, in years from the event**: DIT, to the inflection of the trend (the deepest point); RRT, until the trend and
   the running median of a year are back in the reference interval (the **recovery time**; empty if it has not

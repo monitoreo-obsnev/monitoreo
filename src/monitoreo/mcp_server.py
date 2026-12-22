@@ -1335,7 +1335,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                where=where, ring=ring, pairs=pairs, placebo=placebo, direction=direction, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
-	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'placebo') if k in res}
+	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'placebo', 'direction') if k in res}
 	if pairs:  # many pairs: the table has them all; the metrics of each, in the CSV and the rows
 		summary.pop('metrics', None)
 		for k in ('pre_fit', 'gaps', 'placebo'):
