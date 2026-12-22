@@ -130,6 +130,11 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.10** (2026-12-22): el EVI de Sentinel-2 y Landsat, el CLre y el CLreB7 de Sentinel-2 y el MSI de Sentinel-2 y
+  Landsat quedan sin dato en los píxeles donde el denominador de su fórmula es casi 0 (nieve en sombra, nubes, laderas
+  muy oscuras, agua), que daban valores absurdos. Es el mismo cálculo que llevaba el APK 0.5.9 de la release v0.3.140,
+  con un número nuevo para que las copias instaladas avisen.
+- **0.5.9** (2026-12-20): el test de Mann-Kendall de las tendencias, con la corrección de continuidad.
 - **0.5.8** (2026-12-19): BURNDATE se calcula con su única métrica (mínimo), y se avisa si se pide otra, si el periodo
   abarca varios años o si cae fuera de las fechas de FireCCI51 (termina en 2020); los avisos de las opciones se ven en
   el formulario antes de calcular; Landsat 7 después de 2003 (todas sus imágenes o solo el hueco de 2011 a 2013) y la

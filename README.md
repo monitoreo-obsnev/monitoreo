@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Field app**: Version 0.5.10, so that the installed copies give notice of the fix of the EVI, CLre, CLreB7 and MSI, which the APK of v0.3.140 already had under the number 0.5.9.
+
 ### [v0.3.140](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.140) · 2026-12-22 · package 0.3.150
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The EVI of Sentinel-2 and Landsat has no data where the denominator of its formula is below 0.5: over snow in the shadow of the relief and clouds that the pixel filters miss, a single pixel could make the mean of a whole region absurd (-209 million in Sierra Nevada in November 2021), and others gave snow the EVI of vegetation. The EVI of the seasons with snow changes in other years too (in Sierra Nevada, late November of 2018, from 0.264 to 0.233, and of 2025, from 0.178 to 0.212; July does not change): compute whole series and trends again, and do not mix them with files downloaded before.
