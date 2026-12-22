@@ -1322,8 +1322,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).
 	placebo true: also null events (same day of earlier years), and the p-value of the impact.
-	direction: "decrease" (NDVI after fire, frost) or "increase" if known; default: the first year's (snow can
-	flip it). Writes a CSV and a PNG. Required: region, start, end, event, variable and sensor."""
+	direction: "decrease" or "increase" only if the user gives it; default: the first year's (snow can flip it). Writes a CSV and a PNG. Required: region, start, end, event, variable and sensor."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'recovery metrics', start=start, end=end)
 	_ready()

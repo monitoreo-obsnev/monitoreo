@@ -1123,6 +1123,43 @@ def told(n, title):
 	        'user asks for them (rule 2 still holds: do not interpret them):\n')
 
 
+def recovery_reading(result):
+	"""What each series of a result of recovery_metrics did, in words, before its values: whether the variable dropped
+	or rose after the event (its direction) and its impact with its sign. The model answered «the NDVI fell 0.129
+	(19.1 %)» to a question on how much it dropped, from a table whose direction was increase and whose impact was
+	+0.129 (e2e check of 2026-12-22): the question of the user is not what the data say. '' if it has no rows."""
+	rows = result.get('rows') if isinstance(result, dict) else None
+	if not isinstance(rows, list):
+		return ''
+	unit = result.get('unit') or ''
+	metrics = result.get('metrics') if isinstance(result.get('metrics'), dict) else {}
+	lines = []
+	for r in rows:
+		if not isinstance(r, dict) or r.get('direction') not in ('decrease', 'increase'):
+			continue
+		went = 'DROPPED (decrease)' if r['direction'] == 'decrease' else 'ROSE (increase)'
+		impact = r.get('impact')
+		pct, mad = r.get('impact_pct'), r.get('impact_mad')
+		size = '' if not isinstance(impact, (int, float)) else (
+			f': impact {impact:+.4g}{" " + unit if unit else ""}'
+			+ (f' ({pct:+.1f} %)' if isinstance(pct, (int, float)) else '')
+			+ (f', {mad:+.2f} MAD' if isinstance(mad, (int, float)) else ''))
+		notes = (metrics.get(r.get('series')) or {}).get('notes') or []
+		against = any('against the direction given' in str(n) for n in notes)
+		lines.append(f"- {r.get('series')} ({r.get('region')}): after the event the variable {went}{size}"
+		             + (' (as the direction given; BUT the median of its first year after the event went the other '
+		                'way: say so)' if against else ''))
+	if not lines:
+		return ''
+	given = result.get('direction')
+	return ('What each series did (say it so, with these signs, whatever the user expected: if they asked how much '
+	        'it dropped and it rose, say that it rose' + (f'; the direction {given} was given in the call: say so' if given else
+	                                                      '; the direction is that of the first year after the event, '
+	                                                      'which a few extreme steps such as a snowy winter can turn: '
+	                                                      'if the user knows it, direction can be given') + '):\n'
+	        + '\n'.join(lines) + '\n')
+
+
 def connection_closed(error):
 	"""Whether ERROR, of a call of the MCP SDK (1.x or 2.x), says that the connection with the server is closed."""
 	try:
@@ -2200,7 +2237,7 @@ class Assistant:
 			                                 f"area «{area}»: ask for another analysis inside it (e.g. the NDVI after the "
 			                                 'fire), or download it from the result.'}
 		if name in TOLD:  # its values too, which the model needs to answer (cut as those of ADVICE)
-			text = told(item['id'], item['title'])
+			text = told(item['id'], item['title']) + (recovery_reading(result) if tool == 'recovery_metrics' else '')
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
 			                   warnings_text(warned))
 			return
