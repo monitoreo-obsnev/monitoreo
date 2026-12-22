@@ -5,6 +5,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 import types
 
 import pytest
@@ -820,11 +821,12 @@ def test_recipe(tmp_path):
 		recipe.expand(dict(r, variables=[{'image': 'X/DEM', 'band': 'b', 'terrain': 'hillshade'}]))
 
 
-def test_update(monkeypatch):
+def test_update(monkeypatch, tmp_path):
 	from monitoreo import update
 	calls, quiet = [], (lambda msg: None)
 	new, old = 'b' * 40, 'a' * 40
-	monkeypatch.setattr(update, '_pip', lambda *args: calls.append(args))
+	monkeypatch.setattr(sys, 'prefix', str(tmp_path))  # its lock
+	monkeypatch.setattr(update, '_pip', lambda *args, lock=None: calls.append(args))
 	assert update.local_copy()  # these tests run the clone (src)
 	monkeypatch.setattr(update, 'local_copy', lambda: None)
 	monkeypatch.setattr(update, 'latest', lambda: new)
@@ -832,7 +834,7 @@ def test_update(monkeypatch):
 	told = []  # installing() is called before pip
 	assert update.ensure_latest('mcp,plot', log=quiet, installing=lambda: told.append(len(calls))) == 'updated'
 	url = f'https://github.com/monitoreo-obsnev/monitoreo/archive/{new}.zip'
-	assert calls == [('--force-reinstall', '--no-deps', f'monitoreo @ {url}'), (f'monitoreo[mcp,plot] @ {url}',)]
+	assert calls == [(f'monitoreo[mcp,plot] @ {url}',), ('--force-reinstall', '--no-deps', f'monitoreo @ {url}')]
 	assert told == [0]
 	monkeypatch.setattr(update, 'installed', lambda: ('0.2.0', new, None))
 	assert update.ensure_latest(log=quiet, installing=lambda: told.append(len(calls))) == 'current' and told == [0]

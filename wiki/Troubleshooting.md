@@ -322,8 +322,21 @@ server (it is already in the example configuration).
 **Reading regions from files or downloading GeoTIFFs fails with "No module named 'osgeo'".** GDAL is missing: use the
 conda environment (`conda install -c conda-forge gdal`).
 
-**The MCP server does not appear in Claude Desktop.** Check that the path in `command` exists (`which monitoreo` or
-`where monitoreo` with the environment activated), that the JSON is valid (if it is not, Claude Desktop warns when it
+**"No executable file at .../envs/monitoreo/bin/monitoreo" in Claude Desktop, or "No module named 'monitoreo.cli'" in its
+logs.** The command `monitoreo` of the environment or part of the package is missing, usually because an update was cut. If `~/miniforge3/envs/monitoreo/bin/python` exists, install
+the package again from the terminal:
+
+```bash
+~/miniforge3/envs/monitoreo/bin/python -m pip install --force-reinstall --no-deps https://github.com/monitoreo-obsnev/monitoreo/archive/refs/heads/main.zip
+```
+
+On Windows, in the Miniforge Prompt with `conda activate monitoreo`, the same command starting with `python -m pip`. Then
+[start the server with the Python of the environment](MCP-server#always-the-latest-version), so that it does not happen
+again, and quit Claude Desktop completely before opening it. If that `python` does not exist either, the environment is
+not installed or is in another folder: `conda env list` gives its path.
+
+**The MCP server does not appear in Claude Desktop.** Check that the path in `command` exists (`which python` or
+`where python` with the environment activated), that the JSON is valid (if it is not, Claude Desktop warns when it
 opens: a comma is usually missing or extra) and that you have not deleted what the file already had, and quit Claude
 Desktop completely before opening it (macOS: `Cmd+Q`; Windows: **☰ > File > Exit**). The server logs are in the
 **Developer** menu of Claude Desktop (on macOS, in `~/Library/Logs/Claude/mcp-server-monitoreo.log`; on Windows, in

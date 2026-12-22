@@ -5,6 +5,7 @@ tool read_document. Without Earth Engine and without the language model."""
 import asyncio
 import json
 import os
+import sys
 import zipfile
 
 import pytest
@@ -486,13 +487,14 @@ def test_reading_hard_documents(tmp_path):
 	assert len(out['name']) == 80 and os.path.exists(a.documents[out['name']]['text_path'])
 
 
-def test_the_assistant_installs_what_it_lacks(monkeypatch):
+def test_the_assistant_installs_what_it_lacks(monkeypatch, tmp_path):
 	"""The MCP server updates the package that the assistant shares without its extras (pypdf): the next start of
 	the assistant finds it current, and installs what it lacks."""
 	from monitoreo import update
 	calls = []
 	sha = 'c' * 40
-	monkeypatch.setattr(update, '_pip', lambda *args: calls.append(args))
+	monkeypatch.setattr(sys, 'prefix', str(tmp_path))  # its lock
+	monkeypatch.setattr(update, '_pip', lambda *args, lock=None: calls.append(args))
 	monkeypatch.setattr(update, 'local_copy', lambda: None)
 	monkeypatch.setattr(update, 'latest', lambda: sha)
 	monkeypatch.setattr(update, 'installed', lambda: ('0.3.34', sha, None))
