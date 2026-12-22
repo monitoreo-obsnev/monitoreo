@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.138](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.138) · 2026-12-22 · package 0.3.148
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The recovery metrics have one sign for the impact: `impact` is now, as `impact_pct` and `impact_mad`, the extreme of the first year after the event minus the reference median (negative: a decrease; it was the median minus the extreme, positive in a decrease), also in the GeoTIFF of `recovery_map`. A new column `severity` gives the magnitude of the change in its own direction (S95 in a decrease, the percentile 5 of the first year minus the median in an increase: positive when the bulk of that year moved with the change), next to S95 as Marcos et al. (2023) define it, which is negative in a decrease when the highest values of that year are above the median. To update scripts: `severity` is a new column between `S95` and `impact` (columns read by position move); the null distribution of the ring in `recovery_map` (`impact_p2_5`, `impact_p97_5`) and the placebo percentile of `impact` follow the new sign; the tables of the tools show `severity` instead of `S95`.
 - **Command line, Assistant, QGIS plugin, Earth Engine app**: The tables of the recovery show the severity and the impact in MADs, and `monitoreo recovery --json` gives every column of the CSV and the checks of the control (`pre_fit`, `gaps`, `placebo`, `ring`).
