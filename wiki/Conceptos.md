@@ -186,7 +186,9 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   cada imagen con un denominador menor que 0,5 no tienen dato. El umbral es de MonitorEO, no del artículo: en Sierra
   Nevada (noviembre de 2021) quitó el 5 % de los píxeles que pasaban los filtros, el 98 % de ellos nieve (NDSI de 0,4 o
   más), y a principios de verano casi ninguno; en pastos, maíz y selva, menos del 0,2 %.
-  En invierno y en alta montaña, mejor el NDVI, con el filtro de nieve por el NDSI (`snow_ndsi`).
+  Se aplica también con el filtro de nieve apagado, y **no es un filtro de nieve**: la nieve con un denominador mayor se
+  queda, con un EVI demasiado alto. Donde haya nieve, añade el filtro de nieve por el NDSI (`snow_ndsi`) o usa el NDVI, y
+  no mezcles en una serie archivos del EVI de antes y de después de este cambio (versión 0.3.140).
 
 ### CLre y CLreB7: índice de clorofila del borde rojo
 

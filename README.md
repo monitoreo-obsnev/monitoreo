@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The EVI of Sentinel-2 and Landsat has no data where the denominator of its formula is below 0.5: over snow in the shadow of the relief and clouds that the pixel filters miss, a single pixel could make the mean of a whole region absurd (-209 million in Sierra Nevada in November 2021), and others gave snow the EVI of vegetation. A file of the EVI downloaded before keeps its old values until it is downloaded again.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The EVI of Sentinel-2 and Landsat has no data where the denominator of its formula is below 0.5: over snow in the shadow of the relief and clouds that the pixel filters miss, a single pixel could make the mean of a whole region absurd (-209 million in Sierra Nevada in November 2021), and others gave snow the EVI of vegetation. The EVI of the seasons with snow changes in other years too (in Sierra Nevada, late November of 2018, from 0.264 to 0.233, and of 2025, from 0.178 to 0.212; July does not change): compute whole series and trends again, and do not mix them with files downloaded before.
 
 ### [v0.3.139](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.139) · 2026-12-22 · package 0.3.149
 

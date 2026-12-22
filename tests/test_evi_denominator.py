@@ -2,7 +2,7 @@
 min_denominator (sensors.denominator_mask): on bright targets that the pixel filters miss it reaches 0 and below, and
 the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. Without Earth Engine: the
 catalog, the formula on the reflectances of those pixels, the mask of the package and that of gee/core.js (in Node).
-With it (EE_PROJECT): one of those pixels."""
+With it (EE_PROJECT): the glacial lakes on one of those days."""
 
 import json
 import os
@@ -114,11 +114,47 @@ process.stdout.write(JSON.stringify([23, 20, 27].map(function (ref) {
 	assert not [x for x in ndvi if isinstance(x, list)]
 
 
+class _Image:
+	"""An image that records the masks put on it; any other call gives it back."""
+	def __init__(self, name='image', masks=None):
+		self.name, self.masks = name, masks if masks is not None else []
+
+	def __getattr__(self, name):
+		return lambda *a, **k: self
+
+	def expression(self, text, names):
+		return _Image(text, self.masks)
+
+	def gte(self, value):
+		return _Image(f'{self.name} >= {value}', self.masks)
+
+	def updateMask(self, mask):
+		self.masks.append((self.name, mask.name))
+		return self
+
+
+@pytest.mark.parametrize('entry', EVIS, ids=lambda e: e['sensor'])
+def test_the_images_of_the_package_carry_the_mask(entry, monkeypatch):
+	image = _Image()
+
+	class Collection:
+		def map(self, compute):
+			return compute(image)
+
+	names = {b: b for b in re.findall('[A-Za-z]+[0-9]*', entry['denominator'])}
+	monkeypatch.setattr(sensors.ee, 'Image', lambda i: i)
+	monkeypatch.setattr(sensors, 'parse_formula', lambda e: ('expr', names))
+	monkeypatch.setattr(sensors, 'quality_mask', lambda *a: None)
+	monkeypatch.setattr(sensors, 'raw_collection', lambda *a: Collection())
+	sensors.collection(entry, None, '2021-01-01', '2021-02-01')
+	assert image.masks == [(entry['ft'], f"{entry['denominator']} >= 0.5")]
+
+
 @pytest.mark.ee
 @pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
 def test_the_snow_in_the_shadow_has_no_evi():
-	"""The surroundings of a pixel whose denominator is 0 (3.4765° W, 37.0928° N, 29 November 2021)."""
+	"""The glacial lakes of Sierra Nevada, 24 November 2021: without the mask, a mean of -1.06e9."""
 	services.init()
-	rows = services.time_series({'point': [-3.476549, 37.09277], 'buffer': 300}, 'EVI', 'Sentinel-2', '2021-11-29',
-	                            '2021-11-30', step='daily', scale=10)['rows']
+	rows = services.time_series({'bbox': [-3.40, 37.03, -3.33, 37.07]}, 'EVI', 'Sentinel-2', '2021-11-24',
+	                            '2021-11-24', step='daily', scale=10)['rows']
 	assert len(rows) == 1 and rows[0]['n_pixels'] > 0 and -0.2 < rows[0]['value'] < 1

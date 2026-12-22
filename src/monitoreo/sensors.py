@@ -973,13 +973,14 @@ def denominator_mask(entry, data, names):
 	and Landsat), or None if the entry has none.
 
 	The denominator of the EVI, NIR + 6 red - 7.5 blue + 1, is about 0.8 or more on vegetation, soil and water, but
-	the blue term takes it to 0 and below on bright targets that the pixel filters miss (snow in the shadow of the
-	relief, which the SCL takes for shadow, and clouds). There the EVI explodes: where it is 0, the rounding of the
-	floating point left about 1e-16, an EVI of -7e13 in one pixel and a mean of -209 million in the whole Sierra Nevada
+	the blue term takes it to 0 and below on bright targets that the pixel filters miss (above all, snow in the
+	shadow of the relief, which the SCL gives its class 2, dark or shaded areas, not 11, snow; and clouds). There the EVI explodes: where it is 0, the rounding of the
+	floating point left about 1e-16, an EVI of up to -4e14 in one pixel and a mean of -209 million in the whole Sierra Nevada
 	(17 November to 2 December 2021). And below 0 the snow, whose red is above its NIR, gets a positive EVI, like that
 	of vegetation, so a range of valid values would not take it away. The threshold, 0.5, is of MonitorEO: in Sierra
 	Nevada, below it the EVI is far from the EVI2 (Jiang et al. 2008, without blue) and almost all the pixels are snow
-	(NDSI of at least 0.4)."""
+	(NDSI of at least 0.4). It keeps the EVI from exploding, whatever the pixel filters (also with that of snow off); it is
+	not a filter of snow: that with a denominator above 0.5 stays, with an EVI too high (quality snow_ndsi removes it)."""
 	if entry.get('min_denominator') is None:
 		return None
 	return data.expression(entry['denominator'], names).gte(entry['min_denominator'])

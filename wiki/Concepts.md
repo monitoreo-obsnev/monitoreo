@@ -182,8 +182,10 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   gives snow the value of vegetation. That is why, in Sentinel-2 and Landsat, the pixels of each image whose denominator
   is below 0.5 have no data. The threshold is of MonitorEO, not of the article: in Sierra Nevada (November 2021) it left
   out 5 % of the pixels that passed the filters, 98 % of them snow (NDSI of 0.4 or more), and in early summer almost
-  none; on grassland, maize and tropical forest, less than 0.2 %. In winter in the high mountains, prefer the NDVI,
-  with the snow filter by the NDSI (`snow_ndsi`).
+  none; on grassland, maize and tropical forest, less than 0.2 %. It applies with the snow filter off
+  too, and it is **not a snow filter**: the snow with a higher denominator stays, with an EVI too high. In places and
+  seasons with snow, add the snow filter by the NDSI (`snow_ndsi`) or use the NDVI, and do not mix EVI files of before
+  and after this change (version 0.3.140) in a series.
 
 ### CLre and CLreB7: Red-edge Chlorophyll Index
 

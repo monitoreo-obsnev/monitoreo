@@ -2531,7 +2531,7 @@
    "denominator": "nir + 6 * red - 7.5 * blue + 1",
    "min_denominator": 0.5,
    "notes": {
-    "ft": "No data where the denominator of the formula is below 0.5: over bright targets that the pixel filters miss (snow in the shadow of the relief, clouds) the blue term takes it to 0 or below, where the EVI has no meaning (it explodes, or snow gets the EVI of vegetation). The threshold is of MonitorEO."
+    "ft": "No data where the denominator of the formula is below 0.5: over bright targets that the pixel filters miss (snow in the shadow of the relief, clouds) the blue term takes it to 0 or below, where the EVI has no meaning (it explodes, or snow gets the EVI of vegetation). It applies with the snow filter off too, and it is not a snow filter: the snow above 0.5 stays, with an EVI too high (quality snow_ndsi removes most of it). The threshold is of MonitorEO."
    },
    "fe": 0,
    "QA": "#",
@@ -2743,7 +2743,7 @@
    "denominator": "B8 + 6 * B4 - 7.5 * B2 + 1",
    "min_denominator": 0.5,
    "notes": {
-    "ft": "No data where the denominator of the formula is below 0.5: over bright targets that the pixel filters miss (snow in the shadow of the relief, clouds) the blue term takes it to 0 or below, where the EVI has no meaning (it explodes, or snow gets the EVI of vegetation). The threshold is of MonitorEO."
+    "ft": "No data where the denominator of the formula is below 0.5: over bright targets that the pixel filters miss (snow in the shadow of the relief, clouds) the blue term takes it to 0 or below, where the EVI has no meaning (it explodes, or snow gets the EVI of vegetation). It applies with the snow filter off too, and it is not a snow filter: the snow above 0.5 stays, with an EVI too high (quality snow_ndsi removes most of it). The threshold is of MonitorEO."
    },
    "fe": 0,
    "QA": "#",
