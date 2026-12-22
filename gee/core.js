@@ -1172,6 +1172,13 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// sensors.denominator_mask: the pixels where the denominator of the formula of ENTRY is at least its min_denominator
+	// (the EVI of Sentinel-2 and Landsat: near 0 or below over snow and clouds that the filters miss), null if it has none
+	function denominatorMask(entry, data, names) {
+		if (entry.min_denominator === null || entry.min_denominator === undefined) return null;
+		return data.expression(entry.denominator, names).gte(entry.min_denominator);
+	}
+
 	// sensors.collection: single band images ('value', float) of the variable of ENTRY between START and END (excluded);
 	// with RGB, each image also has the bands red, green and blue of its true colour on the same pixels (see withRgb)
 	function sensorCollection(entry, region, start, end, quality, rgb) {
@@ -1201,6 +1208,8 @@ var MonitorEO = (function () {
 				var names = {};
 				for (var name in entry.fb) names[name] = data.select(entry.fb[name]);
 				out = data.expression(entry.ft, names);
+				var valid = denominatorMask(entry, data, names);
+				if (valid) out = out.updateMask(valid);
 			}
 			out = out.toFloat().rename('value');
 			if (rgb) out = withRgb(img, out, entry, topo ? region : null);

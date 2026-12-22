@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The EVI of Sentinel-2 and Landsat has no data where the denominator of its formula is below 0.5: over snow in the shadow of the relief and clouds that the pixel filters miss, a single pixel could make the mean of a whole region absurd (-209 million in Sierra Nevada in November 2021), and others gave snow the EVI of vegetation. A file of the EVI downloaded before keeps its old values until it is downloaded again.
+
 ### [v0.3.139](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.139) · 2026-12-22 · package 0.3.149
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The map of standardized anomalies of a comparison of periods takes `detrend` (`--detrend`; off by default): the other period against the prediction of the least-squares line of the reference years for its mean year, in units of the residual standard deviation, with the p-value of that prediction (n - 2 degrees of freedom, Draper & Smith 1998), for references with a trend that goes on; it needs at least 4 reference years and is less powerful, since the line is extrapolated.

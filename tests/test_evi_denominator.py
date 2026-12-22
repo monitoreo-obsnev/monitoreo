@@ -1,0 +1,124 @@
+"""The EVI of Sentinel-2 and Landsat has no data where its denominator (NIR + 6 red - 7.5 blue + 1) is below
+min_denominator (sensors.denominator_mask): on bright targets that the pixel filters miss it reaches 0 and below, and
+the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. Without Earth Engine: the
+catalog, the formula on the reflectances of those pixels, the mask of the package and that of gee/core.js (in Node).
+With it (EE_PROJECT): one of those pixels."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from monitoreo import catalog, sensors, services
+from monitoreo import variable as variables
+
+GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
+EVIS = [catalog.find('EVI', 'Sentinel-2'), catalog.find('EVI', 'Landsat')]
+ROLES = {'B2': 'blue', 'B4': 'red', 'B8': 'nir', 'blue': 'blue', 'red': 'red', 'nir': 'nir'}
+# (blue, red, nir), surface reflectance. The snow: pixels of Sentinel-2 of Sierra Nevada, in the shadow of the relief
+# (SCL 2) and in a cloud (SCL 8), whose denominator is exactly 0 (24, 26 and 29 November 2021)
+SNOW = [(0.8628, 0.7840, 0.7670), (0.2798, 0.1576, 0.1529), (0.3104, 0.1888, 0.1952), (0.1922, 0.0620, 0.0695)]
+SNOW_BELOW_0 = (0.3300, 0.1950, 0.1700)  # a denominator of -0.135: an EVI of 0.46, as that of vegetation
+SURFACES = {'grass': (0.03, 0.03, 0.60), 'forest': (0.02, 0.02, 0.25), 'soil': (0.10, 0.20, 0.28),
+            'water': (0.05, 0.03, 0.01)}
+
+
+def _compute(expression, reflectance):
+	values = dict(zip(('blue', 'red', 'nir'), reflectance))
+	return eval(expression, {}, {name: values[role] for name, role in ROLES.items()})
+
+
+@pytest.mark.parametrize('entry', EVIS, ids=lambda e: e['sensor'])
+def test_the_denominator_is_that_of_the_formula(entry):
+	assert entry['min_denominator'] == 0.5
+	ft = re.sub(r'\s', '', entry['ft'])
+	assert '/(' + re.sub(r'\s', '', entry['denominator']) + ')' in ft
+	for name, r in SURFACES.items():  # they keep their EVI
+		assert _compute(entry['denominator'], r) >= entry['min_denominator'], name
+		assert -0.2 <= _compute(entry['ft'], r) <= 1, name
+	for r in SNOW:
+		assert abs(_compute(entry['denominator'], r)) < 1e-12
+	assert _compute(entry['denominator'], SNOW_BELOW_0) < 0 and 0.4 < _compute(entry['ft'], SNOW_BELOW_0) < 0.5
+
+
+def test_only_the_evi_made_from_bands_has_it():
+	assert [e['ref'] for e in catalog.variables() if e.get('min_denominator') is not None] == [20, 23]
+	assert sensors.denominator_mask(catalog.find('NDVI', 'Sentinel-2'), None, {}) is None
+	assert sensors.denominator_mask(catalog.find('EVI', 'Modis'), None, {}) is None
+
+
+def test_the_metadata_say_it():
+	for sensor in ('Sentinel-2', 'Landsat'):
+		spec = variables.specs({'index': 'EVI', 'sensor': sensor, 'metric': 'mean',
+		                        'period': ['2021-06-01', '2021-08-31']})[0]
+		assert 'below 0.5' in variables.describe(spec)['note']
+
+
+class _Data:
+	"""An image that records the expression and the comparison asked of it."""
+	def expression(self, text, names):
+		self.asked = [text, sorted(names)]
+		return self
+
+	def gte(self, value):
+		return self.asked + [value]
+
+
+def test_the_package_and_the_app_ask_the_same():
+	python = [sensors.denominator_mask(e, _Data(), {b: b for b in re.findall('[A-Za-z]+[0-9]*', e['denominator'])})
+	          for e in EVIS]
+	assert python == [['B8 + 6 * B4 - 7.5 * B2 + 1', ['B2', 'B4', 'B8'], 0.5],
+	                  ['nir + 6 * red - 7.5 * blue + 1', ['blue', 'nir', 'red'], 0.5]]
+	if not shutil.which('node'):
+		pytest.skip('no node')
+	# the images of the app, faked: what sensorCollection asks of each (expressions, comparisons and masks)
+	script = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var log;
+function fake(name) {
+	return new Proxy(function () {}, {
+		get: function (t, k) {
+			if (k === Symbol.toPrimitive) return function () { return name; };
+			if (k === 'map') return function (f) { f(fake('img')); return fake('col'); };
+			if (k === 'expression') return function (text, names) {
+				log.push([text, Object.keys(names).sort()]);
+				return fake(text);
+			};
+			if (k === 'gte') return function (v) { return fake(name + ' >= ' + v); };
+			if (k === 'updateMask') return function (m) { log.push('mask ' + String(m)); return fake(name); };
+			return fake(name);
+		},
+		apply: function () { return fake(name); }
+	});
+}
+global.ee = fake('ee');
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+process.stdout.write(JSON.stringify([23, 20, 27].map(function (ref) {
+	log = [];
+	mo.sensorCollection(mo.byRef(ref), fake('region'), '2021-01-01', '2021-02-01', {});
+	return log;
+})));
+"""
+	run = subprocess.run(['node', '-e', script, GEE], capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	*evis, ndvi = json.loads(run.stdout)
+	for entry, (text, names, least), log in zip(EVIS, python, evis):
+		i = log.index([text, names])  # the denominator, after the formula, and its mask on it
+		assert log[i - 1][0] == entry['ft'] and log[i + 1] == f'mask {text} >= {least}'
+	assert not [x for x in ndvi if isinstance(x, list)]
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_snow_in_the_shadow_has_no_evi():
+	"""The surroundings of a pixel whose denominator is 0 (3.4765° W, 37.0928° N, 29 November 2021)."""
+	services.init()
+	rows = services.time_series({'point': [-3.476549, 37.09277], 'buffer': 300}, 'EVI', 'Sentinel-2', '2021-11-29',
+	                            '2021-11-30', step='daily', scale=10)['rows']
+	assert len(rows) == 1 and rows[0]['n_pixels'] > 0 and -0.2 < rows[0]['value'] < 1

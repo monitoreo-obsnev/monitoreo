@@ -180,7 +180,13 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cuidado**: se diseñó para saturarse menos que el NDVI en vegetación densa
   ([Huete et al., 2002](https://doi.org/10.1016/S0034-4257(02)00096-2)), pero no todos los estudios encuentran que
   detecte mejor los cambios ([Hilker et al., 2015](https://doi.org/10.1016/j.rse.2015.05.020)): no lo elijas solo por
-  eso. Es más sensible a los errores de la banda azul.
+  eso. Es más sensible a los errores de la banda azul. Sobre superficies brillantes que escapan a los filtros de píxeles
+  (nieve en la sombra del relieve, nubes) el término del azul lleva el denominador a 0 o por debajo, y el EVI deja de
+  tener sentido: se dispara, o da a la nieve el valor de la vegetación. Por eso, en Sentinel-2 y Landsat, los píxeles de
+  cada imagen con un denominador menor que 0,5 no tienen dato. El umbral es de MonitorEO, no del artículo: en Sierra
+  Nevada (noviembre de 2021) quitó el 5 % de los píxeles que pasaban los filtros, el 98 % de ellos nieve (NDSI de 0,4 o
+  más), y a principios de verano casi ninguno; en pastos, maíz y selva, menos del 0,2 %.
+  En invierno y en alta montaña, mejor el NDVI, con el filtro de nieve por el NDSI (`snow_ndsi`).
 
 ### CLre y CLreB7: índice de clorofila del borde rojo
 

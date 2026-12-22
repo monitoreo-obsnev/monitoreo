@@ -967,6 +967,24 @@ def quality_mask(img, entry, quality):
 	return mask
 
 
+def denominator_mask(entry, data, names):
+	"""Mask of the pixels of DATA (the reflectance of an image; NAMES, {name of the formula: its band}) where the
+	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI of Sentinel-2
+	and Landsat), or None if the entry has none.
+
+	The denominator of the EVI, NIR + 6 red - 7.5 blue + 1, is about 0.8 or more on vegetation, soil and water, but
+	the blue term takes it to 0 and below on bright targets that the pixel filters miss (snow in the shadow of the
+	relief, which the SCL takes for shadow, and clouds). There the EVI explodes: where it is 0, the rounding of the
+	floating point left about 1e-16, an EVI of -7e13 in one pixel and a mean of -209 million in the whole Sierra Nevada
+	(17 November to 2 December 2021). And below 0 the snow, whose red is above its NIR, gets a positive EVI, like that
+	of vegetation, so a range of valid values would not take it away. The threshold, 0.5, is of MonitorEO: in Sierra
+	Nevada, below it the EVI is far from the EVI2 (Jiang et al. 2008, without blue) and almost all the pixels are snow
+	(NDSI of at least 0.4)."""
+	if entry.get('min_denominator') is None:
+		return None
+	return data.expression(entry['denominator'], names).gte(entry['min_denominator'])
+
+
 def _with_toa(col, col_id, region, start, end):
 	"""Images of COL (of the Landsat or Sentinel-2 collection COL_ID) with the bands toa_green and toa_swir1 (TOA
 	reflectance) of the same scene in the TOA collection (the scenes without it are left out)."""
@@ -1075,7 +1093,11 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 		if kind == 'nd':
 			out = data.normalizedDifference(bands)
 		else:
-			out = data.expression(entry['ft'], {name: data.select(b) for name, b in bands.items()})
+			names = {name: data.select(b) for name, b in bands.items()}
+			out = data.expression(entry['ft'], names)
+			valid = denominator_mask(entry, data, names)
+			if valid is not None:
+				out = out.updateMask(valid)
 		out = out.toFloat().rename('value')
 		if rgb:
 			out = _with_rgb(img, out, entry, resample, region if topo else None)

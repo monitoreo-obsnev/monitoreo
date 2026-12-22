@@ -177,7 +177,13 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **Beware**: it was designed to saturate less than the NDVI in dense vegetation
   ([Huete et al., 2002](https://doi.org/10.1016/S0034-4257(02)00096-2)), but not every study finds that it detects
   changes better ([Hilker et al., 2015](https://doi.org/10.1016/j.rse.2015.05.020)): do not choose it for that alone.
-  It is more sensitive to errors in the blue band.
+  It is more sensitive to errors in the blue band. Over bright targets that the pixel filters miss (snow in the shadow
+  of the relief, clouds) the blue term takes the denominator to 0 or below, and the EVI has no meaning: it explodes, or
+  gives snow the value of vegetation. That is why, in Sentinel-2 and Landsat, the pixels of each image whose denominator
+  is below 0.5 have no data. The threshold is of MonitorEO, not of the article: in Sierra Nevada (November 2021) it left
+  out 5 % of the pixels that passed the filters, 98 % of them snow (NDSI of 0.4 or more), and in early summer almost
+  none; on grassland, maize and tropical forest, less than 0.2 %. In winter in the high mountains, prefer the NDVI,
+  with the snow filter by the NDSI (`snow_ndsi`).
 
 ### CLre and CLreB7: Red-edge Chlorophyll Index
 
