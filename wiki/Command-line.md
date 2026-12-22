@@ -744,7 +744,7 @@ The commands that print tables (`list`, `classes`, `parks`, `units`, `seas`, `bu
 `landcover`, `projects`, `series`, `count`, `trend`, `compare`, `stats`, `areas`, `transect`, `timelapse`, `anomalies`,
 `recovery`, `burn` and `run`) take `--json`: their tables go to the standard output as JSON, `{"rows": [...]}` (and the
 other tables of the command by name: `episodes` of `anomalies`, `classes` and `stats` of `burn`, `maps` and `classes`
-of `landcover`), each row with the columns of the table and the values as computed (unrounded; NaN as `null`), and the
+of `landcover`, `pre_fit`, `gaps`, `placebo` and `ring` of `recovery`), each row with the columns of the table and the values as computed (unrounded; NaN as `null`), and the
 rest of what the command says (notes, files written, warnings) goes to the standard error. To use them in a script or
 with `jq`:
 

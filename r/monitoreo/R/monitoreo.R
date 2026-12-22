@@ -1586,7 +1586,8 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #'   empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
 #'   fewer than 19.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
-#'   direction, reference_median, reference_mad, S95, impact, impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
+#'   direction, reference_median, reference_mad, S95, severity, impact (the extreme minus the median, negative a
+#'   decrease), impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
 #'   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
 #'   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
 #'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the

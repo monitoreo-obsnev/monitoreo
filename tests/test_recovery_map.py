@@ -246,6 +246,7 @@ def test_the_map_of_the_fire_of_lanjaron_with_its_control_ring(tmp_path):
 		                            '1999-01-01', '2015-12-31', event='2005-09-22', season=['07-01', '09-30'],
 		                            resolution=90, path=str(tmp_path / 'recovery.tif'), ring={'width': 1000})
 	s, null = res['summary'], res['summary']['null']
-	assert null['pixels'] > 500 and null['impact_p2_5'] < 0.05 and null['impact_p97_5'] > -0.05
+	# 287 pixels since the ring keeps only its strata of elevation and aspect shared with the fire (package 0.3.147)
+	assert null['pixels'] > 200 and null['impact_p2_5'] < 0.05 and null['impact_p97_5'] > -0.05
 	assert s['beyond_null_share'] > 0.5 and s['impact_pct_median'] < -20
 	assert res['bands'][-1] == 'beyond_null' and res['ring']['ha']

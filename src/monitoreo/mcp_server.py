@@ -1312,8 +1312,8 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	"""Severity and recovery after a disturbance (fire, frost, avalanche, pest) on the date event, with the
 	metrics of Marcos et al. (2023): the time series of the variable over the region from
 	start to end (step "monthly" is the best; start at least reference_years before the event), decomposed with a robust
-	STL, and for the affected area: the reference (median ± MAD of the years before), the severity S95 and the impact
-	(% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference: the recovery
+	STL, and for the affected area: the reference (median ± MAD before), S95, severity, the impact (extreme − median;
+	% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference: the recovery
 	time; empty if not recovered), RET (years to a new equilibrium), the share of the loss recovered, the standardized
 	anomalies after the event and the trends (Mann-Kendall, Sen) of the yearly means. The region
 	has the affected area and, better, a control area (unburned land near it, of the same vegetation) as two features:

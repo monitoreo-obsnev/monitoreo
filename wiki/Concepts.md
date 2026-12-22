@@ -2852,11 +2852,16 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   window holds the event is neither in the reference nor the first year after it, as part of its images are before
   the event and part after it (a summer from 1 July to 30 September and a fire on 22 September: that summer is out;
   give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference).
-- **Severity**: S95 = the reference median minus the percentile 95 of the first year after the event, and the impact
-  (`impact`: the reference median minus the extreme of that year, the percentile 5 in a drop and 95 in a rise; and the
-  extreme against the median in % and in MADs, `impact_pct` and `impact_mad`); `direction` says whether the variable
-  dropped or rose. The table of `recovery_metrics` and the GeoTIFF of `recovery_map` have the same columns: `S95`,
-  `impact`, `impact_pct` and `impact_mad`.
+- **Severity**: S95 = the reference median minus the percentile 95 of the first year after the event (Marcos et al.
+  2023: in a drop, positive when even the best values of that year stay below normal); `severity`, the same measure
+  in the direction of the change (S95 in a drop, the percentile 5 minus the median in a rise: positive when at least
+  95 % of the first year stayed beyond the reference median in the direction of the change, negative when more than
+  5 % of it was back past the median); and the impact (`impact`: the extreme of
+  that year minus the reference median, the percentile 5 in a drop and 95 in a rise, so negative is a decrease, with
+  the same sign as `impact_pct` and `impact_mad`, the extreme against the median in % and in MADs; up to package
+  0.3.147, changed in 0.3.148, `impact` was the median minus the extreme, with the opposite sign); `direction` says whether the variable
+  dropped or rose. The table of `recovery_metrics` has the columns `S95`, `severity`, `impact`, `impact_pct` and
+  `impact_mad`; the GeoTIFF of `recovery_map` has `S95`, `impact`, `impact_pct` and `impact_mad`.
 - **Times, in years from the event**: DIT, to the inflection of the trend (the deepest point); RRT, until the trend and
   the running median of a year are back in the reference interval (the **recovery time**; empty if it has not
   recovered yet); RET, until two yearly medians in a row change less than `equilibrium` (5 %): a new equilibrium, which
@@ -2884,7 +2889,7 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   disturbance never enters them. It is a placebo in time, as the placebo studies of
   [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): their values are those of the metrics without any
   disturbance, as the series varies. `placebo` in the answer has, for each series, the null events and, for each
-  metric (S95, the impacts, DIT, RRT and RET), its value with each of them, the percentile of the observed value among
+  metric (S95, severity, the impacts, DIT, RRT and RET), its value with each of them, the percentile of the observed value among
   them and, for the impacts, the empirical p-value (1 + the null events with an impact at least as large in absolute
   value) / (1 + the null events) ([North et al. 2002](https://doi.org/10.1086/341527)). A warning tells an impact of
   the difference (of the affected area without a control) within the null events (p > 0.05), or fewer than 19 null
@@ -2914,8 +2919,8 @@ where the area recovered: the temporal metric of each year of the period (within
 every year compares the same time), and on each pixel the metrics of an annual series (without seasonality: no STL,
 the trend is a running median of 3 years), the same that `recovery_metrics` gives with the step `annual` (on the pixels with at least 3 years with a value). A
 season across the new year is refused. It writes a
-GeoTIFF with a band each: `reference_median`, `reference_mad`, `S95` and `impact` (the reference median minus the
-value of the year after: positive, a loss; with one value a year, both are the same), `impact_pct` and `impact_mad`
+GeoTIFF with a band each: `reference_median`, `reference_mad`, `S95` and `impact` (the value of the year after minus the
+reference median: negative, a loss; with one value a year, S95 and impact have the same size and opposite signs), `impact_pct` and `impact_mad`
 (negative, a decrease), `direction`, `DIT_years`,
 `RRT_years` (the recovery time; no value where it has not recovered), `RET_years`, `recovered_pct` and `n_years`; and
 another with a band per year. Every year is downloaded, so it is for small areas (a fire, an avalanche path). Over the

@@ -4375,7 +4375,8 @@
 	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
 	// control ring
 	function showRecovery(r, e, name, scale, ev, ring) {
-		var shown = ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct'];
+		var shown = ['direction', 'severity', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
+			'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
 		var table = [[t('recSeries'), t('region')].concat(shown)].concat(r.rows.map(function (x) {
 			return [label[x.series], x.region].concat(shown.map(function (k) {

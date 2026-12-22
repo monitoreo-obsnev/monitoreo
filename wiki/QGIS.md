@@ -551,7 +551,7 @@ El grupo **Recovery after a disturbance**: el **Event** (evento, AAAA-MM-DD, p. 
 (`Monthly`, `16 days` o `Annual`), los **Years of the reference** (años de referencia) antes de él (3 por defecto) y el
 **Equilibrium** (equilibrio, 0,05). **Compute the recovery** toma el periodo, la temporada, la métrica, el estadístico y
 los filtros de píxeles del panel, y abre una ventana con la serie de la región afectada sin su estacionalidad, su
-tendencia, el intervalo de referencia y las métricas de Marcos et al. (2023) (dirección, S95, impacto, DIT, RRT, RET y
+tendencia, el intervalo de referencia y las métricas de Marcos et al. (2023) (dirección, severity, impacto en % y en MAD, DIT, RRT, RET y
 parte recuperada), en una tabla y un gráfico. Con **Control ring** marcado en **Time series** (su separación y anchura
 en metros), también las del anillo alrededor de la región y la diferencia afectada − control (BACI). Ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación).
