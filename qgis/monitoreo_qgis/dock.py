@@ -198,7 +198,7 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_affected',
           'recovery_control', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
-          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
+          'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
@@ -1256,8 +1256,14 @@ def panel_fields(analysis, params):
 			field('map_kind', 'rgb' if analysis in ('rgb_map', 'download_rgb') else 'index', False, 'analysis')
 			colours('map_colours')
 			if analysis in ('compare_map', 'download_comparison'):  # the difference in standardized anomalies
-				used.update(('z', 'fdr'))
+				used.update(('z', 'fdr', 'detrend'))
 				field('map_z', bool(p.get('z')), 'z' in p, 'z')
+				if p.get('detrend') and not p.get('z'):  # against the line of the reference years: only in z
+					reports.append(missing('detrend', p['detrend'], 'detrend is for the comparison in standardized '
+					                       'anomalies (z true)'))
+					field('map_detrend', False, False, 'detrend')
+				else:
+					field('map_detrend', bool(p.get('detrend')), 'detrend' in p, 'detrend')
 				if p.get('fdr') is not None:  # only its significant pixels (Benjamini-Hochberg)
 					try:
 						q = services._z_fdr(p['fdr'], p.get('z'))
@@ -1270,6 +1276,7 @@ def panel_fields(analysis, params):
 					field('map_fdr', None, False, 'fdr')
 			else:  # the map of a period: unchecked, as these parameters say
 				field('map_z', False, False, 'z')
+				field('map_detrend', False, False, 'detrend')
 				field('map_fdr', None, False, 'fdr')
 		if analysis == 'map_figure':
 			reports.append(missing('analysis', analysis, 'the panel adds the map as a layer (Add the layer to the map), '
@@ -2181,6 +2188,8 @@ class MonitorEODock(QDockWidget):
 		self.map_z.setEnabled(False)
 		self.compare_on.toggled.connect(self.map_z.setEnabled)
 		f.addRow(tr('Standardized'), info(self.map_z, HELP['map_z']))
+		self.map_detrend = QCheckBox(tr('against the line of the reference years (their trend taken out)'))
+		f.addRow('', info(self.map_detrend, HELP['map_detrend']))
 		self.map_fdr = QCheckBox(tr('only the pixels significant at a false discovery rate q ='))
 		self.map_fdr_q = QDoubleSpinBox()
 		self.map_fdr_q.setRange(0.0001, 0.9999)  # as trends.check_fdr: 0 < q < 1
@@ -2191,6 +2200,7 @@ class MonitorEODock(QDockWidget):
 		def fdr_enabled(*_):
 			z = self.map_z.isEnabled() and self.map_z.isChecked()
 			self.map_fdr.setEnabled(z)
+			self.map_detrend.setEnabled(z)
 			self.map_fdr_q.setEnabled(z and self.map_fdr.isChecked())
 		for w in (self.map_z, self.map_fdr):
 			w.toggled.connect(fdr_enabled)
@@ -2431,7 +2441,7 @@ class MonitorEODock(QDockWidget):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
 		          self.landsat7, self.landsat7_gap, self.view_zenith, self.min_coverage, self.doy,
-		          self.trend_alpha, self.trend_fdr, self.map_z, self.map_fdr, self.landcover_box] + list(self.filters.values()) + \
+		          self.trend_alpha, self.trend_fdr, self.map_z, self.map_detrend, self.map_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
 			c.toggled.connect(refresh)
@@ -3493,6 +3503,10 @@ class MonitorEODock(QDockWidget):
 
 	def put_map_z(self, value, given, name):
 		self.map_z.setChecked(bool(value))
+		return []
+
+	def put_map_detrend(self, value, given, name):
+		self.map_detrend.setChecked(bool(value))
 		return []
 
 	def put_map_fdr(self, value, given, name):
@@ -5211,6 +5225,8 @@ class MonitorEODock(QDockWidget):
 			opts.update(other_start=other[0], other_end=other[1])
 			if self.map_z.isChecked():  # the difference in standardized anomalies (services.compare_map with z)
 				opts['z'] = True
+				if self.map_detrend.isChecked():  # against the line of the reference years
+					opts['detrend'] = True
 				if self.map_fdr.isChecked():  # only its significant pixels (Benjamini-Hochberg)
 					opts['fdr'] = self.map_fdr_q.value()
 		analysis = 'download_comparison' if other else 'download_rgb' if self.map_kind_chosen() == 'rgb' else \

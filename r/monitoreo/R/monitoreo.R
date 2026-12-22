@@ -3400,6 +3400,10 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
 #'   years of the reference at that rate of Benjamini-Hochberg over the pixels of the region (the p-value of each
 #'   pixel: Student's t of the difference of the means of the years, n - 1 degrees of freedom); the result gives the
 #'   threshold in \code{fdr}.
+#' @param detrend with \code{z}: \code{TRUE} takes out the linear trend of the years of the reference (at least 4):
+#'   the other period against the prediction of their least-squares line for its mean year, in units of the residual
+#'   standard deviation, and the p-value of that prediction (n - 2 degrees of freedom; Draper & Smith 1998,
+#'   \doi{10.1002/9781118625590}). The prediction is an extrapolation, more uncertain the farther the other period.
 #' @return A list (url, min, max, palette, stretch: how the colour ramp was stretched, with its text, name, unit,
 #'   bounds, thumbnail, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
@@ -3420,13 +3424,14 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
                            metric = NULL, temporal = "period", season = NULL, quality = NULL, thumbnail = NULL,
                            collection = NULL, where = NULL, image = NULL, band = NULL, band_reducer = NULL,
                            band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL, vmax = NULL,
-                           percentiles = NULL, z = FALSE, interannual = "mean", fdr = NULL) {
+                           percentiles = NULL, z = FALSE, interannual = "mean", fdr = NULL, detrend = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$compare_map(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
                                 interannual = interannual, season = season, quality = quality, thumbnail = thumbnail, collection = collection,
                                 where = where, image = image, band = band, band_reducer = band_reducer,
                                 band_scale = band_scale, band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
-                                percentiles = percentiles_arg(percentiles), z = isTRUE(z), fdr = fdr)
+                                percentiles = percentiles_arg(percentiles), z = isTRUE(z), fdr = fdr,
+                                detrend = isTRUE(detrend))
   answer(res)
 }
 
@@ -3444,6 +3449,9 @@ mo_compare_map <- function(region, variable = NULL, sensor = NULL, start, end, o
 #'   reference, reference_std, other and p_value.
 #' @param fdr with \code{z}: only the pixels significant at this false discovery rate over the pixels of the file
 #'   (see \code{mo_compare_map()}), NoData the others.
+#' @param detrend with \code{z}: \code{TRUE} takes out the linear trend of the reference years (see
+#'   \code{mo_compare_map()}); the band reference is then the prediction of their line and reference_std the residual
+#'   standard deviation.
 #' @return A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the
 #'   colour ramp was stretched, with its text, references, credits).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
@@ -3466,7 +3474,7 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
                                    resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL,
                                    band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
                                    unit = NULL, percentiles = NULL, vmin = NULL, vmax = NULL, z = FALSE,
-                                   interannual = "mean", fdr = NULL) {
+                                   interannual = "mean", fdr = NULL, detrend = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$download_comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal,
                                         interannual = interannual, season = season, quality = quality, resolution = resolution, crs = crs,
@@ -3474,7 +3482,7 @@ mo_download_comparison <- function(region, variable = NULL, sensor = NULL, start
                                         band = band, band_reducer = band_reducer, band_scale = band_scale,
                                         band_offset = band_offset, unit = unit,
                                         percentiles = percentiles_arg(percentiles), vmin = vmin, vmax = vmax,
-                                        z = isTRUE(z), fdr = fdr)
+                                        z = isTRUE(z), fdr = fdr, detrend = isTRUE(detrend))
   answer(res)
 }
 

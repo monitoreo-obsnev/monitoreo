@@ -270,6 +270,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.map_metric, p.temporal = _Combo(d.METRICS, 'median'), _Combo(d.TEMPORAL, 'period')
 	p.interannual, p.map_kind = _Combo(d.METRICS, 'mean'), _Combo(d.MAP_KINDS, 'index')
 	p.map_z = _Check(False)  # the difference of two periods in standardized anomalies: off
+	p.map_detrend = _Check(False)  # against the line of the reference years: off
 	p.map_fdr, p.map_fdr_q = _Check(False), _Spin(0.1)  # only its significant pixels: off
 	p.trend_colours, p.map_colours, p.anim_colours = _Colours(d), _Colours(d), _Colours(d)
 	p.map_same, p.anim_same = _Check(False), _Check(False)
@@ -535,6 +536,15 @@ def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, mon
 	                                               'other_start': '2024-01-01', 'other_end': '2024-12-31', 'fdr': 0.1})
 	assert [r['name'] for r in reports] == ['fdr']  # without z: no p-values
 	panel.map_fdr.setChecked(False)
+	panel.map_detrend.setChecked(True)  # against the line of the reference years
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'map')
+	assert args['z'] is True and args['detrend'] is True and fields['map_detrend']['value'] is True
+	_, _, reports = d.panel_fields('compare_map', {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat',
+	                                               'other_start': '2024-01-01', 'other_end': '2024-12-31',
+	                                               'detrend': True})
+	assert [r['name'] for r in reports] == ['detrend']  # without z: no line of the years
+	panel.map_detrend.setChecked(False)
+	assert 'detrend' not in panel.call_of('map')[1]
 	panel.compare_on.setChecked(False)
 	assert 'z' not in panel.call_of('map')[1]
 

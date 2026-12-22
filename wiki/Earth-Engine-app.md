@@ -406,7 +406,10 @@ JSON that every tool of MonitorEO reads ([Concepts](Concepts#parameters-of-an-an
   ([Concepts](Concepts#standardized-anomalies)), so **Apply parameters** lists a `temporal` or an `interannual` given
   with it as not applied. With the box **Only the pixels significant at a false discovery rate q =** (under **In
   standardized anomalies (z)**, with its q), `fdr` goes too: the map keeps only the pixels whose difference is
-  significant ([Concepts](Concepts#comparison-of-two-periods)), and its name says so.
+  significant ([Concepts](Concepts#comparison-of-two-periods)), and its name says so. With the box **Take out the
+  trend of the reference years** (also under **In standardized anomalies (z)**; a reference of at least 4 years),
+  `detrend: true` goes too: the other period against the prediction of the line of the reference years, not their mean
+  ([Concepts](Concepts#comparison-of-two-periods)); the map of an episode of the anomalies leaves it off.
 
 ## Limits
 

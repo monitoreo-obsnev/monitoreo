@@ -418,7 +418,9 @@ reference `2005-01-01` – `2009-12-31` and the other period `2020-01-01` – `2
   anomalies (z) of the yearly values instead (`z` in the parameters; see
   [Concepts](Concepts#standardized-anomalies)). With **only the pixels significant at a false discovery rate q =**
   (next to **Standardized**, with its q, e.g. 0.1), only the pixels whose difference is significant (`fdr` in the
-  parameters; see [Concepts](Concepts#comparison-of-two-periods)).
+  parameters; see [Concepts](Concepts#comparison-of-two-periods)). With **against the line of the reference years
+  (their trend taken out)** (under **Standardized**; a reference of at least 4 years), the other period against the
+  prediction of the line of the reference years instead of their mean (`detrend` in the parameters).
 
 ### 8. Export to Google Drive
 

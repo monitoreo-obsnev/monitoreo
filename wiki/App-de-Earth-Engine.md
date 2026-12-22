@@ -422,7 +422,11 @@ leen todas las herramientas de MonitorEO ([Conceptos](Conceptos#parámetros-de-u
   ([Conceptos](Conceptos#anomalías-estandarizadas)), así que **Apply parameters** lista como no aplicados un
   `temporal` o un `interannual` dados con ella. Con la casilla **Only the pixels significant at a false discovery rate
   q =** (bajo **In standardized anomalies (z)**, con su q) va también `fdr`: el mapa se queda solo con los píxeles cuya
-  diferencia es significativa ([Conceptos](Conceptos#comparación-de-dos-periodos)), y su nombre lo dice.
+  diferencia es significativa ([Conceptos](Conceptos#comparación-de-dos-periodos)), y su nombre lo dice. Con la
+  casilla **Quitar la tendencia de los años de referencia** (también bajo **En anomalías estandarizadas (z)**; una
+  referencia de al menos 4 años) va también `detrend: true`: el otro periodo frente a la predicción de la recta de los
+  años de referencia, no su media ([Conceptos](Conceptos#comparación-de-dos-periodos)); el mapa de un episodio de las
+  anomalías la deja desmarcada.
 
 ## Límites
 

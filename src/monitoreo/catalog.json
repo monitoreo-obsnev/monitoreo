@@ -501,6 +501,9 @@
    "benjamini1995",
    "wilks2016"
   ],
+  "z_detrend": [
+   "draper1998"
+  ],
   "burn_severity": [
    "key2006"
   ],
@@ -847,6 +850,10 @@
   "wilks2016": {
    "citation": "Wilks, D. S. (2016). “The stippling shows statistically significant grid points”: How research results are routinely overstated and overinterpreted, and what to do about it. Bulletin of the American Meteorological Society, 97(12), 2263–2273.",
    "doi": "10.1175/BAMS-D-15-00267.1"
+  },
+  "draper1998": {
+   "citation": "Draper, N. R., & Smith, H. (1998). Applied regression analysis (3rd ed.). Wiley.",
+   "doi": "10.1002/9781118625590"
   },
   "pearson1896": {
    "citation": "Pearson, K. (1896). Mathematical contributions to the theory of evolution.—III. Regression, heredity, and panmixia. Philosophical Transactions of the Royal Society of London. Series A, 187, 253–318.",

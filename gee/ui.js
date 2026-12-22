@@ -57,6 +57,8 @@
 			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los píxeles significativos con una tasa de falsos descubrimientos q =',
+			zDetrend: 'Quitar la tendencia de los años de referencia (al menos 4): frente a la predicción de su recta',
+			zDetrended: 'sin su tendencia',
 			zMap: 'En anomalías estandarizadas (z): los años del otro periodo frente a la variación entre los años del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones típicas)',
 			filters: 'Quitar píxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -489,6 +491,8 @@
 			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
+			zDetrend: 'Take out the trend of the reference years (at least 4): against the prediction of their line',
+			zDetrended: 'without its trend',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -909,7 +913,7 @@
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1', zDetrend: false,
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -2147,6 +2151,9 @@
 				state.zOn = v;
 				render();
 			}));
+			if (state.zOn) {  // against the line of the reference years (services.compare_map with detrend)
+				dates.push(check(t('zDetrend'), state.zDetrend, function (v) { state.zDetrend = v; }));
+			}
 			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
 				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
 					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
@@ -2661,8 +2668,9 @@
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
-				img = mo.zComparisonImage(s, o, geom).clipToCollection(state.region);
-				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/')]);
+				img = mo.zComparisonImage(s, o, geom, state.zDetrend).clipToCollection(state.region);
+				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/') +
+					(state.zDetrend ? ' ' + t('zDetrended') : '')]);
 			} else {
 				img = mo.comparisonImage(s, o, geom).clipToCollection(state.region);
 				name = title(e, [metricName(state.mapMetric), o.period.join('/') + ' − ' + s.period.join('/')]);
@@ -2678,7 +2686,7 @@
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other, state.zDetrend);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
@@ -3775,6 +3783,7 @@
 			state.seasonOn = !!m.season;
 			if (m.season) state.season = [m.season[0], m.season[1]];
 			state.compareOn = state.zOn = true;
+			state.zDetrend = false;  // as episode_maps: the z of the reference years
 			state.temporal = 'period';
 			state.mapMetric = state.stepMetric;
 			state.mapLayer = 'index';
@@ -5072,8 +5081,9 @@
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period});
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend);
 			p.z = true;
+			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;
 			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
@@ -5751,9 +5761,12 @@
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
 			state.zFdr = null;
+			state.zDetrend = false;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.detrend !== undefined && typeof o.detrend !== 'boolean') skip('detrend', 'detrend is true or false');
+				else state.zDetrend = Boolean(o.detrend);
 				if (o.fdr !== undefined && o.fdr !== null) {
 					try {
 						state.zFdr = mo.checkFdr(o.fdr);
@@ -5774,6 +5787,7 @@
 			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
 				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
+			if (!state.zOn && o.detrend) skip('detrend', 'detrend is for the comparison in standardized anomalies (z true)');
 		}
 		if (analysis === 'timelapse') {
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);

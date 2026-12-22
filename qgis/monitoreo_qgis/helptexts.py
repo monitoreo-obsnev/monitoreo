@@ -634,6 +634,13 @@ HELP = {
 		'anomalies</b>: the mean of the other period minus that of the reference, divided by the standard deviation '
 		'between the years of the reference (by years of each period). A z of −2: two usual deviations below; it '
 		'compares places with more or less variation from year to year.</p>' + manual('Concepts#comparison-of-two-periods'),
+	'map_detrend':
+		'<p>Only with <b>Standardized</b>, and a reference of at least 4 years. Checked, the linear trend of the years '
+		'of the reference is taken out: the other period is compared with the prediction of their least-squares line '
+		'for its mean year, in units of the residual standard deviation around the line, so that a steady greening or '
+		'browning that goes on is not read as a change. The p-value is that of the prediction (n − 2 degrees of '
+		'freedom; Draper &amp; Smith 1998): it grows with the distance to the other period, since the line is '
+		'extrapolated. Unchecked (by default), the mean of the reference years.</p>' + manual('Concepts#comparison-of-two-periods'),
 	'map_fdr':
 		'<p>Only with <b>Standardized</b>. Checked, the map shows only the pixels whose other period differs from the '
 		'years of the reference at the <b>false discovery rate</b> q of Benjamini &amp; Hochberg (1995) over all the '

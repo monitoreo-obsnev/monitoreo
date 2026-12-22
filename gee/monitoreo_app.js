@@ -24078,20 +24078,27 @@ var MonitorEO = (function () {
 	// the reference, and no temporal (the years make it)
 	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
-	function checkZ(ref) {
+	var DETREND_MIN_YEARS = 4;  // trends.DETREND_MIN_YEARS
+	function checkZ(ref, detrend) {
+		var min = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		if ((ref.temporal || 'period') !== 'period') {
 			throw new Error('z compares the other period with the variation between the years of the reference: each ' +
 				'period is aggregated by years (temporal annual) already; give no temporal');
 		}
 		var years = Number(String(ref.period[1]).slice(0, 4)) - Number(String(ref.period[0]).slice(0, 4)) + 1;
-		if (!(years >= ZMIN_YEARS)) {
-			throw new Error('z needs a reference period of at least ' + ZMIN_YEARS + ' years (its standard deviation ' +
+		if (!(years >= min)) {
+			throw new Error('z needs a reference period of at least ' + min + ' years (its standard deviation ' +
 				'between years), not ' + ref.period[0] + ' / ' + ref.period[1]);
 		}
 	}
-	function zComparisonImage(ref, other, region) {
-		checkZ(ref);
+	function zComparisonImage(ref, other, region, detrend) {
+		checkZ(ref, detrend);
 		checkDates(ref, 'comparisons of periods');
+		var years = windows(ref.period, ref.season);
+		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
+			return detrendedZ(yearlyCollection(ref, region, 'annual', 0, ref.metric),
+				yearlyCollection(other, region, 'annual', 0, ref.metric), years[0][0], years.length - 2).rename(Z_BANDS);
+		}
 		function annual(s, interannual) {
 			var c = JSON.parse(JSON.stringify(s));
 			c.temporal = 'annual';
@@ -24108,8 +24115,36 @@ var MonitorEO = (function () {
 		var diff = b.subtract(a);
 		// the p-value of the difference of the means: Student's t, n - 1 degrees of freedom (services._z_comparison)
 		var t = diff.divide(sd.multiply(k.pow(-1).add(n.pow(-1)).sqrt()));
-		var p = studentPImage(t, n.subtract(1).round(), windows(ref.period, ref.season).length - 1);
+		var p = studentPImage(t, n.subtract(1).round(), years.length - 1);
 		return ee.Image.cat([diff.divide(sd), diff, a, sd, b, p]).rename(Z_BANDS);
+	}
+
+	// trends.detrended_z: the z of the other period against the least-squares line of the years of the reference (its
+	// prediction for the mean year of the other period, the residual standard deviation, n - 2 degrees of freedom)
+	function detrendedZ(ref, other, t0, maxDf) {
+		var s = ee.ImageCollection(ref.map(function (img) {
+			var t = img.select('t').toDouble().subtract(t0), y = img.select('value').toDouble();
+			return ee.Image.cat([t.multiply(0).add(1), t, y, t.multiply(t), t.multiply(y), y.multiply(y)])
+				.rename(['n', 'st', 'sy', 'stt', 'sty', 'syy']).updateMask(y.mask());
+		})).sum();
+		var n = s.select('n'), tbar = s.select('st').divide(n), ybar = s.select('sy').divide(n);
+		var sxx = s.select('stt').subtract(s.select('st').multiply(tbar));
+		var sxy = s.select('sty').subtract(s.select('st').multiply(ybar));
+		var syy = s.select('syy').subtract(s.select('sy').multiply(ybar));
+		var slope = sxy.divide(sxx);
+		var sd = syy.subtract(slope.multiply(sxy)).max(0).divide(n.subtract(2)).sqrt();
+		sd = sd.updateMask(sd.gt(0).and(n.gte(DETREND_MIN_YEARS)));
+		var oth = ee.ImageCollection(other.map(function (img) {
+			return ee.Image.cat([img.select('t').toDouble().subtract(t0), img.select('value').toDouble()])
+				.rename(['t', 'value']).updateMask(img.select('value').mask());
+		}));
+		var k = oth.select('value').count().toDouble(), mean = oth.mean();
+		var to = mean.select('t'), b = mean.select('value');
+		var pred = ybar.add(slope.multiply(to.subtract(tbar)));
+		var diff = b.subtract(pred);
+		var se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(to.subtract(tbar).pow(2).divide(sxx)).sqrt());
+		var p = studentPImage(diff.divide(se), n.subtract(2).round(), maxDf);
+		return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]);
 	}
 
 	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
@@ -24142,15 +24177,25 @@ var MonitorEO = (function () {
 		return hi;
 	}
 	// trends.z_threshold: the |z| that a pixel with N years of reference and K of the other period needs to pass P_STAR
-	function zThreshold(pStar, n, k) {
-		if (!pStar || n < 2 || k < 1) return null;
+	// (with LEVER, detrendLever: the map without the trend of the reference, n - 2 degrees of freedom)
+	function zThreshold(pStar, n, k, lever) {
+		var detrend = lever !== undefined && lever !== null;
+		if (!pStar || k < 1 || n < (detrend ? DETREND_MIN_YEARS : 2)) return null;
+		if (detrend) return studentT(pStar, n - 2) * Math.sqrt(1 / k + 1 / n + lever);
 		return studentT(pStar, n - 1) * Math.sqrt(1 / k + 1 / n);
 	}
+	// trends.detrend_lever: (mean of OTHER - mean of REF)^2 / Sxx of the years REF
+	function detrendLever(ref, other) {
+		function mean(a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; }
+		var m = mean(ref), sxx = ref.reduce(function (x, y) { return x + (y - m) * (y - m); }, 0);
+		return Math.pow(mean(other) - m, 2) / sxx;
+	}
 	// services._z_star: the years of the reference spec REF and of the other period OTHER (in its season), and z_star
-	function zStar(info, ref, other) {
-		var n = windows(ref.period, ref.season).length, k = windows(other, ref.season).length;
-		info.years = [n, k];
-		info.z_star = zThreshold(info.p_star, n, k);
+	function zStar(info, ref, other, detrend) {
+		function first(w) { return w[0]; }
+		var n = windows(ref.period, ref.season).map(first), k = windows(other, ref.season).map(first);
+		info.years = [n.length, k.length];
+		info.z_star = zThreshold(info.p_star, n.length, k.length, detrend ? detrendLever(n, k) : null);
 		return info;
 	}
 	// trends.student_p_image: studentP of the image T with the degrees of freedom of the image DF (2 to MAX_DF)
@@ -26236,6 +26281,7 @@ var MonitorEO = (function () {
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
+		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
 		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -26336,6 +26382,8 @@ var MonitorEO = (function () {
 			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada a\u00f1o (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
 			zFdr: 'Solo los p\u00edxeles significativos con una tasa de falsos descubrimientos q =',
+			zDetrend: 'Quitar la tendencia de los a\u00f1os de referencia (al menos 4): frente a la predicci\u00f3n de su recta',
+			zDetrended: 'sin su tendencia',
 			zMap: 'En anomal\u00edas estandarizadas (z): los a\u00f1os del otro periodo frente a la variaci\u00f3n entre los a\u00f1os del ' +
 				'de referencia (al menos 3)', zUnit: '(z, desviaciones t\u00edpicas)',
 			filters: 'Quitar p\u00edxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
@@ -26768,6 +26816,8 @@ var MonitorEO = (function () {
 			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
 			zFdr: 'Only the pixels significant at a false discovery rate q =',
+			zDetrend: 'Take out the trend of the reference years (at least 4): against the prediction of their line',
+			zDetrended: 'without its trend',
 			zMap: 'In standardized anomalies (z): the years of the other period against the variation between the ' +
 				'years of the reference (at least 3)', zUnit: '(z, standard deviations)',
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
@@ -27188,7 +27238,7 @@ var MonitorEO = (function () {
 		// the groups of the panel unfolded (section): the region and the variable at first, the others folded
 		open: {region: true, variable: true},
 		feedbackOpen: false, help: {}, theme: 'vegetation', ref: 27, period: ['2025-01-01', '2025-12-31'], seasonOn: false, season: ['06-01', '08-31'],
-		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1',
+		compareOn: false, other: ['2020-01-01', '2020-12-31'], zOn: false, zFdr: null, zFdrQ: '0.1', zDetrend: false,
 		// harmonize: Landsat 5 and 7 as Landsat 8 and 9, on by default where it applies (sensors.OPTIONS)
 		quality: {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true},
 		// the filters chosen by the user while a variable with fixed filters (SCF, CF, data by ID) is selected: those of
@@ -28426,6 +28476,9 @@ var MonitorEO = (function () {
 				state.zOn = v;
 				render();
 			}));
+			if (state.zOn) {  // against the line of the reference years (services.compare_map with detrend)
+				dates.push(check(t('zDetrend'), state.zDetrend, function (v) { state.zDetrend = v; }));
+			}
 			if (state.zOn) {  // only its significant pixels: the false discovery rate of Benjamini-Hochberg
 				dates.push(row(check(t('zFdr'), Boolean(state.zFdr), function (v) {
 					state.zFdr = v ? (String(state.zFdrQ || '').trim() || '0.1') : null;  // checked by mo.checkFdr
@@ -28940,8 +28993,9 @@ var MonitorEO = (function () {
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
-				img = mo.zComparisonImage(s, o, geom).clipToCollection(state.region);
-				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/')]);
+				img = mo.zComparisonImage(s, o, geom, state.zDetrend).clipToCollection(state.region);
+				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/') +
+					(state.zDetrend ? ' ' + t('zDetrended') : '')]);
 			} else {
 				img = mo.comparisonImage(s, o, geom).clipToCollection(state.region);
 				name = title(e, [metricName(state.mapMetric), o.period.join('/') + ' \u2212 ' + s.period.join('/')]);
@@ -28957,7 +29011,7 @@ var MonitorEO = (function () {
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other, state.zDetrend);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
@@ -30054,6 +30108,7 @@ var MonitorEO = (function () {
 			state.seasonOn = !!m.season;
 			if (m.season) state.season = [m.season[0], m.season[1]];
 			state.compareOn = state.zOn = true;
+			state.zDetrend = false;  // as episode_maps: the z of the reference years
 			state.temporal = 'period';
 			state.mapMetric = state.stepMetric;
 			state.mapLayer = 'index';
@@ -31351,8 +31406,9 @@ var MonitorEO = (function () {
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period});
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend);
 			p.z = true;
+			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;
 			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
@@ -32030,9 +32086,12 @@ var MonitorEO = (function () {
 		if (analysis === 'compare_map') {  // the map in standardized anomalies (services.compare_map with z)
 			state.zOn = false;
 			state.zFdr = null;
+			state.zDetrend = false;
 			if (o.z !== undefined && typeof o.z !== 'boolean') skip('z', 'z is true or false');
 			else if (o.z) {
 				state.zOn = true;
+				if (o.detrend !== undefined && typeof o.detrend !== 'boolean') skip('detrend', 'detrend is true or false');
+				else state.zDetrend = Boolean(o.detrend);
 				if (o.fdr !== undefined && o.fdr !== null) {
 					try {
 						state.zFdr = mo.checkFdr(o.fdr);
@@ -32053,6 +32112,7 @@ var MonitorEO = (function () {
 			if (!state.zOn && o.fdr !== undefined && o.fdr !== null) {
 				skip('fdr', 'fdr is for the comparison in standardized anomalies (z true)');
 			}
+			if (!state.zOn && o.detrend) skip('detrend', 'detrend is for the comparison in standardized anomalies (z true)');
 		}
 		if (analysis === 'timelapse') {
 			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);

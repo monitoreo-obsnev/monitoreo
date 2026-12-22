@@ -159,7 +159,7 @@ HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # pixel size, the range of the colours of a map and its CRS, which the user may ask for
 BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
 HIDDEN_IN = {'area_by_class': ('test',),
-             'compare_map': ('interannual', 'fdr'), 'download_comparison': ('interannual', 'fdr'),
+             'compare_map': ('interannual', 'fdr', 'detrend'), 'download_comparison': ('interannual', 'fdr', 'detrend'),
              'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
 

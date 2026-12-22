@@ -470,7 +470,8 @@ a false discovery rate of 0.1 over the pixels of the region: see
 [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)) and `compare-map` (bands difference,
 reference and other; with `--z`, the standardized anomaly of the other period against the years of the reference,
 and with `--z --fdr 0.05` only the pixels whose difference is significant at that false discovery rate, from the band
-p_value of a t test of Student: see [Concepts](Concepts#comparison-of-two-periods)):
+p_value of a t test of Student; with `--z --detrend`, against the line of the reference years instead of their
+mean: see [Concepts](Concepts#comparison-of-two-periods)):
 
 ```bash
 monitoreo trend-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 \

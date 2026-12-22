@@ -2562,6 +2562,22 @@ A **reference period** (`start` to `end`) and **the other period** (`other_start
   of the other period against that of the reference: t = difference / (standard deviation × √(1/k + 1/n)), with n − 1
   degrees of freedom (n: the years of the reference; k: those of the other period). With few reference years (e.g. 3,
   2 degrees of freedom), only very large differences are significant.
+- **Without the trend of the reference** (`detrend=True` with `z=True`; `--detrend` in the command line; the box
+  **Take out the trend of the reference years** of the app and **against the line of the reference years** of QGIS;
+  off by default): when the reference years already have a trend (a greening that goes on, a slow decline), their mean
+  is not what the other period would have been without a change, and the map of z mixes that trend with the change.
+  With `detrend`, each pixel fits the least-squares line of the values of its reference years (at least 4) and the
+  other period is compared with the **prediction of that line for its mean year**: `reference` is that prediction,
+  `reference_std` the residual standard deviation around the line, z = (other − prediction) / residual deviation, and
+  `p_value` is that of Student's t of a prediction, t = difference / (residual deviation × √(1/k + 1/n + (t̄ₒ − t̄)² /
+  Sxx)), with n − 2 degrees of freedom (t̄ₒ and t̄ the mean years of the other period and of the reference, Sxx the sum
+  of the squares of the reference years around their mean; Draper & Smith, 1998,
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). The line is **extrapolated**: the farther the
+  other period, the larger (t̄ₒ − t̄)² / Sxx and the less sure the prediction, and a trend of a few years may not go
+  on. So it costs power: in Picos de Europa (MODIS NDVI, 9 May to 25 June, 2017 against 2003-2016) the map without
+  the trend has a few more pixels with |z| ≥ 2 (839 below −2 against 761), but at FDR q = 0.1 none passes (73 with the
+  mean). Use it when the reference has a clear trend and the other period is right after it, and read it next to the
+  map of z with the mean; a line is not the right model for a cycle or a break in the reference years.
 
 ## Standardized anomalies
 

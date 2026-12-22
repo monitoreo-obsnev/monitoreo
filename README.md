@@ -98,6 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The map of standardized anomalies of a comparison of periods takes `detrend` (`--detrend`; off by default): the other period against the prediction of the least-squares line of the reference years for its mean year, in units of the residual standard deviation, with the p-value of that prediction (n - 2 degrees of freedom, Draper & Smith 1998), for references with a trend that goes on; it needs at least 4 reference years and is less powerful, since the line is extrapolated.
 - **Assistant** (fix): a layer uploaded as a file no longer fails with «PROJ: proj_create_from_database» when the conda environment was not activated (the MCP server gets PROJ_DATA and GDAL_DATA), and the same file uploaded again is the layer it already was, not a copy `_2`.
 - **MCP server, Assistant**: the description of `recovery_metrics` says that `affected` and `control` are the names of the features as written in the layer, never translated.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: the titles of the results with a season say it (e.g. `season 05-09 to 06-25`), also that of `recovery_map` and the z map of the Earth Engine app; the fire results of the app give the season of the fire panel.

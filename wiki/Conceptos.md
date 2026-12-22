@@ -2606,6 +2606,23 @@ Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `othe
   prueba t de Student de la media del otro periodo frente a la de la referencia: t = diferencia / (desviación típica ×
   √(1/k + 1/n)), con n − 1 grados de libertad (n: los años de la referencia; k: los del otro periodo). Con pocos años
   de referencia (p. ej., 3, 2 grados de libertad), solo diferencias muy grandes resultan significativas.
+- **Sin la tendencia de la referencia** (`detrend=True` junto a `z=True`; `--detrend` en la línea de órdenes; la
+  casilla **Quitar la tendencia de los años de referencia** de la app y **against the line of the reference years** de
+  QGIS; desactivado por defecto): cuando los años de referencia ya tienen una tendencia (un reverdecimiento que sigue, un
+  declive lento), su media no es lo que el otro periodo habría sido sin un cambio, y el mapa de z mezcla esa tendencia
+  con el cambio. Con `detrend`, cada píxel ajusta la recta de mínimos cuadrados de los valores de sus años de referencia
+  (al menos 4) y el otro periodo se compara con la **predicción de esa recta para su año medio**: `reference` es esa
+  predicción, `reference_std` la desviación típica residual alrededor de la recta, z = (otro − predicción) / desviación
+  residual, y `p_value` es la de la t de Student de una predicción, t = diferencia / (desviación residual × √(1/k + 1/n
+  + (t̄ₒ − t̄)² / Sxx)), con n − 2 grados de libertad (t̄ₒ y t̄ los años medios del otro periodo y de la referencia, Sxx
+  la suma de los cuadrados de los años de referencia alrededor de su media; Draper y Smith, 1998,
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). La recta se **extrapola**: cuanto más lejos el
+  otro periodo, mayor (t̄ₒ − t̄)² / Sxx y menos segura la predicción, y una tendencia de pocos años puede no seguir. Por
+  eso cuesta potencia: en Picos de Europa (NDVI de MODIS, del 9 de mayo al 25 de junio, 2017 frente a 2003-2016) el mapa
+  sin la tendencia tiene algunos píxeles más con |z| ≥ 2 (839 por debajo de −2 frente a 761), pero con FDR q = 0,1
+  no pasa ninguno (73 con la media). Úsalo cuando la referencia tiene una tendencia clara y el otro periodo va justo
+  después, y léelo junto al mapa de z con la media; una recta no es el modelo para un ciclo o una ruptura en los años
+  de referencia.
 
 ## Anomalías estandarizadas
 

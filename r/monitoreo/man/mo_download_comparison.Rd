@@ -32,7 +32,8 @@ mo_download_comparison(
   vmax = NULL,
   z = FALSE,
   interannual = "mean",
-  fdr = NULL
+  fdr = NULL,
+  detrend = FALSE
 )
 }
 \arguments{
@@ -171,6 +172,10 @@ reference, reference_std, other and p_value.}
 
 \item{fdr}{with \code{z}: only the pixels significant at this false discovery rate over the pixels of the file
 (see \code{mo_compare_map()}), NoData the others.}
+
+\item{detrend}{with \code{z}: \code{TRUE} takes out the linear trend of the reference years (see
+\code{mo_compare_map()}); the band reference is then the prediction of their line and reference_std the residual
+standard deviation.}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the

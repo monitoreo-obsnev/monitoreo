@@ -768,6 +768,10 @@
             <translation>Estandarizada</translation>
         </message>
         <message>
+            <source>against the line of the reference years (their trend taken out)</source>
+            <translation>frente a la recta de los años de referencia (sin su tendencia)</translation>
+        </message>
+        <message>
             <source>only the pixels significant at a false discovery rate q =</source>
             <translation>solo los píxeles significativos con una tasa de falsos descubrimientos q =</translation>
         </message>
