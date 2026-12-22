@@ -40,6 +40,7 @@ import contextlib
 import datetime as dt
 import http.client
 import json
+import math
 import os
 import pathlib
 import re
@@ -1123,6 +1124,56 @@ def told(n, title):
 	        'user asks for them (rule 2 still holds: do not interpret them):\n')
 
 
+def recovery_reading(result, limit=4000):
+	"""What each series of a result of recovery_metrics did, in words, before its values: whether the variable (or the
+	difference affected - control) dropped or rose after the event and its impact with its sign, and whether the
+	direction was given in the call and the data went the other way. The model answered «the NDVI fell 0.129 (19.1 %)»
+	to a question on how much it dropped, from a table whose direction was increase and whose impact was +0.129 (e2e
+	check of 2026-12-22): the question of the user is not what the data say. At most LIMIT characters (many pairs: the
+	rest in the table); '' if it has no rows."""
+	rows = result.get('rows') if isinstance(result, dict) else None
+	if not isinstance(rows, list):
+		return ''
+
+	def number(x):
+		return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+	unit = result.get('unit') or ''
+	unit = '' if unit in ('1', '[unitless]') else ' ' + unit
+	metrics = result.get('metrics') if isinstance(result.get('metrics'), dict) else {}
+	given = result.get('direction')
+	lines = []
+	for r in rows:
+		if not isinstance(r, dict) or r.get('direction') not in ('decrease', 'increase'):
+			continue
+		impact, pct, mad = r.get('impact'), r.get('impact_pct'), r.get('impact_mad')
+		down = r['direction'] == 'decrease'
+		went = 'DROPPED (decrease)' if down else 'ROSE (increase)'
+		size = '' if not number(impact) else (f': impact {impact:+.4g}{unit}' + (f' ({pct:+.1f} %)' if number(pct) else '')
+		                                      + (f', {mad:+.2f} MAD' if number(mad) else ''))
+		notes = (metrics.get(r.get('series')) or {}).get('notes') or [] if isinstance(metrics.get(r.get('series')),
+		                                                                               dict) else []
+		against = any('against the direction given' in str(n) for n in notes) or bool(
+			given and number(impact) and impact != 0 and (impact < 0) != down)  # pairs: no metrics, the sign tells it
+		what = 'the difference affected - control' if r.get('series') == 'difference' else 'the variable'
+		lines.append(f"- {r.get('series')} ({r.get('region')}): after the event {what} {went}{size}"
+		             + (' (as the direction given; BUT its first year after the event went the other way: tell the '
+		                'user)' if against else ''))
+	if not lines:
+		return ''
+	head = ('What each series did. When you give these values, give them with these directions and signs, whatever '
+	        'the user expected (if they asked how much it dropped and it rose, say that it rose)'
+	        + (f'; the direction {given} was given in the call: tell the user' if given else
+	           '; the direction is that of the first year after the event, which a few extreme steps such as a snowy '
+	           'winter can turn') + ':\n')
+	text, shown = head, 0
+	for line in lines:
+		if len(text) + len(line) > limit:
+			break
+		text += line + '\n'
+		shown += 1
+	return text + (f'- ... and {len(lines) - shown} more series, in the table\n' if shown < len(lines) else '')
+
+
 def connection_closed(error):
 	"""Whether ERROR, of a call of the MCP SDK (1.x or 2.x), says that the connection with the server is closed."""
 	try:
@@ -2200,7 +2251,8 @@ class Assistant:
 			                                 f"area «{area}»: ask for another analysis inside it (e.g. the NDVI after the "
 			                                 'fire), or download it from the result.'}
 		if name in TOLD:  # its values too, which the model needs to answer (cut as those of ADVICE)
-			text = told(item['id'], item['title'])
+			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
+			                                          if tool == 'recovery_metrics' else '')
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
 			                   warnings_text(warned))
 			return

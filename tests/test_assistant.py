@@ -3198,6 +3198,61 @@ def test_the_anomalies_and_the_recovery_are_results_whose_values_the_model_gets(
 	assert len(a.messages[-1]['content']) <= a.advice_limit()
 
 
+def test_the_model_reads_whether_the_recovery_dropped_or_rose(monkeypatch):
+	"""recovery_metrics tells the model, before its values, what each series did with its sign: the late frost of
+	Picos de Europa came out as an increase (impact +0.129) and the model said «the NDVI fell 0.129 (19.1 %)», as the
+	user had asked how much it dropped (e2e check of 2026-12-22, N4)."""
+	monkeypatch.setattr(assistant, 'signed_in', lambda: True)
+	rows = [{'series': 'affected', 'region': 'afectada', 'direction': 'increase', 'impact': 0.1286, 'impact_pct': 19.1,
+	         'impact_mad': 6.01, 'S95': -0.1286, 'RRT_years': 0.95},
+	        {'series': 'control', 'region': 'control', 'direction': 'increase', 'impact': 0.0549, 'impact_pct': 8.4,
+	         'impact_mad': 2.91},
+	        {'series': 'difference', 'region': 'afectada - control', 'direction': 'decrease', 'impact': -0.0545,
+	         'impact_pct': None, 'impact_mad': -4.2}]
+	answer = {'title': 'Recovery', 'rows': rows, 'metrics': {}, 'unit': '[unitless]', 'event': '2017-04-25',
+	          'direction': None}
+	text = assistant.recovery_reading(answer)
+	assert '- affected (afectada): after the event the variable ROSE (increase): impact +0.1286 (+19.1 %), +6.01 MAD' \
+		in text
+	assert 'difference (afectada - control): after the event the difference affected - control DROPPED (decrease): ' \
+		'impact -0.0545, -4.20 MAD' in text
+	assert 'whatever the user expected' in text and 'snowy winter' in text
+	forced = assistant.recovery_reading(dict(answer, direction='decrease', metrics={'affected': {'notes': [
+		'the median of the first year after the event is above the reference median, against the direction given '
+		'(decrease)']}}, rows=[dict(rows[0], direction='decrease', impact=-0.0807)]))
+	assert 'the direction decrease was given in the call: tell the user' in forced
+	assert 'DROPPED (decrease): impact -0.0807' in forced and 'BUT its first year' in forced
+	# pairs: no metrics in the answer of the MCP server; a given direction against the sign of the impact tells it
+	pairs = [dict(rows[0], series='affected', region='p1', direction='decrease', impact=0.03 * k, impact_mad=float('nan'))
+	         for k in range(1, 61)]
+	text = assistant.recovery_reading({'rows': pairs, 'direction': 'decrease', 'unit': 'K'}, 2000)
+	assert 'impact +0.03 K (+19.1 %) (as the direction given; BUT' in text and 'nan' not in text
+	assert len(text) <= 2100 and text.rstrip().endswith('more series, in the table')
+	from monitoreo import mcp_server
+	assert "never from a question's wording" in ' '.join(mcp_server.recovery_metrics.__doc__.split())
+	assert assistant.recovery_reading({'rows': [{'series': 'affected'}]}) == '' == assistant.recovery_reading([])
+
+	class Told(FakeAssistant):
+		async def call(self, name, args):
+			return None, [json.dumps(answer)], []
+
+	a = Told({**assistant.DEFAULTS, 'project': 'p'})
+	a.tools = assistant.model_tools(TOOLS + [{'name': 'recovery_metrics', 'description': 'Recovery.', 'inputSchema': {
+		'type': 'object', 'properties': {'region': {'type': 'object'}, 'variable': {'type': 'string'}}}}])
+
+	async def run():
+		a.reset()
+		a.messages.append({'role': 'user', 'content': '¿Cuánto bajó el NDVI tras la helada?'})
+		return [e async for e in a.run_tool({'name': 'recovery_metrics', 'arguments': {
+			'region': {'bbox': [-4.95, 43.12, -4.8, 43.22]}, 'variable': 'NDVI', 'sensor': 'MODIS',
+			'start': '2003-01-01', 'end': '2025-12-31', 'event': '2017-04-25'}})]
+
+	asyncio.run(run())
+	told = a.messages[-1]['content']
+	assert told.startswith('Result 1: «') and told.index('ROSE (increase)') < told.index('"rows"')
+	assert len(told) <= a.advice_limit()
+
+
 def test_the_map_of_the_recovery_shows_the_share_recovered():
 	"""The map of the recovery (recovery_map) is drawn, in its card, its preview and the report, from its band
 	recovered_pct (0 to 100 %), not its first band (the median of the reference); the viewer shows that band first."""
