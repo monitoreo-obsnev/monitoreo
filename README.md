@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.145](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.145) · 2026-12-22 · package 0.3.155
 
 - **Earth Engine app** (fix): The charts with a single date with a value, which in v0.3.144 gave the error «a.getTime is not a function», show it.
 
