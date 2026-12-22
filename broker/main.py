@@ -92,7 +92,7 @@ token outside the tools.
 
 Environment: PUBLIC_SA (e-mail of monitoreo-public), EE_PROJECT (project of the quota), LIMIT (tokens per address and
 hour, default 60), USER_LIMIT (research EECU-hours a month of each user, default 25), EECU_LIMIT (EECU-hours a month of
-the tier of EE_PROJECT, default 1000: the Contributor tier), PROJECT_RESERVE (EECU-hours of EECU_LIMIT not given to the
+the tier of EE_PROJECT, default 100000: the Partner tier), PROJECT_RESERVE (EECU-hours of EECU_LIMIT not given to the
 users of the shared account, default 10 % of EECU_LIMIT), REQUIRE_USER (default 1), GEMINI_API_KEY and
 ANTHROPIC_API_KEY (a model without its key is skipped), ZAI_API_KEY (GLM), GLM_MODELS (default
 glm-4.7-flash,glm-4.5-flash), CHAT_MODELS (comma-separated, in order; default CHAT_MODEL or
@@ -117,7 +117,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PUBLIC_SA = os.environ['PUBLIC_SA']
 PROJECT = os.environ['EE_PROJECT']
 LIMIT = int(os.environ.get('LIMIT', '60'))
-EECU_LIMIT = float(os.environ.get('EECU_LIMIT', '1000'))
+EECU_LIMIT = float(os.environ.get('EECU_LIMIT', '100000'))
 USER_LIMIT = float(os.environ.get('USER_LIMIT', '25'))
 PROJECT_RESERVE = float(os.environ.get('PROJECT_RESERVE') or 0.1 * EECU_LIMIT)
 REQUIRE_USER = os.environ.get('REQUIRE_USER', '1') != '0'

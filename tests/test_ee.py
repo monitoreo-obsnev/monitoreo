@@ -80,6 +80,26 @@ def test_climate():
 	assert 5 < bio['mean'] < 20  # °C: the annual mean temperature, scaled from tenths of a degree
 
 
+def test_coarse_data_weigh_as_their_area():
+	"""The mean of ERA5-Land over a region of a few pixels: the mean of the data weighted by the area of each pixel in
+	the region (17.76 °C in Ordesa in August 2026, from the areas of its pixels in the park), wherever the UTM grid
+	falls, and also in a region much smaller than a pixel; region_stats gives the same."""
+	august = ('2026-08-01', '2026-08-31')
+	row = services.time_series({'wdpa_id': 893}, 'TMEAN', 'ERA5-Land', *august, min_coverage=0.5)['rows'][0]
+	assert abs(row['value'] - 17.76) < 0.05 and row['n_pixels'] <= 2 and row['coverage'] == 1
+	stats = services.region_stats({'wdpa_id': 893}, 'TMEAN', 'ERA5-Land', *august, metric='mean')['rows'][0]
+	assert abs(stats['mean'] - row['value']) < 1e-6 and stats['n_pixels'] == row['n_pixels']
+	total = services.time_series({'wdpa_id': 893}, 'TMEAN', 'ERA5-Land', *august, stat='sum')['rows'][0]['value']
+	assert 17 < total < 50  # over the pixels of the data (1 or 2), not over the finer ones
+	assert abs(services.region_stats({'wdpa_id': 893}, 'TMEAN', 'ERA5-Land', *august, metric='mean',
+	                                 stats=['sum'])['rows'][0]['sum'] - total) < 1e-3
+	cold = services.area_by_class({'wdpa_id': 893}, 'TMEAN', 'ERA5-Land', *august, metric='mean', breaks=[17])['rows'][0]
+	assert abs(cold['percent'] - 44.8) < 1.5  # below 17 °C, from the areas of the pixels of the data in the park
+	small = {'bbox': [0.028, 42.658, 0.032, 42.662]}
+	tiny = services.time_series(small, 'TMEAN', 'ERA5-Land', *august)['rows'][0]
+	assert abs(tiny['value'] - 15.73) < 0.01 and tiny['n_pixels'] == 1
+
+
 def test_only_the_pixels_where():
 	"""Conditions on variables (where): fewer pixels, all of them within the limits, in series, statistics, trends
 	and comparisons; the fixed layers filter each other; a burn severity keeps only its pixels."""

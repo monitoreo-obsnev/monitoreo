@@ -177,7 +177,15 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **Beware**: it was designed to saturate less than the NDVI in dense vegetation
   ([Huete et al., 2002](https://doi.org/10.1016/S0034-4257(02)00096-2)), but not every study finds that it detects
   changes better ([Hilker et al., 2015](https://doi.org/10.1016/j.rse.2015.05.020)): do not choose it for that alone.
-  It is more sensitive to errors in the blue band.
+  It is more sensitive to errors in the blue band. Over bright targets that the pixel filters miss (snow in the shadow
+  of the relief, clouds) the blue term takes the denominator to 0 or below, and the EVI has no meaning: it explodes, or
+  gives snow the value of vegetation. That is why, in Sentinel-2 and Landsat, the pixels of each image whose denominator
+  is below 0.5 have no data. The threshold is of MonitorEO, not of the article: in Sierra Nevada (November 2021) it left
+  out 5 % of the pixels that passed the filters, 98 % of them snow (NDSI of 0.4 or more), and in early summer almost
+  none; on grassland, maize and tropical forest, less than 0.2 %. It applies with the snow filter off
+  too, and it is **not a snow filter**: the snow with a higher denominator stays, with an EVI too high. In places and
+  seasons with snow, add the snow filter by the NDSI (`snow_ndsi`) or use the NDVI, and do not mix EVI files of before
+  and after this change (version 0.3.140) in a series.
 
 ### CLre and CLreB7: Red-edge Chlorophyll Index
 
@@ -191,7 +199,13 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: 0 without vegetation (rock, soil); it grows with chlorophyll, up to 5 or more in dense green
   vegetation. Negative values are water or snow.
 - **Beware**: B5 is 20 m; with B8 (10 m), `CLre` mixes two resolutions. It is not the chlorophyll of water: for that,
-  NDCI or Chl-a.
+  NDCI or Chl-a. In dark pixels (forests on slopes in the shadow, in winter) B5 is near 0 and the ratio is noise that
+  grows without limit, so the pixels of each image with a B5 below 0.01, about twice the
+  [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662), have no data. The threshold is of
+  MonitorEO. In winter it leaves out forest in the shadow (5.7 % of the pixels of an area of Peneda-Gerês, 9 % in the
+  Black Forest), so the mean is that of the slopes with more light; the values just above it are still high. Some pixels lose all the
+  data of a winter (in Peneda-Gerês, December 2023, the coverage went from 97.5 to 89.3 %): with a changing coverage,
+  part of a winter trend may not be of the vegetation.
 
 ### WAVI: Water Adjusted Vegetation Index
 
@@ -360,7 +374,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
 - **How to read it**: **higher is drier**: below about 1 in green, watered vegetation; above 1.5 in dry vegetation and
   bare soil (around 0.9-1 in the rock and scree of the high Sierra Nevada); it has no upper limit.
 - **Beware**: it is the LSWI seen the other way round, with the same bands (LSWI = (1 − MSI) / (1 + MSI)): it adds no
-  information to it, but many studies of drought and disturbances use it.
+  information to it, but many studies of drought and disturbances use it. The pixels of each image whose near infrared is
+  below 0.01 (deep shadow, water) have no data, as in the CLre: there the ratio is noise and grows without limit.
 
 ### NDSI: Normalized Difference Snow Index
 
@@ -2347,6 +2362,20 @@ card of the assistant and the reports say it («mean of the pixels (the default)
 anomalies, `region_stats`) are computed on the sinusoidal grid of its products (pixels of 231.7, 463.3 or 926.6 m),
 each pixel once, not on pixels of 1000 m of the UTM zone (since package 0.3.98).
 
+**Data of big pixels (the climate)**: ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim, the
+chlorophyll-a of the sea of MODIS (4.6 km) and any other data of 1 km or more off the grid of MODIS are averaged on pixels up to 16 times finer (some 700 m for ERA5-Land; less fine in very big regions), not
+interpolated: each pixel of the data weighs as the area it covers in the region. Up to package 0.3.150 they were
+averaged on UTM pixels of the size of the data, and the mean of a region of a few pixels depended on where that grid
+fell: the `TMEAN` of ERA5-Land in Ordesa (157 km²) in August 2026 was 19.4 °C, and it is 17.7 °C. In 15 protected
+mountain areas, the annual mean changes by 0.3 °C on average and up to 1.1 °C; the trends and the anomalies change much
+less, because the difference is almost the same every year. Do not join a series computed before with one computed after.
+Their areas by class (`area_by_class`) are computed the same way, and the conditions (`where`) and the zones of another
+variable apply on the finer pixels. The maps, the downloads and the transects are still on pixels of the size of the
+data, which can be displaced by up to half a pixel. For these data, `n_pixels` is about the area with data in pixels of
+the data (at least 1): with 1 or 2, the value is that of
+one or a few cells of the model, not that of the place. In mountains, besides, the relief of the model is smoothed, and
+its temperature can differ by more than one degree from the real one.
+
 Has the variable changed over the years, and in which part of the year?
 
 1. Each year gives a value for each **part of the year** (`step`):
@@ -3260,7 +3289,7 @@ assistant, R, Python, the command line and the MCP server of the same computer s
 **With your project** you compute with its monthly quota, that of the
 [tier](https://developers.google.com/earth-engine/guides/noncommercial_tiers) of the project: **Community**, 150 EECU-h
 per month (that of all non-commercial projects); **Contributor**, 1,000 (with a billing account, at no cost);
-**Partner**, 100,000 (on request). The tier of a project can be seen in the Google Cloud console, in Earth Engine >
+**Partner**, up to 100,000 (on request: Google decides how much each project gets). The tier of a project can be seen in the Google Cloud console, in Earth Engine >
 Configuration. When the quota runs out, Earth Engine does not stop, but it computes much more slowly until the next
 month (restricted mode).
 

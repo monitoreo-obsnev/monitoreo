@@ -37,6 +37,12 @@ NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 
 CASES = {
+	# the CLre, without data where B5 is near 0: the shadow of the slopes of Peneda-Gerês in winter
+	'series_clre_s2_shadow': {'kind': 'series', 'region': {'bbox': [-8.18, 41.78, -8.12, 41.82]}, 'step': 'monthly',
+	                          'metric': 'mean', 'stat': 'mean', 'spec': {'ref': 158, 'period': ['2021-12-01', '2021-12-31']}},
+	# the EVI, without data where its denominator is near 0 or below: the snow in the shadow of the high Sierra Nevada
+	'series_evi_s2_snow_in_the_shadow': {'kind': 'series', 'region': LAGUNAS, 'step': 'daily', 'metric': 'mean',
+	                                     'stat': 'mean', 'spec': {'ref': 23, 'period': ['2021-11-24', '2021-11-30']}},
 	# only the pixels of the region that pass conditions on variables (where): fixed layers and one with dates
 	'series_s2_where_elevation': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'mean',
 	                              'stat': 'mean', 'spec': {'ref': 27, 'period': ['2021-05-01', '2021-07-31'],
@@ -138,6 +144,10 @@ CASES = {
 	                      'spec': {'ref': 111, 'period': ['2023-01-01', '2023-12-31']}},
 	'series_precip_era5': {'kind': 'series', 'region': GUAJARES, 'step': 'annual', 'metric': 'sum', 'stat': 'mean',
 	                       'spec': {'ref': 112, 'period': ['2023-01-01', '2023-12-31']}},
+	'series_tmean_era5_small_region': {'kind': 'series', 'region': {'wdpa_id': 893}, 'step': 'monthly', 'metric': 'mean',
+	                                   'stat': 'mean', 'spec': {'ref': 113, 'period': ['2023-06-01', '2023-08-31']}},
+	'trends_tmean_era5': {'kind': 'trends', 'region': {'wdpa_id': 893}, 'step': 'annual', 'metric': 'mean',
+	                      'stat': 'mean', 'spec': {'ref': 113, 'period': ['2001-01-01', '2020-12-31']}},
 	'map_bio01_worldclim': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {'ref': 125}},
 	'series_s2_monthly': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'mean', 'stat': 'mean',
 	                      'spec': {'ref': 27, 'period': ['2021-05-01', '2021-07-31']}},

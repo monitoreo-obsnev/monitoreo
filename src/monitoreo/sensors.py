@@ -967,6 +967,31 @@ def quality_mask(img, entry, quality):
 	return mask
 
 
+def denominator_mask(entry, data, names):
+	"""Mask of the pixels of DATA (the reflectance of an image; NAMES, {name of the formula: its band}) where the
+	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI and the MSI of
+	Sentinel-2 and Landsat, the CLre and the CLreB7), or None if the entry has none.
+
+	The denominator of the EVI, NIR + 6 red - 7.5 blue + 1, is about 0.8 or more on vegetation, soil and water, but
+	the blue term takes it to 0 and below on bright targets that the pixel filters miss (above all, snow in the
+	shadow of the relief, which the SCL gives its class 2, dark or shaded areas, not 11, snow; and clouds). There the EVI explodes: where it is 0, the rounding of the
+	floating point left about 1e-16, an EVI of up to -4e14 in one pixel and a mean of -209 million in the whole Sierra Nevada
+	(17 November to 2 December 2021). And below 0 the snow, whose red is above its NIR, gets a positive EVI, like that
+	of vegetation, so a range of valid values would not take it away. The threshold, 0.5, is of MonitorEO: in Sierra
+	Nevada, below it the EVI is far from the EVI2 (Jiang et al. 2008, without blue) and almost all the pixels are snow
+	(NDSI of at least 0.4). It keeps the EVI from exploding, whatever the pixel filters (also with that of snow off); it is
+	not a filter of snow: that with a denominator above 0.5 stays, with an EVI too high (quality snow_ndsi removes it).
+
+	The CLre and the CLreB7 (over B5) and the MSI (over the NIR) are ratios to one reflectance, near 0 on dark pixels
+	(forests on slopes in the shadow, in winter; water). Theirs is 0.01: the uncertainty of a surface reflectance ρ is of
+	the order of 0.005 + 0.05 ρ (Vermote & Kotchenova 2008, https://doi.org/10.1029/2007JD009662), more than half of a
+	reflectance of 0.01, so that below it the ratio is noise. The mean CLre of an area of Peneda-Gerês (15 November 2021
+	to 31 January 2022) goes from 5.0 to 1.3 without 5.7 % of its pixels."""
+	if entry.get('min_denominator') is None:
+		return None
+	return data.expression(entry['denominator'], names).gte(entry['min_denominator'])
+
+
 def _with_toa(col, col_id, region, start, end):
 	"""Images of COL (of the Landsat or Sentinel-2 collection COL_ID) with the bands toa_green and toa_swir1 (TOA
 	reflectance) of the same scene in the TOA collection (the scenes without it are left out)."""
@@ -1075,7 +1100,11 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 		if kind == 'nd':
 			out = data.normalizedDifference(bands)
 		else:
-			out = data.expression(entry['ft'], {name: data.select(b) for name, b in bands.items()})
+			names = {name: data.select(b) for name, b in bands.items()}
+			out = data.expression(entry['ft'], names)
+			valid = denominator_mask(entry, data, names)
+			if valid is not None:
+				out = out.updateMask(valid)
 		out = out.toFloat().rename('value')
 		if rgb:
 			out = _with_rgb(img, out, entry, resample, region if topo else None)

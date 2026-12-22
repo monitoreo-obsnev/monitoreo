@@ -180,7 +180,15 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cuidado**: se diseñó para saturarse menos que el NDVI en vegetación densa
   ([Huete et al., 2002](https://doi.org/10.1016/S0034-4257(02)00096-2)), pero no todos los estudios encuentran que
   detecte mejor los cambios ([Hilker et al., 2015](https://doi.org/10.1016/j.rse.2015.05.020)): no lo elijas solo por
-  eso. Es más sensible a los errores de la banda azul.
+  eso. Es más sensible a los errores de la banda azul. Sobre superficies brillantes que escapan a los filtros de píxeles
+  (nieve en la sombra del relieve, nubes) el término del azul lleva el denominador a 0 o por debajo, y el EVI deja de
+  tener sentido: se dispara, o da a la nieve el valor de la vegetación. Por eso, en Sentinel-2 y Landsat, los píxeles de
+  cada imagen con un denominador menor que 0,5 no tienen dato. El umbral es de MonitorEO, no del artículo: en Sierra
+  Nevada (noviembre de 2021) quitó el 5 % de los píxeles que pasaban los filtros, el 98 % de ellos nieve (NDSI de 0,4 o
+  más), y a principios de verano casi ninguno; en pastos, maíz y selva, menos del 0,2 %.
+  Se aplica también con el filtro de nieve apagado, y **no es un filtro de nieve**: la nieve con un denominador mayor se
+  queda, con un EVI demasiado alto. Donde haya nieve, añade el filtro de nieve por el NDSI (`snow_ndsi`) o usa el NDVI, y
+  no mezcles en una serie archivos del EVI de antes y de después de este cambio (versión 0.3.140).
 
 ### CLre y CLreB7: índice de clorofila del borde rojo
 
@@ -194,7 +202,13 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cómo se lee**: 0 sin vegetación (roca, suelo); crece con la clorofila, hasta 5 o más en vegetación densa y verde.
   Los valores negativos son agua o nieve.
 - **Cuidado**: B5 es de 20 m; con B8 (10 m), `CLre` mezcla dos resoluciones. No es la clorofila del agua: para esa,
-  NDCI o Chl-a.
+  NDCI o Chl-a. En los píxeles oscuros (bosques en laderas en sombra, en invierno) B5 está cerca de 0 y el cociente es
+  ruido que crece sin límite, así que los píxeles de cada imagen con un B5 menor que 0,01, más o menos el doble de la
+  [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662), no tienen dato. El umbral es
+  de MonitorEO. En invierno deja fuera bosque en sombra (el 5,7 % de los píxeles de una zona de Peneda-Gerês, el 9 % en
+  la Selva Negra), así que la media es la de las laderas con más luz; los valores justo por encima siguen siendo altos.
+  Algunos píxeles pierden todos los datos de un invierno (en Peneda-Gerês, en diciembre de 2023, la cobertura pasó del
+  97,5 al 89,3 %): si la cobertura cambia, parte de una tendencia de invierno puede no ser de la vegetación.
 
 ### WAVI: índice de vegetación ajustado al agua
 
@@ -366,7 +380,9 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   de 1,5 en vegetación seca y suelo desnudo (en torno a 0,9-1 en la roca y los canchales de la alta Sierra Nevada); no
   tiene límite superior.
 - **Cuidado**: es el LSWI visto al revés, con las mismas bandas (LSWI = (1 − MSI) / (1 + MSI)): no le añade
-  información, pero lo usan muchos estudios de sequía y perturbaciones.
+  información, pero lo usan muchos estudios de sequía y perturbaciones. Los píxeles de cada imagen con un infrarrojo
+  cercano menor que 0,01 (sombra profunda, agua) no tienen dato, como en el CLre: ahí el cociente es ruido y crece sin
+  límite.
 
 ### NDSI: índice de nieve de diferencia normalizada
 
@@ -2387,6 +2403,20 @@ pocos píxeles extremos (agua, nubes que quedan): en un área de montaña, su ND
 tendencias, anomalías, `region_stats`) se calculan en la rejilla sinusoidal de sus productos (píxeles de 231,7, 463,3
 o 926,6 m), cada píxel una vez, y no en píxeles de 1000 m de la zona UTM (desde el paquete 0.3.98).
 
+**Datos de píxel grande (clima)**: ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim, la
+clorofila-a del mar de MODIS (4,6 km) y cualquier otro dato de 1 km o más fuera de la rejilla de MODIS se promedian en píxeles hasta 16 veces más finos (unos 700 m para ERA5-Land; menos finos en regiones muy grandes),
+sin interpolar: cada píxel del dato pesa según la superficie que ocupa dentro de la región. Hasta el paquete 0.3.150 se
+usaban píxeles UTM del tamaño del dato y la media de una región de pocos píxeles dependía de dónde cayera esa rejilla:
+la `TMEAN` de ERA5-Land en Ordesa (157 km²) en agosto de 2026 salía 19,4 °C y es 17,7 °C. En 15 áreas protegidas de
+montaña, la media anual cambia 0,3 °C de media y hasta 1,1 °C; las tendencias y las anomalías, mucho menos, porque la
+diferencia es casi la misma cada año. Una serie calculada antes no se debe unir a otra calculada después.
+Igual se calculan sus superficies por clase (`area_by_class`), y las condiciones (`where`) y las franjas de otra
+variable se aplican en los píxeles finos. Los mapas, las descargas y los transectos siguen en píxeles del tamaño del
+dato, que pueden quedar desplazados hasta medio píxel. `n_pixels` es, para estos datos, aproximadamente la superficie
+con dato medida en píxeles del dato (al menos 1): si es 1 o 2, el valor
+es el de una o pocas celdas del modelo, no el de la zona. En montaña, además, el relieve del modelo está suavizado y su
+temperatura puede diferir en más de un grado de la real.
+
 ¿Ha cambiado la variable a lo largo de los años, y en qué época del año?
 
 1. Cada año da un valor de cada **parte del año** (`step`):
@@ -3316,7 +3346,7 @@ asistente, R, Python, la línea de comandos y el MCP de un mismo ordenador lo co
 **Con tu proyecto** calculas con su cuota mensual, la del
 [nivel](https://developers.google.com/earth-engine/guides/noncommercial_tiers) del proyecto: **Community**, 150 EECU-h
 al mes (el de todos los proyectos no comerciales); **Contributor**, 1000 (con una cuenta de facturación, sin coste);
-**Partner**, 100 000 (bajo solicitud). El nivel de un proyecto se ve en la consola de Google Cloud, en Earth Engine >
+**Partner**, hasta 100.000 (bajo solicitud: Google decide cuánto da a cada proyecto). El nivel de un proyecto se ve en la consola de Google Cloud, en Earth Engine >
 Configuración (Settings). Al agotar la cuota, Earth Engine no se para, pero calcula mucho más despacio hasta el mes
 siguiente (el modo restringido).
 
