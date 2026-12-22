@@ -3809,6 +3809,34 @@ var MonitorEO = (function () {
 		}
 		return rows;
 	}
+	// timeseries.FEW_PIXELS, FEW_NAMED and few_pixels: the text of the warning of the regions of ROWS (region, n_pixels
+	// and maybe date or zone_label) with data on fewer than FEW_PIXELS pixels of the coarse data of ENTRY (those of a finer
+	// SCALE of n_pixels counted as pixels of the data), or null
+	var FEW_PIXELS = 10, FEW_NAMED = 5;
+	function fewPixels(rows, entry, scale) {
+		var native = entry ? Number(entry.m) : 0;
+		if (!isCoarse(entry, native)) return null;
+		var steps = {};  // the features of the same name: that of fewer pixels
+		rows.forEach(function (r) {
+			if (!r.n_pixels) return;
+			var name = r.region + (r.zone_label ? ', ' + r.zone_label : ''), date = String(r.date);
+			var by = steps[name] = steps[name] || {};
+			by[date] = by[date] === undefined ? r.n_pixels : Math.min(r.n_pixels, by[date]);
+		});
+		var few = Object.keys(steps).map(function (name) {
+			var most = Object.keys(steps[name]).reduce(function (a, d) { return Math.max(a, steps[name][d]); }, 0);
+			return [name, dataPixels(most, native, Math.min(scale, native))];
+		}).filter(function (x) { return x[1] < FEW_PIXELS; }).sort(function (a, b) {
+			return a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+		});
+		if (!few.length) return null;
+		return 'Fewer than ' + FEW_PIXELS + ' pixels of ' + (entry.custom ? 'the data' : entry.sensor) + ' (of about ' +
+			pyG(Math.max(scale, native) / 1000, 3) + ' km) in: ' + few.slice(0, FEW_NAMED).map(function (x) {
+				return x[0] + ' (about ' + x[1] + ')';
+			}).join('; ') + (few.length > FEW_NAMED ? '; and ' + (few.length - FEW_NAMED) + ' more' : '') + '. The values ' +
+			'are those of a few big pixels, which smooth the differences within them (e.g. the relief of a mountain ' +
+			'area): compare them with field measurements before using their absolute values';
+	}
 	// ARGS with the keys of GRID (gridArgs) added
 	function withGrid(args, grid) {
 		Object.keys(grid).forEach(function (k) { args[k] = grid[k]; });
@@ -3885,7 +3913,8 @@ var MonitorEO = (function () {
 	// split in two when Earth Engine runs out of memory or time and repeated when it is busy.
 	// done(error, rows), progress(done steps, total) after each block. With MIN_COVERAGE, also coverage in each row, and
 	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum. AREA: that of the
-	// biggest region (m²), for the pixels of coarse data (finePixel)
+	// biggest region (m²), for the pixels of coarse data (finePixel); with it, a region of few of them notes a warning
+	// (fewPixels; not the series of a click on the map, which gives no area)
 	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area) {
 		onlyMetric(entryOf(s), metric);
 		minCoverage = checkMinCoverage(minCoverage);
@@ -3929,6 +3958,8 @@ var MonitorEO = (function () {
 				rows.sort(function (a, b) {
 					return a.region < b.region ? -1 : a.region > b.region ? 1 : a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
 				});
+				var few = area !== undefined && area !== null && metric !== 'count' ? fewPixels(rows, entryOf(s), scale) : null;
+				if (few) withNotes(noted, function () { noteWarning(few); });
 				return done(null, rows);
 			}
 			fetch(blocks[k], 0, function () {
@@ -6998,7 +7029,7 @@ var MonitorEO = (function () {
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
-		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels,
+		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,

@@ -75,6 +75,13 @@ class PixelFilterWarning(DataDatesWarning):
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class FewPixelsWarning(DataDatesWarning):
+	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
+	DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class ControlBalanceWarning(DataDatesWarning):
 	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
 	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the
