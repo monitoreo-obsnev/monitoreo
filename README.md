@@ -98,6 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The time series, trends, comparisons, anomalies and statistics by region of the climate (ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim), of the chlorophyll-a of the sea of MODIS (4.6 km) and of any other data of 1 km or more off the grid of MODIS give each pixel of the data the weight of its area in the region. They were averaged on UTM pixels of the size of the data, so the mean of a small region depended on where that grid fell: the mean temperature of ERA5-Land in Ordesa in August 2026 was 19.4 °C and is 17.7 °C. The absolute values change, most in small mountain areas (0.3 °C on average, up to 1.1 °C, in the annual mean of 15 protected areas); the trends and the anomalies change little. The areas by class of these data (`area_by_class`) are computed the same way, and the conditions (`where`) and zones apply on the finer pixels. `n_pixels` is now about the area with data in pixels of the data. Do not join a series computed before with one computed after.
 - **Field app**: Version 0.5.10, so that the installed copies give notice of the fix of the EVI, CLre, CLreB7 and MSI, which the APK of v0.3.140 already had under the number 0.5.9.
 
 ### [v0.3.140](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.140) · 2026-12-22 · package 0.3.150

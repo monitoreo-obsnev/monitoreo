@@ -2959,8 +2959,10 @@
 			}
 		}
 		var scale = mo.areaScale(native, state.info.area);
+		// the climate: on finer pixels, as regionStats (mo.finePixel)
+		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
-		mo.classHectares(img, regions, scale, state.info.crs).evaluate(guardedAsync(id, function (fc) {
+		mo.classHectares(img, regions, pixel, state.info.crs).evaluate(guardedAsync(id, function (fc) {
 			if (kind === 'classes') {  // the classes with area, with their colours (services.area_by_class)
 				legend = mo.classAreaLegend(entry(), fc.features, state.lang);
 				colours = legend.map(function (c) { return mo.categoryColour(entry(), c[0]); });
@@ -3118,8 +3120,8 @@
 		var legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang);
 		var name = fmt(t('zoneTitle'), m.name, z.index);
 		var id = start();
-		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.zoneRows(fc.features, legend);
+		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.zoneRows(fc.features, legend), e, scale, state.info.area);
 			var regionNames = regionsOf(rows);
 			var chart = [[t('zoneBand')].concat(regionNames)].concat(legend.map(function (l) {
 				return [l[1]].concat(regionNames.map(function (g) {
@@ -3152,8 +3154,8 @@
 		var zone = mo.classZone(zs, geom, scale);
 		var name = fmt(t('zoneClassTitle'), m.name, z.index);
 		var id = start();
-		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.classZoneRows(fc.features, z, state.lang);
+		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			var regionNames = regionsOf(rows);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
@@ -3179,8 +3181,8 @@
 		var scale = mo.autoScale(e, state.info.area);
 		var name = fmt(t('regionStatsTitle'), m.name);
 		var id = start();
-		mo.regionStats(m.image, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.regionStatsRows(fc.features);
+		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels'])].concat(rows.map(function (r) {
 					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels]);
@@ -3649,7 +3651,7 @@
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(fmt(t('progress'), k, n));
-		}, count ? null : state.minCoverage, Boolean(count));
+		}, count ? null : state.minCoverage, Boolean(count), state.info.area);
 	}
 
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
@@ -4349,7 +4351,7 @@
 					}
 				}, function (k, n) {
 					if (id === run) message(fmt(t('progress'), k, n));
-				}, state.minCoverage);
+				}, state.minCoverage, false, state.info.area);
 		}
 		if (ring) return withRing(id, go);
 		go(s, ee.FeatureCollection([ee.Feature(state.region.geometry(), {name: 'affected'})].concat(control ?

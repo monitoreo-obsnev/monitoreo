@@ -4,7 +4,7 @@ Each step (a day with images, 16 days, a month or a year of the period, within t
 reduced in time with METRIC (e.g. the mean of the NDVI of the images of each month), and then over each region with
 STAT (e.g. its spatial mean, or its coefficient of variation, 'cv', in %: see composite). Every row also gives the number of images of the step and of valid pixels of the
 region, so that steps with few clear observations can be told apart. With MIN_COVERAGE (a fraction, 0 to 1), the rows
-also give the fraction of the pixels of the region with a valid value in the step (coverage: n_pixels over the pixels of
+also give the fraction of the pixels of the region with a valid value in the step (coverage: the valid pixels over the pixels of
 the region kept by where and exclude_landcover), and the steps below it have no value: a month with clouds, shadow or
 snow over most of the region gives the value of the few pixels left, which can be far from that of the region.
 
@@ -98,6 +98,40 @@ def native_grid(spec, scale):
 	return MODIS_CRS, [pixel, 0, MODIS_ORIGIN[0], 0, -pixel, MODIS_ORIGIN[1]]
 
 
+# Coarse data (the climate: ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim; the chlorophyll of the sea of MODIS;
+# and any other data of about 1 km or more off the grid of MODIS): on UTM pixels of their size, each with the value of the data at its centre, the mean of a
+# region of a few pixels depended on where that grid fell (Ordesa, 157 km², TMEAN of ERA5-Land of August 2026: 19.4 °C,
+# and from 16.6 to 19.5 °C moving the grid, instead of 17.7 °C). They are reduced on pixels up to FINE_DIVISIONS times
+# finer, each with the value of the data that covers it (not interpolated), so each pixel of the data weighs as its area
+# in the region. Not on their own grid of degrees, whose pixels are smaller towards the poles and would all weigh the
+# same, and which gives no value for a region much smaller than a pixel
+COARSE_PIXEL = 900.0   # m: data of pixels of this size or bigger
+FINE_DIVISIONS = 16.0
+
+
+def is_coarse(spec, scale):
+	"""Whether the statistics of SPEC at SCALE are computed on finer pixels (see COARSE_PIXEL): coarse data at their
+	resolution, neither class codes nor on the grid of MODIS."""
+	if scale is None or float(scale) < COARSE_PIXEL or variable.is_categorical(spec) or \
+			variable.truthy(spec.get('categorical')) or native_grid(spec, scale):
+		return False
+	return abs(float(scale) - variable.native_scale(spec)) < 1e-6
+
+
+def fine_pixel(scale, area=None):
+	"""The pixel (m) on which coarse data of pixels of SCALE m are reduced over regions whose biggest feature has AREA m²:
+	FINE_DIVISIONS times finer, or less in a big region (about TARGET_PIXELS pixels at most), never coarser than SCALE."""
+	scale = float(scale)
+	return min(scale, max(scale / FINE_DIVISIONS, math.sqrt((area or 0) / TARGET_PIXELS)))
+
+
+def data_pixels(count, scale, pixel):
+	"""COUNT pixels of PIXEL m as pixels of the data of SCALE m, at least 1 (n_pixels of coarse data: their fine pixels
+	are not independent values); None and 0 as they are. Approximate: SCALE is the nominal pixel, at the equator, and
+	those of a grid of degrees are narrower towards the poles; the pixels that the region only touches count too."""
+	return max(1, math.floor(count * (pixel / scale) ** 2 + 0.5)) if count else count
+
+
 def region_crs(regions):
 	"""The CRS of the statistics of REGIONS, on square pixels: WGS 84 / UTM zone of their centre or, for regions too
 	wide for one (a whole biome), an equal-area CRS in metres (areas.auto_crs)."""
@@ -126,14 +160,15 @@ def check_min_coverage(min_coverage):
 
 
 def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, steps=None, crs=None, tile_scale=4,
-          min_coverage=None, coverage=False):
+          min_coverage=None, coverage=False, pixel=None):
 	"""ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS (default: all
 	the steps of the period) and region of REGIONS (an ee.FeatureCollection with a 'name' property), computed on
 	pixels of SCALE metres in CRS (default: that of region_crs, the UTM zone of the regions). The steps are reduced
 	over the regions in a single pass, as the bands of one image: with a reduction per step, Earth Engine went over the
 	regions again for each one (96 months over the Sierra Nevada National Park took 5 minutes). With MIN_COVERAGE, the
 	rows also have coverage, and those of the steps below it no value (see the module); with COVERAGE, the rows have
-	it without a minimum (image_count)."""
+	it without a minimum (image_count). Coarse data at their resolution are reduced on pixels of PIXEL metres (default:
+	that of fine_pixel for the regions), and n_pixels is about their area in pixels of the data (data_pixels)."""
 	min_coverage = check_min_coverage(min_coverage)
 	coverage = bool(coverage) or min_coverage is not None
 	if variable.kind(spec) == 'image':
@@ -142,7 +177,10 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	scale = scale or auto_scale(spec, regions)
 	crs = crs or region_crs(regions)
 	native = native_grid(spec, scale)  # MODIS at its resolution: on its own grid
-	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': scale, 'crs': crs}
+	fine = is_coarse(spec, scale)  # coarse data: on finer pixels, so that each of theirs weighs as its area in the region
+	if fine:
+		pixel = pixel or fine_pixel(scale, areas.max_area(regions))
+	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel if fine else scale, 'crs': crs}
 	col = variable.collection(spec, geom, scale)
 	composite.check_metric(metric)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year
@@ -175,9 +213,18 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	# the output count of each step: with the reducer count alone over several bands, the name of its band (s0, s1...)
 	counted = [band if only_count and len(bands) > 1 else p + 'count' for band, p in zip(bands, prefix)]
 
+	def pixels_of(n):  # data_pixels, in Earth Engine
+		if not fine:
+			return n
+		whole = ee.Number(n).multiply((pixel / scale) ** 2).add(0.5).floor().max(1)
+		return ee.Algorithms.If(n, ee.Algorithms.If(ee.Number(n).gt(0), whole, 0), n)
+
 	def row(f, i, p, a):
-		value = f.get(counted[i]) if only_count else composite.ee_value_of(f, stat, out, p)
-		props = {'region': f.get('name'), 'date': a, 'value': value, 'n_pixels': f.get(counted[i]),
+		n = pixels_of(f.get(counted[i]))
+		value = n if only_count else composite.ee_value_of(f, stat, out, p)
+		if fine and str(stat).strip().lower() == 'sum':  # over the pixels of the data, not over the finer ones
+			value = ee.Algorithms.If(value, ee.Number(value).multiply((pixel / scale) ** 2), value)
+		props = {'region': f.get('name'), 'date': a, 'value': value, 'n_pixels': n,
 		         'n_images': n_images.get(i)}
 		if coverage:  # the fraction of the pixels of the region with a value (none without its count)
 			total, valid = ee.Number(f.get('total_count')), f.get(counted[i])
@@ -208,10 +255,12 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	steps = steps if steps is not None else bins(spec, step, geom)
 	n_regions = max(regions.size().getInfo(), 1)
 	block = max(1, min(MAX_ROWS // n_regions, MAX_STEPS))
+	# the pixel of coarse data, once for all the requests (it asks Earth Engine for the area of the regions)
+	fine = {'pixel': fine_pixel(scale, areas.max_area(regions))} if is_coarse(spec, scale) else {}
 	rows = []
 	for i in range(0, len(steps), block):
 		rows += _fetch(spec, regions, step, metric, stat, scale, steps[i:i + block], crs, min_coverage=min_coverage,
-		               coverage=coverage)
+		               coverage=coverage, **fine)
 		if progress:
 			progress(min(i + block, len(steps)), len(steps))
 	for r in rows:
@@ -220,7 +269,8 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	return rows, scale
 
 
-def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_coverage=None, coverage=False):
+def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_coverage=None, coverage=False,
+           pixel=None):
 	"""Rows of the STEPS: the request is split in two when Earth Engine has too many aggregations at the same time
 	or runs out of memory or time, and repeated (after 5, 10, 20 s) when it is busy."""
 	for attempt in range(retries):
@@ -228,7 +278,7 @@ def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_
 			covered = coverage or min_coverage is not None
 			fc = table(spec, regions, step, metric, stat, scale, steps, crs,
 			           **({'min_coverage': min_coverage} if min_coverage is not None else {}),
-			           **({'coverage': True} if coverage else {}))
+			           **({'coverage': True} if coverage else {}), **({'pixel': pixel} if pixel else {}))
 			# Earth Engine leaves out the null properties: a step without images (e.g. Landsat in 2012) has no value
 			blank = {'value': None, 'n_pixels': 0, **({'coverage': 0} if covered else {})}
 			return [{**blank, **f['properties']} for f in fc.getInfo()['features']]
@@ -236,9 +286,10 @@ def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_
 			msg = str(e).lower()
 			if any(s in msg for s in SPLIT_ERRORS) and len(steps) > 1:
 				half = len(steps) // 2
-				return (_fetch(spec, regions, step, metric, stat, scale, steps[:half], crs, retries, min_coverage, coverage)
+				return (_fetch(spec, regions, step, metric, stat, scale, steps[:half], crs, retries, min_coverage, coverage,
+				               pixel)
 				        + _fetch(spec, regions, step, metric, stat, scale, steps[half:], crs, retries, min_coverage,
-				                 coverage))
+				                 coverage, pixel))
 			if attempt == retries - 1 or not any(s in msg for s in SPLIT_ERRORS + RETRY_ERRORS):
 				raise
 		time.sleep(2 ** attempt * 5)

@@ -22973,22 +22973,22 @@ var MonitorEO = (function () {
 
 	// The grouped statistics (ZONE_STATS and the count) of the image VALUE in each zone of ZONE over each feature, to
 	// evaluate
-	// (ENTRY: that of VALUE, for the grid of MODIS, see gridArgs)
-	function zoneStats(value, zone, regions, scale, crs, entry) {
+	// (ENTRY: that of VALUE, and AREA, that of the biggest region: for the grid, see gridArgs)
+	function zoneStats(value, zone, regions, scale, crs, entry, area) {
 		var red = ee.Reducer.percentile([25, 50, 75]).combine(ee.Reducer.mean(), '', true)
 			.combine(ee.Reducer.count(), '', true);
 		return ee.Image(value).rename('value').addBands(zone).reduceRegions(withGrid({collection: regions,
-			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs)));
+			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs, area)));
 	}
 
 	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
 	// pixels of the image VALUE over each feature of REGIONS
-	function regionStats(value, regions, scale, crs, entry) {
+	function regionStats(value, regions, scale, crs, entry, area) {
 		var red = ee.Reducer.count().combine(ee.Reducer.mean(), '', true).combine(ee.Reducer.stdDev(), '', true)
 			.combine(ee.Reducer.min(), '', true).combine(ee.Reducer.percentile([5, 50, 95]), '', true)
 			.combine(ee.Reducer.max(), '', true);
 		return ee.Image(value).rename('value').reduceRegions(withGrid({collection: regions, reducer: red, tileScale: 4},
-			gridArgs(entry, scale, crs)));
+			gridArgs(entry, scale, crs, area)));
 	}
 
 	// The rows of the evaluated FEATURES of regionStats: {region, mean, std, cv (100 std / mean, composite.cv_number:
@@ -23354,9 +23354,36 @@ var MonitorEO = (function () {
 		if (!pixel || scale === null || scale === undefined || Math.abs(Number(scale) - m) > 1e-6) return null;
 		return {crs: MODIS_CRS, crsTransform: [pixel, 0, MODIS_ORIGIN[0], 0, -pixel, MODIS_ORIGIN[1]]};
 	}
-	// the arguments of the grid of a reduction: the native grid of ENTRY at SCALE, or SCALE metres in CRS
-	function gridArgs(entry, scale, crs) {
-		return nativeGrid(entry, scale) || {scale: scale, crs: crs};
+	// timeseries.COARSE_PIXEL, FINE_DIVISIONS, is_coarse, fine_pixel and data_pixels: coarse data (the climate, of 1 km or
+	// more) at their resolution are reduced on finer pixels, not interpolated, so that each pixel of the data weighs as its
+	// area in the region (on UTM pixels of their size, the mean of a small region depended on where that grid fell).
+	// AREA: that of the biggest region, in m\u00b2 (none: a point or a small region)
+	var COARSE_PIXEL = 900, FINE_DIVISIONS = 16;
+	function isCoarse(entry, scale) {
+		return Boolean(entry) && Number(scale) >= COARSE_PIXEL && !isCategorical(entry) && !entry.categorical &&
+			!nativeGrid(entry, scale) && Math.abs(Number(scale) - Number(entry.m)) < 1e-6;
+	}
+	function finePixel(scale, area) {
+		return Math.min(scale, Math.max(scale / FINE_DIVISIONS, Math.sqrt((area || 0) / TARGET_PIXELS)));
+	}
+	// the pixel (m) of a reduction at SCALE in the CRS of the region: finePixel for coarse data, else SCALE
+	function reductionPixel(entry, scale, area) {
+		return isCoarse(entry, scale) ? finePixel(scale, area) : scale;
+	}
+	function dataPixels(count, scale, pixel) {
+		return count ? Math.max(1, Math.floor(count * Math.pow(pixel / scale, 2) + 0.5)) : count;
+	}
+	// the arguments of the grid of a reduction: the native grid of ENTRY at SCALE, or SCALE metres in CRS (coarse data: the
+	// finer pixels of finePixel for regions of AREA m\u00b2)
+	function gridArgs(entry, scale, crs, area) {
+		return nativeGrid(entry, scale) || {scale: reductionPixel(entry, scale, area), crs: crs};
+	}
+	// The evaluated ROWS of regionStatsRows, zoneRows or classZoneRows with n_pixels in pixels of the data (dataPixels)
+	function withDataPixels(rows, entry, scale, area) {
+		if (isCoarse(entry, scale)) {
+			rows.forEach(function (r) { r.n_pixels = dataPixels(r.n_pixels, scale, finePixel(scale, area)); });
+		}
+		return rows;
 	}
 	// ARGS with the keys of GRID (gridArgs) added
 	function withGrid(args, grid) {
@@ -23367,10 +23394,10 @@ var MonitorEO = (function () {
 	// timeseries.table: ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS
 	// and region of REGIONS, computed on pixels of SCALE metres in CRS; with MIN_COVERAGE, also coverage, and no value
 	// below it; with COVERAGE, coverage without a minimum (image_count)
-	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage, coverage) {
+	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage, coverage, area) {
 		minCoverage = checkMinCoverage(minCoverage);
 		var covered = Boolean(coverage) || minCoverage !== null;
-		var grid = gridArgs(entryOf(s), scale, crs);  // MODIS at its resolution: on its own grid
+		var grid = gridArgs(entryOf(s), scale, crs, area);  // MODIS at its resolution: on its own grid; coarse data: finer
 		var col = collection(s, regions.geometry(), scale);
 		checkMetric(metric);
 		var red = metric;
@@ -23400,12 +23427,22 @@ var MonitorEO = (function () {
 		var prefix = bands.map(function (b) { return bands.length > 1 ? b + '_' : ''; });
 		// the output count of each step: with the reducer count alone over several bands, the name of its band (s0, s1...)
 		var counted = bands.map(function (b, i) { return onlyCount && bands.length > 1 ? b : prefix[i] + 'count'; });
+		var fine = isCoarse(entryOf(s), scale);
+		function pixelsOf(n) {  // dataPixels, in Earth Engine
+			if (!fine) return n;
+			var whole = ee.Number(n).multiply(Math.pow(grid.scale / scale, 2)).add(0.5).floor().max(1);
+			return ee.Algorithms.If(n, ee.Algorithms.If(ee.Number(n).gt(0), whole, 0), n);
+		}
 		return stats.map(function (f) {
 			f = ee.Feature(f);
 			return ee.FeatureCollection(steps.map(function (st, i) {
+				var n = pixelsOf(f.get(counted[i])), v = onlyCount ? n : statValue(f, stat, out, prefix[i]);
+				if (fine && String(stat).trim().toLowerCase() === 'sum') {  // over the pixels of the data, not the finer ones
+					v = ee.Algorithms.If(v, ee.Number(v).multiply(Math.pow(grid.scale / scale, 2)), v);
+				}
 				var props = {region: f.get('name'), date: st[0],
-					value: onlyCount ? f.get(counted[i]) : statValue(f, stat, out, prefix[i]),
-					n_pixels: f.get(counted[i]), n_images: nImages.get(i)};
+					value: v,
+					n_pixels: n, n_images: nImages.get(i)};
 				if (covered) {  // the fraction of the pixels of the region with a value (none without its count)
 					var all = ee.Number(f.get('total_count')), valid = f.get(counted[i]);
 					var cover = ee.Algorithms.If(valid, ee.Algorithms.If(all.gt(0), ee.Number(valid).divide(all), 0), null);
@@ -23423,8 +23460,9 @@ var MonitorEO = (function () {
 	// timeseries.series (with timeseries._fetch): the rows of STEPS, requested in blocks of at most MAX_ROWS rows,
 	// split in two when Earth Engine runs out of memory or time and repeated when it is busy.
 	// done(error, rows), progress(done steps, total) after each block. With MIN_COVERAGE, also coverage in each row, and
-	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum
-	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage) {
+	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum. AREA: that of the
+	// biggest region (m\u00b2), for the pixels of coarse data (finePixel)
+	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area) {
 		onlyMetric(entryOf(s), metric);
 		minCoverage = checkMinCoverage(minCoverage);
 		var covered = Boolean(coverage) || minCoverage !== null;
@@ -23437,7 +23475,7 @@ var MonitorEO = (function () {
 
 		function fetch(part, attempt, next) {
 			withNotes(noted, function () {
-				return seriesTable(s, regions, metric, stat, scale, part, crs, null, minCoverage, coverage);
+				return seriesTable(s, regions, metric, stat, scale, part, crs, null, minCoverage, coverage, area);
 			}).evaluate(function (fc, error) {
 				if (!error) {
 					fc.features.forEach(function (f) {
@@ -26536,6 +26574,7 @@ var MonitorEO = (function () {
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
+		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
@@ -29559,8 +29598,10 @@ var MonitorEO = (function () {
 			}
 		}
 		var scale = mo.areaScale(native, state.info.area);
+		// the climate: on finer pixels, as regionStats (mo.finePixel)
+		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
-		mo.classHectares(img, regions, scale, state.info.crs).evaluate(guardedAsync(id, function (fc) {
+		mo.classHectares(img, regions, pixel, state.info.crs).evaluate(guardedAsync(id, function (fc) {
 			if (kind === 'classes') {  // the classes with area, with their colours (services.area_by_class)
 				legend = mo.classAreaLegend(entry(), fc.features, state.lang);
 				colours = legend.map(function (c) { return mo.categoryColour(entry(), c[0]); });
@@ -29718,8 +29759,8 @@ var MonitorEO = (function () {
 		var legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang);
 		var name = fmt(t('zoneTitle'), m.name, z.index);
 		var id = start();
-		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.zoneRows(fc.features, legend);
+		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.zoneRows(fc.features, legend), e, scale, state.info.area);
 			var regionNames = regionsOf(rows);
 			var chart = [[t('zoneBand')].concat(regionNames)].concat(legend.map(function (l) {
 				return [l[1]].concat(regionNames.map(function (g) {
@@ -29752,8 +29793,8 @@ var MonitorEO = (function () {
 		var zone = mo.classZone(zs, geom, scale);
 		var name = fmt(t('zoneClassTitle'), m.name, z.index);
 		var id = start();
-		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.classZoneRows(fc.features, z, state.lang);
+		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			var regionNames = regionsOf(rows);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
@@ -29779,8 +29820,8 @@ var MonitorEO = (function () {
 		var scale = mo.autoScale(e, state.info.area);
 		var name = fmt(t('regionStatsTitle'), m.name);
 		var id = start();
-		mo.regionStats(m.image, state.region, scale, state.info.crs, e).evaluate(guardedAsync(id, function (fc) {
-			var rows = mo.regionStatsRows(fc.features);
+		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels'])].concat(rows.map(function (r) {
 					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels]);
@@ -30249,7 +30290,7 @@ var MonitorEO = (function () {
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(fmt(t('progress'), k, n));
-		}, count ? null : state.minCoverage, Boolean(count));
+		}, count ? null : state.minCoverage, Boolean(count), state.info.area);
 	}
 
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
@@ -30949,7 +30990,7 @@ var MonitorEO = (function () {
 					}
 				}, function (k, n) {
 					if (id === run) message(fmt(t('progress'), k, n));
-				}, state.minCoverage);
+				}, state.minCoverage, false, state.info.area);
 		}
 		if (ring) return withRing(id, go);
 		go(s, ee.FeatureCollection([ee.Feature(state.region.geometry(), {name: 'affected'})].concat(control ?

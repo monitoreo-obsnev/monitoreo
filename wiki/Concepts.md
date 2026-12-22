@@ -2362,6 +2362,20 @@ card of the assistant and the reports say it («mean of the pixels (the default)
 anomalies, `region_stats`) are computed on the sinusoidal grid of its products (pixels of 231.7, 463.3 or 926.6 m),
 each pixel once, not on pixels of 1000 m of the UTM zone (since package 0.3.98).
 
+**Data of big pixels (the climate)**: ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim, the
+chlorophyll-a of the sea of MODIS (4.6 km) and any other data of 1 km or more off the grid of MODIS are averaged on pixels up to 16 times finer (some 700 m for ERA5-Land; less fine in very big regions), not
+interpolated: each pixel of the data weighs as the area it covers in the region. Up to package 0.3.150 they were
+averaged on UTM pixels of the size of the data, and the mean of a region of a few pixels depended on where that grid
+fell: the `TMEAN` of ERA5-Land in Ordesa (157 km²) in August 2026 was 19.4 °C, and it is 17.7 °C. In 15 protected
+mountain areas, the annual mean changes by 0.3 °C on average and up to 1.1 °C; the trends and the anomalies change much
+less, because the difference is almost the same every year. Do not join a series computed before with one computed after.
+Their areas by class (`area_by_class`) are computed the same way, and the conditions (`where`) and the zones of another
+variable apply on the finer pixels. The maps, the downloads and the transects are still on pixels of the size of the
+data, which can be displaced by up to half a pixel. For these data, `n_pixels` is about the area with data in pixels of
+the data (at least 1): with 1 or 2, the value is that of
+one or a few cells of the model, not that of the place. In mountains, besides, the relief of the model is smoothed, and
+its temperature can differ by more than one degree from the real one.
+
 Has the variable changed over the years, and in which part of the year?
 
 1. Each year gives a value for each **part of the year** (`step`):

@@ -2681,7 +2681,9 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	red, names = composite.region_reducer(stats)
 	crs = timeseries.region_crs(regions)
 	native = timeseries.native_grid(spec, scale)  # MODIS at its resolution: on its own grid
-	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': scale, 'crs': crs}
+	# coarse data (the climate): on finer pixels, each of theirs with the weight of its area in the region
+	pixel = timeseries.fine_pixel(scale, areas.max_area(regions)) if timeseries.is_coarse(spec, scale) else scale
+	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel, 'crs': crs}
 	rows = []
 	if isinstance(zone_cuts, dict):  # the classes of a categorical layer: the rows of those with pixels
 		zspec = _zone_spec(zones, spec)
@@ -2720,6 +2722,13 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 			row.update({s: composite.value_of(p, s, names) for s in stats})
 			row['n_pixels'] = p.get('count')
 			rows.append(row)
+	if pixel != scale:  # their area in pixels of the data
+		for row in rows:
+			row['n_pixels'] = timeseries.data_pixels(row['n_pixels'], scale, pixel)
+			if 'count' in stats:
+				row['count'] = row['n_pixels']
+			if row.get('sum') is not None:
+				row['sum'] *= (pixel / scale) ** 2
 	if codes and 'mode' in stats:  # the majority class: its code (a whole number) and its name (none outside the catalog)
 		for row in rows:
 			mode = row.get('mode')
@@ -2996,7 +3005,8 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		extra, unit = {}, _unit(spec)
 		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
 	crs = timeseries.region_crs(regions)
-	ha = classes.hectares(img, regions, res, crs)
+	coarse = mode != 'landcover' and timeseries.is_coarse(spec, res)  # the climate: on finer pixels, as region_stats
+	ha = classes.hectares(img, regions, timeseries.fine_pixel(res, areas.max_area(regions)) if coarse else res, crs)
 	group = None
 	if mode == 'classes':  # the classes with area in some feature, each with its colour (and its group: the biome)
 		group = categorical.group_entry(klass)
