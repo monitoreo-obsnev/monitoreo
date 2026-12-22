@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### [v0.3.138](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.138) · 2026-12-22 · package 0.3.148
+### Unreleased
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The map of standardized anomalies of a comparison of periods takes `detrend` (`--detrend`; off by default): the other period against the prediction of the least-squares line of the reference years for its mean year, in units of the residual standard deviation, with the p-value of that prediction (n - 2 degrees of freedom, Draper & Smith 1998), for references with a trend that goes on; it needs at least 4 reference years and is less powerful, since the line is extrapolated.
 - **Assistant** (fix): a layer uploaded as a file no longer fails with «PROJ: proj_create_from_database» when the conda environment was not activated (the MCP server gets PROJ_DATA and GDAL_DATA), and the same file uploaded again is the layer it already was, not a copy `_2`.
@@ -107,6 +107,9 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: a map of z with FDR says the |z| that a pixel needs to pass the threshold (`z_star` in `fdr`, with the years of both periods): e.g. |z| ≥ 4.7 with 14 years of reference and 11 570 pixels, so the map is the core where the change is surely there (and, with so few years, only where it is large), not its extent.
 - **QGIS plugin, Earth Engine app**: the recovery takes a control area of its own, as the other tools with `affected` and `control`: in QGIS, the fields Affected and Control (two features of the layer of the region), and a region given as a file is the layer of the project that reads it (or the file added as a layer); in the Earth Engine app, Apply parameters takes them when the region is a GeoJSON with both features.
 - **Results viewer**: it works without access to cdn.jsdelivr.net: OpenLayers, proj4, geotiff.js and Vega come with the viewer, with their licences.
+
+### [v0.3.138](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.138) · 2026-12-22 · package 0.3.148
+
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The recovery metrics have one sign for the impact: `impact` is now, as `impact_pct` and `impact_mad`, the extreme of the first year after the event minus the reference median (negative: a decrease; it was the median minus the extreme, positive in a decrease), also in the GeoTIFF of `recovery_map`. A new column `severity` gives the magnitude of the change in its own direction (S95 in a decrease, the percentile 5 of the first year minus the median in an increase: positive when the bulk of that year moved with the change), next to S95 as Marcos et al. (2023) define it, which is negative in a decrease when the highest values of that year are above the median. To update scripts: `severity` is a new column between `S95` and `impact` (columns read by position move); the null distribution of the ring in `recovery_map` (`impact_p2_5`, `impact_p97_5`) and the placebo percentile of `impact` follow the new sign; the tables of the tools show `severity` instead of `S95`.
 - **Command line, Assistant, QGIS plugin, Earth Engine app**: The tables of the recovery show the severity and the impact in MADs, and `monitoreo recovery --json` gives every column of the CSV and the checks of the control (`pre_fit`, `gaps`, `placebo`, `ring`).
 
