@@ -22,7 +22,7 @@ import time
 
 import ee
 
-from . import areas, composite, variable
+from . import areas, composite, coverage as _coverage, variable
 
 STEPS = ('daily', '16-day', 'monthly', 'annual')
 COLUMNS = ['region', 'date', 'value', 'n_pixels', 'n_images']
@@ -130,6 +130,38 @@ def data_pixels(count, scale, pixel):
 	are not independent values); None and 0 as they are. Approximate: SCALE is the nominal pixel, at the equator, and
 	those of a grid of degrees are narrower towards the poles; the pixels that the region only touches count too."""
 	return max(1, math.floor(count * (pixel / scale) ** 2 + 0.5)) if count else count
+
+
+# A region of fewer pixels of coarse data than these gets a warning. A convention, not a test: 10 pixels of ERA5-Land
+# are about 1200 km², little more than one of ERA5 (31 km), whose meteorology it interpolates (Muñoz-Sabater et al. 2021)
+FEW_PIXELS = 10
+FEW_NAMED = 5  # the regions that the warning names; of the others, how many they are
+
+
+def few_pixels(rows, spec, scale):
+	"""The text of the warning of the regions of ROWS ([{region, n_pixels}], also with date or zone_label: a region, or
+	each of its zones, has those of its step with the most) with data on fewer than FEW_PIXELS pixels of the coarse data
+	of SPEC (is_coarse at their resolution), or None. The n_pixels of a SCALE finer than the data are counted as pixels
+	of the data (data_pixels); with a coarser one, the values are those of the pixels of SCALE."""
+	native = variable.native_scale(spec)
+	if not is_coarse(spec, native):
+		return None
+	steps = {}  # the features of the same name: that of fewer pixels
+	for r in rows:
+		if r.get('n_pixels'):
+			name = str(r['region']) + (f", {r['zone_label']}" if r.get('zone_label') else '')
+			by = steps.setdefault(name, {})
+			by[r.get('date')] = min(r['n_pixels'], by.get(r.get('date'), r['n_pixels']))
+	few = [(name, data_pixels(max(by.values()), native, min(scale, native))) for name, by in steps.items()]
+	few = sorted([(name, n) for name, n in few if n < FEW_PIXELS], key=lambda x: (x[1], x[0]))
+	if not few:
+		return None
+	named = '; '.join(f'{name} (about {n})' for name, n in few[:FEW_NAMED])
+	more = f'; and {len(few) - FEW_NAMED} more' if len(few) > FEW_NAMED else ''
+	data = variable.entry_of(spec)['sensor'] if variable.kind(spec) == 'catalog' else 'the data'
+	return (f'Fewer than {FEW_PIXELS} pixels of {data} (of about {max(scale, native) / 1000:.3g} km) in: {named}{more}. The values '
+	        'are those of a few big pixels, which smooth the differences within them (e.g. the relief of a mountain '
+	        'area): compare them with field measurements before using their absolute values')
 
 
 def region_crs(regions):
@@ -247,7 +279,8 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	"""Rows [{region, date, value, n_pixels, n_images}] of the time series, sorted by region and date, and the scale
 	used. STEPS: [(first day, day after the last)] instead of the steps of STEP. The steps are requested in blocks of
 	at most MAX_ROWS rows; PROGRESS(done, total) is called after each. With MIN_COVERAGE, also coverage in each row, and
-	no value in the steps below it (see table); with COVERAGE, coverage without a minimum."""
+	no value in the steps below it (see table); with COVERAGE, coverage without a minimum. A region of few pixels of
+	coarse data gives a warning (few_pixels)."""
 	min_coverage = check_min_coverage(min_coverage)
 	geom = regions.geometry()
 	scale = scale or auto_scale(spec, regions)
@@ -266,6 +299,9 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	for r in rows:
 		r['region'] = str(r.get('region'))
 	rows.sort(key=lambda r: (r['region'], r['date']))
+	text = few_pixels(rows, spec, scale) if metric != 'count' else None  # (not of the images counted)
+	if text:
+		_coverage._warn(text, _coverage.FewPixelsWarning)
 	return rows, scale
 
 

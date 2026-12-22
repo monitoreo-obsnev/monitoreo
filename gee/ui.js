@@ -2470,6 +2470,13 @@
 		return true;
 	}
 
+	// The warning of the regions of ROWS with few pixels of the coarse data of E (mo.fewPixels), with those of the
+	// computation that is running
+	function noteFewPixels(rows, e, scale) {
+		var text = mo.fewPixels(rows, e, scale);
+		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
+	}
+
 	function guarded(f) {
 		return function () {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
@@ -2968,6 +2975,13 @@
 				colours = legend.map(function (c) { return mo.categoryColour(entry(), c[0]); });
 			}
 			var rows = mo.areaRows(fc.features, legend, extra);
+			if (kind !== 'landcover') {  // the area with data of each feature, in pixels
+				noteFewPixels(fc.features.map(function (f) {
+					return {region: String(f.properties.name), n_pixels: (f.properties.groups || []).reduce(function (a, g) {
+						return a + g.sum;
+					}, 0) * 1e4 / (scale * scale)};
+				}), e, scale);
+			}
 			var regionNames = regionsOf(rows);
 			var shown = rows.filter(function (r) { return r.ha > 0; });
 			var colour = {};
@@ -3119,9 +3133,11 @@
 		var unit = (z.unit || '').replace(/^\[|\]$/g, '');
 		var legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang);
 		var name = fmt(t('zoneTitle'), m.name, z.index);
+		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
 		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.zoneRows(fc.features, legend), e, scale, state.info.area);
+			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
 			var chart = [[t('zoneBand')].concat(regionNames)].concat(legend.map(function (l) {
 				return [l[1]].concat(regionNames.map(function (g) {
@@ -3153,9 +3169,11 @@
 		mo.used(zs);  // the data of the zones, under the result (services._zone_spec)
 		var zone = mo.classZone(zs, geom, scale);
 		var name = fmt(t('zoneClassTitle'), m.name, z.index);
+		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
 		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
+			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
@@ -3180,9 +3198,11 @@
 		var m = mapImage(geom);
 		var scale = mo.autoScale(e, state.info.area);
 		var name = fmt(t('regionStatsTitle'), m.name);
+		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
 		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
+			if (!counted) noteFewPixels(rows, e, scale);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels'])].concat(rows.map(function (r) {
 					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels]);

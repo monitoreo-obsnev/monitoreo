@@ -2376,6 +2376,18 @@ the data (at least 1): with 1 or 2, the value is that of
 one or a few cells of the model, not that of the place. In mountains, besides, the relief of the model is smoothed, and
 its temperature can differ by more than one degree from the real one.
 
+**The warning of few pixels**: when a region (or one of its zones) covers fewer than 10 pixels of these data, the time
+series, trends, comparisons, anomalies, recovery, `region_stats` and `area_by_class` say it in their warnings, with
+about how many each region has (in a series, those of the step with the most), also with a finer `scale`, which adds no
+information. They are counted by area, in pixels of the nominal size: those of a grid of degrees are smaller towards the
+poles (at 42° N, about a quarter smaller), so the region may touch more. The value is still the right mean of the data;
+what it lacks is the differences within the region. The limit of 10 is a convention for all these data, not a
+statistical test: in ERA5-Land, 10 pixels are some 1200 km², little more than one pixel of
+ERA5 (31 km), whose meteorology it interpolates
+([Muñoz-Sabater et al., 2021](https://doi.org/10.5194/essd-13-4349-2021)). Having more does not mean that the data are
+accurate: compare them with weather stations if you can. The maps, the downloads, the transects and the export of a series to
+Google Drive give no such warning (in the export, look at `n_pixels`).
+
 Has the variable changed over the years, and in which part of the year?
 
 1. Each year gives a value for each **part of the year** (`step`):

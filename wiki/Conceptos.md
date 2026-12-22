@@ -2417,6 +2417,18 @@ con dato medida en píxeles del dato (al menos 1): si es 1 o 2, el valor
 es el de una o pocas celdas del modelo, no el de la zona. En montaña, además, el relieve del modelo está suavizado y su
 temperatura puede diferir en más de un grado de la real.
 
+**El aviso de pocos píxeles**: cuando una región (o una de sus franjas) cubre menos de 10 píxeles de estos datos, las
+series, tendencias, comparaciones, anomalías, recuperación, `region_stats` y `area_by_class` lo dicen en sus avisos, con
+cuántos tiene aproximadamente cada región (en una serie, los del paso con más), también con una `scale` más fina, que no
+añade información. Se cuentan por superficie, en píxeles del tamaño nominal: los de una rejilla en grados son más
+pequeños hacia los polos (a 42° N, alrededor de una cuarta parte menos), así que la región puede tocar más. El valor
+sigue siendo la media correcta del dato; lo que falta son las diferencias dentro de la región. El límite de 10 es una
+convención para todos estos datos, no una prueba estadística: en ERA5-Land, 10 píxeles son unos 1200 km², poco
+más que un píxel de ERA5 (31 km), cuya meteorología interpola
+([Muñoz-Sabater et al., 2021](https://doi.org/10.5194/essd-13-4349-2021)). Tener más no significa que el dato sea
+exacto: compáralo con estaciones meteorológicas si puedes. Los mapas, las descargas, los transectos y la exportación de una
+serie a Google Drive no dan este aviso (en la exportación, mira `n_pixels`).
+
 ¿Ha cambiado la variable a lo largo de los años, y en qué época del año?
 
 1. Cada año da un valor de cada **parte del año** (`step`):

@@ -2641,6 +2641,13 @@ REGION_STATS = catalog.REGION_STATS  # the statistics of region_stats by default
 REGION_STATS_ZONES = catalog.REGION_STATS_ZONES  # and with zones
 
 
+def _few_pixels(rows, spec, scale):
+	"""Warn (coverage.FewPixelsWarning) of the regions of ROWS with few pixels of coarse data (timeseries.few_pixels)."""
+	text = timeseries.few_pixels(rows, spec, scale)
+	if text:
+		coverage._warn(text, coverage.FewPixelsWarning)
+
+
 @_cited
 def region_stats(region, variable=None, sensor=None, start=None, end=None, metric='median', temporal='period',
                  interannual='mean', season=None, quality=None, stats=None, scale=None, zones=None, csv=None,
@@ -2729,6 +2736,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row['count'] = row['n_pixels']
 			if row.get('sum') is not None:
 				row['sum'] *= (pixel / scale) ** 2
+	if metric != 'count':  # (not of the images counted)
+		_few_pixels(rows, spec, scale)
 	if codes and 'mode' in stats:  # the majority class: its code (a whole number) and its name (none outside the catalog)
 		for row in rows:
 			mode = row.get('mode')
@@ -3016,6 +3025,8 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		            'group_label': categorical.label(group, categorical.group_of(klass, c))}) for c in present]
 		colours = {label: categorical.colour(klass, c) for c, label, _ in legend}
 	rows = classes.rows(ha, legend, extra)
+	if mode != 'landcover':  # the area with data of each feature, in pixels
+		_few_pixels([{'region': name, 'n_pixels': sum(by.values()) * 1e4 / res ** 2} for name, by in ha], spec, res)
 	out = {'rows': rows, 'mode': mode, 'scale': res, 'unit': unit, 'title': title, 'csv': None, 'chart': None,
 	       'classes': [{'class': c, 'label': label, 'colour': colours.get(label)} for c, label, _ in legend]}
 	if mode == 'landcover':
