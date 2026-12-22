@@ -1,6 +1,7 @@
 """The EVI of Sentinel-2 and Landsat has no data where its denominator (NIR + 6 red - 7.5 blue + 1) is below
 min_denominator (sensors.denominator_mask): on bright targets that the pixel filters miss it reaches 0 and below, and
-the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. Without Earth Engine: the
+the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. The CLre, the CLreB7 and the MSI, ratios to one
+reflectance, have none where it is below 0.01 (dark pixels). Without Earth Engine: the
 catalog, the formula on the reflectances of those pixels, the mask of the package and that of gee/core.js (in Node).
 With it (EE_PROJECT): the glacial lakes on one of those days."""
 
@@ -17,6 +18,8 @@ from monitoreo import variable as variables
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 EVIS = [catalog.find('EVI', 'Sentinel-2'), catalog.find('EVI', 'Landsat')]
+RATIOS = [catalog.find(i, s) for i, s in (('CLre', 'Sentinel-2'), ('CLreB7', 'Sentinel-2'), ('MSI', 'Sentinel-2'),
+                                        ('MSI', 'Landsat'))]
 ROLES = {'B2': 'blue', 'B4': 'red', 'B8': 'nir', 'blue': 'blue', 'red': 'red', 'nir': 'nir'}
 # (blue, red, nir), surface reflectance. The snow: pixels of Sentinel-2 of Sierra Nevada, in the shadow of the relief
 # (SCL 2) and in a cloud (SCL 8), whose denominator is exactly 0 (24, 26 and 29 November 2021)
@@ -44,8 +47,20 @@ def test_the_denominator_is_that_of_the_formula(entry):
 	assert _compute(entry['denominator'], SNOW_BELOW_0) < 0 and 0.4 < _compute(entry['ft'], SNOW_BELOW_0) < 0.5
 
 
-def test_only_the_evi_made_from_bands_has_it():
-	assert [e['ref'] for e in catalog.variables() if e.get('min_denominator') is not None] == [20, 23]
+@pytest.mark.parametrize('entry', RATIOS, ids=lambda e: f"{e['index']} {e['sensor']}")
+def test_the_ratios_need_a_reflectance_of_0_01(entry):
+	assert entry['min_denominator'] == 0.01
+	assert re.search(r'/ ' + entry['denominator'] + r'( - 1)?$', entry['ft'])
+	spec = variables.specs({'index': entry['index'], 'sensor': entry['sensor'], 'metric': 'mean',
+	                        'period': ['2021-06-01', '2021-08-31']})[0]
+	assert 'below 0.01' in variables.describe(spec)['note']
+
+
+def test_every_ratio_without_a_bound_has_it():
+	"""A formula divided by bands needs it, but the WAVI, whose denominator is at least 0.5."""
+	ratios = {e['ref'] for e in catalog.variables() if re.search(r'/ *\(?[A-Za-z]', e['ft'])}
+	have = {e['ref'] for e in catalog.variables() if e.get('min_denominator') is not None}
+	assert have == {20, 23, 158, 160, 165, 166} and ratios - have == {catalog.find('WAVI', 'Sentinel-2')['ref']}
 	assert sensors.denominator_mask(catalog.find('NDVI', 'Sentinel-2'), None, {}) is None
 	assert sensors.denominator_mask(catalog.find('EVI', 'Modis'), None, {}) is None
 
@@ -69,9 +84,10 @@ class _Data:
 
 def test_the_package_and_the_app_ask_the_same():
 	python = [sensors.denominator_mask(e, _Data(), {b: b for b in re.findall('[A-Za-z]+[0-9]*', e['denominator'])})
-	          for e in EVIS]
+	          for e in EVIS + RATIOS]
 	assert python == [['B8 + 6 * B4 - 7.5 * B2 + 1', ['B2', 'B4', 'B8'], 0.5],
-	                  ['nir + 6 * red - 7.5 * blue + 1', ['blue', 'nir', 'red'], 0.5]]
+	                  ['nir + 6 * red - 7.5 * blue + 1', ['blue', 'nir', 'red'], 0.5],
+	                  ['B5', ['B5'], 0.01], ['B5', ['B5'], 0.01], ['B8', ['B8'], 0.01], ['nir', ['nir'], 0.01]]
 	if not shutil.which('node'):
 		pytest.skip('no node')
 	# the images of the app, faked: what sensorCollection asks of each (expressions, comparisons and masks)
@@ -99,7 +115,7 @@ global.ee = fake('ee');
 	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
 });
 var mo = MonitorEO;
-process.stdout.write(JSON.stringify([23, 20, 27].map(function (ref) {
+process.stdout.write(JSON.stringify([23, 20, 158, 160, 166, 165, 27].map(function (ref) {
 	log = [];
 	mo.sensorCollection(mo.byRef(ref), fake('region'), '2021-01-01', '2021-02-01', {});
 	return log;
@@ -107,9 +123,9 @@ process.stdout.write(JSON.stringify([23, 20, 27].map(function (ref) {
 """
 	run = subprocess.run(['node', '-e', script, GEE], capture_output=True, text=True, timeout=60)
 	assert run.returncode == 0, run.stderr
-	*evis, ndvi = json.loads(run.stdout)
-	for entry, (text, names, least), log in zip(EVIS, python, evis):
-		i = log.index([text, names])  # the denominator, after the formula, and its mask on it
+	*logs, ndvi = json.loads(run.stdout)
+	for entry, (text, names, least), log in zip(EVIS + RATIOS, python, logs):
+		i = max(k for k, x in enumerate(log) if isinstance(x, list) and x[0] == text)  # the denominator, after the formula
 		assert log[i - 1][0] == entry['ft'] and log[i + 1] == f'mask {text} >= {least}'
 	assert not [x for x in ndvi if isinstance(x, list)]
 
@@ -133,7 +149,7 @@ class _Image:
 		return self
 
 
-@pytest.mark.parametrize('entry', EVIS, ids=lambda e: e['sensor'])
+@pytest.mark.parametrize('entry', EVIS + RATIOS, ids=lambda e: f"{e['index']} {e['sensor']}")
 def test_the_images_of_the_package_carry_the_mask(entry, monkeypatch):
 	image = _Image()
 
@@ -147,7 +163,7 @@ def test_the_images_of_the_package_carry_the_mask(entry, monkeypatch):
 	monkeypatch.setattr(sensors, 'quality_mask', lambda *a: None)
 	monkeypatch.setattr(sensors, 'raw_collection', lambda *a: Collection())
 	sensors.collection(entry, None, '2021-01-01', '2021-02-01')
-	assert image.masks == [(entry['ft'], f"{entry['denominator']} >= 0.5")]
+	assert image.masks == [(entry['ft'], f"{entry['denominator']} >= {entry['min_denominator']}")]
 
 
 @pytest.mark.ee

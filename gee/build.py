@@ -58,7 +58,7 @@ FIELDS = ['ref', 'type', 'type_en', 'index', 'vname', 'vname_en', 'sensor', 'col
           'band', 'terrain', 'image_asset', 'theme', 'classes',  # classes: the key of the table of a categorical layer
           'circular',  # circular: an angle (ASPECT), whose conditions of where with min greater than max go across 0
           'product', 'hours',  # the QA of another product (the night LST of MODIS), the solar hours kept (ECOSTRESS)
-          'denominator', 'min_denominator']  # the EVI: no data where the denominator of ft is below it
+          'denominator', 'min_denominator']  # EVI, CLre, CLreB7, MSI: no data where the denominator of ft is below it
 LOGO_WIDTHS = [340, 340, 200]  # pixels of the logos of about.LOGOS in the app (the Code Editor shows them at their size)
 COMMUNITY_DOCS = community.SITE + '/projects/'  # where the pages of the datasets of the GEE Community Catalog are
 REPO = 'users/monitoreo-obsnev/monitoreo'  # the git repository of the scripts of the app in Earth Engine

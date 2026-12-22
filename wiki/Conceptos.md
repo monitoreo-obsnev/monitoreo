@@ -202,7 +202,11 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cómo se lee**: 0 sin vegetación (roca, suelo); crece con la clorofila, hasta 5 o más en vegetación densa y verde.
   Los valores negativos son agua o nieve.
 - **Cuidado**: B5 es de 20 m; con B8 (10 m), `CLre` mezcla dos resoluciones. No es la clorofila del agua: para esa,
-  NDCI o Chl-a.
+  NDCI o Chl-a. En los píxeles oscuros (bosques en laderas en sombra, en invierno) B5 está cerca de 0 y el cociente es
+  ruido que crece sin límite, así que los píxeles de cada imagen con un B5 menor que 0,01, más o menos el doble de la
+  [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662), no tienen dato. El umbral es
+  de MonitorEO. En invierno deja fuera bosque en sombra (el 5,7 % de los píxeles de una zona de Peneda-Gerês, el 9 % en
+  la Selva Negra), así que la media es la de las laderas con más luz; los valores justo por encima siguen siendo altos.
 
 ### WAVI: índice de vegetación ajustado al agua
 
@@ -374,7 +378,9 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   de 1,5 en vegetación seca y suelo desnudo (en torno a 0,9-1 en la roca y los canchales de la alta Sierra Nevada); no
   tiene límite superior.
 - **Cuidado**: es el LSWI visto al revés, con las mismas bandas (LSWI = (1 − MSI) / (1 + MSI)): no le añade
-  información, pero lo usan muchos estudios de sequía y perturbaciones.
+  información, pero lo usan muchos estudios de sequía y perturbaciones. Los píxeles de cada imagen con un infrarrojo
+  cercano menor que 0,01 (sombra profunda, agua) no tienen dato, como en el CLre: ahí el cociente es ruido y crece sin
+  límite.
 
 ### NDSI: índice de nieve de diferencia normalizada
 

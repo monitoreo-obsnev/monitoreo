@@ -1173,7 +1173,7 @@ var MonitorEO = (function () {
 	}
 
 	// sensors.denominator_mask: the pixels where the denominator of the formula of ENTRY is at least its min_denominator
-	// (the EVI of Sentinel-2 and Landsat: near 0 or below over snow and clouds that the filters miss), null if it has none
+	// (the EVI: near 0 or below over snow and clouds that the filters miss; CLre, CLreB7 and MSI: dark pixels), or null
 	function denominatorMask(entry, data, names) {
 		if (entry.min_denominator === null || entry.min_denominator === undefined) return null;
 		return data.expression(entry.denominator, names).gte(entry.min_denominator);

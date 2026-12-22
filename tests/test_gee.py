@@ -37,6 +37,9 @@ NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 
 CASES = {
+	# the CLre, without data where B5 is near 0: the shadow of the slopes of Peneda-Gerês in winter
+	'series_clre_s2_shadow': {'kind': 'series', 'region': {'bbox': [-8.18, 41.78, -8.12, 41.82]}, 'step': 'monthly',
+	                          'metric': 'mean', 'stat': 'mean', 'spec': {'ref': 158, 'period': ['2021-12-01', '2021-12-31']}},
 	# the EVI, without data where its denominator is near 0 or below: the snow in the shadow of the high Sierra Nevada
 	'series_evi_s2_snow_in_the_shadow': {'kind': 'series', 'region': LAGUNAS, 'step': 'daily', 'metric': 'mean',
 	                                     'stat': 'mean', 'spec': {'ref': 23, 'period': ['2021-11-24', '2021-11-30']}},

@@ -12,7 +12,7 @@
   "dr": "dates",
   "unit": "unit",
   "ft": "formula: a band, an expression of the bands, N(b1,b2) for the normalized difference, SCF(green,nir,swir1) for the snow of the snow cover frequency (sensors.SCF), or TWI(elevation band,upstream area band) for the topographic wetness index of MERIT Hydro, TWI(elv,upa) (sensors.TWI)",
-  "denominator": "the denominator of the formula ft, with the same band names, for min_denominator (EVI of Sentinel-2 and Landsat)",
+  "denominator": "the denominator of the formula ft, with the same band names, for min_denominator (EVI and MSI of Sentinel-2 and Landsat, CLre and CLreB7)",
   "min_denominator": "the pixels of each image whose denominator is below it have no data (see sensors.denominator_mask)",
   "scale": "scale factor of the bands",
   "offset": "offset of the bands",
@@ -3442,6 +3442,11 @@
    "de": "now",
    "vname": "Índice de clorofila del borde rojo",
    "ft": "B8 / B5 - 1",
+   "denominator": "B5",
+   "min_denominator": 0.01,
+   "notes": {
+    "ft": "No data where the red edge (B5) is below 0.01, about twice the uncertainty of a surface reflectance: in dark pixels (slopes in the shadow, water) the ratio is noise and grows without limit. The threshold is of MonitorEO."
+   },
    "f": "B8 / B5 - 1",
    "fe": 0,
    "QA": "#",
@@ -3581,6 +3586,11 @@
    "de": "now",
    "vname": "Índice de clorofila del borde rojo (B7)",
    "ft": "B7 / B5 - 1",
+   "denominator": "B5",
+   "min_denominator": 0.01,
+   "notes": {
+    "ft": "No data where the red edge (B5) is below 0.01, about twice the uncertainty of a surface reflectance: in dark pixels (slopes in the shadow, water) the ratio is noise and grows without limit. The threshold is of MonitorEO."
+   },
    "f": "B7 / B5 - 1",
    "fe": 0,
    "QA": "#",
@@ -3651,6 +3661,8 @@
    "de": "now",
    "vname": "Índice de estrés hídrico",
    "ft": "swir1 / nir",
+   "denominator": "nir",
+   "min_denominator": 0.01,
    "f": "SR_B6 / SR_B5",
    "fe": 0,
    "QA": "#",
@@ -3708,7 +3720,7 @@
    "type_de": "Water balance",
    "large_areas": true,
    "notes": {
-    "ft": "Moisture Stress Index (Hunt & Rock 1989): SWIR1 / NIR of the surface reflectance, the ratio of the middle infrared (1.6 µm), absorbed by the water of the leaves, to the near infrared, which it does not absorb. It grows as the leaves lose water: below about 1 in green, well watered vegetation; above about 1.5 in dry vegetation and bare soil (it has no upper limit). It is the inverse view of the LSWI and the NDMI, with the same bands: LSWI = (1 - MSI) / (1 + MSI)."
+    "ft": "Moisture Stress Index (Hunt & Rock 1989): SWIR1 / NIR of the surface reflectance, the ratio of the middle infrared (1.6 µm), absorbed by the water of the leaves, to the near infrared, which it does not absorb. It grows as the leaves lose water: below about 1 in green, well watered vegetation; above about 1.5 in dry vegetation and bare soil (it has no upper limit). It is the inverse view of the LSWI and the NDMI, with the same bands: LSWI = (1 - MSI) / (1 + MSI). No data where the near infrared is below 0.01, about twice the uncertainty of a surface reflectance: in dark pixels (slopes in the shadow, water) the ratio is noise and grows without limit. The threshold is of MonitorEO."
    }
   },
   {
@@ -3724,6 +3736,8 @@
    "de": "now",
    "vname": "Índice de estrés hídrico",
    "ft": "B11 / B8",
+   "denominator": "B8",
+   "min_denominator": 0.01,
    "f": "B11 / B8",
    "fe": 0,
    "QA": "#",
@@ -3781,7 +3795,7 @@
    "type_de": "Water balance",
    "large_areas": false,
    "notes": {
-    "ft": "Moisture Stress Index (Hunt & Rock 1989): SWIR1 / NIR of the surface reflectance, the ratio of the middle infrared (1.6 µm), absorbed by the water of the leaves, to the near infrared, which it does not absorb. It grows as the leaves lose water: below about 1 in green, well watered vegetation; above about 1.5 in dry vegetation and bare soil (it has no upper limit). It is the inverse view of the LSWI and the NDMI, with the same bands: LSWI = (1 - MSI) / (1 + MSI)."
+    "ft": "Moisture Stress Index (Hunt & Rock 1989): SWIR1 / NIR of the surface reflectance, the ratio of the middle infrared (1.6 µm), absorbed by the water of the leaves, to the near infrared, which it does not absorb. It grows as the leaves lose water: below about 1 in green, well watered vegetation; above about 1.5 in dry vegetation and bare soil (it has no upper limit). It is the inverse view of the LSWI and the NDMI, with the same bands: LSWI = (1 - MSI) / (1 + MSI). No data where the near infrared (B8) is below 0.01, about twice the uncertainty of a surface reflectance: in dark pixels (slopes in the shadow, water) the ratio is noise and grows without limit. The threshold is of MonitorEO."
    }
   },
   {

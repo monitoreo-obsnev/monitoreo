@@ -199,7 +199,11 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: 0 without vegetation (rock, soil); it grows with chlorophyll, up to 5 or more in dense green
   vegetation. Negative values are water or snow.
 - **Beware**: B5 is 20 m; with B8 (10 m), `CLre` mixes two resolutions. It is not the chlorophyll of water: for that,
-  NDCI or Chl-a.
+  NDCI or Chl-a. In dark pixels (forests on slopes in the shadow, in winter) B5 is near 0 and the ratio is noise that
+  grows without limit, so the pixels of each image with a B5 below 0.01, about twice the
+  [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662), have no data. The threshold is of
+  MonitorEO. In winter it leaves out forest in the shadow (5.7 % of the pixels of an area of Peneda-Gerês, 9 % in the
+  Black Forest), so the mean is that of the slopes with more light; the values just above it are still high.
 
 ### WAVI: Water Adjusted Vegetation Index
 
@@ -368,7 +372,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
 - **How to read it**: **higher is drier**: below about 1 in green, watered vegetation; above 1.5 in dry vegetation and
   bare soil (around 0.9-1 in the rock and scree of the high Sierra Nevada); it has no upper limit.
 - **Beware**: it is the LSWI seen the other way round, with the same bands (LSWI = (1 − MSI) / (1 + MSI)): it adds no
-  information to it, but many studies of drought and disturbances use it.
+  information to it, but many studies of drought and disturbances use it. The pixels of each image whose near infrared is
+  below 0.01 (deep shadow, water) have no data, as in the CLre: there the ratio is noise and grows without limit.
 
 ### NDSI: Normalized Difference Snow Index
 

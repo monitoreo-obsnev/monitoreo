@@ -14582,7 +14582,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B5",
    "dr": "28/03/2017-now",
    "fb": {
     "B5": "B5",
@@ -14597,7 +14597,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 5,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.01,
    "minp": 0,
    "offset": 0,
    "pm": [
@@ -14698,7 +14698,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B5",
    "dr": "28/03/2017-now",
    "fb": {
     "B5": "B5",
@@ -14713,7 +14713,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 5,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.01,
    "minp": 0,
    "offset": 0,
    "pm": [
@@ -14756,7 +14756,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "LANDSAT",
-   "denominator": null,
+   "denominator": "nir",
    "dr": "Landsat5 (1984/03/16-2012/05/05 ) - Landsat7 (1999/05/28-2003/05/31) - Landsat8 (2013/03/18 -now)-Landsat9 (2021/10/31-now)",
    "fb": {
     "nir": "nir",
@@ -14771,7 +14771,7 @@ var CATALOG = {
    "m": 30,
    "maxp": 2,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.01,
    "minp": 0.2,
    "offset": -0.2,
    "pm": [
@@ -14815,7 +14815,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B8",
    "dr": "28/03/2017-now",
    "fb": {
     "B11": "B11",
@@ -14830,7 +14830,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 2,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.01,
    "minp": 0.2,
    "offset": 0,
    "pm": [

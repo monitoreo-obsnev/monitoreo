@@ -969,8 +969,8 @@ def quality_mask(img, entry, quality):
 
 def denominator_mask(entry, data, names):
 	"""Mask of the pixels of DATA (the reflectance of an image; NAMES, {name of the formula: its band}) where the
-	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI of Sentinel-2
-	and Landsat), or None if the entry has none.
+	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI and the MSI of
+	Sentinel-2 and Landsat, the CLre and the CLreB7), or None if the entry has none.
 
 	The denominator of the EVI, NIR + 6 red - 7.5 blue + 1, is about 0.8 or more on vegetation, soil and water, but
 	the blue term takes it to 0 and below on bright targets that the pixel filters miss (above all, snow in the
@@ -980,7 +980,13 @@ def denominator_mask(entry, data, names):
 	of vegetation, so a range of valid values would not take it away. The threshold, 0.5, is of MonitorEO: in Sierra
 	Nevada, below it the EVI is far from the EVI2 (Jiang et al. 2008, without blue) and almost all the pixels are snow
 	(NDSI of at least 0.4). It keeps the EVI from exploding, whatever the pixel filters (also with that of snow off); it is
-	not a filter of snow: that with a denominator above 0.5 stays, with an EVI too high (quality snow_ndsi removes it)."""
+	not a filter of snow: that with a denominator above 0.5 stays, with an EVI too high (quality snow_ndsi removes it).
+
+	The CLre and the CLreB7 (over B5) and the MSI (over the NIR) are ratios to one reflectance, near 0 on dark pixels
+	(forests on slopes in the shadow, in winter; water). Theirs is 0.01: the uncertainty of a surface reflectance ρ is of
+	the order of 0.005 + 0.05 ρ (Vermote & Kotchenova 2008, https://doi.org/10.1029/2007JD009662), more than half of a
+	reflectance of 0.01, so that below it the ratio is noise. The mean CLre of an area of Peneda-Gerês (15 November 2021
+	to 31 January 2022) goes from 5.0 to 1.3 without 5.7 % of its pixels."""
 	if entry.get('min_denominator') is None:
 		return None
 	return data.expression(entry['denominator'], names).gte(entry['min_denominator'])
