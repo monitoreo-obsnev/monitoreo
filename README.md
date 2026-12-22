@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.147](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.147) · 2026-12-22 · package 0.3.157
 
 - **Assistant** (fix): After the recovery metrics, the assistant says whether each series dropped or rose, with the sign of its impact, instead of saying that the NDVI fell when it rose because the question asked how much it dropped.
 
