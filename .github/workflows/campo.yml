@@ -172,7 +172,9 @@ jobs:
   # no Mac in about 15 minutes: GitHub cancels the job ios, and another workflow runs it again when this run ends
   retry-ios:
     needs: ios
-    if: always() && needs.ios.result == 'cancelled'
+    # the result of a job without a Mac is "failure" here, although the API says "cancelled"; the other workflow looks at
+    # its steps to tell it from an error of the code, which it does not run again
+    if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.ios.result)
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

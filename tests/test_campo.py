@@ -223,6 +223,12 @@ def test_the_ipa_is_built_only_when_needed(tmp_path, changed, event, tag, build)
 	assert (tmp_path / 'out').read_text() == f'ios={build}\n'
 
 
+def test_a_build_without_a_mac_starts_the_retry():
+	"""GitHub gives "failure" as the result of a job that got no Mac (run 51105695530), not only "cancelled"."""
+	job = read(ROOT, '.github', 'workflows', 'campo.yml').split('  retry-ios:\n', 1)[1]
+	assert """if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.ios.result)""" in job
+
+
 @bash
 @pytest.mark.parametrize('run, no_mac, code, again', [
 	('completed failure 1 .github/workflows/campo.yml', 1, 0, True),
