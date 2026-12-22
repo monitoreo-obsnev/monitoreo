@@ -76,13 +76,19 @@ jobs:
 
           $notes"
           fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          attach() {  # the zip into the release that exists, and its notes if it has none
             gh release upload "$TAG" "$zip" --clobber
             if [ -z "$(gh release view "$TAG" --json body --jq .body)" ]; then
               gh release edit "$TAG" --notes "$notes"
             fi
-          else
-            gh release create "$TAG" "$zip" --title "MonitorEO $TAG" --notes "$notes"
+          }
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            attach
+          elif ! gh release create "$TAG" "$zip" --title "MonitorEO $TAG" --notes "$notes"; then
+            # another workflow of the same tag (the field app, the installers) created it in the meantime (v0.3.139)
+            gh release view "$TAG" >/dev/null 2>&1 || exit 1
+            echo "The release $TAG was created by another workflow meanwhile: attaching the zip to it"
+            attach
           fi
       - name: Upload the zip to plugins.qgis.org
         if: env.TAG != '' && env.QGIS_PLUGINS == 'true'

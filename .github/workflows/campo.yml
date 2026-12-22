@@ -83,7 +83,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MonitorEO $TAG" --notes ""
+          # created meanwhile by another workflow of the same tag: the release that exists
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MonitorEO $TAG" --notes "" || \
+            gh release view "$TAG" >/dev/null
           gh release upload "$TAG" MonitorEO-Campo-*.apk --clobber
 
   ios:
@@ -133,5 +135,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MonitorEO $TAG" --notes ""
+          # created meanwhile by another workflow of the same tag: the release that exists
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MonitorEO $TAG" --notes "" || \
+            gh release view "$TAG" >/dev/null
           gh release upload "$TAG" MonitorEO-Campo-*.ipa --clobber
