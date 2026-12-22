@@ -223,29 +223,25 @@ def test_the_ipa_is_built_only_when_needed(tmp_path, changed, event, tag, build)
 	assert (tmp_path / 'out').read_text() == f'ios={build}\n'
 
 
-def test_a_build_without_a_mac_starts_the_retry():
-	"""GitHub gives "failure" as the result of a job that got no Mac (run 51105695530), not only "cancelled"."""
-	job = read(ROOT, '.github', 'workflows', 'campo.yml').split('  retry-ios:\n', 1)[1]
-	assert """if: always() && contains(fromJSON('["failure", "cancelled"]'), needs.ios.result)""" in job
-
-
 @bash
-@pytest.mark.parametrize('run, no_mac, code, again', [
-	('completed failure 1 .github/workflows/campo.yml', 1, 0, True),
-	('completed failure 1 .github/workflows/campo.yml', 0, 0, False),    # the build had a Mac: an error of the code
-	('completed cancelled 1 .github/workflows/campo.yml', 1, 0, False),  # cancelled by someone
-	('completed failure 8 .github/workflows/campo.yml', 1, 1, False),    # the last attempt
-	('completed failure 1 .github/workflows/tests.yml', 1, 1, False)])
-def test_the_ipa_is_tried_again_only_without_a_mac(tmp_path, run, no_mac, code, again):
+@pytest.mark.parametrize('run, no_mac, again', [
+	('7 completed failure 1 v1.0', 1, True),
+	('7 completed failure 1 v1.0', 0, False),    # the build had a Mac: an error of the code
+	('7 completed cancelled 1 v1.0', 1, False),  # cancelled by someone
+	('7 queued none 2 v1.0', 1, False),          # already in the queue
+	('7 completed success 2 v1.0', 0, False),
+	('7 completed failure 24 v1.0', 1, False),   # the last attempt
+	('', 0, False)])
+def test_the_ipa_is_tried_again_only_without_a_mac(tmp_path, run, no_mac, again):
 	gh = tmp_path / 'gh'
-	gh.write_text('#!/bin/bash\ncase "$*" in\n  *rerun-failed-jobs*) touch "$DONE" ;;\n'
-	              f'  *jobs*) echo {no_mac} ;;\n  *) echo "{run}" ;;\nesac\n')
+	gh.write_text('#!/bin/bash\ncase "$*" in\n  *runs/7/rerun-failed-jobs*) touch "$DONE" ;;\n'
+	              f'  *runs/7/jobs*) echo {no_mac} ;;\n  *campo.yml/runs*) echo "{run}" ;;\n  *) exit 1 ;;\nesac\n')
 	gh.chmod(0o755)
-	env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', DONE=str(tmp_path / 'done'), RUN='r',
-	           MAX_ATTEMPTS='8', WAIT='0')
+	env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', DONE=str(tmp_path / 'done'), ACTIONS='a',
+	           MAX_ATTEMPTS='24')
 	r = subprocess.run(['bash', '-e', '-c', step('campo-retry-ios.yml', 'Run the iPhone build again')], env=env,
 	                   capture_output=True, text=True)
-	assert r.returncode == code, r.stderr
+	assert r.returncode == 0, r.stderr
 	assert (tmp_path / 'done').exists() == again
 
 
