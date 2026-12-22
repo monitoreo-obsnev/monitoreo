@@ -3212,15 +3212,24 @@ def test_the_model_reads_whether_the_recovery_dropped_or_rose(monkeypatch):
 	answer = {'title': 'Recovery', 'rows': rows, 'metrics': {}, 'unit': '[unitless]', 'event': '2017-04-25',
 	          'direction': None}
 	text = assistant.recovery_reading(answer)
-	assert '- affected (afectada): after the event the variable ROSE (increase): impact +0.1286 [unitless] (+19.1 %), ' \
-		'+6.01 MAD' in text
-	assert 'difference (afectada - control): after the event the variable DROPPED (decrease): impact -0.0545' in text
+	assert '- affected (afectada): after the event the variable ROSE (increase): impact +0.1286 (+19.1 %), +6.01 MAD' \
+		in text
+	assert 'difference (afectada - control): after the event the difference affected - control DROPPED (decrease): ' \
+		'impact -0.0545, -4.20 MAD' in text
 	assert 'whatever the user expected' in text and 'snowy winter' in text
 	forced = assistant.recovery_reading(dict(answer, direction='decrease', metrics={'affected': {'notes': [
 		'the median of the first year after the event is above the reference median, against the direction given '
 		'(decrease)']}}, rows=[dict(rows[0], direction='decrease', impact=-0.0807)]))
-	assert 'the direction decrease was given in the call: say so' in forced
-	assert 'DROPPED (decrease): impact -0.0807' in forced and 'BUT the median of its first year' in forced
+	assert 'the direction decrease was given in the call: tell the user' in forced
+	assert 'DROPPED (decrease): impact -0.0807' in forced and 'BUT its first year' in forced
+	# pairs: no metrics in the answer of the MCP server; a given direction against the sign of the impact tells it
+	pairs = [dict(rows[0], series='affected', region='p1', direction='decrease', impact=0.03 * k, impact_mad=float('nan'))
+	         for k in range(1, 61)]
+	text = assistant.recovery_reading({'rows': pairs, 'direction': 'decrease', 'unit': 'K'}, 2000)
+	assert 'impact +0.03 K (+19.1 %) (as the direction given; BUT' in text and 'nan' not in text
+	assert len(text) <= 2100 and text.rstrip().endswith('more series, in the table')
+	from monitoreo import mcp_server
+	assert "never from a question's wording" in ' '.join(mcp_server.recovery_metrics.__doc__.split())
 	assert assistant.recovery_reading({'rows': [{'series': 'affected'}]}) == '' == assistant.recovery_reading([])
 
 	class Told(FakeAssistant):
