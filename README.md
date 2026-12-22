@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.138](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.138) · 2026-12-22 · package 0.3.148
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The map of standardized anomalies of a comparison of periods takes `detrend` (`--detrend`; off by default): the other period against the prediction of the least-squares line of the reference years for its mean year, in units of the residual standard deviation, with the p-value of that prediction (n - 2 degrees of freedom, Draper & Smith 1998), for references with a trend that goes on; it needs at least 4 reference years and is less powerful, since the line is extrapolated.
 - **Assistant** (fix): a layer uploaded as a file no longer fails with «PROJ: proj_create_from_database» when the conda environment was not activated (the MCP server gets PROJ_DATA and GDAL_DATA), and the same file uploaded again is the layer it already was, not a copy `_2`.
