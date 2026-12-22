@@ -177,7 +177,15 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **Beware**: it was designed to saturate less than the NDVI in dense vegetation
   ([Huete et al., 2002](https://doi.org/10.1016/S0034-4257(02)00096-2)), but not every study finds that it detects
   changes better ([Hilker et al., 2015](https://doi.org/10.1016/j.rse.2015.05.020)): do not choose it for that alone.
-  It is more sensitive to errors in the blue band.
+  It is more sensitive to errors in the blue band. Over bright targets that the pixel filters miss (snow in the shadow
+  of the relief, clouds) the blue term takes the denominator to 0 or below, and the EVI has no meaning: it explodes, or
+  gives snow the value of vegetation. That is why, in Sentinel-2 and Landsat, the pixels of each image whose denominator
+  is below 0.5 have no data. The threshold is of MonitorEO, not of the article: in Sierra Nevada (November 2021) it left
+  out 5 % of the pixels that passed the filters, 98 % of them snow (NDSI of 0.4 or more), and in early summer almost
+  none; on grassland, maize and tropical forest, less than 0.2 %. It applies with the snow filter off
+  too, and it is **not a snow filter**: the snow with a higher denominator stays, with an EVI too high. In places and
+  seasons with snow, add the snow filter by the NDSI (`snow_ndsi`) or use the NDVI, and do not mix EVI files of before
+  and after this change (version 0.3.140) in a series.
 
 ### CLre and CLreB7: Red-edge Chlorophyll Index
 
@@ -191,7 +199,13 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: 0 without vegetation (rock, soil); it grows with chlorophyll, up to 5 or more in dense green
   vegetation. Negative values are water or snow.
 - **Beware**: B5 is 20 m; with B8 (10 m), `CLre` mixes two resolutions. It is not the chlorophyll of water: for that,
-  NDCI or Chl-a.
+  NDCI or Chl-a. In dark pixels (forests on slopes in the shadow, in winter) B5 is near 0 and the ratio is noise that
+  grows without limit, so the pixels of each image with a B5 below 0.01, about twice the
+  [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662), have no data. The threshold is of
+  MonitorEO. In winter it leaves out forest in the shadow (5.7 % of the pixels of an area of Peneda-Gerês, 9 % in the
+  Black Forest), so the mean is that of the slopes with more light; the values just above it are still high. Some pixels lose all the
+  data of a winter (in Peneda-Gerês, December 2023, the coverage went from 97.5 to 89.3 %): with a changing coverage,
+  part of a winter trend may not be of the vegetation.
 
 ### WAVI: Water Adjusted Vegetation Index
 
@@ -360,7 +374,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
 - **How to read it**: **higher is drier**: below about 1 in green, watered vegetation; above 1.5 in dry vegetation and
   bare soil (around 0.9-1 in the rock and scree of the high Sierra Nevada); it has no upper limit.
 - **Beware**: it is the LSWI seen the other way round, with the same bands (LSWI = (1 − MSI) / (1 + MSI)): it adds no
-  information to it, but many studies of drought and disturbances use it.
+  information to it, but many studies of drought and disturbances use it. The pixels of each image whose near infrared is
+  below 0.01 (deep shadow, water) have no data, as in the CLre: there the ratio is noise and grows without limit.
 
 ### NDSI: Normalized Difference Snow Index
 
