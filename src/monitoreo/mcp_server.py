@@ -1312,10 +1312,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	"""Severity and recovery after a disturbance (fire, frost, avalanche, pest) on the date event, with the
 	metrics of Marcos et al. (2023): the time series of the variable over the region from
 	start to end (step "monthly" is the best; start at least reference_years before the event), decomposed with a robust
-	STL, and for the affected area: the reference (median ± MAD of the years before), the severity S95 and the impact
-	(% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference: the recovery
-	time; empty if not recovered), RET (years to a new equilibrium), the share of the loss recovered, the anomalies
-	after the event and the trends of the yearly means. The region
+	STL, and for the affected area: the reference (median ± MAD before), S95, severity, the impact (extreme − median;
+	% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference; empty if not
+	recovered), RET (years to a new equilibrium), the share of the loss recovered, the anomalies after the event and
+	the trends of the yearly means. The region
 	has the affected area and, better, a control area (unburned land near it, of the same vegetation) as two features:
 	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
 	and the difference affected - control (BACI), which removes the climate of the region. Or ring true (or its options,
@@ -1521,8 +1521,8 @@ def compare_map(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 percentiles: Optional[List[float]] = None, z: bool = False, fdr: Optional[float] = None,
                 detrend: bool = False):
 	"""Map of the difference between the variable aggregated over another period (other_start to other_end) and
-	over the reference period (start to end), e.g. the median NDVI of 2023 minus that of 2018-2021; z true: in standard
-	deviations of the years of the reference (at least 3), no temporal; detrend true: against their line. Returns the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview; percentiles (default
+	over the reference period (start to end); z true: in standard deviations of the reference years (at least 3), no
+	temporal; detrend true: against their line. Returns the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview; percentiles (default
 	[1, 99]) or vmin and vmax: its colour ramp. Required: region, start, end, other_start and other_end, and variable
 	and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,

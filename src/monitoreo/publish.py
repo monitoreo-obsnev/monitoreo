@@ -188,7 +188,7 @@ BANDS = {
 	'reference_mad': ('Reference: median absolute deviation of the years before the event', '{u}'),
 	'S95': ('Severity S95: the reference median minus the percentile 95 of the year after the event (Marcos et al. '
 	        '2023; with one value a year, as the impact)', '{u}'),
-	'impact': ('Impact: the reference median minus the value of the year after the event (positive: a loss)', '{u}'),
+	'impact': ('Impact: the value of the year after the event minus the reference median (negative: a loss)', '{u}'),
 	'impact_pct': ('Impact: the value of the year after the event minus the reference median, in % of it', '%'),
 	'impact_mad': ('Impact: the value of the year after the event minus the reference median, in MADs (negative: a '
 	               'decrease)', ''),
@@ -229,10 +229,10 @@ COMPARISON_BANDS = ('difference', 'reference', 'other', 'reference_std')
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
 DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'S95', 'impact', 'impact_pct', 'impact_mad')
-# with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red) and the impact of a
-# recovery_map (the reference minus the year after the event: positive, a loss, in red); impact_pct and impact_mad
-# (the year after minus the reference: negative, a loss) keep it (red, a decrease)
-REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'S95', 'impact')
+# with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red) and the S95 of a
+# recovery_map (the reference minus the year after the event: positive, a loss, in red); impact, impact_pct and
+# impact_mad (the year after minus the reference: negative, a loss) keep it (red, a decrease)
+REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'S95')
 # the categorical bands: their codes, labels and colours (direction of a recovery_map: a decrease in red)
 CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso', '#d73027'), (1, 'Increase', 'Aumento', '#1a9850')]}
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
@@ -280,7 +280,7 @@ BANDS_ES = {
 	'reference_mad': ('Referencia: desviación absoluta mediana de los años anteriores al evento', '{u}'),
 	'S95': ('Severidad S95: la mediana de referencia menos el percentil 95 del año siguiente al evento (Marcos et al. '
 	        '2023; con un valor al año, como el impacto)', '{u}'),
-	'impact': ('Impacto: la mediana de referencia menos el valor del año siguiente al evento (positivo: una pérdida)',
+	'impact': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia (negativo: una pérdida)',
 	           '{u}'),
 	'impact_pct': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en % de ella', '%'),
 	'impact_mad': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en MAD (negativo: '

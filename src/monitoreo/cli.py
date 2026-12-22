@@ -1925,8 +1925,18 @@ def _recovery(args, services, progress):
 		                                placebo=args.placebo, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
-	_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'impact_pct', 'DIT_years', 'RRT_years', 'RET_years',
-	                           'recovered_pct'])
+	if JSON_TABLES is not None:  # --json: every column of the table (those of the CSV), and the checks of the control
+		_table(res['rows'], services.RECOVERY_COLUMNS)
+		for k in ('pre_fit', 'gaps', 'placebo'):
+			got = {f"{p['affected']} | {p['control']}": p[k] for p in res['pairs'] if p.get(k)} if res.get('pairs') \
+			      else res.get(k)
+			if got:
+				JSON_TABLES[k] = _plain(got)
+		if res.get('ring'):
+			JSON_TABLES['ring'] = _plain({k: v for k, v in res['ring'].items() if k != 'where'})
+	else:
+		_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'severity',
+		       'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct'])
 	if res.get('ring'):
 		_balance(res['ring'].get('balance'))
 	fits = [(f"{p['affected']} | {p['control']}", p.get('pre_fit')) for p in res.get('pairs') or []] or \

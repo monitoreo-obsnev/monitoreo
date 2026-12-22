@@ -58,6 +58,11 @@ def test_the_metrics_of_a_drop_and_its_recovery():
 		return 0.6 - loss + _season(i) + noise[i]
 	m = recovery.of_series(_monthly(2005, 12, f), 'monthly', event)
 	assert m['direction'] == 'decrease' and 0.2 < m['S95'] < 0.35 and m['impact_pct'] < -30
+	# one sign for the three impacts (negative: a decrease), and the severity is S95 in a decrease
+	assert m['impact'] < 0 and m['impact_mad'] < 0 and m['severity'] == m['S95'] > 0
+	rise = recovery.of_series([dict(r, value=1.2 - r['value']) for r in _monthly(2005, 12, f)], 'monthly', event)
+	assert rise['direction'] == 'increase' and rise['impact'] > 0 and rise['impact_pct'] > 0 and rise['severity'] > 0
+	assert rise['severity'] == pytest.approx(-rise['S05'])
 	assert 0 <= m['DIT_years'] < 1 and 3 < m['RRT_years'] < 5 and m['recovered_pct'] > 90
 	assert m['reference']['from'] >= '2007-07-01' and m['gaps'] == 0
 	assert m['trends']['before']['n'] == 5 and m['anomalies']['z_min_first_year'] < -2
@@ -347,7 +352,7 @@ def test_an_annual_series_has_not_the_year_of_the_event_in_its_reference():
 	rows = [{'date': f'{y}-01-01', 'value': v} for y, v in values.items()]
 	m = recovery.of_series(rows, 'annual', dt.date(2010, 8, 1))
 	assert m['reference']['from'] == '2007-07-01' and m['reference']['to'] == '2009-07-01'
-	assert m['reference']['median'] == 1.0 and m['impact'] == pytest.approx(0.6) and m['direction'] == 'decrease'
+	assert m['reference']['median'] == 1.0 and m['impact'] == pytest.approx(-0.6) and m['direction'] == 'decrease'
 	assert m['anomalies']['reference_years'] == list(range(2000, 2010))
 def test_how_the_control_followed_the_affected_area_before_the_event():
 	"""pre_fit: the correlation of the anomalies (the seasons out: two series with the same season and independent
