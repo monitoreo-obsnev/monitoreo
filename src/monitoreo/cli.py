@@ -2347,7 +2347,9 @@ def _mcp(args):
 	if not args.no_update:
 		from . import update
 		if update.ensure_latest('mcp,plot') == 'updated':
-			cmd = [sys.executable, '-m', 'monitoreo.cli', 'mcp', '--no-update']
+			# -P: without the current folder in the path, whose files could take the place of the modules of Python
+			cmd = [sys.executable] + (['-P'] if sys.version_info >= (3, 11) else []) + \
+			      ['-m', 'monitoreo.cli', 'mcp', '--no-update']
 			if os.name == 'nt':  # no exec on Windows: run it with the same stdin and stdout
 				sys.exit(subprocess.call(cmd))
 			os.execv(sys.executable, cmd)

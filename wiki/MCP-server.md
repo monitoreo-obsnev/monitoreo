@@ -22,12 +22,12 @@ Windows and macOS, from the Earth Engine account to the first question to Claude
 
 1. Install the MonitorEO Python environment and, to use your Earth Engine account, authenticate
    ([Python package](Python-package#installation)).
-2. Find the path of the `monitoreo` command of the environment:
+2. Find the path of the Python of the environment, which starts the server:
 
    ```bash
    conda activate monitoreo
-   which monitoreo        # macOS and Linux: e.g. /Users/ana/miniforge3/envs/monitoreo/bin/monitoreo
-   where monitoreo        # Windows: e.g. C:\Users\ana\miniforge3\envs\monitoreo\Scripts\monitoreo.exe
+   which python           # macOS and Linux: e.g. /Users/ana/miniforge3/envs/monitoreo/bin/python
+   where python           # Windows: e.g. C:\Users\ana\miniforge3\envs\monitoreo\python.exe (the first one)
    ```
 
 3. Add the server to your assistant (below).
@@ -43,8 +43,8 @@ Windows: **☰** menu > **File**), which opens the folder of `claude_desktop_con
 {
   "mcpServers": {
     "monitoreo": {
-      "command": "/Users/ana/miniforge3/envs/monitoreo/bin/monitoreo",
-      "args": ["mcp"],
+      "command": "/Users/ana/miniforge3/envs/monitoreo/bin/python",
+      "args": ["-P", "-m", "monitoreo.cli", "mcp"],
       "env": {
         "EE_PROJECT": "mi-proyecto-ee",
         "MONITOREO_OUTPUT": "/Users/ana/MonitorEO",
@@ -55,7 +55,9 @@ Windows: **☰** menu > **File**), which opens the folder of `claude_desktop_con
 }
 ```
 
-On Windows, the backslashes of the path are doubled: `"C:\\Users\\ana\\miniforge3\\envs\\monitoreo\\Scripts\\monitoreo.exe"`.
+With Python 3.9 or 3.10, remove `"-P", ` (the environment of MonitorEO has Python 3.12).
+
+On Windows, the backslashes of the path are doubled: `"C:\\Users\\ana\\miniforge3\\envs\\monitoreo\\python.exe"`.
 
 Close Claude Desktop completely (macOS: `Cmd+Q`; Windows: **☰ > File > Exit**, closing the window is not enough) and
 open it again. MonitorEO appears under the **+** button of the text box > **Connectors**.
@@ -63,13 +65,13 @@ open it again. MonitorEO appears under the **+** button of the text box > **Conn
 ### Claude Code
 
 ```bash
-claude mcp add monitoreo -e EE_PROJECT=mi-proyecto-ee -e PYTHONNOUSERSITE=1 -- /ruta/a/envs/monitoreo/bin/monitoreo mcp
+claude mcp add monitoreo -e EE_PROJECT=mi-proyecto-ee -e PYTHONNOUSERSITE=1 -- /ruta/a/envs/monitoreo/bin/python -P -m monitoreo.cli mcp
 ```
 
 ### Other clients
 
-Any MCP client that launches local servers (stdio) works, with the `monitoreo` command, the `mcp` argument and the
-environment variables above.
+Any MCP client that launches local servers (stdio) works, with the Python of the environment, the arguments
+`-P -m monitoreo.cli mcp` and the environment variables above.
 
 ### Environment variables
 
@@ -84,6 +86,16 @@ environment variables above.
 At start, `monitoreo mcp` checks whether there is a newer version on GitHub and, if there is, installs it in its
 environment and starts with it. Without a connection, it starts with the installed one. `monitoreo mcp --no-update`
 skips the check. A development copy (`pip install -e`) is not updated.
+
+If several processes start at once (Claude Desktop opens one for the chat and others for Cowork and Code), only one
+updates the environment and the others wait for it.
+
+**Does your configuration start `.../bin/monitoreo` (or `monitoreo.exe`) with `"args": ["mcp"]`?** It still works, but
+it is better to change it to the one above. When it updates, pip removes the command `monitoreo` and writes it again: if
+something cuts it at that moment (e.g. the computer turns off), the command is lost and the server no longer starts
+([how to repair it](Troubleshooting#python-and-mcp)). pip does not touch the Python of the environment, so with it the
+server usually repairs itself the next time it starts. `-P` (Python 3.11 or later) keeps the files of the folder where
+the client starts it from taking the place of the modules of Python.
 
 ## Step-by-step installation (without knowing how to program)
 
@@ -230,19 +242,19 @@ A table should appear with the protected areas called Sierra Nevada. If an error
 
 ### Step 6. Add MonitorEO to Claude Desktop
 
-1. Copy the full path of MonitorEO, which this command gives. Windows (Miniforge Prompt, with `monitoreo` activated):
+1. Copy the full path of the Python of MonitorEO, which this command gives. Windows (Miniforge Prompt, with `monitoreo` activated):
 
    ```bash
-   where monitoreo
+   where python
    ```
 
-   it prints something like `C:\Users\ana\miniforge3\envs\monitoreo\Scripts\monitoreo.exe`. macOS and Linux:
+   the first line is something like `C:\Users\ana\miniforge3\envs\monitoreo\python.exe`. macOS and Linux:
 
    ```bash
-   ls ~/miniforge3/envs/monitoreo/bin/monitoreo
+   ls ~/miniforge3/envs/monitoreo/bin/python
    ```
 
-   it prints something like `/Users/ana/miniforge3/envs/monitoreo/bin/monitoreo`.
+   it prints something like `/Users/ana/miniforge3/envs/monitoreo/bin/python`.
 
 2. In Claude Desktop, open the settings from the menu of the application, not from the conversation window: on macOS,
    the **Claude** menu at the top of the screen > **Settings…**; on Windows, the **☰** menu at the top left > **File** >
@@ -257,8 +269,8 @@ A table should appear with the protected areas called Sierra Nevada. If an error
    {
      "mcpServers": {
        "monitoreo": {
-         "command": "/Users/ana/miniforge3/envs/monitoreo/bin/monitoreo",
-         "args": ["mcp"],
+         "command": "/Users/ana/miniforge3/envs/monitoreo/bin/python",
+         "args": ["-P", "-m", "monitoreo.cli", "mcp"],
          "env": {
            "EE_PROJECT": "my-ee-project",
            "PYTHONNOUSERSITE": "1"
@@ -274,8 +286,8 @@ A table should appear with the protected areas called Sierra Nevada. If an error
    {
      "mcpServers": {
        "monitoreo": {
-         "command": "C:\\Users\\ana\\miniforge3\\envs\\monitoreo\\Scripts\\monitoreo.exe",
-         "args": ["mcp"],
+         "command": "C:\\Users\\ana\\miniforge3\\envs\\monitoreo\\python.exe",
+         "args": ["-P", "-m", "monitoreo.cli", "mcp"],
          "env": {
            "EE_PROJECT": "my-ee-project",
            "PYTHONNOUSERSITE": "1"
@@ -307,8 +319,8 @@ A table should appear with the protected areas called Sierra Nevada. If an error
    {
      "mcpServers": {
        "monitoreo": {
-         "command": "/Users/ana/miniforge3/envs/monitoreo/bin/monitoreo",
-         "args": ["mcp"],
+         "command": "/Users/ana/miniforge3/envs/monitoreo/bin/python",
+         "args": ["-P", "-m", "monitoreo.cli", "mcp"],
          "env": {"EE_PROJECT": "my-ee-project", "PYTHONNOUSERSITE": "1"}
        }
      },

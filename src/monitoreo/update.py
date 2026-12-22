@@ -4,8 +4,17 @@ The tools that run from an installed copy call ensure_latest() when they start (
 they always compute with the last version: if the installed commit is not the last one of GitHub, that version is
 installed with pip in the same Python. Only a copy installed in site-packages is replaced: a clone, an editable
 install (`pip install -e`, for development) or a copy inside another program (the QGIS plugin) is left as it is.
+
+pip removes the command `monitoreo` of the environment and then writes it again. An update cut between both leaves the
+environment without it, and a client that starts that command (`.../bin/monitoreo mcp`) cannot start again. So only one
+process updates an environment at a time (_alone), and pip goes on to its end when the program that started it is closed
+(_pip). What nothing here can avoid (a power cut) is repaired by the next start with the Python of the environment
+(`python -m monitoreo.cli mcp`), which pip never removes, unless the files of the package were left halfway too: then
+it has to be installed by hand (wiki, Troubleshooting).
 """
 
+import contextlib
+import errno
 import importlib
 import importlib.metadata
 import json
@@ -13,11 +22,14 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 import urllib.parse
 import urllib.request
 
 REPO = 'monitoreo-obsnev/monitoreo'
 BRANCH = 'main'
+WAIT = 300  # seconds that a process waits for the update of another one, at most
 
 
 def _stderr(msg):
@@ -68,14 +80,79 @@ def requirement(commit, extras=''):
 	return f"monitoreo{'[' + extras + ']' if extras else ''} @ https://github.com/{REPO}/archive/{commit}.zip"
 
 
-def _pip(*args):
-	# pip writes to stderr only: the MCP server talks to its client through stdout. Its stderr too, as without a
-	# console (pythonw.exe, the assistant on Windows) a stream that is not given here is a pipe closed at its other
-	# end: then what pip writes there makes it end with the status 120, even when it has installed the package (as
-	# its warning that the folder of monitoreo.exe is not in the PATH, which nothing needs: not written)
-	out = sys.stderr if sys.stderr is not None else subprocess.DEVNULL
-	subprocess.run([sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location',
-	                '--quiet', *args], check=True, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
+def _try_lock(f):
+	"""Lock the open file F for this process: False if another one has it. The system frees it when the process ends,
+	however it ends."""
+	try:
+		if os.name == 'nt':
+			import msvcrt
+			f.seek(0)
+			msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+		else:
+			import fcntl
+			fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+	except OSError as e:
+		if e.errno in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+			return False
+		raise
+	return True
+
+
+@contextlib.contextmanager
+def _alone(log=_stderr, wait=None):
+	"""Only one process at a time updates the environment (Claude Desktop starts a server for the chat and others for
+	Cowork and Code; the assistant is another): the others wait here until it ends, WAIT seconds at most. Yields the
+	open file of the lock, that pip keeps too (see _pip); None if the environment cannot have it (a folder without
+	permission to write, a network disk without locks): then the update goes on as if it were alone. Raises
+	TimeoutError if the other does not end."""
+	try:
+		f = open(os.path.join(sys.prefix, '.monitoreo-update.lock'), 'a+b')
+	except OSError:
+		yield None
+		return
+	with f:
+		end, told = time.monotonic() + (WAIT if wait is None else wait), False
+		while True:
+			try:
+				locked = _try_lock(f)
+			except OSError:
+				locked = None
+			if locked is not False:
+				break
+			if time.monotonic() > end:
+				raise TimeoutError('another process is still updating it')
+			if not told:
+				log('monitoreo: another process is updating it, waiting...')
+				told = True
+			time.sleep(0.3)
+		yield f if locked else None
+
+
+def _pip(*args, lock=None):
+	"""pip install ARGS, to its end even if this program is closed meanwhile (the MCP client closes its server, Ctrl+C):
+	on macOS and Linux it runs in a session of its own, which the signals to the group of this program do not reach,
+	and with the LOCK of _alone, so that it is not freed until pip ends; on Windows, in a group of its own, which
+	Ctrl+C does not reach."""
+	# what pip writes goes to a file and then to stderr: the MCP server talks to its client through stdout, and a pipe
+	# whose other end closes (the client, or pythonw.exe, the assistant on Windows, which has no console) would make pip
+	# fail when it writes there, even its warnings
+	if os.name == 'nt':
+		own = {'creationflags': subprocess.CREATE_NEW_PROCESS_GROUP}
+	else:
+		own = {'start_new_session': True, 'pass_fds': [lock.fileno()] if lock else []}
+	cmd = [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-warn-script-location', '--quiet',
+	       *args]
+	with tempfile.TemporaryFile() as out:
+		try:
+			# not subprocess.run, which kills pip if Ctrl+C stops this program
+			code = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, **own).wait()
+			if code:
+				raise subprocess.CalledProcessError(code, cmd)
+		finally:
+			out.seek(0)
+			text = out.read().decode(errors='replace').strip()
+			if text and sys.stderr is not None:
+				_stderr(text)
 
 
 def missing(extras=''):
@@ -125,7 +202,8 @@ def ensure_latest(extras='', log=_stderr, installing=None):
 		if lacking:  # installed by another program with other extras, or without PyPI then: those it lacks
 			log(f"monitoreo: installing what it needs and is missing: {', '.join(lacking)}...")
 			try:
-				_pip(requirement(sha, extras))
+				with _alone(log) as lock:
+					_pip(requirement(sha, extras), lock=lock)
 			except (OSError, subprocess.CalledProcessError) as e:
 				log(f"monitoreo: cannot install {', '.join(lacking)} ({e})")
 		return 'current'
@@ -133,8 +211,19 @@ def ensure_latest(extras='', log=_stderr, installing=None):
 	if installing:
 		installing()
 	try:
-		_pip('--force-reinstall', '--no-deps', requirement(sha))  # the version number may be the same as the installed one
-		_pip(requirement(sha, extras))  # the dependencies that are missing, if any
+		with _alone(log) as lock:
+			importlib.invalidate_caches()
+			before = installed()
+			if before in (inst, None):  # None: the update of another process was cut
+				# first with its dependencies: if it is cut here, the next start does not take it for the last version
+				# without having them
+				_pip(requirement(sha, extras), lock=lock)
+				importlib.invalidate_caches()
+				now = installed()
+				if not (now and now[1] == sha):  # pip leaves the installed one if its version number is the same
+					_pip('--force-reinstall', '--no-deps', requirement(sha), lock=lock)
+			elif missing(extras):  # another process has updated it while this one waited, maybe to a later version
+				_pip(requirement(before[1] or sha, extras), lock=lock)
 	except (OSError, subprocess.CalledProcessError) as e:
 		log(f'monitoreo: cannot install the last version of GitHub ({e}); using the installed one')
 		return 'offline'
