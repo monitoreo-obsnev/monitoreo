@@ -1,14 +1,18 @@
 # Field app, retry: runs again the iPhone build of the last release (workflow Field app, campo.yml) when GitHub had no
 # Mac for it. In times of high demand GitHub cancels a job that waits about 15 minutes for a macOS runner ("The job was
 # not acquired by Runner of type hosted"), without running any of its steps, and the release is left without its .ipa.
-# It looks twice an hour instead of being started by the build: a job of campo.yml that needs the job ios is skipped when
-# that job gets no Mac, even with if: always() (runs 51105695530 and 51111478053).
+# It starts with each tag, at the same time as the build, and watches it for almost 6 hours (the most a job can last). It
+# is a workflow of its own because a job of campo.yml that needs the job ios is skipped when that job gets no Mac, even
+# with if: always() (runs 51105695530 and 51111478053). The schedule goes on after those hours, when GitHub runs it: it
+# starts the scheduled workflows of this repository hours late, or not at all, so nothing depends on it.
 # Only the last tag: users download the .ipa of the last release, and more builds would compete for the same Macs. It
 # never runs again a build that did start and failed (an error of the code), nor a run that someone cancelled, and it
 # stops after MAX_ATTEMPTS attempts.
 name: Field app, retry
 
 on:
+  push:
+    tags: ['v*']
   schedule:
     - cron: '17,47 * * * *'
   workflow_dispatch:
@@ -18,27 +22,35 @@ permissions:
 
 concurrency:
   group: campo-retry
+  cancel-in-progress: true  # the new one goes on watching, the newer tag if there is one
 
 jobs:
   retry:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 355
     steps:
       - name: Run the iPhone build again
         env:
           GH_TOKEN: ${{ github.token }}
           ACTIONS: repos/${{ github.repository }}/actions
           MAX_ATTEMPTS: '24'
+          CHECKS: '170'
+          WAIT: '120'  # seconds before each check; the first one lets the build of the tag start
         run: |
-          last=$(gh api "$ACTIONS/workflows/campo.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.head_branch // "" | test("^v[0-9]"))][0] // empty | [.id, .status, .conclusion // "none", .run_attempt, .head_branch] | join(" ")')
-          if [ -z "$last" ]; then echo "No recent run of a tag"; exit 0; fi
-          read -r run status conclusion attempt tag <<< "$last"
-          echo "$tag: run $run, attempt $attempt, $status, $conclusion"
-          if [ "$status $conclusion" != "completed failure" ]; then echo "Nothing to retry"; exit 0; fi
-          no_mac=$(gh api "$ACTIONS/runs/$run/jobs" --jq '[.jobs[] | select(.name == "ios" and .conclusion == "cancelled" and (.steps | length) == 0)] | length')
-          if [ "$no_mac" = 0 ]; then echo "Nothing to retry: the iPhone build had a Mac"; exit 0; fi
-          if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
-            echo "::warning::No Mac for the iPhone build of $tag in $attempt attempts: run its failed jobs again by hand"; exit 0
-          fi
-          gh api -X POST "$ACTIONS/runs/$run/rerun-failed-jobs" --silent
-          echo "Attempt $((attempt + 1)) of the iPhone build of $tag started"
+          for _ in $(seq "$CHECKS"); do
+            sleep "$WAIT"
+            # an answer that does not come (a passing error of GitHub) is asked again in the next check
+            last=$(gh api "$ACTIONS/workflows/campo.yml/runs?per_page=50" --jq '[.workflow_runs[] | select(.head_branch // "" | test("^v[0-9]"))][0] // empty | [.id, .status, .conclusion // "none", .run_attempt, .head_branch] | join(" ")') || continue
+            if [ -z "$last" ]; then echo "No recent run of a tag"; exit 0; fi
+            read -r run status conclusion attempt tag <<< "$last"
+            echo "$tag: run $run, attempt $attempt, $status, $conclusion"
+            if [ "$status" != completed ]; then continue; fi
+            if [ "$conclusion" != failure ]; then echo "Nothing to retry"; exit 0; fi
+            no_mac=$(gh api "$ACTIONS/runs/$run/jobs" --jq '[.jobs[] | select(.name == "ios" and .conclusion == "cancelled" and (.steps | length) == 0)] | length') || continue
+            if [ "$no_mac" = 0 ]; then echo "Nothing to retry: the iPhone build had a Mac"; exit 0; fi
+            if [ "$attempt" -ge "$MAX_ATTEMPTS" ]; then
+              echo "::warning::No Mac for the iPhone build of $tag in $attempt attempts: run its failed jobs again by hand"; exit 0
+            fi
+            gh api -X POST "$ACTIONS/runs/$run/rerun-failed-jobs" --silent || continue
+            echo "Attempt $((attempt + 1)) of the iPhone build of $tag started"
+          done
