@@ -6139,7 +6139,7 @@ var MonitorEO = (function () {
 
 	// control.is_strata: whether the condition C of where is that of the strata of a control ring
 	function isStrata(c) {
-		return !!c && typeof c === 'object' && !Array.isArray(c) && c.hasOwnProperty('strata');
+		return !!c && typeof c === 'object' && !Array.isArray(c) && c.strata !== undefined && c.strata !== null;
 	}
 
 	// control.strata_codes: ee.Image of the stratum of each pixel: its band of elevation from BASE in steps of STEP, times

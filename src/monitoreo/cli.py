@@ -1844,7 +1844,7 @@ def _compute(args, services):
 	if args.cmd == 'breaks-map':
 		try:
 			res = services.breaks_map(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
-			                          season=args.season, resolution=args.resolution, direction=args.direction,
+			                          resolution=args.resolution, direction=args.direction,
 			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments,
 			                          recovery_threshold=args.recovery_threshold, pval_threshold=args.pval_threshold,
 			                          path=args.out, where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection

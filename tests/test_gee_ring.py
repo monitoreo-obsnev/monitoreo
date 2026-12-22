@@ -321,3 +321,31 @@ def test_the_panel_has_the_ring_in_both_languages():
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:
 		app = f.read()
 	assert 'function checkRing(' in app and 'ringOn' in app  # built
+
+
+ISSTRATA = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+function bare(o) {  // an object without Object.prototype, as some of the sandbox of the Earth Engine app
+	var b = Object.create(null);
+	Object.keys(o).forEach(function (k) { b[k] = o[k]; });
+	return b;
+}
+var lc = {landcover: 'CORINE', year: 2018, exclude: ['water']}, st = {strata: {elevation_step: 100}};
+process.stdout.write(JSON.stringify([mo.isStrata(lc), mo.isStrata(st), mo.isStrata(bare(lc)), mo.isStrata(bare(st)),
+	mo.isStrata({strata: null}), mo.isStrata(null), mo.isStrata([1]), mo.isStrata('strata')]));
+"""
+
+
+@node
+def test_a_condition_without_the_methods_of_object_is_no_strata():
+	"""mo.isStrata reads the key strata of each condition of where without calling its hasOwnProperty: in the Earth
+	Engine app, a map with the land cover mask gave «c.hasOwnProperty is not a function» (app 0.3.147 to 0.3.155)."""
+	run = subprocess.run(['node', '-e', ISSTRATA, GEE], capture_output=True, text=True, timeout=300)
+	assert run.returncode == 0, run.stderr
+	assert json.loads(run.stdout) == [False, True, False, True, False, False, False, False]
