@@ -184,6 +184,65 @@ def test_the_workflow_builds_it_when_the_core_changes():
 	assert 'assembleRelease' in text and 'xcodebuild' in text
 
 
+def step(workflow, name):
+	"""The script of a step of a workflow, without a YAML parser: its lines after `run: |`."""
+	text = read(ROOT, '.github', 'workflows', workflow)
+	block = text.split(f'- name: {name}\n', 1)[1].split('        run: |\n', 1)[1]
+	lines = []
+	for line in block.split('\n'):
+		if line and not line.startswith(' ' * 10):
+			break
+		lines.append(line[10:])
+	return '\n'.join(lines)
+
+
+bash = pytest.mark.skipif(sys.platform == 'win32' or not shutil.which('bash'), reason='no bash')
+
+
+@bash
+@pytest.mark.parametrize('changed, event, tag, build', [
+	('campo/ios/a.swift', 'push', '', 'true'), ('gee/core.js', 'push', '', 'false'), ('gee/core.js', 'push', 'v1', 'true'),
+	('gee/core.js', 'workflow_dispatch', '', 'true'), (None, 'push', '', 'true')])
+def test_the_ipa_is_built_only_when_needed(tmp_path, changed, event, tag, build):
+	"""On main, only when campo/ios/ changed; always for a tag, by hand and without a previous commit (changed=None)."""
+	def git(*args):
+		return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', *args],
+		                      cwd=tmp_path, check=True, capture_output=True, text=True).stdout.strip()
+	git('init', '-q')
+	git('commit', '-q', '--allow-empty', '-m', 'a')
+	before = git('rev-parse', 'HEAD') if changed else '0' * 40
+	path = tmp_path / (changed or 'gee/core.js')
+	path.parent.mkdir(parents=True)
+	path.write_text('x')
+	git('add', '.')
+	git('commit', '-q', '-m', 'b')
+	env = dict(os.environ, EVENT=event, BEFORE=before, TAG=tag, GITHUB_SHA=git('rev-parse', 'HEAD'),
+	           GITHUB_OUTPUT=str(tmp_path / 'out'))
+	subprocess.run(['bash', '-e', '-c', step('campo.yml', 'Does the iPhone app need a build?')], cwd=tmp_path, env=env,
+	               check=True, capture_output=True)
+	assert (tmp_path / 'out').read_text() == f'ios={build}\n'
+
+
+@bash
+@pytest.mark.parametrize('run, no_mac, code, again', [
+	('completed failure 1 .github/workflows/campo.yml', 1, 0, True),
+	('completed failure 1 .github/workflows/campo.yml', 0, 0, False),    # the build had a Mac: an error of the code
+	('completed cancelled 1 .github/workflows/campo.yml', 1, 0, False),  # cancelled by someone
+	('completed failure 8 .github/workflows/campo.yml', 1, 1, False),    # the last attempt
+	('completed failure 1 .github/workflows/tests.yml', 1, 1, False)])
+def test_the_ipa_is_tried_again_only_without_a_mac(tmp_path, run, no_mac, code, again):
+	gh = tmp_path / 'gh'
+	gh.write_text('#!/bin/bash\ncase "$*" in\n  *rerun-failed-jobs*) touch "$DONE" ;;\n'
+	              f'  *jobs*) echo {no_mac} ;;\n  *) echo "{run}" ;;\nesac\n')
+	gh.chmod(0o755)
+	env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', DONE=str(tmp_path / 'done'), RUN='r',
+	           MAX_ATTEMPTS='8', WAIT='0')
+	r = subprocess.run(['bash', '-e', '-c', step('campo-retry-ios.yml', 'Run the iPhone build again')], env=env,
+	                   capture_output=True, text=True)
+	assert r.returncode == code, r.stderr
+	assert (tmp_path / 'done').exists() == again
+
+
 def test_feedback_names_the_tool_as_about_does():
 	"""The links to suggest a change or report an error of the app name it as monitoreo.about.TOOLS['campo']."""
 	sys.path.insert(0, os.path.join(ROOT, 'src'))

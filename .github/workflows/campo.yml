@@ -4,6 +4,10 @@
 # - on every push to main that changes campo/ or the core (gee/core.js, gee/catalog.js), as artifacts of the run;
 # - when a tag v* is pushed or a release is published, attaching both to the release;
 # - by hand (Actions > Field app > Run workflow), with the tag of a release or without one (only artifacts).
+# On main the .ipa is only built when campo/ios/ or this workflow changed: the rest of the app is copied into it as it is
+# (the APK has the same files), and each release builds it anyway. GitHub has few Macs (macOS runners): with one build
+# for the merge, one for the release PR and one for the tag, they competed with each other. When there is no Mac for a
+# build, the job retry-ios starts campo-retry-ios.yml, which runs it again later.
 # The APK is signed with the key in the secrets CAMPO_KEYSTORE (the keystore in base64), CAMPO_KEYSTORE_PASSWORD,
 # CAMPO_KEY_ALIAS and CAMPO_KEY_PASSWORD when the repository has them; otherwise with a debug key, for testing only
 # (Android does not install it over an APK signed with another key). The .ipa has no signature: Sideloadly (or
@@ -88,7 +92,32 @@ jobs:
             gh release view "$TAG" >/dev/null
           gh release upload "$TAG" MonitorEO-Campo-*.apk --clobber
 
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ios: ${{ steps.c.outputs.ios }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Does the iPhone app need a build?
+        id: c
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          # when in doubt (a tag, a release, by hand, or no previous commit to compare with), it is built
+          ios=true
+          if [ "$EVENT" = push ] && [ -z "$TAG" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" "$GITHUB_SHA" -- campo/ios .github/workflows/campo.yml; then
+            ios=false
+          fi
+          echo "ios=$ios" | tee -a "$GITHUB_OUTPUT"
+
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     runs-on: macos-15
     timeout-minutes: 30
     steps:
@@ -139,3 +168,19 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "MonitorEO $TAG" --notes "" || \
             gh release view "$TAG" >/dev/null
           gh release upload "$TAG" MonitorEO-Campo-*.ipa --clobber
+
+  # no Mac in about 15 minutes: GitHub cancels the job ios, and another workflow runs it again when this run ends
+  retry-ios:
+    needs: ios
+    if: always() && needs.ios.result == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Try the iPhone build again later
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/campo-retry-ios.yml/dispatches" \
+            -f ref="${{ github.event.repository.default_branch }}" -f "inputs[run_id]=$GITHUB_RUN_ID"
