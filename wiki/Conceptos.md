@@ -207,6 +207,8 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662), no tienen dato. El umbral es
   de MonitorEO. En invierno deja fuera bosque en sombra (el 5,7 % de los píxeles de una zona de Peneda-Gerês, el 9 % en
   la Selva Negra), así que la media es la de las laderas con más luz; los valores justo por encima siguen siendo altos.
+  Algunos píxeles pierden todos los datos de un invierno (en Peneda-Gerês, en diciembre de 2023, la cobertura pasó del
+  97,5 al 89,3 %): si la cobertura cambia, parte de una tendencia de invierno puede no ser de la vegetación.
 
 ### WAVI: índice de vegetación ajustado al agua
 

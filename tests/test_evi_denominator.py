@@ -1,7 +1,7 @@
 """The EVI of Sentinel-2 and Landsat has no data where its denominator (NIR + 6 red - 7.5 blue + 1) is below
 min_denominator (sensors.denominator_mask): on bright targets that the pixel filters miss it reaches 0 and below, and
-the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. The CLre, the CLreB7 and the MSI, ratios to one
-reflectance, have none where it is below 0.01 (dark pixels). Without Earth Engine: the
+the mean EVI of the whole Sierra Nevada, 17 November to 2 December 2021, was -209 million. The CLre, the CLreB7 and
+the MSI, ratios to one reflectance, have none where it is below 0.01 (dark pixels). Without Earth Engine: the
 catalog, the formula on the reflectances of those pixels, the mask of the package and that of gee/core.js (in Node).
 With it (EE_PROJECT): the glacial lakes on one of those days."""
 

@@ -203,7 +203,9 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   grows without limit, so the pixels of each image with a B5 below 0.01, about twice the
   [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662), have no data. The threshold is of
   MonitorEO. In winter it leaves out forest in the shadow (5.7 % of the pixels of an area of Peneda-Gerês, 9 % in the
-  Black Forest), so the mean is that of the slopes with more light; the values just above it are still high.
+  Black Forest), so the mean is that of the slopes with more light; the values just above it are still high. Some pixels lose all the
+  data of a winter (in Peneda-Gerês, December 2023, the coverage went from 97.5 to 89.3 %): with a changing coverage,
+  part of a winter trend may not be of the vegetation.
 
 ### WAVI: Water Adjusted Vegetation Index
 
