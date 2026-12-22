@@ -700,9 +700,9 @@ The workflow `.github/workflows/campo.yml` (**Field app**) builds both:
 
 The `.ipa` needs a Mac of GitHub (a macOS runner), and at times of high demand there is none: GitHub cancels the job
 `ios` after about 15 minutes in the queue, without running any step, and the run appears as failed although the code is
-fine. The workflow `.github/workflows/campo-retry-ios.yml` (**Field app, retry**) then runs it again, up to 8 attempts
-in all. If they run out, open the run in *Actions* and press *Re-run failed jobs*. A build that did start and failed is
-an error to fix, and is not run again.
+fine. The workflow `.github/workflows/campo-retry-ios.yml` (**Field app, retry**) looks twice an hour and runs again the
+build of the last tag, up to 24 attempts in all. If they run out, or for another run, open the run in *Actions* and
+press *Re-run failed jobs*. A build that did start and failed is an error to fix, and is not run again.
 
 The APK is signed with the key of the secrets `CAMPO_KEYSTORE` (the keystore in base64), `CAMPO_KEYSTORE_PASSWORD`,
 `CAMPO_KEY_ALIAS` and `CAMPO_KEY_PASSWORD`. Without them it is signed with a debug key, for testing only: Android does
