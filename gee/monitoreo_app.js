@@ -24079,7 +24079,7 @@ var MonitorEO = (function () {
 	var Z_BANDS = ['z', 'difference', 'reference', 'reference_std', 'other', 'p_value'];
 	var ZMIN_YEARS = 3;  // anomalies.MIN_YEARS
 	var DETREND_MIN_YEARS = 4;  // trends.DETREND_MIN_YEARS
-	function checkZ(ref, detrend) {
+	function checkZ(ref, detrend, other) {
 		var min = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		if ((ref.temporal || 'period') !== 'period') {
 			throw new Error('z compares the other period with the variation between the years of the reference: each ' +
@@ -24090,9 +24090,16 @@ var MonitorEO = (function () {
 			throw new Error('z needs a reference period of at least ' + min + ' years (its standard deviation ' +
 				'between years), not ' + ref.period[0] + ' / ' + ref.period[1]);
 		}
+		// services._z_check: the line of the reference years is carried to new years, not to years inside it
+		if (detrend && other && other[0] && other[1] && String(other[0]) <= String(ref.period[1]) &&
+			String(other[1]) >= String(ref.period[0])) {
+			throw new Error('detrend compares the other period with the line of the reference years carried to it: the ' +
+				'other period (' + other[0] + ' / ' + other[1] + ') must not overlap the reference (' + ref.period[0] +
+				' / ' + ref.period[1] + ')');
+		}
 	}
 	function zComparisonImage(ref, other, region, detrend) {
-		checkZ(ref, detrend);
+		checkZ(ref, detrend, other.period);
 		checkDates(ref, 'comparisons of periods');
 		var years = windows(ref.period, ref.season);
 		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
@@ -24132,8 +24139,10 @@ var MonitorEO = (function () {
 		var sxy = s.select('sty').subtract(s.select('st').multiply(ybar));
 		var syy = s.select('syy').subtract(s.select('sy').multiply(ybar));
 		var slope = sxy.divide(sxx);
-		var sd = syy.subtract(slope.multiply(sxy)).max(0).divide(n.subtract(2)).sqrt();
-		sd = sd.updateMask(sd.gt(0).and(n.gte(DETREND_MIN_YEARS)));
+		var sse = syy.subtract(slope.multiply(sxy));
+		var exact = sse.lte(s.select('syy').multiply(1e-10));  // a line through every value: rounding is left
+		var sd = sse.max(0).divide(n.subtract(2)).sqrt();
+		sd = sd.updateMask(exact.not().and(n.gte(DETREND_MIN_YEARS)));
 		var oth = ee.ImageCollection(other.map(function (img) {
 			return ee.Image.cat([img.select('t').toDouble().subtract(t0), img.select('value').toDouble()])
 				.rename(['t', 'value']).updateMask(img.select('value').mask());
@@ -24144,7 +24153,7 @@ var MonitorEO = (function () {
 		var diff = b.subtract(pred);
 		var se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(to.subtract(tbar).pow(2).divide(sxx)).sqrt());
 		var p = studentPImage(diff.divide(se), n.subtract(2).round(), maxDf);
-		return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]);
+		return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]).updateMask(n.gte(DETREND_MIN_YEARS));
 	}
 
 	// trends._student_terms: the coefficients of the series in cos^2 of the two-sided Student's t of DF degrees of
@@ -31408,7 +31417,7 @@ var MonitorEO = (function () {
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend);
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend, state.other);
 			p.z = true;
 			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;

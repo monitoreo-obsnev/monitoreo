@@ -2572,12 +2572,43 @@ A **reference period** (`start` to `end`) and **the other period** (`other_start
   `p_value` is that of Student's t of a prediction, t = difference / (residual deviation × √(1/k + 1/n + (t̄ₒ − t̄)² /
   Sxx)), with n − 2 degrees of freedom (t̄ₒ and t̄ the mean years of the other period and of the reference, Sxx the sum
   of the squares of the reference years around their mean; Draper & Smith, 1998,
-  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). The line is **extrapolated**: the farther the
-  other period, the larger (t̄ₒ − t̄)² / Sxx and the less sure the prediction, and a trend of a few years may not go
-  on. So it costs power: in Picos de Europa (MODIS NDVI, 9 May to 25 June, 2017 against 2003-2016) the map without
-  the trend has a few more pixels with |z| ≥ 2 (839 below −2 against 761), but at FDR q = 0.1 none passes (73 with the
-  mean). Use it when the reference has a clear trend and the other period is right after it, and read it next to the
-  map of z with the mean; a line is not the right model for a cycle or a break in the reference years.
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). Read its
+  [limitations](#limitations-of-the-map-without-the-trend) before using it.
+
+### Limitations of the map without the trend
+
+`detrend` answers a different question from the map with the mean: not «is the other period unusual for the reference
+years?», but «is it off the line that those years were following?». That answer rests on assumptions that the data
+rarely prove, so it is off by default and is best read next to the map of z with the mean.
+
+- **The line is extrapolated.** The prediction carries the trend of the reference beyond its last year. The farther
+  the other period, the larger (t̄ₒ − t̄)² / Sxx and the less sure the prediction; and nothing says that the trend
+  went on: a greening that stopped, or a decline that levelled off, is read as a change in the other period.
+- **A line is a model.** A cycle (wet and dry years in turn), a break (a fire or a change of management inside the
+  reference) or a curve (a recovery that slows down) are not lines: their residuals are not noise, the residual
+  deviation is too large or too small, and the z is wrong. Look at the [trend](#seasonal-trends-mann-kendall-and-sen)
+  and the time series (`time_series`) of the reference before trusting the line.
+- **It costs power.** The line spends two degrees of freedom (n − 2 instead of n − 1) and its prediction adds its own
+  uncertainty, so only larger changes are significant. In one run in Picos de Europa (MODIS NDVI at 250 m, 9 May to
+  25 June, 2017 against 2003-2016), the map with the mean kept 73 pixels at FDR q = 0.1, and the map without the trend
+  none.
+- **The same |z| means less.** z divides by the residual deviation only, which is smaller than the deviation between
+  years, while the p-value also counts the uncertainty of the line. So a map without the trend has more pixels with
+  |z| ≥ 2 even without any change: compare the two maps by their p-values, or by the |z| that the FDR asks (`z_star`),
+  not by how many pixels pass a |z|.
+- **It needs more years.** At least 4 reference years with a value on the pixel (2 degrees of freedom), and a line of
+  4 or 5 years is fragile: one odd year tilts it. 10 years or more are best.
+- **New years only.** The other period must not overlap the reference (the tools refuse it): the p-value is that of
+  years outside the line, not inside it.
+- **Independent years.** The test takes the years as independent and normal around the line, without a correction
+  for autocorrelation (that of [Hamed and Rao](#autocorrelated-yearly-values-hamed-rao-and-tfpw) in the trend maps): with
+  correlated years the p-values are too small.
+- **Seasons across the new year.** Each season is counted in the year in which it starts, and a period that starts
+  or ends inside a season keeps part of it: the mean years move and with them the prediction. With a season such as
+  `11-01` to `03-31`, start and end both periods with whole seasons.
+- **The bands change meaning.** In the GeoTIFF, `reference` is the prediction of the line for the other period (not
+  the mean of the reference years) and `reference_std` the residual deviation; the README of the file and the viewer
+  say so.
 
 ## Standardized anomalies
 

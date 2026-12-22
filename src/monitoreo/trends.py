@@ -517,7 +517,7 @@ def student_t(p, df):
 def z_threshold(p_star, n, k, lever=None):
 	"""The |z| that a pixel needs to pass the threshold P_STAR of a map of standardized anomalies (services
 	._z_comparison: t = z / sqrt(1/K + 1/N), N - 1 degrees of freedom) with N years of reference and K of the other
-	period, all of them with a value on the pixel (with fewer, a pixel needs more): what the FDR asks in units of z,
+	period, all of them with a value on the pixel (with fewer, a pixel usually needs more): what the FDR asks in units of z,
 	to read the map as the pixels where the change is surely large, not as the whole extent of the change. With LEVER,
 	the map with the trend of the reference taken out (detrend): t = z / sqrt(1/K + 1/N + LEVER), N - 2 degrees of
 	freedom, LEVER = (mean year of the other period - mean year of the reference)^2 / Sxx (detrend_lever). None
@@ -549,8 +549,9 @@ def detrended_z(ref, other, t0, max_df):
 	its prediction at the mean year of the other period (t_o, of its k years with a value): reference = that
 	prediction, difference = the mean of the other period - reference, z = difference / s, and the two-sided p-value
 	of Student's t of a prediction of the mean of k new values (Draper & Smith 1998): t = difference / (s sqrt(1/k
-	+ 1/n + (t_o - mean year)^2 / Sxx)), n - 2 degrees of freedom. Masked where s is 0 or the pixel has fewer than
-	DETREND_MIN_YEARS years. T0 (a year) centres the years, for the precision of the sums; MAX_DF the largest n - 2."""
+	+ 1/n + (t_o - mean year)^2 / Sxx)), n - 2 degrees of freedom (the mean of k predictions is the prediction at their
+	mean year; the years taken as independent). Every band masked where the pixel has fewer than DETREND_MIN_YEARS
+	years, and z and p_value also where the line goes through every value (s 0 but for rounding). T0 (a year) centres the years, for the precision of the sums; MAX_DF the largest n - 2."""
 	def terms(img):
 		t = img.select('t').toDouble().subtract(t0)
 		y = img.select('value').toDouble()
@@ -563,8 +564,11 @@ def detrended_z(ref, other, t0, max_df):
 	sxy = s.select('sty').subtract(s.select('st').multiply(ybar))
 	syy = s.select('syy').subtract(s.select('sy').multiply(ybar))
 	slope = sxy.divide(sxx)
-	sd = syy.subtract(slope.multiply(sxy)).max(0).divide(n.subtract(2)).sqrt()
-	sd = sd.updateMask(sd.gt(0).And(n.gte(DETREND_MIN_YEARS)))
+	sse = syy.subtract(slope.multiply(sxy))
+	# a line through every value: what is left of SSE is rounding (of the order of 1e-16 of the sum of the squares)
+	exact = sse.lte(s.select('syy').multiply(1e-10))
+	sd = sse.max(0).divide(n.subtract(2)).sqrt()
+	sd = sd.updateMask(exact.Not().And(n.gte(DETREND_MIN_YEARS)))
 	oth = ee.ImageCollection(other.map(lambda img: ee.Image.cat([
 		img.select('t').toDouble().subtract(t0), img.select('value').toDouble()]).rename(['t', 'value'])
 		.updateMask(img.select('value').mask())))
@@ -575,7 +579,7 @@ def detrended_z(ref, other, t0, max_df):
 	diff = b.subtract(pred)
 	se = sd.multiply(k.pow(-1).add(n.pow(-1)).add(t_o.subtract(tbar).pow(2).divide(sxx)).sqrt())
 	p = student_p_image(diff.divide(se), n.subtract(2).round(), max_df)
-	return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p])
+	return ee.Image.cat([diff.divide(sd), diff, pred, sd, b, p]).updateMask(n.gte(DETREND_MIN_YEARS))
 
 
 def fdr_note(info):

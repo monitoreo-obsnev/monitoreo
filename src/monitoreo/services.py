@@ -3643,10 +3643,11 @@ def same_area(source, start, end):
 	return dict(source, where=variables.pin_where(where, start, end)) if where else source
 
 
-def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=None, detrend=False):
+def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=None, detrend=False, other=None):
 	"""Whether a comparison is in standardized anomalies (Z), after checking that its reference period (START to END)
 	has at least MIN_YEARS years (trends.DETREND_MIN_YEARS with DETREND) and that TEMPORAL is not asked (the years make
-	it: see _comparison)."""
+	it: see _comparison); with DETREND, that the OTHER period (first and last day) does not overlap the reference (the
+	p-value of the prediction is that of new years, not of years inside the line)."""
 	if detrend and not z:
 		raise ValueError('detrend is for the comparison in standardized anomalies (z true): it takes out the trend of '
 		                 'the years of the reference')
@@ -3666,6 +3667,9 @@ def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=N
 	if years < min_years:
 		raise ValueError(f'z needs a reference period of at least {min_years} years (its standard deviation between '
 		                 f'years), not {start} / {end}')
+	if detrend and other and other[0] and other[1] and str(other[0]) <= str(end) and str(other[1]) >= str(start):
+		raise ValueError(f'detrend compares the other period with the line of the reference years carried to it: the '
+		                 f'other period ({other[0]} / {other[1]}) must not overlap the reference ({start} / {end})')
 	return True
 
 
@@ -3673,7 +3677,7 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
                 quality, res, source, two_periods=False, clip=True, z=False, detrend=False):
 	if not other_start or not other_end:
 		raise ValueError('give the other period: other_start and other_end')
-	if _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend):
+	if _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end)):
 		return _z_comparison(region, variable, sensor, start, end, other_start, other_end, metric, season, quality, res,
 		                     source, clip, detrend)
 	ref = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
@@ -3793,7 +3797,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	Returns {'url', 'min', 'max', 'palette', 'stretch', 'name', 'unit', 'bounds', 'thumbnail'} (thumbnail None, and the
 	reason in thumbnail_error, if Earth Engine cannot make the PNG preview)."""
 	pct = maps.check_percentiles(percentiles)
-	_z_check(z, start, end, temporal, interannual=interannual, detrend=detrend)
+	_z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
 	fdr = _z_fdr(fdr, z)
 	spec, regions, img, native, name = _comparison(region, variable, sensor, start, end, other_start, other_end, metric,
 	                                               temporal, interannual, season, quality, None, source, clip=False, z=z,
@@ -3851,7 +3855,7 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	the metadata of the GeoTIFF. With DETREND (only with Z), the trend of the reference taken out (see compare_map):
 	reference is then the prediction of its line for the other period and reference_std the residual deviation."""
 	pct = maps.check_percentiles(percentiles)
-	z = _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend)
+	z = _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
 	fdr = _z_fdr(fdr, z)
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,

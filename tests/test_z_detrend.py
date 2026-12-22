@@ -167,3 +167,24 @@ def test_picos_de_europa_as_numpy_and_scipy():
 	assert r['fdr']['years'] == [14, 1] and 'without its trend' in r['name']
 	if r['fdr'].get('p_star'):
 		assert r['fdr']['z_star'] == pytest.approx(trends.z_threshold(r['fdr']['p_star'], 14, 1, lever))
+
+
+def test_the_other_period_must_not_overlap_the_reference(monkeypatch):
+	"""The p-value of the prediction is that of new years: an other period inside the reference is refused, before
+	Earth Engine, in the package and in the app."""
+	monkeypatch.setattr(services, '_comparison', lambda *a, **k: pytest.fail('computed before checking detrend'))
+	with pytest.raises(ValueError, match='must not overlap the reference'):
+		services.compare_map(REGION, 'NDVI', 'Modis', '2003-01-01', '2016-12-31', '2016-01-01', '2017-12-31', z=True,
+		                     detrend=True)
+	assert services._z_check(True, '2003-01-01', '2016-12-31', None, other=('2010-01-01', '2010-12-31'))  # the mean
+
+
+def test_the_bands_of_a_detrended_file_say_what_they_are():
+	"""The README and the viewer: reference is the prediction of the line, reference_std its residual deviation, and
+	the p-value that of a prediction (n - 2 degrees of freedom)."""
+	from monitoreo import publish
+	bands = services.Z_BANDS
+	assert 'Prediction of the line' in publish.band_text('reference', bands, detrend=True)[0]
+	assert 'Residual' in publish.band_text('reference_std', bands, detrend=True)[0]
+	assert 'n - 2' in publish.band_text('p_value', bands, detrend=True)[0]
+	assert 'n - 1' in publish.band_text('p_value', bands)[0] and 'recta' in publish.band_text('z', bands, 'es', True)[0]

@@ -5082,7 +5082,7 @@
 		// the standardized anomaly: each period by years and their mean, as the panel computes it (mo.checkZ, its errors;
 		// services._z_check: no temporal, no interannual)
 		if (analysis === 'compare_map' && state.zOn && !e.static) {
-			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend);
+			mo.checkZ({temporal: state.temporal, period: state.period}, state.zDetrend, state.other);
 			p.z = true;
 			if (state.zDetrend) p.detrend = true;  // against the line of the reference years
 			delete p.interannual;

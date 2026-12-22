@@ -2616,13 +2616,44 @@ Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `othe
   residual, y `p_value` es la de la t de Student de una predicción, t = diferencia / (desviación residual × √(1/k + 1/n
   + (t̄ₒ − t̄)² / Sxx)), con n − 2 grados de libertad (t̄ₒ y t̄ los años medios del otro periodo y de la referencia, Sxx
   la suma de los cuadrados de los años de referencia alrededor de su media; Draper y Smith, 1998,
-  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). La recta se **extrapola**: cuanto más lejos el
-  otro periodo, mayor (t̄ₒ − t̄)² / Sxx y menos segura la predicción, y una tendencia de pocos años puede no seguir. Por
-  eso cuesta potencia: en Picos de Europa (NDVI de MODIS, del 9 de mayo al 25 de junio, 2017 frente a 2003-2016) el mapa
-  sin la tendencia tiene algunos píxeles más con |z| ≥ 2 (839 por debajo de −2 frente a 761), pero con FDR q = 0,1
-  no pasa ninguno (73 con la media). Úsalo cuando la referencia tiene una tendencia clara y el otro periodo va justo
-  después, y léelo junto al mapa de z con la media; una recta no es el modelo para un ciclo o una ruptura en los años
-  de referencia.
+  [doi:10.1002/9781118625590](https://doi.org/10.1002/9781118625590)). Lee sus
+  [limitaciones](#limitaciones-del-mapa-sin-la-tendencia) antes de usarlo.
+
+### Limitaciones del mapa sin la tendencia
+
+`detrend` responde a otra pregunta que el mapa con la media: no «¿es el otro periodo inusual para los años de
+referencia?», sino «¿se sale de la recta que seguían esos años?». Esa respuesta descansa en supuestos que los datos rara
+vez prueban, así que está desactivado por defecto y conviene leerlo junto al mapa de z con la media.
+
+- **La recta se extrapola.** La predicción lleva la tendencia de la referencia más allá de su último año. Cuanto más
+  lejos el otro periodo, mayor (t̄ₒ − t̄)² / Sxx y menos segura la predicción; y nada dice que la tendencia siguiera:
+  un reverdecimiento que se paró, o un declive que se estabilizó, se lee como un cambio en el otro periodo.
+- **Una recta es un modelo.** Un ciclo (años húmedos y secos alternos), una ruptura (un incendio o un cambio de gestión
+  dentro de la referencia) o una curva (una recuperación que se frena) no son rectas: sus residuos no son ruido, la
+  desviación residual sale demasiado grande o demasiado pequeña, y la z es errónea. Mira la
+  [tendencia](#tendencias-estacionales-mann-kendall-y-sen) y la serie temporal (`time_series`) de la referencia antes
+  de fiarte de la recta.
+- **Cuesta potencia.** La recta gasta dos grados de libertad (n − 2 en vez de n − 1) y su predicción añade su propia
+  incertidumbre, así que solo cambios mayores resultan significativos. En una ejecución en Picos de Europa (NDVI de
+  MODIS a 250 m, del 9 de mayo al 25 de junio, 2017 frente a 2003-2016), el mapa con la media conservó 73 píxeles con
+  FDR q = 0,1, y el mapa sin la tendencia ninguno.
+- **La misma |z| significa menos.** z divide solo por la desviación residual, que es menor que la desviación entre
+  años, mientras que la p cuenta también la incertidumbre de la recta. Por eso un mapa sin la tendencia tiene más
+  píxeles con |z| ≥ 2 aunque no haya ningún cambio: compara los dos mapas por sus p, o por la |z| que pide el FDR
+  (`z_star`), no por cuántos píxeles pasan una |z|.
+- **Necesita más años.** Al menos 4 años de referencia con valor en el píxel (2 grados de libertad), y una recta de 4
+  o 5 años es frágil: un año raro la inclina. Lo mejor son 10 años o más.
+- **Solo años nuevos.** El otro periodo no debe solaparse con la referencia (las herramientas lo rechazan): la p es
+  la de años fuera de la recta, no dentro de ella.
+- **Años independientes.** La prueba toma los años como independientes y normales alrededor de la recta, sin
+  corrección por autocorrelación (la de [Hamed y Rao](#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw) en los mapas de
+  tendencia): con años correlacionados las p salen demasiado pequeñas.
+- **Temporadas que cruzan el año nuevo.** Cada temporada cuenta en el año en que empieza, y un periodo que empieza o
+  acaba dentro de una temporada se queda con parte de ella: los años medios se mueven y con ellos la predicción. Con
+  una temporada como `11-01` a `03-31`, empieza y acaba los dos periodos con temporadas enteras.
+- **Las bandas cambian de significado.** En el GeoTIFF, `reference` es la predicción de la recta para el otro periodo
+  (no la media de los años de referencia) y `reference_std` la desviación residual; el README del archivo y el visor
+  lo dicen.
 
 ## Anomalías estandarizadas
 
