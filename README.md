@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **Earth Engine app** (fix): The charts of a time series and of the count of images with a single date with a value (one month, or a longer period with clouds in all the others) show its point or its bar, and its date; before, the line chart was empty and the bar was cut.
+- **Earth Engine app** (fix): The charts of a time series, of the count of images and of the recovery with a single date with a value (one month or, in a time series, a longer period with clouds in all the others) show its point or its bar, and its date; before, the line chart was empty and the bar was cut.
 
 ### [v0.3.143](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.143) · 2026-12-22 · package 0.3.153
 

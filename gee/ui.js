@@ -3385,18 +3385,22 @@
 
 	// The axis of the dates DATES (sorted) of a chart with the rows DATA, for when only one of them has a value: the
 	// charts of Earth Engine take the axis from the dates with values, and with a single one it has no width, so that
-	// nothing is drawn (a line) or half a bar without its date. The axis is then the whole period or, of one date, 16
-	// days at each side of it, with its label. As texts, like the cells: the options reach the chart as JSON
+	// nothing is drawn (a line) or half a bar without its date. The axis is then the whole period, with half a step (of
+	// one date, 16 days) at each side so that a bar at its ends is not cut, and the date of the value as its label. As
+	// texts, like the cells: the options reach the chart as JSON
 	function dateAxis(dates, data) {
-		var valued = data.filter(function (r) {
-			return r.c.slice(1).some(function (c) { return typeof c.v === 'number' && isFinite(c.v); });
+		var valued = [];
+		data.forEach(function (r, i) {
+			if (r.c.slice(1).some(function (c) { return typeof c.v === 'number' && isFinite(c.v); })) valued.push(dates[i]);
 		});
 		if (valued.length !== 1) return {};
-		if (dates.length > 1) return {viewWindow: {min: dateCell(dates[0]), max: dateCell(dates[dates.length - 1])}};
-		function shifted(days) {
-			return dateCell(new Date(Date.parse(dates[0] + 'T00:00:00Z') + days * 864e5).toISOString().slice(0, 10));
-		}
-		return {viewWindow: {min: shifted(-16), max: shifted(16)}, ticks: [{v: dateCell(dates[0]), f: dates[0]}]};
+		var days = dates.map(function (d) { return Date.parse(d + 'T00:00:00Z') / 864e5; });
+		var step = 32;
+		days.forEach(function (d, i) { if (i) step = i === 1 ? d - days[0] : Math.min(step, d - days[i - 1]); });
+		var side = Math.ceil(step / 2);
+		function cell(day) { return dateCell(new Date(day * 864e5).toISOString().slice(0, 10)); }
+		return {viewWindow: {min: cell(days[0] - side), max: cell(days[days.length - 1] + side)},
+			ticks: [{v: dateCell(valued[0]), f: valued[0]}]};
 	}
 
 	function regionsOf(rows) {
@@ -4421,7 +4425,9 @@
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
-		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, pointSize: 0,
+		var hAxis = dateAxis(s.dates, data);  // a series too short may have a single value
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, hAxis: hAxis,
+			pointSize: hAxis.viewWindow ? 6 : 0,
 			vAxis: {title: label === t('recDifference') ? t('recDifference') : axisTitle(e, state.stepMetric, state.stat)},
 			legend: {position: 'bottom'}});
 	}

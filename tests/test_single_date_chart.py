@@ -51,8 +51,28 @@ def test_one_date_has_an_axis_around_it(call, days, kind):
 
 def test_one_value_among_gaps_has_the_axis_of_the_period():
 	chart = _chart(SERIES, _rows([('2026-01-01', None), ('2026-08-01', 17.7), ('2026-12-01', None)]))
-	assert chart['options']['hAxis'] == {'viewWindow': {'min': 'Date(2026, 0, 1, 12)', 'max': 'Date(2026, 11, 1, 12)'}}
+	assert chart['options']['hAxis'] == {
+		'viewWindow': {'min': 'Date(2025, 10, 1, 12)', 'max': 'Date(2027, 0, 31, 12)'},
+		'ticks': [{'v': 'Date(2026, 7, 1, 12)', 'f': '2026-08-01'}]}
 	assert chart['options']['pointSize'] == 6
+
+
+@pytest.mark.parametrize('days', [False, True])
+def test_a_value_at_the_end_of_the_period_is_not_cut(days):
+	"""Half a step beyond the first date: a bar centred on the edge of the axis loses its half."""
+	axis = _chart(SERIES, _rows([('2026-01-01', 5), ('2026-02-01', None)]), days)['options']['hAxis']
+	assert axis == {'viewWindow': {'min': 'Date(2025, 11, 16, 12)', 'max': 'Date(2026, 1, 17, 12)'},
+		'ticks': [{'v': 'Date(2026, 0, 1, 12)', 'f': '2026-01-01'}]}
+
+
+def test_the_daily_steps():
+	axis = _chart(SERIES, _rows([('2026-02-28', None), ('2026-03-01', 5)]))['options']['hAxis']
+	assert axis['viewWindow'] == {'min': 'Date(2026, 1, 27, 12)', 'max': 'Date(2026, 2, 2, 12)'}
+
+
+def test_the_recovery_takes_the_same_axis():
+	source = _function(UI.read_text(encoding='utf-8'), 'recoveryChart')
+	assert 'dateAxis(s.dates, data)' in source and 'hAxis: hAxis' in source
 
 
 def test_across_the_year():
