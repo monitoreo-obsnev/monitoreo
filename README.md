@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app** (fix): The charts of a time series, of the count of images and of the recovery with a single date with a value (one month or, in a time series, a longer period with clouds in all the others) show its point or its bar, and its date; before, the line chart was empty and the bar was cut.
+
 ### [v0.3.143](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.143) · 2026-12-22 · package 0.3.153
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when a region covers fewer than 10 pixels of the climate data (ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim) or of other data of 1 km or more off the grid of MODIS, with about how many it covers, in the time series, trends, comparisons, anomalies, recovery, statistics by region and areas by class: their values are right for the data, but these smooth the differences within the region.

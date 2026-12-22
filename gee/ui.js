@@ -3383,6 +3383,26 @@
 		return 'Date(' + Number(p[0]) + ', ' + (Number(p[1]) - 1) + ', ' + Number(p[2]) + ', 12)';
 	}
 
+	// The axis of the dates DATES (sorted) of a chart with the rows DATA, for when only one of them has a value: the
+	// charts of Earth Engine take the axis from the dates with values, and with a single one it has no width, so that
+	// nothing is drawn (a line) or half a bar without its date. The axis is then the whole period, with half a step (of
+	// one date, 16 days) at each side so that a bar at its ends is not cut, and the date of the value as its label. As
+	// texts, like the cells: the options reach the chart as JSON
+	function dateAxis(dates, data) {
+		var valued = [];
+		data.forEach(function (r, i) {
+			if (r.c.slice(1).some(function (c) { return typeof c.v === 'number' && isFinite(c.v); })) valued.push(dates[i]);
+		});
+		if (valued.length !== 1) return {};
+		var days = dates.map(function (d) { return Date.parse(d + 'T00:00:00Z') / 864e5; });
+		var step = 32;
+		days.forEach(function (d, i) { if (i) step = i === 1 ? d - days[0] : Math.min(step, d - days[i - 1]); });
+		var side = Math.ceil(step / 2);
+		function cell(day) { return dateCell(new Date(day * 864e5).toISOString().slice(0, 10)); }
+		return {viewWindow: {min: cell(days[0] - side), max: cell(days[days.length - 1] + side)},
+			ticks: [{v: dateCell(valued[0]), f: valued[0]}]};
+	}
+
 	function regionsOf(rows) {
 		var out = [];
 		rows.forEach(function (r) { if (out.indexOf(r.region) < 0) out.push(r.region); });
@@ -3413,14 +3433,15 @@
 			}))};
 		});
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
+		var hAxis = dateAxis(dates, data);
 		if (bars) {
 			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', {title: name,
 				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
-				bar: {groupWidth: '80%'}});
+				hAxis: hAxis, bar: {groupWidth: '80%'}});
 		}
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
-			vAxis: {title: axisTitle(e, metric, stat)}, lineWidth: 1.5,
-			pointSize: 3, interpolateNulls: false, legend: legend});
+			vAxis: {title: axisTitle(e, metric, stat)}, hAxis: hAxis, lineWidth: 1.5,
+			pointSize: hAxis.viewWindow ? 6 : 3, interpolateNulls: false, legend: legend});
 	}
 
 	// The table of the time series ROWS (that of the snow cover days, under their bars): region, date, value, images
@@ -3852,7 +3873,7 @@
 				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
-		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'},
+		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'}, hAxis: dateAxis(dates, data),
 			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
 			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
@@ -4404,7 +4425,9 @@
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
-		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, pointSize: 0,
+		var hAxis = dateAxis(s.dates, data);  // a series too short may have a single value
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, hAxis: hAxis,
+			pointSize: hAxis.viewWindow ? 6 : 0,
 			vAxis: {title: label === t('recDifference') ? t('recDifference') : axisTitle(e, state.stepMetric, state.stat)},
 			legend: {position: 'bottom'}});
 	}
