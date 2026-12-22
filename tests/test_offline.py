@@ -1033,8 +1033,8 @@ def test_broker_limits_each_user(monkeypatch, tmp_path):
 		module = importlib.util.module_from_spec(spec)
 		spec.loader.exec_module(module)
 		return module
-	broker = load()  # the Contributor tier: 25 EECU-hours a month for each user, 100 of the 1,000 kept for the app
-	assert (broker.USER_LIMIT, broker.EECU_LIMIT, broker.PROJECT_RESERVE, broker.REQUIRE_USER) == (25, 1000, 100, True)
+	broker = load()  # the Partner tier: 25 EECU-hours a month for each user, 10,000 of the 100,000 kept for the app
+	assert (broker.USER_LIMIT, broker.EECU_LIMIT, broker.PROJECT_RESERVE, broker.REQUIRE_USER) == (25, 100000, 10000, True)
 	monkeypatch.setenv('USER_LIMIT', '10')
 	monkeypatch.setenv('EECU_LIMIT', '30')  # a reserve of 3: 12.5 EECU-hours left for the users of the shared account
 	broker = load()

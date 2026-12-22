@@ -3316,7 +3316,7 @@ asistente, R, Python, la línea de comandos y el MCP de un mismo ordenador lo co
 **Con tu proyecto** calculas con su cuota mensual, la del
 [nivel](https://developers.google.com/earth-engine/guides/noncommercial_tiers) del proyecto: **Community**, 150 EECU-h
 al mes (el de todos los proyectos no comerciales); **Contributor**, 1000 (con una cuenta de facturación, sin coste);
-**Partner**, 100 000 (bajo solicitud). El nivel de un proyecto se ve en la consola de Google Cloud, en Earth Engine >
+**Partner**, hasta 100.000 (bajo solicitud: Google decide cuánto da a cada proyecto). El nivel de un proyecto se ve en la consola de Google Cloud, en Earth Engine >
 Configuración (Settings). Al agotar la cuota, Earth Engine no se para, pero calcula mucho más despacio hasta el mes
 siguiente (el modo restringido).
 
