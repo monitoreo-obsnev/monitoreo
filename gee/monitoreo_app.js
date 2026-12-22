@@ -30056,8 +30056,9 @@ var MonitorEO = (function () {
 	// The axis of the dates DATES (sorted) of a chart with the rows DATA, for when only one of them has a value: the
 	// charts of Earth Engine take the axis from the dates with values, and with a single one it has no width, so that
 	// nothing is drawn (a line) or half a bar without its date. The axis is then the whole period, with half a step (of
-	// one date, 16 days) at each side so that a bar at its ends is not cut, and the date of the value as its label. As
-	// texts, like the cells: the options reach the chart as JSON
+	// one date, 16 days) at each side so that a bar at its ends is not cut, and the date of the value as its label. The
+	// ends are texts, which Earth Engine leaves as they are and the chart reads (a number is an error); the label is in
+	// milliseconds, of which Earth Engine makes a Date: of a text it makes an invalid one, and the chart fails (v0.3.144)
 	function dateAxis(dates, data) {
 		var valued = [];
 		data.forEach(function (r, i) {
@@ -30070,7 +30071,7 @@ var MonitorEO = (function () {
 		var side = Math.ceil(step / 2);
 		function cell(day) { return dateCell(new Date(day * 864e5).toISOString().slice(0, 10)); }
 		return {viewWindow: {min: cell(days[0] - side), max: cell(days[days.length - 1] + side)},
-			ticks: [{v: dateCell(valued[0]), f: valued[0]}]};
+			ticks: [{v: Date.parse(valued[0] + 'T12:00:00Z'), f: valued[0]}]};
 	}
 
 	function regionsOf(rows) {

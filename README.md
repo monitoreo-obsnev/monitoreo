@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app** (fix): The charts with a single date with a value, which in v0.3.144 gave the error «a.getTime is not a function», show it.
+
 ### [v0.3.144](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.144) · 2026-12-22 · package 0.3.154
 
 - **Earth Engine app** (fix): The charts of a time series, of the count of images and of the recovery with a single date with a value (one month or, in a time series, a longer period with clouds in all the others) show its point or its bar, and its date; before, the line chart was empty and the bar was cut.

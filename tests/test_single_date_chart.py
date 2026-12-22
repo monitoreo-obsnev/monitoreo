@@ -1,7 +1,8 @@
 """The charts over dates of the Earth Engine app (gee/ui.js, in Node) with a single date with a value: Google Charts, in
 the version of Earth Engine, takes the axis from the dates with values and draws nothing when it has no width, so the app
-gives the axis itself. The options are texts: they reach the chart as JSON, where a Date or a number is an error."""
+gives the axis itself: its ends as texts and its label in milliseconds, as Earth Engine takes them."""
 
+import datetime
 import json
 import shutil
 import subprocess
@@ -39,7 +40,7 @@ def _rows(values):
 
 SERIES = "seriesChart(rows, {}, 'x', 'mean', 'mean')"
 ONE = {'viewWindow': {'min': 'Date(2026, 6, 16, 12)', 'max': 'Date(2026, 7, 17, 12)'},
-	'ticks': [{'v': 'Date(2026, 7, 1, 12)', 'f': '2026-08-01'}]}
+	'ticks': [{'v': 1785585600000, 'f': '2026-08-01'}]}
 
 
 @pytest.mark.parametrize('call, days, kind', [(SERIES, False, 'LineChart'), (SERIES, True, 'ColumnChart'),
@@ -53,7 +54,7 @@ def test_one_value_among_gaps_has_the_axis_of_the_period():
 	chart = _chart(SERIES, _rows([('2026-01-01', None), ('2026-08-01', 17.7), ('2026-12-01', None)]))
 	assert chart['options']['hAxis'] == {
 		'viewWindow': {'min': 'Date(2025, 10, 1, 12)', 'max': 'Date(2027, 0, 31, 12)'},
-		'ticks': [{'v': 'Date(2026, 7, 1, 12)', 'f': '2026-08-01'}]}
+		'ticks': [{'v': 1785585600000, 'f': '2026-08-01'}]}
 	assert chart['options']['pointSize'] == 6
 
 
@@ -62,7 +63,7 @@ def test_a_value_at_the_end_of_the_period_is_not_cut(days):
 	"""Half a step beyond the first date: a bar centred on the edge of the axis loses its half."""
 	axis = _chart(SERIES, _rows([('2026-01-01', 5), ('2026-02-01', None)]), days)['options']['hAxis']
 	assert axis == {'viewWindow': {'min': 'Date(2025, 11, 16, 12)', 'max': 'Date(2026, 1, 17, 12)'},
-		'ticks': [{'v': 'Date(2026, 0, 1, 12)', 'f': '2026-01-01'}]}
+		'ticks': [{'v': 1767268800000, 'f': '2026-01-01'}]}
 
 
 def test_the_daily_steps():
@@ -73,6 +74,15 @@ def test_the_daily_steps():
 def test_the_recovery_takes_the_same_axis():
 	source = _function(UI.read_text(encoding='utf-8'), 'recoveryChart')
 	assert 'dateAxis(s.dates, data)' in source and 'hAxis: hAxis' in source
+
+
+@pytest.mark.parametrize('call, days', [(SERIES, False), (SERIES, True), ("countChart(rows, 'x')", False)])
+def test_the_label_is_in_milliseconds(call, days):
+	"""Earth Engine makes a Date of each tick: of a text 'Date(...)', an invalid one, and the chart says «a.getTime is
+	not a function» (v0.3.144). Drawn in the Code Editor: milliseconds work."""
+	tick, = _chart(call, _rows([('2026-08-01', 17.7)]), days)['options']['hAxis']['ticks']
+	noon = datetime.datetime(2026, 8, 1, 12, tzinfo=datetime.timezone.utc)
+	assert tick == {'v': noon.timestamp() * 1000, 'f': '2026-08-01'}
 
 
 def test_across_the_year():
