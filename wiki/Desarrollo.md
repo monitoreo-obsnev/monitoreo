@@ -706,10 +706,10 @@ El workflow `.github/workflows/campo.yml` (**Field app**) compila los dos:
 
 El `.ipa` necesita un Mac de GitHub (un *runner* de macOS), y cuando hay mucha demanda no queda ninguno libre: GitHub
 cancela el job `ios` tras unos 15 minutos en cola, sin ejecutar ningún paso, y la ejecución aparece como fallida aunque
-el código esté bien. El workflow `.github/workflows/campo-retry-ios.yml` (**Field app, retry**) lo revisa dos veces por
-hora y vuelve a lanzar la compilación de la última etiqueta, hasta 24 intentos en total. Si se agotan, o para otra
-ejecución, abre la ejecución en *Actions* y pulsa *Re-run failed jobs*. Una compilación que sí empezó y falló es un
-error que hay que corregir, y no se repite.
+el código esté bien. El workflow `.github/workflows/campo-retry-ios.yml` (**Field app, retry**), que arranca con cada
+etiqueta, lo vigila casi 6 horas y vuelve a lanzar la compilación de la última etiqueta, hasta 24 intentos en total. Si
+se agotan, o para otra ejecución, abre la ejecución en *Actions* y pulsa *Re-run failed jobs*. Una compilación que sí
+empezó y falló es un error que hay que corregir, y no se repite.
 
 El APK se firma con la clave de los secretos `CAMPO_KEYSTORE` (el keystore en base64), `CAMPO_KEYSTORE_PASSWORD`,
 `CAMPO_KEY_ALIAS` y `CAMPO_KEY_PASSWORD`. Sin ellos se firma con una clave de depuración, solo para pruebas: Android

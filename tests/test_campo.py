@@ -224,25 +224,30 @@ def test_the_ipa_is_built_only_when_needed(tmp_path, changed, event, tag, build)
 
 
 @bash
-@pytest.mark.parametrize('run, no_mac, again', [
-	('7 completed failure 1 v1.0', 1, True),
-	('7 completed failure 1 v1.0', 0, False),    # the build had a Mac: an error of the code
-	('7 completed cancelled 1 v1.0', 1, False),  # cancelled by someone
-	('7 queued none 2 v1.0', 1, False),          # already in the queue
-	('7 completed success 2 v1.0', 0, False),
-	('7 completed failure 24 v1.0', 1, False),   # the last attempt
-	('', 0, False)])
-def test_the_ipa_is_tried_again_only_without_a_mac(tmp_path, run, no_mac, again):
-	gh = tmp_path / 'gh'
-	gh.write_text('#!/bin/bash\ncase "$*" in\n  *runs/7/rerun-failed-jobs*) touch "$DONE" ;;\n'
-	              f'  *runs/7/jobs*) echo {no_mac} ;;\n  *campo.yml/runs*) echo "{run}" ;;\n  *) exit 1 ;;\nesac\n')
+@pytest.mark.parametrize('runs, no_mac, again', [
+	(['7 queued none 1 v1.0', '7 completed failure 1 v1.0', '7 queued none 2 v1.0', '7 completed failure 2 v1.0',
+	  '7 completed success 3 v1.0'], 1, 2),        # no Mac twice, then the build
+	(['error', '7 completed failure 1 v1.0', '7 completed success 2 v1.0'], 1, 1),  # GitHub does not answer once
+	(['7 completed failure 1 v1.0'], 0, 0),       # the build had a Mac: an error of the code
+	(['7 completed cancelled 1 v1.0'], 1, 0),     # cancelled by someone
+	(['7 completed failure 24 v1.0'], 1, 0),      # the last attempt
+	([''], 0, 0)])
+def test_the_ipa_is_tried_again_only_without_a_mac(tmp_path, runs, no_mac, again):
+	"""gh answers one state of the run of the last tag in each check; every state is asked for, and no more."""
+	gh, states, done = tmp_path / 'gh', tmp_path / 'states', tmp_path / 'done'
+	states.write_text('\n'.join(runs) + '\n')
+	done.write_text('')
+	gh.write_text('#!/bin/bash\ncase "$*" in\n  *runs/7/rerun-failed-jobs*) echo x >> "$DONE" ;;\n'
+	              f'  *runs/7/jobs*) echo {no_mac} ;;\n'
+	              '  *campo.yml/runs*) s=$(head -n 1 "$STATES"); tail -n +2 "$STATES" > "$STATES.n"; mv "$STATES.n" "$STATES"\n'
+	              '    [ "$s" != error ] || exit 1; echo "$s" ;;\n  *) exit 1 ;;\nesac\n')
 	gh.chmod(0o755)
-	env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', DONE=str(tmp_path / 'done'), ACTIONS='a',
-	           MAX_ATTEMPTS='24')
+	env = dict(os.environ, PATH=f'{tmp_path}{os.pathsep}{os.environ["PATH"]}', DONE=str(done), STATES=str(states),
+	           ACTIONS='a', MAX_ATTEMPTS='24', CHECKS='10', WAIT='0')
 	r = subprocess.run(['bash', '-e', '-c', step('campo-retry-ios.yml', 'Run the iPhone build again')], env=env,
 	                   capture_output=True, text=True)
 	assert r.returncode == 0, r.stderr
-	assert (tmp_path / 'done').exists() == again
+	assert len(done.read_text().split()) == again and states.read_text() == ''
 
 
 def test_feedback_names_the_tool_as_about_does():
