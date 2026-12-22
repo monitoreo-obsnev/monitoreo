@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.142](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.142) · 2026-12-22 · package 0.3.152
 
 - **MCP server, Assistant** (fix): On macOS and Linux, closing the program during an update no longer leaves the environment without the command `monitoreo` («No executable file at .../bin/monitoreo»), and only one process updates it at a time.
 - **MCP server**: The recommended configuration starts it with the Python of the environment (`python -P -m monitoreo.cli mcp`), so that it can repair itself if an update fails.
