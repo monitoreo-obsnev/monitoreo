@@ -3002,7 +3002,19 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   (`impact`: el extremo de ese año menos la mediana de referencia, el percentil 5 en una bajada y el 95 en una subida,
   así que negativo es un descenso, con el mismo signo que `impact_pct` e `impact_mad`, el extremo frente a la mediana en
   % y en MAD; hasta el paquete 0.3.147, cambiado en el 0.3.148, `impact` era la mediana menos el extremo, con el signo contrario); `direction`
-  dice si la variable bajó o subió. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
+  dice si la variable bajó o subió. Esa dirección es, por defecto, la de la mediana del primer año tras el evento, que
+  unos pocos pasos extremos pueden invertir: en una serie con inviernos con nieve (pocas imágenes despejadas, rellenadas
+  entre el otoño y la primavera) la helada tardía de 2017 en Picos de Europa salió como un aumento del NDVI sin
+  `min_coverage` y como un descenso con él. Cuando se conoce la dirección (una bajada del NDVI tras un incendio, una
+  helada o una defoliación), dala: `direction='decrease'` (o `'increase'`) en Python, `--direction decrease` en la línea
+  de comandos, `direction` en el servidor MCP y en R, **Dirección** en el grupo Recuperación del plugin de QGIS y
+  **Dirección del cambio** en la app de Earth Engine. Decide el extremo del impacto, el signo de la severidad y la
+  inflexión de la tendencia de todas las series (afectada, control, diferencia) y de los eventos nulos; una nota de las
+  métricas avisa cuando la mediana del primer año va en sentido contrario (el CSV tiene la dirección dada en su columna
+  `direction_given`). Contra los datos, los tiempos siguen la tendencia en la dirección dada (DIT puede ser el primer
+  paso tras el evento) y el impacto puede tener el otro signo: léelos con esa nota. Los eventos nulos de `placebo` toman
+  la misma dirección, y el p-valor del impacto sigue siendo bilateral. `recovery_map` mantiene la dirección del primer
+  año de cada píxel. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
   `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si

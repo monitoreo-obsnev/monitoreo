@@ -42,7 +42,10 @@ COLUMNS = {
 	            'the step (0 to 1): with min_coverage, the steps below it have no value',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
-	'direction': 'the change of the variable in the first year after the event: decrease or increase',
+	'direction': 'the change of the variable after the event: decrease or increase (given, column direction_given, or '
+	             'that of the median of the first year after the event)',
+	'direction_given': 'the direction of the change given (decrease or increase); empty: that of the median of the first '
+	                   'year after the event',
 	'reference_median': 'median of the deseasonalized series in the reference years before the event{u}',
 	'reference_mad': 'median absolute deviation of the deseasonalized series in the reference years{u}',
 	'S95': 'S95: the reference median minus the percentile 95 of the deseasonalized series in the first year after the '

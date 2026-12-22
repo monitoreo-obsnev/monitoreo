@@ -96,6 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: The recovery after a disturbance takes the direction of the change when it is known (`direction` decrease or increase; Direction in the QGIS plugin and the Earth Engine app), so that a few extreme steps of the first year, such as a winter with snow, no longer turn a drop into a rise; a note tells when the first year goes the other way.
+- **Command line** (fix): `monitoreo breaks-map --season` no longer fails with «got multiple values for keyword argument 'season'».
+- **Earth Engine app** (fix): The maps and series with a land cover mask no longer fail with «c.hasOwnProperty is not a function».
+
 ### [v0.3.145](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.145) · 2026-12-22 · package 0.3.155
 
 - **Earth Engine app** (fix): The charts with a single date with a value, which in v0.3.144 gave the error «a.getTime is not a function», show it.

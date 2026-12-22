@@ -39,12 +39,12 @@ var out = {stl: input.stl.map(function (c) {
 	var r = mo.stl(c.y, c.period, c.seasonal, c.trend, c.low_pass, c.robust);
 	return [r.seasonal, r.trend, r.residual];
 }), series: input.series.map(function (c) {
-	var m = mo.ofSeries(c.rows, c.step, c.event, c.reference_years, c.equilibrium, c.relative, c.season);
+	var m = mo.ofSeries(c.rows, c.step, c.event, c.reference_years, c.equilibrium, c.relative, c.season, c.direction);
 	return {clean: mo.recoveryClean(m), series: series(m)};
 }), difference: input.difference.map(function (c) {
 	return mo.recoveryDifference(c.a, c.b, c.step);
 }), of: input.of.map(function (c) {
-	var r = mo.recoveryOf(c.affected, c.control, c.names, c.step, c.event);
+	var r = mo.recoveryOf(c.affected, c.control, c.names, c.step, c.event, undefined, undefined, undefined, c.direction);
 	return {rows: r.rows, pre_fit: r.pre_fit, warning: r.pre_fit_warning, gaps: r.gaps, gaps_warning: r.gaps_warning};
 }), check: input.check.map(function (c) {
 	try { return mo.recoveryCheck.apply(null, c); } catch (e) { return 'error: ' + e.message; }
@@ -140,6 +140,12 @@ def _cases():
 		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['09-01', '10-31']}),
 		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['11-01', '03-31'],
 		                                                                   'reference_years': 5}),
+		# the direction given: that of the first year (a drop given as a decrease), and against it (a drop given as an
+		# increase, a rise as a decrease: a note, and the other extreme and severity)
+		('monthly', affected, ev1, {'direction': 'decrease'}),
+		('monthly', affected, ev1, {'direction': 'increase'}),
+		('monthly', _monthly(2014, 10, _drop(ev1, -0.2, 3, 12, 0.02, 4)), ev1, {'direction': 'decrease'}),
+		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 6)), ev3, {'direction': 'increase'}),
 	]
 	return series, affected, control, ev1
 
@@ -199,16 +205,17 @@ def test_the_app_computes_the_recovery_as_the_package():
 	             _monthly(2008, 16, lambda i, d, f=_drop(ev, 0.0, 0, 12, 0.02, 9): f(i, d) + 0.002 * i),
 	             ['Burned', 'Rising']),
 	            ([dict(r, value=None) if r['date'][5:7] in ('12', '01', '02') else r for r in affected], control,
-	             ['Snowy', 'Unburned'])]  # gaps of the affected area only (snow): a warning, and no winter peaks
+	             ['Snowy', 'Unburned']),
+	            (affected, control, ['Burned', 'Unburned'], 'increase')]  # a direction given to the three series  # gaps of the affected area only (snow): a warning, and no winter peaks
 	data = {'stl': [{'y': list(y), 'period': p, 'seasonal': s, 'trend': tr, 'low_pass': lp, 'robust': rb}
 	                for y, p, s, tr, lp, rb in stl_cases],
 	        'series': [{'rows': rows, 'step': step, 'event': str(e), 'reference_years': kw.get('reference_years'),
 	                    'equilibrium': kw.get('equilibrium'), 'relative': kw.get('relative', True),
-	                    'season': kw.get('season')}
+	                    'season': kw.get('season'), 'direction': kw.get('direction')}
 	                   for step, rows, e, kw in series],
 	        'difference': [{'a': a, 'b': b, 'step': s} for a, b, s in diff_cases],
-	        'of': [{'affected': a, 'control': c, 'names': n, 'step': 'monthly', 'event': str(ev)}
-	               for a, c, n in of_cases],
+	        'of': [{'affected': x[0], 'control': x[1], 'names': x[2], 'step': 'monthly', 'event': str(ev),
+	                'direction': x[3] if len(x) > 3 else None} for x in of_cases],
 	        'check': checks, 'round': rounds, 'addYears': adds, 'masks': masks}
 	app = _node(CORE, data)
 	# STL, to 1e-9 of monitoreo.stl
@@ -219,7 +226,7 @@ def test_the_app_computes_the_recovery_as_the_package():
 	# every metric, its notes and the series of the chart
 	for (step, rows, e, kw), got in zip(series, app['series']):
 		m = recovery.of_series(rows, step, e, kw.get('reference_years', 3), kw.get('equilibrium', 0.05),
-		                       kw.get('relative', True), season=kw.get('season'))
+		                       kw.get('relative', True), season=kw.get('season'), direction=kw.get('direction'))
 		_same(recovery.clean(m), got['clean'], f'{step} {e}')
 		s = m.get('_series') or {}
 		for k in ('dates', 'values', 'deseasonalized', 'trend', 'seasonal'):
@@ -231,14 +238,23 @@ def test_the_app_computes_the_recovery_as_the_package():
 	assert got[0]['tREF'] and got[0]['tEQ'] is None and got[1]['tEQ'] and got[2]['tREF'] is None
 	assert got[3]['direction'] == 'increase' and got[4]['tINF'] is None and 'S95' not in got[5]
 	assert got[6]['tREF'] and got[7]['tEQ'] and got[8]['tEQ'] is None and got[9] == {'notes': ['no values'], 'gaps': 1}
+	against = 'against the direction given'
+	assert got[13] == got[0] and not any(against in n for n in got[13]['notes'])  # the same as that of the first year
+	assert got[14]['direction'] == 'increase' and any(against in n for n in got[14]['notes'])
+	# the extreme of an increase, the percentile 95, which a drop leaves below the median: a negative impact
+	assert got[14]['impact'] < 0 and abs(got[14]['impact'] + got[14]['S95']) < 1e-3 and got[14]['severity'] < 0
+	assert got[15]['direction'] == 'decrease' and any('above the reference median' in n for n in got[15]['notes'])
+	assert got[16]['direction'] == 'increase' and any(against in n for n in got[16]['notes'])
 	for (a, b, s), got in zip(diff_cases, app['difference']):
 		_same(recovery.difference(a, b, s), got, 'difference')
 	# the table of services.recovery_metrics: affected, control and their difference (relative=False)
-	for (a, c, names), got in zip(of_cases, app['of']):
-		ms = {'affected': recovery.of_series(a, 'monthly', ev)}
+	for (a, c, names, *given), got in zip(of_cases, app['of']):
+		d = given[0] if given else None
+		ms = {'affected': recovery.of_series(a, 'monthly', ev, direction=d)}
 		if c:
-			ms['control'] = recovery.of_series(recovery.common(a, c, 'monthly'), 'monthly', ev)
-			ms['difference'] = recovery.of_series(recovery.difference(a, c, 'monthly'), 'monthly', ev, relative=False)
+			ms['control'] = recovery.of_series(recovery.common(a, c, 'monthly'), 'monthly', ev, direction=d)
+			ms['difference'] = recovery.of_series(recovery.difference(a, c, 'monthly'), 'monthly', ev, relative=False,
+			                                      direction=d)
 		region = {'affected': names[0], 'control': names[1], 'difference': f'{names[0]} - {names[1]}'}
 		_same([services._recovery_row(k, region[k], m) for k, m in ms.items()], got['rows'], 'rows')
 		fit = recovery.pre_fit(a, c, 'monthly', ev) if c else None
@@ -252,6 +268,7 @@ def test_the_app_computes_the_recovery_as_the_package():
 	assert app['of'][0]['gaps_warning'] is None
 	assert 'had a trend before the event' in app['of'][3]['warning'] and 'r -' in app['of'][2]['warning']
 	assert app['columns'] == services.RECOVERY_COLUMNS
+	assert {r['direction'] for r in app['of'][5]['rows']} == {'increase'}
 
 	def check(c):
 		try:

@@ -19,7 +19,7 @@
                                                      or day), of one variable or of two on two y axes (e.g. NDSI and
                                                      NDVI)
     monitoreo recovery VARIABLE --sensor S --region JSON --start D --end D --event D
-                       [--affected A --control C | --ring | --pairs JSON]
+                       [--affected A --control C | --ring | --pairs JSON] [--direction decrease|increase]
                                                      severity and recovery after a disturbance (Marcos et al. 2023)
     monitoreo recovery-map VARIABLE --sensor S --region JSON --start D --end D --event D [--season MM-DD MM-DD]
                                                      the recovery on each pixel: a GeoTIFF of the metrics
@@ -941,6 +941,10 @@ def _main(argv):
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05,
 	               help='relative change of the yearly medians below which the series is stable, RET (default 0.05)')
+	p.add_argument('--direction', choices=('decrease', 'increase'),
+	               help='the direction of the change, when it is known (a drop of the NDVI after a fire or a frost); '
+	                    'default: that of the median of the first year after the event, which a few extreme steps (a '
+	                    'winter with snow) can turn')
 	p.add_argument('--placebo', action='store_true',
 	               help='also the metrics of null events, the same day of each year before the event (a placebo in '
 	                    'time): the p-value of the impact and the percentile of each metric among them')
@@ -1844,7 +1848,7 @@ def _compute(args, services):
 	if args.cmd == 'breaks-map':
 		try:
 			res = services.breaks_map(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
-			                          season=args.season, resolution=args.resolution, direction=args.direction,
+			                          resolution=args.resolution, direction=args.direction,
 			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments,
 			                          recovery_threshold=args.recovery_threshold, pval_threshold=args.pval_threshold,
 			                          path=args.out, where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection
@@ -1922,7 +1926,7 @@ def _recovery(args, services, progress):
 		                                reference_years=args.reference_years, equilibrium=args.equilibrium,
 		                                min_coverage=args.min_coverage, csv=args.csv, chart=args.png, progress=progress,
 		                                ring=_ring(args), pairs=json.loads(args.pairs) if args.pairs else None,
-		                                placebo=args.placebo, where=_where(args), **args.source)
+		                                placebo=args.placebo, direction=args.direction, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	if JSON_TABLES is not None:  # --json: every column of the table (those of the CSV), and the checks of the control

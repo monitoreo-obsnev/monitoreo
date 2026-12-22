@@ -20,7 +20,9 @@ interpolation (their share is in the answer). Then:
   neither the reference nor the steps after the event, as the year of an annual series: annual_masks).
 - S95 = reference median - percentile 95 of the deseasonalized series in the first year after the event (S05 with
   the percentile 5), as Marcos et al. (2023) define it: in a drop, positive when even the highest values of that year
-  are below the reference median. The direction of the change is that of the median of that year; the severity is
+  are below the reference median. The direction of the change is that of the median of that year, or the one given
+  (DIRECTIONS: a series whose first year is dominated by some extreme steps, as a winter with snow, can have a median
+  on the wrong side; a note tells when the median of that year disagrees with the direction given); the severity is
   S95 in a drop and percentile 5 - median in a rise (-S05): positive when the bulk of the first year moved in the
   direction of the change, whatever it is. The impact is the extreme (percentile 5 in a drop, 95 in a rise) minus the
   reference median, in the unit of the variable, in % of the median and in MADs: negative in a drop, all three with
@@ -53,6 +55,20 @@ from . import stl, trends
 STEPS_PER_YEAR = {'monthly': 12, '16-day': 23, 'annual': 1}
 REFERENCE_YEARS = 3
 EQUILIBRIUM = 0.05
+
+
+DIRECTIONS = ('decrease', 'increase')  # the direction of the change, when it is known (None: that of the first year)
+
+
+def check_direction(direction):
+	"""DIRECTION checked, before Earth Engine: None (the direction of the median of the first year after the event),
+	'decrease' or 'increase'."""
+	if direction is None or direction == '':
+		return None
+	if direction not in DIRECTIONS:
+		raise ValueError(f"direction: 'decrease' or 'increase' (the direction of the change caused by the disturbance), "
+		                 f"or none to take that of the first year after the event, not {direction!r}")
+	return direction
 
 
 def check(step, event, start, end, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, season=None):
@@ -257,11 +273,13 @@ def _rolling_median(x, window):
 
 
 def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
-            season=None):
+            season=None, direction=None):
 	"""The metrics of Marcos et al. (2023) of a regular series (see the module): a dictionary with notes on what could
 	not be computed, and '_series' (the deseasonalized series, the trend and the seasonal component) for the chart.
 	An annual series (PER 1) has its reference, its values after the event and its first year from the windows of its
-	years (annual_masks, with SEASON)."""
+	years (annual_masks, with SEASON). DIRECTION: 'decrease' or 'increase', the direction of the change when it is known
+	(None: that of the median of the first year after the event)."""
+	direction = check_direction(direction)
 	out = {'notes': []}
 	months = season  # the season of the values (the name season is that of the seasonal component below)
 	y = np.asarray(y, dtype=float)
@@ -303,7 +321,11 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		out['notes'].append('no values in the first year after the event')
 		return out
 	p95, p05 = float(np.percentile(year1, 95)), float(np.percentile(year1, 5))
-	sign = -1 if np.median(year1) < med else 1  # -1: the disturbance lowers the variable
+	seen = -1 if np.median(year1) < med else 1  # -1: the disturbance lowers the variable
+	sign = seen if direction is None else -1 if direction == 'decrease' else 1
+	if sign != seen:
+		out['notes'].append(f"the median of the first year after the event is {'below' if seen < 0 else 'above'} the "
+		                    f"reference median, against the direction given ({direction})")
 	extreme = p05 if sign < 0 else p95
 	out.update(S95=med - p95, S05=med - p05, direction='decrease' if sign < 0 else 'increase', impact=extreme - med,
 	           severity=med - p95 if sign < 0 else p05 - med,
@@ -439,14 +461,14 @@ def clean(m):
 
 
 def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
-              season=None):
+              season=None, direction=None):
 	"""Every metric of the series ROWS: those of Marcos et al. (2023), the anomalies, the trends and the seasonal
 	amplitude, and 'gaps' (the share of steps filled), with '_series' for the chart. SEASON: that of the values of an
-	annual series (see annual_masks)."""
+	annual series (see annual_masks). DIRECTION: that of the change, when it is known (metrics)."""
 	dates, y, gaps = regular(rows, step)
 	if not dates:
 		return {'notes': ['no values'], 'gaps': 1.0}
-	m = metrics(dates, y, event, STEPS_PER_YEAR[step], reference_years, equilibrium, relative, season)
+	m = metrics(dates, y, event, STEPS_PER_YEAR[step], reference_years, equilibrium, relative, season, direction)
 	m['gaps'] = round(gaps, 3)
 	m['anomalies'] = anomalies(dates, y, event, step, season)
 	m['trends'] = yearly_trends(dates, y, event)
@@ -465,7 +487,7 @@ PLACEBO_MIN = 19  # fewer null events cannot give an empirical p-value of 0.05 o
 
 
 def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
-            season=None):
+            season=None, direction=None):
 	"""The metrics of the series ROWS (of STEP) with null events, a placebo in time: the same day as the EVENT in each
 	year before it with REFERENCE_YEARS of series before it, each on the series that ends before the step that holds the
 	real event and at most as many whole years after the null event as the series has after the real one (at least 1),
@@ -478,7 +500,8 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	least |observed|) / (1 + those with a value), North et al. 2002), 'compared' (the null values it is compared with)}}},
 	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
 	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
-	after them as its value, those without a value (not reached in their years) counted as later."""
+	after them as its value, those without a value (not reached in their years) counted as later. DIRECTION: that of
+	the real event, given to each null event too (of_series)."""
 	dates, _ = _grid(rows, step)
 	if not dates:
 		return None
@@ -495,7 +518,7 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 			break
 		end = min(add_years(e, after), cut)
 		part = [r for r in rows if _before(r, end, event, step, season)]
-		m = of_series(part, step, e, reference_years, equilibrium, relative, season)
+		m = of_series(part, step, e, reference_years, equilibrium, relative, season, direction)
 		events.append(str(e))
 		years.append(years_between(e, end))
 		got.append(m)

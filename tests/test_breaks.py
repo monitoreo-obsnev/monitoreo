@@ -29,6 +29,26 @@ def test_the_arguments_are_checked_before_earth_engine():
 		services.breaks_map({'wdpa_id': 1}, 'NDVI', 'Landsat', '2016-01-01', '2020-12-31')
 
 
+def test_the_command_line_takes_a_season(monkeypatch, capsys):
+	"""monitoreo breaks-map --season reaches services.breaks_map once (it gave «got multiple values for keyword argument
+	'season'» in package 0.3.147 to 0.3.155)."""
+	calls = []
+
+	def fake(region, **kw):
+		calls.append(kw)
+		return {'summary': {'pixels': 0, 'years': {}, 'magnitude_median': None, 'abrupt_share': None, 'modelled': 0,
+		                    'no_vertex': 0, 'no_vertex_share': 0}, 'direction': 'decrease', 'title': 't', 'file': 'f.tif',
+		        'bands': ['year']}
+	monkeypatch.setattr(services, 'init', lambda *a, **k: 'p')
+	monkeypatch.setattr(services, 'breaks_map', fake)
+	try:
+		cli.main(['breaks-map', 'NDVI', '--sensor', 'Sentinel-2', '--region', '{"bbox": [-3.5, 36.9, -3.4, 37.0]}',
+		          '--start', '2017-01-01', '--end', '2025-12-31', '--season', '03-01', '05-31', '--out', 'x.tif'])
+	except SystemExit as e:
+		assert not e.code, e.code
+	assert len(calls) == 1 and calls[0]['season'] == ['03-01', '05-31']
+
+
 def test_the_command_line_and_the_documentation(capsys):
 	with pytest.raises(SystemExit):
 		cli.main(['breaks-map', '--help'])

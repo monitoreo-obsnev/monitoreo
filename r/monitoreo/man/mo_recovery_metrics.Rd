@@ -29,7 +29,8 @@ mo_recovery_metrics(
   where = NULL,
   ring = NULL,
   pairs = NULL,
-  placebo = FALSE
+  placebo = FALSE,
+  direction = NULL
 )
 }
 \arguments{
@@ -161,6 +162,11 @@ placebo in time, as the placebo studies of Abadie et al. 2010): the attribute pl
 null events, the value of each metric with each of them, the percentile of the observed value among them and the
 empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
 fewer than 19.}
+
+\item{direction}{optional \code{"decrease"} or \code{"increase"}: the direction of the change when it is known
+(a drop of the NDVI after a fire or a frost), for every series and null event; by default that of the median of
+the first year after the event, which a few extreme steps (a winter with snow) can turn. A note of the metrics
+tells when that median disagrees with the direction given.}
 }
 \value{
 A data.frame with a row per series (affected, control, difference) and the columns series, region,

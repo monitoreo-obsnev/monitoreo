@@ -5427,6 +5427,8 @@ var MonitorEO = (function () {
 		return s / xs.length;
 	}
 
+	var RECOVERY_DIRECTIONS = ['decrease', 'increase'];  // recovery.DIRECTIONS
+
 	// recovery.check: [step, event, reference years, equilibrium] checked, before Earth Engine; an Error if the step is
 	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it
 	function recoveryCheck(step, event, start, end, referenceYears, equilibrium, season) {
@@ -5637,7 +5639,7 @@ var MonitorEO = (function () {
 
 	// recovery.metrics: the metrics of Marcos et al. (2023) of a regular series (DATES, Y) after the day EVENT, with PER
 	// steps per year: notes on what could not be computed, and _series (deseasonalized, trend, seasonal) for the chart
-	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative, months) {
+	function recoveryMetrics(dates, y, event, per, referenceYears, equilibrium, relative, months, direction) {
 		referenceYears = referenceYears || REFERENCE_YEARS;
 		equilibrium = equilibrium || EQUILIBRIUM;
 		relative = relative !== false;
@@ -5682,7 +5684,13 @@ var MonitorEO = (function () {
 			return out;
 		}
 		var p95 = percentile(year1, 95), p05 = percentile(year1, 5);
-		var sign = median(year1) < med ? -1 : 1;  // -1: the disturbance lowers the variable
+		var seen = median(year1) < med ? -1 : 1;  // -1: the disturbance lowers the variable
+		// recovery.metrics: the direction given (decrease, increase) when it is known, by default that of the first year
+		var sign = !direction ? seen : direction === 'decrease' ? -1 : 1;
+		if (sign !== seen) {
+			out.notes.push('the median of the first year after the event is ' + (seen < 0 ? 'below' : 'above') +
+				' the reference median, against the direction given (' + direction + ')');
+		}
 		var extreme = sign < 0 ? p05 : p95;
 		out.S95 = med - p95;
 		out.S05 = med - p05;
@@ -5833,10 +5841,11 @@ var MonitorEO = (function () {
 
 	// recovery.of_series: every metric of the series ROWS ([{date, value}]) of STEP after the day EVENT, with gaps (the
 	// share of steps filled) and _series for the chart
-	function ofSeries(rows, step, event, referenceYears, equilibrium, relative, season) {
+	function ofSeries(rows, step, event, referenceYears, equilibrium, relative, season, direction) {
 		var g = regular(rows, step), dates = g[0], y = g[1];
 		if (!dates.length) return {notes: ['no values'], gaps: 1};
-		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative, season);
+		var m = recoveryMetrics(dates, y, event, STEPS_PER_YEAR[step], referenceYears, equilibrium, relative, season,
+			direction);
 		m.gaps = pyRound(g[2], 3);
 		m.anomalies = anomalies(dates, y, event, step, season);
 		m.trends = yearlyTrends(dates, y, event);
@@ -5956,14 +5965,20 @@ var MonitorEO = (function () {
 
 	// services.recovery_metrics after its time series: the metrics of the rows AFFECTED of the affected area and, with
 	// CONTROL (rows of a control area), of the control and of the difference affected - control (BACI), named NAMES
-	// ([affected, control]): {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
-	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium, season) {
-		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium, true, season)}, keys = ['affected'];
+	// ([affected, control]), with DIRECTION ('decrease', 'increase' or none: that of the first year after the event):
+	// {metrics: {affected, control, difference}, rows: the table (RECOVERY_COLUMNS)}
+	function recoveryOf(affected, control, names, step, event, referenceYears, equilibrium, season, direction) {
+		if (direction !== undefined && direction !== null && RECOVERY_DIRECTIONS.indexOf(direction) < 0) {
+			throw new Error("direction: 'decrease' or 'increase' (the direction of the change caused by the disturbance), or " +
+				'none to take that of the first year after the event, not ' + JSON.stringify(direction));
+		}
+		var m = {affected: ofSeries(affected, step, event, referenceYears, equilibrium, true, season, direction)},
+			keys = ['affected'];
 		if (control) {
 			m.control = ofSeries(recoveryCommon(affected, control, step), step, event, referenceYears, equilibrium, true,
-				season);
+				season, direction);
 			m.difference = ofSeries(recoveryDifference(affected, control, step), step, event, referenceYears, equilibrium,
-				false, season);
+				false, season, direction);
 			keys.push('control', 'difference');
 		}
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
@@ -6139,7 +6154,7 @@ var MonitorEO = (function () {
 
 	// control.is_strata: whether the condition C of where is that of the strata of a control ring
 	function isStrata(c) {
-		return !!c && typeof c === 'object' && !Array.isArray(c) && c.hasOwnProperty('strata');
+		return !!c && typeof c === 'object' && !Array.isArray(c) && 'strata' in c;  // control.is_strata
 	}
 
 	// control.strata_codes: ee.Image of the stratum of each pixel: its band of elevation from BASE in steps of STEP, times
@@ -7088,6 +7103,6 @@ var MonitorEO = (function () {
 		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
 		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference,
-		isStrata: isStrata, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
+		isStrata: isStrata, RECOVERY_DIRECTIONS: RECOVERY_DIRECTIONS, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
 	};
 })();

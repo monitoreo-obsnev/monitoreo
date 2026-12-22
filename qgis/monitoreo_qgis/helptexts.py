@@ -616,6 +616,13 @@ HELP = {
 		'the relative change of the yearly medians below <b>Equilibrium</b>). With <b>Control ring</b> (Time series), '
 		'also those of the ring and of the difference region − ring, which removes the weather of the years. A season '
 		'only with the annual step.</p>' + manual('Concepts#recovery-after-a-disturbance'),
+	'recovery_direction':
+		'<p>The direction of the change caused by the disturbance, when it is known: <b>Decrease</b> for the NDVI after '
+		'a fire or a frost. By default, that of the median of the first year after the event, which a few extreme '
+		'steps can turn (a winter with snow, with few clear images). It decides which extreme is the impact (percentile '
+		'5 in a decrease, 95 in an increase), the sign of the severity and the inflection of the trend, for every series. '
+		'The notes say when the median of the first year goes the other way.</p>'
+		+ manual('Concepts#recovery-after-a-disturbance'),
 	'recovery_affected':
 		'<p>A control area of its own, instead of the <b>Control ring</b>: the names of two features of the layer of '
 		'the region (<b>Region → Layer</b>, in its field of names), the affected one and the control (unburned land '

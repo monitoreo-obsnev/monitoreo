@@ -596,7 +596,9 @@ monitoreo recovery-map NDVI --sensor Landsat --region '{"file": "lanjaron_2005.g
 Sin `--ring`, el control es otro polígono de la región (`--affected` y `--control`, sus nombres), y varias parejas van
 en `--pairs`. `--ring-gap`, `--ring-width`, `--ring-exclude`, `--ring-within` y `--ring-match` cambian el anillo, que
 también da `monitoreo series --ring`. `recovery` y `recovery-map` toman también datos de Earth Engine por su ID
-(`--collection`, `--band`..., ver abajo).
+(`--collection`, `--band`..., ver abajo). `--direction decrease` (o `increase`) da la dirección del cambio cuando se
+conoce, en lugar de la del primer año tras el evento, que un invierno con nieve puede invertir (ver
+[Conceptos](Conceptos#recuperación-tras-una-perturbación)).
 
 ## Otros datos de Earth Engine, por su ID
 

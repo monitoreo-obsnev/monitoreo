@@ -157,6 +157,8 @@ READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine
 ZONE_STATS = ['p25', 'p50', 'p75', 'mean']  # the statistics of each band of Gradients (of a categorical layer, mode)
 REGION_STATS = list(catalog.REGION_STATS)  # and of the whole region, without bands (services.region_stats)
 RECOVERY_STEPS = [('Monthly', 'monthly'), ('16 days', '16-day'), ('Annual', 'annual')]  # recovery.check
+# the direction of the change after the event (recovery.DIRECTIONS): by default that of the first year after it
+RECOVERY_DIRECTIONS = [('That of the first year', None), ('Decrease', 'decrease'), ('Increase', 'increase')]
 # the analyses of the panel: the method that gives its parameters (its function of monitoreo.services and its
 # arguments, without its outputs: see monitoreo.parameters), what it is and its button
 PANEL = {
@@ -195,14 +197,15 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
           'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
-          'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_affected',
+          'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_direction',
+          'recovery_affected',
           'recovery_control', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
-COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
+COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'recovery_direction', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'map_metric',
           'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
 REGION_LAYER = 'Region of the parameters'  # the temporary layers of a region or a line of some parameters
@@ -1208,6 +1211,7 @@ def panel_fields(analysis, params):
 		      'reference_years')
 		field('recovery_equilibrium', p.get('equilibrium', defaults.get('equilibrium')), 'equilibrium' in p,
 		      'equilibrium')
+		take('recovery_direction', 'direction', RECOVERY_DIRECTIONS)
 		field('ring', p.get('ring'), 'ring' in p)
 		# a control of its own: two features of the layer of the region (affected and control); several pairs, not
 		field('recovery_affected', p.get('affected'), 'affected' in p, 'affected')
@@ -2098,6 +2102,8 @@ class MonitorEODock(QDockWidget):
 		self.recovery_equilibrium.setSingleStep(0.01)
 		self.recovery_equilibrium.setValue(services.recovery.EQUILIBRIUM)
 		f.addRow(tr('Equilibrium'), self.recovery_equilibrium)
+		self.recovery_direction = combo(RECOVERY_DIRECTIONS, None)
+		f.addRow(tr('Direction'), info(self.recovery_direction, HELP['recovery_direction']))
 		# a control of its own: two features of the layer of the region, by the names of its field (affected, control)
 		self.recovery_affected, self.recovery_control = QLineEdit(), QLineEdit()
 		self.recovery_affected.setPlaceholderText(tr('name of the affected feature'))
@@ -4563,6 +4569,8 @@ class MonitorEODock(QDockWidget):
 		            stat=self.stat.currentData(), reference_years=self.recovery_years.value(),
 		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(), **self.ring_args(),
 		            **self.control_args(region))
+		if self.recovery_direction.currentData():  # by default, that of the first year after the event
+			args['direction'] = self.recovery_direction.currentData()
 		services.recovery.check(args['step'], args['event'], args.get('start'), args.get('end'),
 		                        args['reference_years'], args['equilibrium'], args.get('season'))
 		return 'recovery_metrics', args

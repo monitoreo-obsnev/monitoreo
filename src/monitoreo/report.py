@@ -667,6 +667,8 @@ def item_facts(tool, args, result=None, names=None):
 		                           'years before the event'))
 		facts.append(('Equilibrium', f"yearly medians that change less than {float(args.get('equilibrium') or 0.05):.0%} "
 		                             '(less than 1 MAD in the difference)'))
+		facts.append(('Direction', f"{args['direction']}, given" if args.get('direction') else
+		              'that of the median of the first year after the event'))
 	if tool == 'time_series' and is_profile(args):
 		facts += _profile_facts(args, result)
 	elif tool == 'time_series' and args.get('doy'):
