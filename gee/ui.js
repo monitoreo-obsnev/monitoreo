@@ -233,6 +233,11 @@
 				'por estratos de altitud y orientación',
 			recovery: 'Recuperación tras una perturbación', recEvent: 'Fecha del evento (AAAA-MM-DD)',
 			recReference: 'Años de referencia', recEquilibrium: 'Equilibrio (cambio relativo)',
+			recDirection: 'Dirección del cambio', recDir_auto: 'la del primer año', recDir_decrease: 'descenso',
+			recDir_increase: 'aumento',
+			recDirectionNote: 'Fíjala cuando se conoce (el NDVI tras un incendio o una helada: descenso): por defecto es ' +
+				'la de la mediana del primer año tras el evento, que unos pocos pasos extremos (un invierno con nieve) ' +
+				'pueden invertir. Las notas dicen cuándo esa mediana va en sentido contrario.',
 			recHelp: 'Severidad y recuperación tras un incendio, una helada, un alud... (Marcos et al. 2023): la serie ' +
 				'de la variable sobre la región afectada (con el paso, la métrica, el estadístico espacial, el periodo, la ' +
 				'temporada y los filtros de píxeles del panel), sin estacionalidad (STL, Cleveland et al. 1990), y su ' +
@@ -668,6 +673,11 @@
 				'elevation and aspect',
 			recovery: 'Recovery after a disturbance', recEvent: 'Date of the event (YYYY-MM-DD)',
 			recReference: 'Reference years', recEquilibrium: 'Equilibrium (relative change)',
+			recDirection: 'Direction of the change', recDir_auto: 'that of the first year', recDir_decrease: 'decrease',
+			recDir_increase: 'increase',
+			recDirectionNote: 'Set it when it is known (the NDVI after a fire or a frost: decrease): by default it is that ' +
+				'of the median of the first year after the event, which a few extreme steps (a winter with snow) can ' +
+				'turn. The notes say when that median goes the other way.',
 			recHelp: 'Severity and recovery after a fire, a frost, an avalanche... (Marcos et al. 2023): the series of ' +
 				'the variable over the affected region (with the step, metric, spatial statistic, period, season and ' +
 				'pixel filters of the panel), without its seasonality (STL, Cleveland et al. 1990), and its reference ' +
@@ -955,6 +965,8 @@
 		// written, and the control area (its features and name), chosen as the offset region
 		recoveryEvent: '', recoveryStep: 'monthly', recoveryRef: '3', recoveryEq: '0.05', recoveryControl: null,
 		recoveryName: null,
+		// the direction of the change (services.recovery_metrics direction): auto, that of the first year after the event
+		recoveryDirection: 'auto',
 		// the control ring (services.time_series and recovery_metrics with ring) of the series and of the recovery, and
 		// its gap and width as written (both sections)
 		anomalyStart: '', anomalyEnd: '', anomalyThreshold: '1.5',  // services.anomalies: reference, threshold
@@ -4332,6 +4344,13 @@
 		w.push(row(ui.Label(t('recReference')), box(state.recoveryRef, function (v) { state.recoveryRef = v.trim(); },
 			'40px'), ui.Label(t('recEquilibrium')), box(state.recoveryEq, function (v) { state.recoveryEq = v.trim(); },
 			'50px')));
+		var directions = ['auto'].concat(mo.RECOVERY_DIRECTIONS).map(function (x) {
+			return {value: x, label: t('recDir_' + x)};
+		});
+		w.push(row(ui.Label(t('recDirection')), select(directions, state.recoveryDirection, function (v) {
+			state.recoveryDirection = v;
+		})));
+		w.push(ui.Label(t('recDirectionNote'), SMALL));
 		// the control area: a ring around the region, or else the region chosen when its button is pressed, as the
 		// offset region of the burn severity (services.recovery_metrics: ring, or affected and control)
 		w = w.concat(ringWidgets('recRing', 'recoveryRing', function (v) {
@@ -4366,6 +4385,7 @@
 		var s = specOf();
 		var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, s.period[0], s.period[1], state.recoveryRef,
 			state.recoveryEq, s.season);
+		var direction = state.recoveryDirection === 'auto' ? null : state.recoveryDirection;
 		mo.checkDates(s, 'recovery metrics');
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
 		if (ring) ringOptions();  // its errors before Earth Engine
@@ -4387,7 +4407,7 @@
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					try {
 						showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-							c[3], s.season), e, name, scale, c[1], label);
+							c[3], s.season, direction), e, name, scale, c[1], label);
 					} catch (err) {
 						message(err.message || String(err), true);
 					}
@@ -4863,7 +4883,7 @@
 			defaults: {step: 'annual'}},
 		recovery_metrics: {group: 'recovery', button: 'computeRecovery',
 			// (affected, control and pairs: applied as not, with the reason: recControlApply)
-			takes: ['region', 'event', 'step', 'metric', 'stat', 'reference_years', 'equilibrium', 'ring',
+			takes: ['region', 'event', 'step', 'metric', 'stat', 'reference_years', 'equilibrium', 'direction', 'ring',
 				'min_coverage', 'affected', 'control', 'pairs'].concat(SOURCE, PIXELS),
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', reference_years: 3, equilibrium: 0.05}},
 		anomalies: {group: 'series', button: 'computeAnomalies',
@@ -4891,7 +4911,7 @@
 	var PARAMETER_ORDER = ['region', 'line', 'variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer',
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
 		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat',
-		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'alpha', 'fdr',
+		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'direction', 'alpha', 'fdr',
 		'test', 'deseasonalize', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
@@ -5156,6 +5176,7 @@
 			p.stat = state.stat;
 			p.reference_years = c[2];
 			p.equilibrium = c[3];
+			if (state.recoveryDirection !== 'auto') p.direction = state.recoveryDirection;
 			if (state.recoveryRing) {
 				var rr = ringOptions();
 				p.ring = {gap: rr.gap, width: rr.width};
@@ -5854,6 +5875,10 @@
 			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
 			state.recoveryRef = String(o.reference_years !== undefined ? o.reference_years : 3);
 			state.recoveryEq = String(o.equilibrium !== undefined ? o.equilibrium : 0.05);
+			state.recoveryDirection = 'auto';
+			if (o.direction !== undefined && o.direction !== null) {
+				choose('direction', o.direction, mo.RECOVERY_DIRECTIONS, function (v) { state.recoveryDirection = v; }, skip);
+			}
 			state.recoveryRing = false;
 			state.recoveryControl = state.recoveryName = null;  // the control is that of the parameters, or none
 			if (o.ring !== undefined && o.ring !== false && o.ring !== null) {

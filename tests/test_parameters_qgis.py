@@ -257,6 +257,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.anomaly_start, p.anomaly_end, p.anomaly_threshold = _Text(''), _Text(''), _Spin(1.5)
 	p.recovery_event, p.recovery_step = _Text('2022-07-15'), _Combo(d.RECOVERY_STEPS, 'monthly')
 	p.recovery_years, p.recovery_equilibrium = _Spin(1), _Spin(0.05)
+	p.recovery_direction = _Combo(d.RECOVERY_DIRECTIONS, None)  # that of the first year after the event
 	p.recovery_affected, p.recovery_control = _Text(''), _Text('')  # a control of its own: none
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')
@@ -460,6 +461,11 @@ def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, mon
 	assert (args['event'], args['step'], args['reference_years'], args['equilibrium'], args['ring']) == \
 		('2022-07-15', 'monthly', 1, 0.05, {'gap': 150.0, 'width': 1500.0})
 	assert fields['recovery_event']['value'] == '2022-07-15' and fields['recovery_step']['value'] == 'monthly'
+	assert 'direction' not in args and fields['recovery_direction']['value'] is None  # that of the first year
+	panel.recovery_direction.index = 1  # a decrease given (a fire, a frost): sent, saved and taken back
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'recovery')
+	assert args['direction'] == 'decrease' and fields['recovery_direction']['value'] == 'decrease'
+	panel.recovery_direction.index = 0
 	panel.recovery_event.setText('2021-03-01')  # no year of reference before it: refused before Earth Engine
 	assert panel.call_of('recovery') is None and panel.messages.pop()[0] == 'Warning'
 	panel.recovery_event.setText('2022-07-15')

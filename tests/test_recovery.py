@@ -234,6 +234,29 @@ def test_the_service(monkeypatch, tmp_path):
 	assert set(res['placebo']) == {'affected', 'control', 'difference'}
 	assert res['placebo']['difference']['events'] == ['2008-07-15', '2009-07-15']
 	assert {'abadie2010', 'north2002'} <= {r['id'] for r in res['references']}
+	# the direction given (e2e N3): to the three series and the null events, a note where the first year disagrees
+	with pytest.warns(coverage.PlaceboWarning):
+		res = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31',
+		                                event=str(event), affected='burned', control='ring', placebo=True,
+		                                direction='increase', csv=path)
+	assert [r['direction'] for r in res['rows']] == ['increase'] * 3 and res['direction'] == 'increase'
+	assert any('against the direction given (increase)' in n for n in res['metrics']['affected']['notes'])
+	assert res['title'].endswith('direction given: increase')
+	with open(path, encoding='utf-8') as f:
+		table = list(csv.DictReader(f))
+	assert {r['direction_given'] for r in table} == {'increase'}
+	given = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event),
+	                                  affected='burned', control='ring', direction='decrease')
+	auto = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event),
+	                                 affected='burned', control='ring')
+	assert given['rows'][0] == auto['rows'][0] and auto['direction'] is None  # the same as that of the first year
+	calls = []
+	monkeypatch.setattr(timeseries, 'series', lambda *a, **k: calls.append(1))
+	with pytest.raises(ValueError, match="direction: 'decrease' or 'increase'"):
+		services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event),
+		                          direction='down')
+	assert calls == []  # before Earth Engine
+	monkeypatch.setattr(timeseries, 'series', series)
 	with pytest.raises(ValueError, match='one of burned, ring'):
 		services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31', event=str(event))
 	with pytest.raises(ValueError, match='another feature'):
@@ -288,6 +311,28 @@ def test_pairs_the_baci_of_several_affected_areas(monkeypatch, tmp_path):
 	with pytest.raises(ValueError, match='fence9 is not a feature'):
 		services.recovery_metrics({'file': 'plots.gpkg'}, 'MSAVI2', 'Sentinel-2', '2014-01-01', '2023-12-31',
 		                          event=str(event), pairs=[['fence9', 'around1']])
+
+
+def test_the_command_line_gives_the_direction(monkeypatch):
+	"""monitoreo recovery --direction reaches services.recovery_metrics; without it, None (that of the first year)."""
+	calls = []
+
+	def fake(region, **kw):
+		calls.append(kw)
+		return {'rows': [], 'metrics': {}, 'title': 't', 'csv': None, 'chart': None, 'pre_fit': None, 'gaps': None,
+		        'affected': 'a', 'control': None, 'unit': '', 'scale': 30, 'event': '2017-04-27'}
+	monkeypatch.setattr(services, 'init', lambda *a, **k: 'p')
+	monkeypatch.setattr(services, 'recovery_metrics', fake)
+	base = ['recovery', 'NDVI', '--sensor', 'Landsat', '--region', '{"bbox": [-4.9, 43.1, -4.8, 43.2]}', '--start',
+	        '2013-01-01', '--end', '2021-12-31', '--event', '2017-04-27']
+	for extra in ([], ['--direction', 'decrease']):
+		try:
+			cli.main(base + extra)
+		except SystemExit as e:
+			assert not e.code, e.code
+	assert [c['direction'] for c in calls] == [None, 'decrease']
+	with pytest.raises(SystemExit):
+		cli.main(base + ['--direction', 'down'])
 
 
 def test_readme_report_and_command_line(capsys):

@@ -200,6 +200,18 @@
             <translation>Recuperación tras una perturbación</translation>
         </message>
         <message>
+            <source>That of the first year</source>
+            <translation>La del primer año</translation>
+        </message>
+        <message>
+            <source>Decrease</source>
+            <translation>Descenso</translation>
+        </message>
+        <message>
+            <source>Increase</source>
+            <translation>Aumento</translation>
+        </message>
+        <message>
             <source>Trends (Mann-Kendall and Sen)</source>
             <translation>Tendencias (Mann-Kendall y Sen)</translation>
         </message>
@@ -666,6 +678,10 @@
         <message>
             <source>Equilibrium</source>
             <translation>Equilibrio</translation>
+        </message>
+        <message>
+            <source>Direction</source>
+            <translation>Dirección</translation>
         </message>
         <message>
             <source>name of the affected feature</source>

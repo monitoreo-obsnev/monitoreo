@@ -202,8 +202,9 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   the patches and islands of less than **smallest** ha), gives their hectares, links to download it as GeoJSON or KML
   and **Use as the region**, which makes it the region of the next analyses (see
   [Concepts](Concepts#perimeter-of-the-burned-area)).
-- **Recovery after a disturbance**: **Date of the event (YYYY-MM-DD)**, **Step**, **Reference years** (3 by default) and
-  **Equilibrium (relative change)** (0.05); **Compute the recovery** gives the series of the affected region without its
+- **Recovery after a disturbance**: **Date of the event (YYYY-MM-DD)**, **Step**, **Reference years** (3 by default),
+  **Equilibrium (relative change)** (0.05) and **Direction of the change** (that of the first year by default, or a
+  decrease or an increase when it is known); **Compute the recovery** gives the series of the affected region without its
   seasonality (STL), its trend, the reference interval and the metrics of Marcos et al. (2023), with the period,
   season, metric, statistic and pixel filters of the panel. The control (optional): **Use this region as the control**
   with another region chosen, or **Control ring around the region** (with **Gap (m)** and **Width (m)**), one or the

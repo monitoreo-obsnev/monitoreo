@@ -539,8 +539,10 @@ GeoTIFF, as a comparison of periods in z). See [Concepts](Concepts#standardized-
 ### 14. Recovery after a disturbance
 
 The group **Recovery after a disturbance**: the **Event** (YYYY-MM-DD, e.g. the day of a fire), its **Step**
-(`Monthly`, `16 days` or `Annual`), the **Years of the reference** before it (3 by default) and the **Equilibrium**
-(0.05). **Compute the recovery** takes the period, season, metric, statistic and pixel filters of the panel, and opens
+(`Monthly`, `16 days` or `Annual`), the **Years of the reference** before it (3 by default), the **Equilibrium**
+(0.05) and the **Direction** of the change (`That of the first year`, by default, `Decrease` or `Increase`: give it
+when it is known, e.g. a decrease of the NDVI after a fire or a frost, as a winter with snow can turn that of the first
+year; see [Concepts](Concepts#recovery-after-a-disturbance)). **Compute the recovery** takes the period, season, metric, statistic and pixel filters of the panel, and opens
 a window with the series of the affected region without its seasonality, its trend, the reference interval and the
 metrics of Marcos et al. (2023) (direction, severity, impact in % and in MADs, DIT, RRT, RET and recovered share), in a table and a chart.
 With **Control ring** checked in **Time series** (its gap and width in metres), also those of the ring around the

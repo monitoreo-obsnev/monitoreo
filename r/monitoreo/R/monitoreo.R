@@ -1585,6 +1585,10 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #'   null events, the value of each metric with each of them, the percentile of the observed value among them and the
 #'   empirical p-value of the impact (North et al. 2002), with a warning when the impact is within them or there are
 #'   fewer than 19.
+#' @param direction optional \code{"decrease"} or \code{"increase"}: the direction of the change when it is known
+#'   (a drop of the NDVI after a fire or a frost), for every series and null event; by default that of the median of
+#'   the first year after the event, which a few extreme steps (a winter with snow) can turn. A note of the metrics
+#'   tells when that median disagrees with the direction given.
 #' @return A data.frame with a row per series (affected, control, difference) and the columns series, region,
 #'   direction, reference_median, reference_mad, S95, severity, impact (the extreme minus the median, negative a
 #'   decrease), impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
@@ -1618,7 +1622,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                 control = NULL, step = NULL, metric = NULL, stat = "mean", season = NULL,
                                 quality = NULL, scale = NULL, reference_years = 3, equilibrium = 0.05,
                                 min_coverage = NULL, csv = NULL, chart = NULL, collection = NULL, band = NULL,
-                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE) {
+                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE, direction = NULL) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat,
                                      season = season, quality = quality, scale = scale, affected = affected,
@@ -1628,7 +1632,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      chart = if (is.null(chart)) NULL else path.expand(chart),
                                      collection = collection, band = band, where = where, ring = ring,
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list),
-                                     placebo = isTRUE(placebo))
+                                     placebo = isTRUE(placebo), direction = direction)
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
   attr(df, "gaps") <- res$gaps  # with a control: the gaps of both series and of either

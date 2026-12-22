@@ -550,8 +550,11 @@ referencia (un GeoTIFF, como una comparación de periodos en z). Ver [Conceptos]
 ### 14. Recuperación tras una perturbación
 
 El grupo **Recovery after a disturbance**: el **Event** (evento, AAAA-MM-DD, p. ej. el día de un incendio), su **Step**
-(`Monthly`, `16 days` o `Annual`), los **Years of the reference** (años de referencia) antes de él (3 por defecto) y el
-**Equilibrium** (equilibrio, 0,05). **Compute the recovery** toma el periodo, la temporada, la métrica, el estadístico y
+(`Monthly`, `16 days` o `Annual`), los **Years of the reference** (años de referencia) antes de él (3 por defecto), el
+**Equilibrium** (equilibrio, 0,05) y la **Direction** (dirección del cambio: `That of the first year`, la del primer año,
+por defecto, `Decrease` o `Increase`; dala cuando se conoce, p. ej. un descenso del NDVI tras un incendio o una helada,
+porque un invierno con nieve puede invertir la del primer año; ver
+[Conceptos](Conceptos#recuperación-tras-una-perturbación)). **Compute the recovery** toma el periodo, la temporada, la métrica, el estadístico y
 los filtros de píxeles del panel, y abre una ventana con la serie de la región afectada sin su estacionalidad, su
 tendencia, el intervalo de referencia y las métricas de Marcos et al. (2023) (dirección, severity, impacto en % y en MAD, DIT, RRT, RET y
 parte recuperada), en una tabla y un gráfico. Con **Control ring** marcado en **Time series** (su separación y anchura

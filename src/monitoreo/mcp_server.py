@@ -1308,21 +1308,22 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
                      reference_years: int = 3, equilibrium: float = 0.05, min_coverage: Optional[float] = None,
                      collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                      where: Optional[list] = None, ring: Optional[Union[bool, dict]] = None,
-                     pairs: Optional[List[List[str]]] = None, placebo: bool = False):
-	"""Severity and recovery after a disturbance (fire, frost, avalanche, pest) on the date event, with the
+                     pairs: Optional[List[List[str]]] = None, placebo: bool = False,
+                     direction: Optional[str] = None):
+	"""Severity and recovery after a disturbance (fire, frost, pest) on the date event, with the
 	metrics of Marcos et al. (2023): the time series of the variable over the region from
-	start to end (step "monthly" is the best; start at least reference_years before the event), decomposed with a robust
-	STL, and for the affected area: the reference (median ± MAD before), S95, severity, the impact (extreme − median;
-	% and MADs), DIT (years to the inflection of the trend), RRT (years until back in the reference; empty if not
-	recovered), RET (years to a new equilibrium), the share of the loss recovered, the anomalies after the event and
-	the trends of the yearly means. The region
-	has the affected area and, better, a control area (unburned land near it, of the same vegetation) as two features:
+	start to end (step "monthly" is the best; start at least reference_years before the event), with a robust STL, and for the affected area: the reference (median ± MAD before), S95, severity, impact (extreme − median;
+	% and MADs), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
+	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
+	The region
+	has the affected area and, better, a control (unburned land near it, same vegetation) as two features:
 	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
-	and the difference affected - control (BACI), which removes the climate of the region. Or ring true (or its options,
+	and the difference affected - control (BACI), which removes the regional climate. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).
-	placebo true: also null events (the same day of earlier years), and the p-value of the impact among them. Writes a
-	CSV and a PNG. Required: region, start, end, event, variable and sensor."""
+	placebo true: also null events (same day of earlier years), and the p-value of the impact.
+	direction: "decrease" (NDVI after fire, frost) or "increase" if known; default: the first year's (snow can
+	flip it). Writes a CSV and a PNG. Required: region, start, end, event, variable and sensor."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'recovery metrics', start=start, end=end)
 	_ready()
@@ -1331,7 +1332,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                quality=quality, scale=scale, affected=affected, control=control,
 	                                reference_years=reference_years, equilibrium=equilibrium,
 	                                min_coverage=min_coverage, csv=_out(stem, 'csv'), chart=_out(stem, 'png'),
-	                                where=where, ring=ring, pairs=pairs, placebo=placebo, **source)
+	                                where=where, ring=ring, pairs=pairs, placebo=placebo, direction=direction, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
 	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'placebo') if k in res}

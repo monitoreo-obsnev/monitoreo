@@ -213,7 +213,8 @@ CSV). Con
   KML y **Use as the region**, que lo hace la región de los análisis siguientes (ver
   [Conceptos](Conceptos#perímetro-de-la-superficie-quemada)).
 - **Recovery after a disturbance** (Recuperación tras una perturbación): **Date of the event (YYYY-MM-DD)**, **Step**,
-  **Reference years** (años de referencia, 3 por defecto) y **Equilibrium (relative change)** (0,05); con **Compute
+  **Reference years** (años de referencia, 3 por defecto), **Equilibrium (relative change)** (0,05) y **Direction of the
+  change** (dirección del cambio: la del primer año por defecto, o descenso o aumento cuando se conoce); con **Compute
   the recovery**, la serie de la región afectada sin su estacionalidad (STL), su tendencia, el intervalo de referencia
   y las métricas de Marcos et al. (2023), con el periodo, la temporada, la métrica, el estadístico y los filtros del
   panel. El control (opcional): **Use this region as the control** con otra región elegida, o **Control ring around
