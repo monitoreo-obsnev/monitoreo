@@ -61,8 +61,8 @@ La carpeta `ios/` es la misma app para iPhone. Usa la misma página (`app/src/ma
 `window.Android.call`, reescrito en Swift con WKWebView en `ios/Campo/*.swift`. Las claves se guardan en el llavero del
 iPhone.
 
-La compila GitHub en un Mac con el workflow **Field app** de monitoreo (`.github/workflows/campo.yml`) cada vez que
-cambia `campo/` o el núcleo. El
+La compila GitHub en un Mac con el workflow **Field app** de monitoreo (`.github/workflows/campo.yml`) en cada
+versión, y al cambiar `campo/ios/`. El
 resultado es un artefacto `MonitorEO-Campo-<versión>-ios` con un `.ipa` sin firmar.
 
 De momento se instala solo desde un ordenador, con [Sideloadly](https://sideloadly.io) o

@@ -700,8 +700,15 @@ el aspecto nativo a los de fecha (iOS los dibuja más anchos que media pantalla 
 
 El workflow `.github/workflows/campo.yml` (**Field app**) compila los dos:
 
-- en cada push a `main` que cambie `campo/`, `gee/core.js` o `gee/catalog.js`, como artefactos;
+- en cada push a `main` que cambie `campo/`, `gee/core.js` o `gee/catalog.js`, como artefactos (el `.ipa`, solo si cambia
+  `campo/ios/` o el propio workflow: el resto de la app se copia en él tal cual);
 - con cada tag `v*`, adjuntos a la versión (`MonitorEO-Campo-<versión>.apk` y `.ipa`).
+
+El `.ipa` necesita un Mac de GitHub (un *runner* de macOS), y cuando hay mucha demanda no queda ninguno libre: GitHub
+cancela el job `ios` tras unos 15 minutos en cola, sin ejecutar ningún paso, y la ejecución aparece como fallida aunque
+el código esté bien. El workflow `.github/workflows/campo-retry-ios.yml` (**Field app, retry**) lo vuelve a lanzar
+entonces, hasta 8 intentos en total. Si se agotan, abre la ejecución en *Actions* y pulsa *Re-run failed jobs*. Una
+compilación que sí empezó y falló es un error que hay que corregir, y no se repite.
 
 El APK se firma con la clave de los secretos `CAMPO_KEYSTORE` (el keystore en base64), `CAMPO_KEYSTORE_PASSWORD`,
 `CAMPO_KEY_ALIAS` y `CAMPO_KEY_PASSWORD`. Sin ellos se firma con una clave de depuración, solo para pruebas: Android
