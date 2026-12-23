@@ -44,6 +44,8 @@ header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; pad
                     font: 13px/34px system-ui, sans-serif; text-align: center; white-space: nowrap; }
 .swipebar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .85em; margin-top: 6px; }
 .swipebar input[type=range] { flex: 1; min-width: 120px; }
+.swipebar label { max-width: 100%; }
+.swipebar select { max-width: min(320px, 100%); }  /* the titles of other results are long */
 .maphead { position: relative; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .9em; }
 .maphead select { max-width: 100%; }
 #mapsel { max-width: min(520px, 100%); }
