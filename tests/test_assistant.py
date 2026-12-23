@@ -1,6 +1,7 @@
 """Tests of the assistant and of its report that need neither Earth Engine nor a language model."""
 
 import asyncio
+import datetime as dt
 import json
 import os
 import threading
@@ -1120,6 +1121,17 @@ def test_map_steps():
 	assert [s['label'] for s in steps][:2] == ['1 Jan 2024 - 16 Jan 2024', '17 Jan 2024 - 1 Feb 2024']
 	assert map_steps('map_layer', {'start': '2024-06-01', 'end': '2024-08-31'}) == []  # one year: one map
 	assert map_steps('compare_map', {'start': '2018-01-01', 'end': '2024-12-31'}) == []
+	# a comparison of two periods: the whole reference one (the map of the result is the compared one), then the dates of
+	# both, once each if they overlap; in the map of the difference, the two whole periods
+	both = {'start': '2018-01-01', 'end': '2022-12-31', 'other_start': '2023-01-01', 'other_end': '2025-12-31',
+	        'season': ['06-01', '08-31']}
+	steps = map_steps('compare_series', {**both, 'step': 'monthly'})
+	assert steps[0] == {'key': 'reference', 'label': 'Reference period (2018-2022)', 'start': '2018-01-01',
+	                    'end': '2022-12-31', 'whole': True}
+	assert len(steps) == 1 + 8 * 3 and steps[1]['label'] == 'Jun 2018' and steps[-1]['label'] == 'Aug 2025'
+	assert [s['label'] for s in map_steps('compare_series', {**both, 'step': 'annual', 'other_start': '2021-01-01'})][1:] \
+	       == [str(y) for y in range(2018, 2026)]
+	assert [s['key'] for s in map_steps('compare_map', both)] == ['reference', 'other']
 	assert len(map_steps('time_series', {'start': '1984-01-01', 'end': '2024-12-31', 'step': 'daily'})) == \
 	       MAX_MAP_STEPS  # the last ones
 	m = {'tool': 'map_layer', 'args': {'start': '2018-01-01', 'end': '2024-12-31', 'temporal': 'annual',
@@ -1441,6 +1453,72 @@ def test_map_and_pixel():
 	calls.clear()
 	asyncio.run(a.pixel(2, -3.55, 36.95))
 	assert calls[0][1]['temporal'] == 'annual' and calls[1][1]['step'] == 'annual'
+
+
+def test_the_maps_of_the_two_periods_of_a_comparison():
+	"""The maps of both periods of a comparison, and not only of its reference one, which was all that the page had."""
+	calls = []
+
+	class Maps(FakeAssistant):
+		async def call(self, name, args):
+			calls.append((name, args))
+			n = len(calls)
+			return None, [json.dumps({**MAP, 'min': args.get('vmin', n / 10), 'max': args.get('vmax', n / 10 + 0.5),
+			                          'palette': ['#000000', '#ffffff'], 'unit': '[unitless]'})], []
+
+	both = {**ARGS, 'start': '2018-01-01', 'end': '2022-12-31', 'other_start': '2023-01-01', 'other_end': '2025-12-31',
+	        'season': ['06-01', '08-31']}
+
+	async def series(**extra):
+		calls.clear()
+		a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+		a.results.append({'id': 1, 'tool': 'compare_series', 'args': {**both, 'step': 'monthly', **extra},
+		                  'result': SERIES, 'image': None, 'title': 'Comparison'})
+		shown = await a.period_map(a.results[0])
+		return shown, await a.step_map(1, 'reference'), await a.step_map(1, '2024-07-01/2024-07-31')
+
+	for metric in ('mean', 'sum'):  # the sums of each year: two periods of different length compare too
+		shown, _, _ = asyncio.run(series(metric=metric))
+		main, reference, month = [c[1] for c in calls]
+		assert (main['start'], main['end']) == ('2023-01-01', '2025-12-31')
+		assert (reference['start'], reference['end']) == ('2018-01-01', '2022-12-31')
+		for m in (main, reference):  # the same statistic
+			assert (m['metric'], m['temporal'], m['interannual'], m['season']) == (metric, 'annual', 'mean', both['season'])
+		assert (reference['vmin'], reference['vmax']) == (0.1, 0.6)  # and the same colours
+		assert ('vmin' in month) == (metric == 'mean') and 'temporal' not in month
+	assert shown['main'] == 'Compared period (2023-2025)' and shown['compare'] == 'reference'
+	asyncio.run(series())  # without a metric: that of the tool, the mean, in every map
+	assert [c[1]['metric'] for c in calls] == ['mean'] * 3
+
+	async def difference(**extra):
+		calls.clear()
+		a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+		a.results.append({'id': 1, 'tool': 'compare_map', 'args': {**both, 'vmin': -0.2, 'vmax': 0.2, **extra},
+		                  'result': {**MAP, 'min': -0.2, 'max': 0.2, 'palette': ['#ff0000', '#00ff00']}, 'image': None,
+		                  'title': 'Difference'})
+		card = a.card(a.results[0])
+		await a.set_range(1, '', None, -0.1, 0.1)  # that of the difference
+		calls.clear()
+		return card, await a.step_map(1, 'other')
+
+	card, other = asyncio.run(difference())
+	assert card['main'] == 'Difference (2023-2025 against 2018-2022)' and card['steps_label'] == 'Period'
+	assert 'compare' not in card and other['range'] is False
+	assert [c[1]['start'] for c in calls] == ['2018-01-01', '2023-01-01']  # the colours are those of the reference one
+	assert 'vmin' not in calls[0][1] and (calls[1][1]['vmin'], calls[1][1]['vmax']) == (0.1, 0.6)
+	assert calls[0][1]['metric'] == 'median' and 'temporal' not in calls[0][1]  # as the difference itself
+	card, _ = asyncio.run(difference(z=True))
+	assert card['main'].startswith('Standardized anomaly') and calls[0][1]['temporal'] == 'annual'
+
+
+def test_the_maps_of_a_period_have_only_its_complete_seasons():
+	years, today = assistant.complete_years, dt.date(2026, 12, 23)
+	assert years('2018-01-01', '2022-12-31', ['12-01', '02-28'], 'sum', today) == ('2018-12-01', '2022-02-28')
+	assert years('2018-01-01', '2022-12-31', ['06-01', '08-31'], 'mean', today) == ('2018-01-01', '2022-12-31')
+	assert years('2018-09-01', '2022-08-31', None, 'sum', today) == ('2019-01-01', '2021-12-31')
+	assert years('2018-09-01', '2022-08-31', None, 'mean', today) == ('2018-09-01', '2022-08-31')
+	assert years('2024-01-01', '2026-12-31', None, 'sum', today) == ('2024-01-01', '2025-12-31')  # 2026 has not ended
+	assert years('2024-07-01', '2024-07-31', ['06-01', '08-31'], 'mean', today) == ('2024-07-01', '2024-07-31')
 
 
 def test_fixed_layers():

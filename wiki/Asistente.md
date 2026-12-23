@@ -724,10 +724,26 @@ Bajo el selector **Date** (fecha) de un mapa con fechas, un **deslizador** las r
 otra (cada mapa se prepara en Google Earth Engine la primera vez, así que la primera pasada es más lenta). Bajo el mapa,
 **Compare with** (comparar con) pone otro mapa (otro resultado, u otra fecha del mapa mostrado) **a la izquierda de una
 línea** que mueves con el deslizador de al lado: p. ej. el verano de 2019 frente al de 2023, o el mapa de una variable
-frente al de otra. **Opacity** cambia los dos mapas. Con **Query pixel**, un clic a la izquierda de la línea da el valor
+frente al de otra. También puedes **arrastrar la línea sobre el mapa**; si los colores de los dos mapas son distintos, la
+leyenda del de la izquierda está junto a su nombre. **Opacity** cambia los dos mapas. Con **Query pixel**, un clic a la izquierda de la línea da el valor
 del mapa comparado («on the map on the left»), y a la derecha el del mapa mostrado. Si la fecha comparada pasa a ser la
 mostrada (con el deslizador o **▶ Play**), la comparación se quita. Si el mapa de una fecha no se puede preparar,
 **▶ Play** se para ahí y lo dice.
+
+Una **comparación de dos periodos** («compara los veranos de 2023 a 2025 con los de 2018 a 2022 en Doñana con el NDVI»)
+se abre con los dos periodos lado a lado: el de referencia a la izquierda de la línea y el comparado a la derecha, con
+los mismos colores (los del comparado). Cada uno es la media de los valores de sus años (la métrica del resultado en la
+temporada de cada año), para que todos los años pesen lo mismo y se puedan comparar periodos con distinto número de años.
+Las temporadas que el periodo corta quedan fuera del mapa: de 2018 a 2022 hay cuatro inviernos completos (de diciembre a
+febrero), y el título del mapa dice sus fechas. Sin temporada, los años cortados quedan fuera solo de las sumas y de los
+recuentos de días.
+**Date** tiene los dos periodos y los meses, periodos de 16 días o años de ambos. La gráfica del resultado promedia en la
+región los valores de cada mes, y el mapa los de toda la temporada: no tienen por qué dar el mismo número. En un mapa de
+la diferencia (`compare_map`), **Period** (periodo) muestra la diferencia o cada uno de sus dos periodos. Dos mapas lado
+a lado no dicen si un cambio es mayor que la variación entre años: para eso, pide la comparación en
+[anomalías estandarizadas](Conceptos#anomalías-estandarizadas) (si se quita la tendencia de la referencia, ese mapa es
+frente a la predicción de la tendencia, no frente a la media que muestra **Period**). Con dos mapas en la página,
+**Add this view to the report** guarda los dos, como dos resultados.
 
 ### Figuras para un informe
 

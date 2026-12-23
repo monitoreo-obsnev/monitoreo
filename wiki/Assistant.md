@@ -720,10 +720,25 @@ Under the selector **Date** of a map with dates, a **slider** goes through them,
 another (each map is prepared in Google Earth Engine the first time, so the first pass is slower). Under the map,
 **Compare with** puts another map (another result, or another date of the map shown) on the **left of a line** that you
 move with the slider next to it: e.g. the summer of 2019 against that of 2023, or the map of a variable against that of
-another one. **Opacity** changes both maps. With **Query pixel**, a click on the left of the line gives the value of the
+another one. You can also **drag the line on the map**; if the colours of the two maps differ, the legend of the one on
+the left is next to its name. **Opacity** changes both maps. With **Query pixel**, a click on the left of the line gives the value of the
 map compared («on the map on the left»), and on the right that of the map shown. If the date compared becomes the one
 shown (with the slider or **▶ Play**), the comparison is removed. If the map of a date cannot be prepared, **▶ Play**
 stops there and says so.
+
+A **comparison of two periods** («compare the summers of 2023 to 2025 with those of 2018 to 2022 in Doñana with the
+NDVI») opens with the two periods side by side: the reference one on the left of the line and the compared one on the
+right, with the same colours (those of the compared one). Each is the mean of the values of its years (the metric of the
+result in the season of each year), so that every year weighs the same and periods of a different number of years
+compare. The seasons that the period cuts are left out of the map: from 2018 to 2022 there are four complete winters
+(December to February), and the title of the map says its dates. Without a season, the years cut are left out only of
+the sums and the counts of days. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
+over the region the values of each month, and the map those of the whole season: they do not have to give the same
+number. In a map of the difference (`compare_map`), **Period** shows the difference or each of its two periods. Two maps
+side by side do not say whether a change is larger than the variation between years: for that, ask for the comparison in
+[standardized anomalies](Concepts#standardized-anomalies) (with the trend of the reference taken out, that map is
+against the prediction of the trend, not against the mean that **Period** shows). With two maps on the page, **Add this
+view to the report** keeps both, as two results.
 
 ### Figures for a report
 
