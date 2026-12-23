@@ -192,8 +192,11 @@ def zone(m, year, keys, region, res):
 	img = source(m, year, region).remap(cs, [numbers[m['classes'][str(c)]] for c in cs])
 	if res and res > 2 * float(m['m']):  # before leaving out classes: a pixel mostly of another one is not of KEYS
 		img = img.reduceResolution(ee.Reducer.mode(), False, 65535)
-	kept = list(zone_codes(keys))
-	return img.toInt().remap(kept, kept).rename('zone')
+	img = img.toInt()
+	if any(codes(m, [k]) and k not in keys for k in numbers):  # only some land covers of the map
+		kept = list(zone_codes(keys))
+		img = img.remap(kept, kept)
+	return img.rename('zone')
 
 
 def zones_name(zones, lang='en'):

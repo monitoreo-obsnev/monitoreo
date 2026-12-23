@@ -53,7 +53,7 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   z y la diferencia; fijos la τ, de −1 a 1, el p-valor, de 0 a 0,1, y las clases); el dNBR, el RBR, el RdNBR y el
   S95 de un mapa de la recuperación son rojos donde son positivos, una pérdida (lo quemado), y verdes donde son
   negativos; el impacto de un mapa de la recuperación, en la unidad, en % y en MAD (el valor tras el evento menos la
-  mediana), es rojo bajo 0, y la dirección del cambio son dos clases, descenso (rojo) y aumento (verde); bajo
+  mediana), es rojo bajo 0, y la dirección del cambio son dos clases, descenso (rojo) y aumento (verde), o azul y rojo en una temperatura (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`); bajo
   la barra de colores, la leyenda
   dice cómo (*Colours: stretched between the percentiles 1 and 99 of ...*; ver
   [Conceptos](Conceptos#colores-de-los-mapas)).

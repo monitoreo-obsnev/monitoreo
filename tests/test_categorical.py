@@ -17,7 +17,7 @@ import sys
 
 import pytest
 
-from monitoreo import catalog, categorical, classes, cli, publish, references, report, services, variable
+from monitoreo import catalog, categorical, classes, cli, landcover, publish, references, report, services, variable
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEE = os.path.join(ROOT, 'gee')
@@ -315,7 +315,6 @@ def test_the_majority_class_of_a_region(monkeypatch, tmp_path):
 
 def test_zones_by_land_cover(monkeypatch, tmp_path):
 	"""The zones of a land cover map: its broad land covers with pixels, with the citation of the map and its README."""
-	from monitoreo import landcover
 	zones = {'landcover': 'corine', 'year': 2018}
 	keys = [c['key'] for c in landcover.classes()]
 	built, trees = keys.index('built') + 1, keys.index('trees') + 1
@@ -603,6 +602,9 @@ out.images = input.images.map(function (c) { return chain(function () { mo.categ
 out.keeps = input.keeps.map(function (c) { return chain(function () { mo.classKeep(mo.byRef(c[0]), c[1], c[2], c[3]); }); });
 out.where = chain(function () { mo.image(mo.spec({ref: 150, where: [{ref: 149, exclude: [793]}]}), object(), 5000); });
 out.zone = chain(function () { mo.classZone(mo.spec({ref: 150, quality: {}}), object(), 5000, [12, 4]); });
+out.covers = [['CORINE', 2018, 1000], ['CORINE', 2018, 100], ['DynamicWorld', 2021, 1000]].map(function (c) {
+	return chain(function () { mo.landcoverZone(mo.landcoverMap(c[0]), c[1], object(), c[2]); });
+});
 out.conditions = input.conditions.map(function (c) { return attempt(function () { return mo.classCondition(c)[1]; }); });
 out.checks = input.checks.map(function (v) { return attempt(function () { return mo.checkClasses(bio, v); }); });
 out.stats = attempt(function () { mo.checkClassStats(bio, ['mode', 'mean']); });
@@ -678,6 +680,11 @@ def test_the_app_asks_earth_engine_for_the_same_images(app, monkeypatch):
 	assert app['where'][-2:] == [['selfMask'], ['updateMask', '<ee>']]
 	zspec = services.make_spec('BIOME', 'RESOLVE')
 	assert app['zone'] == _chain(monkeypatch, lambda r: services._class_zone(zspec, r, 5000, [12, 4]))
+	for (key, year, res), js in zip((('CORINE', 2018, 1000), ('CORINE', 2018, 100), ('DynamicWorld', 2021, 1000)),
+	                                app['covers']):  # the broad land covers of a land cover map
+		m, _, keys = landcover.check_zones({'landcover': key, 'year': year})
+		assert js == _chain(monkeypatch, lambda r: landcover.zone(m, year, keys, r, res)), key
+		assert (['Reducer.mode'] in js) == (res == 1000)
 	assert app['udunits'] == catalog.UDUNITS
 	assert app['classLabel'] == services.fire.class_label(categorical.legend(BIO, [12])[0]) == categorical.label(BIO, 12)
 

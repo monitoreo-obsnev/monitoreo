@@ -464,6 +464,8 @@ subido. Puede seguir: *"¿Y por meses?"* (`step` mensual) o *"Hazme el mapa de l
   bioma)
 - *"NDVI de cada bioma de España con MODIS en el verano de 2023."* (`region_stats` con `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`, sin `breaks`)
+- *"LST del verano de 2021 en Granada y en los cultivos de alrededor."* (`region_stats` con `zones`
+  `{"landcover": "CORINE", "year": 2018, "classes": ["built", "cropland"]}`)
 - *"NDVI anual de MODIS desde 2015 solo en el bioma mediterráneo de España."* (`time_series` con la región
   `{"country": "ESP"}` y `where` `[{"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}]`; o, con la región
   `{"biome_id": 12, "within": {"country": "ESP"}}`, el contorno del bioma dentro de España:

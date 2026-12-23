@@ -53,7 +53,7 @@ the PNOA orthophoto.
   dNBR, the RBR, the RdNBR and the S95 of a map of the recovery are red where they are positive, a loss (the burned
   area), and green where negative; the impact of a map of the recovery, in the unit, in % and in MADs (the value after
   the event minus the median), is red below 0, and the direction of the change is two classes, decrease
-  (red) and increase (green); under the colour bar, the legend says how (*Colours: stretched between the percentiles 1 and 99 of ...*; see
+  (red) and increase (green), or blue and red for a temperature (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`); under the colour bar, the legend says how (*Colours: stretched between the percentiles 1 and 99 of ...*; see
   [Concepts](Concepts#map-colours)).
 - **One bar chart per area by class** (`area_by_class`): the hectares of each class with its colour and its %, and a
   legend with the colour of each class (the burn severity too, that of its classes); of a region

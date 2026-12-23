@@ -425,6 +425,14 @@ monitoreo stats NDVI --sensor Modis --region '{"country": "ESP"}' --start 2023-0
   --stats p25,p50,p75 --zones '{"variable": "BIOME", "sensor": "RESOLVE"}' --csv biomes.csv --png biomes.png
 ```
 
+Or the broad **land covers of a land cover map** of a year (`monitoreo landcover` lists them; with `"classes"`, only
+those):
+
+```bash
+monitoreo stats LST --sensor Modis --region '{"bbox": [-3.75, 37.05, -3.5, 37.3]}' --start 2021-06-01 --end 2021-08-31 \
+  --zones '{"landcover": "CORINE", "year": 2018, "classes": ["built", "cropland"]}' --csv covers.csv --png covers.png
+```
+
 ## Trends and comparison of periods
 
 The trend of the annual mean land surface temperature of Doñana from 2005 to 2024:

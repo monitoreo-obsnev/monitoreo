@@ -438,6 +438,8 @@ quantities ([Concepts](Concepts#ecoregion-and-biome-ecoregions-and-biomes)). Ask
 - *"Which biome covers most of the park?"*: the majority class (`region_stats`, whose statistic is the mode).
 - *"NDVI of each biome of Spain with MODIS"*: the statistics of the NDVI in each biome (`region_stats` with `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`).
+- *"Summer LST of the city and of the cropland around it"*: the statistics in each land cover (`zones`
+  `{"landcover": "CORINE", "year": 2018}`).
 - *"NDVI only in the Mediterranean biome"*: a condition of `where` with the classes kept.
 
 The assistant looks up the codes with `list_classes` (*Looking at the classes of ECOREGION*), also an ecoregion by its

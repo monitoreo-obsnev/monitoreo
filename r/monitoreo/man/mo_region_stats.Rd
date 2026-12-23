@@ -169,7 +169,9 @@ p5, p50, p95 and max (with \code{zones}, also p25 and p75).}
 \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(1500, 2000, 2500))} (a variable with dates
 is aggregated over the period of the result, or its own \code{period}, \code{c(start, end)}), or of each class
 of a categorical layer, without breaks, e.g. \code{list(variable = "BIOME", sensor = "RESOLVE")} (optionally
-\code{classes}, the codes of those to keep: \code{mo_classes()}); the rows of the classes with pixels. A
+\code{classes}, the codes of those to keep: \code{mo_classes()}), or of each broad land cover of a land cover
+map (\code{mo_landcover_maps()}), e.g. \code{list(landcover = "CORINE", year = 2018)} (optionally \code{classes},
+those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels. A
 categorical layer as the variable (\code{"ECOREGION"}, \code{"BIOME"}) takes only \code{stats = "mode"} (the
 majority class, the default, with mode_label: its code and name) and \code{"count"}.}
 
@@ -213,6 +215,9 @@ mo_region_stats(mo_wdpa(389011), "NDVI", "Modis", "2023-06-01", "2023-08-31", st
 mo_region_stats(mo_country("ESP"), "NDVI", "Modis", "2023-06-01", "2023-08-31", stats = c("p50"),
                 zones = list(variable = "BIOME", sensor = "RESOLVE"))
 mo_region_stats(mo_wdpa(389011), "BIOME", "RESOLVE")
+# the land surface temperature of the city and of the cropland around it
+mo_region_stats(list(bbox = c(-3.75, 37.05, -3.5, 37.3)), "LST", "Modis", "2021-06-01", "2021-08-31",
+                zones = list(landcover = "CORINE", year = 2018, classes = c("built", "cropland")))
 }
 }
 \references{

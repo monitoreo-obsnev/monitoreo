@@ -395,6 +395,9 @@ mo_region_stats(mo_wdpa(389011), "NDVI", "Modis", "2023-06-01", "2023-08-31", st
 # the NDVI of each biome of Spain: the classes of a categorical layer are the zones, without breaks
 mo_region_stats(mo_country("ESP"), "NDVI", "Modis", "2023-06-01", "2023-08-31", stats = c("p50"),
                 zones = list(variable = "BIOME", sensor = "RESOLVE"))
+# the LST of a city and of the cropland around it: the broad land covers of a land cover map
+mo_region_stats(list(bbox = c(-3.75, 37.05, -3.5, 37.3)), "LST", "Modis", "2021-06-01", "2021-08-31",
+                zones = list(landcover = "CORINE", year = 2018, classes = c("built", "cropland")))
 p <- mo_transect(list(c(-3.60, 37.15), c(-3.45, 37.10), c(-3.39, 37.06)), "LST", "Modis", "2023-07-01", "2023-08-31")
 plot(p$distance_m, p$value, type = "l")
 ```
