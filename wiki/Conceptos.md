@@ -321,8 +321,8 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   no tienen dato. El umbral es de MonitorEO. En 16 km² del Mar Menor la media de noviembre de 2021 era −0,56 con todos
   los píxeles, y solo el 1 % de ellos pasa el umbral; de mayo a agosto pasan todos, y en la Albufera de Valencia, rica en
   clorofila, 2021 no cambia. Un paso con pocos píxeles sigue siendo poco seguro: mira `n_pixels` o pide una cobertura
-  mínima (`min_coverage`). No mezcles en una serie archivos del NDCI de antes y de después de este cambio (versión
-  0.3.147).
+  mínima (`min_coverage`). No mezcles en una serie archivos del NDCI de antes de este cambio (hasta la versión 0.3.158 del
+  paquete) con otros posteriores.
 
 ### NDWI: índice de agua de diferencia normalizada
 

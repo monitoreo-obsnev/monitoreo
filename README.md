@@ -105,6 +105,10 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, R package**: A warning when the seasonal or the regional Kendall test of a trend table has fewer than 10 years, as its p-value corrected for the correlation can then be too low.
 - **Field app**: Version 0.5.11, so that the installed copies give notice of the fix of the NDCI.
 
+### [v0.3.148](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.148) · 2026-12-23 · package 0.3.158
+
+- **Assistant, MCP server** (fix): On some Windows computers, the charts no longer fail with `KeyError: 'WINDIR'`.
+
 ### [v0.3.147](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.147) · 2026-12-22 · package 0.3.157
 
 - **Assistant** (fix): After the recovery metrics, the assistant says whether each series dropped or rose, with the sign of its impact, instead of saying that the NDVI fell when it rose because the question asked how much it dropped.

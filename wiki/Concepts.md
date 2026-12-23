@@ -319,7 +319,7 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   MonitorEO. In 16 km² of the Mar Menor the mean of November 2021 was −0.56 on all the pixels, and only 1 % of them pass
   the threshold; from May to August all do, and in the Albufera of Valencia, rich in chlorophyll, 2021 does not change.
   A step with few pixels is still unsure: look at `n_pixels`, or ask for a minimum coverage (`min_coverage`). Do not mix
-  NDCI files of before and after this change (version 0.3.147) in a series.
+  NDCI files of before this change (up to version 0.3.158 of the package) with later ones in a series.
 
 ### NDWI: Normalized Difference Water Index
 
