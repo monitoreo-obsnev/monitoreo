@@ -109,7 +109,7 @@
 			areaClassesNote: 'Las clases de la capa categórica elegida como variable (ECOREGION o BIOME, tema Ecosistemas) ' +
 				'con superficie en la región; las ecorregiones con su bioma.',
 			notCategorical: 'Elige una capa categórica como variable (ECOREGION o BIOME, tema Ecosistemas).',
-			zoneClassTitle: '%s por clases de %s', zoneNoCategorical: 'Una capa categórica como variable no tiene ' +
+			zoneClassTitle: '%s por clases de %s', zoneCoverTitle: '%s por usos del suelo de %s', zoneNoCategorical: 'Una capa categórica como variable no tiene ' +
 				'percentiles por franjas: su estadística es la clase mayoritaria (en el paquete de Python, region_stats).',
 			profileCategorical: 'Una capa categórica (sus valores son códigos de clases) no tiene perfil a lo largo de ' +
 				'una línea: usa Superficie por clase.',
@@ -455,7 +455,7 @@
 				'desviación típica / media.',
 			zoneOrRegion: 'Estadísticas de la región o de cada franja',
 			zonesFixed: 'las zonas de la app son una capa fija cortada en unos valores (ELEVATION, SLOPE, TWI...) o las ' +
-				'clases de una capa categórica',
+				'clases de una capa categórica o de un mapa de usos del suelo',
 			inResults: 'se da en los resultados de la severidad (Perímetro de la superficie quemada)',
 			twoPeriods: '%s compara dos periodos: burn_severity (Severidad de un incendio)',
 			withDates: 'el eje derecho es una variable del catálogo con fechas',
@@ -548,7 +548,7 @@
 			areaClassesNote: 'The classes of the categorical layer chosen as the variable (ECOREGION or BIOME, theme ' +
 				'Ecosystems) with area in the region; the ecoregions with their biome.',
 			notCategorical: 'Choose a categorical layer as the variable (ECOREGION or BIOME, theme Ecosystems).',
-			zoneClassTitle: '%s by classes of %s', zoneNoCategorical: 'A categorical layer as the variable has no ' +
+			zoneClassTitle: '%s by classes of %s', zoneCoverTitle: '%s by land covers of %s', zoneNoCategorical: 'A categorical layer as the variable has no ' +
 				'percentiles by zones: its statistic is the majority class (in the Python package, region_stats).',
 			profileCategorical: 'A categorical layer (its values are class codes) has no profile along a line: use Area ' +
 				'by class.',
@@ -892,7 +892,7 @@
 				'standard deviation / mean.',
 			zoneOrRegion: 'Statistics of the region or of each band',
 			zonesFixed: 'the zones of the app are a fixed layer cut at some values (ELEVATION, SLOPE, TWI...) or the ' +
-				'classes of a categorical layer',
+				'classes of a categorical layer or of a land cover map',
 			inResults: 'given in the results of the severity (Perimeter of the burned area)',
 			twoPeriods: '%s compares two periods: burn_severity (Burn severity of a fire)',
 			withDates: 'the right axis is a variable of the catalog with dates',
@@ -953,7 +953,7 @@
 		doyBetween: 'years', doyOther: 'none',
 		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '',  // area by class
 		areaChangeOn: false, areaOther: null,  // the changes of the land cover map to another year
-		zoneRef: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
+		zoneRef: null, zoneCover: null, zoneYear: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
 		fireSensor: 'Sentinel-2', fireBefore: ['2025-06-01', '2025-07-31'], fireAfter: ['2025-09-01', '2025-10-31'],
 		fireIndex: 'dNBR',
 		// the metric of the images of each period of a fire and the season of each year of both (services.burn_severity)
@@ -1289,7 +1289,7 @@
 			if (state.analysis === 'time_series' && state.doyOther && state.doyOther !== 'none' && isProfile()) {
 				names.push(mo.byRef(state.doyOther).index);
 			}
-			if (state.analysis === 'region_stats' && !state.statsWhole) names.push(zoneEntry().index);
+			if (state.analysis === 'region_stats' && !state.statsWhole && !state.zoneCover) names.push(zoneEntry().index);
 		}
 		var seen = {}, links = [];
 		names.forEach(function (n) {
@@ -2397,7 +2397,7 @@
 
 	// The text of the condition for the titles, e.g. «ELEVATION ≥ 1500»
 	function whereText() {
-		var lc = state.landcoverOn && state.landcoverExclude.length ? mo.landcoverText(landcoverArgs(), state.lang) : null;
+		var lc = state.landcoverOn && state.landcoverExclude.length ? mo.landcoverShort(landcoverArgs(), state.lang) : null;
 		if (!state.whereOn) return lc;
 		var e = mo.byRef(whereRef());
 		if (mo.isCategorical(e)) {  // e.g. «BIOME (RESOLVE) is 12 Mediterranean Forests, Woodlands & Scrub»
@@ -2779,14 +2779,14 @@
 				var stretch = mo.stretchOf(cr.pcts, given[0], given[1], catalog);
 				var vis;
 				if (compare && given[0] && given[1]) {
-					vis = {min: cr.vmin, max: cr.vmax, palette: mo.DIVERGING};
+					vis = {min: cr.vmin, max: cr.vmax, palette: mo.diverging(e)};
 				} else if (compare && catalog) {
 					var span = typeof ramped.minp === 'number' && typeof ramped.maxp === 'number' ?
 						(ramped.maxp - ramped.minp) / 4 : 0.1;
-					vis = {min: given[0] ? cr.vmin : -span, max: given[1] ? cr.vmax : span, palette: mo.DIVERGING};
+					vis = {min: given[0] ? cr.vmin : -span, max: given[1] ? cr.vmax : span, palette: mo.diverging(e)};
 				} else if (compare) {  // symmetric around 0 (services.compare_map), then the end given
 					var auto = mo.visParams(stats, null);
-					vis = mo.trendVis('difference', auto.min, auto.max);
+					vis = mo.trendVis('difference', auto.min, auto.max, mo.diverging(e));
 					if (given[0]) vis.min = cr.vmin;
 					if (given[1]) vis.max = cr.vmax;
 					var ends = mo.ordered(vis.min, vis.max, given[0], given[1], zMap ? 'the z' : 'the difference');
@@ -2982,7 +2982,7 @@
 				img = mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, null,
 					state.trendTest), 0.05);
 				legend = mo.TREND_CLASSES.map(function (c) { return [c[0], state.lang === 'es' ? c[3] : c[1], {}]; });
-				colours = mo.TREND_CLASSES.map(function (c) { return c[2]; });
+				colours = mo.trendClasses(e).map(function (c) { return c[2]; });
 				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName(true)));  // not from the months
 			}
 		}
@@ -3145,6 +3145,7 @@
 		computed('region_stats');
 		if (!ready(e)) return;
 		if (mo.isCategorical(e)) return message(t('zoneNoCategorical'), true);
+		if (state.zoneCover) return classZoneStatistics(e, null);  // the broad land covers of a land cover map
 		var z = zoneEntry();
 		if (mo.isCategorical(z)) return classZoneStatistics(e, z);  // its classes are the zones
 		var cuts = mo.checkBreaks(state.zoneBreaks);
@@ -3184,15 +3185,22 @@
 
 	// The percentiles 25, 50 and 75 and the mean of the map in each class of the categorical layer Z (ECOREGION, BIOME)
 	// with pixels in each feature (services.region_stats with zones {variable, sensor}, without breaks): a table and its
-	// CSV
+	// CSV. Without Z, in each broad land cover of the land cover map of Bands of (zones {landcover, year})
 	function classZoneStatistics(e, z) {
 		var geom = state.region.geometry();
 		var m = mapImage(geom);
 		var scale = mo.autoScale(e, state.info.area);
-		var zs = mo.spec({ref: z.ref, quality: {}});
-		mo.used(zs);  // the data of the zones, under the result (services._zone_spec)
-		var zone = mo.classZone(zs, geom, scale);
-		var name = fmt(t('zoneClassTitle'), m.name, z.index);
+		var zone, name;
+		if (z) {
+			var zs = mo.spec({ref: z.ref, quality: {}});
+			mo.used(zs);  // the data of the zones, under the result (services._zone_spec)
+			zone = mo.classZone(zs, geom, scale);
+			name = fmt(t('zoneClassTitle'), m.name, z.index);
+		} else {
+			var cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
+			zone = mo.landcoverZone(cover[0], cover[1], geom, scale);
+			name = fmt(t('zoneCoverTitle'), m.name, cover[0].name + ' ' + cover[1]);
+		}
 		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
 		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
@@ -3274,11 +3282,27 @@
 		var w = [];
 		var statics = mo.variables().filter(function (v) { return v.static; }).map(function (v) {
 			return {value: v.ref, label: v.index + ' · ' + v.sensor};
-		});
+		}).concat(mo.landcoverMaps().map(function (m) {  // the broad land covers of a land cover map, of a year
+			return {value: 'landcover ' + m.key, label: m.name};
+		}));
 		zoneEntry();
-		w.push(row(ui.Label(t('zonesOf')), select(statics, state.zoneRef, function (v) { state.zoneRef = v; }, '150px'),
-			ui.Textbox({placeholder: t('breaksHint'), value: state.zoneBreaks,
-				onChange: function (v) { state.zoneBreaks = v; }, style: {width: '120px'}})));
+		var cut;
+		if (state.zoneCover) {
+			var m = mo.landcoverMap(state.zoneCover);
+			if (mo.landcoverYears(m).indexOf(state.zoneYear) < 0) state.zoneYear = mo.landcoverDefaultYear(m);
+			cut = select(mo.landcoverYears(m).slice().reverse().map(function (y) { return {value: y, label: String(y)}; }),
+				state.zoneYear, function (v) { state.zoneYear = v; }, '80px');
+		} else {
+			cut = ui.Textbox({placeholder: t('breaksHint'), value: state.zoneBreaks,
+				onChange: function (v) { state.zoneBreaks = v; }, style: {width: '120px'}});
+		}
+		w.push(row(ui.Label(t('zonesOf')), select(statics, state.zoneCover ? 'landcover ' + state.zoneCover : state.zoneRef,
+			function (v) {
+				var was = state.zoneCover;
+				state.zoneCover = /^landcover /.test(v) ? v.slice(10) : null;
+				if (!state.zoneCover) state.zoneRef = v;
+				if (state.zoneCover !== was) render();  // the year of the map, or the breaks
+			}, '150px'), cut));
 		w.push(row(button(t('regionStats'), guarded(regionStatistics)), button(t('zoneStats'), guarded(function () {
 			state.statsWhole = false;
 			zoneStatistics();
@@ -4269,7 +4293,7 @@
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
 			show([ui.Label(name, {fontWeight: 'bold'}), downloadWidget(img, e, mo.OUTPUTS, name)]);
 		}
-		var fixed = mo.trendVis(output);
+		var fixed = mo.trendVis(output, null, null, mo.diverging(e));
 		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') return add(fixed, {method: 'fixed'});
 		var entryRamp = mo.rampEntry(e, state.trendMetric);
 		// as services.trend_map: the slope and z symmetric around 0, the ends given over that
@@ -4290,7 +4314,7 @@
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !ok);
 			stretch.symmetric = (output === 'slope' || output === 'z') &&
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
-			add(withGiven(mo.trendVis(output, auto.min, auto.max) || auto), stretch);
+			add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
 		}));
 		}
 	}
@@ -5179,9 +5203,14 @@
 		}
 		if (analysis === 'region_stats' && !state.statsWhole) {  // the zones of Gradients: a fixed layer cut at the
 			// breaks, or its classes
-			var z = zoneEntry();
-			p.zones = variableParameters(z);
-			if (!mo.isCategorical(z)) p.zones.breaks = mo.checkBreaks(state.zoneBreaks);
+			if (state.zoneCover) {
+				var cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
+				p.zones = {landcover: cover[0].key, year: cover[1]};
+			} else {
+				var z = zoneEntry();
+				p.zones = variableParameters(z);
+				if (!mo.isCategorical(z)) p.zones.breaks = mo.checkBreaks(state.zoneBreaks);
+			}
 		}
 		if (kind === 'breaks') p.breaks = mo.checkBreaks(state.areaBreaks);
 		if (kind === 'trend') p.trend = true;
@@ -6015,16 +6044,25 @@
 			if (!state.statsWhole) {
 				try {
 					if (!zones || typeof zones !== 'object' || Array.isArray(zones)) throw new Error(t('zonesFixed'));
-					var z = mo.findEntry(zones.variable, zones.sensor, zones.collection, zones.ref);
-					if (!z.static) throw new Error(t('zonesFixed'));
-					if (mo.isCategorical(z) && zones.breaks !== undefined && zones.breaks !== null) {
-						throw new Error('the classes of ' + z.index + ' (' + z.sensor + ') are its own (a categorical layer, ' +
-							'of class codes): give no breaks');
+					var known = ['variable', 'sensor', 'collection', 'ref', 'breaks'];
+					if (zones.landcover) {  // the broad land covers of a land cover map
+						var cover = mo.landcoverMapOf(zones);
+						state.zoneCover = cover[0].key;
+						state.zoneYear = cover[1];
+						known = ['landcover', 'year'];
+					} else {
+						state.zoneCover = null;
+						var z = mo.findEntry(zones.variable, zones.sensor, zones.collection, zones.ref);
+						if (!z.static) throw new Error(t('zonesFixed'));
+						if (mo.isCategorical(z) && zones.breaks !== undefined && zones.breaks !== null) {
+							throw new Error('the classes of ' + z.index + ' (' + z.sensor + ') are its own (a categorical layer, ' +
+								'of class codes): give no breaks');
+						}
+						if (!mo.isCategorical(z)) state.zoneBreaks = mo.checkBreaks(zones.breaks).join(', ');
+						state.zoneRef = z.ref;
 					}
-					if (!mo.isCategorical(z)) state.zoneBreaks = mo.checkBreaks(zones.breaks).join(', ');
-					state.zoneRef = z.ref;
 					if (Object.keys(zones).some(function (k) {
-						return ['variable', 'sensor', 'collection', 'ref', 'breaks'].indexOf(k) < 0 && zones[k] !== null;
+						return known.indexOf(k) < 0 && zones[k] !== null;
 					})) {
 						skip('zones', t('zonesFixed'));
 					}

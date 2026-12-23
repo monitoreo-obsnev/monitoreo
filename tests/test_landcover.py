@@ -201,12 +201,44 @@ def test_command_line():
 
 # The Earth Engine app -------------------------------------------------------------------------------------------
 
+ONLY_BUILT = {'landcover': 'CORINE', 'year': 2018, 'exclude': [c['key'] for c in landcover.classes() if c['key'] != 'built']}
+
+
+def test_the_titles_name_the_filter():
+	"""Two results that differ only in where have different titles, in the services and in the assistant, the reports and
+	the READMEs, with the land covers kept when most of them are left out."""
+	from monitoreo import publish, report, services
+	assert landcover.short(ONLY_BUILT) == 'only built-up, CORINE 2018'
+	assert landcover.short({'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}) == \
+		'without water or built-up, CORINE 2018'
+	where = [ONLY_BUILT, {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'min': 540},
+	         {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'max': 760}]
+	text = 'only built-up, CORINE 2018; ELEVATION 540 to 760 m'
+	assert report.short_where(where) == text and report.short_where(None) == ''
+	assert report.short_where({'variable': 'NDVI', 'sensor': 'Sentinel-2', 'max': 0.3, 'metric': 'max'}) == 'NDVI (max) ≤ 0.3'
+	assert report.short_where([{'variable': 'BIOME', 'sensor': 'RESOLVE', 'exclude': [12]}]) == 'BIOME not 12'
+	assert report.short_where([], [80]) == 'without ESA WorldCover 80'
+	args = {'variable': 'LST', 'sensor': 'Modis', 'start': '2001-01-01', 'end': '2020-12-31'}
+	for tool in ('trend_table', 'trend_map', 'map_layer', 'region_stats', 'time_series', 'compare_series', 'anomalies'):
+		given = dict(args, other_start='2021-01-01', other_end='2021-12-31') if tool == 'compare_series' else args
+		plain = report.item_title(tool, given, {'title': 'Anomalies'})
+		if tool != 'anomalies':  # its title is that of the services, below
+			assert report.item_title(tool, dict(given, where=where)) == f'{plain} ({text})'
+	assert publish.default_title('trend_table', dict(args, where=where), 'es').endswith(
+		'(solo urbano y artificial, CORINE 2018; ELEVATION 540 a 760 m)')
+	spec = services.make_spec('LST', 'Modis', '2001-01-01', '2020-12-31', metric='mean', where=where)
+	assert services._title(spec, 'annual', 'mean', 'mean') == \
+		f'LST Modis ({text}) | 2001-01-01 / 2020-12-31 | annual mean, spatial mean'
+	assert services._series_name(spec) == 'LST Modis'  # the name of the variable in the tables, without them
+
+
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_same_in_the_app():
 	"""gee/core.js with the table of catalog.js gives the same checks, classes, years and texts as this package."""
 	conditions = [NO_WATER, {'landcover': 'worldcover', 'exclude': ['water']},
 	              {'landcover': 'Dynamic World', 'year': 2020, 'exclude': ['built', 'snow']},
-	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['cropland', 'trees']}]
+	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['cropland', 'trees']}, ONLY_BUILT,
+	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['water', 'grassland', 'wetland', 'shrubland', 'built', 'snow', 'bare']}]
 	script = """
 	var fs = require('fs'), vm = require('vm'), path = require('path');
 	global.ee = {};
@@ -217,7 +249,8 @@ def test_the_same_in_the_app():
 	var out = cases.map(function (c) {
 		var x = mo.landcoverCheck(c);
 		return {map: x[0].key, year: x[1], exclude: x[2], codes: mo.landcoverCodes(x[0], x[2]),
-			years: mo.landcoverYears(x[0]), text: mo.landcoverText(c, 'en'), es: mo.landcoverText(c, 'es')};
+			years: mo.landcoverYears(x[0]), text: mo.landcoverText(c, 'en'), es: mo.landcoverText(c, 'es'),
+			short: [mo.landcoverShort(c, 'en'), mo.landcoverShort(c, 'es')]};
 	});
 	var errors = [{landcover: 'CORINE', year: 2019, exclude: ['water']}, {landcover: 'CORINE', exclude: []},
 		{landcover: 'CORINE', exclude: ['urban']}].map(function (c) {
@@ -236,6 +269,7 @@ def test_the_same_in_the_app():
 		assert a['codes'] == landcover.codes(m, exclude)
 		assert a['years'] == landcover.years(m)
 		assert (a['text'], a['es']) == (landcover.text(c), landcover.text(c, 'es'))
+		assert a['short'] == [landcover.short(c), landcover.short(c, 'es')]
 	assert all(app['errors'])
 	assert 'period' not in app['pinned'][0] and app['pinned'][1]['period'] == ['2020-01-01', '2020-12-31']
 	assert (app['maps'], app['classes']) == (len(landcover.maps()), len(landcover.classes()))
@@ -293,7 +327,7 @@ def test_the_panel_of_the_app():
 	checks = dict(out['corine']['checks'])
 	assert checks['Water (511, 512, 521, 522, 523)'] and checks['Cropland (211, 212, 213, 221, 222, 223, 241, 242, '
 	                                                           '243, 244)'] is False
-	assert 'the land cover is not water or built-up (CORINE Land Cover 2018)' in out['map']['layer']
+	assert '(without water or built-up, CORINE 2018)' in out['map']['layer']
 	assert out['none']['texts'][-1].endswith('Land cover mask: check the land covers to leave out (or uncheck the '
 	                                         'mask).')
 	assert 'land cover' not in out['off']

@@ -248,8 +248,9 @@ DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'S
 # recovery_map (the reference minus the year after the event: positive, a loss, in red); impact, impact_pct and
 # impact_mad (the year after minus the reference: negative, a loss) keep it (red, a decrease)
 REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'S95')
-# the categorical bands: their codes, labels and colours (direction of a recovery_map: a decrease in red)
-CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso', '#d73027'), (1, 'Increase', 'Aumento', '#1a9850')]}
+# the categorical bands: their codes and labels (direction of a recovery_map: a decrease in red, or in blue for a
+# temperature: the ends of trends.diverging)
+CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso'), (1, 'Increase', 'Aumento')]}
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
 
 # Languages ----------------------------------------------------------------------------------------------------------
@@ -629,7 +630,10 @@ def _other_args(args):
 
 def _zone_name_es(zones):
 	"""The zones in words in Spanish (services.zone_name), e.g. «bandas de ELEVATION (Copernicus)»."""
+	from . import landcover
 	from .services import zone_name
+	if landcover.is_landcover(zones):
+		return landcover.zones_name(zones, 'es')
 	kind = 'clases' if zone_name(zones).endswith(' classes') else 'bandas'
 	v = zones.get('variable') or zones.get('index')
 	return f"{kind} de {v} ({zones['sensor']})" if zones.get('sensor') else f'{kind} de {v}'
@@ -711,8 +715,21 @@ def _title_es(tool, args):
 	return var or 'Resultado'
 
 
+def filtered(title, args, lang='en'):
+	"""TITLE with the pixels kept by the conditions of the call ARGS (where, exclude_landcover) in a few words, e.g.
+	'... (only built-up, CORINE 2018)': two results that differ only in them have different titles."""
+	from .report import short_where
+	text = short_where(args.get('where'), args.get('exclude_landcover'), 'es' if _es(lang) else 'en')
+	return f'{title} ({text})' if text else title
+
+
 def default_title(tool, args, lang='en'):
-	"""A title of the result of a call, in LANG ('en', the default, or 'es')."""
+	"""A title of the result of a call, in LANG ('en', the default, or 'es'), with its conditions (filtered)."""
+	return filtered(_default_title(tool, args, lang), args, lang)
+
+
+def _default_title(tool, args, lang='en'):
+	"""The title of default_title, without the conditions of the call."""
 	if _es(lang):
 		return _title_es(tool, args)
 	var, season = _var(args), season_text(args.get('season'))
@@ -1081,7 +1098,8 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	               args.get('sensor') or ('Sentinel-2' if tool == 'burn_severity' else None), args.get('collection'),
 	               args.get('ref'))
 	ramp = maps.ramp(entry)
-	diverging = palette or result.get('palette') or trends.DIVERGING
+	change = trends.diverging((entry or {}).get('index'), args.get('unit'))  # of a temperature, from blue to red
+	diverging = palette or result.get('palette') or change
 	chosen = result.get('stretch') if isinstance(result.get('stretch'), dict) else {}
 	pct = tuple(chosen.get('percentiles') or maps.STRETCH)  # those the user chose for the map, or 1 and 99
 	stats = {name: _stats(a, pct) for name, a in arrays.items()}
@@ -1116,8 +1134,9 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			values = sorted({int(v) for v in np.unique(np.round(a[np.isfinite(a)]))})
 			legend = {'type': 'categories', 'classes': categorical.legend(entry, values, lang)}
 		elif name in CATEGORY_BANDS:
-			legend = {'type': 'categories', 'classes': [{'value': v, 'label': es_label if es else en, 'color': colour}
-			                                            for v, en, es_label, colour in CATEGORY_BANDS[name]]}
+			ends = {-1: '#' + change[1], 1: '#' + change[-2]}  # those of the ramp of the changes of the variable
+			legend = {'type': 'categories', 'classes': [{'value': v, 'label': es_label if es else en, 'color': ends[v]}
+			                                            for v, en, es_label in CATEGORY_BANDS[name]]}
 		elif name == 'p_value':
 			legend = _continuous(0.0, 0.1, trends.P_VALUE)
 		elif name == 'n':
@@ -1129,7 +1148,7 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			if ranged:
 				lo, hi = result['min'], result['max']
 			legend = _continuous(-1.0, 1.0, diverging) if name == 'tau' else \
-				_continuous(lo, hi, list(reversed(trends.DIVERGING)) if name in REVERSED_BANDS and not palette else diverging,
+				_continuous(lo, hi, list(reversed(change)) if name in REVERSED_BANDS and not palette else diverging,
 				            not ranged)
 		elif name in ('reference', 'other', 'nbr_before', 'nbr_after'):
 			legend = _continuous(*pair_range, ramp)

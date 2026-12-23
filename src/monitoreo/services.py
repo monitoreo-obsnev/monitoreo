@@ -1001,8 +1001,17 @@ def _season_text(spec):
 	return f' (season {season[0]} to {season[1]})' if season and len(season) == 2 else ''
 
 
+def _filtered(spec, name=None):
+	"""NAME (by default the variable of SPEC, _series_name) with the pixels kept (where, exclude_landcover) of SPEC in a
+	few words: 'LST Modis (only built-up, CORINE 2018; ELEVATION 540 to 760 m)', so that two results that differ only in
+	them have different titles."""
+	from .report import short_where
+	text = short_where(spec.get('where'), spec.get('exclude_landcover'))
+	return (name or _series_name(spec)) + (f' ({text})' if text else '')
+
+
 def _title(spec, step=None, metric=None, stat=None, name=None):
-	name = name or _series_name(spec)
+	name = _filtered(spec, name)
 	period = f"{spec['period'][0]} / {spec['period'][1]}" if spec.get('period') and not variables.is_static(spec) else ''
 	parts = [name, period + _season_text(spec) if period else period]
 	if step:
@@ -1389,7 +1398,7 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 		                'observations_min': obs[0] if obs else None,
 		                'observations_median': obs[len(obs) // 2] if obs else None,
 		                'coverage_min': min((r['coverage'] or 0 for r in part), default=None)})
-	what = _series_name(spec)
+	what = _filtered(spec)
 	title = f"Images and valid observations of {what} | {step}, {spec['period'][0]} / {spec['period'][1]}" \
 	        f"{_season_text(spec)}"
 	out = {'rows': out_rows, 'summary': summary, 'csv': None, 'chart': None, 'scale': used_scale, 'title': title,
@@ -1761,7 +1770,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	return {**extra, 'file': path, 'yearly': yearly, 'bands': list(got), 'years': years, 'event': str(ev),
 	        'grid': grid.describe(), 'resolution': res, 'native_resolution': native, 'summary': summary,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
-	        'title': f"Recovery of {_series_name(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}{_season_text(spec)}, "
+	        'title': f"Recovery of {_filtered(spec)} after {ev}, on each pixel | {years[0]}-{years[-1]}{_season_text(spec)}, "
 	                 f"{metric} of each year, reference of {reference_years} years"}
 
 
@@ -1854,7 +1863,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
 	        'landtrendr': lt_params,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
-	        'title': f"Greatest {direction} of {_series_name(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
+	        'title': f"Greatest {direction} of {_filtered(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
 	                 f"{metric} of each year"}
 # The accuracy of a map of classes and its adjusted areas (Olofsson et al. 2014), and the calibration of the thresholds
 # of the severity of a fire with field plots (monitoreo.accuracy): on local files, without Earth Engine ----------------
@@ -2164,7 +2173,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	if text:
 		coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
-	title = (f"Recovery of {_series_name(spec)} after {ev} | {step} {metric}, spatial {stat}, reference of "
+	title = (f"Recovery of {_filtered(spec)} after {ev} | {step} {metric}, spatial {stat}, reference of "
 	         f"{reference_years} years" + (f', direction given: {direction}' if direction else ''))
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
@@ -2255,7 +2264,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	for text in anomaly.warnings_of(summary, step, threshold, ref):
 		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
-	title = (f"Standardized anomalies of {_series_name(spec)} | {step} {metric}, spatial {stat}, reference "
+	title = (f"Standardized anomalies of {_filtered(spec)} | {step} {metric}, spatial {stat}, reference "
 	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
 	out = {'rows': [{k: r[k] for k in ANOMALY_COLUMNS} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
@@ -2348,7 +2357,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		if text:
 			coverage._warn(text, coverage.ControlFitWarning)
 	unit = _unit(spec, stat)
-	title = (f"Recovery of {_series_name(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
+	title = (f"Recovery of {_filtered(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
 	         f"reference of {reference_years} years" + (f', direction given: {direction}' if direction else ''))
 	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}'],
 	                                      'pre_fit': fits[f'{a} | {c}'], 'gaps': gaps[f'{a} | {c}'],
@@ -2548,6 +2557,15 @@ def variable_entry(spec):
 	return variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
 
 
+def diverging(spec):
+	"""The colours of a change of the variable of SPEC (trends.diverging)."""
+	if spec.get('index'):
+		entry = variable_entry(spec)
+		if entry:
+			return trends.diverging(entry['index'])
+	return trends.diverging(unit=spec.get('unit'))
+
+
 def spread(spec):
 	"""Whether the values of the map of SPEC are a spread (standard deviation, coefficient of variation: see
 	composite.SPREAD), of the images or between the years, not in the range of the variable."""
@@ -2705,6 +2723,9 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	neither, no band; its legend says which). The zones of a categorical layer (ECOREGION, BIOME) are its classes,
 	without breaks, e.g. {'variable': 'BIOME', 'sensor': 'RESOLVE'} (optionally 'classes', the codes of those to
 	keep): the rows of the classes with pixels in each feature (zone, its code; zone_label, its code and name).
+	Those of a land cover map (see landcover_maps), {'landcover': 'CORINE', 'year': 2018} (its last year by default;
+	optionally 'classes', the broad land covers to keep, e.g. ['trees', 'built']), are its broad land covers: on pixels
+	more than twice as big as those of the map, the most frequent one of each pixel.
 	A categorical layer as the variable has class codes, so its statistic is the majority class: STATS 'mode' (by
 	default) and 'count', with mode_label (its code and name) in the rows; for the area of each class, area_by_class.
 	So is an image of class codes given by its ID with categorical true (e.g. ESA/WorldCover/v200, band Map), without
@@ -2732,18 +2753,26 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	pixel = timeseries.fine_pixel(scale, areas.max_area(regions)) if timeseries.is_coarse(spec, scale) else scale
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel, 'crs': crs}
 	rows = []
-	if isinstance(zone_cuts, dict):  # the classes of a categorical layer: the rows of those with pixels
-		zspec = _zone_spec(zones, spec)
-		zentry = variables.entry_of(zspec)
-		zone = _class_zone(zspec, regions.geometry(), scale, zone_cuts['classes'])
+	if isinstance(zone_cuts, dict):  # the classes of a categorical layer or a land cover map: those with pixels
+		if zone_cuts.get('landcover'):
+			m, year, keys = zone_cuts['landcover']
+			_landcover_used(m, year)
+			zone = landcover.zone(m, year, keys, regions.geometry(), scale)
+			names_of = {i: landcover.label(k) for i, k in landcover.zone_codes(keys).items()}
+		else:
+			zspec = _zone_spec(zones, spec)
+			zentry = variables.entry_of(zspec)
+			zone = _class_zone(zspec, regions.geometry(), scale, zone_cuts['classes'])
+			names_of = None
 		fc = img.addBands(zone).reduceRegions(collection=regions, reducer=red.group(1, 'zone'), **grid,
 		                                      tileScale=4)
 		for f in fc.getInfo()['features']:
 			p = f['properties']
 			for g in sorted(p.get('groups') or [], key=lambda g: int(round(g['zone']))):
 				z = int(round(g['zone']))
-				row = {'region': str(p.get('name')), 'zone': z, 'zone_label': categorical.label(zentry, z),
-				       'zone_from': None, 'zone_to': None}
+				row = {'region': str(p.get('name')), 'zone': z,
+				       'zone_label': names_of[z] if names_of else categorical.label(zentry, z), 'zone_from': None,
+				       'zone_to': None}
 				row.update({s: composite.value_of(g, s, names) for s in stats})
 				row['n_pixels'] = g.get('count', 0)
 				rows.append(row)
@@ -2907,13 +2936,16 @@ def transect_line(line):
 def zones_of(zones):
 	"""The breaks of ZONES (see region_stats), checked before Earth Engine, or None without zones; for the zones of a
 	categorical layer (ECOREGION, BIOME: its classes, without breaks), {'classes': the codes of those kept, or None for
-	all of them}."""
+	all of them}; for those of a land cover map, {'landcover': (map, year, broad land covers)} (landcover.check_zones)."""
 	if not zones:
 		return None
+	if isinstance(zones, dict) and landcover.is_landcover(zones):
+		return {'landcover': landcover.check_zones(zones)}
 	if not isinstance(zones, dict) or not (zones.get('variable') or zones.get('index')):
 		raise ValueError('zones is a variable of the catalog and its breaks, e.g. {"variable": "ELEVATION", "sensor": '
 		                 '"Copernicus", "breaks": [1500, 2000, 2500]}, or a categorical layer, whose classes are the '
-		                 'zones: {"variable": "BIOME", "sensor": "RESOLVE"}')
+		                 'zones: {"variable": "BIOME", "sensor": "RESOLVE"}, or a land cover map: {"landcover": '
+		                 '"CORINE", "year": 2018}')
 	unknown = set(zones) - {'variable', 'index', 'sensor', 'collection', 'breaks', 'metric', 'temporal', 'interannual',
 	                        'period', 'quality', 'classes'}
 	if unknown:
@@ -2937,7 +2969,10 @@ def zones_of(zones):
 
 
 def zone_name(zones):
-	"""The zones in words, e.g. «ELEVATION (Copernicus) bands», «BIOME (RESOLVE) classes»."""
+	"""The zones in words, e.g. «ELEVATION (Copernicus) bands», «BIOME (RESOLVE) classes», «land covers of CORINE Land
+	Cover 2018»."""
+	if landcover.is_landcover(zones):
+		return landcover.zones_name(zones)
 	v = zones.get('variable') or zones.get('index')
 	kind = 'classes' if _categorical(v, zones.get('sensor'), zones) else 'bands'
 	return f"{v} ({zones['sensor']}) {kind}" if zones.get('sensor') else f'{v} {kind}'
@@ -3053,7 +3088,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		res = scale or classes.scale_for(native, regions)
 		img = classes.classify_trend(trend_img, alpha)
 		legend = [(c, label, {}) for c, label, _ in classes.TREND]
-		colours = {label: colour for _, label, colour in classes.TREND}
+		colours = {label: colour for _, label, colour in classes.trend_classes(diverging(spec) is trends.DIVERGING_TEMPERATURE)}
 		extra, unit = {}, _unit(spec)
 		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
 	crs = timeseries.region_crs(regions)
@@ -3574,7 +3609,8 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
 	whole = img.select(output)  # the preview is clipped on its own pixels (see _preview)
 	band = whole.clipToCollection(regions)
-	vis = trends.vis(output)
+	ramp = diverging(spec)
+	vis = trends.vis(output, palette=ramp)
 	stretch = {'method': 'fixed', 'text': f'fixed range of the {output}'} if vis else None
 	quick = quick and variable_entry(spec) is not None  # the data outside the catalog have no range in it
 	if quick and (vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None))):
@@ -3583,13 +3619,13 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 			isinstance(entry.get(k), (int, float)) for k in ('minp', 'maxp')) else 1
 		years = int(str(end)[:4]) - int(str(start)[:4]) + 1
 		lo, hi = {'slope': (-0.02 * span, 0.02 * span), 'n': (0, years)}.get(output, (None, None))
-		vis = trends.vis(output, lo, hi) or maps.vis_params(band.rename('value'), None, entry, native, compute=False)
+		vis = trends.vis(output, lo, hi, ramp) or maps.vis_params(band.rename('value'), None, entry, native, compute=False)
 		stretch = {'method': 'catalog', 'text': 'range from that of the variable in the catalog of MonitorEO (quick map: '
 		                                        'the percentiles of the map were not computed)'}
 	elif vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None)):
 		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), ramp_entry(spec), native,
 		                                percentiles=pct, describe=True)
-		vis = trends.vis(output, auto['min'], auto['max']) or auto
+		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto
 		if output in ('slope', 'z') and stretch.get('method') == 'percentiles':
 			stretch = maps.stretch_of(None, pct, False, False, symmetric=True)
 	given = (vmin is not None, vmax is not None)
@@ -3653,7 +3689,7 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	             test=test, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
 	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True, over='the slope in the file')
-	vis = dict(trends.vis('slope'), **colours)
+	vis = dict(trends.vis('slope', palette=diverging(spec)), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
 	            native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
 	            **({'fdr': fdr_info} if fdr_info else {}))
@@ -3893,7 +3929,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	if vmin is None or vmax is None:
 		auto, computed = maps.vis_params(diff.rename('value'), regions.geometry(), None, native, percentiles=pct,
 		                                 describe=True)
-		vis = trends.vis('difference', auto['min'], auto['max'])
+		vis = trends.vis('difference', auto['min'], auto['max'], diverging(spec))
 		given = (vmin is not None, vmax is not None)
 		if computed['method'] == 'catalog':  # no range in the catalog for a difference: -1 to 1
 			fixed = ('-1 to 1 (the percentiles of the difference were not computed: Earth Engine could not compute '
@@ -3907,7 +3943,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 			vis = dict(vis, **({'min': float(vmin)} if given[0] else {}), **({'max': float(vmax)} if given[1] else {}))
 			vis['min'], vis['max'] = maps.ordered(vis['min'], vis['max'], given, 'the difference')
 	else:
-		vis = {'min': vmin, 'max': vmax, 'palette': trends.DIVERGING}
+		vis = {'min': vmin, 'max': vmax, 'palette': diverging(spec)}
 		stretch = maps.stretch_of(None, pct, True, True)
 	if palette:
 		vis['palette'] = maps.ramp(None, palette)
@@ -3960,7 +3996,7 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True,
 	                                 over='the z in the file' if z else 'the difference in the file')
-	vis = dict(trends.vis('difference'), **colours)
+	vis = dict(trends.vis('difference', palette=diverging(spec)), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=bands, grid=grid.describe(), resolution=res, native_resolution=native, name=name,
 	            unit='[unitless]' if z else _unit(spec), **({'fdr': fdr_info} if fdr_info else {}))
 

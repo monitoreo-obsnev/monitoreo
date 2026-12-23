@@ -89,6 +89,19 @@ def check(condition):
 		raise ValueError(f"a land cover condition of where has unknown keys {', '.join(sorted(unknown))}: use "
 		                 f"{', '.join(sorted(KEYS))}, e.g. {{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
 		                 '["water", "built"]}')
+	m, year = map_of(condition)
+	exclude = condition.get('exclude')
+	if isinstance(exclude, str):
+		exclude = [exclude]
+	keys = [c['key'] for c in classes()]
+	if not exclude:
+		raise ValueError(f"a land cover condition of where needs exclude: the land covers to leave out, of "
+		                 f"{', '.join(keys)}")
+	return m, year, _keys(exclude)
+
+
+def map_of(condition):
+	"""(map, year) of the land cover map CONDITION['landcover'] of its year (by default default_year), or ValueError."""
 	m = find(condition['landcover'])
 	year = condition.get('year')
 	if year in (None, ''):
@@ -101,21 +114,20 @@ def check(condition):
 	if year not in ys:
 		span = ', '.join(map(str, ys)) if m.get('years') else f'{ys[0]} to {ys[-1]}'
 		raise ValueError(f"{m['name']} has no map of {year}: its years are {span}")
-	exclude = condition.get('exclude')
-	if isinstance(exclude, str):
-		exclude = [exclude]
+	return m, year
+
+
+def _keys(names):
+	"""The broad land covers NAMES (their keys, in any case), each once, or ValueError."""
 	keys = [c['key'] for c in classes()]
-	if not exclude:
-		raise ValueError(f"a land cover condition of where needs exclude: the land covers to leave out, of "
-		                 f"{', '.join(keys)}")
 	out = []
-	for x in exclude:
+	for x in names:
 		k = str(x).strip().lower()
 		if k not in keys:
 			raise ValueError(f"unknown land cover {x!r}: use {', '.join(keys)}")
 		if k not in out:
 			out.append(k)
-	return m, year, out
+	return out
 
 
 def codes(m, exclude):
@@ -151,6 +163,45 @@ def keep(condition, region, res):
 	return ee.Image(1).updateMask(excluded.mask()).And(excluded.lt(SHARE))
 
 
+def check_zones(zones):
+	"""(map, year, [broad land covers kept]) of the ZONES of region_stats by a land cover map, {'landcover': map, 'year':
+	its year (default: its last one), 'classes': the broad land covers to keep (default: all those of the map)}, or
+	ValueError (without Earth Engine)."""
+	unknown = {k for k, v in zones.items() if v not in (None, '', [])} - {'landcover', 'year', 'classes'}
+	if unknown:
+		raise ValueError(f"the zones of a land cover map have unknown keys {', '.join(sorted(unknown))}: give landcover "
+		                 'and year (and classes, the broad land covers to keep), e.g. {"landcover": "CORINE", "year": 2018}')
+	m, year = map_of(zones)
+	kept = zones.get('classes')
+	kept = _keys([kept] if isinstance(kept, str) else kept) if kept else None
+	return m, year, [c['key'] for c in classes() if codes(m, [c['key']]) and (kept is None or c['key'] in kept)]
+
+
+def zone_codes(keys):
+	"""{number of the zone: broad land cover} of the broad land covers KEYS: their place, from 1, in classes()."""
+	return {i: c['key'] for i, c in enumerate(classes(), 1) if c['key'] in keys}
+
+
+def zone(m, year, keys, region, res):
+	"""The image (band 'zone': the number of zone_codes) of the broad land covers KEYS of the map M of YEAR; on pixels
+	of RES metres more than twice as big as those of the map, the most frequent of its broad land covers."""
+	import ee
+	every = zone_codes([c['key'] for c in classes()])
+	numbers = {k: i for i, k in every.items()}
+	cs = codes(m, list(numbers))
+	img = source(m, year, region).remap(cs, [numbers[m['classes'][str(c)]] for c in cs])
+	if res and res > 2 * float(m['m']):  # before leaving out classes: a pixel mostly of another one is not of KEYS
+		img = img.reduceResolution(ee.Reducer.mode(), False, 65535)
+	kept = list(zone_codes(keys))
+	return img.toInt().remap(kept, kept).rename('zone')
+
+
+def zones_name(zones, lang='en'):
+	"""The ZONES by a land cover map in words: «land covers of CORINE Land Cover 2018»."""
+	m, year = map_of(zones)
+	return f"{'usos del suelo de' if lang == 'es' else 'land covers of'} {m['name']} {year}"
+
+
 def label(key, lang='en'):
 	c = next((c for c in classes() if c['key'] == key), None)
 	return (c.get(lang) or c['en']) if c else key
@@ -167,6 +218,23 @@ def text(condition, lang='en'):
 	if lang == 'es':
 		return f"el uso del suelo no es {which} ({m['name']} {year})"
 	return f"the land cover is not {which} ({m['name']} {year})"
+
+
+def short(condition, lang='en'):
+	"""The land cover CONDITION in a few words, for the titles: «without water or built-up, CORINE 2018»; when it
+	leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»."""
+	try:
+		m, year, exclude = check(condition)
+	except ValueError:
+		return str(condition)
+	es = lang == 'es'
+	kept = [c['key'] for c in classes() if c['key'] not in exclude and codes(m, [c['key']])]
+	only = bool(kept) and len(kept) < len(exclude)
+	names = [label(k, lang).lower() for k in (kept if only else exclude)]
+	join = (' o ' if only else ' ni ') if es else ' or '
+	which = join.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
+	head = ('solo' if only else 'sin') if es else ('only' if only else 'without')
+	return f"{head} {which}, {m['name'].replace(' Land Cover', '')} {year}"
 
 
 def dataset(m, year):
@@ -187,10 +255,11 @@ def all_datasets(m):
 
 
 def citations(condition):
-	"""([dataset of the map of the year], [references of its table of correspondences]) of the land cover CONDITION,
+	"""([dataset of the map of the year], [references of its table of correspondences]) of the land cover CONDITION (or
+	zones),
 	for its citations (see monitoreo.references); nothing if it is wrong."""
 	try:
-		m, year, _ = check(condition)
+		m, year = map_of(condition)
 	except (ValueError, KeyError, TypeError):
 		return [], []
 	return [dataset(m, year)], list(m.get('crosswalk_references') or [])

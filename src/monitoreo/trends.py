@@ -130,6 +130,11 @@ MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'Augus
           'November', 'December']
 DIVERGING = ['a50026', 'd73027', 'f46d43', 'fdae61', 'fee08b', 'ffffbf', 'd9ef8b', 'a6d96a', '66bd63', '1a9850',
              '006837']  # decrease (red) to increase (green)
+# the changes of a temperature: decrease (blue, cooler) to increase (red, warmer), the ramp of the LST of the catalog
+DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
+                         'b2182b', '67001f']
+TEMPERATURES = ('LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX')  # the variables of the catalog that take it
+TEMPERATURE_UNITS = ('°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin')  # and the data by their ID
 P_VALUE = ['0571b0', '92c5de', 'f7f7f7']  # significant (blue) to not (white)
 YEARS = ['fde725', '5ec962', '21918c', '3b528b', '440154']
 
@@ -604,16 +609,31 @@ def fdr_note(info):
 		if info.get('z_star') else '')
 
 
-def vis(output, lo=None, hi=None):
+def is_temperature(index=None, unit=None):
+	"""Whether the variable INDEX of the catalog, or the data of Earth Engine by their ID (INDEX None) with the UNIT
+	given, are a temperature."""
+	if index:
+		return str(index).upper() in TEMPERATURES
+	return str(unit or '').strip().strip('[]').lower() in TEMPERATURE_UNITS
+
+
+def diverging(index=None, unit=None):
+	"""The colours of a change (a slope, a tau, a z or a difference) of the variable INDEX, or of data with UNIT (see
+	is_temperature): from blue (cooler) to red (warmer) for a temperature, from red (less) to green (more) for the
+	others."""
+	return DIVERGING_TEMPERATURE if is_temperature(index, unit) else DIVERGING
+
+
+def vis(output, lo=None, hi=None, palette=DIVERGING):
 	"""Colour ramp of an output of the trends (or of a difference, output='difference') from the range of its
-	values LO-HI: symmetric around 0 for slope, z and differences."""
+	values LO-HI: symmetric around 0 for slope, z and differences, with the colours PALETTE (see diverging)."""
 	if output == 'tau':
-		return {'min': -1.0, 'max': 1.0, 'palette': DIVERGING}
+		return {'min': -1.0, 'max': 1.0, 'palette': palette}
 	if output == 'p_value':
 		return {'min': 0.0, 'max': 0.1, 'palette': P_VALUE}
 	if output in ('slope', 'z', 'difference'):
 		m = max(abs(lo or 0), abs(hi or 0)) or (1.96 if output == 'z' else 1e-6)
-		return {'min': -m, 'max': m, 'palette': DIVERGING}
+		return {'min': -m, 'max': m, 'palette': palette}
 	if output == 'n':
 		return {'min': lo if lo is not None else 0, 'max': hi if hi is not None else 10, 'palette': YEARS}
 	return None  # intercept: the colours of the variable

@@ -416,12 +416,12 @@ and TMAX, 4.6 km, 1958-2024) and water balance of "TerraClimate" ("PET", "AET", 
 Bioclimatic variables "BIO01" to "BIO19", sensor "WorldClim" (climate of 1960-1990, 1 km): fixed layers, \
 without dates, like the elevation.
 - Ecosystems: the ecoregions and biomes of RESOLVE Ecoregions 2017, variables "ECOREGION" and "BIOME", sensor \
-"RESOLVE" (846 ecoregions and Rock and Ice in 14 biomes; Rock and Ice is the biome 99; 1 km): fixed layers whose \
+"RESOLVE" (846 ecoregions in 14 biomes; Rock and Ice is 99; 1 km): fixed layers whose \
 values are class codes, without dates (no start and end). A map of the biomes or ecoregions of an area: map_layer \
 (with the legend of its classes); the area of each ecoregion or biome: area_by_class with the variable and sensor, \
-without breaks; the class of most of an area: region_stats (its statistic is the majority class); a variable by biome \
+without breaks; the majority class of an area: region_stats; a variable by biome \
 or by ecoregion («the NDVI of each biome»): region_stats with zones {{"variable": "BIOME", "sensor": "RESOLVE"}} \
-(no breaks); only the pixels of some classes («the NDVI of the Mediterranean biome»): a condition of where \
+(no breaks); by land cover: zones {{"landcover": "CORINE", "year": 2018}}; only the pixels of some classes («the NDVI of the Mediterranean biome»): a condition of where \
 {{"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}} (or "exclude" to leave them out). list_classes gives the \
 codes and names of the classes (an ecoregion by its name, with text): never make up a code. They have no transect, \
 time series, trends or comparisons.
@@ -454,27 +454,28 @@ the maps, ESA WorldCover (2020, 2021), Dynamic World (every year since 2016), CO
 2018) and MODIS MCD12Q1 (every year since 2001): landcover_maps lists their years and which classes of each map are \
 each land cover. Choose the map of the year closest to the period of the result (CORINE only in Europe), and say \
 which map and year you used.
-- Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes); to \
+- Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes; also of a \
+band, by collection and band, e.g. Night_view_time of MOD11A1, its hour); to \
 compare the years (phenology, snow seasons), doy true: a line per year over the days of the year. The seasonal \
 profile of one or two indices on two axes («NDSI and NDVI by day of the year»): doy with interannual (the metric \
 between the years of each step: "median" by default, "mean", "p25"...) and other_variable (and other_sensor) for \
 the right axis; ylim and other_ylim [min, max] only when the user asks for other axes (else each axis spans the \
 values of its own variable). Map of a period: map_layer; its statistics: region_stats. Interannual value (e.g. the \
 mean of the annual medians): temporal "annual" (or "monthly"), metric that of each year ("median") and interannual \
-that between the years ("mean"); temporal takes no other values. Statistics: mean, median, min, max, std, cv \
+that between the years ("mean"). Statistics: mean, median, min, max, std, cv \
 (coefficient of variation: 100 × std / mean) and pN (percentile N, e.g. p90), of the images of each pixel (metric), \
 between the years (interannual: e.g. how much the annual precipitation changes, temporal "annual", metric "sum", \
-interannual "cv") or over the region (stat of time_series, stats of region_stats, e.g. ["mean", "median", "p90"]); \
+interannual "cv") or over the region (stat of time_series, stats of region_stats); \
 stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in % and only means \
-something for positive variables with a true zero (precipitation, NDVI), not around 0 (°C): say so. Trend over the \
+something for positive variables with a true zero, not around 0 (°C): say so. Trend over the \
 years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
-"hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation (serial correlation) of the yearly values; \
+"hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation of the yearly values; \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page), so trend_map is not needed. Compare a period with a reference one: compare_series and compare_map. \
 Hectares of each class: area_by_class, of a land cover map (landcover, year), of a variable cut at some values \
 (breaks, e.g. elevation bands) or of its trend (trend true); the changes of a land cover map between two years (year \
-and other_year). Gradients of altitude: region_stats with zones (e.g. the NDVI of each elevation band of 500 m) and \
+and other_year). Gradients of altitude: region_stats with zones and \
 transect (a profile along a line with the elevation). A figure of a map for a report (grid, scale bar, north arrow): \
 map_layer with figure true. Animation, a frame per year (or month) with its date: timelapse (step "annual" or \
 "monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.

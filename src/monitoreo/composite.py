@@ -213,8 +213,20 @@ def _md(year, md):
 	return dt.date(year, month, min(day, calendar.monthrange(year, month)[1]))
 
 
+def check_season(season):
+	"""SEASON, the first and the last day of a part of each year (MM-DD), or None; ValueError if it is not two days, as a
+	name (summer) or a single one."""
+	if not season:
+		return None
+	if isinstance(season, (str, bytes)) or not hasattr(season, '__len__') or len(season) != 2:
+		raise ValueError(f'the season is two days, the first and the last one (MM-DD), e.g. ["06-01", "08-31"], not '
+		                 f'{season!r}')
+	return season
+
+
 def windows(period, season=None):
 	"""(year, first day, day after the last) of each year of PERIOD, or of each season of each year."""
+	season = check_season(season)
 	start, end = _date(period[0]), _date(period[1])
 	if end < start:
 		raise ValueError(f'period {period}: the end is before the start')

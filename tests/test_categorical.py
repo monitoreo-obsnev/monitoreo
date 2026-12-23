@@ -313,6 +313,36 @@ def test_the_majority_class_of_a_region(monkeypatch, tmp_path):
 	assert labels == ['Region', 'Majority class', 'Pixels'] and rows[0][1] == '12 Mediterranean Forests, Woodlands & Scrub'
 
 
+def test_zones_by_land_cover(monkeypatch, tmp_path):
+	"""The zones of a land cover map: its broad land covers with pixels, with the citation of the map and its README."""
+	from monitoreo import landcover
+	zones = {'landcover': 'corine', 'year': 2018}
+	keys = [c['key'] for c in landcover.classes()]
+	built, trees = keys.index('built') + 1, keys.index('trees') + 1
+	seen = []
+	monkeypatch.setattr(landcover, 'zone', lambda m, year, ks, region, res: seen.append((m['key'], year, ks)) or 'zone')
+	_services(monkeypatch, {'features': [{'properties': {'name': 'A', 'groups': [
+		{'zone': built, 'p50': 41.0, 'count': 30}, {'zone': trees, 'p50': 33.0, 'count': 12}]}}]}, [])
+	res = services.region_stats(REGION, 'NDVI', 'Modis', '2021-06-01', '2021-08-31', stats=['p50'], zones=zones,
+	                            csv=str(tmp_path / 'zones.csv'))
+	assert {r['zone_label']: r['p50'] for r in res['rows']} == {'Built-up': 41.0, 'Trees': 33.0}
+	assert res['title'].endswith('by land covers of CORINE Land Cover 2018') and seen[0][:2] == ('CORINE', 2018)
+	facts = dict(report.item_facts('region_stats', dict(region=REGION, variable='NDVI', sensor='Modis', zones=zones), res))
+	assert facts['Zones'].startswith('land covers of CORINE Land Cover 2018: each broad land cover')
+	assert facts['Method'] == report.METHODS['region_stats_landcover_zones']
+	ids = {r['id'] for r in references.cite('region_stats', dict(region=REGION, variable='NDVI', sensor='Modis',
+	                                                             zones=zones))['references']}
+	assert ids >= set(references.of_datasets(['COPERNICUS/CORINE/V20/100m/2018'])[0])
+	assert publish._zone_name_es(zones) == 'usos del suelo de CORINE Land Cover 2018'
+	assert services.zones_of(dict(zones, classes=['Trees', 'built']))['landcover'][2] == [
+		k for k in keys if k in ('trees', 'built')]
+	for z, message in ((dict(zones, year=2017), 'has no map of 2017'), (dict(zones, breaks=[3]), 'unknown keys breaks'),
+	                   (dict(zones, classes=['city']), 'unknown land cover'),
+	                   (dict(zones, variable='NDVI'), 'unknown keys variable')):
+		with pytest.raises(ValueError, match=message):
+			services.zones_of(z)
+
+
 def test_zones_by_class(monkeypatch, tmp_path):
 	"""The zones of a categorical layer: its classes with pixels in each feature, without breaks; only those given."""
 	log = []
@@ -746,6 +776,11 @@ selectOf([106, 150]).opts.onChange(150);  // the zones: the biomes
 answer = {features: [{properties: {name: 'Map view', groups: [{zone: 12, p50: 0.4, count: 10}]}}]};
 button('Statistics of each band').opts.onClick();
 out.zones = last();
+selectOf([106, 'landcover CORINE']).opts.onChange('landcover CORINE');  // the zones: the broad land covers of a map
+selectOf([2018, 2012, 2006]).opts.onChange(2012);
+answer = {features: [{properties: {name: 'Map view', groups: [{zone: 1, p50: 0.1, count: 7}]}}]};
+button('Statistics of each band').opts.onClick();
+out.covers = last();
 check('a variable is between two values').opts.onChange(true);  // only the pixels of the Mediterranean biome
 selectOf([27, 149, 150]).opts.onChange(150);
 out.whereControls = texts(controls);
@@ -783,6 +818,7 @@ def test_the_panel_of_the_app_with_the_categorical_layers():
 	assert out['areas']['charts'][1]['head'] == ['Class', 'ha', '% of the area with classes']
 	assert out['areas']['texts'][0] == 'Area of each class of BIOME RESOLVE · Map view'
 	assert out['zonesOfClasses']['texts'][0].startswith('A categorical layer as the variable has no percentiles')
+	assert 'by land covers of CORINE Land Cover 2012' in str(out['covers'])
 	assert out['zones']['charts'][0]['head'][0] == 'Class' and 'by classes of BIOME' in str(out['zones'])
 	assert any('12 Mediterranean Forests, Woodlands & Scrub' in t for t in out['whereControls'])  # the biomes listed
 	assert out['noCodes']['texts'] == ['Give the codes of the classes (find them by their name).']

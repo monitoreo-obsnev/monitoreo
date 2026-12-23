@@ -2697,7 +2697,9 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(1500, 2000, 2500))} (a variable with dates
 #'   is aggregated over the period of the result, or its own \code{period}, \code{c(start, end)}), or of each class
 #'   of a categorical layer, without breaks, e.g. \code{list(variable = "BIOME", sensor = "RESOLVE")} (optionally
-#'   \code{classes}, the codes of those to keep: \code{mo_classes()}); the rows of the classes with pixels. A
+#'   \code{classes}, the codes of those to keep: \code{mo_classes()}), or of each broad land cover of a land cover
+#'   map (\code{mo_landcover_maps()}), e.g. \code{list(landcover = "CORINE", year = 2018)} (optionally \code{classes},
+#'   those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels. A
 #'   categorical layer as the variable (\code{"ECOREGION"}, \code{"BIOME"}) takes only \code{stats = "mode"} (the
 #'   majority class, the default, with mode_label: its code and name) and \code{"count"}.
 #' @param csv,chart optional paths of a CSV of the statistics and, with \code{zones}, of a chart (PNG) of the median
@@ -2732,6 +2734,9 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #' mo_region_stats(mo_country("ESP"), "NDVI", "Modis", "2023-06-01", "2023-08-31", stats = c("p50"),
 #'                 zones = list(variable = "BIOME", sensor = "RESOLVE"))
 #' mo_region_stats(mo_wdpa(389011), "BIOME", "RESOLVE")
+#' # the land surface temperature of the city and of the cropland around it
+#' mo_region_stats(list(bbox = c(-3.75, 37.05, -3.5, 37.3)), "LST", "Modis", "2021-06-01", "2021-08-31",
+#'                 zones = list(landcover = "CORINE", year = 2018, classes = c("built", "cropland")))
 #' }
 #' @export
 mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, metric = NULL,
@@ -2743,6 +2748,7 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
              band_reducer = band_reducer, categorical = categorical)
   if (!is.null(zones$breaks)) zones$breaks <- as.list(as.numeric(zones$breaks))
+  if (!is.null(zones$classes)) zones$classes <- as.list(zones$classes)
   res <- services()$region_stats(region, variable, sensor, start, end, metric, temporal, interannual = interannual,
                                  season = season, quality = quality,
                                  stats = if (is.null(stats)) NULL else as.list(stats), scale = scale,
