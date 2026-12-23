@@ -70,11 +70,11 @@ function setup(entry, regions, done) {
 }
 
 function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area) {
-	var sbins = mo.seasonalBins(s, step);
+	var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);
 	mo.series(s, regions, n, metric, stat, scale, crs, sbins.map(function (b) { return [b[2], b[3]]; }),
 		function (error, rows) {
 			if (error) return done(error);
-			done(null, mo.withParts(rows, sbins));
+			done(null, mo.withParts(rows, sbins, left));
 		}, null, null, false, area);
 }
 

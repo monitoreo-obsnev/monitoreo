@@ -156,7 +156,7 @@
 			areas: 'Superficie por clase', areaOf: 'Superficie de cada clase de %s', areaKind: 'Clases de', k_landcover: 'Un mapa de usos del suelo',
 			k_breaks: 'La variable, cortada en unos valores', k_trend: 'La tendencia de la variable',
 			k_classes: 'Las clases de una capa categórica',
-			areaMap: 'Mapa y año', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000, 2500',
+			areaMap: 'Mapa y año', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
 			areaNote: 'Píxeles de %s m. El % es de la superficie con una clase (no cuentan los píxeles sin datos).',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del año y métrica de cada año); significativa si p < 0,05.',
@@ -595,7 +595,7 @@
 			areas: 'Area by class', areaOf: 'Area of each class of %s', areaKind: 'Classes of', k_landcover: 'A land cover map',
 			k_breaks: 'The variable, cut at some values', k_trend: 'The trend of the variable',
 			k_classes: 'The classes of a categorical layer',
-			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000, 2500',
+			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
@@ -2052,13 +2052,13 @@
 			// before measures back on, unchecked only because of it (the snow of the NDSI), as the QGIS plugin keeps it
 			state.chosenQuality = JSON.parse(JSON.stringify(state.quality));
 			mo.FILTERS.forEach(function (f) {
-				if (before && (mo.MEASURES[f] || []).indexOf(before.index) >= 0) state.chosenQuality[f] = true;
+				if (before && mo.measures(f, before)) state.chosenQuality[f] = true;
 			});
 		}
 		if (!fixed) state.chosenQuality = null;
 		var mode = (state.quality.water === 'qa' || state.quality.water === 'permanent') ? state.quality.water : null;
 		mo.FILTERS.forEach(function (f) {
-			state.quality[f] = fixed ? fixed.indexOf(f) >= 0 : (mo.MEASURES[f] || []).indexOf(e.index) < 0;
+			state.quality[f] = fixed ? fixed.indexOf(f) >= 0 : !mo.measures(f, e);
 		});
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
@@ -2981,11 +2981,14 @@
 		// the climate: on finer pixels, as regionStats (mo.finePixel)
 		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
+		var covered = kind === 'breaks' || kind === 'trend';  // also the area without data (services.area_by_class)
+		if (covered) img = mo.withNoData(img, mo.whereMask(specOf(null, state.mapMetric), geom, scale));
 		mo.classHectares(img, regions, pixel, state.info.crs).evaluate(guardedAsync(id, function (fc) {
 			if (kind === 'classes') {  // the classes with area, with their colours (services.area_by_class)
 				legend = mo.classAreaLegend(entry(), fc.features, state.lang);
 				colours = legend.map(function (c) { return mo.categoryColour(entry(), c[0]); });
 			}
+			if (covered) mo.withNotes(runNotes, function () { mo.lowCoverage(mo.splitNoData(fc.features)); });
 			var rows = mo.areaRows(fc.features, legend, extra);
 			if (kind !== 'landcover') {  // the area with data of each feature, in pixels
 				noteFewPixels(fc.features.map(function (f) {
@@ -3004,7 +3007,7 @@
 			var group = kind === 'classes' ? mo.categoryGroupEntry(entry()) : null;  // the biome of each ecoregion
 			var cols = ['region', 'class', 'label'].concat(kind === 'landcover' ? ['landcover'] :
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
-				.concat(['ha', 'percent']);
+				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart(table, 'BarChart', {legend: {position: 'none'}, hAxis: {title: t('hectares')}}),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
@@ -3585,8 +3588,8 @@
 		var q = {cloud_score: state.quality.cloud_score};
 		mo.FILTERS.forEach(function (f) {
 			var on = fixed ? (state.chosenQuality ? state.chosenQuality[f] : true) :
-				state.quality[f] || (e && (mo.MEASURES[f] || []).indexOf(e.index) >= 0);
-			q[f] = Boolean(on) && (mo.MEASURES[f] || []).indexOf(oe.index) < 0;
+				state.quality[f] || (e && mo.measures(f, e));
+			q[f] = Boolean(on) && !mo.measures(f, oe);
 		});
 		if (q.water && (state.quality.water === 'qa' || state.quality.water === 'permanent')) q.water = state.quality.water;  // the water chosen, as the left axis
 		// the topographic correction of the panel, if both variables can have it (services._other_spec)
@@ -3815,7 +3818,10 @@
 					episodes.length ? [csvWidget(episodes, mo.EPISODE_COLUMNS, name + ' · ' + t('episodes'), e)] : []));
 			});
 		}
-		if (step !== 'daily') return go(mo.seriesBins(s, step));
+		if (step !== 'daily') {
+			mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric);  // a warning of the incomplete sums
+			return go(mo.seriesBins(s, step));
+		}
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
@@ -3933,7 +3939,10 @@
 			}, regions);
 		}
 		function steps(s, regions, ring) {
-			if (state.step !== 'daily') return go(s, mo.seriesBins(s, state.step), regions, ring);
+			if (state.step !== 'daily') {
+				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric);  // a warning of the incomplete sums
+				return go(s, mo.seriesBins(s, state.step), regions, ring);
+			}
 			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
 				go(s, mo.dailyBins(days), regions, ring);
 			}));
@@ -4011,9 +4020,9 @@
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
 	function seasonalSeries(s, step, metric, id, done) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
-		var sbins = mo.seasonalBins(s, step);
+		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);  // incomplete sums, left out
 		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
-			done(mo.withParts(rows, sbins), scale);
+			done(mo.withParts(rows, sbins, left), scale);
 		});
 	}
 
@@ -5608,7 +5617,7 @@
 				var v = quality[k], one = {};
 				one[k] = v;
 				if (mo.FILTERS.indexOf(k) >= 0) {  // 'auto' with fixed filters: on (for the right axis)
-					var auto = Boolean(fixed) || (mo.MEASURES[k] || []).indexOf(e.index) < 0;
+					var auto = Boolean(fixed) || !mo.measures(k, e);
 					if (k === 'water' && (mo.isOff(v) || ['permanent', 'qa'].indexOf(String(v).toLowerCase()) >= 0)) {
 						var m = String(v).toLowerCase();  // its three states (sensors.water_mode)
 						q.water = mo.isOff(v) ? false : m;

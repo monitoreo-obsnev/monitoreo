@@ -342,7 +342,23 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   resultados calculados con él. Para valores diarios, mira [el NDWI y el LSWI diarios de
   MODIS](#ndwi-y-lswi-diarios-de-modis).
 - **Cuidado**: con el NDWI de agua libre, desactiva el filtro de agua (`{'water': False}` o `'auto'`); si no, quita
-  justo lo que se quiere medir.
+  justo lo que se quiere medir. **Con Landsat, también el de aerosoles** (`{'water': False, 'aerosols': False}`, o
+  `'auto'` en los dos): la banda de calidad de Landsat 8 y 9 marca gran parte del agua libre como aerosol alto, y la de
+  Landsat 5 y 7 no tiene esa marca, así que una serie cambiaría en 2013. En la laguna de Fuente de Piedra (Málaga) marcó
+  hasta el 96 % de los píxeles de agua de una fecha; con él, las hectáreas inundadas cada primavera se separaban de las de
+  Sentinel-2 149 ha de media (2018 a 2026), y 18 ha sin él. El complemento de QGIS, la app de Earth Engine y la app de campo
+  desactivan los dos solos; las demás herramientas avisan.
+- **Reflectancia por debajo de 0**: la corrección atmosférica deja el infrarrojo cercano del agua clara algo por debajo
+  de 0. En Sentinel-2 y Landsat cuenta como 0 (un NDWI de 1, agua), en vez de dejar el píxel sin dato.
+- **Comprobado en 14 masas de agua** (primaveras y veranos de 2018, 2021 y 2024, la superficie con un NDWI mayor que 0 de
+  Landsat frente a la de Sentinel-2): sin el filtro de aerosoles y con las reflectancias por debajo de 0 como 0, 8 se acercaron
+  mucho a Sentinel-2 (la diferencia media en el lago de Ohrid pasó del 25 % de su superficie al 0,2 %, y en el Mar Menor del
+  22 % al 0,2 %), 5 quedaron más o menos igual y una empeoró. Dos límites:
+  - **Lagos oscuros** (de turba o profundos, como Sanabria, el lago Ness o el Katrine): el NDWI de Landsat es allí casi 0, con
+    el filtro o sin él, así que el umbral 0 pierde gran parte del agua. Usa Sentinel-2, o un umbral menor comprobado en el sitio.
+  - **Laderas en sombra en invierno**: las caras norte oscuras o nevadas pueden parecer agua (unos cientos de hectáreas más en
+    las cumbres de Sierra Nevada de noviembre a enero). Da como región la masa de agua, no toda la montaña, o quédate solo con el
+    terreno llano (*Solo los píxeles donde*, pendiente menor de 5°).
 
 ### LSWI: índice de agua superficial terrestre
 
@@ -922,6 +938,10 @@ no de una parcela. No tienen filtros por píxel.
 - **Totales**: la precipitación de un año es la métrica `sum` de sus imágenes (`step='annual', metric='sum'`); en un
   mapa, la media de los totales anuales es `temporal='annual', metric='sum', interannual='mean'`. La suma de valores
   mensuales o diarios es un total, así que su unidad es `mm` (no `mm/month`).
+- **Sumas incompletas**: cuando los datos empiezan o acaban dentro de un año (o temporada, o mes), o este no ha terminado,
+  su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias y las
+  comparaciones de periodos la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
+  mayo de 2025 tiene 3 de sus 8 meses.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')
@@ -1981,7 +2001,8 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   Sentinel-2.
 - **Cuidado con las variables que miden lo que quita un filtro**: el NDSI mide la nieve, el NDWI, la Chl-a y el
   NDCI miden el agua, y el WAVI la vegetación en el agua y a su alrededor. Para ellas, desactiva ese filtro (`{'snow': False}` con el NDSI, `{'water': False}` con el
-  NDWI) o usa `'auto'`. Si está activado, el resultado lo avisa en sus advertencias (la línea de comandos, el servidor
+  NDWI) o usa `'auto'`. El filtro de aerosoles de Landsat también quita el agua libre: desactívalo también con el
+  [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada) de Landsat. Si está activado, el resultado lo avisa en sus advertencias (la línea de comandos, el servidor
   MCP, el asistente y los paquetes de Python y R); el complemento de QGIS y la app de Earth Engine lo desactivan solos.
 - **Nieve por su NDSI** (`snow_ndsi`, desactivado por defecto): con el filtro de nieve activado, cada imagen de
   Sentinel-2 y Landsat pierde además los píxeles cuyo NDSI (verde e infrarrojo de onda corta,
@@ -2326,7 +2347,7 @@ geemap (Wu, 2020), de uno de:
   las hectáreas de cada uso del suelo general.
 - **El mapa de una variable cortado en unos valores** (*cortes*), también de una capa fija: p. ej. `1500, 2000, 2500`
   para la elevación da las franjas de menos de 1500 m, de 1500 a 2000 m, de 2000 a 2500 m y de 2500 m o más; un valor
-  igual a un corte va a la clase de arriba.
+  igual a un corte va a la clase de arriba. Con comas decimales, sepáralos con punto y coma: `0,1; 0,2`.
 - **La tendencia de una variable en cada píxel** ([Mann-Kendall y Sen](#tendencias-estacionales-mann-kendall-y-sen)):
   disminución significativa (p-valor por debajo de 0,05 y pendiente negativa), sin tendencia significativa, y aumento
   significativo.
@@ -2339,7 +2360,10 @@ geemap (Wu, 2020), de uno de:
 La superficie de cada píxel es su superficie real sobre el terreno, sumada en los píxeles de los datos (mayores en
 regiones grandes, para que la mayor tenga unos 10 millones de píxeles). Los píxeles sin datos (sin clase o, para las
 clases de una variable, quitados por los filtros de píxeles, la máscara de usos del suelo o *Solo los píxeles donde*)
-no cuentan: **el % es de la superficie con una clase**. Un mapa de usos del suelo tiene sus propias clases: las
+no cuentan: **el % es de la superficie con una clase**. En los cortes y la tendencia, la columna
+`coverage` da **qué parte de la región tiene datos** (de 0 a 1); si es menos del 90 %, un aviso lo dice, porque las
+hectáreas son solo las de esa parte: no las compares con las de otro año sin mirarla. Una región sin ningún dato no tiene
+hectáreas, no 0. Un mapa de usos del suelo tiene sus propias clases: las
 herramientas rechazan con él la máscara de usos del suelo y *Solo los píxeles donde* (son para las clases de una
 variable, cortes y tendencia, y para las de una capa categórica). Cada polígono de la región tiene sus filas, también los polígonos con el mismo nombre
 (p. ej. las áreas de la WDPA de un nombre), como en las estadísticas de una región. El resultado tiene un gráfico de

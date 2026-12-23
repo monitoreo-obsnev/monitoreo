@@ -772,6 +772,7 @@ def describe_variable(variable_name, sensor=None, collection=None, ref=None, lan
 	if e['col'] in sensors.GAP_FILLED:  # its images come from two datasets, each in its dates (references.datasets)
 		out['datasets'] = references.datasets(e['col'])
 	out['measures'] = [f for f, idx in sensors.MEASURES.items() if e['index'] in idx]
+	out['conflicts'] = sensors.conflicts(e)  # the filters, on by default, that remove what it measures
 	out['notes'] = e.get('notes', {})
 	if e.get('hours'):  # only the images of these local solar hours (the night of ECOSTRESS: sensors.solar_hours)
 		out['hours'] = list(e['hours'])
@@ -1127,6 +1128,12 @@ def _sensor_of(spec, sensor=None):
 	return variables.entry_of(spec)['sensor'] if variables.kind(spec) == 'catalog' else sensor or ''
 
 
+def _warn_partial_sums(spec, step, metric):
+	"""Warn of the steps of STEP whose sum (METRIC) has data in only a part of their days (coverage.partial_sums)."""
+	if step != 'daily' and coverage.is_sum(metric):
+		coverage.partial_sums(spec, timeseries.bins(spec, step), metric)
+
+
 @_cited
 def time_series(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, csv=None, chart=None, progress=None, doy=False,
@@ -1227,6 +1234,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	cover = {'min_coverage': min_coverage} if min_coverage is not None else {}
+	_warn_partial_sums(spec, step, metric)
+	if other:
+		_warn_partial_sums(other, step, other_metric)
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
 	                                     first_progress if progress and other else progress, **cover)
 	other_rows, other_scale = timeseries.series(
@@ -2096,6 +2106,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	variables.check_dates(spec, 'recovery metrics')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
+	_warn_partial_sums(spec, step, metric)
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
 	names = sorted({r['region'] for r in rows})
@@ -2207,6 +2218,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	variables.check_dates(spec, 'anomalies')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
+	_warn_partial_sums(spec, step, metric)
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                       **({'min_coverage': min_coverage} if min_coverage is not None else {}))
 	rows, episodes, summary = [], [], {}
@@ -2966,6 +2978,9 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
 	first feature of the region, named in its title, when it has several); features with the same name are numbered
 	('Sierra Nevada (2)').
+	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
+	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those
+	of that part; without any data, ha is None, not 0.
 	Returns {'rows': [{region, class, label, ..., ha, percent}] (every class in each feature, also in the features with
 	the same name), 'mode', 'classes': [{class, label, colour}], 'scale', 'unit', 'title', 'csv', 'chart'} and, for a
 	land cover map, 'by_landcover' (the hectares of each broad land cover in each feature)."""
@@ -3024,7 +3039,12 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
 	crs = timeseries.region_crs(regions)
 	coarse = mode != 'landcover' and timeseries.is_coarse(spec, res)  # the climate: on finer pixels, as region_stats
+	covered = mode in ('breaks', 'trend')  # the area without data too, to tell it from that of no class
+	if covered:
+		img = classes.with_no_data(img, variables.mask(spec, regions.geometry(), res)
+		                           if variables.kind(spec) == 'catalog' or spec.get('where') or spec.get('exclude_landcover') else None)
 	ha = classes.hectares(img, regions, timeseries.fine_pixel(res, areas.max_area(regions)) if coarse else res, crs)
+	ha, cover = classes.split_no_data(ha) if covered else (ha, None)
 	group = None
 	if mode == 'classes':  # the classes with area in some feature, each with its colour (and its group: the biome)
 		group = categorical.group_entry(klass)
@@ -3033,7 +3053,11 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		           {'group': categorical.group_of(klass, c),
 		            'group_label': categorical.label(group, categorical.group_of(klass, c))}) for c in present]
 		colours = {label: categorical.colour(klass, c) for c, label, _ in legend}
-	rows = classes.rows(ha, legend, extra)
+	rows = classes.rows(ha, legend, extra, cover)
+	if covered:
+		text = classes.low_coverage([(name, c) for (name, _), c in zip(ha, cover)])
+		if text:
+			coverage._warn(text, coverage.LowCoverageWarning)
 	if mode != 'landcover':  # the area with data of each feature, in pixels
 		_few_pixels([{'region': name, 'n_pixels': sum(by.values()) * 1e4 / res ** 2} for name, by in ha], spec, res)
 	out = {'rows': rows, 'mode': mode, 'scale': res, 'unit': unit, 'title': title, 'csv': None, 'chart': None,
@@ -3396,8 +3420,11 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_cover
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                               steps=[(a, b) for _, _, a, b in bins],
 	                               **({'min_coverage': min_coverage} if min_coverage is not None else {}))
+	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True)}
 	for r in rows:
 		r['part'], r['year'] = part_year[r['date']]
+		if r['date'] in left:  # the sum of a part of its days is not that of a year
+			r['value'] = None
 	return rows, used
 
 

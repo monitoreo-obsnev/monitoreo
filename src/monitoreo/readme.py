@@ -164,7 +164,9 @@ COLUMNS_AREAS = {
 	         'break); for a trend, -1 (significant decrease), 0 (no significant trend) or 1 (significant increase); for '
 	         'a categorical layer, its code (ECO_ID of the ecoregions, BIOME_NUM of the biomes; Rock and Ice, 99)',
 	'label': 'name of the class', 'year': 'year of the land cover map',
-	'ha': 'hectares of the class in the feature (true area of its pixels)',
+	'ha': 'hectares of the class in the feature (true area of its pixels); empty if the feature has no data',
+	'coverage': 'fraction of the area of the feature (what where and exclude_landcover keep) with data, 0 to 1: the '
+	            'hectares are only those of that part',
 }
 # the columns of region_stats with the zones of a categorical layer (its classes) that differ
 COLUMNS_CLASS_ZONES = {

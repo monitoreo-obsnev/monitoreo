@@ -268,6 +268,7 @@ window.CAMPO_EN = {
  "con sus píxeles de nieve, lo que mide": "with its snow pixels, what it measures",
  "con sus píxeles de agua, lo que mide": "with its water pixels, what it measures",
  "sin filtro de agua": "without the water filter",
+ "sin filtro de aerosoles": "without the aerosol filter",
  "sin el agua permanente (JRC)": "without the permanent water (JRC)",
  "Agua que se quita": "Water removed",
  "la marcada en cada imagen": "that flagged in each image",

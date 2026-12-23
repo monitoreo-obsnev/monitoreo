@@ -25,6 +25,7 @@ by the pixel filters, the land cover mask or where) are not counted: the % is of
 """
 
 import math
+import re
 
 import ee
 
@@ -37,8 +38,8 @@ TARGET_PIXELS = 1e7  # pixels per region for the automatic scale (the areas are 
 COLUMNS = {'landcover': ['region', 'map', 'year', 'class', 'label', 'landcover', 'ha', 'percent'],
            'transitions': ['region', 'map', 'year', 'other_year', 'from_class', 'from_label', 'from_landcover',
                            'to_class', 'to_label', 'to_landcover', 'ha', 'percent'],
-           'breaks': ['region', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent'],
-           'trend': ['region', 'class', 'label', 'ha', 'percent'],
+           'breaks': ['region', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
+           'trend': ['region', 'class', 'label', 'ha', 'percent', 'coverage'],
            # the classes of a categorical layer (the ecoregions with their biome, group; the biomes without it)
            'classes': ['region', 'class', 'label', 'group', 'group_label', 'ha', 'percent']}
 # colours of the broad land covers (those of Dynamic World, whose classes they are: see monitoreo.landcover)
@@ -65,9 +66,12 @@ def mode_of(landcover_map=None, breaks=None, trend=False, categorical=None):
 
 
 def check_breaks(breaks):
-	"""BREAKS as an increasing list of numbers (ValueError if it is not)."""
+	"""BREAKS as an increasing list of numbers (ValueError if it is not): a list, or a text with them separated by
+	commas ('0.1, 0.2') or by semicolons, and then a comma between two digits is decimal ('0,1; 0,2')."""
 	if isinstance(breaks, str):
-		breaks = [b for b in breaks.replace(';', ',').split(',') if b.strip()]
+		if ';' in breaks:
+			breaks = re.sub(r'(\d),(\d)', r'\1.\2', breaks).replace(';', ',')
+		breaks = [b for b in breaks.split(',') if b.strip()]
 	try:
 		out = [float(b) for b in breaks]
 	except (TypeError, ValueError):
@@ -148,17 +152,54 @@ def hectares(classes_img, regions, scale, crs):
 	        for f in fc]
 
 
-def rows(ha, classes, extra=None):
+NO_DATA = -9999  # the class of the pixels without data (with_no_data), which no class has
+MIN_COVERAGE = 0.9  # below it, a warning: the hectares are those of only a part of the region
+
+
+def with_no_data(classes_img, kept=None):
+	"""The image of classes CLASSES_IMG with the class NO_DATA where it has no data, only on the pixels of KEPT (the
+	conditions of where: monitoreo.variable.mask; None: all)."""
+	img = ee.Image(classes_img).unmask(NO_DATA, False)
+	return img if kept is None else img.updateMask(kept)
+
+
+def split_no_data(ha):
+	"""HA ([(region, {class: hectares})], see hectares) without the class NO_DATA, and the fraction of the area of each
+	feature with data ([0 to 1], or None without area)."""
+	out, cover = [], []
+	for region, by in ha:
+		total, valid = sum(by.values()), {c: h for c, h in by.items() if c != NO_DATA}
+		out.append((region, valid))
+		cover.append(sum(valid.values()) / total if total else None)
+	return out, cover
+
+
+def low_coverage(cover):
+	"""The warning of the regions of COVER ([(region, fraction with data)]) with data in less than MIN_COVERAGE of their
+	area, or None."""
+	low = [(r, c) for r, c in cover if c is not None and c < MIN_COVERAGE]
+	if not low:
+		return None
+	names = ', '.join(f"{r} ({'no data' if not c else 'less than 1 %' if c < 0.01 else f'{100 * c:.0f} %'})" for r, c in low[:5])
+	return (f"Only a part of the area has data in: {names}{' and others' if len(low) > 5 else ''}. The hectares are those "
+	        'of that part, not of the whole region: do not compare them with those of another period or region without '
+	        'looking at their coverage. A longer period or fewer pixel filters may give more data (image_count, count in '
+	        'the command line, tells how many images there are).')
+
+
+def rows(ha, classes, extra=None, cover=None):
 	"""Rows [{region, class, label, ..., ha, percent}] of every class of CLASSES ([(class, label, {more columns})]) in
 	each feature of HA ([(region, {class: hectares})], see hectares), with the columns of EXTRA in each one; percent of
-	the area with a class of the feature (None if it has none)."""
+	the area with a class of the feature (None if it has none). With COVER (the fraction of each feature with data, in
+	their order: split_no_data), also its coverage, and ha None in a feature without data."""
 	out = []
-	for region, by in ha:
+	for i, (region, by) in enumerate(ha):
 		total = sum(by.get(c, 0.0) for c, _, _ in classes)
 		for c, label, more in classes:
-			h = by.get(c, 0.0)
+			h = by.get(c, 0.0) if total or cover is None else None
 			out.append(dict({'region': region}, **(extra or {}), **{'class': c, 'label': label}, **more,
-			                ha=h, percent=100 * h / total if total else None))
+			                ha=h, percent=100 * h / total if total else None,
+			                **({} if cover is None else {'coverage': cover[i]})))
 	return out
 
 

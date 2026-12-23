@@ -338,7 +338,23 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   `collection='MODIS/MOD09GA_006_NDWI'` (463 m, from 2000 to February 2023), stays, so that the results computed with
   it do not change. For daily values, see [the daily NDWI and LSWI of MODIS](#daily-ndwi-and-lswi-of-modis).
 - **Beware**: with the open-water NDWI, turn off the water filter (`{'water': False}` or `'auto'`); otherwise it removes
-  exactly what you want to measure.
+  exactly what you want to measure. **With Landsat, also that of aerosols** (`{'water': False, 'aerosols': False}`, or
+  `'auto'` in both): the quality band of Landsat 8 and 9 flags much of the open water as high aerosol, and that of Landsat 5
+  and 7 has no such flag, so a series would change in 2013. In the lagoon of Fuente de Piedra (Málaga), it flagged up to 96 %
+  of the water pixels of a date; with it, the hectares flooded each spring differed from those of Sentinel-2 by 149 ha on
+  average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn both off
+  themselves; the other tools warn.
+- **Reflectance below 0**: the atmospheric correction leaves the near infrared of clear water slightly below 0. In
+  Sentinel-2 and Landsat it counts as 0 (an NDWI of 1, water), instead of leaving the pixel without data.
+- **Checked on 14 water bodies** (springs and summers of 2018, 2021 and 2024, the area with an NDWI above 0 of Landsat against
+  that of Sentinel-2): without the aerosol filter and with the reflectances below 0 as 0, 8 came much closer to Sentinel-2
+  (the mean difference in Lake Ohrid went from 25 % of its area to 0.2 %, in the Mar Menor from 22 % to 0.2 %), 5 stayed about
+  the same and one got worse. Two limits:
+  - **Dark lakes** (peaty or deep, such as Sanabria, Loch Ness or Loch Katrine): the NDWI of Landsat is about 0 there, with the
+    filter or without it, so the threshold 0 misses much of the water. Use Sentinel-2, or a lower threshold checked on the site.
+  - **Shaded slopes in winter**: dark or snowy north faces can look like water (a few hundred hectares more in the summits of
+    Sierra Nevada from November to January). Give the water body as the region, not the whole mountain, or keep only the flat
+    land (*Only the pixels where*, slope below 5°).
 
 ### LSWI: Land Surface Water Index
 
@@ -910,6 +926,9 @@ region, not of a plot. They have no pixel filters.
 - **Totals**: the precipitation of a year is the metric `sum` of its images (`step='annual', metric='sum'`); in a map,
   the mean of the annual totals is `temporal='annual', metric='sum', interannual='mean'`. A sum of monthly or daily
   values is a total, so its unit is `mm` (not `mm/month`).
+- **Incomplete sums**: when the data start or end inside a year (or season, or month), or it is not over yet, its sum has
+  only a part of its days and looks like a dry one: a warning names it, and the trends and the comparisons of periods
+  leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')
@@ -1946,7 +1965,8 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   used.
 - **Beware of the variables that measure what a filter removes**: the NDSI measures snow, the NDWI, Chl-a and NDCI
   measure water, and the WAVI the vegetation in and around water. For them, switch that filter off (`{'snow': False}` with the NDSI, `{'water': False}` with the NDWI) or
-  use `'auto'`. When it is on, the result says so in its warnings (the command line, the MCP server, the assistant,
+  use `'auto'`. The filter of aerosols of Landsat also removes open water: switch it off too with the
+  [NDWI](#ndwi-normalized-difference-water-index) of Landsat. When it is on, the result says so in its warnings (the command line, the MCP server, the assistant,
   the Python and R packages); the QGIS plugin and the Earth Engine app switch it off themselves.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
@@ -2287,7 +2307,7 @@ The **hectares** and the **%** of each class over each feature of a region, as t
   land cover.
 - **The map of a variable cut at some values** (*breaks*), also of a fixed layer: e.g. `1500, 2000, 2500` for the
   elevation gives the bands below 1500 m, 1500 to 2000 m, 2000 to 2500 m and 2500 m or more; a value equal to a break
-  goes to the class above it.
+  goes to the class above it. With decimal commas, separate them by semicolons: `0,1; 0,2`.
 - **The trend of a variable on each pixel** ([Mann-Kendall and Sen](#seasonal-trends-mann-kendall-and-sen)):
   significant decrease (p-value below 0.05 and slope below 0), no significant trend, and significant increase.
 - **The classes of a categorical layer** ([ECOREGION and BIOME](#ecoregion-and-biome-ecoregions-and-biomes)), with the
@@ -2299,7 +2319,9 @@ The **hectares** and the **%** of each class over each feature of a region, as t
 The area of each pixel is its true area on the ground, summed on the pixels of the data (bigger over big regions, so
 that the biggest region has about 10 million pixels). The pixels without data (no class or, for the classes of a
 variable, left out by the pixel filters, the land cover mask or *Only the pixels where*) are not counted: **the % is of
-the area with a class**. A land cover map has its own classes: the tools refuse the land cover mask and *Only the
+the area with a class**. For the breaks and the trend, the column `coverage` gives **how much of the region has data** (0 to
+1); when it is less than 90 %, a warning says so, because the hectares are only those of that part: do not compare them with
+those of another year without looking at it. A region without any data has no hectares, not 0. A land cover map has its own classes: the tools refuse the land cover mask and *Only the
 pixels where* with it (they are for the classes of a variable, breaks and trend, and for those of a categorical
 layer). Each feature of the region has its
 rows, also features with the same name (e.g. the areas of WDPA of one name), as in the statistics of a region. The

@@ -121,6 +121,14 @@ MEASURES = {  # variables whose signal a filter removes
 	'snow': {'NDSI', 'SCF', 'SCD', 'SMOD'},
 	'aerosols': {'ARSL'},
 }
+# The filter of aerosols also removes the open water of Landsat 8 and 9: SR_QA_AEROSOL gives much of it the level high
+# (3). In the lagoon of Fuente de Piedra (Malaga) it flagged up to 96 % of the water pixels of a date (2016-03-03), so
+# that only 56 % of the lagoon had data in the spring of 2016 (95 % without it), and its flooded hectares were 149 ha
+# off those of Sentinel-2 on average (springs of 2018 to 2026; 18 ha without it). So, for the variables that measure water,
+# it is another filter that removes what they measure (see measures). Of 14 water bodies compared with Sentinel-2 (2018,
+# 2021 and 2024), without the filter and with dark_water 8 came much closer (Ohrid, Tahoe, Annecy, Mar Menor...), 5 stayed about
+# the same and one got worse (Sanabria: dark water, whose NDWI of Landsat is about 0 with the filter or without it).
+WATER_AS_AEROSOLS = {'Landsat'}  # the sensors where it happens (Sentinel-2 has no filter of aerosols; MODIS not checked)
 S2_SCL = {'clouds': [3, 8, 9, 10], 'water': [6], 'snow': [11]}  # cloud shadow, clouds, cirrus; water; snow
 # The water filter 'permanent' (quality {'water': 'permanent'}): instead of the water flagged in each image by its QA
 # band, the permanent water of the JRC Global Surface Water (Pekel et al. 2016): the pixels where water was seen in at
@@ -849,15 +857,23 @@ def filters(entry, quality=None):
 	for f in FILTERS:
 		on = quality[f]
 		if str(on).lower() == 'auto':
-			on = entry['index'] not in MEASURES.get(f, ())
+			on = not measures(f, entry)
 		out[f] = not is_off(on) and f in available
 	return out
+
+
+def measures(name, entry):
+	"""Whether the pixel filter NAME (clouds, water, snow, aerosols) removes what the variable of ENTRY measures: the
+	filter 'auto' is off for it (MEASURES, and the aerosols of the water of Landsat, WATER_AS_AEROSOLS)."""
+	index = entry.get('index')
+	return index in MEASURES.get(name, ()) or (
+		name == 'aerosols' and index in MEASURES['water'] and entry.get('sensor') in WATER_AS_AEROSOLS)
 
 
 def conflicts(entry, quality=None):
 	"""Filters on for ENTRY that remove what its variable measures (e.g. snow for NDSI)."""
 	on = filters(entry, quality)
-	return [f for f in FILTERS if on[f] and entry['index'] in MEASURES.get(f, ())]
+	return [f for f in FILTERS if on[f] and measures(f, entry)]
 
 _band_names = {}
 
@@ -965,6 +981,15 @@ def quality_mask(img, entry, quality):
 	for m in masks[1:]:
 		mask = mask.And(m)
 	return mask
+
+
+def dark_water(entry):
+	"""Whether the reflectances below 0 count as 0 in the normalized difference of ENTRY: the NDWI. The atmospheric
+	correction leaves the near infrared of clear water slightly below 0, and normalizedDifference of Earth Engine gives no
+	data where a band is negative: the clearest water had no NDWI (84 ha of the lagoon of Fuente de Piedra in the spring
+	of 2018, in every image of Landsat). With 0, its NDWI is 1, water; a pixel with both bands at 0 still has no data. Only
+	the open-water NDWI (green and near infrared: Sentinel-2 and Landsat); that of MODIS measures the water of the leaves."""
+	return entry.get('index') == 'NDWI' and entry.get('sensor') in ('Sentinel-2', 'Landsat')
 
 
 def denominator_mask(entry, data, names):
@@ -1102,6 +1127,8 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 		if topo:
 			data = correct_topography(data, img, region)
 		if kind == 'nd':
+			if dark_water(entry):
+				data = data.max(0)
 			names = {b: data.select(b) for b in bands}
 			out = data.normalizedDifference(bands)
 		else:
