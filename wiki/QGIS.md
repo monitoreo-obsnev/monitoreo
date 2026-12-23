@@ -196,7 +196,7 @@ más de él ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
   las imágenes de Landsat se corrige del efecto del relieve (SCS+C) antes de calcular la variable: en montaña, para
   comparar solanas y umbrías. Solo se activa con las variables de Landsat que son reflectancias (Sentinel-2 ya viene
   corregido). Cuándo usarla: [Corrección topográfica](Conceptos#corrección-topográfica).
-- **Only the pixels seen at a view zenith angle of at most (degrees)** (solo los píxeles vistos con un ángulo cenital de
+- **View zenith angle of at most (degrees)** (solo los píxeles vistos con un ángulo cenital de
   visión de hasta tantos grados): marcada, con 40, por defecto. Solo para el NDWI y el LSWI diarios de MODIS
   (`MODIS/061/MOD09GA` y `MYD09GA`): cada imagen se queda con los píxeles vistos a esos grados o menos (banda
   `SensorZenith`); sin marcar, con todos los de la franja. Ver
@@ -282,7 +282,7 @@ percentiles 2 and 98 of ...)*.
 - Con **Layer** `True colour (RGB)` solo, los percentiles (si se cambian; si no, 2 y 98) y el min y el max son los de la
   reflectancia de las tres bandas; con **Both**, **Colour range** es el del índice, y el color verdadero mantiene sus
   percentiles 2 y 98.
-- **Same colours in every map of a series or trends (those of its first map)**, en el grupo **Map**: marcada (por
+- **Same colours in every map of a series**, en el grupo **Map**: marcada (por
   defecto), todos los mapas que añade **Add to the map** desde la ventana de una serie o de unas tendencias tienen los
   colores del primero, para poder compararlos, como los fotogramas de una animación; sin marcar, cada uno los suyos.
 - Las capas categóricas (usos del suelo, `ECOREGION`, `BIOME`) mantienen el color de cada clase, y la severidad de
@@ -320,14 +320,14 @@ polígono de la región y la tabla de cada paso, y **Save CSV…**.
 
 La clorofila a de MODIS (`Chl-a`) tiene dos entradas en **Variable**, **MODIS-Aqua/L3SMI** y **MODIS-Terra/L3SMI**,
 por su colección; al aplicar parámetros o cambiar de tema se mantiene la elegida. Con un perfil por día del año y una
-variable en el eje derecho, **Only the pixels seen at a view zenith angle of at most (degrees)** se le aplica también
+variable en el eje derecho, **View zenith angle of at most (degrees)** se le aplica también
 cuando es el NDWI o el LSWI diario de MODIS.
 
 **El mapa de cada fecha**: en la ventana de la serie, **Map of** ofrece el mapa de todo el periodo y el de cada fecha de
 la serie: cada mes, año o bloque de 16 días según el **Step** (con el paso diario, cada mes; solo los que tienen
 imágenes de los datos: ninguno antes de la primera imagen ni después de hoy), con la **Metric of each step**. Elige uno
 y pulsa **Add to the map**. Llega como GeoTIFF con valores, en un grupo de capas con el nombre de la serie, con los
-colores del primero, para poder compararlos (**Same colours in every map of a series or trends**, marcada por defecto)
+colores del primero, para poder compararlos (**Same colours in every map of a series**, marcada por defecto)
 o, sin marcar, con sus propios colores (los percentiles de **Colour range** del grupo **Map**). Los de cada fecha llevan sus días en el
 **Controlador temporal** (*Temporal Controller*) de QGIS: con varias fechas añadidas, el controlador las muestra una
 tras otra, como una animación.
@@ -335,7 +335,7 @@ tras otra, como una animación.
 Si la variable tiene color verdadero, la fila es **Map of** [fecha] **Layer** [**Index** | **True colour (RGB)** |
 **Both**] **Add to the map**, como en [4. Añadir el mapa](#4-añadir-el-mapa). El color verdadero de una fecha va al
 mismo grupo, debajo de su índice (p. ej. *NDVI Sentinel-2 · Jun 2021 · true colour*), con los mismos días en el
-Controlador temporal; con **Same colours in every map of a series or trends** marcada (por defecto), todos los colores verdaderos de
+Controlador temporal; con **Same colours in every map of a series** marcada (por defecto), todos los colores verdaderos de
 la serie se estiran como el primero, para poder comparar sus fechas. Las ventanas de las tendencias, las comparaciones y
 las severidades de incendios no tienen **Layer**.
 
@@ -395,10 +395,10 @@ En el ejemplo, el EVI sube en casi todos los meses, pero solo de forma significa
 tendencia. Ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw).
 
 **Trend map**: elige la **Part of the year of the map** (un mes, un bloque de 16 días o el año), marca si quieres
-**only pixels with a significant trend (p < 0.05)**, u **or those significant at a false discovery rate q =** (0,1
+**only pixels with a significant trend (p < 0.05)**, u **or significant with FDR q =** (0,1
 por defecto: ver [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia); el nombre de la capa
 da su umbral p\* y los píxeles que quedan), y pulsa **Trend map**. Se añade un GeoTIFF con seis
-bandas por píxel: pendiente de Sen (la que se pinta, de rojo, descenso, a verde, aumento, simétrica en torno a 0
+bandas por píxel: pendiente de Sen (la que se pinta, de rojo, descenso, a verde, aumento, o de azul a rojo en una temperatura, simétrica en torno a 0
 hasta el mayor de sus percentiles de **Colour range** en valor absoluto), τ, Z, p-valor, valor inicial y número de
 años. **Identificar objetos** da las seis.
 
@@ -425,10 +425,9 @@ referencia `2005-01-01` – `2009-12-31` y otro periodo `2020-01-01` – `2024-1
 - **Add the layer to the map** añade la diferencia (otro − referencia) de la métrica del mapa, con las bandas
   `difference`, `reference` y `other`; con **Standardized** marcada (grupo **Map**), la diferencia en anomalías
   estandarizadas (z) de los valores anuales (`z` en los parámetros; ver [Conceptos](Conceptos#anomalías-estandarizadas)).
-  Con **only the pixels significant at a false discovery rate q =** (junto a **Standardized**, con su q, p. ej. 0,1),
+  Con **only significant pixels: FDR q =** (junto a **Standardized**, con su q, p. ej. 0,1),
   solo los píxeles cuya diferencia es significativa (`fdr` en los parámetros; ver
-  [Conceptos](Conceptos#comparación-de-dos-periodos)). Con **against the line of the reference years (their trend
-  taken out)** (bajo **Standardized**; una referencia de al menos 4 años), el otro periodo frente a la predicción de la
+  [Conceptos](Conceptos#comparación-de-dos-periodos)). Con **against the line of the reference years** (bajo **Standardized**; una referencia de al menos 4 años), el otro periodo frente a la predicción de la
   recta de los años de referencia en vez de su media (`detrend` en los parámetros).
 
 ### 8. Exportar a Google Drive
@@ -516,7 +515,8 @@ primera). Las capas fijas de **Bands of** son la elevación, la pendiente, el TW
 `8, 12` para separar laderas, zonas intermedias y fondos de valle húmedos) y las variables de WorldClim, y también las
 capas categóricas `ECOREGION · RESOLVE` y `BIOME · RESOLVE`: con ellas los cortes salen en gris y cada una de sus clases
 en la región es una zona (la variable en cada ecorregión o bioma). Una capa categórica como variable da la clase
-mayoritaria de cada zona, y no tiene perfil a lo largo de una línea. Ver
+mayoritaria de cada zona, y no tiene perfil a lo largo de una línea. Con un mapa de usos del suelo (WorldCover,
+CORINE...) y su año, en el lugar de los cortes, cada uno de sus usos generales en la región es una zona. Ver
 [Conceptos](Conceptos#gradientes-franjas-de-altitud-y-perfiles). Con la casilla de **Bands of** sin marcar, **Statistics
 of the region or each band** da las estadísticas del mapa en toda la región, sin franjas: media, desviación típica,
 coeficiente de variación (%), mínimo, percentiles 5, 50 y 95, máximo y píxeles con valor (`region_stats` sin `zones`).
@@ -579,7 +579,8 @@ un campo, o llevarlo a Python, R, la línea de órdenes, el asistente o la app d
 - Lo que no se puede aplicar aparece en un aviso que queda hasta que lo cierras, cada cosa con su razón: un parámetro
   que esta versión no tiene, una variable que no está en el catálogo, un valor que una lista no tiene, una opción en
   gris para la variable o una región que el panel no tiene (varios espacios protegidos, una ecorregión por su código).
-  Una capa que no está en el proyecto se añade como capa temporal, *Region of the parameters*.
+  Una capa que no está en el proyecto se añade como capa temporal, *Region of the parameters*, y
+  también un rectángulo (`bbox`) con otra forma que la ventana del mapa.
 - La ventana de cada resultado lista sus parámetros junto a las referencias, y tiene **Copy parameters** y **Save
   parameters…**; al guardar su CSV, GeoTIFF o animación se escribe también `<nombre>.parameters.json` a su lado.
 

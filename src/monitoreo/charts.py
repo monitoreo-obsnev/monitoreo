@@ -61,7 +61,7 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 	if bars:
 		_step_labels(ax, sorted({dt.date.fromisoformat(r['date']) for r in rows}))
 	if title:
-		ax.set_title(title, fontsize=11)
+		ax.set_title(textwrap.fill(title, 90), fontsize=11)
 	if ylabel:
 		ax.set_ylabel(ylabel)
 	ax.grid(alpha=0.3)
@@ -170,7 +170,7 @@ def comparison_png(profile, labels, path=None, title=None, ylabel=None, names=('
 	ax.set_xticks(x)
 	ax.set_xticklabels([labels.get(p, str(p)) for p in parts], rotation=45 if len(parts) > 12 else 0, fontsize=8)
 	if title:
-		ax.set_title(title, fontsize=11)
+		ax.set_title(textwrap.fill(title, 90), fontsize=11)
 	if ylabel:
 		ax.set_ylabel(ylabel)
 	ax.grid(alpha=0.3)
@@ -470,7 +470,7 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	if ylabel:
 		axes[0].set_ylabel(ylabel)
 	if title:
-		axes[0].set_title(title, fontsize=11)
+		axes[0].set_title(textwrap.fill(title, 90), fontsize=11)
 	axes[0].legend(fontsize=7, ncol=3, loc='lower left', frameon=False)
 	if difference:
 		draw(axes[1], difference, '#555555', f'{names[0]} − {names[1]}', raw=False)
@@ -527,7 +527,7 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 	ax.axvline(event, color='black', lw=1.5)
 	ax.set_ylabel(f'difference, {ylabel}' if ylabel else 'difference')
 	if title:
-		ax.set_title(title, fontsize=11)
+		ax.set_title(textwrap.fill(title, 90), fontsize=11)
 	if len(pairs) <= 12:
 		ax.legend(fontsize=7, ncol=3, loc='lower left', frameon=False)
 	ax.grid(alpha=0.3)

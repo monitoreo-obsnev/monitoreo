@@ -25,7 +25,7 @@ from qgis.core import (Qgis, QgsApplication, QgsColorRampShader, QgsContrastEnha
                        QgsRectangle, QgsSettings, QgsSingleBandPseudoColorRenderer, QgsTask, QgsFillSymbol,
                        QgsVectorLayer)
 from qgis.gui import QgsCheckableComboBox, QgsCollapsibleGroupBox, QgsFieldComboBox, QgsMapLayerComboBox
-from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QPoint, Qt, QTime, QTimer, QUrl
+from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, QPoint, Qt, QTime, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
@@ -39,7 +39,7 @@ from monitoreo import (areas, assets, catalog, categorical, classes, fire, landc
                        municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
 from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
-from monitoreo.publish import period_text  # noqa: E402
+from monitoreo.publish import filtered, period_text  # noqa: E402
 
 from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, esc, filters_help, variable_help  # noqa: E402
 from .results import KINDS_TIP, MAP_KINDS, parameters_text  # noqa: E402
@@ -779,7 +779,7 @@ def same_variable(v, data):
 	({'variable', 'sensor', 'collection'}, the last two optional), their names in any case and without spaces
 	(catalog.name_key), as catalog.find, parameters.check, the services and the Earth Engine app take them."""
 	key = catalog.name_key
-	return bool(v) and key(v['variable']) == key(data.get('variable')) and \
+	return bool(v) and bool(v.get('variable')) and key(v['variable']) == key(data.get('variable')) and \
 		(data.get('sensor') is None or key(v['sensor']) == key(data['sensor'])) and \
 		data.get('collection') in (None, v.get('collection'))
 
@@ -1291,13 +1291,13 @@ def panel_fields(analysis, params):
 		if analysis == 'region_stats':
 			used.update(('zones', 'stats'))
 			zones = p.get('zones')
-			if isinstance(zones, dict) and zones.get('variable'):
+			if isinstance(zones, dict) and (zones.get('variable') or zones.get('landcover')):
 				field('zones', zones)
 			elif zones is None:  # the statistics of the whole region
 				field('zones', None, 'zones' in p)
 			else:
 				reports.append(missing('zones', zones, 'the panel computes the statistics of the region, or of each band '
-				                       'of a fixed layer or class of a categorical layer (Gradients → Bands of)'))
+				                       'of a fixed layer or class of a categorical layer or land cover map (Gradients → Bands of)'))
 			if 'stats' in p:
 				field('stats', list(p['stats']) if isinstance(p['stats'], (list, tuple)) else [p['stats']])
 	elif analysis == 'area_by_class':
@@ -1593,6 +1593,38 @@ def info(field, text):
 		row.addWidget(field, 1)
 	row.addWidget(InfoButton(text))
 	return row
+
+
+def short_check(text, full):
+	"""A check box with the label TEXT and, in its tooltip, the FULL text (both translated already): a label as long as
+	the full one would make the panel wider than the side of the window of QGIS."""
+	box = QCheckBox(text)
+	box.setToolTip(full)
+	box.setProperty('full', full)  # where the panel changes its tooltip (why it is greyed out), to put it back
+	return box
+
+
+class WideList(QObject):
+	"""The list of a QComboBox as wide as its longest item when it opens, whatever the width of the box (see narrow)."""
+
+	def eventFilter(self, box, event):
+		if event.type() in (QEvent.Type.MouseButtonPress, QEvent.Type.KeyPress) and box.count():
+			view = box.view()
+			view.setMinimumWidth(max(box.width(), view.sizeHintForColumn(0) + 24))
+		return False
+
+
+def narrow(page, wide):
+	"""Let PAGE (the widget of a tab) be narrow, beside the map in a small window: the lists take the width there is
+	(WIDE, a WideList, opens them whole) and a row whose field does not fit beside its label goes below it."""
+	for box in page.findChildren(QComboBox):
+		box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+		box.setMinimumContentsLength(5)
+		box.setMinimumWidth(box.sizeHint().width())  # Qt keeps the least width of the items it had, in a hint of its own
+		box.installEventFilter(wide)
+	for form in page.findChildren(QFormLayout):
+		form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
+		form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
 
 
 class MonitorEODock(QDockWidget):
@@ -1908,21 +1940,27 @@ class MonitorEODock(QDockWidget):
 		self.topographic = QCheckBox(tr('Topographic correction (Landsat)'))  # off: SCS+C, in its help ⓘ
 		self.topographic.setChecked(False)
 		f.addRow('', info(self.topographic, HELP['topographic']))
-		self.harmonize = QCheckBox(tr('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)'))
+		self.harmonize = short_check(
+			tr('Harmonize Landsat 5 and 7 with Landsat 8 and 9'),
+			tr('Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)'))
 		self.harmonize.setChecked(True)  # on by default where it applies (sensors.OPTIONS), in its help ⓘ
 		f.addRow('', info(self.harmonize, HELP['harmonize']))
 		self.landsat7 = QCheckBox(tr('Also Landsat 7 after 2003 (with stripes without data)'))
 		self.landsat7.setChecked(False)  # off: the images of the failure of its scan line corrector, in its help ⓘ
 		f.addRow('', info(self.landsat7, HELP['landsat7']))
 		# only its images of the gap between Landsat 5 and Landsat 8 (quality landsat7 'gap', sensors.LANDSAT7)
-		self.landsat7_gap = QCheckBox(tr('Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)'))
+		self.landsat7_gap = short_check(
+			tr('Only in the gap between Landsat 5 and 8'),
+			tr('Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)'))
 		self.landsat7_gap.setChecked(False)
 		self.landsat7_gap.setEnabled(False)
 		self.landsat7.toggled.connect(lambda on: self.landsat7_gap.setEnabled(on and self.landsat7.isEnabled()))
 		f.addRow('', self.landsat7_gap)
 		# the daily surface reflectance of MODIS: only the pixels seen at a view zenith angle of at most so many degrees
 		# (quality view_zenith, sensors.VIEW_ZENITH: by default 40), unchecked for no limit
-		self.view_zenith = QCheckBox(tr('Only the pixels seen at a view zenith angle of at most (degrees)'))
+		self.view_zenith = short_check(
+			tr('View zenith angle of at most (degrees)'),
+			tr('Only the pixels seen at a view zenith angle of at most (degrees)'))
 		self.view_zenith.setChecked(True)
 		self.view_zenith_degrees = QDoubleSpinBox()
 		self.view_zenith_degrees.setRange(0.01, 90)  # as sensors.view_zenith: more than 0, at most 90
@@ -1982,13 +2020,14 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Step'), info(self.step, HELP['step']))
 		f.addRow(tr('Metric of each step'), info(self.ts_metric, HELP['ts_metric']))
 		f.addRow(tr('Statistic of the region'), info(self.stat, HELP['stat']))
-		self.min_coverage = QCheckBox(f'no value in the steps with valid pixels in less than {MIN_COVERAGE:.0%} of the '
-		                              'region (also the trend table and the export of the series)')
+		self.min_coverage = QCheckBox(tr('only steps with 50% valid pixels or more'))  # MIN_COVERAGE
+		self.min_coverage.setToolTip(tr('No value in the steps with valid pixels in less than half of the region (also '
+		                                'the trend table and the export of the series)'))
 		self.min_coverage.setChecked(False)  # off: also for the trend table and the export (the same statistic)
 		f.addRow(tr('Minimum coverage'), info(self.min_coverage, HELP['min_coverage']))
 		# the control ring around the region (services.time_series and recovery_metrics with ring): its series, that of
 		# the region and their difference, with the pixels of the ring matched by strata of elevation and aspect
-		self.ring_on = QCheckBox(tr('and its control ring: gap'))
+		self.ring_on = short_check(tr('with a gap of'), tr('and its control ring: gap'))
 		self.ring_gap, self.ring_width = QDoubleSpinBox(), QDoubleSpinBox()
 		for w, value in ((self.ring_gap, ring_control.DEFAULTS['gap']), (self.ring_width, ring_control.DEFAULTS['width'])):
 			w.setRange(0 if w is self.ring_gap else 1, 100000)
@@ -2132,7 +2171,9 @@ class MonitorEODock(QDockWidget):
 		self.trend_test = combo(TREND_TESTS, 'mk')
 		self.trend_alpha = QCheckBox(tr('only pixels with a significant trend (p < 0.05)'))
 		# or those significant at a false discovery rate of Benjamini-Hochberg over the region (one or the other)
-		self.trend_fdr = QCheckBox(tr('or those significant at a false discovery rate q ='))
+		self.trend_fdr = short_check(
+			tr('or significant with FDR q ='),
+			tr('or those significant at a false discovery rate q ='))
 		self.trend_fdr_q = QDoubleSpinBox()
 		self.trend_fdr_q.setRange(0.0001, 0.9999)  # as trends.check_fdr: 0 < q < 1
 		self.trend_fdr_q.setDecimals(4)
@@ -2145,7 +2186,9 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Parts of the year'), info(self.trend_step, HELP['trend_step']))
 		f.addRow(tr('Metric of each year'), info(self.trend_metric, HELP['trend_metric']))
 		f.addRow(tr('Test'), info(self.trend_test, HELP['trend_test']))
-		self.trend_deseasonalize = QCheckBox(tr('each year from its months (each month weighs the same)'))
+		self.trend_deseasonalize = short_check(
+			tr('each year from its months'),
+			tr('each year from its months (each month weighs the same)'))
 		self.trend_step.currentIndexChanged.connect(
 			lambda i: self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual'))
 		self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual')
@@ -2190,13 +2233,19 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Metric between years'), info(self.interannual, HELP['interannual']))
 		self.map_kind = combo(MAP_KINDS, 'index')  # the map of the variable, its true colour or both
 		f.addRow(tr('Layer'), info(self.map_kind, HELP['map_kind']))
-		self.map_z = QCheckBox(tr('the difference in standardized anomalies (z), with Compare with'))
+		self.map_z = short_check(
+			tr('the difference in z'),
+			tr('the difference in standardized anomalies (z), with Compare with'))
 		self.map_z.setEnabled(False)
 		self.compare_on.toggled.connect(self.map_z.setEnabled)
 		f.addRow(tr('Standardized'), info(self.map_z, HELP['map_z']))
-		self.map_detrend = QCheckBox(tr('against the line of the reference years (their trend taken out)'))
+		self.map_detrend = short_check(
+			tr('against the line of the reference years'),
+			tr('against the line of the reference years (their trend taken out)'))
 		f.addRow('', info(self.map_detrend, HELP['map_detrend']))
-		self.map_fdr = QCheckBox(tr('only the pixels significant at a false discovery rate q ='))
+		self.map_fdr = short_check(
+			tr('only significant pixels: FDR q ='),
+			tr('only the pixels significant at a false discovery rate q ='))
 		self.map_fdr_q = QDoubleSpinBox()
 		self.map_fdr_q.setRange(0.0001, 0.9999)  # as trends.check_fdr: 0 < q < 1
 		self.map_fdr_q.setDecimals(4)
@@ -2223,7 +2272,9 @@ class MonitorEODock(QDockWidget):
 		map_form, f = f, QFormLayout(colours.content)
 		self.map_colours = ColourRange()
 		f.addRow(tr('Colour range'), info(self.map_colours, HELP['map_colours']))
-		self.map_same = QCheckBox(tr('Same colours in every map of a series or trends (those of its first map)'))
+		self.map_same = short_check(
+			tr('Same colours in every map of a series'),
+			tr('Same colours in every map of a series or trends (those of its first map)'))
 		self.map_same.setChecked(True)  # so that its dates can be compared, as the frames of an animation
 		f.addRow('', info(self.map_same, HELP['map_same']))
 		f = map_form
@@ -2232,13 +2283,12 @@ class MonitorEODock(QDockWidget):
 		             'Identify Features tool) or, with Layer, its true colour, always at the resolution of the data, up '
 		             f'to {MAP_PIXELS / 1e6:g} million pixels (bigger regions: a warning, before computing anything)')
 		b.clicked.connect(self.run_map)
-		row = self.with_parameters(b, 'map')
+		f.addRow(self.with_parameters(b, 'map'))
 		b = QPushButton(tr('Figure (print layout)…'))
 		b.setToolTip(tr('A print layout of QGIS with the map as the canvas shows it, its grid, legend, scale bar, north '
 		             'arrow, title and the credits and citation of MonitorEO, to export as PDF, PNG or SVG'))
 		b.clicked.connect(self.make_layout)
-		row.addWidget(b)
-		f.addRow(row)
+		f.addRow(b)
 		page.addWidget(box)
 		self.compare_on.toggled.connect(lambda on: self.update_map_kind())
 
@@ -2291,9 +2341,12 @@ class MonitorEODock(QDockWidget):
 		for v in self.all_variables:  # categorical layers (ECOREGION, BIOME), whose classes are the zones (no breaks)
 			if v.get('static'):
 				self.zone_variable.addItem(f"{v['variable']} · {v['sensor']}", v)
+		for m in landcover.maps():  # and the land cover maps, of a year: their broad land covers are the zones
+			self.zone_variable.addItem(m['name'], {'landcover': m['key']})
 		self.zone_variable.setCurrentIndex(max(0, self.zone_variable.findText('ELEVATION', Qt.MatchFlag.MatchStartsWith)))
 		self.zone_breaks = QLineEdit(s.value(SETTINGS + 'zone_breaks', '1500, 2000, 2500, 3000'))
 		self.zone_breaks.setPlaceholderText(tr('e.g. 1500, 2000, 2500'))
+		self.zone_year = QComboBox()  # of the land cover map, in the place of the breaks
 		self.zones_on = QCheckBox(tr('by'))  # unchecked: the statistics of the whole region
 		self.zones_on.setChecked(True)
 		self.zones_on.toggled.connect(self.zone_variable.setEnabled)
@@ -2302,6 +2355,7 @@ class MonitorEODock(QDockWidget):
 		row.addWidget(self.zones_on)
 		row.addWidget(self.zone_variable, 1)
 		row.addWidget(self.zone_breaks, 1)
+		row.addWidget(self.zone_year, 1)
 		f.addRow(tr('Bands of'), info(row, HELP['zones']))
 		self.zone_variable.currentIndexChanged.connect(lambda i: self.zone_variable_changed())
 		self.zone_variable_changed()
@@ -2398,6 +2452,9 @@ class MonitorEODock(QDockWidget):
 		self.tab('About').addWidget(self.about_box())
 		for lay in self.pages.values():
 			lay.addStretch()
+		self.wide_list = WideList(self)
+		for scroll in self.tab_widgets.values():
+			narrow(scroll.widget(), self.wide_list)
 
 		self.group_boxes.update(series=self.series_box, images=self.series_box, trend_table=self.trends_box, trend_map=self.trends_box,
 		                        animation=self.animation_box, burn=self.fire_box)
@@ -3053,7 +3110,8 @@ class MonitorEODock(QDockWidget):
 
 	def put_region(self, value, given, name):
 		"""The region of the panel of kind and value VALUE (see region_kind): a layer of the project (the layer chosen,
-		if it gives the same polygons, or a temporary one), the map extent or its center (zoomed to them), the
+		if it gives the same polygons, or a temporary one), the map extent (or a temporary layer of its rectangle, if
+		the window of the map has another shape) or its center (zoomed to them), the
 		protected area or administrative unit by its ID (added to its list, without searching: Search gives its name)
 		or the country."""
 		kind, v = value
@@ -3095,9 +3153,14 @@ class MonitorEODock(QDockWidget):
 		self.region_kind.setCurrentIndex(item_index(self.region_kind, kind))
 		if kind in ('extent', 'ecoregion', 'island', 'biome', 'sea_point'):  # what the map gives: its shape may change
 			got = self.region()
-			if kind == 'extent':
-				pairs = [('region.bbox', v, got['bbox'], 'the panel computes over the map extent, now {}: the map '
-				          'keeps the shape of its window')]
+			if kind == 'extent':  # the map keeps the shape of its window: another rectangle is a temporary layer of it
+				if any(abs(a - b) > 1e-6 for a, b in zip(v, got['bbox'])):
+					w, s, e, n = v
+					ring = [[w, s], [e, s], [e, n], [w, n], [w, s]]
+					out += self.region_layer({'type': 'FeatureCollection', 'features': [
+						{'type': 'Feature', 'properties': {'name': 'bbox'}, 'geometry': {'type': 'Polygon', 'coordinates': [ring]}}]})
+					self.region_kind.setCurrentIndex(item_index(self.region_kind, 'layer'))
+				pairs = []
 			elif kind == 'biome':
 				pairs = [('region.biome_at', v['at'], got['biome_at'], 'the panel takes the biome at the center of '
 				          'the map, now {}'),
@@ -3422,6 +3485,16 @@ class MonitorEODock(QDockWidget):
 		self.zones_on.setChecked(value is not None)
 		if value is None:
 			return []
+		if value.get('landcover'):
+			key = cover_key(value['landcover'])
+			i = item_index(self.zone_variable, test=lambda v: bool(v) and v.get('landcover') == key)
+			if i < 0:
+				return [missing(name, value, 'the panel has no such land cover map')]
+			self.zone_variable.setCurrentIndex(i)
+			year = value.get('year') or landcover.default_year(landcover.find(key))
+			return self.choose(self.zone_year, int(year), f'{name}.year') + [
+				missing(f'{name}.{k}', value[k], 'the panel has no such option') for k in value
+				if k not in ('landcover', 'year') and value[k] not in (None, '', [])]
 		which = {k: value.get(k) for k in ('variable', 'sensor')}  # the other keys: reported below
 		i = item_index(self.zone_variable, test=lambda v: same_variable(v, which))
 		if i < 0:
@@ -4025,8 +4098,8 @@ class MonitorEODock(QDockWidget):
 				pass
 		on = self.zenith_left or self.zenith_right
 		self.view_zenith.setEnabled(on)
-		self.view_zenith.setToolTip('' if self.zenith_left else tr('Only for the variable of the right axis') if on else
-		                            NO_VIEW_ZENITH)
+		self.view_zenith.setToolTip(self.view_zenith.property('full') if self.zenith_left else
+		                            tr('Only for the variable of the right axis') if on else NO_VIEW_ZENITH)
 		self.view_zenith_degrees.setEnabled(on and self.view_zenith.isChecked())
 
 	def quality_args(self, own=False, auto=False, right=False):
@@ -4807,7 +4880,7 @@ class MonitorEODock(QDockWidget):
 		self.topographic.setEnabled(bool(v.get('topographic')))  # the surface reflectance of Landsat
 		self.topographic.setToolTip('' if v.get('topographic') else NO_TOPOGRAPHIC)
 		self.harmonize.setEnabled(bool(v.get('harmonize')))  # Landsat 5 and 7 as 8 and 9: its surface reflectance
-		self.harmonize.setToolTip('' if v.get('harmonize') else NO_HARMONIZE)
+		self.harmonize.setToolTip(self.harmonize.property('full') if v.get('harmonize') else NO_HARMONIZE)
 		seven = v.get('sensor') == 'Landsat' and not v.get('custom')
 		self.landsat7.setEnabled(seven)
 		self.landsat7.setToolTip('' if seven else NO_LANDSAT7)
@@ -4949,9 +5022,21 @@ class MonitorEODock(QDockWidget):
 
 	def zone_variable_changed(self):
 		"""The breaks of the bands of a fixed layer, greyed out for a categorical layer (ECOREGION, BIOME): its classes
-		are the zones."""
-		klass = bool((self.zone_variable.currentData() or {}).get('categorical'))
+		are the zones; for a land cover map, its year instead."""
+		data = self.zone_variable.currentData() or {}
+		klass = bool(data.get('categorical'))
 		on = self.zones_on.isChecked() if hasattr(self, 'zones_on') else True  # unchecked: the whole region
+		cover = data.get('landcover')
+		self.zone_breaks.setVisible(not cover)
+		self.zone_year.setVisible(bool(cover))
+		self.zone_year.setEnabled(on)
+		if cover and self.zone_year.property('landcover') != cover:  # another map: its years, the last one chosen
+			m = landcover.find(cover)
+			self.zone_year.setProperty('landcover', cover)
+			self.zone_year.clear()
+			for y in reversed(landcover.years(m)):
+				self.zone_year.addItem(str(y), y)
+			self.zone_year.setCurrentIndex(self.zone_year.findData(landcover.default_year(m)))
 		self.zone_breaks.setEnabled(on and not klass)
 		self.zone_breaks.setToolTip(tr('The classes of the layer are the zones: no breaks') if klass else
 		                            '' if on else tr('Bands of unchecked: the statistics of the whole region'))
@@ -5030,7 +5115,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='areas', label=f"Area by class: {what}", call=parameters.make(analysis, args))
+			res.update(kind='areas', label=filtered(f"Area by class: {what}", args),
+			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
 		self.run_task(f"Area by class of {what}", work, done)
@@ -5060,8 +5146,9 @@ class MonitorEODock(QDockWidget):
 			return 'region_stats', dict(region=region, **self.map_options(var),
 			                            stats=['mode'] if klass else list(REGION_STATS))
 		z = self.zone_variable.currentData() or {}
-		zones = {'variable': z.get('variable'), 'sensor': z.get('sensor')}
-		if not z.get('categorical'):  # the bands of a fixed layer; those of a categorical layer are its classes
+		zones = {'landcover': z['landcover'], 'year': self.zone_year.currentData()} if z.get('landcover') else \
+			{'variable': z.get('variable'), 'sensor': z.get('sensor')}
+		if not z.get('categorical') and not z.get('landcover'):  # the bands of a fixed layer; those of a categorical layer are its classes
 			zones['breaks'] = classes.check_breaks(self.zone_breaks.text())  # numbers, as every tool writes them
 		klass = bool((self.variable.currentData() or {}).get('categorical'))
 		stats = ['mode'] if klass else list(ZONE_STATS)  # class codes: the majority class of each zone
@@ -5082,7 +5169,7 @@ class MonitorEODock(QDockWidget):
 				return services.region_stats(csv=os.path.join(tmp, 'region_stats.csv'), **args)
 
 			def shown(res):
-				res.update(kind='stats', chart=None, label=f'Statistics of {data_name(args)}',
+				res.update(kind='stats', chart=None, label=filtered(f'Statistics of {data_name(args)}', args),
 				           call=parameters.make(analysis, args))
 				self.add_result(res)
 
@@ -5102,7 +5189,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='zones', label=f"Bands of {zones['variable']}: {data_name(args)}",
+			what = zones.get('variable') or f"the land covers of {landcover.map_of(zones)[0]['key']}"
+			res.update(kind='zones', label=filtered(f'Bands of {what}: {data_name(args)}', args),
 			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
@@ -5156,7 +5244,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='transect', label=f"Profile of {data_name(args)}", call=parameters.make(analysis, args))
+			res.update(kind='transect', label=filtered(f"Profile of {data_name(args)}", args),
+			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
 		self.run_task(f"Profile of {data_name(args)}", work, done)
@@ -5184,7 +5273,7 @@ class MonitorEODock(QDockWidget):
 			return services.timelapse(path=path, **args)
 
 		def done(res):
-			res.update(kind='animation', label=f"Animation of {data_name(args)} ({args['step']})",
+			res.update(kind='animation', label=filtered(f"Animation of {data_name(args)} ({args['step']})", args),
 			           call=parameters.make(analysis, args))
 			self.add_result(res)
 

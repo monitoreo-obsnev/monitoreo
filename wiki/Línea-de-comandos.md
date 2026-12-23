@@ -425,6 +425,14 @@ monitoreo stats NDVI --sensor Modis --region '{"country": "ESP"}' --start 2023-0
   --stats p25,p50,p75 --zones '{"variable": "BIOME", "sensor": "RESOLVE"}' --csv biomas.csv --png biomas.png
 ```
 
+O los **usos generales de un mapa de usos del suelo** de un año (`monitoreo landcover` los lista; con
+`"classes"`, solo esos):
+
+```bash
+monitoreo stats LST --sensor Modis --region '{"bbox": [-3.75, 37.05, -3.5, 37.3]}' --start 2021-06-01 --end 2021-08-31 \
+  --zones '{"landcover": "CORINE", "year": 2018, "classes": ["built", "cropland"]}' --csv usos.csv --png usos.png
+```
+
 ## Tendencias y comparación de periodos
 
 La tendencia de la temperatura de superficie media anual de Doñana de 2005 a 2024:

@@ -380,7 +380,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   the pixels seen at 40° or less (band `SensorZenith`) are kept; give other degrees (`{'view_zenith': 30}`) or
   `false` for every pixel. The 8-day reflectance already keeps the observation of each pixel with the lowest view
   angle, among other criteria. In the command line, `--view-zenith 30` (or `off`); in QGIS and the Earth Engine app, the
-  check box **Only the pixels seen at a view zenith angle of at most (degrees)** with its degrees, for these four
+  check box **Only the pixels seen at a view zenith angle of at most (degrees)** (in QGIS, **View zenith angle of at
+  most (degrees)**) with its degrees, for these four
   variables only. The same filter (40° by default, other degrees or `false`) applies too to the RdNBR of MODIS (to the
   NBR before and after the fire) and to the cloud frequency (CF) of MODIS, which use those same daily images.
 - **When to use them**: for changes of a few days (a flood, irrigation, the first days after a storm) or for more
@@ -615,10 +616,25 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   of 35 or more. `quality: {"snow": false}` keeps them (to study the snow itself).
 - **Annual trends**: an annual value is the mean of the clear images of the year, which in a mountain are mostly of
   summer; `trend_table` with `deseasonalize: true` gives each month the same weight (see Seasonal trends).
+- **The hour of the MODIS images**: the surface warms and cools by several degrees within a few hours, so the LST of two
+  years can be compared only if the satellite passes at the same hour. Terra and Aqua no longer have fuel to keep theirs.
+  In the summers of the south of the Iberian Peninsula (local solar time, bands `Day_view_time` and `Night_view_time`):
+
+  | | Steady until | Hour until then | Summer of 2026 | False change by day | False change at night |
+  |---|---|---|---|---|---|
+  | Terra (MOD11A1) | 2021 | 11:00 and 22:00 | 9:15 and 20:20 | cooling | warming |
+  | Aqua (MYD11A1) | 2022 | 13:05 and 2:05 | 15:05 and 4:00 | it depends on the place | cooling |
+
+  A trend, a comparison of periods or an anomaly of `LST` or `LST_NIGHT` that goes beyond those years gives a warning in
+  every tool. End the period in 2021 (Terra) or 2022 (Aqua), or see the hour of your place and season:
+  `time_series(region, collection='MODIS/061/MOD11A1', band='Night_view_time', band_scale=0.1, unit='h', ...)`. No
+  correction is applied: it would need the daily cycle of each cover
+  ([Julien & Sobrino, 2021](https://doi.org/10.3390/rs13050925); [Wilson et al., 2023](https://doi.org/10.1117/12.2680308)).
 
 - **At night** (`LST_NIGHT`): the land surface temperature of the night, to see the cold air that pools in valleys
   and hollows (inversions) and the cold refuges of the mountains:
-  - sensor `Modis`: MOD11A1 (Terra, about 22:30) and MYD11A1 (Aqua, about 1:30), band `LST_Night_1km`, 1 km, since
+  - sensor `Modis`: MOD11A1 (Terra, about 22:00 local solar time until 2021) and MYD11A1 (Aqua, about 2:00 until
+    2022; then other hours: see **The hour of the MODIS images**, above), band `LST_Night_1km`, 1 km, since
     2000, only the pixels of good quality of the night (`QC_Night` bits 0-1 = 0);
   - sensor `ECOSTRESS`: ECO_L2T_LSTE v002 (`NASA/ECOSTRESS/L2T_LSTE/V2`, [Hook & Hulley, 2022](https://doi.org/10.5067/ECOSTRESS/ECO_L2T_LSTE.002);
     [Hulley et al., 2022](https://doi.org/10.1109/TGRS.2021.3079879)), 70 m, since 2018-07-09, from the International
@@ -1811,6 +1827,10 @@ the region instead of a colour ramp, and its GeoTIFF, the codes of the classes, 
 
 ### Map colours
 
+A **change** (the slope of a trend, a difference between periods, a z) has a ramp symmetric around 0: from red (less) to
+green (more), or, for a **temperature** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), from blue (cooler) to red (warmer), the
+usual colours of the maps of warming, which people who do not tell red from green can read too.
+
 The colour ramp of every map is **stretched between the percentiles 1 and 99 of its own values over the region**: the
 first colour for the lowest 1 % of the pixels, the last one for the highest 1 % and, between them, the ramp of the
 variable. So a few extreme values (a cloud the filters left, the shore of a reservoir) do not take most of the ramp,
@@ -2326,7 +2346,7 @@ pixels where* with it (they are for the classes of a variable, breaks and trend,
 layer). Each feature of the region has its
 rows, also features with the same name (e.g. the areas of WDPA of one name), as in the statistics of a region. The
 result has a bar chart (each class with its colour: those of Dynamic World for the land covers, of the colour ramp for
-the classes of a variable, red and green for the trend, those of RESOLVE for the ecoregions and biomes), the table and
+the classes of a variable, red and green for the trend (blue and red for that of a temperature), those of RESOLVE for the ecoregions and biomes), the table and
 its CSV with the README.
 
 ### Changes of a land cover map
@@ -2362,6 +2382,16 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   code of the class (`zone`) and its code and name (`zone_label`), without limits (`zone_from` and `zone_to` empty),
   and the chart, the median of each class with its percentiles. A categorical layer as the variable gives the majority
   class of each zone, without a chart.
+- **Statistics of each land cover**: with a land cover map as the zones (`zones={'landcover': 'CORINE', 'year': 2018}`,
+  see [Land cover mask](#land-cover-mask); without `year`, its last one), each broad land cover with pixels in each
+  feature is a zone, e.g. the LST of a city and of the cropland around it in one table. `classes` keeps only some
+  (`'classes': ['built', 'cropland']`). On pixels more than twice as big as those of the map (the 1 km of the LST of MODIS
+  over the 100 m of CORINE), each pixel is of its most frequent land cover, which may cover less than half of it: a pixel
+  of the edge of a city mixes several. The condition of `where` is stricter (it leaves out a pixel when the land covers
+  excluded cover half of it or more), so its numbers of pixels are not the same. The maps of 10 m (WorldCover, Dynamic
+  World) are too fine for data of 1 km over large regions: with the LST of MODIS, Dynamic World already fails over a region
+  0.7° wide and WorldCover over one of 6° (it works over 4°). Use CORINE or MODIS there. A difference between two land covers is not only that of the cover: compare similar elevations and aspects
+  (`where`).
 - **Profile along a line**: the map of a variable along a line (from the valley to the summit, across a fire, along a
   river), cut in segments of the same length (100 by default, at least a pixel of the data long): each segment gets the
   mean of the pixels it crosses (within half a pixel of it) and the mean **elevation** of the Copernicus DEM, so that
@@ -2533,8 +2563,8 @@ QGIS plugin and the Earth Engine app.
 
 A map of a trend tests each pixel: with `alpha` = 0.05, about 5 % of the pixels **without** a trend come out
 significant, and a region has thousands of pixels, so a map of "significant" pixels can have many false ones. The option
-`fdr` (off by default; `--fdr` in the command line, **or those significant at a false discovery rate q =** in the QGIS
-plugin and the Earth Engine app) keeps instead the pixels significant at the **false discovery rate** q of the procedure
+`fdr` (off by default; `--fdr` in the command line, **or significant with FDR q =** in the QGIS
+plugin, **or those significant at a false discovery rate q =** in the Earth Engine app) keeps instead the pixels significant at the **false discovery rate** q of the procedure
 of Benjamini and Hochberg (1995): of the pixels kept, at most a share q is expected to be false discoveries.
 
 1. The m p-values of the pixels of the region with a trend are sorted: p(1) ≤ p(2) ≤ … ≤ p(m).

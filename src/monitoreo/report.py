@@ -26,7 +26,7 @@ import urllib.request
 
 from . import __version__, areas, assets, catalog, fire, perimeters, references, sensors, services
 from . import variable as variables
-from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, default_title, \
+from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
 from .publish import catalog_entry as publish_entry
 
@@ -116,6 +116,11 @@ METHODS = {
 	                            'layer) and its statistics over each zone of each feature: each class of the categorical '
 	                            'layer of the zones (its polygons rasterized at the pixel of the result, the majority '
 	                            'class on bigger pixels), as the zonal statistics by group of geemap.',
+	'region_stats_landcover_zones': 'The temporal metric of the images of the period on each pixel (its value, for a '
+	                                'fixed layer) and its statistics over each zone of each feature: the pixels of each '
+	                                'broad land cover of the land cover map of the zones (on pixels more than twice as '
+	                                'big as those of the map, the most frequent one of each pixel, so a pixel may mix '
+	                                'several), as the zonal statistics by group of geemap.',
 	'region_stats_categorical_zones': 'The class of each pixel of the categorical layer (its code, never interpolated '
 	                                  'nor averaged) and the majority class (mode) of its pixels over each zone of each '
 	                                  'feature (each class of a categorical layer, or a variable cut at its breaks), as '
@@ -381,9 +386,17 @@ def item_references(tool, args, result=None, date=None):
 
 
 def item_title(tool, args, result=None):
-	"""The title in English of the result of a call."""
+	"""The title in English of the result of a call, with its conditions (publish.filtered)."""
+	title = _item_title(tool, args, result)
+	if title == tool or (result or {}).get('title') == title:  # that of the services has them
+		return title
+	return filtered(title, args)
+
+
+def _item_title(tool, args, result=None):
+	"""The title of item_title, without the conditions of the call."""
 	if tool == 'region_stats' and args.get('zones'):  # by bands of another variable
-		return default_title(tool, args)
+		return _default_title(tool, args)
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('other_start'):
 		v = _var(args) if not args.get('variable') else \
 			f"{args.get('variable', '')} ({SENSORS.get(args.get('sensor'), args.get('sensor') or '')})"
@@ -403,7 +416,7 @@ def item_title(tool, args, result=None):
 		return profile_title(args)
 	if tool in ('time_series', 'trend_table', 'compare_series', 'burn_severity', 'download_image', 'download_trend',
 	            'download_comparison', 'area_by_class', 'transect') or (tool == 'region_stats' and args.get('zones')):
-		return default_title(tool, args) + (' (GeoTIFF)' if tool == 'download_image' else '')
+		return _default_title(tool, args) + (' (GeoTIFF)' if tool == 'download_image' else '')
 	if tool == 'download_variables':
 		return f"Variables in GeoTIFF: {args.get('name', '')}" + (' (plan, not downloaded)' if args.get('dry_run') else '')
 	return (result or {}).get('title') or tool
@@ -774,7 +787,11 @@ def item_facts(tool, args, result=None, names=None):
 		from .services import zone_name
 		z = args['zones']
 		zentry = _entry(z.get('variable') or z.get('index'), z.get('sensor'))
-		if zentry and zentry.get('categorical'):  # the classes of a categorical layer
+		if z.get('landcover'):  # the broad land covers of a land cover map
+			kept = [z['classes']] if isinstance(z.get('classes'), str) else z.get('classes')
+			facts.append(('Zones', zone_name(z) + (f" (only {', '.join(kept)})" if kept else
+			                                       ': each broad land cover a zone, those with pixels in each feature')))
+		elif zentry and zentry.get('categorical'):  # the classes of a categorical layer
 			kept = classes_of(z.get('classes')) if not isinstance(z.get('classes'), (int, float)) else [z['classes']]
 			facts.append(('Zones', f"{zone_name(z)}: each class a zone" + (
 				f" (only {', '.join(f'{c:g}' for c in kept)})" if kept else ', those with pixels in each feature')))
@@ -807,6 +824,7 @@ def item_facts(tool, args, result=None, names=None):
 		class_zones = bool(zones and (_entry(zones.get('variable') or zones.get('index'), zones.get('sensor')) or
 		                              {}).get('categorical'))  # zones by class, not cut at breaks
 		method = METHODS[f'burn_severity_{index.lower()}' if index in ('RBR', 'RdNBR') else
+		                 'region_stats_landcover_zones' if zones and zones.get('landcover') else
 		                 'region_stats_class_zones' if class_zones else
 		                 'region_stats_zones' if tool == 'region_stats' and args.get('zones') else
 		                 'time_series_profile' if tool == 'time_series' and is_profile(args) else tool]
@@ -1013,6 +1031,57 @@ def where_text(where):
 			float(c['min']) > float(c['max']) else ' and '
 		parts.append(f"{name} {join.join(x for x in limits if x)}" + (f' {unit}' if unit else ''))
 	return '; '.join(parts)
+
+
+def short_where(where, exclude_landcover=None, lang='en'):
+	"""The conditions WHERE of the pixels of a study area (and the classes of ESA WorldCover left out,
+	EXCLUDE_LANDCOVER) in a few words, for the titles: «only built-up, CORINE 2018; ELEVATION 540 to 760 m» (see
+	where_text for the whole of them); '' without conditions. The two ends of a variable given apart are one range."""
+	from . import categorical, control, landcover
+	es = lang == 'es'
+	parts, ranges = [], {}
+	for c in [where] if isinstance(where, dict) else where or []:
+		if not isinstance(c, dict):
+			continue
+		if landcover.is_landcover(c):
+			parts.append(landcover.short(c, lang))
+			continue
+		if control.is_strata(c):
+			parts.append('estratos del anillo de control' if es else 'strata of the control ring')
+			continue
+		e = _entry(c.get('variable'), c.get('sensor'), c.get('collection')) or {}
+		if c.get('classes') is not None or c.get('exclude') is not None or categorical.is_categorical(e):
+			codes = _codes(c.get('classes') if c.get('classes') is not None else c.get('exclude'))
+			no = '' if c.get('classes') is not None else 'no ' if es else 'not '
+			parts.append(f"{c.get('variable')} {no}{', '.join(map(str, codes))}")
+			continue
+		same = str(sorted((k, str(v)) for k, v in c.items() if k not in ('min', 'max')))
+		old = ranges.get(same)
+		if old and not any(c.get(k) is not None and old.get(k) is not None for k in ('min', 'max')):
+			old.update({k: c[k] for k in ('min', 'max') if c.get(k) is not None})
+			continue
+		ranges[same] = dict(c)
+		parts.append(same)
+	out = []
+	for part in parts:
+		c = ranges.get(part)
+		if not c:
+			out.append(part)
+			continue
+		e = _entry(c.get('variable'), c.get('sensor'), c.get('collection')) or {}
+		between = c.get('interannual') if not e.get('static') and (c.get('temporal') or 'period') != 'period' else None
+		metric = None if e.get('static') else c.get('metric') or e.get('metric') or 'mean'
+		unit = unit_text(catalog.unit_of(e.get('unit'), metric, between), lang=lang)
+		how = [] if metric in (None, 'mean', e.get('metric')) else [str(metric)]
+		how += [f"{c['period'][0]} / {c['period'][1]}"] if c.get('period') and not e.get('static') else []
+		name = f"{c.get('variable')}" + (f" ({', '.join(how)})" if how else '')
+		lo, hi = c.get('min'), c.get('max')
+		limits = f"{_num(lo)} {'a' if es else 'to'} {_num(hi)}" if None not in (lo, hi) else \
+			f'≥ {_num(lo)}' if lo is not None else f'≤ {_num(hi)}'
+		out.append(f'{name} {limits}' + (f' {unit}' if unit else ''))
+	if exclude_landcover:
+		out.append(f"{'sin' if es else 'without'} ESA WorldCover {', '.join(map(str, _codes(exclude_landcover)))}")
+	return '; '.join(out)
 
 
 def region_text(region, names=None):

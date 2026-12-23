@@ -17,7 +17,7 @@ import sys
 
 import pytest
 
-from monitoreo import catalog, categorical, classes, cli, publish, references, report, services, variable
+from monitoreo import catalog, categorical, classes, cli, landcover, publish, references, report, services, variable
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEE = os.path.join(ROOT, 'gee')
@@ -313,6 +313,52 @@ def test_the_majority_class_of_a_region(monkeypatch, tmp_path):
 	assert labels == ['Region', 'Majority class', 'Pixels'] and rows[0][1] == '12 Mediterranean Forests, Woodlands & Scrub'
 
 
+def test_the_land_covers_kept_as_zones():
+	zones = lambda c: landcover.check_zones({'landcover': 'CORINE', 'year': 2018, 'classes': c})[2]
+	assert zones('trees, built') == zones(['built', 'trees']) == ['trees', 'built']
+	with pytest.raises(ValueError, match='broad land covers to keep'):
+		zones(5)
+	with pytest.raises(ValueError, match='nothing'):
+		zones(['nothing'])
+
+
+def test_a_map_too_fine_for_the_zones():
+	fine, coarse = landcover.find('WorldCover'), landcover.find('CORINE')
+	assert landcover.zone_tiles(fine, 1000) == 16 and landcover.zone_tiles(fine, 10) == 4 == landcover.zone_tiles(coarse, 100)
+	text = landcover.zone_error('Reprojection output too large (10661x7303 pixels).', fine, 1000)
+	assert '10 m pixels of ESA WorldCover to 1000 m' in text and 'CORINE' in text and '10661x7303' in text
+	assert landcover.zone_error('Asset not found', fine, 1000) is None
+
+
+def test_zones_by_land_cover(monkeypatch, tmp_path):
+	"""The zones of a land cover map: its broad land covers with pixels, with the citation of the map and its README."""
+	zones = {'landcover': 'corine', 'year': 2018}
+	keys = [c['key'] for c in landcover.classes()]
+	built, trees = keys.index('built') + 1, keys.index('trees') + 1
+	seen = []
+	monkeypatch.setattr(landcover, 'zone', lambda m, year, ks, region, res: seen.append((m['key'], year, ks)) or 'zone')
+	_services(monkeypatch, {'features': [{'properties': {'name': 'A', 'groups': [
+		{'zone': built, 'p50': 41.0, 'count': 30}, {'zone': trees, 'p50': 33.0, 'count': 12}]}}]}, [])
+	res = services.region_stats(REGION, 'NDVI', 'Modis', '2021-06-01', '2021-08-31', stats=['p50'], zones=zones,
+	                            csv=str(tmp_path / 'zones.csv'))
+	assert {r['zone_label']: r['p50'] for r in res['rows']} == {'Built-up': 41.0, 'Trees': 33.0}
+	assert res['title'].endswith('by land covers of CORINE Land Cover 2018') and seen[0][:2] == ('CORINE', 2018)
+	facts = dict(report.item_facts('region_stats', dict(region=REGION, variable='NDVI', sensor='Modis', zones=zones), res))
+	assert facts['Zones'].startswith('land covers of CORINE Land Cover 2018: each broad land cover')
+	assert facts['Method'] == report.METHODS['region_stats_landcover_zones']
+	ids = {r['id'] for r in references.cite('region_stats', dict(region=REGION, variable='NDVI', sensor='Modis',
+	                                                             zones=zones))['references']}
+	assert ids >= set(references.of_datasets(['COPERNICUS/CORINE/V20/100m/2018'])[0])
+	assert publish._zone_name_es(zones) == 'usos del suelo de CORINE Land Cover 2018'
+	assert services.zones_of(dict(zones, classes=['Trees', 'built']))['landcover'][2] == [
+		k for k in keys if k in ('trees', 'built')]
+	for z, message in ((dict(zones, year=2017), 'has no map of 2017'), (dict(zones, breaks=[3]), 'unknown keys breaks'),
+	                   (dict(zones, classes=['city']), 'unknown land cover'),
+	                   (dict(zones, variable='NDVI'), 'unknown keys variable')):
+		with pytest.raises(ValueError, match=message):
+			services.zones_of(z)
+
+
 def test_zones_by_class(monkeypatch, tmp_path):
 	"""The zones of a categorical layer: its classes with pixels in each feature, without breaks; only those given."""
 	log = []
@@ -573,6 +619,11 @@ out.images = input.images.map(function (c) { return chain(function () { mo.categ
 out.keeps = input.keeps.map(function (c) { return chain(function () { mo.classKeep(mo.byRef(c[0]), c[1], c[2], c[3]); }); });
 out.where = chain(function () { mo.image(mo.spec({ref: 150, where: [{ref: 149, exclude: [793]}]}), object(), 5000); });
 out.zone = chain(function () { mo.classZone(mo.spec({ref: 150, quality: {}}), object(), 5000, [12, 4]); });
+out.covers = [['CORINE', 2018, 1000], ['CORINE', 2018, 100], ['DynamicWorld', 2021, 1000]].map(function (c) {
+	return chain(function () { mo.landcoverZone(mo.landcoverMap(c[0]), c[1], object(), c[2]); });
+});
+out.fine = [mo.zoneTiles(mo.landcoverMap('WorldCover'), 1000), mo.zoneTiles(mo.landcoverMap('CORINE'), 100),
+	mo.zoneError('Too many input pixels', mo.landcoverMap('WorldCover'), 4638.3), mo.zoneError('Other', {m: 10}, 1000)];
 out.conditions = input.conditions.map(function (c) { return attempt(function () { return mo.classCondition(c)[1]; }); });
 out.checks = input.checks.map(function (v) { return attempt(function () { return mo.checkClasses(bio, v); }); });
 out.stats = attempt(function () { mo.checkClassStats(bio, ['mode', 'mean']); });
@@ -648,6 +699,13 @@ def test_the_app_asks_earth_engine_for_the_same_images(app, monkeypatch):
 	assert app['where'][-2:] == [['selfMask'], ['updateMask', '<ee>']]
 	zspec = services.make_spec('BIOME', 'RESOLVE')
 	assert app['zone'] == _chain(monkeypatch, lambda r: services._class_zone(zspec, r, 5000, [12, 4]))
+	fine = landcover.find('WorldCover')
+	assert app['fine'] == [16, 4, landcover.zone_error('Too many input pixels', fine, 4638.3), None]
+	for (key, year, res), js in zip((('CORINE', 2018, 1000), ('CORINE', 2018, 100), ('DynamicWorld', 2021, 1000)),
+	                                app['covers']):  # the broad land covers of a land cover map
+		m, _, keys = landcover.check_zones({'landcover': key, 'year': year})
+		assert js == _chain(monkeypatch, lambda r: landcover.zone(m, year, keys, r, res)), key
+		assert (['Reducer.mode'] in js) == (res == 1000)
 	assert app['udunits'] == catalog.UDUNITS
 	assert app['classLabel'] == services.fire.class_label(categorical.legend(BIO, [12])[0]) == categorical.label(BIO, 12)
 
@@ -746,6 +804,11 @@ selectOf([106, 150]).opts.onChange(150);  // the zones: the biomes
 answer = {features: [{properties: {name: 'Map view', groups: [{zone: 12, p50: 0.4, count: 10}]}}]};
 button('Statistics of each band').opts.onClick();
 out.zones = last();
+selectOf([106, 'landcover CORINE']).opts.onChange('landcover CORINE');  // the zones: the broad land covers of a map
+selectOf([2018, 2012, 2006]).opts.onChange(2012);
+answer = {features: [{properties: {name: 'Map view', groups: [{zone: 1, p50: 0.1, count: 7}]}}]};
+button('Statistics of each band').opts.onClick();
+out.covers = last();
 check('a variable is between two values').opts.onChange(true);  // only the pixels of the Mediterranean biome
 selectOf([27, 149, 150]).opts.onChange(150);
 out.whereControls = texts(controls);
@@ -783,6 +846,7 @@ def test_the_panel_of_the_app_with_the_categorical_layers():
 	assert out['areas']['charts'][1]['head'] == ['Class', 'ha', '% of the area with classes']
 	assert out['areas']['texts'][0] == 'Area of each class of BIOME RESOLVE · Map view'
 	assert out['zonesOfClasses']['texts'][0].startswith('A categorical layer as the variable has no percentiles')
+	assert 'by land covers of CORINE Land Cover 2012' in str(out['covers'])
 	assert out['zones']['charts'][0]['head'][0] == 'Class' and 'by classes of BIOME' in str(out['zones'])
 	assert any('12 Mediterranean Forests, Woodlands & Scrub' in t for t in out['whereControls'])  # the biomes listed
 	assert out['noCodes']['texts'] == ['Give the codes of the classes (find them by their name).']

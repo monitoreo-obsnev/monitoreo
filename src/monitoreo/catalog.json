@@ -565,6 +565,10 @@
   "landsat7": [
    "roy2016"
   ],
+  "orbit_drift": [
+   "julien2021",
+   "wilson2023"
+  ],
   "control_ring": [
    "austin2009",
    "stuart2010"
@@ -700,6 +704,14 @@
   "wan1996": {
    "citation": "Wan, Z., & Dozier, J. (1996). A generalized split-window algorithm for retrieving land-surface temperature from space. IEEE Transactions on Geoscience and Remote Sensing, 34(4), 892–905.",
    "doi": "10.1109/36.508406"
+  },
+  "julien2021": {
+   "citation": "Julien, Y., & Sobrino, J. A. (2021). NOAA-AVHRR orbital drift correction: Validating methods using MSG-SEVIRI data as a benchmark dataset. Remote Sensing, 13(5), 925.",
+   "doi": "10.3390/rs13050925"
+  },
+  "wilson2023": {
+   "citation": "Wilson, T., Angal, A., & Xiong, X. (2023). Impacts of orbital drift on the MODIS lunar calibration (p. 43). SPIE.",
+   "doi": "10.1117/12.2680308"
   },
   "wan2014": {
    "citation": "Wan, Z. (2014). New refinements and validation of the collection-6 MODIS land-surface temperature/emissivity product. Remote Sensing of Environment, 140, 36–45.",
@@ -2233,7 +2245,10 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true
+   "large_areas": true,
+   "notes": {
+    "ft": "Daytime land surface temperature of MODIS Terra (MOD11A1 v6.1, band LST_Day_1km, about 10:30 to 11:00 local solar time), 1 km, in °C; only the pixels of good quality (QC_Day bits 0-1 = 0). The images are earlier every year since 2022 (about 9:15 in 2026), as Terra left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
+   }
   },
   {
    "ref": 16,
@@ -2298,7 +2313,10 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true
+   "large_areas": true,
+   "notes": {
+    "ft": "Daytime land surface temperature of MODIS Aqua (MYD11A1 v6.1, band LST_Day_1km, about 13:00 to 13:30 local solar time), 1 km, in °C; only the pixels of good quality (QC_Day bits 0-1 = 0). The images are later every year since 2023 (about 15:05 in 2026), as Aqua left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
+   }
   },
   {
    "ref": 17,
@@ -3289,7 +3307,10 @@
    "type_fr": "Sensible Heat",
    "vname_de": "Land Surface Temperature",
    "type_de": "Sensible Heat",
-   "large_areas": true
+   "large_areas": true,
+   "notes": {
+    "ft": "The same band of the same collection as the first LST of MODIS Terra (ref 15), without its quality band: it keeps the pixels of any quality. Use ref 15, which LST of Modis gives; this one is kept for the results that already cite it."
+   }
   },
   {
    "ref": 31,

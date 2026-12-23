@@ -441,6 +441,8 @@ del tema Ecosistemas, sensor `RESOLVE`: capas fijas, sin fechas, cuyos valores s
 - *"¿Qué bioma ocupa la mayor parte del parque?"*: la clase mayoritaria (`region_stats`, cuyo estadístico es la moda).
 - *"NDVI de cada bioma de España con MODIS"*: los estadísticos del NDVI en cada bioma (`region_stats` con `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`).
+- *"LST del verano en la ciudad y en los cultivos de alrededor"*: los estadísticos en cada uso del suelo (`zones`
+  `{"landcover": "CORINE", "year": 2018}`).
 - *"NDVI solo en el bioma mediterráneo"*: una condición de `where` con las clases que se guardan.
 
 El asistente busca los códigos con `list_classes` (*Looking at the classes of ECOREGION*), también una ecorregión por su

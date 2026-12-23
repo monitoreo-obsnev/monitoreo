@@ -317,6 +317,13 @@ call = roundtrip('areas', lambda: dock.area_breaks.setText('0.3'))
 assert call[1]['breaks'] == [0.2, 0.5]  # numbers, as the app and the MCP server write them
 dock.zone_breaks.setText('1000, 2000')
 roundtrip('zones', lambda: dock.zone_breaks.setText('1500'))
+pick(dock.zone_variable, text='CORINE Land Cover')  # by land cover: the year of the map, in the place of the breaks
+assert not dock.zone_year.isHidden() and dock.zone_breaks.isHidden() and dock.zone_year.currentData() == 2018
+pick(dock.zone_year, 2012)
+call = roundtrip('zones', lambda: pick(dock.zone_variable, text='ELEVATION'))
+assert call[1]['zones'] == {'landcover': 'CORINE', 'year': 2012}, call[1]
+pick(dock.zone_variable, text='ELEVATION')
+assert dock.zone_year.isHidden() and not dock.zone_breaks.isHidden()
 dock.zones_on.setChecked(False)  # the statistics of the whole region
 call = roundtrip('zones', lambda: dock.zones_on.setChecked(True))
 assert 'zones' not in call[1] and not dock.zones_on.isChecked() and not dock.zone_breaks.isEnabled()
@@ -460,6 +467,15 @@ reports = dock.apply_parameters(saved)
 got = dock.region()['bbox']
 assert dock.region_kind.currentData() == 'extent' and reports == [], reports
 assert all(abs(a - b) < 1e-6 for a, b in zip(got, call[1]['region']['bbox'])), (got, call[1]['region'])
+# a rectangle of another shape than the window of the map: a temporary layer of it, not added twice
+box = [-3.7, 37.1, -3.5, 37.15]
+wide = {'analysis': 'map_layer', 'parameters': dict(region={'bbox': box}, variable='NDVI', sensor='Landsat')}
+n = len(QgsProject.instance().mapLayers())
+for again in range(2):
+	assert dock.apply_parameters(wide) == [] and dock.region_kind.currentData() == 'layer'
+	(ring,) = dock.region()['geojson']['features'][0]['geometry']['coordinates']
+	assert [min(x for x, y in ring), min(y for x, y in ring), max(x for x, y in ring), max(y for x, y in ring)] == box
+	assert len(QgsProject.instance().mapLayers()) == n + 1
 for region in ({'ecoregion_at': [-3.3, 37.1]}, {'island_at': [-16.6, 28.3]}, {'sea_at': [-2.5, 36.0]}):
 	reports = dock.apply_parameters({'analysis': 'map_layer', 'parameters': dict(region=region, variable='NDVI',
 	                                                                             sensor='Landsat')})

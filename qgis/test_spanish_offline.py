@@ -94,7 +94,18 @@ assert {'Variable y periodo', 'Filtros de píxeles', 'Tendencias (Mann-Kendall y
 buttons = {b.text() for b in dock.findChildren(QPushButton)}
 assert {'Calcular la serie temporal', 'Mapa de tendencia', 'Tabla de tendencias de la región'} <= buttons, buttons
 checks = {b.text() for b in dock.findChildren(QCheckBox)}
-assert 'o los significativos con una tasa de falsos descubrimientos q =' in checks, checks
+assert 'o los significativos con FDR q =' in checks, checks
+
+
+def widths(dock):
+	"""{tab: the least width of its page (pixels)}: over WIDTH, the panel scrolls sideways beside the map."""
+	return {dock.tabs.tabText(i): dock.tabs.widget(i).widget().minimumSizeHint().width() for i in range(dock.tabs.count())}
+
+
+WIDTH = 450
+assert max(widths(dock).values()) <= WIDTH, widths(dock)
+assert 'tasa de falsos descubrimientos' in dock.trend_fdr.toolTip()  # the whole text of a short label
+print('least widths of the tabs:', widths(dock))
 # the lists in Spanish, with the same values: the arguments of the services do not change
 steps = [(dock.step.itemText(i), dock.step.itemData(i)) for i in range(dock.step.count())]
 assert steps == [('Mensual', 'monthly'), ('Anual', 'annual'), ('16 días', '16-day'),
@@ -135,5 +146,7 @@ plugin = monitoreo_qgis.classFactory(iface)
 plugin.initGui()
 plugin.toggle(True)
 assert i18n.lang() == 'en' and plugin.dock.tabs.tabText(0) == 'Data'
+assert max(widths(plugin.dock).values()) <= WIDTH, widths(plugin.dock)
+print('least widths of the tabs:', widths(plugin.dock))
 plugin.unload()
 print('OK')

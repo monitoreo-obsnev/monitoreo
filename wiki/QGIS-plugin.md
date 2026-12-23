@@ -190,7 +190,7 @@ more ([Concepts](Concepts#land-cover-mask)).
   corrected for the relief (SCS+C) before the variable is computed: in the mountains, to compare slopes facing the sun
   and facing away. Enabled only for the variables of Landsat that are reflectances (Sentinel-2 comes already
   corrected). When to use it: [Topographic correction](Concepts#topographic-correction).
-- **Only the pixels seen at a view zenith angle of at most (degrees)**: checked, with 40, by default. Only for the daily
+- **View zenith angle of at most (degrees)**: checked, with 40, by default. Only for the daily
   NDWI and LSWI of MODIS (`MODIS/061/MOD09GA` and `MYD09GA`): each image keeps the pixels seen at those degrees or
   less (band `SensorZenith`); unchecked, every pixel of the swath. See
   [Daily NDWI and LSWI of MODIS](Concepts#daily-ndwi-and-lswi-of-modis).
@@ -273,7 +273,7 @@ metadata (**Layer Properties → Information**) say the range and how it was str
 - With **Layer** `True colour (RGB)` alone, the percentiles (if changed; otherwise 2 and 98) and the min and max are
   those of the reflectance of the three bands; with **Both**, **Colour range** is that of the index, and the true colour
   keeps its percentiles 2 and 98.
-- **Same colours in every map of a series or trends (those of its first map)**, in the group **Map**: checked (by
+- **Same colours in every map of a series**, in the group **Map**: checked (by
   default), every map that **Add to the map** adds from the window of a series or of some trends has the colours of the
   first one, so that they can be compared, as the frames of an animation; unchecked, each one its own colours.
 - The categorical layers (land cover, `ECOREGION`, `BIOME`) keep the colour of each class, and the burn severity its
@@ -309,14 +309,14 @@ summary of each feature of the region and the table of each step, and **Save CSV
 
 The chlorophyll-a of MODIS (`Chl-a`) has two entries in **Variable**, **MODIS-Aqua/L3SMI** and **MODIS-Terra/L3SMI**,
 by their collection; applying parameters or changing the theme keeps the one chosen. With a profile by day of the year
-and a variable on the right axis, **Only the pixels seen at a view zenith angle of at most (degrees)** applies to it too
+and a variable on the right axis, **View zenith angle of at most (degrees)** applies to it too
 when it is the daily NDWI or LSWI of MODIS.
 
 **The map of each date**: in the window of the series, **Map of** offers the map of the whole period and that of each
 date of the series: each month, year or 16-day block according to the **Step** (with the daily step, each month; only
 those with images of the data: none before the first image or after today), with the **Metric of each step**. Choose one
 and click **Add to the map**. It arrives as a GeoTIFF with values, in a layer group with the name of the series, with
-the colours of the first one, so that they can be compared (**Same colours in every map of a series or trends**,
+the colours of the first one, so that they can be compared (**Same colours in every map of a series**,
 checked by default) or, with it unchecked, with its own colours (the percentiles of **Colour range** of the group
 **Map**). Those of each date
 carry their days in the QGIS **Temporal Controller**: with several dates added, the controller shows them one after
@@ -325,7 +325,7 @@ another, like an animation.
 If the variable has a true colour, the row reads **Map of** [date] **Layer** [**Index** | **True colour (RGB)** |
 **Both**] **Add to the map**, as in [4. Add the map](#4-add-the-map). The true colour of a date goes into the same
 group, under its index (e.g. *NDVI Sentinel-2 · Jun 2021 · true colour*), with the same days in the Temporal
-Controller; with **Same colours in every map of a series or trends** checked (by default), all the true colours of the series are
+Controller; with **Same colours in every map of a series** checked (by default), all the true colours of the series are
 stretched as the first one, so that its dates can be compared.
 The windows of the trends, comparisons and burn severities have no **Layer**.
 
@@ -386,18 +386,17 @@ In the example, the EVI rises in almost every month, but only significantly in A
 trend. See [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw).
 
 **Trend map**: choose the **Part of the year of the map** (a month, a 16-day block or the year), check if you want
-**only pixels with a significant trend (p < 0.05)**, or **or those significant at a false discovery rate q =** (0.1 by
+**only pixels with a significant trend (p < 0.05)**, or **or significant with FDR q =** (0.1 by
 default: see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps); the name of the layer gives its threshold p\*
 and the pixels kept), and click **Trend map**. A GeoTIFF is added with six bands per
-pixel: Sen's slope (the one that is painted, from red, decrease, to green, increase, symmetric around 0 up to the
+pixel: Sen's slope (the one that is painted, from red, decrease, to green, increase, or from blue to red for a temperature, symmetric around 0 up to the
 largest of its percentiles of **Colour range** in absolute value), τ, Z, p-value, initial value and number of years.
 **Identify Features** gives all six.
 
 Also from the trends window: **Map of** offers the annual trend (that of the values of each year) and, with **Parts of
 the year** `Months` or `16 days`, that of each month or block. Check **Significant pixels only (p < 0.05)** if you want
 and click **Add to the map**: the same six-band GeoTIFF is added, in a group with the name of the trends and with its
-the colours of its first map, to compare the months with each other (**Same colours in every map of a series or
-trends**, checked by default) or, with it unchecked, with its own colours (those of **Colour range** of the group
+the colours of its first map, to compare the months with each other (**Same colours in every map of a series**, checked by default) or, with it unchecked, with its own colours (those of **Colour range** of the group
 **Trends**).
 
 With **Parts of the year** `The year`, **Deseasonalize** computes each year from its monthly anomalies, every month
@@ -416,10 +415,9 @@ reference `2005-01-01` – `2009-12-31` and the other period `2020-01-01` – `2
 - **Add the layer to the map** adds the difference (other − reference) of the metric of the map, with the bands
   `difference`, `reference` and `other`; with **Standardized** checked (group **Map**), the difference in standardized
   anomalies (z) of the yearly values instead (`z` in the parameters; see
-  [Concepts](Concepts#standardized-anomalies)). With **only the pixels significant at a false discovery rate q =**
+  [Concepts](Concepts#standardized-anomalies)). With **only significant pixels: FDR q =**
   (next to **Standardized**, with its q, e.g. 0.1), only the pixels whose difference is significant (`fdr` in the
-  parameters; see [Concepts](Concepts#comparison-of-two-periods)). With **against the line of the reference years
-  (their trend taken out)** (under **Standardized**; a reference of at least 4 years), the other period against the
+  parameters; see [Concepts](Concepts#comparison-of-two-periods)). With **against the line of the reference years** (under **Standardized**; a reference of at least 4 years), the other period against the
   prediction of the line of the reference years instead of their mean (`detrend` in the parameters).
 
 ### 8. Export to Google Drive
@@ -506,7 +504,8 @@ fixed layers of **Bands of** are the elevation, the slope, the TWI (`TWI · MERI
 slopes, middle zones and wet valley bottoms) and the variables of WorldClim, and also the categorical layers
 `ECOREGION · RESOLVE` and `BIOME · RESOLVE`: with them the breaks are greyed out and each of their classes in the region
 is a zone (the variable in each ecoregion or biome). A categorical layer as the variable gives the majority class of
-each zone, and has no profile along a line. See [Concepts](Concepts#gradients-elevation-bands-and-profiles). With the box
+each zone, and has no profile along a line. With a land cover map (WorldCover, CORINE...) and its year, in the place of
+the breaks, each of its broad land covers in the region is a zone. See [Concepts](Concepts#gradients-elevation-bands-and-profiles). With the box
 of **Bands of** unchecked, **Statistics of the region or each band** gives the statistics of the map over the whole
 region, without bands: mean, standard deviation, coefficient of variation (%), minimum, percentiles 5, 50 and 95,
 maximum and pixels with a value (`region_stats` without `zones`).
@@ -566,7 +565,8 @@ take it to Python, R, the command line, the assistant or the Earth Engine app:
 - What cannot be applied is listed in a warning that stays until you close it, each with the reason: a parameter that
   this version does not have, a variable that is not in the catalog, a value that a list does not have, an option
   greyed out for the variable, or a region that the panel does not have (several protected areas, an ecoregion by its
-  code). A layer that is not in the project is added as a temporary layer, *Region of the parameters*.
+  code). A layer that is not in the project is added as a temporary layer, *Region of the parameters*,
+  and so is a rectangle (`bbox`) with another shape than the window of the map.
 - The window of each result lists its parameters with the references, and has **Copy parameters** and **Save
   parameters…**; saving its CSV, GeoTIFF or animation also writes `<name>.parameters.json` next to it.
 

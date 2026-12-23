@@ -56,6 +56,12 @@ class LandsatSensorsWarning(DataDatesWarning):
 	sensors_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class OrbitDriftWarning(DataDatesWarning):
+	"""A trend, a comparison or the anomalies of the land surface temperature of MODIS reach the years in which its
+	satellite passes at another hour (see drift_warning): a DataDatesWarning, so that the tools show it with the warnings
+	of the periods."""
+
+
 class RecoveryReferenceWarning(DataDatesWarning):
 	"""The reference of the recovery on each pixel (recovery_map) is short: its interval median ± MAD is unsure (see
 	services.recovery_map): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -410,6 +416,61 @@ def _warn(message, category=DataDatesWarning):
 	if notes is None or notes.warn(message):  # once in a call
 		warnings.warn(message, category, stacklevel=2)
 	return message
+
+
+# The hour of the satellites of MODIS --------------------------------------------------------------------------------
+
+# Terra and Aqua no longer keep the hour of their passes (Terra's last manoeuvre of inclination was in 2020; neither has
+# them since 2022: Wilson et al. 2023), so that of the images of MODIS moves away from that of the years before: Terra
+# passes earlier and Aqua later. The surface warms and cools along the day, so an LST of another hour is another LST
+# (Julien & Sobrino 2021, for the drift of the AVHRR). 'last': the last year whose passes keep their hour (within about 0.1 h);
+# 'day', 'night': [the hour until then, that of the summer of 2026], in hours of local solar time: the means of
+# Day_view_time and Night_view_time of June to August over Granada and the Picos de Europa (37 and 43° N), computed on
+# 2026-12-23. They change a little with the latitude.
+ORBIT_DRIFT = {'MOD': {'satellite': 'Terra', 'last': 2021, 'day': ['11:00', '9:15'], 'night': ['22:00', '20:20']},
+               'MYD': {'satellite': 'Aqua', 'last': 2022, 'day': ['13:05', '15:05'], 'night': ['2:05', '4:00']}}
+LST_OF_MODIS = re.compile(r'(?:^|/)(MOD|MYD)(?:11|21)[A-Z]')  # the products of LST of MODIS, by their ID
+# the tools whose result is a change between years, where the drift of the hour passes for a change of the surface
+CHANGES = ('trend_table', 'trend_map', 'download_trend', 'compare_series', 'compare_map', 'download_comparison',
+           'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map')
+
+
+def drift_of(collection, name):
+	"""The drift (ORBIT_DRIFT) of the hour of the data of COLLECTION (its ID) and whether they are of the night, (drift,
+	night), if NAME (the index of the variable, or the band) is a land surface temperature of MODIS; else None."""
+	name = name[0] if isinstance(name, (list, tuple)) and name else name  # several bands: the first one
+	m = LST_OF_MODIS.search(str(collection or ''))
+	if not m or not str(name or '').upper().startswith('LST'):
+		return None
+	# the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
+	return ORBIT_DRIFT[m.group(1)], 'NIGHT' in str(name).upper() or bool(re.search(r'21A1N\b', str(collection)))
+
+
+def drift_warning(collection, name, periods, season=None):
+	"""The warning that a change between years (a trend, a comparison of periods, anomalies) of the land surface
+	temperature of MODIS (COLLECTION and NAME: see drift_of) over PERIODS ([[start, end], ...], with SEASON) reaches the
+	years in which its satellite passes at another hour (ORBIT_DRIFT), so that part of it comes from the hour; None if
+	not."""
+	from . import composite
+	found = drift_of(collection, name)
+	if not found:
+		return None
+	drift, night = found
+	last = max(composite.windows(p, season)[-1][2] - dt.timedelta(days=1) for p in periods)
+	if last.year <= drift['last']:
+		return None
+	before, now = drift['night' if night else 'day']
+	why = {('Terra', True): ', when the surface has cooled less, which adds a false warming',
+	       ('Terra', False): ', when the surface has warmed less, which adds a false cooling',
+	       ('Aqua', True): ', when the surface has cooled more, which adds a false cooling'}.get(
+		(drift['satellite'], night), '')
+	band = 'View_Time' if re.search(r'21A1[DN]\b', str(collection)) else f"{'Night' if night else 'Day'}_view_time"
+	return (f"The orbit of {drift['satellite']} drifts since {drift['last'] + 1}, so MODIS sees the surface "
+	        f"{'earlier' if drift['satellite'] == 'Terra' else 'later'} each year: about {now} local solar time in the "
+	        f"summer of 2026, instead of {before} until {drift['last']}{why}. Part of a change that reaches {last.year} comes "
+	        f"from the hour, not from the surface: end the period in {drift['last']}, or compare with the result that does. "
+	        f'The hour is in the band {band} of {collection} (band_scale 0.1). The difference between two nearby areas '
+	        'changes less with the hour.')
 
 
 # The check of a period ----------------------------------------------------------------------------------------------

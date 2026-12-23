@@ -123,7 +123,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   end it) and get the map and the elevation along it. **Bands of** offers the fixed layers: the elevation, the slope,
   the TWI, those of WorldClim and also `ECOREGION` and `BIOME`, whose classes are the zones, without breaks (*%s by
   classes of %s*: the percentiles 25, 50 and 75 and the mean of the map in each class with pixels in the region, in a
-  table, and its CSV). A categorical layer as the variable has no percentiles by zones (its statistic is the majority
+  table, and its CSV), and the land cover maps, with their year in the place of the breaks: the same for each of their
+  broad land covers. A categorical layer as the variable has no percentiles by zones (its statistic is the majority
   class, in the Python package `region_stats`) nor a profile. See
   [Concepts](Concepts#gradients-elevation-bands-and-profiles). **Statistics of the region**, next to **Statistics of each
   band**, gives the statistics of the map over the whole region, without bands: the mean, standard deviation,

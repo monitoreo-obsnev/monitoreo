@@ -498,8 +498,13 @@ def cite(tool, args=None, date=None, datasets=()):
 		credits += [c for c in cred if c not in credits]
 	if tool == 'region_stats' and isinstance(args.get('zones'), dict):  # the variable of the zones
 		z = args['zones']
-		more, cred = of_spec({'index': z.get('variable') or z.get('index'), 'sensor': z.get('sensor'),
-		                      'collection': z.get('collection'), 'quality': z.get('quality')}, period)
+		if landcover.is_landcover(z):  # a land cover map and the table of correspondences of its classes
+			maps, crosswalk = landcover.citations(z)
+			more, cred = of_datasets(maps)
+			more = more + crosswalk
+		else:
+			more, cred = of_spec({'index': z.get('variable') or z.get('index'), 'sensor': z.get('sensor'),
+			                      'collection': z.get('collection'), 'quality': z.get('quality')}, period)
 		ids += more + _methods('zones')
 		credits += [c for c in cred if c not in credits]
 	if _uses_cv(tool, args, recipe if tool == 'download_variables' else None):

@@ -994,7 +994,8 @@ def region_stats(region: dict, variable: Optional[str] = None, sensor: Optional[
 	mean, median, min, max, std (standard deviation), cv (coefficient of variation: 100 * std / mean, in %) and pN
 	(percentile N), for any variable; by default mean, std, cv, min, p5, p50, p95 and max (with zones, also p25 and
 	p75). zones: those of each band of another variable instead, e.g. {"variable": "ELEVATION", "sensor":
-	"Copernicus", "breaks": [1500, 2000, 2500]} (elevation bands), with a CSV and a chart. Required: region, and
+	"Copernicus", "breaks": [1500, 2000, 2500]} (elevation bands), or of each
+	land cover of a map, {"landcover": "CORINE", "year": 2018}, with a CSV and a chart. Required: region, and
 	variable and sensor or collection or image and band; start and end, except for the fixed layers."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
 	                 band_reducer=band_reducer, categorical=categorical)

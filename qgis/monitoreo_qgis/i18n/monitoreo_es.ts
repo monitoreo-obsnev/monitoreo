@@ -556,16 +556,28 @@
             <translation>Corrección topográfica (Landsat)</translation>
         </message>
         <message>
+            <source>Harmonize Landsat 5 and 7 with Landsat 8 and 9</source>
+            <translation>Armonizar Landsat 5 y 7 con Landsat 8 y 9</translation>
+        </message>
+        <message>
             <source>Harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)</source>
             <translation>Armonizar Landsat 5 y 7 con Landsat 8 y 9 (Colección 2)</translation>
         </message>
         <message>
             <source>Also Landsat 7 after 2003 (with stripes without data)</source>
-            <translation>También Landsat 7 después de 2003 (con franjas sin datos)</translation>
+            <translation>Landsat 7 también después de 2003 (con franjas)</translation>
+        </message>
+        <message>
+            <source>Only in the gap between Landsat 5 and 8</source>
+            <translation>Solo en el hueco entre Landsat 5 y 8</translation>
         </message>
         <message>
             <source>Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)</source>
             <translation>Solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)</translation>
+        </message>
+        <message>
+            <source>View zenith angle of at most (degrees)</source>
+            <translation>Ángulo cenital de visión máximo (grados)</translation>
         </message>
         <message>
             <source>Only the pixels seen at a view zenith angle of at most (degrees)</source>
@@ -584,8 +596,20 @@
             <translation>Estadístico de la región</translation>
         </message>
         <message>
+            <source>only steps with 50% valid pixels or more</source>
+            <translation>solo pasos con ≥ 50 % de píxeles válidos</translation>
+        </message>
+        <message>
+            <source>No value in the steps with valid pixels in less than half of the region (also the trend table and the export of the series)</source>
+            <translation>Sin valor en los pasos con píxeles válidos en menos de la mitad de la región (también la tabla de tendencias y la exportación de la serie)</translation>
+        </message>
+        <message>
             <source>Minimum coverage</source>
             <translation>Cobertura mínima</translation>
+        </message>
+        <message>
+            <source>with a gap of</source>
+            <translation>con margen de</translation>
         </message>
         <message>
             <source>and its control ring: gap</source>
@@ -713,7 +737,11 @@
         </message>
         <message>
             <source>only pixels with a significant trend (p &lt; 0.05)</source>
-            <translation>solo los píxeles con tendencia significativa (p &lt; 0,05)</translation>
+            <translation>solo tendencias significativas (p &lt; 0,05)</translation>
+        </message>
+        <message>
+            <source>or significant with FDR q =</source>
+            <translation>o los significativos con FDR q =</translation>
         </message>
         <message>
             <source>or those significant at a false discovery rate q =</source>
@@ -730,6 +758,10 @@
         <message>
             <source>Test</source>
             <translation>Prueba</translation>
+        </message>
+        <message>
+            <source>each year from its months</source>
+            <translation>cada año a partir de sus meses</translation>
         </message>
         <message>
             <source>each year from its months (each month weighs the same)</source>
@@ -776,6 +808,10 @@
             <translation>Métrica entre años</translation>
         </message>
         <message>
+            <source>the difference in z</source>
+            <translation>la diferencia en z</translation>
+        </message>
+        <message>
             <source>the difference in standardized anomalies (z), with Compare with</source>
             <translation>la diferencia en anomalías estandarizadas (z), con Comparar con</translation>
         </message>
@@ -784,12 +820,24 @@
             <translation>Estandarizada</translation>
         </message>
         <message>
+            <source>against the line of the reference years</source>
+            <translation>frente a la recta de los años de referencia</translation>
+        </message>
+        <message>
             <source>against the line of the reference years (their trend taken out)</source>
             <translation>frente a la recta de los años de referencia (sin su tendencia)</translation>
         </message>
         <message>
+            <source>only significant pixels: FDR q =</source>
+            <translation>solo píxeles significativos: FDR q =</translation>
+        </message>
+        <message>
             <source>only the pixels significant at a false discovery rate q =</source>
             <translation>solo los píxeles significativos con una tasa de falsos descubrimientos q =</translation>
+        </message>
+        <message>
+            <source>Same colours in every map of a series</source>
+            <translation>Mismos colores en todos los mapas de una serie</translation>
         </message>
         <message>
             <source>Same colours in every map of a series or trends (those of its first map)</source>
@@ -801,7 +849,7 @@
         </message>
         <message>
             <source>Figure (print layout)…</source>
-            <translation>Figura (composición de impresión)…</translation>
+            <translation>Figura (impresión)…</translation>
         </message>
         <message>
             <source>A print layout of QGIS with the map as the canvas shows it, its grid, legend, scale bar, north arrow, title and the credits and citation of MonitorEO, to export as PDF, PNG or SVG</source>
@@ -1149,7 +1197,7 @@
         </message>
         <message>
             <source>width</source>
-            <translation>anchura</translation>
+            <translation>ancho</translation>
         </message>
         <message>
             <source>(empty: the whole period)</source>

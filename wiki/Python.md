@@ -515,6 +515,9 @@ z = mo.region_stats({'wdpa_id': 389011}, 'NDVI', 'Modis', '2023-06-01', '2023-08
 # el NDVI de cada bioma de España: las clases de una capa categórica son las zonas, sin breaks
 b = mo.region_stats({'country': 'ESP'}, 'NDVI', 'Modis', '2023-06-01', '2023-08-31', stats=['p25', 'p50', 'p75'],
                     zones={'variable': 'BIOME', 'sensor': 'RESOLVE'}, csv='biomas.csv')
+# la LST de una ciudad y la de los cultivos de alrededor: los usos generales de un mapa de usos del suelo
+c = mo.region_stats({'bbox': [-3.75, 37.05, -3.5, 37.3]}, 'LST', 'Modis', '2021-06-01', '2021-08-31',
+                    zones={'landcover': 'CORINE', 'year': 2018, 'classes': ['built', 'cropland']})
 # la LST a lo largo de una línea que sube a Sierra Nevada, con la elevación
 p = mo.transect([[-3.60, 37.15], [-3.45, 37.10], [-3.39, 37.06]], 'LST', 'Modis', '2023-07-01', '2023-08-31',
                 chart='profile.png')

@@ -386,7 +386,7 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   (`{'view_zenith': 30}`) o `false` para todos los píxeles. La reflectancia de 8 días ya se queda, entre otros
   criterios, con la observación de cada píxel de menor ángulo de visión. En la línea de órdenes, `--view-zenith 30` (u
   `off`); en QGIS y en la app de Earth Engine, la casilla **Only the pixels seen at a view zenith angle of at most
-  (degrees)** con sus grados, solo para estas cuatro variables. El mismo filtro (40° por defecto, otros grados o
+  (degrees)** (en QGIS, **View zenith angle of at most (degrees)**) con sus grados, solo para estas cuatro variables. El mismo filtro (40° por defecto, otros grados o
   `false`) se aplica también al RdNBR de MODIS (al NBR de antes y de después del incendio) y a la frecuencia de nubes
   (CF) de MODIS, que usan esas mismas imágenes diarias.
 - **Cuándo usarlos**: para cambios de pocos días (una inundación, un riego, los primeros días tras una tormenta) o para
@@ -622,10 +622,26 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   NDSI_Snow_Cover de 35 o más. `quality: {"snow": false}` los conserva (para estudiar la propia nieve).
 - **Tendencias anuales**: un valor anual es la media de las imágenes despejadas del año, que en la montaña son sobre
   todo de verano; `trend_table` con `deseasonalize: true` da a cada mes el mismo peso (ver Tendencias estacionales).
+- **La hora de las imágenes de MODIS**: la superficie se calienta y se enfría varios grados en pocas horas, así que la LST
+  de dos años solo se puede comparar si el satélite pasa a la misma hora. A Terra y Aqua ya no les queda combustible para
+  mantener la suya. En los veranos del sur de la península ibérica (hora solar local, bandas `Day_view_time` y
+  `Night_view_time`):
+
+  | | Estable hasta | Hora hasta entonces | Verano de 2026 | Cambio falso de día | Cambio falso de noche |
+  |---|---|---|---|---|---|
+  | Terra (MOD11A1) | 2021 | 11:00 y 22:00 | 9:15 y 20:20 | enfriamiento | calentamiento |
+  | Aqua (MYD11A1) | 2022 | 13:05 y 2:05 | 15:05 y 4:00 | depende del sitio | enfriamiento |
+
+  Una tendencia, una comparación de periodos o una anomalía de `LST` o `LST_NIGHT` que pasa de esos años da un aviso en
+  todas las herramientas. Acaba el periodo en 2021 (Terra) o 2022 (Aqua), o mira la hora de tu sitio y tu estación:
+  `time_series(region, collection='MODIS/061/MOD11A1', band='Night_view_time', band_scale=0.1, unit='h', ...)`. No se
+  aplica ninguna corrección: haría falta el ciclo diario de cada cubierta
+  ([Julien y Sobrino, 2021](https://doi.org/10.3390/rs13050925); [Wilson et al., 2023](https://doi.org/10.1117/12.2680308)).
 
 - **De noche** (`LST_NIGHT`): la temperatura de la superficie de la noche, para ver el aire frío que se acumula en
   valles y hondonadas (inversiones) y los refugios fríos de la montaña:
-  - sensor `Modis`: MOD11A1 (Terra, hacia las 22:30) y MYD11A1 (Aqua, hacia la 1:30), banda `LST_Night_1km`, 1 km,
+  - sensor `Modis`: MOD11A1 (Terra, hacia las 22:00 de hora solar local hasta 2021) y MYD11A1 (Aqua, hacia las
+    2:00 hasta 2022; después, otras horas: ver **La hora de las imágenes de MODIS**, arriba), banda `LST_Night_1km`, 1 km,
     desde 2000, solo los píxeles de buena calidad de la noche (`QC_Night` bits 0-1 = 0);
   - sensor `ECOSTRESS`: ECO_L2T_LSTE v002 (`NASA/ECOSTRESS/L2T_LSTE/V2`, [Hook y Hulley, 2022](https://doi.org/10.5067/ECOSTRESS/ECO_L2T_LSTE.002);
     [Hulley et al., 2022](https://doi.org/10.1109/TGRS.2021.3079879)), 70 m, desde el 2018-07-09, desde la Estación
@@ -1841,6 +1857,11 @@ región en lugar de una escala de colores, y su GeoTIFF, los códigos de las cla
 
 ### Colores de los mapas
 
+Un **cambio** (la pendiente de una tendencia, una diferencia entre periodos, una z) tiene una rampa simétrica en torno a 0:
+de rojo (menos) a verde (más) o, en una **temperatura** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), de azul (más frío) a rojo
+(más cálido), los colores habituales de los mapas de calentamiento, que también distinguen quienes confunden el rojo y el
+verde.
+
 La rampa de colores de cada mapa se **estira entre los percentiles 1 y 99 de sus propios valores en la región**: el
 primer color para el 1 % de píxeles más bajo, el último para el 1 % más alto y, entre ellos, la rampa de la variable.
 Así, unos pocos valores extremos (una nube que dejaron los filtros, la orilla de un embalse) no se llevan casi toda la
@@ -2368,7 +2389,7 @@ herramientas rechazan con él la máscara de usos del suelo y *Solo los píxeles
 variable, cortes y tendencia, y para las de una capa categórica). Cada polígono de la región tiene sus filas, también los polígonos con el mismo nombre
 (p. ej. las áreas de la WDPA de un nombre), como en las estadísticas de una región. El resultado tiene un gráfico de
 barras (cada clase con su color: los de Dynamic World para los usos del suelo, los de la escala de colores para las
-clases de una variable, rojo y verde para la tendencia, los de RESOLVE para las ecorregiones y los biomas), la tabla y
+clases de una variable, rojo y verde para la tendencia (azul y rojo para la de una temperatura), los de RESOLVE para las ecorregiones y los biomas), la tabla y
 su CSV con el README.
 
 ### Cambios de un mapa de usos del suelo
@@ -2405,6 +2426,17 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   el código de la clase (`zone`) y su código y nombre (`zone_label`), sin límites (`zone_from` y `zone_to` vacíos), y
   el gráfico, la mediana de cada clase con sus percentiles. Una capa categórica como la variable da la clase mayoritaria de cada zona, sin
   gráfico.
+- **Estadísticas de cada uso del suelo**: con un mapa de usos del suelo como zonas (`zones={'landcover': 'CORINE', 'year':
+  2018}`, ver [Máscara de usos del suelo](#máscara-de-usos-del-suelo); sin `year`, el último), cada uso general con píxeles en cada
+  polígono es una zona, p. ej. la LST de una ciudad y la de los cultivos de alrededor en una sola tabla. `classes` deja
+  solo algunos (`'classes': ['built', 'cropland']`). En píxeles más del doble de grandes que los del mapa (el kilómetro de la
+  LST de MODIS sobre los 100 m de CORINE), cada píxel es de su uso más frecuente, que puede ocupar menos de la mitad:
+  un píxel del borde de una ciudad mezcla varios. La condición de `where` es más estricta (deja fuera un píxel cuando los
+  usos excluidos ocupan la mitad o más), así que sus números de píxeles no son los mismos. Los mapas de 10 m (WorldCover,
+  Dynamic World) son demasiado finos para los datos de 1 km en regiones grandes: con la LST de MODIS, Dynamic World ya
+  falla en una región de 0,7° de ancho y WorldCover en una de 6° (en una de 4° funciona). Usa CORINE o MODIS en ese
+  caso. Una diferencia entre dos usos no es solo la del uso: compara altitudes y orientaciones
+  parecidas (`where`).
 - **Perfil a lo largo de una línea**: el mapa de una variable a lo largo de una línea (del valle a la cumbre, a través
   de un incendio, a lo largo de un río), cortada en tramos de la misma longitud (100 por defecto, de al menos un píxel
   de los datos): cada tramo recibe la media de los píxeles que cruza (a menos de medio píxel de él) y la **elevación**
@@ -2577,8 +2609,8 @@ tendencia, el plugin de QGIS ni la app de Earth Engine.
 
 Un mapa de tendencia hace una prueba en cada píxel: con `alpha` = 0,05, alrededor de un 5 % de los píxeles **sin**
 tendencia salen significativos, y una región tiene miles de píxeles, así que un mapa de píxeles «significativos» puede
-tener muchos falsos. La opción `fdr` (apagada por defecto; `--fdr` en la línea de comandos, **o los significativos con
-una tasa de falsos descubrimientos q =** en el plugin de QGIS y la app de Earth Engine) deja en cambio los píxeles
+tener muchos falsos. La opción `fdr` (apagada por defecto; `--fdr` en la línea de comandos, **o los significativos con FDR q =**
+en el plugin de QGIS y **o los significativos con una tasa de falsos descubrimientos q =** en la app de Earth Engine) deja en cambio los píxeles
 significativos con la **tasa de falsos descubrimientos** q del procedimiento de Benjamini y Hochberg (1995): de los
 píxeles que quedan, se espera que como mucho una fracción q sean falsos descubrimientos.
 

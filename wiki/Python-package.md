@@ -511,6 +511,9 @@ z = mo.region_stats({'wdpa_id': 389011}, 'NDVI', 'Modis', '2023-06-01', '2023-08
 # the NDVI of each biome of Spain: the classes of a categorical layer are the zones, without breaks
 b = mo.region_stats({'country': 'ESP'}, 'NDVI', 'Modis', '2023-06-01', '2023-08-31', stats=['p25', 'p50', 'p75'],
                     zones={'variable': 'BIOME', 'sensor': 'RESOLVE'}, csv='biomes.csv')
+# the LST of a city and of the cropland around it: the broad land covers of a land cover map
+c = mo.region_stats({'bbox': [-3.75, 37.05, -3.5, 37.3]}, 'LST', 'Modis', '2021-06-01', '2021-08-31',
+                    zones={'landcover': 'CORINE', 'year': 2018, 'classes': ['built', 'cropland']})
 # the LST along a line up the Sierra Nevada, with the elevation
 p = mo.transect([[-3.60, 37.15], [-3.45, 37.10], [-3.39, 37.06]], 'LST', 'Modis', '2023-07-01', '2023-08-31',
                 chart='profile.png')

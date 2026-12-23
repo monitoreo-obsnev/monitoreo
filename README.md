@@ -96,6 +96,18 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools**: The trends, comparisons of periods and anomalies of the land surface temperature of MODIS (`LST`, `LST_NIGHT`, also by the ID of its collection) that go beyond 2021 (Terra) or 2022 (Aqua) warn that the satellite now passes at another hour, which adds a false change: in the summer of 2026 Terra passes at night at about 20:20 instead of 22:00 (local solar time), and Aqua at 4:00 instead of 2:05.
+- **All tools**: The titles of the results, maps, charts and layers say which pixels were kept (`where`), e.g. `LST Modis (only built-up, CORINE 2018; ELEVATION 540 to 760 m)`: two results that differ only in the filter no longer have the same title.
+- **All tools**: The maps of the trends, differences and z of the temperatures (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`) go from blue (cooler) to red (warmer), no longer from red to green, which painted the warming green; the other variables keep red (less) and green (more).
+- **All tools**: The statistics by region take the land covers of a map as zones (`zones={'landcover': 'CORINE', 'year': 2018}`; **Bands of** in the QGIS plugin and the Earth Engine app): e.g. the surface temperature of a city and of the cropland around it in one table.
+- **QGIS plugin** (fix): Applying parameters whose region is a rectangle of another shape than the window of the map computes over that rectangle, added as a temporary layer, and no longer over the wider extent of the map.
+- **QGIS plugin**: The tabs fit in a narrow panel (450 pixels, before up to 950): shorter options, with their whole text in the tooltip, and lists that take the width there is.
+- **All tools** (fix): A season that is not two days (`season='summer'`) says that it needs the first and the last day (MM-DD), instead of «not a valid day of the season: 's'».
+- **Python package, Command line, MCP server, Assistant, R package**: The notes of the LST of MODIS say its hour, and which of its two entries of Terra has no quality filter.
+- **Field app**: Version 0.5.13, with the warning of the hour of the LST of MODIS.
+
 ### [v0.3.151](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.151) · 2026-12-23 · package 0.3.161
 
 - **Earth Engine app** (fix): The app starts again: that of v0.3.150 showed only the map, because Earth Engine refused a name repeated in its code.

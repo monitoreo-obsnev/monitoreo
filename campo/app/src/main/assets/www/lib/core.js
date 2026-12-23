@@ -238,6 +238,10 @@ var MonitorEO = (function () {
 		[period[0], period[1]].forEach(function (d) {
 			if (!isDate(d)) throw new Error('not a valid date (YYYY-MM-DD): ' + d);
 		});
+		if (season && (typeof season === 'string' || season.length !== 2)) {  // composite.check_season
+			throw new Error('the season is two days, the first and the last one (MM-DD), e.g. ["06-01", "08-31"], not ' +
+				JSON.stringify(season));
+		}
 		(season || []).forEach(function (d) {
 			if (!isMonthDay(d)) throw new Error('not a valid day of the season (MM-DD): ' + d);
 		});
@@ -2307,11 +2311,17 @@ var MonitorEO = (function () {
 		return Boolean(c) && c.landcover !== undefined && c.landcover !== null;
 	}
 
-	// landcover.check: [map, year, [broad land covers excluded]] of the land cover condition C, or an Error
-	function landcoverCheck(c) {
+	// landcover.map_of: [map, year] of the land cover map C.landcover of its year (by default its last one), or an Error
+	function landcoverMapOf(c) {
 		var m = landcoverMap(c.landcover);
 		var year = c.year === undefined || c.year === null || c.year === '' ? landcoverDefaultYear(m) : Number(c.year);
 		if (landcoverYears(m).indexOf(year) < 0) throw new Error(m.name + ' has no map of ' + c.year);
+		return [m, year];
+	}
+
+	// landcover.check: [map, year, [broad land covers excluded]] of the land cover condition C, or an Error
+	function landcoverCheck(c) {
+		var x = landcoverMapOf(c), m = x[0], year = x[1];
 		var keys = landcoverClasses().map(function (k) { return k.key; });
 		var exclude = [].concat(c.exclude || []);
 		if (!exclude.length) {
@@ -2353,6 +2363,32 @@ var MonitorEO = (function () {
 		return ee.Image(1).updateMask(excluded.mask()).and(excluded.lt(LANDCOVER_SHARE));
 	}
 
+	// landcover.zone: the image (band 'zone') of the broad land covers of the map M of YEAR, each its place, from 1, in
+	// landcoverClasses(); on pixels of RES metres more than twice as big as those of the map, the most frequent one
+	function landcoverZone(m, year, region, res) {
+		var keys = landcoverClasses().map(function (k) { return k.key; });
+		var codes = landcoverCodes(m, keys);
+		var img = landcoverSource(m, year, region).remap(codes, codes.map(function (c) {
+			return keys.indexOf(m.classes[String(c)]) + 1;
+		}));
+		if (res && res > 2 * Number(m.m)) img = img.reduceResolution(ee.Reducer.mode(), false, 65535);
+		return img.toInt().rename('zone');
+	}
+
+	// landcover.zone_tiles: the tileScale of the statistics in the zones of the map M on pixels of RES metres
+	function zoneTiles(m, res) {
+		return res && res > 2 * Number(m.m) ? 16 : 4;
+	}
+
+	// landcover.zone_error: the text of the ERROR of Earth Engine when the pixels of the map M are too small for the zones
+	// of pixels of RES metres over the region, with what to do; null for another error
+	function zoneError(error, m, res) {
+		if (!/Reprojection output too large|Too many input pixels|memory limit/.test(String(error))) return null;
+		return 'Earth Engine cannot aggregate the ' + Number(m.m) + ' m pixels of ' + m.name + ' to ' +
+			Number(Number(res).toPrecision(6)) + ' m over this region: use a land cover map with bigger pixels (CORINE, 100 m; ' +
+			'MODIS, 500 m) or a smaller region (' + error + ')';
+	}
+
 	// landcover.text: the land cover condition C in words, in LANG
 	function landcoverText(c, lang) {
 		var x = landcoverCheck(c);
@@ -2364,6 +2400,24 @@ var MonitorEO = (function () {
 			names[names.length - 1] : names[0];
 		return (lang === 'es' ? 'el uso del suelo no es ' : 'the land cover is not ') + which + ' (' + x[0].name + ' ' +
 			x[1] + ')';
+	}
+
+	// landcover.short: the land cover condition C in a few words, for the titles: «without water or built-up, CORINE
+	// 2018»; when it leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»
+	function landcoverShort(c, lang) {
+		var x = landcoverCheck(c), es = lang === 'es';
+		var kept = landcoverClasses().map(function (y) { return y.key; }).filter(function (k) {
+			return x[2].indexOf(k) < 0 && landcoverCodes(x[0], [k]).length;
+		});
+		var only = kept.length > 0 && kept.length < x[2].length;
+		var names = (only ? kept : x[2]).map(function (k) {
+			var cl = landcoverClasses().filter(function (y) { return y.key === k; })[0];
+			return (cl[lang] || cl.en).toLowerCase();
+		});
+		var join = es ? (only ? ' o ' : ' ni ') : ' or ';
+		return (es ? (only ? 'solo ' : 'sin ') : (only ? 'only ' : 'without ')) +
+			(names.length > 1 ? names.slice(0, -1).join(', ') + join + names[names.length - 1] : names[0]) + ', ' +
+			x[0].name.replace(' Land Cover', '') + ' ' + x[1];
 	}
 
 	// Categorical layers (categorical.py): fixed layers whose values are class codes, not quantities (the field
@@ -3050,6 +3104,48 @@ var MonitorEO = (function () {
 			isSea(spec.within);
 	}
 
+	// coverage.ORBIT_DRIFT: Terra and Aqua no longer keep the hour of their passes: 'last' year that keeps it, and the
+	// hours of local solar time of 'day' and 'night' until then and in the summer of 2026
+	var ORBIT_DRIFT = {MOD: {satellite: 'Terra', last: 2021, day: ['11:00', '9:15'], night: ['22:00', '20:20']},
+		MYD: {satellite: 'Aqua', last: 2022, day: ['13:05', '15:05'], night: ['2:05', '4:00']}};
+
+	// coverage.drift_of: [match, 'MOD' or 'MYD', name in capitals] if the entry E, of the catalog or by its ID, is a land
+	// surface temperature of MODIS; or null
+	function lstOfModis(e) {
+		var m = /(?:^|\/)(MOD|MYD)(?:11|21)[A-Z]/.exec(String((e && e.col) || ''));
+		var name = e && (e.custom ? e.band : e.index);
+		name = String((name instanceof Array ? name[0] : name) || '').toUpperCase();
+		return m && name.indexOf('LST') === 0 ? [m[0], m[1], name] : null;
+	}
+
+	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
+	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
+	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; or null
+	function driftWarning(e, periods, season) {
+		var m = lstOfModis(e);
+		if (!m) return null;
+		var name = String(m[2]);
+		// the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
+		var drift = ORBIT_DRIFT[m[1]], night = name.indexOf('NIGHT') >= 0 || /21A1N\b/.test(e.col);
+		var terra = drift.satellite === 'Terra';
+		var last = Math.max.apply(null, periods.map(function (p) {
+			var wins = windows(p, season);
+			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
+		}));
+		if (last <= drift.last) return null;
+		var hours = drift[night ? 'night' : 'day'];
+		var why = terra ? (night ? ', when the surface has cooled less, which adds a false warming' :
+			', when the surface has warmed less, which adds a false cooling') :
+			night ? ', when the surface has cooled more, which adds a false cooling' : '';
+		return 'The orbit of ' + drift.satellite + ' drifts since ' + (drift.last + 1) + ', so MODIS sees the surface ' +
+			(terra ? 'earlier' : 'later') + ' each year: about ' + hours[1] + ' local solar time in the summer of 2026, ' +
+			'instead of ' + hours[0] + ' until ' + drift.last + why + '. Part of a change that reaches ' + last +
+			' comes from the hour, not from the surface: end the period in ' + drift.last + ', or compare with the result ' +
+			'that does. The hour is in the band ' + (/21A1[DN]\b/.test(e.col) ? 'View_Time' : (night ? 'Night' : 'Day') +
+			'_view_time') + ' of ' + e.col +
+			' (band_scale 0.1). The difference between two nearby areas changes less with the hour.';
+	}
+
 	// services.sea_warning: the warning of a variable of the catalog ENTRY without data over the open sea (without sea)
 	// computed over a sea (the region of the parameters SPEC, see isSea), or null
 	function seaWarning(spec, entry) {
@@ -3394,6 +3490,14 @@ var MonitorEO = (function () {
 		return out.toInt().rename('class');
 	}
 
+	// classes.trend_classes: those of TREND_CLASSES, with the colours of a temperature (cooler blue, warmer red) if the
+	// entry E is one (diverging)
+	function trendClasses(e) {
+		if (diverging(e) !== DIVERGING_TEMPERATURE) return TREND_CLASSES;
+		var warm = {'-1': '2166ac', '1': 'b2182b'};
+		return TREND_CLASSES.map(function (c) { return [c[0], c[1], warm[c[0]] || c[2], c[3]]; });
+	}
+
 	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase
 	function classifyTrend(trend, alpha) {
 		trend = ee.Image(trend);
@@ -3484,12 +3588,13 @@ var MonitorEO = (function () {
 
 	// The grouped statistics (ZONE_STATS and the count) of the image VALUE in each zone of ZONE over each feature, to
 	// evaluate
-	// (ENTRY: that of VALUE, and AREA, that of the biggest region: for the grid, see gridArgs)
-	function zoneStats(value, zone, regions, scale, crs, entry, area) {
+	// (ENTRY: that of VALUE, and AREA, that of the biggest region: for the grid, see gridArgs; TILES: the tileScale, 4 by
+	// default, see zoneTiles)
+	function zoneStats(value, zone, regions, scale, crs, entry, area, tiles) {
 		var red = ee.Reducer.percentile([25, 50, 75]).combine(ee.Reducer.mean(), '', true)
 			.combine(ee.Reducer.count(), '', true);
 		return ee.Image(value).rename('value').addBands(zone).reduceRegions(withGrid({collection: regions,
-			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs, area)));
+			reducer: red.group(1, 'zone'), tileScale: tiles || 4}, gridArgs(entry, scale, crs, area)));
 	}
 
 	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
@@ -3540,14 +3645,16 @@ var MonitorEO = (function () {
 	}
 
 	// services.region_stats with the zones of the categorical entry ZE: the rows of the zones with pixels of the
-	// evaluated FEATURES of zoneStats (zone: the code of the class; zone_label: its code and name, in LANG)
+	// evaluated FEATURES of zoneStats (zone: the code of the class; zone_label: its code and name, in LANG); without
+	// ZE, those of a land cover map (landcoverZone; zone_label: the broad land cover)
 	function classZoneRows(features, ze, lang) {
 		var out = [];
 		features.forEach(function (f) {
 			(f.properties.groups || []).slice().sort(function (a, b) { return a.zone - b.zone; }).forEach(function (g) {
 				var z = Math.round(g.zone);
-				var row = {region: String(f.properties.name), zone: z, zone_label: categoryLabel(ze, z, lang), zone_from: null,
-					zone_to: null};
+				var row = {region: String(f.properties.name), zone: z,
+					zone_label: ze ? categoryLabel(ze, z, lang) : landcoverName(landcoverClasses()[z - 1].key, lang),
+					zone_from: null, zone_to: null};
 				ZONE_STATS.forEach(function (s) { row[s] = g[s] === undefined ? null : g[s]; });
 				row.n_pixels = g.count || 0;
 				out.push(row);
@@ -4285,6 +4392,18 @@ var MonitorEO = (function () {
 	};
 	var DIVERGING = ['a50026', 'd73027', 'f46d43', 'fdae61', 'fee08b', 'ffffbf', 'd9ef8b', 'a6d96a', '66bd63', '1a9850',
 		'006837'];
+	// trends.DIVERGING_TEMPERATURE, TEMPERATURES and diverging: the colours of a change of the entry E, from blue (cooler)
+	// to red (warmer) for a temperature, of the catalog or by its ID with its unit, and DIVERGING for the others
+	var DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
+		'b2182b', '67001f'];
+	var TEMPERATURES = ['LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX'];
+	var TEMPERATURE_UNITS = ['°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin'];
+	function diverging(e) {
+		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
+			TEMPERATURES.indexOf(e.index) >= 0);
+		warm = warm || (e && e.custom && lstOfModis(e));  // by its ID, without its unit
+		return warm ? DIVERGING_TEMPERATURE : DIVERGING;
+	}
 	var P_VALUE = ['0571b0', '92c5de', 'f7f7f7'];
 	var YEARS = ['fde725', '5ec962', '21918c', '3b528b', '440154'];
 
@@ -4677,13 +4796,14 @@ var MonitorEO = (function () {
 			info.years[1] + (es ? ' años' : ' years') : '');
 	}
 
-	// trends.vis
-	function trendVis(output, lo, hi) {
-		if (output === 'tau') return {min: -1, max: 1, palette: DIVERGING};
+	// trends.vis, with the colours PALETTE of a change (diverging)
+	function trendVis(output, lo, hi, palette) {
+		palette = palette || DIVERGING;
+		if (output === 'tau') return {min: -1, max: 1, palette: palette};
 		if (output === 'p_value') return {min: 0, max: 0.1, palette: P_VALUE};
 		if (output === 'slope' || output === 'z' || output === 'difference') {
 			var m = Math.max(Math.abs(lo || 0), Math.abs(hi || 0)) || (output === 'z' ? 1.96 : 1e-6);
-			return {min: -m, max: m, palette: DIVERGING};
+			return {min: -m, max: m, palette: palette};
 		}
 		if (output === 'n') return {min: lo === null || lo === undefined ? 0 : lo,
 			max: hi === null || hi === undefined ? 10 : hi, palette: YEARS};
@@ -7120,7 +7240,8 @@ var MonitorEO = (function () {
 		LANDCOVER_SHARE: LANDCOVER_SHARE, landcoverClasses: landcoverClasses, landcoverMaps: landcoverMaps,
 		landcoverMap: landcoverMap, landcoverYears: landcoverYears, landcoverDefaultYear: landcoverDefaultYear,
 		isLandcover: isLandcover, landcoverCheck: landcoverCheck, landcoverCodes: landcoverCodes,
-		landcoverSource: landcoverSource, landcoverKeep: landcoverKeep, landcoverText: landcoverText,
+		landcoverMapOf: landcoverMapOf, landcoverZone: landcoverZone, zoneTiles: zoneTiles, zoneError: zoneError,
+		landcoverSource: landcoverSource, landcoverKeep: landcoverKeep, landcoverText: landcoverText, landcoverShort: landcoverShort,
 		CLASS_SHARE: CLASS_SHARE, CLASS_STATS: CLASS_STATS, CLASS_GAP: CLASS_GAP, classTable: classTable,
 		isCategorical: isCategorical, classCodes: classCodes, categoryName: categoryName, categoryLabel: categoryLabel,
 		categoryColour: categoryColour, categoryGroupOf: categoryGroupOf, categoryGroupEntry: categoryGroupEntry,
@@ -7135,7 +7256,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -7168,7 +7289,7 @@ var MonitorEO = (function () {
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
-		DIVERGING: DIVERGING, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
+		DIVERGING: DIVERGING, diverging: diverging, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
 		RDNBR_SEVERITY: RDNBR_SEVERITY, RDNBR_COLOURS: RDNBR_COLOURS, RDNBR_BURNED: RDNBR_BURNED,

@@ -459,6 +459,8 @@ has risen. It can go on: *"And by month?"* (monthly `step`) or *"Make me the map
   each biome)
 - *"NDVI of each biome of Spain with MODIS in summer 2023."* (`region_stats` with `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`, without `breaks`)
+- *"Summer LST of 2021 in Granada and in the cropland around it."* (`region_stats` with `zones`
+  `{"landcover": "CORINE", "year": 2018, "classes": ["built", "cropland"]}`)
 - *"Annual NDVI of MODIS since 2015 only in the Mediterranean biome of Spain."* (`time_series` with the region
   `{"country": "ESP"}` and `where` `[{"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}]`; or, with the region
   `{"biome_id": 12, "within": {"country": "ESP"}}`, the outline of the biome within Spain: [Concepts](Concepts#biomes))

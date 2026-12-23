@@ -548,7 +548,8 @@ HELP = {
 	'trend_part':
 		'<p>The part of the year that the <b>Trend map</b> paints: a month or a block of 16 days (with <b>Year</b>, '
 		'the whole year).</p>'
-		'<p>The map has six bands per pixel: Sen\'s slope (the one painted, from red, decrease, to green, increase), '
+		'<p>The map has six bands per pixel: Sen\'s slope (the one painted, from red, decrease, to green, increase; '
+		'for a temperature, from blue, cooler, to red, warmer), '
 		'Kendall\'s τ, Z, p-value, intercept (the value of the line in the first year) and number of years with data. '
 		'Query them with <b>Identify Features</b>.</p>'
 		+ manual('QGIS-plugin#6-trends'),
@@ -666,7 +667,11 @@ HELP = {
 		'summits.</p>'
 		'<p>With a categorical layer (<b>ECOREGION</b> or <b>BIOME · RESOLVE</b>), each of its classes in the region is '
 		'a zone, without breaks: the variable in each ecoregion or biome. A categorical layer as the variable gives the '
-		'majority class of each zone.</p>' + manual('Concepts#gradients-elevation-bands-and-profiles'),
+		'majority class of each zone.</p>'
+		'<p>With a <b>land cover map</b> and its year (e.g. CORINE Land Cover 2018), each broad land cover in the region '
+		'is a zone: water, trees, cropland, built-up... e.g. the temperature of a city and of the cropland around it. On '
+		'pixels more than twice as big as those of the map (1 km for the temperature of MODIS), each pixel is of its most '
+		'frequent land cover, so it may mix several.</p>' + manual('Concepts#gradients-elevation-bands-and-profiles'),
 	'transect':
 		'<p><b>Profile along the line</b>: the map of the variable (with the options of the group <b>Map</b>) and the '
 		'elevation along a line of a layer of lines (the selected one, or its first one), cut in 100 segments (at least '

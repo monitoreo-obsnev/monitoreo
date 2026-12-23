@@ -372,7 +372,7 @@ as the frames of an animation; the maps of classes, the true colour, the parts o
 `animation.TOTALS` (sum, count and days, whose range of the period would be as many times bigger as its dates) keep
 each one its own colours (its percentiles 1 and 99). The QGIS plugin offers the same steps in the windows of its series and trends (`result_maps`
 in `dock.py`), but as GeoTIFF (`download_image` and `download_trend`), with the ramp of the first map of the result
-applied in QGIS (**Same colours in every map of a series or trends**, checked by default) or, unchecked, each one with
+applied in QGIS (**Same colours in every map of a series**, checked by default) or, unchecked, each one with
 its own ramp. If the
 percentiles fail in any map, `maps.vis_params` also uses the ramp of the catalog. The value and the series of a pixel
 are `region_stats` and `time_series` with `{"point": [lon, lat]}`. **Add this view to the report** composes on the

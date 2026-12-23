@@ -130,7 +130,8 @@ CSV). Con
   vértice, doble clic para terminarla) y obtén el mapa y la elevación a lo largo de ella. **Bands of** ofrece las
   capas fijas: la elevación, la pendiente, el TWI, las de WorldClim y también `ECOREGION` y `BIOME`, cuyas clases son
   las zonas, sin cortes (*%s by classes of %s*: los percentiles 25, 50 y 75 y la media del mapa en cada clase con
-  píxeles en la región, en una tabla, y su CSV). Una capa categórica como variable no tiene percentiles por franjas (su
+  píxeles en la región, en una tabla, y su CSV), y los mapas de usos del suelo, con su año en el lugar de los
+  cortes: lo mismo para cada uno de sus usos generales. Una capa categórica como variable no tiene percentiles por franjas (su
   estadística es la clase mayoritaria, en el paquete de Python `region_stats`) ni perfil. Ver
   [Conceptos](Conceptos#gradientes-franjas-de-altitud-y-perfiles). **Statistics of the region** (estadísticas de la
   región), junto a **Statistics of each band**, da las estadísticas del mapa en toda la región, sin franjas: la media,

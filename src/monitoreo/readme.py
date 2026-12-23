@@ -174,6 +174,12 @@ COLUMNS_CLASS_ZONES = {
 	'zone_label': 'name of the zone: the code and name of its class',
 	'zone_from': 'empty (the zones are classes, not values)', 'zone_to': 'empty (the zones are classes, not values)',
 }
+# and with those of a land cover map (its broad land covers)
+COLUMNS_LANDCOVER_ZONES = {
+	'zone': 'zone: the number of its broad land cover (its place in the list of the land cover masks, from 1)',
+	'zone_label': 'name of the zone: its broad land cover (see the land cover maps for the classes of each one)',
+	'zone_from': 'empty (the zones are classes, not values)', 'zone_to': 'empty (the zones are classes, not values)',
+}
 # the columns of the CSV of the changes of a land cover map (area_by_class with other_year) that differ from those of
 # COLUMNS_AREAS
 COLUMNS_TRANSITIONS = {
@@ -332,7 +338,7 @@ def _zone_unit(args):
 	"""The unit of the variable of the zones of a call of region_stats (zone_from, zone_to), as shown and in UDUNITS,
 	e.g. ' (m; UDUNITS m)', or '' without zones."""
 	z = args.get('zones')
-	if not isinstance(z, dict):
+	if not isinstance(z, dict) or z.get('landcover'):
 		return ''
 	zargs = {'variable': z.get('variable') or z.get('index'), 'sensor': z.get('sensor'), 'collection': z.get('collection'),
 	         'metric': z.get('metric') or 'mean', 'temporal': z.get('temporal'),
@@ -484,6 +490,8 @@ def text(tool, args, result, computed=None):
 			header = _csv_header(f)
 			columns = dict(COLUMNS, **COLUMNS_PROFILE) if profile and 'n_years' in header else \
 				dict(COLUMNS, **COLUMNS_RDNBR) if 'rdnbr_min' in header else \
+				dict(COLUMNS, **COLUMNS_LANDCOVER_ZONES) if tool == 'region_stats' and \
+				isinstance(given.get('zones'), dict) and given['zones'].get('landcover') else \
 				dict(COLUMNS, **COLUMNS_CLASS_ZONES) if tool == 'region_stats' and _class_zones(given) else \
 				{**COLUMNS, **COLUMNS_AREAS, **(COLUMNS_TRANSITIONS if 'from_class' in header else {})} \
 				if tool == 'area_by_class' else \

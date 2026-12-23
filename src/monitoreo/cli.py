@@ -1072,7 +1072,9 @@ def _main(argv):
 	p.add_argument('--zones', help='the statistics of each band of another variable instead, a JSON dictionary, e.g. '
 	                               '\'{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [1500, 2000, 2500]}\', '
 	                               'or of each class of a categorical layer, without breaks, e.g. \'{"variable": "BIOME", '
-	                               '"sensor": "RESOLVE"}\' (optionally "classes": the codes of those to keep)')
+	                               '"sensor": "RESOLVE"}\' (optionally "classes": the codes of those to keep), or of each '
+	                               'broad land cover of a land cover map, e.g. \'{"landcover": "CORINE", "year": '
+	                               '2018}\' (monitoreo landcover lists them; optionally "classes", those to keep)')
 	p.add_argument('--csv', help='CSV file of the statistics')
 	p.add_argument('--png', help='with --zones, chart of the statistics of each zone (PNG)')
 	computes['transect'] = p = sub.add_parser('transect', help='profile of the map of a variable along a line, with the '
