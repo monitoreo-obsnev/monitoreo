@@ -125,7 +125,9 @@ MEASURES = {  # variables whose signal a filter removes
 # (3). In the lagoon of Fuente de Piedra (Malaga) it flagged up to 96 % of the water pixels of a date (2016-03-03), so
 # that only 56 % of the lagoon had data in the spring of 2016 (95 % without it), and its flooded hectares were 149 ha
 # off those of Sentinel-2 on average (springs of 2018 to 2026; 18 ha without it). So, for the variables that measure water,
-# it is another filter that removes what they measure (see measures).
+# it is another filter that removes what they measure (see measures). Of 14 water bodies compared with Sentinel-2 (2018,
+# 2021 and 2024), without the filter and with dark_water 8 came much closer (Ohrid, Tahoe, Annecy, Mar Menor...), 5 stayed about
+# the same and one got worse (Sanabria: dark water, whose NDWI of Landsat is about 0 with the filter or without it).
 WATER_AS_AEROSOLS = {'Landsat'}  # the sensors where it happens (Sentinel-2 has no filter of aerosols; MODIS not checked)
 S2_SCL = {'clouds': [3, 8, 9, 10], 'water': [6], 'snow': [11]}  # cloud shadow, clouds, cirrus; water; snow
 # The water filter 'permanent' (quality {'water': 'permanent'}): instead of the water flagged in each image by its QA

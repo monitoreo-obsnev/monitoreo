@@ -350,6 +350,15 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   desactivan los dos solos; las demás herramientas avisan.
 - **Reflectancia por debajo de 0**: la corrección atmosférica deja el infrarrojo cercano del agua clara algo por debajo
   de 0. En Sentinel-2 y Landsat cuenta como 0 (un NDWI de 1, agua), en vez de dejar el píxel sin dato.
+- **Comprobado en 14 masas de agua** (primaveras y veranos de 2018, 2021 y 2024, la superficie con un NDWI mayor que 0 de
+  Landsat frente a la de Sentinel-2): sin el filtro de aerosoles y con las reflectancias por debajo de 0 como 0, 8 se acercaron
+  mucho a Sentinel-2 (la diferencia media en el lago de Ohrid pasó del 25 % de su superficie al 0,2 %, y en el Mar Menor del
+  22 % al 0,2 %), 5 quedaron más o menos igual y una empeoró. Dos límites:
+  - **Lagos oscuros** (de turba o profundos, como Sanabria, el lago Ness o el Katrine): el NDWI de Landsat es allí casi 0, con
+    el filtro o sin él, así que el umbral 0 pierde gran parte del agua. Usa Sentinel-2, o un umbral menor comprobado en el sitio.
+  - **Laderas en sombra en invierno**: las caras norte oscuras o nevadas pueden parecer agua (unos cientos de hectáreas más en
+    las cumbres de Sierra Nevada de noviembre a enero). Da como región la masa de agua, no toda la montaña, o quédate solo con el
+    terreno llano (*Solo los píxeles donde*, pendiente menor de 5°).
 
 ### LSWI: índice de agua superficial terrestre
 

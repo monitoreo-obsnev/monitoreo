@@ -346,6 +346,15 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   themselves; the other tools warn.
 - **Reflectance below 0**: the atmospheric correction leaves the near infrared of clear water slightly below 0. In
   Sentinel-2 and Landsat it counts as 0 (an NDWI of 1, water), instead of leaving the pixel without data.
+- **Checked on 14 water bodies** (springs and summers of 2018, 2021 and 2024, the area with an NDWI above 0 of Landsat against
+  that of Sentinel-2): without the aerosol filter and with the reflectances below 0 as 0, 8 came much closer to Sentinel-2
+  (the mean difference in Lake Ohrid went from 25 % of its area to 0.2 %, in the Mar Menor from 22 % to 0.2 %), 5 stayed about
+  the same and one got worse. Two limits:
+  - **Dark lakes** (peaty or deep, such as Sanabria, Loch Ness or Loch Katrine): the NDWI of Landsat is about 0 there, with the
+    filter or without it, so the threshold 0 misses much of the water. Use Sentinel-2, or a lower threshold checked on the site.
+  - **Shaded slopes in winter**: dark or snowy north faces can look like water (a few hundred hectares more in the summits of
+    Sierra Nevada from November to January). Give the water body as the region, not the whole mountain, or keep only the flat
+    land (*Only the pixels where*, slope below 5°).
 
 ### LSWI: Land Surface Water Index
 
