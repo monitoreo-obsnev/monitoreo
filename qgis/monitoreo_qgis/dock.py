@@ -2270,7 +2270,7 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Map and year'), self.area_map_row)
 		self.area_map_label = f.labelForField(self.area_map_row)
 		self.area_breaks = QLineEdit(s.value(SETTINGS + 'area_breaks', ''))
-		self.area_breaks.setPlaceholderText(tr('values separated by commas, e.g. 1500, 2000, 2500'))
+		self.area_breaks.setPlaceholderText(tr('values separated by commas, e.g. 1500, 2000, 2500; or 0,1; 0,2'))
 		f.addRow(tr('Breaks'), self.area_breaks)
 		self.area_breaks_label = f.labelForField(self.area_breaks)
 		self.fill_area_years()
@@ -4762,7 +4762,7 @@ class MonitorEODock(QDockWidget):
 		greyed out and checked those always on if they are fixed (the snow cover frequency: the mean, the % of the clear
 		observations with snow, without clouds and water), and unchecked and greyed out that of what the variable
 		measures (sensors.MEASURES: snow with the NDSI, water with the NDWI, the Chl-a, the NDCI and the WAVI, aerosols
-		with the ARSL). The filters chosen before come back with another variable.
+		with the ARSL and the NDWI of Landsat). The filters chosen before come back with another variable.
 		The fixed layers without dates (elevation, slope): only maps, so the period, the metrics, the filters, the time
 		series and the trends greyed out. The data of Earth Engine outside the catalog (custom_entry): no pixel filters
 		and, a fixed image, as those layers. The list Layer of the map, with the true colour only if it has one
@@ -4814,7 +4814,7 @@ class MonitorEODock(QDockWidget):
 		self.landsat7_gap.setEnabled(seven and self.landsat7.isChecked())
 		self.zenith_enabled(v)
 		measured = set() if fixed is not None else \
-			{f for f in sensors.FILTERS if v.get('variable') in sensors.MEASURES.get(f, ())}
+			{f for f in sensors.FILTERS if sensors.measures(f, dict(v, index=v.get('variable')))}
 		own = self.own_filters()
 		self.set_filters = set(self.filters) if fixed is not None else measured
 		self.chosen_filters = own if self.set_filters else None

@@ -174,6 +174,7 @@ import functools
 import inspect
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -681,6 +682,7 @@ def _before_earth_engine(command):
 
 # the options of several numbers, which also take them with commas (see _list_args)
 LIST_OPTIONS = ('--bbox', '--ylim', '--other-ylim')
+TEXT_LISTS = ('--breaks',)  # one text with commas, whose first number may be negative
 
 
 def _list_args(argv):
@@ -693,6 +695,8 @@ def _list_args(argv):
 			out += [name] + [x for x in value.split(',') if x.strip()]
 		elif out and out[-1] in LIST_OPTIONS and ',' in a:
 			out += [x for x in a.split(',') if x.strip()]
+		elif out and out[-1] in TEXT_LISTS and re.match(r'-\.?\d', a):  # -0.1,0.1 as --breaks=-0.1,0.1
+			out[-1] += '=' + a
 		else:
 			out.append(a)
 	return out
@@ -1161,7 +1165,8 @@ def _main(argv):
 	               help='with --landcover, the changes of the map from --year to this year: the hectares of each pair '
 	                    'of classes and, with --png, a Sankey diagram of the broad land covers')
 	p.add_argument('--breaks', help='the values where to cut the map of the variable, separated by commas, e.g. '
-	                                '1500,2000,2500 for ELEVATION (below 1500, 1500 to 2000, ...)')
+	                                '1500,2000,2500 for ELEVATION (below 1500, 1500 to 2000, ...), or by semicolons with decimal '
+	                                'commas (0,1;0,2)')
 	p.add_argument('--trend', action='store_true', help='the classes of the trend of the variable on each pixel: '
 	                                                    'significant decrease, no significant trend and increase')
 	p.add_argument('--start', help='first day (not for the fixed layers nor --landcover)')
@@ -2176,9 +2181,11 @@ def _areas(args, services):
 		      + _documented(res))
 		return
 	cols = ['region', 'class', 'label'] + (['landcover'] if res['mode'] == 'landcover' else []) + \
-		(['group_label'] if res.get('by_group') is not None else []) + ['ha', 'percent']  # the biome of an ecoregion
-	_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
-	        for r in res['rows'] if r.get('ha')], cols)
+		(['group_label'] if res.get('by_group') is not None else []) + ['ha', 'percent'] + \
+		(['coverage'] if res['mode'] in ('breaks', 'trend') else [])  # the biome of an ecoregion; the part with data
+	digits = {'ha': 1, 'percent': 1, 'coverage': 2}
+	_table([{k: (f'{v:.{digits[k]}f}' if k in digits and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
+	        for r in res['rows'] if r.get('ha') or r.get('coverage') == 0], cols)
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
 	      + _documented(res))

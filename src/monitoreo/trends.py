@@ -104,7 +104,7 @@ import math
 
 import ee
 
-from . import composite
+from . import composite, coverage
 from . import variable as variables
 
 STEPS = ('monthly', '16-day', 'annual')
@@ -219,9 +219,13 @@ def _yearly_images(spec, region, res, step, part, metric):
 	col = variables.collection(spec, region, res)
 	composite.check_metric(metric)
 	composite.check_step(metric, step)  # the snow melt-out day: one per year
-	out = [(year, composite.reduce_span(col, metric, a, b)) for u, year, a, b in seasonal_bins(spec, step) if u == part]
-	if not out:
+	bins = [(year, a, b) for u, year, a, b in seasonal_bins(spec, step) if u == part]
+	if not bins:
 		raise ValueError(f'the period has no {part_label(step, part)}')
+	left = coverage.partial_sums(spec, [(a, b) for _, a, b in bins], metric, left_out=True)
+	out = [(year, composite.reduce_span(col, metric, a, b)) for year, a, b in bins if (a, b) not in left]
+	if not out:
+		raise ValueError(f'the period has no {part_label(step, part)} with data in all its days')
 	return out
 
 
@@ -235,7 +239,11 @@ def _deseasonalized_images(spec, region, res, metric):
 	composite.check_metric(metric)
 	composite.check_step(metric, 'monthly')  # the snow melt-out day: one per year, not one per month
 	monthly = {}
-	for u, year, a, b in seasonal_bins(spec, 'monthly'):
+	bins = seasonal_bins(spec, 'monthly')
+	left = coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True)
+	for u, year, a, b in bins:
+		if (a, b) in left:
+			continue
 		monthly.setdefault(year, {})[u] = composite.reduce_span(col, metric, a, b).rename('value').toDouble()
 	if not monthly:
 		raise ValueError('the period has no month')

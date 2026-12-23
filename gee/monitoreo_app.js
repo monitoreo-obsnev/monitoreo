@@ -20041,6 +20041,7 @@ var MonitorEO = (function () {
 	var QUALITY = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, scene_clouds: null};
 	var FILTERS = ['clouds', 'water', 'snow', 'aerosols'];
 	var MEASURES = {water: ['NDWI', 'Chl-a', 'NDCI', 'WAVI'], snow: ['NDSI', 'SCF', 'SCD', 'SMOD'], aerosols: ['ARSL']};
+	var WATER_AS_AEROSOLS = ['Landsat'];  // sensors.WATER_AS_AEROSOLS: its filter of aerosols also removes open water
 	var S2_SCL = {clouds: [3, 8, 9, 10], water: [6], snow: [11]};
 	// sensors.PERMANENT_WATER (quality {water: 'permanent'})
 	var PERMANENT_WATER = {image: 'JRC/GSW1_4/GlobalSurfaceWater', band: 'occurrence', min: 50};
@@ -20602,16 +20603,22 @@ var MonitorEO = (function () {
 		else available = FILTERS.filter(function (f) { return (PRODUCTS[productOf(entry)] || {})[f]; });
 		FILTERS.forEach(function (f) {
 			var on = quality[f];
-			if (String(on).toLowerCase() === 'auto') on = (MEASURES[f] || []).indexOf(entry.index) < 0;
+			if (String(on).toLowerCase() === 'auto') on = !measures(f, entry);
 			out[f] = !isOff(on) && available.indexOf(f) >= 0;
 		});
 		return out;
 	}
 
+	// sensors.measures: whether the pixel filter NAME removes what the variable of ENTRY measures
+	function measures(name, entry) {
+		return (MEASURES[name] || []).indexOf(entry.index) >= 0 || (name === 'aerosols' &&
+			MEASURES.water.indexOf(entry.index) >= 0 && WATER_AS_AEROSOLS.indexOf(entry.sensor) >= 0);
+	}
+
 	// sensors.conflicts: filters on for ENTRY that remove what its variable measures (e.g. snow for NDSI)
 	function conflicts(entry, quality) {
 		var on = filters(entry, quality);
-		return FILTERS.filter(function (f) { return on[f] && (MEASURES[f] || []).indexOf(entry.index) >= 0; });
+		return FILTERS.filter(function (f) { return on[f] && measures(f, entry); });
 	}
 
 	// sensors.quality_mask
@@ -20748,6 +20755,12 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// sensors.dark_water: the reflectances below 0 count as 0 in the open-water NDWI (the near infrared of clear water),
+	// which normalizedDifference leaves without data
+	function darkWater(entry) {
+		return entry.index === 'NDWI' && (entry.sensor === 'Sentinel-2' || entry.sensor === 'Landsat');
+	}
+
 	// sensors.denominator_mask: the pixels where the denominator of the formula of ENTRY is at least its min_denominator
 	// (the EVI: near 0 or below over snow and clouds that the filters miss; CLre, CLreB7 and MSI: dark pixels), or null
 	function denominatorMask(entry, data, names) {
@@ -20779,6 +20792,7 @@ var MonitorEO = (function () {
 			if (topo) data = correctTopography(data, img, region);
 			var out;
 			if (entry.fk === 'nd') {
+				if (darkWater(entry)) data = data.max(0);
 				out = data.normalizedDifference(entry.fb);
 			} else {
 				var names = {};
@@ -21567,6 +21581,33 @@ var MonitorEO = (function () {
 		var mine = notes[LABEL + text] || (notes[LABEL + text] = []);
 		seen.forEach(function (x) { if (mine.indexOf(x) < 0) mine.push(x); });
 		return mine.length > 1 ? noteWarning(text) : null;
+	}
+
+	// coverage.is_sum and coverage.partial_sums: the STEPS ([[first day, day after the last]], ISO) of the METRIC sum of
+	// the spec S with data in only a part of their days (the images start or end inside the step, or it is not over
+	// yet), whose sum is lower than that of a whole step; a warning names them, noted for the results panel (LEFT_OUT:
+	// they are left out of the trends and comparisons). Nothing for the data by their ID, whose dates it does not have
+	function partialSums(s, steps, metric, leftOut, today) {
+		if (String(metric).trim().toLowerCase() !== 'sum') return [];
+		var e = entryOf(s), found = e.static || e.custom ? null : coverageParts(e, s.quality);
+		var dates = found ? datesOf(found) : [];
+		if (!dates[0]) return [];
+		var stop = today || iso(new Date());
+		if (dates[1]) {
+			var covered = iso(addDays(date(dates[1]), stepDays(e) - 1));
+			if (covered < stop) stop = covered;
+		}
+		var lastDay = function (st) { return iso(addDays(date(st[1]), -1)); };
+		var out = steps.filter(function (st) {
+			return st[0] <= stop && st[1] > dates[0] && (st[0] < dates[0] || lastDay(st) > stop);
+		});
+		if (out.length) {
+			noteWarning('The sum of ' + out.slice(0, 4).map(function (st) { return st[0] + ' to ' + lastDay(st); }).join(', ') +
+				(out.length > 4 ? ' and others' : '') + ' has only a part of its days with data of ' + partsText(found) +
+				', so it is lower than that of the whole step' + (leftOut ? ': it is left out.' :
+					': do not read it as a decrease.'));
+		}
+		return out;
 	}
 
 	// coverage._verdict: the error of the period of the spec S (thrown) or the warnings of its days without data (see
@@ -22888,9 +22929,13 @@ var MonitorEO = (function () {
 		cropland: 'e49635', shrubland: 'dfc35a', built: 'c4281b', bare: 'a59b8f', snow: 'b39fe1'};
 	var AREA_TARGET_PIXELS = 1e7;
 
-	// classes.check_breaks: an increasing list of numbers, from a list or a text with commas
+	// classes.check_breaks: an increasing list of numbers, from a list or a text with commas (or with semicolons, and
+	// then a comma between two digits is decimal: '0,1; 0,2')
 	function checkBreaks(breaks) {
-		if (typeof breaks === 'string') breaks = breaks.replace(/;/g, ',').split(',').filter(function (b) { return b.trim(); });
+		if (typeof breaks === 'string') {
+			if (breaks.indexOf(';') >= 0) breaks = breaks.replace(/(\d),(\d)/g, '$1.$2').replace(/;/g, ',');
+			breaks = breaks.split(',').filter(function (b) { return b.trim(); });
+		}
 		var out = (breaks || []).map(function (b) { return Number(b); });
 		if (!out.length) throw new Error('give at least one break, e.g. [0.2, 0.4, 0.6]');
 		if (out.some(function (b) { return !isFinite(b); })) {
@@ -22945,6 +22990,46 @@ var MonitorEO = (function () {
 				tileScale: 4});
 	}
 
+	// classes.NO_DATA, MIN_COVERAGE and with_no_data: the class of the pixels without data of CLASSESIMG, only on those
+	// that the conditions of where keep (KEPT, or null)
+	var NO_DATA = -9999, AREA_MIN_COVERAGE = 0.9;
+	function withNoData(classesImg, kept) {
+		var img = ee.Image(classesImg).unmask(NO_DATA, false);
+		return kept ? img.updateMask(kept) : img;
+	}
+
+	// classes.split_no_data: takes the class NO_DATA out of the groups of the evaluated FEATURES of classHectares, whose
+	// property coverage is then the fraction of their area with data (null without area)
+	function splitNoData(features) {
+		features.forEach(function (f) {
+			var groups = f.properties.groups || [], sum = function (list) {
+				return list.reduce(function (a, g) { return a + g.sum; }, 0);
+			};
+			var valid = groups.filter(function (g) { return Math.round(g['class']) !== NO_DATA; }), total = sum(groups);
+			f.properties.groups = valid;
+			f.properties.coverage = total ? sum(valid) / total : null;
+		});
+		return features;
+	}
+
+	// classes.low_coverage: the warning of the FEATURES of splitNoData with data in less than AREA_MIN_COVERAGE of their
+	// area, noted for the results panel, or null
+	function lowCoverage(features) {
+		var low = features.filter(function (f) {
+			var c = f.properties.coverage;
+			return c !== null && c !== undefined && c < AREA_MIN_COVERAGE;
+		});
+		if (!low.length) return null;
+		var names = low.slice(0, 5).map(function (f) {
+			var c = f.properties.coverage;
+			return String(f.properties.name) + ' (' + (!c ? 'no data' : c < 0.01 ? 'less than 1 %' : (100 * c).toFixed(0) + ' %') + ')';
+		}).join(', ');
+		return noteWarning('Only a part of the area has data in: ' + names + (low.length > 5 ? ' and others' : '') +
+			'. The hectares are those of that part, not of the whole region: do not compare them with those of another ' +
+			'period or region without looking at their coverage. A longer period or fewer pixel filters may give more ' +
+			'data (image_count, count in the command line, tells how many images there are).');
+	}
+
 	// classes.rows: [{region, class, label, ..., ha, percent}] of the evaluated FEATURES of classHectares, for CLASSES
 	// ([class, label, {more columns}]) and the columns of EXTRA
 	function areaRows(features, classes, extra) {
@@ -22959,8 +23044,10 @@ var MonitorEO = (function () {
 				row['class'] = c[0];
 				row.label = c[1];
 				Object.keys(c[2] || {}).forEach(function (k) { row[k] = c[2][k]; });
-				row.ha = ha[c[0]] || 0;
+				var covered = f.properties.coverage !== undefined;  // splitNoData: no hectares without data
+				row.ha = covered && !total ? null : ha[c[0]] || 0;
 				row.percent = total ? 100 * row.ha / total : null;
+				if (covered) row.coverage = f.properties.coverage;
 				out.push(row);
 			});
 		});
@@ -23837,6 +23924,14 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// The first days {date: true} of the SBINS (seasonalBins) of the spec S whose sum has only a part of its days
+	// (partialSums), which the trends and the comparisons of periods leave out
+	function partialStarts(s, sbins, metric) {
+		var out = {};
+		partialSums(s, sbins.map(function (b) { return [b[2], b[3]]; }), metric, true).forEach(function (st) { out[st[0]] = true; });
+		return out;
+	}
+
 	// trends.check_test
 	function checkTest(test) {
 		test = test ? String(test).toLowerCase() : 'mk';
@@ -23851,11 +23946,13 @@ var MonitorEO = (function () {
 		var red = metric || 'mean';
 		checkMetric(red);
 		checkStep(red, step);  // the snow melt-out day: one per year
-		var out = [];
-		seasonalBins(s, step).forEach(function (b) {
-			if (b[0] === part) out.push([b[1], reduceSpan(col, red, b[2], b[3])]);
+		var mine = seasonalBins(s, step).filter(function (b) { return b[0] === part; });
+		if (!mine.length) throw new Error('the period has no ' + partLabel(step, part, 'en'));
+		var left = partialStarts(s, mine, red);
+		var out = mine.filter(function (b) { return !left[b[2]]; }).map(function (b) {
+			return [b[1], reduceSpan(col, red, b[2], b[3])];
 		});
-		if (!out.length) throw new Error('the period has no ' + partLabel(step, part, 'en'));
+		if (!out.length) throw new Error('the period has no ' + partLabel(step, part, 'en') + ' with data in all its days');
 		return out;
 	}
 
@@ -23869,8 +23966,9 @@ var MonitorEO = (function () {
 		var red = metric || 'mean';
 		checkMetric(red);
 		checkStep(red, 'monthly');  // the snow melt-out day: one per year, not one per month
-		var monthly = {}, months = {};
-		seasonalBins(s, 'monthly').forEach(function (b) {
+		var monthly = {}, months = {}, sbins = seasonalBins(s, 'monthly'), left = partialStarts(s, sbins, red);
+		sbins.forEach(function (b) {
+			if (left[b[2]]) return;
 			monthly[b[1]] = monthly[b[1]] || {};
 			monthly[b[1]][b[0]] = reduceSpan(col, red, b[2], b[3]).rename('value').toDouble();
 			months[b[0]] = true;
@@ -24361,12 +24459,14 @@ var MonitorEO = (function () {
 	}
 
 	// Rows of seriesBins of seasonalBins with their part and year (services._seasonal_rows)
-	function withParts(rows, sbins) {
+	// (LEFT: partialStarts, the steps without a value)
+	function withParts(rows, sbins, left) {
 		var partYear = {};
 		sbins.forEach(function (b) { partYear[b[2]] = [b[0], b[1]]; });
 		rows.forEach(function (r) {
 			r.part = partYear[r.date][0];
 			r.year = partYear[r.date][1];
+			if (left && left[r.date]) r.value = null;
 		});
 		return rows;
 	}
@@ -26581,11 +26681,12 @@ var MonitorEO = (function () {
 		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt,
 		melt: melt, checkStep: checkStep, spans: spans, reduceSpan: reduceSpan,
 		composite: composite, TEMPORAL: TEMPORAL,
-		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, filters: filters, fixedFilters: fixedFilters,
+		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, measures: measures, filters: filters, fixedFilters: fixedFilters,
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums,
+		partialStarts: partialStarts,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
 		resetNotes: resetNotes, notes: notes, noteWarning: noteWarning, withNotes: withNotes, used: used,
@@ -26618,7 +26719,8 @@ var MonitorEO = (function () {
 		biomeRegion: biomeRegion, biomeAt: biomeAt, withinRegion: withinRegion,
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
-		classHectares: classHectares, areaRows: areaRows, pairs: pairs, transitionRows: transitionRows,
+		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
+		splitNoData: splitNoData, lowCoverage: lowCoverage, whereMask: whereMask, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
@@ -26841,7 +26943,7 @@ var MonitorEO = (function () {
 			areas: 'Superficie por clase', areaOf: 'Superficie de cada clase de %s', areaKind: 'Clases de', k_landcover: 'Un mapa de usos del suelo',
 			k_breaks: 'La variable, cortada en unos valores', k_trend: 'La tendencia de la variable',
 			k_classes: 'Las clases de una capa categ\u00f3rica',
-			areaMap: 'Mapa y a\u00f1o', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000, 2500',
+			areaMap: 'Mapa y a\u00f1o', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
 			areaNote: 'P\u00edxeles de %s m. El % es de la superficie con una clase (no cuentan los p\u00edxeles sin datos).',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del a\u00f1o y m\u00e9trica de cada a\u00f1o); significativa si p < 0,05.',
@@ -27280,7 +27382,7 @@ var MonitorEO = (function () {
 			areas: 'Area by class', areaOf: 'Area of each class of %s', areaKind: 'Classes of', k_landcover: 'A land cover map',
 			k_breaks: 'The variable, cut at some values', k_trend: 'The trend of the variable',
 			k_classes: 'The classes of a categorical layer',
-			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000, 2500',
+			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
@@ -28737,13 +28839,13 @@ var MonitorEO = (function () {
 			// before measures back on, unchecked only because of it (the snow of the NDSI), as the QGIS plugin keeps it
 			state.chosenQuality = JSON.parse(JSON.stringify(state.quality));
 			mo.FILTERS.forEach(function (f) {
-				if (before && (mo.MEASURES[f] || []).indexOf(before.index) >= 0) state.chosenQuality[f] = true;
+				if (before && mo.measures(f, before)) state.chosenQuality[f] = true;
 			});
 		}
 		if (!fixed) state.chosenQuality = null;
 		var mode = (state.quality.water === 'qa' || state.quality.water === 'permanent') ? state.quality.water : null;
 		mo.FILTERS.forEach(function (f) {
-			state.quality[f] = fixed ? fixed.indexOf(f) >= 0 : (mo.MEASURES[f] || []).indexOf(e.index) < 0;
+			state.quality[f] = fixed ? fixed.indexOf(f) >= 0 : !mo.measures(f, e);
 		});
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
@@ -29666,11 +29768,14 @@ var MonitorEO = (function () {
 		// the climate: on finer pixels, as regionStats (mo.finePixel)
 		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
+		var covered = kind === 'breaks' || kind === 'trend';  // also the area without data (services.area_by_class)
+		if (covered) img = mo.withNoData(img, mo.whereMask(specOf(null, state.mapMetric), geom, scale));
 		mo.classHectares(img, regions, pixel, state.info.crs).evaluate(guardedAsync(id, function (fc) {
 			if (kind === 'classes') {  // the classes with area, with their colours (services.area_by_class)
 				legend = mo.classAreaLegend(entry(), fc.features, state.lang);
 				colours = legend.map(function (c) { return mo.categoryColour(entry(), c[0]); });
 			}
+			if (covered) mo.withNotes(runNotes, function () { mo.lowCoverage(mo.splitNoData(fc.features)); });
 			var rows = mo.areaRows(fc.features, legend, extra);
 			if (kind !== 'landcover') {  // the area with data of each feature, in pixels
 				noteFewPixels(fc.features.map(function (f) {
@@ -29689,7 +29794,7 @@ var MonitorEO = (function () {
 			var group = kind === 'classes' ? mo.categoryGroupEntry(entry()) : null;  // the biome of each ecoregion
 			var cols = ['region', 'class', 'label'].concat(kind === 'landcover' ? ['landcover'] :
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
-				.concat(['ha', 'percent']);
+				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart(table, 'BarChart', {legend: {position: 'none'}, hAxis: {title: t('hectares')}}),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
@@ -30270,8 +30375,8 @@ var MonitorEO = (function () {
 		var q = {cloud_score: state.quality.cloud_score};
 		mo.FILTERS.forEach(function (f) {
 			var on = fixed ? (state.chosenQuality ? state.chosenQuality[f] : true) :
-				state.quality[f] || (e && (mo.MEASURES[f] || []).indexOf(e.index) >= 0);
-			q[f] = Boolean(on) && (mo.MEASURES[f] || []).indexOf(oe.index) < 0;
+				state.quality[f] || (e && mo.measures(f, e));
+			q[f] = Boolean(on) && !mo.measures(f, oe);
 		});
 		if (q.water && (state.quality.water === 'qa' || state.quality.water === 'permanent')) q.water = state.quality.water;  // the water chosen, as the left axis
 		// the topographic correction of the panel, if both variables can have it (services._other_spec)
@@ -30500,7 +30605,10 @@ var MonitorEO = (function () {
 					episodes.length ? [csvWidget(episodes, mo.EPISODE_COLUMNS, name + ' \u00b7 ' + t('episodes'), e)] : []));
 			});
 		}
-		if (step !== 'daily') return go(mo.seriesBins(s, step));
+		if (step !== 'daily') {
+			mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric);  // a warning of the incomplete sums
+			return go(mo.seriesBins(s, step));
+		}
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
@@ -30618,7 +30726,10 @@ var MonitorEO = (function () {
 			}, regions);
 		}
 		function steps(s, regions, ring) {
-			if (state.step !== 'daily') return go(s, mo.seriesBins(s, state.step), regions, ring);
+			if (state.step !== 'daily') {
+				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric);  // a warning of the incomplete sums
+				return go(s, mo.seriesBins(s, state.step), regions, ring);
+			}
 			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
 				go(s, mo.dailyBins(days), regions, ring);
 			}));
@@ -30696,9 +30807,9 @@ var MonitorEO = (function () {
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
 	function seasonalSeries(s, step, metric, id, done) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
-		var sbins = mo.seasonalBins(s, step);
+		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);  // incomplete sums, left out
 		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
-			done(mo.withParts(rows, sbins), scale);
+			done(mo.withParts(rows, sbins, left), scale);
 		});
 	}
 
@@ -32293,7 +32404,7 @@ var MonitorEO = (function () {
 				var v = quality[k], one = {};
 				one[k] = v;
 				if (mo.FILTERS.indexOf(k) >= 0) {  // 'auto' with fixed filters: on (for the right axis)
-					var auto = Boolean(fixed) || (mo.MEASURES[k] || []).indexOf(e.index) < 0;
+					var auto = Boolean(fixed) || !mo.measures(k, e);
 					if (k === 'water' && (mo.isOff(v) || ['permanent', 'qa'].indexOf(String(v).toLowerCase()) >= 0)) {
 						var m = String(v).toLowerCase();  // its three states (sensors.water_mode)
 						q.water = mo.isOff(v) ? false : m;

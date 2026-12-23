@@ -824,8 +824,8 @@
             <translation>Mapa y año</translation>
         </message>
         <message>
-            <source>values separated by commas, e.g. 1500, 2000, 2500</source>
-            <translation>valores separados por comas, p. ej. 1500, 2000, 2500</translation>
+            <source>values separated by commas, e.g. 1500, 2000, 2500; or 0,1; 0,2</source>
+            <translation>valores separados por comas, p. ej. 1500, 2000, 2500; o 0,1; 0,2</translation>
         </message>
         <message>
             <source>Breaks</source>

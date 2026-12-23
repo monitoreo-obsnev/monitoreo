@@ -310,7 +310,7 @@ def test_two_periods_of_a_call_one_before_2013_and_one_after():
 	assert _spec_warnings('NDSI', 'Landsat', '2015-01-01', '2020-12-31') == []
 	# two variables apart, each with one sensor: no warning
 	assert _periods(coverage.noted(lambda: (services.make_spec('NDSI', 'Landsat', '1990-01-01', '1999-12-31'),
-	                                        services.make_spec('NDWI', 'Landsat', '2015-01-01', '2020-12-31')))[1]) == []
+	                                        services.make_spec('LST', 'Landsat', '2015-01-01', '2020-12-31')))[1]) == []
 
 
 def test_the_answer_of_a_series_of_the_snow_across_2013_has_the_warning(ee):

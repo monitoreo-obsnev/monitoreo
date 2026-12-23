@@ -205,7 +205,7 @@ TABLES = {
 	'area_by_class': (('rows',), [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome'),
 	                              ('landcover', 'Land cover'),
 	                              ('value_from', 'From{u}'), ('value_to', 'To{u}'), ('ha', 'Hectares'),
-	                              ('percent', '% of the area with classes')]),
+	                              ('percent', '% of the area with classes'), ('coverage', 'Coverage')]),
 	'transect': (('rows',), [('distance_m', 'Distance (m)'), ('value', 'Value{u}'), ('elevation', 'Elevation (m)'),
 	                         ('lon', 'Longitude'), ('lat', 'Latitude')]),
 	'area_by_class_transitions': (('rows',), [('region', 'Region'), ('from_label', 'From'), ('to_label', 'To'),

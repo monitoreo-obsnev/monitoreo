@@ -992,7 +992,7 @@
     var q = {};
     if (e.static || mo.fixedFilters(e)) return q;
     var has = mo.filters(e, {});
-    mo.FILTERS.forEach(function (f) { if (has[f] && (mo.MEASURES[f] || []).indexOf(e.index) >= 0) q[f] = false; });
+    mo.FILTERS.forEach(function (f) { if (has[f] && mo.measures(f, e)) q[f] = false; });
     return q;
   }
   // Whether the snow by its NDSI applies to E, as the core computes it (sensors.snow_ndsi_of): Sentinel-2 and Landsat,
@@ -1242,11 +1242,12 @@
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params);
     delete params.test;
+    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric); }).warnings;
     return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings, rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images}; })});
+          project: project, source: c.source, warnings: c.warnings.concat(partial), rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images}; })});
       }, progress);
     });
   }
@@ -1267,6 +1268,7 @@
     var e = c.e, r = radiusFor(c.e, c.params.radius);
     var first = trendYears(c)[0][0];
     var sbins = mo.seasonalBins(c.spec, 'annual');
+    var partial = noted(function () { return mo.partialStarts(c.spec, sbins, c.params.metric); });  // left out
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});
     return new Promise(function (resolve, reject) {
@@ -1274,10 +1276,10 @@
         sbins.map(function (b) { return [b[2], b[3]]; }), function (error, rows) {
           if (error) return reject(new Error(error));
           try {
-            var yearly = mo.withParts(rows, sbins);
+            var yearly = mo.withParts(rows, sbins, partial.value);
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings, first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images}; })});
           } catch (err) { reject(err); }
         }, progress);
@@ -1494,7 +1496,10 @@
         t('sin filtro de agua'));
     }
     if (p.quality && mo.waterPermanent(p.quality)) bits.push(t('sin el agua permanente (JRC)'));
-    if (p.quality && p.quality.aerosols === false) bits.push(t('con sus píxeles de aerosoles, lo que mide'));
+    if (p.quality && p.quality.aerosols === false) {
+      bits.push(pe && (mo.MEASURES.water || []).indexOf(pe.index) >= 0 ? t('sin filtro de aerosoles') :
+        t('con sus píxeles de aerosoles, lo que mide'));
+    }
     if (p.test) bits.push(t('test {0}', TEST_NAMES[p.test]));
     bits.push(r.kind === 'layer' ? t('círculo de {0} km', dec(p.radius / 1000)) : p.radius ? t('radio {0} m', p.radius) : t('píxel del punto'));
     if (r.scale) bits.push(t('píxeles de {0} m', r.scale));

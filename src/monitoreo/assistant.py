@@ -354,7 +354,7 @@ production "GPP" and "NPP" (sensor "Modis", kg C/m²/year, an image per year, 20
 "BURNDATE" (sensor "Modis": the day of the year when each pixel burned, only on burned pixels; MCD64A1, 500 m, \
 since 2000-11, or collection "ESA/CCI/FireCCI/5_1", 250 m, 2001-2020): always metric "min", a period within one year.
 - Filters: the pixels with water and snow are removed; with the NDWI, the NDCI, the Chl-a or the WAVI pass quality \
-{{"water": "auto"}}, and with the NDSI quality {{"snow": "auto"}}, so that the filter does not remove what they measure. \
+{{"water": "auto", "aerosols": "auto"}}, and with the NDSI quality {{"snow": "auto"}}, so that the filter does not remove what they measure. \
 After a fire, the water flagged in each image takes burned land for water: the burn severity already uses the permanent \
 water of the JRC Global Surface Water instead, and any analysis of a burned area should too, with quality \
 {{"water": "permanent"}}.
@@ -1099,8 +1099,8 @@ def warnings_text(warned):
 	"""What the model gets of the warnings WARNED of a result, which the page shows: to tell the user."""
 	if not warned:
 		return ''
-	return (' The page also shows these warnings of its data, which you must tell the user in your answer: '
-	        + ' '.join(warned))
+	return (' The page also shows these warnings of its data, which you must tell the user in your answer (they are of '
+	        'this result only: do not apply them to another one): ' + ' '.join(warned))
 
 
 def quota_text(warning):

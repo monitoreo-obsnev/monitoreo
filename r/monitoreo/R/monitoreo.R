@@ -2827,7 +2827,8 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #'   \code{mo_trend_table()}).
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
 #' @return A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
-#'   value_from and value_to; ha, percent) with the attributes title, mode, unit, scale, by_landcover (the hectares of
+#'   value_from and value_to; ha, percent; for breaks and trend, coverage: the fraction of the region with data, with a
+#'   warning below 0.9 and no ha without data) with the attributes title, mode, unit, scale, by_landcover (the hectares of
 #'   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
 #'   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
 #'   with its colour (with \code{other_year}, the largest changes).

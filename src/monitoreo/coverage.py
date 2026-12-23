@@ -98,6 +98,11 @@ class SampleSizeWarning(DataDatesWarning):
 	monitoreo.accuracy): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class LowCoverageWarning(DataDatesWarning):
+	"""The areas by class of a region of which a good part has no data (classes.low_coverage); a DataDatesWarning, so
+	that the tools show it."""
+
+
 class PlaceboWarning(DataDatesWarning):
 	"""The impact after the event is within those of null events, the same day of the years before it
 	(recovery.placebo), or there are too few of them; a DataDatesWarning, so that the tools show it."""
@@ -116,6 +121,15 @@ def filters_warning(entry, quality, condition=False):
 	from . import sensors
 	out = []
 	for f in sensors.conflicts(entry, quality):
+		if f == 'aerosols' and entry['index'] in sensors.MEASURES['water']:
+			off = "give the condition quality {'aerosols': false}" if condition else (
+				"quality {'aerosols': false} (command line: --no-aerosols; the QGIS plugin and the Earth Engine app turn it "
+				'off themselves)')
+			out.append(_warn(f"the aerosols filter, on, may remove much of the water that {entry['index']} measures: the "
+			                 'quality band of Landsat 8 and 9 often flags open water as high aerosol, and that of Landsat 5 '
+			                 f'and 7 does not, so a series may change in 2013 because of it. To keep it, turn it off: {off}',
+			                 PixelFilterWarning))
+			continue
 		how = (f"give the condition quality {{'{f}': false}}" if condition else
 		       f"quality {{'{f}': false}} (command line: --no-{f}; the QGIS plugin and the Earth Engine app turn it off "
 		       'themselves)')
@@ -426,6 +440,43 @@ def _last_image(rec):
 		return None
 	day = (dt.date.fromisoformat(end[:10]) - dt.timedelta(days=1)).isoformat()
 	return max(day, rec.get('start') or day)
+
+
+def is_sum(metric):
+	"""Whether METRIC is the sum of the images, which grows with their days."""
+	return str(metric).strip().lower() == 'sum'
+
+
+def partial_sums(spec, steps, metric, left_out=False, today=None):
+	"""The STEPS ([(first day, day after the last)]) of the METRIC sum of SPEC with data in only a part of their days,
+	[(first day, day after the last)]: the images of the data start or end inside the step, or it is not over yet. Their
+	sum is lower than that of a whole step, which looks like a dry year (the rain of October to May of 2024-25 in
+	Fuente de Piedra was 219 mm with TerraClimate, which ends in December 2024). A warning names them (LEFT_OUT: they are
+	left out of the trends and comparisons). Nothing for another metric nor for the data without known dates."""
+	from . import variable
+	if not is_sum(metric):
+		return []
+	if variable.kind(spec) == 'catalog':
+		entry = variable.entry_of(spec)
+		found, days = ([], 1) if entry.get('static') else (parts(entry, spec.get('quality')), step_days(entry))
+	else:
+		rec = _records().get(spec.get('collection')) or {}
+		found, days = [(spec.get('collection'), rec.get('start'), _last_image(rec))] if rec else [], ASSET_STEP
+	start, end = _dates_of(found)
+	if not start:
+		return []
+	stop = today or dt.date.today()
+	if end:
+		stop = min(stop, dt.date.fromisoformat(end) + dt.timedelta(days=days - 1))
+	stop = stop.isoformat()
+	out = [(a, b) for a, b in steps
+	       if a <= stop and b > start and (a < start or (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat() > stop)]
+	if out:
+		names = ', '.join(f'{a} to {(dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()}' for a, b in out[:4])
+		_warn(f"The sum of {names}{' and others' if len(out) > 4 else ''} has only a part of its days with data of "
+		      f'{_text_of(found)}, so it is lower than that of the whole step'
+		      + (': it is left out.' if left_out else ': do not read it as a decrease.'))
+	return out
 
 
 def _verdict(spec, entry=None, today=None):

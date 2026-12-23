@@ -130,6 +130,9 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.11** (2026-12-23): el NDWI de Landsat no quita el agua que la banda de calidad de Landsat 8 y 9 marca como
+  aerosol alto, el NDWI del agua más clara (infrarrojo cercano algo por debajo de 0) ya no queda sin dato, y las sumas de
+  un año con datos en solo una parte de sus días avisan y no entran en la tendencia.
 - **0.5.10** (2026-12-22): el EVI de Sentinel-2 y Landsat, el CLre y el CLreB7 de Sentinel-2 y el MSI de Sentinel-2 y
   Landsat quedan sin dato en los píxeles donde el denominador de su fórmula es casi 0 (nieve en sombra, nubes, laderas
   muy oscuras, agua), que daban valores absurdos. Es el mismo cálculo que llevaba el APK 0.5.9 de la release v0.3.140,

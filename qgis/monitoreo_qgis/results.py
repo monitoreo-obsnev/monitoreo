@@ -55,7 +55,8 @@ RDNBR_COLUMNS = [('region', 'Region'), ('label', 'Class (Miller & Thode 2007)'),
                  ('rdnbr_max', 'RdNBR to'), ('ha', 'Hectares')]
 AREA_COLUMNS = [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome'), ('from_label', 'From (first year)'),
                 ('to_label', 'To (other year)'), ('landcover', 'Land cover'), ('value_from', 'From'),
-                ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes')]
+                ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'),
+                ('coverage', 'Coverage')]
 # the zones: the bands of a fixed layer, or the classes of a categorical layer; of a categorical variable, its majority
 # class in each zone (mode_label)
 ZONE_COLUMNS = [('region', 'Region'), ('zone_label', 'Zone'), ('p25', 'Percentile 25'), ('p50', 'Median'),
