@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.148](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.148) · 2026-12-23 · package 0.3.158
 
 - **Assistant, MCP server** (fix): On some Windows computers, the charts no longer fail with `KeyError: 'WINDIR'`.
 
