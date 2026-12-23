@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.153](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.153) · 2026-12-23 · package 0.3.163
 
 - **Assistant** (fix): A comparison of two periods (e.g. the summers of 2023 to 2025 with those of 2018 to 2022) shows the maps of both, before only those of the reference one: the compared period on the right of a line and the reference one on its left, with the same colours, each the mean of its years, and the dates of both in **Date**. The map of the difference (`compare_map`) offers its two periods too.
 - **Assistant**: The line that compares two maps can be dragged on the map, and the map on its right no longer shows through the one on its left; if their colours differ, each one has its legend.
