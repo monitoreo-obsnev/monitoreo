@@ -730,11 +730,15 @@ A **comparison of two periods** («compare the summers of 2023 to 2025 with thos
 NDVI») opens with the two periods side by side: the reference one on the left of the line and the compared one on the
 right, with the same colours (those of the compared one). Each is the mean of the values of its years (the metric of the
 result in the season of each year), so that every year weighs the same and periods of a different number of years
-compare. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
+compare. The seasons that the period cuts are left out of the map: from 2018 to 2022 there are four complete winters
+(December to February), and the title of the map says its dates. Without a season, the years cut are left out only of
+the sums and the counts of days. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
 over the region the values of each month, and the map those of the whole season: they do not have to give the same
 number. In a map of the difference (`compare_map`), **Period** shows the difference or each of its two periods. Two maps
 side by side do not say whether a change is larger than the variation between years: for that, ask for the comparison in
-[standardized anomalies](Concepts#standardized-anomalies).
+[standardized anomalies](Concepts#standardized-anomalies) (with the trend of the reference taken out, that map is
+against the prediction of the trend, not against the mean that **Period** shows). With two maps on the page, **Add this
+view to the report** keeps both, as two results.
 
 ### Figures for a report
 

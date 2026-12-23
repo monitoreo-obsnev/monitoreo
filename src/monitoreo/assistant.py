@@ -793,11 +793,30 @@ def period_statistic(tool, args):
 	"""The arguments of the map of a whole period of a comparison of ARGS (TOOL: compare_series or compare_map): the
 	statistic that the comparison itself uses. In compare_series, and in the z of compare_map, the mean of the values of
 	each year, so that every year weighs the same whatever its images, and the sums of two periods of a different number
-	of years compare; in the difference of compare_map, its own temporal aggregation."""
+	of years compare (over their complete years: see complete_years); in the difference of compare_map, its own temporal aggregation."""
 	if tool == 'compare_series' or args.get('z'):
 		return {'metric': metric_of(args, 'mean' if tool == 'compare_series' else 'median'), 'temporal': 'annual',
 		        'interannual': 'mean'}
 	return {'metric': metric_of(args, 'median'), **{k: args[k] for k in ('temporal', 'interannual') if args.get(k)}}
+
+
+def complete_years(first, last, season=None, metric=None, today=None):
+	"""(FIRST, LAST) day of a period without the seasons that it cuts, for the mean of its years (period_statistic): from
+	2018 to 2022, the winter (December to February) of 2017-18 has only January and February, and that of 2022-23 only
+	December, and each would weigh as a whole winter (or add less in a sum). Without a SEASON, the years cut are left
+	out only in the metrics that add up (animation.TOTALS). The years that have not ended are cut too. The period as it
+	is, if it has no complete one."""
+	from . import animation
+	if not season and str(metric).strip().lower() not in animation.TOTALS:
+		return first, last
+	today = today or dt.date.today()
+	start, end = dt.date.fromisoformat(first[:10]), dt.date.fromisoformat(last[:10])
+	wide = (dt.date(start.year - 1, 1, 1), dt.date(end.year + 1, 12, 31))
+	whole = [(a, b - dt.timedelta(days=1)) for _, a, b in composite.windows(wide, season)
+	         if a >= start and b - dt.timedelta(days=1) <= min(end, today)]
+	if not whole or len(whole) == len(composite.windows((start, end), season)):  # none complete, or none cut
+		return first, last
+	return whole[0][0].isoformat(), whole[-1][1].isoformat()
 
 
 def main_label(m, args):
@@ -811,7 +830,7 @@ def main_label(m, args):
 	if m['tool'] == 'compare_map' and both:
 		name = 'Standardized anomaly' if a.get('z') else 'Difference'
 		return f"{name} ({report.period_text(both[1]['start'], both[1]['end'])} against {period})"
-	if both:  # compare_series: its map is that of the compared period (see period_map)
+	if m['tool'] == 'map_layer' and both:  # compare_series: its map is that of the compared period (see period_map)
 		return both[1]['label']
 	if m['tool'] == 'trend_map':
 		if a.get('part'):
@@ -1136,7 +1155,7 @@ def receipt(n, title):
 
 
 # what the model gets, after the receipt, of a comparison of two periods: it told the user that there were no maps
-COMPARED = (' The page also prepares the maps of its two periods, over the results: the list Date (or Period) has each '
+COMPARED = (' If Earth Engine can make them, the page also shows the maps of its two periods, over the results: the list Date (or Period) has each '
             'one, and Compare with puts one of them on the left of a line that the user drags on the map.')
 
 
@@ -2292,7 +2311,8 @@ class Assistant:
 		"""The map of the variable over the period of a result over regions, for the map of the page: the area, and
 		the value and series of each pixel; the maps of each of its steps are made when the page asks for them
 		(step_map). That of region_stats is the map of its statistics; that of the others, the median of the last year
-		of the period; that of compare_series, the compared period (the reference one is a step: see map_steps). Its colours are stretched between the percentiles 1 and 99 of its values over the region (or
+		of the period; that of compare_series, the compared period (the reference one is a step: see map_steps).
+		Its colours are stretched between the percentiles 1 and 99 of its values over the region (or
 		the range the user chose, see set_range): if Earth Engine cannot compute them (big areas, long periods), the
 		range of the catalog. The event for the page, or None if Earth Engine cannot make it (the result is there
 		anyway)."""
@@ -2311,7 +2331,9 @@ class Assistant:
 			if a.get('deseasonalize') and (a.get('step') or 'annual') == 'annual':  # the same yearly values
 				args['deseasonalize'] = True
 		elif item['tool'] == 'compare_series' and period_steps(a):
-			args.update(start=a['other_start'], end=a['other_end'], **period_statistic('compare_series', a))
+			args.update(period_statistic('compare_series', a))
+			first, last = complete_years(a['other_start'], a['other_end'], a.get('season'), args['metric'])
+			args.update(start=first, end=last)
 		elif item['tool'] == 'region_stats':
 			args.update({k: a[k] for k in ('metric', 'temporal', 'interannual') if a.get(k) is not None})
 		else:
@@ -2381,6 +2403,9 @@ class Assistant:
 					args.update(start=step['start'], end=step['end'], metric=metric_of(a, 'median'))
 					if step.get('whole'):  # a period of a comparison, with the season of the result, as its map
 						args.update(period_statistic(item['tool'], a), **({'season': a['season']} if a.get('season') else {}))
+						if item['tool'] == 'compare_series':
+							first, last = complete_years(step['start'], step['end'], a.get('season'), args['metric'])
+							args.update(start=first, end=last)
 					elif item['tool'] == 'compare_series':  # the default metric of that tool
 						args.update(metric=metric_of(a, 'mean'))
 					if a.get('where'):
@@ -2398,7 +2423,7 @@ class Assistant:
 				if difference:  # the compared period with the colours of the reference one
 					if key != 'reference':
 						await self.step_map(rid, 'reference')
-					common = common_range(maps['reference'], whole=True) if key != 'reference' else None
+					common = common_range(self.map_of(rid, 'reference')[1], whole=True) if key != 'reference' else None
 				else:
 					common = None if rgb or not key or 'part' in step else common_range(main, args.get('metric'), whole)
 				if common:  # every date with the colours of the map of the result

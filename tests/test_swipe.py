@@ -250,6 +250,7 @@ async function api(path, body) {
     if (body.key === '2020') throw new Error('User memory limit exceeded.');
     return {map: {url: 'step-' + body.key, bounds: BOUNDS, pixel: true}, title: body.key};
   }
+  if (path === '/api/map/range') return {map: {url: 'range', bounds: BOUNDS}, title: 'range'};
   if (path === '/api/map/refresh') return {url: 'fresh-' + body.id + '-' + body.key};
   if (path === '/api/pixel') return {lat: body.lat, lon: body.lon, value: body.id * 10 + (body.key ? 1 : 0), label: 'NDVI', key: null};
 }
@@ -300,6 +301,17 @@ PAGE_STEPS = r"""
   out.dragged = [$('swipe').value, line.style.left, panes.swipe.style.clip, panes.shown.style.clip];
   line.on.pointerup();
   out.released = 'pointermove' in line.on;
+  // other colours: the map on the left is made again with them, and Play leaves it there
+  $('plo').value = '5'; $('phi').value = '95';
+  await $('applyrange').onclick();
+  await wait(10);
+  out.recoloured = [calls.filter(c => c[0] === '/api/map/step' && c[1].key === 'reference').length, Boolean(swiped),
+                    Boolean(maps[3].cache.reference), overlay.url];
+  $('play').onclick();
+  await wait(2);
+  $('play').onclick();
+  out.playing = [$('mapstep').value, swiped && swiped.name];
+  await wait(20);
   showMap(2);
   out.unclipped = [swiped, panes.shown.style.clip];
   $('mapstep').value = '2019';
@@ -340,6 +352,7 @@ def test_the_swipe_and_play_of_the_assistant():
 	assert out['periods'] == ['tiles-3', 'step-reference', 'Left: Reference period (2018-2022) · right: the map shown', [
 		'—', 'Reference period (2018-2022)', 'Date: 2018', '2. NDVI by year', '1. NDVI 2023']]
 	assert out['dragged'] == ['25', '200px', 'rect(0px, 200px, 600px, 0px)', 'rect(0px, 800px, 600px, 200px)']
+	assert out['recoloured'] == [2, True, True, 'range'] and out['playing'] == ['2018', 'dreference']
 	assert out['released'] is False and out['unclipped'] == [None, '']
 	# Play stops at the map that cannot be prepared, said once
 	assert out['play'][0] == 1 and len(out['play'][1]) == 1 and 'Play has stopped' in out['play'][1][0]

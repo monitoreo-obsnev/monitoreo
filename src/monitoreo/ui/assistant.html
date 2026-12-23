@@ -1587,7 +1587,8 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   if (!e || typeof L === 'undefined') return;
   if (!leaflet) {
     leaflet = L.map('map', {zoomControl: true});
-    leaflet.createPane('shown').style.zIndex = 410;  // the map shown, over the base map and under the swipe (420)
+    leaflet.createPane('shown').style.zIndex = 250;  // the map shown, over the base map (200) and under the
+    // map compared (260) and the marker of the pixel (400)
     base = BASES[$('basemap').value]().addTo(leaflet);
     leaflet.on('click', ev => { if (querying) pixelAt(ev.latlng); });
     leaflet.on('move zoom resize', () => clipSwipe());
@@ -1641,6 +1642,7 @@ function display(id, key, m, fit) {  // the map M (that of the result ID or of i
     leaflet.fitBounds([[s, w], [n, east]], {padding: [12, 12]});
     setTimeout(() => leaflet.invalidateSize(), 50);
   }
+  current.shown = top.legend;
   const lg = $('maplegend');
   lg.replaceChildren();
   lg.classList.toggle('classes', Boolean(top.legend && top.legend.classes));
@@ -1695,6 +1697,8 @@ $('applyrange').onclick = async () => {  // the colours of the maps of the resul
     if (current.id === id) {
       $('significant').checked = false;
       display(id, key, key ? shown : e, false);
+      const left = $('swipesel').value;  // the date compared, made again with the same colours
+      if (left[0] === 'd') swipeWith(left);
     }
   } catch (err) { notice('Those colours could not be applied: ' + err.message, true); mapHint(); }
   finally { $('applyrange').disabled = false; }
@@ -1807,7 +1811,9 @@ async function play() {
   while (playing) {
     const n = $('mapstep').options.length;
     if (n < 2) break;
-    $('mapstep').selectedIndex = ($('mapstep').selectedIndex + 1) % n;
+    const next = () => { $('mapstep').selectedIndex = ($('mapstep').selectedIndex + 1) % n; };
+    next();
+    if (n > 2 && swiped && swiped.name === 'd' + $('mapstep').value) next();  // not the date compared, on the left already
     syncSlider();
     if (!await showStep($('mapstep').value)) break;  // a map that could not be prepared: Play stops there (showStep)
     await new Promise(r => setTimeout(r, 1200));
@@ -1841,6 +1847,7 @@ function swipeOptions() {
   $('swipesel').replaceChildren(el('option', {value: '', text: '—'}), ...dates, ...others);
   $('swipesel').value = [...$('swipesel').options].some(o => o.value === keep) ? keep : '';
   if (swiped && $('swipesel').value !== swiped.name) unswipe();  // e.g. the date compared is now the one shown
+  swipeNote();
   $('swipebar').hidden = !current;
 }
 function clipSwipe() {
@@ -1859,6 +1866,14 @@ function unswipe() {
   if (line) line.remove();
   $('swipe').disabled = true;
   $('swipenote').textContent = '';
+}
+function swipeNote() {  // what is on each side of the line, with the legend of the left if its colours are others
+  if (!swiped || !current) return;
+  const name = swiped.name[0] === 'r' ? `${swiped.id}. ${swiped.title}` : stepName(swiped.id, swiped.key);
+  $('swipenote').replaceChildren(el('span', {text: `Left: ${name} · right: the map shown`}));
+  const colours = lg => JSON.stringify(lg && [lg.min, lg.max, lg.palette, lg.unit, lg.classes, lg.text]);
+  if (swiped.legend && colours(swiped.legend) !== colours(current.shown))
+    $('swipenote').append(el('span', {class: 'legend'}, ...legendItems(swiped.legend)));
 }
 function swipeLine() {  // the line between the two maps, dragged on the map as with the slider under it
   const line = el('div', {id: 'swipeline'});
@@ -1890,7 +1905,8 @@ async function swipeWith(value) {
     else if (e.cache[key]) m = e.cache[key];
     else {
       $('swipenote').replaceChildren(el('span', {class: 'spinner'}), 'Preparing the map in Google Earth Engine…');
-      try { m = e.cache[key] = await api('/api/map/step', {id: current.id, key}); }
+      const cache = e.cache;
+      try { m = cache[key] = await api('/api/map/step', {id, key}); }
       catch (err) {
         notice('That map could not be prepared: ' + err.message, true);
         if (current && current.id === id && $('swipesel').value === value) {
@@ -1899,20 +1915,16 @@ async function swipeWith(value) {
         }
         return;
       }
-      if (!current || current.id !== id) return;  // another result is shown now, maybe with a date of the same name
+      if (!current || current.id !== id || e.cache !== cache) return;  // another result is shown now, or other colours
     }
   }
   if (!m || swiped || $('swipesel').value !== value) return;
-  if (!leaflet.getPane('swipe')) leaflet.createPane('swipe').style.zIndex = 420;  // over the map shown (400)
+  if (!leaflet.getPane('swipe')) leaflet.createPane('swipe').style.zIndex = 260;  // over the map shown (250)
   const layer = tiles(id, key, m.map.url, Number($('opacity').value), 'swipe');
-  swiped = {layer, name: value, id, key, map: m.map};
+  swiped = {layer, name: value, id, key, map: m.map, title: m.title, legend: m.legend};
   $('map').append(swipeLine());
   $('swipe').disabled = false;
-  const name = value[0] === 'r' ? `${id}. ${m.title}` : stepName(id, key);
-  $('swipenote').replaceChildren(el('span', {text: `Left: ${name} · right: the map shown`}));
-  const colours = lg => JSON.stringify(lg && [lg.min, lg.max, lg.palette, lg.unit, lg.classes, lg.text]);
-  if (m.legend && colours(m.legend) !== colours(current.legend))  // its own colours: its legend too
-    $('swipenote').append(el('span', {class: 'legend'}, ...legendItems(m.legend)));
+  swipeNote();
   clipSwipe();
 }
 $('swipesel').onchange = () => swipeWith($('swipesel').value);
@@ -1929,10 +1941,13 @@ $('snapshot').onclick = async () => {
   button.disabled = true;
   button.textContent = 'Preparing the view…';
   try {
-    await api('/api/map/snapshot', {id: current.id, key: current.key, bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
-                                    zoom: leaflet.getZoom(), base: $('basemap').value, opacity: Number($('opacity').value),
-                                    marker: marker ? [marker.getLatLng().lng, marker.getLatLng().lat] : null,
-                                    layer: under ? 'both' : overlay && overlay.name.endsWith(RGB) ? 'rgb' : 'index'});  // what is seen
+    const view = {bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
+                  zoom: leaflet.getZoom(), base: $('basemap').value, opacity: Number($('opacity').value),
+                  marker: marker ? [marker.getLatLng().lng, marker.getLatLng().lat] : null};
+    const seen = [{...view, id: current.id, key: current.key,
+                   layer: under ? 'both' : overlay && overlay.name.endsWith(RGB) ? 'rgb' : 'index'}];  // what is seen
+    if (swiped) seen.unshift({...view, id: swiped.id, key: swiped.key, layer: 'index'});  // each side, a result
+    for (const v of seen) await api('/api/map/snapshot', v);
   } catch (e) { notice('The view could not be kept: ' + e.message, true); }
   button.disabled = false;
   button.textContent = 'Add this view to the report';

@@ -1,6 +1,7 @@
 """Tests of the assistant and of its report that need neither Earth Engine nor a language model."""
 
 import asyncio
+import datetime as dt
 import json
 import os
 import threading
@@ -1508,6 +1509,16 @@ def test_the_maps_of_the_two_periods_of_a_comparison():
 	assert calls[0][1]['metric'] == 'median' and 'temporal' not in calls[0][1]  # as the difference itself
 	card, _ = asyncio.run(difference(z=True))
 	assert card['main'].startswith('Standardized anomaly') and calls[0][1]['temporal'] == 'annual'
+
+
+def test_the_maps_of_a_period_have_only_its_complete_seasons():
+	years, today = assistant.complete_years, dt.date(2026, 12, 23)
+	assert years('2018-01-01', '2022-12-31', ['12-01', '02-28'], 'sum', today) == ('2018-12-01', '2022-02-28')
+	assert years('2018-01-01', '2022-12-31', ['06-01', '08-31'], 'mean', today) == ('2018-01-01', '2022-12-31')
+	assert years('2018-09-01', '2022-08-31', None, 'sum', today) == ('2019-01-01', '2021-12-31')
+	assert years('2018-09-01', '2022-08-31', None, 'mean', today) == ('2018-09-01', '2022-08-31')
+	assert years('2024-01-01', '2026-12-31', None, 'sum', today) == ('2024-01-01', '2025-12-31')  # 2026 has not ended
+	assert years('2024-07-01', '2024-07-31', ['06-01', '08-31'], 'mean', today) == ('2024-07-01', '2024-07-31')
 
 
 def test_fixed_layers():
