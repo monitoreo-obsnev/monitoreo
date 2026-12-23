@@ -174,6 +174,7 @@ import functools
 import inspect
 import json
 import os
+import shlex
 import subprocess
 import sys
 import threading
@@ -435,6 +436,26 @@ def _error(e, args):
 		         f"; in the command line, monitoreo image --image {asset} --band {source.get('band')}"
 		         f"{f' --band-reducer {reducer}' if reducer else ''} (a GeoTIFF)")
 	return text
+
+
+def _same_options(args, parser, skip):
+	"""The options of ARGS that a command of PARSER takes too, as they are written after it in a shell: those given (not
+	their defaults), without those of SKIP (their names in ARGS)."""
+	out = []
+	for action in parser._actions:
+		value = getattr(args, action.dest, None)
+		if action.dest in skip or value is None or value == action.default:
+			continue
+		if not action.option_strings:  # VARIABLE
+			out.append(str(value))
+		elif isinstance(action, argparse.BooleanOptionalAction):  # --harmonize, --no-harmonize
+			out.append(action.option_strings[0 if value else -1])
+		elif action.nargs == 0:  # a flag; those of one name (--landsat7, --landsat7-gap) differ in their value
+			if value == action.const:
+				out.append(action.option_strings[0])
+		else:
+			out += [action.option_strings[0], *(str(v) for v in (value if isinstance(value, (list, tuple)) else [value]))]
+	return shlex.join(out)
 
 
 def _source(args, parser):
@@ -1397,6 +1418,9 @@ def _main(argv):
 		if off:
 			areas.error(f"{', '.join(off)}: the pixel filters are for the variables, not for --landcover")
 		args.source = {}
+	if args.cmd == 'anomalies':  # for the command of the map of its strongest episode (see _anomalies)
+		args.map_options = _same_options(args, computes['compare-map'],
+		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution'))
 	if getattr(args, 'season', None) and args.cmd in computes:  # each service of a command with dates takes it
 		args.source['season'] = args.season
 	if args.cmd == 'info' and '/' in args.variable:  # an ID of Earth Engine: not the list of every variable
@@ -2001,8 +2025,7 @@ def _anomalies(args, services, progress):
 		m = maps[res['episodes'].index(strongest)]['map']
 		season = f" --season {' '.join(m['season'])}" if m.get('season') else ''
 		print(f"The map of the strongest episode ({strongest['region']}, {strongest['start']} to {strongest['end']}) "
-		      f"on each pixel: compare-map with the variable, the region and the filters of this command (--quality, --where...) "
-		      f"and --start {m['start']} "
+		      f"on each pixel: monitoreo compare-map {args.map_options} --start {m['start']} "
 		      f"--end {m['end']} --other-start {m['other_start']} --other-end {m['other_end']}{season} "
 		      f"--metric {m['metric']} --z", file=sys.stderr)
 

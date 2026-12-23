@@ -970,7 +970,7 @@ def quality_mask(img, entry, quality):
 def denominator_mask(entry, data, names):
 	"""Mask of the pixels of DATA (the reflectance of an image; NAMES, {name of the formula: its band}) where the
 	formula of ENTRY has a meaning: those whose 'denominator' is at least its 'min_denominator' (the EVI and the MSI of
-	Sentinel-2 and Landsat, the CLre and the CLreB7), or None if the entry has none.
+	Sentinel-2 and Landsat, the CLre, the CLreB7 and the NDCI), or None if the entry has none.
 
 	The denominator of the EVI, NIR + 6 red - 7.5 blue + 1, is about 0.8 or more on vegetation, soil and water, but
 	the blue term takes it to 0 and below on bright targets that the pixel filters miss (above all, snow in the
@@ -986,7 +986,11 @@ def denominator_mask(entry, data, names):
 	(forests on slopes in the shadow, in winter; water). Theirs is 0.01: the uncertainty of a surface reflectance ρ is of
 	the order of 0.005 + 0.05 ρ (Vermote & Kotchenova 2008, https://doi.org/10.1029/2007JD009662), more than half of a
 	reflectance of 0.01, so that below it the ratio is noise. The mean CLre of an area of Peneda-Gerês (15 November 2021
-	to 31 January 2022) goes from 5.0 to 1.3 without 5.7 % of its pixels."""
+	to 31 January 2022) goes from 5.0 to 1.3 without 5.7 % of its pixels.
+
+	The NDCI, a normalized difference of B5 and B4, does not explode (it is between -1 and 1), but in clear, dark water
+	both bands are near 0 and it is noise, often far below 0: -0.56 was the mean of 16 km2 of the Mar Menor in November
+	2021. Its least sum is 0.02, a mean reflectance of 0.01, as above."""
 	if entry.get('min_denominator') is None:
 		return None
 	return data.expression(entry['denominator'], names).gte(entry['min_denominator'])
@@ -1098,13 +1102,14 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 		if topo:
 			data = correct_topography(data, img, region)
 		if kind == 'nd':
+			names = {b: data.select(b) for b in bands}
 			out = data.normalizedDifference(bands)
 		else:
 			names = {name: data.select(b) for name, b in bands.items()}
 			out = data.expression(entry['ft'], names)
-			valid = denominator_mask(entry, data, names)
-			if valid is not None:
-				out = out.updateMask(valid)
+		valid = denominator_mask(entry, data, names)
+		if valid is not None:
+			out = out.updateMask(valid)
 		out = out.toFloat().rename('value')
 		if rgb:
 			out = _with_rgb(img, out, entry, resample, region if topo else None)

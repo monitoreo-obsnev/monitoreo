@@ -130,6 +130,8 @@ Ejecuta `preparar.py` tras actualizar el repositorio `monitoreo` para llevar a l
 
 ## Versiones
 
+- **0.5.11** (2026-12-23): el NDCI de Sentinel-2 queda sin dato en los píxeles de agua clara y oscura, donde la suma del
+  borde rojo y el rojo es menor que 0,02 y el índice era ruido.
 - **0.5.10** (2026-12-22): el EVI de Sentinel-2 y Landsat, el CLre y el CLreB7 de Sentinel-2 y el MSI de Sentinel-2 y
   Landsat quedan sin dato en los píxeles donde el denominador de su fórmula es casi 0 (nieve en sombra, nubes, laderas
   muy oscuras, agua), que daban valores absurdos. Es el mismo cálculo que llevaba el APK 0.5.9 de la release v0.3.140,

@@ -98,3 +98,29 @@ def test_the_tests_in_earth_engine(tmp_path):
 		assert 0 <= r['p_independent'] <= 1 and 0 <= r['p_corrected'] <= 1
 	dois = {x.get('doi') for x in res['references']}
 	assert {'10.1029/WR018i001p00107', '10.1029/WR020i006p00727', '10.1021/es051650b'} <= dois
+
+
+def test_a_warning_with_few_years():
+	"""8 years: the covariances are noisy, and p_corrected may even be below p_independent."""
+	def table(years, regions=('a', 'b')):
+		return trends.combined_rows([{'region': r, 'part': m, 'year': 2000 + y, 'value': (y * m * 7) % 11 + y / 5}
+		                             for r in regions for m in range(1, 13) for y in range(years)], 'monthly')
+	few = trends.combined_warning(table(8))
+	assert 'the seasonal and the regional Kendall tests have 8 years (fewer than 10)' in few
+	assert 'the seasonal Kendall test has 8 years' in trends.combined_warning(table(8, ('a',)))
+	assert trends.combined_warning(table(10)) is None
+	assert trends.combined_warning({'seasonal': [], 'regional': []}) is None
+
+
+def test_the_trend_table_gives_the_warning(monkeypatch):
+	from monitoreo import coverage, services
+	rows = [{'region': 'a', 'part': m, 'year': 2018 + y, 'value': float((y * m * 7) % 11)}
+	        for m in range(1, 13) for y in range(8)]
+	monkeypatch.setattr(services, '_seasonal_rows', lambda *a, **k: (rows, 250))
+	monkeypatch.setattr(services.areas, 'region', lambda r: r)
+	with pytest.warns(coverage.CombinedKendallWarning, match='has 8 years'):
+		res = services.trend_table({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Modis', '2018-01-01', '2025-12-31', step='monthly')
+	assert any('p_corrected' in w for w in res['warnings'])
+	monkeypatch.setattr(services, '_app', 'qgis')  # the plugin does not show these tests
+	res = services.trend_table({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Modis', '2018-01-01', '2025-12-31', step='monthly')
+	assert not any('p_corrected' in w for w in res.get('warnings') or [])

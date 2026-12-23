@@ -348,7 +348,8 @@ on. Ask, for example:
 > chart and the CSV.
 
 The first time Claude uses a MonitorEO tool it will ask your permission; if you always allow it, it will not ask
-again. The tables (CSV), charts (PNG) and maps (GeoTIFF) are saved in the **MonitorEO** folder of your user folder.
+again. The tables (CSV), charts (PNG) and maps (GeoTIFF) are saved in the **MonitorEO** folder of your user folder; the
+names of the files of a computation end in its date, its time and four characters that tell it apart.
 More examples and advice: [Examples](#examples) and [Tips](#tips).
 
 ### If something fails
@@ -404,8 +405,8 @@ The CSV and the chart are in `~/MonitorEO`.
  "title": "LST Modis | 2005-01-01 / 2024-12-31 | trends of the annual mean, spatial mean",
  "unit": "[ºC]",
  "scale": 1000.0,
- "csv": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359.csv",
- "chart": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359.png",
+ "csv": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359-5c1e.csv",
+ "chart": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359-5c1e.png",
  "slope_unit": "[ºC] / year",
  "trends": [
   {"region": "Doñana", "key": "all", "label": "year", "n": 20, "tau": 0.063, "z": 0.389, "p_value": 0.697,

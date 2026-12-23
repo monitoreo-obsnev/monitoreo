@@ -761,8 +761,8 @@ monitoreo anomalies NDVI --sensor Modis --region '{"wdpa_id": 555513}' --start 2
 Las órdenes que escriben ficheros (`image`, `trend-map`, `compare-map`, `figure`, `recovery-map` y `ring`) también
 admiten `--json`: `{"files": [...]}`, cada fichero escrito con lo que es, su README, sus parámetros, su rango, sus
 avisos y sus referencias; y las órdenes con tablas añaden a su JSON los ficheros que escriben. `anomalies --json` tiene
-además `episode_maps`, los argumentos del mapa de cada episodio con `compare-map --z` (y sin `--json` escribe los del
-episodio más fuerte).
+además `episode_maps`, los argumentos del mapa de cada episodio con `compare-map --z` (y sin `--json` escribe la orden
+`compare-map` completa del más fuerte).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'

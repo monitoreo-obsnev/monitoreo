@@ -856,7 +856,7 @@ class _Files:
 
 	def name(self, src, sub, ext=None):
 		stem, e = os.path.splitext(os.path.basename(src))
-		stem = re.sub(r'_\d{8}-\d{6}$', '', stem)  # the time of the files of the MCP server
+		stem = re.sub(r'_\d{8}-\d{6}(-[0-9a-f]{4})?$', '', stem)  # the stamp of the files of the MCP server
 		stem = re.sub(r'[^A-Za-z0-9._-]+', '_', stem).strip('_') or 'file'
 		ext = ext or e.lower()
 		rel, k = f'{sub}/{stem}{ext}', 1

@@ -406,7 +406,7 @@ def test_a_collection_by_its_id_reaches_the_services(faked, mcp, tool, tmp_path)
 		assert 'None' not in name and name.startswith(('TERRACLIMATE_tmmx', 'map_TERRACLIMATE_tmmx',
 		                                               'trend_TERRACLIMATE_tmmx', 'comparison_TERRACLIMATE_tmmx')), name
 	if tool == 'time_series':
-		assert re.fullmatch(r'TERRACLIMATE_tmmx_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}\.csv',
+		assert re.fullmatch(r'TERRACLIMATE_tmmx_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 		                    _files(call)[0])
 		[logged] = [json.loads(x) for x in open(tmp_path / 'calls.jsonl', encoding='utf-8')]  # for publish_report
 		assert {k: logged['args'].get(k) for k in COLLECTION} == COLLECTION and 'variable' not in logged['args']
@@ -418,7 +418,7 @@ def test_an_image_by_its_id_reaches_the_services(faked, mcp, tool):
 	[call] = faked
 	assert {k: call.get(k) for k in IMAGE} == IMAGE and 'collection' not in call
 	for name in _files(call):  # a fixed image: no metric nor dates in its name
-		assert re.fullmatch(r'(map_)?GLO30_DEM_slope_\d{8}-\d{6}\.(png|tif)', name), name
+		assert re.fullmatch(r'(map_)?GLO30_DEM_slope_\d{8}-\d{6}-[0-9a-f]{4}\.(png|tif)', name), name
 
 
 def test_the_server_takes_the_arguments_of_the_data(faked, mcp):
@@ -428,13 +428,13 @@ def test_the_server_takes_the_arguments_of_the_data(faked, mcp):
 	                                                    'band_scale': 0.1, 'unit': 'degC'}))
 	[call] = faked
 	assert (call['image'], call['band'], call['band_scale'], call['unit']) == ('WORLDCLIM/V1/BIO', 'bio01', 0.1, 'degC')
-	assert re.fullmatch(r'BIO_bio01_\d{8}-\d{6}\.tif', _files(call)[0])
+	assert re.fullmatch(r'BIO_bio01_\d{8}-\d{6}-[0-9a-f]{4}\.tif', _files(call)[0])
 	# band_offset too: the land surface temperature of MODIS, in kelvin * 50, in degC; the ID as in the Code Editor
 	lst = {'collection': 'ee.ImageCollection("MODIS/061/MOD11A2")', 'band': 'LST_Day_1km', 'band_scale': 0.02,
 	       'band_offset': -273.15, 'unit': 'degC'}
 	asyncio.run(mcp.server.call_tool('time_series', dict(lst, region=REGION, start=YEARS[0], end=YEARS[1])))
 	assert {k: faked[-1].get(k) for k in lst} == lst  # the services read the ID (assets.normalize)
-	assert re.fullmatch(r'MOD11A2_LST_Day_1km_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}\.csv',
+	assert re.fullmatch(r'MOD11A2_LST_Day_1km_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 	                    _files(faked[-1])[0])
 
 
@@ -445,17 +445,17 @@ def test_several_bands_by_their_id_reach_the_services(faked, mcp, tmp_path):
 	           'unit': 'mm'}
 	mcp.time_series(REGION, **several, start=YEARS[0], end=YEARS[1])
 	assert {k: faked[-1].get(k) for k in several} == several
-	assert re.fullmatch(r'TERRACLIMATE_sum_aet_def_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}\.csv',
+	assert re.fullmatch(r'TERRACLIMATE_sum_aet_def_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 	                    _files(faked[-1])[0])
 	months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 	asyncio.run(mcp.server.call_tool('download_image', {'region': REGION, 'image': 'users/someone/monthly_rain', 'band':
 	                                                    months, 'band_reducer': 'sum', 'unit': 'mm'}))
 	assert (faked[-1]['band'], faked[-1]['band_reducer']) == (months, 'sum')
-	assert re.fullmatch(r'monthly_rain_sum12_jan-dec_\d{8}-\d{6}\.tif', _files(faked[-1])[0])  # more than 3: how many
+	assert re.fullmatch(r'monthly_rain_sum12_jan-dec_\d{8}-\d{6}-[0-9a-f]{4}\.tif', _files(faked[-1])[0])  # more than 3: how many
 	asyncio.run(mcp.server.call_tool('map_layer', {'region': REGION, 'image': 'WORLDCLIM/V1/BIO',
 	                                               'band': 'bio05, bio06', 'band_reducer': 'mean'}))
 	assert (faked[-1]['band'], faked[-1]['band_reducer']) == ('bio05, bio06', 'mean')
-	assert re.fullmatch(r'map_BIO_mean_bio05_bio06_\d{8}-\d{6}\.png', _files(faked[-1])[0])
+	assert re.fullmatch(r'map_BIO_mean_bio05_bio06_\d{8}-\d{6}-[0-9a-f]{4}\.png', _files(faked[-1])[0])
 
 
 def test_the_catalog_still_reaches_the_services(faked, mcp):
@@ -463,12 +463,12 @@ def test_the_catalog_still_reaches_the_services(faked, mcp):
 	mcp.time_series(REGION, 'NDVI', 'Modis', start=YEARS[0], end=YEARS[1], collection='MODIS/061/MOD13Q1')
 	call = faked[-1]
 	assert (call['variable'], call['sensor'], call['collection']) == ('NDVI', 'Modis', 'MODIS/061/MOD13Q1')
-	assert re.fullmatch(r'NDVI_Modis_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}\.csv', _files(call)[0])
+	assert re.fullmatch(r'NDVI_Modis_monthly_mean_2001-01-01_2020-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv', _files(call)[0])
 	assert not {'image', 'band', 'band_scale', 'band_offset', 'unit'} & set(call)
 	mcp.map_layer(REGION, 'ELEVATION', 'Copernicus')  # a fixed layer: no None for its dates
-	assert re.fullmatch(r'map_ELEVATION_Copernicus_median_\d{8}-\d{6}\.png', _files(faked[-1])[0])
+	assert re.fullmatch(r'map_ELEVATION_Copernicus_median_\d{8}-\d{6}-[0-9a-f]{4}\.png', _files(faked[-1])[0])
 	mcp.download_trend(REGION, 'EVI', 'Modis', start=YEARS[0], end=YEARS[1])
-	assert re.fullmatch(r'trend_EVI_Modis_annual_2001-01-01_2020-12-31_\d{8}-\d{6}\.tif', _files(faked[-1])[0])
+	assert re.fullmatch(r'trend_EVI_Modis_annual_2001-01-01_2020-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.tif', _files(faked[-1])[0])
 
 
 @pytest.mark.parametrize('tool, kw, message', [

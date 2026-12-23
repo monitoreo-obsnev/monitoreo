@@ -18,6 +18,7 @@ the Python traceback of each of its threads goes to its stderr (faulthandler). W
 (FastMCP) and 2.x (MCPServer).
 """
 
+import contextvars
 import datetime as dt
 import faulthandler
 import functools
@@ -25,6 +26,7 @@ import inspect
 import json
 import os
 import re
+import secrets
 import sys
 from typing import List, Optional, Union
 
@@ -362,6 +364,7 @@ def tool(fn):
 	def wrapped(*args, **kwargs):
 		if chosen:
 			args, kwargs = services.with_defaults(sig, args, kwargs, defaults)
+		stamp = _stamp.set(_new_stamp())
 		try:
 			out = fn(*args, **kwargs)
 		except ToolError:
@@ -376,6 +379,8 @@ def tool(fn):
 			quota = None if fn.__name__ in NO_QUOTA_WARNING or isinstance(e, (ValueError, KeyError, TypeError)) else \
 				services.quota_warning()  # why it failed, perhaps: Earth Engine in restricted mode
 			raise ToolError(f"{error}{'' if error.endswith('.') else '.'} {quota}" if quota else error) from e
+		finally:
+			_stamp.reset(stamp)
 		_log(fn.__name__, sig, args, kwargs, out)
 		return out if fn.__name__ in NO_QUOTA_WARNING else _quota_warning(out)
 	if chosen:
@@ -425,10 +430,20 @@ def _ready():
 		services.init(warn=False)
 
 
+_stamp = contextvars.ContextVar('stamp', default=None)  # of the files of the call in progress (see tool)
+
+
+def _new_stamp():
+	"""The time and four random hexadecimal digits: clients ask for several computations at once, which in the same second
+	and with the same variable and dates (e.g. two regions) would write over the files of each other."""
+	return f'{dt.datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}'
+
+
 def _out(stem, ext):
+	"""The path in OUTPUT of a file of STEM with EXT: those of a call (CSV, chart...) have the same stamp."""
 	os.makedirs(OUTPUT, exist_ok=True)
 	stem = re.sub(r'[^A-Za-z0-9_-]+', '_', stem).strip('_')[:80]
-	return os.path.join(OUTPUT, f"{stem}_{dt.datetime.now():%Y%m%d-%H%M%S}.{ext}")
+	return os.path.join(OUTPUT, f'{stem}_{_stamp.get() or _new_stamp()}.{ext}')
 
 
 def _stem(*parts):
