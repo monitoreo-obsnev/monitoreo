@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.149](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.149) · 2026-12-23 · package 0.3.159
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The NDCI of Sentinel-2 has no data where the sum of its two bands (B5 and B4) is below 0.02: in clear, dark water both are near 0 and the index was noise, often far below 0 (-0.56 was the mean of 16 km² of the Mar Menor in November 2021). In water rich in chlorophyll nothing changes. The winter values of clear water change, and rest on fewer pixels: compute whole series and trends again, and do not mix them with files downloaded before.
 - **MCP server, Assistant** (fix): Two computations asked for at once, in the same second and with the same variable and dates (e.g. of two regions), no longer write over the files of each other: the names of the files end in four more characters.
