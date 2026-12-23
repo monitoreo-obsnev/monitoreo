@@ -3050,6 +3050,37 @@ var MonitorEO = (function () {
 			isSea(spec.within);
 	}
 
+	// coverage.ORBIT_DRIFT: Terra and Aqua no longer keep the hour of their passes: 'last' year that keeps it, and the
+	// hours of local solar time of 'day' and 'night' until then and in the summer of 2026
+	var ORBIT_DRIFT = {MOD: {satellite: 'Terra', last: 2021, day: ['11:00', '9:15'], night: ['22:00', '20:20']},
+		MYD: {satellite: 'Aqua', last: 2022, day: ['13:05', '15:05'], night: ['2:05', '4:00']}};
+
+	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
+	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
+	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; or null
+	function driftWarning(e, periods, season) {
+		var m = /(?:^|\/)(MOD|MYD)(?:11|21)[A-Z]/.exec(String((e && e.col) || ''));
+		var name = e && (e.custom ? e.band : e.index);
+		name = String((name instanceof Array ? name[0] : name) || '').toUpperCase();
+		if (!m || name.indexOf('LST') !== 0) return null;
+		var drift = ORBIT_DRIFT[m[1]], night = name.indexOf('NIGHT') >= 0, terra = drift.satellite === 'Terra';
+		var last = Math.max.apply(null, periods.map(function (p) {
+			var wins = windows(p, season);
+			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
+		}));
+		if (last <= drift.last) return null;
+		var hours = drift[night ? 'night' : 'day'];
+		var why = terra ? (night ? ', when the surface has cooled less, which adds a false warming' :
+			', when the surface has warmed less, which adds a false cooling') :
+			night ? ', when the surface has cooled more, which adds a false cooling' : '';
+		return 'The orbit of ' + drift.satellite + ' drifts since ' + (drift.last + 1) + ', so MODIS sees the surface ' +
+			(terra ? 'earlier' : 'later') + ' each year: about ' + hours[1] + ' local solar time in the summer of 2026, ' +
+			'instead of ' + hours[0] + ' until ' + drift.last + why + '. Part of a change that reaches ' + last +
+			' comes from the hour, not from the surface: end the period in ' + drift.last + ', or compare with the result ' +
+			'that does. The hour is in the band ' + (night ? 'Night' : 'Day') + '_view_time of ' + e.col +
+			' (band_scale 0.1). The difference between two nearby areas changes less with the hour.';
+	}
+
 	// services.sea_warning: the warning of a variable of the catalog ENTRY without data over the open sea (without sea)
 	// computed over a sea (the region of the parameters SPEC, see isSea), or null
 	function seaWarning(spec, entry) {
@@ -7135,7 +7166,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,

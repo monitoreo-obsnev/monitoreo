@@ -2489,6 +2489,13 @@
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
+	// The warning of the drift of the hour of MODIS in a change between years of the LST (mo.driftWarning) over PERIODS
+	// (default: that of the panel), with those of the computation that is starting
+	function noteDrift(e, periods) {
+		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null);
+		if (text) mo.noteWarning(text);
+	}
+
 	function guarded(f) {
 		return function () {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
@@ -2684,6 +2691,7 @@
 			if (mo.isCategorical(e)) return addClassMap(e, img, name);  // class codes: a colour per class
 		} else if (state.compareOn) {
 			var o = specOf(state.other, state.mapMetric);
+			noteDrift(e, [state.period, state.other]);
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
@@ -2969,6 +2977,7 @@
 				name = title(e, [metricName(state.mapMetric)].concat(e.static ? [] : [s.period.join('/')]));
 			} else {
 				var ts = specOf(null, state.trendMetric);
+				noteDrift(e);
 				var part = state.trendStep === 'annual' ? 0 : state.trendPart;
 				img = mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, null,
 					state.trendTest), 0.05);
@@ -3773,6 +3782,7 @@
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
 		mo.checkDates(s, 'anomalies');
+		noteDrift(e);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -4034,6 +4044,7 @@
 	function compareSeries() {
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
+		noteDrift(e, [state.period, state.other]);
 		var step = state.step;
 		var names = [a.period, b.period].map(function (p) {
 			return p[0].slice(0, 4) === p[1].slice(0, 4) ? p[0].slice(0, 4) : p[0].slice(0, 4) + '-' + p[1].slice(0, 4);
@@ -4175,6 +4186,7 @@
 		if (!ready(e)) return;
 		var s = specOf();
 		enoughYears(s);
+		noteDrift(e);
 		var step = state.trendStep;
 		var des = deseasonalizing();
 		var first = mo.windows(s.period, s.season)[0][0];
@@ -4223,6 +4235,7 @@
 		if (!ready(e)) return;
 		var s = specOf();
 		enoughYears(s);
+		noteDrift(e);
 		var step = state.trendStep;
 		var part = step === 'annual' ? 0 : state.trendPart;
 		if (step === '16-day' && part > 23) part = 23;
@@ -4396,6 +4409,7 @@
 			state.recoveryEq, s.season);
 		var direction = state.recoveryDirection === 'auto' ? null : state.recoveryDirection;
 		mo.checkDates(s, 'recovery metrics');
+		noteDrift(e);
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
 		if (ring) ringOptions();  // its errors before Earth Engine
 		var control = ring ? null : state.recoveryControl;

@@ -180,6 +180,11 @@ def _cited(fn):
 				# as the warnings of the periods, so that the command line and the console show it
 				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
 			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
+			drift = drift_warning(fn.__name__, a)
+			if drift and drift not in (out.get('warnings') or []):
+				out['warnings'] = list(out.get('warnings') or []) + [drift]
+				warnings.warn(drift, coverage.OrbitDriftWarning, stacklevel=2)
+				a['_methods'] = (a['_methods'] or []) + ['orbit_drift']
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -196,6 +201,20 @@ def _cited(fn):
 				warnings.warn(f'MonitorEO could not document the files of {fn.__name__}: {e}')
 		return out
 	return wrapped
+
+
+def drift_warning(tool, args):
+	"""The warning of the drift of the hour of MODIS (coverage.drift_warning) for the call of TOOL with the arguments
+	ARGS, if its result is a change between years (coverage.CHANGES, and area_by_class of a trend) of a land surface
+	temperature of MODIS, of the catalog or by its ID (collection and band); else None."""
+	if tool not in coverage.CHANGES and not (tool == 'area_by_class' and args.get('trend')):
+		return None
+	var = args.get('variable')
+	entry = references._entry(var, args.get('sensor'), args.get('collection')) if var else None
+	collection, name = (entry['col'], entry['index']) if entry else (args.get('collection'), args.get('band'))
+	periods = [[str(a), str(b or dt.date.today())] for a, b in ((args.get('start'), args.get('end')),
+	           (args.get('other_start'), args.get('other_end'))) if a]
+	return coverage.drift_warning(collection, name, periods, args.get('season')) if periods else None
 
 
 def sea_warning(args):

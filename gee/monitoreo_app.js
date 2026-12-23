@@ -22626,6 +22626,37 @@ var MonitorEO = (function () {
 			isSea(spec.within);
 	}
 
+	// coverage.ORBIT_DRIFT: Terra and Aqua no longer keep the hour of their passes: 'last' year that keeps it, and the
+	// hours of local solar time of 'day' and 'night' until then and in the summer of 2026
+	var ORBIT_DRIFT = {MOD: {satellite: 'Terra', last: 2021, day: ['11:00', '9:15'], night: ['22:00', '20:20']},
+		MYD: {satellite: 'Aqua', last: 2022, day: ['13:05', '15:05'], night: ['2:05', '4:00']}};
+
+	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
+	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
+	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; or null
+	function driftWarning(e, periods, season) {
+		var m = /(?:^|\/)(MOD|MYD)(?:11|21)[A-Z]/.exec(String((e && e.col) || ''));
+		var name = e && (e.custom ? e.band : e.index);
+		name = String((name instanceof Array ? name[0] : name) || '').toUpperCase();
+		if (!m || name.indexOf('LST') !== 0) return null;
+		var drift = ORBIT_DRIFT[m[1]], night = name.indexOf('NIGHT') >= 0, terra = drift.satellite === 'Terra';
+		var last = Math.max.apply(null, periods.map(function (p) {
+			var wins = windows(p, season);
+			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
+		}));
+		if (last <= drift.last) return null;
+		var hours = drift[night ? 'night' : 'day'];
+		var why = terra ? (night ? ', when the surface has cooled less, which adds a false warming' :
+			', when the surface has warmed less, which adds a false cooling') :
+			night ? ', when the surface has cooled more, which adds a false cooling' : '';
+		return 'The orbit of ' + drift.satellite + ' drifts since ' + (drift.last + 1) + ', so MODIS sees the surface ' +
+			(terra ? 'earlier' : 'later') + ' each year: about ' + hours[1] + ' local solar time in the summer of 2026, ' +
+			'instead of ' + hours[0] + ' until ' + drift.last + why + '. Part of a change that reaches ' + last +
+			' comes from the hour, not from the surface: end the period in ' + drift.last + ', or compare with the result ' +
+			'that does. The hour is in the band ' + (night ? 'Night' : 'Day') + '_view_time of ' + e.col +
+			' (band_scale 0.1). The difference between two nearby areas changes less with the hour.';
+	}
+
 	// services.sea_warning: the warning of a variable of the catalog ENTRY without data over the open sea (without sea)
 	// computed over a sea (the region of the parameters SPEC, see isSea), or null
 	function seaWarning(spec, entry) {
@@ -26711,7 +26742,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -29276,6 +29307,13 @@ var MonitorEO = (function () {
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
+	// The warning of the drift of the hour of MODIS in a change between years of the LST (mo.driftWarning) over PERIODS
+	// (default: that of the panel), with those of the computation that is starting
+	function noteDrift(e, periods) {
+		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null);
+		if (text) mo.noteWarning(text);
+	}
+
 	function guarded(f) {
 		return function () {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
@@ -29471,6 +29509,7 @@ var MonitorEO = (function () {
 			if (mo.isCategorical(e)) return addClassMap(e, img, name);  // class codes: a colour per class
 		} else if (state.compareOn) {
 			var o = specOf(state.other, state.mapMetric);
+			noteDrift(e, [state.period, state.other]);
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
@@ -29756,6 +29795,7 @@ var MonitorEO = (function () {
 				name = title(e, [metricName(state.mapMetric)].concat(e.static ? [] : [s.period.join('/')]));
 			} else {
 				var ts = specOf(null, state.trendMetric);
+				noteDrift(e);
 				var part = state.trendStep === 'annual' ? 0 : state.trendPart;
 				img = mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, null,
 					state.trendTest), 0.05);
@@ -30560,6 +30600,7 @@ var MonitorEO = (function () {
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
 		mo.checkDates(s, 'anomalies');
+		noteDrift(e);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -30821,6 +30862,7 @@ var MonitorEO = (function () {
 	function compareSeries() {
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
+		noteDrift(e, [state.period, state.other]);
 		var step = state.step;
 		var names = [a.period, b.period].map(function (p) {
 			return p[0].slice(0, 4) === p[1].slice(0, 4) ? p[0].slice(0, 4) : p[0].slice(0, 4) + '-' + p[1].slice(0, 4);
@@ -30962,6 +31004,7 @@ var MonitorEO = (function () {
 		if (!ready(e)) return;
 		var s = specOf();
 		enoughYears(s);
+		noteDrift(e);
 		var step = state.trendStep;
 		var des = deseasonalizing();
 		var first = mo.windows(s.period, s.season)[0][0];
@@ -31010,6 +31053,7 @@ var MonitorEO = (function () {
 		if (!ready(e)) return;
 		var s = specOf();
 		enoughYears(s);
+		noteDrift(e);
 		var step = state.trendStep;
 		var part = step === 'annual' ? 0 : state.trendPart;
 		if (step === '16-day' && part > 23) part = 23;
@@ -31183,6 +31227,7 @@ var MonitorEO = (function () {
 			state.recoveryEq, s.season);
 		var direction = state.recoveryDirection === 'auto' ? null : state.recoveryDirection;
 		mo.checkDates(s, 'recovery metrics');
+		noteDrift(e);
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
 		if (ring) ringOptions();  // its errors before Earth Engine
 		var control = ring ? null : state.recoveryControl;

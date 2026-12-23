@@ -565,6 +565,10 @@
   "landsat7": [
    "roy2016"
   ],
+  "orbit_drift": [
+   "julien2021",
+   "wilson2023"
+  ],
   "control_ring": [
    "austin2009",
    "stuart2010"
@@ -700,6 +704,14 @@
   "wan1996": {
    "citation": "Wan, Z., & Dozier, J. (1996). A generalized split-window algorithm for retrieving land-surface temperature from space. IEEE Transactions on Geoscience and Remote Sensing, 34(4), 892–905.",
    "doi": "10.1109/36.508406"
+  },
+  "julien2021": {
+   "citation": "Julien, Y., & Sobrino, J. A. (2021). NOAA-AVHRR orbital drift correction: Validating methods using MSG-SEVIRI data as a benchmark dataset. Remote Sensing, 13(5), 925.",
+   "doi": "10.3390/rs13050925"
+  },
+  "wilson2023": {
+   "citation": "Wilson, T., Angal, A., & Xiong, X. (2023). Impacts of orbital drift on the MODIS lunar calibration (p. 43). SPIE.",
+   "doi": "10.1117/12.2680308"
   },
   "wan2014": {
    "citation": "Wan, Z. (2014). New refinements and validation of the collection-6 MODIS land-surface temperature/emissivity product. Remote Sensing of Environment, 140, 36–45.",
