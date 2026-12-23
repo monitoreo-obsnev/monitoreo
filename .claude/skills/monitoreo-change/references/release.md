@@ -70,7 +70,9 @@ that started after it gets a warning: it waits for this one).
 4. Push the branch and open the PR of the release at once, like any other change, and merge it when GitHub can merge
    it and the workflow **Tests** is green (the release is approved already). If `main` moved in the meantime, merge it
    into the branch first and check the entries of the changelog again: the PRs merged since go into this release.
-5. After the merge, push an annotated tag on the merge commit,
+5. After the merge, if `gee/` or the catalog changed since the last release, first see the new app start in the Code
+   Editor (step 7, up to its **Run**): a tag is never moved, so an app that does not start is fixed before the tag,
+   not with one more release. Then push an annotated tag on the merge commit,
    `git tag -a v<plugin version> -m "MonitorEO <plugin version>"` and `git push origin v<plugin version>`. If GitHub has
    that tag already (`git ls-remote --tags origin v<plugin version>`), stop and tell the developer: someone else made
    that release, and a tag is never moved. The workflows
@@ -94,9 +96,19 @@ that started after it gets a warning: it waits for this one).
    message says how to restore the repository of the app from the backup (`--replace-backup` only if the developer
    says the history of the backup may go). If the push to the backup fails after the one to the repository of the app,
    the message says so: renew the cookie and run it again, which mirrors it. Another `--repo` (a test) needs its own
-   `--backup`. Then, in the Code Editor with the account of the project: **Apps** > the pencil of **MonitorEO** >
-   **Overwrite from repository script path** `users/monitoreo-obsnev/monitoreo:app` > **UPDATE**. The fallback is to
-   paste `gee/monitoreo_app.js` (wiki page Earth-Engine-app, "For administrators").
+   `--backup`. The push changes the scripts, not yet the public app. Then, in the Code Editor with the account of the
+   project:
+   - **Run it before publishing it.** Open the script `users/monitoreo-obsnev/monitoreo:app` and press **Run**: the
+     panel has to appear, with the version of the release and no error in the **Console**, and a small run of what the
+     release changes has to give a result (it computes in Earth Engine: say so). Earth Engine refuses code that Node,
+     where the tests run, takes: the app of v0.3.150 passed them all and showed only the map («Redefinition of
+     property»). If it does not start, do not press **UPDATE**: fix it with a PR.
+   - **Publish it**: **Apps** > the pencil of **MonitorEO** > **Overwrite from repository script path**
+     `users/monitoreo-obsnev/monitoreo:app` > **UPDATE**. The fallback is to paste `gee/monitoreo_app.js` (wiki page
+     Earth-Engine-app, "For administrators").
+   - **Open the public app**: its panel and its version. If it does not start, tell the developer at once and, with
+     their approval, restore the last version that worked: in the clone, a new commit with the files of its commit
+     (never a forced push), pushed to the repository of the app and to its backup, **Run** and **UPDATE**.
 
 ## Who gets what, and when
 

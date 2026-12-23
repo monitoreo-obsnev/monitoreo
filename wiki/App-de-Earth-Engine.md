@@ -489,8 +489,13 @@ ruta de cada archivo de cookies, y nunca lee ni muestra una cookie.
    commit (`--allow-any` para publicar igualmente); `--dry-run` escribe y hace el commit en el clon y no sube nada.
    `--help` tiene las demás opciones (`--repo`, `--backup`, `--cookies`, `--backup-cookies`, `--cache`,
    `--replace-backup`).
-4. En el Code Editor, con la cuenta del proyecto: **Apps** > el lápiz de **MonitorEO** > código fuente:
+4. En el Code Editor, con la cuenta del proyecto, abre el script `users/monitoreo-obsnev/monitoreo:app` y pulsa
+   **Run**, antes de publicarlo: tiene que aparecer el panel, con la versión nueva y sin errores en la **Console**.
+   Earth Engine rechaza código que Node, donde se ejecutan los tests, admite (la app de la v0.3.150 solo mostraba el
+   mapa). Si no arranca, no la publiques.
+5. **Apps** > el lápiz de **MonitorEO** > código fuente:
    **Overwrite from repository script path** `users/monitoreo-obsnev/monitoreo:app` > **UPDATE**.
+   Después abre la app pública y comprueba que aparece su panel.
 
 **La copia de seguridad nunca pierde una versión.** Antes de subir nada, `push_app.py` lee la copia de seguridad con
 su propia cookie, así que una cookie que no funciona lo para antes de que cambie el repositorio de la app. El `master`
