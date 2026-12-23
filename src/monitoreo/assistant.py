@@ -60,7 +60,7 @@ import zipfile
 
 from . import __released__, __version__, about, areas, catalog, composite, documents, engine, logs, manual, report, services
 from .variable import bands_of, check_rgb, pin_where
-from .steps import PERIOD_MAP, UNITS, map_steps
+from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
 SETTINGS = os.path.join(OUTPUT, 'assistant.json')
@@ -789,6 +789,17 @@ def true_colour(m):
 	return True
 
 
+def period_statistic(tool, args):
+	"""The arguments of the map of a whole period of a comparison of ARGS (TOOL: compare_series or compare_map): the
+	statistic that the comparison itself uses. In compare_series, and in the z of compare_map, the mean of the values of
+	each year, so that every year weighs the same whatever its images, and the sums of two periods of a different number
+	of years compare; in the difference of compare_map, its own temporal aggregation."""
+	if tool == 'compare_series' or args.get('z'):
+		return {'metric': metric_of(args, 'mean' if tool == 'compare_series' else 'median'), 'temporal': 'annual',
+		        'interannual': 'mean'}
+	return {'metric': metric_of(args, 'median'), **{k: args[k] for k in ('temporal', 'interannual') if args.get(k)}}
+
+
 def main_label(m, args):
 	"""The name in the page of the map M of a result of ARGS: its interannual value, its whole period or its last
 	year (a fixed layer: that it has no dates)."""
@@ -796,6 +807,12 @@ def main_label(m, args):
 	if not dated(a):
 		return 'Fixed layer, without dates'
 	period = report.period_text(a['start'], a['end'])
+	both = period_steps(args)
+	if m['tool'] == 'compare_map' and both:
+		name = 'Standardized anomaly' if a.get('z') else 'Difference'
+		return f"{name} ({report.period_text(both[1]['start'], both[1]['end'])} against {period})"
+	if both:  # compare_series: its map is that of the compared period (see period_map)
+		return both[1]['label']
 	if m['tool'] == 'trend_map':
 		if a.get('part'):
 			return next((s['label'] for s in map_steps('trend_map', a) if s['part'] == a['part']), f"Part {a['part']}")
@@ -1116,6 +1133,11 @@ def receipt(n, title):
 	return (f'Done: «{title}» has been computed in Google Earth Engine and the assistant shows it to the user, with its '
 	        f'chart, its table or its map, as result {n} (in Results, on the right). You do not see its values: do not '
 	        'describe or interpret them.')
+
+
+# what the model gets, after the receipt, of a comparison of two periods: it told the user that there were no maps
+COMPARED = (' The page also prepares the maps of its two periods, over the results: the list Date (or Period) has each '
+            'one, and Compare with puts one of them on the left of a line that the user drags on the map.')
 
 
 def told(n, title):
@@ -2257,7 +2279,7 @@ class Assistant:
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
 			                   warnings_text(warned))
 			return
-		self._tool_message(name, receipt(item['id'], item['title']) + (
+		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + warnings_text(warned))
 		if tool in PERIOD_MAP:
@@ -2270,7 +2292,7 @@ class Assistant:
 		"""The map of the variable over the period of a result over regions, for the map of the page: the area, and
 		the value and series of each pixel; the maps of each of its steps are made when the page asks for them
 		(step_map). That of region_stats is the map of its statistics; that of the others, the median of the last year
-		of the period. Its colours are stretched between the percentiles 1 and 99 of its values over the region (or
+		of the period; that of compare_series, the compared period (the reference one is a step: see map_steps). Its colours are stretched between the percentiles 1 and 99 of its values over the region (or
 		the range the user chose, see set_range): if Earth Engine cannot compute them (big areas, long periods), the
 		range of the catalog. The event for the page, or None if Earth Engine cannot make it (the result is there
 		anyway)."""
@@ -2288,6 +2310,8 @@ class Assistant:
 				args['test'] = a['test']
 			if a.get('deseasonalize') and (a.get('step') or 'annual') == 'annual':  # the same yearly values
 				args['deseasonalize'] = True
+		elif item['tool'] == 'compare_series' and period_steps(a):
+			args.update(start=a['other_start'], end=a['other_end'], **period_statistic('compare_series', a))
 		elif item['tool'] == 'region_stats':
 			args.update({k: a[k] for k in ('metric', 'temporal', 'interannual') if a.get(k) is not None})
 		else:
@@ -2308,12 +2332,17 @@ class Assistant:
 		        'title': item['title']}  # in the list of maps, that of the result
 
 	def steps_card(self, item):
-		"""What the page offers of the maps of each step of the result ITEM (see map_steps): {'main', 'steps'}."""
+		"""What the page offers of the maps of each step of the result ITEM (see map_steps): {'main', 'steps'}; in
+		'compare', the step that the page puts at once on the left of its swipe: the reference period of compare_series,
+		against the compared one."""
 		_, m = self.map_of(item['id'])
 		static = report.is_static(item['args'])  # a fixed layer has none, even with the dates that the model gave it
 		item.setdefault('steps', [] if static else map_steps(item['tool'], item['args']))
 		return {'main': main_label(m, item['args']), 'steps': [{k: s[k] for k in ('key', 'label')} for s in item['steps']],
-		        'steps_label': 'Part of the year' if m['tool'] == 'trend_map' else 'Date'}
+		        'steps_label': 'Part of the year' if m['tool'] == 'trend_map' else
+		                       'Period' if item['tool'] == 'compare_map' else 'Date',
+		        **({'compare': 'reference'} if item['tool'] == 'compare_series' and
+		           any(s['key'] == 'reference' for s in item['steps']) else {})}
 
 	async def step_map(self, rid, key, significant=False, rgb=False):
 		"""The map of the step KEY of the result RID (see map_steps; '': the map of the result), made the first time,
@@ -2341,6 +2370,7 @@ class Assistant:
 				if key and not step:
 					raise ValueError('that map does not exist')
 				a = item['args']
+				difference = bool(key) and main['tool'] == 'compare_map'  # its two periods: not the colours of the difference
 				if not key:  # the map of the result
 					tool, args = main['tool'], dict(main['args'])
 				elif 'part' in step:  # the trend of a part of the year
@@ -2349,9 +2379,13 @@ class Assistant:
 					tool = 'rgb_map' if main['tool'] == 'rgb_map' else 'map_layer'
 					args = {k: a[k] for k in ('region', 'variable', 'sensor', 'quality') + SOURCE if a.get(k) is not None}
 					args.update(start=step['start'], end=step['end'], metric=metric_of(a, 'median'))
+					if step.get('whole'):  # a period of a comparison, with the season of the result, as its map
+						args.update(period_statistic(item['tool'], a), **({'season': a['season']} if a.get('season') else {}))
+					elif item['tool'] == 'compare_series':  # the default metric of that tool
+						args.update(metric=metric_of(a, 'mean'))
 					if a.get('where'):
 						args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
-					if not rgb or main['tool'] == 'rgb_map':  # the percentiles (or ends) the model gave to the result
+					if (not rgb or main['tool'] == 'rgb_map') and not difference:  # the percentiles (or ends) the model gave to the result
 						args.update({k: a[k] for k in RANGE if a.get(k) is not None})
 				if significant:  # p < ALPHA, or the false discovery rate that the trend map asked for (Benjamini-Hochberg)
 					fdr = item.get('fdr') or args.get('fdr')  # (a trend map on a point keeps its own arguments)
@@ -2359,8 +2393,14 @@ class Assistant:
 					args.update({'fdr': fdr} if fdr else {'alpha': ALPHA})
 				if rgb:  # the same images in true colour, stretched between the percentiles of their own reflectance
 					tool = 'rgb_map'
-				call = self.map_call(tool, args, None if rgb else item)
-				common = None if rgb or not key or 'part' in step else common_range(main, args.get('metric'))
+				call = self.map_call(tool, args, None if rgb or difference else item)
+				whole = bool(step and step.get('whole'))
+				if difference:  # the compared period with the colours of the reference one
+					if key != 'reference':
+						await self.step_map(rid, 'reference')
+					common = common_range(maps['reference'], whole=True) if key != 'reference' else None
+				else:
+					common = None if rgb or not key or 'part' in step else common_range(main, args.get('metric'), whole)
 				if common:  # every date with the colours of the map of the result
 					call = {k: v for k, v in call.items() if k not in RANGE}
 					call.update(vmin=common[0], vmax=common[1])
@@ -2370,7 +2410,10 @@ class Assistant:
 				if error:
 					raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))
 				maps[name] = {'tool': tool, 'args': args, 'result': json.loads(texts[0]), 'title': self.titled(tool, args)}
-		return {'key': name, **self.map_card(maps[name])}
+		card = self.map_card(maps[name])
+		if main['tool'] == 'compare_map' and key:  # the box «Colours» is that of the difference
+			card['range'] = False
+		return {'key': name, **card}
 
 	def map_call(self, tool, args, item=None):
 		"""The arguments of a call of TOOL (map_layer, trend_map, rgb_map, compare_map) for a map of the page: ARGS with
@@ -3321,16 +3364,17 @@ def stretch_text(result):
 	return st.get('text') or None if isinstance(st, dict) else None
 
 
-def common_range(main, metric=None):
+def common_range(main, metric=None, whole=False):
 	"""(min, max) of the colours of MAIN, the map of a result, for the maps of its dates (step_map), whose METRIC is
 	that of the images of each date, or None: not for the maps of classes, the true colour, nor the metrics that grow
 	with the images or the days (animation.TOTALS: the range of the whole period would be as many times bigger as its
-	dates), which keep their own range."""
+	dates), which keep their own range; but with WHOLE, the map of another whole period of a comparison, those too: both
+	are means of the values of each year (see period_statistic)."""
 	from . import animation
 	res, args = main.get('result') or {}, main.get('args') or {}
 	if main.get('tool') != 'map_layer' or report._map_classes(res) or res.get('min') is None or res.get('max') is None:
 		return None
-	if any(str(m or 'median').strip().lower() in animation.TOTALS for m in (metric, args.get('metric'))):
+	if not whole and any(str(m or 'median').strip().lower() in animation.TOTALS for m in (metric, args.get('metric'))):
 		return None
 	return float(res['min']), float(res['max'])
 

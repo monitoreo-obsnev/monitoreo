@@ -209,6 +209,10 @@ class Elem {
   insertBefore(c, before) { const i = this.children.indexOf(before); this.children.splice(i < 0 ? this.children.length : i, 0, c); }
   append(...c) { this.children.push(...c); c.forEach(x => { if (x.id) dom[x.id] = x; }); }
   remove() { if (dom[this.id] === this) delete dom[this.id]; }
+  addEventListener(ev, f) { (this.on = this.on || {})[ev] = f; }
+  removeEventListener(ev) { delete this.on[ev]; }
+  setPointerCapture() {}
+  getBoundingClientRect() { return {left: 100, width: 800}; }
 }
 const dom = {};
 ['mapsel', 'mapstep', 'steplabel', 'steptitle', 'layerlabel', 'layer', 'maptitle', 'mapbox', 'pixel', 'siglabel',
@@ -233,7 +237,7 @@ const panes = {};
 const map = {on() {}, fitBounds() {}, invalidateSize() {}, getPane: n => panes[n], createPane: n => (panes[n] = {style: {}}),
              getSize: () => ({x: 800, y: 600}), containerPointToLayerPoint: p => Array.isArray(p) ? {x: p[0], y: p[1]} : p,
              latLngToContainerPoint: ll => ({x: ll.x, y: ll.y})};
-const L = {map: () => map, tileLayer: (url, options) => new Layer(url, options),
+const L = {DomEvent: {disableClickPropagation() {}}, map: () => map, tileLayer: (url, options) => new Layer(url, options),
            circleMarker: () => ({addTo() { return this; }, remove() {}})};
 const calls = [], notices = [];
 const notice = t => notices.push(t);
@@ -285,6 +289,22 @@ PAGE_STEPS = r"""
   await wait(10);
   out.sameDate = [$('mapstep').value, $('swipesel').value, swiped && swiped.name, Boolean($('swipeline')),
                   $('swipe').disabled, $('swipenote').textContent];
+  // a comparison of two periods: the reference one at once on the left, and its line dragged on the map
+  addMap({id: 3, title: 'Comparison', map: {url: 'tiles-3', bounds: BOUNDS}, main: 'Compared period (2023-2025)',
+          compare: 'reference', steps: [{key: 'reference', label: 'Reference period (2018-2022)'}, {key: '2018', label: '2018'}]});
+  await wait(10);
+  const line = $('swipeline'), ev = x => ({clientX: x, pointerId: 1, preventDefault() {}, stopPropagation() {}});
+  out.periods = [overlay.url, swiped.layer.url, text($('swipenote')), $('swipesel').options.map(o => o.textContent)];
+  line.on.pointerdown(ev(500));
+  line.on.pointermove(ev(300));
+  out.dragged = [$('swipe').value, line.style.left, panes.swipe.style.clip, panes.shown.style.clip];
+  line.on.pointerup();
+  out.released = 'pointermove' in line.on;
+  showMap(2);
+  out.unclipped = [swiped, panes.shown.style.clip];
+  $('mapstep').value = '2019';
+  await showStep('2019');
+  syncSlider();
   // Play, whose next map (2020) cannot be prepared
   const before = notices.length;
   $('play').onclick();
@@ -316,6 +336,11 @@ def test_the_swipe_and_play_of_the_assistant():
 	# the date compared shown on the right: no swipe left, and the select says so
 	assert out['swipedDate'] == 'd2019'
 	assert out['sameDate'] == ['2019', '', None, False, True, '']
+	# a comparison of two periods opens with both, and its line is dragged on the map: each map only on its side
+	assert out['periods'] == ['tiles-3', 'step-reference', 'Left: Reference period (2018-2022) · right: the map shown', [
+		'—', 'Reference period (2018-2022)', 'Date: 2018', '2. NDVI by year', '1. NDVI 2023']]
+	assert out['dragged'] == ['25', '200px', 'rect(0px, 200px, 600px, 0px)', 'rect(0px, 800px, 600px, 200px)']
+	assert out['released'] is False and out['unclipped'] == [None, '']
 	# Play stops at the map that cannot be prepared, said once
 	assert out['play'][0] == 1 and len(out['play'][1]) == 1 and 'Play has stopped' in out['play'][1][0]
 	assert out['play'][2:] == [None, '▶ Play', 'false', '2019']

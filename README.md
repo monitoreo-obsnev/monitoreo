@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Assistant** (fix): A comparison of two periods (e.g. the summers of 2023 to 2025 with those of 2018 to 2022) shows the maps of both, before only those of the reference one: the compared period on the right of a line and the reference one on its left, with the same colours, each the mean of its years, and the dates of both in **Date**. The map of the difference (`compare_map`) offers its two periods too.
+- **Assistant**: The line that compares two maps can be dragged on the map, and the map on its right no longer shows through the one on its left; if their colours differ, each one has its legend.
+
 ### [v0.3.152](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.152) · 2026-12-23 · package 0.3.162
 
 - **All tools**: The trends, comparisons of periods and anomalies of the land surface temperature of MODIS (`LST`, `LST_NIGHT`, also by the ID of its collection) that go beyond 2021 (Terra) or 2022 (Aqua) warn that the satellite now passes at another hour, which adds a false change: in the summer of 2026 Terra passes at night at about 20:20 instead of 22:00 (local solar time), and Aqua at 4:00 instead of 2:05.

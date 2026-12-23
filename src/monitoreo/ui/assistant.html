@@ -37,7 +37,11 @@ header { width: 100%; max-width: 1600px; margin: 0 auto; padding-left: 16px; pad
 #map { height: 54vh; min-height: 300px; border-radius: 8px; margin-top: 8px; background: var(--soft); position: relative; }
 /* the swipe: the map compared, on the left of the line, over the map shown */
 #swipeline { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; background: #fff;
-             box-shadow: 0 0 3px rgba(0, 0, 0, .6); z-index: 450; pointer-events: none; }
+             box-shadow: 0 0 3px rgba(0, 0, 0, .6); z-index: 450; cursor: ew-resize; touch-action: none; }
+#swipeline::before { content: ''; position: absolute; top: 0; bottom: 0; left: -10px; width: 23px; }  /* easier to grab */
+#swipeline::after { content: '◂ ▸'; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 34px;
+                    height: 34px; border-radius: 50%; background: #fff; color: #333; box-shadow: 0 0 4px rgba(0, 0, 0, .6);
+                    font: 13px/34px system-ui, sans-serif; text-align: center; white-space: nowrap; }
 .swipebar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: .85em; margin-top: 6px; }
 .swipebar input[type=range] { flex: 1; min-width: 120px; }
 .maphead { position: relative; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: .9em; }
@@ -528,7 +532,7 @@ const ES = {
   'OpenDocument spreadsheet': 'Hoja de cálculo OpenDocument',
   'How it is computed': 'Cómo se calcula', 'How to cite it': 'Cómo citarlo', 'See on the map': 'Ver en el mapa',
   'Variable': 'Variable', 'Sensor': 'Sensor', 'Region': 'Región', 'Step': 'Paso', 'Data': 'Datos',
-  'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región',
+  'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Pixels of the region': 'Píxeles de la región',
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
   'Press one to compute with it.': 'Pulsa uno para calcular con él.',
   'Press one to compute over it (IHO sea areas, Marine Regions).': 'Pulsa uno para calcular sobre él (áreas marinas de la IHO, Marine Regions).',
@@ -652,6 +656,10 @@ const PATTERNS = [
   [/^Click on the map to see (.+) \(computed in Google Earth Engine\)\.$/, (m, w) => `Pulsa en el mapa para ver ${tr(w)} (se calcula en Google Earth Engine).`],
   [/^Press «Query pixel» to see (.+)\.$/, (m, w) => `Pulsa «Consultar píxel» para ver ${tr(w)}.`],
   [/^Preparing the map of (.+) in Google Earth Engine…$/, 'Preparando el mapa de $1 en Google Earth Engine…'],
+  [/^Left: (.+) · right: the map shown$/, (m, w) => `Izquierda: ${tr(w)} · derecha: el mapa mostrado`],
+  [/^Reference period \((.+)\)$/, 'Periodo de referencia ($1)'], [/^Compared period \((.+)\)$/, 'Periodo comparado ($1)'],
+  [/^Difference \((.+) against (.+)\)$/, 'Diferencia ($1 frente a $2)'],
+  [/^Standardized anomaly \((.+) against (.+)\)$/, 'Anomalía estandarizada ($1 frente a $2)'],
   [/^ · its (\d+) sea areas as one$/, ' · sus $1 áreas marinas como una'],
   [/^ · no value on (.+) \(pixel without data\)$/, (m, w) => ` · sin valor en ${tr(w)} (píxel sin datos)`],
   [/^Remove the study area «(.+)»\? Its copy in the folder MonitorEO\/capas is deleted\.$/, '¿Quitar la zona de estudio «$1»? Se borra su copia en la carpeta MonitorEO/capas.'],
@@ -1579,6 +1587,7 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   if (!e || typeof L === 'undefined') return;
   if (!leaflet) {
     leaflet = L.map('map', {zoomControl: true});
+    leaflet.createPane('shown').style.zIndex = 410;  // the map shown, over the base map and under the swipe (420)
     base = BASES[$('basemap').value]().addTo(leaflet);
     leaflet.on('click', ev => { if (querying) pixelAt(ev.latlng); });
     leaflet.on('move zoom resize', () => clipSwipe());
@@ -1594,13 +1603,17 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   display(id, '', e, true);
   syncSlider();
   if (e.map.trend && $('significant').checked) showStep('');  // the box stays as it was
+  if (e.compare) {  // a comparison of two periods: the reference one at once on the left of the line
+    $('swipesel').value = 'd' + e.compare;
+    swipeWith('d' + e.compare);
+  }
 }
 
 const RGB = '|rgb';  // in the key of the map of the true colour of the images of a map (as the server)
 const layerMode = () => $('layerlabel').hidden ? 'index' : $('layer').value;  // 'index', 'rgb' or 'both'
 
-function tiles(id, name, url, opacity, pane = 'tilePane') {  // a layer of tiles of Earth Engine (asked for again if
-  const layer = L.tileLayer(url, {opacity, pane, maxZoom: 20,  // they expire), in PANE (that of the swipe: 'swipe')
+function tiles(id, name, url, opacity, pane = 'shown') {  // a layer of tiles of Earth Engine (asked for again if
+  const layer = L.tileLayer(url, {opacity, pane, maxZoom: 20,  // they expire), in PANE ('shown', or 'swipe': the map compared)
                                   attribution: 'MonitorEO · Google Earth Engine'});
   layer.name = name;
   return layer.on('tileerror', () => refreshTiles(id, name)).addTo(leaflet);
@@ -1813,12 +1826,18 @@ $('play').onclick = () => {
 };
 
 // The swipe: another map (of another result, or another date of this one) on the left of a line over the map shown
+function stepName(id, key) {  // the name (in English: the page translates it) of the map KEY of the result ID
+  const e = maps[id], step = (e.steps || []).find(s => s.key === key);
+  return step ? step.label : e.main || 'Whole period';
+}
+const PERIOD = /^(Reference|Compared) period |^(Difference|Standardized anomaly) \(/;  // they say what they are
+const dateName = (id, key) => { const name = stepName(id, key); return PERIOD.test(name) ? name : 'Date: ' + name; };
 function swipeOptions() {
   const keep = $('swipesel').value;
   const others = [...$('mapsel').options].filter(o => current && Number(o.value) !== current.id)
     .map(o => el('option', {value: 'r' + o.value, text: o.textContent}));
   const dates = [...$('mapstep').options].filter(o => current && o.value !== current.key.replace(SIGNIFICANT, ''))
-    .map(o => el('option', {value: 'd' + o.value, text: 'Date: ' + o.textContent}));
+    .map(o => el('option', {value: 'd' + o.value, text: dateName(current.id, o.value)}));
   $('swipesel').replaceChildren(el('option', {value: '', text: '—'}), ...dates, ...others);
   $('swipesel').value = [...$('swipesel').options].some(o => o.value === keep) ? keep : '';
   if (swiped && $('swipesel').value !== swiped.name) unswipe();  // e.g. the date compared is now the one shown
@@ -1830,14 +1849,33 @@ function clipSwipe() {
   const nw = leaflet.containerPointToLayerPoint([0, 0]), se = leaflet.containerPointToLayerPoint(size);
   const left = leaflet.containerPointToLayerPoint([x, 0]).x;
   leaflet.getPane('swipe').style.clip = `rect(${nw.y}px, ${left}px, ${se.y}px, ${nw.x}px)`;
+  // the map shown only on the right: under the other one it would show through its transparency and its gaps
+  leaflet.getPane('shown').style.clip = `rect(${nw.y}px, ${se.x}px, ${se.y}px, ${left}px)`;
   $('swipeline').style.left = x + 'px';
 }
 function unswipe() {
-  if (swiped) { swiped.layer.remove(); swiped = null; }
+  if (swiped) { swiped.layer.remove(); swiped = null; leaflet.getPane('shown').style.clip = ''; }
   const line = $('swipeline');
   if (line) line.remove();
   $('swipe').disabled = true;
   $('swipenote').textContent = '';
+}
+function swipeLine() {  // the line between the two maps, dragged on the map as with the slider under it
+  const line = el('div', {id: 'swipeline'});
+  L.DomEvent.disableClickPropagation(line);  // the map does not move with it, nor queries a pixel
+  const move = ev => {
+    const box = $('map').getBoundingClientRect();
+    $('swipe').value = String(Math.round(Math.min(1, Math.max(0, (ev.clientX - box.left) / box.width)) * 100));
+    clipSwipe();
+  };
+  line.addEventListener('pointerdown', ev => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    line.setPointerCapture(ev.pointerId);
+    line.addEventListener('pointermove', move);
+  });
+  for (const end of ['pointerup', 'pointercancel']) line.addEventListener(end, () => line.removeEventListener('pointermove', move));
+  return line;
 }
 async function swipeWith(value) {
   unswipe();
@@ -1853,16 +1891,28 @@ async function swipeWith(value) {
     else {
       $('swipenote').replaceChildren(el('span', {class: 'spinner'}), 'Preparing the map in Google Earth Engine…');
       try { m = e.cache[key] = await api('/api/map/step', {id: current.id, key}); }
-      catch (err) { notice('That map could not be prepared: ' + err.message, true); $('swipesel').value = ''; return; }
+      catch (err) {
+        notice('That map could not be prepared: ' + err.message, true);
+        if (current && current.id === id && $('swipesel').value === value) {
+          $('swipesel').value = '';
+          $('swipenote').textContent = '';
+        }
+        return;
+      }
+      if (!current || current.id !== id) return;  // another result is shown now, maybe with a date of the same name
     }
   }
-  if (!m || $('swipesel').value !== value) return;
+  if (!m || swiped || $('swipesel').value !== value) return;
   if (!leaflet.getPane('swipe')) leaflet.createPane('swipe').style.zIndex = 420;  // over the map shown (400)
   const layer = tiles(id, key, m.map.url, Number($('opacity').value), 'swipe');
   swiped = {layer, name: value, id, key, map: m.map};
-  $('map').append(el('div', {id: 'swipeline'}));
+  $('map').append(swipeLine());
   $('swipe').disabled = false;
-  $('swipenote').textContent = `Left: ${$('swipesel').selectedOptions[0].textContent.replace(/^Date: /, '')} · right: the map shown`;
+  const name = value[0] === 'r' ? `${id}. ${m.title}` : stepName(id, key);
+  $('swipenote').replaceChildren(el('span', {text: `Left: ${name} · right: the map shown`}));
+  const colours = lg => JSON.stringify(lg && [lg.min, lg.max, lg.palette, lg.unit, lg.classes, lg.text]);
+  if (m.legend && colours(m.legend) !== colours(current.legend))  // its own colours: its legend too
+    $('swipenote').append(el('span', {class: 'legend'}, ...legendItems(m.legend)));
   clipSwipe();
 }
 $('swipesel').onchange = () => swipeWith($('swipesel').value);
