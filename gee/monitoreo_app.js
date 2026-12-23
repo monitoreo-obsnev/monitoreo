@@ -26720,7 +26720,7 @@ var MonitorEO = (function () {
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
-		splitNoData: splitNoData, lowCoverage: lowCoverage, whereMask: whereMask, pairs: pairs, transitionRows: transitionRows,
+		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,

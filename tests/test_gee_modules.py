@@ -618,3 +618,60 @@ def test_core_has_each_name_once():
 		text = f.read()
 	names = re.findall(r'^\tvar (\w+)\s*=', text, re.M) + re.findall(r'^\tfunction (\w+)\s*\(', text, re.M)
 	assert [n for n, c in collections.Counter(names).items() if c > 1] == []
+
+
+# What Earth Engine refuses and Node takes ------------------------------------------------------------------------
+
+TOKEN = re.compile(r'''(?P<skip>\s+|//[^\n]*|/\*.*?\*/)|(?P<text>'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")'''
+                   r'''|(?P<word>[\w$]+(?:\.\d+)?)|(?P<mark>.)''', re.S)
+REGEX = re.compile(r'/(?:[^/\\\[\n]|\\.|\[(?:[^\]\\\n]|\\.)*\])+/[a-z]*')
+BEFORE_VALUE = set('(,=:[!&|?{};+-*%<>~^') | {'return', 'typeof', 'case', 'in', 'else'}  # a / after them opens a regex
+
+
+def _tokens(text):
+	"""(kind, token, line) of the JavaScript TEXT, without spaces nor comments."""
+	at, last = 0, None
+	while at < len(text):
+		found = TOKEN.match(text, at)
+		kind = found.lastgroup
+		if found.group() == '/' and (last is None or last in BEFORE_VALUE):
+			found, kind = REGEX.match(text, at), 'regex'
+		if kind != 'skip':
+			last = found.group() if kind in ('word', 'mark') else ''
+			yield kind, found.group(), text.count('\n', 0, at) + 1 if kind == 'mark' and last in '{}' else at
+		at = found.end()
+
+
+def repeated_keys(text):
+	"""[(key, line where its object starts)] of the keys that an object literal of the JavaScript TEXT has twice."""
+	out, stack, before = [], [], ''  # stack: [closing mark, keys of an object literal (None: other), line, its key next?]
+	for kind, token, line in _tokens(text):
+		top = stack[-1] if stack else None
+		if top and top[1] is not None and top[3] and kind in ('word', 'text'):
+			key = token[1:-1] if kind == 'text' else token
+			if key in top[1]:
+				out.append((key, top[2]))
+			top[1].add(key)
+			top[3] = False
+		elif kind == 'mark' and token in '{[(':
+			literal = token == '{' and before in ('(', ',', '=', ':', '[', '?', '|', '&', 'return')
+			stack.append([{'{': '}', '[': ']', '(': ')'}[token], set() if literal else None, line, literal])
+		elif kind == 'mark' and token in '}])':
+			assert stack.pop()[0] == token
+		elif token == ',' and kind == 'mark' and top and top[1] is not None:
+			top[3] = True
+		before = token if kind in ('word', 'mark') else ''
+	assert not stack
+	return out
+
+
+def test_repeated_keys():
+	assert repeated_keys("var a = {x: 1,\n y: {x: 2, 'z': [1, 2]}, x: 3};") == [('x', 1)]
+	assert repeated_keys("f({'b': 1, b: 2}); function g() { return {c: a / 2, d: /[{,/]x/g, c: '{'}; }") == [('b', 1), ('c', 1)]
+	assert repeated_keys("if (a) { b = 1, b = 2; } var c = {p: d ? e : f, q: {p: 1}, /* p: 2 */ r: g(p, p)};") == []
+
+
+def test_no_object_of_the_app_has_a_key_twice():
+	"""Earth Engine stops with «Redefinition of property» where Node keeps the last one: the app of v0.3.150 did not
+	start, with whereMask twice in what the core gives, and every test in Node passed."""
+	assert {name: found for name, found in ((n, repeated_keys(t)) for n, t in build.modules().items()) if found} == {}

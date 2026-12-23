@@ -96,6 +96,10 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app** (fix): The app starts again: that of v0.3.150 showed only the map, because Earth Engine refused a name repeated in its code.
+
 ### [v0.3.150](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.150) · 2026-12-23 · package 0.3.160
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The NDWI of Landsat over open water: the aerosol filter, on by default, removed much of the water in the images of Landsat 8 and 9 (in the lagoon of Fuente de Piedra, half of it in the spring of 2018: 521 ha instead of 1,016 ha). The QGIS plugin, the Earth Engine app, the field app and `quality={'aerosols': 'auto'}` turn it off for the NDWI of Landsat; the other tools warn when it is on (`{'aerosols': False}`, `--no-aerosols`). Compute again the series of Landsat that reach 2013 or later.
