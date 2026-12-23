@@ -471,8 +471,13 @@ git only the path of each cookie file, and never reads nor prints a cookie.
    `git ls-remote`: a local `origin/main` may be from before the merge) or `gee/` has uncommitted changes
    (`--allow-any` to publish anyway); `--dry-run` writes and commits in the clone and pushes nothing. `--help` has the
    other options (`--repo`, `--backup`, `--cookies`, `--backup-cookies`, `--cache`, `--replace-backup`).
-4. In the Code Editor, with the account of the project: **Apps** > the pencil of **MonitorEO** > source code:
+4. In the Code Editor, with the account of the project, open the script `users/monitoreo-obsnev/monitoreo:app` and
+   press **Run**, before publishing it: the panel has to appear, with the new version and no error in the **Console**.
+   Earth Engine refuses code that Node, where the tests run, takes (the app of v0.3.150 showed only the map). If it
+   does not start, do not publish it.
+5. **Apps** > the pencil of **MonitorEO** > source code:
    **Overwrite from repository script path** `users/monitoreo-obsnev/monitoreo:app` > **UPDATE**.
+   Then open the public app and check that its panel appears.
 
 **The backup never loses a version.** Before pushing anything, `push_app.py` reads the backup with its own cookie, so
 a cookie that does not work stops it before the repository of the app moves. The `master` of the backup only moves
