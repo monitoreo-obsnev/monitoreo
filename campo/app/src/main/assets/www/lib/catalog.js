@@ -23,8 +23,8 @@ var CATALOG = {
     "issue": "En GitHub: público, con una cuenta de GitHub; puedes pegar pantallazos y seguir la respuesta"
    },
    "links": {
-    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.158",
-    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.158"
+    "form": "https://docs.google.com/forms/d/e/1FAIpQLSddJakYhTHL2sVhIQtUX5rC7gYuaAAWYQ4krgFxS3-nzZMg0w/viewform?usp=pp_url&entry.1706228456=Earth+Engine+app+%2F+App+de+Earth+Engine&entry.1533130685=0.3.159",
+    "issue": "https://github.com/monitoreo-obsnev/monitoreo/issues/new/choose?tool=Earth+Engine+app&version=0.3.159"
    }
   },
   "logos": [
@@ -36,7 +36,7 @@ var CATALOG = {
   "name": "MonitorEO-OBSNEV",
   "released": "2026-12-23",
   "repository": "https://github.com/monitoreo-obsnev/monitoreo",
-  "version": "0.3.158"
+  "version": "0.3.159"
  },
  "classes": {
   "biomes": {
@@ -14467,7 +14467,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B5 + B4",
    "dr": "28/03/2017-now",
    "fb": [
     "B5",
@@ -14482,7 +14482,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 1,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.02,
    "minp": 0,
    "offset": 0,
    "pm": [

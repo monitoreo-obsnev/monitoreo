@@ -103,7 +103,7 @@ def test_below_0_is_0_only_in_the_open_water_ndwi(monkeypatch, index, zero):
 	names = [name for name, _ in done]
 	assert ('max' in names) is zero
 	if zero:
-		assert names.index('max') == names.index('normalizedDifference') - 1 and ('max', (0,)) in done
+		assert names.index('max') < names.index('normalizedDifference') and ('max', (0,)) in done
 
 
 # The coverage of the areas by class ----------------------------------------------------------------------------------

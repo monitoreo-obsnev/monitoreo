@@ -3443,10 +3443,10 @@ class MonitorEODock(QDockWidget):
 			self.ring_on.setChecked(False)
 			return []
 		ring = ring_control.check(value)
-		out = [missing(f'{name}.{k}', ring[k], 'the panel matches the pixels of the ring by elevation, without exclude '
-		               'or within') for k in ('exclude', 'within') if ring.get(k)]
-		if ring.get('match') not in (None, ['ELEVATION']):
-			out.append(missing(f'{name}.match', ring['match'], 'the panel matches the pixels of the ring by elevation'))
+		out = [missing(f'{name}.{k}', ring[k], 'the panel computes the ring without exclude or within') for k in ('exclude', 'within') if ring.get(k)]
+		usual = ring_control.check(True)  # what the panel computes: the strata of elevation and aspect, without match
+		out += [missing(f'{name}.{k}', ring[k], 'the panel matches the pixels of the ring by strata of elevation and '
+		                'aspect') for k in ('match', 'strata') if ring[k] != usual[k]]
 		self.ring_on.setChecked(True)
 		self.ring_gap.setValue(float(ring['gap']))
 		self.ring_width.setValue(float(ring['width']))

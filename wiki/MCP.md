@@ -352,7 +352,8 @@ En una conversación nueva, pulsa el botón **+** de la caja de texto > **Connec
 
 La primera vez que Claude use una herramienta de MonitorEO te pedirá permiso; si lo permites siempre, no volverá a
 preguntarlo. Las tablas (CSV), gráficas (PNG) y mapas (GeoTIFF) se guardan en la carpeta
-**MonitorEO** de tu carpeta de usuario. Más ejemplos y consejos: [Ejemplos](#ejemplos) y [Consejos](#consejos).
+**MonitorEO** de tu carpeta de usuario; los nombres de los ficheros de un cálculo acaban en su fecha, su hora y cuatro
+caracteres que los distinguen de los de otro. Más ejemplos y consejos: [Ejemplos](#ejemplos) y [Consejos](#consejos).
 
 ### Si algo falla
 
@@ -406,8 +407,8 @@ válida. El CSV y la gráfica están en `~/MonitorEO`.
  "title": "LST Modis | 2005-01-01 / 2024-12-31 | trends of the annual mean, spatial mean",
  "unit": "[ºC]",
  "scale": 1000.0,
- "csv": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359.csv",
- "chart": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359.png",
+ "csv": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359-5c1e.csv",
+ "chart": "/Users/ana/MonitorEO/trend_LST_Modis_annual_2005-01-01_2024-12-31_20261028-224359-5c1e.png",
  "slope_unit": "[ºC] / year",
  "trends": [
   {"region": "Doñana", "key": "all", "label": "year", "n": 20, "tau": 0.063, "z": 0.389, "p_value": 0.697,

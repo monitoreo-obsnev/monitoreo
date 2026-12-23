@@ -243,7 +243,7 @@ def test_the_mcp_server_computes_the_rdnbr(mcp, burn, tmp_path):
 	                                      index='rdnbr', collection='MODIS/061/MYD09GA'))
 	call = burn[-1]
 	assert (call['index'], call['sensor'], call['collection']) == ('rdnbr', 'Modis', 'MODIS/061/MYD09GA')
-	stem = r'burn_severity_RdNBR_Modis_2021-07-15_2021-08-31_2022-07-15_2022-08-31_\d{8}-\d{6}'
+	stem = r'burn_severity_RdNBR_Modis_2021-07-15_2021-08-31_2022-07-15_2022-08-31_\d{8}-\d{6}-[0-9a-f]{4}'
 	for key, ext in (('path', 'tif'), ('csv', 'csv')):
 		assert os.path.dirname(call[key]) == str(tmp_path)
 		assert re.fullmatch(f'{stem}\\.{ext}', os.path.basename(call[key])), call[key]

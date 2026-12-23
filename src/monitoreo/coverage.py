@@ -77,6 +77,11 @@ class AnomalyReferenceWarning(DataDatesWarning):
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class CombinedKendallWarning(DataDatesWarning):
+	"""The seasonal or regional Kendall test has few years: its p corrected for the correlation is unsure (see
+	trends.combined_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class FewPixelsWarning(DataDatesWarning):
 	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""

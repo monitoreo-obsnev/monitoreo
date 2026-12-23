@@ -176,7 +176,7 @@ def test_the_mcp_server_maps_the_true_colour(mcp, monkeypatch, tmp_path):
 	assert (call['metric'], call['temporal'], call['interannual'], call['quick']) == ('median', 'period', 'mean', False)
 	assert (call['vmin'], call['vmax'], call['where'], call['season']) == (0.02, 0.25, ABOVE, ['06-01', '06-30'])
 	assert os.path.dirname(call['thumbnail']) == str(tmp_path)
-	assert re.fullmatch(r'rgb_NDVI_Sentinel-2_median_2021-06-01_2021-06-30_\d{8}-\d{6}\.png',
+	assert re.fullmatch(r'rgb_NDVI_Sentinel-2_median_2021-06-01_2021-06-30_\d{8}-\d{6}-[0-9a-f]{4}\.png',
 	                    os.path.basename(call['thumbnail']))
 	answer = json.loads(out[0])
 	assert answer['bands'] == ['red', 'green', 'blue'] and (answer['min'], answer['max']) == (0.02, 0.25)
@@ -221,7 +221,7 @@ def test_the_mcp_server_downloads_the_true_colour(mcp, monkeypatch, tmp_path):
 	assert (call['resolution'], call['crs'], call['clip'], call['where'], call['collection']) == \
 	       (60, 'auto', True, ABOVE, None)
 	assert answer['file'] == call['path'] and os.path.dirname(answer['file']) == str(tmp_path)
-	assert re.fullmatch(r'NDVI_Landsat_p50_2021-06-01_2021-06-30_RGB_\d{8}-\d{6}\.tif', os.path.basename(answer['file']))
+	assert re.fullmatch(r'NDVI_Landsat_p50_2021-06-01_2021-06-30_RGB_\d{8}-\d{6}-[0-9a-f]{4}\.tif', os.path.basename(answer['file']))
 	assert answer['bands'] == ['red', 'green', 'blue'] and 'palette' not in answer
 	assert os.path.isfile(answer['readme'])  # the README next to the GeoTIFF, as the other tools
 	assert 'usgs_landsat89' in {r['id'] for r in answer['references']}

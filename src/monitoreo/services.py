@@ -3481,6 +3481,9 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
 	       'ylabel': _ylabel(spec, stat), 'title': title}
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
+	few = trends.combined_warning(out)
+	if few and app() not in ('qgis', 'assistant'):  # they do not show these tests
+		coverage._warn(few, coverage.CombinedKendallWarning)
 	out['_methods'] = [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional')) if out[k]]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
