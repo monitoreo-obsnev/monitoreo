@@ -2426,14 +2426,17 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   el código de la clase (`zone`) y su código y nombre (`zone_label`), sin límites (`zone_from` y `zone_to` vacíos), y
   el gráfico, la mediana de cada clase con sus percentiles. Una capa categórica como la variable da la clase mayoritaria de cada zona, sin
   gráfico.
-- **Estadísticas de cada cubierta del suelo**: con un mapa de cubiertas como zonas (`zones={'landcover': 'CORINE', 'year':
-  2018}`, ver [Máscara de usos del suelo](#máscara-de-usos-del-suelo); sin `year`, el último), cada cubierta general con píxeles en cada
+- **Estadísticas de cada uso del suelo**: con un mapa de usos del suelo como zonas (`zones={'landcover': 'CORINE', 'year':
+  2018}`, ver [Máscara de usos del suelo](#máscara-de-usos-del-suelo); sin `year`, el último), cada uso general con píxeles en cada
   polígono es una zona, p. ej. la LST de una ciudad y la de los cultivos de alrededor en una sola tabla. `classes` deja
-  solo algunas (`'classes': ['built', 'cropland']`). En píxeles más del doble de grandes que los del mapa (el kilómetro de la
-  LST de MODIS sobre los 100 m de CORINE), cada píxel es de su cubierta más frecuente, que puede ocupar menos de la mitad:
-  un píxel del borde de una ciudad mezcla varias. La condición de `where` es más estricta (deja fuera un píxel cuando las
-  cubiertas excluidas ocupan la mitad o más), así que sus números de píxeles no son los mismos. Una diferencia entre dos
-  cubiertas no es solo la de la cubierta: compara altitudes y orientaciones parecidas (`where`).
+  solo algunos (`'classes': ['built', 'cropland']`). En píxeles más del doble de grandes que los del mapa (el kilómetro de la
+  LST de MODIS sobre los 100 m de CORINE), cada píxel es de su uso más frecuente, que puede ocupar menos de la mitad:
+  un píxel del borde de una ciudad mezcla varios. La condición de `where` es más estricta (deja fuera un píxel cuando los
+  usos excluidos ocupan la mitad o más), así que sus números de píxeles no son los mismos. Los mapas de 10 m (WorldCover,
+  Dynamic World) son demasiado finos para los datos de 1 km en regiones grandes: con la LST de MODIS, Dynamic World ya
+  falla en una región de 0,7° de ancho y WorldCover en una de 6° (en una de 4° funciona). Usa CORINE o MODIS en ese
+  caso. Una diferencia entre dos usos no es solo la del uso: compara altitudes y orientaciones
+  parecidas (`where`).
 - **Perfil a lo largo de una línea**: el mapa de una variable a lo largo de una línea (del valle a la cumbre, a través
   de un incendio, a lo largo de un río), cortada en tramos de la misma longitud (100 por defecto, de al menos un píxel
   de los datos): cada tramo recibe la media de los píxeles que cruza (a menos de medio píxel de él) y la **elevación**

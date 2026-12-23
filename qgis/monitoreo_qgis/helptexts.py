@@ -548,7 +548,8 @@ HELP = {
 	'trend_part':
 		'<p>The part of the year that the <b>Trend map</b> paints: a month or a block of 16 days (with <b>Year</b>, '
 		'the whole year).</p>'
-		'<p>The map has six bands per pixel: Sen\'s slope (the one painted, from red, decrease, to green, increase), '
+		'<p>The map has six bands per pixel: Sen\'s slope (the one painted, from red, decrease, to green, increase; '
+		'for a temperature, from blue, cooler, to red, warmer), '
 		'Kendall\'s τ, Z, p-value, intercept (the value of the line in the first year) and number of years with data. '
 		'Query them with <b>Identify Features</b>.</p>'
 		+ manual('QGIS-plugin#6-trends'),

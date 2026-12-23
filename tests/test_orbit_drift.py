@@ -21,6 +21,9 @@ CASES = [
 	(TERRA, 'LST_NIGHT', [['2001-01-01', '2022-03-31']], SUMMER, None),  # its last summer is that of 2021
 	(AQUA, 'LST', [['2003-01-01', '2022-12-31']], None, None),
 	(AQUA, 'LST_NIGHT', [['2003-01-01', '2023-12-31']], None, 2022),
+	('MODIS/061/MOD21A1N', 'LST_1KM', [['2003-01-01', '2024-12-31']], SUMMER, 2021),  # the night in the ID, not in the band
+	('MODIS/061/MOD21A1D', 'LST_1KM', [['2003-01-01', '2024-12-31']], SUMMER, 2021),
+	('MODIS/061/MYD21A1N', 'LST_1KM', [['2003-01-01', '2024-12-31']], None, 2022),
 	(AQUA, 'LST', [['2024-01-01', '2024-12-31'], ['2003-01-01', '2010-12-31']], None, 2022),  # either of the two periods
 ]
 
@@ -32,8 +35,10 @@ def test_the_warning_begins_with_the_drift(col, var, periods, season, last):
 		assert text is None
 		return
 	assert f'drifts since {last + 1}' in text and f'end the period in {last}' in text
-	assert ('Night_view_time' if 'NIGHT' in var else 'Day_view_time') in text and col in text
-	assert ('Terra' in text and 'earlier' in text) if col == TERRA else ('Aqua' in text and 'later' in text)
+	night = 'NIGHT' in var or '21A1N' in col
+	assert f"band {'View_Time' if '21A1' in col else 'Night_view_time' if night else 'Day_view_time'} of {col}" in text
+	assert ('false warming' in text) == (night and '/MOD' in col)
+	assert ('Terra' in text and 'earlier' in text) if '/MOD' in col else ('Aqua' in text and 'later' in text)
 
 
 def test_the_data_by_their_id_and_the_other_variables():
@@ -54,6 +59,8 @@ def test_only_the_changes_between_years():
 	assert services.drift_warning('anomalies', {'collection': TERRA, 'band': 'LST_Day_1km', 'start': '2001-01-01',
 	                                            'end': '2026-12-31'})
 	assert services.drift_warning('area_by_class', dict(args, trend=True)) and not services.drift_warning('area_by_class', args)
+	assert 'Terra' in services.drift_warning('trend_table', {'ref': catalog.find('LST_NIGHT', 'Modis')['ref'], 'start': '2001-01-01',
+	                                                         'end': '2026-12-31'})
 	assert services.drift_warning('time_series', args) is None and services.drift_warning('map_layer', args) is None
 	assert services.drift_warning('trend_table', dict(args, sensor='ECOSTRESS')) is None
 	assert services.drift_warning('trend_table', dict(args, variable='NDVI')) is None
@@ -88,7 +95,8 @@ process.stdout.write(JSON.stringify(input.map(function (c) {
 
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_app_gives_the_same_warning():
-	data = [{'ref': catalog.find(var, 'Modis', col)['ref'], 'periods': periods, 'season': season}
+	data = [dict({'entry': {'custom': True, 'col': col, 'band': var}} if '21A1' in col else
+	             {'ref': catalog.find(var, 'Modis', col)['ref']}, periods=periods, season=season)
 	        for col, var, periods, season, _ in CASES]
 	data.append({'entry': {'custom': True, 'col': TERRA, 'band': 'LST_Day_1km'}, 'periods': [['2001-01-01', '2026-12-31']],
 	             'season': None})

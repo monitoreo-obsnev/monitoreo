@@ -33,6 +33,8 @@ def test_the_ramp_of_each_output():
 	spec = lambda *a, **k: services.make_spec(*a, metric='mean', **k)
 	assert services.diverging(spec('LST_NIGHT', 'Modis', '2001-01-01', '2020-12-31')) is WARM
 	assert services.diverging(spec('NDVI', 'Modis', '2001-01-01', '2020-12-31')) is trends.DIVERGING
+	by_id = services.make_spec(collection='MODIS/061/MOD11A1', band='LST_Day_1km', start='2001-01-01', end='2020-12-31')
+	assert services.diverging(by_id) is WARM  # the LST of MODIS by its ID, without its unit
 	assert [c[2] for c in classes.trend_classes(True)] == ['2166ac', 'bdbdbd', 'b2182b']
 	assert classes.trend_classes() == classes.TREND
 
@@ -46,6 +48,16 @@ def test_the_bands_of_a_report(var, ends):
 	assert bands['direction']['classes'][0]['color'] == ('#2166ac' if var == 'LST' else '#d73027')
 
 
+@pytest.mark.parametrize('args, colours', [
+	({'variable': 'LST', 'sensor': 'Modis'}, ['2166ac', 'bdbdbd', 'b2182b']),
+	({'collection': 'MODIS/061/MOD11A1', 'band': 'LST_Day_1km'}, ['2166ac', 'bdbdbd', 'b2182b']),
+	({'variable': 'NDVI', 'sensor': 'Modis'}, [c[2] for c in classes.TREND])])
+def test_the_areas_of_a_trend_without_their_classes(tmp_path, args, colours):
+	path = tmp_path / 'areas.csv'
+	path.write_text('region,class,label,ha\n' + ''.join(f'A,{c},{label},1\n' for c, label, _ in classes.TREND))
+	assert [c['colour'] for c in publish._area_classes(dict(args, trend=True), str(path))] == colours
+
+
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_same_in_the_app():
 	script = """
@@ -57,7 +69,7 @@ def test_the_same_in_the_app():
 	var mo = global.MonitorEO;
 	console.log(JSON.stringify({all: mo.CATALOG.variables.map(function (e) { return [e.ref, mo.diverging(e)[0]]; }),
 		custom: ['degC', 'mm', ''].map(function (u) { return mo.diverging({custom: true, unit: u})[0]; }),
-		vis: mo.trendVis('slope', -1, 2, mo.diverging(mo.byRef(15))), classes: mo.trendClasses(mo.byRef(15)).map(
+		byId: mo.diverging({custom: true, col: 'MODIS/061/MOD11A1', band: 'LST_Day_1km'})[0], vis: mo.trendVis('slope', -1, 2, mo.diverging(mo.byRef(15))), classes: mo.trendClasses(mo.byRef(15)).map(
 			function (c) { return c[2]; })}));
 	""" % GEE
 	run = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
@@ -65,5 +77,6 @@ def test_the_same_in_the_app():
 	app = json.loads(run.stdout)
 	assert app['all'] == [[e['ref'], trends.diverging(e['index'])[0]] for e in catalog.variables()]
 	assert app['custom'] == [WARM[0], trends.DIVERGING[0], trends.DIVERGING[0]]
+	assert app['byId'] == WARM[0]
 	assert app['vis'] == trends.vis('slope', -1, 2, WARM)
 	assert app['classes'] == [c[2] for c in classes.trend_classes(True)]

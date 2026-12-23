@@ -313,6 +313,23 @@ def test_the_majority_class_of_a_region(monkeypatch, tmp_path):
 	assert labels == ['Region', 'Majority class', 'Pixels'] and rows[0][1] == '12 Mediterranean Forests, Woodlands & Scrub'
 
 
+def test_the_land_covers_kept_as_zones():
+	zones = lambda c: landcover.check_zones({'landcover': 'CORINE', 'year': 2018, 'classes': c})[2]
+	assert zones('trees, built') == zones(['built', 'trees']) == ['trees', 'built']
+	with pytest.raises(ValueError, match='broad land covers to keep'):
+		zones(5)
+	with pytest.raises(ValueError, match='nothing'):
+		zones(['nothing'])
+
+
+def test_a_map_too_fine_for_the_zones():
+	fine, coarse = landcover.find('WorldCover'), landcover.find('CORINE')
+	assert landcover.zone_tiles(fine, 1000) == 16 and landcover.zone_tiles(fine, 10) == 4 == landcover.zone_tiles(coarse, 100)
+	text = landcover.zone_error('Reprojection output too large (10661x7303 pixels).', fine, 1000)
+	assert '10 m pixels of ESA WorldCover to 1000 m' in text and 'CORINE' in text and '10661x7303' in text
+	assert landcover.zone_error('Asset not found', fine, 1000) is None
+
+
 def test_zones_by_land_cover(monkeypatch, tmp_path):
 	"""The zones of a land cover map: its broad land covers with pixels, with the citation of the map and its README."""
 	zones = {'landcover': 'corine', 'year': 2018}
@@ -605,6 +622,8 @@ out.zone = chain(function () { mo.classZone(mo.spec({ref: 150, quality: {}}), ob
 out.covers = [['CORINE', 2018, 1000], ['CORINE', 2018, 100], ['DynamicWorld', 2021, 1000]].map(function (c) {
 	return chain(function () { mo.landcoverZone(mo.landcoverMap(c[0]), c[1], object(), c[2]); });
 });
+out.fine = [mo.zoneTiles(mo.landcoverMap('WorldCover'), 1000), mo.zoneTiles(mo.landcoverMap('CORINE'), 100),
+	mo.zoneError('Too many input pixels', mo.landcoverMap('WorldCover'), 4638.3), mo.zoneError('Other', {m: 10}, 1000)];
 out.conditions = input.conditions.map(function (c) { return attempt(function () { return mo.classCondition(c)[1]; }); });
 out.checks = input.checks.map(function (v) { return attempt(function () { return mo.checkClasses(bio, v); }); });
 out.stats = attempt(function () { mo.checkClassStats(bio, ['mode', 'mean']); });
@@ -680,6 +699,8 @@ def test_the_app_asks_earth_engine_for_the_same_images(app, monkeypatch):
 	assert app['where'][-2:] == [['selfMask'], ['updateMask', '<ee>']]
 	zspec = services.make_spec('BIOME', 'RESOLVE')
 	assert app['zone'] == _chain(monkeypatch, lambda r: services._class_zone(zspec, r, 5000, [12, 4]))
+	fine = landcover.find('WorldCover')
+	assert app['fine'] == [16, 4, landcover.zone_error('Too many input pixels', fine, 4638.3), None]
 	for (key, year, res), js in zip((('CORINE', 2018, 1000), ('CORINE', 2018, 100), ('DynamicWorld', 2021, 1000)),
 	                                app['covers']):  # the broad land covers of a land cover map
 		m, _, keys = landcover.check_zones({'landcover': key, 'year': year})

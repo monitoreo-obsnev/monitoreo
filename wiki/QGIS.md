@@ -515,8 +515,8 @@ primera). Las capas fijas de **Bands of** son la elevación, la pendiente, el TW
 `8, 12` para separar laderas, zonas intermedias y fondos de valle húmedos) y las variables de WorldClim, y también las
 capas categóricas `ECOREGION · RESOLVE` y `BIOME · RESOLVE`: con ellas los cortes salen en gris y cada una de sus clases
 en la región es una zona (la variable en cada ecorregión o bioma). Una capa categórica como variable da la clase
-mayoritaria de cada zona, y no tiene perfil a lo largo de una línea. Con un mapa de cubiertas del suelo (WorldCover,
-CORINE...) y su año, en el lugar de los cortes, cada una de sus cubiertas generales en la región es una zona. Ver
+mayoritaria de cada zona, y no tiene perfil a lo largo de una línea. Con un mapa de usos del suelo (WorldCover,
+CORINE...) y su año, en el lugar de los cortes, cada uno de sus usos generales en la región es una zona. Ver
 [Conceptos](Conceptos#gradientes-franjas-de-altitud-y-perfiles). Con la casilla de **Bands of** sin marcar, **Statistics
 of the region or each band** da las estadísticas del mapa en toda la región, sin franjas: media, desviación típica,
 coeficiente de variación (%), mínimo, percentiles 5, 50 y 95, máximo y píxeles con valor (`region_stats` sin `zones`).

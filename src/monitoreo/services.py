@@ -210,7 +210,8 @@ def drift_warning(tool, args):
 	if tool not in coverage.CHANGES and not (tool == 'area_by_class' and args.get('trend')):
 		return None
 	var = args.get('variable')
-	entry = references._entry(var, args.get('sensor'), args.get('collection')) if var else None
+	entry = references._entry(var, args.get('sensor'), args.get('collection'), args.get('ref')) \
+		if var or args.get('ref') else None
 	collection, name = (entry['col'], entry['index']) if entry else (args.get('collection'), args.get('band'))
 	periods = [[str(a), str(b or dt.date.today())] for a, b in ((args.get('start'), args.get('end')),
 	           (args.get('other_start'), args.get('other_end'))) if a]
@@ -1008,6 +1009,13 @@ def _filtered(spec, name=None):
 	from .report import short_where
 	text = short_where(spec.get('where'), spec.get('exclude_landcover'))
 	return (name or _series_name(spec)) + (f' ({text})' if text else '')
+
+
+def _kept(where):
+	"""The pixels kept by the conditions WHERE in a few words, after a title: ' (ELEVATION from 800 m)', or ''."""
+	from .report import short_where
+	text = short_where(where)
+	return f' ({text})' if text else ''
 
 
 def _title(spec, step=None, metric=None, stat=None, name=None):
@@ -2563,6 +2571,8 @@ def diverging(spec):
 		entry = variable_entry(spec)
 		if entry:
 			return trends.diverging(entry['index'])
+	if coverage.drift_of(spec.get('collection'), spec.get('band')):  # the LST of MODIS by its ID, without its unit
+		return trends.DIVERGING_TEMPERATURE
 	return trends.diverging(unit=spec.get('unit'))
 
 
@@ -2764,9 +2774,17 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 			zentry = variables.entry_of(zspec)
 			zone = _class_zone(zspec, regions.geometry(), scale, zone_cuts['classes'])
 			names_of = None
+		cover = zone_cuts['landcover'][0] if zone_cuts.get('landcover') else None
 		fc = img.addBands(zone).reduceRegions(collection=regions, reducer=red.group(1, 'zone'), **grid,
-		                                      tileScale=4)
-		for f in fc.getInfo()['features']:
+		                                      tileScale=landcover.zone_tiles(cover, scale) if cover else 4)
+		try:
+			features = fc.getInfo()['features']
+		except ee.EEException as e:
+			text = landcover.zone_error(e, cover, scale) if cover else None
+			if text:
+				raise ValueError(text) from e
+			raise
+		for f in features:
 			p = f['properties']
 			for g in sorted(p.get('groups') or [], key=lambda g: int(round(g['zone']))):
 				z = int(round(g['zone']))
@@ -4114,7 +4132,7 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 	burned = {}
 	for r in classes:
 		burned[r['region']] = burned.get(r['region'], 0.0) + (r['ha'] if r['class'] >= 1 else 0.0)
-	title = (f"Burn severity (dNBR, USGS) {sensor} ({metric}) | before {spec['period'][0]} / {spec['period'][1]}, "
+	title = (f"Burn severity (dNBR, USGS) {sensor} ({metric}){_kept(where)} | before {spec['period'][0]} / {spec['period'][1]}, "
 	         f"after {other_start} / {other_end}")
 	out = {'index': 'dNBR', 'classes': classes, 'burned_ha': burned, 'scale': res, 'title': title, 'csv': None,
 	       'file': None, 'bands': None, 'grid': grid.describe(), 'resolution': res, 'native_resolution': native,
@@ -4175,7 +4193,7 @@ def _rbr(region, sensor, start, end, other_start, other_end, metric, season, qua
 	                                             two_periods=True)[2])
 	rbr = fire.rbr(dnbr, before)
 	rows = _burn_stats(rbr, 'rbr', regions, res, grid.crs)
-	title = (f"Relativized Burn Ratio (RBR) {sensor} ({metric}) | before {spec['period'][0]} / {spec['period'][1]}, "
+	title = (f"Relativized Burn Ratio (RBR) {sensor} ({metric}){_kept(where)} | before {spec['period'][0]} / {spec['period'][1]}, "
 	         f"after {other_start} / {other_end}")
 	out = {'index': 'RBR', 'stats': rows, 'scale': res, 'title': title, 'csv': None, 'file': None, 'bands': None,
 	       'grid': grid.describe(), 'resolution': res, 'native_resolution': native, **_offset_answer(offset)}
@@ -4225,7 +4243,7 @@ def _rdnbr(region, sensor, start, end, other_start, other_end, metric, season, q
 	rows = _burn_stats(rdnbr, 'rdnbr', regions, res, grid.crs)
 	col = variables.entry_of(spec)['col']  # MODIS: its product, so that Terra (MOD09GA) and Aqua (MYD09GA) differ
 	product = f" {col.split('/')[-1]}" if str(sensor).lower() == 'modis' else ''
-	title = (f"Burn severity (RdNBR, Miller & Thode 2007) {sensor}{product} ({metric}) | before {spec['period'][0]} / "
+	title = (f"Burn severity (RdNBR, Miller & Thode 2007) {sensor}{product} ({metric}){_kept(where)} | before {spec['period'][0]} / "
 	         f"{spec['period'][1]}, after {other_start} / {other_end}")
 	out = {'index': 'RdNBR', 'classes': classes, 'burned_ha': burned, 'stats': rows, 'scale': res, 'title': title,
 	       'csv': None, 'file': None, 'bands': None, 'grid': grid.describe(), 'resolution': res,

@@ -3190,20 +3190,24 @@
 		var geom = state.region.geometry();
 		var m = mapImage(geom);
 		var scale = mo.autoScale(e, state.info.area);
-		var zone, name;
+		var zone, name, cover;
 		if (z) {
 			var zs = mo.spec({ref: z.ref, quality: {}});
 			mo.used(zs);  // the data of the zones, under the result (services._zone_spec)
 			zone = mo.classZone(zs, geom, scale);
 			name = fmt(t('zoneClassTitle'), m.name, z.index);
 		} else {
-			var cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
+			cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
 			zone = mo.landcoverZone(cover[0], cover[1], geom, scale);
 			name = fmt(t('zoneCoverTitle'), m.name, cover[0].name + ' ' + cover[1]);
 		}
+		function coverErrors(done) {  // what to do when the pixels of the land cover map are too small for the region
+			return function (value, error) { done(value, error && cover ? mo.zoneError(error, cover[0], scale) || error : error); };
+		}
 		var counted = state.mapMetric === 'count';  // the images counted: not the values of the data
 		var id = start();
-		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area).evaluate(guardedAsync(id, function (fc) {
+		mo.zoneStats(m.image, zone, state.region, scale, state.info.crs, e, state.info.area,
+			cover && mo.zoneTiles(cover[0], scale)).evaluate(coverErrors(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
@@ -3214,7 +3218,7 @@
 				})), 'Table'),
 				ui.Label(fmt(t('zoneNote'), num(scale)), SMALL),
 				csvWidget(rows, ['region', 'zone', 'zone_label', 'p25', 'p50', 'p75', 'mean', 'n_pixels'], name, e)]);
-		}));
+		})));
 	}
 
 	// services.region_stats without zones: the statistics REGION_STATS of the map over each feature of the region, a

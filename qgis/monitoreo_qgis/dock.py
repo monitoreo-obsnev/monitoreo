@@ -39,7 +39,7 @@ from monitoreo import (areas, assets, catalog, categorical, classes, fire, landc
                        municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
 from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
-from monitoreo.publish import period_text  # noqa: E402
+from monitoreo.publish import filtered, period_text  # noqa: E402
 
 from .helptexts import HELP, MANUAL, data_help, data_summary, data_use, esc, filters_help, variable_help  # noqa: E402
 from .results import KINDS_TIP, MAP_KINDS, parameters_text  # noqa: E402
@@ -5115,7 +5115,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='areas', label=f"Area by class: {what}", call=parameters.make(analysis, args))
+			res.update(kind='areas', label=filtered(f"Area by class: {what}", args),
+			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
 		self.run_task(f"Area by class of {what}", work, done)
@@ -5168,7 +5169,7 @@ class MonitorEODock(QDockWidget):
 				return services.region_stats(csv=os.path.join(tmp, 'region_stats.csv'), **args)
 
 			def shown(res):
-				res.update(kind='stats', chart=None, label=f'Statistics of {data_name(args)}',
+				res.update(kind='stats', chart=None, label=filtered(f'Statistics of {data_name(args)}', args),
 				           call=parameters.make(analysis, args))
 				self.add_result(res)
 
@@ -5188,7 +5189,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='zones', label=f"Bands of {zones.get('variable') or zones['landcover']}: {data_name(args)}",
+			what = zones.get('variable') or f"the land covers of {landcover.map_of(zones)[0]['key']}"
+			res.update(kind='zones', label=filtered(f'Bands of {what}: {data_name(args)}', args),
 			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
@@ -5242,7 +5244,8 @@ class MonitorEODock(QDockWidget):
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None
-			res.update(kind='transect', label=f"Profile of {data_name(args)}", call=parameters.make(analysis, args))
+			res.update(kind='transect', label=filtered(f"Profile of {data_name(args)}", args),
+			           call=parameters.make(analysis, args))
 			self.add_result(res)
 
 		self.run_task(f"Profile of {data_name(args)}", work, done)
@@ -5270,7 +5273,7 @@ class MonitorEODock(QDockWidget):
 			return services.timelapse(path=path, **args)
 
 		def done(res):
-			res.update(kind='animation', label=f"Animation of {data_name(args)} ({args['step']})",
+			res.update(kind='animation', label=filtered(f"Animation of {data_name(args)} ({args['step']})", args),
 			           call=parameters.make(analysis, args))
 			self.add_result(res)
 

@@ -95,7 +95,7 @@ import warnings
 
 from . import __version__
 from . import about as about_
-from . import anomalies as anomaly, assets, catalog, categorical, composite, figures, fire, maps, references
+from . import anomalies as anomaly, assets, catalog, categorical, composite, coverage, figures, fire, maps, references
 from . import timeseries, trends
 from . import variable as variables
 
@@ -1098,7 +1098,7 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	               args.get('sensor') or ('Sentinel-2' if tool == 'burn_severity' else None), args.get('collection'),
 	               args.get('ref'))
 	ramp = maps.ramp(entry)
-	change = trends.diverging((entry or {}).get('index'), args.get('unit'))  # of a temperature, from blue to red
+	change = _change_ramp(entry, args)  # of a temperature, from blue to red
 	diverging = palette or result.get('palette') or change
 	chosen = result.get('stretch') if isinstance(result.get('stretch'), dict) else {}
 	pct = tuple(chosen.get('percentiles') or maps.STRETCH)  # those the user chose for the map, or 1 and 99
@@ -1489,6 +1489,14 @@ def transition_classes(lang='en'):
 	         'colour': classes.LANDCOVER_COLOURS.get(c['key'])} for c in landcover.classes()]
 
 
+def _change_ramp(entry, args):
+	"""The colours of a change of the variable of the call ARGS (ENTRY: that of the catalog, or None), as services.diverging:
+	from blue to red for a temperature."""
+	if not entry and coverage.drift_of(args.get('collection'), args.get('band')):
+		return trends.DIVERGING_TEMPERATURE
+	return trends.diverging((entry or {}).get('index'), args.get('unit'))
+
+
 def _area_classes(args, path):
 	"""The classes of the CSV of area_by_class PATH ([{class, label, colour}], in their order) with the colours of
 	services.area_by_class, for a result without them (the answer of the MCP server and its log): those of the broad
@@ -1499,8 +1507,8 @@ def _area_classes(args, path):
 	first = {}
 	for r in _read_csv(path):  # each feature has every class, in their order
 		first.setdefault(r['label'], r)
-	trend = {c: colour for c, _, colour in classes.TREND}
 	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
+	trend = {c: colour for c, _, colour in classes.trend_classes(_change_ramp(entry, args) is trends.DIVERGING_TEMPERATURE)}
 	ramp = maps.ramp(entry)  # the data outside the catalog: the default one
 	out = []
 	for i, r in enumerate(first.values()):

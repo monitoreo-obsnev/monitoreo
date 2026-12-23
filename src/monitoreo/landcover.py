@@ -29,6 +29,7 @@ References:
 """
 
 import datetime as dt
+import re
 
 from . import catalog
 
@@ -173,7 +174,9 @@ def check_zones(zones):
 		                 'and year (and classes, the broad land covers to keep), e.g. {"landcover": "CORINE", "year": 2018}')
 	m, year = map_of(zones)
 	kept = zones.get('classes')
-	kept = _keys([kept] if isinstance(kept, str) else kept) if kept else None
+	if kept and not isinstance(kept, (str, list, tuple)):
+		raise ValueError(f"the classes of the zones are the broad land covers to keep, e.g. ['trees', 'built'], not {kept!r}")
+	kept = _keys([k.strip() for k in kept.split(',')] if isinstance(kept, str) else kept) if kept else None
 	return m, year, [c['key'] for c in classes() if codes(m, [c['key']]) and (kept is None or c['key'] in kept)]
 
 
@@ -197,6 +200,21 @@ def zone(m, year, keys, region, res):
 		kept = list(zone_codes(keys))
 		img = img.remap(kept, kept)
 	return img.rename('zone')
+
+
+def zone_tiles(m, res):
+	"""The tileScale of the statistics in the zones of the map M on pixels of RES metres: 16 when they are aggregated
+	(see zone), as Earth Engine reads the pixels of a 10 m map in big tiles, too large from about 0.8° of region with 4."""
+	return 16 if res and res > 2 * float(m['m']) else 4
+
+
+def zone_error(error, m, res):
+	"""The text of the ERROR of Earth Engine when the pixels of the map M are too small for the zones of pixels of RES
+	metres over the region, with what to do; None for another error."""
+	if not re.search(r'Reprojection output too large|Too many input pixels|memory limit', str(error)):
+		return None
+	return (f"Earth Engine cannot aggregate the {float(m['m']):g} m pixels of {m['name']} to {float(res):g} m over this region: "
+	        f'use a land cover map with bigger pixels (CORINE, 100 m; MODIS, 500 m) or a smaller region ({error})')
 
 
 def zones_name(zones, lang='en'):

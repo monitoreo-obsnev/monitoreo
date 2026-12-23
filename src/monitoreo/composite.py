@@ -218,7 +218,7 @@ def check_season(season):
 	name (summer) or a single one."""
 	if not season:
 		return None
-	if isinstance(season, (str, bytes)) or not hasattr(season, '__len__') or len(season) != 2:
+	if not isinstance(season, (list, tuple)) or len(season) != 2:
 		raise ValueError(f'the season is two days, the first and the last one (MM-DD), e.g. ["06-01", "08-31"], not '
 		                 f'{season!r}')
 	return season

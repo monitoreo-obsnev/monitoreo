@@ -2388,8 +2388,10 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   (`'classes': ['built', 'cropland']`). On pixels more than twice as big as those of the map (the 1 km of the LST of MODIS
   over the 100 m of CORINE), each pixel is of its most frequent land cover, which may cover less than half of it: a pixel
   of the edge of a city mixes several. The condition of `where` is stricter (it leaves out a pixel when the land covers
-  excluded cover half of it or more), so its numbers of pixels are not the same. A difference between two land covers is
-  not only that of the cover: compare similar elevations and aspects (`where`).
+  excluded cover half of it or more), so its numbers of pixels are not the same. The maps of 10 m (WorldCover, Dynamic
+  World) are too fine for data of 1 km over large regions: with the LST of MODIS, Dynamic World already fails over a region
+  0.7° wide and WorldCover over one of 6° (it works over 4°). Use CORINE or MODIS there. A difference between two land covers is not only that of the cover: compare similar elevations and aspects
+  (`where`).
 - **Profile along a line**: the map of a variable along a line (from the valley to the summit, across a fire, along a
   river), cut in segments of the same length (100 by default, at least a pixel of the data long): each segment gets the
   mean of the pixels it crosses (within half a pixel of it) and the mean **elevation** of the Copernicus DEM, so that

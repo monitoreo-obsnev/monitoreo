@@ -442,7 +442,8 @@ def drift_of(collection, name):
 	m = LST_OF_MODIS.search(str(collection or ''))
 	if not m or not str(name or '').upper().startswith('LST'):
 		return None
-	return ORBIT_DRIFT[m.group(1)], 'NIGHT' in str(name).upper()
+	# the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
+	return ORBIT_DRIFT[m.group(1)], 'NIGHT' in str(name).upper() or bool(re.search(r'21A1N\b', str(collection)))
 
 
 def drift_warning(collection, name, periods, season=None):
@@ -463,7 +464,7 @@ def drift_warning(collection, name, periods, season=None):
 	       ('Terra', False): ', when the surface has warmed less, which adds a false cooling',
 	       ('Aqua', True): ', when the surface has cooled more, which adds a false cooling'}.get(
 		(drift['satellite'], night), '')
-	band = f"{'Night' if night else 'Day'}_view_time"
+	band = 'View_Time' if re.search(r'21A1[DN]\b', str(collection)) else f"{'Night' if night else 'Day'}_view_time"
 	return (f"The orbit of {drift['satellite']} drifts since {drift['last'] + 1}, so MODIS sees the surface "
 	        f"{'earlier' if drift['satellite'] == 'Terra' else 'later'} each year: about {now} local solar time in the "
 	        f"summer of 2026, instead of {before} until {drift['last']}{why}. Part of a change that reaches {last.year} comes "

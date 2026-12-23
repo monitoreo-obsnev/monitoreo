@@ -2375,6 +2375,20 @@ var MonitorEO = (function () {
 		return img.toInt().rename('zone');
 	}
 
+	// landcover.zone_tiles: the tileScale of the statistics in the zones of the map M on pixels of RES metres
+	function zoneTiles(m, res) {
+		return res && res > 2 * Number(m.m) ? 16 : 4;
+	}
+
+	// landcover.zone_error: the text of the ERROR of Earth Engine when the pixels of the map M are too small for the zones
+	// of pixels of RES metres over the region, with what to do; null for another error
+	function zoneError(error, m, res) {
+		if (!/Reprojection output too large|Too many input pixels|memory limit/.test(String(error))) return null;
+		return 'Earth Engine cannot aggregate the ' + Number(m.m) + ' m pixels of ' + m.name + ' to ' +
+			Number(Number(res).toPrecision(6)) + ' m over this region: use a land cover map with bigger pixels (CORINE, 100 m; ' +
+			'MODIS, 500 m) or a smaller region (' + error + ')';
+	}
+
 	// landcover.text: the land cover condition C in words, in LANG
 	function landcoverText(c, lang) {
 		var x = landcoverCheck(c);
@@ -3095,15 +3109,25 @@ var MonitorEO = (function () {
 	var ORBIT_DRIFT = {MOD: {satellite: 'Terra', last: 2021, day: ['11:00', '9:15'], night: ['22:00', '20:20']},
 		MYD: {satellite: 'Aqua', last: 2022, day: ['13:05', '15:05'], night: ['2:05', '4:00']}};
 
+	// coverage.drift_of: [match, 'MOD' or 'MYD', name in capitals] if the entry E, of the catalog or by its ID, is a land
+	// surface temperature of MODIS; or null
+	function lstOfModis(e) {
+		var m = /(?:^|\/)(MOD|MYD)(?:11|21)[A-Z]/.exec(String((e && e.col) || ''));
+		var name = e && (e.custom ? e.band : e.index);
+		name = String((name instanceof Array ? name[0] : name) || '').toUpperCase();
+		return m && name.indexOf('LST') === 0 ? [m[0], m[1], name] : null;
+	}
+
 	// coverage.drift_warning: the warning that a change between years (a trend, a comparison of periods, anomalies) of
 	// the land surface temperature of MODIS (that of the entry E, of the catalog or by its ID) over PERIODS ([[start,
 	// end], ...], with SEASON) reaches the years in which its satellite passes at another hour; or null
 	function driftWarning(e, periods, season) {
-		var m = /(?:^|\/)(MOD|MYD)(?:11|21)[A-Z]/.exec(String((e && e.col) || ''));
-		var name = e && (e.custom ? e.band : e.index);
-		name = String((name instanceof Array ? name[0] : name) || '').toUpperCase();
-		if (!m || name.indexOf('LST') !== 0) return null;
-		var drift = ORBIT_DRIFT[m[1]], night = name.indexOf('NIGHT') >= 0, terra = drift.satellite === 'Terra';
+		var m = lstOfModis(e);
+		if (!m) return null;
+		var name = String(m[2]);
+		// the products 21A1D and 21A1N, of the day and of the night, have the same band, LST_1KM
+		var drift = ORBIT_DRIFT[m[1]], night = name.indexOf('NIGHT') >= 0 || /21A1N\b/.test(e.col);
+		var terra = drift.satellite === 'Terra';
 		var last = Math.max.apply(null, periods.map(function (p) {
 			var wins = windows(p, season);
 			return Number(iso(addDays(wins[wins.length - 1][2], -1)).slice(0, 4));
@@ -3117,7 +3141,8 @@ var MonitorEO = (function () {
 			(terra ? 'earlier' : 'later') + ' each year: about ' + hours[1] + ' local solar time in the summer of 2026, ' +
 			'instead of ' + hours[0] + ' until ' + drift.last + why + '. Part of a change that reaches ' + last +
 			' comes from the hour, not from the surface: end the period in ' + drift.last + ', or compare with the result ' +
-			'that does. The hour is in the band ' + (night ? 'Night' : 'Day') + '_view_time of ' + e.col +
+			'that does. The hour is in the band ' + (/21A1[DN]\b/.test(e.col) ? 'View_Time' : (night ? 'Night' : 'Day') +
+			'_view_time') + ' of ' + e.col +
 			' (band_scale 0.1). The difference between two nearby areas changes less with the hour.';
 	}
 
@@ -3563,12 +3588,13 @@ var MonitorEO = (function () {
 
 	// The grouped statistics (ZONE_STATS and the count) of the image VALUE in each zone of ZONE over each feature, to
 	// evaluate
-	// (ENTRY: that of VALUE, and AREA, that of the biggest region: for the grid, see gridArgs)
-	function zoneStats(value, zone, regions, scale, crs, entry, area) {
+	// (ENTRY: that of VALUE, and AREA, that of the biggest region: for the grid, see gridArgs; TILES: the tileScale, 4 by
+	// default, see zoneTiles)
+	function zoneStats(value, zone, regions, scale, crs, entry, area, tiles) {
 		var red = ee.Reducer.percentile([25, 50, 75]).combine(ee.Reducer.mean(), '', true)
 			.combine(ee.Reducer.count(), '', true);
 		return ee.Image(value).rename('value').addBands(zone).reduceRegions(withGrid({collection: regions,
-			reducer: red.group(1, 'zone'), tileScale: 4}, gridArgs(entry, scale, crs, area)));
+			reducer: red.group(1, 'zone'), tileScale: tiles || 4}, gridArgs(entry, scale, crs, area)));
 	}
 
 	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
@@ -4375,6 +4401,7 @@ var MonitorEO = (function () {
 	function diverging(e) {
 		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
 			TEMPERATURES.indexOf(e.index) >= 0);
+		warm = warm || (e && e.custom && lstOfModis(e));  // by its ID, without its unit
 		return warm ? DIVERGING_TEMPERATURE : DIVERGING;
 	}
 	var P_VALUE = ['0571b0', '92c5de', 'f7f7f7'];
@@ -7213,7 +7240,7 @@ var MonitorEO = (function () {
 		LANDCOVER_SHARE: LANDCOVER_SHARE, landcoverClasses: landcoverClasses, landcoverMaps: landcoverMaps,
 		landcoverMap: landcoverMap, landcoverYears: landcoverYears, landcoverDefaultYear: landcoverDefaultYear,
 		isLandcover: isLandcover, landcoverCheck: landcoverCheck, landcoverCodes: landcoverCodes,
-		landcoverMapOf: landcoverMapOf, landcoverZone: landcoverZone,
+		landcoverMapOf: landcoverMapOf, landcoverZone: landcoverZone, zoneTiles: zoneTiles, zoneError: zoneError,
 		landcoverSource: landcoverSource, landcoverKeep: landcoverKeep, landcoverText: landcoverText, landcoverShort: landcoverShort,
 		CLASS_SHARE: CLASS_SHARE, CLASS_STATS: CLASS_STATS, CLASS_GAP: CLASS_GAP, classTable: classTable,
 		isCategorical: isCategorical, classCodes: classCodes, categoryName: categoryName, categoryLabel: categoryLabel,
