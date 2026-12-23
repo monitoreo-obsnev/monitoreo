@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.151](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.151) · 2026-12-23 · package 0.3.161
 
 - **Earth Engine app** (fix): The app starts again: that of v0.3.150 showed only the map, because Earth Engine refused a name repeated in its code.
 
