@@ -760,7 +760,7 @@ The commands that write files (`image`, `trend-map`, `compare-map`, `figure`, `r
 `--json` too: `{"files": [...]}`, each file written with what it is, its README, its parameters, its range, its
 warnings and its references; and the commands with tables add to their JSON the files they write. `anomalies --json`
 also has `episode_maps`, the arguments of the map of each episode with `compare-map --z` (and without `--json` it
-prints those of the strongest one).
+prints the whole `compare-map` command of the strongest one).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'

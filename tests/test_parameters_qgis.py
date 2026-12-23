@@ -440,6 +440,17 @@ def test_the_trends_the_map_and_the_exports(plugin, monkeypatch, tmp_path, fake)
 	assert analysis == 'time_series_to_drive' and args['step'] == 'monthly'
 
 
+def test_the_ring_of_the_panel_is_taken_back_without_warnings(plugin, monkeypatch, tmp_path):
+	"""Its default ring, matched by strata, was «Not applied: ring.match ([])»; what the panel cannot compute is said."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	for ring in (True, {'gap': 200, 'width': 1000}, {'strata': {'elevation_step': 100, 'aspect_classes': 8}}):
+		assert plugin.dock.MonitorEODock.put_ring(panel, ring, {}, 'ring') == [] and panel.ring_on.isChecked()
+	for ring, key in (({'match': ['SLOPE']}, 'match'), ({'strata': False}, 'strata'),
+	                  ({'strata': {'elevation_step': 50}}, 'strata'), ({'exclude': {'effis_id': 1}}, 'exclude')):
+		out = plugin.dock.MonitorEODock.put_ring(panel, ring, {}, 'ring')
+		assert any(f'ring.{key}' in str(x) for x in out), (ring, out)
+
+
 def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, monkeypatch, tmp_path, fake):
 	"""What the Earth Engine app has too: the control ring of the series, the standardized anomalies, the recovery after
 	a disturbance (with its ring as the control), the trends of the years from their months, the difference of two

@@ -14467,7 +14467,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B5 + B4",
    "dr": "28/03/2017-now",
    "fb": [
     "B5",
@@ -14482,7 +14482,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 1,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.02,
    "minp": 0,
    "offset": 0,
    "pm": [

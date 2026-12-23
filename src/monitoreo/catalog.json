@@ -12,7 +12,7 @@
   "dr": "dates",
   "unit": "unit",
   "ft": "formula: a band, an expression of the bands, N(b1,b2) for the normalized difference, SCF(green,nir,swir1) for the snow of the snow cover frequency (sensors.SCF), or TWI(elevation band,upstream area band) for the topographic wetness index of MERIT Hydro, TWI(elv,upa) (sensors.TWI)",
-  "denominator": "the denominator of the formula ft, with the same band names, for min_denominator (EVI and MSI of Sentinel-2 and Landsat, CLre and CLreB7)",
+  "denominator": "the denominator of the formula ft, with the same band names, for min_denominator (EVI and MSI of Sentinel-2 and Landsat, CLre, CLreB7 and NDCI)",
   "min_denominator": "the pixels of each image whose denominator is below it have no data (see sensors.denominator_mask)",
   "scale": "scale factor of the bands",
   "offset": "offset of the bands",
@@ -3304,6 +3304,11 @@
    "de": "now",
    "vname": "Índice de clorofila de diferencia normalizada",
    "ft": "N(B5,B4)",
+   "denominator": "B5 + B4",
+   "min_denominator": 0.02,
+   "notes": {
+    "ft": "No data where the sum of the red edge (B5) and the red (B4) is below 0.02, a mean reflectance of 0.01, about twice the uncertainty of a surface reflectance: in clear, dark water both are near 0 and the ratio is noise, often far below 0. The threshold is of MonitorEO."
+   },
    "f": "(B5 - B4) / (B5 + B4)",
    "fe": 0,
    "QA": "#",

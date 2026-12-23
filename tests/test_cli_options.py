@@ -147,3 +147,49 @@ def test_the_recovery_map_takes_the_data_of_earth_engine_by_its_id(calls):
 	for wrong in (['NBR', '--sensor', 'Sentinel-2', '--band', 'B4'], ['--collection', 'IDAHO_EPSCOR/TERRACLIMATE']):
 		with pytest.raises(SystemExit):  # a variable with --band, or a collection without it: errors before Earth Engine
 			cli.main(['recovery-map', *wrong, *DATES, '--region', REGION, '--event', '2020-07-01'])
+
+
+def test_the_map_of_the_strongest_episode_is_a_whole_command(monkeypatch, capsys):
+	"""The command that anomalies suggests has the region, the conditions and the filters given, and compare-map takes it."""
+	import shlex
+	episode = {'region': 'a', 'start': '2022-05-01', 'end': '2022-05-01', 'peak': -2.2}
+	where = {'start': '2017-04-01', 'end': '2026-11-30', 'other_start': '2022-01-01', 'other_end': '2022-12-31',
+	         'season': ['05-01', '05-31'], 'metric': 'mean'}
+	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: 'p')
+	monkeypatch.setattr(services, 'anomalies', lambda *a, **k: {
+		'rows': [], 'episodes': [episode], 'summary': {}, 'threshold': 1.5, 'csv': None, 'chart': None, 'title': 't',
+		'scale': 20, 'episode_maps': [{'region': 'a', 'start': '2022-05-01', 'end': '2022-05-01', 'map': where}]})
+	monkeypatch.setattr(cli, '_table', lambda *a, **k: None)
+	cli.main(['anomalies', 'NDCI', '--sensor', 'Sentinel-2', '--start', '2017-04-01', '--end', '2026-11-30', '--region',
+	          REGION, '--no-water', '--snow-ndsi', '0.5', '--threshold', '2', '--scale', '60'])
+	line = [x for x in capsys.readouterr().err.splitlines() if 'strongest episode' in x][0]
+	assert '--quality' not in line and '--threshold' not in line and '--scale' not in line
+	command = shlex.split(line.split('monitoreo compare-map ')[1])
+	got = {}
+
+	def fake(region, **kw):
+		got.update(kw, region=region)
+		raise ValueError('faked')
+	monkeypatch.setattr(services, 'download_comparison', fake)
+	with pytest.raises(SystemExit, match='faked'):
+		cli.main(['compare-map', *command])
+	assert got['region'] == __import__('json').loads(REGION) and got['variable'] == 'NDCI' and got['z'] is True
+	assert got['quality']['water'] is False and got['quality']['snow_ndsi'] == 0.5
+	assert (got['other_start'], got['season']) == ('2022-01-01', ['05-01', '05-31'])
+
+
+def test_the_options_shared_by_two_commands():
+	import argparse
+	p = argparse.ArgumentParser()
+	p.add_argument('variable', nargs='?')
+	p.add_argument('--harmonize', action=argparse.BooleanOptionalAction, default=None)
+	seven = p.add_mutually_exclusive_group()
+	seven.add_argument('--landsat7', action='store_const', const=True, default=False)
+	seven.add_argument('--landsat7-gap', dest='landsat7', action='store_const', const='gap')
+	p.add_argument('--reference', nargs=2)
+	args = p.parse_args(['NDVI', '--reference', 'a b', 'c'])
+	assert cli._same_options(args, p, ()) == "NDVI --reference 'a b' c"
+	assert cli._same_options(args, p, ('reference',)) == 'NDVI'
+	args = p.parse_args(['NDVI', '--no-harmonize', '--landsat7-gap'])
+	assert cli._same_options(args, p, ()) == 'NDVI --no-harmonize --landsat7-gap'
+	assert cli._same_options(p.parse_args(['NDVI', '--landsat7']), p, ()) == 'NDVI --landsat7'

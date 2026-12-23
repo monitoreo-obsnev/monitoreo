@@ -313,7 +313,13 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: it rises with chlorophyll. It is a relative index, not a concentration: to turn it into mg/m³ it
   has to be calibrated with water samples.
 - **Beware**: it only makes sense on water pixels, so turn off the water filter. The bottom of shallow waters and aquatic
-  vegetation alter it.
+  vegetation alter it. In clear, dark water B5 and B4 are near 0 and the index is noise, often far below 0, so the pixels
+  of each image where B5 + B4 is below 0.02 (a mean reflectance of 0.01, about twice the
+  [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662)) have no data. The threshold is of
+  MonitorEO. In 16 km² of the Mar Menor the mean of November 2021 was −0.56 on all the pixels, and only 1 % of them pass
+  the threshold; from May to August all do, and in the Albufera of Valencia, rich in chlorophyll, 2021 does not change.
+  A step with few pixels is still unsure: look at `n_pixels`, or ask for a minimum coverage (`min_coverage`). Do not mix
+  NDCI files of before this change (up to version 0.3.158 of the package) with later ones in a series.
 
 ### NDWI: Normalized Difference Water Index
 
@@ -2490,7 +2496,9 @@ The months of a year, or neighbouring places, **are correlated**: a dry year low
 `p_independent` finds trends that do not exist: in simulations without a trend, with 12 months and a common yearly shock,
 `p_independent` < 0.05 came out in 49 % of the cases and `p_corrected` < 0.05 in 4–5 % (6, 12 and 20 years, 400 simulations
 each). That is why `significant` is that of `p_corrected`. The covariances are estimated from the years themselves:
-with few years (fewer than about 10) they are noisy, and so is `p_corrected`. In the monthly NDVI of MODIS of two boxes
+with few years (fewer than about 10) they are noisy, and so is `p_corrected`, which can even be below `p_independent`:
+the tools that show these tests **warn** with fewer than 10 years, and a common trend is to be trusted only if both are
+low. In the monthly NDVI of MODIS of two boxes
 of Sierra Nevada (2005–2020), the western one gave p = 0.0003 assuming independent months and p = 0.063 with their
 covariances.
 
@@ -2699,8 +2707,8 @@ that map for each episode (`episode_maps`: `start` and `end` of the reference, `
 across the new year has none (its days are not those of one year: map each year), nor a reference of less than 3 years
 (z needs them). In an annual series with a season across the new year (e.g. `11-01` to `03-31`), the map takes the
 whole seasons of the episode and of the reference. The map of a daily episode compares its days with the same days of
-the reference years, not with the 15 days around them as its z does: with clouds, many pixels may have no value. The command line prints those of the
-strongest episode, the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
+the reference years, not with the 15 days around them as its z does: with clouds, many pixels may have no value. The command line prints the whole
+command of that of the strongest episode, the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
 the Earth Engine app has **Map of the episode** under the table of the episodes.
 
 ```python

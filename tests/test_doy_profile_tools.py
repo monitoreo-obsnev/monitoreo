@@ -189,7 +189,7 @@ def test_the_mcp_server_answers_the_profile(mcp, tmp_path):
 	assert len(res['rows']) == 2 * 36 and 'note' not in res  # the values of each year, as they fit
 	assert res['title'].endswith('| median of the years by day of the year')
 	assert {'readme', 'references', 'credits'} <= set(res)
-	assert re.fullmatch(r'profile_NDSI_Sentinel-2_NDVI_Sentinel-2_monthly_mean_2021-01-01_2023-12-31_\d{8}-\d{6}\.csv',
+	assert re.fullmatch(r'profile_NDSI_Sentinel-2_NDVI_Sentinel-2_monthly_mean_2021-01-01_2023-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 	                    os.path.basename(res['csv']))
 	with open(res['csv'], encoding='utf-8') as f:
 		assert f.readline().strip().split(',') == timeseries.PROFILE_COLUMNS + timeseries.PROFILE_META
@@ -207,7 +207,7 @@ def test_the_mcp_server_answers_a_long_profile_in_part(mcp):
 	                       'CSV file; the 365 values of each year are not shown (time_series with doy, without '
 	                       'interannual nor other_variable, gives them for each variable)')
 	assert res['variables'] == ['NDVI Sentinel-2'] and res['other_ylim'] is None and res['other_ylabel'] is None
-	assert re.fullmatch(r'profile_NDVI_Sentinel-2_daily_mean_2021-01-01_2021-12-31_\d{8}-\d{6}\.csv',
+	assert re.fullmatch(r'profile_NDVI_Sentinel-2_daily_mean_2021-01-01_2021-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 	                    os.path.basename(res['csv']))
 
 
@@ -216,7 +216,7 @@ def test_the_mcp_server_with_a_line_per_year(mcp):
 	res = json.loads(mcp.time_series(REGION, 'NDVI', 'Sentinel-2', start='2021-01-01', end='2022-12-31', doy=True,
 	                                 ylim=[0, 1])[0])
 	assert len(res['rows']) == 24 and 'profile' not in res and 'variables' not in res and res['ylim'] == [0, 1]
-	assert re.fullmatch(r'NDVI_Sentinel-2_monthly_mean_2021-01-01_2022-12-31_\d{8}-\d{6}\.csv',
+	assert re.fullmatch(r'NDVI_Sentinel-2_monthly_mean_2021-01-01_2022-12-31_\d{8}-\d{6}-[0-9a-f]{4}\.csv',
 	                    os.path.basename(res['csv']))
 	res = json.loads(mcp.time_series(REGION, 'NDVI', 'Sentinel-2', start='2021-01-01', end='2022-12-31')[0])
 	assert 'ylim' not in res and len(res['rows']) == 24  # without doy, as before

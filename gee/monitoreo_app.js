@@ -14470,7 +14470,7 @@ var CATALOG = {
    "circular": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
-   "denominator": null,
+   "denominator": "B5 + B4",
    "dr": "28/03/2017-now",
    "fb": [
     "B5",
@@ -14485,7 +14485,7 @@ var CATALOG = {
    "m": 20,
    "maxp": 1,
    "metric": null,
-   "min_denominator": null,
+   "min_denominator": 0.02,
    "minp": 0,
    "offset": 0,
    "pm": [
@@ -20749,7 +20749,7 @@ var MonitorEO = (function () {
 	}
 
 	// sensors.denominator_mask: the pixels where the denominator of the formula of ENTRY is at least its min_denominator
-	// (the EVI: near 0 or below over snow and clouds that the filters miss; CLre, CLreB7 and MSI: dark pixels), or null
+	// (the EVI: near 0 or below over snow and clouds that the filters miss; CLre, CLreB7, MSI and NDCI: dark pixels), or null
 	function denominatorMask(entry, data, names) {
 		if (entry.min_denominator === null || entry.min_denominator === undefined) return null;
 		return data.expression(entry.denominator, names).gte(entry.min_denominator);
@@ -20777,16 +20777,16 @@ var MonitorEO = (function () {
 			var mask = qualityMask(img, entry, quality);
 			if (mask) data = data.updateMask(mask);
 			if (topo) data = correctTopography(data, img, region);
-			var out;
+			var out, names = {};
 			if (entry.fk === 'nd') {
+				entry.fb.forEach(function (b) { names[b] = data.select(b); });
 				out = data.normalizedDifference(entry.fb);
 			} else {
-				var names = {};
 				for (var name in entry.fb) names[name] = data.select(entry.fb[name]);
 				out = data.expression(entry.ft, names);
-				var valid = denominatorMask(entry, data, names);
-				if (valid) out = out.updateMask(valid);
 			}
+			var valid = denominatorMask(entry, data, names);
+			if (valid) out = out.updateMask(valid);
 			out = out.toFloat().rename('value');
 			if (rgb) out = withRgb(img, out, entry, topo ? region : null);
 			return out.copyProperties(img, ['system:time_start']);

@@ -780,6 +780,7 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 # Seasonal and regional Kendall tests -------------------------------------------------------------------------------
 
 COMBINED_MIN = 2  # series (parts of the year or regions) with a trend to combine
+COMBINED_YEARS = 10  # years: with fewer, the covariances of the series, and so p_corrected, are noisy
 
 
 def _sgn(a, b):
@@ -879,6 +880,17 @@ def combined_rows(yearly, step, min_years=MIN_YEARS, alpha=0.05):
 				                            **c, significant=bool(c['p_corrected'] is not None and
 				                                                   c['p_corrected'] < alpha)))
 	return out
+
+
+def combined_warning(combined):
+	"""The warning of the tests COMBINED (combined_rows) with fewer than COMBINED_YEARS years, or None."""
+	tests = [k for k in ('seasonal', 'regional') if any(r['years'] < COMBINED_YEARS for r in combined[k])]
+	if not tests:
+		return None
+	years = min(r['years'] for k in tests for r in combined[k])
+	return (f"the {' and the '.join(tests)} Kendall test{'s have' if len(tests) > 1 else ' has'} {years} years (fewer than "
+	        f'{COMBINED_YEARS}): the covariances that p_corrected uses are unsure, and it can be too low; trust a common '
+	        'trend only if p_independent is low too, or give a longer period')
 
 
 # Comparison of periods ----------------------------------------------------------------------------------------------

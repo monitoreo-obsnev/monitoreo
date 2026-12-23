@@ -315,7 +315,14 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cómo se lee**: sube con la clorofila. Es un índice relativo, no una concentración: para pasar a mg/m³ hay que
   calibrarlo con muestras de agua.
 - **Cuidado**: solo tiene sentido en píxeles de agua, así que desactiva el filtro de agua. El fondo de las aguas poco
-  profundas y la vegetación acuática lo alteran.
+  profundas y la vegetación acuática lo alteran. En agua clara y oscura B5 y B4 están cerca de 0 y el índice es ruido, a
+  menudo muy por debajo de 0, así que los píxeles de cada imagen con B5 + B4 menor que 0,02 (una reflectancia media de
+  0,01, más o menos el doble de la [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662))
+  no tienen dato. El umbral es de MonitorEO. En 16 km² del Mar Menor la media de noviembre de 2021 era −0,56 con todos
+  los píxeles, y solo el 1 % de ellos pasa el umbral; de mayo a agosto pasan todos, y en la Albufera de Valencia, rica en
+  clorofila, 2021 no cambia. Un paso con pocos píxeles sigue siendo poco seguro: mira `n_pixels` o pide una cobertura
+  mínima (`min_coverage`). No mezcles en una serie archivos del NDCI de antes de este cambio (hasta la versión 0.3.158 del
+  paquete) con otros posteriores.
 
 ### NDWI: índice de agua de diferencia normalizada
 
@@ -2532,7 +2539,9 @@ Los meses de un mismo año, o los lugares vecinos, **están correlacionados**: u
 `p_independent` encuentra tendencias que no existen: en simulaciones sin tendencia, con 12 meses y una perturbación anual
 común, `p_independent` < 0,05 salió en un 49 % de los casos y `p_corrected` < 0,05 en un 4–5 % (6, 12 y 20 años, 400
 simulaciones cada uno). Por eso `significant` es el de `p_corrected`. Las covarianzas se estiman de los propios años:
-con pocos años (menos de unos 10) son ruidosas, y `p_corrected` también. En el NDVI mensual de MODIS de dos cuadros de
+con pocos años (menos de unos 10) son ruidosas, y `p_corrected` también, que puede quedar incluso por debajo de
+`p_independent`: las herramientas que muestran estos tests **avisan** con menos de 10 años, y solo hay que fiarse de una
+tendencia común si las dos son bajas. En el NDVI mensual de MODIS de dos cuadros de
 Sierra Nevada (2005–2020), el oeste daba p = 0,0003 suponiendo meses independientes y p = 0,063 con sus covarianzas.
 
 Comprobado con pyMannKendall 1.4.3 (`seasonal_test` y la varianza de `correlated_seasonal_test`, que no aplica la
@@ -2747,7 +2756,7 @@ lo tiene (sus días no son los de un año: el mapa de cada año), ni una referen
 necesita). En una serie anual con una temporada que cruza el año nuevo (p. ej., `11-01` a `03-31`), el mapa toma las
 temporadas enteras del episodio y de la referencia. El mapa de un episodio diario compara sus días con esos mismos días
 de los años de referencia, no con los 15 días de alrededor como su z: con nubes, muchos píxeles pueden quedar sin
-valor. La línea de comandos escribe los del episodio más fuerte, el
+valor. La línea de comandos escribe la orden completa del más fuerte, el
 complemento de QGIS añade al mapa el del episodio elegido en la ventana de las anomalías (**Map of**) y la app de Earth
 Engine tiene **Map of the episode** bajo la tabla de los episodios.
 
