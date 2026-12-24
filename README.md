@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.154](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.154) · 2026-12-24 · package 0.3.164
 
 - **All tools** (fix): The map of the z of an episode of an annual series with a season across the new year (e.g. October to May) no longer takes one more year of reference: with the reference October 2000 to September 2020 it reached May 2021. The map takes the whole seasons that start within the reference, and an episode in a first season cut by the start of the series is mapped from that start, before in the next season. Compute again the maps of episodes of those series.
 - **All tools** (fix): The GeoTIFF of a comparison of periods in standardized anomalies (`z`) and its README give the unit of the variable (e.g. mm) in the bands `difference`, `reference`, `reference_std` and `other`, before without unit; the results viewer too. The values were right.
