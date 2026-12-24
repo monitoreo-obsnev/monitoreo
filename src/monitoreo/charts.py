@@ -505,7 +505,7 @@ def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, 
 		ax.set_title(str(name), fontsize=9, loc='left')
 		ax.grid(alpha=0.3)
 	if title:
-		fig.suptitle(title, fontsize=11)
+		fig.suptitle(textwrap.fill(title, 110), fontsize=10)
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
 

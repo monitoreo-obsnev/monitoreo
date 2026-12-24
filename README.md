@@ -96,6 +96,15 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **All tools** (fix): The map of the z of an episode of an annual series with a season across the new year (e.g. October to May) no longer takes one more year of reference: with the reference October 2000 to September 2020 it reached May 2021. The map takes the whole seasons that start within the reference, and an episode in a first season cut by the start of the series is mapped from that start, before in the next season. Compute again the maps of episodes of those series.
+- **All tools** (fix): The GeoTIFF of a comparison of periods in standardized anomalies (`z`) and its README give the unit of the variable (e.g. mm) in the bands `difference`, `reference`, `reference_std` and `other`, before without unit; the results viewer too. The values were right.
+- **All tools** (fix): The title of the chart of the standardized anomalies is no longer cut at both sides.
+- **Assistant** (fix): The results of the anomalies and of the recovery have a title with their variable, period and reference or event, no longer the name of the tool.
+- **Assistant** (fix): With the page in Spanish, the titles of the results and of the maps, the headers of the tables and the names of the facts are in Spanish, before half in English; the values, such as the names of your areas, are never translated.
+- **QGIS plugin** (fix): The two dates of the reference of the anomalies are read whole in a narrow panel.
+
 ### [v0.3.153](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.153) · 2026-12-23 · package 0.3.163
 
 - **Assistant** (fix): A comparison of two periods (e.g. the summers of 2023 to 2025 with those of 2018 to 2022) shows the maps of both, before only those of the reference one: the compared period on the right of a line and the reference one on its left, with the same colours, each the mean of its years, and the dates of both in **Date**. The map of the difference (`compare_map`) offers its two periods too.

@@ -2810,7 +2810,8 @@ episodio (`episode_maps`: `start` y `end` de la referencia, `other_start`, `othe
 `compare_map` o `download_comparison` con la misma región, variable y filtros; un episodio que cruza el año nuevo no
 lo tiene (sus días no son los de un año: el mapa de cada año), ni una referencia de menos de 3 años (la z los
 necesita). En una serie anual con una temporada que cruza el año nuevo (p. ej., `11-01` a `03-31`), el mapa toma las
-temporadas enteras del episodio y de la referencia. El mapa de un episodio diario compara sus días con esos mismos días
+temporadas enteras del episodio y las que empiezan dentro de la referencia: con octubre a mayo y la referencia
+`2000-10-01` a `2020-09-30`, las 20 temporadas de 2000-01 a 2019-20 (hasta el 31 de mayo de 2020). Si la serie empieza dentro de una temporada, su z cuenta esa temporada cortada, pero el mapa la deja fuera de la referencia. El mapa de un episodio diario compara sus días con esos mismos días
 de los años de referencia, no con los 15 días de alrededor como su z: con nubes, muchos píxeles pueden quedar sin
 valor. La línea de comandos escribe la orden completa del más fuerte, el
 complemento de QGIS añade al mapa el del episodio elegido en la ventana de las anomalías (**Map of**) y la app de Earth

@@ -4,6 +4,9 @@ import asyncio
 import datetime as dt
 import json
 import os
+import re
+import shutil
+import subprocess
 import threading
 
 import pytest
@@ -3516,3 +3519,73 @@ def test_gdal_finds_proj_with_the_environment_of_the_mcp_server():
 	env = get_default_environment() | assistant.server_env({})
 	code = 'from osgeo import osr; s = osr.SpatialReference(); assert s.ImportFromEPSG(25830) == 0'
 	assert osr and subprocess.run([sys.executable, '-c', code], env=env, capture_output=True).returncode == 0
+
+
+TOLD_ARGS = {'region': {'wdpa_id': 349067}, 'variable': 'PRECIP', 'sensor': 'ERA5-Land', 'start': '2000-10-01',
+             'end': '2026-05-31', 'step': 'annual', 'season': ['10-01', '05-31'], 'reference': ['2000-10-01', '2020-05-31']}
+
+
+def test_every_result_has_a_title_in_both_languages():
+	"""No result of the assistant is called by the name of its tool, and each has its title in Spanish, whole."""
+	a = assistant.Assistant({**assistant.DEFAULTS})
+	a.names['349067'] = 'Los Alcornocales'
+	assert a.titled('anomalies', TOLD_ARGS) == ('Annual standardized anomalies (z) of PRECIP (ERA5-Land), 1 Oct 2000 - '
+		'31 May 2026 (October to May) against 1 Oct 2000 - 31 May 2020 · Los Alcornocales')
+	assert a.titled_es('anomalies', TOLD_ARGS) == ('Anomalías estandarizadas (z) anuales de PRECIP (ERA5-Land), 1 oct 2000 '
+		'- 31 may 2026 (octubre a mayo), frente a 1 oct 2000 - 31 may 2020 · Los Alcornocales')
+	more = {'event': '2017-05-01', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'z': True, 'name': 'r'}
+	english = re.compile(r'\b(of|the|against|and|to|by|October|May|year|minus|within|study)\b')
+	for tool in assistant.RESULTS + assistant.TOLD:
+		args = {**TOLD_ARGS, **more, 'region': {'bbox': [-5.7, 36.1, -5.3, 36.7], 'within': {'wdpa_id': 349067}}}
+		args.pop('step')
+		title, es = a.titled(tool, args), a.titled_es(tool, args)
+		assert title and not title.startswith(tool), tool
+		assert es and es != title and not english.search(es), (tool, es)
+		assert 'dentro de Los Alcornocales' in es
+	a.layers['finca'] = {'file': '/tmp/finca.gpkg', 'features': 3, 'area_ha': 12.5}
+	for within, text in (({'file': '/tmp/finca.gpkg'}, 'dentro de Zona de estudio «finca» (polígonos: 3, 12.5 ha)'),
+	                     ({'wdpa_id': 1}, 'dentro de Espacio protegido WDPA 1')):
+		es = a.titled_es('map_layer', {**TOLD_ARGS, 'region': {'bbox': [-5.7, 36.1, -5.3, 36.7], 'within': within}})
+		assert es.endswith(text), es
+	trend = {'tool': 'trend_map', 'args': {'region': {'wdpa_id': 349067}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
+	                                       'start': '2018-01-01', 'end': '2025-12-31'}}
+	assert 'Normalized Difference Vegetation Index (NDVI, Sentinel-2)' in a.heading(trend)
+	assert 'Índice de Vegetación de Diferencia Normalizada (NDVI, Sentinel-2)' in a.heading_es(trend)
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_page_in_spanish_does_not_mix_languages():
+	"""The titles that come from the assistant in both languages, the headers of the tables (with the unit) and the names
+	of the facts, in Spanish; the periods of a comparison keep theirs."""
+	page = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
+	a = assistant.Assistant({**assistant.DEFAULTS})
+	a.names['349067'] = 'Los Alcornocales'
+	args = {**TOLD_ARGS, 'end': '2020-05-31', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'z': True}
+	title, es = a.titled('compare_map', args), a.titled_es('compare_map', args)
+	headers = sorted({label for _, cols in report.TABLES.values() for _, label in cols})
+	facts = sorted(set(re.findall(r"facts\.append\(\('([^']+)'", open(report.__file__, encoding='utf-8').read())))
+	texts = [title, f'4. {title}', f'Left: 2. {title} · right: the map shown', 'Reference period (2018-2022)',
+	         'Standardized anomaly (2022-2024 against 2001-2020)', "Sen's slope (mm/year)", 'Difference (mm)',
+	         'Value (day of year)', "Sen's slope (days/year)", 'Mean (kg/m²/8 days)', "Sen's slope (per year)",
+	         'Changed area (RdNBR ≥ 0.069)']
+	code = page[page.index('const ES = {'):page.index('const ATTRS =')] + """
+	uiLang = 'es';
+	const [event, texts, labels] = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+	learnTitles(event);
+	console.log(JSON.stringify([texts.map(tr), labels.filter(l => tr(l) === l && ES[l] === undefined)]));"""
+	labels = [h.format(u=' (mm)', uy=' (per year)') for h in headers] + facts + ['Burned area', 'Changed', 'Mode',
+	                                                                          'Grid of the study area', 'Grid of the ecoregions']
+	run = subprocess.run(['node', '-e', code], input=json.dumps([{'title': title, 'title_es': es}, texts, labels]),
+	                     capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out, missing = json.loads(run.stdout)
+	assert out == [es, f'4. {es}', f'Izquierda: 2. {es} · derecha: el mapa mostrado', 'Periodo de referencia (2018-2022)',
+	               'Anomalía estandarizada (2022-2024 frente a 2001-2020)', 'Pendiente de Sen (mm/año)', 'Diferencia (mm)',
+	               'Valor (día del año)', 'Pendiente de Sen (días/año)', 'Media (kg/m²/8 días)', 'Pendiente de Sen (por año)',
+	               'Superficie que cambió (RdNBR ≥ 0.069)']
+	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'GeoTIFF', 'NBR', 'RBR',
+	                        'Landsat 7'}, missing
+	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
+	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
+	assert "el('dd', {text: v, translate: 'no'})" in page and "el('td', {text: v ?? '–', translate: 'no'})" in page
+	assert "text: o.textContent" not in page

@@ -1683,6 +1683,7 @@ def _results(item, files, n, lang='en'):
 		ds, arrays = _read_map(os.path.join(files.folder, cog))
 		if {'red', 'green', 'blue'} <= set(arrays):  # a true colour made by Python, R or the command line
 			raise ValueError(TRUE_COLOUR)
+		unit = res.get('variable_unit', unit)  # of a comparison in z, whose unit is that of the band z
 		bands = _bands(tool, args, res, arrays, item.get('palette'), unit, lang)
 		if item.get('breaks') is not None:  # in classes of its values (not its difference), e.g. dry, intermediate, wet
 			legend = breaks_legend(item['breaks'], item.get('class_labels'), item.get('palette'),

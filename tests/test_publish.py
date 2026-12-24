@@ -324,6 +324,20 @@ def test_the_names_of_the_classes(tmp_path):
 		                site, tmp_path, log='')
 
 
+def test_the_unit_of_a_comparison_in_z(tmp_path):
+	"""The bands of a comparison in standardized anomalies are in the unit of the variable but z and p_value."""
+	from monitoreo import services
+	tif = _tif(tmp_path / 'z.tif', services.Z_BANDS, [1.5] * len(services.Z_BANDS))
+	item = {'tool': 'download_comparison',
+	        'args': {'region': {'wdpa_id': 349067}, 'variable': 'PRECIP', 'sensor': 'ERA5-Land', 'start': '2000-10-01',
+	                 'end': '2020-05-31', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'metric': 'sum', 'z': True},
+	        'result': {'file': tif, 'bands': services.Z_BANDS, 'min': -2, 'max': 2, 'unit': '[unitless]',
+	                   'variable_unit': '[mm]'}}
+	r = publish.publish(_spec(files=None, downloads=None, results=[item]), tmp_path / 'site', tmp_path, log='')
+	units = {b['name']: b.get('unit') or '' for b in r['results'][0]['bands']}
+	assert units == {'z': '1', 'p_value': '1', **dict.fromkeys(('difference', 'reference', 'reference_std', 'other'), 'mm')}
+
+
 def test_a_map_in_classes(tmp_path):
 	"""breaks draws a map in classes of its values (as area_by_class), named by class_labels and with the colours of
 	palette (one per class), also in its image of the catalogue; the difference of a comparison stays continuous."""

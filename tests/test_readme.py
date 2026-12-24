@@ -5,6 +5,7 @@ the units in UDUNITS."""
 import json
 import os
 
+import numpy as np
 import pytest
 
 from monitoreo import __version__, catalog, readme, services, timeseries, variable
@@ -120,6 +121,43 @@ def test_fixed_layers_and_scf():
 	                       'metric': None, 'quality': {}})
 	assert (d['udunits'], d['formula'], d['collection']) == ('1', 'TWI(elv,upa)', 'MERIT/Hydro/v1_0_1')
 	assert 'ln(a / tan β)' in d['note'] and not {'period', 'season', 'metric'} & set(d)
+
+
+def test_the_unit_of_the_bands_of_a_comparison_in_z(tmp_path):
+	"""The bands of a comparison in standardized anomalies: difference, reference, reference_std and other in the unit
+	of the variable (mm), z and p_value without unit; its README and the results viewer say the same."""
+	from monitoreo import publish
+	path = _tif(tmp_path / 'z.tif', services.Z_BANDS)
+	args = {'region': {'wdpa_id': 349067}, 'variable': 'PRECIP', 'sensor': 'ERA5-Land', 'start': '2000-10-01',
+	        'end': '2020-05-31', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'metric': 'sum',
+	        'season': ['10-01', '05-31'], 'z': True}
+	res = {'file': path, 'bands': services.Z_BANDS, 'unit': '[unitless]', 'variable_unit': '[mm]'}
+	doc = readme.document('download_comparison', args, res)
+	ds = gdal.Open(path)
+	units = {ds.GetRasterBand(i).GetDescription(): ds.GetRasterBand(i).GetUnitType() for i in range(1, 7)}
+	assert units == {'z': '1', 'p_value': '1', **dict.fromkeys(('difference', 'reference', 'reference_std', 'other'), 'mm')}
+	text = ' '.join(open(doc, encoding='utf-8').read().split())
+	assert 'The variable is in mm' in text and 'dimensionless: in UDUNITS' not in text
+	bands = publish._bands('download_comparison', args, res, {b: np.ones((2, 2)) for b in services.Z_BANDS}, None,
+	                       res['variable_unit'])
+	assert {b['name']: b['unit'] for b in bands}['reference_std'] == 'mm'
+
+
+def test_a_comparison_in_z_gives_the_unit_of_its_variable(tmp_path, monkeypatch):
+	"""download_comparison with z says the unit of the variable, besides that of the z (of the colours)."""
+	from types import SimpleNamespace
+	path = str(tmp_path / 'z.tif')
+	args = {'region': {'wdpa_id': 349067}, 'variable': 'PRECIP', 'sensor': 'ERA5-Land', 'start': '2000-10-01',
+	        'end': '2020-05-31', 'other_start': '2022-10-01', 'other_end': '2024-05-31', 'metric': 'sum', 'z': True}
+	grid = SimpleNamespace(describe=dict)
+	monkeypatch.setattr(services.areas, 'region', lambda *a, **k: None)
+	monkeypatch.setattr(services, '_fit_grid', lambda *a, **k: (grid, 11132))
+	monkeypatch.setattr(services, '_comparison', lambda r, v, s, start, end, *a, **k: (
+		services.make_spec(v, s, start, end, metric='sum'), None, None, 11132, 'z'))
+	monkeypatch.setattr(services, 'download', lambda *a, **k: _tif(path, services.Z_BANDS))
+	monkeypatch.setattr(services, '_file_colours', lambda *a, **k: ({}, {}))
+	res = services.download_comparison(**args, path=path)
+	assert res['unit'] == '[unitless]' and res['variable_unit'] == '[mm]'
 
 
 def test_trend_bands(tmp_path):
