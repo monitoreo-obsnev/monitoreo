@@ -297,8 +297,11 @@ def episode_map(episode, step, reference, season=None):
 	against those of the reference. Its values are those of each pixel, not those of the region (the spatial statistic
 	of the series): the map shows where the episode was. None for an episode across the new year (its days are not
 	those of one year: the map of each year), and for a reference of less than MIN_YEARS years (the map in z needs
-	them). The steps of a daily episode are its days (the z of the series compares each with the days within DAY_WINDOW
-	of it in the reference years: the map, only with the same days)."""
+	them). With an annual step and a season across the new year, the reference of the map is the whole seasons that
+	start within REFERENCE, the last of which may end after its last day. A season that started before its first day is left
+	out: the series, when it begins in it, does count that cut season (its reference_n may be one more). The steps of a
+	daily episode are its days (the z of the series compares each with the days within DAY_WINDOW of it in the reference
+	years: the map, only with the same days)."""
 	from .composite import _md
 	first, last = _date(episode['start']), _date(episode['end'])
 	r0, r1 = _date(reference[0]), _date(reference[1])
@@ -309,9 +312,13 @@ def episode_map(episode, step, reference, season=None):
 	if step == 'annual':
 		days = tuple(season) if season else None
 		if season and _md(2001, season[1]) < _md(2001, season[0]):  # across the new year: the seasons of its years
-			other = [f'{first.year}-{season[0]}', f'{last.year + 1}-{season[1]}']
-			ref = [f'{r0.year}-{season[0]}' if _md(r0.year, season[0]) >= r0 else ref[0],
-			       f'{r1.year + 1}-{season[1]}']
+			started = lambda d: d.year if d >= _md(d.year, season[0]) else d.year - 1  # noqa: E731  the season of a day
+			y0, y1 = r0.year if _md(r0.year, season[0]) >= r0 else r0.year + 1, started(r1)
+			if y1 - y0 + 1 < MIN_YEARS:
+				return None
+			ends = lambda y: _md(y + 1, season[1]).isoformat()  # noqa: E731
+			other = [first.isoformat(), ends(started(last))]  # the first step may start after its season, with the series
+			ref = [_md(y0, season[0]).isoformat(), ends(y1)]
 	else:
 		if step == 'monthly':
 			nxt = dt.date(last.year + (last.month == 12), last.month % 12 + 1, 1)

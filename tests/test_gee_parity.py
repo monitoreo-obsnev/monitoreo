@@ -362,10 +362,17 @@ def test_the_map_of_each_episode_as_the_package():
 		('2017-11-01', '2017-11-01', 'annual', ['11-01', '03-31']), ('2020-09-21', '2020-09-21', '16-day', ['06-01', '09-30']),
 		('2020-09-01', '2020-09-01', 'monthly', ['06-01', '09-15']), ('2020-02-01', '2020-02-01', 'monthly', ['02-29', '03-31']))]
 	cases.append([{'start': '2020-05-01', 'end': '2020-05-01'}, 'monthly', ['2018-01-01', '2019-12-31'], None])
+	cases += [[{'start': a, 'end': b}, 'annual', r, s] for a, b, r, s in (  # seasons across the new year
+		('2022-10-01', '2023-10-01', ['2000-10-01', '2020-05-31'], ['10-01', '05-31']),
+		('2022-10-01', '2022-10-01', ['2000-10-01', '2020-09-30'], ['10-01', '05-31']),
+		('2022-10-01', '2022-10-01', ['2000-10-01', '2020-12-31'], ['10-01', '05-31']),
+		('2001-01-01', '2001-01-01', ['2000-11-15', '2020-12-31'], ['10-01', '05-31']),
+		('2021-11-01', '2021-11-01', ['2005-11-01', '2014-12-31'], ['11-01', '02-29']),
+		('2021-10-01', '2021-10-01', ['2010-10-01', '2012-09-30'], ['10-01', '05-31']))]
 	out = _node({'years': [], 'pixels': [], 'check': [], 'anomalies': [], 'anomalyCheck': [], 'stats': [],
 	             'episodeMaps': cases})
 	assert out['episodeMaps'] == [anomalies.episode_map(*c) for c in cases]
-	assert sum(m is None for m in out['episodeMaps']) == 2
+	assert sum(m is None for m in out['episodeMaps']) == 3
 
 
 def test_the_p_value_of_student_as_the_package():

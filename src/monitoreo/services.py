@@ -3985,7 +3985,8 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	reference (mean of its years), reference_std (their standard deviation), other (mean of its years) and p_value
 	(Student's t of the difference of the means, see _z_comparison), and the colours of the z; with FDR (only with
 	Z), NoData where p_value > p* of Benjamini-Hochberg over the pixels of the grid, and 'fdr' in the result and in
-	the metadata of the GeoTIFF. With DETREND (only with Z), the trend of the reference taken out (see compare_map):
+	the metadata of the GeoTIFF. The 'unit' is then that of the z (none), and 'variable_unit' that of the variable, of
+	the bands difference, reference, reference_std and other. With DETREND (only with Z), the trend of the reference taken out (see compare_map):
 	reference is then the prediction of its line for the other period and reference_std the residual deviation."""
 	pct = maps.check_percentiles(percentiles)
 	z = _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
@@ -4016,7 +4017,8 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	                                 over='the z in the file' if z else 'the difference in the file')
 	vis = dict(trends.vis('difference', palette=diverging(spec)), **colours)
 	return dict(vis, stretch=stretch, file=path, bands=bands, grid=grid.describe(), resolution=res, native_resolution=native, name=name,
-	            unit='[unitless]' if z else _unit(spec), **({'fdr': fdr_info} if fdr_info else {}))
+	            unit='[unitless]' if z else _unit(spec), **({'variable_unit': _unit(spec)} if z else {}),
+	            **({'fdr': fdr_info} if fdr_info else {}))
 
 
 BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha']

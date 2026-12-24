@@ -60,6 +60,7 @@ import zipfile
 
 from . import __released__, __version__, about, areas, catalog, composite, documents, engine, logs, manual, report, services
 from .variable import bands_of, check_rgb, pin_where
+from .publish import MONTHS_ES, STEPS_ES
 from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -2275,7 +2276,8 @@ class Assistant:
 			                                  classes=style.get('classes'))
 			images = [preview] if preview else []
 		item = {'id': len(self.results) + 1, 'tool': tool, 'args': args, 'result': result,
-		        'image': images[0] if images else None, 'title': title, **({'fdr': fdr} if fdr else {})}
+		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
+		        **({'fdr': fdr} if fdr else {})}
 		self.results.append(item)
 		yield {'type': 'result', **self.card(item)}
 		if isinstance(result, dict) and result.get('thumbnail_error'):  # the map is there (its tiles), without its PNG
@@ -2349,9 +2351,10 @@ class Assistant:
 			_log({'tool': tool, 'call': args, 'answer': f'(map of the result {item["id"]}) {error}'})
 			return None
 		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args),
+		               'title_es': self.titled_es(tool, args),
 		               **({'fdr': item['fdr']} if item.get('fdr') else {})}  # «Significant pixels only» at that FDR
 		return {'type': 'map', 'id': item['id'], **self.map_card(item['map']), **self.steps_card(item),
-		        'title': item['title']}  # in the list of maps, that of the result
+		        'title': item['title'], 'title_es': item.get('title_es')}  # in the list of maps, that of the result
 
 	def steps_card(self, item):
 		"""What the page offers of the maps of each step of the result ITEM (see map_steps): {'main', 'steps'}; in
@@ -2434,7 +2437,8 @@ class Assistant:
 				error, texts, _ = await self.call(tool, call)
 				if error:
 					raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))
-				maps[name] = {'tool': tool, 'args': args, 'result': json.loads(texts[0]), 'title': self.titled(tool, args)}
+				maps[name] = {'tool': tool, 'args': args, 'result': json.loads(texts[0]), 'title': self.titled(tool, args),
+				              'title_es': self.titled_es(tool, args)}
 		card = self.map_card(maps[name])
 		if main['tool'] == 'compare_map' and key:  # the box «Colours» is that of the difference
 			card['range'] = False
@@ -2519,7 +2523,7 @@ class Assistant:
 		"""What the page shows of a result."""
 		tool, args, result = item['tool'], item['args'], item['result']
 		table = report.item_table(tool, result, args)
-		card = {'id': item['id'], 'title': item['title'], 'image': item['image'],
+		card = {'id': item['id'], 'title': item['title'], 'title_es': item.get('title_es'), 'image': item['image'],
 		        'facts': _facts(tool, args, result, self.all_names()) + report.view_facts(item), 'table': None,
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
 		try:  # what to cite with it (its references never stop the page)
@@ -2556,7 +2560,7 @@ class Assistant:
 					                      'path': result[k]})
 			if result.get('url') and result.get('bounds') and not item.get('view'):  # tiles: the interactive map
 				shown = self.map_card(item)
-				card.update(map=shown['map'], heading=shown['heading'], rgb=shown['rgb'], range=shown['range'])
+				card.update({k: shown[k] for k in ('map', 'heading', 'heading_es', 'rgb', 'range')})
 				card.update(self.steps_card(item))
 		return card
 
@@ -2576,6 +2580,15 @@ class Assistant:
 		         'url': link.get('url_es') if spanish and link.get('url_es') else link['url']}
 		        for link in links if isinstance(link, dict) and link.get('url')]
 
+	def heading_es(self, m):
+		"""The title of heading in Spanish, with the name of the variable in Spanish; None without one."""
+		title, a = self.titled_es(m['tool'], m['args']), m['args']
+		entry = report.publish_entry(a['variable'], a.get('sensor')) if a.get('variable') else None
+		name = (entry or {}).get('vname')
+		sensor = report.SENSORS.get(a.get('sensor'), a.get('sensor') or '')
+		return title.replace(f"{a['variable']} ({sensor})", f"{name} ({a['variable']}, {sensor})", 1) if title and name else \
+			title
+
 	def heading(self, m):
 		"""The title over the map M on the page: that of the map (its own period, season and region) with the full name
 		of its variable, e.g. «Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 2024 · Doñana (Parque
@@ -2592,7 +2605,8 @@ class Assistant:
 		whether it can also show the true colour of its images (the select Layer, see true_colour)."""
 		result = m['result']
 		fdr = m.get('fdr') or (m.get('args') or {}).get('fdr')  # its «Significant pixels only»: at this FDR
-		out = {'title': m['title'], 'heading': self.heading(m), 'legend': None,
+		out = {'title': m['title'], 'title_es': m.get('title_es'), 'heading': self.heading(m),
+		       'heading_es': self.heading_es(m), 'legend': None,
 		       'map': {'url': result['url'], 'bounds': result['bounds'],
 		               'pixel': m['tool'] in ('map_layer', 'trend_map'),  # with the value of the pixel
 		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA or this FDR
@@ -2688,9 +2702,10 @@ class Assistant:
 		result = json.loads(texts[0])
 		what = a.get('variable') or report._var(a)  # the data of Earth Engine outside the catalog: their ID and band
 		title = f"{step[0].upper() + step[1:]} time series of {what} at the pixel {lat:.5f}, {lon:.5f}"
+		title_es = f'Serie temporal {STEPS_ES[step]} de {what} en el píxel {lat:.5f}, {lon:.5f}'
 		self.pixels.append({'tool': 'time_series', 'args': args, 'result': result,
-		                    'image': images[0] if images else None, 'title': title})
-		return {**out, 'key': len(self.pixels) - 1, 'title': title, 'image': images[0] if images else None,
+		                    'image': images[0] if images else None, 'title': title, 'title_es': title_es})
+		return {**out, 'key': len(self.pixels) - 1, 'title': title, 'title_es': title_es, 'image': images[0] if images else None,
 		        'n': len(result.get('rows') or [])}
 
 	def keep_pixel(self, key):
@@ -2720,6 +2735,8 @@ class Assistant:
 		new = {'id': len(self.results) + 1, 'tool': m['tool'], 'args': args, 'image': image,
 		       'result': {k: v for k, v in m['result'].items() if k != 'thumbnail'},
 		       'title': f"{m['title']} (map view{' over the true colour of its images' if under else ''})",
+		       'title_es': f"{m['title_es']} (vista del mapa{' sobre el color verdadero de sus imágenes' if under else ''})"
+		       if m.get('title_es') else None,
 		       'view': {'bounds': view['bounds'], 'base': view.get('base') or 'osm'}}
 		if under:  # its legend too (see card and report)
 			new['under'] = {k: under.get(k) for k in ('bands', 'min', 'max')}
@@ -2869,6 +2886,26 @@ class Assistant:
 		"""The names of the regions for the user: protected areas (by WDPA ID) and layers (by file)."""
 		return {**{v['file']: f'Study area «{k}» ({layer_text(v)})' for k, v in self.layers.items()}, **self.names}
 
+	def titled_es(self, tool, args):
+		"""The title of titled in Spanish, which the page shows when it is in Spanish (its texts and the report are in
+		English); None without one."""
+		try:
+			title = report.item_title_es(tool, args)
+		except (KeyError, TypeError, ValueError):
+			return None
+		if title == tool:
+			return None
+		if tool == 'trend_map' and args.get('part'):
+			part = int(args['part'])
+			title += f' ({MONTHS_ES[part - 1]})' if args.get('step') == 'monthly' and 1 <= part <= 12 else \
+				f' (periodo de 16 días {part})' if args.get('step') == '16-day' else ''
+		if tool == 'trend_map' and args.get('alpha'):
+			title += f", solo píxeles significativos (p < {args['alpha']:g})"
+		if tool == 'trend_map' and args.get('fdr'):
+			title += f", solo píxeles significativos (FDR q = {float(args['fdr']):g}, Benjamini-Hochberg)"
+		region = self.region_name(args, 'es')
+		return title + (f' · {region}' if region else '')
+
 	def titled(self, tool, args):
 		"""The title of a result, with the name of its region (results of the same thing in other areas differ) and
 		the part of the year of a trend map."""
@@ -2882,18 +2919,24 @@ class Assistant:
 			title += f", significant pixels only (FDR q = {float(args['fdr']):g}, Benjamini-Hochberg)"
 		return title + (f' · {region}' if region else '')
 
-	def region_name(self, args):
-		"""A short name of the region of ARGS: the protected area, the study area, the pixel..."""
+	def region_name(self, args, lang='en'):
+		"""A short name of the region of ARGS: the protected area, the study area, the pixel... (in Spanish with LANG
+		'es')"""
+		text = (lambda r: region_text_es(report.region_text({k: v for k, v in r.items() if k != 'within'},
+		                                                     self.all_names()))) if lang == 'es' else \
+			(lambda r: report.region_text({k: v for k, v in r.items() if k != 'within'}, self.all_names()))
 		region = args.get('region') if isinstance(args.get('region'), dict) else args.get('area')
 		if not isinstance(region, dict):
 			return ''
-		within = region.get('within')
-		within = f' within {report.region_text(within, self.all_names())}' if isinstance(within, dict) else ''
+		within, inside = '', region.get('within')
+		while isinstance(inside, dict):
+			within += (' dentro de ' if lang == 'es' else ' within ') + text(inside)
+			inside = inside.get('within')
 		if 'wdpa_id' in region:
 			ids = region['wdpa_id'] if isinstance(region['wdpa_id'], list) else [region['wdpa_id']]
 			return '; '.join(self.names.get(str(i), f'WDPA {i}') for i in ids) + within
 		key = next((k for k, v in self.layers.items() if v['file'] == region.get('file')), None)
-		return f'study area «{key}»{within}' if key else report.region_text(region, self.all_names())
+		return (f"{'zona de estudio' if lang == 'es' else 'study area'} «{key}»" if key else text(region)) + within
 
 	def said(self):
 		"""The messages of the user, without the notes of the application (see chat) nor the text of their documents
@@ -3373,6 +3416,38 @@ def _log(entry):
 	"""Add ENTRY to LOG (a JSON line with the time; it keeps its newest lines, see logs.write); the log never breaks
 	the assistant."""
 	logs.write(LOG, entry)
+
+
+# the words of report.region_text in Spanish, for the titles of the page (the names of the places stay as they are)
+REGION_ES = [(re.compile(a), b) for a, b in (
+	(r'^Rectangle of longitude (\S+) to (\S+) and latitude (\S+) to (\S+)$', r'Rectángulo de longitud \1 a \2 y latitud \3 a \4'),
+	(r'^Pixel at (.+)$', r'Píxel en \1'), (r'^Circle of (\S+) m radius at (.+)$', r'Círculo de \1 m de radio en \2'),
+	(r'^Island at the point ', 'Isla del punto '), (r'^Sea at the point ', 'Mar del punto '),
+	(r'^Ecoregion of the point ', 'Ecorregión del punto '), (r'^Biome of the point ', 'Bioma del punto '),
+	(r'^Protected area “', 'Espacio protegido “'), (r'\(country, FAO GAUL', '(país, FAO GAUL'),
+	(r'\(administrative unit, FAO GAUL', '(unidad administrativa, FAO GAUL'),
+	(r'Administrative unit (\S+) of level (\d) \(FAO', r'Unidad administrativa \1 de nivel \2 (FAO'),
+	(r'Municipality (\d+) of Spain \(IGN\)', r'Municipio \1 de España (IGN)'),
+	(r', municipality of Spain \(IGN\)', ', municipio de España (IGN)'),
+	(r'\bIHO sea area, Marine Regions\)', 'área marina de la IHO, Marine Regions)'),
+	(r'\bIHO sea areas, Marine Regions\)', 'áreas marinas de la IHO, Marine Regions)'),
+	(r'\bSea (\d+) \(', r'Mar \1 ('), (r'\bProtected area WDPA (\d+)', r'Espacio protegido WDPA \1'),
+	(r'^Study area «(.+)» \((\d+) polygons?, ', r'Zona de estudio «\1» (polígonos: \2, '), (r'^Study area «', 'Zona de estudio «'),
+	(r', names in the field ', ', nombres en el campo '),
+	(r'\bEcoregion (\d+) of RESOLVE', r'Ecorregión \1 de RESOLVE'), (r'\bBiome (\d+) of RESOLVE', r'Bioma \1 de RESOLVE'),
+	(r'^Observed event of Copernicus EMS ', 'Evento observado de Copernicus EMS '),
+	(r'\((ecoregion|biome) (\d+) of RESOLVE', lambda m: f"({'ecorregión' if m[1] == 'ecoregion' else 'bioma'} {m[2]} de RESOLVE"),
+	(r'^Watershed of level (\d+) of HydroBASINS at the point ', r'Cuenca de nivel \1 de HydroBASINS en el punto '),
+	(r'\bWatershed (\d+) of HydroBASINS', r'Cuenca \1 de HydroBASINS'),
+	(r', with every basin upstream', ', con todas las cuencas de aguas arriba'),
+	(r'^File ', 'Archivo '), (r'^GeoJSON geometry \((\d+) features?\)$', r'Geometría GeoJSON (entidades: \1)'))]
+
+
+def region_text_es(text):
+	"""TEXT, the region of report.region_text (without its within), in Spanish."""
+	for pattern, spanish in REGION_ES:
+		text = pattern.sub(spanish, text)
+	return text
 
 
 def _title(name, args):

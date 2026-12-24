@@ -5473,9 +5473,13 @@ var MonitorEO = (function () {
 		if (step === 'annual') {
 			days = season ? [season[0], season[1]] : null;
 			if (season && md(2001, season[1]) < md(2001, season[0])) {  // across the new year: the seasons of its years
-				other = [first.getUTCFullYear() + '-' + season[0], (last.getUTCFullYear() + 1) + '-' + season[1]];
-				ref = [md(r0.getUTCFullYear(), season[0]) >= r0 ? r0.getUTCFullYear() + '-' + season[0] : ref[0],
-					(r1.getUTCFullYear() + 1) + '-' + season[1]];
+				var started = function (d) {  // the year in which the season of a day started
+					return d >= md(d.getUTCFullYear(), season[0]) ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+				};
+				var y0 = r0.getUTCFullYear() + (md(r0.getUTCFullYear(), season[0]) >= r0 ? 0 : 1), y1 = started(r1);
+				if (y1 - y0 + 1 < ANOMALY_MIN_YEARS) return null;  // the whole seasons that start within the reference
+				other = [iso(first), iso(md(started(last) + 1, season[1]))];
+				ref = [iso(md(y0, season[0])), iso(md(y1 + 1, season[1]))];
 			}
 		} else {
 			if (step === 'monthly') last = ymd(last.getUTCFullYear(), last.getUTCMonth() + 1,

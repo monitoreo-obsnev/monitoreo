@@ -385,6 +385,43 @@ def item_references(tool, args, result=None, date=None):
 	return references.of_result(tool, args, result, date)
 
 
+# the same titles in Spanish: those that the page of the assistant shows (the reports are in English)
+TITLES_ES = {'region_stats': 'Estadísticas de {var}, {period}{season}', 'map_layer': 'Mapa de {var}, {period}{season}',
+             'rgb_map': 'Color verdadero de las imágenes de {var}, {period}{season}',
+             'download_rgb': 'Color verdadero de las imágenes de {var}, {period}{season} (GeoTIFF)',
+             'trend_map': 'Mapa de la tendencia de {var}, {period}{season}',
+             'compare_map': 'Mapa de la diferencia de {var}: {other} menos {period}{season}',
+             'timelapse': 'Animación de {var}, {period}{season}',
+             'map_figure': 'Figura del mapa de {var}, {period}{season}'}
+
+
+def item_title_es(tool, args):
+	"""The title of item_title in Spanish, for the page of the assistant."""
+	return filtered(_item_title(tool, args, lang='es'), args, 'es')
+
+
+def _told_title(tool, args, lang='en'):
+	"""The title of the results without one of their own until they are computed: the anomalies, against their reference,
+	and the recovery after an event; None for the other tools."""
+	es = lang == 'es'
+	if tool not in ('anomalies', 'recovery_metrics', 'recovery_map') or not (args.get('start') and args.get('end')):
+		return None
+	var, season = _var(args), season_text(args.get('season'), lang)
+	period = period_text(args['start'], args['end'], lang)
+	if tool == 'anomalies':
+		step, ref = args.get('step') or 'monthly', args.get('reference')
+		against = '' if not isinstance(ref, (list, tuple)) or len(ref) != 2 else \
+			(', frente a ' if es else ' against ') + period_text(ref[0], ref[1], lang)
+		each = {'daily': 'diarias', 'monthly': 'mensuales', 'annual': 'anuales'}.get(step, 'de 16 días')
+		return (f'Anomalías estandarizadas (z) {each} de {var}, {period}{season}{against}' if es else
+		        f'{STEPS.get(step, step).capitalize()} standardized anomalies (z) of {var}, {period}{season}{against}')
+	event = f" {args['event']}" if args.get('event') else ''
+	what = ('Mapa de la recuperación' if es else 'Map of the recovery') if tool == 'recovery_map' else \
+		'Recuperación' if es else 'Recovery'
+	return (f'{what} de {var} tras el evento{event}, {period}{season}' if es else
+	        f'{what} of {var} after the event{event}, {period}{season}')
+
+
 def item_title(tool, args, result=None):
 	"""The title in English of the result of a call, with its conditions (publish.filtered)."""
 	title = _item_title(tool, args, result)
@@ -393,33 +430,39 @@ def item_title(tool, args, result=None):
 	return filtered(title, args)
 
 
-def _item_title(tool, args, result=None):
-	"""The title of item_title, without the conditions of the call."""
+def _item_title(tool, args, result=None, lang='en'):
+	"""The title of item_title (or, with LANG 'es', of item_title_es), without the conditions of the call."""
+	es = lang == 'es'
+	titles = TITLES_ES if es else TITLES
 	if tool == 'region_stats' and args.get('zones'):  # by bands of another variable
-		return _default_title(tool, args)
+		return _default_title(tool, args, lang)
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('other_start'):
 		v = _var(args) if not args.get('variable') else \
 			f"{args.get('variable', '')} ({SENSORS.get(args.get('sensor'), args.get('sensor') or '')})"
-		return (f"Standardized anomaly (z) of {v}: {period_text(args['other_start'], args['other_end'])} against "
-		        f"{period_text(args['start'], args['end'])}{' without its trend' if args.get('detrend') else ''}"
-		        f"{season_text(args.get('season'))}" + (' (GeoTIFF)' if tool == 'download_comparison' else ''))
-	if tool in TITLES:
+		other, ref = period_text(args['other_start'], args['other_end'], lang), period_text(args['start'], args['end'], lang)
+		line = '' if not args.get('detrend') else ' sin su tendencia' if es else ' without its trend'
+		return ((f'Anomalía estandarizada (z) de {v}: {other} frente a {ref}' if es else
+		         f'Standardized anomaly (z) of {v}: {other} against {ref}') + line + season_text(args.get('season'), lang)
+		        + (' (GeoTIFF)' if tool == 'download_comparison' else ''))
+	if tool in titles:
 		v = _var(args) if not args.get('variable') else \
 			f"{args.get('variable', '')} ({SENSORS.get(args.get('sensor'), args.get('sensor') or '')})"
 		if tool in ('region_stats', 'map_layer', 'map_figure') and (is_static(args) or
 		                                                           not (args.get('start') and args.get('end'))):
-			return TITLES[tool].split(',')[0].format(var=v)  # elevation, slope: no period
-		other = period_text(args['other_start'], args['other_end']) if args.get('other_start') else ''
-		return TITLES[tool].format(var=v, period=period_text(args['start'], args['end']), other=other,
-		                           season=season_text(args.get('season')))
-	if tool == 'time_series' and is_profile(args):
+			return titles[tool].split(',')[0].format(var=v)  # elevation, slope: no period
+		other = period_text(args['other_start'], args['other_end'], lang) if args.get('other_start') else ''
+		return titles[tool].format(var=v, period=period_text(args['start'], args['end'], lang), other=other,
+		                           season=season_text(args.get('season'), lang))
+	if tool == 'time_series' and is_profile(args) and not es:
 		return profile_title(args)
 	if tool in ('time_series', 'trend_table', 'compare_series', 'burn_severity', 'download_image', 'download_trend',
 	            'download_comparison', 'area_by_class', 'transect') or (tool == 'region_stats' and args.get('zones')):
-		return _default_title(tool, args) + (' (GeoTIFF)' if tool == 'download_image' else '')
+		return _default_title(tool, args, lang) + (' (GeoTIFF)' if tool == 'download_image' else '')
+	if tool == 'download_variables' and es:
+		return f"Variables en GeoTIFF: {args.get('name', '')}" + (' (plan, sin descargar)' if args.get('dry_run') else '')
 	if tool == 'download_variables':
 		return f"Variables in GeoTIFF: {args.get('name', '')}" + (' (plan, not downloaded)' if args.get('dry_run') else '')
-	return (result or {}).get('title') or tool
+	return (result or {}).get('title') or _told_title(tool, args, lang) or tool
 
 
 def is_profile(args):

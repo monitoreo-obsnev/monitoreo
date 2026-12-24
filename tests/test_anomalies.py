@@ -266,6 +266,54 @@ def test_the_map_of_an_episode_in_the_season_and_its_reference():
 	assert anomalies.episode_map({'start': '2020-05-01', 'end': '2020-05-01'}, 'monthly', ['2018-01-01', '2019-12-31']) is None
 
 
+@pytest.mark.parametrize('ref, first, last, seasons', [
+	(('2000-10-01', '2020-05-31'), '2000-10-01', '2020-05-31', 20),
+	(('2000-10-01', '2020-09-30'), '2000-10-01', '2020-05-31', 20),  # a hydrological year: before, until May 2021
+	(('2000-10-01', '2020-12-31'), '2000-10-01', '2021-05-31', 21),  # that of October 2020 starts within it
+	(('2001-01-01', '2020-12-31'), '2001-10-01', '2021-05-31', 20),
+	(('2000-11-15', '2020-09-30'), '2001-10-01', '2020-05-31', 19),  # that of October 2000 started before it
+])
+def test_the_reference_of_the_map_of_an_episode_across_the_new_year(ref, first, last, seasons):
+	"""The reference of the map of an annual episode with a season across the new year is the seasons that start within
+	the reference: the years of the z of the series, whose steps are dated on the first day of each season (but a first season
+	cut by the start of the series, which the map leaves out)."""
+	from monitoreo import composite, timeseries
+	season = ['10-01', '05-31']
+	m = anomalies.episode_map({'start': '2022-10-01', 'end': '2023-10-01'}, 'annual', ref, season)
+	assert (m['start'], m['end'], m['other_start'], m['other_end']) == (first, last, '2022-10-01', '2024-05-31')
+	wins = composite.windows((m['start'], m['end']), season)
+	assert len(wins) == seasons
+	steps = timeseries.bins({'period': ('2000-10-01', '2026-05-31'), 'season': season}, 'annual')
+	assert [a for a, _ in steps if ref[0] <= a <= ref[1]] == [w[1].isoformat() for w in wins]
+
+
+def test_the_map_of_an_episode_across_the_new_year_at_its_ends():
+	"""A series that starts inside a season: its first step is that season, not the next one; a season until 29 February
+	has a last day in common years; and two seasons of reference are too few."""
+	season = ['10-01', '05-31']
+	m = anomalies.episode_map({'start': '2001-01-01', 'end': '2001-01-01'}, 'annual', ['2005-01-01', '2020-12-31'], season)
+	assert (m['other_start'], m['other_end']) == ('2001-01-01', '2001-05-31')
+	m = anomalies.episode_map({'start': '2021-11-01', 'end': '2021-11-01'}, 'annual', ['2005-11-01', '2014-12-31'],
+	                          ['11-01', '02-29'])
+	assert (m['other_end'], m['end']) == ('2022-02-28', '2015-02-28')
+	assert anomalies.episode_map({'start': '2021-10-01', 'end': '2021-10-01'}, 'annual', ['2010-10-01', '2012-09-30'],
+	                             season) is None
+
+
+def test_the_title_of_the_chart_is_not_cut(monkeypatch):
+	from monitoreo import charts
+	made = []
+	monkeypatch.setattr(charts, '_png', lambda fig, path: made.append(fig))
+	rows = [{'region': 'park', 'date': f'{y}-10-01', 'z': (-1) ** y * 1.7} for y in range(2001, 2027)]
+	charts.anomalies_png(rows, 1.5, title='Standardized anomalies of Total precipitation (PRECIP, ERA5-Land; only '
+	                     'forest, CORINE 2018) | annual sum, spatial mean, reference 2000-10-01 / 2020-09-30, |z| ≥ 1.5')
+	fig, = made
+	fig.canvas.draw()
+	box, first = fig._suptitle.get_window_extent(), fig.axes[0]
+	assert box.x0 >= 0 and box.x1 <= fig.bbox.x1 and box.y1 <= fig.bbox.y1
+	assert box.y0 >= first._left_title.get_window_extent().y1  # nor over the name of the region
+
+
 def test_the_warning_of_the_steps_inside_the_reference_with_unequal_years():
 	"""One part of the year with 3 years in the reference and others with 10: the steps of the parts with 10 years can
 	still be anomalous (|z| up to 2.85), so the warning does not say that none can."""

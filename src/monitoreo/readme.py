@@ -279,8 +279,10 @@ def call_args(args):
 
 
 def _catalog_unit(result, args):
-	"""The unit of the catalog ('[°C]') of the variable of a result."""
-	unit = str((result or {}).get('unit') or '').replace('/ year', '').strip()
+	"""The unit of the catalog ('[°C]') of the variable of a result (its variable_unit, when its unit is that of the z of
+	a comparison of periods)."""
+	result = result or {}
+	unit = str(result.get('variable_unit' if 'variable_unit' in result else 'unit') or '').replace('/ year', '').strip()
 	if not unit and args.get('variable'):
 		try:
 			from . import catalog

@@ -398,6 +398,7 @@ async function api(path, body) {
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || r.statusText);
+  learnTitles(data);
   return data;
 }
 
@@ -661,7 +662,8 @@ const PATTERNS = [
   [/^Left: (.+) · right: the map shown$/, (m, w) => `Izquierda: ${tr(w)} · derecha: el mapa mostrado`],
   [/^Reference period \((.+)\)$/, 'Periodo de referencia ($1)'], [/^Compared period \((.+)\)$/, 'Periodo comparado ($1)'],
   [/^Difference \((.+) against (.+)\)$/, 'Diferencia ($1 frente a $2)'],
-  [/^Standardized anomaly \((.+) against (.+)\)$/, 'Anomalía estandarizada ($1 frente a $2)'],
+  [/^Standardized anomaly \((?!z\))(.+) against (.+)\)$/, 'Anomalía estandarizada ($1 frente a $2)'],
+  [/^Changed area \(RdNBR ≥ (.+)\)$/, 'Superficie que cambió (RdNBR ≥ $1)'], [/^Changed \((.+)\)$/, 'Superficie que cambió ($1)'],
   [/^ · its (\d+) sea areas as one$/, ' · sus $1 áreas marinas como una'],
   [/^ · no value on (.+) \(pixel without data\)$/, (m, w) => ` · sin valor en ${tr(w)} (píxel sin datos)`],
   [/^Remove the study area «(.+)»\? Its copy in the folder MonitorEO\/capas is deleted\.$/, '¿Quitar la zona de estudio «$1»? Se borra su copia en la carpeta MonitorEO/capas.'],
@@ -675,6 +677,55 @@ const PATTERNS = [
      `registrado${p === 'project' ? '' : 's'} en Earth Engine${more ? '; si el tuyo no está en la lista, elige «Otro proyecto…»' : ''}`],
   [/^✓ (\S+) is downloaded on this computer already: nothing to download\.$/, '✓ $1 ya está descargado en este ordenador: no hay nada que descargar.'],
 ];
+Object.assign(ES, {  // the headers of the tables of the results (report.TABLES) and the names of their facts (report.item_facts)
+  'Date': 'Fecha', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
+  'Valid observations per pixel': 'Observaciones válidas por píxel', 'Coverage': 'Cobertura',
+  'Reference mean': 'Media de referencia', 'Reference std. dev.': 'Desv. típica de referencia', 'Series': 'Serie',
+  'Change': 'Cambio', 'Severity': 'Severidad', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
+  'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
+  'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
+  "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
+  'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
+  'Years (reference)': 'Años (referencia)', 'Years (other)': 'Años (otro)', 'Zone': 'Zona', 'Majority class': 'Clase mayoritaria',
+  'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica', 'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo',
+  'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase', 'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo',
+  'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', '% of the area with classes': '% de la superficie con clases',
+  'Distance (m)': 'Distancia (m)', 'Elevation (m)': 'Elevación (m)', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
+  'Severity class': 'Clase de severidad', 'dNBR from': 'dNBR desde', 'dNBR to': 'dNBR hasta', 'RdNBR from': 'RdNBR desde',
+  'RdNBR to': 'RdNBR hasta', 'RBR mean': 'RBR medio', 'RBR median': 'Mediana del RBR', 'RBR std. dev.': 'Desv. típica del RBR',
+  'RBR CV (%)': 'CV del RBR (%)', 'RBR percentile 10': 'Percentil 10 del RBR', 'RBR percentile 90': 'Percentil 90 del RBR',
+  'RBR minimum': 'RBR mínimo', 'RBR maximum': 'RBR máximo',
+  'Temporal metric': 'Métrica temporal', 'Temporal aggregation': 'Agregación temporal',
+  'Spatial statistic': 'Estadístico espacial', 'Statistic': 'Estadístico', 'Reference': 'Referencia', 'Episodes': 'Episodios',
+  'Standardized anomaly': 'Anomalía estandarizada', 'Event': 'Evento', 'Areas': 'Zonas', 'Equilibrium': 'Equilibrio',
+  'Direction': 'Dirección', 'Method': 'Método', 'Bands': 'Bandas', 'Between the years': 'Entre los años', 'Chart': 'Gráfica',
+  'Classes': 'Clases', 'Zones': 'Zonas de análisis', 'Compared with': 'Comparado con', 'Control ring': 'Anillo de control',
+  'Other variable (right axis)': 'Otra variable (eje derecho)', 'Discarded pixels (right axis)': 'Píxeles descartados (eje derecho)',
+  'Folders': 'Carpetas', 'Frames': 'Fotogramas', 'Land cover map': 'Mapa de cubierta del suelo',
+  'Landsat 5 and 7 harmonized': 'Landsat 5 y 7 armonizados', 'Line': 'Línea', 'Map view': 'Vista del mapa',
+  'Minimum coverage': 'Cobertura mínima', 'Offset of the dNBR': 'Corrección del dNBR',
+  'Perimeter of the burned area': 'Perímetro de la zona quemada', 'Pixel size of the computation': 'Tamaño de píxel del cálculo',
+  'RdNBR, median (percentiles 10 to 90)': 'RdNBR, mediana (percentiles 10 a 90)', 'References': 'Referencias',
+  'Significant if': 'Significativo si', 'Topographic correction': 'Corrección topográfica', 'Trend test': 'Prueba de tendencia',
+  'Variables': 'Variables', 'Study area': 'Zona de estudio', 'Before the fire': 'Antes del incendio',
+  'After the fire': 'Después del incendio', 'Burned area': 'Superficie quemada', 'Changed': 'Superficie que cambió',
+  'Grid of the study area': 'Malla de la zona de estudio', 'Grid of the ecoregions': 'Malla de las ecorregiones',
+  'Mode': 'Moda', 'Sum': 'Suma', 'Count': 'Número', 'Minimum': 'Mínimo', 'Maximum': 'Máximo',
+  'Standard deviation': 'Desviación típica', 'Coefficient of variation (%)': 'Coeficiente de variación (%)',
+  'Snow cover days': 'Días con nieve', 'Snow melt-out day': 'Día del deshielo',
+});
+// the titles of the results and of their maps, in English: in Spanish as the assistant gives them (title_es, heading_es)
+const TITLES = new Map();
+function learnTitles(o) {  // those of O, an event or an answer of the assistant (also in its main and shown maps)
+  if (!o || typeof o !== 'object') return;
+  for (const k of ['title', 'heading']) {
+    if (typeof o[k] === 'string' && o[k + '_es']) TITLES.set(o[k].replace(/\s+/g, ' ').trim(), o[k + '_es']);
+  }
+  learnTitles(o.main);
+}
+const UNIT_WORDS = [['per year', 'por año'], ['day of year', 'día del año'], ['days', 'días'], ['day', 'día'],
+                    ['months', 'meses'], ['month', 'mes'], ['years', 'años'], ['year', 'año']];  // publish.UNIT_WORDS_ES
+const HEADER = /^(Value|Reference mean|Severity|Sen's slope|Reference period|Other period|Difference|Mean|From|To) \((?!.* against )([^()]+)\)$/;
 const SKIP = 'script, style, code, .msg, [translate="no"]';  // what is never translated
 const SKIP_TEXT = 'textarea, ' + SKIP;  // nor what the user writes (but the placeholder of its box is)
 let uiLang = 'en';
@@ -685,6 +736,12 @@ function tr(text) {  // TEXT in the language of the page (the same if it has no 
   const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0], key = text.replace(/\s+/g, ' ').trim();
   if (!key) return text;
   let out = ES[key];
+  const numbered = key.match(/^(\d+\. )?(.+)$/), titled = TITLES.get(key) || TITLES.get(numbered[2]);
+  if (out === undefined && titled) out = (TITLES.has(key) ? '' : numbered[1] || '') + titled;
+  const header = out === undefined && key.match(HEADER);  // the header of a column with the unit of the variable
+  if (header && !/\d{4}/.test(header[2])) {
+    out = `${ES[header[1]]} (${UNIT_WORDS.reduce((u, [en, es]) => u.replace(new RegExp(`\\b${en}\\b`, 'g'), es), header[2])})`;
+  }
   if (out === undefined) {
     const prefix = Object.keys(PREFIXES).find(p => key.startsWith(p.trim()) && key.length > p.trim().length);
     if (prefix) out = PREFIXES[prefix].trim() + key.slice(prefix.trim().length);
@@ -774,7 +831,7 @@ async function stream(path, body, onEvent, method = 'POST') {
     while ((i = buffer.indexOf('\n')) >= 0) {
       const line = buffer.slice(0, i).trim();
       buffer = buffer.slice(i + 1);
-      if (line) onEvent(JSON.parse(line));
+      if (line) { const event = JSON.parse(line); learnTitles(event); onEvent(event); }
     }
   }
 }
@@ -1315,7 +1372,7 @@ function message(role, text) {
 
 function facts(list, open) {
   const dl = el('dl');
-  for (const [k, v] of list || []) dl.append(el('dt', {text: k}), el('dd', {text: v}));
+  for (const [k, v] of list || []) dl.append(el('dt', {text: k}), el('dd', {text: v, translate: 'no'}));
   return el('details', open ? {open: ''} : {}, el('summary', {class: 'muted', text: 'How it is computed'}), dl);
 }
 
@@ -1345,7 +1402,7 @@ function table(t) {
   const body = el('tbody');
   t.rows.forEach((r, i) => {
     const tr = el('tr', i >= SHORT_ROWS ? {class: 'extra'} : {});
-    r.forEach(v => tr.append(el('td', {text: v ?? '–'})));
+    r.forEach(v => tr.append(el('td', {text: v ?? '–', translate: 'no'})));
     body.append(tr);
   });
   const tab = el('table', {class: 'short'}, el('thead', {}, head), body);
@@ -1843,7 +1900,7 @@ const dateName = (id, key) => { const name = stepName(id, key); return PERIOD.te
 function swipeOptions() {
   const keep = $('swipesel').value;
   const others = [...$('mapsel').options].filter(o => current && Number(o.value) !== current.id)
-    .map(o => el('option', {value: 'r' + o.value, text: o.textContent}));
+    .map(o => el('option', {value: 'r' + o.value, text: `${o.value}. ${maps[o.value].title}`}));  // in English: the page translates it
   const dates = [...$('mapstep').options].filter(o => current && o.value !== current.key.replace(SIGNIFICANT, ''))
     .map(o => el('option', {value: 'd' + o.value, text: dateName(current.id, o.value)}));
   $('swipesel').replaceChildren(el('option', {value: '', text: '—'}), ...dates, ...others);

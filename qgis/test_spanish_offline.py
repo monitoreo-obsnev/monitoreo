@@ -104,6 +104,25 @@ def widths(dock):
 
 WIDTH = 450
 assert max(widths(dock).values()) <= WIDTH, widths(dock)
+
+
+def whole(field, text='2000-10-01'):
+	"""Whether TEXT is read whole in the QLineEdit FIELD, in a panel of WIDTH pixels."""
+	from qgis.PyQt.QtWidgets import QStyle, QStyleOptionFrame
+	option = QStyleOptionFrame()
+	field.initStyleOption(option)
+	inside = field.style().subElementRect(QStyle.SubElement.SE_LineEditContents, option, field).width()
+	return inside - 4 >= field.fontMetrics().horizontalAdvance(text)  # 2 pixels of margin at each side
+
+
+def dates_whole(dock):
+	from qgis.PyQt.QtWidgets import QApplication
+	dock.resize(WIDTH, 900)
+	QApplication.processEvents()
+	return [whole(w) for w in (dock.anomaly_start, dock.anomaly_end)]
+
+
+assert dates_whole(dock) == [True, True], (dock.anomaly_start.width(), dock.anomaly_end.width())
 assert 'tasa de falsos descubrimientos' in dock.trend_fdr.toolTip()  # the whole text of a short label
 print('least widths of the tabs:', widths(dock))
 # the lists in Spanish, with the same values: the arguments of the services do not change
