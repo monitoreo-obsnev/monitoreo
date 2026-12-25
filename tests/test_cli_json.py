@@ -214,7 +214,7 @@ def test_json_of_the_recovery_has_every_column_and_the_checks_of_the_control(mon
 	"""recovery --json: every column of the CSV (services.RECOVERY_COLUMNS) and the tables pre_fit, gaps, placebo and
 	ring, by pair; a pair without null events has no entry in placebo (not a null)."""
 	row = {c: None for c in services.RECOVERY_COLUMNS} | {'series': 'difference', 'region': 'a', 'impact': -0.1,
-	                                                      'severity': 0.05}
+	                                                      'minimum_effect': 0.05}
 	fit = {'r': 0.5, 'difference_sd': 0.02, 'trend': {'sen_per_year': 0.0, 'p_value': 0.9}}
 	gaps = {'affected': 0.1, 'control': 0.1, 'union': 0.15}
 	null = {'difference': {'n': 2, 'events': ['2010-04-25', '2011-04-25'],

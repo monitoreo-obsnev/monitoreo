@@ -707,7 +707,7 @@ ndvi = mo.time_series(quemado, 'NDVI', 'Sentinel-2', '2023-09-01', '2025-08-31')
 ### Recuperación tras una perturbación
 
 `recovery_metrics` mide cuánto cambió una variable con un incendio, una helada o un alud y cómo se recupera (las
-métricas de Marcos et al., 2023: severidad, impacto y los tiempos DIT, RRT y RET), en el área afectada y, con un
+métricas de Marcos et al., 2023: S95 o impacto y los tiempos DIT, RRT y RET), en el área afectada y, con un
 control, en la diferencia afectada − control; `recovery_map`, las mismas en cada píxel; y `control_ring`, el anillo de
 control alrededor del área afectada (ver [Conceptos](Conceptos#recuperación-tras-una-perturbación)). El incendio de
 Lanjarón del 22 de septiembre de 2005, con su perímetro como región (p. ej. el de `burn_severity` con `perimeter`):
@@ -717,7 +717,7 @@ quemado = {'file': 'lanjaron_2005.gpkg'}
 r = mo.recovery_metrics(quemado, 'NDVI', 'Landsat', '1995-01-01', '2025-12-31', event='2005-09-22',
                         reference_years=10, ring=True, csv='recuperacion.csv', chart='recuperacion.png')
 m = r['metrics']['affected']
-m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # la caída (en la unidad de la variable), el impacto en % de
+m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # S95 (negativo: una caída, en la unidad de la variable), en % de
                                              # la referencia y el tiempo de recuperación, en años
 r['metrics']['difference']                   # las del área afectada menos su anillo de control (BACI)
 

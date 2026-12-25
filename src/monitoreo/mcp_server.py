@@ -1326,10 +1326,10 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
                      where: Optional[list] = None, ring: Optional[Union[bool, dict]] = None,
                      pairs: Optional[List[List[str]]] = None, placebo: bool = False,
                      direction: Optional[str] = None):
-	"""Severity and recovery after a disturbance (fire, frost, pest) on the date event, with the
-	metrics of Marcos et al. (2023): the time series of the variable over the region from
-	start to end (step "monthly" is the best; start at least reference_years before the event), with a robust STL, and for the affected area: the reference (median ± MAD before), S95, severity, impact (extreme − median;
-	% and MADs), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
+	"""Severity and recovery after a disturbance (fire, frost, pest) on the date event: the
+	metrics of Marcos et al. (2023): the time series over the region from
+	start to end (step "monthly" is best; start at least reference_years before the event), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
+	(year 1 extreme − median), minimum_effect (its mildest), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
 	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
 	has the affected area and, better, a control (unburned land near it, same vegetation) as two features:

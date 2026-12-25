@@ -25041,7 +25041,7 @@ var MonitorEO = (function () {
 	var REFERENCE_YEARS = 3;
 	var EQUILIBRIUM = 0.05;
 	// services.RECOVERY_COLUMNS
-	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'severity',
+	var RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'minimum_effect',
 		'impact', 'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
 		'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
 		'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps'];
@@ -25607,11 +25607,10 @@ var MonitorEO = (function () {
 				' the reference median, against the direction given (' + direction + ')');
 		}
 		var extreme = sign < 0 ? p05 : p95;
-		out.S95 = med - p95;
-		out.S05 = med - p05;
+		out.S95 = extreme - med;  // the near-maximum impact of Marcos et al. (2023), as impact
+		out.minimum_effect = sign < 0 ? med - p95 : p05 - med;  // the mildest effect of the first year
 		out.direction = sign < 0 ? 'decrease' : 'increase';
 		out.impact = extreme - med;
-		out.severity = sign < 0 ? med - p95 : p05 - med;
 		out.impact_pct = relative && Math.abs(med) > 1e-9 ? pyRound(100 * (extreme - med) / Math.abs(med), 1) : null;
 		out.impact_mad = mad > 0 ? pyRound((extreme - med) / mad, 2) : null;
 		// tINF: the first local maximum of the distance of the trend from the reference median, after the event
@@ -25870,7 +25869,8 @@ var MonitorEO = (function () {
 		var before = tr.before || {}, after = tr.after || {};
 		function v(x) { return x === undefined ? null : x; }
 		return {series: series, region: region, direction: v(m.direction), reference_median: v(ref.median),
-			reference_mad: v(ref.mad), S95: v(m.S95), severity: v(m.severity), impact: v(m.impact), impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
+			reference_mad: v(ref.mad), S95: v(m.S95), minimum_effect: v(m.minimum_effect), impact: v(m.impact),
+			impact_pct: v(m.impact_pct), impact_mad: v(m.impact_mad),
 			tINF: v(m.tINF), DIT_years: v(m.DIT_years), tREF: v(m.tREF), RRT_years: v(m.RRT_years), tEQ: v(m.tEQ),
 			RET_years: v(m.RET_years), recovered_pct: v(m.recovered_pct), z_min_first_year: v(an.z_min_first_year),
 			z_max_first_year: v(an.z_max_first_year), steps_abs_z_over_2_after: v(an.steps_abs_z_over_2_after),
@@ -27294,7 +27294,8 @@ var MonitorEO = (function () {
 			recTrend: 'tendencia (STL)', recReferenceLow: 'referencia (mediana \u2212 MAD)',
 			recReferenceHigh: 'referencia (mediana + MAD)', recEventIs: 'evento %s',
 			recMethod: 'M\u00e9tricas de Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
-				'(doi:10.1016/j.rse.2022.113441): S95, impacto, DIT (hasta la inflexi\u00f3n de la tendencia), RRT (hasta ' +
+				'(doi:10.1016/j.rse.2022.113441): S95 (el impacto casi m\u00e1ximo del primer a\u00f1o, negativo ' +
+				'en una bajada) y su efecto m\u00ednimo, DIT (hasta la inflexi\u00f3n de la tendencia), RRT (hasta ' +
 				'volver a la referencia) y RET (hasta un nuevo equilibrio), en a\u00f1os desde el evento; recovered_pct, la ' +
 				'parte de la p\u00e9rdida recuperada en el \u00faltimo a\u00f1o. STL de Cleveland et al. (1990); Mann-Kendall y Sen de ' +
 				'las medias anuales antes y despu\u00e9s del evento en el CSV.',
@@ -27735,7 +27736,8 @@ var MonitorEO = (function () {
 			recTrend: 'trend (STL)', recReferenceLow: 'reference (median \u2212 MAD)',
 			recReferenceHigh: 'reference (median + MAD)', recEventIs: 'event %s',
 			recMethod: 'Metrics of Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
-				'(doi:10.1016/j.rse.2022.113441): S95, impact, DIT (to the inflection of the trend), RRT (back to the ' +
+				'(doi:10.1016/j.rse.2022.113441): S95 (the near-maximum impact of the first year, ' +
+				'negative in a drop) and its minimum effect, DIT (to the inflection of the trend), RRT (back to the ' +
 				'reference) and RET (to a new equilibrium), in years from the event; recovered_pct, the share of the ' +
 				'loss recovered in the last year. STL of Cleveland et al. (1990); Mann-Kendall and Sen of the yearly ' +
 				'means before and after the event in the CSV.',
@@ -31592,8 +31594,8 @@ var MonitorEO = (function () {
 	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
 	// control ring
 	function showRecovery(r, e, name, scale, ev, ring) {
-		var shown = ['direction', 'severity', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
-			'recovered_pct'];
+		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
+			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
 		var table = [[t('recSeries'), t('region')].concat(shown)].concat(r.rows.map(function (x) {
 			return [label[x.series], x.region].concat(shown.map(function (k) {

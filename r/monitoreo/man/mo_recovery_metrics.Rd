@@ -170,8 +170,9 @@ tells when that median disagrees with the direction given.}
 }
 \value{
 A data.frame with a row per series (affected, control, difference) and the columns series, region,
-  direction, reference_median, reference_mad, S95, severity, impact (the extreme minus the median, negative a
-  decrease), impact_pct, impact_mad, tINF, DIT_years, tREF, RRT_years,
+  direction, reference_median, reference_mad, S95 (the extreme of the first year minus the median,
+  negative a decrease), minimum_effect (the mildest effect of that year), impact (the same as S95), impact_pct,
+  impact_mad, tINF, DIT_years, tREF, RRT_years,
   tEQ, RET_years, recovered_pct, z_min_first_year, z_max_first_year, steps_abs_z_over_2_after, sen_before, p_before,
   sen_after, p_after, amplitude_before, amplitude_after and gaps; with the attributes metrics (all of them, by series),
   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
@@ -185,9 +186,9 @@ A data.frame with a row per series (affected, control, difference) and the colum
 The metrics of the post-fire trajectories of Marcos et al. (2023) of the time series of a variable over an affected
 area and, with a control area, over the control and their difference (BACI): the series, its gaps filled by linear
 interpolation, is decomposed with a robust STL (Cleveland et al. 1990); on the deseasonalized series and its trend,
-the reference (median and MAD of the \code{reference_years} before the event), the severity S95 and the impact,
-DIT (years to the inflection of the trend), RRT (years until it is back in the reference interval: the recovery
-time), RET (years to a new equilibrium), the share of the loss recovered in the last year, the standardized
+the reference (median and MAD of the \code{reference_years} before the event), S95 (the near-maximum
+impact of the first year), the minimum effect of that year, DIT (years to the inflection of the trend), RRT (years
+until it is back in the reference interval: the recovery time), RET (years to a new equilibrium), the share of the loss recovered in the last year, the standardized
 anomalies after the event and the Mann-Kendall test and Sen slope of the yearly means before and after it.
 }
 \section{References}{

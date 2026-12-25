@@ -3285,7 +3285,7 @@ def test_the_model_reads_whether_the_recovery_dropped_or_rose(monkeypatch):
 	user had asked how much it dropped (e2e check of 2026-12-22, N4)."""
 	monkeypatch.setattr(assistant, 'signed_in', lambda: True)
 	rows = [{'series': 'affected', 'region': 'afectada', 'direction': 'increase', 'impact': 0.1286, 'impact_pct': 19.1,
-	         'impact_mad': 6.01, 'S95': -0.1286, 'RRT_years': 0.95},
+	         'impact_mad': 6.01, 'S95': 0.1286, 'RRT_years': 0.95},
 	        {'series': 'control', 'region': 'control', 'direction': 'increase', 'impact': 0.0549, 'impact_pct': 8.4,
 	         'impact_mad': 2.91},
 	        {'series': 'difference', 'region': 'afectada - control', 'direction': 'decrease', 'impact': -0.0545,
@@ -3584,7 +3584,7 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	               'Valor (día del año)', 'Pendiente de Sen (días/año)', 'Media (kg/m²/8 días)', 'Pendiente de Sen (por año)',
 	               'Superficie que cambió (RdNBR ≥ 0.069)']
 	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'GeoTIFF', 'NBR', 'RBR',
-	                        'Landsat 7'}, missing
+	                        'Landsat 7', 'S95 (mm)'}, missing
 	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
 	assert "el('dd', {text: v, translate: 'no'})" in page and "el('td', {text: v ?? '–', translate: 'no'})" in page

@@ -702,7 +702,7 @@ ndvi = mo.time_series(burned, 'NDVI', 'Sentinel-2', '2023-09-01', '2025-08-31') 
 ### Recovery after a disturbance
 
 `recovery_metrics` measures how much a variable changed with a fire, a frost or an avalanche and how it recovers (the
-metrics of Marcos et al., 2023: severity, impact and the times DIT, RRT and RET), over the affected area and, with a
+metrics of Marcos et al., 2023: S95 or impact and the times DIT, RRT and RET), over the affected area and, with a
 control, over the difference affected − control; `recovery_map`, the same on each pixel; and `control_ring`, the
 control ring around the affected area (see [Concepts](Concepts#recovery-after-a-disturbance)). The fire of Lanjarón of
 22 September 2005, with its perimeter as the region (e.g. that of `burn_severity` with `perimeter`):
@@ -712,7 +712,7 @@ burned = {'file': 'lanjaron_2005.gpkg'}
 r = mo.recovery_metrics(burned, 'NDVI', 'Landsat', '1995-01-01', '2025-12-31', event='2005-09-22',
                         reference_years=10, ring=True, csv='recovery.csv', chart='recovery.png')
 m = r['metrics']['affected']
-m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # the drop (in the unit of the variable), the impact in % of
+m.get('S95'), m.get('impact_pct'), m.get('RRT_years')   # S95 (negative: a drop, in the unit of the variable), it in % of
                                              # the reference and the recovery time, in years
 r['metrics']['difference']                   # those of the affected area minus its control ring (BACI)
 

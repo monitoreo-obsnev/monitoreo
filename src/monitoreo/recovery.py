@@ -18,15 +18,17 @@ interpolation (their share is in the answer). Then:
 - The reference: the median ± 1 MAD of the deseasonalized series in the REFERENCE_YEARS before the event, of the steps
   that end on the event or before it (the step that holds the event, a month with images before and after it, is in
   neither the reference nor the steps after the event, as the year of an annual series: annual_masks).
-- S95 = reference median - percentile 95 of the deseasonalized series in the first year after the event (S05 with
-  the percentile 5), as Marcos et al. (2023) define it: in a drop, positive when even the highest values of that year
-  are below the reference median. The direction of the change is that of the median of that year, or the one given
+- S95, the near-maximum impact of Marcos et al. (2023, section 2.4 and figures 2 and 3a): the extreme of the
+  deseasonalized series in the first year after the event (percentile 5 in a drop, the 95 % of the change; percentile
+  95 in a rise) minus the reference median: negative in a drop. The direction of the change is that of the median of that year, or the one given
   (DIRECTIONS: a series whose first year is dominated by some extreme steps, as a winter with snow, can have a median
-  on the wrong side; a note tells when the median of that year disagrees with the direction given); the severity is
-  S95 in a drop and percentile 5 - median in a rise (-S05): positive when the bulk of the first year moved in the
-  direction of the change, whatever it is. The impact is the extreme (percentile 5 in a drop, 95 in a rise) minus the
-  reference median, in the unit of the variable, in % of the median and in MADs: negative in a drop, all three with
+  on the wrong side; a note tells when the median of that year disagrees with the direction given). The impact is
+  S95 in the unit of the variable (the same value), in % of the median and in MADs: negative in a drop, all three with
   the same sign (up to package 0.3.147, changed in 0.3.148, the impact in the unit was the median minus the extreme, positive in a drop).
+- The minimum effect, the mildest one of that year: median - percentile 95 in a drop, percentile 5 - median in a rise:
+  positive when at least 95 % of the first year moved in the direction of the change, whatever it is. As S95 is an
+  extreme, it is far from 0 (about 3 MADs) also without any event: a minimum effect above 1 MAD tells a change from the
+  noise. Up to package 0.3.165 it was the column severity and, in a drop, what was called S95.
 - tINF, the first inflection of the trend after the event (its first local maximum of distance from the reference
   median, with a quarter of a year on each side); DIT = tINF - event.
 - tREF, the first step from tINF when both the trend and the running median of a year of the deseasonalized series are
@@ -327,8 +329,8 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		out['notes'].append(f"the median of the first year after the event is {'below' if seen < 0 else 'above'} the "
 		                    f"reference median, against the direction given ({direction})")
 	extreme = p05 if sign < 0 else p95
-	out.update(S95=med - p95, S05=med - p05, direction='decrease' if sign < 0 else 'increase', impact=extreme - med,
-	           severity=med - p95 if sign < 0 else p05 - med,
+	out.update(S95=extreme - med, minimum_effect=med - p95 if sign < 0 else p05 - med,
+	           direction='decrease' if sign < 0 else 'increase', impact=extreme - med,
 	           impact_pct=round(100 * (extreme - med) / abs(med), 1) if relative and abs(med) > 1e-9 else None,
 	           impact_mad=round((extreme - med) / mad, 2) if mad > 0 else None)
 	# tINF: the first local maximum of the distance of the trend from the reference median, after the event
@@ -480,8 +482,8 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 
 
 # The null events (placebos in time): the metrics of fictitious events on the same day of each year before the event
-PLACEBO_METRICS = ('S95', 'severity', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years')
-PLACEBO_TWO_SIDED = ('impact', 'impact_pct', 'impact_mad')  # p-values of |value| (the impact, both directions)
+PLACEBO_METRICS = ('S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years')
+PLACEBO_TWO_SIDED = ('S95', 'impact', 'impact_pct', 'impact_mad')  # p-values of |value| (both directions)
 PLACEBO_TIMES = ('DIT_years', 'RRT_years', 'RET_years')  # years: compared with the null events that had as many after
 PLACEBO_MIN = 19  # fewer null events cannot give an empirical p-value of 0.05 or less ((1 + 0) / (1 + 19))
 
@@ -719,7 +721,7 @@ def _group_metrics(y, dates, event, reference_years, equilibrium, season=None):
 	with np.errstate(divide='ignore', invalid='ignore'):
 		pct = np.where(np.abs(med) > 1e-9, 100 * (extreme - med) / np.abs(med), np.nan)
 		in_mad = np.where(mad > 0, (extreme - med) / mad, np.nan)
-	out = {'reference_median': med, 'reference_mad': mad, 'S95': med - p95, 'impact': extreme - med,
+	out = {'reference_median': med, 'reference_mad': mad, 'S95': extreme - med, 'impact': extreme - med,
 	       'impact_pct': _round(pct, 1), 'impact_mad': _round(in_mad, 2), 'direction': sign.astype(float)}
 	since = np.array([years_between(event, x) for x in dates])  # the years from the event to each date
 	# tINF: the first step after the event whose distance from the median is at least that of its neighbours, with a

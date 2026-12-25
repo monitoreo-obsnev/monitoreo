@@ -260,7 +260,8 @@
 			recTrend: 'tendencia (STL)', recReferenceLow: 'referencia (mediana − MAD)',
 			recReferenceHigh: 'referencia (mediana + MAD)', recEventIs: 'evento %s',
 			recMethod: 'Métricas de Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
-				'(doi:10.1016/j.rse.2022.113441): S95, impacto, DIT (hasta la inflexión de la tendencia), RRT (hasta ' +
+				'(doi:10.1016/j.rse.2022.113441): S95 (el impacto casi máximo del primer año, negativo ' +
+				'en una bajada) y su efecto mínimo, DIT (hasta la inflexión de la tendencia), RRT (hasta ' +
 				'volver a la referencia) y RET (hasta un nuevo equilibrio), en años desde el evento; recovered_pct, la ' +
 				'parte de la pérdida recuperada en el último año. STL de Cleveland et al. (1990); Mann-Kendall y Sen de ' +
 				'las medias anuales antes y después del evento en el CSV.',
@@ -701,7 +702,8 @@
 			recTrend: 'trend (STL)', recReferenceLow: 'reference (median − MAD)',
 			recReferenceHigh: 'reference (median + MAD)', recEventIs: 'event %s',
 			recMethod: 'Metrics of Marcos et al. (2023), Remote Sensing of Environment 286:113441 ' +
-				'(doi:10.1016/j.rse.2022.113441): S95, impact, DIT (to the inflection of the trend), RRT (back to the ' +
+				'(doi:10.1016/j.rse.2022.113441): S95 (the near-maximum impact of the first year, ' +
+				'negative in a drop) and its minimum effect, DIT (to the inflection of the trend), RRT (back to the ' +
 				'reference) and RET (to a new equilibrium), in years from the event; recovered_pct, the share of the ' +
 				'loss recovered in the last year. STL of Cleveland et al. (1990); Mann-Kendall and Sen of the yearly ' +
 				'means before and after the event in the CSV.',
@@ -4558,8 +4560,8 @@
 	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
 	// control ring
 	function showRecovery(r, e, name, scale, ev, ring) {
-		var shown = ['direction', 'severity', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
-			'recovered_pct'];
+		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
+			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
 		var table = [[t('recSeries'), t('region')].concat(shown)].concat(r.rows.map(function (x) {
 			return [label[x.series], x.region].concat(shown.map(function (k) {

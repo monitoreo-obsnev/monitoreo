@@ -61,7 +61,7 @@ Concepts) explains each one.
 
 ## 4. Recovery
 - `recovery_metrics` with the affected area and the control (or `ring: true`), the event date, monthly step and a
-  reference of at least 3 years before it: S95, the impact (%, MADs), DIT, RRT (the recovery time), RET, the share
+  reference of at least 3 years before it: S95 (the impact; also %, MADs), the minimum effect (above 1 MAD, or the change is not told from the noise), DIT, RRT (the recovery time), RET, the share
   recovered, the anomalies after the event and the trends before and after (Marcos et al. 2023, STL of Cleveland et
   al. 1990). Several affected areas and their controls at once: `pairs`.
 - Several dimensions of the ecosystem: greenness (NDVI, EVI, Tasseled Cap greenness `TCG`), water (LSWI, MSI, `TCW`),

@@ -543,7 +543,7 @@ The group **Recovery after a disturbance**: the **Event** (YYYY-MM-DD, e.g. the 
 when it is known, e.g. a decrease of the NDVI after a fire or a frost, as a winter with snow can turn that of the first
 year; see [Concepts](Concepts#recovery-after-a-disturbance)). **Compute the recovery** takes the period, season, metric, statistic and pixel filters of the panel, and opens
 a window with the series of the affected region without its seasonality, its trend, the reference interval and the
-metrics of Marcos et al. (2023) (direction, severity, impact in % and in MADs, DIT, RRT, RET and recovered share), in a table and a chart.
+metrics of Marcos et al. (2023) (direction, S95, minimum effect, impact in % and in MADs, DIT, RRT, RET and recovered share), in a table and a chart.
 With **Control ring** checked in **Time series** (its gap and width in metres), also those of the ring around the
 region and the difference affected − control (BACI). Or a control of its own: **Affected** and **Control**, the
 names of two features of the layer of the region (**Region → Layer**, in its field of names), e.g. the zones of a

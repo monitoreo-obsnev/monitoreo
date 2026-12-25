@@ -3094,27 +3094,30 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   del evento y parte de después (un verano del 1 de julio al 30 de septiembre y un incendio el 22 de septiembre: ese
   verano queda fuera; da una estación que acabe antes del evento, p. ej. 07-01 a 09-15, para que entre en la
   referencia).
-- **Severidad**: S95 = la mediana de referencia menos el percentil 95 del primer año tras el evento (Marcos et al.
-  2023: en una bajada, positiva cuando incluso los mejores valores de ese año siguen por debajo de lo normal);
-  `severity`, la misma medida en el sentido del cambio (S95 en una bajada, el percentil 5 menos la mediana en una
-  subida: positiva cuando al menos el 95 % del primer año siguió más allá de la mediana de referencia en el sentido del
-  cambio, negativa cuando más del 5 % ya volvió al otro lado de la mediana); y el impacto
-  (`impact`: el extremo de ese año menos la mediana de referencia, el percentil 5 en una bajada y el 95 en una subida,
-  así que negativo es un descenso, con el mismo signo que `impact_pct` e `impact_mad`, el extremo frente a la mediana en
-  % y en MAD; hasta el paquete 0.3.147, cambiado en el 0.3.148, `impact` era la mediana menos el extremo, con el signo contrario); `direction`
+- **Magnitud**: S95, el impacto casi máximo ([Marcos et al. 2023](https://doi.org/10.1016/j.rse.2022.113441)): el
+  extremo del primer año tras el evento (el percentil 5 en una bajada, el 95 en una subida) menos la mediana de
+  referencia, así que negativo es un descenso. `impact` es el mismo valor; `impact_pct` e `impact_mad`, en % de la
+  mediana y en MAD. `minimum_effect` es el efecto más leve de ese año: la mediana menos el percentil 95 en una bajada,
+  el percentil 5 menos la mediana en una subida; positivo cuando al menos el 95 % del primer año siguió más allá de la
+  mediana en el sentido del cambio, negativo cuando más del 5 % ya volvió al otro lado. **Léelos juntos**: S95 es el
+  extremo de un año y sin ningún evento ya queda lejos de 0 (unas 3 MAD en una prueba con series sin quemar de Sierra
+  Nevada); un efecto mínimo mayor que 1 MAD es lo que separa un cambio del ruido. **Hasta el paquete 0.3.165**, `S95`
+  era la mediana menos el percentil 95 (en una bajada, el efecto mínimo de ahora, no el S95 del artículo) y
+  `minimum_effect` se llamaba `severity`: no mezcles tablas ni mapas de antes y de después. Hasta el 0.3.147, `impact`
+  tenía el signo contrario. `direction`
   dice si la variable bajó o subió. Esa dirección es, por defecto, la de la mediana del primer año tras el evento, que
   unos pocos pasos extremos pueden invertir: en una serie con inviernos con nieve (pocas imágenes despejadas, rellenadas
   entre el otoño y la primavera) la helada tardía de 2017 en Picos de Europa salió como un aumento del NDVI sin
   `min_coverage` y como un descenso con él. Cuando se conoce la dirección (una bajada del NDVI tras un incendio, una
   helada o una defoliación), dala: `direction='decrease'` (o `'increase'`) en Python, `--direction decrease` en la línea
   de comandos, `direction` en el servidor MCP y en R, **Dirección** en el grupo Recuperación del plugin de QGIS y
-  **Dirección del cambio** en la app de Earth Engine. Decide el extremo del impacto, el signo de la severidad y la
+  **Dirección del cambio** en la app de Earth Engine. Decide el extremo del impacto, el signo del efecto mínimo y la
   inflexión de la tendencia de todas las series (afectada, control, diferencia) y de los eventos nulos; una nota de las
   métricas avisa cuando la mediana del primer año va en sentido contrario (el CSV tiene la dirección dada en su columna
   `direction_given`). Contra los datos, los tiempos siguen la tendencia en la dirección dada (DIT puede ser el primer
   paso tras el evento) y el impacto puede tener el otro signo: léelos con esa nota. Los eventos nulos de `placebo` toman
   la misma dirección, y el p-valor del impacto sigue siendo bilateral. `recovery_map` mantiene la dirección del primer
-  año de cada píxel. La tabla de `recovery_metrics` tiene las columnas `S95`, `severity`, `impact`,
+  año de cada píxel. La tabla de `recovery_metrics` tiene las columnas `S95`, `minimum_effect`, `impact`,
   `impact_pct` e `impact_mad`; el GeoTIFF de `recovery_map`, `S95`, `impact`, `impact_pct` e `impact_mad`.
 - **Tiempos, en años desde el evento**: DIT, hasta la inflexión de la tendencia (el punto más profundo); RRT, hasta que
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si
@@ -3143,7 +3146,7 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   que la perturbación real nunca entre en ellos. Es un placebo en el tiempo, como los estudios placebo de
   [Abadie et al. (2010)](https://doi.org/10.1198/jasa.2009.ap08746): sus valores son los de las métricas sin ninguna
   perturbación, con lo que varía la serie. `placebo` en la respuesta tiene, para cada serie, los eventos nulos y, para
-  cada métrica (S95, severity, los impactos, DIT, RRT y RET), su valor con cada uno, el percentil del valor observado entre ellos
+  cada métrica (S95, minimum_effect, los impactos, DIT, RRT y RET), su valor con cada uno, el percentil del valor observado entre ellos
   y, para los impactos, el p-valor empírico (1 + los eventos nulos con un impacto al menos tan grande en valor
   absoluto) / (1 + los eventos nulos) ([North et al. 2002](https://doi.org/10.1086/341527)). Un aviso indica un impacto
   de la diferencia (del área afectada sin control) dentro de los eventos nulos (p > 0,05), o menos de 19 eventos
@@ -3162,7 +3165,7 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   sin peces introducidos; la tabla tiene las tres series de cada pareja, y el gráfico la diferencia de cada una.
 
 En el incendio de Lanjarón (Sierra Nevada, 22 de septiembre de 2005), el NDVI de Landsat del área quemada frente a su
-anillo de control, con una referencia de 10 años, da una caída del 61 % (S95 de 0,15) y un tiempo de recuperación de
+anillo de control, con una referencia de 10 años, da una caída del 61 % (efecto mínimo de 0,15) y un tiempo de recuperación de
 6,6 años, las mismas métricas que el caso de estudio de EVEREST. El plugin de QGIS aún no lo tiene.
 
 ### La recuperación en cada píxel
@@ -3172,8 +3175,7 @@ cartografía dónde se ha recuperado el área: la métrica temporal de cada año
 el verano, para que todos los años comparen la misma época), y en cada píxel las métricas de una serie anual (sin
 estacionalidad: sin STL, la tendencia es una mediana móvil de 3 años), las mismas que da `recovery_metrics` con el paso
 `annual` (en los píxeles con al menos 3 años con valor). Una estación que cruza el año nuevo se rechaza. Escribe un GeoTIFF con una banda cada una: `reference_median`, `reference_mad`, `S95` e `impact` (el
-valor del año siguiente menos la mediana de referencia: negativo, una pérdida; con un valor al año, S95 e impact tienen el
-mismo tamaño y signos contrarios),
+valor del año siguiente menos la mediana de referencia: negativo, una pérdida; las dos tienen el mismo valor),
 `impact_pct` e `impact_mad` (negativos, una bajada), `direction`, `DIT_years`, `RRT_years` (el tiempo de recuperación; sin valor donde no se ha recuperado),
 `RET_years`, `recovered_pct` y `n_years`; y otro con una banda por año. Descarga todos los años, así que es para áreas
 pequeñas (un incendio, un canal de aludes). En el área quemada de Lanjarón (2005), el NDVI de Landsat de los veranos de

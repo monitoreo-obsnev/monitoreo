@@ -75,7 +75,8 @@ ANOMALY_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), (
 EPISODE_COLUMNS = [('region', 'Region'), ('sign', 'Sign'), ('start', 'Start'), ('end', 'End'), ('steps', 'Steps'),
                    ('peak', 'Peak z'), ('intensity', 'Intensity (sum of z)'), ('mean_z', 'Mean z')]
 # the metrics of the recovery after a disturbance (services.recovery_metrics; all of them in its CSV)
-RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'Direction'), ('severity', 'Severity'),
+RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'Direction'), ('S95', 'S95'),
+                    ('minimum_effect', 'Minimum effect'),
                     ('impact_pct', 'Impact (%)'), ('impact_mad', 'Impact (MAD)'), ('DIT_years', 'DIT (years)'), ('RRT_years', 'RRT (years)'),
                     ('RET_years', 'RET (years)'), ('recovered_pct', 'Recovered (%)')]
 IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
