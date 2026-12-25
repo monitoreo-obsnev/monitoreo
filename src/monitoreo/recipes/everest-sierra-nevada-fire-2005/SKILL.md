@@ -117,7 +117,7 @@ From `estado/parques/sierra_nevada.json` (`analisis`) and the files named:
 - Area: dNBR ≥ 0.1 +32.8 % vs 2,394 ha official, −6.0 % vs the 3,381.3 ha polygon; burn_severity perimeter touching
   the official one 3,682.2 ha (+8.9 %, IoU 0.84); MCD64A1 3,587.5 ha, 89.8 % dated 2005-09-21 to 09-24; FireCCI51
   3,162.9 ha.
-- NDVI Landsat (`metricas_NDVI_Landsat.json`): minimum effect 0.1524 (`S95` before package 0.3.165), −61.3 %, −9.28 MAD, DIT 0.52, RRT 6.61 years (in the
+- NDVI Landsat (`metricas_NDVI_Landsat.json`): minimum effect 0.1524 (`S95` before package 0.3.166), −61.3 %, −9.28 MAD, DIT 0.52, RRT 6.61 years (in the
   Landsat gap); difference −27.24 MAD, no RRT, RET 15.52 years, 50.5 % recovered.
 - Difference affected − control, impact in MAD and % recovered: EVI −18.0 / 58.6; LAI −18.6 / 53.9; ET −19.0 / 65.2;
   LSWI −25.5 / 65.3; LST Landsat +16.9 / 68.7; LST MODIS +12.7 / 92.0 (RRT 20.69 years, at the series edge);

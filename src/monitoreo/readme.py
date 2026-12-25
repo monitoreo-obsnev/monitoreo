@@ -54,7 +54,7 @@ COLUMNS = {
 	       'a decrease). It is far from 0 also without an event: read it with minimum_effect{u}',
 	'minimum_effect': 'the mildest effect of the first year: the reference median minus its percentile 95 in a decrease, '
 	                  'its percentile 5 minus the median in an increase (positive: at least 95 % of the first year '
-	                  'stayed beyond the median in the direction of the change; up to package 0.3.164, severity){u}',
+	                  'stayed beyond the median in the direction of the change; up to package 0.3.165, severity){u}',
 	'impact': 'impact: the same value as S95 (negative: a decrease, as impact_pct and impact_mad){u}',
 	'impact_pct': 'the extreme of the first year (percentile 5 in a decrease, 95 in an increase) minus the reference '
 	              'median, in % of the median',

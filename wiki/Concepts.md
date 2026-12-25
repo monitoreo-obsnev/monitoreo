@@ -3051,7 +3051,7 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   percentile 5 minus the median in a rise; positive when at least 95 % of the first year stayed beyond the median in
   the direction of the change, negative when more than 5 % was already back on the other side. **Read them together**:
   S95 is the extreme of a year and is far from 0 also without any event (about 3 MADs in a test with unburned series of
-  Sierra Nevada); a minimum effect above 1 MAD is what tells a change from the noise. **Up to package 0.3.164**, `S95`
+  Sierra Nevada); a minimum effect above 1 MAD is what tells a change from the noise. **Up to package 0.3.165**, `S95`
   was the median minus the percentile 95 (in a drop, the minimum effect of now, not the S95 of the article) and
   `minimum_effect` was called `severity`: do not mix tables or maps from before and after. Up to 0.3.147, `impact` had
   the opposite sign. `direction` says whether the variable

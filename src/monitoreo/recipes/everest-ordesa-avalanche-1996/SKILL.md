@@ -87,7 +87,7 @@ From estado/parques/ordesa.json (`analisis`, `validacion`) and `resultados/ordes
   NBR 0.370 in 1996 (control 0.684). In a 930 m window, 99 pixels first drop in 1996 and 15 in 1997: winter 1995-96.
 - Size: 6.6 ha (73 pixels) plus 0.9 ha on the valley floor; threshold sensitivity 3.5–9.8 ha; width at 1450 m 240 m
   vs 256 m in the OAPN report (−6 %).
-- Magnitude, summer 1996: dNBR mean 0.261 (control −0.030); NBR −40.8 % (minimum effect 0.257, `S95` before package 0.3.165), LSWI −66.0 %, NDVI −22.9 %,
+- Magnitude, summer 1996: dNBR mean 0.261 (control −0.030); NBR −40.8 % (minimum effect 0.257, `S95` before package 0.3.166), LSWI −66.0 %, NDVI −22.9 %,
   EVI −5.3 %, albedo +42.8 %, LST +5.1 %. BACI z 1996: LSWI −30.0, NBR −22.7, NDVI −16.0, albedo +15.2, EVI −5.4, LST +5.0.
 - Recovery: NDVI RRT 3.39 years (8.39 against the control; difference back in 2004, 115.5 % in 2021–2025); NBR RRT
   16.39 (20.39 against the control, 101.4 %); LSWI RRT 24.39 but 94 % against the control; albedo not recovered (3 %).

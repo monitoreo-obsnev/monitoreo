@@ -3101,7 +3101,7 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   el percentil 5 menos la mediana en una subida; positivo cuando al menos el 95 % del primer año siguió más allá de la
   mediana en el sentido del cambio, negativo cuando más del 5 % ya volvió al otro lado. **Léelos juntos**: S95 es el
   extremo de un año y sin ningún evento ya queda lejos de 0 (unas 3 MAD en una prueba con series sin quemar de Sierra
-  Nevada); un efecto mínimo mayor que 1 MAD es lo que separa un cambio del ruido. **Hasta el paquete 0.3.164**, `S95`
+  Nevada); un efecto mínimo mayor que 1 MAD es lo que separa un cambio del ruido. **Hasta el paquete 0.3.165**, `S95`
   era la mediana menos el percentil 95 (en una bajada, el efecto mínimo de ahora, no el S95 del artículo) y
   `minimum_effect` se llamaba `severity`: no mezcles tablas ni mapas de antes y de después. Hasta el 0.3.147, `impact`
   tenía el signo contrario. `direction`

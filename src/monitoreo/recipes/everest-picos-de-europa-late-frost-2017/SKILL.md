@@ -110,7 +110,7 @@ From `estado/parques/picos_de_europa.json` (`analisis`) and the files named:
   1,214-1,574 m, median 1,401 m, 56 % north-facing (`zonas_delimitacion.json`, `anomalia_primavera_2017.json`).
 - z of 2017 spring NDVI by elevation band: median −1.09 (29.7 % of pixels ≤ −2) at 1,200-1,500 m and −1.49 (37.7 %)
   at 1,500-1,800 m; positive below 1,200 m.
-- NDVI MODIS (`metricas_NDVI_MODIS.json`): affected minimum effect −0.13 (`S95` before package 0.3.165), −11.2 %, −3.24 MAD, RRT 0.43 years; difference
+- NDVI MODIS (`metricas_NDVI_MODIS.json`): affected minimum effect −0.13 (`S95` before package 0.3.166), −11.2 %, −3.24 MAD, RRT 0.43 years; difference
   affected − control −3.83 MAD, tINF 2017-05-09, RRT 0.43, RET 1.04 years. z of the difference −7.05 in the composite
   of 25 May 2017; back to |z| < 1 on 28 July 2017. The minimum effect is negative: the best 5 % of the
   first year were above the reference median, consistent with a canopy that refoliated within the year (or with the

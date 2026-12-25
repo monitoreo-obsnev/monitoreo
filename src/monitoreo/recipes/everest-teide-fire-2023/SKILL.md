@@ -113,7 +113,7 @@ From `estado/parques/teide.json` (`analisis`) and the files named:
   51.5 ha vs 53 ha official for the Cañada de los Guancheros fire.
 - dNBR classes in the park: low 387.3, moderate-low 309.6, moderate-high 72.8, high 0.1 ha. RdNBR median 0.99; high
   572.2 ha without offset, 500.6 ha (62.3 %) with the 0.153 offset (`severidad_rdnbr_con_offset.json`).
-- NDVI Sentinel-2 (`metricas_NDVI_S2.json`): minimum effect 0.127 (`S95` before package 0.3.165), −65.0 %, −15.95 MAD, DIT 0.54 years, no RRT; difference
+- NDVI Sentinel-2 (`metricas_NDVI_S2.json`): minimum effect 0.127 (`S95` before package 0.3.166), −65.0 %, −15.95 MAD, DIT 0.54 years, no RRT; difference
   −32.55 MAD, 46.2 % recovered. Landsat NDVI: −43.53 MAD in the difference, 44.8 %.
 - Difference, impact in MAD / % recovered: LSWI −47.37 / 86.2; ALBEDO −21.46 / 109.6 (RRT 1.3 years); LST Landsat
   +10.73 / 55.9; LAI −10.83 / 64.6; MODIS NDVI −40.5 / 62.6 (`metricas_*.json`). ET: ambiguous, left out.

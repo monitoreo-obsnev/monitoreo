@@ -28,7 +28,7 @@ interpolation (their share is in the answer). Then:
 - The minimum effect, the mildest one of that year: median - percentile 95 in a drop, percentile 5 - median in a rise:
   positive when at least 95 % of the first year moved in the direction of the change, whatever it is. As S95 is an
   extreme, it is far from 0 (about 3 MADs) also without any event: a minimum effect above 1 MAD tells a change from the
-  noise. Up to package 0.3.164 it was the column severity and, in a drop, what was called S95.
+  noise. Up to package 0.3.165 it was the column severity and, in a drop, what was called S95.
 - tINF, the first inflection of the trend after the event (its first local maximum of distance from the reference
   median, with a quarter of a year on each side); DIT = tINF - event.
 - tREF, the first step from tINF when both the trend and the running median of a year of the deseasonalized series are
