@@ -514,7 +514,9 @@ proyecto en **Settings**.
 
 Pide también datos que no tiene el catálogo de MonitorEO («¿hay algún conjunto de humedad del suelo de 2020?»):
 el asistente busca en el catálogo de datos de Earth Engine (`find_datasets`; ver
-[Conceptos](Conceptos#buscar-en-el-catálogo-de-datos-de-earth-engine)) y describe el que elijas.
+[Conceptos](Conceptos#buscar-en-el-catálogo-de-datos-de-earth-engine)) y describe el que elijas. Si pides una variable o
+una fuente que el catálogo no tiene (p. ej. el polvo de un reanálisis), te propone una de Earth Engine por su ID.
+
 ### Tus documentos: informes y tablas
 
 Para explicar mejor tu pregunta, sube documentos con **Upload documents** (Subir documentos) o arrástralos a la
@@ -564,7 +566,8 @@ Lo que conviene saber:
 Cada resultado sale en una tarjeta, **el más reciente arriba**: la gráfica o el mapa (con su leyenda), la tabla (sus 6
 primeras filas; **See the
 N rows** las muestra todas), **See on the map**, **How it is computed** (región, variable, sensor, periodo, métricas,
-filtros y método) y **Download CSV** o **Download TIF**. Los GeoTIFF (float32,
+filtros y método) y **Download CSV** o **Download TIF** (las anomalías tienen dos CSV: **Download CSV (steps)**, el de
+los pasos, y **Download CSV (episodes)**, el de los episodios). Los GeoTIFF (float32,
 NoData -9999, en la proyección UTM de la región o, si abarca más de 40° de longitud, en EPSG:6933, de igual área; ver
 [Conceptos](Conceptos#proyección-de-los-cálculos)) se guardan también en la carpeta `MonitorEO`, con una vista previa
 del mapa en la tarjeta y en el informe: la de la severidad de un incendio, sus clases del USGS con sus colores y la

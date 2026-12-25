@@ -133,6 +133,12 @@ DIVERGING = ['a50026', 'd73027', 'f46d43', 'fdae61', 'fee08b', 'ffffbf', 'd9ef8b
 # the changes of a temperature: decrease (blue, cooler) to increase (red, warmer), the ramp of the LST of the catalog
 DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
                          'b2182b', '67001f']
+# those of the aerosols: more of them is neither better nor worse in itself, so neither the red nor the green of the
+# others: from purple (less) to brown (more), the ramp PuOr of ColorBrewer, reversed (safe for colour blindness)
+DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
+                      'b35806', '7f3b08']
+AEROSOLS = ('ARSL',)  # the variables of the catalog that take it
+SIGNS = ('8c510a', '01665e')  # the bars of the anomalies below and above 0 of the other variables (brown, green)
 TEMPERATURES = ('LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX')  # the variables of the catalog that take it
 TEMPERATURE_UNITS = ('°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin')  # and the data by their ID
 P_VALUE = ['0571b0', '92c5de', 'f7f7f7']  # significant (blue) to not (white)
@@ -619,9 +625,17 @@ def is_temperature(index=None, unit=None):
 
 def diverging(index=None, unit=None):
 	"""The colours of a change (a slope, a tau, a z or a difference) of the variable INDEX, or of data with UNIT (see
-	is_temperature): from blue (cooler) to red (warmer) for a temperature, from red (less) to green (more) for the
-	others."""
+	is_temperature): from blue (cooler) to red (warmer) for a temperature, from purple (less) to brown (more) for the
+	aerosols, from red (less) to green (more) for the others."""
+	if str(index or '').upper() in AEROSOLS:
+		return DIVERGING_AEROSOLS
 	return DIVERGING_TEMPERATURE if is_temperature(index, unit) else DIVERGING
+
+
+def signs(ramp):
+	"""The colours (below 0, above 0) of the bars of the anomalies of a variable whose changes have the colours RAMP
+	(diverging): SIGNS, or those near the ends of the ramp of the temperatures and of the aerosols."""
+	return SIGNS if ramp is DIVERGING else (ramp[1], ramp[-2])
 
 
 def vis(output, lo=None, hi=None, palette=DIVERGING):

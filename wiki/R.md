@@ -196,7 +196,7 @@ gráficos base):
 | Resultado | Gráfica de `mo_plot()` |
 |---|---|
 | `mo_recovery_metrics()` | La serie de cada elemento, la fecha del evento (negro), el intervalo de referencia del área afectada (mediana ± MAD, gris) y sus tiempos tINF, tREF y tEQ (discontinuos) |
-| `mo_anomalies()` | La z de cada paso (no el valor) en barras, marrón bajo 0 y verde sobre 0, con las líneas de ± el umbral; un panel por región |
+| `mo_anomalies()` | La z de cada paso (no el valor) en barras, marrón bajo 0 y verde sobre 0 (azul y rojo en una temperatura, morado y naranja en el ARSL), con las líneas de ± el umbral; un panel por región |
 | `mo_image_count()` | Las observaciones válidas por píxel de cada paso en barras, y la cobertura (fracción de la región con datos) en una línea roja sobre un eje derecho de 0 a 1; un panel por región |
 | `mo_area_by_class()` | Las hectáreas de cada clase en su color, con su %, un panel por región; con `other_year`, los 15 mayores cambios de una clase a otra, en el color de la clase a la que van. Los colores están en el atributo `classes` (class, label, colour) |
 | `mo_burn_severity()` | Las hectáreas de cada clase en los colores de su leyenda, un panel por región; para el RBR, su rango en cada región (mínimo a máximo, p10 a p90 y la mediana) |

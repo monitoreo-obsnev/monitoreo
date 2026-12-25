@@ -510,7 +510,9 @@ account, only public data: your own assets need your project in **Settings**.
 
 Ask also for data the catalog of MonitorEO does not have («is there a soil moisture dataset for 2020?»): the
 assistant searches the Earth Engine data catalog (`find_datasets`; see
-[Concepts](Concepts#searching-the-earth-engine-data-catalog)) and describes the one you choose.
+[Concepts](Concepts#searching-the-earth-engine-data-catalog)) and describes the one you choose. If you ask for a variable or
+a source that the catalog lacks (e.g. the dust of a reanalysis), it proposes one of Earth Engine by its ID.
+
 ### Your documents: reports and tables
 
 To explain your question better, upload documents with **Upload documents** or drag them onto the page: a report whose
@@ -559,7 +561,8 @@ Good to know:
 Each result comes in a card, **the newest on top**: the chart or the map (with its legend), the table (its first 6
 rows; **See the N rows**
 shows them all), **See on the map**, **How it is computed** (region, variable, sensor, period, metrics, filters and
-method) and **Download CSV** or **Download TIF**. The GeoTIFFs (float32,
+method) and **Download CSV** or **Download TIF** (the anomalies have two CSV: **Download CSV (steps)** and
+**Download CSV (episodes)**). The GeoTIFFs (float32,
 NoData -9999, in the UTM projection of the region or, if it spans more than 40° of longitude, in EPSG:6933, of equal
 area; see [Concepts](Concepts#projection-of-the-computations)) are also saved in the `MonitorEO` folder, with a preview
 of the map in the card and in the report: that of the burn severity of a fire, its USGS classes with their colours and

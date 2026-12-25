@@ -59,8 +59,9 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, about, areas, catalog, composite, documents, engine, logs, manual, report, services
+from . import warnings_es
 from .variable import bands_of, check_rgb, pin_where
-from .publish import MONTHS_ES, STEPS_ES
+from .publish import MONTHS_ES, STEPS_ES, stretch_text_es
 from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -427,9 +428,10 @@ or by ecoregion («the NDVI of each biome»): region_stats with zones {{"variabl
 codes and names of the classes (an ecoregion by its name, with text): never make up a code. They have no transect, \
 time series, trends or comparisons.
 - Other data of Earth Engine, outside the catalog: any image or collection of images of Earth Engine by its ID (the \
-path of its asset), instead of variable and sensor, when the user asks for it or no variable of the catalog fits. \
-Never make up an ID: the user gives it, find_datasets finds those of the Earth Engine data catalog (by words in \
-English, dates and area), and community_themes and community_datasets those of the GEE Community Catalog by theme or \
+path of its asset), instead of variable and sensor, when the user asks for it or the catalog lacks the variable, \
+sensor or source asked for (say so, find it and propose it by its ID). \
+Never make up an ID: the user gives it, find_datasets finds those of the Earth Engine data catalog (words in \
+English, dates, area), and community_themes and community_datasets those of the GEE Community Catalog by theme or \
 word. First describe_asset with the ID: it says whether it goes as collection (images with dates: \
 maps, series, trends and comparisons) or as image (a fixed layer without dates, like the elevation: maps, their \
 statistics and downloads only, without start and end), its bands with their scale, offset and unit, and the arguments \
@@ -453,8 +455,8 @@ where that leaves them out after a land cover map of a year, {{"landcover": "COR
 ["water", "built"]}}. The land covers are water, trees, grassland, wetland, cropland, shrubland, built, bare and snow; \
 the maps, ESA WorldCover (2020, 2021), Dynamic World (every year since 2016), CORINE Land Cover (Europe only: 1990 to \
 2018) and MODIS MCD12Q1 (every year since 2001): landcover_maps lists their years and which classes of each map are \
-each land cover. Choose the map of the year closest to the period of the result (CORINE only in Europe), and say \
-which map and year you used.
+each land cover. Choose the map of the year closest to the period of the result, and say \
+which map and year.
 - Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes; also of a \
 band, by collection and band, e.g. Night_view_time of MOD11A1, its hour); to \
 compare the years (phenology, snow seasons), doy true: a line per year over the days of the year. The seasonal \
@@ -465,7 +467,7 @@ values of its own variable). Map of a period: map_layer; its statistics: region_
 mean of the annual medians): temporal "annual" (or "monthly"), metric that of each year ("median") and interannual \
 that between the years ("mean"). Statistics: mean, median, min, max, std, cv \
 (coefficient of variation: 100 × std / mean) and pN (percentile N, e.g. p90), of the images of each pixel (metric), \
-between the years (interannual: e.g. how much the annual precipitation changes, temporal "annual", metric "sum", \
+between the years (interannual: e.g. the changes of the annual precipitation, temporal "annual", metric "sum", \
 interannual "cv") or over the region (stat of time_series, stats of region_stats); \
 stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in % and only means \
 something for positive variables with a true zero, not around 0 (°C): say so. Trend over the \
@@ -482,8 +484,8 @@ map_layer with figure true. Animation, a frame per year (or month) with its date
 "monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
 - Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
 result and the frames of an animation share the colours of the map of the whole period, so that they compare (sums \
-and counts in the page: each date its own). Other percentiles: percentiles (e.g. [2, 98]); each frame its own range: \
-timelapse with same_colours false; an exact minimum and maximum: the box «Colours» over the map of the page.
+and counts in the page: each date its own). Other percentiles: percentiles (e.g. [2, 98]); each frame its own: \
+timelapse with same_colours false; an exact range: the box «Colours» over the map.
 - True colour (red, green, blue) of the images of a map, to interpret the map of an index (burned areas, bare soil, \
 snow, water, clouds): rgb_map, with the arguments of map_layer, and download_rgb, with those of download_image, for \
 its GeoTIFF; only variables of Sentinel-2, Landsat and the cloud frequency of MODIS, with metric median, mean, min, \
@@ -2214,7 +2216,7 @@ class Assistant:
 			quota += '' if self.settings.get('project') else SWITCH_ACCOUNT
 			self.quota_note = quota  # with the answer of this call (see _tool_message)
 			if not failed:  # that of an error goes in it
-				yield {'type': 'quota_warning', 'text': quota}
+				yield {'type': 'quota_warning', 'text': quota, 'text_es': warnings_es.spanish(quota)}
 		if error:
 			what = f'The computation «{title}»' if name in RESULTS + TOLD else f'The request {name}'
 			yield {'type': 'error', 'text': f"{what} has failed: {re.sub(r'^[A-Za-z]+Error: ', '', error)}" +
@@ -2262,7 +2264,7 @@ class Assistant:
 			except ValueError:
 				warned = []
 			for w in warned:
-				yield {'type': 'data_warning', 'text': w}
+				yield {'type': 'data_warning', 'text': w, 'text_es': warnings_es.spanish(w)}
 			self._tool_message(name, text[:self.advice_limit()] + warnings_text(warned))
 			return
 		try:
@@ -2287,7 +2289,9 @@ class Assistant:
 			                                 'it in the report.'}
 		warned = data_warnings(result)
 		for text in warned:  # the period begins before the first image of the data, or ends after the last one
-			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {text}"}
+			es = warnings_es.spanish(text)
+			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {text}",
+			       'text_es': es and f"Resultado {item['id']}: {es}"}
 		area = self.perimeter_area(item) if tool == 'burn_severity' else None
 		if area:  # the perimeter of the burned area: a study area for the next analyses
 			yield {'type': 'layers', 'layers': [{'name': k, 'text': layer_text(v)} for k, v in self.layers.items()]}
@@ -2526,6 +2530,10 @@ class Assistant:
 		card = {'id': item['id'], 'title': item['title'], 'title_es': item.get('title_es'), 'image': item['image'],
 		        'facts': _facts(tool, args, result, self.all_names()) + report.view_facts(item), 'table': None,
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
+		warned = [str(w) for w in data_warnings(result) if w]
+		if warned:  # as in its facts, and in Spanish: those without a translation stay in English
+			card['warnings'] = ' '.join(warned)
+			card['warnings_es'] = ' '.join(warnings_es.spanish(w) or w for w in warned)
 		try:  # what to cite with it (its references never stop the page)
 			cited = report.item_references(tool, args, result)
 			card['references'] = [{'citation': r['citation'], 'url': r.get('url')} for r in cited['references']]
@@ -2547,6 +2555,7 @@ class Assistant:
 				card['legend'] = {k: style.get(k) for k in ('min', 'max', 'palette')}
 				card['legend']['unit'] = report.unit_text(style.get('unit') or result.get('unit'))
 				card['legend']['stretch'] = stretch_text({**result, **style})
+				card['legend']['stretch_es'] = stretch_text({**result, **style}, 'es')
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
 				card['under'] = {'text': report.map_style('rgb_map', args, item['under'])['text']}
 			if tool == 'timelapse' and isinstance(result.get('gif'), str):  # the animation itself, not its last frame
@@ -2558,6 +2567,8 @@ class Assistant:
 					shown.add(result[k])
 					card['files'].append({'name': os.path.basename(result[k]), 'url': _file_url(result[k]),
 					                      'path': result[k]})
+					if tool == 'anomalies' and k in ANOMALY_FILES and result.get('csv') and result.get('episodes_csv'):
+						card['files'][-1]['what'] = ANOMALY_FILES[k]  # two CSV: which one each button downloads
 			if result.get('url') and result.get('bounds') and not item.get('view'):  # tiles: the interactive map
 				shown = self.map_card(item)
 				card.update({k: shown[k] for k in ('map', 'heading', 'heading_es', 'rgb', 'range')})
@@ -2622,7 +2633,7 @@ class Assistant:
 		elif result.get('palette'):
 			out['legend'] = {**{k: result.get(k) for k in ('min', 'max', 'palette')},
 			                 'unit': report.unit_text(result.get('unit'), per_year='/ year' in str(result.get('unit'))),
-			                 'stretch': stretch_text(result)}
+			                 'stretch': stretch_text(result), 'stretch_es': stretch_text(result, 'es')}
 		elif m['tool'] == 'rgb_map':  # the true colour of the images: the range of its reflectance, without colours
 			out['legend'] = {'text': report.map_style(m['tool'], m['args'], result)['text']}
 		return out
@@ -3457,10 +3468,15 @@ def _title(name, args):
 		return name
 
 
-def stretch_text(result):
-	"""How the colours of the map RESULT were stretched (its stretch, see maps.stretch_of), for its legend; None
-	without it."""
+ANOMALY_FILES = {'csv': 'steps', 'episodes_csv': 'episodes'}  # the two CSV of the anomalies, in the buttons of the page
+
+
+def stretch_text(result, lang='en'):
+	"""How the colours of the map RESULT were stretched (its stretch, see maps.stretch_of), for its legend, in LANG
+	('en' or 'es'); None without it."""
 	st = result.get('stretch') if isinstance(result, dict) else None
+	if lang == 'es':
+		return stretch_text_es(st) or None
 	return st.get('text') or None if isinstance(st, dict) else None
 
 

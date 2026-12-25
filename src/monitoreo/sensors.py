@@ -303,6 +303,21 @@ NO_HARMONIZE_MEASURES = {
 	        'sample), and on the bright reflectance of snow a small error moves the NDSI across its threshold of snow '
 	        '(about 0.4)',
 }
+# The aerosols of MODIS (MCD19A2, MAIAC) in Earth Engine: a granule (a tile of a day) that NASA produced again has the
+# images of both productions in the collection, so that its values would weigh twice, and those of the old production
+# would mix with those of the new one. The system:index of its images is MCD19A2_A<year and day>_<tile>_061_<production>_
+# <overpass>, and only that of the newest production of each day and tile is kept (_newest_production). DUPLICATED has the
+# months with granules of two productions, first and last: 151,102 of the 2,894,043 granules from
+# 2000-02-24 to 2026-12-22, all of them checked on 2026-12-25 (none has three).
+# Only the images of these months go through the join that finds them, which is slow over whole years. Never filter by the
+# date of production: many granules (in 2022 too) only have the old one.
+# Besides, the images of the tiles of both poles (v00 and v17: latitudes over 80°) have the whole globe as their
+# footprint, so that filterBounds finds them over any region: they are left out, but over the regions that reach those
+# latitudes (POLAR_TILES), or they would be counted among the images of each region.
+AEROSOLS_COL = 'MODIS/061/MCD19A2_GRANULES'
+DUPLICATED = [('2003-04', '2003-12'), ('2004-02', '2004-02'), ('2008-01', '2008-04'), ('2022-01', '2022-06'),
+              ('2023-08', '2023-08')]
+POLAR_TILES = {'v00_': (80, 90), 'v17_': (-90, -80)}  # {the tiles, in the system:index: their latitudes}
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
@@ -1037,6 +1052,55 @@ def _with_toa(col, col_id, region, start, end):
 	return joined.map(add)
 
 
+def _next_month(month):
+	"""The first day of the month after MONTH ('YYYY-MM')."""
+	y, m = int(month[:4]), int(month[5:7])
+	return f'{y + m // 12}-{m % 12 + 1:02d}-01'
+
+
+def duplicated_spans(start, end):
+	"""The parts of the period from START to END (excluded, 'YYYY-MM-DD'), in order: [(first day, day after the last,
+	whether it is of the months of DUPLICATED)]."""
+	out, day = [], start
+	for first, last in DUPLICATED:
+		a, b = max(first + '-01', start), min(_next_month(last), end)
+		if a >= b:
+			continue
+		if day < a:
+			out.append((day, a, False))
+		out.append((a, b, True))
+		day = b
+	return out + ([(day, end, False)] if day < end else [])
+
+
+def _newest_production(col):
+	"""The images of COL (of AEROSOLS_COL) without those of a granule (day and tile) that has a newer production."""
+	def granule(img):
+		parts = ee.String(img.get('system:index')).split('_')
+		return img.set({'granule': parts.slice(1, 3).join('_'), 'production': ee.Number.parse(parts.get(4))})
+
+	col = col.map(granule)
+	newer = ee.Filter.And(ee.Filter.equals(leftField='granule', rightField='granule'),
+	                      ee.Filter.lessThan(leftField='production', rightField='production'))
+	return ee.ImageCollection(ee.Join.inverted().apply(col, col, newer))
+
+
+def aerosols_collection(region, start, end):
+	"""The images of AEROSOLS_COL over REGION between START and END (excluded), without those of an older production of
+	the same granule (see DUPLICATED) nor those of the tiles of the poles, unless REGION reaches them (POLAR_TILES)."""
+	col = ee.ImageCollection(AEROSOLS_COL).filterBounds(region)
+	for tiles, (south, north) in POLAR_TILES.items():
+		reached = region.intersects(ee.Geometry.BBox(-180, south, 180, north), 1000)
+		# a text that no index has when the region reaches them: nothing is left out
+		col = col.filter(ee.Filter.stringContains('system:index', ee.Algorithms.If(reached, 'none', tiles)).Not())
+	out = None
+	for a, b, twice in duplicated_spans(start, end):
+		part = col.filterDate(a, b)
+		part = _newest_production(part) if twice else part
+		out = part if out is None else out.merge(part)
+	return out if out is not None else col.filterDate(start, end)
+
+
 def raw_collection(entry, region, start, end, quality):
 	"""Images of the collection of ENTRY over REGION between START and END (excluded), with the band names of the
 	formulas, filtered by the scene cloud cover if asked (and, for the SCF, with its scene filter and the TOA
@@ -1072,6 +1136,8 @@ def raw_collection(entry, region, start, end, quality):
 		for c in cols[1:]:
 			col = col.merge(c)
 		return col
+	if entry['col'] == AEROSOLS_COL:
+		return aerosols_collection(region, start, end)
 	col = scene_filter(ee.ImageCollection(entry['col']).filterBounds(region).filterDate(start, end))
 	if entry.get('hours'):  # only the images of some hours of the day (the night of ECOSTRESS)
 		col = solar_hours(col, entry['hours'])

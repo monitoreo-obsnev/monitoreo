@@ -1,0 +1,180 @@
+"""The warnings of the results in Spanish (monitoreo.warnings_es), without Earth Engine: every warning that the code can
+write has its translation, checked with the texts that the functions write and with the templates read in the code."""
+import ast
+import datetime as dt
+import json
+import os
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from monitoreo import (anomalies, assistant, catalog, classes, coverage, publish, recovery, sensors, services, timeseries,
+                       trends, warnings_es)
+
+pytestmark = pytest.mark.filterwarnings('ignore')
+SRC = os.path.dirname(services.__file__)
+
+
+def es(text):
+	out = warnings_es.spanish(text)
+	assert out, f'no translation: {text}'
+	# no word of an English sentence is left
+	assert not re.search(r'\b(the|with|years|days|of the|and|than|have|has|their|pixels)\b',
+	                     re.sub(r'\([^)]*\)|«[^»]*»|https?:\S+', '', out)), out
+	return out
+
+
+def _templates(module):
+	"""The texts of the calls of _warn of MODULE that are written in the call (not a variable), with 7 or a name in the
+	place of each value."""
+	with open(os.path.join(SRC, module), encoding='utf-8') as f:
+		tree = ast.parse(f.read())
+
+	def text(node):
+		if isinstance(node, ast.Constant):
+			return str(node.value)
+		if isinstance(node, ast.JoinedStr):
+			return ''.join(text(v) for v in node.values)
+		if isinstance(node, ast.FormattedValue):
+			return '7'
+		if isinstance(node, ast.BinOp):
+			return text(node.left) + text(node.right)
+		if isinstance(node, ast.Call):  # ', '.join(...): one of its items
+			return 'x (7 points)' if 'k, v in sorted' in ast.unparse(node) else 'x'
+		return None
+	for node in ast.walk(tree):
+		if isinstance(node, ast.Call) and getattr(node.func, 'attr', getattr(node.func, 'id', '')) == '_warn':
+			if not isinstance(node.args[0], ast.Name) and not isinstance(node.args[0], ast.Call):
+				yield text(node.args[0])
+
+
+def test_every_warning_written_in_the_services_has_a_translation():
+	found = list(_templates('services.py'))
+	assert len(found) >= 8
+	for text in found:
+		es(text)
+
+
+def test_the_warnings_of_the_periods_and_sensors():
+	ndvi, s2 = catalog.find('NDVI', 'Landsat'), catalog.find('NDVI', 'Sentinel-2')
+	spec = {'index': 'NDVI', 'sensor': 'Sentinel-2', 'period': ['2015-01-01', '2020-12-31']}
+	text, = coverage._verdict(spec, s2)[1]
+	assert es(text).startswith('Las imágenes de COPERNICUS/S2_SR_HARMONIZED (') and 'no tienen datos' in es(text)
+	text, = coverage._verdict({**spec, 'season': ['06-01', '08-31'], 'period': ['2016-01-01', '2020-12-31']}, s2)[1]
+	assert '(en su estación)' in es(text)
+	assert 'su primer día no tiene datos' in warnings_es.spanish(
+		'The images of X (Y) start on 2017-03-28: the period asked for begins on 2017-03-27, so its first day has no data.')
+	assert 'sus últimos 15 meses no tienen datos' in warnings_es.spanish(
+		'The images of A and B (Y) end on 2017-03-28: the period asked for (in its season) ends on 2018-06-27, so its last '
+		'15 months have no data.')
+	off = coverage.unharmonized({'quality': {'harmonize': False}}, ndvi)
+	assert 'está desactivada' in es(off)
+	for index in ('NDWI', 'NDSI', 'LST', 'CF'):
+		entry = catalog.find(index, 'Landsat')
+		if entry:
+			assert 'No se puede armonizar' in es(coverage.unharmonized({'quality': {}}, entry)), index
+	seven = coverage.landsat7_warning({'period': ['2010-01-01', '2012-12-31'], 'quality': {'landsat7': True}}, ndvi)
+	assert 'franjas' in es(seven)
+	for col, name in (('MODIS/061/MOD11A2', 'LST_Night_1km'), ('MODIS/061/MOD11A2', 'LST_Day_1km'),
+	                  ('MODIS/061/MYD11A2', 'LST_Night_1km'), ('MODIS/061/MYD11A2', 'LST_Day_1km')):
+		text = coverage.drift_warning(col, name, [['2001-01-01', '2025-12-31']])
+		assert text and 'La órbita de' in es(text)
+	es(services.sea_warning({'region': {'sea': 'Alboran Sea'}, 'variable': 'NDVI', 'sensor': 'Modis'}))
+
+
+def test_the_warnings_of_the_filters_with_the_label_of_a_condition():
+	for index, sensor in (('ARSL', 'Modis'), ('NDSI', 'Sentinel-2'), ('NDWI', 'Landsat')):
+		entry = catalog.find(index, sensor)
+		for f in sensors.FILTERS:
+			for condition in (False, True):
+				with coverage.collect() as notes:
+					coverage.filters_warning(entry, {f: True}, condition)
+				for text in notes.warnings:
+					es(text)
+					label = warnings_es.spanish(f'where, the condition on {index} ({sensor}): {text}')
+					assert label == f'where, la condición sobre {index} ({sensor}): ' + es(text)
+
+
+def test_the_warnings_of_the_sums():
+	with coverage.collect() as notes:
+		for out in (False, True):
+			coverage.partial_sums({'index': 'PRECIP', 'sensor': 'TerraClimate', 'quality': {}},
+			                      [('2024-10-01', '2025-06-01')], 'sum', out, today=dt.date(2026, 1, 1))
+	assert notes.warnings
+	for text in notes.warnings:
+		assert ' a 2025-05-31' in es(text)
+
+
+def test_the_warnings_of_the_analyses():
+	aerosols = {'index': 'ARSL', 'sensor': 'Modis', 'collection': None}
+	rows = [{'region': 'r', 'date': f'2022-03-{d}', 'value': None, 'n_pixels': 0, 'n_images': 4} for d in range(10, 18)]
+	text = es(timeseries.dust_warning(rows, aerosols))
+	assert '8 de los 8 pasos' in text and '2022-03-10' in text and 'NASA/GSFC/MERRA/aer/2' in text
+	names = [{'region': f'r{i}', 'n_pixels': 1} for i in range(9)]
+	assert 'Menos de' in es(timeseries.few_pixels(names, {'index': 'PRECIP', 'sensor': 'TerraClimate'}, 4638.3))
+	assert '(sin datos)' in es(classes.low_coverage([('a', 0), ('b', 0.005), ('c', 0.3)] + [('d', 0.1)] * 4))
+	first = [dt.date(2001, 1, 1), dt.date(2004, 12, 31)]
+	for n, top, step, threshold in ((4, 4, 'annual', 2), (4, 9, 'annual', 2), (4, 4, 'daily', 2), (12, 12, 'annual', 2),
+	                                (3, 9, 'annual', 2)):
+		summary = {'r': {'reference_n_min': n, 'reference_n_max': top, 'steps_in_reference': 4, 'steps_with_z': 4}}
+		for text in anomalies.warnings_of(summary, step, threshold, first):
+			es(text)
+	for tests in (('seasonal',), ('regional',), ('seasonal', 'regional')):
+		combined = {k: [{'years': 8}] if k in tests else [] for k in ('seasonal', 'regional')}
+		es(trends.combined_warning(combined))
+
+
+def test_the_warnings_of_the_recovery():
+	es(recovery.gaps_warning({'affected': 0.6, 'control': 0.1, 'union': 0.65}, 'burned', 'ring'))
+	for p in ({'compared': 3, 'p_value': 0.25, 'observed': -3.2}, {'compared': 25, 'p_value': 0.4, 'observed': -3.2}):
+		assert '-3,2 MAD' in es(recovery.placebo_warning({'metrics': {'impact_mad': p}}, 'series'))
+	fit = {'trend': {'significant': True, 'sen_per_year': 0.01, 'p_value': 0.01, 'n': 12}, 'r': -0.2}
+	text = es(recovery.pre_fit_warning(fit, 'burned', 'ring'))
+	assert 'p de Mann-Kendall 0,01' in text and '(r -0,20)' in text
+
+
+def test_the_restricted_mode():
+	for k, text in services._QUOTA_TEXT.items():
+		es(text.format(project='my-project'))
+	es(services._QUOTA_TEXT['shared'] + assistant.SWITCH_ACCOUNT)
+
+
+def test_without_a_rule_the_text_stays_in_english():
+	assert warnings_es.spanish('A new warning.') is None
+
+
+def test_the_numbers_have_a_decimal_comma_but_not_the_arguments_nor_the_links():
+	c = warnings_es._comma
+	assert c('p 0.05, 2016-01-01, 10.1016/j.rse.2015.12.024.') == 'p 0,05, 2016-01-01, 10.1016/j.rse.2015.12.024.'
+	assert c('pval_threshold 0.1 y (band_scale 0.1)') == 'pval_threshold 0.1 y (band_scale 0.1)'
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_page_in_spanish_translates_the_texts_of_the_results():
+	"""«What it is (manual):», the buttons of the files, the result of the chat, the report, the colours of the legend and
+	the warnings; and a word that only begins as a prefix is not cut."""
+	with open(os.path.join(SRC, 'ui', 'assistant.html'), encoding='utf-8') as f:
+		page = f.read()
+	stretch = {'method': 'percentiles', 'percentiles': [1, 99], 'text': 'stretched between the percentiles 1 and 99 of the '
+	           'values of the map over the region'}
+	legend = {'stretch': assistant.stretch_text({'stretch': stretch}),
+	          'stretch_es': assistant.stretch_text({'stretch': stretch}, 'es')}
+	event = {'text': 'Result 3: some  warning', 'text_es': 'Resultado 3: un aviso', 'legend': legend,
+	         'warnings': 'one two', 'warnings_es': 'uno dos'}
+	texts = {'What it is (manual): ': 'Qué es (manual): ', 'Download CSV': 'Descargar CSV', 'Download JSON': 'Descargar JSON',
+	         'Download CSV (steps)': 'Descargar CSV (pasos)', 'Download CSV (episodes)': 'Descargar CSV (episodios)',
+	         'Result 12: ': 'Resultado 12: ', 'Report saved in ': 'Informe guardado en ',
+	         ' and opened in the browser. ': ' y abierto en el navegador. ', '⚠ Result 3: some  warning': '⚠ Resultado 3: un aviso',
+	         'Colours ' + legend['stretch']: 'Colores: ' + publish.stretch_text_es(stretch), 'one two': 'uno dos',
+	         'Forest': 'Forest', 'For X': 'Para X'}
+	code = page[page.index('const ES = {'):page.index('const ATTRS =')] + """
+	uiLang = 'es';
+	const [event, texts] = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+	learnTitles(event);
+	console.log(JSON.stringify(texts.map(tr)));"""
+	run = subprocess.run(['node', '-e', code], input=json.dumps([event, list(texts)]), capture_output=True, text=True,
+	                     timeout=60)
+	assert run.returncode == 0, run.stderr
+	assert json.loads(run.stdout) == list(texts.values())

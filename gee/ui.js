@@ -190,6 +190,7 @@
 			series: 'Serie temporal', step: 'Paso', s_daily: 'Diario (días con imágenes)', 's_16-day': '16 días',
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'Métrica de cada paso', stat: 'Estadístico de la región',
 			cvAxis: 'Coeficiente de variación',
+			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la región.',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar imágenes y observaciones',
 			anomalies: 'Anomalías estandarizadas (z)', anomalyReference: 'Periodo de referencia',
@@ -629,6 +630,7 @@
 			series: 'Time series', step: 'Step', s_daily: 'Daily (days with images)', 's_16-day': '16 days',
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
 			cvAxis: 'Coefficient of variation',
+			hollowNote: 'Hollow points or bars: data on less than 50 % of the region.',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',
 			anomalies: 'Standardized anomalies (z)', anomalyReference: 'Reference period',
@@ -2071,14 +2073,21 @@
 	}
 
 	// services._ylabel: title of the y axis of the charts of the entry E (with the statistic STAT of the region, and the
-	// metric between the years INTERANNUAL of a profile by day of the year), the unit after its axis title if it has one
-	// (e.g. 'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, after its name
+	// metric between the years INTERANNUAL of a profile by day of the year): the name of the variable and its unit, if it
+	// has one ('NDVI', 'LST [°C]', 'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, its name
 	function axisTitle(e, metric, stat, interannual) {
 		var unit = unitText(e, metric, interannual || null, stat);
 		if ((!e.static && (mo.isCv(metric) || mo.isCv(interannual))) || mo.isCv(stat)) {
 			return (t('cvAxis') + ' ' + (unit || '')).trim();
 		}
-		return e.axis ? (e.axis + ' ' + (unit || '')).trim() : unit;
+		var label = axisName(e);
+		return !unit || unit === '[unitless]' || unit === '[1]' ? label : (label + ' ' + unit).trim();
+	}
+
+	// services._axis_name: the axis title of the catalog, else the index, or the band of the data by their ID
+	function axisName(e) {
+		if (!e.custom) return e.axis || e.index;
+		return [mo.bandText(e), e.terrain].filter(Boolean).join(' ');
 	}
 
 	// The unit of the values of the entry E aggregated with METRIC as the titles show it: that of the catalog, or that
@@ -3473,17 +3482,23 @@
 		var values = {};
 		rows.forEach(function (r) {
 			if (dates.indexOf(r.date) < 0) dates.push(r.date);
-			values[r.region + '|' + r.date] = r.value;
+			values[r.region + '|' + r.date] = r;
 		});
 		dates.sort();
-		var cols = [{id: 'date', label: t('date'), type: 'date'}].concat(regions.map(function (g, i) {
-			return {id: 'r' + i, label: g, type: 'number'};
-		}));
+		var low = !bars && rows.some(mo.hollow);  // hollow points: a column of style after that of each region
+		var cols = [{id: 'date', label: t('date'), type: 'date'}];
+		regions.forEach(function (g, i) {
+			cols.push({id: 'r' + i, label: g, type: 'number'});
+			if (low) cols.push({id: 'h' + i, type: 'string', role: 'style'});
+		});
 		var data = dates.map(function (d) {
-			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
-				var v = values[g + '|' + d];
-				return {v: v === undefined ? null : v};
-			}))};
+			var c = [{v: dateCell(d)}];
+			regions.forEach(function (g, i) {
+				var r = values[g + '|' + d];
+				c.push({v: !r || r.value === undefined ? null : r.value});
+				if (low) c.push({v: hollowStyle(r, seriesColour(i))});
+			});
+			return {c: c};
 		});
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
 		var hAxis = dateAxis(dates, data);
@@ -3492,9 +3507,27 @@
 				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
 				hAxis: hAxis, bar: {groupWidth: '80%'}});
 		}
-		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: name,
 			vAxis: {title: axisTitle(e, metric, stat)}, hAxis: hAxis, lineWidth: 1.5,
-			pointSize: hAxis.viewWindow ? 6 : 3, interpolateNulls: false, legend: legend});
+			pointSize: hAxis.viewWindow ? 6 : low ? 4 : 3, interpolateNulls: false, legend: legend}, low));
+	}
+
+	// The points of the steps with data on less than half of the region (mo.hollow) are hollow, as in charts.py: their
+	// style needs the colour of their line, so the charts that have them are given the colours of the lines, those that
+	// the charts take by themselves
+	var SERIES_COLOURS = ['#3366cc', '#dc3912', '#ff9900', '#109618', '#990099', '#0099c6', '#dd4477', '#66aa00',
+		'#b82e2e', '#316395'];
+	function seriesColour(i) { return SERIES_COLOURS[i % SERIES_COLOURS.length]; }
+	function coloured(options, low) {
+		if (low) options.colors = SERIES_COLOURS;
+		return options;
+	}
+	function hollowStyle(row, colour) {
+		return row && mo.hollow(row) ? 'point {fill-color: #ffffff; stroke-color: ' + colour + '; stroke-width: 1.5}' : null;
+	}
+	// The note of the hollow points or bars under a chart of ROWS, if it has any: [widget] or []
+	function hollowNote(rows) {
+		return rows.some(mo.hollow) ? [ui.Label(t('hollowNote'), SMALL)] : [];
 	}
 
 	// The table of the time series ROWS (that of the snow cover days, under their bars): region, date, value, images
@@ -3536,20 +3569,30 @@
 			if (r.region !== region) return;
 			if (years.indexOf(r.year) < 0) years.push(r.year);
 			if (days.indexOf(r.doy) < 0) days.push(r.doy);
-			values[r.year + '|' + r.doy] = r.value;
+			values[r.year + '|' + r.doy] = r;
 		});
 		years.sort();
 		days.sort(function (a, b) { return a - b; });
-		var table = [[t('dayOfYear')].concat(years.map(String))].concat(days.map(function (d) {
-			return [d].concat(years.map(function (y) {
-				var v = values[y + '|' + d];
-				return v === undefined ? null : v;
-			}));
-		}));
+		function colourOf(k) { return rampColour(mo.YEARS, 0.15 + 0.85 * k / Math.max(years.length - 1, 1)); }
+		var low = rows.some(function (r) { return r.region === region && mo.hollow(r); });
+		var cols = [{id: 'doy', label: t('dayOfYear'), type: 'number'}];
+		years.forEach(function (y, k) {
+			cols.push({id: 'y' + k, label: String(y), type: 'number'});
+			if (low) cols.push({id: 'h' + k, type: 'string', role: 'style'});
+		});
+		var table = {cols: cols, rows: days.map(function (d) {
+			var c = [{v: d}];
+			years.forEach(function (y, k) {
+				var r = values[y + '|' + d];
+				c.push({v: !r || r.value === undefined ? null : r.value});
+				if (low) c.push({v: hollowStyle(r, colourOf(k))});
+			});
+			return {c: c};
+		})};
 		var series = {};
 		years.forEach(function (y, k) {
 			var newest = k === years.length - 1;
-			series[k] = {color: rampColour(mo.YEARS, 0.15 + 0.85 * k / Math.max(years.length - 1, 1)),
+			series[k] = {color: colourOf(k),
 				lineWidth: newest ? 2.2 : 1, pointSize: newest ? 3 : 2};
 		});
 		return ui.Chart(table, 'LineChart', {title: name + ' · ' + region, interpolateNulls: true, series: series,
@@ -3733,8 +3776,7 @@
 
 	// The time series of S (or, with PARTS, the values of each part of the year in each year: trends and comparisons)
 	// over the region, or the features REGIONS (the affected area and its control ring): done(rows, scale)
-	// (COUNT: the valid observations of image_count, with the statistic mean and the coverage of each step, without
-	// a minimum)
+	// (COUNT: the valid observations of image_count, with the statistic mean, without a minimum of coverage)
 	function fetchSeries(s, metric, steps, id, done, regions, count) {
 		if (steps.length > LIMITS.maxSteps) throw new Error(fmt(t('tooManySteps'), steps.length, LIMITS.maxSteps));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
@@ -3745,7 +3787,7 @@
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(fmt(t('progress'), k, n));
-		}, count ? null : state.minCoverage, Boolean(count), state.info.area);
+		}, count ? null : state.minCoverage, true, state.info.area);  // with the coverage, for the hollow points
 	}
 
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
@@ -3835,13 +3877,14 @@
 					out.rows.forEach(function (r) { r.region = g; rows.push(r); });
 					out.episodes.forEach(function (x) { x.region = g; episodes.push(x); });
 					var m = out.summary;
-					w.push(anomalyChart(out.rows, g, threshold));
+					w.push(anomalyChart(out.rows, g, threshold, mo.signs(e)));
 					w.push(ui.Label(fmt(t('anomalySummary'), g, m.steps_with_z, m.negative_steps, num(threshold),
 						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
 				});
 				mo.withNotes(runNotes, function () {  // the warnings of its reference, with those of its period
 					mo.anomalyWarnings(summaries, step, threshold, ref).forEach(function (x) { mo.noteWarning(x); });
 				});
+				w = w.concat(hollowNote(rows));
 				if (!rows.some(function (r) { return r.z !== null; })) w.push(ui.Label(t('anomalyNone'), SMALL));
 				if (episodes.length) {
 					w.push(ui.Label(t('episodes'), {fontWeight: 'bold'}));
@@ -3892,14 +3935,16 @@
 		})), ui.Label(t('episodeMapNote'), SMALL)];
 	}
 
-	// The chart of the anomalies of a feature: the z of each step as bars (brown below 0, green above), with the
-	// lines of ± the threshold (as charts.anomalies_png)
-	function anomalyChart(rows, region, threshold) {
+	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
+	// those of mo.hollow, with the lines of ± the threshold (as charts.anomalies_png)
+	function anomalyChart(rows, region, threshold, colours) {
 		var data = {cols: [{id: 'd', label: t('date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '−' + num(threshold), type: 'number'}],
 			rows: rows.map(function (r) {
-				return {c: [{v: r.date}, {v: r.z}, {v: r.z !== null && r.z < 0 ? 'color: #8c510a' : 'color: #1b7837'},
+				var colour = '#' + colours[r.z !== null && r.z < 0 ? 0 : 1];
+				return {c: [{v: r.date}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
+					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
 		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', legend: {position: 'none'},
@@ -3962,15 +4007,14 @@
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
 				if (ring) rows = rows.concat(mo.ringDifference(rows));  // the difference affected - control
 				if (doy) mo.withDoy(rows);  // the year and the day of the year of each step
-				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images'].concat(state.minCoverage ? ['coverage'] : [],
-					doy ? ['year', 'doy'] : []);
+				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : []);
 				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
 					name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
 						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
-					[seriesChart(rows, e, name)]).concat(bars ? [seriesTable(rows)] : [],
+					[seriesChart(rows, e, name)]).concat(bars ? [seriesTable(rows)] : hollowNote(rows),
 					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, columns, name, e)]));
@@ -4181,31 +4225,34 @@
 		var years = [];
 		yearly.forEach(function (r) { if (r.part === part && years.indexOf(r.year) < 0) years.push(r.year); });
 		years.sort();
+		var low = yearly.some(function (r) { return r.part === part && mo.hollow(r); });
 		var cols = [{id: 'year', label: t('yearAxis'), type: 'number'}];
 		var series = {};
 		regions.forEach(function (g, i) {
 			cols.push({id: 'v' + i, label: g, type: 'number'});
+			if (low) cols.push({id: 'h' + i, type: 'string', role: 'style'});
 			cols.push({id: 's' + i, label: g + ' (' + t('senLine') + ')', type: 'number'});
 			series[2 * i] = {pointSize: 5, lineWidth: 0};
 			series[2 * i + 1] = {pointSize: 0, lineWidth: 2, visibleInLegend: false};
 		});
 		var value = {}, trend = {};
-		yearly.forEach(function (r) { if (r.part === part) value[r.region + '|' + r.year] = r.value; });
+		yearly.forEach(function (r) { if (r.part === part) value[r.region + '|' + r.year] = r; });
 		rows.forEach(function (r) { if (r.part === part) trend[r.region] = r; });
 		var first = years.length ? years[0] : 0;
 		var data = years.map(function (y) {
 			var c = [{v: y}];
-			regions.forEach(function (g) {
-				var v = value[g + '|' + y], tr = trend[g];
-				c.push({v: v === undefined ? null : v});
+			regions.forEach(function (g, i) {
+				var r = value[g + '|' + y], tr = trend[g];
+				c.push({v: !r || r.value === undefined ? null : r.value});
+				if (low) c.push({v: hollowStyle(r, seriesColour(2 * i))});
 				c.push({v: tr && tr.slope !== null ? tr.intercept + tr.slope * (y - first) : null});
 			});
 			return {c: c};
 		});
-		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: t('seeChart') + ' ' +
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: t('seeChart') + ' ' +
 			mo.partLabel(step, part, state.lang), vAxis: {title: axisTitle(e, state.trendMetric, state.stat)},
 			hAxis: {format: '####'}, series: series,
-			legend: {position: regions.length > 1 ? 'right' : 'none'}});
+			legend: {position: regions.length > 1 ? 'right' : 'none'}}, low));
 	}
 
 	function trendTable() {
@@ -4241,6 +4288,7 @@
 			function showPart(p) {
 				chartPanel.clear();
 				chartPanel.add(trendChart(yearly, rows, step, p, e));
+				hollowNote(yearly.filter(function (r) { return r.part === p; })).forEach(function (w) { chartPanel.add(w); });
 			}
 			var widgets = [ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table', {allowHtml: false})];
 			if (parts.length > 1) {

@@ -1,0 +1,329 @@
+"""The warnings of the results in Spanish, for the assistant in that language.
+
+The tools write their texts in English, also the warnings of a result (monitoreo.coverage and the modules of each
+analysis). The assistant shows them in the page, which can be in Spanish: `spanish` turns each one into Spanish by its
+template (RULES, a regular expression of the English text and its Spanish one), as the page does with its own texts. A
+warning without a rule stays in English, never half translated: a test (tests/test_warnings_es.py) reads the warnings in
+the code and fails if one of them has no rule. The names of variables, datasets, regions and arguments are not translated.
+"""
+import re
+
+_UNITS = {'day': 'día', 'days': 'días', 'month': 'mes', 'months': 'meses', 'year': 'año', 'years': 'años'}
+
+
+def _comma(text):
+	"""TEXT with the decimal point of its numbers as a comma (0.05: 0,05), not those of a date, a DOI or an ID, nor of the
+	value of an argument (band_scale 0.1), which is written with a point."""
+	return re.sub(r'(\w+_\w+ )?(?<![\w./-])([+-]?\d+)\.(\d+(?:e[+-]?\d+)?)(?![./-]*\w)',
+	              lambda m: m[0] if m[1] else f'{m[2]},{m[3]}', text)
+
+
+def _and(text):
+	"""TEXT, a list of names in English, with its last «and» in Spanish."""
+	return re.sub(r' and (?=\S+$)', ' y ', text)
+
+
+def _data(text):
+	"""The data of a warning (coverage.text: its IDs and, in brackets, its title), with the «and» between IDs in Spanish."""
+	ids, sep, title = text.partition(' (')
+	return _and(ids) + sep + title
+
+
+def _gap(which, length, unit):
+	"""«sus primeros 15 meses no tienen datos» (coverage._missing: WHICH first or last, LENGTH maybe None, UNIT)."""
+	word = {'first': 'primer', 'last': 'último'}[which]
+	if not length:
+		return f'su {word} {_UNITS[unit]} no tiene datos'
+	return f"sus {word}{'os' if which == 'first' else 's'} {length} {_UNITS[unit]} no tienen datos"
+
+
+def _season(text):
+	return ' (en su estación)' if text else ''
+
+
+def _filter(m):
+	name = {'aerosols': 'aerosoles', 'snow': 'nieve', 'water': 'agua'}.get(m['f'], m['f'])
+	how = (f"da a la condición quality {m['q']}" if m['cond'] else
+	       f"quality {m['q']} (línea de comandos: {m['cli']}; el complemento de QGIS y la app de Earth Engine lo quitan "
+	       'solos)')
+	return (f"el filtro de {name}, activado, quita los píxeles de lo que mide {m['index']} ({name}): sus valores no los "
+	        f'incluyen. Para conservarlos, desactívalo: {how}')
+
+
+def _water(m):
+	how = (f"da a la condición quality {m['q']}" if m['cond'] else
+	       f"quality {m['q']} (línea de comandos: --no-aerosols; el complemento de QGIS y la app de Earth Engine lo quitan "
+	       'solos)')
+	return (f"el filtro de aerosoles, activado, puede quitar gran parte del agua que mide {m['index']}: la banda de calidad "
+	        'de Landsat 8 y 9 marca a menudo el agua abierta como aerosol alto, y la de Landsat 5 y 7 no, así que una serie '
+	        f'puede cambiar en 2013 por eso. Para conservarla, desactívalo: {how}')
+
+
+def _part(m):
+	return (f"La suma de {m['steps'].replace(' to ', ' a ')}{' y otros' if m['more'] else ''} solo tiene una parte de sus "
+	        f"días con datos de {_data(m['data'])}, así que es menor que la del paso completo"
+	        + (': se deja fuera.' if m['out'] else ': no la leas como un descenso.'))
+
+
+def _why_not(text):
+	"""Why a variable of Landsat is not harmonized (sensors.no_harmonize), in Spanish; None if it is another text."""
+	rules = [
+		(r'(.+) measures water: the functions .+', lambda m: (
+			f'{m[1]} mide agua, y las funciones de la armonización se ajustaron en tierra sin agua: en la reflectancia oscura '
+			'del agua abierta, un error pequeño de una función es un cambio grande del índice')),
+		(r'(.+) measures snow: the functions .+', lambda m: (
+			f'{m[1]} mide nieve, y las funciones de la armonización se ajustaron en tierra sin nieve: en la reflectancia alta '
+			'de la nieve, un error pequeño mueve el NDSI al otro lado de su umbral de nieve (alrededor de 0,4)')),
+		(r'(.+) is not a surface reflectance of Landsat', r'\1 no es una reflectancia de superficie de Landsat'),
+		(r'(.+) has its own rules for the snow in the shadow of the relief',
+		 r'\1 tiene sus propias reglas para la nieve en la sombra del relieve'),
+		(r'(.+) counts clouds, not reflectances', r'\1 cuenta nubes, no reflectancias'),
+		(r'(.+) is not computed from surface reflectances', r'\1 no se calcula con reflectancias de superficie')]
+	return _apply(rules, text)
+
+
+def _harmonized(m):
+	why = _why_not(m['why']) if m['why'] else None
+	if m['why'] and not why:
+		return None
+	cause = (f'No se puede armonizar: {why}.' if why else
+	         'Su armonización, activada por defecto, está desactivada (quality harmonize: false).')
+	return (f"{m['name']} no está armonizado entre Landsat 5 y 7 (TM, ETM+) y Landsat 8 y 9 (OLI), y sus valores vienen de "
+	        'ambos: cada sensor ve la misma superficie de forma un poco distinta, así que parte de un cambio o de una '
+	        'tendencia puede venir del cambio de sensor (Landsat 8 empezó en 2013), y no de la superficie. ' + cause)
+
+
+def _drift(m):
+	why = {', when the surface has cooled less, which adds a false warming':
+	       ', cuando la superficie se ha enfriado menos, lo que añade un calentamiento falso',
+	       ', when the surface has warmed less, which adds a false cooling':
+	       ', cuando la superficie se ha calentado menos, lo que añade un enfriamiento falso',
+	       ', when the surface has cooled more, which adds a false cooling':
+	       ', cuando la superficie se ha enfriado más, lo que añade un enfriamiento falso', '': ''}.get(m['why'])
+	if why is None:
+		return None
+	return (f"La órbita de {m['sat']} deriva desde {m['since']}, así que MODIS ve la superficie "
+	        f"{'antes' if m['how'] == 'earlier' else 'más tarde'} cada año: alrededor de las {m['now']} (hora solar local) en "
+	        f"el verano de 2026, en vez de las {m['before']} hasta {m['last']}{why}. Parte de un cambio que llega a {m['year']} "
+	        f"viene de la hora, no de la superficie: termina el periodo en {m['last']}, o compáralo con el resultado que lo "
+	        f"hace. La hora está en la banda {m['band']} de {m['col']} (band_scale 0.1). La diferencia entre dos zonas "
+	        'cercanas cambia menos con la hora.')
+
+
+def _reference(m):
+	inside = f" ({m['top']} con {m['ty']} años)" if m['top'] else ''
+	end = ''
+	if m['t1']:
+		end = f", por debajo del umbral {m['t1']}, así que ninguno puede ser anómalo"
+	elif m['t2']:
+		end = (f", por debajo del umbral {m['t2']}, así que los de las partes del año con pocos años no pueden ser "
+		       'anómalos')
+	return (f"los pasos dentro de la referencia ({m['ref']}) forman parte de su propia media y desviación típica: con "
+	        f"{m['n']} años su |z| no puede pasar de {m['bound']}{inside}{end}; su p_value deja cada uno fuera de la "
+	        'referencia. Da una referencia anterior a los años que estudias (reference) para compararlos con ella')
+
+
+def _coverage(m):
+	names = m['names'].replace('(no data)', '(sin datos)').replace('(less than 1 %)', '(menos del 1 %)')
+	return (f"Solo una parte de la zona tiene datos en: {names}{' y otras' if m['more'] else ''}. Las hectáreas son las de "
+	        'esa parte, no las de toda la región: no las compares con las de otro periodo u otra región sin mirar su '
+	        'cobertura. Un periodo más largo o menos filtros de píxeles pueden dar más datos (image_count, count en la línea '
+	        'de comandos, dice cuántas imágenes hay).')
+
+
+def _few(m):
+	named = re.sub(r'\(about (\d+)\)', r'(unos \1)', m['named'])
+	named = re.sub(r'; and (\d+) more$', r'; y \1 más', named)
+	data = 'los datos' if m['data'] == 'the data' else m['data']
+	return (f"Menos de {m['n']} píxeles de {data} (de unos {m['km']} km) en: {named}. Los valores son los de unos pocos "
+	        'píxeles grandes, que suavizan las diferencias dentro de ellos (p. ej., el relieve de una zona de montaña): '
+	        'compáralos con medidas de campo antes de usar sus valores absolutos')
+
+
+def _pre_fit(m):
+	problems = m['problems']
+	problems = re.sub(r'their difference had a trend before the event \((\S+) per year, Mann-Kendall p (\S+), (\d+) years\)',
+	                  r'su diferencia tenía una tendencia antes del evento (\1 por año, p de Mann-Kendall \2, \3 años)', problems)
+	problems = re.sub(r'their anomalies before the event do not go together \(r (\S+)\)',
+	                  r'sus anomalías antes del evento no van juntas (r \1)', problems)
+	return (f"el control {m['c']} no seguía a la zona afectada {m['a']}: {problems}, así que la diferencia entre la zona "
+	        'afectada y el control después del evento mezcla el efecto de la perturbación con el de esa divergencia (un diseño '
+	        'BACI supone una diferencia estable antes de él); da otro control o un anillo con condiciones de where')
+
+
+def _tests(m):
+	names = {'seasonal': 'estacional', 'regional': 'regional'}
+	tests = [names[t] for t in re.findall(r'seasonal|regional', m['tests'])]
+	who = (f'las pruebas de Kendall {" y ".join(tests)} tienen' if len(tests) > 1 else
+	       f'la prueba de Kendall {tests[0]} tiene')
+	return (f"{who} {m['y']} años (menos de {m['min']}): las covarianzas que usa p_corrected son inseguras, y puede ser "
+	        'demasiado baja; fíate de una tendencia común solo si p_independent también es baja, o da un periodo más largo')
+
+
+def _balance(m):
+	k = re.sub(r': mean (\S+) against (\S+)\)', r': media \1 frente a \2)', m['k'])
+	return (f'los píxeles del anillo de control difieren de los de la zona afectada en {k}: un |SMD| por encima de '
+	        f"{m['lim']} es un desequilibrio que la diferencia entre la zona afectada y el control puede arrastrar; estrecha "
+	        'el anillo, añade condiciones de where (una cubierta del suelo, la pendiente) o da otro control')
+
+
+def _sample(m):
+	k = m['k'].replace(' points, all its pixels)', ' puntos, todos sus píxeles)').replace(' points)', ' puntos)')
+	return (f"las clases {k} tienen menos de {m['n']} puntos (Olofsson et al. 2014, sección 5.1.2): su exactitud de usuario y "
+	        'las áreas ajustadas que dependen de ellas tienen intervalos anchos e inseguros; une una clase de pocos píxeles '
+	        'con otra vecina, déjala fuera del mapa o da más puntos')
+
+
+_Q = r"(?P<q>\{'\w+': false\})"  # the quality that turns a filter off
+_OFF = rf"(?:(?P<cond>give the condition quality )|quality ){_Q}(?: \(command line: (?P<cli>[^;)]+); [^)]+\))?"
+_DAY = r'\d{4}-\d{2}-\d{2}'
+_PERIOD = rf'(?P<s> \(in its season\))?(?:, (?P<a>{_DAY}) to (?P<b>{_DAY}),)?'
+
+RULES = [  # (the English text whole, a regular expression; the Spanish one, a template or a function of its match)
+	# monitoreo.coverage: the dates, the filters and the sensors of the data
+	(rf'the aerosols filter, on, may remove much of the water that (?P<index>.+?) measures: .+ turn it off: {_OFF}', _water),
+	(rf'the (?P<f>\w+) filter, on, removes the pixels of what (?P<index>.+?) measures \(\w+\): .+ turn it off: {_OFF}',
+	 _filter),
+	(rf'The images of (?P<data>.+) end on (?P<end>{_DAY}) \(in the copy of the Earth Engine data catalog of (?P<c>.+?)\): the '
+	 rf'period asked for{_PERIOD} begins after them, so it may have no data, unless Earth Engine has added images since\.',
+	 lambda m: f"Las imágenes de {_data(m['data'])} terminan el {m['end']} (en la copia del catálogo de datos de Earth Engine "
+	           f"del {m['c']}): el periodo pedido{_season(m['s'])}, del {m['a']} al {m['b']}, empieza después de ellas, así que "
+	           'puede no tener datos, salvo que Earth Engine haya añadido imágenes desde entonces.'),
+	(rf'The images of (?P<data>.+) start on (?P<d>{_DAY}): the period asked for{_PERIOD} begins on (?P<x>{_DAY}), so its first '
+	 r'(?:(?P<n>\d+) )?(?P<u>\w+) (?:has|have) no data\.',
+	 lambda m: f"Las imágenes de {_data(m['data'])} empiezan el {m['d']}: el periodo pedido{_season(m['s'])} empieza el "
+	           f"{m['x']}, así que {_gap('first', m['n'], m['u'])}."),
+	(rf'The images of (?P<data>.+) end on (?P<d>{_DAY}): the period asked for{_PERIOD} ends on (?P<x>{_DAY}), so its last '
+	 r'(?:(?P<n>\d+) )?(?P<u>\w+) (?:has|have) no data\.',
+	 lambda m: f"Las imágenes de {_data(m['data'])} terminan el {m['d']}: el periodo pedido{_season(m['s'])} termina el "
+	           f"{m['x']}, así que {_gap('last', m['n'], m['u'])}."),
+	(r'The sum of (?P<steps>.+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), so it is lower '
+	 r'than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.)', _part),
+	(rf'Part of the values come from Landsat 7 after the failure of its scan line corrector on (?P<f>{_DAY}) \(quality '
+	 r'(?P<q>landsat7(?:: gap)?)\): its images of (?P<days>.+) have about (?P<p>\d+) % of their pixels without data, .+',
+	 lambda m: f"Parte de los valores vienen de Landsat 7 después del fallo de su corrector de líneas (SLC) el {m['f']} "
+	           f"(quality {m['q']}): sus imágenes de {m['days'].replace(' to ', ' a ')} no tienen datos en alrededor del "
+	           f"{m['p']} % de sus píxeles, en franjas que se ensanchan hacia los bordes de la escena, así que un paso con "
+	           'pocas imágenes puede no tener valor en esas franjas, o mostrarlas. Su reflectancia es la del ETM+, no la del '
+	           'OLI (Landsat 8 y 9; Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).'),
+	(r'(?P<name>.+?) is not harmonized between Landsat 5 and 7 .+ not from the surface\. (?:It cannot be harmonized: '
+	 r'(?P<why>.+)\.|Its harmonization, on by default, is off \(quality harmonize: false\)\.)', _harmonized),
+	(r'The orbit of (?P<sat>\w+) drifts since (?P<since>\d+), so MODIS sees the surface (?P<how>earlier|later) each year: about '
+	 r'(?P<now>\S+) local solar time in the summer of 2026, instead of (?P<before>\S+) until (?P<last>\d+)(?P<why>.*?)\. Part of '
+	 r'a change that reaches (?P<year>\d+) comes from the hour, .+ The hour is in the band (?P<band>\S+) of (?P<col>\S+) '
+	 r'\(band_scale 0\.1\)\. .+', _drift),
+	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
+	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
+	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),
+	# monitoreo.timeseries and monitoreo.classes: the pixels with data
+	(r'Fewer than (?P<n>\d+) pixels of (?P<data>.+?) \(of about (?P<km>\S+) km\) in: (?P<named>.+)\. The values are those of a '
+	 r'few big pixels, .+', _few),
+	(r'(?P<n>\d+) of the (?P<of>\d+) steps with images have no data, or data on less than (?P<p>\d+) % of the region '
+	 r'\((?P<days>[^)]*)\)\. The cloud mask of the aerosols of MODIS .+ \((?P<id>\S+), band (?P<b>\w+), .+\)',
+	 lambda m: f"{m['n']} de los {m['of']} pasos con imágenes no tienen datos, o los tienen en menos del {m['p']} % de la "
+	           f"región ({m['days']}). La máscara de nubes de los aerosoles de MODIS puede tomar por nube el polvo o el humo "
+	           'densos, así que ahí puede faltar un episodio, y las medias y los máximos pueden ser demasiado bajos. Compara '
+	           f"esas fechas con el polvo del reanálisis MERRA-2 ({m['id']}, banda {m['b']}, en píxeles de unos 55 km)"),
+	(r'Only a part of the area has data in: (?P<names>.+?)(?P<more> and others)?\. The hectares are those .+', _coverage),
+	# monitoreo.anomalies and monitoreo.trends
+	(r'the reference has (?P<n>\d+) years \(fewer than (?P<m>\d+)\): the mean and the standard deviation of each day .+',
+	 r'la referencia tiene \g<n> años (menos de \g<m>): la media y la desviación típica de cada día son inseguras, y |z| llega al '
+	 'umbral más a menudo que sin cambio'),
+	(r'the reference has (?P<n>\d+) values of some part of the year \(fewer than (?P<m>\d+) years\): .+ about (?P<p>\d+) % of '
+	 r'the steps outside it reach \|z\| >= (?P<t>\S+) without any change \((?P<q>\d+) % with many years\); .+',
+	 r'la referencia tiene \g<n> valores de alguna parte del año (menos de \g<m> años): su media y su desviación típica son '
+	 r'inseguras, así que alrededor del \g<p> % de los pasos fuera de ella llegan a |z| >= \g<t> sin ningún cambio (\g<q> % con '
+	 'muchos años); mira p_value, y da una referencia más larga si puedes'),
+	(r'the steps inside the reference \((?P<ref>[^)]+)\) are part of their own mean and standard deviation: with (?P<n>\d+) '
+	 r'years their \|z\| cannot exceed (?P<bound>\d+\.\d+)(?: \((?P<top>\S+) with (?P<ty>\d+) years\))?(?:, below the threshold '
+	 r'(?P<t1>\S+), so that none of them can be anomalous|, below the threshold (?P<t2>\S+), so that those of the parts of the '
+	 r'year with few years cannot be anomalous)?; their p_value leaves .+', _reference),
+	(r'the (?P<tests>seasonal|regional|seasonal and the regional) Kendall tests? (?:has|have) (?P<y>\d+) years \(fewer than '
+	 r'(?P<min>\d+)\): .+', _tests),
+	# the control ring, the recovery and the placebos
+	(r'the pixels of the control ring differ from those of the affected area in (?P<k>.+): an \|SMD\| above (?P<lim>\S+) is an '
+	 r'imbalance .+', _balance),
+	(r'(?P<p>\d+) % of the pixels of the affected area are in strata of elevation and aspect without pixels in the control '
+	 r'ring, .+',
+	 r'el \g<p> % de los píxeles de la zona afectada están en estratos de elevación y orientación sin píxeles en el anillo de '
+	 'control, y quedan fuera de la comparación: ensancha el anillo (width), o da estratos con un elevation_step mayor o menos '
+	 'aspect_classes'),
+	(r'the strata keep (?P<k>\d+) pixels of 30 m of the control ring \(fewer than (?P<n>\d+)\): .+',
+	 r'los estratos conservan \g<k> píxeles de 30 m del anillo de control (menos de \g<n>): su serie es ruidosa; ensancha el '
+	 'anillo, o da estratos con un elevation_step mayor o menos aspect_classes'),
+	(r'the control ring was matched by strata .+ were computed at (?P<s>\S+) m: .+',
+	 r'el anillo de control se emparejó por estratos de elevación y orientación en píxeles de 30 m, y sus series se calcularon '
+	 r'a \g<s> m: un píxel de \g<s> m mezcla varias elevaciones y orientaciones, así que el equilibrio de las dos zonas a esa '
+	 'escala puede ser peor que su SMD a 30 m; da una escala de 30 m o un sensor de píxeles más finos (Sentinel-2, Landsat) para '
+	 'conservar el emparejamiento'),
+	(r'the control (?P<c>.+?) did not follow the affected area (?P<a>.+?): (?P<problems>their .+), so that the difference '
+	 r'affected - control .+', _pre_fit),
+	(r'the series of (?P<a>.+?) has (?P<x>\d+) % of gaps and that of its control (?P<c>.+?) (?P<y>\d+) %: .+ rest \((?P<u>\d+) %\) '
+	 r'by interpolation; .+',
+	 r'la serie de \g<a> tiene un \g<x> % de huecos y la de su control \g<c> un \g<y> %: su diferencia usa solo los pasos con valor '
+	 r'en las dos, y rellena el resto (\g<u> %) por interpolación; unos huecos tan distintos (nieve, nubes, un min_coverage al que '
+	 'una zona no llega) hacen del control una referencia débil de las mismas fechas'),
+	(r'only (?P<n>\d+) null events in (?P<s>.+): the p-value of its impact \((?P<i>\S+) MAD\) among them is (?P<p>\S+), and cannot '
+	 r'go below (?P<min>\S+); .+',
+	 r'solo \g<n> eventos nulos en \g<s>: el valor p de su impacto (\g<i> MAD) entre ellos es \g<p>, y no puede bajar de \g<min>; '
+	 'una serie más larga antes del evento da más'),
+	(r'the impact of (?P<s>.+) \((?P<i>\S+) MAD\) is within those of (?P<n>\d+) null events on the same day of the years before '
+	 r'\(p (?P<p>\S+)\): .+',
+	 r'el impacto de \g<s> (\g<i> MAD) está dentro de los de \g<n> eventos nulos en el mismo día de los años anteriores '
+	 r'(p \g<p>): su severidad y sus tiempos de recuperación no se distinguen de los de un año sin ninguna perturbación'),
+	(r'no null event fits before the event: the series needs more than (?P<n>\S+) years before the event of the year before it',
+	 r'no cabe ningún evento nulo antes del evento: la serie necesita más de \g<n> años antes del evento del año anterior'),
+	(r'a reference of (?P<n>\S+) years: the interval median ± MAD .+ only about (?P<p>\d+) % of the years \((?P<q>\d+) % with '
+	 r'20\), .+',
+	 r'una referencia de \g<n> años: el intervalo mediana ± MAD de tan pocos valores es estrecho e inseguro, así que un píxel sin '
+	 r'ningún cambio vuelve a él solo alrededor del \g<p> % de los años (\g<q> % con 20), y su RRT es en parte azar; da '
+	 'reference_years 5 o más si las imágenes lo permiten, y ring para ver las métricas de los píxeles sin la perturbación'),
+	# LandTrendr and the sample of the accuracy
+	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
+	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '
+	 'modelos con un vértice (los píxeles sin vértice no tienen cambio); da un periodo más largo si las imágenes lo permiten, o un '
+	 'pval_threshold de 0.1'),
+	(r'(?P<p>\d+) % of the pixels have no vertex in the model of LandTrendr .+ \(pval_threshold (?P<v>\S+)\) or its slowest '
+	 r'recovery allowed \(recovery_threshold (?P<r>\S+): (?P<y>\S+) years at least\) .+',
+	 r'el \g<p> % de los píxeles no tienen ningún vértice en el modelo de LandTrendr (una recta en todo el periodo, no una ruptura), '
+	 r'así que no tienen cambio: su prueba F (pval_threshold \g<v>) o la recuperación más lenta permitida (recovery_threshold \g<r>: '
+	 r'\g<y> años al menos) rechazaron todos los modelos con un vértice; con una recuperación rápida (un matorral después de un '
+	 'incendio) da recovery_threshold 1, con pocos años pval_threshold 0.1, y mira la banda n_segments'),
+	(r'the classes (?P<k>.+) have fewer than (?P<n>\S+) points \(Olofsson et al\. 2014, section 5\.1\.2\): .+', _sample),
+	# monitoreo.services.quota_warning
+	(r'The shared account of MonitorEO has spent the noncommercial compute quota .+ use your own Google Cloud project registered '
+	 r'in Earth Engine \((?P<u>\S+)\); .+?(?P<switch> In the assistant: .+)?',
+	 lambda m: 'La cuenta compartida de MonitorEO ha gastado por ahora la cuota de cálculo no comercial de su proyecto de Earth '
+	           'Engine, y Earth Engine lo ha puesto en modo restringido: los cálculos van lentos (menos a la vez) y pueden fallar '
+	           'por demasiadas peticiones (HTTP 429). Para calcular sin esperas, usa tu propio proyecto de Google Cloud registrado '
+	           f"en Earth Engine ({m['u']})." + (' En el asistente: pulsa «Usar mi cuenta de Google» y elige tu proyecto de '
+	                                            'Google Cloud en Ajustes.' if m['switch'] else '')),
+	(r'Your Earth Engine project (?P<p>\S+) has exceeded its noncommercial compute quota, .+ see (?P<u>\S+)\. For more quota, raise '
+	 r'the tier of the project: (?P<v>\S+)',
+	 r'Tu proyecto de Earth Engine \g<p> ha superado su cuota de cálculo no comercial, y Earth Engine lo ha puesto en modo '
+	 r'restringido: los cálculos van lentos (menos a la vez) y pueden fallar por demasiadas peticiones (HTTP 429); mira \g<u>. Para '
+	 r'más cuota, sube el nivel del proyecto: \g<v>'),
+]
+
+
+def _apply(rules, text):
+	for pattern, to in rules:
+		m = re.fullmatch(pattern, text, re.S)
+		if m:
+			return to(m) if callable(to) else m.expand(to)
+	return None
+
+
+# the start of the warnings of a condition of where (coverage.labelled: variable.where_specs) and of a result of the page
+_LABEL = re.compile(r'(where, the condition on .+?: )(.+)', re.S)
+
+
+def spanish(text):
+	"""The warning TEXT of a result in Spanish, or None if it has no rule (the page then shows it in English)."""
+	text = str(text)
+	label = _LABEL.fullmatch(text)
+	if label:
+		out = spanish(label[2])
+		return out and 'where, la condición sobre ' + label[1][len('where, the condition on '):] + out
+	out = _apply(RULES, text)
+	return out and _comma(out)

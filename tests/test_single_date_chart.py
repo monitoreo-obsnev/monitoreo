@@ -13,7 +13,7 @@ import pytest
 pytestmark = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 
 UI = Path(__file__).resolve().parents[1] / 'gee' / 'ui.js'
-FUNCTIONS = ('dateCell', 'dateAxis', 'regionsOf', 'seriesChart', 'countChart')
+FUNCTIONS = ('dateCell', 'dateAxis', 'regionsOf', 'seriesColour', 'coloured', 'hollowStyle', 'seriesChart', 'countChart')
 
 
 def _function(source, name):
@@ -24,10 +24,11 @@ def _function(source, name):
 def _chart(call, rows, days=False):
 	source = UI.read_text(encoding='utf-8')
 	script = '\n'.join(_function(source, n) for n in FUNCTIONS) + """
-var mo = {isDays: function () { return %s; }}, state = {};
+var mo = {isDays: function () { return %s; }, hollow: function (r) { return r.value !== null && r.coverage < 0.5; }},
+	state = {}, SERIES_COLOURS = ['#3366cc', '#dc3912'];
 function t(x) { return x; }
 function axisTitle() { return ''; }
-var ui = {Chart: function (table, type, options) { return {type: type, options: options, rows: table.rows.length}; }};
+var ui = {Chart: function (table, type, options) { return {type: type, options: options, rows: table.rows.length, table: table}; }};
 var rows = %s;
 console.log(JSON.stringify(%s));""" % (json.dumps(days), json.dumps(rows), call)
 	return json.loads(subprocess.run(['node', '-e', script], capture_output=True, text=True, check=True).stdout)
@@ -64,6 +65,20 @@ def test_a_value_at_the_end_of_the_period_is_not_cut(days):
 	axis = _chart(SERIES, _rows([('2026-01-01', 5), ('2026-02-01', None)]), days)['options']['hAxis']
 	assert axis == {'viewWindow': {'min': 'Date(2025, 11, 16, 12)', 'max': 'Date(2026, 1, 17, 12)'},
 		'ticks': [{'v': 1767268800000, 'f': '2026-01-01'}]}
+
+
+def test_the_steps_with_data_on_less_than_half_of_the_region_are_hollow():
+	"""A column of style after that of the region, only when some step has a low coverage; not for the bars of days."""
+	rows = _rows([('2026-01-01', 1), ('2026-02-01', 2), ('2026-03-01', None)])
+	call = "[seriesChart(rows, {}, 'x', 'mean', 'mean')].map(function (c) { return {type: c.table, colors: c.options.colors}; })[0]"
+	assert _chart(call, rows)['type']['cols'] == [{'id': 'date', 'label': 'date', 'type': 'date'},
+	                                              {'id': 'r0', 'label': 'A', 'type': 'number'}]
+	rows[1]['coverage'] = 0.3
+	chart = _chart(call, rows)
+	assert chart['type']['cols'][-1] == {'id': 'h0', 'type': 'string', 'role': 'style'} and chart['colors'][0] == '#3366cc'
+	assert [r['c'][2]['v'] for r in chart['type']['rows']] == [
+		None, 'point {fill-color: #ffffff; stroke-color: #3366cc; stroke-width: 1.5}', None]
+	assert len(_chart(call, rows, True)['type']['cols']) == 2
 
 
 def test_the_daily_steps():

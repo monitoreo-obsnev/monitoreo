@@ -70,7 +70,8 @@ STATS_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('std', 'Standard devia
 # the standardized anomalies of each step and their episodes (services.anomalies)
 ANOMALY_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), ('reference_mean', 'Reference mean'),
                    ('reference_std', 'Reference standard deviation'), ('reference_n', 'Reference values'), ('z', 'z'),
-                   ('p_value', 'p (predictive t)'), ('in_reference', 'In the reference')]
+                   ('p_value', 'p (predictive t)'), ('in_reference', 'In the reference'),
+                   ('coverage', 'Coverage')]
 EPISODE_COLUMNS = [('region', 'Region'), ('sign', 'Sign'), ('start', 'Start'), ('end', 'End'), ('steps', 'Steps'),
                    ('peak', 'Peak z'), ('intensity', 'Intensity (sum of z)'), ('mean_z', 'Mean z')]
 # the metrics of the recovery after a disturbance (services.recovery_metrics; all of them in its CSV)
@@ -711,7 +712,8 @@ class ChartWidget(QWidget):
 	YLIM, OTHER_YLIM: (min, max) of each y axis (default: from the values). SOURCE: the data of the values (data_source),
 	written under the chart as «Data: SOURCE», as charts.source_line. With BARS (the snow cover days: services.time_series
 	gives bars), a bar per step from 0 instead of the lines, those of the regions side by side, as
-	charts.time_series_png."""
+	charts.time_series_png. The points of the rows with data on less than half of the region (their coverage:
+	timeseries.hollow) are hollow, which a line under the title says."""
 
 	def __init__(self, rows, title='', unit='', parent=None, profile=None, other_unit='', ylim=None, other_ylim=None,
 	             source='', bars=False):
@@ -726,6 +728,7 @@ class ChartWidget(QWidget):
 		self.years = sorted({r['year'] for r in rows}) if self.doy and not self.profile else []
 		self.keys = {}  # with doy, the region and the year of each line; of a profile, the region and the axis
 		self.series = {}
+		self.low = {}  # {line: the x of its hollow points}
 		if self.profile:  # x: the day of the year of each step of the year
 			self.names = list(dict.fromkeys(r['variable'] for r in profile))[:2]
 			regions = list(dict.fromkeys(r['region'] for r in profile))
@@ -736,16 +739,19 @@ class ChartWidget(QWidget):
 				self.keys[key] = (regions.index(r['region']), self.names.index(r['variable']))
 				self.series.setdefault(key, []).append((int(r['doy']), r.get('value')))
 			rows = []
+		from monitoreo import timeseries
 		regions = list(dict.fromkeys(r['region'] for r in rows))
 		for r in rows:
 			d = dt.date.fromisoformat(r['date'])
 			if self.doy:  # every year on the days of 2000 (a leap year: 366 days)
 				key = f"{r['region']} {d.year}" if len(regions) > 1 else str(d.year)
 				self.keys[key] = (regions.index(r['region']), r['year'])
-				self.series.setdefault(key, []).append((dt.date(2000, 1, 1) + dt.timedelta(days=r['doy'] - 1),
-				                                        r.get('value')))
+				d = dt.date(2000, 1, 1) + dt.timedelta(days=r['doy'] - 1)
 			else:
-				self.series.setdefault(r['region'], []).append((d, r.get('value')))
+				key = r['region']
+			self.series.setdefault(key, []).append((d, r.get('value')))
+			if not self.bars and timeseries.hollow(r):
+				self.low.setdefault(key, set()).add(d)
 		for v in self.series.values():
 			v.sort(key=lambda point: point[0])
 		self.setMinimumHeight(320)
@@ -814,6 +820,12 @@ class ChartWidget(QWidget):
 		grid = QPen(QColor('#dddddd'))
 		p.setPen(QColor('black'))
 		p.drawText(QRectF(0, 4, self.width(), 22), Qt.AlignmentFlag.AlignHCenter, self.title)
+		if self.low:
+			from monitoreo import charts
+			p.setPen(QColor('#555555'))
+			p.drawText(QRectF(plot.left(), plot.top() - 14, plot.width() - 4, 14), Qt.AlignmentFlag.AlignRight,
+			           f'○ {charts.HOLLOW_LABEL}')
+			p.setPen(QColor('black'))
 		for t in nice_ticks(v0, v1):
 			y = xy(d0, t).y()
 			p.setPen(grid)
@@ -847,7 +859,8 @@ class ChartWidget(QWidget):
 				self.draw_bars(p, pen.color(), plot, [(xy(d, 0, mid - half), xy(d, v, mid + half))
 				                                      for d, v in s if v is not None])
 			else:
-				self.draw_line(p, pen, plot, [(xy(d, v) if v is not None else None) for d, v in s])
+				self.draw_line(p, pen, plot, [(xy(d, v) if v is not None else None) for d, v in s],
+				               [d in self.low.get(name, ()) for d, _ in s])
 			if len(self.series) > 1:
 				p.drawText(QPointF(plot.left() + 8, plot.top() + 16 + 15 * i), name)
 
@@ -862,8 +875,9 @@ class ChartWidget(QWidget):
 			p.drawRect(QRectF(a, b).normalized())
 		p.restore()
 
-	def draw_line(self, p, pen, plot, points):
-		"""Draw the line of POINTS (QPointF, or None for a gap) with PEN and a dot on each point, inside PLOT."""
+	def draw_line(self, p, pen, plot, points, low=()):
+		"""Draw the line of POINTS (QPointF, or None for a gap) with PEN and a dot on each point, inside PLOT: hollow,
+		over the line, those of LOW (a list of booleans, one for each point)."""
 		p.save()
 		p.setClipRect(plot)
 		p.setPen(pen)
@@ -878,6 +892,12 @@ class ChartWidget(QWidget):
 			p.drawEllipse(pt, 2.5, 2.5)
 		p.setBrush(Qt.BrushStyle.NoBrush)
 		p.drawPath(path)
+		if any(low):  # over the line
+			p.setPen(QPen(pen.color(), 1.2))
+			p.setBrush(QColor('white'))
+			for pt, hollow in zip(points, low):
+				if hollow and pt is not None:
+					p.drawEllipse(pt, 3, 3)
 		p.restore()
 
 	def paint_profile(self, p):

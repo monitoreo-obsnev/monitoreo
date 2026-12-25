@@ -96,7 +96,7 @@ import warnings
 from . import __version__
 from . import about as about_
 from . import anomalies as anomaly, assets, catalog, categorical, composite, coverage, figures, fire, maps, references
-from . import timeseries, trends
+from . import sensors, timeseries, trends
 from . import variable as variables
 
 SCHEMA = 1
@@ -394,10 +394,11 @@ def band_text(name, bands=None, lang='en', detrend=False):
 
 def read_specs(path):
 	"""The reports of a YAML (or JSON) file: one, or several in `reports:` with the other keys as the default of each
-	one. Returns [(spec, folder of the file)]."""
+	one; its dates may have no quotes (start: 2001-01-01). Returns [(spec, folder of the file)]."""
 	import yaml
+	from .recipe import dates_as_text
 	with open(os.path.expanduser(path), encoding='utf-8') as f:
-		data = yaml.safe_load(f)
+		data = dates_as_text(yaml.safe_load(f))
 	base = os.path.dirname(os.path.abspath(os.path.expanduser(path)))
 	if not isinstance(data, dict):
 		raise ValueError(f'{path}: a report is a dictionary (see monitoreo.publish)')
@@ -1491,9 +1492,11 @@ def transition_classes(lang='en'):
 
 def _change_ramp(entry, args):
 	"""The colours of a change of the variable of the call ARGS (ENTRY: that of the catalog, or None), as services.diverging:
-	from blue to red for a temperature."""
+	from blue to red for a temperature, from purple to brown for the aerosols."""
 	if not entry and coverage.drift_of(args.get('collection'), args.get('band')):
 		return trends.DIVERGING_TEMPERATURE
+	if not entry and args.get('collection') == sensors.AEROSOLS_COL:
+		return trends.DIVERGING_AEROSOLS
 	return trends.diverging((entry or {}).get('index'), args.get('unit'))
 
 
@@ -1508,7 +1511,7 @@ def _area_classes(args, path):
 	for r in _read_csv(path):  # each feature has every class, in their order
 		first.setdefault(r['label'], r)
 	entry = _entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
-	trend = {c: colour for c, _, colour in classes.trend_classes(_change_ramp(entry, args) is trends.DIVERGING_TEMPERATURE)}
+	trend = {c: colour for c, _, colour in classes.trend_classes(_change_ramp(entry, args))}
 	ramp = maps.ramp(entry)  # the data outside the catalog: the default one
 	out = []
 	for i, r in enumerate(first.values()):
@@ -1734,6 +1737,10 @@ def _results(item, files, n, lang='en'):
 				entry['stats'] = list(res.get('stats') or [])
 		if chart == 'anomalies':  # the threshold of its episodes (|z| at or above it)
 			entry['threshold'] = float(res.get('threshold') or args.get('threshold') or anomaly.THRESHOLD)
+			change = _change_ramp(_entry(args.get('variable'), args.get('sensor'), args.get('collection'),
+			                             args.get('ref')), args)
+			if change is not trends.DIVERGING:  # a temperature or the aerosols: their own colours
+				entry['colours'] = [f'#{c}' for c in trends.signs(change)]
 		if chart == 'trends':
 			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
 			entry['alpha'] = float(args.get('alpha') or 0.05)

@@ -34,7 +34,6 @@ from . import landcover
 MODES = ('landcover', 'breaks', 'trend', 'classes')
 TREND = [(-1, 'significant decrease', 'd7191c'), (0, 'no significant trend', 'bdbdbd'),
          (1, 'significant increase', '1a9641')]
-TREND_TEMPERATURE = {-1: '2166ac', 1: 'b2182b'}  # the colours of those of a temperature: cooler blue, warmer red
 TARGET_PIXELS = 1e7  # pixels per region for the automatic scale (the areas are sums: they need fewer than a map)
 COLUMNS = {'landcover': ['region', 'map', 'year', 'class', 'label', 'landcover', 'ha', 'percent'],
            'transitions': ['region', 'map', 'year', 'other_year', 'from_class', 'from_label', 'from_landcover',
@@ -107,9 +106,14 @@ def classify_breaks(value, breaks):
 	return out.toInt().rename('class')
 
 
-def trend_classes(warm=False):
-	"""The classes of TREND, with the colours of the change of a temperature if WARM (trends.is_temperature)."""
-	return [(c, label, TREND_TEMPERATURE.get(c, colour) if warm else colour) for c, label, colour in TREND]
+def trend_classes(ramp=None):
+	"""The classes of TREND, with the colours of the changes of its variable, RAMP (trends.diverging), if they are not
+	those of most of them: near its ends (e.g. blue and red for a temperature)."""
+	from . import trends
+	if ramp is None or ramp is trends.DIVERGING:
+		return list(TREND)
+	ends = {-1: ramp[1], 1: ramp[-2]}
+	return [(c, label, ends.get(c, colour)) for c, label, colour in TREND]
 
 
 def classify_trend(trend, alpha=0.05):

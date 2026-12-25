@@ -14349,7 +14349,7 @@ var CATALOG = {
    "type": "Nutrientes / Aerosoles",
    "type_en": "Nutrient/Aerosols Inputs",
    "unit": "[unitless]",
-   "vname": " Profundidad óptica atmosférica de aerosoles.",
+   "vname": "Profundidad óptica atmosférica de aerosoles",
    "vname_en": "Aerosol Atmospheric Optical Depth"
   },
   {

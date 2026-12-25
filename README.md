@@ -96,6 +96,18 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The aerosols of MODIS (ARSL) count each image once. In some months (May to December 2003, January to April 2008, January to June 2022 and August 2023) Earth Engine has two productions of the same images, and only the newest one is used now: the mean of March 2022 around Sierra Nevada was 0.088 and is 0.094. The number of images (`n_images`) is that of the tiles of the region.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when steps of the aerosols of MODIS have images but no data, or data on less than half of the region: its cloud mask can take dense dust or smoke for cloud, so an episode may be missing. It gives the dates and a complement, the dust of the reanalysis MERRA-2.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The charts of the series draw hollow the points of the steps with data on less than half of the region, and the series and their CSV always have the coverage of each step; those of the anomalies too, where there are anomalies, and the results viewer.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The axis of the charts has the name of the variable, not only its unit («ARSL», before «[unitless]»).
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The changes, trends and anomalies of the aerosols go from purple (less) to orange (more), no longer from red to green: more aerosol is not better.
+- **Python package, Command line, Results viewer** (fix): The YAML file of a report accepts dates without quotes (`start: 2001-01-01`), as its help writes them.
+- **Assistant** (fix): With the page in Spanish, the warnings, the buttons to download, the note of the colours of the map, «What it is (manual)», the number of each result and the note of the saved report are in Spanish. The two CSV of the anomalies say which one is that of the steps and which that of the episodes.
+- **Assistant**: If the catalog lacks the variable or source that you ask for, it proposes one of Earth Engine by its ID.
+- **Field app**: Version 0.5.14, with the changes above.
+
 ### [v0.3.154](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.154) · 2026-12-24 · package 0.3.164
 
 - **All tools** (fix): The map of the z of an episode of an annual series with a season across the new year (e.g. October to May) no longer takes one more year of reference: with the reference October 2000 to September 2020 it reached May 2021. The map takes the whole seasons that start within the reference, and an episode in a first season cut by the start of the series is mapped from that start, before in the next season. Compute again the maps of episodes of those series.

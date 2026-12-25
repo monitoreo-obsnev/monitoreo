@@ -156,7 +156,8 @@ que déjalo fuera del informe; su GeoTIFF y su README se quedan en el ordenador.
 
 ### 2. Describir el informe
 
-Un fichero YAML con los textos (en el idioma del informe), y los resultados en el orden de la página:
+Un fichero YAML con los textos (en el idioma del informe), y los resultados en el orden de la página (las fechas, con
+comillas o sin ellas: `start: 2001-01-01`):
 
 ```yaml
 id: 2026-10-teide-incendio              # minúsculas, cifras y guiones; por defecto, la fecha y el título

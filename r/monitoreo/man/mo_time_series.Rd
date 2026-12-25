@@ -195,7 +195,8 @@ metric).}
 \code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.}
 }
 \value{
-A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the
+A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
+  a valid value; with \code{doy}, also year and doy) with the
   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its

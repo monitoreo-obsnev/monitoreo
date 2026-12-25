@@ -14,11 +14,13 @@ from monitoreo import catalog, classes, publish, services, trends
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 WARM = trends.DIVERGING_TEMPERATURE
+DUST = trends.DIVERGING_AEROSOLS  # neither good nor bad: from purple (less) to orange (more)
 
 
 def test_the_temperatures_of_the_catalog():
 	found = {e['index'] for e in catalog.variables() if trends.diverging(e['index']) is WARM}
 	assert found == set(trends.TEMPERATURES)
+	assert {e['index'] for e in catalog.variables() if trends.diverging(e['index']) is DUST} == set(trends.AEROSOLS)
 	for e in catalog.variables():  # every one is in °C
 		assert e['index'] not in found or e['unit'] == '[°C]'
 	assert trends.diverging(unit='degC') is WARM and trends.diverging(unit='mm') is trends.DIVERGING
@@ -35,8 +37,14 @@ def test_the_ramp_of_each_output():
 	assert services.diverging(spec('NDVI', 'Modis', '2001-01-01', '2020-12-31')) is trends.DIVERGING
 	by_id = services.make_spec(collection='MODIS/061/MOD11A1', band='LST_Day_1km', start='2001-01-01', end='2020-12-31')
 	assert services.diverging(by_id) is WARM  # the LST of MODIS by its ID, without its unit
-	assert [c[2] for c in classes.trend_classes(True)] == ['2166ac', 'bdbdbd', 'b2182b']
+	assert [c[2] for c in classes.trend_classes(WARM)] == ['2166ac', 'bdbdbd', 'b2182b']
 	assert classes.trend_classes() == classes.TREND
+	assert services.diverging(spec('ARSL', 'Modis', '2001-01-01', '2020-12-31')) is DUST
+	aerosols = services.make_spec(collection='MODIS/061/MCD19A2_GRANULES', band='Optical_Depth_055', start='2001-01-01',
+	                              end='2020-12-31')
+	assert services.diverging(aerosols) is DUST
+	less, _, more = [c[2] for c in classes.trend_classes(DUST)]
+	assert (less, more) == trends.signs(DUST) and more not in ('1a9850', 'b2182b') and less != 'd73027'
 
 
 @pytest.mark.parametrize('var, ends', [('LST', ('#053061', '#67001f')), ('NDVI', ('#a50026', '#006837'))])
@@ -69,6 +77,7 @@ def test_the_same_in_the_app():
 	var mo = global.MonitorEO;
 	console.log(JSON.stringify({all: mo.CATALOG.variables.map(function (e) { return [e.ref, mo.diverging(e)[0]]; }),
 		custom: ['degC', 'mm', ''].map(function (u) { return mo.diverging({custom: true, unit: u})[0]; }),
+		dust: mo.trendClasses(mo.byRef(28)).map(function (c) { return c[2]; }),
 		byId: mo.diverging({custom: true, col: 'MODIS/061/MOD11A1', band: 'LST_Day_1km'})[0], vis: mo.trendVis('slope', -1, 2, mo.diverging(mo.byRef(15))), classes: mo.trendClasses(mo.byRef(15)).map(
 			function (c) { return c[2]; })}));
 	""" % GEE
@@ -79,4 +88,5 @@ def test_the_same_in_the_app():
 	assert app['custom'] == [WARM[0], trends.DIVERGING[0], trends.DIVERGING[0]]
 	assert app['byId'] == WARM[0]
 	assert app['vis'] == trends.vis('slope', -1, 2, WARM)
-	assert app['classes'] == [c[2] for c in classes.trend_classes(True)]
+	assert app['classes'] == [c[2] for c in classes.trend_classes(WARM)]
+	assert app['dust'] == [c[2] for c in classes.trend_classes(DUST)]
