@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.155](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.155) · 2026-12-25 · package 0.3.165
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The aerosols of MODIS (ARSL) count each image once. In some months (May to December 2003, January to April 2008, January to June 2022 and August 2023) Earth Engine has two productions of the same images, and only the newest one is used now: the mean of March 2022 around Sierra Nevada was 0.088 and is 0.094. The number of images (`n_images`) is that of the tiles of the region.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when steps of the aerosols of MODIS have images but no data, or data on few pixels of the region: its cloud mask can take dense dust or smoke for cloud, so an episode may be missing. It gives the dates and a complement, the dust of the reanalysis MERRA-2.
