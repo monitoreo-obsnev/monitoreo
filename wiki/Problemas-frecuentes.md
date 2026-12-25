@@ -129,7 +129,7 @@ anteriores, Landsat (desde 1984) o MODIS (desde 2000). El mensaje da las fechas 
 nieve) el valor es poco representativo. Una métrica robusta (`median`) o un paso más largo ayudan. En las gráficas, los
 puntos y las barras **huecos** son los de los pasos con datos en menos de la mitad de la región (`coverage` < 0,5).
 
-**"... steps with images have no data, or data on less than 50 % of the region ... dense dust or smoke".** Es el aviso
+**"... steps with images have no data, or data on few pixels of the region ... dense dust or smoke".** Es el aviso
 del ARSL: su máscara de nubes puede tomar por nube el polvo o el humo densos, así que esos días puede faltar justo el
 episodio que buscas. Compara las fechas con el polvo de MERRA-2 (ver
 [ARSL](Conceptos#arsl-profundidad-óptica-de-aerosoles)).

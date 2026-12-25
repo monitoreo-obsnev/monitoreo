@@ -1073,6 +1073,12 @@ def duplicated_spans(start, end):
 	return out + ([(day, end, False)] if day < end else [])
 
 
+def is_optical_depth(collection, bands):
+	"""Whether BANDS (a list of names) of COLLECTION (its ID) are the aerosol optical depth of MODIS, not another band of
+	AEROSOLS_COL (its water vapour, Column_WV)."""
+	return str(collection) == AEROSOLS_COL and bool(bands) and all(str(b).startswith('Optical_Depth') for b in bands)
+
+
 def _newest_production(col):
 	"""The images of COL (of AEROSOLS_COL) without those of a granule (day and tile) that has a newer production."""
 	def granule(img):

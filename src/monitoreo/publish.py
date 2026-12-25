@@ -1492,10 +1492,10 @@ def transition_classes(lang='en'):
 
 def _change_ramp(entry, args):
 	"""The colours of a change of the variable of the call ARGS (ENTRY: that of the catalog, or None), as services.diverging:
-	from blue to red for a temperature, from purple to brown for the aerosols."""
+	from blue to red for a temperature, from purple to orange for the aerosols."""
 	if not entry and coverage.drift_of(args.get('collection'), args.get('band')):
 		return trends.DIVERGING_TEMPERATURE
-	if not entry and args.get('collection') == sensors.AEROSOLS_COL:
+	if not entry and sensors.is_optical_depth(assets.normalize(args.get('collection')), variables.bands_of(args)):
 		return trends.DIVERGING_AEROSOLS
 	return trends.diverging((entry or {}).get('index'), args.get('unit'))
 

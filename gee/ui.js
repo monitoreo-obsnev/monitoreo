@@ -189,7 +189,7 @@
 			downloadRgb: 'Descargar GeoTIFF del color verdadero (bandas red, green, blue)',
 			series: 'Serie temporal', step: 'Paso', s_daily: 'Diario (días con imágenes)', 's_16-day': '16 días',
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'Métrica de cada paso', stat: 'Estadístico de la región',
-			cvAxis: 'Coeficiente de variación',
+			cvAxis: 'Coeficiente de variación', validAxis: 'Observaciones válidas',
 			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la región.',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar imágenes y observaciones',
@@ -629,7 +629,7 @@
 			downloadRgb: 'Download GeoTIFF of the true colour (bands red, green, blue)',
 			series: 'Time series', step: 'Step', s_daily: 'Daily (days with images)', 's_16-day': '16 days',
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
-			cvAxis: 'Coefficient of variation',
+			cvAxis: 'Coefficient of variation', validAxis: 'Valid observations',
 			hollowNote: 'Hollow points or bars: data on less than 50 % of the region.',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',
@@ -2080,6 +2080,7 @@
 		if ((!e.static && (mo.isCv(metric) || mo.isCv(interannual))) || mo.isCv(stat)) {
 			return (t('cvAxis') + ' ' + (unit || '')).trim();
 		}
+		if (metric === 'count') return t('validAxis');  // of images with a value, not of the variable
 		var label = axisName(e);
 		return !unit || unit === '[unitless]' || unit === '[1]' ? label : (label + ' ' + unit).trim();
 	}
@@ -3533,7 +3534,7 @@
 	// The table of the time series ROWS (that of the snow cover days, under their bars): region, date, value, images
 	// and valid pixels of each step, as the CSV
 	function seriesTable(rows) {
-		var cover = rows.some(function (r) { return r.coverage !== undefined; });  // with min_coverage
+		var cover = rows.some(function (r) { return r.coverage !== undefined; });
 		return ui.Chart([[t('region'), t('date'), t('value'), t('nImages'), t('validPixels')].concat(
 			cover ? [t('coverage')] : [])].concat(rows.map(function (r) {
 			return [r.region, r.date, r.value === null ? '' : num(r.value, 4), r.n_images, r.n_pixels].concat(
@@ -3641,7 +3642,8 @@
 		names.forEach(function (n, k) {
 			var colour = PROFILE_COLOURS[k];
 			series[k] = {targetAxisIndex: k, color: colour};
-			vAxes[k] = {title: titles[k]};
+			var bare = String(titles[k]).split(' [')[0];  // two axes: each with the sensor of its variable, as services.time_series
+			vAxes[k] = {title: names.length > 1 && n.indexOf(bare + ' ') === 0 ? n + titles[k].slice(bare.length) : titles[k]};
 			if (names.length > 1) vAxes[k].titleTextStyle = vAxes[k].textStyle = {color: colour};
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name + (several ? ' · ' + region : ''),

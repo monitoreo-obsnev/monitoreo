@@ -162,7 +162,7 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 \code{"degree"}.}
 
 \item{min_coverage}{the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-e.g. 0.5 (the others have none, and the rows get their coverage); default none.}
+e.g. 0.5 (the others have none; the rows always have their coverage); default none.}
 
 \item{deseasonalize}{with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
 same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).}

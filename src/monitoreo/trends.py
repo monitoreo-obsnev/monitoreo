@@ -134,7 +134,7 @@ DIVERGING = ['a50026', 'd73027', 'f46d43', 'fdae61', 'fee08b', 'ffffbf', 'd9ef8b
 DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
                          'b2182b', '67001f']
 # those of the aerosols: more of them is neither better nor worse in itself, so neither the red nor the green of the
-# others: from purple (less) to brown (more), the ramp PuOr of ColorBrewer, reversed (safe for colour blindness)
+# others: from purple (less) to orange (more), the ramp PuOr of ColorBrewer, reversed (safe for colour blindness)
 DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
                       'b35806', '7f3b08']
 AEROSOLS = ('ARSL',)  # the variables of the catalog that take it
@@ -625,7 +625,7 @@ def is_temperature(index=None, unit=None):
 
 def diverging(index=None, unit=None):
 	"""The colours of a change (a slope, a tau, a z or a difference) of the variable INDEX, or of data with UNIT (see
-	is_temperature): from blue (cooler) to red (warmer) for a temperature, from purple (less) to brown (more) for the
+	is_temperature): from blue (cooler) to red (warmer) for a temperature, from purple (less) to orange (more) for the
 	aerosols, from red (less) to green (more) for the others."""
 	if str(index or '').upper() in AEROSOLS:
 		return DIVERGING_AEROSOLS

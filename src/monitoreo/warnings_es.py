@@ -14,7 +14,7 @@ _UNITS = {'day': 'día', 'days': 'días', 'month': 'mes', 'months': 'meses', 'ye
 def _comma(text):
 	"""TEXT with the decimal point of its numbers as a comma (0.05: 0,05), not those of a date, a DOI or an ID, nor of the
 	value of an argument (band_scale 0.1), which is written with a point."""
-	return re.sub(r'(\w+_\w+ )?(?<![\w./-])([+-]?\d+)\.(\d+(?:e[+-]?\d+)?)(?![./-]*\w)',
+	return re.sub(r'(\w+_\w+ (?:de )?)?(?<![\w./-])([+-]?\d+)\.(\d+(?:e[+-]?\d+)?)(?![./-]*\w)',
 	              lambda m: m[0] if m[1] else f'{m[2]},{m[3]}', text)
 
 
@@ -218,9 +218,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	# monitoreo.timeseries and monitoreo.classes: the pixels with data
 	(r'Fewer than (?P<n>\d+) pixels of (?P<data>.+?) \(of about (?P<km>\S+) km\) in: (?P<named>.+)\. The values are those of a '
 	 r'few big pixels, .+', _few),
-	(r'(?P<n>\d+) of the (?P<of>\d+) steps with images have no data, or data on less than (?P<p>\d+) % of the region '
+	(r'(?P<n>\d+) of the (?P<of>\d+) steps with images have no data, or data on few pixels of the region '
 	 r'\((?P<days>[^)]*)\)\. The cloud mask of the aerosols of MODIS .+ \((?P<id>\S+), band (?P<b>\w+), .+\)',
-	 lambda m: f"{m['n']} de los {m['of']} pasos con imágenes no tienen datos, o los tienen en menos del {m['p']} % de la "
+	 lambda m: f"{m['n']} de los {m['of']} pasos con imágenes no tienen datos, o los tienen en pocos píxeles de la "
 	           f"región ({m['days']}). La máscara de nubes de los aerosoles de MODIS puede tomar por nube el polvo o el humo "
 	           'densos, así que ahí puede faltar un episodio, y las medias y los máximos pueden ser demasiado bajos. Compara '
 	           f"esas fechas con el polvo del reanálisis MERRA-2 ({m['id']}, banda {m['b']}, en píxeles de unos 55 km)"),

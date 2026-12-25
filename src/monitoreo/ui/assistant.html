@@ -622,6 +622,15 @@ Object.assign(ES, {  // GLM (Z.ai), the second model of the automatic choice
   '⚠ GLM needs a key of its API: write it below': '⚠ GLM necesita una clave de su API: escríbela abajo',
 });
 const PATTERNS = [
+  [/^The result (\d+) has no preview image \((.*)\): its map is in the panel of the maps, and «Add this view to the report» puts it in the report\.$/,
+   'El resultado $1 no tiene imagen de vista previa ($2): su mapa está en el panel de los mapas, y «Añadir esta vista al informe» lo pone en el informe.'],
+  [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the NDVI after the fire\), or download it from the result\.$/,
+   'El perímetro de la zona quemada del resultado $1 es ahora la zona de estudio «$2»: pide otro análisis dentro de ella (p. ej., el NDVI después del incendio) o descárgalo del resultado.'],
+  [/^The computation «(.+?)» has failed: (.*)$/, (m, title, why) => `El cálculo «${TITLES.get(title) || title}» ha fallado: ${why}`],
+  [/^The request (\S+) has failed: (.*)$/, 'La petición $1 ha fallado: $2'],
+  [/^⚠ (.+) does not answer \((.*)\): (.+) answers instead\.$/, '⚠ $1 no responde ($2): responde $3 en su lugar.'],
+  [/^I have stopped: too many steps for a single message\. Ask for it in a more concrete way, in parts\.$/,
+   'Me he parado: demasiados pasos para un solo mensaje. Pídelo de forma más concreta, por partes.'],
   [/^Result (\d+):$/, 'Resultado $1:'], [/^Download (GeoTIFF|[A-Z0-9]+)$/, 'Descargar $1'],
   [/^Download CSV \((steps|episodes)\)$/, (m, what) => `Descargar CSV (${what === 'steps' ? 'pasos' : 'episodios'})`],
   [/^(\S+) \(free\)$/, '$1 (gratis)'],

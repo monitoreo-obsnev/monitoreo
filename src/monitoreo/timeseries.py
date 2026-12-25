@@ -185,25 +185,33 @@ DUST_REANALYSIS = 'NASA/GSFC/MERRA/aer/2, band DUEXTTAU'
 
 def is_aerosols(spec):
 	"""Whether the data of SPEC are the aerosols of MODIS (sensors.AEROSOLS_COL), of the catalog or by their ID."""
-	col = variable.entry_of(spec).get('col') if variable.kind(spec) == 'catalog' else spec.get('collection')
-	return col == sensors.AEROSOLS_COL
+	if variable.kind(spec) == 'catalog':
+		return variable.entry_of(spec).get('col') == sensors.AEROSOLS_COL
+	return sensors.is_optical_depth(spec.get('collection'), variable.bands_of(spec) or spec.get('bands'))
 
 
 def dust_warning(rows, spec):
 	"""The text of the warning of the steps of ROWS ([{date, value, n_pixels, n_images}], maybe with coverage) of the
-	aerosols of MODIS of SPEC (is_aerosols) that have images but no data, or data on less than LOW_COVERAGE of a
-	region, or None. A step without images is not one of them."""
+	aerosols of MODIS of SPEC (is_aerosols) that have images but no data, or few data for their region, or None: less
+	than LOW_COVERAGE of the coverage of its best step, because the sea never has data and lowers that of every step of a
+	coast (of the region itself with a single step, which has no other to compare with). A step without images is not one
+	of them."""
 	if not is_aerosols(spec):
 		return None
-	every = {str(r['date'])[:10] for r in rows if r.get('n_images')}
-	few = sorted({str(r['date'])[:10] for r in rows if r.get('n_images') and (
-		r.get('value') is None or not r.get('n_pixels') or
-		(r.get('coverage') is not None and r['coverage'] < LOW_COVERAGE))})
+	seen = [r for r in rows if r.get('n_images')]
+	every = {str(r['date'])[:10] for r in seen}
+	best = {}
+	for r in seen:
+		best[r.get('region')] = max(best.get(r.get('region'), 0), r.get('coverage') or 0)
+	if len(every) < 2:
+		best = dict.fromkeys(best, 1)
+	few = sorted({str(r['date'])[:10] for r in seen if r.get('value') is None or not r.get('n_pixels') or
+	              (r.get('coverage') is not None and r['coverage'] < LOW_COVERAGE * best[r.get('region')])})
 	if not few:
 		return None
 	named = ', '.join(few[:FEW_NAMED]) + (', ...' if len(few) > FEW_NAMED else '')
-	return (f'{len(few)} of the {len(every)} steps with images have no data, or data on less than {100 * LOW_COVERAGE:.0f} % '
-	        f'of the region ({named}). The cloud mask of the aerosols of MODIS can take dense dust or smoke for cloud, so '
+	return (f'{len(few)} of the {len(every)} steps with images have no data, or data on few pixels of the region '
+	        f'({named}). The cloud mask of the aerosols of MODIS can take dense dust or smoke for cloud, so '
 	        'an episode may be missing there, and the means and the maxima may be too low. Compare those dates with the '
 	        f'dust of the reanalysis MERRA-2 ({DUST_REANALYSIS}, on pixels of about 55 km)')
 

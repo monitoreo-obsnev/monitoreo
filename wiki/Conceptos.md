@@ -685,7 +685,9 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   de humo despejados se descartan así ([Ye et al., 2022](https://doi.org/10.3390/rs14236113)). El 15 y el 16 de marzo de
   2022, con la gran calima sobre la península, no hay ningún dato alrededor de Sierra Nevada (también pudo haber nubes).
   La falta de datos no es al azar, así que la media y el máximo pueden quedar **por debajo** de los reales. MonitorEO
-  **avisa** de los pasos con imágenes que no tienen datos, o los tienen en menos de la mitad de la región.
+  **avisa**, en las series, los días del año, las anomalías y las tendencias, de los pasos con imágenes que no tienen datos,
+  o los tienen en pocos píxeles (menos de la mitad que el mejor paso de la serie: el mar nunca tiene datos). Los mapas y
+  las estadísticas de un periodo no avisan: mira antes la serie diaria.
 - **La cobertura de un mes no lo dice todo**: en marzo de 2022, el 90 % de los píxeles de esa zona tiene algún dato en
   el mes, aunque falten los días del polvo. Para buscar episodios usa el paso `daily`.
 - **Un complemento**: el polvo del reanálisis MERRA-2, `NASA/GSFC/MERRA/aer/2`, banda `DUEXTTAU` (espesor óptico del
@@ -2130,7 +2132,8 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   menos que esa fracción de los píxeles de la región se queda sin valor. Las filas (y el CSV) dan siempre la
   cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de las series, los días del año, las tendencias y las
   anomalías pintan **huecos** los puntos (o las barras) con datos en menos de la mitad de la región; es un convenio para
-  mirar esos pasos con cuidado, no una prueba estadística. Un mes con nubes, sombra o nieve en casi toda la región da el valor de los pocos píxeles que quedan, que
+  mirar esos pasos con cuidado, no una prueba estadística, y en una región con mar o con otros píxeles que nunca tienen
+  dato pueden salir huecos todos. Un mes con nubes, sombra o nieve en casi toda la región da el valor de los pocos píxeles que quedan, que
   puede estar lejos del de la región. En la línea de órdenes, `--min-coverage 0.5`; en QGIS y en la app de Earth
   Engine, la casilla del 50 %. Los píxeles de la región son los que dejan las condiciones de **where** y la máscara de
   cubiertas: los píxeles que nunca tienen valor (un lago con el filtro de agua) bajan la cobertura de todos los pasos,

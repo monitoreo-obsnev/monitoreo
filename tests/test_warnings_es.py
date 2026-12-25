@@ -148,6 +148,7 @@ def test_without_a_rule_the_text_stays_in_english():
 def test_the_numbers_have_a_decimal_comma_but_not_the_arguments_nor_the_links():
 	c = warnings_es._comma
 	assert c('p 0.05, 2016-01-01, 10.1016/j.rse.2015.12.024.') == 'p 0,05, 2016-01-01, 10.1016/j.rse.2015.12.024.'
+	assert c('un pval_threshold de 0.1') == 'un pval_threshold de 0.1'
 	assert c('pval_threshold 0.1 y (band_scale 0.1)') == 'pval_threshold 0.1 y (band_scale 0.1)'
 
 
@@ -168,6 +169,8 @@ def test_the_page_in_spanish_translates_the_texts_of_the_results():
 	         'Result 12: ': 'Resultado 12: ', 'Report saved in ': 'Informe guardado en ',
 	         ' and opened in the browser. ': ' y abierto en el navegador. ', '⚠ Result 3: some  warning': '⚠ Resultado 3: un aviso',
 	         'Colours ' + legend['stretch']: 'Colores: ' + publish.stretch_text_es(stretch), 'one two': 'uno dos',
+	         'The computation «A» has failed: x': 'El cálculo «A» ha fallado: x',
+	         'The request find_seas has failed: x': 'La petición find_seas ha fallado: x',
 	         'Forest': 'Forest', 'For X': 'Para X'}
 	code = page[page.index('const ES = {'):page.index('const ATTRS =')] + """
 	uiLang = 'es';

@@ -678,7 +678,9 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   of smoke are discarded this way ([Ye et al., 2022](https://doi.org/10.3390/rs14236113)). On 15 and 16 March 2022, with
   the great dust outbreak over the Iberian Peninsula, there are no data at all around Sierra Nevada (there may have been
   clouds too). The data are not missing at random, so the mean and the maximum can be **lower** than the real ones.
-  MonitorEO **warns** of the steps with images that have no data, or data on less than half of the region.
+  MonitorEO **warns**, in the series, the days of the year, the anomalies and the trends, of the steps with images that
+  have no data, or data on few pixels (less than half of those of the best step of the series: the sea never has data). The
+  maps and the statistics of a period do not warn: look at the daily series first.
 - **The coverage of a month does not say it all**: in March 2022, 90 % of the pixels of that area have some data in the
   month, although the days of the dust are missing. To look for episodes, use the step `daily`.
 - **A complement**: the dust of the reanalysis MERRA-2, `NASA/GSFC/MERRA/aer/2`, band `DUEXTTAU` (optical thickness of
@@ -2092,7 +2094,8 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   less than that fraction of the pixels of the region has no value. The rows (and the CSV) always have the coverage of
   each step (`coverage`, from 0 to 1), and the charts of the series, the days of the year, the trends and the anomalies
   draw **hollow** the points (or the bars) with data on less than half of the region; it is a convention to look at
-  those steps with care, not a statistical test. A month with clouds, shadow or snow over most of the region gives the value of the few pixels left, which can
+  those steps with care, not a statistical test, and in a region with sea or other pixels that never have a value all of
+  them may be hollow. A month with clouds, shadow or snow over most of the region gives the value of the few pixels left, which can
   be far from that of the region. In the command line, `--min-coverage 0.5`; in QGIS and the Earth Engine app, the
   check box of 50 %. The pixels of the region are those that the conditions of **where** and the land cover mask
   keep: pixels that never have a value (a lake with the water filter) lower the coverage of every step, so leave them

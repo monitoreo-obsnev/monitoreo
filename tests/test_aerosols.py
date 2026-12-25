@@ -15,7 +15,7 @@ from monitoreo import anomalies, catalog, charts, control, coverage, publish, re
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GEE = os.path.join(ROOT, 'gee')
 ARSL = {'index': 'ARSL', 'sensor': 'Modis', 'collection': None}
-BY_ID = {'collection': sensors.AEROSOLS_COL, 'bands': ['Optical_Depth_055']}
+BY_ID = {'collection': sensors.AEROSOLS_COL, 'band': 'Optical_Depth_055'}
 node = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 PERIODS = [('2001-01-01', '2003-01-01'), ('2003-04-10', '2003-06-01'), ('2022-03-15', '2022-03-16'),
            ('2022-06-30', '2022-07-02'), ('2021-12-31', '2022-07-01'), ('2000-02-24', '2026-12-23'),
@@ -72,7 +72,9 @@ def _rows(steps):
 DUST = [_rows([('A', '2022-03-14', 0.1, 9, 3, 0.9), ('A', '2022-03-15', None, 0, 3, 0), ('A', '2022-03-16', 0.4, 2, 4, 0.2)]),
         _rows([('A', '2022-03-14', 0.1, 9, 3, 0.9), ('A', '2022-03-15', None, 0, 0, None)]),  # no images: not this
         _rows([(g, f'2022-03-{d}', None, 0, 3, 0) for g in 'AB' for d in range(10, 20)]),
-        _rows([('A', '2022-03-14', 0.1, 9, 3, 0.5)]), []]
+        _rows([('A', '2022-03-14', 0.1, 9, 3, 0.5)]), [],
+        _rows([('A', f'2021-{m:02d}-01', 0.1, 9, 90, 0.08 + m / 300) for m in range(1, 13)]),  # a coast: the sea
+        _rows([('A', '2022-03-17', 0.35, 9, 3, 0.03)])]
 
 
 def test_the_warning_of_the_dust():
@@ -81,6 +83,9 @@ def test_the_warning_of_the_dust():
 	assert 'NASA/GSFC/MERRA/aer/2, band DUEXTTAU' in text and timeseries.dust_warning(DUST[0], BY_ID) == text
 	assert timeseries.dust_warning(DUST[1], ARSL) is None and timeseries.dust_warning(DUST[3], ARSL) is None
 	assert timeseries.dust_warning(DUST[2], ARSL).startswith('10 of the 10 steps')  # each date once
+	assert timeseries.dust_warning(DUST[5], ARSL) is None  # every step alike: the sea, not the dust
+	assert timeseries.dust_warning(DUST[6], ARSL).startswith('1 of the 1 steps')
+	assert timeseries.dust_warning(DUST[0], dict(BY_ID, band='Column_WV')) is None  # the water vapour
 	assert timeseries.dust_warning(DUST[0], {'index': 'NDVI', 'sensor': 'Modis'}) is None  # only of the aerosols
 
 
@@ -89,10 +94,13 @@ def test_the_app_gives_the_same_warning_and_hollow_points():
 	entry, ndvi = catalog.find('ARSL', 'Modis'), catalog.find('NDVI', 'Modis')
 	got = _core("""{aerosols: input.rows.map(function (r) { return mo.dustWarning(r, mo.byRef(input.ref)); }),
 		other: mo.dustWarning(input.rows[0], mo.byRef(input.ndvi)),
+		vapour: ['Column_WV', 'Optical_Depth_047'].map(function (b) {
+			return Boolean(mo.dustWarning(input.rows[0], {custom: true, col: input.col, band: b})); }),
 		hollow: input.rows.map(function (r) { return r.map(mo.hollow); }),
 		signs: [input.ref, input.ndvi].map(function (r) { return mo.signs(mo.byRef(r)); })}""",
-	            {'rows': DUST, 'ref': entry['ref'], 'ndvi': ndvi['ref']})
+	            {'rows': DUST, 'col': sensors.AEROSOLS_COL, 'ref': entry['ref'], 'ndvi': ndvi['ref']})
 	assert got['aerosols'] == [timeseries.dust_warning(r, ARSL) for r in DUST] and got['other'] is None
+	assert got['vapour'] == [False, True]
 	assert got['hollow'] == [[timeseries.hollow(x) for x in r] for r in DUST]
 	spec = lambda v: services.make_spec(v, 'Modis', '2020-01-01', '2020-12-31')
 	from monitoreo import trends

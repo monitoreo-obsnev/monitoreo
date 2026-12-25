@@ -4097,22 +4097,34 @@ var MonitorEO = (function () {
 		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
 			row.coverage < LOW_COVERAGE;
 	}
+	// timeseries.is_aerosols and sensors.is_optical_depth: the ARSL, or the bands of its collection by its ID that are
+	// an optical depth (not e.g. its water vapour)
+	function isAerosols(e) {
+		if (!e || e.col !== AEROSOLS_COL) return false;
+		if (!e.custom) return true;
+		var bands = (e.band instanceof Array ? e.band : String(e.band || '').split(',')).map(function (b) { return b.trim(); });
+		return bands.every(function (b) { return b.indexOf('Optical_Depth') === 0; });
+	}
 	// timeseries.dust_warning: the text of the warning of the steps of ROWS (date, value, n_pixels, n_images and maybe
 	// coverage) of the aerosols of MODIS of ENTRY that have images but no data, or data on few pixels, or null
 	function dustWarning(rows, entry) {
-		if (!entry || entry.col !== AEROSOLS_COL) return null;
-		var all = {}, few = {};
-		rows.forEach(function (r) {
-			if (!r.n_images) return;
-			var date = String(r.date).slice(0, 10);
-			all[date] = true;
-			var none = r.value === null || r.value === undefined || !r.n_pixels;
-			if (none || (r.coverage !== null && r.coverage !== undefined && r.coverage < LOW_COVERAGE)) few[date] = true;
+		if (!isAerosols(entry)) return null;
+		var all = {}, few = {}, best = {};
+		var seen = rows.filter(function (r) { return r.n_images; });
+		seen.forEach(function (r) {  // of the best step of each region: the sea never has data
+			all[String(r.date).slice(0, 10)] = true;
+			best[r.region] = Math.max(best[r.region] || 0, r.coverage || 0);
 		});
-		var dates = Object.keys(few).sort(), n = Object.keys(all).length;
+		var n = Object.keys(all).length;
+		seen.forEach(function (r) {
+			var none = r.value === null || r.value === undefined || !r.n_pixels;
+			if (none || (r.coverage !== null && r.coverage !== undefined &&
+				r.coverage < LOW_COVERAGE * (n < 2 ? 1 : best[r.region]))) few[String(r.date).slice(0, 10)] = true;
+		});
+		var dates = Object.keys(few).sort();
 		if (!dates.length) return null;
-		return dates.length + ' of the ' + n + ' steps with images have no data, or data on less than ' +
-			Math.round(100 * LOW_COVERAGE) + ' % of the region (' + dates.slice(0, FEW_NAMED).join(', ') +
+		return dates.length + ' of the ' + n + ' steps with images have no data, or data on few pixels of the ' +
+			'region (' + dates.slice(0, FEW_NAMED).join(', ') +
 			(dates.length > FEW_NAMED ? ', ...' : '') + '). The cloud mask of the aerosols of MODIS can take dense dust or ' +
 			'smoke for cloud, so an episode may be missing there, and the means and the maxima may be too low. Compare ' +
 			'those dates with the dust of the reanalysis MERRA-2 (' + DUST_REANALYSIS + ', on pixels of about 55 km)';
@@ -4201,7 +4213,7 @@ var MonitorEO = (function () {
 		onlyMetric(entryOf(s), metric);
 		minCoverage = checkMinCoverage(minCoverage);
 		var withArea = area !== undefined && area !== null;
-		coverage = Boolean(coverage) || (withArea && entryOf(s).col === AEROSOLS_COL);  // for dustWarning
+		coverage = Boolean(coverage) || (withArea && isAerosols(entryOf(s)));  // for dustWarning
 		var covered = coverage || minCoverage !== null;
 		var block = Math.max(1, Math.min(Math.floor(MAX_ROWS / Math.max(nRegions, 1)), MAX_STEPS));
 		var blocks = [];
@@ -4488,7 +4500,7 @@ var MonitorEO = (function () {
 	// to red (warmer) for a temperature, of the catalog or by its ID with its unit, and DIVERGING for the others
 	var DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
 		'b2182b', '67001f'];
-	// trends.DIVERGING_AEROSOLS and AEROSOLS: from purple (less) to brown (more), neither better nor worse
+	// trends.DIVERGING_AEROSOLS and AEROSOLS: from purple (less) to orange (more), neither better nor worse
 	var DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
 		'b35806', '7f3b08'];
 	var AEROSOLS = ['ARSL'];
@@ -4496,7 +4508,7 @@ var MonitorEO = (function () {
 	var TEMPERATURES = ['LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX'];
 	var TEMPERATURE_UNITS = ['°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin'];
 	function diverging(e) {
-		if (e && (e.custom ? e.col === AEROSOLS_COL : AEROSOLS.indexOf(e.index) >= 0)) return DIVERGING_AEROSOLS;
+		if (isAerosols(e)) return DIVERGING_AEROSOLS;
 		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
 			TEMPERATURES.indexOf(e.index) >= 0);
 		warm = warm || (e && e.custom && lstOfModis(e));  // by its ID, without its unit

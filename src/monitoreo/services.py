@@ -1065,12 +1065,15 @@ def _source_name(variable, source):
 def _ylabel(spec, stat=None, interannual=None):
 	"""Title of the y axis of the charts of SPEC (and of the statistic STAT of the regions, and of the metric between the
 	years INTERANNUAL of a profile by day of the year): the name of the variable (_axis_name) and its unit, if it has one
-	('NDVI', 'LST [°C]', 'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, its name."""
+	('NDVI', 'LST [°C]', 'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, its name; of a
+	count, that of the valid observations."""
 	unit = _unit(spec, stat, interannual)
 	if variables.kind(spec) != 'catalog':  # in UDUNITS, without brackets: shown as those of the catalog
 		unit = f'[{unit}]' if unit and not unit.startswith('[') else unit
 	if catalog.is_cv(spec.get('metric'), interannual or _between(spec), stat):
 		return f'Coefficient of variation {unit}'
+	if spec.get('metric') == 'count':  # of images with a value, not of the variable
+		return 'Valid observations'
 	name = _axis_name(spec)
 	return name if unit in ('', '[unitless]', '[1]') else f'{name} {unit}'.strip()
 
@@ -2588,7 +2591,7 @@ def diverging(spec):
 			return trends.diverging(entry['index'])
 	if coverage.drift_of(spec.get('collection'), spec.get('band')):  # the LST of MODIS by its ID, without its unit
 		return trends.DIVERGING_TEMPERATURE
-	if spec.get('collection') == sensors.AEROSOLS_COL:  # the ARSL by its ID
+	if sensors.is_optical_depth(spec.get('collection'), variables.bands_of(spec)):  # the ARSL by its ID
 		return trends.DIVERGING_AEROSOLS
 	return trends.diverging(unit=spec.get('unit'))
 

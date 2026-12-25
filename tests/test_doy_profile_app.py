@@ -389,7 +389,7 @@ def test_the_app_draws_the_profile_of_two_indices_on_two_axes():
 	assert granada['rows'][1]['c'][2]['v'] is None  # February without the NDVI in any year
 	assert almeria['series'] == {'0': {'targetAxisIndex': 0, 'color': '#1f77b4'},
 	                             '1': {'targetAxisIndex': 1, 'color': '#d62728'}}
-	for k, colour, label in (('0', '#1f77b4', 'NDSI'), ('1', '#d62728', 'NDVI')):
+	for k, colour, label in (('0', '#1f77b4', 'NDSI Sentinel-2'), ('1', '#d62728', 'NDVI Sentinel-2')):
 		assert almeria['vAxes'][k] == {'title': label, 'titleTextStyle': {'color': colour},
 		                               'textStyle': {'color': colour}}
 	assert almeria['hAxis']['viewWindow'] == {'min': 1, 'max': 366}
