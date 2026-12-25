@@ -124,7 +124,12 @@ message gives the dates of the data, and so does `describe_variable` (`data_date
 [Concepts](Concepts#the-dates-of-the-data)).
 
 **A month has a strange value.** Look at `n_images` and `n_pixels`: with a single image or few valid pixels (clouds,
-snow) the value is not very representative. A robust metric (`median`) or a longer step helps.
+snow) the value is not very representative. A robust metric (`median`) or a longer step helps. In the charts, the
+**hollow** points and bars are those of the steps with data on less than half of the region (`coverage` < 0.5).
+
+**"... steps with images have no data, or data on few pixels of the region ... dense dust or smoke".** It is the
+warning of the ARSL: its cloud mask can take dense dust or smoke for cloud, so the very episode you look for may be missing
+on those days. Compare the dates with the dust of MERRA-2 (see [ARSL](Concepts#arsl-aerosol-optical-depth)).
 
 **"no protected area of WDPA".** The ID does not exist or is not a WDPA `SITE_ID`. Look it up by name
 (`find_protected_areas`).

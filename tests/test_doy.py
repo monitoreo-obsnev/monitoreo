@@ -119,7 +119,9 @@ answer = {features: ['Granada', 'Almeria'].reduce(function (a, g) {
 }, [])};
 button('Compute the time series').opts.onClick();
 out.charts = find(root.children[2], 'Chart').map(function (c) {
-	return {head: c.opts.table[0], rows: c.opts.table.slice(1), type: c.opts.type, title: c.opts.options.title,
+	var k = c.opts.table.cols.map(function (x, i) { return x.role ? -1 : i; }).filter(function (i) { return i >= 0; });
+	return {head: k.map(function (i) { return c.opts.table.cols[i].label; }), rows: c.opts.table.rows.map(function (r) {
+		return k.map(function (i) { return r.c[i].v; }); }), type: c.opts.type, title: c.opts.options.title,
 		axis: c.opts.options.hAxis.title, series: c.opts.options.series};
 });
 features = [];  // the rows of the CSV: the ee.Feature of each
@@ -155,7 +157,7 @@ def test_the_app_draws_a_line_per_year():
 	assert charts[1]['rows'][0] == [1, 1.5, 1.5]  # the values of Granada, not those of Almeria
 	assert [(r['region'], r['date'], r['year'], r['doy']) for r in out['csv'][:2]] == \
 		[('Almeria', '2024-01-01', 2024, 1), ('Almeria', '2024-07-01', 2024, 183)]
-	assert list(out['csv'][0]) == ['region', 'date', 'value', 'n_pixels', 'n_images', 'year', 'doy']
+	assert list(out['csv'][0]) == ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage', 'year', 'doy']
 
 
 VIEWER = r"""

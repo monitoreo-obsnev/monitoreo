@@ -556,6 +556,7 @@ const ES = {
   'Preparing the map of the period in Google Earth Engine…': 'Preparando el mapa del periodo en Google Earth Engine…',
   'Preparing the view…': 'Preparando la vista…', ' (Play has stopped)': ' (la reproducción se ha parado)',
   ', significant pixels only': ', solo píxeles significativos', 'the map on the left': 'el mapa de la izquierda', 'this map': 'este mapa',
+  'and opened in the browser.': 'y abierto en el navegador.',
   'its manual': 'su manual', 'From the manual: ': 'Del manual: ', ' (with its map)': ' (con su mapa)',
   'Wait until what is running ends, or stop it with the button Stop.': 'Espera a que termine lo que está en marcha, o páralo con el botón Parar.',
   'Your message goes as soon as the documents are read.': 'Tu mensaje se envía en cuanto se lean los documentos.',
@@ -621,6 +622,17 @@ Object.assign(ES, {  // GLM (Z.ai), the second model of the automatic choice
   '⚠ GLM needs a key of its API: write it below': '⚠ GLM necesita una clave de su API: escríbela abajo',
 });
 const PATTERNS = [
+  [/^The result (\d+) has no preview image \((.*)\): its map is in the panel of the maps, and «Add this view to the report» puts it in the report\.$/,
+   'El resultado $1 no tiene imagen de vista previa ($2): su mapa está en el panel de los mapas, y «Añadir esta vista al informe» lo pone en el informe.'],
+  [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the NDVI after the fire\), or download it from the result\.$/,
+   'El perímetro de la zona quemada del resultado $1 es ahora la zona de estudio «$2»: pide otro análisis dentro de ella (p. ej., el NDVI después del incendio) o descárgalo del resultado.'],
+  [/^The computation «(.+?)» has failed: (.*)$/, (m, title, why) => `El cálculo «${TITLES.get(title) || title}» ha fallado: ${why}`],
+  [/^The request (\S+) has failed: (.*)$/, 'La petición $1 ha fallado: $2'],
+  [/^⚠ (.+) does not answer \((.*)\): (.+) answers instead\.$/, '⚠ $1 no responde ($2): responde $3 en su lugar.'],
+  [/^I have stopped: too many steps for a single message\. Ask for it in a more concrete way, in parts\.$/,
+   'Me he parado: demasiados pasos para un solo mensaje. Pídelo de forma más concreta, por partes.'],
+  [/^Result (\d+):$/, 'Resultado $1:'], [/^Download (GeoTIFF|[A-Z0-9]+)$/, 'Descargar $1'],
+  [/^Download CSV \((steps|episodes)\)$/, (m, what) => `Descargar CSV (${what === 'steps' ? 'pasos' : 'episodios'})`],
   [/^(\S+) \(free\)$/, '$1 (gratis)'],
   [/^Significant pixels only \(FDR q = (\S+)\)$/, (m, q) => `Solo píxeles significativos (FDR q = ${q.replace('.', ',')})`],
   [/^✓ ready: first the model of MonitorEO; if it does not answer, GLM \((.+?)\)(, which needs a key)?; then the model on this computer, if it is downloaded\. The conversation goes to the company of the model that answers: Google or Anthropic, Z\.ai with GLM$/,
@@ -714,12 +726,15 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Standard deviation': 'Desviación típica', 'Coefficient of variation (%)': 'Coeficiente de variación (%)',
   'Snow cover days': 'Días con nieve', 'Snow melt-out day': 'Día del deshielo',
 });
-// the titles of the results and of their maps, in English: in Spanish as the assistant gives them (title_es, heading_es)
+// the titles of the results and of their maps, their warnings and how their colours are stretched, in English: in
+// Spanish as the assistant gives them (title_es, heading_es, text_es, warnings_es, stretch_es)
 const TITLES = new Map();
 function learnTitles(o) {  // those of O, an event or an answer of the assistant (also in its main and shown maps)
   if (!o || typeof o !== 'object') return;
-  for (const k of ['title', 'heading']) {
-    if (typeof o[k] === 'string' && o[k + '_es']) TITLES.set(o[k].replace(/\s+/g, ' ').trim(), o[k + '_es']);
+  const learn = (en, es) => { if (typeof en === 'string' && es) TITLES.set(en.replace(/\s+/g, ' ').trim(), es); };
+  for (const k of ['title', 'heading', 'text', 'warnings']) learn(o[k], o[k + '_es']);
+  for (const lg of [o.legend, o.under, o.rgb && o.rgb.legend]) {
+    if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
   learnTitles(o.main);
 }
@@ -736,14 +751,15 @@ function tr(text) {  // TEXT in the language of the page (the same if it has no 
   const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0], key = text.replace(/\s+/g, ' ').trim();
   if (!key) return text;
   let out = ES[key];
-  const numbered = key.match(/^(\d+\. )?(.+)$/), titled = TITLES.get(key) || TITLES.get(numbered[2]);
+  const numbered = key.match(/^(\d+\. |⚠ )?(.+)$/), titled = TITLES.get(key) || TITLES.get(numbered[2]);
   if (out === undefined && titled) out = (TITLES.has(key) ? '' : numbered[1] || '') + titled;
   const header = out === undefined && key.match(HEADER);  // the header of a column with the unit of the variable
   if (header && !/\d{4}/.test(header[2])) {
     out = `${ES[header[1]]} (${UNIT_WORDS.reduce((u, [en, es]) => u.replace(new RegExp(`\\b${en}\\b`, 'g'), es), header[2])})`;
   }
   if (out === undefined) {
-    const prefix = Object.keys(PREFIXES).find(p => key.startsWith(p.trim()) && key.length > p.trim().length);
+    // the text may be the prefix alone: its node ends where a link begins («What it is (manual): »)
+    const prefix = Object.keys(PREFIXES).find(p => (key + ' ').startsWith(p));
     if (prefix) out = PREFIXES[prefix].trim() + key.slice(prefix.trim().length);
   }
   if (out === undefined) {
@@ -1373,6 +1389,9 @@ function message(role, text) {
 function facts(list, open) {
   const dl = el('dl');
   for (const [k, v] of list || []) dl.append(el('dt', {text: k}), el('dd', {text: v, translate: 'no'}));
+  for (const dt of dl.querySelectorAll('dt')) {  // but the warnings, which the assistant gives in Spanish too
+    if (dt.textContent === 'Warnings') dt.nextSibling.removeAttribute('translate');
+  }
   return el('details', open ? {open: ''} : {}, el('summary', {class: 'muted', text: 'How it is computed'}), dl);
 }
 
@@ -1465,7 +1484,8 @@ function resultCard(e) {
   if (links.length) {
     card.append(el('div', {class: 'files'}, ...links.map(f =>
       el('a', {href: fileUrl(f.url), download: f.name,
-               text: f.name.endsWith('.README.txt') ? 'README' : 'Download ' + f.name.split('.').pop().toUpperCase()}))));
+               text: f.name.endsWith('.README.txt') ? 'README' : 'Download ' + f.name.split('.').pop().toUpperCase() +
+                     (f.what ? ` (${f.what})` : '')}))));  // of the anomalies: the steps and the episodes
   }
   return card;
 }

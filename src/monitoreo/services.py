@@ -1064,17 +1064,27 @@ def _source_name(variable, source):
 
 def _ylabel(spec, stat=None, interannual=None):
 	"""Title of the y axis of the charts of SPEC (and of the statistic STAT of the regions, and of the metric between the
-	years INTERANNUAL of a profile by day of the year): the unit, after the axis title of the catalog if it has one (e.g.
-	'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, after its name."""
+	years INTERANNUAL of a profile by day of the year): the name of the variable (_axis_name) and its unit, if it has one
+	('NDVI', 'LST [°C]', 'Snow Cover Frequency (SCF) [%]'); of a coefficient of variation, its name; of a
+	count, that of the valid observations."""
 	unit = _unit(spec, stat, interannual)
 	if variables.kind(spec) != 'catalog':  # in UDUNITS, without brackets: shown as those of the catalog
 		unit = f'[{unit}]' if unit and not unit.startswith('[') else unit
 	if catalog.is_cv(spec.get('metric'), interannual or _between(spec), stat):
 		return f'Coefficient of variation {unit}'
+	if spec.get('metric') == 'count':  # of images with a value, not of the variable
+		return 'Valid observations'
+	name = _axis_name(spec)
+	return name if unit in ('', '[unitless]', '[1]') else f'{name} {unit}'.strip()
+
+
+def _axis_name(spec):
+	"""The name of the variable of SPEC on the axis of a chart: the axis title of the catalog if it has one, else its
+	index ('NDVI'), or the band of the data of Earth Engine by their ID (their title has the ID)."""
 	if variables.kind(spec) != 'catalog':
-		return unit
-	axis = variables.entry_of(spec).get('axis')
-	return f'{axis} {unit}'.strip() if axis else unit
+		return ' '.join(str(x) for x in (variables.band_text(spec), spec.get('terrain')) if x)
+	e = variables.entry_of(spec)
+	return e.get('axis') or e['index']
 
 
 def _slug(text):
@@ -1194,8 +1204,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	only when given; else each axis goes from the minimum to the maximum of the values of its own variable. The CSV of
 	the profile has its rows (timeseries.PROFILE_COLUMNS and PROFILE_META), not those of each year. MIN_COVERAGE (0 to
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
-	(clouds, shadow or snow over most of it), and the rows (and the CSV) have their coverage (see timeseries).
-	Returns {'rows': [{region, date, value, n_pixels, n_images}], 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
+	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
+	timeseries); the chart draws hollow the points of those under half (timeseries.hollow).
+	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}], 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
 	the profile also 'profile' ([{region, variable, part, doy, label, value, n_years}]), 'variables' (the names of
 	the variables, as in the rows and the profile, e.g. ['NDSI Sentinel-2', 'NDVI Sentinel-2']), 'units' and 'scales'
@@ -1269,7 +1280,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		progress(done, 2 * total)
 
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	cover = {'min_coverage': min_coverage} if min_coverage is not None else {}
+	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region
+	# are hollow (timeseries.hollow)
+	cover = {'min_coverage': min_coverage, 'coverage': True}
 	_warn_partial_sums(spec, step, metric)
 	if other:
 		_warn_partial_sums(other, step, other_metric)
@@ -1311,9 +1324,13 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 			units[names[1]], scales[names[1]] = _unit(other, stat, interannual), other_scale
 			out['other_ylabel'] = _ylabel(other, stat, interannual)
 			out['other_ylim'] = other_ylim
-			for k, name in (('ylabel', names[0]), ('other_ylabel', names[1])):  # two axes: each says its variable
-				if name.split()[0] not in str(out[k] or ''):
-					out[k] = f'{name} {out[k] or ""}'.strip()
+			for k, name, of in (('ylabel', names[0], spec), ('other_ylabel', names[1], other)):
+				label, short = out[k], _axis_name(of)  # two axes: each says its variable, with its sensor
+				if label == short or label.startswith(f'{short} ['):
+					bare = variables.kind(of) != 'catalog' or not variables.entry_of(of).get('axis')
+					out[k] = name + label[len(short):] if bare else label
+				else:  # of a coefficient of variation
+					out[k] = f'{name} {label}'
 	if csv and profiled:  # the profile, what the chart shows
 		sensors_of = {names[0]: _sensor_of(spec, sensor)}
 		if other:
@@ -1329,8 +1346,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		        'step': step, 'metric': metric, 'stat': stat, 'unit': catalog.udunits(unit), 'scale_m': used_scale}
 		if min_coverage is not None:
 			meta['min_coverage'] = min_coverage
-		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + (['coverage'] if min_coverage is not None
-		                                                                         else []) + (['year', 'doy'] if doy else []))
+		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
+		                                  (['year', 'doy'] if doy else []))
 	if chart and rows:
 		try:
 			if profiled:
@@ -1353,7 +1370,7 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
                          stat='mean', season=None, quality=None, scale=None, folder='MonitorEO', name=None,
                          min_coverage=None, **source):
 	"""Export the time series to a CSV file in FOLDER of Google Drive (for long series or many regions); with
-	MIN_COVERAGE, also the coverage of each step, and no value below it (see time_series).
+	MIN_COVERAGE, without the values of the steps below it (see time_series).
 	Returns {'operation', 'file', 'folder'}."""
 	check_stat(stat)  # before Earth Engine
 	need_own_account()
@@ -1362,11 +1379,11 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	variables.check_dates(spec, 'time series')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	table = timeseries.table(spec, regions, step, metric, stat, scale, min_coverage=min_coverage)
+	table = timeseries.table(spec, regions, step, metric, stat, scale, min_coverage=min_coverage, coverage=True)
 	name = _slug(name or f"{_what(variable, sensor, source)}_{step}_{metric}_{start}_{end}")
 	task = ee.batch.Export.table.toDrive(collection=table, description=name[:100], folder=folder, fileNamePrefix=name,
 	                                     fileFormat='CSV',
-	                                     selectors=timeseries.COLUMNS + (['coverage'] if min_coverage is not None else []))
+	                                     selectors=timeseries.COLUMNS + ['coverage'])
 	task.start()
 	return {'operation': task.operation_name or f'projects/{_project}/operations/{task.id}', 'file': name + '.csv',
 	        'folder': folder}
@@ -2225,7 +2242,7 @@ def _placebos(series, metrics, step, ev, reference_years, equilibrium, season, l
 
 
 ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
-                   'in_reference']
+                   'in_reference', 'coverage']
 EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z']
 
 
@@ -2245,9 +2262,9 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	from the reference mean without any change: the predictive t of the reference years, leaving out a step inside
 	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
 	reference (see monitoreo.anomalies). Returns {'rows': [{region, date, value, reference_mean, reference_std,
-	reference_n, z, p_value, in_reference}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
+	reference_n, z, p_value, in_reference, coverage}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
 	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
-	'unit', 'title', 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
+	'unit', 'title', 'colours': [below 0, above 0] ('rrggbb') of the bars, 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
 	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
@@ -2258,7 +2275,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	_warn_partial_sums(spec, step, metric)
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                                       **({'min_coverage': min_coverage} if min_coverage is not None else {}))
+	                                       min_coverage=min_coverage, coverage=True)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
@@ -2276,11 +2293,12 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	unit = _unit(spec, stat)
 	title = (f"Standardized anomalies of {_filtered(spec)} | {step} {metric}, spatial {stat}, reference "
 	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
-	out = {'rows': [{k: r[k] for k in ANOMALY_COLUMNS} for r in rows],
+	colours = list(trends.signs(diverging(spec)))  # of the bars below 0 and above
+	out = {'rows': [{k: r.get(k) for k in ANOMALY_COLUMNS} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
 	       'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
-	       'title': title}
+	       'title': title, 'colours': colours}
 	# where each episode was: the map of its standardized anomaly on each pixel (compare_map, z), with the same metric
 	out['episode_maps'] = [{'region': e['region'], 'start': e['start'], 'end': e['end'],
 	                        'map': (lambda m: m and dict(m, metric=metric))(
@@ -2295,7 +2313,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		                                           EPISODE_COLUMNS)
 	if chart and any(r['z'] is not None for r in out['rows']):
 		try:
-			charts.anomalies_png(out['rows'], threshold, chart, title, source=coverage.source())
+			charts.anomalies_png(out['rows'], threshold, chart, title, source=coverage.source(), colours=colours)
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the tables and the CSV are still there
 			pass
@@ -2575,6 +2593,8 @@ def diverging(spec):
 			return trends.diverging(entry['index'])
 	if coverage.drift_of(spec.get('collection'), spec.get('band')):  # the LST of MODIS by its ID, without its unit
 		return trends.DIVERGING_TEMPERATURE
+	if sensors.is_optical_depth(spec.get('collection'), variables.bands_of(spec)):  # the ARSL by its ID
+		return trends.DIVERGING_AEROSOLS
 	return trends.diverging(unit=spec.get('unit'))
 
 
@@ -3108,7 +3128,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		res = scale or classes.scale_for(native, regions)
 		img = classes.classify_trend(trend_img, alpha)
 		legend = [(c, label, {}) for c, label, _ in classes.TREND]
-		colours = {label: colour for _, label, colour in classes.trend_classes(diverging(spec) is trends.DIVERGING_TEMPERATURE)}
+		colours = {label: colour for _, label, colour in classes.trend_classes(diverging(spec))}
 		extra, unit = {}, _unit(spec)
 		title = f"Area of each class of the trend of {name} (p < {alpha:g})"  # the name says the test
 	crs = timeseries.region_crs(regions)
@@ -3492,8 +3512,7 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_cover
 	bins = trends.seasonal_bins(spec, step)
 	part_year = {a: (p, y) for p, y, a, _ in bins}
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                               steps=[(a, b) for _, _, a, b in bins],
-	                               **({'min_coverage': min_coverage} if min_coverage is not None else {}))
+	                               steps=[(a, b) for _, _, a, b in bins], min_coverage=min_coverage, coverage=True)
 	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True)}
 	for r in rows:
 		r['part'], r['year'] = part_year[r['date']]
@@ -3531,7 +3550,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
-	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images}],
+	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
 	the features of REGION (Helsel & Frans 2006) (see trends.combined_rows: whatever TEST, the Mann-Kendall test of

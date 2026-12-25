@@ -30,7 +30,7 @@ def series(monkeypatch):
 	"""time_series without Earth Engine: a value per step and region (park and buffer) of each variable, the NDSI high
 	in winter and the NDVI in summer (the NDSI snow cover of MODIS, 0-100)."""
 
-	def fake(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):
+	def fake(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kw):
 		rows = []
 		for a, _ in timeseries.bins(spec, step):
 			day = dt.date.fromisoformat(a)

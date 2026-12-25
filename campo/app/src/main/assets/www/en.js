@@ -301,6 +301,7 @@ window.CAMPO_EN = {
  "Píxeles": "Pixels",
  "Imágenes": "Images",
  "{0} de {1} pasos con datos": "{0} of {1} steps with data",
+ "Puntos huecos: datos en menos del 50 % de los píxeles.": "Hollow points: data on less than 50 % of the pixels.",
  "Sin datos en el periodo.": "No data in the period.",
  "Años con datos (n)": "Years with data (n)",
  "Pendiente de Sen": "Sen's slope",

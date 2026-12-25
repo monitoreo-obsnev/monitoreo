@@ -115,10 +115,12 @@ GAP_DAYS = {'daily': 3, 'monthly': 45, '16-day': 24, 'annual': 400}  # daily: up
 def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, wins=(), season=None):
 	"""The anomalies of the time series ROWS of one feature ([{'date', 'value', ...}], sorted or not), whose parts of
 	the year come from the windows WINS of its period and its SEASON (see part): {'rows':
-	[{date, value, part, reference_mean, reference_std, reference_n, z}], 'episodes': [{sign, start, end, steps,
+	[{date, value, part, reference_mean, reference_std, reference_n, z, p_value, in_reference, coverage (that of ROWS)}],
+	'episodes': [{sign, start, end, steps,
 	peak, intensity, mean_z}], 'summary': {steps, steps_with_z, negative_steps, positive_steps, episodes,
 	negative_episodes, positive_episodes, longest_steps, most_intense}}."""
 	pts = sorted(((_date(r['date']), r.get('value')) for r in rows), key=lambda p: p[0])
+	covers = {_date(r['date']): r.get('coverage') for r in rows}
 	first, last = reference
 	ref = {}
 	for d, v in pts:
@@ -146,7 +148,8 @@ def of_series(rows, step, reference, threshold=THRESHOLD, min_years=MIN_YEARS, w
 			if step != 'daily':
 				p = p_value(float(v), values[k], inside)
 		out.append({'date': d.isoformat(), 'value': v, 'part': k, 'reference_mean': mean, 'reference_std': sd,
-		            'reference_n': n, 'z': z, 'p_value': p, 'in_reference': inside})
+		            'reference_n': n, 'z': z, 'p_value': p, 'in_reference': inside,
+		            'coverage': covers[d]})
 	episodes = _episodes(out, threshold, step)
 	neg = [e for e in episodes if e['sign'] == 'negative']
 	pos = [e for e in episodes if e['sign'] == 'positive']

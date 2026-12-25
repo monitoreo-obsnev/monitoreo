@@ -22,7 +22,7 @@ import time
 
 import ee
 
-from . import areas, composite, coverage as _coverage, variable
+from . import areas, composite, coverage as _coverage, sensors, variable
 
 STEPS = ('daily', '16-day', 'monthly', 'annual')
 COLUMNS = ['region', 'date', 'value', 'n_pixels', 'n_images']
@@ -164,6 +164,58 @@ def few_pixels(rows, spec, scale):
 	        'area): compare them with field measurements before using their absolute values')
 
 
+# A value on fewer of the pixels of the region than this fraction is that of a part of it: the charts draw its point
+# hollow (hollow). A convention, not a test: the half that the help of min_coverage suggests
+LOW_COVERAGE = 0.5
+
+
+def hollow(row):
+	"""Whether the point of ROW (of series, with its coverage) is drawn hollow: its value is that of less than
+	LOW_COVERAGE of the pixels of its region."""
+	return row.get('value') is not None and row.get('coverage') is not None and row['coverage'] < LOW_COVERAGE
+
+
+# The cloud mask of MAIAC (MCD19A2, the ARSL) has tests that keep the smoke and the dust, but at 1 km the brightness and
+# the contrast of a dense plume compete with those of a cloud (Lyapustin et al. 2018), and pixels of smoke without clouds
+# may be filtered as cloud (Ye et al. 2022). In the dust episode of March 2022 over Sierra Nevada, the 15th and 16th had
+# images but no data (there may have been clouds too), while the optical depth of the dust of MERRA-2 was 0.60 and 1.12
+# (0.01 the days before); that reanalysis assimilates, among others, the aerosols of MODIS of other algorithms (Randles et al. 2017)
+DUST_REANALYSIS = 'NASA/GSFC/MERRA/aer/2, band DUEXTTAU'
+
+
+def is_aerosols(spec):
+	"""Whether the data of SPEC are the aerosols of MODIS (sensors.AEROSOLS_COL), of the catalog or by their ID."""
+	if variable.kind(spec) == 'catalog':
+		return variable.entry_of(spec).get('col') == sensors.AEROSOLS_COL
+	return sensors.is_optical_depth(spec.get('collection'), variable.bands_of(spec) or spec.get('bands'))
+
+
+def dust_warning(rows, spec):
+	"""The text of the warning of the steps of ROWS ([{date, value, n_pixels, n_images}], maybe with coverage) of the
+	aerosols of MODIS of SPEC (is_aerosols) that have images but no data, or few data for their region, or None: less
+	than LOW_COVERAGE of the coverage of its best step, because the sea never has data and lowers that of every step of a
+	coast (of the region itself with a single step, which has no other to compare with). A step without images is not one
+	of them."""
+	if not is_aerosols(spec):
+		return None
+	seen = [r for r in rows if r.get('n_images')]
+	every = {str(r['date'])[:10] for r in seen}
+	best = {}
+	for r in seen:
+		best[r.get('region')] = max(best.get(r.get('region'), 0), r.get('coverage') or 0)
+	if len(every) < 2:
+		best = dict.fromkeys(best, 1)
+	few = sorted({str(r['date'])[:10] for r in seen if r.get('value') is None or not r.get('n_pixels') or
+	              (r.get('coverage') is not None and r['coverage'] < LOW_COVERAGE * best[r.get('region')])})
+	if not few:
+		return None
+	named = ', '.join(few[:FEW_NAMED]) + (', ...' if len(few) > FEW_NAMED else '')
+	return (f'{len(few)} of the {len(every)} steps with images have no data, or data on few pixels of the region '
+	        f'({named}). The cloud mask of the aerosols of MODIS can take dense dust or smoke for cloud, so '
+	        'an episode may be missing there, and the means and the maxima may be too low. Compare those dates with the '
+	        f'dust of the reanalysis MERRA-2 ({DUST_REANALYSIS}, on pixels of about 55 km)')
+
+
 def region_crs(regions):
 	"""The CRS of the statistics of REGIONS, on square pixels: WGS 84 / UTM zone of their centre or, for regions too
 	wide for one (a whole biome), an equal-area CRS in metres (areas.auto_crs)."""
@@ -280,8 +332,10 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	used. STEPS: [(first day, day after the last)] instead of the steps of STEP. The steps are requested in blocks of
 	at most MAX_ROWS rows; PROGRESS(done, total) is called after each. With MIN_COVERAGE, also coverage in each row, and
 	no value in the steps below it (see table); with COVERAGE, coverage without a minimum. A region of few pixels of
-	coarse data gives a warning (few_pixels)."""
+	coarse data gives a warning (few_pixels), and so do the steps without data of the aerosols of MODIS (dust_warning,
+	which needs the coverage)."""
 	min_coverage = check_min_coverage(min_coverage)
+	coverage = bool(coverage) or is_aerosols(spec)
 	geom = regions.geometry()
 	scale = scale or auto_scale(spec, regions)
 	crs = region_crs(regions)
@@ -302,6 +356,9 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	text = few_pixels(rows, spec, scale) if metric != 'count' else None  # (not of the images counted)
 	if text:
 		_coverage._warn(text, _coverage.FewPixelsWarning)
+	text = dust_warning(rows, spec)
+	if text:
+		_coverage._warn(text, _coverage.DustWarning)
 	return rows, scale
 
 

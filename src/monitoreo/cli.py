@@ -1929,8 +1929,7 @@ def _compute(args, services):
 	if args.doy and (args.interannual or args.other_variable):  # the seasonal profile: what the chart and the CSV have
 		_profile(res, services, files)
 		return
-	_table(_fmt(res['rows']), ['region', 'date', 'value', 'n_pixels', 'n_images']
-	       + (['coverage'] if args.min_coverage else []))
+	_table(_fmt(res['rows']), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'])
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '')  # none given
 	      + files
 	      + _documented(res))

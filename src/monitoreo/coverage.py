@@ -93,6 +93,11 @@ class FewPixelsWarning(DataDatesWarning):
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class DustWarning(DataDatesWarning):
+	"""Steps of the aerosols of MODIS without data, or with few, where an episode of dust or smoke may be missing (see
+	timeseries.dust_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class ControlBalanceWarning(DataDatesWarning):
 	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
 	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the

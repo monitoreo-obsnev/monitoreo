@@ -26,7 +26,7 @@ def ee(monkeypatch):
 	(services.init) fails."""
 	calls = []
 
-	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):
+	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kw):
 		calls.append(spec)
 		if step == 'daily':
 			first, last = (dt.date.fromisoformat(d) for d in spec['period'])
@@ -183,7 +183,7 @@ def test_the_mcp_server_answers_the_profile(mcp, tmp_path):
 	assert res['variables'] == NAMES and res['interannual'] == 'median'
 	assert res['units'] == {n: '[unitless]' for n in NAMES} and res['scales'] == {n: 10.0 for n in NAMES}
 	assert res['ylim'] is None and res['other_ylim'] == [-0.5, 1]  # from the data, and the one given
-	assert (res['ylabel'], res['other_ylabel']) == ('NDSI Sentinel-2 [unitless]', 'NDVI Sentinel-2 [unitless]')
+	assert (res['ylabel'], res['other_ylabel']) == ('NDSI Sentinel-2', 'NDVI Sentinel-2')
 	assert len(res['profile']) == 2 * 12 and list(res['profile'][0]) == timeseries.PROFILE_COLUMNS
 	assert res['profile'][0]['label'] == 'Jan' and res['profile'][0]['n_years'] == 3
 	assert len(res['rows']) == 2 * 36 and 'note' not in res  # the values of each year, as they fit

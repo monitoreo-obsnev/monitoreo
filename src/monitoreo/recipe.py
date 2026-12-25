@@ -65,6 +65,16 @@ def _quiet(*args, **kwargs):
 
 # Recipe ------------------------------------------------------------------------------------------------------------
 
+def dates_as_text(value):
+	"""VALUE (what a YAML file has: dictionaries, lists and values) with its dates as the text 'YYYY-MM-DD' of the tools: YAML
+	reads a date without quotes (start: 2001-01-01) as a date, which JSON does not write."""
+	if isinstance(value, dict):
+		return {k: dates_as_text(v) for k, v in value.items()}
+	if isinstance(value, (list, tuple)):
+		return [dates_as_text(v) for v in value]
+	return value.isoformat() if isinstance(value, datetime.date) else value  # (a datetime is a date too)
+
+
 def read(recipe, extra=()):
 	"""The recipe RECIPE (a dictionary or the path of a YAML file), checked. EXTRA: other keys allowed (those of the
 	tool that reads the recipe)."""
@@ -73,7 +83,7 @@ def read(recipe, extra=()):
 		path = recipe
 		try:
 			with open(path, encoding='utf-8') as f:
-				recipe = yaml.safe_load(f) or {}
+				recipe = dates_as_text(yaml.safe_load(f)) or {}
 		except OSError as e:
 			raise ValueError(f'cannot read the recipe {path}: {e}') from e
 		except yaml.YAMLError as e:

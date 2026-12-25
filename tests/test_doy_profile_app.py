@@ -389,8 +389,8 @@ def test_the_app_draws_the_profile_of_two_indices_on_two_axes():
 	assert granada['rows'][1]['c'][2]['v'] is None  # February without the NDVI in any year
 	assert almeria['series'] == {'0': {'targetAxisIndex': 0, 'color': '#1f77b4'},
 	                             '1': {'targetAxisIndex': 1, 'color': '#d62728'}}
-	for k, colour in (('0', '#1f77b4'), ('1', '#d62728')):
-		assert almeria['vAxes'][k] == {'title': '[unitless]', 'titleTextStyle': {'color': colour},
+	for k, colour, label in (('0', '#1f77b4', 'NDSI Sentinel-2'), ('1', '#d62728', 'NDVI Sentinel-2')):
+		assert almeria['vAxes'][k] == {'title': label, 'titleTextStyle': {'color': colour},
 		                               'textStyle': {'color': colour}}
 	assert almeria['hAxis']['viewWindow'] == {'min': 1, 'max': 366}
 	assert almeria['hAxis']['ticks'] == [{'v': d, 'f': m} for d, m in zip(charts.MONTH_STARTS, timeseries.MONTH_ABBR)]
@@ -417,7 +417,7 @@ def test_the_app_draws_the_profile_of_two_indices_on_two_axes():
 	assert one['csv'] == _app_profile([first], ['NDSI Sentinel-2'], None, 'monthly', 'mean', meta)
 	chart = one['charts'][0]
 	assert [c['label'] for c in chart['cols']] == ['Day of the year', 'NDSI Sentinel-2']
-	assert list(chart['vAxes']) == ['0'] and chart['vAxes']['0'] == {'title': '[unitless]'}
+	assert list(chart['vAxes']) == ['0'] and chart['vAxes']['0'] == {'title': 'NDSI'}
 	assert one['texts'][1].startswith('Computed on pixels of 20 m.')  # the NDSI alone
 	# a line per year again: of one variable, as before
 	assert out['lines']['other'] == 'none' and out['lines']['chart']['type'] == 'LineChart'

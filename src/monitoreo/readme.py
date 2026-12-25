@@ -39,7 +39,8 @@ COLUMNS = {
 	            'more, as the climate), about the area with data in pixels of the data, at least 1',
 	'n_images': 'images of the step',
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
-	            'the step (0 to 1): with min_coverage, the steps below it have no value',
+	            'the step (0 to 1); the charts draw hollow the points under 0.5, and with min_coverage the steps '
+	            'below it have no value',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
 	'direction': 'the change of the variable after the event: decrease or increase (given, column direction_given, or '

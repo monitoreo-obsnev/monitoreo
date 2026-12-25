@@ -850,8 +850,11 @@ def _from_collection(spec, region, res):
 			out = out.gte(above)
 		return out.toFloat().rename('value').copyProperties(img, ['system:time_start'])
 
-	return _with_band(ee.ImageCollection(spec['collection']).filterBounds(region).filterDate(start, end),
-	                  spec['band']).map(prep)
+	if str(spec['collection']) == sensors.AEROSOLS_COL:  # each granule once, as the ARSL of the catalog
+		col = sensors.aerosols_collection(region, start, end)
+	else:
+		col = ee.ImageCollection(spec['collection']).filterBounds(region).filterDate(start, end)
+	return _with_band(col, spec['band']).map(prep)
 
 
 def check_rgb(spec):

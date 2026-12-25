@@ -154,7 +154,8 @@ report; its GeoTIFF and README stay on the computer.
 
 ### 2. Describe the report
 
-A YAML file with the texts and the results in the order of the page:
+A YAML file with the texts and the results in the order of the page (the dates, with or without quotes:
+`start: 2001-01-01`):
 
 ```yaml
 id: 2026-10-teide-incendio              # lower case, digits and hyphens; by default, the date and the title

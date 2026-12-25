@@ -233,7 +233,7 @@ def ee(monkeypatch):
 	region (park and buffer), the scale of its sensor (10 m of Sentinel-2, 500 m of MODIS) if none is given."""
 	calls = []
 
-	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):
+	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kw):
 		calls.append({'spec': spec, 'step': step, 'metric': metric, 'stat': stat, 'scale': scale})
 		if step == 'daily':
 			days = [dt.date(y, m, d) for y in range(int(spec['period'][0][:4]), int(spec['period'][1][:4]) + 1)
@@ -267,7 +267,7 @@ def test_two_indices_on_two_axes(ee, tmp_path):
 	assert out['units'] == {'NDSI Sentinel-2': '[unitless]', 'NDVI Sentinel-2': '[unitless]'}
 	assert out['scales'] == {'NDSI Sentinel-2': 10.0, 'NDVI Sentinel-2': 10.0}
 	assert out['ylim'] is None and out['other_ylim'] is None  # each axis from the values of its own variable
-	assert (out['ylabel'], out['other_ylabel']) == ('NDSI Sentinel-2 [unitless]', 'NDVI Sentinel-2 [unitless]')  # each axis
+	assert (out['ylabel'], out['other_ylabel']) == ('NDSI Sentinel-2', 'NDVI Sentinel-2')  # each axis
 	assert out['title'] == ('NDSI Sentinel-2 and NDVI Sentinel-2 | 2021-01-01 / 2023-12-31 | monthly mean, spatial mean '
 	                        '| median of the years by day of the year')
 	rows = out['rows']  # the yearly rows of both variables, each with its name
@@ -350,7 +350,7 @@ def test_a_line_per_year_is_as_before(ee, tmp_path):
 	assert 'profile' not in out and 'variables' not in out and out['ylim'] is None
 	assert out['title'].endswith(' | by day of the year') and out['unit'] == '[unitless]'
 	with open(out['csv'], newline='', encoding='utf-8') as f:
-		assert next(csv.reader(f))[:7] == timeseries.COLUMNS + ['year', 'doy']
+		assert next(csv.reader(f))[:8] == timeseries.COLUMNS + ['coverage', 'year', 'doy']
 	plain = services.time_series(REGION, 'NDVI', 'Sentinel-2', '2021-01-01', '2022-12-31')
 	assert 'ylim' not in plain and 'profile' not in plain
 

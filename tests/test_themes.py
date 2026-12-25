@@ -1146,9 +1146,9 @@ def test_the_panel_of_the_app_computes_the_data_of_earth_engine():
 	assert out['map']['layer'] == f'{name} · Median · 2025-01-01/2025-12-31'
 	assert out['map']['legend'] == out['map']['layer'] + ' [mm month-1]'
 	series, = out['series']['charts']
-	assert series['title'].startswith(name) and series['axis'] == '[mm month-1]'
+	assert series['title'].startswith(name) and series['axis'] == 'pr [mm month-1]'
 	assert out['compareMap']['layer'] == f'{name} · Median · 2020-01-01/2020-12-31 − 2025-01-01/2025-12-31'
-	assert out['compareSeries']['charts'][0]['axis'] == '[mm month-1]'
+	assert out['compareSeries']['charts'][0]['axis'] == 'pr [mm month-1]'
 	table = out['trendTable']['charts'][0]
 	assert table['type'] == 'Table' and table['head'][-1] == 'Sen ([mm month-1]/year)'
 	assert out['trendMap']['legend'].endswith('[mm month-1] / year')

@@ -14,7 +14,7 @@ import warnings
 
 import pytest
 
-from monitoreo import assistant, catalog, charts, coverage, mcp_server, recipe, report, services, timeseries
+from monitoreo import assistant, catalog, charts, coverage, mcp_server, recipe, report, services, timeseries, warnings_es
 from monitoreo.steps import map_steps
 
 S2 = 'COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))'
@@ -327,7 +327,7 @@ def ee(monkeypatch):
 	"""time_series without Earth Engine: a value for each step of the period, and the chart drawn (or not)."""
 	drawn = []
 
-	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):
+	def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kw):
 		return [{'region': 'park', 'date': a, 'value': 0.5, 'n_pixels': 4, 'n_images': 1}
 		        for a, _ in timeseries.bins(spec, step)], 10.0
 
@@ -397,7 +397,8 @@ def test_the_mcp_server_and_the_assistant_pass_them_on():
 def test_the_assistant_shows_the_warnings_of_the_exports(monkeypatch):
 	import asyncio
 	monkeypatch.setattr(assistant, 'signed_in', lambda: True)
-	text = f'The images of {S2} start on 2017-03-28: the period asked for begins on 2016-01-01, so its first 15 ...'
+	text = f'The images of {S2} start on 2017-03-28: the period asked for begins on 2016-01-01, so its first 15 '\
+	       'months have no data.'
 
 	class Exports(assistant.Assistant):
 		async def call(self, name, args):
@@ -416,7 +417,7 @@ def test_the_assistant_shows_the_warnings_of_the_exports(monkeypatch):
 			'start': '2016-01-01', 'end': '2020-12-31'}})]
 
 	events = asyncio.run(run())
-	assert {'type': 'data_warning', 'text': text} in events
+	assert {'type': 'data_warning', 'text': text, 'text_es': warnings_es.spanish(text)} in events
 	assert 'Export to Google Drive running' in next(e['text'] for e in events if e['type'] == 'notice')
 	assert 'tell the user' in a.messages[-1]['content'] and text in a.messages[-1]['content']
 

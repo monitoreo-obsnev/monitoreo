@@ -37,13 +37,16 @@ pixels with snow, 0 to 1 day); with \code{"monthly"} or \code{"annual"}, the day
 The other results of MonitorEO have their own charts, as those of Python: \code{mo_recovery_metrics()} the time
 series of each feature with the date of the event (black), the reference interval of the affected area (median ±
 MAD, grey) and its times tINF, tREF and tEQ (dashed); \code{mo_anomalies()} the z of each step as bars (below 0
-brown, above 0 green) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
 largest changes of each region, from one class to another, in the colour of the class they go to);
 \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
 the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
+
+The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
+data (coverage below 0.5), which a line under the chart says.
 
 Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized

@@ -324,7 +324,7 @@ def test_scf_in_the_catalog():
 	# the title of the y axis of its charts; the other variables keep their unit
 	assert e['axis'] == 'Snow Cover Frequency (SCF)'
 	assert services._ylabel(spec) == 'Snow Cover Frequency (SCF) [%]'
-	assert services._ylabel(services.make_spec('NDSI', 'Landsat', '2020-10-01', '2021-05-31')) == '[unitless]'
+	assert services._ylabel(services.make_spec('NDSI', 'Landsat', '2020-10-01', '2021-05-31')) == 'NDSI'
 
 
 def test_scf_of_modis_and_snow_cover_days_in_the_catalog():
@@ -601,7 +601,7 @@ def test_elevation_and_slope_in_the_catalog():
 	assert spec['metric'] is None and spec['name'] == 'SLOPE_Copernicus' and variable.is_static(spec)
 	assert services.make_spec('SLOPE', 'Copernicus', '2020-01-01', '2020-12-31', metric='p95')['name'] == 'SLOPE_Copernicus'
 	assert services._title(services.make_spec('ELEVATION', 'Copernicus', '2020-01-01', '2020-12-31')) == 'ELEVATION Copernicus'
-	assert services._named(spec, 'median') == 'SLOPE Copernicus' and services._ylabel(spec) == '[°]'
+	assert services._named(spec, 'median') == 'SLOPE Copernicus' and services._ylabel(spec) == 'SLOPE [°]'
 	assert services._file_stem('SLOPE', 'Copernicus', 'median', None, None, {}) == 'SLOPE_Copernicus'
 	ndvi = services.make_spec('NDVI', 'Sentinel-2', '2020-01-01', '2020-12-31')
 	assert not variable.is_static(ndvi) and services._named(ndvi, 'median').endswith('(median)')
@@ -658,7 +658,7 @@ def test_twi_in_the_catalog():
 		'MERIT/Hydro/v1_0_1', 'elv', None, ('twi', ['elv', 'upa']))
 	assert variable._types['MERIT/Hydro/v1_0_1'] == 'IMAGE'  # image_asset: no need to ask Earth Engine
 	assert services._title(spec) == 'TWI MERIT Hydro' and services._named(spec, 'median') == 'TWI MERIT Hydro'
-	assert services._ylabel(spec) == '[unitless]'
+	assert services._ylabel(spec) == 'TWI'
 	assert services._file_stem('TWI', 'MERIT Hydro', 'median', None, None, {}) == 'TWI_MERIT Hydro'
 	d = variable.describe(spec)
 	assert (d['formula'], d['udunits'], d['native_resolution']) == ('TWI(elv,upa)', '1', 90)
