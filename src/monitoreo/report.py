@@ -50,7 +50,9 @@ METHODS = {
 	'recovery_metrics': 'The time series of the affected area (and of the control, and of their difference), its gaps '
 	                    'filled by linear interpolation, decomposed with a robust STL (Cleveland et al. 1990); on the '
 	                    'deseasonalized series and its trend, the metrics of Marcos et al. (2023): the reference (median '
-	                    '± MAD of the years before the event), S95 and the severity (S95 in a drop, the percentile 5 minus the median in a rise), the impact (the extreme minus the median: negative, a decrease), the times DIT, RRT and RET, the share '
+	                    '± MAD of the years before the event), S95 or impact (the extreme of the first '
+	                    'year, its percentile 5 in a drop and 95 in a rise, minus the median: negative, a decrease), the '
+	                    'minimum effect (the mildest one of that year), the times DIT, RRT and RET, the share '
 	                    'recovered, the standardized anomalies after the event and the Mann-Kendall test and Sen slope '
 	                    'of the yearly means before and after it.',
 	'time_series_profile': 'For each time step, the temporal metric of the images of the step on each pixel and, over '
@@ -187,7 +189,8 @@ TABLES = {
 	                           ('reference_mean', 'Reference mean{u}'), ('reference_std', 'Reference std. dev.'),
 	                           ('z', 'z'), ('p_value', 'p')]),
 	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'),
-	                                  ('severity', 'Severity{u}'), ('impact_pct', 'Impact (%)'),
+	                                  ('S95', 'S95{u}'), ('minimum_effect', 'Minimum effect{u}'),
+	                                  ('impact_pct', 'Impact (%)'),
 	                                  ('impact_mad', 'Impact (MAD)'), ('DIT_years', 'DIT (years)'),
 	                                  ('RRT_years', 'RRT (years)'), ('RET_years', 'RET (years)'),
 	                                  ('recovered_pct', 'Recovered (%)')]),

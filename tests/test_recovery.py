@@ -46,7 +46,7 @@ def test_stl_refuses_what_it_cannot_decompose():
 
 def test_the_metrics_of_a_drop_and_its_recovery():
 	"""A monthly series of 0.6 with a season, which drops to 0.3 the month of the event (2010-07) and recovers
-	linearly in 4 years, with a noise of 0.02: a decrease, S95 near 0.3, back in the reference in about 4 years, and
+	linearly in 4 years, with a noise of 0.02: a decrease, S95 near -0.3, back in the reference in about 4 years, and
 	recovered."""
 	event = dt.date(2010, 7, 15)
 	noise = np.random.default_rng(3).normal(0, 0.02, 144)
@@ -57,12 +57,16 @@ def test_the_metrics_of_a_drop_and_its_recovery():
 		loss = 0 if after < 0 else max(0.0, 0.3 * (1 - after / 4))
 		return 0.6 - loss + _season(i) + noise[i]
 	m = recovery.of_series(_monthly(2005, 12, f), 'monthly', event)
-	assert m['direction'] == 'decrease' and 0.2 < m['S95'] < 0.35 and m['impact_pct'] < -30
-	# one sign for the three impacts (negative: a decrease), and the severity is S95 in a decrease
-	assert m['impact'] < 0 and m['impact_mad'] < 0 and m['severity'] == m['S95'] > 0
+	assert m['direction'] == 'decrease' and -0.45 < m['S95'] < -0.2 and m['impact_pct'] < -30
+	# S95 of Marcos et al. (2023) is the near-maximum impact: the percentile 5 of the first year in a drop (negative),
+	# the 95 in a rise, minus the median; the minimum effect is that of the other end of the year, always smaller
+	year1 = m['_series']['deseasonalized'][[event <= d < recovery.add_years(event, 1) for d in m['_series']['dates']]]
+	assert m['S95'] == m['impact'] == pytest.approx(np.percentile(year1, 5) - m['reference']['median'])
+	assert m['minimum_effect'] == pytest.approx(m['reference']['median'] - np.percentile(year1, 95))
+	assert m['S95'] < 0 and m['impact_mad'] < 0 and 0 < m['minimum_effect'] < abs(m['S95'])
 	rise = recovery.of_series([dict(r, value=1.2 - r['value']) for r in _monthly(2005, 12, f)], 'monthly', event)
-	assert rise['direction'] == 'increase' and rise['impact'] > 0 and rise['impact_pct'] > 0 and rise['severity'] > 0
-	assert rise['severity'] == pytest.approx(-rise['S05'])
+	assert rise['direction'] == 'increase' and rise['impact'] > 0 and rise['impact_pct'] > 0 and rise['S95'] == rise['impact']
+	assert 0 < rise['minimum_effect'] < rise['S95']
 	assert 0 <= m['DIT_years'] < 1 and 3 < m['RRT_years'] < 5 and m['recovered_pct'] > 90
 	assert m['reference']['from'] >= '2007-07-01' and m['gaps'] == 0
 	assert m['trends']['before']['n'] == 5 and m['anomalies']['z_min_first_year'] < -2
@@ -374,9 +378,9 @@ def test_the_fire_of_lanjaron():
 	                                '2026-10-31', event='2005-09-22', affected='afectada', control='control',
 	                                reference_years=10, scale=60, quality={'water': False}, where=where)
 	a, d = res['metrics']['affected'], res['metrics']['difference']
-	assert a['direction'] == 'decrease' and abs(a['S95'] - 0.1524) < 0.0005 and a['impact_pct'] == -61.3
+	assert a['direction'] == 'decrease' and abs(a['minimum_effect'] - 0.1524) < 0.0005 and a['S95'] == a['impact'] < 0 and a['impact_pct'] == -61.3
 	assert (a['DIT_years'], a['RRT_years'], a['RET_years'], a['recovered_pct']) == (0.52, 6.61, 8.52, 95.4)
-	assert abs(d['S95'] - 0.1493) < 0.0005 and d['RRT_years'] is None and d['RET_years'] == 15.52
+	assert abs(d['minimum_effect'] - 0.1493) < 0.0005 and d['RRT_years'] is None and d['RET_years'] == 15.52
 
 
 def test_the_year_of_the_event_is_neither_reference_nor_first_year():

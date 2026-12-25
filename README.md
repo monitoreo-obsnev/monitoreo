@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The S95 of the recovery after a disturbance is that of Marcos et al. (2023), the near-maximum impact of the first year: the extreme of that year (percentile 5 in a drop, 95 in a rise) minus the reference median, negative in a drop, the same value as `impact`. It was the median minus the percentile 95, which in a drop is the mildest effect. That measure goes on in the tables as `minimum_effect` (the column `severity` of before): above 1 MAD, it tells a change from the noise. The values and the sign of S95 change, also in the band of `recovery_map`: do not mix them with tables or maps computed before.
+- **Results viewer**: The S95 of a map of the recovery is red where it is negative, a loss, as the impact.
+
 ### [v0.3.154](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.154) · 2026-12-24 · package 0.3.164
 
 - **All tools** (fix): The map of the z of an episode of an annual series with a season across the new year (e.g. October to May) no longer takes one more year of reference: with the reference October 2000 to September 2020 it reached May 2021. The map takes the whole seasons that start within the reference, and an episode in a first season cut by the start of the series is mapped from that start, before in the next season. Compute again the maps of episodes of those series.

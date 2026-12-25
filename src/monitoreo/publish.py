@@ -186,8 +186,8 @@ BANDS = {
 	# recovery_map (monitoreo.recovery.pixel_metrics): the metrics of the annual series of each pixel
 	'reference_median': ('Reference: median of the years before the event', '{u}'),
 	'reference_mad': ('Reference: median absolute deviation of the years before the event', '{u}'),
-	'S95': ('Severity S95: the reference median minus the percentile 95 of the year after the event (Marcos et al. '
-	        '2023; with one value a year, as the impact)', '{u}'),
+	'S95': ('S95 (Marcos et al. 2023): the value of the year after the event minus the reference median (negative: a '
+	        'loss; the same as the impact)', '{u}'),
 	'impact': ('Impact: the value of the year after the event minus the reference median (negative: a loss)', '{u}'),
 	'impact_pct': ('Impact: the value of the year after the event minus the reference median, in % of it', '%'),
 	'impact_mad': ('Impact: the value of the year after the event minus the reference median, in MADs (negative: a '
@@ -244,10 +244,10 @@ DETRENDED_BANDS = {
 SEVERITY_BANDS = {'dNBR': BANDS['severity'],
                   'RdNBR': ('Severity class of Miller & Thode 2007 (0 unchanged, 1 low, 2 moderate, 3 high)', '')}
 DIVERGING_BANDS = ('slope', 'tau', 'z', 'difference', 'dnbr', 'rbr', 'rdnbr', 'S95', 'impact', 'impact_pct', 'impact_mad')
-# with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red) and the S95 of a
-# recovery_map (the reference minus the year after the event: positive, a loss, in red); impact, impact_pct and
-# impact_mad (the year after minus the reference: negative, a loss) keep it (red, a decrease)
-REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr', 'S95')
+# with the diverging ramp reversed, as fire.map_style: the burn indices (positive: burned, in red);
+# S95, impact, impact_pct and impact_mad of a recovery_map (the year after minus the reference: negative, a loss) keep
+# it (red, a decrease)
+REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr')
 # the categorical bands: their codes and labels (direction of a recovery_map: a decrease in red, or in blue for a
 # temperature: the ends of trends.diverging)
 CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso'), (1, 'Increase', 'Aumento')]}
@@ -294,8 +294,8 @@ BANDS_ES = {
 	'blue': ('Reflectividad de la superficie, azul (color verdadero)', ''),
 	'reference_median': ('Referencia: mediana de los años anteriores al evento', '{u}'),
 	'reference_mad': ('Referencia: desviación absoluta mediana de los años anteriores al evento', '{u}'),
-	'S95': ('Severidad S95: la mediana de referencia menos el percentil 95 del año siguiente al evento (Marcos et al. '
-	        '2023; con un valor al año, como el impacto)', '{u}'),
+	'S95': ('S95 (Marcos et al. 2023): el valor del año siguiente al evento menos la mediana de referencia (negativo: '
+	        'una pérdida; lo mismo que el impacto)', '{u}'),
 	'impact': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia (negativo: una pérdida)',
 	           '{u}'),
 	'impact_pct': ('Impacto: el valor del año siguiente al evento menos la mediana de referencia, en % de ella', '%'),

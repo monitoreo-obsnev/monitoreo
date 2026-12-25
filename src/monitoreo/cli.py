@@ -1970,7 +1970,7 @@ def _recovery(args, services, progress):
 		if res.get('ring'):
 			JSON_TABLES['ring'] = _plain({k: v for k, v in res['ring'].items() if k != 'where'})
 	else:
-		_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'severity',
+		_table(_fmt(res['rows']), ['series'] + (['region'] if args.pairs else []) + ['direction', 'S95', 'minimum_effect',
 		       'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct'])
 	if res.get('ring'):
 		_balance(res['ring'].get('balance'))

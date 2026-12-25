@@ -681,7 +681,7 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Date': 'Fecha', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
   'Valid observations per pixel': 'Observaciones válidas por píxel', 'Coverage': 'Cobertura',
   'Reference mean': 'Media de referencia', 'Reference std. dev.': 'Desv. típica de referencia', 'Series': 'Serie',
-  'Change': 'Cambio', 'Severity': 'Severidad', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
+  'Change': 'Cambio', 'S95': 'S95', 'Minimum effect': 'Efecto mínimo', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
   'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
   "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
@@ -725,7 +725,7 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
 }
 const UNIT_WORDS = [['per year', 'por año'], ['day of year', 'día del año'], ['days', 'días'], ['day', 'día'],
                     ['months', 'meses'], ['month', 'mes'], ['years', 'años'], ['year', 'año']];  // publish.UNIT_WORDS_ES
-const HEADER = /^(Value|Reference mean|Severity|Sen's slope|Reference period|Other period|Difference|Mean|From|To) \((?!.* against )([^()]+)\)$/;
+const HEADER = /^(Value|Reference mean|S95|Minimum effect|Sen's slope|Reference period|Other period|Difference|Mean|From|To) \((?!.* against )([^()]+)\)$/;
 const SKIP = 'script, style, code, .msg, [translate="no"]';  // what is never translated
 const SKIP_TEXT = 'textarea, ' + SKIP;  // nor what the user writes (but the placeholder of its box is)
 let uiLang = 'en';

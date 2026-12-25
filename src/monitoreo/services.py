@@ -1675,7 +1675,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	impact of the year after it (in the unit of the variable, in % and in MADs, with its direction), DIT, RRT (the
 	recovery time: the years until it is back in the reference interval; no value where it is not) and RET, and the
 	share recovered in the last year. Writes them to the GeoTIFF PATH (float32, NoData -9999), a band each
-	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics; no severity band: with one value a year it is S95 in a drop and -S95 in a rise). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
+	(recovery.PIXEL_BANDS: S95, impact, impact_pct and impact_mad as the columns of the table of recovery_metrics, S95 with the value of
+	impact; no band of the minimum effect: with one value a year it is the size of S95). Returns {'file', 'yearly', 'bands', 'years', 'event', 'grid', 'resolution',
 	'native_resolution', 'summary': {pixels (with metrics), recovered_share (with an RRT), RRT_median, impact_pct_median,
 	recovered_pct_median}, 'name', 'unit'}. A grid of more than MAX_PIXELS (RECOVERY_MAP_PIXELS) gets bigger pixels (see
 	download_image): every year is downloaded and the metrics run on each pixel. A SEASON across the new year (e.g.
@@ -2060,8 +2061,8 @@ def calibrate_severity(plots_path, index_field, cbi_field='CBI', index='dNBR', b
 
 
 # the columns of the table of the recovery metrics (a row for the affected area, the control and their difference)
-RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'severity', 'impact',
-                    'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
+RECOVERY_COLUMNS = ['series', 'region', 'direction', 'reference_median', 'reference_mad', 'S95', 'minimum_effect',
+                    'impact', 'impact_pct', 'impact_mad', 'tINF', 'DIT_years', 'tREF', 'RRT_years', 'tEQ', 'RET_years', 'recovered_pct',
                     'z_min_first_year', 'z_max_first_year', 'steps_abs_z_over_2_after', 'sen_before', 'p_before',
                     'sen_after', 'p_after', 'amplitude_before', 'amplitude_after', 'gaps']
 
@@ -2074,7 +2075,8 @@ def _recovery_row(series, region, m):
 	amp = m.get('seasonal_amplitude') or {}
 	before, after = tr.get('before') or {}, tr.get('after') or {}
 	return {'series': series, 'region': region, 'direction': m.get('direction'), 'reference_median': ref.get('median'),
-	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'severity': m.get('severity'), 'impact': m.get('impact'),
+	        'reference_mad': ref.get('mad'), 'S95': m.get('S95'), 'minimum_effect': m.get('minimum_effect'),
+	        'impact': m.get('impact'),
 	        'impact_pct': m.get('impact_pct'),
 	        'impact_mad': m.get('impact_mad'), 'tINF': m.get('tINF'), 'DIT_years': m.get('DIT_years'),
 	        'tREF': m.get('tREF'), 'RRT_years': m.get('RRT_years'), 'tEQ': m.get('tEQ'), 'RET_years': m.get('RET_years'),

@@ -141,7 +141,7 @@ def _cases():
 		('annual', _annual(2005, 18, _drop(ev3, 0.3, 5, 1, 0.01, 7)), ev3, {'season': ['11-01', '03-31'],
 		                                                                   'reference_years': 5}),
 		# the direction given: that of the first year (a drop given as a decrease), and against it (a drop given as an
-		# increase, a rise as a decrease: a note, and the other extreme and severity)
+		# increase, a rise as a decrease: a note, and the other extreme and minimum effect)
 		('monthly', affected, ev1, {'direction': 'decrease'}),
 		('monthly', affected, ev1, {'direction': 'increase'}),
 		('monthly', _monthly(2014, 10, _drop(ev1, -0.2, 3, 12, 0.02, 4)), ev1, {'direction': 'decrease'}),
@@ -242,7 +242,7 @@ def test_the_app_computes_the_recovery_as_the_package():
 	assert got[13] == got[0] and not any(against in n for n in got[13]['notes'])  # the same as that of the first year
 	assert got[14]['direction'] == 'increase' and any(against in n for n in got[14]['notes'])
 	# the extreme of an increase, the percentile 95, which a drop leaves below the median: a negative impact
-	assert got[14]['impact'] < 0 and abs(got[14]['impact'] + got[14]['S95']) < 1e-3 and got[14]['severity'] < 0
+	assert got[14]['impact'] < 0 and got[14]['S95'] == got[14]['impact'] and got[14]['minimum_effect'] < 0
 	assert got[15]['direction'] == 'decrease' and any('above the reference median' in n for n in got[15]['notes'])
 	assert got[16]['direction'] == 'increase' and any(against in n for n in got[16]['notes'])
 	for (a, b, s), got in zip(diff_cases, app['difference']):
@@ -380,7 +380,7 @@ def test_the_panel_has_the_recovery_in_both_languages():
 	ms = {'affected': recovery.of_series(affected, 'monthly', ev), 'control': recovery.of_series(control, 'monthly', ev)}
 	ms['difference'] = recovery.of_series(recovery.difference(affected, control, 'monthly'), 'monthly', ev,
 	                                      relative=False)
-	assert table[0] == ['Series', 'Region', 'direction', 'severity', 'impact_pct', 'impact_mad', 'DIT_years',
+	assert table[0] == ['Series', 'Region', 'direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years',
 	                    'RRT_years', 'RET_years', 'recovered_pct']
 	assert [r[:3] for r in table[1:]] == [['affected', 'Map view', 'decrease'], ['control', 'Map view',
 	                                      ms['control']['direction']], ['difference', 'Map view - Map view', 'decrease']]

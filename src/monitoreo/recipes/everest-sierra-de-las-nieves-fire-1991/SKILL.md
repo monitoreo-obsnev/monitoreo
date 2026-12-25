@@ -114,7 +114,7 @@ From `estado/parques/sierra_de_las_nieves.json` (`analisis`) and the files named
   (≥ 0.1) 7,458.5 ha; 444 ha without data. RdNBR: low 1,122.5, moderate 5,008.7, high 1,708.7 ha (median 0.49).
 - Satellite dNBR perimeter 8,386.3 ha (+2.8 % vs 8,156.7 ha, IoU 0.86); RdNBR 8,560.2 ha (+4.9 %, IoU 0.90).
 - EFDA v2.1.1: 1,821 ha of forest disturbed in 1992 inside the scar, 98.3 % fire agent; Spearman ρ = −0.52 with dNBR.
-- NDVI (`metricas_NDVI_Landsat.json`): S95 0.211, −71.0 %, −24.83 MAD, DIT 0.32, RRT 10.98 years (2002-08);
+- NDVI (`metricas_NDVI_Landsat.json`): minimum effect 0.211 (`S95` before package 0.3.165), −71.0 %, −24.83 MAD, DIT 0.32, RRT 10.98 years (2002-08);
   difference −35.22 MAD, no RRT, RET 13.24 years, 82.1 % recovered.
 - Difference affected − control, impact in MAD / RET / % recovered: EVI −53.1 / 24.2 / 85; LSWI −43.2 / 5.3 / 87;
   LST +42.0 / 12.8 / 92; ALBEDO −12.1 / 9.4 / 150 (the only RRT of the difference: 20.0 years)
