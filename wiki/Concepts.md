@@ -672,6 +672,35 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   Terra and Aqua) ([Lyapustin et al., 2018](https://doi.org/10.5194/amt-11-5741-2018)).
 - **Beware**: it is the column of the whole atmosphere, not the air quality at ground level, and there are no data
   under clouds.
+- **Episodes of dense dust or smoke may be missing.** The cloud mask of MAIAC can take them for cloud: the contrast of
+  brightness of a plume competes with that of a cloud, and the specific test of dust is applied only in the regions where
+  it is common ([Lyapustin et al., 2018](https://doi.org/10.5194/amt-11-5741-2018)); in fires, part of the clear pixels
+  of smoke are discarded this way ([Ye et al., 2022](https://doi.org/10.3390/rs14236113)). On 15 and 16 March 2022, with
+  the great dust outbreak over the Iberian Peninsula, there are no data at all around Sierra Nevada (there may have been
+  clouds too). The data are not missing at random, so the mean and the maximum can be **lower** than the real ones.
+  MonitorEO **warns**, in the series, the days of the year, the anomalies and the trends, of the steps with images that
+  have no data, or data on few pixels (less than half of those of the best step of the series: the sea never has data). The
+  maps and the statistics of a period do not warn: look at the daily series first.
+- **The coverage of a month does not say it all**: in March 2022, 90 % of the pixels of that area have some data in the
+  month, although the days of the dust are missing. To look for episodes, use the step `daily`.
+- **A complement**: the dust of the reanalysis MERRA-2, `NASA/GSFC/MERRA/aer/2`, band `DUEXTTAU` (optical thickness of
+  the dust at 550 nm, without units, hourly since 1980 and without gaps because of clouds), as
+  [Earth Engine data by its ID](#earth-engine-data-by-its-id). Its pixels are of 0.5° × 0.625° (about 55 km): it tells
+  **which days** there was dust over a district, not where. It is not fully independent, because it assimilates, among
+  others, aerosols of MODIS ([Randles et al., 2017](https://doi.org/10.1175/JCLI-D-16-0609.1);
+  [GMAO, 2015](https://doi.org/10.5067/KLICLTZ8EM9D)). In the command line:
+
+  ```bash
+  monitoreo series --collection NASA/GSFC/MERRA/aer/2 --band DUEXTTAU --region '{"bbox": [-3.8, 36.95, -3.0, 37.35]}' \
+    --start 2022-03-08 --end 2022-03-24 --step daily
+  ```
+
+- **Each pass, once.** In some months (May to December 2003, January to April 2008, January to June 2022 and August 2023,
+  and a few tiles of April 2003 and February 2004) the Earth Engine collection has two productions of the same images.
+  MonitorEO uses only the newest one of each day and tile, and `n_images` counts only the tiles of the region. Until the
+  package 0.3.164 both went in: the mean of March 2022 in that area was 0.088 and is now 0.094.
+- **Colours**: more aerosol is neither better nor worse, so its changes go from purple (less) to orange (more), not from
+  red to green.
 
 ### NBR and RBR: fires
 
@@ -1829,7 +1858,8 @@ the region instead of a colour ramp, and its GeoTIFF, the codes of the classes, 
 
 A **change** (the slope of a trend, a difference between periods, a z) has a ramp symmetric around 0: from red (less) to
 green (more), or, for a **temperature** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), from blue (cooler) to red (warmer), the
-usual colours of the maps of warming, which people who do not tell red from green can read too.
+usual colours of the maps of warming, which people who do not tell red from green can read too. For the aerosols (`ARSL`),
+whose increase is neither good nor bad by itself, it goes from purple (less) to orange (more).
 
 The colour ramp of every map is **stretched between the percentiles 1 and 99 of its own values over the region**: the
 first colour for the lowest 1 % of the pixels, the last one for the highest 1 % and, between them, the ramp of the
@@ -2061,8 +2091,11 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   (Landsat 7) and OLI (Landsat 8): they are not the same, so harmonize them where it applies (on by default).
 - **Minimum coverage** of the time series, their comparison, the trend table and the export of the series
   (`min_coverage`, a fraction, e.g. 0.5): a step (a month, a year) whose valid pixels, after the pixel filters, are
-  less than that fraction of the pixels of the region has no value, and the rows (and the CSV) get the coverage of each
-  step. A month with clouds, shadow or snow over most of the region gives the value of the few pixels left, which can
+  less than that fraction of the pixels of the region has no value. The rows (and the CSV) always have the coverage of
+  each step (`coverage`, from 0 to 1), and the charts of the series, the days of the year, the trends and the anomalies
+  draw **hollow** the points (or the bars) with data on less than half of the region; it is a convention to look at
+  those steps with care, not a statistical test, and in a region with sea or other pixels that never have a value all of
+  them may be hollow. A month with clouds, shadow or snow over most of the region gives the value of the few pixels left, which can
   be far from that of the region. In the command line, `--min-coverage 0.5`; in QGIS and the Earth Engine app, the
   check box of 50 %. The pixels of the region are those that the conditions of **where** and the land cover mask
   keep: pixels that never have a value (a lake with the water filter) lower the coverage of every step, so leave them
@@ -2740,7 +2773,8 @@ with 3 reference years, 19 % with 10 and 13 % with many (the normal distribution
 the two-sided probability of a value so far from the mean without any change, with that predictive t:
 (value − mean) / (sd·√(1 + 1/n)). A step inside the reference is part of its own mean and standard deviation, so its
 |z| cannot exceed (n − 1)/√n (1.15 with 3 years: never the threshold of 1.5); its `p_value` leaves it out of the
-reference (n − 1 values, n − 2 degrees of freedom). `in_reference` says whether the step is inside the reference. A
+reference (n − 1 values, n − 2 degrees of freedom). `in_reference` says whether the step is inside the reference,
+and `coverage`, the part of the region with data: the bars of the steps with less than half are hollow. A
 daily step has no `p_value`: its reference days mix days of the same year and of different years, which are not
 independent.
 

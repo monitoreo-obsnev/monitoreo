@@ -290,7 +290,7 @@ def test_the_services_pass_it(monkeypatch):
 	monkeypatch.setattr(timeseries, 'series', series)
 	monkeypatch.setattr(services.areas, 'region', lambda r: None)
 	services.time_series({'wdpa_id': 1}, 'NDVI', 'Landsat', '2014-01-01', '2014-12-31', min_coverage=0.4)
-	assert got[-1] == {'min_coverage': 0.4}
+	assert got[-1] == {'min_coverage': 0.4, 'coverage': True}
 	with pytest.raises(ValueError, match='min_coverage'):
 		services.time_series({'wdpa_id': 1}, 'NDVI', 'Landsat', '2014-01-01', '2014-12-31', min_coverage=40)
 

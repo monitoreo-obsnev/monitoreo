@@ -4669,7 +4669,8 @@ class MonitorEODock(QDockWidget):
 				return
 			path = os.path.join(tmp, 'anomalies.png')
 			try:  # in the main thread (matplotlib)
-				charts.anomalies_png(res['rows'], res['threshold'], path, res['title'], source=res.get('data_source'))
+				charts.anomalies_png(res['rows'], res['threshold'], path, res['title'], source=res.get('data_source'),
+				                     colours=res['colours'])
 				res['chart'] = path
 			except ImportError:
 				res['chart'] = None

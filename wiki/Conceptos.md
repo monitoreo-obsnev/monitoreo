@@ -679,6 +679,36 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
 - **En MonitorEO**: `Optical_Depth_055` del producto MCD19A2 de MODIS, del algoritmo MAIAC (1 km, en cada pasada de
   Terra y Aqua) ([Lyapustin et al., 2018](https://doi.org/10.5194/amt-11-5741-2018)).
 - **Cuidado**: es la columna de toda la atmósfera, no la calidad del aire a ras de suelo, y no hay dato bajo las nubes.
+- **Pueden faltar episodios de polvo o humo densos.** La máscara de nubes de MAIAC puede tomarlos por nube: el contraste
+  de brillo de un penacho compite con el de una nube, y la prueba específica del polvo solo se aplica en las regiones donde
+  es habitual ([Lyapustin et al., 2018](https://doi.org/10.5194/amt-11-5741-2018)); en incendios, parte de los píxeles
+  de humo despejados se descartan así ([Ye et al., 2022](https://doi.org/10.3390/rs14236113)). El 15 y el 16 de marzo de
+  2022, con la gran calima sobre la península, no hay ningún dato alrededor de Sierra Nevada (también pudo haber nubes).
+  La falta de datos no es al azar, así que la media y el máximo pueden quedar **por debajo** de los reales. MonitorEO
+  **avisa**, en las series, los días del año, las anomalías y las tendencias, de los pasos con imágenes que no tienen datos,
+  o los tienen en pocos píxeles (menos de la mitad que el mejor paso de la serie: el mar nunca tiene datos). Los mapas y
+  las estadísticas de un periodo no avisan: mira antes la serie diaria.
+- **La cobertura de un mes no lo dice todo**: en marzo de 2022, el 90 % de los píxeles de esa zona tiene algún dato en
+  el mes, aunque falten los días del polvo. Para buscar episodios usa el paso `daily`.
+- **Un complemento**: el polvo del reanálisis MERRA-2, `NASA/GSFC/MERRA/aer/2`, banda `DUEXTTAU` (espesor óptico del
+  polvo a 550 nm, sin unidades, cada hora desde 1980 y sin huecos por nubes), como
+  [datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id). Sus píxeles son de 0,5° × 0,625° (unos 55 km): sirve
+  para saber **qué días** hubo polvo sobre una comarca, no dónde. No es del todo independiente, porque asimila, entre
+  otros, aerosoles de MODIS ([Randles et al., 2017](https://doi.org/10.1175/JCLI-D-16-0609.1);
+  [GMAO, 2015](https://doi.org/10.5067/KLICLTZ8EM9D)). En la línea de órdenes:
+
+  ```bash
+  monitoreo series --collection NASA/GSFC/MERRA/aer/2 --band DUEXTTAU --region '{"bbox": [-3.8, 36.95, -3.0, 37.35]}' \
+    --start 2022-03-08 --end 2022-03-24 --step daily
+  ```
+
+- **Cada pasada, una vez.** En algunos meses (mayo a diciembre de 2003, enero a abril de 2008, enero a junio de 2022 y
+  agosto de 2023, y unas pocas teselas de abril de 2003 y febrero de 2004) la colección de Earth Engine tiene dos
+  producciones de las mismas imágenes. MonitorEO usa solo la más reciente de cada día y tesela, y `n_images` cuenta solo
+  las teselas de la región. Hasta el paquete 0.3.164 entraban las dos: la media de marzo de 2022 en esa zona era 0,088 y
+  ahora es 0,094.
+- **Colores**: más aerosol no es mejor ni peor, así que sus cambios van de morado (menos) a naranja (más), no de rojo a
+  verde.
 
 ### NBR y RBR: incendios
 
@@ -1860,7 +1890,7 @@ región en lugar de una escala de colores, y su GeoTIFF, los códigos de las cla
 Un **cambio** (la pendiente de una tendencia, una diferencia entre periodos, una z) tiene una rampa simétrica en torno a 0:
 de rojo (menos) a verde (más) o, en una **temperatura** (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`), de azul (más frío) a rojo
 (más cálido), los colores habituales de los mapas de calentamiento, que también distinguen quienes confunden el rojo y el
-verde.
+verde. En los aerosoles (`ARSL`), cuyo aumento no es bueno ni malo por sí mismo, va de morado (menos) a naranja (más).
 
 La rampa de colores de cada mapa se **estira entre los percentiles 1 y 99 de sus propios valores en la región**: el
 primer color para el 1 % de píxeles más bajo, el último para el 1 % más alto y, entre ellos, la rampa de la variable.
@@ -2099,8 +2129,11 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   (Landsat 7) y OLI (Landsat 8): no son iguales, así que armonízalas donde se pueda (activado por defecto).
 - **Cobertura mínima** de las series temporales, su comparación, la tabla de tendencias y la exportación de las series
   (`min_coverage`, una fracción, p. ej. 0,5): un paso (un mes, un año) cuyos píxeles válidos, tras los filtros, son
-  menos que esa fracción de los píxeles de la región se queda sin valor, y las filas (y el CSV) dan la cobertura de
-  cada paso. Un mes con nubes, sombra o nieve en casi toda la región da el valor de los pocos píxeles que quedan, que
+  menos que esa fracción de los píxeles de la región se queda sin valor. Las filas (y el CSV) dan siempre la
+  cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de las series, los días del año, las tendencias y las
+  anomalías pintan **huecos** los puntos (o las barras) con datos en menos de la mitad de la región; es un convenio para
+  mirar esos pasos con cuidado, no una prueba estadística, y en una región con mar o con otros píxeles que nunca tienen
+  dato pueden salir huecos todos. Un mes con nubes, sombra o nieve en casi toda la región da el valor de los pocos píxeles que quedan, que
   puede estar lejos del de la región. En la línea de órdenes, `--min-coverage 0.5`; en QGIS y en la app de Earth
   Engine, la casilla del 50 %. Los píxeles de la región son los que dejan las condiciones de **where** y la máscara de
   cubiertas: los píxeles que nunca tienen valor (un lago con el filtro de agua) bajan la cobertura de todos los pasos,
@@ -2793,7 +2826,8 @@ también `p_value`, la probabilidad bilateral de un valor tan alejado de la medi
 predictiva: (valor − media) / (sd·√(1 + 1/n)). Un paso dentro de la referencia forma parte de su propia media y
 desviación típica, así que su |z| no puede pasar de (n − 1)/√n (1,15 con 3 años: nunca llega al umbral de 1,5); su
 `p_value` lo deja fuera de la referencia (n − 1 valores, n − 2 grados de libertad). `in_reference` dice si el paso está
-dentro de la referencia. Un paso diario no tiene `p_value`: sus días de referencia mezclan días del mismo año y de años
+dentro de la referencia, y `coverage`, la parte de la región con datos: las barras de los pasos con menos de la mitad
+son huecas. Un paso diario no tiene `p_value`: sus días de referencia mezclan días del mismo año y de años
 distintos, que no son independientes.
 
 El resumen de cada región da `reference_n_min` (los valores de referencia de la parte del año que menos tiene),

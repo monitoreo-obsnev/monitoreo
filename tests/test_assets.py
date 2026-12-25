@@ -267,7 +267,7 @@ def test_specs_of_other_data():
 	spec = services.make_spec(collection=" ee.ImageCollection('IDAHO_EPSCOR/TERRACLIMATE') ", band='pr',
 	                          start='2020-01-01', end='2020-12-31', metric='sum', unit='mm month-1')
 	assert spec['collection'] == 'IDAHO_EPSCOR/TERRACLIMATE' and spec['unit'] == 'mm month-1'
-	assert services._unit(spec) == 'mm' and services._ylabel(spec) == '[mm]'  # the sum of a rate is a total
+	assert services._unit(spec) == 'mm' and services._ylabel(spec) == 'pr [mm]'  # the sum of a rate is a total
 	assert services._title(spec) == 'IDAHO_EPSCOR/TERRACLIMATE pr | 2020-01-01 / 2020-12-31'
 	d = variables.describe(spec)
 	assert d['variable'] == 'IDAHO_EPSCOR/TERRACLIMATE pr' and d['band'] == 'pr' and d['pixel_filters'] == {}
@@ -399,7 +399,7 @@ def test_the_slope_of_an_image():
 	for unit in (None, '', 'degree', '°', 'deg', 'degrees'):
 		slope = services.make_spec(**dem, terrain='slope', unit=unit)
 		assert slope['unit'] == 'degree' and services._unit(slope) == 'degree' and services._ylabel(slope) == \
-			'[degree]', unit
+			'DEM slope [degree]', unit
 		d = variables.describe(slope)
 		assert (d['unit'], d['udunits'], d['terrain']) == ('degree', 'degree', 'slope')
 	with pytest.raises(ValueError) as error:

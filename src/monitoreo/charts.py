@@ -6,6 +6,8 @@ import datetime as dt
 import io
 import textwrap
 
+from . import timeseries
+
 SOURCE_SIZE = 7  # points of the line «Data: ...» under a chart
 SOURCE_COLOUR = '#555555'
 
@@ -35,9 +37,29 @@ def bar_width(dates):
 	return 0.8 * (min(gaps) if gaps else 1)
 
 
+HOLLOW_LABEL = 'data on less than 50 % of the region'  # the points drawn hollow (timeseries.hollow)
+
+
+def _hollow(ax, points, colour, size, zorder=4):
+	"""Draw hollow, over those of a line, the POINTS [(x, y)] of the values of less than half of their region (see
+	timeseries.hollow), of COLOUR and SIZE (points); whether there are any."""
+	if points:
+		ax.plot([p[0] for p in points], [p[1] for p in points], linestyle='none', marker='o', markersize=size,
+		        markerfacecolor='white', markeredgecolor=colour, markeredgewidth=0.9, zorder=zorder)
+	return bool(points)
+
+
+def _hollow_key():
+	"""The handle of the legend that says what the hollow points are."""
+	from matplotlib.lines import Line2D
+	return Line2D([], [], linestyle='none', marker='o', markersize=4, markerfacecolor='white', markeredgecolor='#555555',
+	              markeredgewidth=0.9, label=HOLLOW_LABEL)
+
+
 def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4.5, dpi=150, source=None, bars=False):
 	"""PNG (bytes) of the time series ROWS ([{region, date, value, ...}]): a line per region, with gaps where a step
-	has no value. With BARS (the snow cover days, metric days), a bar per step from 0, those of the regions side by
+	has no value and hollow points for the values of less than half of the region (timeseries.hollow, rows with
+	coverage). With BARS (the snow cover days, metric days), a bar per step from 0, those of the regions side by
 	side, and none where a step has no value. It is also written to PATH if given."""
 	from matplotlib.figure import Figure
 
@@ -48,6 +70,7 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 		if r['region'] not in regions:
 			regions.append(r['region'])
 	step = bar_width([dt.date.fromisoformat(r['date']) for r in rows]) / max(len(regions), 1) if bars else 0
+	low = False  # whether there are hollow points
 	for i, name in enumerate(regions):
 		pts = sorted((dt.date.fromisoformat(r['date']), r.get('value')) for r in rows if r['region'] == name)
 		if bars:  # each bar at its date, moved so that those of the regions sit side by side around it
@@ -57,7 +80,9 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 			continue
 		x = [p[0] for p in pts]
 		y = [p[1] if p[1] is not None else float('nan') for p in pts]
-		ax.plot(x, y, marker='o', markersize=3, linewidth=1.2, label=name)
+		line = ax.plot(x, y, marker='o', markersize=3, linewidth=1.2, label=name)[0]
+		low |= _hollow(ax, [(dt.date.fromisoformat(r['date']), r['value']) for r in rows
+		                    if r['region'] == name and timeseries.hollow(r)], line.get_color(), 4)
 	if bars:
 		_step_labels(ax, sorted({dt.date.fromisoformat(r['date']) for r in rows}))
 	if title:
@@ -65,8 +90,9 @@ def time_series_png(rows, path=None, title=None, ylabel=None, width=10, height=4
 	if ylabel:
 		ax.set_ylabel(ylabel)
 	ax.grid(alpha=0.3)
-	if len(regions) > 1:
-		ax.legend(fontsize=8, frameon=False)
+	if len(regions) > 1 or low:
+		handles = ax.get_legend_handles_labels()[0] if len(regions) > 1 else []
+		ax.legend(handles=handles + ([_hollow_key()] if low else []), fontsize=8, frameon=False)
 	fig.autofmt_xdate()
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
@@ -98,7 +124,8 @@ def _png(fig, path=None):
 
 def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, source=None):
 	"""PNG (bytes) of the yearly values of each part of the year (YEARLY: [{region, part, year, value}]) with the Sen
-	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), a panel per part and a colour per region."""
+	line of its trend (TRENDS: rows of monitoreo.trends.trend_rows), a panel per part and a colour per region; hollow,
+	the values of less than half of the region (timeseries.hollow, with coverage in YEARLY)."""
 	from matplotlib.figure import Figure
 	from matplotlib.ticker import MaxNLocator
 
@@ -111,6 +138,7 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 	rows_n = -(-len(parts) // cols)
 	width = max(3.2 * cols + 0.5, 8)
 	fig = Figure(figsize=(width, 2.5 * rows_n + 0.8 + (0.6 if cols == 1 else 0)), dpi=dpi)
+	low = False  # whether there are hollow points
 	for i, part in enumerate(parts):
 		ax = fig.add_subplot(rows_n, cols, i + 1)
 		label = ''
@@ -120,6 +148,8 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 			             if r['region'] == region and r['part'] == part and r['value'] is not None)
 			if pts:
 				ax.plot([p[0] for p in pts], [p[1] for p in pts], 'o', ms=3, color=color, label=region)
+				low |= _hollow(ax, [(r['year'], r['value']) for r in yearly if r['region'] == region and r['part'] == part
+				                    and timeseries.hollow(r)], color, 4)
 			t = next((t for t in trends if t['region'] == region and t['part'] == part), None)
 			if t and t['slope'] is not None and pts:
 				x0, x1 = pts[0][0], pts[-1][0]
@@ -131,8 +161,9 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 		ax.xaxis.set_major_locator(MaxNLocator(nbins=5, integer=True))  # whole years
 		ax.tick_params(labelsize=7)
 		ax.grid(alpha=0.3)
-	if len(regions) > 1:
-		fig.axes[0].legend(fontsize=7, frameon=False)
+	if len(regions) > 1 or low:
+		handles = fig.axes[0].get_legend_handles_labels()[0] if len(regions) > 1 else []
+		fig.axes[0].legend(handles=handles + ([_hollow_key()] if low else []), fontsize=7, frameon=False)
 	if title:
 		fig.suptitle(textwrap.fill(title, int(width * 11)), fontsize=10)
 	if ylabel:
@@ -355,22 +386,27 @@ def _days_axis(ax):
 def doy_png(rows, path=None, title=None, ylabel=None, width=10, height=4.8, dpi=150, ylim=None, source=None):
 	"""PNG (bytes) of a time series (ROWS with year and doy: see timeseries.with_doy) with a line per year over the days
 	of the year, from the oldest year (light) to the newest (dark, thicker), as the day-of-year charts of geemap; a panel
-	per region (the first 4). YLIM: (min, max) of the y axis (default: from the data)."""
+	per region (the first 4). Hollow, the values of less than half of the region (timeseries.hollow). YLIM: (min, max)
+	of the y axis (default: from the data)."""
 	from matplotlib import colormaps
 	from matplotlib.figure import Figure
 
 	regions = list(dict.fromkeys(r['region'] for r in rows))[:4]
 	years = sorted({r['year'] for r in rows})
 	cmap = colormaps['viridis_r']
+	low = any(timeseries.hollow(r) for r in rows if r['region'] in regions)
 	fig = Figure(figsize=(width, height * (1 if len(regions) == 1 else 0.6 * len(regions))), dpi=dpi)
 	for i, g in enumerate(regions):
 		ax = fig.add_subplot(len(regions), 1, i + 1)
 		for k, y in enumerate(years):
 			pts = sorted((r['doy'], r.get('value')) for r in rows if r['region'] == g and r['year'] == y)
 			newest = k == len(years) - 1
+			colour = cmap(0.15 + 0.85 * k / max(len(years) - 1, 1))
 			ax.plot([p[0] for p in pts], [p[1] if p[1] is not None else float('nan') for p in pts], marker='o',
 			        markersize=2.5 if newest else 1.5, linewidth=2.2 if newest else 1.0,
-			        color=cmap(0.15 + 0.85 * k / max(len(years) - 1, 1)), label=str(y), zorder=3 if newest else 2)
+			        color=colour, label=str(y), zorder=3 if newest else 2)
+			_hollow(ax, [(r['doy'], r['value']) for r in rows if r['region'] == g and r['year'] == y and
+			             timeseries.hollow(r)], colour, 4)
 		_days_axis(ax)
 		if ylim:
 			ax.set_ylim(*ylim)
@@ -380,7 +416,8 @@ def doy_png(rows, path=None, title=None, ylabel=None, width=10, height=4.8, dpi=
 		if len(regions) > 1:
 			ax.set_title(str(g), fontsize=9, loc='left')
 		if i == 0:
-			ax.legend(fontsize=7, frameon=False, ncol=min(len(years), 8), loc='best')
+			handles = ax.get_legend_handles_labels()[0] + ([_hollow_key()] if low else [])
+			ax.legend(handles=handles, fontsize=7, frameon=False, ncol=min(len(years), 8), loc='best')
 	if title:
 		fig.suptitle(textwrap.fill(title, 110), fontsize=10)
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
@@ -483,27 +520,38 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	return _png(fig, path)
 
 
-def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, max_regions=4):
+def anomalies_png(rows, threshold, path=None, title=None, dpi=150, source=None, max_regions=4,
+                  colours=('8c510a', '01665e')):
 	"""PNG (bytes) of the standardized anomalies ROWS ([{region, date, z}], monitoreo.anomalies): the z of each step as
-	bars (below 0 brown, above 0 green), a panel per region (at most MAX_REGIONS), with the lines of ± THRESHOLD.
+	bars of COLOURS ('rrggbb': those below 0 and those above, see trends.signs), a panel per region (at most
+	MAX_REGIONS), with the lines of ± THRESHOLD; hollow, those of the steps with data on less than half of the region.
 	Written to PATH if given."""
 	from matplotlib.figure import Figure
 
 	names = list(dict.fromkeys(r['region'] for r in rows))[:max_regions]
 	fig = Figure(figsize=(10, 2.6 * len(names) + 0.8), dpi=dpi)
 	axes = fig.subplots(len(names), 1, sharex=True, squeeze=False)[:, 0]
+	low = False  # whether there are hollow bars
 	for ax, name in zip(axes, names):
 		mine = [r for r in rows if r['region'] == name and r['z'] is not None]
 		dates = [dt.date.fromisoformat(r['date']) for r in mine]
 		zs = [r['z'] for r in mine]
 		width = bar_width(dates) if dates else 1
-		ax.bar(dates, zs, width=width, color=['#8c510a' if z < 0 else '#01665e' for z in zs])
+		ink = [f'#{colours[0 if z < 0 else 1]}' for z in zs]
+		thin = [timeseries.hollow(r) for r in mine]
+		ax.bar(dates, zs, width=width, color=['white' if h else c for c, h in zip(ink, thin)], edgecolor=ink,
+		       linewidth=[0.9 if h else 0 for h in thin])
+		low |= any(thin)
 		for y in (threshold, -threshold):
 			ax.axhline(y, color='#999999', ls='--', lw=0.8)
 		ax.axhline(0, color='#333333', lw=0.8)
 		ax.set_ylabel('z')
 		ax.set_title(str(name), fontsize=9, loc='left')
 		ax.grid(alpha=0.3)
+	if low:
+		from matplotlib.patches import Patch
+		axes[0].legend(handles=[Patch(facecolor='white', edgecolor='#555555', label=HOLLOW_LABEL)], fontsize=7,
+		               frameon=False)
 	if title:
 		fig.suptitle(textwrap.fill(title, 110), fontsize=10)
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))

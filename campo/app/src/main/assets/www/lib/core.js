@@ -1131,7 +1131,64 @@ var MonitorEO = (function () {
 		return col.filter(ee.Filter.and(ee.Filter.gte('solar_hour', first), ee.Filter.lt('solar_hour', last)));
 	}
 
+	// sensors.DUPLICATED: the months of the aerosols of MODIS with granules (a tile of a day) of two productions in Earth
+	// Engine, first and last; sensors.POLAR_TILES: the tiles of the poles, whose footprint is the whole globe
+	var AEROSOLS_COL = 'MODIS/061/MCD19A2_GRANULES';
+	var DUPLICATED = [['2003-04', '2003-12'], ['2004-02', '2004-02'], ['2008-01', '2008-04'], ['2022-01', '2022-06'],
+		['2023-08', '2023-08']];
+	var POLAR_TILES = [['v00_', 80, 90], ['v17_', -90, -80]];
+
+	function nextMonth(month) {  // sensors._next_month
+		var y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+		var next = m % 12 + 1;
+		return (y + Math.floor(m / 12)) + '-' + (next < 10 ? '0' : '') + next + '-01';
+	}
+
+	// sensors.duplicated_spans: the parts of the period from START to END (excluded): [[first day, day after the last,
+	// whether it is of the months of DUPLICATED]]
+	function duplicatedSpans(start, end) {
+		var out = [], day = start;
+		DUPLICATED.forEach(function (d) {
+			var a = d[0] + '-01' > start ? d[0] + '-01' : start, last = nextMonth(d[1]), b = last < end ? last : end;
+			if (a >= b) return;
+			if (day < a) out.push([day, a, false]);
+			out.push([a, b, true]);
+			day = b;
+		});
+		if (day < end) out.push([day, end, false]);
+		return out;
+	}
+
+	// sensors._newest_production: without the images of a granule (day and tile) that has a newer production
+	function newestProduction(col) {
+		col = col.map(function (img) {
+			var parts = ee.String(img.get('system:index')).split('_');
+			return img.set({granule: parts.slice(1, 3).join('_'), production: ee.Number.parse(parts.get(4))});
+		});
+		var newer = ee.Filter.and(ee.Filter.equals({leftField: 'granule', rightField: 'granule'}),
+			ee.Filter.lessThan({leftField: 'production', rightField: 'production'}));
+		return ee.ImageCollection(ee.Join.inverted().apply(col, col, newer));
+	}
+
+	// sensors.aerosols_collection
+	function aerosolsCollection(region, start, end) {
+		var col = ee.ImageCollection(AEROSOLS_COL).filterBounds(region);
+		POLAR_TILES.forEach(function (t) {
+			var reached = region.intersects(ee.Geometry.BBox(-180, t[1], 180, t[2]), 1000);
+			// a text that no index has when the region reaches them: nothing is left out
+			col = col.filter(ee.Filter.stringContains('system:index', ee.Algorithms.If(reached, 'none', t[0])).not());
+		});
+		var out = null;
+		duplicatedSpans(start, end).forEach(function (s) {
+			var part = col.filterDate(s[0], s[1]);
+			if (s[2]) part = newestProduction(part);
+			out = out === null ? part : out.merge(part);
+		});
+		return out === null ? col.filterDate(start, end) : out;
+	}
+
 	function rawCollection(entry, region, start, end, quality) {
+		if (entry.col === AEROSOLS_COL) return aerosolsCollection(region, start, end);
 		var prop = SCENE_CLOUDS[entry.sensor];
 		var scene = quality.scene_clouds;
 		function sceneFilter(col) {
@@ -1677,7 +1734,8 @@ var MonitorEO = (function () {
 		var scale = number(e.scale, 1) || 1, offset = number(e.offset, 0);
 		var bilinear = Boolean(res) && res < Number(e.m);
 		var bands = entryBands(e);
-		var col = ee.ImageCollection(e.col).filterBounds(region).filterDate(start, end);
+		var col = e.col === AEROSOLS_COL ? aerosolsCollection(region, start, end) :  // each granule once, as the ARSL
+			ee.ImageCollection(e.col).filterBounds(region).filterDate(start, end);
 		return withBand(col, e.band).map(function (img) {
 			img = ee.Image(img);
 			var out = img.select(e.band).multiply(scale).add(offset);  // each band, before they are combined
@@ -3490,12 +3548,13 @@ var MonitorEO = (function () {
 		return out.toInt().rename('class');
 	}
 
-	// classes.trend_classes: those of TREND_CLASSES, with the colours of a temperature (cooler blue, warmer red) if the
-	// entry E is one (diverging)
+	// classes.trend_classes: those of TREND_CLASSES, with the colours of the changes of the entry E (diverging) if they
+	// are not those of most of the variables (e.g. blue and red for a temperature)
 	function trendClasses(e) {
-		if (diverging(e) !== DIVERGING_TEMPERATURE) return TREND_CLASSES;
-		var warm = {'-1': '2166ac', '1': 'b2182b'};
-		return TREND_CLASSES.map(function (c) { return [c[0], c[1], warm[c[0]] || c[2], c[3]]; });
+		var ramp = diverging(e);
+		if (ramp === DIVERGING) return TREND_CLASSES;
+		var ends = {'-1': ramp[1], '1': ramp[ramp.length - 2]};
+		return TREND_CLASSES.map(function (c) { return [c[0], c[1], ends[c[0]] || c[2], c[3]]; });
 	}
 
 	// classes.classify_trend: -1 significant decrease, 0 no significant trend, 1 significant increase
@@ -4031,6 +4090,46 @@ var MonitorEO = (function () {
 			'are those of a few big pixels, which smooth the differences within them (e.g. the relief of a mountain ' +
 			'area): compare them with field measurements before using their absolute values';
 	}
+	// timeseries.LOW_COVERAGE and hollow: whether ROW of a series has its value on less than half of the pixels of its
+	// region, whose point the charts draw hollow
+	var LOW_COVERAGE = 0.5;
+	function hollow(row) {
+		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
+			row.coverage < LOW_COVERAGE;
+	}
+	// timeseries.is_aerosols and sensors.is_optical_depth: the ARSL, or the bands of its collection by its ID that are
+	// an optical depth (not e.g. its water vapour)
+	function isAerosols(e) {
+		if (!e || e.col !== AEROSOLS_COL) return false;
+		if (!e.custom) return true;
+		var bands = (e.band instanceof Array ? e.band : String(e.band || '').split(',')).map(function (b) { return b.trim(); });
+		return bands.every(function (b) { return b.indexOf('Optical_Depth') === 0; });
+	}
+	// timeseries.dust_warning: the text of the warning of the steps of ROWS (date, value, n_pixels, n_images and maybe
+	// coverage) of the aerosols of MODIS of ENTRY that have images but no data, or data on few pixels, or null
+	function dustWarning(rows, entry) {
+		if (!isAerosols(entry)) return null;
+		var all = {}, few = {}, best = {};
+		var seen = rows.filter(function (r) { return r.n_images; });
+		seen.forEach(function (r) {  // of the best step of each region: the sea never has data
+			all[String(r.date).slice(0, 10)] = true;
+			best[r.region] = Math.max(best[r.region] || 0, r.coverage || 0);
+		});
+		var n = Object.keys(all).length;
+		seen.forEach(function (r) {
+			var none = r.value === null || r.value === undefined || !r.n_pixels;
+			if (none || (r.coverage !== null && r.coverage !== undefined &&
+				r.coverage < LOW_COVERAGE * (n < 2 ? 1 : best[r.region]))) few[String(r.date).slice(0, 10)] = true;
+		});
+		var dates = Object.keys(few).sort();
+		if (!dates.length) return null;
+		return dates.length + ' of the ' + n + ' steps with images have no data, or data on few pixels of the ' +
+			'region (' + dates.slice(0, FEW_NAMED).join(', ') +
+			(dates.length > FEW_NAMED ? ', ...' : '') + '). The cloud mask of the aerosols of MODIS can take dense dust or ' +
+			'smoke for cloud, so an episode may be missing there, and the means and the maxima may be too low. Compare ' +
+			'those dates with the dust of the reanalysis MERRA-2 (' + DUST_REANALYSIS + ', on pixels of about 55 km)';
+	}
+	var DUST_REANALYSIS = 'NASA/GSFC/MERRA/aer/2, band DUEXTTAU';  // timeseries.DUST_REANALYSIS
 	// ARGS with the keys of GRID (gridArgs) added
 	function withGrid(args, grid) {
 		Object.keys(grid).forEach(function (k) { args[k] = grid[k]; });
@@ -4108,11 +4207,14 @@ var MonitorEO = (function () {
 	// done(error, rows), progress(done steps, total) after each block. With MIN_COVERAGE, also coverage in each row, and
 	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum. AREA: that of the
 	// biggest region (m²), for the pixels of coarse data (finePixel); with it, a region of few of them notes a warning
-	// (fewPixels; not the series of a click on the map, which gives no area)
+	// (fewPixels; not the series of a click on the map, which gives no area), and so do the steps without data of the
+	// aerosols of MODIS (dustWarning)
 	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area) {
 		onlyMetric(entryOf(s), metric);
 		minCoverage = checkMinCoverage(minCoverage);
-		var covered = Boolean(coverage) || minCoverage !== null;
+		var withArea = area !== undefined && area !== null;
+		coverage = Boolean(coverage) || (withArea && isAerosols(entryOf(s)));  // for dustWarning
+		var covered = coverage || minCoverage !== null;
 		var block = Math.max(1, Math.min(Math.floor(MAX_ROWS / Math.max(nRegions, 1)), MAX_STEPS));
 		var blocks = [];
 		for (var i = 0; i < steps.length; i += block) blocks.push(steps.slice(i, i + block));
@@ -4152,8 +4254,10 @@ var MonitorEO = (function () {
 				rows.sort(function (a, b) {
 					return a.region < b.region ? -1 : a.region > b.region ? 1 : a.date < b.date ? -1 : a.date > b.date ? 1 : 0;
 				});
-				var few = area !== undefined && area !== null && metric !== 'count' ? fewPixels(rows, entryOf(s), scale) : null;
-				if (few) withNotes(noted, function () { noteWarning(few); });
+				[withArea && metric !== 'count' ? fewPixels(rows, entryOf(s), scale) : null,
+					withArea ? dustWarning(rows, entryOf(s)) : null].forEach(function (text) {
+					if (text) withNotes(noted, function () { noteWarning(text); });
+				});
 				return done(null, rows);
 			}
 			fetch(blocks[k], 0, function () {
@@ -4396,13 +4500,24 @@ var MonitorEO = (function () {
 	// to red (warmer) for a temperature, of the catalog or by its ID with its unit, and DIVERGING for the others
 	var DIVERGING_TEMPERATURE = ['053061', '2166ac', '4393c3', '92c5de', 'd1e5f0', 'f7f7f7', 'fddbc7', 'f4a582', 'd6604d',
 		'b2182b', '67001f'];
+	// trends.DIVERGING_AEROSOLS and AEROSOLS: from purple (less) to orange (more), neither better nor worse
+	var DIVERGING_AEROSOLS = ['2d004b', '542788', '8073ac', 'b2abd2', 'd8daeb', 'f7f7f7', 'fee0b6', 'fdb863', 'e08214',
+		'b35806', '7f3b08'];
+	var AEROSOLS = ['ARSL'];
+	var SIGNS = ['8c510a', '01665e'];  // trends.SIGNS: the bars of the anomalies below and above 0 of the others
 	var TEMPERATURES = ['LST', 'LST_NIGHT', 'TMEAN', 'TMIN', 'TMAX'];
 	var TEMPERATURE_UNITS = ['°c', 'degc', 'celsius', 'degree_celsius', 'degrees_celsius', 'k', 'kelvin'];
 	function diverging(e) {
+		if (isAerosols(e)) return DIVERGING_AEROSOLS;
 		var warm = e && (e.custom ? TEMPERATURE_UNITS.indexOf(String(e.unit || '').trim().replace(/^\[|\]$/g, '').toLowerCase()) >= 0 :
 			TEMPERATURES.indexOf(e.index) >= 0);
 		warm = warm || (e && e.custom && lstOfModis(e));  // by its ID, without its unit
 		return warm ? DIVERGING_TEMPERATURE : DIVERGING;
+	}
+	// trends.signs: the colours (below 0, above 0) of the bars of the anomalies of the entry E
+	function signs(e) {
+		var ramp = diverging(e);
+		return ramp === DIVERGING ? SIGNS : [ramp[1], ramp[ramp.length - 2]];
 	}
 	var P_VALUE = ['0571b0', '92c5de', 'f7f7f7'];
 	var YEARS = ['fde725', '5ec962', '21918c', '3b528b', '440154'];
@@ -5360,7 +5475,7 @@ var MonitorEO = (function () {
 	var ANOMALY_THRESHOLD = 1.5, ANOMALY_MIN_YEARS = 3, ANOMALY_DAY_WINDOW = 7, ANOMALY_FEW_YEARS = 10;
 	var ANOMALY_GAP_DAYS = {daily: 3, monthly: 45, '16-day': 24, annual: 400};
 	var ANOMALY_COLUMNS = ['region', 'date', 'value', 'reference_mean', 'reference_std', 'reference_n', 'z', 'p_value',
-		'in_reference'];
+		'in_reference', 'coverage'];
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
@@ -5503,7 +5618,7 @@ var MonitorEO = (function () {
 		minYears = minYears || ANOMALY_MIN_YEARS;
 		var pts = rows.map(function (r) {
 			var d = date(String(r.date).slice(0, 10));
-			return [d, r.value, iso(d)];
+			return [d, r.value, iso(d), r.coverage === undefined ? null : r.coverage];
 		}).sort(function (a, b) { return a[0] - b[0]; });
 		var first = reference[0], last = reference[1], ref = {}, k;
 		if (step === 'daily') {
@@ -5543,7 +5658,7 @@ var MonitorEO = (function () {
 			var inside = p[2] >= first && p[2] <= last;
 			var pv = z !== null && step !== 'daily' ? anomalyPValue(Number(p[1]), values[part], inside) : null;
 			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
-				z: z, p_value: pv, in_reference: inside};
+				z: z, p_value: pv, in_reference: inside, coverage: p[3]};
 		});
 		var episodes = anomalyEpisodes(out, threshold, step);
 		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
@@ -6532,11 +6647,17 @@ var MonitorEO = (function () {
 			by[r.date][r.region] = r;
 		});
 		function has(r) { return r && r.value !== null && r.value !== undefined; }
+		function lower(x, y) {  // the coverage of the difference: that of the area with fewer data
+			return x === null || x === undefined || y === null || y === undefined ? null : Math.min(x, y);
+		}
 		dates.sort().forEach(function (d) {
 			var a = by[d][RING_NAMES[0]], c = by[d][RING_NAMES[1]];
 			if (has(a) && has(c)) {
-				out.push({region: RING_NAMES[0] + ' - ' + RING_NAMES[1], date: d, value: a.value - c.value, n_pixels: null,
-					n_images: a.n_images === undefined ? null : a.n_images});
+				var row = {region: RING_NAMES[0] + ' - ' + RING_NAMES[1], date: d, value: a.value - c.value, n_pixels: null,
+					n_images: a.n_images === undefined ? null : a.n_images};
+				var cover = lower(a.coverage, c.coverage);
+				if (cover !== null) row.coverage = cover;
+				out.push(row);
 			}
 		});
 		return out;
@@ -7272,6 +7393,7 @@ var MonitorEO = (function () {
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
+		dustWarning: dustWarning, hollow: hollow, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
@@ -7293,7 +7415,7 @@ var MonitorEO = (function () {
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
-		DIVERGING: DIVERGING, diverging: diverging, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
+		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
 		RDNBR_SEVERITY: RDNBR_SEVERITY, RDNBR_COLOURS: RDNBR_COLOURS, RDNBR_BURNED: RDNBR_BURNED,

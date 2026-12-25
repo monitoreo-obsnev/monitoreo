@@ -289,7 +289,7 @@ percentiles_arg <- function(percentiles) {
 #'   MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
 #'   limit.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-#'   e.g. 0.5 (the others have none, and the rows get their coverage); default none.
+#'   e.g. 0.5 (the others have none; the rows always have their coverage); default none.
 #' @param where only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
 #'   each a variable of the catalog (and sensor) between \code{min} and \code{max}, aggregated over the period of the
 #'   result (or its own \code{period = c(start, end)}) with \code{metric} (default \code{"mean"}), \code{temporal} and
@@ -1236,7 +1236,8 @@ mo_sf <- function(x, name = NULL) {
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 #'   (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
 #'   strata of elevation and aspect, and of their difference (region "affected - control").
-#' @return A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the
+#' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
+#'   a valid value; with \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
 #'   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its
@@ -1668,7 +1669,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
 #'   reference_n, z, p_value: the two-sided predictive t of the reference values, how unusual the step is without any
-#'   change, leaving a step inside the reference out of it; in_reference), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
+#'   change, leaving a step inside the reference out of it; in_reference; coverage), with the attributes episodes (a data.frame), summary, reference, threshold, title, csv,
 #'   episodes_csv, chart, readme, references and credits, and episode_maps: for each episode, its region, start, end
 #'   and map, the arguments of \code{mo_compare_map()} (with \code{z = TRUE}) for the map of its standardized anomaly
 #'   on each pixel, where it was (\code{NULL} for an episode across the new year). \code{mo_plot()} draws the z of each step as bars, with the
@@ -1703,6 +1704,7 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
   attr(df, "summary") <- res$summary
   attr(df, "reference") <- unlist(res$reference)
   attr(df, "threshold") <- res$threshold
+  attr(df, "colours") <- unlist(res$colours)  # those of the bars of mo_plot() below 0 and above
   attr(df, "title") <- res$title
   attr(df, "csv") <- res$csv
   attr(df, "episodes_csv") <- res$episodes_csv
@@ -1796,13 +1798,16 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' The other results of MonitorEO have their own charts, as those of Python: \code{mo_recovery_metrics()} the time
 #' series of each feature with the date of the event (black), the reference interval of the affected area (median ±
 #' MAD, grey) and its times tINF, tREF and tEQ (dashed); \code{mo_anomalies()} the z of each step as bars (below 0
-#' brown, above 0 green) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
+#' brown, above 0 green; blue and red for a temperature, purple and orange for the aerosols) with the lines of ± its threshold, a panel per region; \code{mo_image_count()} the valid
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 #' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
 #' largest changes of each region, from one class to another, in the colour of the class they go to);
 #' \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
+#'
+#' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
+#' data (coverage below 0.5), which a line under the chart says.
 #'
 #' Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 #' (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized
@@ -1836,15 +1841,19 @@ mo_plot <- function(ts) {
   by_doy <- all(c("year", "doy") %in% names(ts))  # a line per year over the days of the year (doy = TRUE)
   ylim <- attr(ts, "ylim")  # with doy, the range of the y axis if it was given (NULL: from the data)
   regions <- unique(ts$region)
+  low <- is_low(ts)  # the hollow points
+  note <- if (any(low)) hollow_label
   if (by_doy && gg) {
     ts$year <- factor(ts$year)
+    hollow <- ts[low, ]
     p <- ggplot2::ggplot(ts, ggplot2::aes(x = doy, y = value, colour = year, group = year)) +
       ggplot2::geom_line(linewidth = 0.4) +
       ggplot2::geom_line(data = ts[ts$year == levels(ts$year)[nlevels(ts$year)], ], linewidth = 1.1) +
       ggplot2::geom_point(size = 0.8) +
+      ggplot2::geom_point(data = hollow, shape = 21, fill = "white", size = 1.6) +
       ggplot2::scale_colour_viridis_d(begin = 0, end = 0.85, direction = -1) +  # the newest year the darkest
       ggplot2::scale_x_continuous(limits = c(1, 366), breaks = starts, labels = month.abb) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(src)) +
+      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal()
     if (!is.null(ylim)) p <- p + ggplot2::coord_cartesian(ylim = ylim, expand = FALSE)
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
@@ -1861,29 +1870,44 @@ mo_plot <- function(ts) {
         s <- ts[ts$region == regions[i] & ts$year == years[k], ]
         s <- s[order(s$doy), ]
         lines(s$doy, s$value, col = cols[k], lwd = widths[k], lty = i, type = "o", pch = 20)
+        s <- s[is_low(s), ]
+        points(s$doy, s$value, col = cols[k], pch = 21, bg = "white")
       }
     }
     legend("topleft", legend = years, col = cols, lwd = widths, bty = "n")
     if (length(regions) > 1) legend("topright", legend = regions, lty = seq_along(regions), bty = "n")
-    base_source(src)
+    base_source(src, note)
     return(invisible(ts))
   }
   if (isTRUE(attr(ts, "bars"))) return(plot_bars(ts, title, unit, gg, src))
   if (gg) {
     return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) +
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(src)) +
+      ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8) +
+      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal())
   }
   plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit)
   for (i in seq_along(regions)) {
     s <- ts[ts$region == regions[i], ]
     lines(s$date, s$value, col = i, type = "o", pch = 20)
+    s <- s[is_low(s), ]
+    points(s$date, s$value, col = i, pch = 21, bg = "white")
   }
   if (length(regions) > 1) legend("topleft", legend = regions, col = seq_along(regions), lty = 1, bty = "n")
-  base_source(src)
+  base_source(src, note)
   invisible(ts)
 }
+
+# Which rows of TS (a series or its anomalies) have the value of less than half of the pixels of their region
+# (timeseries.hollow of Python); none in a result of an earlier version, without the column coverage.
+is_low <- function(ts) {
+  if (!"coverage" %in% names(ts)) return(rep(FALSE, nrow(ts)))
+  !is.na(ts$value) & !is.na(ts$coverage) & ts$coverage < 0.5
+}
+
+# What the hollow points and bars of a chart are, in the line under it
+hollow_label <- "Hollow: data on less than 50 % of the region"
 
 # The bars of the snow cover days TS (mo_plot): a bar per step from 0 at its date, 80 % of the shortest gap between two
 # steps wide (charts.bar_width of Python), those of the regions side by side; no bar where a step has no value.
@@ -2009,19 +2033,25 @@ plot_recovery <- function(ts, title, gg, src) {
 # The chart of the standardized anomalies TS (mo_anomalies): the z of each step as bars, below 0 brown and above 0
 # green, with the lines of ± the threshold, a panel per region (anomalies_png of Python).
 plot_anomalies <- function(ts, title, gg, src) {
-  d <- as.data.frame(ts)[!is.na(ts$z), c("region", "date", "z")]
+  d <- as.data.frame(ts)
+  d$low <- is_low(d)
+  d <- d[!is.na(d$z), c("region", "date", "z", "low")]
+  note <- if (any(d$low)) hollow_label
+  cols <- hex_colour(attr(ts, "colours"))  # below 0, above 0
+  if (length(cols) != 2) cols <- c("#8c510a", "#01665e")  # a result of an earlier version
   th <- attr(ts, "threshold")
   th <- if (length(th) == 1 && is.finite(th)) as.numeric(th) else 1.5
   width <- bar_days(d$date)
   regions <- unique(d$region)
   if (gg) {
-    d$below <- d$z < 0
-    p <- ggplot2::ggplot(d, ggplot2::aes(x = date, y = z, fill = below)) +
-      ggplot2::geom_col(width = width) +
-      ggplot2::scale_fill_manual(values = c(`TRUE` = "#8c510a", `FALSE` = "#01665e"), guide = "none") +
+    d$ink <- cols[ifelse(d$z < 0, 1, 2)]
+    d$paint <- ifelse(d$low, "white", d$ink)
+    p <- ggplot2::ggplot(d, ggplot2::aes(x = date, y = z, fill = paint, colour = ink)) +
+      ggplot2::geom_col(width = width, linewidth = 0.3) +
+      ggplot2::scale_fill_identity() + ggplot2::scale_colour_identity() +
       ggplot2::geom_hline(yintercept = c(-th, th), colour = "#999999", linetype = "dashed") +
       ggplot2::geom_hline(yintercept = 0, colour = "#333333") +
-      ggplot2::labs(title = title, x = NULL, y = "z", caption = wrapped(src)) +
+      ggplot2::labs(title = title, x = NULL, y = "z", caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal()
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
   }
@@ -2032,12 +2062,12 @@ plot_anomalies <- function(ts, title, gg, src) {
     plot(r$date, r$z, type = "n", main = if (length(regions) > 1) g else title, xlab = "", ylab = "z",
          xlim = range(r$date) + c(-width, width), ylim = range(c(r$z, th, -th)))
     rect(as.numeric(r$date) - width / 2, 0, as.numeric(r$date) + width / 2, r$z,
-         col = ifelse(r$z < 0, "#8c510a", "#01665e"), border = NA)
+         col = ifelse(r$low, "white", cols[ifelse(r$z < 0, 1, 2)]), border = ifelse(r$low, cols[ifelse(r$z < 0, 1, 2)], NA))
     abline(h = c(-th, th), col = "#999999", lty = 2)
     abline(h = 0, col = "#333333")
   }
   base_title(title, regions)
-  base_source(src)
+  base_source(src, note)
   invisible(ts)
 }
 
@@ -2220,11 +2250,13 @@ source_line <- function(ts) {
   if (length(src) == 0 || !nzchar(src[1])) NULL else paste("Data:", src[1])
 }
 
-# LINE in lines of at most 100 characters, for the caption of a ggplot (NULL: none).
+# LINE (one or several) in lines of at most 100 characters, for the caption of a ggplot (NULL: none).
 wrapped <- function(line) if (is.null(line)) NULL else paste(strwrap(line, 100), collapse = "\n")
 
-# LINE (see source_line) at the bottom left of a chart of base graphics, in small grey letters.
-base_source <- function(line) {
+# LINE (see source_line), after the NOTE if there is one, at the bottom left of a chart of base graphics, in small grey
+# letters.
+base_source <- function(line, note = NULL) {
+  line <- if (length(c(note, line))) paste(c(note, line), collapse = ". ")
   if (!is.null(line)) mtext(line, side = 1, line = max(2, par("mar")[1] - 1.2), adj = 0, cex = 0.6, col = "#555555")
 }
 

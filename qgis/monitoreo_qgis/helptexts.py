@@ -409,7 +409,8 @@ HELP = {
 		'<p>For the time series, the comparison of periods, the trend table and the export of the series. Checked, a step '
 		'(a month, a year...) has no value when its valid pixels, after the pixel filters, are less than half the pixels '
 		'of the region: a month with clouds, shadow or snow over most of it gives the value of the few pixels left, '
-		'which can be far from that of the region. The table gets the coverage of each step.</p>'
+		'which can be far from that of the region. The table always has the coverage of each step, and the chart draws '
+		'hollow the points under half of it.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'topographic':
 		'<p>Only for Landsat. Checked, the reflectance of each image is corrected for the relief before the variable is '

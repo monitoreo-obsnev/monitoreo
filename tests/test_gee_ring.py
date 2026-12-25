@@ -288,7 +288,7 @@ def test_the_panel_has_the_ring_in_both_languages():
 	assert out['noGap'] == [['dissolve', [e]], ['buffer', [1000, e]], ['difference', [None, e]],
 	                        ['Reducer.frequencyHistogram', []]]
 	assert out['matched']  # the where of the elevation of the affected area, in the series of both
-	assert out['lines'] == [['Date', 'affected', 'control', 'affected - control']]
+	assert [[x for x in c if x] for c in out['lines']] == [['Date', 'affected', 'control', 'affected - control']]
 	assert 'Control ring' in out['layers']
 	assert ('Affected area: 812.3 ha; control ring: 6120 ha, from 200 to 1200 m from it. Matched by 3 strata of '
 	        'elevation of 100 m and 8 sectors of aspect: 33 % of the ring kept, and 0 % of the affected area left '

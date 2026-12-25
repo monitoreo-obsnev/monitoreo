@@ -130,7 +130,10 @@ def difference_rows(rows):
 		a, c = by[date].get(NAMES[0]), by[date].get(NAMES[1])
 		if a and c and a.get('value') is not None and c.get('value') is not None:
 			out.append({'region': f'{NAMES[0]} - {NAMES[1]}', 'date': date, 'value': a['value'] - c['value'],
-			            'n_pixels': None, 'n_images': a.get('n_images')})
+			            'n_pixels': None, 'n_images': a.get('n_images'),
+			            # the coverage of the difference: that of the area with fewer data
+			            **({'coverage': min(a['coverage'], c['coverage'])}
+			               if a.get('coverage') is not None and c.get('coverage') is not None else {})})
 	return out
 
 

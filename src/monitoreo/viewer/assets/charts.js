@@ -50,11 +50,12 @@ MO.chart = (() => {
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
 		observations: 'Valid observations per pixel', coverage: 'Coverage',
 	};
-	const OPTIONAL = ['n_ratio', 'r1'];  // columns of some trend tests only: left out when they are empty
+	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
+	const OPTIONAL = ['n_ratio', 'r1', 'coverage'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
-		series: ['region', 'date', 'value', 'n_images', 'n_pixels'],
+		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
 			'n_ratio', 'r1'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other'],
@@ -62,7 +63,7 @@ MO.chart = (() => {
 		areas: ['region', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
-		doy: ['region', 'date', 'value', 'n_images', 'n_pixels'],
+		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage'],
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
 		images: ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'],
 	};
@@ -213,6 +214,14 @@ MO.chart = (() => {
 			}, regions.length > 1 ? {xOffset: {field: 'region', sort: regions}} : {})};
 	}
 
+	// Whether the point of the row R of a series is hollow: its value is that of less than half of the pixels of its
+	// region (timeseries.hollow); HOLLOW: what the chart says of them, under it
+	const LOW_COVERAGE = 0.5;
+	const hollow = (r) => Number.isFinite(r.value) && Number.isFinite(r.coverage) && r.coverage < LOW_COVERAGE;
+	const HOLLOW = L('Hollow points or bars: data on less than 50 % of the region.',
+		'Puntos o barras huecos: datos en menos del 50 % de la región.');
+	const HOLLOW_FILL = () => MO.css('--surface') || '#ffffff';
+
 	// Time series, with the Sen lines of the trends of the report over it (annual series) and, if it is long, an
 	// overview to choose the years shown; the snow cover days with bars (barsSpec).
 	function seriesSpec(rows, result) {
@@ -251,10 +260,13 @@ MO.chart = (() => {
 			: [tipTime, {field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'}].concat(
 				// the images and the pixels of each step, if the table has them (not a table made from several results)
 				rows.some((r) => Number.isFinite(r.n_images)) ? [{field: 'n_images', type: 'quantitative', title: COLUMNS.n_images}] : [],
-				rows.some((r) => Number.isFinite(r.n_pixels)) ? [{field: 'n_pixels', type: 'quantitative', title: COLUMNS.n_pixels, format: ',d'}] : []);
+				rows.some((r) => Number.isFinite(r.n_pixels)) ? [{field: 'n_pixels', type: 'quantitative', title: COLUMNS.n_pixels, format: ',d'}] : [],
+				rows.some((r) => Number.isFinite(r.coverage)) ? [{field: 'coverage', type: 'quantitative', title: COLUMNS.coverage, format: '.0%'}] : []);
 		const layers = [
 			{mark: {type: 'line', interpolate: 'linear', invalid: 'break-paths-show-domains'}, encoding: {x: x(long), y, color}},
 			annual && {mark: {type: 'point', filled: true, size: 40, opacity: 1}, encoding: {x: x(long), y, color}},
+			data.some(hollow) && {data: {values: data.filter(hollow)}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(),
+				size: 40, strokeWidth: 1.5, opacity: 1}, encoding: {x: x(long), y, color}},
 			sen.length && {data: {values: sen}, mark: {type: 'line', strokeDash: [6, 4], strokeWidth: 2},
 				encoding: {x: x(long), y, color, detail: {field: 'serie'},
 					tooltip: [{field: 'serie', title: L('Line', 'Línea')}, {field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'}]}},
@@ -334,14 +346,20 @@ MO.chart = (() => {
 	}
 
 	// the standardized anomalies (z) of each step (services.anomalies): a bar each, coloured by its sign, and the
-	// threshold of the episodes (|z| at or above it) as dashed lines
+	// threshold of the episodes (|z| at or above it) as dashed lines; the bars of the steps with data on less than half
+	// of the region (hollow), without their fill. Their colours: those of the result (colours: a temperature, the
+	// aerosols), or the same for the others
 	function anomaliesSpec(rows, result) {
 		const t = Number.isFinite(result.threshold) ? result.threshold : 1.5;
 		const annual = result.step === 'annual';
 		const data = rows.filter((r) => Number.isFinite(r.z)).map((r) => ({...r, t: utc(r.date),
-			sign: r.z < 0 ? L('Below the usual', 'Por debajo de lo habitual') : L('Above the usual', 'Por encima de lo habitual')}));
+			low: hollow(r), sign: r.z < 0 ? L('Below the usual', 'Por debajo de lo habitual') : L('Above the usual', 'Por encima de lo habitual')}));
 		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
 		const domain = [L('Below the usual', 'Por debajo de lo habitual'), L('Above the usual', 'Por encima de lo habitual')];
+		const colours = Array.isArray(result.colours) && result.colours.length === 2 ? result.colours :
+			[MO.css('--series-other'), MO.css('--series-1')];
+		const color = {field: 'sign', type: 'nominal', scale: {domain, range: colours}, legend: {title: null, orient: 'top'}};
+		const low = data.some((r) => r.low);  // the outline of every bar, and no fill in the hollow ones
 		const monthly = result.step === 'monthly';
 		const tooltip = [{field: 't', type: 'temporal', timeUnit: annual ? 'utcyear' : monthly ? 'utcyearmonth' : 'utcyearmonthdate',
 			title: annual ? L('Year', 'Año') : monthly ? L('Month', 'Mes') : L('Date', 'Fecha'),
@@ -351,9 +369,9 @@ MO.chart = (() => {
 		return {
 			data: {values: data}, height: 260, width: 'container',
 			layer: [
-				{mark: {type: 'bar'}, encoding: {x, y: {field: 'z', type: 'quantitative', title: L('Standardized anomaly (z)', 'Anomalía estandarizada (z)')},
-					color: {field: 'sign', type: 'nominal', scale: {domain, range: [MO.css('--series-other'), MO.css('--series-1')]},
-						legend: {title: null, orient: 'top'}}, tooltip}},
+				{mark: {type: 'bar'}, encoding: Object.assign({x, y: {field: 'z', type: 'quantitative', title: L('Standardized anomaly (z)', 'Anomalía estandarizada (z)')},
+					color, tooltip}, low ? {stroke: Object.assign({}, color, {legend: null}), strokeWidth: {value: 1},
+					fillOpacity: {condition: {test: 'datum.low', value: 0}, value: 1}} : {})},
 				{mark: {type: 'rule', color: MO.css('--baseline')}, encoding: {y: {datum: 0}}},
 				{mark: {type: 'rule', strokeDash: [6, 4], color: MO.css('--ink-2')}, encoding: {y: {datum: t}}},
 				{mark: {type: 'rule', strokeDash: [6, 4], color: MO.css('--ink-2')}, encoding: {y: {datum: -t}}},
@@ -534,7 +552,7 @@ MO.chart = (() => {
 		const all = years || [...new Set(data.map((r) => r.year))].sort();
 		const newest = all.reduce((y, x) => x > y ? x : y, '');
 		const lim = range(result.ylim);
-		return {
+		const spec = {
 			data: {values: data}, width: 'container', height: 260,
 			mark: {type: 'line', point: {size: 18}, clip: Boolean(lim)},
 			encoding: {
@@ -547,6 +565,12 @@ MO.chart = (() => {
 				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'value', title: COLUMNS.value, format: '.4~g'}],
 			},
 		};
+		const low = data.filter(hollow);
+		if (!low.length) return spec;
+		const {x, y, color} = spec.encoding;  // the hollow points over the lines
+		return {data: spec.data, width: spec.width, height: spec.height, layer: [{mark: spec.mark, encoding: spec.encoding},
+			{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), size: 34, strokeWidth: 1.3,
+				opacity: 1, clip: Boolean(lim)}, encoding: {x, y, color, tooltip: spec.encoding.tooltip}}]};
 	}
 
 	// The day of the year of the first day of each month (that of a year of 365 days, as charts.MONTH_STARTS of Python)
@@ -766,8 +790,11 @@ MO.chart = (() => {
 		// a line per year: the years of the series and those shown (a checkbox each, with All and None)
 		const allYears = kind === 'doy' ? [...new Set(rows.map(yearOf))].sort() : null;
 		let shownYears = allYears && allYears.length > 1 ? new Set(allYears) : null;
+		// what the hollow points of the chart are, under it, if it has any
+		const note = el('p', {class: 'hint'}, HOLLOW);
 		const draw = async (subset) => {
 			box.replaceChildren();
+			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow));
 			narrow = (box.clientWidth || container.clientWidth) < 520;
 			const parts = new Set(subset.map((r) => r.key)).size;
 			if (kind === 'series') return embed(box, seriesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
@@ -836,7 +863,7 @@ MO.chart = (() => {
 				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, L('All', 'Todos')),
 				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, L('None', 'Ninguno'))));
 		}
-		container.append(box);
+		container.append(box, note);
 		await draw(current);
 		views.push(() => draw(current));
 		return {rows, table: () => table(rows, kind)};

@@ -1246,9 +1246,11 @@
     return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
+        var dust = mo.dustWarning(rows, e);  // steps of the aerosols of MODIS without data
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings.concat(partial), rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images}; })});
-      }, progress);
+          project: project, source: c.source, warnings: c.warnings.concat(partial, dust ? [dust] : []),
+          rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage}; })});
+      }, progress, null, true);  // with the coverage of each step
     });
   }
   $('an-series').onclick = function () {
@@ -1278,13 +1280,14 @@
         sbins.map(function (b) { return [b[2], b[3]]; }), function (error, rows) {
           if (error) return reject(new Error(error));
           try {
+            var dust = mo.dustWarning(rows, e);
             var yearly = mo.withParts(rows, sbins, partial.value);
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings), first: first, trend: t,
-              years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images}; })});
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, dust ? [dust] : []), first: first, trend: t,
+              years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
-        }, progress);
+        }, progress, null, true);  // with the coverage of each year
     });
   }
   $('an-trend').onclick = function () {
@@ -1517,11 +1520,11 @@
     var head = 'point,lat,lon,';
     var lines = [];
     if (r.kind === 'series') {
-      lines.push(head + 'variable,sensor,date,value,n_pixels,n_images');
-      r.rows.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.date, x.value, x.n_pixels, x.n_images].join(',')); });
+      lines.push(head + 'variable,sensor,date,value,n_pixels,n_images,coverage');
+      r.rows.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.date, x.value, x.n_pixels, x.n_images, x.coverage].join(',')); });
     } else if (r.kind === 'trend') {
-      lines.push(head + 'variable,sensor,year,value,n_images');
-      r.years.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.year, x.value, x.n_images].join(',')); });
+      lines.push(head + 'variable,sensor,year,value,n_images,coverage');
+      r.years.forEach(function (x) { lines.push([p.name, p.lat, p.lon, e.index, e.sensor, x.year, x.value, x.n_images, x.coverage].join(',')); });
     } else if (r.kind === 'ficha') {
       lines.push(head + 'variable,sensor,start,end,metric,value,unit,n_pixels');
       r.items.forEach(function (x) {
@@ -1546,6 +1549,11 @@
       (x.warnings || []).forEach(function (w) { if (out.indexOf(w) < 0) out.push(w); });
     });
     return out;
+  }
+
+  // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle), or ''
+  function hollowText(rows) {
+    return rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles.') : '';
   }
 
   function cardHtml(r, i) {
@@ -1573,11 +1581,11 @@
     } else if (r.kind === 'series') {
       var vals = r.rows.filter(function (x) { return x.value !== null; });
       body = vals.length ? '<div class="chart-box"><canvas data-chart="' + i + '"></canvas></div>' +
-        '<div class="small muted">' + i18n.t('{0} de {1} pasos con datos', vals.length, r.rows.length) + '</div>' :
+        '<div class="small muted">' + i18n.t('{0} de {1} pasos con datos', vals.length, r.rows.length) + hollowText(r.rows) + '</div>' :
         '<div class="muted">' + i18n.t('Sin datos en el periodo.') + '</div>';
     } else if (r.kind === 'trend') {
       var t = r.trend || {}, ut = unitText(e, r.params.metric || 'mean');
-      body = '<div class="chart-box"><canvas data-chart="' + i + '"></canvas></div><table>' +
+      body = '<div class="chart-box"><canvas data-chart="' + i + '"></canvas></div><div class="small muted">' + hollowText(r.years) + '</div><table>' +
         '<tr><td>' + i18n.t('Años con datos (n)') + '</td><td class="num">' + num(t.n, 0) + ' (' + (t.first_year || '—') + '–' + (t.last_year || '—') + ')</td></tr>' +
         '<tr><td>' + i18n.t('Pendiente de Sen') + '</td><td class="num"><b>' + num(t.slope) + '</b> ' + esc((ut || '') + i18n.t('/año')) + '</td></tr>' +
         '<tr><td>' + i18n.t('τ de Kendall') + '</td><td class="num">' + num(t.tau, 3) + '</td></tr>' +
@@ -1621,16 +1629,17 @@
   // The chart of a series or a trend R in the canvas CV
   function chartFor(cv, r) {
     var ink = cssVar('--muted', '#666'), grid = cssVar('--line', '#ddd');
-    var ds, labels;
+    var ds, labels, paper = cssVar('--card', '#fff');
+    function fill(x) { return mo.hollow(x) ? paper : '#2f7d4f'; }  // hollow: data on less than half of the circle
     if (r.kind === 'series') {
       labels = r.rows.map(function (x) { return x.date; });
       ds = [{data: r.rows.map(function (x) { return x.value; }), borderColor: '#2f7d4f', backgroundColor: '#2f7d4f',
-        pointRadius: 2, borderWidth: 1.5, spanGaps: true}];
+        pointBackgroundColor: r.rows.map(fill), pointRadius: r.rows.map(function (x) { return mo.hollow(x) ? 3 : 2; }), borderWidth: 1.5, spanGaps: true}];
     } else {
       labels = r.years.map(function (x) { return x.year; });
       var t = r.trend || {};
       ds = [{data: r.years.map(function (x) { return x.value; }), borderColor: '#2f7d4f', backgroundColor: '#2f7d4f',
-        pointRadius: 3, borderWidth: 1.5, spanGaps: true, label: i18n.t('valor anual')}];
+        pointBackgroundColor: r.years.map(fill), pointRadius: 3, borderWidth: 1.5, spanGaps: true, label: i18n.t('valor anual')}];
       if (t.slope !== null && t.slope !== undefined) {
         ds.push({data: r.years.map(function (x) { return t.intercept + t.slope * (x.year - r.first); }),
           borderColor: '#e8a33d', borderDash: [6, 4], pointRadius: 0, borderWidth: 2, label: 'Sen'});

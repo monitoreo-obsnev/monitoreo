@@ -118,7 +118,7 @@ MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 4
 limit.}
 
 \item{min_coverage}{the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-e.g. 0.5 (the others have none, and the rows get their coverage); default none.}
+e.g. 0.5 (the others have none; the rows always have their coverage); default none.}
 
 \item{where}{only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
 each a variable of the catalog (and sensor) between \code{min} and \code{max}, aggregated over the period of the

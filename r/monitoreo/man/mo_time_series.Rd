@@ -181,7 +181,7 @@ e.g. the NDSI on the left and the NDVI on the right.}
 default each axis goes from the minimum to the maximum of the values of its own variable.}
 
 \item{min_coverage}{the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-e.g. 0.5 (the others have none, and the rows get their coverage); default none.}
+e.g. 0.5 (the others have none; the rows always have their coverage); default none.}
 
 \item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
@@ -195,7 +195,8 @@ metric).}
 \code{"MODIS/061/MYD09A1"}, the NDWI of MODIS of Aqua); default the one of the catalog without collection.}
 }
 \value{
-A data.frame (region, date, value, n_pixels, n_images; with \code{doy}, also year and doy) with the
+A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
+  a valid value; with \code{doy}, also year and doy) with the
   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its

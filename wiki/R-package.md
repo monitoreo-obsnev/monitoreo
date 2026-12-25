@@ -194,7 +194,7 @@ A part of a result keeps these attributes (its title, unit, references, credits,
 | Result | Chart of `mo_plot()` |
 |---|---|
 | `mo_recovery_metrics()` | The series of each feature, the date of the event (black), the reference interval of the affected area (median ± MAD, grey) and its times tINF, tREF and tEQ (dashed) |
-| `mo_anomalies()` | The z of each step (not the value) as bars, below 0 brown and above 0 green, with the lines of ± the threshold; a panel per region |
+| `mo_anomalies()` | The z of each step (not the value) as bars, below 0 brown and above 0 green (blue and red for a temperature, purple and orange for the ARSL), with the lines of ± the threshold; a panel per region |
 | `mo_image_count()` | The valid observations per pixel of each step as bars, and the coverage (fraction of the region with data) as a red line on a right axis from 0 to 1; a panel per region |
 | `mo_area_by_class()` | The hectares of each class in its colour, with its %, a panel per region; with `other_year`, the 15 largest changes from one class to another, in the colour of the class they go to. The colours are in the attribute `classes` (class, label, colour) |
 | `mo_burn_severity()` | The hectares of each class in the colours of its legend, a panel per region; for the RBR, its range in each region (minimum to maximum, p10 to p90 and the median) |
