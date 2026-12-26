@@ -96,9 +96,9 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.158](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.158) · 2026-12-26 · package 0.3.168
 
-- **Earth Engine app** (fix): **Apply parameters** no longer stops with «Invalid select item: monthly» with the GPP and the NPP of MODIS: it takes the annual step, and lists as not applied another step, or a temporal aggregation shorter than a year, that the parameters give. The same with the snow melt-out day, and with the GPP or the NPP as the right axis of a profile by day of the year, which they cannot be.
+- **Earth Engine app** (fix): The button **Apply parameters** no longer stops with «Invalid select item: monthly» with the GPP and the NPP of MODIS: it takes the annual step, and lists as not applied another step, or a temporal aggregation shorter than a year, that the parameters give. The same with the snow melt-out day, and with the GPP or the NPP as the right axis of a profile by day of the year, which they cannot be.
 - **Earth Engine app** (fix): Changing from the snow cover days or the snow melt-out day to another variable no longer leaves the panel with a metric that the new one does not have, which stopped the app.
 
 ### [v0.3.157](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.157) · 2026-12-26 · package 0.3.167
