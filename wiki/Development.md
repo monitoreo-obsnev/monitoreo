@@ -463,7 +463,7 @@ PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/Ma
 each map, the land covers left out or kept and the condition of `where` that every computation sends). The table of the land
 cover masks is the section `landcover` of `catalog.json` (`src/monitoreo/landcover.py`, `landcoverKeep` and the others
 in `gee/core.js`, copied to `gee/catalog.js` by `build.py`); `tests/test_landcover.py` checks it, without Earth Engine,
-and two cases of `tests/test_gee.py`, with it.
+and three cases of `tests/test_gee.py`, with it.
 
 `qgis/test_perimeter_offline.py`, the same way, checks the perimeter of the burned area in the group of the burn
 severity (**Perimeter**, **Burned from** and **smallest**, the RBR without a value refused, the layer of polygons,

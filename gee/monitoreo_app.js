@@ -22028,9 +22028,11 @@ var MonitorEO = (function () {
 			throw new Error('a land cover condition of where needs classes (the land covers to keep) or exclude (those to ' +
 				'leave out)' + (kept ? ', not both' : '') + ', of ' + keys.join(', '));
 		}
-		var names = kept ? [].concat(c.classes) : exclude;
-		names.forEach(function (k) {
-			if (keys.indexOf(k) < 0) throw new Error('unknown land cover ' + k + ': use ' + keys.join(', '));
+		var names = [];  // in any case, each once, as landcover._keys
+		(kept ? [].concat(c.classes) : exclude).forEach(function (name) {
+			var k = String(name).trim().toLowerCase();
+			if (keys.indexOf(k) < 0) throw new Error('unknown land cover ' + name + ': use ' + keys.join(', '));
+			if (names.indexOf(k) < 0) names.push(k);
 		});
 		if (kept && !landcoverCodes(m, names).length) {
 			throw new Error(m.name + ' has no class of ' + names.join(', ') + ': no pixel would be kept');
@@ -27176,7 +27178,8 @@ var MonitorEO = (function () {
 			landcoverKeepOnly: 'Solo los p\u00edxeles de estos usos',
 			landcoverNote: 'Cuentan los p\u00edxeles que esos usos cubren en la mitad o m\u00e1s: se quitan, o son los \u00fanicos que se quedan. ' +
 				'Tambi\u00e9n se quitan donde el mapa no tiene ' +
-				'datos (CORINE fuera de Europa). Qu\u00e9 clases de cada mapa son cada uso: manual, Conceptos.',
+				'datos (CORINE fuera de Europa). Tras un incendio, usa un mapa anterior a \u00e9l. ' +
+				'Qu\u00e9 clases de cada mapa son cada uso: manual, Conceptos.',
 			noLandcover: 'M\u00e1scara de usos del suelo: marca los usos que quitar o con los que quedarse (o desmarca la m\u00e1scara).',
 			whereHeader: 'Solo los p\u00edxeles donde', whereOn: 'una variable est\u00e1 entre dos valores', between: 'entre',
 			whereHelp: 'Para calcular solo en una parte de la regi\u00f3n: los p\u00edxeles donde una variable est\u00e1 entre un m\u00ednimo ' +
@@ -27620,7 +27623,8 @@ var MonitorEO = (function () {
 			landcoverKeepOnly: 'Only the pixels of these land covers',
 			landcoverNote: 'It takes the pixels that those land covers cover in half or more: they are left out, or the only ones kept. ' +
 				'Pixels are also left out where the map has ' +
-				'no data (CORINE outside Europe). Which classes of each map are each land cover: manual, Concepts.',
+				'no data (CORINE outside Europe). After a fire, use a map from before it. ' +
+				'Which classes of each map are each land cover: manual, Concepts.',
 			noLandcover: 'Land cover mask: check the land covers to leave out or to keep (or uncheck the mask).',
 			whereHeader: 'Only the pixels where', whereOn: 'a variable is between two values', between: 'between',
 			whereHelp: 'To compute over only a part of the region: the pixels where a variable is between a min and a ' +
@@ -28050,7 +28054,7 @@ var MonitorEO = (function () {
 		// on a categorical layer (ECOREGION, BIOME): its classes to keep ('classes') or to leave out ('exclude'), by
 		// their codes, and the text of the search of a class by its name
 		whereKeep: 'classes', whereCodes: '', whereFind: '',
-		// the land cover mask, a condition of where: its map, year (null: the default of the map) and land covers left out
+		// the land cover mask, a condition of where: its map, year (null: the default of the map) and what to do with the land covers
 		landcoverOn: false, landcoverMap: 'WorldCover', landcoverYear: null, landcoverUse: 'exclude',
 		landcoverChosen: {exclude: ['water', 'built'], classes: []},  // the land covers checked to leave out, and to keep
 		mapMetric: 'median', temporal: 'period', interannual: 'mean', mapLayer: 'index',  // index, rgb or both

@@ -3343,6 +3343,9 @@ class MonitorEODock(QDockWidget):
 				c['max'].setText(number(cond.get('max')))
 			c['on'].setChecked(True)
 		cover = value['landcover']
+		if cover is not None and cover.get('classes') and cover.get('exclude'):  # refused by landcover.check, and here
+			out.append(missing('where', cover, 'a land cover condition takes classes or exclude, not both'))
+			cover = None
 		self.landcover_box.setChecked(cover is not None)
 		if cover is not None:
 			out += self.choose(self.landcover_map, cover_key(cover.get('landcover')), 'where.landcover')
@@ -3350,8 +3353,6 @@ class MonitorEODock(QDockWidget):
 			if cover.get('year') not in (None, '') and self.landcover_year.currentData() != int(cover['year']):
 				out.append(missing('where.year', cover['year'], 'not a year of the land cover map in the panel'))
 			use = 'classes' if landcover.keeps(cover) else 'exclude'
-			if use == 'classes' and cover.get('exclude'):  # refused by landcover.check: never one of them in silence
-				out.append(missing('where.exclude', cover['exclude'], 'a land cover condition takes classes or exclude, not both'))
 			self.landcover_use.setCurrentIndex(item_index(self.landcover_use, use))
 			names = cover.get(use) or []
 			names = [names] if isinstance(names, str) else list(names)

@@ -143,7 +143,7 @@ de cada mapa en cada uso; [Conceptos](Conceptos#máscara-de-usos-del-suelo)):
 ```r
 sin_agua <- list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))
 mo_time_series(sn, "NDVI", "Sentinel-2", "2018-01-01", "2024-12-31", step = "annual", where = sin_agua)
-solo_bosque <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # los píxeles con la mitad o más
+solo_arboles <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # los píxeles con la mitad o más
 ```
 
 ## 3. Serie temporal

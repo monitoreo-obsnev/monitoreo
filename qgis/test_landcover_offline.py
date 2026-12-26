@@ -158,6 +158,15 @@ s = QgsSettings()
 assert s.value('MonitorEO/landcover_on') == 'true' and s.value('MonitorEO/landcover_map') == 'CORINE'
 assert s.value('MonitorEO/landcover_exclude') == 'cropland'
 assert s.value('MonitorEO/landcover_use') == 'classes' and s.value('MonitorEO/landcover_classes') == 'trees'
+# and a new panel starts with them: to keep the trees, and apart, the cropland to leave out
+plugin.unload()
+plugin = monitoreo_qgis.classFactory(iface)
+plugin.initGui()
+plugin.toggle(True)
+dock = plugin.dock
+assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}, dock.landcover_args()
+dock.landcover_use.setCurrentIndex(dock.landcover_use.findData('exclude'))
+assert dock.landcover_args()['exclude'] == ['cropland']
 for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):
 	s.remove('MonitorEO/' + key)
 plugin.unload()

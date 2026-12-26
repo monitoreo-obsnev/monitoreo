@@ -15,7 +15,7 @@ pixel of the result is left out when the land covers excluded cover half of it o
 classes, together, cover half of it or more, as the conditions on a categorical layer (monitoreo.categorical). On pixels
 more than twice as big as those of the map, that is the share of its pixels of the map; otherwise, the class of the map
 at the pixel. It is also left out where the map has no data (e.g. CORINE outside Europe), as the other conditions of
-where. The zones of region_stats by a land cover map (check_zones) are different: each pixel is of its most frequent
+where: on a pixel partly out of the map, the share is that of its part with data. The zones of region_stats by a land cover map (check_zones) are different: each pixel is of its most frequent
 land cover, which may cover less than half of it.
 
 The broad land covers are the classes of Dynamic World. The classes of ESA WorldCover go to them as Venter et al.
@@ -101,9 +101,10 @@ def check(condition):
 		raise ValueError("a land cover condition of where needs classes (the land covers to keep) or exclude (those to leave "
 		                 f"out){', not both' if given else ''}, of {', '.join(keys)}")
 	names = [given[0]] if isinstance(given[0], str) else given[0]
-	if not isinstance(names, (list, tuple)):
-		raise ValueError(f"the land covers of a condition of where are a list, e.g. [\"trees\"], not {names!r}")
-	names = _keys(names)
+	try:
+		names = _keys(names)
+	except TypeError:  # a number: not a list
+		raise ValueError(f"the land covers of a condition of where are a list, e.g. [\"trees\"], not {names!r}") from None
 	if keeps(condition) and not codes(m, names):
 		raise ValueError(f"{m['name']} has no class of {', '.join(names)}: no pixel would be kept")
 	return m, year, names
@@ -316,5 +317,6 @@ def describe(lang='en'):
 		                    'dataset': m.get('dataset'), 'how': m.get('how', ''), 'crosswalk': m.get('crosswalk', ''),
 		                    'classes': {c['key']: by.get(c['key'], []) for c in classes()}})
 	out['rule'] = ('A pixel of the result is left out when the land covers of exclude cover half of it or more, or kept '
-	               'when those of classes cover half of it or more; it is left out where the map has no data.')
+	               'when those of classes cover half of it or more; it is left out where the map has no data. The zones of region_stats '
+	               'are different: each pixel is of its most frequent land cover.')
 	return out

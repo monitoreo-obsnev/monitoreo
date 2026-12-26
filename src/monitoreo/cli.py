@@ -834,7 +834,7 @@ def _main(argv):
 	p.add_argument('--limit', type=int, help='at most this number of datasets (default: all)')
 	p.add_argument('--lang', default='en', choices=('en', 'es'), help='language of the names of the themes')
 	p = sub.add_parser('landcover', help='the land cover maps of the land cover masks (--where with landcover, year and '
-	                                     'exclude), their years and the classes of each map in each broad land cover '
+	                                     'exclude or classes), their years and the classes of each map in each broad land cover '
 	                                     '(without Earth Engine)')
 	p.add_argument('--map', help='only this map: its classes in each broad land cover')
 	p.add_argument('--lang', default='en', choices=('en', 'es'), help='language of the names of the land covers')

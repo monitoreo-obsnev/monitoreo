@@ -737,7 +737,8 @@ mo_community_themes <- function(lang = "en") {
 #' bodies and the built-up areas), or keeps only those of some (e.g. the forests), their years, and the broad land
 #' covers common to all of them with the classes of each map in each one (the table of correspondences of MonitorEO), without Earth Engine. A pixel of a result is left
 #' out when the land covers of \code{exclude} cover half of it or more, or kept when those of \code{classes} do; it is
-#' left out where the map has no data (CORINE outside Europe).
+#' left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
+#' use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
 #' @param lang language of the names of the land covers: \code{"en"} or \code{"es"}.
 #' @return A list: \code{classes} (a data.frame: key, for \code{exclude} or \code{classes}; name, in \code{lang}; help, what it
 #'   includes), \code{maps} (a list of the maps: key, for \code{landcover}; name; resolution_m; coverage; years;

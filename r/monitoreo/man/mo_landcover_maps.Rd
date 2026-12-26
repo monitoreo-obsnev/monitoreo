@@ -20,7 +20,8 @@ The land cover maps with which a condition of \code{where} leaves out the pixels
 bodies and the built-up areas), or keeps only those of some (e.g. the forests), their years, and the broad land
 covers common to all of them with the classes of each map in each one (the table of correspondences of MonitorEO), without Earth Engine. A pixel of a result is left
 out when the land covers of \code{exclude} cover half of it or more, or kept when those of \code{classes} do; it is
-left out where the map has no data (CORINE outside Europe).
+left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
+use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
 }
 \examples{
 \dontshow{if (reticulate::py_module_available("monitoreo")) withAutoprint(\{ # examplesIf}

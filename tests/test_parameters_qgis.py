@@ -883,7 +883,8 @@ def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch
 	assert panel.put_where({'conditions': [], 'landcover': only}, True, 'where') == []
 	assert panel.landcover_use.currentData() == 'classes' and panel.landcover_classes.checked == {'trees'}
 	reports = panel.put_where({'conditions': [], 'landcover': dict(only, exclude=['water'])}, True, 'where')
-	assert [r['name'] for r in reports] == ['where.exclude'] and 'not both' in reports[0]['reason']
+	assert [r['name'] for r in reports] == ['where'] and 'not both' in reports[0]['reason']
+	assert not panel.landcover_box.isChecked()  # the condition is refused whole, as in the Earth Engine app
 
 
 def test_cloud_score_also_while_the_variable_greys_it_out(plugin, monkeypatch, tmp_path):

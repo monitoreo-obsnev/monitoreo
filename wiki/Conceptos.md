@@ -2316,8 +2316,8 @@ import monitoreo as mo
 sin_agua_ni_pueblos = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual',
                where=sin_agua_ni_pueblos)
-solo_bosque = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
-mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=solo_bosque)
+solo_arboles = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
+mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=solo_arboles)
 ```
 
 | `landcover` | Mapa | Píxel | Cobertura | Años | Qué mapa del año |
@@ -2329,17 +2329,22 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 
 - `year` es un año del mapa (por defecto el último; en Dynamic World, el último año completo). Elige el más cercano al
   periodo del resultado: un mapa es la foto de un año, y los usos cambian (un embalse nuevo, un barrio nuevo, un
-  incendio).
+  incendio). **Para estudiar un incendio, una tala u otra perturbación, usa un mapa de un año anterior a ella**: en uno
+  posterior, el bosque quemado puede ser suelo desnudo (la clase 334 de CORINE) o matorral, y `'classes': ['trees']`
+  quitaría justo los píxeles que estudias.
 - `exclude` (los usos que quitar) o `classes` (los únicos que conservar), uno de los dos: una lista de `water`, `trees`,
   `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` y `snow`.
 - Con `exclude`, un píxel del resultado queda fuera cuando los usos excluidos, sumados, cubren **la mitad o más de él**;
   con `classes`, se conserva cuando los usos elegidos, sumados, cubren **la mitad o más de él**. En píxeles más del doble
   de grandes que los del mapa (MODIS a 250 m con un mapa de 10 m), cuenta la fracción de sus píxeles del mapa; si no, la
-  clase del mapa en el píxel. Por ejemplo, un píxel de 1 km con un 45 % de bosque, un 30 % de matorral y un 25 % de
+  clase del mapa en el píxel. En un píxel que el mapa solo cubre en parte (el borde de CORINE), la fracción es la de su
+  parte con datos. Por ejemplo, un píxel de 1 km con un 45 % de árboles, un 30 % de matorral y un 25 % de
   cultivo no está en `'classes': ['trees']`, pero sí en `'classes': ['trees', 'shrubland']`.
+- `trees` es más amplio que «bosque»: incluye el matorral boscoso de transición de CORINE (324) y las sabanas arboladas de
+  MODIS, y no las dehesas (244), que son cultivos (ver [la tabla](#la-tabla-de-correspondencias)).
 - Con `classes`, los píxeles que mezclan muchos usos, sin ninguno en la mitad, no están en ninguno: los resultados de cada
   uso por separado no suman la región entera. Y un píxel conservado puede tener hasta la mitad de otros usos, así que su
-  valor no es de bosque puro. Para comparar usos en una sola tabla están las
+  valor no es de árboles puros. Para comparar usos en una sola tabla están las
   [zonas](#gradientes-franjas-de-altitud-y-perfiles), que usan otra regla: el uso más frecuente de cada píxel.
 - Donde el mapa **no tiene datos**, los píxeles quedan fuera, como con las demás condiciones: CORINE fuera de Europa no
   deja nada.
@@ -2389,7 +2394,7 @@ de **Land covers** en QGIS) da sus nombres. Cómo pasan las clases de cada mapa 
 | Línea de órdenes | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` o `"classes": ["trees"]`; `monitoreo landcover` (y `monitoreo landcover --map CORINE`) los lista |
 | R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` o `classes = "trees"`; `mo_landcover_maps()` los lista |
 | Asistente | pídelo: *"NDVI de 2023 en la provincia de Granada sin las masas de agua ni los pueblos"*, *"solo los bosques"* |
-| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**) si quitar los usos (**Leave out these land covers**) o quedarse solo con ellos (**Keep only these land covers**), y cuáles (**Land covers**; su ⓘ lista las clases del mapa en cada uno) |
+| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**), si quitar los usos (**Leave out these land covers**) o quedarse solo con ellos (**Keep only these land covers**), y cuáles (**Land covers**; su ⓘ lista las clases del mapa en cada uno) |
 | App de Earth Engine | **Máscara de usos del suelo**, antes del tema: **Quitar algunos usos del suelo o quedarse solo con ellos**, y luego el mapa, su año, qué hacer con los usos y cuáles (con las clases del mapa en cada uno) |
 
 Referencias de los mapas: Zanaga et al. (2021), [ESA WorldCover 10 m 2020 v100](https://doi.org/10.5281/zenodo.5571936);

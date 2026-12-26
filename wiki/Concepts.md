@@ -2278,8 +2278,8 @@ import monitoreo as mo
 no_water_nor_towns = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual',
                where=no_water_nor_towns)
-only_forest = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
-mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=only_forest)
+only_trees = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
+mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=only_trees)
 ```
 
 | `landcover` | Map | Pixel | Coverage | Years | Which map of the year |
@@ -2291,17 +2291,22 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 
 - `year` is a year of the map (by default its last one; for Dynamic World, the last whole year). Choose the one
   closest to the period of the result: a map is a picture of one year, and land covers change (a new reservoir, a new
-  neighbourhood, a fire).
+  neighbourhood, a fire). **To study a fire, a felling or another disturbance, use a map of a year before it**: in a
+  later one, the burned forest may be bare ground (the class 334 of CORINE) or shrubland, and `'classes': ['trees']`
+  would leave out the very pixels you study.
 - `exclude` (the land covers to leave out) or `classes` (the only ones to keep), one of the two: a list of `water`,
   `trees`, `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` and `snow`.
 - With `exclude`, a pixel of the result is left out when the land covers excluded, together, cover **half of it or
   more**; with `classes`, it is kept when the land covers chosen, together, cover **half of it or more**. On pixels more
   than twice as big as those of the map (MODIS at 250 m with a map of 10 m), that is the share of its pixels of the map;
-  otherwise, the class of the map at the pixel. For example, a pixel of 1 km with 45 % of forest, 30 % of shrubland and
+  otherwise, the class of the map at the pixel. On a pixel only partly covered by the map (the edge of CORINE), the
+  share is that of its part with data. For example, a pixel of 1 km with 45 % of trees, 30 % of shrubland and
   25 % of crops is not in `'classes': ['trees']`, but it is in `'classes': ['trees', 'shrubland']`.
+- `trees` is broader than "forest": it includes the transitional woodland-shrub of CORINE (324) and the woody savannas of
+  MODIS, and not the dehesas (244), which are cropland (see [the table](#the-table-of-correspondences)).
 - With `classes`, the pixels that mix many land covers, none of them in half of it, are in none: the results of each land
   cover on its own do not add up to the whole region. And up to half of a pixel kept can be of other land covers, so its
-  value is not that of pure forest. To compare land covers in one table there are the
+  value is not that of trees alone. To compare land covers in one table there are the
   [zones](#gradients-elevation-bands-and-profiles), which use another rule: the most frequent land cover of each pixel.
 - Where the map has **no data**, the pixels are left out, as with the other conditions: CORINE outside Europe leaves
   nothing.

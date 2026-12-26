@@ -266,9 +266,10 @@ its variable aggregated over the period of the result (or its own "period": [sta
 the same mask for every step of a series or a trend and, in the comparisons, over the reference period. A condition of
 where can also be a land cover mask, which leaves out the pixels of some broad land covers (water, trees, grassland,
 wetland, cropland, shrubland, built, bare, snow) after a land cover map of a year: {"landcover": "CORINE", "year": 2018,
-"exclude": ["water", "built"]}, or keeps only those of some: "classes": ["trees"] (landcover_maps lists the maps, ESA WorldCover, Dynamic World, CORINE Land Cover and
+"exclude": ["water", "built"]}, or keeps only those of some: "classes": ["trees"], the pixels that they cover in half or more (not
+the most frequent land cover of each pixel, as the zones of region_stats, so their pixels differ) (landcover_maps lists the maps, ESA WorldCover, Dynamic World, CORINE Land Cover and
 MODIS MCD12Q1, their years and coverage, and the classes of each map in each land cover); choose the map and year
-closest to the period of the result, and CORINE only in Europe. Dates are YYYY-MM-DD; season is ["MM-DD", "MM-DD"] (e.g. summer of each year).
+closest to the period of the result (after a fire or a felling, one from before it), and CORINE only in Europe. Dates are YYYY-MM-DD; season is ["MM-DD", "MM-DD"] (e.g. summer of each year).
 Long series over big regions take minutes: use step "monthly" or "annual", or export_time_series_to_drive.
 Without a project of the user (EE_PROJECT or connect) the tools compute with the shared account of MonitorEO, which
 cannot export to Google Drive: the exports need the user's own Earth Engine account and project. With the shared

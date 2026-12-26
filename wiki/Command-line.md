@@ -237,7 +237,7 @@ monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389011}' --start
 ```
 
 To keep only some land covers, `"classes"` instead of `"exclude"`: `'[{"landcover": "CORINE", "year": 2018, "classes":
-["trees"]}]'` keeps the pixels with half or more of forest.
+["trees"]}]'` keeps the pixels with half or more of trees.
 
 Only in the wet valley bottoms (the topographic wetness index, a fixed layer like the elevation, of 10 or more), and
 only in the Mediterranean biome of Spain: a condition on a categorical layer (`ECOREGION`, `BIOME`) takes no `min` or

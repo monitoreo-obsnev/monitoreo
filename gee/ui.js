@@ -69,7 +69,8 @@
 			landcoverKeepOnly: 'Solo los píxeles de estos usos',
 			landcoverNote: 'Cuentan los píxeles que esos usos cubren en la mitad o más: se quitan, o son los únicos que se quedan. ' +
 				'También se quitan donde el mapa no tiene ' +
-				'datos (CORINE fuera de Europa). Qué clases de cada mapa son cada uso: manual, Conceptos.',
+				'datos (CORINE fuera de Europa). Tras un incendio, usa un mapa anterior a él. ' +
+				'Qué clases de cada mapa son cada uso: manual, Conceptos.',
 			noLandcover: 'Máscara de usos del suelo: marca los usos que quitar o con los que quedarse (o desmarca la máscara).',
 			whereHeader: 'Solo los píxeles donde', whereOn: 'una variable está entre dos valores', between: 'entre',
 			whereHelp: 'Para calcular solo en una parte de la región: los píxeles donde una variable está entre un mínimo ' +
@@ -513,7 +514,8 @@
 			landcoverKeepOnly: 'Only the pixels of these land covers',
 			landcoverNote: 'It takes the pixels that those land covers cover in half or more: they are left out, or the only ones kept. ' +
 				'Pixels are also left out where the map has ' +
-				'no data (CORINE outside Europe). Which classes of each map are each land cover: manual, Concepts.',
+				'no data (CORINE outside Europe). After a fire, use a map from before it. ' +
+				'Which classes of each map are each land cover: manual, Concepts.',
 			noLandcover: 'Land cover mask: check the land covers to leave out or to keep (or uncheck the mask).',
 			whereHeader: 'Only the pixels where', whereOn: 'a variable is between two values', between: 'between',
 			whereHelp: 'To compute over only a part of the region: the pixels where a variable is between a min and a ' +
@@ -943,7 +945,7 @@
 		// on a categorical layer (ECOREGION, BIOME): its classes to keep ('classes') or to leave out ('exclude'), by
 		// their codes, and the text of the search of a class by its name
 		whereKeep: 'classes', whereCodes: '', whereFind: '',
-		// the land cover mask, a condition of where: its map, year (null: the default of the map) and land covers left out
+		// the land cover mask, a condition of where: its map, year (null: the default of the map) and what to do with the land covers
 		landcoverOn: false, landcoverMap: 'WorldCover', landcoverYear: null, landcoverUse: 'exclude',
 		landcoverChosen: {exclude: ['water', 'built'], classes: []},  // the land covers checked to leave out, and to keep
 		mapMetric: 'median', temporal: 'period', interannual: 'mean', mapLayer: 'index',  // index, rgb or both

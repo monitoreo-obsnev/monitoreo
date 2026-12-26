@@ -207,7 +207,7 @@ maps, their years and the classes of each map in each land cover; [Concepts](Con
 ```python
 no_water = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series(sn, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=no_water)
-only_forest = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]  # the pixels with half or more of it
+only_trees = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]  # the pixels with half or more of it
 ```
 
 ## 4. Time series

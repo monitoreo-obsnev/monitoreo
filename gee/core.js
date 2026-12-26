@@ -2452,9 +2452,11 @@ var MonitorEO = (function () {
 			throw new Error('a land cover condition of where needs classes (the land covers to keep) or exclude (those to ' +
 				'leave out)' + (kept ? ', not both' : '') + ', of ' + keys.join(', '));
 		}
-		var names = kept ? [].concat(c.classes) : exclude;
-		names.forEach(function (k) {
-			if (keys.indexOf(k) < 0) throw new Error('unknown land cover ' + k + ': use ' + keys.join(', '));
+		var names = [];  // in any case, each once, as landcover._keys
+		(kept ? [].concat(c.classes) : exclude).forEach(function (name) {
+			var k = String(name).trim().toLowerCase();
+			if (keys.indexOf(k) < 0) throw new Error('unknown land cover ' + name + ': use ' + keys.join(', '));
+			if (names.indexOf(k) < 0) names.push(k);
 		});
 		if (kept && !landcoverCodes(m, names).length) {
 			throw new Error(m.name + ' has no class of ' + names.join(', ') + ': no pixel would be kept');

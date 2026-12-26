@@ -96,6 +96,7 @@ def test_a_condition_checked():
 	assert (m['key'], year, kept) == ('CORINE', 2018, ['trees'])
 	assert landcover.check(dict(ONLY_TREES, classes='Trees'))[2] == ['trees']  # one land cover, in any case
 	assert landcover.check(dict(ONLY_TREES, exclude=[]))[2] == ['trees']  # an empty exclude is none
+	assert landcover.check(dict(NO_WATER, exclude={'water'}))[2] == ['water']  # a set too
 
 
 def test_a_land_cover_that_the_map_does_not_have(monkeypatch):
@@ -308,6 +309,7 @@ def test_the_titles_name_the_filter():
 def test_the_same_in_the_app():
 	"""gee/core.js with the table of catalog.js gives the same checks, classes, years and texts as this package."""
 	conditions = [NO_WATER, ONLY_TREES, {'landcover': 'DynamicWorld', 'year': 2020, 'classes': ['trees', 'shrubland', 'bare']},
+	              dict(ONLY_TREES, classes=['Trees', 'trees ', 'Bare']),  # in any case, each once
 	              {'landcover': 'MODIS', 'year': 2010, 'classes': [c['key'] for c in landcover.classes()][1:]}, {'landcover': 'worldcover', 'exclude': ['water']},
 	              {'landcover': 'Dynamic World', 'year': 2020, 'exclude': ['built', 'snow']},
 	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['cropland', 'trees']}, ONLY_BUILT,
@@ -347,6 +349,41 @@ def test_the_same_in_the_app():
 	assert all(app['errors'])
 	assert 'period' not in app['pinned'][0] and app['pinned'][1]['period'] == ['2020-01-01', '2020-12-31']
 	assert (app['maps'], app['classes']) == (len(landcover.maps()), len(landcover.classes()))
+
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_half_of_the_pixel_or_more_in_the_app():
+	"""landcoverKeep of gee/core.js with a fake ee: the same pixels as landcover.keep above, also at exactly half."""
+	script = """
+	var fs = require('fs'), vm = require('vm'), path = require('path');
+	function image(v) {
+		var o = {value: v};
+		['remap', 'reduceResolution', 'updateMask', 'mask', 'select', 'mode'].forEach(function (f) {
+			o[f] = function () { return o; };
+		});
+		o.gte = function (x) { return image(v >= x); };
+		o.lt = function (x) { return image(v < x); };
+		o.and = function (other) { return image(Boolean(v) && Boolean(other.value)); };
+		return o;
+	}
+	var share;
+	global.ee = {Image: function (x) { return image(typeof x === 'number' ? x : share); }, Reducer: {mean: function () {}}};
+	['catalog.js', 'core.js'].forEach(function (f) {
+		vm.runInThisContext(fs.readFileSync(path.join(%r, f), 'utf8'), {filename: f});
+	});
+	console.log(JSON.stringify([0, 0.49, 0.5, 0.51, 1].map(function (s) {
+		share = s;
+		return ['classes', 'exclude'].map(function (use) {
+			var c = {landcover: 'CORINE', year: 2018};
+			c[use] = ['trees'];
+			return global.MonitorEO.landcoverKeep(c, null, 1000).value;
+		});
+	})));
+	""" % GEE
+	run = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	assert json.loads(run.stdout) == [[False, True], [False, True], [True, False], [True, False], [True, False]]
 
 
 STEPS = r"""

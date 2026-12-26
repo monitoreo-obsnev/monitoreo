@@ -98,7 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 
-- **All tools**: The land cover mask can also keep only some land covers, with `classes` instead of `exclude`: `{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}` keeps the pixels that forest covers in half or more. In the QGIS plugin, **Keep only these land covers** in the group **Land cover mask**; in the Earth Engine app, **Only the pixels of these land covers**. The titles say it («only trees, CORINE 2018»), and `exclude` does not change.
+- **All tools**: The land cover mask can also keep only some land covers, with `classes` instead of `exclude`: `{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}` keeps the pixels that trees cover in half or more. In the QGIS plugin, **Keep only these land covers** in the group **Land cover mask**; in the Earth Engine app, **Only the pixels of these land covers**. The titles say it («only trees, CORINE 2018»), and `exclude` does not change.
 
 ### [v0.3.158](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.158) · 2026-12-26 · package 0.3.168
 
