@@ -413,7 +413,9 @@ leen todas las herramientas de MonitorEO ([Conceptos](Conceptos#parámetros-de-u
   fichero, como `{"file": ...}` de Python, R o la línea de órdenes, o un país), un valor que una lista no tiene. Un
   perímetro oficial (`effis_id`, `ems`, un `wfs` o una `url`) dice que la app no descarga perímetros y dónde calcularlo
   (QGIS, Python, R, `monitoreo run`) o que se pegue su GeoJSON. Un ángulo cenital de visión para una variable que no es
-  el NDWI o el LSWI diario de MODIS, en ninguno de los dos ejes, sale también en la lista. Si el JSON es de otra versión, lo dice.
+  el NDWI o el LSWI diario de MODIS, en ninguno de los dos ejes, sale también en la lista.
+  Un paso o una agregación temporal de menos de un año para una variable con un valor por año (GPP, NPP, el día de
+  desaparición de la nieve) sale en la lista, y el panel toma el paso anual o todo el periodo. Si el JSON es de otra versión, lo dice.
 - La app calcula en pantalla: un GeoTIFF o una tabla de las otras herramientas (`download_image`, `download_trend`...)
   se aplica como su mapa (`map_layer`, `trend_map`...), y la lista lo dice.
 - Los colores van también en el JSON: `percentiles`, `vmin` y `vmax` de **Colour range** en el mapa, el color verdadero,

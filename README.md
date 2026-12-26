@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Earth Engine app** (fix): **Apply parameters** no longer stops with «Invalid select item: monthly» with the GPP and the NPP of MODIS: it takes the annual step, and lists as not applied another step, or a temporal aggregation shorter than a year, that the parameters give. The same with the snow melt-out day, and with the GPP or the NPP as the right axis of a profile by day of the year, which they cannot be.
+- **Earth Engine app** (fix): Changing from the snow cover days or the snow melt-out day to another variable no longer leaves the panel with a metric that the new one does not have, which stopped the app.
+
 ### [v0.3.157](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.157) · 2026-12-26 · package 0.3.167
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The standardized anomalies and the recovery after a disturbance leave out the sums with data in only a part of their days, as the trends and the comparisons of periods already did, instead of showing them as a drought: with TerraClimate, which ends in December 2024, the rain of October 2024 to September 2025 was the strongest dry episode of its series.

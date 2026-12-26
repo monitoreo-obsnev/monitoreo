@@ -461,6 +461,7 @@
 			inResults: 'se da en los resultados de la severidad (Perímetro de la superficie quemada)',
 			twoPeriods: '%s compara dos periodos: burn_severity (Severidad de un incendio)',
 			withDates: 'el eje derecho es una variable del catálogo con fechas',
+			noDaysOfYear: '%s tiene una imagen por año: no hay valores por día del año para el eje derecho',
 			noSource: 'sin variable ni ID de los datos'
 		},
 		en: {
@@ -900,6 +901,7 @@
 			inResults: 'given in the results of the severity (Perimeter of the burned area)',
 			twoPeriods: '%s compares two periods: burn_severity (Burn severity of a fire)',
 			withDates: 'the right axis is a variable of the catalog with dates',
+			noDaysOfYear: '%s has one image per year: it has no values by day of the year for the right axis',
 			noSource: 'without a variable or the ID of the data'
 		}
 	};
@@ -5896,9 +5898,26 @@
 			}
 			choose(name, options[name], METRICS, set, skip);
 		}
+		// the step, one of ITEMS: annual for a variable with one value per year (oneAYear), as services.with_defaults;
+		// another one given is said, with the reason of the services (its list in the panel has only the annual one)
+		var of = e || entry(), yearly = oneAYear(of);
+		function refused(name) {
+			try {
+				mo.checkStep(of.metric, lower(o[name]), of);
+			} catch (err) {
+				skip(name, err.message || String(err));
+				return true;
+			}
+			return false;
+		}
+		function step(items, set) {
+			if (yearly && o.step !== undefined) refused('step');
+			choose('step', yearly ? 'annual' : options.step, items, set, skip);
+		}
 		function mapOptions() {
 			metric('metric', function (m) { state.mapMetric = m; });
-			choose('temporal', options.temporal, mo.TEMPORAL, function (v) { state.temporal = v; }, skip);
+			if (yearly && o.temporal !== undefined && refused('temporal')) state.temporal = 'period';
+			else choose('temporal', options.temporal, mo.TEMPORAL, function (v) { state.temporal = v; }, skip);
 			choose('interannual', options.interannual, METRICS, function (v) { state.interannual = v; }, skip);
 		}
 		function part() {  // of the year of the trends: none for the year (or 0, its only part: trends.parts)
@@ -5980,19 +5999,18 @@
 			if (!state.zOn && o.detrend) skip('detrend', 'detrend is for the comparison in standardized anomalies (z true)');
 		}
 		if (analysis === 'timelapse') {
-			choose('step', options.step, mo.ANIMATION_STEPS, function (v) { state.animStep = v; }, skip);
+			step(mo.ANIMATION_STEPS, function (v) { state.animStep = v; });
 			metric('metric', function (m) { state.animMetric = m; });
 		}
-		if (analysis === 'image_count') choose('step', options.step, mo.STEPS, function (v) { state.step = v; }, skip);
+		if (analysis === 'image_count') step(mo.STEPS, function (v) { state.step = v; });
 		if (analysis === 'time_series' || analysis === 'compare_series' || analysis === 'anomalies') {
-			choose('step', options.step, analysis !== 'compare_series' ? mo.STEPS : mo.TREND_STEPS,
-				function (v) { state.step = v; }, skip);
+			step(analysis !== 'compare_series' ? mo.STEPS : mo.TREND_STEPS, function (v) { state.step = v; });
 			metric('metric', function (m) { state.stepMetric = m; });
 			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
 		}
 		if (analysis === 'recovery_metrics') {  // its event, step, reference years, equilibrium and control ring
 			if (o.event !== undefined) state.recoveryEvent = String(o.event);
-			choose('step', options.step, Object.keys(mo.STEPS_PER_YEAR), function (v) { state.recoveryStep = v; }, skip);
+			step(Object.keys(mo.STEPS_PER_YEAR), function (v) { state.recoveryStep = v; });
 			metric('metric', function (m) { state.stepMetric = m; });
 			choose('stat', options.stat, STATS, function (v) { state.stat = v; }, skip);
 			state.recoveryRef = String(o.reference_years !== undefined ? o.reference_years : 3);
@@ -6048,6 +6066,7 @@
 					var oe = mo.findEntry(o.other_variable, o.other_sensor !== undefined ? o.other_sensor :
 						e && !e.custom ? e.sensor : null, o.other_collection !== undefined ? o.other_collection : null);
 					if (oe.static || oe.two_periods) throw new Error(t('withDates'));
+					if (mo.isYearly(oe)) throw new Error(fmt(t('noDaysOfYear'), oe.index));  // not in its list
 					state.doyOther = oe.ref;
 					if (state.doyBetween === 'years') state.doyBetween = 'median';
 				} catch (err) {
@@ -6074,7 +6093,7 @@
 			}
 		}
 		if (analysis === 'trend_table' || analysis === 'trend_map') {
-			choose('step', options.step, mo.TREND_STEPS, function (v) { state.trendStep = v; }, skip);
+			step(mo.TREND_STEPS, function (v) { state.trendStep = v; });
 			metric('metric', function (m) { state.trendMetric = m; });
 			choose('test', options.test, mo.TREND_TESTS, function (v) { state.trendTest = v; }, skip);
 			state.deseasonalize = false;
@@ -6175,7 +6194,7 @@
 				mapOptions();
 			} else if (o.trend) {
 				state.areaKind = 'trend';
-				choose('step', options.step, mo.TREND_STEPS, function (v) { state.trendStep = v; }, skip);
+				step(mo.TREND_STEPS, function (v) { state.trendStep = v; });
 				part();
 				options.metric = o.metric !== undefined ? o.metric : 'mean';  // that of each year, as trend_map
 				metric('metric', function (m) { state.trendMetric = m; });
@@ -6342,7 +6361,18 @@
 		'recovery', 'fire', 'params', 'about'];
 	var built = false;
 
+	// The metrics chosen that the variable has not: those of the snow days and of the snow melt-out day ('days', 'melt'),
+	// left by such a variable (setVariable), go back to the first ones (Earth Engine stops at a list without its value)
+	function resetMetrics() {
+		if (entry().metric) return;
+		var first = {mapMetric: 'median', stepMetric: 'mean', trendMetric: 'mean', animMetric: 'median'};
+		Object.keys(first).forEach(function (k) {
+			if (METRICS.indexOf(state[k]) < 0) state[k] = first[k];
+		});
+	}
+
 	function render() {
+		resetMetrics();
 		queryButton.setLabel(t(querying ? 'queryOn' : 'query'));  // in the language of the panel
 		if (!built) {  // once: the top and the sections, in their order
 			controls.add(top);
