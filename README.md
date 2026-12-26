@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.157](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.157) · 2026-12-26 · package 0.3.167
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The standardized anomalies and the recovery after a disturbance leave out the sums with data in only a part of their days, as the trends and the comparisons of periods already did, instead of showing them as a drought: with TerraClimate, which ends in December 2024, the rain of October 2024 to September 2025 was the strongest dry episode of its series.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The primary production of MODIS (GPP and NPP, one image per year, dated on its 1 January) no longer gives empty results without saying why: its step is annual by default, and the only one in the lists, and a shorter step, or a season or a period without a 1 January, is an error that says what to do. A warning names the years of the period that have no data for that reason.
