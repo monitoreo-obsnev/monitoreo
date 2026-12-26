@@ -182,7 +182,8 @@ Opciones: `--step` (`daily`, `16-day`, `monthly`, `annual`), `--metric` (en el t
 coeficiente de variación en %, ver [Conceptos](Conceptos#desviación-típica-y-coeficiente-de-variación)), `--scale`
 (píxel en metros; por defecto el de los datos, o mayor en regiones grandes: de 1 a 10 km en un
 [área grande](Conceptos#áreas-grandes)), `--csv` y `--png`. Sin `--metric` ni `--step`, `mean` y `monthly`, pero una variable con una sola métrica la toma: la
-media de SCF y CF, los días de SCD y el día de fusión de SMOD, este con `--step annual` (uno por año).
+media de SCF y CF, los días de SCD y el día de fusión de SMOD, este con `--step annual` (uno por año). La GPP
+y la NPP, con una imagen por año, toman también `--step annual` ([Conceptos](Conceptos#gpp-y-npp-producción-primaria-bruta-y-neta)).
 
 Si el periodo empieza antes de la primera imagen de los datos, o termina después de la última de datos que terminaron,
 la orden lo dice en una línea `WARNING:` antes de calcular (un periodo que termina antes de la primera imagen, cae entre

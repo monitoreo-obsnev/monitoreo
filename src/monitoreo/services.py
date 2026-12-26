@@ -112,10 +112,21 @@ def only_metric(variable, sensor=None, collection=None):
 	return None if e.get('static') else e.get('metric')
 
 
+def is_yearly(variable, sensor=None, collection=None):
+	"""Whether VARIABLE of the catalog (and SENSOR, COLLECTION) has one image per year (composite.is_yearly: GPP, NPP)."""
+	if not variable or '/' in str(variable):
+		return False
+	try:
+		return composite.is_yearly(catalog.find(variable, sensor, collection))
+	except (KeyError, ValueError):
+		return False
+
+
 def with_defaults(sig, args, kwargs, defaults=None):
 	"""ARGS and KWARGS of a call to a function of signature SIG (with variable and metric) with the metric and the step
 	not given, or given as None, chosen: those of a variable with an only metric (only_metric: SCF mean, SCD days, SMOD
-	melt...) and, for the snow melt-out day, one per year, the step annual; else, where given as None, DEFAULTS (a
+	melt...) and, for the snow melt-out day and the variables with one image per year (is_yearly: GPP, NPP), the step
+	annual; else, where given as None, DEFAULTS (a
 	dictionary, default those of SIG). So the default metric and step of a tool never refuse such a variable."""
 	params = sig.parameters
 	if 'metric' not in params or 'variable' not in params:
@@ -130,8 +141,10 @@ def with_defaults(sig, args, kwargs, defaults=None):
 	only = only_metric(a.get('variable'), a.get('sensor'), a.get('collection') or source.get('collection'))
 	if a.get('metric') is None and (only or 'metric' in a):
 		a['metric'] = only or defaults.get('metric')
-	if step and (composite.is_melt(a.get('metric')) or 'step' in a):
-		a['step'] = 'annual' if composite.is_melt(a.get('metric')) else defaults.get('step')
+	yearly = step and (composite.is_melt(a.get('metric')) or is_yearly(
+		a.get('variable'), a.get('sensor'), a.get('collection') or source.get('collection')))
+	if yearly or step and 'step' in a:
+		a['step'] = 'annual' if yearly else defaults.get('step')
 	return call.args, call.kwargs
 
 
@@ -1180,6 +1193,19 @@ def _warn_partial_sums(spec, step, metric):
 		coverage.partial_sums(spec, timeseries.bins(spec, step), metric)
 
 
+def _left_out(spec, step, metric):
+	"""The first days of the steps of STEP whose sum (METRIC) has data in only a part of their days
+	(coverage.partial_sums), with the warning that they are left out."""
+	if step == 'daily' or not coverage.is_sum(metric):  # (the days with images need Earth Engine)
+		return set()
+	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True)}
+
+
+def _without(rows, left):
+	"""The ROWS of a series without the value of the steps LEFT out (_left_out)."""
+	return [dict(r, value=None) if str(r['date'])[:10] in left else r for r in rows] if left else rows
+
+
 @_cited
 def time_series(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, csv=None, chart=None, progress=None, doy=False,
@@ -1251,12 +1277,12 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	if ring:
 		control.check(ring)  # before Earth Engine
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
-		composite.check_step(metric, step)
+		variables.check_step(checked, step, metric)
 		variables.check_dates(checked, 'time series')
 		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=left_quality, **source)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
+	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year, as the GPP, before Earth Engine
 	variables.check_dates(spec, 'time series')
 	if other_variable:  # its own metric: given, its only one (SCD days), that of the first one if it takes any, or mean
 		other_metric = other_metric or only_metric(other_variable, other_sensor or sensor, other_collection or None) or (
@@ -1265,7 +1291,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	                    other_collection) if other_variable else None
 	if other:  # the snow melt-out day on the right axis: one per year, refused before Earth Engine
 		try:
-			composite.check_step(other_metric, step)
+			variables.check_step(other, step, other_metric)
 		except ValueError as e:
 			raise ValueError(f'other_variable (the right axis): {e}') from None
 	names = [_series_name(spec)] + ([_series_name(other)] if other else [])
@@ -1375,7 +1401,7 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	check_stat(stat)  # before Earth Engine
 	need_own_account()
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year, before Earth Engine
+	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year, as the GPP, before Earth Engine
 	variables.check_dates(spec, 'time series')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
@@ -1409,6 +1435,7 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	'title', 'n_steps', 'regions'}."""
 	spec = make_spec(variable, sensor, start, end, metric='count', season=season, quality=quality, **source)
 	variables.check_dates(spec, 'image count')
+	variables.check_step(spec, step)  # one image per year (GPP, NPP), before Earth Engine
 	regions = areas.region(region)
 	rows, used_scale = timeseries.series(spec, regions, step, 'count', 'mean', scale, progress, coverage=True)
 	out_rows = [{'region': r['region'], 'date': r['date'], 'n_images': r.get('n_images'),
@@ -2151,19 +2178,20 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 			                 'without affected and control')
 		globals()['control'].check(ring)
 		checked = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-		composite.check_step(metric, step)
+		variables.check_step(checked, step, metric)
 		variables.check_dates(checked, 'recovery metrics')
 		region, ring_where, ring_info = _ring(region, ring, source.get('where'), (start, end))
 		source = dict(source, where=_where_list(source.get('where')) + ring_where)
 		affected, control = 'affected', 'control'
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, step)
+	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'recovery metrics')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	_warn_partial_sums(spec, step, metric)
+	left = _left_out(spec, step, metric)  # a sum with a part of its days would be a false decrease
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
+	rows = _without(rows, left)
 	names = sorted({r['region'] for r in rows})
 	if ring_info:
 		_strata_scale(ring_info, used_scale)
@@ -2269,13 +2297,14 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, step)
+	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'anomalies')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	_warn_partial_sums(spec, step, metric)
+	left = _left_out(spec, step, metric)  # a sum with a part of its days would be a false decrease
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                       min_coverage=min_coverage, coverage=True)
+	series = _without(series, left)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
@@ -2662,7 +2691,7 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec, 'animations')
 	composite.check_metric(metric)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year
+	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year, as the GPP
 	steps = None if step == 'daily' else timeseries.bins(spec, step)  # the days with images need Earth Engine
 	if steps is not None:
 		animation.check(step, len(steps))
@@ -3560,7 +3589,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, 'monthly' if deseasonalize else step)  # the melt-out day: one per year
+	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the melt-out day: one per year, as the GPP
 	variables.check_dates(spec, 'trends')
 	regions = areas.region(region)
 	yearly, used = _seasonal_rows(spec, regions, 'monthly' if deseasonalize else step, metric, stat, scale, progress,
@@ -3599,7 +3628,7 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 	test = trends.check_test(test)
 	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
-	composite.check_step(metric, 'monthly' if deseasonalize else step)  # the snow melt-out day: one per year
+	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the snow melt-out day: one per year, as the GPP
 	variables.check_dates(spec, 'trends')
 	regions = areas.region(region)
 	part = _part(step, part)
@@ -3712,6 +3741,7 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	regions_ = areas.region(region)
 	spec0 = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec0, 'trends')
+	variables.check_step(spec0, 'monthly' if deseasonalize else step, metric)
 	native = float(variables.native_scale(spec0))
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, native)
 	spec, regions, img, part, native, name = _trend(regions_, variable, sensor, start, end, step, part, metric, season,
@@ -3756,6 +3786,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	oth = make_spec(variable, sensor, other_start, other_end, metric=metric, season=season, quality=quality,
 	                **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
+	variables.check_step(ref, step, metric)  # one value per year (SMOD, GPP, NPP), before Earth Engine
 	regions = areas.region(region)
 	scale = scale or timeseries.auto_scale(ref, regions)
 	min_coverage = timeseries.check_min_coverage(min_coverage)

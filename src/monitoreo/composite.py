@@ -88,9 +88,19 @@ def is_only(metric):
 	return isinstance(metric, str) and _low(metric) in ONLY
 
 
-def check_step(metric, step):
-	"""Raise ValueError if METRIC is that of the snow melt-out day ('melt'), one per season of each year, and STEP
-	(of a time series, a trend, an animation, or the temporal aggregation of a map) is shorter than a year."""
+def is_yearly(entry):
+	"""Whether the variable of the catalog ENTRY has one image per year ('tr' yearly: the GPP and the NPP of MODIS), dated
+	on its 1 January, with the value of the whole year."""
+	return str((entry or {}).get('tr') or '').strip().lower() == 'yearly'
+
+
+def check_step(metric, step, entry=None):
+	"""Raise ValueError if METRIC is that of the snow melt-out day ('melt'), one per season of each year, or ENTRY, that of
+	the variable in the catalog, has one image per year (is_yearly), and STEP (of a time series, a trend, an animation, or
+	the temporal aggregation of a map) is shorter than a year."""
+	if is_yearly(entry) and step not in ('annual', 'period'):
+		raise ValueError(f"{entry['index']} ({entry['sensor']}) has one image per year: use the step 'annual' (temporal "
+		                 f"'annual' or 'period' for a map; a trend without deseasonalize), not '{step}'")
 	if is_melt(metric) and step not in ('annual', 'period'):
 		raise ValueError(f"the snow melt-out day (metric '{MELT}') is one per year (or season of each year): use "
 		                 f"the step 'annual' (temporal 'annual' or 'period' for a map), not '{step}'")

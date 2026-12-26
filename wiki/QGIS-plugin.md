@@ -350,7 +350,7 @@ Below it, **Between years** and **Right axis** make the **seasonal profile** ins
   `NDWI (Modis, MODIS/061/MYD09A1)` (Aqua), which can go on the right axis of the NDWI of Terra.
   The variables that cannot be computed with the metric of the images are greyed out: SCD only with **Days (snow
   cover)**, SMOD only with **Melt-out day (snow)**, the SCF and the CF only with the mean, no other one with those two,
-  and not the variable of **Variable** itself. With the annual step (SMOD has only that one), **Line per year** is
+  not the GPP nor the NPP (one image per year), and not the variable of **Variable** itself. With the annual step (SMOD, GPP and NPP have only that one), **Line per year** is
   greyed out, and so is **Each month, then between years** in **Temporal aggregation**.
 
 The window of the series draws a line per variable over the days of the year: the first one blue on the left axis, the

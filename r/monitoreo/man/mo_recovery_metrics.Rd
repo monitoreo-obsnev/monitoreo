@@ -70,7 +70,8 @@ Engine may have added images since), gives an R warning, as those days may have 
 \item{control}{optional name of the control feature (unburned land near it, of the same vegetation).}
 
 \item{step}{\code{"monthly"} (the best), \code{"16-day"} or \code{"annual"}; \code{NULL} (default):
-\code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.}
+\code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD) and the primary
+production (GPP, NPP), one value per year.}
 
 \item{metric}{temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},

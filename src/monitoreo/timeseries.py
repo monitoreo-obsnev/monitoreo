@@ -267,7 +267,7 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel if fine else scale, 'crs': crs}
 	col = variable.collection(spec, geom, scale)
 	composite.check_metric(metric)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year
+	variable.check_step(spec, step, metric)  # the snow melt-out day, the GPP: one per year
 	# the statistic count is the number of pixels: once (Earth Engine refuses two outputs count)
 	only_count = str(stat).strip().lower() == 'count'
 	sred = ee.Reducer.count() if only_count else composite.reducer(stat).combine(ee.Reducer.count(), '', True)

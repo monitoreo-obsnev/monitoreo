@@ -604,7 +604,7 @@ los problemas y las fuentes.
 - Pide el CSV para comprobar los datos y para usarlos en otros programas.
 - Sin métrica, cada herramienta toma la suya por defecto (la mediana en los mapas, la media en series, tendencias y
   recuperación), pero una variable con una sola métrica la toma: la media de SCF y CF, los días de SCD y el día de
-  fusión de SMOD (uno por año).
+  fusión de SMOD (uno por año). La GPP y la NPP, con una imagen por año, toman el paso anual.
 - Si un valor llama la atención, pregunta cuántas imágenes y píxeles válidos tiene (`n_images`, `n_pixels`).
 - Los resultados dicen de qué datos salen sus valores (`data_source`, p. ej. *COPERNICUS/S2_SR_HARMONIZED (Harmonized
   Sentinel-2 MSI, Level-2A (SR))*, también bajo las gráficas) y, si el periodo empieza antes de la primera imagen de los

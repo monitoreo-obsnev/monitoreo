@@ -371,6 +371,7 @@ def specs(var, defaults=None, two_periods=False):
 		if any(composite.is_melt(m) for m in metrics):  # one per season of each year (see composite.melt)
 			composite.check_step(composite.MELT, base['temporal'])
 			base['season'] = base['season'] or list(composite.MELT_SEASON)
+		composite.check_step(None, base['temporal'], e if k == 'catalog' else None)  # one image per year (GPP, NPP)
 		if not base.get('period'):
 			raise ValueError(f'variable {base.get("name") or _default_name(base)}: give period [first day, last day]')
 		composite.windows(base['period'], base['season'])
@@ -648,6 +649,12 @@ def is_static(spec):
 	comparisons."""
 	k = kind(spec)
 	return k == 'image' or (k == 'catalog' and bool(entry_of(spec).get('static')))
+
+
+def check_step(spec, step, metric=None):
+	"""Error if STEP is shorter than a year and SPEC (with METRIC, by default its own) has one value per year: the snow
+	melt-out day, or a variable of the catalog with one image per year, the GPP and the NPP (composite.check_step)."""
+	composite.check_step(metric or spec.get('metric'), step, entry_of(spec) if spec.get('index') else None)
 
 
 def check_dates(spec, what='time series, trends or comparisons'):

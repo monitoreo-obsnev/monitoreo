@@ -231,7 +231,7 @@ PERCENTILES_HELP = ('the two percentiles of the values of the map over the regio
 SENSOR_HELP = 'the sensor of VARIABLE, e.g. Sentinel-2 (monitoreo list gives those of each variable)'
 # the metrics of the images and the statistics of the region, for any variable (composite.METRICS)
 ONLY_METRIC_HELP = 'or the only metric of a variable that has one: mean of SCF and CF, days of SCD, melt of SMOD'
-STEP_HELP = 'default monthly (annual for SMOD: its snow melt-out day is one per year)'
+STEP_HELP = 'default monthly (annual for SMOD, GPP and NPP: one value per year)'
 METRIC_HELP = ('how the images are summarized on each pixel: mean, median, min, max, std (standard deviation), cv '
                '(coefficient of variation: 100 x std / mean, in %%), sum, count, mode or pN (percentile N, e.g. p90); '
                'some variables have one metric of their own: days (SCD), melt (SMOD, by years), mean (SCF, CF) and '
@@ -2126,6 +2126,7 @@ def _image(args, services):
 	(services.download_rgb, --rgb), or of one of them: with both, the true colour gets the pixel size of the map, so
 	that both are on the same grid, and what has no true colour is refused before computing the map."""
 	from . import variable as variables
+	empty = []  # the files without any valid pixel: an error, not an empty map taken for a result
 	tiles = lambda d, t: print(f'  {d}/{t} tiles', file=sys.stderr)  # noqa: E731
 	try:
 		region = json.loads(args.region)
@@ -2148,6 +2149,8 @@ def _image(args, services):
 				print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 				      f"{res['resolution']:g} m | {images} | {_range_label(res)} {res['min']:.4g} to {res['max']:.4g} "
 				      f"{res['unit']}".rstrip() if res['min'] is not None else f"{res['file']}: no valid pixel")
+			if not res['classes'] if res.get('classes') is not None else res['min'] is None:
+				empty.append(res['file'])
 			resolution = res['resolution']
 		if args.rgb:
 			alone = not args.out  # the range given is that of the true colour only without the map of the variable
@@ -2158,8 +2161,13 @@ def _image(args, services):
 			      f"{res['resolution']:g} m | {res['images']} images | bands {', '.join(res['bands'])} | reflectance "
 			      f"{res['min']:.4g} to {res['max']:.4g} ({_range_label(res, 'p2-p98')})" if res['min'] is not None
 			      else f"{res['file']}: no valid pixel")
+			if res['min'] is None:
+				empty.append(res['file'])
 	except ValueError as e:
 		sys.exit(_error(e, args))
+	if empty:
+		sys.exit(f"ERROR: no valid pixel in {', '.join(empty)}: no data over the region in that period, after the pixel "
+		         'filters and --where (monitoreo count tells the images and valid observations of each step)')
 
 
 def _stats(args, services):

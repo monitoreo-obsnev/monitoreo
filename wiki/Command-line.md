@@ -181,6 +181,7 @@ of variation in %, see [Concepts](Concepts#standard-deviation-and-coefficient-of
 metres; by default that of the data, or bigger in big regions: 1 to 10 km in a [large area](Concepts#large-areas)),
 `--csv` and `--png`. Without `--metric` and `--step`, `mean` and `monthly`, but a variable with only one metric takes
 it: the mean of SCF and CF, the days of SCD and the melt-out day of SMOD, the latter with `--step annual` (one per year).
+The GPP and the NPP, with one image per year, take `--step annual` too ([Concepts](Concepts#gpp-and-npp-gross-and-net-primary-production)).
 
 If the period begins before the first image of the data, or ends after the last one of data that ended, the command says
 so in a `WARNING:` line before computing (a period that ends before the first image, falls between Landsat 5 and Landsat

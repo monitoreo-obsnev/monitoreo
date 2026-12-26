@@ -138,7 +138,8 @@ def test_the_command_line_gives_the_errors_of_the_services(monkeypatch):
 def test_the_command_line_without_valid_pixels(downloads, monkeypatch, capsys):
 	from monitoreo import cli
 	monkeypatch.setattr(services, 'download_rgb', lambda *a, **k: {'file': k['path'], 'min': None, 'max': None})
-	cli.main(['image', 'NDVI', '--sensor', 'Sentinel-2'] + ARGS + ['--rgb', 'x_RGB.tif'])
+	with pytest.raises(SystemExit, match=r'^ERROR: no valid pixel in x_RGB\.tif'):  # not an empty map as a result
+		cli.main(['image', 'NDVI', '--sensor', 'Sentinel-2'] + ARGS + ['--rgb', 'x_RGB.tif'])
 	assert capsys.readouterr().out == 'x_RGB.tif: no valid pixel\n'
 
 

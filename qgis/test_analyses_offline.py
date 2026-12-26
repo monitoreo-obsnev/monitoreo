@@ -328,6 +328,16 @@ if smod >= 0:
 	assert dock.temporal.currentData() in ('period', 'annual')
 	dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
 	assert dock.step.isEnabled() and dock.ts_metric.isEnabled() and dock.ts_metric.findData('melt') < 0
+# the GPP and the NPP, one image per year: the steps Annual and greyed out, with any metric
+for text in ('GPP · Modis', 'NPP · Modis'):
+	dock.step.setCurrentIndex(dock.step.findData('monthly'))
+	dock.variable.setCurrentIndex(dock.variable.findText(text, Qt.MatchFlag.MatchStartsWith))
+	assert dock.variable.currentText().startswith(text), text
+	for w in (dock.step, dock.trend_step, dock.anim_step, dock.recovery_step):
+		assert w.currentData() == 'annual' and not w.isEnabled(), text
+	assert dock.ts_metric.isEnabled() and dock.temporal.currentData() in ('period', 'annual')
+	dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
+	assert dock.step.isEnabled() and dock.recovery_step.isEnabled()
 
 # the pixel filter of what the variable measures: unchecked and greyed out (snow with the NDSI, water with the NDWI),
 # the others as the user leaves them, and those chosen back with another variable, also after the fixed ones of the SCF

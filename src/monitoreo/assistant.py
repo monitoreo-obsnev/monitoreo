@@ -2705,7 +2705,8 @@ class Assistant:
 		metric = metric_of({**a, **(m.get('args') or {})}, 'median' if m['tool'] in ('map_layer', 'rgb_map',
 		                                                                    'compare_map') else None)
 		metric = metric if isinstance(metric, str) else None  # several (percentiles): that of the series, the mean
-		step = 'annual' if composite.is_melt(metric) else step  # the snow melt-out day: one per year
+		if composite.is_melt(metric) or services.is_yearly(a.get('variable'), a.get('sensor'), a.get('collection')):
+			step = 'annual'  # the snow melt-out day, the GPP and the NPP: one value per year
 		args = {**base, 'region': point, 'start': start, 'end': end, 'step': step, **({'metric': metric} if metric else {})}
 		error, texts, images = await self.call('time_series', args)
 		if error:

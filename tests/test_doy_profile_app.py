@@ -367,7 +367,8 @@ def test_the_app_draws_the_profile_of_two_indices_on_two_axes():
 	opts = out['options']
 	assert [i['value'] for i in opts['between']] == ['years', 'mean', 'median', 'min', 'max', 'p25', 'p75', 'std', 'cv']
 	assert opts['between'][0]['label'] == en['doyLines'] and opts['value'] == 'years' and opts['label']
-	dated = {e['ref'] for e in catalog.variables() if not e.get('static') and not e.get('two_periods')}
+	dated = {e['ref'] for e in catalog.variables() if not e.get('static') and not e.get('two_periods')
+	         and e['tr'] != 'yearly'}
 	assert opts['others'][0] == 'none' and set(opts['others'][1:]) == dated and opts['other'] == 'none'
 	assert out['afterOther'] == 'median'
 	# NDSI and NDVI of Sentinel-2, the percentile 25 of the years: a chart for each feature, two axes, each from the

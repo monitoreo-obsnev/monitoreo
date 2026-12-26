@@ -65,6 +65,12 @@ def _part(m):
 	        + (': se deja fuera.' if m['out'] else ': no la leas como un descenso.'))
 
 
+def _one_a_year(m):
+	return (f"{m['v']} tiene una imagen por año, fechada el 1 de enero, con el valor de todo el año: "
+	        + (f"del {m['days'].replace(' to ', ' al ')} no hay ningún 1 de enero, así que no hay datos." if m['days'] else
+	           'el valor de cada estación es el de todo el año de su 1 de enero, no el de la estación.'))
+
+
 def _why_not(text):
 	"""Why a variable of Landsat is not harmonized (sensors.no_harmonize), in Spanish; None if it is another text."""
 	rules = [
@@ -199,6 +205,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           f"{m['x']}, así que {_gap('last', m['n'], m['u'])}."),
 	(r'The sum of (?P<steps>.+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), so it is lower '
 	 r'than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.)', _part),
+	(rf'(?P<v>.+?) has one image per year, dated on its 1 January, with the value of the whole year: (?:(?P<days>{_DAY} to .+) has '
+	 r'no 1 January, so it has no data\.|the value of each season is that of the whole year of its 1 January, not that of the '
+	 r'season\.)', _one_a_year),
 	(rf'Part of the values come from Landsat 7 after the failure of its scan line corrector on (?P<f>{_DAY}) \(quality '
 	 r'(?P<q>landsat7(?:: gap)?)\): its images of (?P<days>.+) have about (?P<p>\d+) % of their pixels without data, .+',
 	 lambda m: f"Parte de los valores vienen de Landsat 7 después del fallo de su corrector de líneas (SLC) el {m['f']} "
