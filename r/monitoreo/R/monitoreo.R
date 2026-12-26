@@ -1211,7 +1211,8 @@ mo_sf <- function(x, name = NULL) {
 #' \code{mo_asset()}).
 #' @inheritParams mo_params
 #' @param step \code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}; \code{NULL} (default):
-#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.
+#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD) and the primary
+#'   production (GPP, NPP), one value per year.
 #' @param doy \code{TRUE}: the chart (\code{chart}, and that of \code{mo_plot()}) with a line per year over the days
 #'   of the year, and the columns year and doy (day of the year), to compare the years; not with
 #'   \code{step = "annual"}. With \code{interannual} or \code{other_variable}, the seasonal profile instead.
@@ -1569,7 +1570,8 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' @param affected name of the affected feature of the region (default: the only one).
 #' @param control optional name of the control feature (unburned land near it, of the same vegetation).
 #' @param step \code{"monthly"} (the best), \code{"16-day"} or \code{"annual"}; \code{NULL} (default):
-#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.
+#'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD) and the primary
+#'   production (GPP, NPP), one value per year.
 #' @param reference_years years before the event of the reference (default 3).
 #' @param equilibrium relative change of the yearly medians below which the series is stable (default 0.05).
 #' @param min_coverage optional minimum coverage of the steps (see \code{mo_time_series()}).
@@ -1660,7 +1662,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' (droughts, defoliations, unusually green years), with their start, end, steps, peak, intensity (sum of z) and mean z.
 #' @inheritParams mo_params
 #' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
-#'   \code{"annual"} for the snow melt-out day (SMOD), one per year.
+#'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
+#'   production (GPP, NPP), one value per year.
 #' @param reference optional reference period, \code{c(first, last)} inside \code{start} to \code{end} (default: the
 #'   whole period).
 #' @param threshold |z| of an anomalous step (default 1.5).
@@ -3387,7 +3390,8 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #' (see \code{mo_asset()}).
 #' @inheritParams mo_params
 #' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
-#'   \code{"annual"} for the snow melt-out day (SMOD), one per year.
+#'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
+#'   production (GPP, NPP), one value per year.
 #' @return A data.frame (region, key, label, reference, other, difference, n_reference, n_other) with the attributes
 #'   rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y axis of the
 #'   chart), scale, csv, references and credits (see \code{mo_references()}).

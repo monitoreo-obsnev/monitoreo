@@ -60,7 +60,8 @@ Engine may have added images since), gives an R warning, as those days may have 
 "COPERNICUS/S2_SR_HARMONIZED (Harmonized Sentinel-2 MSI, Level-2A (SR))") and keep the warnings (warnings).}
 
 \item{step}{\code{"daily"}, \code{"16-day"}, \code{"monthly"} or \code{"annual"}; \code{NULL} (default):
-\code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD), one per year.}
+\code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD) and the primary
+production (GPP, NPP), one value per year.}
 
 \item{metric}{temporal metric of the images: \code{"mean"}, \code{"median"}, \code{"min"}, \code{"max"},
 \code{"std"} (standard deviation), \code{"cv"} (coefficient of variation, 100 * std / mean, in \%), \code{"sum"},

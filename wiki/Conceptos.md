@@ -259,8 +259,11 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   en kg de carbono por m² y año (`kg m-2 year-1` en UDUNITS: el carbono se dice en el nombre, como en las convenciones
   CF). Se quitan sus valores de relleno (agua, zonas construidas, suelo desnudo, nieve y hielo), y no tienen filtros
   de píxeles.
-- **Cómo se lee**: una imagen por año, fechada el 1 de enero: una serie con `step='annual'`, o un mapa de un año (o
-  la media de varios). Unos 0,4-0,5 kg C/m²/año de GPP y 0,25-0,3 de NPP en la alta Sierra Nevada; más de 1 en los
+- **Cómo se lee**: una imagen por año, fechada el 1 de enero: una serie con `step='annual'` (el paso por defecto en
+  ellas), o un mapa de un año (o la media de varios). Un paso más corto, `deseasonalize`, y una temporada o un periodo sin
+  ningún 1 de enero (p. ej. de abril a junio) no tienen datos, así que son un error; un año del periodo sin su 1 de
+  enero (un periodo que empieza en junio) tampoco los tiene, y un aviso lo nombra. Con una temporada que tiene un 1 de
+  enero (de octubre a mayo), el valor es el de todo el año de ese 1 de enero, no el de la temporada. Unos 0,4-0,5 kg C/m²/año de GPP y 0,25-0,3 de NPP en la alta Sierra Nevada; más de 1 en los
   bosques. La NPP puede ser negativa donde la respiración supera a la fotosíntesis.
 - **Cuidado**: es un modelo (eficiencia en el uso de la luz, con la meteorología de un reanálisis y el FPAR de MODIS),
   no una medida: sus valores siguen a la vegetación y al tiempo, pero difieren de los de las torres de eddy covariance.
@@ -985,8 +988,8 @@ no de una parcela. No tienen filtros por píxel.
   mapa, la media de los totales anuales es `temporal='annual', metric='sum', interannual='mean'`. La suma de valores
   mensuales o diarios es un total, así que su unidad es `mm` (no `mm/month`).
 - **Sumas incompletas**: cuando los datos empiezan o acaban dentro de un año (o temporada, o mes), o este no ha terminado,
-  su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias y las
-  comparaciones de periodos la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
+  su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias, las
+  comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
   mayo de 2025 tiene 3 de sus 8 meses.
 
 ```python

@@ -66,7 +66,7 @@ def _cases():
 def _python_check(c):
 	"""The message of variable.check_rgb for the case C, or None if it has a true colour."""
 	e = catalog.find(None, ref=c['ref'])
-	dates = (None, None) if e.get('static') else ('2021-06-01', '2021-06-30')
+	dates = (None, None) if e.get('static') else ('2021-01-01', '2021-06-30')
 	spec = services.make_spec(None, None, *dates, metric=c['only'] or 'mean', ref=c['ref'])
 	spec.update(metric=c['metric'], temporal=c['temporal'], interannual=c['interannual'])
 	try:
@@ -98,7 +98,7 @@ var mo = global.MonitorEO;
 var input = JSON.parse(fs.readFileSync(0, 'utf8'));
 var checks = input.cases.map(function (c) {
 	try {
-		var s = mo.spec({ref: c.ref, period: ['2021-06-01', '2021-06-30'], metric: c.only || 'mean'});
+		var s = mo.spec({ref: c.ref, period: ['2021-01-01', '2021-06-30'], metric: c.only || 'mean'});
 		s.metric = c.metric;
 		s.temporal = c.temporal;
 		s.interannual = c.interannual;

@@ -550,6 +550,31 @@ def partial_sums(spec, steps, metric, left_out=False, today=None):
 	return out
 
 
+def _yearly(entry, wins, season):
+	"""(the error or None, [the texts of its warnings]) of the windows WINS (composite.windows) of the period, with its
+	SEASON, of a variable of the catalog ENTRY with one image per year (composite.is_yearly), dated on its 1 January: a
+	window without a 1 January has no data."""
+	def dated(first, after):
+		return any(first <= dt.date(y, 1, 1) < after for y in (first.year, first.year + 1))
+
+	def days(w):
+		return f'{w[1].isoformat()} to {(w[2] - dt.timedelta(days=1)).isoformat()}'
+	what = (f"{entry['index']} ({entry['sensor']}) has one image per year, dated on its 1 January, with the value of the "
+	        'whole year')
+	without = [w for w in wins if not dated(w[1], w[2])]
+	if len(without) == len(wins):
+		y = wins[0][1].year
+		return f'{what}: ' + ('the season asked for has no 1 January, so it has no data. Compute it without a season.'
+		                      if season else f'the period asked for, {days((None, wins[0][1], wins[-1][2]))}, has no 1 January, so it '
+		                      f'has no data. Choose whole years, e.g. {y}-01-01 to {y}-12-31.'), []
+	out = []
+	if without:
+		out.append(f"{what}: {', '.join(days(w) for w in without)} has no 1 January, so it has no data.")
+	if season:
+		out.append(f'{what}: the value of each season is that of the whole year of its 1 January, not that of the season.')
+	return None, out
+
+
 def _verdict(spec, entry=None, today=None):
 	"""(the error of the period of SPEC or None, [the texts of its warnings]): see check."""
 	from . import composite
@@ -573,6 +598,11 @@ def _verdict(spec, entry=None, today=None):
 	if first > today:  # whatever the data: also those that ended (the warning below would say they may have images)
 		return (f'The period asked for{season}, {a} to {b}, begins after today ({today.isoformat()}): there are no '
 		        f'images of {_text_of(found)} for it yet.'), []
+	yearly = []
+	if composite.is_yearly(entry):
+		error, yearly = _yearly(entry, wins, spec.get('season'))
+		if error:
+			return error, []
 	start, end = _dates_of(found)
 	inside = [p for p in found if _overlaps(p, a, b)]
 	if not inside:
@@ -606,7 +636,7 @@ def _verdict(spec, entry=None, today=None):
 		if last > covered:
 			out.append(f'The images of {data} end on {end}: the period asked for{season} ends on {b}, so '
 			           f"{_missing('last', (last - covered).days)}.")
-	return None, out
+	return None, out + yearly
 
 
 def check(spec, entry=None, today=None):

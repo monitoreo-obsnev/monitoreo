@@ -428,8 +428,8 @@ HELP = {
 		'<p>The <b>snow cover days</b> (SCD) are drawn with a bar per step, over their table: with Annual and a season, '
 		'the days of each season; with Daily, a bar per day with images, the share of its clear pixels with snow (0 to '
 		'1 day).</p>'
-		'<p>The <b>snow melt-out day</b> (SMOD) has one value per year (or season of each year): its step is always '
-		'<b>Annual</b>.</p>'
+		'<p>The <b>snow melt-out day</b> (SMOD) has one value per year (or season of each year), and the primary '
+		'production (GPP, NPP) one image per year: their step is always <b>Annual</b>.</p>'
 		+ manual('Concepts#from-the-pile-of-images-to-a-number-metric-and-statistic'),
 	'ts_metric':
 		'<p>How the images of each step are summarized on each pixel: with the step Monthly and <b>Mean</b>, the mean '

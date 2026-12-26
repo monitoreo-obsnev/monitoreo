@@ -540,6 +540,7 @@ function show(index, sensor) {
 out.ndvi = show('NDVI', 'Sentinel-2');
 out.scd = show('SCD', 'Modis');
 out.smod = show('SMOD', 'Modis');
+out.gpp = show('GPP', 'Modis');
 out.back = show('NDVI', 'Landsat');
 out.scf = show('SCF', 'Modis');
 global.S = {};  // nothing chosen yet: the defaults of the form, also after SMOD
@@ -596,6 +597,7 @@ def test_the_own_metric_the_step_of_the_melt_the_checks_first_and_cancel():
 	                      'options': 5}
 	assert out['smod'] == {'metric': 'melt', 'metricOff': True, 'label': 'día de fusión de la nieve', 'step': 'annual',
 	                       'stepOff': True, 'options': 5}
+	assert (out['gpp']['step'], out['gpp']['stepOff'], out['gpp']['metricOff']) == ('annual', True, False)  # an image a year
 	assert out['back'] == out['ndvi']  # the metric and the step chosen, again
 	assert out['scf'] == {'metric': 'mean', 'metricOff': True, 'label': None, 'step': '16-day', 'stepOff': False, 'options': 4}
 	assert out['fresh'] == [['mean', 'monthly'], ['melt', 'annual'], ['mean', 'monthly']]
@@ -611,7 +613,7 @@ def test_the_own_metric_the_step_of_the_melt_the_checks_first_and_cancel():
 		                 app, re.S), label
 	# its definition, the checks of the series and the trend and the warnings of the form: none inside a run
 	assert app.count('chosen()') == 4 and 'var c = chosen();' in app_function(app, 'formWarnings')
-	assert 'mo.checkStep(params.metric, params.step);' in app_function(app, 'analysis')
+	assert 'mo.checkStep(params.metric, params.step, e);' in app_function(app, 'analysis')
 	for text in ('días con nieve', 'día de fusión de la nieve', 'Cancelar el cálculo'):
 		assert f'"{text}"' in read(WWW, 'en.js'), text
 	css = read(WWW, 'style.css')

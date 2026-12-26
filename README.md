@@ -96,6 +96,13 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The standardized anomalies and the recovery after a disturbance leave out the sums with data in only a part of their days, as the trends and the comparisons of periods already did, instead of showing them as a drought: with TerraClimate, which ends in December 2024, the rain of October 2024 to September 2025 was the strongest dry episode of its series.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The primary production of MODIS (GPP and NPP, one image per year, dated on its 1 January) no longer gives empty results without saying why: its step is annual by default, and the only one in the lists, and a shorter step, or a season or a period without a 1 January, is an error that says what to do. A warning names the years of the period that have no data for that reason.
+- **Command line** (fix): `monitoreo image` ends with an error when its GeoTIFF has no valid pixel.
+- **Field app**: Version 0.5.15, with the annual step of the GPP and the NPP.
+
 ### [v0.3.156](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.156) · 2026-12-25 · package 0.3.166
 
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The S95 of the recovery after a disturbance is that of Marcos et al. (2023), the near-maximum impact of the first year: the extreme of that year (percentile 5 in a drop, 95 in a rise) minus the reference median, negative in a drop, the same value as `impact`. It was the median minus the percentile 95, which in a drop is the mildest effect. That measure goes on in the tables as `minimum_effect` (the column `severity` of before): above 1 MAD, it tells a change from the noise. The values and the sign of S95 change, also in the band of `recovery_map`: do not mix them with tables or maps computed before.

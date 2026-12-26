@@ -949,7 +949,8 @@
     $('an-help').classList.toggle('hidden', !mo.wikiSection(e.index, i18n.lang));
   }
   // The metric of a variable that has only one (SCD: the days with snow; SMOD: the melt-out day; SCF, CF: the mean;
-  // BURNDATE: the min), shown and fixed, and the step of SMOD (one day a year: annual, mo.checkStep); the others choose
+  // BURNDATE: the min), shown and fixed, and the step of SMOD, GPP and NPP (one value a year: annual,
+  // mo.checkStep); the others choose
   // among the metrics of the form, and their step
   function metricInfo(e) {
     var m = $('an-metric'), own = m.querySelector('option[data-own]');
@@ -968,10 +969,10 @@
       m.value = saved && m.querySelector('option[value="' + saved + '"]') ? saved : 'mean';
     }
     m.disabled = Boolean(e.static || e.metric);
-    var melt = !e.static && mo.isMelt(e.metric);
-    if (melt) $('an-step').value = 'annual';
+    var yearly = !e.static && (mo.isMelt(e.metric) || mo.isYearly(e));
+    if (yearly) $('an-step').value = 'annual';
     else $('an-step').value = S['an-step'] || 'monthly';  // the step the user chose last, not the annual of SMOD
-    $('an-step').disabled = Boolean(e.static) || melt;
+    $('an-step').disabled = Boolean(e.static) || yearly;
   }
   var OWN_METRICS = {days: 'días con nieve', melt: 'día de fusión de la nieve'};
   // The pixel filters of the analysis: the defaults of MonitorEO, with the options checked that apply to E
@@ -1071,8 +1072,8 @@
       if (e.index === 'BURNDATE' && String(o.period[0]).slice(0, 4) !== String(o.period[1]).slice(0, 4)) {
         whole.push(t(BURNDATE_YEARS));
       }
-      params.step = mo.isMelt(params.metric) ? 'annual' : o.step || 'monthly';
-      mo.checkStep(params.metric, params.step);
+      params.step = mo.isMelt(params.metric) || mo.isYearly(e) ? 'annual' : o.step || 'monthly';
+      mo.checkStep(params.metric, params.step, e);
       params.season = o.season || null;
       opts.period = params.period;
       opts.metric = params.metric;

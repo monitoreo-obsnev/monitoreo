@@ -229,7 +229,7 @@ def _yearly_images(spec, region, res, step, part, metric):
 	"""[(year, image 'value': METRIC of the images of PART in that year, masked if it has none)], by year."""
 	col = variables.collection(spec, region, res)
 	composite.check_metric(metric)
-	composite.check_step(metric, step)  # the snow melt-out day: one per year
+	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year
 	bins = [(year, a, b) for u, year, a, b in seasonal_bins(spec, step) if u == part]
 	if not bins:
 		raise ValueError(f'the period has no {part_label(step, part)}')
@@ -248,7 +248,7 @@ def _deseasonalized_images(spec, region, res, metric):
 	value in any year (rounded up)."""
 	col = variables.collection(spec, region, res)
 	composite.check_metric(metric)
-	composite.check_step(metric, 'monthly')  # the snow melt-out day: one per year, not one per month
+	variables.check_step(spec, 'monthly', metric)  # the snow melt-out day: one per year, not one per month
 	monthly = {}
 	bins = seasonal_bins(spec, 'monthly')
 	left = coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True)

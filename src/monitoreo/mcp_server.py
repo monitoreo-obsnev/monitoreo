@@ -149,7 +149,8 @@ variation: 100 * std / mean, in %; meaningful for variables with a true zero and
 near 0, e.g. a temperature in °C), and pN (percentile N, e.g. p90); the metrics also sum, count and mode. E.g. the
 year-to-year variability of the annual precipitation: temporal "annual", metric "sum", interannual "cv". Without
 metric (or step), each tool takes its default (the median in maps, the mean in series, trends and recovery), or the
-only metric of a variable that has one (SCF and CF mean, SCD days, SMOD melt with the step annual). Climate: precipitation (PRECIP of
+only metric of a variable that has one (SCF and CF mean, SCD days, SMOD melt with the step annual). The GPP and
+the NPP have one image per year, dated on its 1 January: only the step annual, whole years and no season. Climate: precipitation (PRECIP of
 ERA5-Land and TerraClimate, monthly; of CHIRPS, daily), air temperature (TMEAN, TMIN, TMAX of ERA5-Land; TMIN, TMAX
 of TerraClimate) and water balance of TerraClimate (PET, AET, CWD, SOILM, VPD): the totals of a period (e.g. the
 annual precipitation) are the metric "sum" (step "annual" for each year); drought, monthly and without unit (negative
@@ -356,7 +357,7 @@ def tool(fn):
 		fn.__doc__ = fn.__doc__.rstrip() + WHERE_DOC
 
 	# the metric and the step of a variable: not given, its only metric (SCF mean, SCD days, SMOD melt) and, for the
-	# snow melt-out day, the step annual (services.with_defaults); else the defaults of FN. The client sees them as null
+	# snow melt-out day, the GPP and the NPP, the step annual (services.with_defaults); else the defaults of FN. The client sees them as null
 	defaults = {k: p.default for k, p in sig.parameters.items()}
 	chosen = 'variable' in sig.parameters and 'metric' in sig.parameters
 

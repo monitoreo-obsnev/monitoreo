@@ -103,8 +103,8 @@ In **Settings → Earth Engine account**:
     or TFPW, with the slope of Sen and the optional season), as in the other tools (see [Concepts](Concepts)).
   - **Layer on the map**: the variable in a circle of 3 km, kept as an image. It can be seen without coverage too, and
     its legend changes its opacity or hides it.
-  - A variable with a single metric shows it, fixed: the days with snow of SCD, the melt-out day of SMOD (whose step
-    is yearly, fixed), the mean of SCF and CF, the minimum of BURNDATE. The dates, the season and the step are checked
+  - A variable with a single metric shows it, fixed: the days with snow of SCD, the melt-out day of SMOD, the mean of SCF
+    and CF, the minimum of BURNDATE. The step of SMOD, GPP and NPP is yearly, fixed. The dates, the season and the step are checked
     before connecting with Earth Engine, and **Cancelar el cálculo** (**Cancel the computation**) stops waiting for a
     computation that is running: Earth Engine may still finish it, but its result is not kept.
   - The warnings of the choices come under the form before computing (⚠), and stay with the result: the days of the

@@ -172,6 +172,7 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
 		raise ValueError(f"unknown step {step}: use {', '.join(animation.STEPS[:3])}")
 	spec = services.make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec, 'time sliders')
+	variables.check_step(spec, step)  # one image per year (GPP, NPP)
 	steps = timeseries.bins(spec, step)
 	animation.check(step, len(steps))
 	regions = services.areas.region(region)

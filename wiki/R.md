@@ -161,7 +161,8 @@ head(ts, 3)
 
 Es un `data.frame` con fechas `Date` y los atributos `title`, `unit` y `scale` (el píxel usado, aquí 50 m).
 Sin `metric` ni `step` (`NULL`), `"mean"` y `"monthly"` (en los mapas, `"median"`), pero una variable con una sola
-métrica la toma: la media de SCF y CF, los días de SCD y el día de fusión de SMOD, este con `step = "annual"`.
+métrica la toma: la media de SCF y CF, los días de SCD y el día de fusión de SMOD, este con `step = "annual"`, como la GPP y la NPP, con una
+imagen por año.
 
 ```r
 mo_plot(ts)                                    # ggplot2: se puede seguir añadiendo capas

@@ -714,12 +714,20 @@ def right_axis_ok(other, metric, left=None):
 	if left and (other['variable'], other['sensor']) == (left.get('variable'), left.get('sensor')) and \
 			_collection_of(other) == _collection_of(left):
 		return False  # the variable of the left axis (not another collection of it: of Terra on one axis, Aqua on the other)
+	if services.is_yearly(other['variable'], other['sensor'], other.get('collection')):
+		return False  # one image per year has no days of the year (GPP, NPP)
 	own = other.get('metric')
 	return metric == own if own else metric not in dict(ONLY_METRICS).values() and metric not in YEARLY_METRICS
 
 
+def one_a_year(v):
+	"""Whether the variable V of the panel (a dict with variable, sensor, collection and its only metric) has one value per
+	year: the snow melt-out day (SMOD), or one image per year (services.is_yearly: the GPP and the NPP)."""
+	return v.get('metric') in YEARLY_METRICS or services.is_yearly(v.get('variable'), v.get('sensor'), v.get('collection'))
+
+
 def temporal_ok(value, yearly):
-	"""Whether the temporal aggregation VALUE can be chosen: with one value per year (YEARLY, SMOD), only the whole period
+	"""Whether the temporal aggregation VALUE can be chosen: with one value per year (YEARLY, one_a_year), only the whole period
 	or each year."""
 	return not yearly or value in ('period', 'annual')
 
@@ -4856,8 +4864,9 @@ class MonitorEODock(QDockWidget):
 				w.setCurrentIndex(max(0, w.findData(only)))
 			w.setEnabled(not only and not static)
 			w.setToolTip(f"{v['variable']} only takes the {only}" if only else '')
-		yearly = only in YEARLY_METRICS  # one value per year: the steps and the temporal aggregation, Annual (or period)
-		for w, value in ((self.step, 'annual'), (self.trend_step, 'annual'), (self.anim_step, 'annual')):
+		yearly = one_a_year(v)  # one value per year: the steps and the temporal aggregation, Annual (or period)
+		for w, value in ((self.step, 'annual'), (self.trend_step, 'annual'), (self.anim_step, 'annual'),
+		                 (self.recovery_step, 'annual')):
 			if yearly:
 				w.setCurrentIndex(max(0, w.findData(value)))
 			w.setEnabled(not yearly)

@@ -163,13 +163,28 @@ var MonitorEO = (function () {
 		return typeof metric === 'string' && metric.trim().toLowerCase() === MELT;
 	}
 
-	// composite.check_step: error if METRIC is that of the snow melt-out day ('melt'), one per season of each year, and
-	// STEP (of a series, a trend, an animation, or the temporal aggregation of a map) is shorter than a year
-	function checkStep(metric, step) {
+	// composite.is_yearly: whether the variable of the entry E has one image per year (GPP, NPP), dated on its 1 January
+	function isYearly(e) {
+		return String((e || {}).tr || '').trim().toLowerCase() === 'yearly';
+	}
+
+	// composite.check_step: error if METRIC is that of the snow melt-out day ('melt'), one per season of each year, or the
+	// entry E of the variable has one image per year (isYearly), and STEP (of a series, a trend, an animation, or the
+	// temporal aggregation of a map) is shorter than a year
+	function checkStep(metric, step, e) {
+		if (isYearly(e) && step !== 'annual' && step !== 'period') {
+			throw new Error(e.index + ' (' + e.sensor + ") has one image per year: use the step 'annual' (temporal " +
+				"'annual' or 'period' for a map; a trend without deseasonalize), not '" + step + "'");
+		}
 		if (isMelt(metric) && step !== 'annual' && step !== 'period') {
 			throw new Error("the snow melt-out day (metric '" + MELT + "') is one per year (or season of each year): " +
 				"use the step 'annual' (temporal 'annual' or 'period' for a map), not '" + step + "'");
 		}
+	}
+
+	// variable.check_step: the same for the spec S, with METRIC (by default its own)
+	function checkSpecStep(s, step, metric) {
+		checkStep(metric || s.metric, step, s.entry || s.ref !== undefined && s.ref !== null ? entryOf(s) : null);
 	}
 
 	// composite.reducer (that of the coefficient of variation: of the mean and the standard deviation, outputs mean and
@@ -1830,6 +1845,7 @@ var MonitorEO = (function () {
 			checkStep(MELT, s.temporal);
 			s.season = s.season || MELT_SEASON.slice();
 		}
+		checkStep(null, s.temporal || 'period', entry);  // one image per year (GPP, NPP)
 		// variable.specs: a period without images of its data is an Error; one with days without them, a warning
 		// (notes, for the results panel)
 		if (s.period && (s.ref !== undefined && s.ref !== null || s.entry)) checkPeriod(s);
@@ -2096,6 +2112,50 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// coverage._yearly: the period of a variable with one image per year (isYearly), dated on its 1 January: an Error if
+	// none of its windows WINS has a 1 January, else the texts of its warnings
+	function yearlyDates(e, wins, season) {
+		function dated(w) {
+			return [w[1].getUTCFullYear(), w[1].getUTCFullYear() + 1].some(function (y) {
+				var d = y + '-01-01';
+				return iso(w[1]) <= d && d < iso(w[2]);
+			});
+		}
+		function days(first, after) { return iso(first) + ' to ' + iso(addDays(after, -1)); }
+		var what = e.index + ' (' + e.sensor + ') has one image per year, dated on its 1 January, with the value of the ' +
+			'whole year';
+		var without = wins.filter(function (w) { return !dated(w); });
+		if (without.length === wins.length) {
+			var y = wins[0][1].getUTCFullYear();
+			throw new Error(what + ': ' + (season ? 'the season asked for has no 1 January, so it has no data. Compute it ' +
+				'without a season.' : 'the period asked for, ' + days(wins[0][1], wins[wins.length - 1][2]) + ', has no 1 ' +
+				'January, so it has no data. Choose whole years, e.g. ' + y + '-01-01 to ' + y + '-12-31.'));
+		}
+		var out = [];
+		if (without.length) {
+			out.push(what + ': ' + without.map(function (w) { return days(w[1], w[2]); }).join(', ') +
+				' has no 1 January, so it has no data.');
+		}
+		if (season) {
+			out.push(what + ': the value of each season is that of the whole year of its 1 January, not that of the season.');
+		}
+		return out;
+	}
+
+	// services._left_out and services._without: the ROWS of a series without the value of the STEPS ([[first day, day
+	// after the last]]) left out (partialSums)
+	function withoutSteps(rows, steps) {
+		var left = {};
+		steps.forEach(function (st) { left[st[0]] = true; });
+		return rows.map(function (r) {
+			if (!left[String(r.date).slice(0, 10)]) return r;
+			var o = {};
+			for (var k in r) o[k] = r[k];
+			o.value = null;
+			return o;
+		});
+	}
+
 	// coverage._verdict: the error of the period of the spec S (thrown) or the warnings of its days without data (see
 	// checkPeriod)
 	function periodDates(s, today) {
@@ -2111,6 +2171,7 @@ var MonitorEO = (function () {
 			throw new Error('The period asked for' + season + ', ' + a + ' to ' + b + ', begins after today (' + today +
 				'): there are no images of ' + partsText(found) + ' for it yet.');
 		}
+		var yearly = isYearly(e) ? yearlyDates(e, wins, s.season) : [];
 		var dates = datesOf(found), start = dates[0], end = dates[1];
 		var inside = found.filter(function (p) { return overlaps(p, a, b); });
 		if (!inside.length) {
@@ -2147,7 +2208,7 @@ var MonitorEO = (function () {
 					' ends on ' + b + ', so ' + missing('last', Math.round((last - covered) / 86400000)) + '.'));
 			}
 		}
-		return out;
+		return out.concat(yearly.map(noteWarning));
 	}
 
 	// coverage.collect: the notes of a computation of the panel, from its first spec: resetNotes, then notes() gives
@@ -3401,7 +3462,7 @@ var MonitorEO = (function () {
 
 	// The steps of timeseries.bins, except 'daily' (dailyDays)
 	function seriesBins(s, step) {
-		checkStep(s.metric, step);  // the snow melt-out day: one per year (timeseries.table)
+		checkSpecStep(s, step);  // the snow melt-out day, the GPP: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var out = [];
 		if (step === 'annual') {
@@ -3940,7 +4001,7 @@ var MonitorEO = (function () {
 
 	// ee.List of the days with images ('YYYY-MM-dd') of the period of S, to evaluate: then dailyBins
 	function dailyDays(s, region) {
-		checkStep(s.metric, 'daily');  // the snow melt-out day: one per year (timeseries.table)
+		checkSpecStep(s, 'daily');  // the snow melt-out day: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var col = collection(s, region).filter(dateFilter(wins));
 		return col.aggregate_array('system:time_start').map(function (t) {
@@ -4603,7 +4664,7 @@ var MonitorEO = (function () {
 		var col = collection(s, region);
 		var red = metric || 'mean';
 		checkMetric(red);
-		checkStep(red, step);  // the snow melt-out day: one per year
+		checkSpecStep(s, step, red);  // the snow melt-out day: one per year
 		var mine = seasonalBins(s, step).filter(function (b) { return b[0] === part; });
 		if (!mine.length) throw new Error('the period has no ' + partLabel(step, part, 'en'));
 		var left = partialStarts(s, mine, red);
@@ -4623,7 +4684,7 @@ var MonitorEO = (function () {
 		var col = collection(s, region);
 		var red = metric || 'mean';
 		checkMetric(red);
-		checkStep(red, 'monthly');  // the snow melt-out day: one per year, not one per month
+		checkSpecStep(s, 'monthly', red);  // the snow melt-out day: one per year, not one per month
 		var monthly = {}, months = {}, sbins = seasonalBins(s, 'monthly'), left = partialStarts(s, sbins, red);
 		sbins.forEach(function (b) {
 			if (left[b[2]]) return;
@@ -7347,14 +7408,14 @@ var MonitorEO = (function () {
 		assetSource: assetSource, assetInfo: assetInfo, fromCollection: fromCollection, communityTheme: communityTheme,
 		communityThemes: communityThemes, communityDatasets: communityDatasets, communityRecord: communityRecord,
 		staticImage: staticImage, TWI: TWI, twiImage: twiImage, iso: iso, date: date, isDate: isDate, isMonthDay: isMonthDay, windows: windows, bins: bins,
-		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt,
+		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt, isYearly: isYearly,
 		melt: melt, checkStep: checkStep, spans: spans, reduceSpan: reduceSpan,
 		composite: composite, TEMPORAL: TEMPORAL,
 		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, measures: measures, filters: filters, fixedFilters: fixedFilters,
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, withoutSteps: withoutSteps,
 		partialStarts: partialStarts,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,

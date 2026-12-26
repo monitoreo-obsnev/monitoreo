@@ -161,7 +161,8 @@ head(ts, 3)
 
 It is a `data.frame` with `Date` dates and the attributes `title`, `unit` and `scale` (the pixel used, here 50 m).
 Without `metric` and `step` (`NULL`), `"mean"` and `"monthly"` (in the maps, `"median"`), but a variable with only one
-metric takes it: the mean of SCF and CF, the days of SCD and the melt-out day of SMOD, the latter with `step = "annual"`.
+metric takes it: the mean of SCF and CF, the days of SCD and the melt-out day of SMOD, the latter with `step = "annual"`, as the GPP
+and the NPP, with one image per year.
 
 ```r
 mo_plot(ts)                                    # ggplot2: you can keep adding layers

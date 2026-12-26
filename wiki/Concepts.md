@@ -256,8 +256,11 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   gap-filled, 500 m ([Running et al., 2004](https://doi.org/10.1641/0006-3568(2004)054[0547:ACSMOG]2.0.CO;2)), in kg of
   carbon per m² and year (`kg m-2 year-1` in UDUNITS: the carbon is said in the name, as in the CF conventions). Their
   fill values (water, built-up land, barren land, snow and ice) are removed, and they have no pixel filters.
-- **How to read it**: an image per year, dated on its 1 January: a time series with `step='annual'`, or a map of a
-  year (or the mean of several). Some 0.4-0.5 kg C/m²/year of GPP and 0.25-0.3 of NPP in the high Sierra Nevada; above
+- **How to read it**: an image per year, dated on its 1 January: a time series with `step='annual'` (the default for
+  them), or a map of a year (or the mean of several). A shorter step, `deseasonalize`, and a season or a period without a
+  1 January (e.g. April to June) have no data, so they are an error; a year of the period without its 1 January (a
+  period that starts in June) has none either, and a warning names it. With a season that has a 1 January (October to
+  May), the value is that of the whole year of that 1 January, not that of the season. Some 0.4-0.5 kg C/m²/year of GPP and 0.25-0.3 of NPP in the high Sierra Nevada; above
   1 in forests. The NPP can be negative where the respiration is bigger than the photosynthesis.
 - **Beware**: a model (light use efficiency, with the meteorology of a reanalysis and the FPAR of MODIS), not a
   measurement: its values follow the vegetation and the weather, but they differ from those of eddy covariance towers.
@@ -972,8 +975,8 @@ region, not of a plot. They have no pixel filters.
   the mean of the annual totals is `temporal='annual', metric='sum', interannual='mean'`. A sum of monthly or daily
   values is a total, so its unit is `mm` (not `mm/month`).
 - **Incomplete sums**: when the data start or end inside a year (or season, or month), or it is not over yet, its sum has
-  only a part of its days and looks like a dry one: a warning names it, and the trends and the comparisons of periods
-  leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
+  only a part of its days and looks like a dry one: a warning names it, and the trends, the comparisons of periods,
+  the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')

@@ -595,7 +595,7 @@ regions and periods, the results to expect with the file of each number, the pit
 - Ask for the CSV to check the data and to use them in other programs.
 - Without a metric, each tool takes its default (the median in maps, the mean in series, trends and recovery), but a
   variable with only one metric takes it: the mean of SCF and CF, the days of SCD and the melt-out day of SMOD (one per
-  year).
+  year). The GPP and the NPP, with one image per year, take the annual step.
 - If a value stands out, ask how many valid images and pixels it has (`n_images`, `n_pixels`).
 - The results say which data their values come from (`data_source`, e.g. *COPERNICUS/S2_SR_HARMONIZED (Harmonized
   Sentinel-2 MSI, Level-2A (SR))*, also under the charts) and, if the period begins before the first image of the data

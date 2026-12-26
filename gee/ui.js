@@ -2046,6 +2046,16 @@
 		});
 	}
 
+	// Whether the variable of the entry E has one value per year: the snow melt-out day, or one image per year (GPP, NPP)
+	function oneAYear(e) {
+		return mo.isMelt(e.metric) || mo.isYearly(e);
+	}
+
+	// The STEPS of a list that the variable chosen takes: only the annual one with one value per year (oneAYear)
+	function stepsOf(steps) {
+		return oneAYear(entry()) ? steps.filter(function (x) { return x === 'annual'; }) : steps;
+	}
+
 	function setVariable(ref) {
 		var before = entry();
 		state.ref = ref;
@@ -2067,8 +2077,8 @@
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
 		if (e.metric) state.mapMetric = state.stepMetric = state.trendMetric = state.animMetric = e.metric;
-		if (mo.isMelt(e.metric)) {  // the snow melt-out day: one per year (composite.check_step)
-			state.step = state.trendStep = state.animStep = 'annual';
+		if (oneAYear(e)) {  // the snow melt-out day, the GPP and the NPP: one value per year (composite.check_step)
+			state.step = state.trendStep = state.animStep = state.recoveryStep = 'annual';
 			if (state.temporal !== 'period' && state.temporal !== 'annual') state.temporal = 'period';
 		}
 		render();
@@ -3428,7 +3438,7 @@
 
 	function animationWidgets() {
 		var w = [];
-		var steps = mo.ANIMATION_STEPS.map(function (x) { return {value: x, label: t('a_' + x)}; });
+		var steps = stepsOf(mo.ANIMATION_STEPS).map(function (x) { return {value: x, label: t('a_' + x)}; });
 		w.push(row(ui.Label(t('animStep')), select(steps, state.animStep, function (v) { state.animStep = v; })));
 		w.push(row(ui.Label(t('animMetric')), metricSelect(state.animMetric, function (v) { state.animMetric = v; })));
 		w.push(check(t('sameColours'), state.sameColours, function (v) { state.sameColours = v; }));
@@ -3860,9 +3870,10 @@
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
-		var id = start();
+		var id = start(), left = [];
 		function go(steps) {
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
+				series = mo.withoutSteps(series, left);
 				var named = {}, seen = {}, order = [];  // the features of the same name numbered (as services.anomalies)
 				series.forEach(function (r) {
 					var key = r.region + '|' + r.date;
@@ -3904,7 +3915,7 @@
 			});
 		}
 		if (step !== 'daily') {
-			mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric);  // a warning of the incomplete sums
+			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true);  // the incomplete sums, left out
 			return go(mo.seriesBins(s, step));
 		}
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
@@ -4170,7 +4181,7 @@
 
 	function seriesWidgets() {
 		var w = [];
-		var steps = mo.STEPS.map(function (x) { return {value: x, label: t('s_' + x)}; });
+		var steps = stepsOf(mo.STEPS).map(function (x) { return {value: x, label: t('s_' + x)}; });
 		w.push(row(ui.Label(t('step')), select(steps, state.step, function (v) { state.step = v; })));
 		w.push(row(ui.Label(t('stepMetric')), metricSelect(state.stepMetric, function (v) { state.stepMetric = v; })));
 		var stats = STATS.map(function (m) { return {value: m, label: metricName(m)}; });
@@ -4204,7 +4215,8 @@
 			return {value: m, label: metricName(m)};
 		}));
 		var others = [{value: 'none', label: t('noOther')}].concat(variableItems().filter(function (i) {
-			return !mo.byRef(i.value).static;
+			var o = mo.byRef(i.value);
+			return !o.static && !mo.isYearly(o);  // one image per year has no days of the year
 		}));
 		var w = [row(ui.Label(t('interannual')), select(between, state.doyBetween, function (v) {
 			state.doyBetween = v;
@@ -4389,7 +4401,7 @@
 
 	function trendWidgets() {
 		var w = [];
-		var steps = mo.TREND_STEPS.map(function (x) { return {value: x, label: t('p_' + x)}; });
+		var steps = stepsOf(mo.TREND_STEPS).map(function (x) { return {value: x, label: t('p_' + x)}; });
 		w.push(row(ui.Label(t('parts')), select(steps, state.trendStep, function (v) {
 			state.trendStep = v;
 			render();
@@ -4441,7 +4453,7 @@
 	function recoveryWidgets() {
 		var w = [ui.Label(t('recHelp'), SMALL)];
 		w.push(row(ui.Label(t('recEvent')), box(state.recoveryEvent, function (v) { state.recoveryEvent = v.trim(); })));
-		var steps = Object.keys(mo.STEPS_PER_YEAR).map(function (x) { return {value: x, label: t('s_' + x)}; });
+		var steps = stepsOf(Object.keys(mo.STEPS_PER_YEAR)).map(function (x) { return {value: x, label: t('s_' + x)}; });
 		w.push(row(ui.Label(t('step')), select(steps, state.recoveryStep, function (v) { state.recoveryStep = v; })));
 		w.push(row(ui.Label(t('recReference')), box(state.recoveryRef, function (v) { state.recoveryRef = v.trim(); },
 			'40px'), ui.Label(t('recEquilibrium')), box(state.recoveryEq, function (v) { state.recoveryEq = v.trim(); },
@@ -4500,12 +4512,14 @@
 		var name = title(e, [t('recovery').toLowerCase(), fmt(t('recEventIs'), c[1])]);
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		var id = start();
+		var left = mo.partialSums(s, steps, state.stepMetric, true);  // the incomplete sums, left out
 		function go(s, regions, label) {
 			mo.series(s, regions, ring || control ? 2 : 1, state.stepMetric, state.stat, scale, state.info.crs, steps,
 				function (error, rows) {
 					if (id !== run) return;
 					if (error) return fail(error);
 					var of = {affected: [], control: []};
+					rows = mo.withoutSteps(rows, left);
 					rows.forEach(function (r) { (of[r.region] || []).push(r); });
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					try {
