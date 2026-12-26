@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169
 
 - **All tools**: The land cover mask can also keep only some land covers, with `classes` instead of `exclude`: `{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}` keeps the pixels that trees cover in half or more. In the QGIS plugin, **Keep only these land covers** in the group **Land cover mask**; in the Earth Engine app, **Only the pixels of these land covers**. The titles say it («only trees, CORINE 2018»), and `exclude` does not change.
 

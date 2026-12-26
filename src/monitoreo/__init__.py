@@ -56,5 +56,5 @@ _os.environ.setdefault('MKL_THREADING_LAYER', 'SEQUENTIAL')
 if _sys.platform == 'win32' and _os.environ.get('SYSTEMROOT'):
 	_os.environ.setdefault('WINDIR', _os.environ['SYSTEMROOT'])
 
-__version__ = "0.3.168"
+__version__ = "0.3.169"
 __released__ = "2026-12-26"
