@@ -397,7 +397,9 @@ JSON that every tool of MonitorEO reads ([Concepts](Concepts#parameters-of-an-an
   `{"file": ...}` of Python, R or the command line, or a country), a value that a list does not have. An official
   perimeter (`effis_id`, `ems`, a `wfs` or a `url`) says that the app does not download perimeters, and where to compute
   it (QGIS, Python, R, `monitoreo run`) or to paste its GeoJSON. A view zenith angle for a variable that is not the daily
-  NDWI or LSWI of MODIS, on either axis, is listed too. A JSON saved by another version says so.
+  NDWI or LSWI of MODIS, on either axis, is listed too.
+  A step or a temporal aggregation shorter than a year for a variable with one value per year (GPP, NPP, the snow
+  melt-out day) is listed, and the panel takes the annual step or the whole period. A JSON saved by another version says so.
 - The app computes on the screen: a GeoTIFF or a table of the other tools (`download_image`, `download_trend`...) is
   applied as its map (`map_layer`, `trend_map`...), and the list says so.
 - The colours go in the JSON too: `percentiles`, `vmin` and `vmax` of **Colour range** in the map, the true colour, the

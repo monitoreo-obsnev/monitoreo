@@ -962,3 +962,56 @@ out.cases = input.cases.map(function (c) {
 	assert [f['properties']['zona'] for f in own['series']['parameters']['region']['geojson']['features']] == \
 		['afectada']
 	assert any('not the name of a part of the region (afectada, control)' in r for r in wrong['applied']['report'])
+
+
+YEARLY = r"""
+// the selects whose value is not one of their items: Earth Engine stops there («Invalid select item»)
+function invalid() {
+	return all(controls).filter(function (w) {
+		if (w.kind !== 'Select' || w.opts.value === undefined || w.opts.value === null) return false;
+		return !(w.opts.items || []).some(function (i) { return (i && i.value !== undefined ? i.value : i) === w.opts.value; });
+	}).map(function (w) { return w.opts.value; });
+}
+out.runs = input.runs.map(function (p) {
+	apply(p);
+	var r = {invalid: invalid(), said: report()};
+	var s = show(p.analysis);
+	r.shown = s.json ? s.json.parameters : s.report;
+	return r;
+});
+"""
+
+
+def test_the_step_of_a_variable_with_one_value_per_year():
+	"""Apply sets the step annual for the variables with one value per year (GPP, NPP, the snow melt-out day), as
+	services.with_defaults, and lists another step given with the reason of the services: no select of the panel is left
+	with a value that is not in its list, which stops the app in Earth Engine."""
+	analyses = ['time_series', 'anomalies', 'compare_series', 'image_count', 'recovery_metrics', 'timelapse',
+	            'trend_table', 'trend_map']
+	base = {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'start': '2005-01-01', 'end': '2020-12-31'}
+	own = {'compare_series': {'other_start': '2001-01-01', 'other_end': '2004-12-31'},
+	       'recovery_metrics': {'event': '2012-07-01'}}
+	cases = [(index, sensor, a, step) for index, sensor in (('GPP', 'Modis'), ('NPP', 'Modis'), ('SMOD', 'Modis'))
+	         for a in analyses for step in (None, 'monthly', 'annual')]
+	runs = [{'analysis': a, 'parameters': dict(base, variable=v, sensor=s, **own.get(a, {}),
+	                                         **({'step': step} if step else {}))}
+	        for v, s, a, step in cases]
+	runs += [{'analysis': 'map_layer', 'parameters': dict(base, variable='GPP', sensor='Modis', temporal='monthly')},
+	         {'analysis': 'time_series', 'parameters': dict(base, variable='NDVI', sensor='Modis', doy=True,
+	                                                        other_variable='GPP')},
+	         {'analysis': 'time_series', 'parameters': dict(base, variable='NDVI', sensor='Modis')}]
+	out = _app(YEARLY, runs=runs)['runs']
+	for (v, _, a, step), got in zip(cases, out):
+		assert got['invalid'] == [] and got['shown']['step'] == 'annual', (v, a, step, got)
+		reason = _not_applied(got['said']).get('step')
+		assert (reason is not None) == (step == 'monthly'), (v, a, step, got['said'])
+		if reason and v != 'SMOD':
+			with pytest.raises(ValueError) as error:
+				services.composite.check_step('mean', 'monthly', catalog.find(v, 'Modis'))
+			assert reason == str(error.value)
+	assert [r['invalid'] for r in out[len(cases):]] == [[], [], []]  # nor the metric of the last one (SMOD, 'melt')
+	monthly, right, other = out[len(cases):]
+	assert monthly['shown']['temporal'] == 'period'
+	assert _not_applied(monthly['said'])['temporal'].startswith('GPP (Modis) has one image per year')
+	assert 'one image per year' in _not_applied(right['said'])['other_variable']
+	assert (other['shown']['step'], other['shown']['metric']) == ('monthly', 'mean')  # the default again for the others
