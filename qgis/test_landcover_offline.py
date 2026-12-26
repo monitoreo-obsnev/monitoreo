@@ -5,8 +5,8 @@
 (macOS: /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python, with QGIS_APP for another QGIS). It checks the group
 «Land cover mask» in the group Pixel filters (folded and off by default, unfolded when checked), the years of each map,
 the land covers of the checkable list, the condition of where that every computation sends (also with the conditions
-on variables, and with the data of Earth Engine by their ID), the error without land covers and the help of «Leave
-out» with the classes of the map chosen. qgis/test_plugin.py computes with Earth Engine.
+on variables, and with the data of Earth Engine by their ID), the error without land covers and the help of «Land
+covers» with the classes of the map chosen. qgis/test_plugin.py computes with Earth Engine.
 """
 
 import os
@@ -73,7 +73,7 @@ from monitoreo import landcover, services  # noqa: E402
 
 
 services.init = lambda *args, **kw: 'project'
-for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude'):  # the defaults
+for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):  # the defaults
 	QgsSettings().remove('MonitorEO/' + key)
 
 iface = Iface()
@@ -135,7 +135,20 @@ except ValueError as e:
 dock.landcover_classes.setItemCheckState(items.index('cropland'), Qt.CheckState.Checked)
 assert dock.landcover_args()['exclude'] == ['cropland']
 
-# the help of «Leave out»: the classes of the map chosen
+# to keep only some: none checked at first, apart from those to leave out, which come back
+use = dock.landcover_use
+use.setCurrentIndex(use.findData('classes'))
+assert list(dock.landcover_classes.checkedItemsData()) == []
+dock.landcover_classes.setItemCheckState(items.index('trees'), Qt.CheckState.Checked)
+assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}
+assert dock.where_args() == [dock.landcover_args()]
+services.make_spec(**{k: v for k, v in dock.variable_args().items() if k != 'quality'})
+use.setCurrentIndex(use.findData('exclude'))
+assert dock.landcover_args()['exclude'] == ['cropland']
+use.setCurrentIndex(use.findData('classes'))
+assert dock.landcover_args()['classes'] == ['trees']
+
+# the help of «Land covers»: the classes of the map chosen
 text = dock.landcover_help()
 assert '244 Agro-forestry areas' in text and '<b>Cropland</b>' in text, text
 
@@ -144,7 +157,8 @@ dock.save_settings()
 s = QgsSettings()
 assert s.value('MonitorEO/landcover_on') == 'true' and s.value('MonitorEO/landcover_map') == 'CORINE'
 assert s.value('MonitorEO/landcover_exclude') == 'cropland'
-for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude'):
+assert s.value('MonitorEO/landcover_use') == 'classes' and s.value('MonitorEO/landcover_classes') == 'trees'
+for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):
 	s.remove('MonitorEO/' + key)
 plugin.unload()
 print('OK')

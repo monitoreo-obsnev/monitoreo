@@ -421,7 +421,8 @@ Para calcular solo en una parte de un área, dilo: *"NDVI por encima de 1.500 m 
 Nevada"*, *"la tendencia del NDVI en pendientes de menos de 20°"*, *"donde llueve menos de 600 mm al año"*. El asistente
 pasa esas condiciones (`where`) a las herramientas, y los resultados dicen qué píxeles usaron
 ([Conceptos](Conceptos#filtrar-el-área-de-estudio)). También puede quitar algunos usos del suelo: *"el NDVI de 2023
-sin las masas de agua ni los pueblos"*, *"solo las zonas naturales, sin cultivos ni zonas urbanas"*: elige un mapa de
+sin las masas de agua ni los pueblos"*, *"solo las zonas naturales, sin cultivos ni zonas urbanas"*,
+o dejar solo algunos, *"solo los bosques"*: elige un mapa de
 usos del suelo de un año cercano a tu periodo, dice cuál, y los resultados lo citan
 ([Conceptos](Conceptos#máscara-de-usos-del-suelo)). Y quedarse con los fondos de valle húmedos (*"el NDVI solo en los
 fondos de valle húmedos"*: el índice topográfico de humedad de 10 o más, `{"variable": "TWI", "sensor": "MERIT Hydro",

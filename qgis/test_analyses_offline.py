@@ -179,7 +179,7 @@ services.area_by_class = area_by_class
 sankeys = []  # the Sankey diagrams drawn (without matplotlib in the Python of QGIS), with their line «Data: ...»
 charts.sankey_png = lambda flows, colours=None, path=None, title=None, names=('', ''), source=None: sankeys.append(
 	(flows, title, source))
-for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude'):  # the defaults: no land cover mask
+for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):  # the defaults: no land cover mask
 	QgsSettings().remove('MonitorEO/' + key)
 
 

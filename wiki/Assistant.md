@@ -418,7 +418,8 @@ To compute only on part of an area, say so: *"NDVI above 1,500 m in Sierra Nevad
 trend of the NDVI on slopes under 20°"*, *"where it rains less than 600 mm a year"*. The assistant passes those
 conditions (`where`) to the tools, and the results say which pixels they kept
 ([Concepts](Concepts#filtering-the-study-area)). It can also leave out some land covers: *"the NDVI of 2023 without
-the water bodies and the towns"*, *"only the natural areas, without crops or built-up land"*: it chooses a land cover
+the water bodies and the towns"*, *"only the natural areas, without crops or built-up land"*,
+or keep only some, *"only the forests"*: it chooses a land cover
 map of a year close to your period, says which, and the results cite it ([Concepts](Concepts#land-cover-mask)). And it
 can keep the wet valley bottoms (*"the NDVI only in the wet valley bottoms"*: the topographic wetness index of 10 or
 more, `{"variable": "TWI", "sensor": "MERIT Hydro", "min": 10}`) or a biome or some ecoregions (*"the NDVI only in the

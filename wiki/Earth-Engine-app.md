@@ -63,10 +63,11 @@ From top to bottom:
   (Sentinel-2 and Landsat only see the coastal waters), and their results over a sea carry a warning. Most seas are
   [large areas](Concepts#large-areas): only with data of pixels of 250 m or more, on pixels of 1 to 10 km (see
   [Limits](#limits)).
-- **Land cover mask**, in **Pixel filters**: **Leave some land covers out of the results** unfolds the map (ESA
-  WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1), its **Year of the map** and a box for each land cover
-  to leave out, with the classes of the map in it (e.g. *Water (511, 512, 521, 522, 523)* in CORINE). Every map,
-  series, trend, comparison and fire keeps only the other pixels, and their titles say which land covers were left out
+- **Land cover mask**, in **Pixel filters**: **Leave out some land covers or keep only them** unfolds the map (ESA
+  WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1), its **Year of the map**, what to do (**Leave out the pixels of
+  these land covers** or **Only the pixels of these land covers**) and a box for each land cover, with the classes of the map in it (e.g. *Water (511, 512, 521, 522, 523)* in CORINE). Every map,
+  series, trend, comparison and fire uses only the pixels that remain, and their titles say which land covers were left out or
+  kept
   ([Concepts](Concepts#land-cover-mask)).
 - **Variable**: variable, sensor, pixel and collection; below, its name, unit, dates and formula. The elevation and
   the slope (sensor `Copernicus`) and the topographic wetness index (`TWI · MERIT Hydro`, 90 m, unitless: see

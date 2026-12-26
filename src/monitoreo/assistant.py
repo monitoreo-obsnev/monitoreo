@@ -450,13 +450,13 @@ where, a list of conditions that the pixels must all pass, each a variable betwe
 "ELEVATION", "sensor": "Copernicus", "min": 1500}}, {{"variable": "PRECIP", "sensor": "TerraClimate", "metric": \
 "sum", "temporal": "annual", "max": 600}}]. A variable with dates is aggregated over the period of the result \
 (metric "mean" by default); every tool with a region takes it, and the results say which pixels they kept.
-- Without some land covers («NDVI without the water bodies and the towns», «only the natural areas»): a condition of \
-where that leaves them out after a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": \
-["water", "built"]}}. The land covers are water, trees, grassland, wetland, cropland, shrubland, built, bare and snow; \
-the maps, ESA WorldCover (2020, 2021), Dynamic World (every year since 2016), CORINE Land Cover (Europe only: 1990 to \
-2018) and MODIS MCD12Q1 (every year since 2001): landcover_maps lists their years and which classes of each map are \
-each land cover. Choose the map of the year closest to the period of the result, and say \
-which map and year.
+- Without some land covers («NDVI without the towns», «only the natural areas»): a condition of where that leaves \
+them out after a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}}, or \
+keeps only some («only the forests»): "classes": ["trees"] instead of "exclude". The land covers are water, trees, \
+grassland, wetland, cropland, shrubland, built, bare and snow; the maps, ESA WorldCover (2020, 2021), Dynamic World \
+(every year since 2016), CORINE Land Cover (Europe only: 1990 to 2018) and MODIS MCD12Q1 (every year since 2001): \
+landcover_maps lists their years and classes. Choose the year closest to the period of the result, and say which map \
+and year.
 - Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes; also of a \
 band, by collection and band, e.g. Night_view_time of MOD11A1, its hour); to \
 compare the years (phenology, snow seasons), doy true: a line per year over the days of the year. The seasonal \

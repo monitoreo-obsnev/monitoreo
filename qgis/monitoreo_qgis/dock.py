@@ -79,6 +79,8 @@ AREA_KINDS = [('Land cover map', 'landcover'), ('Classes of the variable (breaks
               ('Trend of the variable', 'trend'), ('Classes of a categorical layer (the variable)', 'classes')]
 # a condition of «Only the pixels where» on a categorical layer (ECOREGION, BIOME): its classes to keep or to leave out
 CLASS_CONDITIONS = [('is one of the classes', 'classes'), ('is none of the classes', 'exclude')]
+# what the land cover mask does with the land covers checked (see monitoreo.landcover)
+LANDCOVER_USES = [('Leave out these land covers', 'exclude'), ('Keep only these land covers', 'classes')]
 # the biome at the center of the map: its part in the map extent (a whole biome spans continents), the region
 # {'biome_at': [lon, lat], 'within': {'bbox': the extent}}
 REGIONS = [('Layer (selected features or all)', 'layer'), ('Map extent', 'extent'),
@@ -3347,15 +3349,19 @@ class MonitorEODock(QDockWidget):
 			self.fill_landcover_years(cover.get('year'))
 			if cover.get('year') not in (None, '') and self.landcover_year.currentData() != int(cover['year']):
 				out.append(missing('where.year', cover['year'], 'not a year of the land cover map in the panel'))
-			exclude = cover.get('exclude') or []
-			exclude = [exclude] if isinstance(exclude, str) else list(exclude)
-			low = [str(x).strip().lower() for x in exclude]  # in any case, as landcover.check
+			use = 'classes' if landcover.keeps(cover) else 'exclude'
+			if use == 'classes' and cover.get('exclude'):  # refused by landcover.check: never one of them in silence
+				out.append(missing('where.exclude', cover['exclude'], 'a land cover condition takes classes or exclude, not both'))
+			self.landcover_use.setCurrentIndex(item_index(self.landcover_use, use))
+			names = cover.get(use) or []
+			names = [names] if isinstance(names, str) else list(names)
+			low = [str(x).strip().lower() for x in names]  # in any case, as landcover.check
 			keys = [self.landcover_classes.itemData(i) for i in range(self.landcover_classes.count())]
 			for i, k in enumerate(keys):
 				self.landcover_classes.setItemCheckState(i, Qt.CheckState.Checked if k in low else
 				                                         Qt.CheckState.Unchecked)
-			out += [missing('where.exclude', x, f"not a land cover of the mask: {', '.join(keys)}")
-			        for x, k in zip(exclude, low) if k not in keys]
+			out += [missing(f'where.{use}', x, f"not a land cover of the mask: {', '.join(keys)}")
+			        for x, k in zip(names, low) if k not in keys]
 		self.where_changed()
 		return out
 
@@ -3702,11 +3708,14 @@ class MonitorEODock(QDockWidget):
 		for key, w in (('band_scale', self.band_scale), ('band_offset', self.band_offset), ('asset_unit', self.asset_unit)):
 			s.setValue(SETTINGS + key, w.text().strip())
 		s.setValue(SETTINGS + 'community_theme', self.community_theme.currentData() or '')
-		# the land cover mask: on or off, its map, year and land covers left out
+		# the land cover mask: on or off, its map, year, and the land covers left out and kept
 		s.setValue(SETTINGS + 'landcover_on', 'true' if self.landcover_box.isChecked() else 'false')
 		s.setValue(SETTINGS + 'landcover_map', self.landcover_map.currentData())
 		s.setValue(SETTINGS + 'landcover_year', str(self.landcover_year.currentData() or ''))
-		s.setValue(SETTINGS + 'landcover_exclude', ','.join(self.landcover_classes.checkedItemsData()))
+		s.setValue(SETTINGS + 'landcover_use', self.landcover_use.currentData())
+		self.landcover_chosen[self.landcover_use.currentData()] = list(self.landcover_classes.checkedItemsData())
+		for use, keys in self.landcover_chosen.items():
+			s.setValue(SETTINGS + 'landcover_' + use, ','.join(keys))
 
 	def region(self):
 		"""Region of the services from the widgets (read in the main thread)."""
@@ -4206,7 +4215,7 @@ class MonitorEODock(QDockWidget):
 
 	def landcover_group(self, s, main):
 		"""The land cover mask (monitoreo.landcover), before the variable: a group that unfolds when checked, with the
-		land cover map, its year and the broad land covers to leave out of every result (a condition of where)."""
+		land cover map, its year and the broad land covers to leave out of every result, or the only ones to keep (a condition of where)."""
 		box = QgsCollapsibleGroupBox('Land cover mask')
 		box.setCheckable(True)
 		box.setChecked(str(s.value(SETTINGS + 'landcover_on', 'false')).lower() == 'true')
@@ -4224,16 +4233,33 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Year'), self.landcover_year)
 		self.landcover_classes = QgsCheckableComboBox()
 		self.landcover_classes.setDefaultText(tr('choose the land covers'))
-		chosen = str(s.value(SETTINGS + 'landcover_exclude', 'water,built')).split(',')
+		self.landcover_use = combo(LANDCOVER_USES)
+		self.landcover_use.setCurrentIndex(max(0, self.landcover_use.findData(s.value(SETTINGS + 'landcover_use', 'exclude'))))
+		# the land covers checked to leave out and to keep, apart: those left out are not to be kept when the use changes
+		self.landcover_chosen = {use: [k for k in str(s.value(SETTINGS + 'landcover_' + use, default) or '').split(',') if k]
+		                         for use, default in (('exclude', 'water,built'), ('classes', ''))}
+		self.landcover_shown = self.landcover_use.currentData()
+		chosen = self.landcover_chosen[self.landcover_shown]
 		for c in landcover.classes():
 			self.landcover_classes.addItemWithCheckState(
 				c[lang()], Qt.CheckState.Checked if c['key'] in chosen else Qt.CheckState.Unchecked, c['key'])
 			self.landcover_classes.setItemData(self.landcover_classes.count() - 1, c['help'],
 			                                   Qt.ItemDataRole.ToolTipRole)
-		f.addRow(tr('Leave out'), info(self.landcover_classes, self.landcover_help))
+		self.landcover_use.currentIndexChanged.connect(self.landcover_use_changed)
+		f.addRow(tr('Pixels'), self.landcover_use)
+		f.addRow(tr('Land covers'), info(self.landcover_classes, self.landcover_help))
 		self.fill_landcover_years(s.value(SETTINGS + 'landcover_year', ''))
 		self.landcover_map.currentIndexChanged.connect(lambda i: self.fill_landcover_years())
 		main.addWidget(box)
+
+	def landcover_use_changed(self, i=None):
+		"""The land covers checked for the use chosen (to leave out or to keep), keeping those of the other one."""
+		use = self.landcover_use.currentData()
+		self.landcover_chosen[self.landcover_shown] = list(self.landcover_classes.checkedItemsData())
+		self.landcover_shown = use
+		for j in range(self.landcover_classes.count()):
+			on = self.landcover_classes.itemData(j) in self.landcover_chosen[use]
+			self.landcover_classes.setItemCheckState(j, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
 
 	def fill_landcover_years(self, year=None):
 		"""The years of the land cover map chosen, keeping YEAR (or the year chosen) if the map has it; otherwise its
@@ -4249,7 +4275,7 @@ class MonitorEODock(QDockWidget):
 		self.landcover_year.blockSignals(False)
 
 	def landcover_help(self):
-		"""The help of «Leave out»: the classes of the map chosen that are each broad land cover."""
+		"""The help of «Land covers»: the classes of the map chosen that are each broad land cover."""
 		m = landcover.find(self.landcover_map.currentData())
 		rows = []
 		for c in landcover.classes():
@@ -4263,11 +4289,11 @@ class MonitorEODock(QDockWidget):
 		off."""
 		if not self.landcover_box.isChecked():
 			return None
-		exclude = [k for k in self.landcover_classes.checkedItemsData()]
-		if not exclude:
-			raise ValueError('Land cover mask: check the land covers to leave out (or uncheck the mask)')
+		keys = list(self.landcover_classes.checkedItemsData())
+		if not keys:
+			raise ValueError('Land cover mask: check the land covers to leave out or to keep (or uncheck the mask)')
 		return {'landcover': self.landcover_map.currentData(), 'year': self.landcover_year.currentData(),
-		        'exclude': exclude}
+		        self.landcover_use.currentData(): keys}
 
 	def where_args(self, period=None):
 		"""The checked conditions of «Only the pixels where» (see monitoreo.variable.where_specs), or None. Those of
@@ -4301,7 +4327,7 @@ class MonitorEODock(QDockWidget):
 				cond['period'] = list(period or (self.start.date().toString('yyyy-MM-dd'),
 				                                 self.end.date().toString('yyyy-MM-dd')))
 			out.append(cond)
-		lc = self.landcover_args()  # the land covers left out: a map of a year, not the period
+		lc = self.landcover_args()  # the land covers left out or kept: a map of a year, not the period
 		if lc:
 			out.append(lc)
 		return out or None

@@ -226,7 +226,7 @@ CASES = [
 		'variable': 'NDSI', 'sensor': 'Modis', 'start': '2015-01-01', 'end': '2024-12-31', 'step': 'monthly',
 		'metric': 'max', 'stat': 'p90', 'doy': True, 'other_variable': 'NDVI', 'other_sensor': 'Modis',
 		'interannual': 'median', 'quality': dict(QUALITY, snow='auto'),  # snow: off for the NDSI, on for the NDVI
-		'where': [{'landcover': 'DynamicWorld', 'year': 2021, 'exclude': ['built']}]}),
+		'where': [{'landcover': 'DynamicWorld', 'year': 2021, 'classes': ['trees', 'shrubland']}]}),
 	('time_series', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'collection': 'IDAHO_EPSCOR/TERRACLIMATE',
 	                 'band': ['aet', 'def'], 'band_reducer': 'sum', 'band_scale': 0.1, 'unit': 'mm',
 	                 'start': '2000-01-01', 'end': '2020-12-31', 'step': 'annual', 'metric': 'mean', 'stat': 'mean'}),

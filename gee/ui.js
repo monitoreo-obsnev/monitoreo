@@ -64,11 +64,13 @@
 			filters: 'Quitar píxeles con', clouds: 'nubes y sombras', water: 'agua', snow: 'nieve', aerosols: 'aerosoles',
 			water_qa: 'marcados como agua en cada imagen', water_permanent: 'agua permanente (JRC Global Surface Water)',
 			water_off: 'ninguno (conservar el agua)',
-			landcoverHeader: 'Máscara de usos del suelo', landcoverOn: 'Quitar algunos usos del suelo de los resultados',
-			landcoverYear: 'Año del mapa', landcoverLeaveOut: 'Quitar los píxeles de:',
-			landcoverNote: 'Un píxel se quita cuando esos usos cubren la mitad o más de él, y donde el mapa no tiene ' +
+			landcoverHeader: 'Máscara de usos del suelo', landcoverOn: 'Quitar algunos usos del suelo o quedarse solo con ellos',
+			landcoverYear: 'Año del mapa', landcoverLeaveOut: 'Quitar los píxeles de estos usos',
+			landcoverKeepOnly: 'Solo los píxeles de estos usos',
+			landcoverNote: 'Cuentan los píxeles que esos usos cubren en la mitad o más: se quitan, o son los únicos que se quedan. ' +
+				'También se quitan donde el mapa no tiene ' +
 				'datos (CORINE fuera de Europa). Qué clases de cada mapa son cada uso: manual, Conceptos.',
-			noLandcover: 'Máscara de usos del suelo: marca los usos que quitar (o desmarca la máscara).',
+			noLandcover: 'Máscara de usos del suelo: marca los usos que quitar o con los que quedarse (o desmarca la máscara).',
 			whereHeader: 'Solo los píxeles donde', whereOn: 'una variable está entre dos valores', between: 'entre',
 			whereHelp: 'Para calcular solo en una parte de la región: los píxeles donde una variable está entre un mínimo ' +
 				'y un máximo. Los mapas, series, tendencias, comparaciones e incendios usan solo esos píxeles, como si los ' +
@@ -506,11 +508,13 @@
 			filters: 'Remove pixels with', clouds: 'clouds and shadows', water: 'water', snow: 'snow', aerosols: 'aerosols',
 			water_qa: 'flagged as water in each image', water_permanent: 'permanent water (JRC Global Surface Water)',
 			water_off: 'none (keep the water)',
-			landcoverHeader: 'Land cover mask', landcoverOn: 'Leave some land covers out of the results',
-			landcoverYear: 'Year of the map', landcoverLeaveOut: 'Leave out the pixels of:',
-			landcoverNote: 'A pixel is left out when those land covers cover half of it or more, and where the map has ' +
+			landcoverHeader: 'Land cover mask', landcoverOn: 'Leave out some land covers or keep only them',
+			landcoverYear: 'Year of the map', landcoverLeaveOut: 'Leave out the pixels of these land covers',
+			landcoverKeepOnly: 'Only the pixels of these land covers',
+			landcoverNote: 'It takes the pixels that those land covers cover in half or more: they are left out, or the only ones kept. ' +
+				'Pixels are also left out where the map has ' +
 				'no data (CORINE outside Europe). Which classes of each map are each land cover: manual, Concepts.',
-			noLandcover: 'Land cover mask: check the land covers to leave out (or uncheck the mask).',
+			noLandcover: 'Land cover mask: check the land covers to leave out or to keep (or uncheck the mask).',
 			whereHeader: 'Only the pixels where', whereOn: 'a variable is between two values', between: 'between',
 			whereHelp: 'To compute over only a part of the region: the pixels where a variable is between a min and a ' +
 				'max. The maps, series, trends, comparisons and fires use only those pixels, as if the others were ' +
@@ -940,7 +944,8 @@
 		// their codes, and the text of the search of a class by its name
 		whereKeep: 'classes', whereCodes: '', whereFind: '',
 		// the land cover mask, a condition of where: its map, year (null: the default of the map) and land covers left out
-		landcoverOn: false, landcoverMap: 'WorldCover', landcoverYear: null, landcoverExclude: ['water', 'built'],
+		landcoverOn: false, landcoverMap: 'WorldCover', landcoverYear: null, landcoverUse: 'exclude',
+		landcoverChosen: {exclude: ['water', 'built'], classes: []},  // the land covers checked to leave out, and to keep
 		mapMetric: 'median', temporal: 'period', interannual: 'mean', mapLayer: 'index',  // index, rgb or both
 		step: 'monthly', stepMetric: 'mean', stat: 'mean',
 		// the series, comparisons and trend tables without value in the steps whose valid pixels are less than this
@@ -2381,12 +2386,14 @@
 	// The land cover condition of where of the land cover mask (landcover.py), or null if it is off
 	function landcoverArgs() {
 		if (!state.landcoverOn) return null;
-		if (!state.landcoverExclude.length) throw new Error(t('noLandcover'));
-		return {landcover: state.landcoverMap, year: landcoverYear(), exclude: state.landcoverExclude.slice()};
+		var chosen = state.landcoverChosen[state.landcoverUse], out = {landcover: state.landcoverMap, year: landcoverYear()};
+		if (!chosen.length) throw new Error(t('noLandcover'));
+		out[state.landcoverUse] = chosen.slice();
+		return out;
 	}
 
 	// The land cover mask, in Pixel filters: unfolds when checked, with the map, its year and the broad land covers
-	// to leave out of every result (a condition of where, see landcoverArgs)
+	// to leave out of every result, or the only ones to keep (a condition of where, see landcoverArgs)
 	function landcoverWidgets() {
 		var w = [header(t('landcoverHeader')), check(t('landcoverOn'), state.landcoverOn, function (v) {
 			state.landcoverOn = v;
@@ -2405,13 +2412,18 @@
 		w.push(row(ui.Label(t('landcoverYear')), select(years, landcoverYear(), function (y) {
 			state.landcoverYear = Number(y);
 		}, '90px')));
-		w.push(ui.Label(t('landcoverLeaveOut'), SMALL));
+		w.push(select([{value: 'exclude', label: t('landcoverLeaveOut')}, {value: 'classes', label: t('landcoverKeepOnly')}],
+			state.landcoverUse, function (v) {
+				state.landcoverUse = v;
+				render();
+			}, '320px'));
+		var use = state.landcoverUse;
 		mo.landcoverClasses().forEach(function (c) {
 			var codes = mo.landcoverCodes(m, [c.key]);  // the classes of the map in it, e.g. «Water (511, 512, ...)»
 			w.push(check((c[state.lang] || c.en) + (codes.length ? ' (' + codes.join(', ') + ')' : ''),
-				state.landcoverExclude.indexOf(c.key) >= 0, function (v) {
-					state.landcoverExclude = state.landcoverExclude.filter(function (k) { return k !== c.key; });
-					if (v) state.landcoverExclude.push(c.key);
+				state.landcoverChosen[use].indexOf(c.key) >= 0, function (v) {
+					state.landcoverChosen[use] = state.landcoverChosen[use].filter(function (k) { return k !== c.key; });
+					if (v) state.landcoverChosen[use].push(c.key);
 				}));
 		});
 		w.push(ui.Label(t('landcoverNote'), SMALL, mo.CATALOG.about.manual + (state.lang === 'en' ?
@@ -2421,7 +2433,8 @@
 
 	// The text of the condition for the titles, e.g. «ELEVATION ≥ 1500»
 	function whereText() {
-		var lc = state.landcoverOn && state.landcoverExclude.length ? mo.landcoverShort(landcoverArgs(), state.lang) : null;
+		var lc = state.landcoverOn && state.landcoverChosen[state.landcoverUse].length ?
+			mo.landcoverShort(landcoverArgs(), state.lang) : null;
 		if (!state.whereOn) return lc;
 		var e = mo.byRef(whereRef());
 		if (mo.isCategorical(e)) {  // e.g. «BIOME (RESOLVE) is 12 Mediterranean Forests, Woodlands & Scrub»
@@ -5824,7 +5837,7 @@
 			if (!c || typeof c !== 'object' || Array.isArray(c)) {
 				return refuse('each condition of where is a dictionary with variable (and sensor), and min and/or max (or, ' +
 					'for a categorical layer, classes or exclude), or with landcover, year and exclude (the land covers to ' +
-					'leave out)');
+					'leave out) or classes (those to keep)');
 			}
 			if (mo.isLandcover(c)) {
 				if (onLandcover) return refuse(t('whereOne'));
@@ -5836,7 +5849,8 @@
 				state.landcoverOn = onLandcover = true;
 				state.landcoverMap = lc[0].key;
 				state.landcoverYear = lc[1];
-				state.landcoverExclude = lc[2].slice();
+				state.landcoverUse = mo.landcoverKeeps(c) ? 'classes' : 'exclude';
+				state.landcoverChosen[state.landcoverUse] = lc[2].slice();
 				return;
 			}
 			if (onVariable) return refuse(t('whereOne'));

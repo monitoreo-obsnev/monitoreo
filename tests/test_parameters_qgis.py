@@ -868,6 +868,7 @@ def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch
 	panel.landcover_map = _Combo([('ESA WorldCover', 'WorldCover'), ('CORINE Land Cover', 'CORINE')])
 	panel.landcover_year = _Combo([('2018', 2018)])
 	panel.landcover_classes = _Checkable([(k, k) for k in ('water', 'trees', 'built')])
+	panel.landcover_use = _Combo(dock.LANDCOVER_USES)
 	rows, cover, reports, _ = dock.where_fields([{'variable': 'elevation', 'sensor': 'copernicus', 'min': 1500},
 	                                             {'landcover': 'corine', 'year': 2018, 'exclude': ['Water', ' BUILT ']}])
 	assert reports == [] and panel.put_where({'conditions': rows, 'landcover': cover}, True, 'where') == []
@@ -877,6 +878,12 @@ def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch
 	reports = panel.put_where({'conditions': [], 'landcover': dict(cover, exclude=['Water', 'forest'])}, True, 'where')
 	assert [(r['name'], r['value']) for r in reports] == [('where.exclude', 'forest')]
 	assert panel.landcover_classes.checked == {'water'} and not row['on'].isChecked()
+	assert panel.landcover_use.currentData() == 'exclude'
+	only = {'landcover': 'CORINE', 'year': 2018, 'classes': ['Trees']}  # those to keep
+	assert panel.put_where({'conditions': [], 'landcover': only}, True, 'where') == []
+	assert panel.landcover_use.currentData() == 'classes' and panel.landcover_classes.checked == {'trees'}
+	reports = panel.put_where({'conditions': [], 'landcover': dict(only, exclude=['water'])}, True, 'where')
+	assert [r['name'] for r in reports] == ['where.exclude'] and 'not both' in reports[0]['reason']
 
 
 def test_cloud_score_also_while_the_variable_greys_it_out(plugin, monkeypatch, tmp_path):

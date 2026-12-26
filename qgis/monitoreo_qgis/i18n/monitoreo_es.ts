@@ -360,6 +360,14 @@
             <translation>Imagen fija (imagen)</translation>
         </message>
         <message>
+            <source>Leave out these land covers</source>
+            <translation>Quitar estos usos del suelo</translation>
+        </message>
+        <message>
+            <source>Keep only these land covers</source>
+            <translation>Dejar solo estos usos del suelo</translation>
+        </message>
+        <message>
             <source>Sign in with your Google account in the browser</source>
             <translation>Inicia sesión con tu cuenta de Google en el navegador</translation>
         </message>
@@ -1156,8 +1164,12 @@
             <translation>elige los usos del suelo</translation>
         </message>
         <message>
-            <source>Leave out</source>
-            <translation>Excluir</translation>
+            <source>Pixels</source>
+            <translation>Píxeles</translation>
+        </message>
+        <message>
+            <source>Land covers</source>
+            <translation>Usos del suelo</translation>
         </message>
         <message>
             <source>Class (code and name):</source>

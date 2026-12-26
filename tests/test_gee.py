@@ -130,6 +130,11 @@ CASES = {
 	                            'spec': {'ref': 27, 'period': ['2021-01-01', '2021-12-31'], 'metric': 'median',
 	                                     'where': [{'landcover': 'CORINE', 'year': 2018,
 	                                                'exclude': ['built', 'cropland']}]}},
+	# only the land covers chosen (classes), by their share of each pixel of 250 m
+	'map_modis_landcover_corine_classes': {'kind': 'percentiles', 'region': GUAJARES,
+	                                       'spec': {'ref': 25, 'period': ['2021-06-01', '2021-08-31'], 'metric': 'mean',
+	                                                'where': [{'landcover': 'CORINE', 'year': 2018,
+	                                                           'classes': ['trees', 'shrubland']}]}},
 	'series_modis_landcover_dynamic_world': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'mean',
 	                                         'stat': 'mean',
 	                                         'spec': {'ref': 25, 'period': ['2021-05-01', '2021-07-31'],
