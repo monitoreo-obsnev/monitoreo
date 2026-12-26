@@ -1,4 +1,4 @@
-"""Land cover masks (a condition of where that leaves out some land covers after a land cover map of a year), without
+"""Land cover masks (a condition of where that leaves out some land covers, or keeps only some, after a land cover map of a year), without
 Earth Engine: the table of correspondences of the maps, the conditions, their text in the READMEs and reports, their
 references, the tools that list the maps and the same answers in the Earth Engine app (gee/core.js)."""
 
@@ -17,6 +17,7 @@ from monitoreo import catalog, cli, landcover, references, report, services, var
 
 GEE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gee')
 NO_WATER = {'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}
+ONLY_TREES = {'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}
 ABOVE = {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'min': 1500}
 
 
@@ -90,13 +91,75 @@ def test_a_condition_checked():
 	assert (m['key'], year, exclude) == ('CORINE', 2018, ['water', 'built'])
 	m, year, exclude = landcover.check({'landcover': 'worldcover', 'exclude': 'WATER'})  # its last year, one land cover
 	assert (m['key'], year, exclude) == ('WorldCover', 2021, ['water'])
+	assert not landcover.keeps(NO_WATER) and landcover.keeps(ONLY_TREES)
+	m, year, kept = landcover.check(ONLY_TREES)
+	assert (m['key'], year, kept) == ('CORINE', 2018, ['trees'])
+	assert landcover.check(dict(ONLY_TREES, classes='Trees'))[2] == ['trees']  # one land cover, in any case
+	assert landcover.check(dict(ONLY_TREES, exclude=[]))[2] == ['trees']  # an empty exclude is none
+	assert landcover.check(dict(NO_WATER, exclude={'water'}))[2] == ['water']  # a set too
+
+
+def test_a_land_cover_that_the_map_does_not_have(monkeypatch):
+	"""Keeping only a land cover without classes in the map would leave no pixel: an error, not an empty result. With
+	another one that the map has, it is kept; to leave it out is harmless."""
+	m = dict(landcover.find('CORINE'), classes={'311': 'trees', '511': 'water'})
+	monkeypatch.setattr(landcover, 'find', lambda key: m)
+	with pytest.raises(ValueError, match='CORINE Land Cover has no class of snow: no pixel would be kept'):
+		landcover.check(dict(ONLY_TREES, classes=['snow']))
+	assert landcover.check(dict(ONLY_TREES, classes=['snow', 'trees']))[2] == ['snow', 'trees']
+	assert landcover.check(dict(NO_WATER, exclude=['snow']))[2] == ['snow']
+
+
+class _Image:
+	"""An ee.Image that is the share of a pixel covered by the land covers of a condition: only what landcover.keep does."""
+
+	def __init__(self, value):
+		self.value = value
+
+	def remap(self, codes, ones, default):
+		self.codes = codes
+		return self
+
+	def reduceResolution(self, *args):
+		return _Image(self.value)
+
+	def updateMask(self, other):
+		return self
+
+	mask = updateMask = lambda self, *args: self
+
+	def gte(self, x):
+		return _Image(self.value >= x)
+
+	def lt(self, x):
+		return _Image(self.value < x)
+
+	def And(self, other):
+		return _Image(bool(self.value) and bool(other.value))
+
+
+@pytest.mark.parametrize('share, kept, left', [(0.49, False, True), (0.5, True, False), (0.51, True, False),
+                                               (0.0, False, True), (1.0, True, False)])
+def test_half_of_the_pixel_or_more(monkeypatch, share, kept, left):
+	"""classes keeps a pixel that its land covers cover in half or more; exclude leaves out the same pixels: one is the
+	other the other way round, also at exactly half."""
+	import ee
+	monkeypatch.setattr(ee, 'Image', _Image)
+	monkeypatch.setattr(ee, 'Reducer', type('R', (), {'mean': staticmethod(lambda: 'mean')}))
+	monkeypatch.setattr(landcover, 'source', lambda m, year, region: _Image(share))
+	assert landcover.keep(ONLY_TREES, None, 1000).value is kept
+	assert landcover.keep({'landcover': 'CORINE', 'year': 2018, 'exclude': ['trees']}, None, 1000).value is left
 
 
 @pytest.mark.parametrize('condition, message', [
 	({'landcover': 'SIOSE', 'exclude': ['water']}, 'unknown land cover map'),
 	({'landcover': 'CORINE', 'year': 2019, 'exclude': ['water']}, 'has no map of 2019'),
 	({'landcover': 'CORINE', 'year': 'last', 'exclude': ['water']}, 'is a number'),
-	({'landcover': 'CORINE', 'year': 2018}, 'needs exclude'),
+	({'landcover': 'CORINE', 'year': 2018}, r'needs classes \(the land covers to keep\) or exclude \(those to leave out\), of'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': []}, 'needs classes'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': ['trees'], 'exclude': ['water']}, 'exclude .*, not both, of water'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': ['forest']}, "unknown land cover 'forest'"),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': 311}, 'are a list'),
 	({'landcover': 'CORINE', 'year': 2018, 'exclude': ['urban']}, "unknown land cover 'urban'"),
 	({'landcover': 'CORINE', 'year': 2018, 'exclude': ['water'], 'min': 1}, 'unknown keys min'),
 ])
@@ -129,6 +192,14 @@ def test_the_same_pixels_in_every_period():
 def test_text_and_facts():
 	assert landcover.text(NO_WATER) == 'the land cover is not water or built-up (CORINE Land Cover 2018)'
 	assert landcover.text(NO_WATER, 'es') == 'el uso del suelo no es agua ni urbano y artificial (CORINE Land Cover 2018)'
+	two = dict(ONLY_TREES, classes=['trees', 'shrubland'])
+	assert landcover.text(ONLY_TREES) == 'the land cover is trees (CORINE Land Cover 2018)'
+	assert landcover.text(two) == 'the land cover is trees or shrubland (CORINE Land Cover 2018)'
+	assert landcover.text(two, 'es') == 'el uso del suelo es árboles o matorral (CORINE Land Cover 2018)'
+	assert landcover.short(ONLY_TREES) == 'only trees, CORINE 2018'
+	assert landcover.short(two, 'es') == 'solo árboles o matorral, CORINE 2018'
+	many = [c['key'] for c in landcover.classes() if c['key'] != 'water']  # more kept than left out: still those kept
+	assert landcover.short(dict(ONLY_TREES, classes=many)).startswith('only trees, grassland')
 	text = report.where_text([ABOVE, NO_WATER])
 	assert text.startswith('ELEVATION (Copernicus) ≥ 1,500 m') and text.endswith('; the land cover is not water or '
 	                                                                             'built-up (CORINE Land Cover 2018)')
@@ -177,6 +248,8 @@ def test_every_tool_explains_it():
 	from monitoreo import assistant, mcp_server
 	assert 'landcover' in mcp_server.WHERE_DOC and 'landcover_maps' in mcp_server.WHERE_DOC
 	assert '"landcover": "CORINE"' in mcp_server.INSTRUCTIONS
+	for text in (mcp_server.INSTRUCTIONS, mcp_server.LANDCOVER_DOC, assistant.PROMPT, cli.WHERE_HELP):
+		assert '"classes": ["trees"]' in text
 	assert '"landcover": "CORINE"' in mcp_server.map_layer.__doc__  # every tool with where (tests/test_where.py)
 	assert json.loads(mcp_server.landcover_maps('en'))['maps'][0]['key'] == 'WorldCover'
 	assert 'landcover_maps' in assistant.ADVICE and 'landcover_maps' in mcp_server.NO_QUOTA_WARNING
@@ -235,7 +308,9 @@ def test_the_titles_name_the_filter():
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_same_in_the_app():
 	"""gee/core.js with the table of catalog.js gives the same checks, classes, years and texts as this package."""
-	conditions = [NO_WATER, {'landcover': 'worldcover', 'exclude': ['water']},
+	conditions = [NO_WATER, ONLY_TREES, {'landcover': 'DynamicWorld', 'year': 2020, 'classes': ['trees', 'shrubland', 'bare']},
+	              dict(ONLY_TREES, classes=['Trees', 'trees ', 'Bare']),  # in any case, each once
+	              {'landcover': 'MODIS', 'year': 2010, 'classes': [c['key'] for c in landcover.classes()][1:]}, {'landcover': 'worldcover', 'exclude': ['water']},
 	              {'landcover': 'Dynamic World', 'year': 2020, 'exclude': ['built', 'snow']},
 	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['cropland', 'trees']}, ONLY_BUILT,
 	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['water', 'grassland', 'wetland', 'shrubland', 'built', 'snow', 'bare']}]
@@ -253,7 +328,8 @@ def test_the_same_in_the_app():
 			short: [mo.landcoverShort(c, 'en'), mo.landcoverShort(c, 'es')]};
 	});
 	var errors = [{landcover: 'CORINE', year: 2019, exclude: ['water']}, {landcover: 'CORINE', exclude: []},
-		{landcover: 'CORINE', exclude: ['urban']}].map(function (c) {
+		{landcover: 'CORINE', exclude: ['urban']}, {landcover: 'CORINE', classes: ['trees'], exclude: ['water']},
+		{landcover: 'CORINE', classes: ['urban']}].map(function (c) {
 		try { mo.landcoverCheck(c); return null; } catch (e) { return e.message; }
 	});
 	var pinned = mo.pinWhere(cases.slice(0, 1).concat([{ref: 27, min: 0.3}]), '2020-01-01', '2020-12-31');
@@ -275,9 +351,44 @@ def test_the_same_in_the_app():
 	assert (app['maps'], app['classes']) == (len(landcover.maps()), len(landcover.classes()))
 
 
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_half_of_the_pixel_or_more_in_the_app():
+	"""landcoverKeep of gee/core.js with a fake ee: the same pixels as landcover.keep above, also at exactly half."""
+	script = """
+	var fs = require('fs'), vm = require('vm'), path = require('path');
+	function image(v) {
+		var o = {value: v};
+		['remap', 'reduceResolution', 'updateMask', 'mask', 'select', 'mode'].forEach(function (f) {
+			o[f] = function () { return o; };
+		});
+		o.gte = function (x) { return image(v >= x); };
+		o.lt = function (x) { return image(v < x); };
+		o.and = function (other) { return image(Boolean(v) && Boolean(other.value)); };
+		return o;
+	}
+	var share;
+	global.ee = {Image: function (x) { return image(typeof x === 'number' ? x : share); }, Reducer: {mean: function () {}}};
+	['catalog.js', 'core.js'].forEach(function (f) {
+		vm.runInThisContext(fs.readFileSync(path.join(%r, f), 'utf8'), {filename: f});
+	});
+	console.log(JSON.stringify([0, 0.49, 0.5, 0.51, 1].map(function (s) {
+		share = s;
+		return ['classes', 'exclude'].map(function (use) {
+			var c = {landcover: 'CORINE', year: 2018};
+			c[use] = ['trees'];
+			return global.MonitorEO.landcoverKeep(c, null, 1000).value;
+		});
+	})));
+	""" % GEE
+	run = subprocess.run(['node', '-e', script], capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	assert json.loads(run.stdout) == [[False, True], [False, True], [True, False], [True, False], [True, False]]
+
+
 STEPS = r"""
 var out = {};
-var lc = 'Leave some land covers out of the results';
+var lc = 'Leave out some land covers or keep only them';
 out.order = texts(controls);
 out.before = {on: check(lc).opts.value, maps: find(controls, 'Select', function (w) {
 	return (w.opts.items || []).some(function (i) { return i.value === 'CORINE'; });
@@ -300,6 +411,15 @@ check('Water (511, 512, 521, 522, 523)').opts.onChange(false);
 check('Built-up (111, 112, 121, 122, 123, 124, 131, 132, 133, 141, 142)').opts.onChange(false);
 button('Add to the map').opts.onClick();
 out.none = last();
+// to keep only some: apart from those to leave out (none checked at first), which come back
+selectWith('classes').opts.onChange('classes');
+out.keepChecked = find(controls, 'Checkbox').filter(function (w) { return /\(\d/.test(w.opts.label) && w.opts.value; }).length;
+button('Add to the map').opts.onClick();
+out.keepNone = last();
+check('Trees (311, 312, 313, 324)').opts.onChange(true);
+answer = {value_lo: 0.1, value_hi: 0.8};
+button('Add to the map').opts.onClick();
+out.keep = layers[layers.length - 1];
 check(lc).opts.onChange(false);
 answer = {value_lo: 0.1, value_hi: 0.8};
 button('Add to the map').opts.onClick();
@@ -328,6 +448,8 @@ def test_the_panel_of_the_app():
 	assert checks['Water (511, 512, 521, 522, 523)'] and checks['Cropland (211, 212, 213, 221, 222, 223, 241, 242, '
 	                                                           '243, 244)'] is False
 	assert '(without water or built-up, CORINE 2018)' in out['map']['layer']
-	assert out['none']['texts'][-1].endswith('Land cover mask: check the land covers to leave out (or uncheck the '
-	                                         'mask).')
+	message = 'Land cover mask: check the land covers to leave out or to keep (or uncheck the mask).'
+	assert out['none']['texts'][-1].endswith(message)
+	assert out['keepChecked'] == 0 and out['keepNone']['texts'][-1].endswith(message)
+	assert '(only trees, CORINE 2018)' in out['keep']
 	assert 'land cover' not in out['off']

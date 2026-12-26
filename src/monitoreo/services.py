@@ -938,7 +938,7 @@ def make_spec(variable=None, sensor=None, start=None, end=None, metric='mean', t
 	"""Spec of a variable (see monitoreo.variable) from the arguments of the services (TWO_PERIODS: also the
 	variables that compare two periods, RBR, for burn_severity). WHERE: the pixels of the study area to keep, a list of
 	conditions on variables (see variable.where_specs), e.g. [{'variable': 'ELEVATION', 'sensor': 'Copernicus',
-	'min': 1500}], or land covers to leave out after a land cover map of a year (see landcover_maps), e.g.
+	'min': 1500}], or land covers to leave out (or, with classes, to keep) after a land cover map of a year (see landcover_maps), e.g.
 	{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}; every tool that takes a region takes it.
 	Instead of VARIABLE and SENSOR, any data of Earth Engine by its ID (see monitoreo.assets and describe_asset):
 	COLLECTION (images with dates) or IMAGE (a fixed image, or the mosaic of a collection of tiles), with BAND (one,

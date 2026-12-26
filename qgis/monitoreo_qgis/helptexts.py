@@ -331,19 +331,22 @@ HELP = {
 		+ manual('Concepts#filtering-the-study-area'),
 	'landcover_map':
 		'<p>Leaves out of every result (maps, series, trends, comparisons, exports and the burn severity) the pixels '
-		'of some land covers, e.g. water bodies or built-up areas, after a land cover map of a year: '
+		'of some land covers, e.g. water bodies or built-up areas, or keeps only those of some, e.g. the forests, after a '
+		'land cover map of a year: '
 		'<b>ESA WorldCover</b> (10 m, the world, 2020 and 2021), <b>Dynamic World</b> (10 m, the world, the most '
 		'frequent class of each year since 2016), <b>CORINE Land Cover</b> (100 m, Europe, 1990 to 2018) or '
 		'<b>MODIS MCD12Q1</b> (500 m, the world, every year since 2001). Choose the map of the year closest to the '
 		'period of the results.</p>'
 		'<p>Each map has its own classes, so the mask takes a few broad land covers, and a table says which classes '
-		'of each map are each one (the ⓘ of <b>Leave out</b> lists them for the map chosen). A pixel of a result is '
-		'left out when those land covers cover half of it or more, and where the map has no data (CORINE outside '
-		'Europe). Check the box of the group to use it; the README of every result says which land covers it left '
-		'out.</p>'
+		'of each map are each one (the ⓘ of <b>Land covers</b> lists them for the map chosen). A pixel of a result is '
+		'left out (<b>Leave out these land covers</b>) or kept (<b>Keep only these land covers</b>) when they cover, '
+		'together, half of it or more; it is always left out where the map has no data (CORINE outside Europe). After a fire or a felling, use a map '
+		'from before it: a later one has the burned forest as bare ground. The zones by a land cover map use another '
+		'rule: the most frequent land cover of each pixel. Check the box of the group to use it; the README of every result says which land covers it left '
+		'out or kept.</p>'
 		+ manual('Concepts#land-cover-mask'),
 	'landcover':
-		'<p>The broad land covers to leave out of the results: water, trees, grassland, wetlands, cropland, '
+		'<p>The broad land covers to leave out of the results, or the only ones to keep: water, trees, grassland, wetlands, cropland, '
 		'shrubland, built-up, bare ground, and snow and ice.</p>',
 	'filters':
 		'<p>Removes from each image, before computing, the pixels that its quality bands mark with clouds (and their '
@@ -672,7 +675,8 @@ HELP = {
 		'<p>With a <b>land cover map</b> and its year (e.g. CORINE Land Cover 2018), each broad land cover in the region '
 		'is a zone: water, trees, cropland, built-up... e.g. the temperature of a city and of the cropland around it. On '
 		'pixels more than twice as big as those of the map (1 km for the temperature of MODIS), each pixel is of its most '
-		'frequent land cover, so it may mix several.</p>' + manual('Concepts#gradients-elevation-bands-and-profiles'),
+		'frequent land cover, so it may mix several; the <b>Land cover mask</b> uses another rule, half of the pixel or '
+		'more, so their pixels are not the same.</p>' + manual('Concepts#gradients-elevation-bands-and-profiles'),
 	'transect':
 		'<p><b>Profile along the line</b>: the map of the variable (with the options of the group <b>Map</b>) and the '
 		'elevation along a line of a layer of lines (the selected one, or its first one), cut in 100 segments (at least '

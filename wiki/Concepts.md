@@ -2214,7 +2214,7 @@ out of the series, maps, statistics, trends, comparisons, burn severities and do
 region.
 
 Each condition is a variable of the catalog (with its sensor) between `min` and `max` (one of them, or both, in the
-unit of the variable), the classes of a categorical layer to keep or leave out, or the land covers to leave out after a
+unit of the variable), the classes of a categorical layer to keep or leave out, or the land covers to leave out or keep after a
 land cover map of a year ([Land cover mask](#land-cover-mask)):
 
 ```python
@@ -2266,7 +2266,8 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Modis', '2015-01-01', '2024-12-31',
 
 ## Land cover mask
 
-Leave out of a result the pixels of some land covers (water bodies, towns, crops...) after a land cover map of a year.
+Leave out of a result the pixels of some land covers (water bodies, towns, crops...), or keep only those of some (the
+forests, the shrubland...), after a land cover map of a year.
 Each map has its own classes, so the mask takes nine broad land covers, those of Dynamic World, and a table says which
 classes of each map are each of them. It is a condition of `where` (see
 [Filtering the study area](#filtering-the-study-area)), so every tool with a region takes it, also with conditions on
@@ -2277,6 +2278,8 @@ import monitoreo as mo
 no_water_nor_towns = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual',
                where=no_water_nor_towns)
+only_trees = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
+mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=only_trees)
 ```
 
 | `landcover` | Map | Pixel | Coverage | Years | Which map of the year |
@@ -2288,22 +2291,34 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 
 - `year` is a year of the map (by default its last one; for Dynamic World, the last whole year). Choose the one
   closest to the period of the result: a map is a picture of one year, and land covers change (a new reservoir, a new
-  neighbourhood, a fire).
-- `exclude` is a list of `water`, `trees`, `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` and
-  `snow`.
-- A pixel of the result is left out when the land covers excluded cover **half of it or more**: on pixels more than
-  twice as big as those of the map (MODIS at 250 m with a map of 10 m), the share of its pixels of the map; otherwise,
-  the class of the map at the pixel.
+  neighbourhood, a fire). **To study a fire, a felling or another disturbance, use a map of a year before it**: in a
+  later one, the burned forest may be bare ground (the class 334 of CORINE) or shrubland, and `'classes': ['trees']`
+  would leave out the very pixels you study.
+- `exclude` (the land covers to leave out) or `classes` (the only ones to keep), one of the two: a list of `water`,
+  `trees`, `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` and `snow`.
+- With `exclude`, a pixel of the result is left out when the land covers excluded, together, cover **half of it or
+  more**; with `classes`, it is kept when the land covers chosen, together, cover **half of it or more**. On pixels more
+  than twice as big as those of the map (MODIS at 250 m with a map of 10 m), that is the share of its pixels of the map;
+  otherwise, the class of the map at the pixel. On a pixel only partly covered by the map (the edge of CORINE), the
+  share is that of its part with data. For example, a pixel of 1 km with 45 % of trees, 30 % of shrubland and
+  25 % of crops is not in `'classes': ['trees']`, but it is in `'classes': ['trees', 'shrubland']`.
+- `trees` is broader than "forest": it includes the transitional woodland-shrub of CORINE (324) and the woody savannas of
+  MODIS, and not the dehesas (244), which are cropland (see [the table](#the-table-of-correspondences)).
+- With `classes`, the pixels that mix many land covers, none of them in half of it, are in none: the results of each land
+  cover on its own do not add up to the whole region. And up to half of a pixel kept can be of other land covers, so its
+  value is not that of trees alone. To compare land covers in one table there are the
+  [zones](#gradients-elevation-bands-and-profiles), which use another rule: the most frequent land cover of each pixel.
 - Where the map has **no data**, the pixels are left out, as with the other conditions: CORINE outside Europe leaves
   nothing.
 - **One mask for the whole result**: the same pixels in every step of a series or a trend, in both periods of a
   comparison and before and after a fire.
 - The README and the report say it (*Pixels of the region: only where the land cover is not water or built-up
-  (CORINE Land Cover 2018)*), and the references and credits include those of the map of that year and of its table.
+  (CORINE Land Cover 2018)*, or *is trees*), and so do the titles (*without water or built-up, CORINE 2018*; *only
+  trees, CORINE 2018*), and the references and credits include those of the map of that year and of its table.
 
 ### The table of correspondences
 
-| Land cover | `exclude` | ESA WorldCover | Dynamic World | CORINE Land Cover | MODIS MCD12Q1 |
+| Land cover | `exclude`, `classes` | ESA WorldCover | Dynamic World | CORINE Land Cover | MODIS MCD12Q1 |
 |---|---|---|---|---|---|
 | Water | `water` | 80 Permanent water bodies | 0 water | 511, 512, 521, 522, 523 | 17 Water Bodies |
 | Trees | `trees` | 10 Tree cover | 1 trees | 311, 312, 313, 324 | 1 Evergreen Needleleaf Forests, 2 Evergreen Broadleaf Forests, 3 Deciduous Needleleaf Forests, 4 Deciduous Broadleaf Forests, 5 Mixed Forests, 8 Woody Savannas |
@@ -2316,7 +2331,7 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 | Snow and ice | `snow` | 70 Snow and ice | 8 snow_and_ice | 335 | 15 Permanent Snow and Ice |
 
 CORINE Land Cover by its codes: `monitoreo landcover --map CORINE` (or `landcover_maps`, `mo_landcover_maps()`, the ⓘ of
-**Leave out** in QGIS) gives their names. How the classes of each map go to the broad land covers:
+**Land covers** in QGIS) gives their names. How the classes of each map go to the broad land covers:
 
 - **ESA WorldCover**: as [Venter et al. (2022)](https://doi.org/10.3390/rs14164101), who harmonized it with Dynamic
   World: bare / sparse vegetation and moss and lichen are bare ground; herbaceous wetland and mangroves, wetlands.
@@ -2335,12 +2350,12 @@ CORINE Land Cover by its codes: `monitoreo landcover --map CORINE` (or `landcove
 
 | Tool | How |
 |---|---|
-| Python, MCP server | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]`; `landcover_maps()` lists the maps, their years and the classes of each map in each land cover |
-| Command line | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'`; `monitoreo landcover` (and `monitoreo landcover --map CORINE`) lists them |
-| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))`; `mo_landcover_maps()` lists them |
-| Assistant | ask for it: *"NDVI of 2023 in the province of Granada without the water bodies and the towns"* |
-| QGIS | the group **Land cover mask**, before **Variable**: check it and choose the **Map**, its **Year** and the land covers to **Leave out** (its ⓘ lists the classes of the map in each) |
-| Earth Engine app | **Land cover mask**, before the theme: **Leave some land covers out of the results**, then the map, its year and the land covers (with the classes of the map in each) |
+| Python, MCP server | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` or, to keep only some, `'classes': ['trees']`; `landcover_maps()` lists the maps, their years and the classes of each map in each land cover |
+| Command line | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` or `"classes": ["trees"]`; `monitoreo landcover` (and `monitoreo landcover --map CORINE`) lists them |
+| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` or `classes = "trees"`; `mo_landcover_maps()` lists them |
+| Assistant | ask for it: *"NDVI of 2023 in the province of Granada without the water bodies and the towns"*, *"only the forests"* |
+| QGIS | the group **Land cover mask**, before **Variable**: check it and choose the **Map**, its **Year**, whether to **Leave out these land covers** or **Keep only these land covers**, and the **Land covers** (its ⓘ lists the classes of the map in each) |
+| Earth Engine app | **Land cover mask**, before the theme: **Leave out some land covers or keep only them**, then the map, its year, what to do with the land covers and which ones (with the classes of the map in each) |
 
 References of the maps: Zanaga et al. (2021), [ESA WorldCover 10 m 2020 v100](https://doi.org/10.5281/zenodo.5571936);
 Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221); Brown et al. (2022),
@@ -2423,8 +2438,8 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   feature is a zone, e.g. the LST of a city and of the cropland around it in one table. `classes` keeps only some
   (`'classes': ['built', 'cropland']`). On pixels more than twice as big as those of the map (the 1 km of the LST of MODIS
   over the 100 m of CORINE), each pixel is of its most frequent land cover, which may cover less than half of it: a pixel
-  of the edge of a city mixes several. The condition of `where` is stricter (it leaves out a pixel when the land covers
-  excluded cover half of it or more), so its numbers of pixels are not the same. The maps of 10 m (WorldCover, Dynamic
+  of the edge of a city mixes several. The condition of `where` uses another rule (half of the pixel or more, to
+  leave it out with `exclude` or to keep it with `classes`), so its numbers of pixels are not the same. The maps of 10 m (WorldCover, Dynamic
   World) are too fine for data of 1 km over large regions: with the LST of MODIS, Dynamic World already fails over a region
   0.7° wide and WorldCover over one of 6° (it works over 4°). Use CORINE or MODIS there. A difference between two land covers is not only that of the cover: compare similar elevations and aspects
   (`where`).

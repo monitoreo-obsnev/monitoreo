@@ -2305,8 +2305,8 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Modis', '2015-01-01', '2024-12-31',
 
 ## Máscara de usos del suelo
 
-Quita de un resultado los píxeles de algunos usos del suelo (masas de agua, pueblos, cultivos...) según un mapa de usos
-del suelo de un año. Cada mapa tiene sus propias clases, así que la máscara usa nueve usos generales, los de Dynamic
+Quita de un resultado los píxeles de algunos usos del suelo (masas de agua, pueblos, cultivos...), o deja solo los de
+algunos (los bosques, el matorral...), según un mapa de usos del suelo de un año. Cada mapa tiene sus propias clases, así que la máscara usa nueve usos generales, los de Dynamic
 World, y una tabla dice qué clases de cada mapa son cada uno. Es una condición de `where` (ver
 [Filtrar el área de estudio](#filtrar-el-área-de-estudio)), así que la admiten todas las herramientas con región,
 también junto a condiciones sobre variables:
@@ -2316,6 +2316,8 @@ import monitoreo as mo
 sin_agua_ni_pueblos = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual',
                where=sin_agua_ni_pueblos)
+solo_arboles = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
+mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=solo_arboles)
 ```
 
 | `landcover` | Mapa | Píxel | Cobertura | Años | Qué mapa del año |
@@ -2327,22 +2329,34 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 
 - `year` es un año del mapa (por defecto el último; en Dynamic World, el último año completo). Elige el más cercano al
   periodo del resultado: un mapa es la foto de un año, y los usos cambian (un embalse nuevo, un barrio nuevo, un
-  incendio).
-- `exclude` es una lista de `water`, `trees`, `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` y
-  `snow`.
-- Un píxel del resultado queda fuera cuando los usos excluidos cubren **la mitad o más de él**: en píxeles más del doble
-  de grandes que los del mapa (MODIS a 250 m con un mapa de 10 m), la fracción de sus píxeles del mapa; si no, la clase
-  del mapa en el píxel.
+  incendio). **Para estudiar un incendio, una tala u otra perturbación, usa un mapa de un año anterior a ella**: en uno
+  posterior, el bosque quemado puede ser suelo desnudo (la clase 334 de CORINE) o matorral, y `'classes': ['trees']`
+  quitaría justo los píxeles que estudias.
+- `exclude` (los usos que quitar) o `classes` (los únicos que conservar), uno de los dos: una lista de `water`, `trees`,
+  `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` y `snow`.
+- Con `exclude`, un píxel del resultado queda fuera cuando los usos excluidos, sumados, cubren **la mitad o más de él**;
+  con `classes`, se conserva cuando los usos elegidos, sumados, cubren **la mitad o más de él**. En píxeles más del doble
+  de grandes que los del mapa (MODIS a 250 m con un mapa de 10 m), cuenta la fracción de sus píxeles del mapa; si no, la
+  clase del mapa en el píxel. En un píxel que el mapa solo cubre en parte (el borde de CORINE), la fracción es la de su
+  parte con datos. Por ejemplo, un píxel de 1 km con un 45 % de árboles, un 30 % de matorral y un 25 % de
+  cultivo no está en `'classes': ['trees']`, pero sí en `'classes': ['trees', 'shrubland']`.
+- `trees` es más amplio que «bosque»: incluye el matorral boscoso de transición de CORINE (324) y las sabanas arboladas de
+  MODIS, y no las dehesas (244), que son cultivos (ver [la tabla](#la-tabla-de-correspondencias)).
+- Con `classes`, los píxeles que mezclan muchos usos, sin ninguno en la mitad, no están en ninguno: los resultados de cada
+  uso por separado no suman la región entera. Y un píxel conservado puede tener hasta la mitad de otros usos, así que su
+  valor no es de árboles puros. Para comparar usos en una sola tabla están las
+  [zonas](#gradientes-franjas-de-altitud-y-perfiles), que usan otra regla: el uso más frecuente de cada píxel.
 - Donde el mapa **no tiene datos**, los píxeles quedan fuera, como con las demás condiciones: CORINE fuera de Europa no
   deja nada.
 - **Una sola máscara para todo el resultado**: los mismos píxeles en cada paso de una serie o una tendencia, en los dos
   periodos de una comparación y antes y después de un incendio.
 - El README y el informe lo dicen (*Pixels of the region: only where the land cover is not water or built-up
-  (CORINE Land Cover 2018)*), y las referencias y créditos incluyen los del mapa de ese año y de su tabla.
+  (CORINE Land Cover 2018)*, o *is trees*), los títulos también (*without water or built-up, CORINE 2018*; *only trees,
+  CORINE 2018*), y las referencias y créditos incluyen los del mapa de ese año y de su tabla.
 
 ### La tabla de correspondencias
 
-| Uso del suelo | `exclude` | ESA WorldCover | Dynamic World | CORINE Land Cover | MODIS MCD12Q1 |
+| Uso del suelo | `exclude`, `classes` | ESA WorldCover | Dynamic World | CORINE Land Cover | MODIS MCD12Q1 |
 |---|---|---|---|---|---|
 | Agua | `water` | 80 Permanent water bodies | 0 water | 511, 512, 521, 522, 523 | 17 Water Bodies |
 | Árboles | `trees` | 10 Tree cover | 1 trees | 311, 312, 313, 324 | 1 Evergreen Needleleaf Forests, 2 Evergreen Broadleaf Forests, 3 Deciduous Needleleaf Forests, 4 Deciduous Broadleaf Forests, 5 Mixed Forests, 8 Woody Savannas |
@@ -2355,7 +2369,7 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
 | Nieve y hielo | `snow` | 70 Snow and ice | 8 snow_and_ice | 335 | 15 Permanent Snow and Ice |
 
 CORINE Land Cover va por sus códigos: `monitoreo landcover --map CORINE` (o `landcover_maps`, `mo_landcover_maps()`, el ⓘ
-de **Leave out** en QGIS) da sus nombres. Cómo pasan las clases de cada mapa a los usos generales:
+de **Land covers** en QGIS) da sus nombres. Cómo pasan las clases de cada mapa a los usos generales:
 
 - **ESA WorldCover**: como [Venter et al. (2022)](https://doi.org/10.3390/rs14164101), que lo armonizaron con Dynamic
   World: suelo desnudo / vegetación escasa y musgos y líquenes son suelo desnudo; humedal herbáceo y manglares,
@@ -2376,12 +2390,12 @@ de **Leave out** en QGIS) da sus nombres. Cómo pasan las clases de cada mapa a 
 
 | Herramienta | Cómo |
 |---|---|
-| Python, servidor MCP | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]`; `landcover_maps()` lista los mapas, sus años y las clases de cada mapa en cada uso |
-| Línea de órdenes | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'`; `monitoreo landcover` (y `monitoreo landcover --map CORINE`) los lista |
-| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))`; `mo_landcover_maps()` los lista |
-| Asistente | pídelo: *"NDVI de 2023 en la provincia de Granada sin las masas de agua ni los pueblos"* |
-| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**) y los usos que quitar (**Leave out**; su ⓘ lista las clases del mapa en cada uno) |
-| App de Earth Engine | **Máscara de usos del suelo**, antes del tema: **Quitar algunos usos del suelo de los resultados**, y luego el mapa, su año y los usos (con las clases del mapa en cada uno) |
+| Python, servidor MCP | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` o, para conservar solo algunos, `'classes': ['trees']`; `landcover_maps()` lista los mapas, sus años y las clases de cada mapa en cada uso |
+| Línea de órdenes | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` o `"classes": ["trees"]`; `monitoreo landcover` (y `monitoreo landcover --map CORINE`) los lista |
+| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` o `classes = "trees"`; `mo_landcover_maps()` los lista |
+| Asistente | pídelo: *"NDVI de 2023 en la provincia de Granada sin las masas de agua ni los pueblos"*, *"solo los bosques"* |
+| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**), si quitar los usos (**Leave out these land covers**) o quedarse solo con ellos (**Keep only these land covers**), y cuáles (**Land covers**; su ⓘ lista las clases del mapa en cada uno) |
+| App de Earth Engine | **Máscara de usos del suelo**, antes del tema: **Quitar algunos usos del suelo o quedarse solo con ellos**, y luego el mapa, su año, qué hacer con los usos y cuáles (con las clases del mapa en cada uno) |
 
 Referencias de los mapas: Zanaga et al. (2021), [ESA WorldCover 10 m 2020 v100](https://doi.org/10.5281/zenodo.5571936);
 Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221); Brown et al. (2022),
@@ -2467,8 +2481,8 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   polígono es una zona, p. ej. la LST de una ciudad y la de los cultivos de alrededor en una sola tabla. `classes` deja
   solo algunos (`'classes': ['built', 'cropland']`). En píxeles más del doble de grandes que los del mapa (el kilómetro de la
   LST de MODIS sobre los 100 m de CORINE), cada píxel es de su uso más frecuente, que puede ocupar menos de la mitad:
-  un píxel del borde de una ciudad mezcla varios. La condición de `where` es más estricta (deja fuera un píxel cuando los
-  usos excluidos ocupan la mitad o más), así que sus números de píxeles no son los mismos. Los mapas de 10 m (WorldCover,
+  un píxel del borde de una ciudad mezcla varios. La condición de `where` usa otra regla (la mitad o más del
+  píxel, para quitarlo con `exclude` o conservarlo con `classes`), así que sus números de píxeles no son los mismos. Los mapas de 10 m (WorldCover,
   Dynamic World) son demasiado finos para los datos de 1 km en regiones grandes: con la LST de MODIS, Dynamic World ya
   falla en una región de 0,7° de ancho y WorldCover en una de 6° (en una de 4° funciona). Usa CORINE o MODIS en ese
   caso. Una diferencia entre dos usos no es solo la del uso: compara altitudes y orientaciones

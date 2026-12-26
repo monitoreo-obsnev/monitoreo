@@ -186,8 +186,8 @@ from . import __released__, __version__
 WHERE_HELP = ('only the pixels of the region whose variables pass these conditions, a JSON list, e.g. '
               '\'[{"variable": "ELEVATION", "sensor": "Copernicus", "min": 1500}]\' (each its variable aggregated '
               'over the period, between min and max), or without some land covers of a land cover map of a year, e.g. '
-              '\'[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]\' (monitoreo landcover lists '
-              'the maps and the land covers), or only some classes of a categorical layer (classes), or without them '
+              '\'[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]\' (or only '
+              'some, with "classes": ["trees"]; monitoreo landcover lists the maps and the land covers), or only some classes of a categorical layer (classes), or without them '
               '(exclude), e.g. \'[{"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}]\' (monitoreo classes '
               'BIOME lists them; see the wiki, Concepts)')
 
@@ -214,7 +214,7 @@ def _landcover(args, services):
 	print()
 	_table(d['classes'], ['key', 'name', 'help'], 'classes')
 	print(f"\n{d['rule']} E.g. --where '[{{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
-	      f"[\"water\", \"built\"]}}]'; monitoreo landcover --map CORINE lists the classes of a map.")
+	      f"[\"water\", \"built\"]}}]' (or, to keep only some, \"classes\": [\"trees\"]); monitoreo landcover --map CORINE lists the classes of a map.")
 
 
 def _where(args):
@@ -834,7 +834,7 @@ def _main(argv):
 	p.add_argument('--limit', type=int, help='at most this number of datasets (default: all)')
 	p.add_argument('--lang', default='en', choices=('en', 'es'), help='language of the names of the themes')
 	p = sub.add_parser('landcover', help='the land cover maps of the land cover masks (--where with landcover, year and '
-	                                     'exclude), their years and the classes of each map in each broad land cover '
+	                                     'exclude or classes), their years and the classes of each map in each broad land cover '
 	                                     '(without Earth Engine)')
 	p.add_argument('--map', help='only this map: its classes in each broad land cover')
 	p.add_argument('--lang', default='en', choices=('en', 'es'), help='language of the names of the land covers')

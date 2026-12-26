@@ -10,16 +10,18 @@ mo_landcover_maps(lang = "en")
 \item{lang}{language of the names of the land covers: \code{"en"} or \code{"es"}.}
 }
 \value{
-A list: \code{classes} (a data.frame: key, for \code{exclude}; name, in \code{lang}; help, what it
+A list: \code{classes} (a data.frame: key, for \code{exclude} or \code{classes}; name, in \code{lang}; help, what it
   includes), \code{maps} (a list of the maps: key, for \code{landcover}; name; resolution_m; coverage; years;
   default_year, without \code{year}; dataset; how; classes, the classes of the map in each land cover), \code{rule}
   and \code{references} (of the maps and of the table of correspondences).
 }
 \description{
 The land cover maps with which a condition of \code{where} leaves out the pixels of some land covers (e.g. the water
-bodies and the built-up areas), their years, and the broad land covers common to all of them with the classes of
-each map in each one (the table of correspondences of MonitorEO), without Earth Engine. A pixel of a result is left
-out when the land covers excluded cover half of it or more, and where the map has no data (CORINE outside Europe).
+bodies and the built-up areas), or keeps only those of some (e.g. the forests), their years, and the broad land
+covers common to all of them with the classes of each map in each one (the table of correspondences of MonitorEO), without Earth Engine. A pixel of a result is left
+out when the land covers of \code{exclude} cover half of it or more, or kept when those of \code{classes} do; it is
+left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
+use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
 }
 \examples{
 \dontshow{if (reticulate::py_module_available("monitoreo")) withAutoprint(\{ # examplesIf}

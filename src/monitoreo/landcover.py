@@ -1,5 +1,5 @@
 """Land cover masks: the pixels of a study area of some land covers (e.g. water bodies, built-up areas) left out of a
-result, after a land cover map of a year.
+result, or the only ones kept (e.g. the forests), after a land cover map of a year.
 
 Each land cover map has its own classes, so the masks take a few broad land covers common to all of them (CLASSES:
 water, trees, grassland, wetland, cropland, shrubland, built, bare, snow), and the table of correspondences of
@@ -7,12 +7,16 @@ catalog.json (landcover) says which classes of each map are each of them. A mask
 monitoreo.variable.where_specs):
 
     {"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}
+    {"landcover": "CORINE", "year": 2018, "classes": ["trees"]}
 
 landcover is one of the maps (MAPS: ESA WorldCover, Dynamic World, CORINE Land Cover, MODIS MCD12Q1), year one of its
-years (by default its last one) and exclude the broad land covers to leave out. A pixel of the result is left out when
-the land covers excluded cover half of it or more (on pixels more than twice as big as those of the map, the share of
-its pixels of the map; otherwise, the class of the map at the pixel), and also where the map has no data (e.g. CORINE
-outside Europe), as the other conditions of where.
+years (by default its last one) and either exclude, the broad land covers to leave out, or classes, those to keep. A
+pixel of the result is left out when the land covers excluded cover half of it or more, or kept when the land covers of
+classes, together, cover half of it or more, as the conditions on a categorical layer (monitoreo.categorical). On pixels
+more than twice as big as those of the map, that is the share of its pixels of the map; otherwise, the class of the map
+at the pixel. It is also left out where the map has no data (e.g. CORINE outside Europe), as the other conditions of
+where: on a pixel partly out of the map, the share is that of its part with data. The zones of region_stats by a land cover map (check_zones) are different: each pixel is of its most frequent
+land cover, which may cover less than half of it.
 
 The broad land covers are the classes of Dynamic World. The classes of ESA WorldCover go to them as Venter et al.
 (2022) did; those of CORINE Land Cover, as the correspondence of the CORINE classes and the ecosystem types of MAES
@@ -33,8 +37,8 @@ import re
 
 from . import catalog
 
-KEYS = {'landcover', 'year', 'exclude'}  # of a land cover condition of where
-SHARE = 0.5  # a pixel of a result is left out when the land covers excluded cover this share of it or more
+KEYS = {'landcover', 'year', 'classes', 'exclude'}  # of a land cover condition of where
+SHARE = 0.5  # a pixel is left out when the land covers excluded cover this share of it or more, or kept when those of classes do
 
 
 def table():
@@ -83,22 +87,32 @@ def is_landcover(condition):
 
 
 def check(condition):
-	"""(map, year, [broad land covers excluded]) of the land cover CONDITION of where, or ValueError with what is
-	wrong (without Earth Engine)."""
+	"""(map, year, [broad land covers]) of the land cover CONDITION of where, or ValueError with what is wrong (without
+	Earth Engine). The land covers are those excluded, or those kept (see keeps)."""
 	unknown = set(condition) - KEYS
 	if unknown:
 		raise ValueError(f"a land cover condition of where has unknown keys {', '.join(sorted(unknown))}: use "
 		                 f"{', '.join(sorted(KEYS))}, e.g. {{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
 		                 '["water", "built"]}')
 	m, year = map_of(condition)
-	exclude = condition.get('exclude')
-	if isinstance(exclude, str):
-		exclude = [exclude]
+	given = [condition[k] for k in ('classes', 'exclude') if condition.get(k)]
 	keys = [c['key'] for c in classes()]
-	if not exclude:
-		raise ValueError(f"a land cover condition of where needs exclude: the land covers to leave out, of "
-		                 f"{', '.join(keys)}")
-	return m, year, _keys(exclude)
+	if len(given) != 1:
+		raise ValueError("a land cover condition of where needs classes (the land covers to keep) or exclude (those to leave "
+		                 f"out){', not both' if given else ''}, of {', '.join(keys)}")
+	names = [given[0]] if isinstance(given[0], str) else given[0]
+	try:
+		names = _keys(names)
+	except TypeError:  # a number: not a list
+		raise ValueError(f"the land covers of a condition of where are a list, e.g. [\"trees\"], not {names!r}") from None
+	if keeps(condition) and not codes(m, names):
+		raise ValueError(f"{m['name']} has no class of {', '.join(names)}: no pixel would be kept")
+	return m, year, names
+
+
+def keeps(condition):
+	"""Whether the land cover CONDITION of where keeps its land covers (classes) instead of leaving them out (exclude)."""
+	return bool(condition.get('classes'))
 
 
 def map_of(condition):
@@ -131,9 +145,9 @@ def _keys(names):
 	return out
 
 
-def codes(m, exclude):
-	"""The classes (codes) of the map M that are the broad land covers EXCLUDE."""
-	return sorted(int(code) for code, k in m['classes'].items() if k in exclude)
+def codes(m, keys):
+	"""The classes (codes) of the map M that are the broad land covers KEYS."""
+	return sorted(int(code) for code, k in m['classes'].items() if k in keys)
 
 
 def source(m, year, region=None):
@@ -153,15 +167,15 @@ def source(m, year, region=None):
 
 
 def keep(condition, region, res):
-	"""The image (1) of the pixels of RES metres kept by the land cover CONDITION, 0 where the land covers excluded
-	cover SHARE of the pixel or more, masked where the map has no data."""
+	"""The image (1) of the pixels of RES metres kept by the land cover CONDITION: with exclude, 0 where those land
+	covers cover SHARE of the pixel or more; with classes, 0 where they cover less; masked where the map has no data."""
 	import ee
-	m, year, exclude = check(condition)
-	cs = codes(m, exclude)
-	excluded = source(m, year, region).remap(cs, [1] * len(cs), 0)  # 1: a land cover excluded; masked: no data
+	m, year, keys = check(condition)
+	cs = codes(m, keys)
+	inside = source(m, year, region).remap(cs, [1] * len(cs), 0)  # 1: a land cover of the condition; masked: no data
 	if res and res > 2 * float(m['m']):
-		excluded = excluded.reduceResolution(ee.Reducer.mean(), True, 65535)  # the share of the pixel excluded
-	return ee.Image(1).updateMask(excluded.mask()).And(excluded.lt(SHARE))
+		inside = inside.reduceResolution(ee.Reducer.mean(), True, 65535)  # the share of the pixel they cover
+	return ee.Image(1).updateMask(inside.mask()).And(inside.gte(SHARE) if keeps(condition) else inside.lt(SHARE))
 
 
 def check_zones(zones):
@@ -229,29 +243,30 @@ def label(key, lang='en'):
 
 
 def text(condition, lang='en'):
-	"""The land cover CONDITION in words, e.g. «the land cover is not water or built-up (CORINE Land Cover 2018)»."""
+	"""The land cover CONDITION in words, e.g. «the land cover is not water or built-up (CORINE Land Cover 2018)»,
+	or «the land cover is trees (CORINE Land Cover 2018)»."""
 	try:
-		m, year, exclude = check(condition)
+		m, year, keys = check(condition)
 	except ValueError:
 		return str(condition)
-	names = [label(k, lang).lower() for k in exclude]
-	which = f" {'ni' if lang == 'es' else 'or'} ".join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
+	names, kept = [label(k, lang).lower() for k in keys], keeps(condition)
+	which = f" {('o' if kept else 'ni') if lang == 'es' else 'or'} ".join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
 	if lang == 'es':
-		return f"el uso del suelo no es {which} ({m['name']} {year})"
-	return f"the land cover is not {which} ({m['name']} {year})"
+		return f"el uso del suelo {'' if kept else 'no '}es {which} ({m['name']} {year})"
+	return f"the land cover is {'' if kept else 'not '}{which} ({m['name']} {year})"
 
 
 def short(condition, lang='en'):
-	"""The land cover CONDITION in a few words, for the titles: «without water or built-up, CORINE 2018»; when it
-	leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»."""
+	"""The land cover CONDITION in a few words, for the titles: «without water or built-up, CORINE 2018»; with
+	classes, or when it leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»."""
 	try:
-		m, year, exclude = check(condition)
+		m, year, keys = check(condition)
 	except ValueError:
 		return str(condition)
 	es = lang == 'es'
-	kept = [c['key'] for c in classes() if c['key'] not in exclude and codes(m, [c['key']])]
-	only = bool(kept) and len(kept) < len(exclude)
-	names = [label(k, lang).lower() for k in (kept if only else exclude)]
+	kept = keys if keeps(condition) else [c['key'] for c in classes() if c['key'] not in keys and codes(m, [c['key']])]
+	only = keeps(condition) or bool(kept) and len(kept) < len(keys)
+	names = [label(k, lang).lower() for k in (kept if only else keys)]
 	join = (' o ' if only else ' ni ') if es else ' or '
 	which = join.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
 	head = ('solo' if only else 'sin') if es else ('only' if only else 'without')
@@ -301,6 +316,7 @@ def describe(lang='en'):
 		                    'years': ys if m.get('years') else f'{ys[0]}-{ys[-1]}', 'default_year': default_year(m),
 		                    'dataset': m.get('dataset'), 'how': m.get('how', ''), 'crosswalk': m.get('crosswalk', ''),
 		                    'classes': {c['key']: by.get(c['key'], []) for c in classes()}})
-	out['rule'] = ('A pixel of the result is left out when the land covers excluded cover half of it or more, and '
-	               'where the map has no data.')
+	out['rule'] = ('A pixel of the result is left out when the land covers of exclude cover half of it or more, or kept '
+	               'when those of classes cover half of it or more; it is left out where the map has no data. The zones of region_stats '
+	               'are different: each pixel is of its most frequent land cover.')
 	return out

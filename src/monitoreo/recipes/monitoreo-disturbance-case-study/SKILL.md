@@ -41,7 +41,8 @@ Concepts) explains each one.
   its `balance` (SMD below 0.25) and `strata.dropped_share`. Or simply `ring: true` in `time_series` and
   `recovery_metrics`.
 - Leave out the land covers that do not belong (water, built-up) with a `where` on a land cover map, e.g.
-  `{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}`; split ecosystems with Dynamic World or CORINE.
+  `{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}`, or keep only that of the case (`"classes": ["trees"]`), with a map of a year
+  **before** the disturbance (a later one has the burned or felled forest as bare ground or shrubland); split ecosystems with Dynamic World or CORINE.
 
 ## 2. Severity
 - `burn_severity` dNBR (USGS classes, Key & Benson 2006), `index: "RdNBR"` with a period one year after the fire in the

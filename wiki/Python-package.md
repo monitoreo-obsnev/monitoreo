@@ -201,12 +201,13 @@ mediterranean = [{'variable': 'BIOME', 'sensor': 'RESOLVE', 'classes': [12]}]
 mo.map_layer({'country': 'ESP'}, 'NDVI', 'Modis', '2023-06-01', '2023-08-31', where=mediterranean)
 ```
 
-A condition can also leave out some land covers after a land cover map of a year (`mo.landcover_maps()` lists the
+A condition can also leave out some land covers, or keep only some, after a land cover map of a year (`mo.landcover_maps()` lists the
 maps, their years and the classes of each map in each land cover; [Concepts](Concepts#land-cover-mask)):
 
 ```python
 no_water = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series(sn, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=no_water)
+only_trees = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]  # the pixels with half or more of it
 ```
 
 ## 4. Time series

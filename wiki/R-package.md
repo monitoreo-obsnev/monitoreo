@@ -137,12 +137,13 @@ mediterranean <- list(list(variable = "BIOME", sensor = "RESOLVE", classes = lis
 mo_map_layer(mo_country("ESP"), "NDVI", "Modis", "2023-06-01", "2023-08-31", where = mediterranean)
 ```
 
-Without some land covers of a land cover map of a year (`mo_landcover_maps()` lists the maps, their years and the
+Without some land covers, or only with some, of a land cover map of a year (`mo_landcover_maps()` lists the maps, their years and the
 classes of each map in each land cover; [Concepts](Concepts#land-cover-mask)):
 
 ```r
 no_water <- list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))
 mo_time_series(sn, "NDVI", "Sentinel-2", "2018-01-01", "2024-12-31", step = "annual", where = no_water)
+only_trees <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # the pixels with half or more of it
 ```
 
 ## 3. Time series

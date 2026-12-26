@@ -63,7 +63,7 @@ of an analysis, its tab opens and its group unfolds.
     [Earth Engine data by its ID](#earth-engine-data-by-its-id)).
   - **Pixel filters** (folded): the per-pixel filters (clouds, water, snow, aerosols, Cloud Score+, snow by its NDSI,
     topographic correction), the **Land cover mask** (folded; check it to leave some land covers, such as water,
-    built-up or cropland, out of every result, see [Concepts](Concepts#land-cover-mask)) and **Only the pixels
+    built-up or cropland, out of every result, or to keep only some, see [Concepts](Concepts#land-cover-mask)) and **Only the pixels
     where**.
 - **Series**: **Time series** (step, metrics, the folded options of the **Chart** and the list of computed
   **Series**) and **Trends (Mann-Kendall and Sen)** (table of the region or map per pixel, with the folded **Options
@@ -145,11 +145,12 @@ For the tutorial: **Protected area (WDPA)**, type `Sierra Nevada`, **Search**, a
 natural park, a SAC and a SPA, with different boundaries.
 
 Optionally, in the group **Pixel filters** (tab **Data**), the group **Land cover mask** leaves out of every result (maps, series, trends,
-comparisons, exports and the burn severity) the pixels of some land covers: check it, and it unfolds with the **Map**
-(ESA WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1, with their pixel and coverage), its **Year** and the
-list **Leave out**, where you check the land covers to remove (water and built-up by default). The ⓘ of **Leave out**
-lists the classes of the map chosen in each land cover. A pixel is left out when those land covers cover half of it or
-more ([Concepts](Concepts#land-cover-mask)).
+comparisons, exports and the burn severity) the pixels of some land covers, or keeps only those of some: check it, and it unfolds with the **Map**
+(ESA WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1, with their pixel and coverage), its **Year**, what
+to do with the **Pixels** (**Leave out these land covers** or **Keep only these land covers**) and the list **Land
+covers**, where you check them (to leave out, water and built-up by default). The ⓘ of **Land covers** lists the classes
+of the map chosen in each one. A pixel is left out, or kept, when those land covers, together, cover half of it or more
+([Concepts](Concepts#land-cover-mask)).
 
 ### 3. Choose the variable and the period
 

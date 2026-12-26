@@ -137,12 +137,13 @@ mediterraneo <- list(list(variable = "BIOME", sensor = "RESOLVE", classes = list
 mo_map_layer(mo_country("ESP"), "NDVI", "Modis", "2023-06-01", "2023-08-31", where = mediterraneo)
 ```
 
-Sin algunos usos del suelo de un mapa de usos de un año (`mo_landcover_maps()` lista los mapas, sus años y las clases
+Sin algunos usos del suelo, o solo con algunos, de un mapa de usos de un año (`mo_landcover_maps()` lista los mapas, sus años y las clases
 de cada mapa en cada uso; [Conceptos](Conceptos#máscara-de-usos-del-suelo)):
 
 ```r
 sin_agua <- list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))
 mo_time_series(sn, "NDVI", "Sentinel-2", "2018-01-01", "2024-12-31", step = "annual", where = sin_agua)
+solo_arboles <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # los píxeles con la mitad o más
 ```
 
 ## 3. Serie temporal

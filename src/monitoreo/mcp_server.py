@@ -266,9 +266,10 @@ its variable aggregated over the period of the result (or its own "period": [sta
 the same mask for every step of a series or a trend and, in the comparisons, over the reference period. A condition of
 where can also be a land cover mask, which leaves out the pixels of some broad land covers (water, trees, grassland,
 wetland, cropland, shrubland, built, bare, snow) after a land cover map of a year: {"landcover": "CORINE", "year": 2018,
-"exclude": ["water", "built"]} (landcover_maps lists the maps, ESA WorldCover, Dynamic World, CORINE Land Cover and
+"exclude": ["water", "built"]}, or keeps only those of some: "classes": ["trees"], the pixels that they cover in half or more (not
+the most frequent land cover of each pixel, as the zones of region_stats, so their pixels differ) (landcover_maps lists the maps, ESA WorldCover, Dynamic World, CORINE Land Cover and
 MODIS MCD12Q1, their years and coverage, and the classes of each map in each land cover); choose the map and year
-closest to the period of the result, and CORINE only in Europe. Dates are YYYY-MM-DD; season is ["MM-DD", "MM-DD"] (e.g. summer of each year).
+closest to the period of the result (after a fire or a felling, one from before it), and CORINE only in Europe. Dates are YYYY-MM-DD; season is ["MM-DD", "MM-DD"] (e.g. summer of each year).
 Long series over big regions take minutes: use step "monthly" or "annual", or export_time_series_to_drive.
 Without a project of the user (EE_PROJECT or connect) the tools compute with the shared account of MonitorEO, which
 cannot export to Google Drive: the exports need the user's own Earth Engine account and project. With the shared
@@ -320,7 +321,7 @@ WHERE_DOC = """
 
 LANDCOVER_DOC = """ A condition can instead leave out some land covers of a land cover map of a year
 	(landcover_maps lists the maps, their years and the land covers), e.g. {"landcover": "CORINE", "year": 2018,
-	"exclude": ["water", "built"]}."""
+	"exclude": ["water", "built"]}, or keep only some: "classes": ["trees"]."""
 
 WHERE_DOC += LANDCOVER_DOC
 
@@ -666,11 +667,11 @@ def community_themes(lang: str = 'en') -> str:
 
 @tool
 def landcover_maps(lang: str = 'en') -> str:
-	"""The land cover maps of the land cover masks (a condition of where of every tool with a region, which leaves out
-	the pixels of some land covers, e.g. water bodies and built-up areas: {"landcover": "CORINE", "year": 2018,
-	"exclude": ["water", "built"]}): for each map its key (for landcover), name, resolution_m, coverage, years,
+	"""The land cover maps of the land cover masks (a condition of where that leaves out the pixels of some land
+	covers, {"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}, or keeps only those of "classes",
+	["trees"]): for each map its key (for landcover), name, resolution_m, coverage, years,
 	default_year (without year) and, in classes, its own classes in each broad land cover; and the broad land covers
-	(classes: key, for exclude, name in lang, en or es, and what each includes), the rule of the mask and the references
+	(classes: key, for exclude or classes, name in lang, en or es, and what each includes), the rule of the mask and the references
 	of the maps and of the table of correspondences. Without Earth Engine."""
 	return _text(services.landcover_maps(lang))
 

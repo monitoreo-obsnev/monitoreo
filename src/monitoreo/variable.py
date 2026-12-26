@@ -52,7 +52,7 @@ interannual over period and season (see composite). Other keys:
                      min and/or max, e.g. [{"variable": "ELEVATION", "sensor": "Copernicus", "min": 1500},
                      {"variable": "PRECIP", "sensor": "TerraClimate", "metric": "sum", "temporal": "annual",
                      "max": 600}]; also metric, temporal, interannual, season and quality (see where_specs). A
-                     condition can also leave out some land covers after a land cover map of a year (see
+                     condition can also leave out some land covers, or keep only some, after a land cover map of a year (see
                      monitoreo.landcover), e.g. {"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]},
                      and a condition on a categorical layer keeps some of its classes (classes) or leaves them out
                      (exclude), e.g. {"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]} (see
@@ -473,7 +473,7 @@ def where_specs(spec):
 		if not isinstance(c, dict) or not c.get('variable'):
 			raise ValueError('each condition of where is a dictionary with variable (and sensor), and min and/or max (or, '
 			                 'for a categorical layer, classes or exclude), or with landcover, year and exclude (the land '
-			                 'covers to leave out)')
+			                 'covers to leave out) or classes (those to keep)')
 		unknown = set(c) - WHERE_KEYS
 		if unknown:
 			raise ValueError(f"a condition of where has unknown keys {', '.join(sorted(unknown))}: use "

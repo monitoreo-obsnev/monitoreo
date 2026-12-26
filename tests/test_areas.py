@@ -370,7 +370,7 @@ var out = {};
 answer = {info: {area: 8e7, centroid: [-3.56, 36.9], total: 8e7, boundsArea: 9e7}, n: 1};
 selectWith('view').opts.onChange('view');
 button('Use the map view').opts.onClick();
-var mask = 'Leave some land covers out of the results', where = 'a variable is between two values';
+var mask = 'Leave out some land covers or keep only them', where = 'a variable is between two values';
 check(mask).opts.onChange(true);
 button('Compute the areas').opts.onClick();
 out.mask = last();

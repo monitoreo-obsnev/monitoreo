@@ -67,10 +67,11 @@ De arriba abajo:
   mayoría de los mares son [áreas grandes](Conceptos#áreas-grandes): solo con datos de píxeles de 250 m o más, en
   píxeles de 1 a 10 km (ver [Límites](#límites)).
 - **Máscara de usos del suelo** (en español en la app; *Land cover mask* en inglés), en **Filtros de píxeles**: **Quitar algunos
-  usos del suelo de los resultados** despliega el mapa (ESA WorldCover, Dynamic World, CORINE Land Cover o MODIS
-  MCD12Q1), su año (**Año del mapa**) y una casilla por cada uso que quitar, con las clases del mapa en él (p. ej.
-  *Agua (511, 512, 521, 522, 523)* en CORINE). Cada mapa, serie, tendencia, comparación e incendio usa solo los demás
-  píxeles, y sus títulos dicen qué usos se quitaron ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
+  usos del suelo o quedarse solo con ellos** despliega el mapa (ESA WorldCover, Dynamic World, CORINE Land Cover o MODIS
+  MCD12Q1), su año (**Año del mapa**), qué hacer (**Quitar los píxeles de estos usos** o **Solo los píxeles de estos usos**) y una
+  casilla por cada uso, con las clases del mapa en él (p. ej.
+  *Agua (511, 512, 521, 522, 523)* en CORINE). Cada mapa, serie, tendencia, comparación e incendio usa solo los
+  píxeles que quedan, y sus títulos dicen qué usos se quitaron o se conservaron ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
 - **Variable**: variable, sensor, píxel y colección; debajo, su nombre, unidad, fechas y fórmula. La elevación y la
   pendiente (sensor `Copernicus`) y el índice topográfico de humedad (`TWI · MERIT Hydro`, 90 m, sin unidades: ver
   [Conceptos](Conceptos#twi-índice-topográfico-de-humedad)) son capas fijas, sin fechas: el periodo, los filtros, las

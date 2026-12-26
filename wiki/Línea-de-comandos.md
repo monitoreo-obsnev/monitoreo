@@ -237,6 +237,9 @@ monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389011}' --start
   --step annual --where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'
 ```
 
+Para quedarse solo con algunos usos, `"classes"` en lugar de `"exclude"`: `'[{"landcover": "CORINE", "year": 2018,
+"classes": ["trees"]}]'` conserva los píxeles con la mitad o más de árboles.
+
 Solo en los fondos de valle húmedos (el índice topográfico de humedad, una capa fija como la elevación, de 10 o más), y
 solo en el bioma mediterráneo de España: una condición sobre una capa categórica (`ECOREGION`, `BIOME`) no lleva `min`
 ni `max`, sino `classes`, los códigos de las clases que se guardan, o `exclude`, los de las que se quitan

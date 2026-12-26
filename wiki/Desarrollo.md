@@ -464,10 +464,10 @@ PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/Ma
 ```
 
 `qgis/test_landcover_offline.py`, igual, comprueba el grupo **Land cover mask** (antes de **Variable**, los años de cada
-mapa, los usos que se quitan y la condición de `where` que manda cada cálculo). La tabla de las máscaras de usos del
+mapa, los usos que se quitan o se conservan y la condición de `where` que manda cada cálculo). La tabla de las máscaras de usos del
 suelo es la sección `landcover` de `catalog.json` (`src/monitoreo/landcover.py`, `landcoverKeep` y las demás en
 `gee/core.js`, copiada a `gee/catalog.js` por `build.py`); `tests/test_landcover.py` la comprueba, sin Earth Engine, y
-dos casos de `tests/test_gee.py`, con él.
+tres casos de `tests/test_gee.py`, con él.
 
 `qgis/test_perimeter_offline.py`, igual, comprueba el perímetro de la superficie quemada en el grupo de la severidad
 (**Perimeter**, **Burned from** y **smallest**, el RBR sin valor rechazado, la capa de polígonos, **Save perimeter…** y

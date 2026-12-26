@@ -67,7 +67,7 @@ plegados. Al aplicar los parámetros de un análisis, se abre su pestaña y se d
     [Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id)).
   - **Pixel filters** (filtros de píxeles, plegado): los filtros por píxel (nubes, agua, nieve, aerosoles, Cloud
     Score+, nieve por su NDSI, corrección topográfica), la **Land cover mask** (máscara de usos del suelo, plegada;
-    márcala para quitar algunos usos del suelo, como agua, urbano o cultivos, de todos los resultados, ver
+    márcala para quitar algunos usos del suelo, como agua, urbano o cultivos, de todos los resultados, o para quedarte solo con algunos, ver
     [Conceptos](Conceptos#máscara-de-usos-del-suelo)) y **Only the pixels where**.
 - **Series**: **Time series** (paso, métricas, las opciones plegadas del gráfico, **Chart**, y la lista de **Series**
   calculadas) y **Trends (Mann-Kendall and Sen)** (tabla de la región o mapa por píxel, con las opciones plegadas del
@@ -150,11 +150,12 @@ Para el tutorial: **Protected area (WDPA)**, escribe `Sierra Nevada`, **Search**
 un parque natural, una ZEC y una ZEPA, con límites distintos.
 
 Si quieres, en el grupo **Pixel filters** (pestaña **Data**), el grupo **Land cover mask** quita de todos los resultados (mapas, series, tendencias,
-comparaciones, exportaciones y la severidad de incendios) los píxeles de algunos usos del suelo: márcalo y se despliega
+comparaciones, exportaciones y la severidad de incendios) los píxeles de algunos usos del suelo, o deja solo los de algunos: márcalo y se despliega
 con el mapa (**Map**: ESA WorldCover, Dynamic World, CORINE Land Cover o MODIS MCD12Q1, con su píxel y cobertura), su
-año (**Year**) y la lista **Leave out** (quitar), donde marcas los usos que quitar (agua y urbano por defecto). El ⓘ de
-**Leave out** lista las clases del mapa elegido en cada uso. Un píxel queda fuera cuando esos usos cubren la mitad o
-más de él ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
+año (**Year**), qué hacer con los píxeles (**Pixels**: **Leave out these land covers**, quitar los de estos usos, o
+**Keep only these land covers**, dejar solo los de estos usos) y la lista **Land covers**, donde marcas los usos (para
+quitar, agua y urbano por defecto). El ⓘ de **Land covers** lista las clases del mapa elegido en cada uso. Un píxel queda
+fuera, o se conserva, cuando esos usos, sumados, cubren la mitad o más de él ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
 
 ### 3. Elegir la variable y el periodo
 

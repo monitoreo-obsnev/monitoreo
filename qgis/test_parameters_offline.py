@@ -102,7 +102,7 @@ for name in parameters.ANALYSES + ('describe_asset', 'find_protected_areas', 'fi
 	setattr(services, name, faked(name))
 # the settings of the panel, restored at the end (its tasks store those of the fields: other tests read them)
 STORED = {k: QgsSettings().value(k) for k in QgsSettings().allKeys() if k.startswith('MonitorEO/')}
-for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'asset_bands'):
+for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes', 'asset_bands'):
 	QgsSettings().remove('MonitorEO/' + key)  # the defaults, whatever other tests stored
 
 iface = Iface()
