@@ -1087,7 +1087,9 @@ def panel_fields(analysis, params):
 		used.add(param)
 		given = param in p
 		value = p[param] if given else defaults.get(param) if default is _MISSING else default
-		if choices is not None and value not in [v for _, v in choices]:
+		if param == 'metric' and row and row.get('metric') and value == row['metric']:
+			pass  # the only metric of the variable (days of SCD, melt of SMOD), in its lists once it is chosen
+		elif choices is not None and value not in [v for _, v in choices]:
 			if given:
 				reports.append(missing(param, value, f"not in its list in the panel: "
 				                       f"{', '.join(str(v) for _, v in choices)}"))
@@ -4478,7 +4480,7 @@ class MonitorEODock(QDockWidget):
 		def done(parks):
 			self.wdpa.clear()
 			for p in parks:
-				self.wdpa.addItem(f"{p['NAME']} · {p.get('DESIG', '')} · {p.get('ISO3', '')} · {p.get('REP_AREA', 0):,.0f} km² "
+				self.wdpa.addItem(f"{p['NAME']} · {p.get('DESIG', '')} · {p.get('COUNTRY') or p.get('ISO3', '')} · {p.get('REP_AREA', 0):,.0f} km² "
 				                  f"(WDPA {p['SITE_ID']})", int(p['SITE_ID']))
 			self.message(f'{len(parks)} protected areas with "{text}"', 'Info', 4)
 
@@ -5444,7 +5446,8 @@ class MonitorEODock(QDockWidget):
 			else:
 				self.message(f"{name}: no class in the region", 'Warning', 10)
 		elif res['min'] is None:
-			self.message(f"{name}: no values in the region (no images, or all filtered out)", 'Warning', 10)
+			self.message(f"{name}: " + ('no significant pixel, the map is empty' if res.get('none_significant') else
+			                            'no values in the region (no images, or all filtered out)'), 'Warning', 10)
 		else:
 			pseudocolor(layer, *given_colours(colors, res['min'], res['max']), res['palette'])
 		bands = ', '.join(res.get('bands') or [])
@@ -5518,6 +5521,8 @@ class MonitorEODock(QDockWidget):
 			unit = ''
 			colours = f"{len(res['classes'])} classes: " + '; '.join(f"{c['label']} {c['color']}" for c in res['classes'])
 			shown = f"{len(res['classes'])} classes"
+		elif res.get('none_significant'):
+			colours = shown = 'no significant pixel'
 		elif res.get('palette'):
 			text = res['stretch'].get('text') if isinstance(res.get('stretch'), dict) else None
 			colours = (f"Color ramp from {res['min']:.4g} to {res['max']:.4g}" + (f" ({text})" if text else '')

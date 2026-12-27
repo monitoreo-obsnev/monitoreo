@@ -41,7 +41,9 @@ the PNOA orthophoto.
   whole map or, if the report says so (`view`), on a part of it (e.g. where its small patches are seen); the button
   **⤢** shows the whole map. With its **Opacity**: you choose the layer of the GeoTIFF in **Layer** (e.g. the
   slope, the p-value or the years with data of a trend), and in the trends, the pixels without a significant trend can
-  be shown in grey (“Grey where the trend is not significant (p ≥ 0.05)”). **When you click a pixel**, the values of all its layers appear, read from the GeoTIFF at its
+  be shown in grey (“Grey where the trend is not significant (p ≥ 0.05)”). If the
+  map has only its significant pixels (`alpha` or `fdr`), its title says so, e.g. “significant pixels only (FDR q = 0.1,
+  Benjamini-Hochberg)”, unless you give the item a title of your own; without any, the legend says that the layer is empty. **When you click a pixel**, the values of all its layers appear, read from the GeoTIFF at its
   original resolution. You zoom in and out with the mouse wheel or the buttons, and **Show the layer** hides the layer
   of the result, to see the base map under it. The GeoTIFF of a
   categorical layer (the ecoregions or the biomes, `ECOREGION` and `BIOME` of `download_image`) is drawn with the

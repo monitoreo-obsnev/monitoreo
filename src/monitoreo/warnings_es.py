@@ -201,6 +201,17 @@ _OFF = rf"(?:(?P<cond>give the condition quality )|quality ){_Q}(?: \(command li
 _DAY = r'\d{4}-\d{2}-\d{2}'
 _PERIOD = rf'(?P<s> \(in its season\))?(?:, (?P<a>{_DAY}) to (?P<b>{_DAY}),)?'
 
+def _nothing(m):
+	what, a = {'trend': ('tendencia', 'una tendencia'), 'difference': ('diferencia', 'una diferencia')}[m['w']]
+	keeps = (f"La menor q que conserva píxeles es {m['q']}, un mapa en el que se espera que hasta el {m['f']} % de los "
+	         'píxeles conservados sean falsos' if m['q'] else 'Ninguna q menor que 1 conserva píxeles')
+	return (f"Ningún píxel tiene {a} significativa ({m['asked']}), de {m['m']} píxeles con p-valor"
+	        f"{' en puntos aleatorios de la región' if m['s'] else ''}: el mapa está vacío{' o casi' if m['n'] else ''}. "
+	        + (f"El menor p-valor es aproximadamente {m['p']}. " if m['p'] else '') + f'{keeps}. Un umbral '
+	        f'elegido para llenar el mapa ya no controla sus píxeles falsos, y un mapa vacío no prueba que no haya {what} '
+	        '(con pocos años solo se ven las fuertes).')
+
+
 RULES = [  # (the English text whole, a regular expression; the Spanish one, a template or a function of its match)
 	# monitoreo.coverage: the dates, the filters and the sensors of the data
 	(rf'the aerosols filter, on, may remove much of the water that (?P<index>.+?) measures: .+ turn it off: {_OFF}', _water),
@@ -331,6 +342,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'por demasiadas peticiones (HTTP 429). Para calcular sin esperas, usa tu propio proyecto de Google Cloud registrado '
 	           f"en Earth Engine ({m['u']})." + (' En el asistente: pulsa «Usar mi cuenta de Google» y elige tu proyecto de '
 	                                            'Google Cloud en Ajustes.' if m['switch'] else '')),
+	# monitoreo.trends.nothing_text: a map without any significant pixel
+	(r'No pixel has a significant (?P<w>trend|difference) \((?P<asked>.+?)\), of (?P<m>\d+) pixels with a p-value'
+	 r'(?P<s> under random points of the region)?: the map is empty(?P<n>, or nearly)?\. (?:The smallest p-value is about '
+	 r'(?P<p>\S+)\. )?(?:The smallest q that keeps pixels is (?P<q>\S+), a map in which up to (?P<f>\S+) % of the pixels '
+	 r'kept are expected to be false|No q below 1 keeps any pixel)\. A threshold chosen .+', _nothing),
 	(r'Your Earth Engine project (?P<p>\S+) has exceeded its noncommercial compute quota, .+ see (?P<u>\S+)\. For more quota, raise '
 	 r'the tier of the project: (?P<v>\S+)',
 	 r'Tu proyecto de Earth Engine \g<p> ha superado su cuota de cálculo no comercial, y Earth Engine lo ha puesto en modo '

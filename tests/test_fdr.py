@@ -9,6 +9,7 @@ import math
 import os
 import shutil
 import subprocess
+import types
 
 import numpy as np
 import pytest
@@ -60,7 +61,8 @@ def test_without_a_trend_nothing_is_significant_and_the_edge_cases():
 	assert trends.bh_threshold([0] * trends.FDR_BINS, 0.1) == {'q': 0.1, 'p_star': None, 'm': 0, 'significant': 0}
 	none = [0] * trends.FDR_BINS
 	none[-1] = 100  # every p-value near 1
-	assert trends.bh_threshold(none, 0.1) == {'q': 0.1, 'p_star': 0.0, 'm': 100, 'significant': 0}
+	assert trends.bh_threshold(none, 0.1) == {'q': 0.1, 'p_star': 0.0, 'm': 100, 'significant': 0, 'min_q': None,
+	                                             'min_p': 1.0}
 	every = [0] * trends.FDR_BINS
 	every[0] = 10  # every p-value below 1e-12: all significant
 	assert trends.bh_threshold(every, 0.1)['significant'] == 10
@@ -156,8 +158,12 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 	assert json.loads(got['metadata']['monitoreo'])['fdr'] == info
 	res = services.download_trend(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', fdr=0.1)
 	assert got['path'].endswith('_fdr0_1.tif') and 'fdr' in res
+	masked = types.SimpleNamespace(lt=lambda alpha: ('p <', alpha))  # with alpha, the pixels with p < alpha
+	trend = types.SimpleNamespace(select=lambda band: masked, updateMask=lambda mask: ('masked', mask))
+	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), trend, None, 10, 'NDVI trend'))
 	res = services.download_trend(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', alpha=0.05)
-	assert 'fdr' not in res and '_fdr' not in got['path'] and got['img'] == 'img'
+	assert 'fdr' not in res and '_fdr' not in got['path'] and got['img'] == ('masked', ('p <', 0.05))
+	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), 'img', None, 10, 'NDVI trend'))
 	# the map of tiles: every pixel of the data, or those under FDR_POINTS random points in a big region (as the app)
 	monkeypatch.setattr(services, '_fit_grid', lambda regions, resolution, crs, max_pixels=None, native=None: got.update(
 		fit=(resolution, crs, max_pixels, native)) or (Grid(), 250.0))
@@ -301,6 +307,8 @@ def test_the_earth_engine_app_computes_the_same():
 	"""gee/core.js (in Node, with an ee that computes nothing): the same bins, threshold, checks and note."""
 	cases = [(counts_of(simulated(seed)), q) for seed, q in ((1, 0.1), (2, 0.05), (9, 0.2))]
 	cases.append(([0] * trends.FDR_BINS, 0.1))
+	rng = np.random.default_rng(3)  # without any significant pixel: also the smallest rate and p-value
+	cases += [(counts_of(rng.uniform(low, 1, size=size)), 0.05) for low, size in ((0.2, 5000), (0.011, 40), (0.9, 7))]
 	script = r"""
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var input = JSON.parse(fs.readFileSync(0, 'utf8'));
@@ -344,7 +352,8 @@ process.stdout.write(JSON.stringify(out));
 		assert (got['p_star'] is None) == (want['p_star'] is None)
 		if want['p_star'] is not None:
 			assert got['p_star'] == pytest.approx(want['p_star'], rel=1e-12)
-	assert out['notes'][0].startswith('FDR q = 0.1 (Benjamini-Hochberg): p ≤ ') and out['notes'][-1].endswith(
+		assert [got.get('min_q'), got.get('min_p')] == [want.get('min_q'), want.get('min_p')]
+	assert out['notes'][0].startswith('FDR q = 0.1 (Benjamini-Hochberg): p ≤ ') and out['notes'][3].endswith(
 		'no pixel with a p-value')
 	assert out['counts'] == [3, 4] and out['checks'] == [None, 0.1, 0.2, 0.05]  # a decimal comma too
 	assert out['pixels'] == [trends.FDR_PIXELS, trends.FDR_POINTS]

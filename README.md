@@ -97,7 +97,15 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
-
+- **Assistant** (fix): The protected areas come with their country, in the list and in what the model reads, and the assistant does not guess it (it had placed the Sierra Nevada National Park of Venezuela in California).
+- **Assistant** (fix): When several protected areas match the request, the list no longer says that the highlighted one is the one used: it asks to press the one to compute with.
+- **Python package, Command line, MCP server**: The protected areas also have the name of their country (`COUNTRY`), next to its code.
+- **Command line, Python package, MCP server, Assistant** (fix): A wrong variable, sensor or metric in `--zones` is a clear error at once, instead of a traceback after half a minute.
+- **Command line, Python package, MCP server, Assistant** (fix): Without GDAL, everything that writes a GeoTIFF says so before computing, not after.
+- **All tools** (fix): A map of trends (`fdr` or `alpha`), or of the z of two periods (`fdr`), without any significant pixel says so, with the smallest q or p that would keep any, instead of a colour ramp of ±1e-06.
+- **QGIS plugin** (fix): Applying the parameters of a variable with a single metric (SCD, SMOD) no longer says that the metric was not applied.
+- **Assistant** (fix): The anomalies show their episodes first and then their steps, the latest ones first; of a long series, the answer has the latest 120 steps, not the first 120. The report also has the episodes.
+- **Results viewer**: The title of a trend map with only its significant pixels says so, with its p or its FDR.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The snow cover days (SCD) of a season, a year or a month that is not over yet, or whose data start or end inside it, are left out of the standardized anomalies, the recovery, the trends and the comparisons of periods, as the incomplete sums, also when the period ends today inside the season, and a warning names them in the time series. In the Sierra Nevada National Park, in December 2026, the season 2026-27 had 2.5 days (z = -3.58) and turned a trend of -1.36 days per year into one of -1.60.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The maps of the comparison of two periods, also in standardized anomalies (`z`), leave out the incomplete sums and snow cover days of the first and last years, seasons or months, as the comparison of their series. The sum of all the images of a period only has a warning.
 - **Python package, Command line, MCP server, R package** (fix): The maps of the recovery and of the breaks (`recovery_map`, `breaks_map`) leave out the years with an incomplete sum or incomplete snow cover days, as the trends.

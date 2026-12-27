@@ -543,6 +543,18 @@ pick(dock.variable, text='SCF · Landsat')  # an option greyed out for the varia
 reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {'variable': 'SCF', 'sensor': 'Landsat',
                                                                            'metric': 'max'}})
 assert [r['name'] for r in reports] == ['metric'] and 'only takes the mean' in reports[0]['reason'], reports
+# the only metric of a variable, which the panel has once the variable is chosen, is applied without a message
+for name, sensor, metric in (('SCD', 'Modis', 'days'), ('SMOD', 'Modis', 'melt'), ('SCF', 'Modis', 'mean'),
+                             ('CF', 'Modis', 'mean')):
+	for analysis, combo in (('time_series', dock.ts_metric), ('trend_table', dock.trend_metric),
+	                        ('download_image', dock.map_metric), ('timelapse', dock.anim_metric)):
+		dock.apply_parameters({'analysis': 'time_series', 'parameters': {'variable': 'NDVI', 'sensor': 'Modis',
+		                                                                  'metric': 'median'}})
+		reports = dock.apply_parameters({'analysis': analysis, 'parameters': {
+			'region': {'wdpa_id': 389011}, 'variable': name, 'sensor': sensor, 'start': '2015-09-01', 'end': '2020-08-31',
+			'metric': metric}})
+		assert 'metric' not in [r['name'] for r in reports] and combo.currentData() == metric, (name, analysis, reports)
+print('the only metric of a variable: OK')
 reports = dock.apply_parameters({'analysis': 'download_rgb', 'parameters': {'variable': 'NDVI', 'sensor': 'Modis',
                                                                             'collection': 'MODIS/061/MOD13Q1'}})
 assert [r['name'] for r in reports] == ['analysis'] and 'has no true colour' in reports[0]['reason'], reports

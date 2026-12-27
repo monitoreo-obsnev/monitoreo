@@ -1387,9 +1387,11 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	summary = {k: res.get(k) for k in ('title', 'reference', 'threshold', 'min_years', 'step', 'unit', 'scale',
 	                                    'episodes', 'summary', 'csv', 'episodes_csv', 'chart', 'readme', 'parameters',
 	                                    'references', 'credits', 'manual', 'episode_maps')}
-	summary['rows'] = rows if len(rows) <= 120 else rows[:120]
-	if len(rows) > 120:
-		summary['rows_note'] = f'the first 120 of {len(rows)} steps: all of them in the CSV'
+	summary['rows'] = rows
+	if len(rows) > 120:  # the latest ones, in their order: a question is rather on what is happening now
+		latest = sorted(range(len(rows)), key=lambda i: str(rows[i]['date']))[-120:]
+		summary['rows'] = [rows[i] for i in sorted(latest)]
+		summary['rows_note'] = f'the latest 120 of {len(rows)} steps: all of them in the CSV'
 	_notes(summary, res)
 	out = [_text(summary)]
 	if res.get('chart'):

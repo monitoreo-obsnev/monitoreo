@@ -2711,6 +2711,19 @@ uno de los dos.
 - La tasa es la de los píxeles de la región: un mismo píxel puede ser significativo en una región pequeña y no en una
   grande (o al revés), porque cambian m y la fracción de píxeles con tendencia.
 
+#### Cuando ningún píxel es significativo
+
+Con pocos años o un q (o `alpha`) pequeño, a menudo no pasa ningún píxel. El mapa sale entonces vacío: su leyenda dice
+**No significant pixel** en vez de una rampa de colores, y un aviso da el umbral más pequeño que dejaría algún píxel,
+también en `none_significant` del resultado: `min_q` con `fdr` (el menor (m / i) · p(i), del mismo histograma,
+redondeado hacia arriba) o `min_p` con `alpha` (el menor p-valor). Por ejemplo, el NDVI de MODIS en el Parque Nacional
+de Doñana de 2014 a 2023 (6373 píxeles de 250 m) no tiene ningún píxel significativo con q = 0,001, y el q más pequeño
+que deja alguno es 0,825: se esperaría que hasta el 82,5 % de los píxeles que quedaran fueran falsos.
+
+Ese número dice lo lejos que están los datos del umbral. **No es un umbral para usar**: q (o alfa) se elige antes de
+ver el mapa, y uno elegido para que el mapa no salga vacío ya no controla sus píxeles falsos. Un mapa vacío tampoco
+demuestra que no haya tendencia: con 10 años, la prueba solo encuentra las fuertes.
+
 #### Cuándo usar el FDR: un ejemplo
 
 Ejemplo: tendencia del NDVI en Sierra Nevada 2001-2024 con MODIS a 250 m: unos 27 000 píxeles, un test de

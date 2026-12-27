@@ -93,7 +93,8 @@ def _fake(monkeypatch, name, result):
 def test_json_prints_the_tables_unrounded(monkeypatch, capsys, connected):
 	"""A command that ends without asking Earth Engine (here, the service faked) runs once; with --json its tables go to
 	the standard output as JSON, with the values as computed, and the rest to the standard error."""
-	rows = [{'SITE_ID': 1, 'NAME': 'Sierra Nevada', 'DESIG': 'National Park', 'ISO3': 'ESP', 'REP_AREA': 859.08123456}]
+	rows = [{'SITE_ID': 1, 'NAME': 'Sierra Nevada', 'DESIG': 'National Park', 'COUNTRY': 'Spain', 'ISO3': 'ESP',
+	         'REP_AREA': 859.08123456}]
 	calls = _fake(monkeypatch, 'find_protected_areas', rows)
 	cli.main(['parks', 'Sierra Nevada', '--json'])
 	out = capsys.readouterr()

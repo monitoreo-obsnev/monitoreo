@@ -673,7 +673,7 @@ def _title_es(tool, args):
 		else:
 			what = f'tendencia de {MONTHS_ES[int(part) - 1]}' if step == 'monthly' else \
 				f'tendencia del periodo de 16 días {part}'
-		return f'Mapa de la {what} de {var}, {period}{season}'
+		return f'Mapa de la {what} de {var}, {period}{season}' + significant_text(args, 'es')
 	if tool == 'compare_series':
 		return f'{var} {BY_STEP_ES.get(step, step)}: {other} comparado con {period}{season}'
 	if tool == 'download_comparison':
@@ -716,6 +716,14 @@ def _title_es(tool, args):
 	return var or 'Resultado'
 
 
+def significant_text(args, lang='en'):
+	"""The pixels that a trend map of the call ARGS has, if only the significant ones (its alpha or its fdr), for its
+	title in LANG ('en' or 'es'), e.g. ', significant pixels only (p < 0.05)'; '' with all of them."""
+	what = f"p < {float(args['alpha']):g}" if args.get('alpha') else \
+		f"FDR q = {float(args['fdr']):g}, Benjamini-Hochberg" if args.get('fdr') else ''
+	return f", {'solo píxeles significativos' if _es(lang) else 'significant pixels only'} ({what})" if what else ''
+
+
 def filtered(title, args, lang='en'):
 	"""TITLE with the pixels kept by the conditions of the call ARGS (where, exclude_landcover) in a few words, e.g.
 	'... (only built-up, CORINE 2018)': two results that differ only in them have different titles."""
@@ -753,7 +761,7 @@ def _default_title(tool, args, lang='en'):
 			what = 'annual trend'
 		else:
 			what = f'trend of {MONTHS[int(part) - 1]}' if step == 'monthly' else f'trend of 16-day period {part}'
-		return f'Map of the {what} of {var}, {period}{season}'
+		return f'Map of the {what} of {var}, {period}{season}' + significant_text(args)
 	if tool == 'compare_series':
 		return f'{var} {BY_STEP.get(step, step)}: {other} compared with {period}{season}'
 	if tool == 'download_comparison':
@@ -1092,6 +1100,9 @@ def stretch_text_es(stretch):
 	return ''
 
 
+TREND_MAPS = ('trend_map', 'download_trend')
+
+
 def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	"""Label, unit, legend and statistics of each band of a map of TOOL, in LANG."""
 	es = _es(lang)
@@ -1157,6 +1168,11 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			legend = _continuous(result['min'], result['max'], palette or result.get('palette') or ramp)
 		else:
 			legend = _continuous(lo, hi, palette if main and palette else ramp)
+		if st is None and legend.get('type') == 'continuous':  # no values: no colours, and why
+			only = tool in TREND_MAPS + ('compare_map', 'download_comparison') and (args.get('alpha') or args.get('fdr'))
+			legend = {'type': 'categories', 'classes': [{'value': 0, 'color': NOT_SIGNIFICANT, 'label': (
+				'Ningún píxel significativo: la capa está vacía' if es else 'No significant pixel: the layer is empty') if only
+				else 'Ningún píxel con valor: la capa está vacía' if es else 'No pixel with a value: the layer is empty'}]}
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result

@@ -329,7 +329,8 @@ a leer un minuto después: repite la petición cuando vuelva la conexión.
 `pip install --user` en `~/.local` sustituyen a los del entorno. Pon `PYTHONNOUSERSITE=1` en el `env` del servidor
 MCP (ya está en la configuración de ejemplo).
 
-**Leer regiones desde ficheros o descargar GeoTIFF falla con "No module named 'osgeo'".** Falta GDAL: usa el
+**Leer regiones desde ficheros o descargar GeoTIFF dice que necesita GDAL (o "No module named 'osgeo'").** Falta GDAL, y
+MonitorEO lo dice antes de calcular: usa el
 entorno de conda (`conda install -c conda-forge gdal`).
 
 **"No executable file at .../envs/monitoreo/bin/monitoreo" en Claude Desktop, o "No module named 'monitoreo.cli'" en sus

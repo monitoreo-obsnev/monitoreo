@@ -273,6 +273,7 @@
 			trendPart: 'Parte del año del mapa', output: 'Resultado', o_slope: 'Pendiente de Sen (por año)',
 			o_tau: 'τ de Kendall', o_z: 'Z de Mann-Kendall', o_p_value: 'p-valor', o_intercept: 'Valor inicial',
 			o_n: 'Años con datos', significant: 'Solo píxeles con tendencia significativa (p < 0,05)',
+			noneSignificant: 'Ningún píxel significativo',
 			fdr: 'O los significativos con una tasa de falsos descubrimientos q =',
 			fdrNote: 'Benjamini-Hochberg sobre todos los píxeles de la región: de los píxeles que salen significativos, ' +
 				'se espera que una fracción q como mucho sean falsos (con p < 0,05, un 5 % de los píxeles sin ' +
@@ -719,6 +720,7 @@
 			trendPart: 'Part of the year of the map', output: 'Output', o_slope: 'Sen\'s slope (per year)',
 			o_tau: 'Kendall\'s τ', o_z: 'Mann-Kendall Z', o_p_value: 'p-value', o_intercept: 'Initial value',
 			o_n: 'Years with data', significant: 'Only pixels with a significant trend (p < 0.05)',
+			noneSignificant: 'No significant pixel',
 			fdr: 'Or those significant at a false discovery rate q =',
 			fdrNote: 'Benjamini-Hochberg over all the pixels of the region: of the pixels that come out significant, at ' +
 				'most a share q are expected to be false (with p < 0.05, 5 % of the pixels without a trend come out ' +
@@ -1353,6 +1355,14 @@
 			ui.Label(num(vis.max), {fontSize: '11px', margin: '0 0 0 150px'})));
 		if (note) panel.add(ui.Label(note, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 		panel.style().set('shown', true);
+	}
+
+	// The legend of a map with only its significant pixels, TITLE, that has none: no colours (services._no_colours)
+	function emptyLegend(title) {
+		legend.clear();
+		legend.add(ui.Label(title, {fontWeight: 'bold', fontSize: '12px', margin: '0 0 4px 0'}));
+		legend.add(ui.Label(t('noneSignificant'), {fontSize: '11px', margin: '0'}));
+		legend.style().set('shown', true);
 	}
 
 	// The range of the true colour VIS ({bands, min, max}) in words, its reflectance with 3 decimals: it has no colour
@@ -2766,6 +2776,12 @@
 		if (fdrQ) {
 			img = mo.fdrApply(img, fdr);
 			name = name + ' · ' + mo.fdrNote(fdr, state.lang);
+			if (fdr.m && !fdr.p_star) {  // no significant pixel: no colours to compute
+				start();
+				emptyLegend(name);
+				return show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('⚠ ' + mo.nothingText(fdr, state.lang,
+					'difference'), WARNING)]);
+			}
 		}
 		// the true colour of the same images and pixels, with the same metric (services.rgb_map)
 		var rgb = layer === 'index' ? null : mo.image(s, geom, null, true).clipToCollection(state.region);
@@ -4356,18 +4372,19 @@
 		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest, deseasonalizing());
 		var cr = colourRange();  // tau and p_value keep their fixed ramps
 		var id = start();
-		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
+		var alpha = !q && state.significant ? 0.05 : null;
 		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
 		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
 		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
 		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
+		if (!q) return draw(alpha ? trend.updateMask(trend.select('p_value').lt(alpha)) : trend, null);
 		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
 			var info = mo.bhThreshold(mo.fdrCounts(h), q);
 			info.scale = fdrScale;
 			if (fdrSample) info.sampled = true;
-			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang));
+			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang), info.m && !info.p_star ? info : null);
 		}));
-		function draw(img, fdrNote) {
+		function draw(img, fdrNote, nothing) {  // NOTHING: the threshold that no pixel passes (services._nothing)
 		img = img.clipToCollection(state.region);
 		var output = state.output;
 		var band = img.select(output);
@@ -4381,8 +4398,24 @@
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
 			show([ui.Label(name, {fontWeight: 'bold'}), downloadWidget(img, e, mo.OUTPUTS, name)]);
 		}
+		function empty(info) {
+			emptyLegend(name);
+			show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('⚠ ' + mo.nothingText(info, state.lang), WARNING)]);
+		}
+		// with p < alpha, whether no pixel has it: asked when no value came for the colours, or none was asked for
+		function unlessEmpty(then) {
+			if (!alpha) return then();
+			mo.nothingHistogram(trend, geom, fdrScale, alpha, fdrSample).evaluate(guardedAsync(id, function (h) {
+				var info = mo.nothingSignificant(mo.fdrCounts(h), alpha, fdrScale, fdrSample);
+				if (info) empty(info);
+				else then();
+			}));
+		}
+		if (nothing) return empty(nothing);
 		var fixed = mo.trendVis(output, null, null, mo.diverging(e));
-		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') return add(fixed, {method: 'fixed'});
+		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') {
+			return unlessEmpty(function () { add(fixed, {method: 'fixed'}); });
+		}
 		var entryRamp = mo.rampEntry(e, state.trendMetric);
 		// as services.trend_map: the slope and z symmetric around 0, the ends given over that
 		function withGiven(vis) {
@@ -4394,7 +4427,8 @@
 			return out;
 		}
 		if (cr.vmin !== null && cr.vmax !== null) {
-			return add(withGiven(fixed || mo.visParams(null, entryRamp)), mo.stretchOf(cr.pcts, true, true));
+			var chosen = withGiven(fixed || mo.visParams(null, entryRamp));
+			return unlessEmpty(function () { add(chosen, mo.stretchOf(cr.pcts, true, true)); });
 		}
 		mo.percentiles(band, geom, rangeScale(e), cr.pcts).evaluate(guardedAsync(id, function (stats) {
 			var ok = hasRange(stats);
@@ -4402,7 +4436,11 @@
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !ok);
 			stretch.symmetric = (output === 'slope' || output === 'z') &&
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
-			add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+			function draw() {
+				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+			}
+			if (ok) draw();
+			else unlessEmpty(draw);  // an end given has no other end to be compared with in an empty map
 		}));
 		}
 	}

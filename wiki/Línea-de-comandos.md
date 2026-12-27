@@ -121,11 +121,11 @@ variable de MODIS es un error que dice que los dos son el sensor `Modis` y da la
 (`--collection MODIS/061/MYD13Q1`).
 
 ```
-SITE_ID    NAME                  DESIG                                           ISO3  REP_AREA
-555588792  Doñana                Zona de Importancia Comunitaria ZIC (ZEPA/ZEC)  ESP   1139
-555595662  Doñana Norte y Oeste  Zona de Importancia Comunitaria ZIC (ZEPA/ZEC)  ESP   185.9
-389012     Doñana                Parque Nacional                                 ESP   534.2
-349268     Doñana                Parque Natural                                  ESP   682.4
+SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA
+68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116
+389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2
+555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281
+555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
 ```
 
 `monitoreo burnt` busca las áreas quemadas de EFFIS (de 2000 a hoy) en una región o un país, de mayor a menor; su
@@ -484,7 +484,10 @@ difference, reference y other; con `--z`, la anomalía estandarizada del otro pe
 referencia, y con `--z --fdr 0.05` solo los píxeles cuya diferencia es significativa a esa tasa de falsos
 descubrimientos, a partir de la banda p_value de una prueba t de Student; con `--z --detrend`, frente a la recta de
 los años de referencia en vez de su media: ver
-[Conceptos](Conceptos#comparación-de-dos-periodos)):
+[Conceptos](Conceptos#comparación-de-dos-periodos)). Si ningún píxel es significativo, el comando escribe el fichero,
+avisa y da el q (o la p) más pequeño que dejaría alguno: ver
+[Conceptos](Conceptos#cuando-ningún-píxel-es-significativo). Todo lo que escribe un GeoTIFF necesita GDAL, y sin él lo
+dice antes de calcular:
 
 ```bash
 monitoreo trend-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 \

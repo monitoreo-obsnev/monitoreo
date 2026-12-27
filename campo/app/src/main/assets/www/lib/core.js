@@ -5031,12 +5031,77 @@ var MonitorEO = (function () {
 		var edges = fdrEdges(bins, logMin), pStar = 0, significant = 0, cumulative = 0;
 		for (var k = 0; k < bins; k++) {
 			cumulative += counts[k];
-			if (counts[k] && edges[k] <= cumulative / m * q) {
+			if (counts[k] && edges[k] * m <= q * cumulative * (1 + 1e-12)) {  // the margin, for the rounding
 				pStar = edges[k];
 				significant = cumulative;
 			}
 		}
-		return {q: q, p_star: pStar, m: m, significant: significant};
+		var out = {q: q, p_star: pStar, m: m, significant: significant}, least = significant ? {} : smallest(counts, edges);
+		Object.keys(least).forEach(function (k) { out[k] = least[k]; });
+		return out;
+	}
+	// trends.round_up: X (above 0) with DIGITS significant digits (3), never below it
+	function roundUp(x, digits) {
+		digits = digits || 3;
+		var unit = Math.pow(10, Math.floor(Math.log(x) / Math.LN10 + 1e-12) + 1 - digits), k = Math.ceil(x / unit);
+		var out = Number((k * unit).toPrecision(digits));
+		return out >= x ? out : Number(((k + 1) * unit).toPrecision(digits));
+	}
+	// trends._smallest: the smallest rate that keeps pixels (null: only 1) and the smallest p-value, of a map without any
+	function smallest(counts, edges) {
+		var m = counts.reduce(function (a, b) { return a + b; }, 0), cumulative = 0, lowest = null, rate = 1;
+		for (var k = 0; k < edges.length; k++) {
+			cumulative += counts[k];
+			if (counts[k]) {
+				if (lowest === null) lowest = edges[k];
+				rate = Math.min(rate, edges[k] * m / cumulative);
+			}
+		}
+		rate = roundUp(rate);
+		return {min_q: rate < 1 ? rate : null, min_p: Math.min(1, roundUp(lowest))};
+	}
+	// trends.nothing_significant, from the counts of the histogram of the p-values with those below ALPHA in its first
+	// bin (nothingHistogram): null when some pixel has it or none has a p-value
+	function nothingHistogram(img, geometry, scale, alpha, sample) {
+		var p = img.select('p_value');
+		return fdrHistogram(p.where(p.lt(alpha), 0).rename('p_value'), geometry, scale, sample);
+	}
+	function nothingSignificant(counts, alpha, scale, sample) {
+		counts = counts.map(function (c) { return Math.round(c || 0); });
+		var m = counts.reduce(function (a, b) { return a + b; }, 0);
+		if (!m || counts[0]) return null;
+		var out = smallest(counts, fdrEdges());
+		out.alpha = alpha;
+		out.m = m;
+		out.scale = scale;
+		if (sample) out.sampled = true;
+		return out;
+	}
+	// trends.nothing_text (in Spanish, as monitoreo.warnings_es); WHAT 'trend' or 'difference'
+	function nothingText(info, lang, what) {
+		var es = lang === 'es', alpha = info.alpha !== undefined && info.alpha !== null;
+		var three = function (x) { return String(Number(x.toPrecision(3))); };
+		what = what === 'difference' ? (es ? 'diferencia' : 'difference') : (es ? 'tendencia' : 'trend');
+		var asked = alpha ? 'p < ' + info.alpha : 'FDR q = ' + info.q + ', Benjamini-Hochberg';
+		var nearly = alpha && info.sampled;
+		var out;
+		if (es) {
+			out = 'Ningún píxel tiene una ' + what + ' significativa (' + asked + '), de ' + info.m + ' píxeles con p-valor' +
+				(info.sampled ? ' en puntos aleatorios de la región' : '') + ': el mapa está vacío' + (nearly ? ' o casi' : '') +
+				'. ' + (alpha ? 'El menor p-valor es aproximadamente ' + three(info.min_p) + '. ' : '') + (info.min_q ?
+				'La menor q que conserva píxeles es ' + three(info.min_q) + ', un mapa en el que se espera que hasta el ' +
+				three(100 * info.min_q) + ' % de los píxeles conservados sean falsos' :
+				'Ninguna q menor que 1 conserva píxeles') + '. Un umbral elegido para llenar el mapa ya no controla sus ' +
+				'píxeles falsos, y un mapa vacío no prueba que no haya ' + what + ' (con pocos años solo se ven las fuertes).';
+			return out.replace(/(\d)\.(\d)/g, '$1,$2');
+		}
+		return 'No pixel has a significant ' + what + ' (' + asked + '), of ' + info.m + ' pixels with a p-value' +
+			(info.sampled ? ' under random points of the region' : '') + ': the map is empty' + (nearly ? ', or nearly' : '') +
+			'. ' + (alpha ? 'The smallest p-value is about ' + three(info.min_p) + '. ' : '') + (info.min_q ?
+			'The smallest q that keeps pixels is ' + three(info.min_q) + ', a map in which up to ' + three(100 * info.min_q) +
+			' % of the pixels kept are expected to be false' : 'No q below 1 keeps any pixel') + '. A threshold chosen to ' +
+			'fill the map no longer controls its false pixels, and an empty map does not prove that there is no ' + what +
+			' (few years only show the strong ones).';
 	}
 	// with SAMPLE (a number of points), on the pixels of SCALE under that many random points (each the p-value of one
 	// pixel of the data, not of bigger pixels nor averaged: trends.FDR_PIXELS), its histogram in 'histogram'
@@ -7576,7 +7641,8 @@ var MonitorEO = (function () {
 		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
-		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
+		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
+		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,

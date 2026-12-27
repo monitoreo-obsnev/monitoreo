@@ -119,11 +119,11 @@ At level 3 (the municipalities of Spain), when no name contains the text (a typo
 error that says both are sensor `Modis` and gives the collection of Aqua (`--collection MODIS/061/MYD13Q1`).
 
 ```
-SITE_ID    NAME                  DESIG                                           ISO3  REP_AREA
-555588792  Doñana                Zona de Importancia Comunitaria ZIC (ZEPA/ZEC)  ESP   1139
-555595662  Doñana Norte y Oeste  Zona de Importancia Comunitaria ZIC (ZEPA/ZEC)  ESP   185.9
-389012     Doñana                Parque Nacional                                 ESP   534.2
-349268     Doñana                Parque Natural                                  ESP   682.4
+SITE_ID    NAME                       DESIG                                               COUNTRY  ISO3  REP_AREA
+68175      Parque Nacional de Doñana  Wetland of International Importance (Ramsar Site)   Spain    ESP   1116
+389012     Doñana                     Parque Nacional                                     Spain    ESP   534.2
+555722013  Doñana                     Special Areas of Conservation (Habitats Directive)  Spain    ESP   1281
+555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
 ```
 
 `monitoreo burnt` finds the burnt areas of EFFIS (2000 to today) in a region or a country, the largest first; their
@@ -483,7 +483,10 @@ a false discovery rate of 0.1 over the pixels of the region: see
 reference and other; with `--z`, the standardized anomaly of the other period against the years of the reference,
 and with `--z --fdr 0.05` only the pixels whose difference is significant at that false discovery rate, from the band
 p_value of a t test of Student; with `--z --detrend`, against the line of the reference years instead of their
-mean: see [Concepts](Concepts#comparison-of-two-periods)):
+mean: see [Concepts](Concepts#comparison-of-two-periods)). If no pixel is significant, the command writes the file, warns
+and gives the smallest q (or p) that would keep any: see
+[Concepts](Concepts#when-no-pixel-is-significant). Everything that writes a GeoTIFF needs GDAL, and without it says so
+before computing:
 
 ```bash
 monitoreo trend-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 \

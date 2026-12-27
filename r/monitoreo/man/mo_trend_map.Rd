@@ -177,7 +177,8 @@ intercept between them.}
 procedure of Benjamini & Hochberg (1995) over all the pixels of the region (Earth Engine computes its threshold
 \code{p_star} first, from a histogram of the p-values; the result gives it in \code{fdr}, with \code{m}, the
 pixels). With the positive spatial autocorrelation of the pixels it stays valid or a bit conservative; Wilks (2016)
-recommends \code{fdr = 2 * alpha}.}
+recommends \code{fdr = 2 * alpha}. Without any significant pixel the map is empty: \code{none_significant} has the
+smallest threshold that would keep any (\code{min_q}, or \code{min_p} with \code{alpha}).}
 
 \item{deseasonalize}{with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
 same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).}

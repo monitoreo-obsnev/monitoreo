@@ -58,10 +58,10 @@ import urllib.request
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, about, areas, catalog, composite, documents, engine, logs, manual, report, services
-from . import warnings_es
+from . import __released__, __version__, about, areas, catalog, composite, countries, documents, engine, logs, manual, report
+from . import services, warnings_es
 from .variable import bands_of, check_rgb, pin_where
-from .publish import MONTHS_ES, STEPS_ES, stretch_text_es
+from .publish import MONTHS_ES, STEPS_ES, significant_text, stretch_text_es
 from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -175,7 +175,7 @@ SIGNIFICANT = '|p<0.05'  # added to the key of a map with only those pixels
 RGB = '|rgb'  # added to the key of a map for that of the true colour of its images (rgb_map: the select Layer)
 RGB_SPEC = ('variable', 'sensor', 'start', 'end', 'temporal', 'interannual', 'season', 'quality',
             'collection')  # the arguments of a map that tell whether it has a true colour (see true_colour)
-AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'REP_AREA')  # of the protected areas
+AREA_KEYS = ('SITE_ID', 'NAME', 'DESIG', 'DESIG_ENG', 'IUCN_CAT', 'ISO3', 'COUNTRY', 'REP_AREA')  # of the protected areas
 _DESIG = (r'(parque (nacional|natural|periurbano)|paraje natural|reserva (natural( concertada)?|de la biosfera)|'
           r'monumento natural|paisaje protegido|espacio natural( protegido)?|zona de especial conservaci[oó]n|zec|zepa|'
           r'lic|national park|natural park|nature park|(natural|nature|biosphere) reserve|natural monument|'
@@ -292,15 +292,14 @@ Rules:
 1. You never see the results of the computations: they go to the user's screen and to their report, with their \
 chart, their table and their map. When a compute tool answers «Done», say in one sentence what has been computed and \
 nothing about its values (not whether they rise or fall, are high or low, nor what they mean). The assistant does show \
-charts, tables and maps: if the user asks for one that is computed already, say which result it is in (e.g. «The \
-chart is in result 1, in Results, on the right.», said in the user's language); if not, do the computation that gives \
-it. Never say that the assistant does not show charts.
+charts, tables and maps (never say it does not): if the user asks for one that is computed already, say which result \
+it is in (e.g. «The chart is in result 1, in Results, on the right.»); if not, do the computation that gives it.
 2. Do not interpret results, even if asked: say that the assistant does not interpret results and that their \
 interpretation is for technical staff, for example of the OBSNEV.
 3. For a protected area, always search its ID with find_protected_areas, directly and without asking permission, and \
-never make it up. If there are several candidates, ask which one: the user sees the list of the search and can choose \
-one in it. When they choose one (their message ends with «WDPA N»), do the computation they asked for with that \
-SITE_ID, without asking, even if you did it already with another one.
+never make it up. If there are several candidates, ask which one: the user can choose one in the list of the search, \
+which gives the country of each: never guess a country. When they choose one (their message ends with «WDPA N»), \
+compute what they asked for with that SITE_ID, without asking, even if you did it already with another one.
 4. If something essential is missing (variable, place or dates), propose a reasonable option from the guide and ask \
 in a single sentence before computing.
 5. When you ask the user something (which area, which variable or index, which dates...), end your answer with the \
@@ -923,11 +922,13 @@ def designated(area, said):
 
 def areas_text(areas, question=''):
 	"""The protected areas found, for the model: a line each, with the SITE_ID next to its designation (small models
-	misread lists in JSON), first those whose designation is in the question of the user."""
+	misread lists in JSON), first those whose designation is in the question of the user. Each with its country, or that
+	WDPA does not give it: without it, a model guessed the country from the name."""
 	q = question.lower()
 	matches = [designated(a, q) for a in areas]
 	ranked = [a for a, m in zip(areas, matches) if m] + [a for a, m in zip(areas, matches) if not m]
-	lines = [f"- SITE_ID {a['SITE_ID']}: {a.get('NAME', '')}, {a.get('DESIG') or 'no designation'}"
+	lines = [f"- SITE_ID {a['SITE_ID']}: {a.get('NAME', '')}, {a.get('DESIG') or 'no designation'}, "
+	         f"{a.get('COUNTRY') or a.get('ISO3') or 'country not given'}"
 	         + (f", {report._num(a['REP_AREA'])} km²" if a.get('REP_AREA') is not None else '')
 	         + (' (its designation matches the request)' if i < sum(matches) else '')
 	         for i, a in enumerate(ranked)]
@@ -2272,9 +2273,9 @@ class Assistant:
 			result = {'text': texts[0]}
 		if not images and isinstance(result, dict) and str(result.get('file', '')).endswith('.tif'):
 			style = report.map_style(tool, args, result) or {}  # its main band, with the colours of MonitorEO
-			preview = await asyncio.to_thread(report.tif_preview, result['file'], style.get('palette'),
-			                                  style.get('min'), style.get('max'), band=style.get('band', 1),
-			                                  classes=style.get('classes'))
+			preview = None if result.get('none_significant') else await asyncio.to_thread(  # (without pixels to draw)
+				report.tif_preview, result['file'], style.get('palette'), style.get('min'), style.get('max'),
+				band=style.get('band', 1), classes=style.get('classes'))
 			images = [preview] if preview else []
 		item = {'id': len(self.results) + 1, 'tool': tool, 'args': args, 'result': result,
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
@@ -2539,9 +2540,19 @@ class Assistant:
 			card['credits'] = cited['credits']
 		except Exception:
 			pass
+		if tool == 'anomalies' and isinstance(result, dict):  # its episodes, and the latest steps first
+			episodes = report.episodes_table(result)
+			if episodes:
+				caption, labels, rows = episodes
+				card['episodes'] = {'caption': caption, 'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN],
+				                    'more': max(0, len(rows) - MAX_ROWS_SHOWN)}
+			table = report.item_table(tool, {**result, 'rows': report.latest_first(result.get('rows') or [])}, args)
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN)}
+			if tool == 'anomalies':
+				note = result.get('rows_note') if isinstance(result, dict) else None  # those that the answer has not
+				card['table']['caption'] = 'Steps, the latest first' + (f' ({note})' if note else '')
 		if isinstance(result, dict):
 			style = report.map_style(tool, args, result)
 			# the burn severity (the classes of the USGS or of Miller & Thode 2007) and a categorical layer (its classes)
@@ -2623,12 +2634,15 @@ class Assistant:
 		               **({'fdr': float(fdr)} if fdr else {})},
 		       'rgb': true_colour(m),
 		       # the box «Colours»: maps with a colour ramp, but not the fixed ones of the tau and p-value of a trend
-		       'range': bool(result.get('palette')) and not report._map_classes(result) and not (
+		       'range': bool(result.get('palette')) and not result.get('none_significant') and \
+		       not report._map_classes(result) and not (
 			       m['tool'] == 'trend_map' and m['args'].get('output') in ('tau', 'p_value')) and m['tool'] != 'rgb_map'}
 		if not dated(m['args']):  # a fixed layer (elevation, slope): the value of a pixel, without its time series
 			out['map']['series'] = False
 		if report._map_classes(result):  # a categorical layer: the colour of each class in the region
 			out['legend'] = {'classes': [{'label': report.class_label(c), 'color': c['color']} for c in result['classes']]}
+		elif result.get('none_significant'):
+			out['legend'] = {'text': report.NONE_SIGNIFICANT}
 		elif result.get('palette'):
 			out['legend'] = {**{k: result.get(k) for k in ('min', 'max', 'palette')},
 			                 'unit': report.unit_text(result.get('unit'), per_year='/ year' in str(result.get('unit'))),
@@ -2910,10 +2924,8 @@ class Assistant:
 			part = int(args['part'])
 			title += f' ({MONTHS_ES[part - 1]})' if args.get('step') == 'monthly' and 1 <= part <= 12 else \
 				f' (periodo de 16 días {part})' if args.get('step') == '16-day' else ''
-		if tool == 'trend_map' and args.get('alpha'):
-			title += f", solo píxeles significativos (p < {args['alpha']:g})"
-		if tool == 'trend_map' and args.get('fdr'):
-			title += f", solo píxeles significativos (FDR q = {float(args['fdr']):g}, Benjamini-Hochberg)"
+		if tool == 'trend_map':  # that of download_trend has it (publish.default_title)
+			title += significant_text(args, 'es')
 		region = self.region_name(args, 'es')
 		return title + (f' · {region}' if region else '')
 
@@ -2924,10 +2936,8 @@ class Assistant:
 		if tool == 'trend_map' and args.get('part'):
 			label = next((s['label'] for s in map_steps(tool, args) if s['part'] == args['part']), '')
 			title += f" ({re.sub(r'^(Tendencia del?|Trend of( the)?)\s+', '', label, flags=re.I).strip()})" if label else ''
-		if tool == 'trend_map' and args.get('alpha'):
-			title += f", significant pixels only (p < {args['alpha']:g})"
-		if tool == 'trend_map' and args.get('fdr'):
-			title += f", significant pixels only (FDR q = {float(args['fdr']):g}, Benjamini-Hochberg)"
+		if tool == 'trend_map':  # that of download_trend has it (publish.default_title)
+			title += significant_text(args)
 		return title + (f' · {region}' if region else '')
 
 	def region_name(self, args, lang='en'):
@@ -3391,7 +3401,8 @@ class Assistant:
 			areas = json.loads(text)
 			for p in areas:
 				self.names[str(p['SITE_ID'])] = f"{p['NAME']}" + (f" ({p['DESIG']})" if p.get('DESIG') else '')
-			return [{k: p.get(k) for k in AREA_KEYS if p.get(k) not in (None, '')} for p in areas]
+			return [{**{k: p.get(k) for k in AREA_KEYS if p.get(k) not in (None, '')},
+			         **({'COUNTRY_ES': countries.names(p['ISO3'], 'es')} if p.get('ISO3') else {})} for p in areas]
 		except (ValueError, KeyError, TypeError, AttributeError):
 			return None
 

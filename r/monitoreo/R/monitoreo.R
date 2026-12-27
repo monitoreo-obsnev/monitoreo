@@ -3253,7 +3253,8 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
 #'   procedure of Benjamini & Hochberg (1995) over all the pixels of the region (Earth Engine computes its threshold
 #'   \code{p_star} first, from a histogram of the p-values; the result gives it in \code{fdr}, with \code{m}, the
 #'   pixels). With the positive spatial autocorrelation of the pixels it stays valid or a bit conservative; Wilks (2016)
-#'   recommends \code{fdr = 2 * alpha}.
+#'   recommends \code{fdr = 2 * alpha}. Without any significant pixel the map is empty: \code{none_significant} has the
+#'   smallest threshold that would keep any (\code{min_q}, or \code{min_p} with \code{alpha}).
 #' @param vmin,vmax the ends of the colour ramp of any output; either of them, the other end that of its default ramp:
 #'   symmetric around 0 for \code{"slope"} and \code{"z"}, from \code{percentiles} for \code{"n"} and
 #'   \code{"intercept"}, and fixed for \code{"tau"} (-1 to 1) and \code{"p_value"} (0 to 0.1).

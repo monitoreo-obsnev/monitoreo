@@ -188,6 +188,9 @@ TABLES = {
 	'anomalies': (('rows',), [('region', 'Region'), ('date', 'Date'), ('value', 'Value{u}'),
 	                           ('reference_mean', 'Reference mean{u}'), ('reference_std', 'Reference std. dev.'),
 	                           ('z', 'z'), ('p_value', 'p')]),
+	'anomalies_episodes': (('episodes',), [('region', 'Region'), ('start', 'Start'), ('end', 'End'), ('steps', 'Steps'),
+	                                       ('peak', 'Peak (z)'), ('intensity', 'Intensity (sum of z)'),
+	                                       ('mean_z', 'Mean z')]),
 	'recovery_metrics': (('rows',), [('series', 'Series'), ('region', 'Region'), ('direction', 'Change'),
 	                                  ('S95', 'S95{u}'), ('minimum_effect', 'Minimum effect{u}'),
 	                                  ('impact_pct', 'Impact (%)'),
@@ -774,18 +777,19 @@ def item_facts(tool, args, result=None, names=None):
 	if tool == 'trend_table':
 		facts.append(('Significant if', f"p < {_num(args.get('alpha') or 0.05)}"))
 	if tool in ('trend_map', 'download_trend') and args.get('alpha'):
+		none = result.get('none_significant') if isinstance(result, dict) else None
 		facts.append(('Pixels', f"only those with a significant trend ({_test_short(args)}, "
-		                        f"p < {_num(args['alpha'])})"))
+		                        f"p < {_num(args['alpha'])}{_no_pixel(none) if none else ''})"))
 	if tool in ('trend_map', 'download_trend') and args.get('fdr'):  # Benjamini-Hochberg over the pixels of the region
 		got = (result or {}).get('fdr') if isinstance(result, dict) else None
 		threshold = f", p ≤ {got['p_star']:.3g} ({_num(got['significant'])} of {_num(got['m'])} pixels)" \
-			if got and got.get('p_star') else ', no significant pixel' if got and got.get('m') else ''
+			if got and got.get('p_star') else _no_pixel(got) if got and got.get('m') else ''
 		facts.append(('Pixels', f"only those with a significant trend ({_test_short(args)}) at the false discovery "
 		                        f"rate q = {_num(args['fdr'])} of Benjamini-Hochberg{threshold}"))
 	if tool in ('compare_map', 'download_comparison') and args.get('fdr') and args.get('z'):
 		got = (result or {}).get('fdr') if isinstance(result, dict) else None
 		threshold = f", p ≤ {got['p_star']:.3g} ({_num(got['significant'])} of {_num(got['m'])} pixels)" \
-			if got and got.get('p_star') else ', no significant pixel' if got and got.get('m') else ''
+			if got and got.get('p_star') else _no_pixel(got) if got and got.get('m') else ''
 		facts.append(('Pixels', f"only those whose other period differs from the years of the reference (Student's t) "
 		                        f"at the false discovery rate q = {_num(args['fdr'])} of Benjamini-Hochberg{threshold}"))
 	if tool == 'burn_severity' and result.get('burned_ha'):
@@ -1006,10 +1010,31 @@ def item_table(tool, result, args=None):
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
-	body = [[r.get(k) if k in ('region', 'label', 'date', 'file', 'group_label', 'mode_label', 'zone_label') else
+	body = [[r.get(k) if k in ('region', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
 	         for k, _ in cols] for r in rows]
 	return labels, body
+
+
+def episodes_table(result):
+	"""The episodes of a result of anomalies, the latest first: (caption, columns, rows), with no rows if there is none;
+	None if RESULT does not have its episodes."""
+	episodes = result.get('episodes') if isinstance(result, dict) else None
+	if not isinstance(episodes, list):
+		return None
+	at = f"|z| ≥ {_num(result['threshold'])}" if result.get('threshold') else 'the threshold'
+	if not episodes:
+		return f'No episode: no step with {at}', [], []
+	episodes = latest_first(episodes, 'start')
+	labels, rows = item_table('anomalies_episodes', {'episodes': episodes})
+	if labels[0] != 'Region' and len(result.get('summary') or {}) > 1:  # of several regions, the only one with episodes
+		labels, rows = ['Region'] + labels, [[e.get('region')] + r for e, r in zip(episodes, rows)]
+	return f'Episodes (consecutive steps with {at} of the same sign), the latest first', labels, rows
+
+
+def latest_first(rows, key='date'):
+	"""ROWS from the latest date (their KEY) to the first one; those of the same date in their order (their regions)."""
+	return sorted(rows, key=lambda r: str(r.get(key) or ''), reverse=True)
 
 
 def _profile_table(result):
@@ -1258,17 +1283,27 @@ def _item(item, n, names, annex, refs=()):
 			out.append(f'<figure><img src="{src}" alt="{_e(title)}">')
 			style = map_style(tool, args, result)
 			if style:
-				out.append(_class_legend(style['classes']) if style.get('classes') else _legend({**result, **style}))
+				out.append(_class_legend(style['classes']) if style.get('classes') else _legend(
+					{**result, **({'palette': None} if style.get('text') and result.get('min') is None else {}), **style}))
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
 				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}))
 			out.append('</figure>')
 	table = item_table(tool, result, args) if item.get('table', True) else None
+	episodes = episodes_table(result) if tool == 'anomalies' and item.get('table', True) else None
+	if episodes:  # before the steps: what was unusual
+		caption, labels, rows = episodes
+		if len(rows) <= MAX_ROWS:
+			out.append(f'<p class="note">{_e(caption)}.</p>' + (_table(labels, rows) if rows else ''))
+		else:
+			out.append(f'<p class="note">Table of {len(rows)} episodes: in the annex (table {n}, episodes).</p>')
+			annex.append(f'<h3>Table {n}, episodes. {_e(title)}</h3>' + _table(labels, rows))
 	if table:
 		labels, rows = table
 		if len(rows) <= MAX_ROWS:
 			out.append(_table(labels, rows))
 		else:
-			out.append(f'<p class="note">Table of {len(rows)} rows: in the annex (table {n}).</p>')
+			part = f" ({result['rows_note']})" if tool == 'anomalies' and result.get('rows_note') else ''
+			out.append(f'<p class="note">Table of {len(rows)} rows: in the annex (table {n}).{_e(part)}</p>')
 			annex.append(f'<h3>Table {n}. {_e(title)}</h3>' + _table(labels, rows))
 	files = [result.get(k) for k in ('csv', 'file') if isinstance(result, dict) and result.get(k)]
 	if files:
@@ -1402,7 +1437,15 @@ def _pixel(lon, lat, zoom):
 	return (lon + 180) / 360 * n, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
 
 
+NONE_SIGNIFICANT = 'No significant pixel'  # the legend of a map with only its significant pixels that has none
 RECOVERED_PALETTE = ['d7191c', 'fdae61', 'ffffbf', 'a6d96a', '1a9641']  # 0 to 100 % of the loss recovered
+
+
+def _no_pixel(info):
+	"""«, no significant pixel» of the facts of a map without any (INFO: its none_significant or its fdr), with the
+	smallest false discovery rate that keeps pixels."""
+	return ', no significant pixel' + (f"; the smallest q that keeps pixels is {info['min_q']:.3g}"
+	                                   if info.get('min_q') else '')
 
 
 def map_style(tool, args, result):
@@ -1414,8 +1457,8 @@ def map_style(tool, args, result):
 	reversed diverging ramp of the Earth Engine app) and the other results with colours (their first band); the map of
 	the recovery (recovery_map), its band recovered_pct from 0 to 100 % with 'unit' and 'stretch'; {'band'
 	([1, 2, 3]: red, green and blue), 'min', 'max', 'text' (its legend)} for the true colour of the images (rgb_map,
-	download_rgb: the three bands stretched together from min to max, without a palette); None for those without
-	them."""
+	download_rgb: the three bands stretched together from min to max, without a palette); {'text'} for a map without
+	any significant pixel, or without values; None for those without them."""
 	from .sensors import RGB_BANDS
 	if not isinstance(result, dict):
 		return None
@@ -1427,6 +1470,10 @@ def map_style(tool, args, result):
 		        'unit': '%', 'stretch': {'text': 'share of the loss recovered on each pixel (band recovered_pct)'}}
 	if _map_classes(result):  # a categorical layer: the colour of each class, as the burn severity
 		return {'band': 1, 'classes': result['classes']}
+	if result.get('none_significant'):  # a trend or a z with only its significant pixels, of which it has none
+		return {'text': NONE_SIGNIFICANT}
+	if result.get('palette') and result.get('min') is None:  # a GeoTIFF without values
+		return {'text': 'No valid pixel'}
 	if result.get('palette'):
 		return {'band': 1, **{k: result.get(k) for k in ('min', 'max', 'palette')}}
 	if tool in ('rgb_map', 'download_rgb') or result.get('bands') == RGB_BANDS:
