@@ -428,7 +428,9 @@ def bh_threshold(counts, q, bins=FDR_BINS, log_min=FDR_LOG_MIN):
 	"""The threshold p* of Benjamini-Hochberg at the false discovery rate Q from COUNTS, the p-values of the pixels in
 	each bin of log10 p (see the module and fdr_histogram). Returns {'q', 'p_star', 'm', 'significant'}: p* (0 when
 	no p-value passes, None without pixels), m (the p-values, pixels of the region with a trend) and the number of
-	pixels with p <= p*."""
+	pixels with p <= p*; when no p-value passes, also 'min_q', the smallest rate at which some would (the smallest
+	adjusted p-value of the procedure, p(k) m / k; None if only a rate of 1), and 'min_p', the smallest p-value: both
+	rounded up to 3 digits (round_up)."""
 	counts = [int(round(c or 0)) for c in counts]
 	if len(counts) != bins:
 		raise ValueError(f'the histogram of the p-values has {len(counts)} bins, not {bins}')
@@ -438,9 +440,33 @@ def bh_threshold(counts, q, bins=FDR_BINS, log_min=FDR_LOG_MIN):
 	p_star, significant, cumulative = 0.0, 0, 0
 	for edge, c in zip(fdr_edges(bins, log_min), counts):
 		cumulative += c
-		if c and edge <= cumulative / m * q:  # the largest such edge (a bin without p-values adds no discovery)
+		# the largest such edge (a bin without p-values adds no discovery); the margin, for the rounding of the products:
+		# with q = min_q (_smallest) some pass
+		if c and edge * m <= q * cumulative * (1 + 1e-12):
 			p_star, significant = edge, cumulative
-	return {'q': q, 'p_star': p_star, 'm': m, 'significant': significant}
+	return {'q': q, 'p_star': p_star, 'm': m, 'significant': significant,
+	        **({} if significant else _smallest(counts, fdr_edges(bins, log_min)))}
+
+
+def round_up(x, digits=3):
+	"""X (above 0) with DIGITS significant digits, never below it: a rate or a p-value to give as a threshold that has to
+	reach X."""
+	unit = 10.0 ** (math.floor(math.log10(x)) + 1 - digits)
+	k = math.ceil(x / unit)
+	out = float(f'{k * unit:.{digits}g}')
+	return out if out >= x else float(f'{(k + 1) * unit:.{digits}g}')
+
+
+def _smallest(counts, edges):
+	"""{'min_q', 'min_p'} of bh_threshold, from the COUNTS of the bins of upper EDGES."""
+	m, cumulative, lowest, rate = sum(counts), 0, None, 1.0
+	for edge, c in zip(edges, counts):
+		cumulative += c
+		if c:
+			lowest = edge if lowest is None else lowest
+			rate = min(rate, edge * m / cumulative)
+	rate = round_up(rate)
+	return {'min_q': rate if rate < 1 else None, 'min_p': min(1.0, round_up(lowest))}
 
 
 def fdr_histogram(img, geometry, scale, bins=FDR_BINS, log_min=FDR_LOG_MIN, grid=None, sample=None):
@@ -478,6 +504,36 @@ def fdr_mask(img, geometry, scale, q, grid=None, sample=None):
 		info['sampled'] = True  # m: the pixels under random points of the region
 	p_star = info['p_star'] or 0
 	return img.updateMask(img.select('p_value').lte(p_star) if p_star else ee.Image.constant(0)), info
+
+
+def nothing_significant(img, geometry, scale, alpha, grid=None, sample=None):
+	"""Whether no pixel of IMG (trend_image, not masked) has p < ALPHA over GEOMETRY: {'alpha', 'm' (the pixels with a
+	p-value), 'min_p', 'min_q' (as bh_threshold), 'scale' and, with SAMPLE, 'sampled'}, or None when some pixel has it or
+	none has a p-value. From the histogram of fdr_mask, with the p-values below ALPHA in its first bin."""
+	p = img.select('p_value')
+	h = fdr_histogram(p.where(p.lt(alpha), 0).rename('p_value'), geometry, scale, grid=grid, sample=sample).getInfo()
+	counts = [int(round(c or 0)) for c in fdr_counts(h)]
+	if not sum(counts) or counts[0]:
+		return None
+	return {'alpha': alpha, 'm': sum(counts), **_smallest(counts, fdr_edges()), 'scale': scale,
+	        **({'sampled': True} if sample else {})}
+
+
+def nothing_text(info, what='trend'):
+	"""The warning of a map without any significant pixel, from its INFO: that of fdr_mask (q) or of nothing_significant
+	(alpha), with the smallest rate that keeps pixels; WHAT the map is of: 'trend' or 'difference'."""
+	pixels = f"{info['m']} pixels with a p-value{' under random points of the region' if info.get('sampled') else ''}"
+	rate, p = info.get('min_q'), info.get('min_p')
+	keeps = (f'The smallest q that keeps pixels is {rate:.3g}, a map in which up to {100 * rate:.3g} % of the pixels kept '
+	         'are expected to be false' if rate else 'No q below 1 keeps any pixel')
+	if info.get('alpha') is not None:
+		asked, keeps = f"p < {info['alpha']:g}", f'The smallest p-value is about {p:.3g}. {keeps[0].upper()}{keeps[1:]}'
+	else:
+		asked = f"FDR q = {info['q']:g}, Benjamini-Hochberg"
+	empty = 'the map is empty' if info.get('alpha') is None or not info.get('sampled') else 'the map is empty, or nearly'
+	return (f'No pixel has a significant {what} ({asked}), of {pixels}: {empty}. {keeps}. A threshold '
+	        f'chosen to fill the map no longer controls its false pixels, and an empty map does not prove that there is no '
+	        f'{what} (few years only show the strong ones).')
 
 
 def _student_terms(df):

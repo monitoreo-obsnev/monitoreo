@@ -537,11 +537,14 @@ const ES = {
   'Variable': 'Variable', 'Sensor': 'Sensor', 'Region': 'Región', 'Step': 'Paso', 'Data': 'Datos',
   'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Pixels of the region': 'Píxeles de la región',
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
+  'No significant pixel': 'Ningún píxel significativo', 'No valid pixel': 'Ningún píxel válido',
   'Press one to compute with it.': 'Pulsa uno para calcular con él.',
   'Press one to compute over it (IHO sea areas, Marine Regions).': 'Pulsa uno para calcular sobre él (áreas marinas de la IHO, Marine Regions).',
   ' · matches your request': ' · coincide con tu petición',
   'The highlighted one matches your request and is the one used; press another one to compute with it (also while computing: it is done afterwards).':
     'El resaltado coincide con tu petición y es el que se usa; pulsa otro para calcular con él (también mientras calcula: se hace después).',
+  'The highlighted ones match your request: press the one to compute with.':
+    'Los resaltados coinciden con tu petición: pulsa aquel con el que calcular.',
   'the value of the variable at a pixel and its time series': 'el valor de la variable en un píxel y su serie temporal',
   'the value of a pixel and its time series': 'el valor de un píxel y su serie temporal',
   'the value of the variable at a pixel': 'el valor de la variable en un píxel', 'the value of a pixel': 'el valor de un píxel',
@@ -666,6 +669,11 @@ const PATTERNS = [
       [/, and the section of the data and methods$/, ', y la sección de datos y métodos'],
       [/, without the section of the data and methods$/, ', sin la sección de datos y métodos'],
     ].reduce((t, [re, to]) => t.replace(re, to), what) + '.'],
+  [/^Episodes \(consecutive steps with \|z\| ≥ (\S+) of the same sign\), the latest first$/,
+   'Episodios (pasos seguidos con |z| ≥ $1 del mismo signo), los más recientes primero'],
+  [/^No episode: no step with \|z\| ≥ (\S+)$/, 'Ningún episodio: ningún paso con |z| ≥ $1'],
+  [/^Steps, the latest first( \(the latest (\d+) of (\d+) steps: all of them in the CSV\))?$/, (m, some, k, n) =>
+    'Pasos, los más recientes primero' + (some ? ` (los ${k} últimos de ${n}: todos están en el CSV)` : '')],
   [/^See the (.+) rows$/, 'Ver las $1 filas'], [/^See only the first (\d+)$/, 'Ver solo las $1 primeras'],
   [/^… and (.+) rows more in the report and in the CSV\.$/, '… y $1 filas más en el informe y en el CSV.'],
   [/^Click on the map to see (.+) \(computed in Google Earth Engine\)\.$/, (m, w) => `Pulsa en el mapa para ver ${tr(w)} (se calcula en Google Earth Engine).`],
@@ -691,6 +699,8 @@ const PATTERNS = [
 ];
 Object.assign(ES, {  // the headers of the tables of the results (report.TABLES) and the names of their facts (report.item_facts)
   'Date': 'Fecha', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
+  'Start': 'Inicio', 'End': 'Fin', 'Steps': 'Pasos', 'Peak (z)': 'Pico (z)', 'Intensity (sum of z)': 'Intensidad (suma de z)',
+  'Mean z': 'z media',
   'Valid observations per pixel': 'Observaciones válidas por píxel', 'Coverage': 'Cobertura',
   'Reference mean': 'Media de referencia', 'Reference std. dev.': 'Desv. típica de referencia', 'Series': 'Serie',
   'Change': 'Cambio', 'S95': 'S95', 'Minimum effect': 'Efecto mínimo', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
@@ -1425,7 +1435,7 @@ function table(t) {
     body.append(tr);
   });
   const tab = el('table', {class: 'short'}, el('thead', {}, head), body);
-  const div = el('div', {class: 'scroll'}, tab);
+  const div = el('div', {class: 'scroll'}, t.caption ? el('p', {class: 'muted', text: t.caption}) : '', t.rows.length ? tab : '');
   if (t.rows.length > SHORT_ROWS) {
     const all = `See the ${fmt(t.rows.length + (t.more || 0))} rows`;
     const button = el('button', {type: 'button', class: 'more', text: all});
@@ -1475,6 +1485,7 @@ function resultCard(e) {
   if (e.image) card.append(el('img', {src: e.image.startsWith('/files/') ? fileUrl(e.image) : e.image, alt: e.title}));
   if (e.legend) card.append(el('div', {class: e.legend.classes ? 'legend classes' : 'legend'}, ...legendItems(e.legend)));
   if (e.under) card.append(el('div', {class: 'legend'}, ...legendItems(e.under)));  // a view over the true colour
+  if (e.episodes) card.append(table(e.episodes));  // of the anomalies: before their steps
   if (e.table) card.append(table(e.table));
   if (e.map) card.append(mapButton(e.id));
   card.append(facts(e.facts, false));
@@ -1539,9 +1550,12 @@ function areasCard(e) {
   const list = el('div', {class: 'examples'});
   for (const a of e.areas) {
     const name = a.NAME + (a.DESIG ? ' (' + a.DESIG + ')' : '');
-    const b = el('button', {type: 'button', class: a.match ? 'match' : '',
-      text: [a.NAME, a.DESIG, a.ISO3, a.REP_AREA != null ? fmt(a.REP_AREA) + ' km²' : null].filter(Boolean).join(' · ')
-            + ` (WDPA ${a.SITE_ID})` + (a.match ? ' · matches your request' : '')});
+    const label = (country, matches) => [a.NAME, a.DESIG, country || a.ISO3,
+      a.REP_AREA != null ? fmt(a.REP_AREA) + ' km²' : null].filter(Boolean).join(' · ') + ` (WDPA ${a.SITE_ID})`
+      + (a.match ? matches : '');
+    const text = label(a.COUNTRY, ' · matches your request');
+    TITLES.set(text, label(a.COUNTRY_ES || a.COUNTRY, ES[' · matches your request']));  // as tr finds it
+    const b = el('button', {type: 'button', class: a.match ? 'match' : '', text});
     b.onclick = () => {  // also while something is computed: then it is sent when that ends
       list.querySelectorAll('button.chosen').forEach(c => c.classList.remove('chosen'));
       b.classList.add('chosen');
@@ -1553,8 +1567,10 @@ function areasCard(e) {
     };
     list.append(b);
   }
-  const help = e.areas.some(a => a.match) ? 'The highlighted one matches your request and is the one used; press ' +
-    'another one to compute with it (also while computing: it is done afterwards).' : 'Press one to compute with it.';
+  const matching = e.areas.filter(a => a.match).length;  // several: none is used until the user chooses one
+  const help = matching > 1 ? 'The highlighted ones match your request: press the one to compute with.' :
+    matching ? 'The highlighted one matches your request and is the one used; press another one to compute with it ' +
+    '(also while computing: it is done afterwards).' : 'Press one to compute with it.';
   return el('article', {class: 'card'}, el('h3', {text: `Protected areas named «${e.query}»`}),
             e.areas.length ? el('p', {class: 'muted', text: help}) : el('p', {text: 'None.'}), list);
 }

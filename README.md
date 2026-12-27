@@ -96,6 +96,17 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Assistant** (fix): The protected areas come with their country, in the list and in what the model reads, and the assistant does not guess it (it had placed the Sierra Nevada National Park of Venezuela in California).
+- **Assistant** (fix): When several protected areas match the request, the list no longer says that the highlighted one is the one used: it asks to press the one to compute with.
+- **Python package, Command line, MCP server**: The protected areas also have the name of their country (`COUNTRY`), next to its code.
+- **Command line, Python package, MCP server, Assistant** (fix): A wrong variable, sensor or metric in `--zones` is a clear error at once, instead of a traceback after half a minute.
+- **Command line, Python package, MCP server, Assistant** (fix): Without GDAL, everything that writes a GeoTIFF says so before computing, not after.
+- **All tools** (fix): A map of trends (`fdr` or `alpha`), or of the z of two periods (`fdr`), without any significant pixel says so, with the smallest q or p that would keep any, instead of a colour ramp of ±1e-06.
+- **QGIS plugin** (fix): Applying the parameters of a variable with a single metric (SCD, SMOD) no longer says that the metric was not applied.
+- **Assistant** (fix): The anomalies show their episodes first and then their steps, the latest ones first; of a long series, the answer has the latest 120 steps, not the first 120. The report also has the episodes.
+- **Results viewer**: The title of a trend map with only its significant pixels says so, with its p or its FDR.
+
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169
 
 - **All tools**: The land cover mask can also keep only some land covers, with `classes` instead of `exclude`: `{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}` keeps the pixels that trees cover in half or more. In the QGIS plugin, **Keep only these land covers** in the group **Land cover mask**; in the Earth Engine app, **Only the pixels of these land covers**. The titles say it («only trees, CORINE 2018»), and `exclude` does not change.

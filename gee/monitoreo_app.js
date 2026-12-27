@@ -24521,12 +24521,77 @@ var MonitorEO = (function () {
 		var edges = fdrEdges(bins, logMin), pStar = 0, significant = 0, cumulative = 0;
 		for (var k = 0; k < bins; k++) {
 			cumulative += counts[k];
-			if (counts[k] && edges[k] <= cumulative / m * q) {
+			if (counts[k] && edges[k] * m <= q * cumulative * (1 + 1e-12)) {  // the margin, for the rounding
 				pStar = edges[k];
 				significant = cumulative;
 			}
 		}
-		return {q: q, p_star: pStar, m: m, significant: significant};
+		var out = {q: q, p_star: pStar, m: m, significant: significant}, least = significant ? {} : smallest(counts, edges);
+		Object.keys(least).forEach(function (k) { out[k] = least[k]; });
+		return out;
+	}
+	// trends.round_up: X (above 0) with DIGITS significant digits (3), never below it
+	function roundUp(x, digits) {
+		digits = digits || 3;
+		var unit = Math.pow(10, Math.floor(Math.log(x) / Math.LN10 + 1e-12) + 1 - digits), k = Math.ceil(x / unit);
+		var out = Number((k * unit).toPrecision(digits));
+		return out >= x ? out : Number(((k + 1) * unit).toPrecision(digits));
+	}
+	// trends._smallest: the smallest rate that keeps pixels (null: only 1) and the smallest p-value, of a map without any
+	function smallest(counts, edges) {
+		var m = counts.reduce(function (a, b) { return a + b; }, 0), cumulative = 0, lowest = null, rate = 1;
+		for (var k = 0; k < edges.length; k++) {
+			cumulative += counts[k];
+			if (counts[k]) {
+				if (lowest === null) lowest = edges[k];
+				rate = Math.min(rate, edges[k] * m / cumulative);
+			}
+		}
+		rate = roundUp(rate);
+		return {min_q: rate < 1 ? rate : null, min_p: Math.min(1, roundUp(lowest))};
+	}
+	// trends.nothing_significant, from the counts of the histogram of the p-values with those below ALPHA in its first
+	// bin (nothingHistogram): null when some pixel has it or none has a p-value
+	function nothingHistogram(img, geometry, scale, alpha, sample) {
+		var p = img.select('p_value');
+		return fdrHistogram(p.where(p.lt(alpha), 0).rename('p_value'), geometry, scale, sample);
+	}
+	function nothingSignificant(counts, alpha, scale, sample) {
+		counts = counts.map(function (c) { return Math.round(c || 0); });
+		var m = counts.reduce(function (a, b) { return a + b; }, 0);
+		if (!m || counts[0]) return null;
+		var out = smallest(counts, fdrEdges());
+		out.alpha = alpha;
+		out.m = m;
+		out.scale = scale;
+		if (sample) out.sampled = true;
+		return out;
+	}
+	// trends.nothing_text (in Spanish, as monitoreo.warnings_es); WHAT 'trend' or 'difference'
+	function nothingText(info, lang, what) {
+		var es = lang === 'es', alpha = info.alpha !== undefined && info.alpha !== null;
+		var three = function (x) { return String(Number(x.toPrecision(3))); };
+		what = what === 'difference' ? (es ? 'diferencia' : 'difference') : (es ? 'tendencia' : 'trend');
+		var asked = alpha ? 'p < ' + info.alpha : 'FDR q = ' + info.q + ', Benjamini-Hochberg';
+		var nearly = alpha && info.sampled;
+		var out;
+		if (es) {
+			out = 'Ning\u00fan p\u00edxel tiene una ' + what + ' significativa (' + asked + '), de ' + info.m + ' p\u00edxeles con p-valor' +
+				(info.sampled ? ' en puntos aleatorios de la regi\u00f3n' : '') + ': el mapa est\u00e1 vac\u00edo' + (nearly ? ' o casi' : '') +
+				'. ' + (alpha ? 'El menor p-valor es aproximadamente ' + three(info.min_p) + '. ' : '') + (info.min_q ?
+				'La menor q que conserva p\u00edxeles es ' + three(info.min_q) + ', un mapa en el que se espera que hasta el ' +
+				three(100 * info.min_q) + ' % de los p\u00edxeles conservados sean falsos' :
+				'Ninguna q menor que 1 conserva p\u00edxeles') + '. Un umbral elegido para llenar el mapa ya no controla sus ' +
+				'p\u00edxeles falsos, y un mapa vac\u00edo no prueba que no haya ' + what + ' (con pocos a\u00f1os solo se ven las fuertes).';
+			return out.replace(/(\d)\.(\d)/g, '$1,$2');
+		}
+		return 'No pixel has a significant ' + what + ' (' + asked + '), of ' + info.m + ' pixels with a p-value' +
+			(info.sampled ? ' under random points of the region' : '') + ': the map is empty' + (nearly ? ', or nearly' : '') +
+			'. ' + (alpha ? 'The smallest p-value is about ' + three(info.min_p) + '. ' : '') + (info.min_q ?
+			'The smallest q that keeps pixels is ' + three(info.min_q) + ', a map in which up to ' + three(100 * info.min_q) +
+			' % of the pixels kept are expected to be false' : 'No q below 1 keeps any pixel') + '. A threshold chosen to ' +
+			'fill the map no longer controls its false pixels, and an empty map does not prove that there is no ' + what +
+			' (few years only show the strong ones).';
 	}
 	// with SAMPLE (a number of points), on the pixels of SCALE under that many random points (each the p-value of one
 	// pixel of the data, not of bigger pixels nor averaged: trends.FDR_PIXELS), its histogram in 'histogram'
@@ -27062,7 +27127,8 @@ var MonitorEO = (function () {
 		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
-		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote,
+		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
+		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
@@ -27382,6 +27448,7 @@ var MonitorEO = (function () {
 			trendPart: 'Parte del a\u00f1o del mapa', output: 'Resultado', o_slope: 'Pendiente de Sen (por a\u00f1o)',
 			o_tau: '\u03c4 de Kendall', o_z: 'Z de Mann-Kendall', o_p_value: 'p-valor', o_intercept: 'Valor inicial',
 			o_n: 'A\u00f1os con datos', significant: 'Solo p\u00edxeles con tendencia significativa (p < 0,05)',
+			noneSignificant: 'Ning\u00fan p\u00edxel significativo',
 			fdr: 'O los significativos con una tasa de falsos descubrimientos q =',
 			fdrNote: 'Benjamini-Hochberg sobre todos los p\u00edxeles de la regi\u00f3n: de los p\u00edxeles que salen significativos, ' +
 				'se espera que una fracci\u00f3n q como mucho sean falsos (con p < 0,05, un 5 % de los p\u00edxeles sin ' +
@@ -27828,6 +27895,7 @@ var MonitorEO = (function () {
 			trendPart: 'Part of the year of the map', output: 'Output', o_slope: 'Sen\'s slope (per year)',
 			o_tau: 'Kendall\'s \u03c4', o_z: 'Mann-Kendall Z', o_p_value: 'p-value', o_intercept: 'Initial value',
 			o_n: 'Years with data', significant: 'Only pixels with a significant trend (p < 0.05)',
+			noneSignificant: 'No significant pixel',
 			fdr: 'Or those significant at a false discovery rate q =',
 			fdrNote: 'Benjamini-Hochberg over all the pixels of the region: of the pixels that come out significant, at ' +
 				'most a share q are expected to be false (with p < 0.05, 5 % of the pixels without a trend come out ' +
@@ -28462,6 +28530,14 @@ var MonitorEO = (function () {
 			ui.Label(num(vis.max), {fontSize: '11px', margin: '0 0 0 150px'})));
 		if (note) panel.add(ui.Label(note, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 		panel.style().set('shown', true);
+	}
+
+	// The legend of a map with only its significant pixels, TITLE, that has none: no colours (services._no_colours)
+	function emptyLegend(title) {
+		legend.clear();
+		legend.add(ui.Label(title, {fontWeight: 'bold', fontSize: '12px', margin: '0 0 4px 0'}));
+		legend.add(ui.Label(t('noneSignificant'), {fontSize: '11px', margin: '0'}));
+		legend.style().set('shown', true);
 	}
 
 	// The range of the true colour VIS ({bands, min, max}) in words, its reflectance with 3 decimals: it has no colour
@@ -29872,6 +29948,12 @@ var MonitorEO = (function () {
 		if (fdrQ) {
 			img = mo.fdrApply(img, fdr);
 			name = name + ' \u00b7 ' + mo.fdrNote(fdr, state.lang);
+			if (fdr.m && !fdr.p_star) {  // no significant pixel: no colours to compute
+				start();
+				emptyLegend(name);
+				return show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('\u26a0 ' + mo.nothingText(fdr, state.lang,
+					'difference'), WARNING)]);
+			}
 		}
 		// the true colour of the same images and pixels, with the same metric (services.rgb_map)
 		var rgb = layer === 'index' ? null : mo.image(s, geom, null, true).clipToCollection(state.region);
@@ -31462,18 +31544,19 @@ var MonitorEO = (function () {
 		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest, deseasonalizing());
 		var cr = colourRange();  // tau and p_value keep their fixed ramps
 		var id = start();
-		if (!q) return draw(state.significant ? trend.updateMask(trend.select('p_value').lt(0.05)) : trend, null);
+		var alpha = !q && state.significant ? 0.05 : null;
 		// the false discovery rate of Benjamini-Hochberg: first its threshold p*, from the p-values of the region
 		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
 		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
 		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
+		if (!q) return draw(alpha ? trend.updateMask(trend.select('p_value').lt(alpha)) : trend, null);
 		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
 			var info = mo.bhThreshold(mo.fdrCounts(h), q);
 			info.scale = fdrScale;
 			if (fdrSample) info.sampled = true;
-			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang));
+			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang), info.m && !info.p_star ? info : null);
 		}));
-		function draw(img, fdrNote) {
+		function draw(img, fdrNote, nothing) {  // NOTHING: the threshold that no pixel passes (services._nothing)
 		img = img.clipToCollection(state.region);
 		var output = state.output;
 		var band = img.select(output);
@@ -31487,8 +31570,24 @@ var MonitorEO = (function () {
 			colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, 'map'));
 			show([ui.Label(name, {fontWeight: 'bold'}), downloadWidget(img, e, mo.OUTPUTS, name)]);
 		}
+		function empty(info) {
+			emptyLegend(name);
+			show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('\u26a0 ' + mo.nothingText(info, state.lang), WARNING)]);
+		}
+		// with p < alpha, whether no pixel has it: asked when no value came for the colours, or none was asked for
+		function unlessEmpty(then) {
+			if (!alpha) return then();
+			mo.nothingHistogram(trend, geom, fdrScale, alpha, fdrSample).evaluate(guardedAsync(id, function (h) {
+				var info = mo.nothingSignificant(mo.fdrCounts(h), alpha, fdrScale, fdrSample);
+				if (info) empty(info);
+				else then();
+			}));
+		}
+		if (nothing) return empty(nothing);
 		var fixed = mo.trendVis(output, null, null, mo.diverging(e));
-		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') return add(fixed, {method: 'fixed'});
+		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') {
+			return unlessEmpty(function () { add(fixed, {method: 'fixed'}); });
+		}
 		var entryRamp = mo.rampEntry(e, state.trendMetric);
 		// as services.trend_map: the slope and z symmetric around 0, the ends given over that
 		function withGiven(vis) {
@@ -31500,7 +31599,8 @@ var MonitorEO = (function () {
 			return out;
 		}
 		if (cr.vmin !== null && cr.vmax !== null) {
-			return add(withGiven(fixed || mo.visParams(null, entryRamp)), mo.stretchOf(cr.pcts, true, true));
+			var chosen = withGiven(fixed || mo.visParams(null, entryRamp));
+			return unlessEmpty(function () { add(chosen, mo.stretchOf(cr.pcts, true, true)); });
 		}
 		mo.percentiles(band, geom, rangeScale(e), cr.pcts).evaluate(guardedAsync(id, function (stats) {
 			var ok = hasRange(stats);
@@ -31508,7 +31608,11 @@ var MonitorEO = (function () {
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !ok);
 			stretch.symmetric = (output === 'slope' || output === 'z') &&
 				(stretch.method === 'percentiles' || stretch.method === 'mixed');
-			add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+			function draw() {
+				add(withGiven(mo.trendVis(output, auto.min, auto.max, mo.diverging(e)) || auto), stretch);
+			}
+			if (ok) draw();
+			else unlessEmpty(draw);  // an end given has no other end to be compared with in an empty map
 		}));
 		}
 	}

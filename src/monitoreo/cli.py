@@ -1771,7 +1771,7 @@ def _compute(args, services):
 	if args.cmd == 'parks':
 		more = {'designation': 'ramsar'} if args.ramsar else {}
 		_table(_fmt(services.find_protected_areas(args.text, args.limit, **more)),
-		       ['SITE_ID', 'NAME', 'DESIG', 'ISO3', 'REP_AREA'])
+		       ['SITE_ID', 'NAME', 'DESIG', 'COUNTRY', 'ISO3', 'REP_AREA'])
 		return
 	if args.cmd == 'units':
 		code = 'ADMIN3_CODE' if args.level == 3 else f'GAUL{args.level}_CODE'
@@ -2116,7 +2116,7 @@ def _trend_or_compare_map(args, services):
 		sys.exit(_error(e, args))
 	first = res['bands'][0]
 	colours = f"colours of the {first} {res['min']:.4g} to {res['max']:.4g} {res['unit']}".rstrip() \
-		if res.get('min') is not None else 'no valid pixel'
+		if res.get('min') is not None else 'no significant pixel' if res.get('none_significant') else 'no valid pixel'
 	print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 	      f"{res['resolution']:g} m | bands {', '.join(res['bands'])} | {colours}" + _stretch(res) + _documented(res))
 

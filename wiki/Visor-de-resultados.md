@@ -42,7 +42,9 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   botón **⤢** enseña el mapa entero. Con su
   **Opacidad**: se elige la capa del GeoTIFF en **Capa** (p. ej. la pendiente, el p-valor o los años con datos de una
   tendencia), y en las tendencias, los píxeles sin tendencia significativa se pueden ver en gris («En gris donde la
-  tendencia no es significativa (p ≥ 0,05)»). **Al pulsar un píxel** aparecen los valores de todas sus capas, leídos del GeoTIFF
+  tendencia no es significativa (p ≥ 0,05)»). Si el mapa solo tiene los píxeles significativos (`alpha` o `fdr`), su
+  título lo dice, p. ej. «solo píxeles significativos (FDR q = 0.1, Benjamini-Hochberg)», salvo que des al elemento un
+  título tuyo; sin ninguno, la leyenda dice que la capa está vacía. **Al pulsar un píxel** aparecen los valores de todas sus capas, leídos del GeoTIFF
   con su resolución original. Se acerca y se aleja con la rueda del ratón o con los botones, y **Mostrar la capa**
   quita la capa del resultado, para ver el mapa de fondo debajo. El GeoTIFF de una
   capa categórica (las ecorregiones o los biomas, `ECOREGION` y `BIOME` de `download_image`) se pinta con el color de

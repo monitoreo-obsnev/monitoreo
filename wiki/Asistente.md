@@ -395,7 +395,8 @@ El asistente busca el espacio por su nombre en la base de datos mundial de área
 lista: un mismo lugar suele tener varias figuras con límites distintos (Parque Nacional, Parque Natural, ZEC, ZEPA,
 sitio Ramsar...). Si solo una coincide con lo que has pedido (*"el Parque Nacional de Doñana"*), sale la primera y
 resaltada, y el asistente calcula con ella. Si hay varias posibles, te pregunta cuál y **espera**: no calcula nada
-hasta que pulses una en la lista (o la escribas). Para calcular después con otra, púlsala: el asistente repite el
+hasta que pulses una en la lista (o la escribas). Cada espacio lleva su país, el de la WDPA: hay un Parque Nacional
+Sierra Nevada en España y otro en Venezuela. Para calcular después con otra, púlsala: el asistente repite el
 cálculo con ella. Si lo pulsas mientras calcula, lo hace al terminar.
 
 Lo mismo con cualquier pregunta: cuando el asistente te pregunta algo (qué área, qué índice o qué fechas), no calcula
@@ -566,7 +567,8 @@ Lo que conviene saber:
 
 Cada resultado sale en una tarjeta, **el más reciente arriba**: la gráfica o el mapa (con su leyenda), la tabla (sus 6
 primeras filas; **See the
-N rows** las muestra todas), **See on the map**, **How it is computed** (región, variable, sensor, periodo, métricas,
+N rows** las muestra todas; de las anomalías estandarizadas, primero los episodios y después los pasos, los más
+recientes primero; de más de 120 pasos, los 120 últimos, y todos en el CSV), **See on the map**, **How it is computed** (región, variable, sensor, periodo, métricas,
 filtros y método) y **Download CSV** o **Download TIF** (las anomalías tienen dos CSV: **Download CSV (steps)**, el de
 los pasos, y **Download CSV (episodes)**, el de los episodios). Los GeoTIFF (float32,
 NoData -9999, en la proyección UTM de la región o, si abarca más de 40° de longitud, en EPSG:6933, de igual área; ver

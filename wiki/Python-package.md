@@ -130,7 +130,7 @@ mo.find_protected_areas('Sierra Nevada')
 [{'SITE_ID': 555722086, 'NAME': 'Sierra Nevada', 'DESIG': 'Special Areas of Conservation (Habitats Directive)', ...},
  ...
  {'SITE_ID': 389011, 'NAME': 'Sierra Nevada', 'DESIG': 'Parque Nacional', 'IUCN_CAT': 'II', 'ISO3': 'ESP',
-  'REP_AREA': 858.83, 'STATUS_YR': 1999, ...},
+  'COUNTRY': 'Spain', 'REP_AREA': 858.83, 'STATUS_YR': 1999, ...},
  {'SITE_ID': 349467, 'NAME': 'Sierra Nevada', 'DESIG': 'Parque Natural', ...}, ...]
 ```
 

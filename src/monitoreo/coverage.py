@@ -109,6 +109,11 @@ class BreaksWarning(DataDatesWarning):
 	vertex (see monitoreo.breaks): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class NothingSignificantWarning(DataDatesWarning):
+	"""A map with only its significant pixels (alpha or fdr) has none (see trends.nothing_text): a DataDatesWarning, so
+	that the tools show it with the warnings of the periods."""
+
+
 class SampleSizeWarning(DataDatesWarning):
 	"""A class of the sample of the accuracy of a map (services.accuracy_sample) has fewer points than the minimum (see
 	monitoreo.accuracy): a DataDatesWarning, so that the tools show it with the warnings of the periods."""

@@ -879,8 +879,8 @@ def community_datasets(theme=None, text=None, kind=None, limit=None):
 
 
 def find_protected_areas(text, limit=20, designation=None):
-	"""Protected areas of WDPA whose name contains TEXT: [{SITE_ID (WDPA ID), NAME, DESIG, IUCN_CAT, ISO3, REP_AREA, ...}];
-	with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance)."""
+	"""Protected areas of WDPA whose name contains TEXT: [{SITE_ID (WDPA ID), NAME, DESIG, IUCN_CAT, ISO3, COUNTRY,
+	REP_AREA, ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance)."""
 	return areas.find_protected_areas(text, limit, designation)
 
 
@@ -1736,6 +1736,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	it (a null distribution, 'null' in the summary: its pixels, the share with an RRT and its percentiles, and the
 	percentiles 2.5 and 97.5 of its impact), and the band beyond_null: 1 on the pixels of the affected area whose impact
 	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only."""
+	areas.need_gdal()  # before Earth Engine
 	import numpy as np
 	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium)
 	if reference_years < RECOVERY_FEW_YEARS:
@@ -1852,6 +1853,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	change), years: {year: the pixels whose change starts that year}, magnitude_median, abrupt_share (the share of
 	changes of one year), modelled (the pixels with a model), no_vertex (those without a vertex), no_vertex_share},
 	'landtrendr' (its parameters), 'name', 'unit', 'title'}."""
+	areas.need_gdal()  # before Earth Engine
 	import numpy as np
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'breaks_map takes a season inside the calendar year (one value per year), not one across the '
@@ -2804,6 +2806,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	elif codes:
 		_check_code_stats(source['image'], stats)
 	zone_cuts = zones_of(zones)
+	if zones and not (isinstance(zone_cuts, dict) and zone_cuts.get('landcover')):  # its metric, temporal, filters...
+		_zone_spec(zones, {'period': [start, end] if start and end else None})  # refused before Earth Engine too
 	spec, regions, img, res = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
 	                                 quality, False, None, source)
 	scale = scale or timeseries.auto_scale(spec, regions)
@@ -3024,6 +3028,12 @@ def zones_of(zones):
 	period = zones.get('period')
 	if period and (not isinstance(period, (list, tuple)) or len(period) != 2):
 		raise ValueError(f"the period of zones on {zones.get('variable') or zones.get('index')} is [start, end]")
+	try:
+		catalog.find(zones.get('variable') or zones.get('index'), zones.get('sensor'), zones.get('collection'))
+	except KeyError as e:  # said before computing the map, not when its zones are made
+		raise ValueError(f'zones: {e.args[0]}') from None
+	if zones.get('metric'):
+		composite.check_metric(zones['metric'])
 	klass = _categorical(zones.get('variable') or zones.get('index'), zones.get('sensor'), zones)
 	if klass:  # its classes are the zones
 		if zones.get('breaks') not in (None, '', []):
@@ -3152,7 +3162,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	else:
 		metric = metric or 'mean'  # the metric of each year of the trends
 		spec, regions, trend_img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric,
-		                                                      season, quality, None, None, source, clip=False,
+		                                                      season, quality, None, source, clip=False,
 		                                                      test=test)
 		res = scale or classes.scale_for(native, regions)
 		img = classes.classify_trend(trend_img, alpha)
@@ -3325,6 +3335,7 @@ def download_image(region, variable=None, sensor=None, start=None, end=None, met
 	MonitorEO: the PERCENTILES (default [1, 99]) of the values of the file, or VMIN and VMAX; stretch says how.
 	Returns {'file', 'grid', 'resolution', 'native_resolution' (that of the data), 'images', 'name', 'unit', 'min',
 	'max', 'palette', 'stretch'}."""
+	areas.need_gdal()  # before Earth Engine
 	pct = maps.check_percentiles(percentiles)
 	spec = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
 	                 season=season, quality=quality, **source)
@@ -3359,6 +3370,7 @@ def download_rgb(region, variable=None, sensor=None, start=None, end=None, metri
 	Returns {'file', 'grid', 'resolution', 'native_resolution', 'images', 'name', 'unit', 'bands', 'min', 'max' (the
 	lowest percentile 2 and the highest percentile 98 of the three bands, or of the PERCENTILES given, or VMIN and VMAX
 	(reflectance): the range to show them together), 'stretch'}."""
+	areas.need_gdal()  # before Earth Engine
 	lo_p, hi_p = maps.check_percentiles(percentiles, maps.RGB_STRETCH)
 	spec = make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
 	                 season=season, quality=quality, **source)
@@ -3496,9 +3508,11 @@ def _file_colours(path, pct, vmin=None, vmax=None, symmetric=False, over='the va
 	"""The colours of the band BAND of the GeoTIFF PATH, as those of the maps of MonitorEO: ({'min', 'max'}, stretch):
 	between its percentiles PCT (see maps.check_percentiles), or from VMIN to VMAX (either of them, the other end from
 	its percentile); with SYMMETRIC (a trend, a difference), around 0 up to the largest of the ends in absolute
-	value. Without valid values, min and max None (or the end given), unless SYMMETRIC: ±1e-6, as trends.vis."""
+	value. Without valid values, min, max and stretch None, also with one end given: there are no colours to say."""
 	given = (vmin is not None, vmax is not None)
 	lo, hi = _percentiles(path, *pct, band=band) if not all(given) else (None, None)
+	if lo is None and not all(given):
+		return {'min': None, 'max': None}, None
 	if symmetric and not all(given):
 		m = max(abs(lo or 0), abs(hi or 0)) or 1e-6
 		lo, hi = -m, m
@@ -3519,6 +3533,8 @@ def download_variables(recipe, area, folder, layer=None, buffer=None, only=None,
 	plan and the number of images. LOG(message) and PROGRESS(file, done, total) follow it.
 	Returns {'area', 'grids', 'ecoregions', 'files', ...} and, unless DRY_RUN, {'done', 'folders', 'pending',
 	'in_drive', 'failed'}."""
+	if not dry_run and not drive_all:  # (Google Drive writes its files)
+		areas.need_gdal()  # before Earth Engine
 	log = log or recipes._quiet
 	p = recipes.plan(recipe, area, layer, buffer, only, warn=log)
 	out = p.summary()
@@ -3623,7 +3639,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	return out
 
 
-def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, alpha, res, source, clip=True,
+def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, res, source, clip=True,
            test='mk', deseasonalize=False):
 	test = trends.check_test(test)
 	trends.check_deseasonalize(deseasonalize, step)
@@ -3635,8 +3651,6 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 	native = float(variables.native_scale(spec))
 	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, test=test,
 	                         deseasonalize=deseasonalize)
-	if alpha:
-		img = img.updateMask(img.select('p_value').lt(alpha))
 	name = (f"{_title(spec)} | trend {trends.part_key(step, part)}{' (from the months)' if deseasonalize else ''} "
 	        f"({metric}{trends.test_note(test)})")
 	return spec, regions, img.clipToCollection(regions) if clip else img, part, native, name
@@ -3661,6 +3675,9 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	minutes over big regions and long periods. The colour ramp of the slope and z: symmetric around 0, up to the
 	largest in absolute value of the PERCENTILES (default [1, 99]) of the map over the region; of n and the intercept,
 	between those percentiles; tau (-1 to 1) and p_value (0 to 0.1) have fixed ramps. VMIN and VMAX give its ends.
+	Without any significant pixel (with ALPHA or FDR; with ALPHA, not checked if QUICK), a warning, min, max and stretch
+	None, and none_significant: {q or alpha, m (the pixels with a p-value), min_q (the smallest FDR that keeps pixels,
+	None if only 1), min_p (the smallest p-value), scale and, with a sample, sampled}.
 	Returns {'url', 'min', 'max', 'palette', 'stretch', 'name', 'unit', 'bounds', 'thumbnail'} (thumbnail None, and the
 	reason in thumbnail_error, if Earth Engine cannot make the PNG preview)."""
 	pct = maps.check_percentiles(percentiles)
@@ -3668,21 +3685,24 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		raise ValueError(f"unknown output {output}: use {', '.join(trends.OUTPUTS)}")
 	fdr = trends.check_fdr(fdr, alpha)  # before Earth Engine
 	spec, regions, img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, alpha, None, source, clip=False, test=test,
+	                                                quality, None, source, clip=False, test=test,
 	                                                deseasonalize=deseasonalize)
-	fdr_info = None
-	if fdr:  # every pixel of the data, or in a bigger region those under FDR_POINTS random points (as the app)
-		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
-		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
-		                                sample=trends.FDR_POINTS if fit > native else None)
+	fdr_info, nothing, every = None, None, img
+	if fdr:
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr, sample=_p_sample(regions, native))
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
+		nothing = _nothing(fdr_info)
+	elif alpha:
+		img = img.updateMask(img.select('p_value').lt(alpha))
 	whole = img.select(output)  # the preview is clipped on its own pixels (see _preview)
 	band = whole.clipToCollection(regions)
 	ramp = diverging(spec)
 	vis = trends.vis(output, palette=ramp)
 	stretch = {'method': 'fixed', 'text': f'fixed range of the {output}'} if vis else None
 	quick = quick and variable_entry(spec) is not None  # the data outside the catalog have no range in it
-	if quick and (vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None))):
+	if nothing:  # no colours to compute
+		vis = vis or trends.vis(output, palette=ramp) or {'min': 0, 'max': 1, 'palette': ramp}
+	elif quick and (vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None))):
 		entry = ramp_entry(spec) or {}  # the range of the yearly values (0 to 100 % for the coefficient of variation)
 		span = entry.get('maxp', 1) - entry.get('minp', 0) if all(
 			isinstance(entry.get(k), (int, float)) for k in ('minp', 'maxp')) else 1
@@ -3697,8 +3717,10 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto
 		if output in ('slope', 'z') and stretch.get('method') == 'percentiles':
 			stretch = maps.stretch_of(None, pct, False, False, symmetric=True)
+	if alpha and not quick and (stretch or {}).get('method') != 'percentiles':  # no value found, or not looked for
+		nothing = trends.nothing_significant(every, regions.geometry(), native, alpha, sample=_p_sample(regions, native))
 	given = (vmin is not None, vmax is not None)
-	if any(given):  # the ends given, the other (if any) that of the ramp of the map
+	if any(given) and not nothing:  # the ends given, the other (if any) that of the ramp of the map
 		vis = dict(vis, **({'min': float(vmin)} if given[0] else {}), **({'max': float(vmax)} if given[1] else {}))
 		vis['min'], vis['max'] = maps.ordered(vis['min'], vis['max'], given, f'the {output}')
 		if all(given):
@@ -3716,7 +3738,31 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	out = dict(vis, url=maps.tile_url(band, vis), stretch=stretch, name=f'{name}: {output}', bounds=_bounds(regions),
 	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}),
 	           unit=(f'{unit} / year' if unit else '') if output == 'slope' else unit if output == 'intercept' else '')
+	out.update(_no_colours(nothing))
 	return _preview(out, whole, vis, regions, native, thumbnail)
+
+
+def _p_sample(regions, native):
+	"""The random points of the histogram of the p-values of a map of tiles over REGIONS: None (every pixel of the data,
+	of NATIVE m), or in a region of more than trends.FDR_PIXELS of them, trends.FDR_POINTS (as the Earth Engine app)."""
+	_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
+	return trends.FDR_POINTS if fit > native else None
+
+
+def _nothing(fdr_info):
+	"""The FDR_INFO of a map (trends.fdr_mask) when none of its pixels with a p-value is significant, else None."""
+	return fdr_info if fdr_info.get('m') and not fdr_info.get('p_star') else None
+
+
+def _no_colours(nothing, what='trend'):
+	"""What changes in the result of a map of WHAT ('trend', 'difference') without any significant pixel, NOTHING (see
+	_nothing and trends.nothing_significant), with its warning: no range of colours and none_significant; {} for the
+	other maps (NOTHING None)."""
+	if not nothing:
+		return {}
+	coverage._warn(trends.nothing_text(nothing, what), coverage.NothingSignificantWarning)
+	return {'min': None, 'max': None, 'stretch': None, 'none_significant': {
+		k: nothing[k] for k in ('q', 'alpha', 'm', 'min_q', 'min_p', 'scale', 'sampled') if k in nothing}}
 
 
 @_cited
@@ -3733,7 +3779,9 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	Returns {'file', 'bands', 'grid', 'resolution', 'native_resolution', 'name', 'unit' (of the slope), 'min', 'max'
 	(the colours of the slope: symmetric around 0, up to the largest in absolute value of its PERCENTILES, default
 	[1, 99], or VMIN and VMAX), 'palette', 'stretch'} and, with FDR, 'fdr' ({q, p_star, m, significant}, also in the
-	metadata of the GeoTIFF)."""
+	metadata of the GeoTIFF). Without any significant pixel, a warning, no colours (min, max and stretch None) and
+	none_significant, as trend_map."""
+	areas.need_gdal()  # before Earth Engine
 	pct = maps.check_percentiles(percentiles)
 	test = trends.check_test(test)
 	fdr = trends.check_fdr(fdr, alpha)
@@ -3745,11 +3793,14 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	native = float(variables.native_scale(spec0))
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, native)
 	spec, regions, img, part, native, name = _trend(regions_, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, alpha, res, source, test=test, deseasonalize=deseasonalize)
-	fdr_info = None
+	                                                quality, res, source, test=test, deseasonalize=deseasonalize)
+	fdr_info, nothing, every = None, None, img
+	if alpha:
+		img = img.updateMask(img.select('p_value').lt(alpha))
 	if fdr:  # the p-values of the pixels of the grid (its resolution): those of the file
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), res, fdr, grid=grid)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
+		nothing = _nothing(fdr_info)
 	path = path or _slug(f"trend_{_file_stem(variable, sensor, metric, start, end, source)}_{trends.part_key(step, part)}"
 	                     + ('' if test == 'mk' else f'_{test}') + ('_deseasonalized' if deseasonalize else '')
 	                     + (f'_fdr{fdr:g}' if fdr else '')) + '.tif'
@@ -3759,10 +3810,13 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	             test=test, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
 	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True, over='the slope in the file')
+	if alpha and (_percentiles(path)[0] if None not in (vmin, vmax) else stretch) is None:  # it is empty
+		nothing = trends.nothing_significant(every, regions.geometry(), res, alpha, grid=grid)
 	vis = dict(trends.vis('slope', palette=diverging(spec)), **colours)
-	return dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
-	            native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
-	            **({'fdr': fdr_info} if fdr_info else {}))
+	out = dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
+	           native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
+	           **({'fdr': fdr_info} if fdr_info else {}))
+	return {**out, **_no_colours(nothing)}
 
 
 @_cited
@@ -3975,7 +4029,8 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	FDR (e.g. 0.1; only with Z): only the pixels whose other period differs from the years of the reference at that
 	false discovery rate of Benjamini-Hochberg over the pixels of the region (the p-values of Student's t of the
 	difference of the means, see _z_comparison; as trend_map: every pixel of the data, or in a bigger region those
-	under trends.FDR_POINTS random points); the result says it in fdr.
+	under trends.FDR_POINTS random points); the result says it in fdr, and without any significant pixel in
+	none_significant, with a warning, as trend_map.
 	DETREND (only with Z, a reference of at least 4 years): the linear trend of the years of the reference taken out,
 	so that a steady trend that goes on is not read as a change: the other period against the prediction of the line of
 	the reference years for its mean year, in units of the residual standard deviation (see _z_comparison). The
@@ -3988,16 +4043,17 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	spec, regions, img, native, name = _comparison(region, variable, sensor, start, end, other_start, other_end, metric,
 	                                               temporal, interannual, season, quality, None, source, clip=False, z=z,
 	                                               detrend=detrend)
-	fdr_info = None
+	fdr_info, nothing = None, None
 	if fdr:
-		_, fit = _fit_grid(regions, None, 'auto', trends.FDR_PIXELS, native)
-		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr,
-		                                sample=trends.FDR_POINTS if fit > native else None)
+		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr, sample=_p_sample(regions, native))
 		_z_star(fdr_info, spec, other_start, other_end, detrend)
 		name = f'{name}, {trends.fdr_note(fdr_info)}'
+		nothing = _nothing(fdr_info)
 	whole = img.select('z' if z else 'difference')  # the preview is clipped on its own pixels (see _preview)
 	diff = whole.clipToCollection(regions)
-	if vmin is None or vmax is None:
+	if nothing:  # no colours to compute
+		vis, stretch = trends.vis('difference', palette=diverging(spec)), None
+	elif vmin is None or vmax is None:
 		auto, computed = maps.vis_params(diff.rename('value'), regions.geometry(), None, native, percentiles=pct,
 		                                 describe=True)
 		vis = trends.vis('difference', auto['min'], auto['max'], diverging(spec))
@@ -4021,6 +4077,7 @@ def compare_map(region, variable=None, sensor=None, start=None, end=None, other_
 	out = dict(vis, url=maps.tile_url(diff, vis), stretch=stretch, name=name if z else f'{name}: difference',
 	           unit='[unitless]' if z else _unit(spec), bounds=_bounds(regions), thumbnail=None,
 	           **({'fdr': fdr_info} if fdr_info else {}))
+	out.update(_no_colours(nothing, 'difference'))
 	return _preview(out, whole, vis, regions, native, thumbnail)
 
 
@@ -4041,6 +4098,7 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	the metadata of the GeoTIFF. The 'unit' is then that of the z (none), and 'variable_unit' that of the variable, of
 	the bands difference, reference, reference_std and other. With DETREND (only with Z), the trend of the reference taken out (see compare_map):
 	reference is then the prediction of its line for the other period and reference_std the residual deviation."""
+	areas.need_gdal()  # before Earth Engine
 	pct = maps.check_percentiles(percentiles)
 	z = _z_check(z, start, end, temporal, interannual=interannual, detrend=detrend, other=(other_start, other_end))
 	fdr = _z_fdr(fdr, z)
@@ -4069,9 +4127,10 @@ def download_comparison(region, variable=None, sensor=None, start=None, end=None
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True,
 	                                 over='the z in the file' if z else 'the difference in the file')
 	vis = dict(trends.vis('difference', palette=diverging(spec)), **colours)
-	return dict(vis, stretch=stretch, file=path, bands=bands, grid=grid.describe(), resolution=res, native_resolution=native, name=name,
-	            unit='[unitless]' if z else _unit(spec), **({'variable_unit': _unit(spec)} if z else {}),
-	            **({'fdr': fdr_info} if fdr_info else {}))
+	out = dict(vis, stretch=stretch, file=path, bands=bands, grid=grid.describe(), resolution=res,
+	           native_resolution=native, name=name, unit='[unitless]' if z else _unit(spec),
+	           **({'variable_unit': _unit(spec)} if z else {}), **({'fdr': fdr_info} if fdr_info else {}))
+	return {**out, **_no_colours(_nothing(fdr_info) if fdr_info else None, 'difference')}
 
 
 BURN_COLUMNS = ['region', 'class', 'label', 'dnbr_min', 'dnbr_max', 'ha']
@@ -4146,6 +4205,8 @@ def burn_severity(region, sensor='Sentinel-2', start=None, end=None, other_start
 	heath) is subtracted from the dNBR before its classes, the RBR and the RdNBR, the offset of Miller & Thode (2007)
 	and Parks et al. (2014): dNBR - offset, (dNBR - offset) / (NBR before + 1.001) and (dNBR - offset) / sqrt(|NBR
 	before|). The answer has 'offset' (that median) and the band dnbr of the GeoTIFF is the dNBR without it."""
+	if path or perimeter:
+		areas.need_gdal('Writing a GeoTIFF or the perimeter of the burned area')  # before Earth Engine
 	index = {i.lower(): i for i in BURN_INDICES}.get(str(index or 'dNBR').lower())
 	if index is None:
 		raise ValueError(f"unknown burn index: use {', '.join(BURN_INDICES[:-1])} or {BURN_INDICES[-1]}")

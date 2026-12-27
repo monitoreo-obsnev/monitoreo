@@ -2648,6 +2648,19 @@ give one of them.
 - The FDR is that of the pixels of the region: the same pixel can be significant in a small region and not in a large
   one (or the other way round), as m and the share of pixels with a trend change.
 
+#### When no pixel is significant
+
+With few years or a small q (or `alpha`), often no pixel passes. The map is then empty: its legend says **No significant
+pixel** instead of a colour ramp, and a warning gives the smallest threshold that would keep any pixel, also in
+`none_significant` of the result: `min_q` with `fdr` (the smallest (m / i) · p(i), from the same histogram, rounded up)
+or `min_p` with `alpha` (the smallest p-value). For example, the NDVI of MODIS in Doñana National Park from 2014 to 2023
+(6373 pixels of 250 m) has no significant pixel with q = 0.001, and the smallest q that keeps any is 0.825: up to
+82.5 % of the pixels kept would be expected to be false.
+
+That number says how far the data are from the threshold. **It is not a threshold to use**: q (or alpha) is chosen
+before seeing the map, and one chosen so that the map is not empty no longer controls its false pixels. An empty map
+does not prove that there is no trend either: with 10 years, the test only finds the strong ones.
+
 #### When to use the FDR: an example
 
 Example: the trend of the NDVI in Sierra Nevada 2001-2024 with MODIS at 250 m: about 27 000 pixels, a Mann-Kendall

@@ -324,7 +324,8 @@ the connection is back.
 `pip install --user` in `~/.local` replace those of the environment. Put `PYTHONNOUSERSITE=1` in the `env` of the MCP
 server (it is already in the example configuration).
 
-**Reading regions from files or downloading GeoTIFFs fails with "No module named 'osgeo'".** GDAL is missing: use the
+**Reading regions from files or downloading GeoTIFFs says that it needs GDAL (or "No module named 'osgeo'").** GDAL is
+missing, and MonitorEO says so before computing: use the
 conda environment (`conda install -c conda-forge gdal`).
 
 **"No executable file at .../envs/monitoreo/bin/monitoreo" in Claude Desktop, or "No module named 'monitoreo.cli'" in its

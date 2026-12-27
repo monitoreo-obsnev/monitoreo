@@ -39,7 +39,7 @@ import warnings
 
 import ee
 
-from . import catalog
+from . import catalog, countries
 
 ECOREGIONS = 'RESOLVE/ECOREGIONS/2017'
 ECO_FIELDS = ['ECO_ID', 'ECO_NAME', 'BIOME_NAME', 'REALM']
@@ -117,7 +117,8 @@ _wdpa = {}  # protected areas already fetched: {region as JSON: [GeoJSON feature
 
 GDAL_MISSING = ('{what} needs GDAL (the Python package osgeo), which pip does not install: install it with conda '
                 '(conda install -c conda-forge gdal, or the environment of MonitorEO: conda env create -f '
-                'environment.yml), or give the region as GeoJSON ({{"geojson": ...}}), a bbox or a protected area '
+                'environment.yml){instead}')
+GDAL_INSTEAD = (', or give the region as GeoJSON ({"geojson": ...}), a bbox or a protected area '
                 'instead of a file')
 
 
@@ -128,7 +129,16 @@ def is_gdal_missing(error):
 
 def gdal_message(what='Reading or writing files (vector files, GeoTIFF)'):
 	"""The message of GDAL not installed, for WHAT."""
-	return GDAL_MISSING.format(what=what)
+	return GDAL_MISSING.format(what=what, instead=GDAL_INSTEAD)
+
+
+def need_gdal(what='Writing a GeoTIFF'):
+	"""Raise ValueError if GDAL is not installed: called before computing by what needs it at the end, to write the
+	file of WHAT (without it, the error came after the computation)."""
+	try:
+		from osgeo import gdal  # noqa: F401
+	except ImportError:
+		raise ValueError(GDAL_MISSING.format(what=what, instead='')) from None
 
 
 def _osr():
@@ -897,8 +907,9 @@ def _variants(text):
 
 
 def find_protected_areas(text, limit=20, designation=None):
-	"""Protected areas of WDPA whose name (or English name) contains TEXT: [{SITE_ID (the WDPA ID), NAME, ...}];
-	with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance)."""
+	"""Protected areas of WDPA whose name (or English name) contains TEXT: [{SITE_ID (the WDPA ID), NAME, COUNTRY
+	(the name of that of its ISO3 code), ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of
+	International Importance)."""
 	variants = _variants(text)
 	f = ee.Filter.Or(*([ee.Filter.stringContains('NAME', s) for s in variants]
 	                   + [ee.Filter.stringContains('NAME_ENG', s) for s in variants]))
@@ -923,13 +934,16 @@ def wdpa_rank(x):
 def wdpa_row(p):
 	"""The fields of a protected area P of WDPA as shown: REP_AREA, when WDPA reports 0 (e.g. the Natura 2000 sites
 	of Spain), the area of its polygons (GIS_AREA), with AREA_FROM 'GIS_AREA'; and the misspelling of WDPA «Nacional
-	Park» (the national parks of Spain in DESIG_ENG) as National Park."""
+	Park» (the national parks of Spain in DESIG_ENG) as National Park; with COUNTRY, the name of its ISO3 code (WDPA
+	gives only the code)."""
 	p = dict(p)
 	gis = p.pop('GIS_AREA', None)
 	if not p.get('REP_AREA') and gis:
 		p.update(REP_AREA=gis, AREA_FROM='GIS_AREA')
 	if p.get('DESIG_ENG') in DESIG_FIXES:
 		p['DESIG_ENG'] = DESIG_FIXES[p['DESIG_ENG']]
+	if p.get('ISO3'):
+		p['COUNTRY'] = countries.names(p['ISO3'])
 	return p
 
 

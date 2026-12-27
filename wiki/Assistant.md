@@ -392,7 +392,8 @@ The assistant looks for the area by its name in the World Database on Protected 
 the same place often has several designations with different boundaries (National Park, Natural Park, SAC, SPA, Ramsar
 site...). If only one matches what you asked for (*"Doñana National Park"*), it comes first and highlighted, and the
 assistant computes with it. If several are possible, it asks you which one and **waits**: it computes nothing until you
-click one in the list (or write it). To compute later with another, click it: the assistant repeats the computation
+click one in the list (or write it). Each area comes with its country, that of the WDPA: there is a Sierra Nevada
+National Park in Spain and another in Venezuela. To compute later with another, click it: the assistant repeats the computation
 with it. If you click it while it is computing, it does so when it finishes.
 
 The same with any question: when the assistant asks you something (which area, which index or which dates), it
@@ -561,7 +562,8 @@ Good to know:
 
 Each result comes in a card, **the newest on top**: the chart or the map (with its legend), the table (its first 6
 rows; **See the N rows**
-shows them all), **See on the map**, **How it is computed** (region, variable, sensor, period, metrics, filters and
+shows them all; of the standardized anomalies, first the episodes and then the steps, the latest ones first; of more
+than 120 steps, the latest 120, and all of them in the CSV), **See on the map**, **How it is computed** (region, variable, sensor, period, metrics, filters and
 method) and **Download CSV** or **Download TIF** (the anomalies have two CSV: **Download CSV (steps)** and
 **Download CSV (episodes)**). The GeoTIFFs (float32,
 NoData -9999, in the UTM projection of the region or, if it spans more than 40° of longitude, in EPSG:6933, of equal

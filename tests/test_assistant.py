@@ -439,12 +439,12 @@ def test_layers(tmp_path, monkeypatch):
 
 def test_areas_text():
 	areas = [{'SITE_ID': 68175, 'NAME': 'Parque Nacional de Doñana', 'DESIG': 'Ramsar Site', 'REP_AREA': 1116.0},
-	         {'SITE_ID': 389012, 'NAME': 'Doñana', 'DESIG': 'Parque Nacional', 'REP_AREA': 534.2}]
+	         {'SITE_ID': 389012, 'NAME': 'Doñana', 'DESIG': 'Parque Nacional', 'COUNTRY': 'Spain', 'REP_AREA': 534.2}]
 	lines = assistant.areas_text(areas, 'NDVI en el Parque Nacional de Doñana').splitlines()
 	assert lines[0].startswith('2 protected areas; the user sees this list')
-	assert lines[1] == f'- SITE_ID 389012: Doñana, Parque Nacional, {report._num(534.2)} km² (its designation matches ' \
-	                   'the request)'
-	assert lines[2] == f'- SITE_ID 68175: Parque Nacional de Doñana, Ramsar Site, {report._num(1116.0)} km²'
+	assert lines[1] == f'- SITE_ID 389012: Doñana, Parque Nacional, Spain, {report._num(534.2)} km² (its designation ' \
+	                   'matches the request)'
+	assert lines[2] == f'- SITE_ID 68175: Parque Nacional de Doñana, Ramsar Site, country not given, {report._num(1116.0)} km²'
 	assert 'No protected area' in assistant.areas_text([], 'x')
 	areas[1]['DESIG_ENG'] = 'National Park'  # in English: that of WDPA in English
 	assert 'SITE_ID 389012' in assistant.areas_text(areas, 'NDVI in the Doñana National Park').splitlines()[1]
