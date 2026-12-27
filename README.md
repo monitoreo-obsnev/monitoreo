@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-27 · package 0.3.170
 - **Assistant** (fix): The protected areas come with their country, in the list and in what the model reads, and the assistant does not guess it (it had placed the Sierra Nevada National Park of Venezuela in California).
 - **Assistant** (fix): When several protected areas match the request, the list no longer says that the highlighted one is the one used: it asks to press the one to compute with.
 - **Python package, Command line, MCP server**: The protected areas also have the name of their country (`COUNTRY`), next to its code.
