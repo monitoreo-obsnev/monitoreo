@@ -481,6 +481,11 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   - Sus filtros por píxel son fijos: siempre quita las nubes y el agua, y nunca la nieve ni los aerosoles; `quality` no
     los cambia. En la app de Earth Engine y en QGIS las casillas salen en gris, con las de nubes y agua marcadas.
   - El SRTM cubre de 60° N a 56° S: fuera no hay sombra ni dato.
+  - **Una temporada que no ha terminado**: su SCF es la media de las imágenes que hay, y las de otoño tienen menos nieve
+    que la temporada completa. En el Parque Nacional de Sierra Nevada, el 27 de diciembre de 2026, la temporada 2026-27
+    tenía una SCF del 0,7 % (z = -3,47), con solo sus 3 primeros meses. **No se deja fuera** de las anomalías, la
+    recuperación, las tendencias ni las comparaciones: un aviso la nombra. Acaba el periodo en la última temporada
+    completa.
   - Como las demás variables de Landsat, una serie de décadas mezcla Landsat 5 y 7 con 8 y 9, y entre mayo de 2012 y
     marzo de 2013 no hay imágenes.
 
@@ -525,6 +530,15 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     temporada, algo por encima cuando los meses de más nieve son los más nublados. En las temporadas 2017-18 a 2025-26,
     los días de Sentinel-2 siguen a los de MODIS Terra (correlación de 0,95 entre temporadas; Landsat, 0,89), unos 2
     días por debajo de media.
+  - **Una temporada o un mes que no ha terminado** (también si el periodo acaba hoy), o una temporada, un año o un mes
+    cuyos datos empiezan o acaban dentro: sus días de nieve salen solo de la parte vista, así que en diciembre una
+    temporada tiene la poca nieve del otoño. Un aviso la nombra en la serie, y las anomalías estandarizadas, la
+    recuperación, las tendencias y las comparaciones de periodos (series y mapas) **la dejan fuera**. En el Parque
+    Nacional de Sierra Nevada (MODIS Terra, temporadas de octubre a mayo desde 2000-01), el 27 de diciembre de 2026, la
+    temporada 2026-27 daba 2,5 días y convertía una tendencia de -1,36 días por año en una de -1,60.
+  - **El primer y el último año cortados por el periodo**: sin temporada, una serie anual de 2000-10-01 a 2025-05-31
+    tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Un aviso nombra esos años,
+    también con la SCF y las sumas, pero no se dejan fuera: elige años completos, o una temporada.
   - Los mismos avisos que la SCF de su sensor: umbrales fijados en Sierra Nevada y, en Landsat y Sentinel-2, la sombra
     con el SRTM.
 - **Referencias**: [Macander et al. (2015)](https://doi.org/10.1016/j.rse.2015.02.028), con Landsat;
@@ -990,7 +1004,9 @@ no de una parcela. No tienen filtros por píxel.
 - **Sumas incompletas**: cuando los datos empiezan o acaban dentro de un año (o temporada, o mes), o este no ha terminado,
   su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias, las
   comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
-  mayo de 2025 tiene 3 de sus 8 meses.
+  mayo de 2025 tiene 3 de sus 8 meses. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
+  último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
+  temporada.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')
