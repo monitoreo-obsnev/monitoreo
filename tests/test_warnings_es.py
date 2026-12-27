@@ -102,9 +102,27 @@ def test_the_warnings_of_the_sums():
 		for out in (False, True):
 			coverage.partial_sums({'index': 'PRECIP', 'sensor': 'TerraClimate', 'quality': {}},
 			                      [('2024-10-01', '2025-06-01')], 'sum', out, today=dt.date(2026, 1, 1))
-	assert notes.warnings
+	assert len(notes.warnings) == 2
 	for text in notes.warnings:
-		assert ' a 2025-05-31' in es(text)
+		assert 'La suma de PRECIP (TerraClimate) de 2024-10-01 a 2025-05-31' in es(text)
+
+
+def test_the_warnings_of_the_snow_and_of_the_years_cut():
+	today, season = dt.date(2026, 12, 27), [('2025-10-01', '2026-06-01'), ('2026-10-01', '2027-06-01')]
+	years = [('2024-10-01', '2025-01-01'), ('2025-01-01', '2026-01-01'), ('2026-01-01', '2026-12-01')]
+	for index, sensor, metric, start in (('SCD', 'Modis', 'days', 'SCD (Modis) de 2026-10-01 a 2027-05-31'),
+	                                     ('SCF', 'Modis', 'mean', 'SCF (Modis) de 2026-10-01 a 2027-05-31'),
+	                                     ('PRECIP', 'CHIRPS', 'sum', 'La suma de PRECIP (CHIRPS) de 2026-10-01 a')):
+		spec = {'index': index, 'sensor': sensor, 'quality': {}}
+		for out in (False, True):
+			with coverage.collect() as notes:
+				coverage.partial_sums(dict(spec, season=['10-01', '05-31']), season, metric, out, today=today, step='annual')
+			assert len(notes.warnings) == 1 and es(notes.warnings[0]).startswith(start)
+			with coverage.collect() as notes:
+				coverage.partial_sums(spec, years, metric, out, today=today, step='annual')
+			text = es(notes.warnings[-1])
+			assert text.startswith('El periodo corta') and '2024-10-01 a 2024-12-31' in text
+			assert ('no se deja fuera' in text) == out and ('la suma de' in text) == (metric == 'sum')
 
 
 def test_the_warnings_of_the_analyses():

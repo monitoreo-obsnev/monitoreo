@@ -1188,17 +1188,18 @@ def _sensor_of(spec, sensor=None):
 
 
 def _warn_partial_sums(spec, step, metric):
-	"""Warn of the steps of STEP whose sum (METRIC) has data in only a part of their days (coverage.partial_sums)."""
-	if step != 'daily' and coverage.is_sum(metric):
-		coverage.partial_sums(spec, timeseries.bins(spec, step), metric)
+	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
+	of their days, and of the years cut by the period (coverage.partial_sums)."""
+	if step != 'daily':  # (the days with images need Earth Engine)
+		coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step)
 
 
 def _left_out(spec, step, metric):
-	"""The first days of the steps of STEP whose sum (METRIC) has data in only a part of their days
-	(coverage.partial_sums), with the warning that they are left out."""
-	if step == 'daily' or not coverage.is_sum(metric):  # (the days with images need Earth Engine)
+	"""The first days of the steps of STEP whose total (METRIC: a sum, or the snow cover days) has data in only a part of
+	their days, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
+	if step == 'daily':  # (the days with images need Earth Engine)
 		return set()
-	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True)}
+	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True, step=step)}
 
 
 def _without(rows, left):
@@ -1403,6 +1404,7 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year, as the GPP, before Earth Engine
 	variables.check_dates(spec, 'time series')
+	_warn_partial_sums(spec, step, metric)
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	table = timeseries.table(spec, regions, step, metric, stat, scale, min_coverage=min_coverage, coverage=True)
@@ -1757,7 +1759,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	native = float(variables.native_scale(spec))
 	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
 	geom = regions.geometry()
-	steps = timeseries.bins(spec, 'annual', geom)
+	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('recovery_map needs one window per calendar year: give a season inside the year')
@@ -1868,7 +1871,8 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	native = float(variables.native_scale(spec))
 	grid, res = _fit_grid(regions, resolution, crs, max_pixels, native)
 	geom = regions.geometry()
-	steps = timeseries.bins(spec, 'annual', geom)
+	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
+	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
@@ -2188,7 +2192,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	variables.check_dates(spec, 'recovery metrics')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	left = _left_out(spec, step, metric)  # a sum with a part of its days would be a false decrease
+	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
 	rows = _without(rows, left)
@@ -2301,7 +2305,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	variables.check_dates(spec, 'anomalies')
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
-	left = _left_out(spec, step, metric)  # a sum with a part of its days would be a false decrease
+	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                       min_coverage=min_coverage, coverage=True)
 	series = _without(series, left)
@@ -3542,10 +3546,11 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_cover
 	part_year = {a: (p, y) for p, y, a, _ in bins}
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                               steps=[(a, b) for _, _, a, b in bins], min_coverage=min_coverage, coverage=True)
-	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True)}
+	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True,
+	                                           step=step)}
 	for r in rows:
 		r['part'], r['year'] = part_year[r['date']]
-		if r['date'] in left:  # the sum of a part of its days is not that of a year
+		if r['date'] in left:  # the total of a part of its days is not that of a year
 			r['value'] = None
 	return rows, used
 
@@ -3859,6 +3864,28 @@ def _z_check(z, start, end, temporal, min_years=anomaly.MIN_YEARS, interannual=N
 	return True
 
 
+def _whole(spec, temporal):
+	"""SPEC of a period of a comparison in the aggregation TEMPORAL, without the first and the last seasons, years or
+	months whose total (a sum, or the snow cover days) has data in only a part of their days (coverage.whole_period), on
+	the same pixels (where). The sum of all the images of a period only has the warnings, as the mean of the SCF."""
+	metric = spec.get('metric')
+	if not metric or not spec.get('period') or variables.is_static(spec):
+		return spec
+	season = spec.get('season')
+	if temporal != 'period':
+		steps, step = timeseries.bins(spec, temporal), temporal
+	else:
+		step = 'annual' if season else None
+		if not composite.is_days(metric):
+			coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
+			return spec
+		steps = [(a.isoformat(), b.isoformat()) for a, b in composite.spans(spec['period'], season)]
+	period = coverage.whole_period(dict(spec, metric=metric), steps, step)
+	if list(period) == list(spec['period']):
+		return spec
+	return dict(spec, period=period, where=variables.pin_where(spec.get('where'), *spec['period']))
+
+
 def _comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual, season,
                 quality, res, source, two_periods=False, clip=True, z=False, detrend=False):
 	if not other_start or not other_end:
@@ -3872,6 +3899,8 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
 	                interannual=interannual, season=season, quality=quality, two_periods=two_periods,
 	                **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
+	if not two_periods:
+		ref, oth = _whole(ref, temporal), _whole(oth, temporal)
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
 	geom = regions.geometry()
@@ -3901,7 +3930,8 @@ def _z_star(info, spec, other_start, other_end, detrend=False):
 	reference and of the other period, in its season) and 'z_star', the |z| that a pixel with all of them needs
 	(trends.z_threshold, with DETREND that of the reference without its trend; None without a threshold)."""
 	ref = [y for y, _, _ in composite.windows(spec['period'], spec.get('season'))]
-	other = [y for y, _, _ in composite.windows([other_start, other_end], spec.get('season'))]
+	period = _whole(dict(spec, period=[str(other_start), str(other_end)]), 'annual')['period']  # as _z_comparison
+	other = [y for y, _, _ in composite.windows(period, spec.get('season'))]
 	lever = trends.detrend_lever(ref, other) if detrend else None
 	info.update(years=[len(ref), len(other)], z_star=trends.z_threshold(info.get('p_star'), len(ref), len(other), lever))
 	return info
@@ -3933,6 +3963,7 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	k_spec = make_spec(variable, sensor, other_start, other_end, metric=metric, temporal='annual',
 	                   interannual='count', season=season, quality=quality, **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
+	ref, sd_spec, n_spec, oth, k_spec = (_whole(s, 'annual') for s in (ref, sd_spec, n_spec, oth, k_spec))
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
 	geom = regions.geometry()

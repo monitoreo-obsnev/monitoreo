@@ -473,6 +473,10 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   - Its pixel filters are fixed: it always removes clouds and water, and never snow or aerosols; `quality` does not
     change them. In the Earth Engine app and in QGIS the boxes are greyed out, with those of clouds and water checked.
   - The SRTM covers from 60° N to 56° S: outside, there is no shadow and no data.
+  - **A season that is not over**: its SCF is the mean of the images there are, and those of autumn have less snow than
+    the whole season. In the Sierra Nevada National Park, on 27 December 2026, the season 2026-27 had an SCF of 0.7 %
+    (z = -3.47), with only its first 3 months. It **is not left out** of the anomalies, the recovery, the trends nor the
+    comparisons: a warning names it. End the period in the last whole season.
   - Like the other Landsat variables, a series of decades mixes Landsat 5 and 7 with 8 and 9, and between May 2012 and
     March 2013 there are no images.
 
@@ -518,6 +522,15 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     somewhat above when the snowiest months are the cloudiest. In the seasons 2017-18 to 2025-26, the days of
     Sentinel-2 follow those of MODIS Terra (a correlation of 0.95 between seasons; Landsat, 0.89), some 2 days below on
     average.
+  - **A season or a month that is not over** (also if the period ends today), or a season, a year or a month whose data
+    start or end inside it: its snow cover days come only from the part seen, so in December a season has the little
+    snow of autumn. A warning names it in the series, and the standardized anomalies, the recovery, the trends and the
+    comparisons of periods (series and maps) **leave it out**. In the Sierra Nevada National Park (MODIS Terra, seasons
+    from October to May since 2000-01), on 27 December 2026, the season 2026-27 gave 2.5 days and turned a trend of
+    -1.36 days per year into one of -1.60.
+  - **The first and the last year cut by the period**: without a season, an annual series from 2000-10-01 to 2025-05-31
+    has 3 months of 2000 and 5 of 2025, and one that ends today has only a part of this year. A warning names those
+    years, also with the SCF and the sums, but they are not left out: choose whole years, or a season.
   - The same warnings as the SCF of its sensor: thresholds set in Sierra Nevada and, with Landsat and Sentinel-2, the
     shadow with the SRTM.
 - **References**: [Macander et al. (2015)](https://doi.org/10.1016/j.rse.2015.02.028), with Landsat;
@@ -977,6 +990,8 @@ region, not of a plot. They have no pixel filters.
 - **Incomplete sums**: when the data start or end inside a year (or season, or month), or it is not over yet, its sum has
   only a part of its days and looks like a dry one: a warning names it, and the trends, the comparisons of periods,
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
+  The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
+  an annual series without a season, only have a warning: choose whole years, or a season.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')

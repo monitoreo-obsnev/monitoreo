@@ -2733,6 +2733,9 @@
 			noteDrift(e, [state.period, state.other]);
 			o.temporal = s.temporal;
 			o.interannual = s.interannual;
+			mo.checkDates(s, 'comparisons of periods');
+			s = mo.wholePeriod(s, state.zOn ? 'annual' : s.temporal);  // without the incomplete totals
+			o = mo.wholePeriod(o, state.zOn ? 'annual' : o.temporal);
 			if (state.zOn) {  // the standardized anomaly: the years of each period (services._z_comparison)
 				img = mo.zComparisonImage(s, o, geom, state.zDetrend).clipToCollection(state.region);
 				name = title(e, [metricName(state.mapMetric), 'z ' + o.period.join('/') + ' / ' + s.period.join('/') +
@@ -2752,7 +2755,7 @@
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
 			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, state.other, state.zDetrend);
+				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, o.period, state.zDetrend);
 				info.scale = fdrScale;
 				if (fdrSample) info.sampled = true;
 				mo.resetNotes();  // those of the specs of the map, made again
@@ -3932,7 +3935,7 @@
 			});
 		}
 		if (step !== 'daily') {
-			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true);  // the incomplete sums, left out
+			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true, null, step);  // incomplete totals, left out
 			return go(mo.seriesBins(s, step));
 		}
 		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
@@ -4054,7 +4057,7 @@
 		}
 		function steps(s, regions, ring) {
 			if (state.step !== 'daily') {
-				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric);  // a warning of the incomplete sums
+				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step);  // only its warnings
 				return go(s, mo.seriesBins(s, state.step), regions, ring);
 			}
 			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
@@ -4134,7 +4137,7 @@
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
 	function seasonalSeries(s, step, metric, id, done) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
-		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);  // incomplete sums, left out
+		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
 		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
 			done(mo.withParts(rows, sbins, left), scale);
 		});
@@ -4529,7 +4532,7 @@
 		var name = title(e, [t('recovery').toLowerCase(), fmt(t('recEventIs'), c[1])]);
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		var id = start();
-		var left = mo.partialSums(s, steps, state.stepMetric, true);  // the incomplete sums, left out
+		var left = mo.partialSums(s, steps, state.stepMetric, true, null, c[0]);  // the incomplete totals, left out
 		function go(s, regions, label) {
 			mo.series(s, regions, ring || control ? 2 : 1, state.stepMetric, state.stat, scale, state.info.crs, steps,
 				function (error, rows) {

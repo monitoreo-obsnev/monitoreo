@@ -514,40 +514,134 @@ def _last_image(rec):
 
 
 def is_sum(metric):
-	"""Whether METRIC is the sum of the images, which grows with their days."""
-	return str(metric).strip().lower() == 'sum'
+	"""Whether METRIC is a total of the days of a step: the sum of the images, which grows with them, or the snow cover
+	days (composite.DAYS)."""
+	from . import composite
+	return str(metric).strip().lower() == 'sum' or composite.is_days(metric)
 
 
-def partial_sums(spec, steps, metric, left_out=False, today=None):
-	"""The STEPS ([(first day, day after the last)]) of the METRIC sum of SPEC with data in only a part of their days,
-	[(first day, day after the last)]: the images of the data start or end inside the step, or it is not over yet. Their
-	sum is lower than that of a whole step, which looks like a dry year (the rain of October to May of 2024-25 in
-	Fuente de Piedra was 219 mm with TerraClimate, which ends in December 2024). A warning names them (LEFT_OUT: they are
-	left out of the trends and comparisons). Nothing for another metric nor for the data without known dates."""
+def _is_scf(spec, metric):
+	"""Whether METRIC of SPEC is the mean of the snow cover frequency (SCF)."""
+	return spec.get('index') == 'SCF' and str(metric).strip().lower() == 'mean'
+
+
+def _name_of(spec):
+	"""The variable of SPEC in a warning: 'SCD (Modis)', or the ID and the band of the data of Earth Engine."""
 	from . import variable
-	if not is_sum(metric):
+	if variable.kind(spec) != 'catalog':
+		return variable.data_name(spec)
+	entry = variable.entry_of(spec)
+	return f"{entry['index']} ({entry['sensor']})"
+
+
+def _step_names(steps):
+	"""The first four STEPS ([(first day, day after the last)]) in a warning: 'A to B, C to D and others'."""
+	names = ', '.join(f'{a} to {(dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()}' for a, b in steps[:4])
+	return names + (' and others' if len(steps) > 4 else '')
+
+
+def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
+	"""The STEPS ([(first day, day after the last)]) of the total METRIC (is_sum) of SPEC with data in only a part of
+	their days, [(first day, day after the last)]: the images of the data start or end inside the step, or it is not over
+	yet. A sum is then lower than that of a whole step, which looks like a dry year (the rain of October to May of
+	2024-25 in Fuente de Piedra was 219 mm with TerraClimate, which ends in December 2024), and the snow cover days are
+	only from the days seen (composite.days spreads them over the days of the step in the period): in December, a season with the little snow of
+	autumn (2.5 days in Sierra Nevada, z = -3.58). A warning names them (LEFT_OUT: they are left out of the anomalies, the
+	recovery, the trends and the comparisons). The mean of the SCF has the same problem, but only a warning: its steps
+	are never in the answer. Nothing for another metric nor for the data without known dates.
+	With STEP 'annual' and no season, a warning also names the first and the last year of the same variables if the
+	period cuts them (cut_years); they are not in the answer either."""
+	from . import composite, variable
+	total = is_sum(metric)
+	if not total and not _is_scf(spec, metric):
 		return []
-	if variable.kind(spec) == 'catalog':
-		entry = variable.entry_of(spec)
+	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
+	found, start, stop = _days_with_data(spec, entry, today)
+	if not start:
+		return []
+	seen = [(a, b) for a, b in steps if a <= stop and b > start]
+	whole = {s: whole_end(spec, steps, step, s) for s in seen}
+	out = [(a, b) for a, b in seen
+	       if a < start or (dt.date.fromisoformat(whole[(a, b)]) - dt.timedelta(days=1)).isoformat() > stop]
+	if out:
+		what = f'{_step_names([(a, whole[(a, b)]) for a, b in out])} has only a part of its days with data of {_text_of(found)}'
+		if not total:
+			_warn(f'{_name_of(spec)} over {what}, and the snow changes along the year: do not compare its mean with that of a '
+			      'whole step.')
+		elif not composite.is_days(metric):
+			_warn(f'The sum of {_name_of(spec)} over {what}, so it is lower than that of the whole step'
+			      + (': it is left out.' if left_out else ': do not read it as a decrease.'))
+		else:
+			_warn(f'{_name_of(spec)} over {what}, and its snow cover days come only from that part'
+			      + (': it is left out.' if left_out else ': do not read it as a change.'))
+	yearly = composite.is_yearly(entry)  # the GPP and the NPP: the value of 1 January is that of the whole year
+	cut = [] if yearly else [s for s in cut_years(spec, steps, step) if s in seen and s not in out]
+	if cut:
+		_warn(f"The period cuts the first or the last year of {'the sum of ' if total and not composite.is_days(metric) else ''}"
+		      f'{_name_of(spec)} ({_step_names(cut)}): do not compare its value with those of whole '
+		      f"years{' (it is not left out)' if left_out else ''}. Choose a period of whole years, or a season.")
+	return out if total else []
+
+
+def _days_with_data(spec, entry, today=None):
+	"""(the data of SPEC, with the ENTRY of the catalog or None, their first day, their last day until TODAY), 'YYYY-MM-DD';
+	the days None without known dates."""
+	if entry is not None:
 		found, days = ([], 1) if entry.get('static') else (parts(entry, spec.get('quality')), step_days(entry))
 	else:
 		rec = _records().get(spec.get('collection')) or {}
 		found, days = [(spec.get('collection'), rec.get('start'), _last_image(rec))] if rec else [], ASSET_STEP
 	start, end = _dates_of(found)
 	if not start:
-		return []
+		return found, None, None
 	stop = today or dt.date.today()
 	if end:
 		stop = min(stop, dt.date.fromisoformat(end) + dt.timedelta(days=days - 1))
-	stop = stop.isoformat()
-	out = [(a, b) for a, b in steps
-	       if a <= stop and b > start and (a < start or (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat() > stop)]
-	if out:
-		names = ', '.join(f'{a} to {(dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()}' for a, b in out[:4])
-		_warn(f"The sum of {names}{' and others' if len(out) > 4 else ''} has only a part of its days with data of "
-		      f'{_text_of(found)}, so it is lower than that of the whole step'
-		      + (': it is left out.' if left_out else ': do not read it as a decrease.'))
-	return out
+	return found, start, stop.isoformat()
+
+
+def whole_end(spec, steps, step, bounds):
+	"""The day after the last one ('YYYY-MM-DD') of the whole step BOUNDS (first day, day after the last) of STEPS: that
+	of its season, month or 16 days when the period of SPEC ends inside it, so that a season is not over also if the
+	period ends today; else that of BOUNDS. Without a season, neither for an annual STEP (see cut_years) nor for a
+	single step (some days chosen on purpose, e.g. to compare the same ones of two years)."""
+	from . import composite
+	a, b = bounds
+	if not step or not spec.get('period'):
+		return b
+	season, first = spec.get('season'), dt.date.fromisoformat(a)
+	after = (dt.date.fromisoformat(str(spec['period'][1])[:10]) + dt.timedelta(days=1)).isoformat()
+	if b != after or not season and (step == 'annual' or len(steps) < 2):
+		return b
+	# the window of the year or of the season with the first day, not cut by the period
+	window = composite.windows([a, (first + dt.timedelta(days=366)).isoformat()], season)[0]
+	end = window[2] if step == 'annual' else composite.bins(window, step)[0][2]
+	return max(b, end.isoformat())
+
+
+def whole_period(spec, steps, step, today=None):
+	"""The period [first day, last day] of SPEC without those of its STEPS (of STEP, in order) that partial_sums leaves
+	out, with its warnings; that of SPEC if there are none. ValueError if no step is whole."""
+	from . import variable
+	left = partial_sums(spec, steps, spec['metric'], True, today, step)
+	if not left:
+		return spec['period']
+	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
+	_, start, stop = _days_with_data(spec, entry, today)
+	kept = [(a, b) for a, b in steps if (a, b) not in left and a <= stop and b > start]
+	if not kept:
+		raise ValueError(f"the period {spec['period'][0]} to {spec['period'][1]} of {_name_of(spec)} has no "
+		                 f"{'season' if spec.get('season') else 'year' if step == 'annual' else 'step'} with data in all its days")
+	return [kept[0][0], (dt.date.fromisoformat(kept[-1][1]) - dt.timedelta(days=1)).isoformat()]
+
+
+def cut_years(spec, steps, step):
+	"""The first and the last of the annual STEPS ([(first day, day after the last)]) of SPEC without a season that its
+	period cuts: they do not begin on 1 January or do not end on 31 December. None for another STEP, with a season, or
+	with a single step (a part of a year chosen on purpose, e.g. to compare the spring of two years)."""
+	if step != 'annual' or spec.get('season') or len(steps) < 2:
+		return []
+	return [(a, b) for a, b in steps if a[5:] != '01-01' or b[5:] != '01-01']
 
 
 def _yearly(entry, wins, season):
