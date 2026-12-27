@@ -1243,7 +1243,7 @@
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params);
     delete params.test;
-    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric); }).warnings;
+    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step); }).warnings;
     return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
@@ -1271,7 +1271,7 @@
     var e = c.e, r = radiusFor(c.e, c.params.radius);
     var first = trendYears(c)[0][0];
     var sbins = mo.seasonalBins(c.spec, 'annual');
-    var partial = noted(function () { return mo.partialStarts(c.spec, sbins, c.params.metric); });  // left out
+    var partial = noted(function () { return mo.partialStarts(c.spec, sbins, c.params.metric, 'annual'); });  // left out
     var drift = mo.driftWarning(e, [c.spec.period], c.spec.season);  // the LST of MODIS, seen at another hour since 2022
     if (drift) partial.warnings.push(drift);
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);

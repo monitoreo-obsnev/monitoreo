@@ -149,7 +149,7 @@ RAIN = dict(variable='PRECIP', sensor='TerraClimate', start='2000-10-01', end='2
 
 def test_the_anomalies_leave_out_an_incomplete_sum(series):
 	reference = ['2000-10-01', '2020-09-30']
-	with pytest.warns(coverage.DataDatesWarning, match='The sum of 2024-10-01 to 2025-09-30 .+ it is left out'):
+	with pytest.warns(coverage.DataDatesWarning, match=r'The sum of PRECIP \(TerraClimate\) over 2024-10-01 to 2025-09-30 .+ it is left out'):
 		out = services.anomalies(REGION, metric='sum', reference=reference, **RAIN)
 	last = out['rows'][-1]
 	assert (last['date'], last['value'], last['z']) == ('2024-10-01', None, None)

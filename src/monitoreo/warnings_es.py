@@ -59,10 +59,26 @@ def _water(m):
 	        f'puede cambiar en 2013 por eso. Para conservarla, desactívalo: {how}')
 
 
+def _steps(m):
+	return m['steps'].replace(' to ', ' a ') + (' y otros' if m['more'] else '')
+
+
 def _part(m):
-	return (f"La suma de {m['steps'].replace(' to ', ' a ')}{' y otros' if m['more'] else ''} solo tiene una parte de sus "
-	        f"días con datos de {_data(m['data'])}, así que es menor que la del paso completo"
-	        + (': se deja fuera.' if m['out'] else ': no la leas como un descenso.'))
+	return (f"La suma de {m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, así que es "
+	        'menor que la del paso completo' + (': se deja fuera.' if m['out'] else ': no la leas como un descenso.'))
+
+
+def _snow_part(m):
+	return (f"{m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, y "
+	        + ('la nieve cambia a lo largo del año: no compares su media con la de un paso completo.' if m['mean'] else
+	           'sus días de nieve salen solo de esa parte'
+	           + (': se deja fuera.' if m['out'] else ': no lo leas como un cambio.')))
+
+
+def _cut(m):
+	return (f"El periodo corta el primer o el último año de {'la suma de ' if m['sum'] else ''}{m['v']} ({_steps(m)}): no "
+	        'compares su valor con los de años completos' + (' (no se deja fuera)' if m['in'] else '')
+	        + '. Elige un periodo de años completos, o una estación.')
 
 
 def _one_a_year(m):
@@ -203,8 +219,16 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?:(?P<n>\d+) )?(?P<u>\w+) (?:has|have) no data\.',
 	 lambda m: f"Las imágenes de {_data(m['data'])} terminan el {m['d']}: el periodo pedido{_season(m['s'])} termina el "
 	           f"{m['x']}, así que {_gap('last', m['n'], m['u'])}."),
-	(r'The sum of (?P<steps>.+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), so it is lower '
-	 r'than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.)', _part),
+	(rf'The sum of (?P<v>.+) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of '
+	 r'(?P<data>.+), so it is lower than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a '
+	 r'decrease\.)', _part),
+	(rf'(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), '
+	 r'and (?:(?P<mean>the snow changes along the year: do not compare its mean with that of a whole step\.)|its snow cover '
+	 r'days come only from that part(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',
+	 _snow_part),
+	(rf'The period cuts the first or the last year of (?P<sum>the sum of )?(?P<v>.+) \((?P<steps>{_DAY} to .+?)'
+	 r'(?P<more> and others)?\): do not compare its value with those of whole years(?P<in> \(it is not left out\))?\. Choose '
+	 r'a period of whole years, or a season\.', _cut),
 	(rf'(?P<v>.+?) has one image per year, dated on its 1 January, with the value of the whole year: (?:(?P<days>{_DAY} to .+) has '
 	 r'no 1 January, so it has no data\.|the value of each season is that of the whole year of its 1 January, not that of the '
 	 r'season\.)', _one_a_year),

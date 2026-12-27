@@ -96,6 +96,16 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The snow cover days (SCD) of a season, a year or a month that is not over yet, or whose data start or end inside it, are left out of the standardized anomalies, the recovery, the trends and the comparisons of periods, as the incomplete sums, also when the period ends today inside the season, and a warning names them in the time series. In the Sierra Nevada National Park, in December 2026, the season 2026-27 had 2.5 days (z = -3.58) and turned a trend of -1.36 days per year into one of -1.60.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The maps of the comparison of two periods, also in standardized anomalies (`z`), leave out the incomplete sums and snow cover days of the first and last years, seasons or months, as the comparison of their series. The sum of all the images of a period only has a warning.
+- **Python package, Command line, MCP server, R package** (fix): The maps of the recovery and of the breaks (`recovery_map`, `breaks_map`) leave out the years with an incomplete sum or incomplete snow cover days, as the trends.
+- **Assistant** (fix): The map of the recovery leaves them out too.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the snow cover frequency (SCF) of a season, a year or a month has data in only a part of its days, and another one when the period cuts the first or the last year of an annual series without a season, of the SCD, the SCF or a sum. They are not left out.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warnings of the incomplete sums name the variable («The sum of PRECIP (TerraClimate) over...»).
+- **Field app**: Version 0.5.16, with the changes above.
+
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169
 
 - **All tools**: The land cover mask can also keep only some land covers, with `classes` instead of `exclude`: `{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}` keeps the pixels that trees cover in half or more. In the QGIS plugin, **Keep only these land covers** in the group **Land cover mask**; in the Earth Engine app, **Only the pixels of these land covers**. The titles say it («only trees, CORINE 2018»), and `exclude` does not change.
