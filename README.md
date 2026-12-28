@@ -97,6 +97,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of EFFIS in a whole country given as a region (`{"country": "ESP"}`) come in seconds, not minutes, and without Earth Engine: they are those that EFFIS records in the country, now also those of 2000 to 2015.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The search of the burnt areas of EFFIS in a large region with dates or a smallest area asks EFFIS only for those.
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of Greece, the United Kingdom and Kosovo are found with the codes of ISO too (`GR`, `GB`, `XK`; EFFIS writes `EL`, `UK`, `KS`), and those of any country of EFFIS with its three-letter code (`ESP`), instead of an empty list.
 - **Assistant** (fix): The protected areas come with their country, in the list and in what the model reads, and the assistant does not guess it (it had placed the Sierra Nevada National Park of Venezuela in California).
 - **Assistant** (fix): When several protected areas match the request, the list no longer says that the highlighted one is the one used: it asks to press the one to compute with.
 - **Python package, Command line, MCP server**: The protected areas also have the name of their country (`COUNTRY`), next to its code.
