@@ -327,6 +327,10 @@ MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after th
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
 
 
+EXCLUDE_HELP = ('a region left out of the ring: other fires or disturbances, e.g. \'{"effis_id": [203085]}\'; or effis, with '
+                'a burnt area of EFFIS as the region: every other one of the period inside the ring')
+
+
 def _ring_options(p, name='--ring', help=None):
 	"""The options of the control ring (monitoreo.control) of the parser P (HELP: that of the option NAME)."""
 	p.add_argument(name, action='store_true',
@@ -334,7 +338,7 @@ def _ring_options(p, name='--ring', help=None):
 	                            'pixels matched by strata of elevation and aspect) and of their difference')
 	p.add_argument('--ring-gap', type=float, metavar='M', help='metres between the affected area and the ring (150)')
 	p.add_argument('--ring-width', type=float, metavar='M', help='width of the ring in metres (1500)')
-	p.add_argument('--ring-exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
+	p.add_argument('--ring-exclude', metavar='JSON', help=EXCLUDE_HELP)
 	p.add_argument('--ring-within', metavar='JSON', help='a region the ring stays inside, e.g. the protected area')
 	p.add_argument('--ring-match', nargs='*', metavar='VARIABLE',
 	               help='fixed layers whose percentiles 5 to 95 in the affected area also keep the pixels, ELEVATION and '
@@ -357,10 +361,17 @@ def _ring(args):
 			sys.exit(f"ERROR: {', '.join('--' + g.replace('_', '-') for g in given)}: only with --ring")
 		return None
 	out = {'gap': args.ring_gap, 'width': args.ring_width,
-	       'exclude': json.loads(args.ring_exclude) if args.ring_exclude else None,
+	       'exclude': _exclude(args.ring_exclude),
 	       'within': json.loads(args.ring_within) if args.ring_within else None,
 	       'match': args.ring_match, 'strata': _strata(args.ring_strata, args.ring_no_strata)}
 	return {k: v for k, v in out.items() if v is not None} or True
+
+
+def _exclude(text):
+	"""The option exclude of the control ring from its TEXT: effis, the JSON of a region, or None without it."""
+	if not text:
+		return None
+	return 'effis' if text.strip().lower() == 'effis' else json.loads(text)
 
 
 def _strata(given, off):
@@ -732,6 +743,8 @@ def _check_json(args):
 	Engine (a quote lost by the shell would fail later, after connecting, with an error of Python)."""
 	for name in JSON_OPTIONS:
 		value = getattr(args, name, None)
+		if name in ('exclude', 'ring_exclude') and str(value).strip().lower() == 'effis':
+			continue
 		if value:
 			try:
 				json.loads(value)
@@ -934,7 +947,7 @@ def _main(argv):
 	p.add_argument('--out', required=True, help='vector file to write (.gpkg, .geojson or .shp)')
 	p.add_argument('--gap', type=float, default=150, help='metres between the affected area and the ring (150)')
 	p.add_argument('--width', type=float, default=1500, help='width of the ring in metres (1500)')
-	p.add_argument('--exclude', metavar='JSON', help='a region left out of the ring: other fires or disturbances')
+	p.add_argument('--exclude', metavar='JSON', help=EXCLUDE_HELP)
 	p.add_argument('--within', metavar='JSON', help='a region the ring stays inside, e.g. the protected area')
 	p.add_argument('--match', nargs='*', metavar='VARIABLE',
 	               help='fixed layers whose percentiles 5 to 95 in the affected area also keep the pixels (ELEVATION, '
@@ -1898,7 +1911,7 @@ def _compute(args, services):
 	if args.cmd == 'ring':
 		try:
 			res = services.control_ring(json.loads(args.region), args.gap, args.width,
-			                            json.loads(args.exclude) if args.exclude else None,
+			                            _exclude(args.exclude),
 			                            json.loads(args.within) if args.within else None, args.match, path=args.out,
 			                            strata=_strata(args.strata, args.no_strata) if args.strata or args.no_strata
 			                            else True)

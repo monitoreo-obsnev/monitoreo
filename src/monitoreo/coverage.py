@@ -63,8 +63,8 @@ class OrbitDriftWarning(DataDatesWarning):
 
 
 class RecoveryReferenceWarning(DataDatesWarning):
-	"""The reference of the recovery on each pixel (recovery_map) is short: its interval median ± MAD is unsure (see
-	services.recovery_map): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+	"""The reference of the recovery (recovery_metrics, or recovery_map on each pixel) is short: its interval median ± MAD
+	is unsure (see services._short_reference): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
 class Landsat7Warning(DataDatesWarning):
@@ -102,6 +102,16 @@ class ControlBalanceWarning(DataDatesWarning):
 	"""The pixels of the control ring differ from those of the affected area in a covariate (elevation, slope,
 	northness: an |SMD| above control.SMD_LIMIT): a DataDatesWarning, so that the tools show it with the warnings of the
 	periods."""
+
+
+class ControlPixelsWarning(DataDatesWarning):
+	"""The control ring has few pixels at the scale of the series, or a gap smaller than them (control.pixels_text,
+	control.gap_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class ControlFiresWarning(DataDatesWarning):
+	"""Other fires of EFFIS are inside the control ring, or were left out of it (control.fires_text): a
+	DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
 class BreaksWarning(DataDatesWarning):

@@ -185,8 +185,51 @@ def _tests(m):
 def _balance(m):
 	k = re.sub(r': mean (\S+) against (\S+)\)', r': media \1 frente a \2)', m['k'])
 	return (f'los píxeles del anillo de control difieren de los de la zona afectada en {k}: un |SMD| por encima de '
-	        f"{m['lim']} es un desequilibrio que la diferencia entre la zona afectada y el control puede arrastrar; estrecha "
-	        'el anillo, añade condiciones de where (una cubierta del suelo, la pendiente) o da otro control')
+	        f"{m['lim']} es un desequilibrio que la diferencia entre la zona afectada y el control puede arrastrar; prueba "
+	        'otra anchura del anillo, añade condiciones de where (una cubierta del suelo, la pendiente) o da otro control')
+
+
+def _strata(m):
+	how = ('ensancha el anillo (width), para que más píxeles promedien esas diferencias, o usa una variable de un sensor de '
+	       'píxeles más finos (Sentinel-2, Landsat) si la hay: una escala más fina no ayuda, porque los datos son de '
+	       f"{m['n']} m" if m['n'] else
+	       'da una escala de 30 m o un sensor de píxeles más finos (Sentinel-2, Landsat) para conservar el emparejamiento')
+	return ('el anillo de control se emparejó por estratos de elevación y orientación en píxeles de 30 m, y sus series se '
+	        f"calcularon a {m['s']} m: un píxel de {m['s']} m mezcla varias elevaciones y orientaciones, así que el equilibrio "
+	        f'de las dos zonas a esa escala puede ser peor que su SMD a 30 m; {how}')
+
+
+def _pixels(m):
+	k = m['k']
+	has = (f"tiene {k} píxel{'' if k == '1' else 'es'} de {m['s']} m (menos de 30): su serie es la de unos pocos sitios, no la "
+	       'del terreno sin quemar de alrededor, y puede cambiar por azar; ' if k else
+	       f"no tiene ningún píxel de {m['s']} m con datos: no hay control con el que comparar; ")
+	how = ('no se pudo buscar otro más ancho que tenga bastantes: prueba otras anchuras, o usa una variable de píxeles más '
+	       'finos') if m['u'] else (f"da un anillo más ancho, p. ej. gap {m['g2']} y width {m['w2']} (unos {m['k2']} píxeles)" if m['w2'] else
+	       f"ningún anillo de hasta {m['top']} m tiene 30: usa una variable de píxeles más finos, menos condiciones de where, "
+	       'estratos con un elevation_step mayor o menos aspect_classes, o una zona de control tuya')
+	return f"el anillo de control ({m['w']} m de ancho, a {m['g']} m de la zona afectada) {has}{how}"
+
+
+def _fires(m):
+	one = m['n'] == '1'
+	fires = f"{m['n']} incendio{'' if one else 's'} más de EFFIS {'del periodo' if m['t'] == 'the period' else 'de cualquier año'}"
+	named = re.sub(r' and (\d+) more$', r' y \1 más', m['f'])
+	named = re.sub(r'(?<=\d),(?=\d{3} ha|\d{3},)', '\xa0', named)  # the thousands
+	if m['w'] != 'inside':
+		return f"{fires} fuera del anillo de control, excluido{'' if one else 's'}: {named}"
+	return (f'{fires} dentro del anillo de control: {named}; el control también tiene terreno quemado, o que aún se recupera, lo '
+	        f"que sesga la diferencia; exclúyelo{'' if one else 's'}{' también' if m['too'] else ''} con exclude {m['ids']}")
+
+
+def _short(m):
+	one = {'pixel': 'un píxel', 'series': 'una serie'}[m['w']]
+	return (f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: el intervalo mediana ± MAD de tan pocos valores es "
+	        f"estrecho e inseguro, así que {one} sin ningún cambio vuelve a él solo alrededor del {m['p']} % de los años "
+	        f"({m['q']} % con 20), y su RRT es en parte azar; " + ('una MAD cercana a 0, también por azar, hace enorme impact_mad; '
+	                                                             if m['w'] == 'series' else '')
+	        + 'da reference_years 5 o más si las imágenes lo permiten'
+	        + (', y ring para ver las métricas de los píxeles sin la perturbación' if m['r'] else ''))
 
 
 def _sample(m):
@@ -295,11 +338,27 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'the strata keep (?P<k>\d+) pixels of 30 m of the control ring \(fewer than (?P<n>\d+)\): .+',
 	 r'los estratos conservan \g<k> píxeles de 30 m del anillo de control (menos de \g<n>): su serie es ruidosa; ensancha el '
 	 'anillo, o da estratos con un elevation_step mayor o menos aspect_classes'),
-	(r'the control ring was matched by strata .+ were computed at (?P<s>\S+) m: .+',
-	 r'el anillo de control se emparejó por estratos de elevación y orientación en píxeles de 30 m, y sus series se calcularon '
-	 r'a \g<s> m: un píxel de \g<s> m mezcla varias elevaciones y orientaciones, así que el equilibrio de las dos zonas a esa '
-	 'escala puede ser peor que su SMD a 30 m; da una escala de 30 m o un sensor de píxeles más finos (Sentinel-2, Landsat) para '
-	 'conservar el emparejamiento'),
+	(r'the control ring was matched by strata .+ were computed at (?P<s>\S+) m: .+ SMD at 30 m; (?:give a scale of 30 m .+|'
+	 r'widen the ring .+ the data are of (?P<n>\S+) m)', _strata),
+	(r'the control ring \((?P<w>\S+) m wide, (?P<g>\S+) m from the affected area\) has (?:no pixel|(?P<k>\d+) pixels?) of '
+	 r'(?P<s>\S+) m .+?; (?:give a wider ring, e\.g\. gap (?P<g2>\S+) and width (?P<w2>\S+) \(about (?P<k2>\d+) pixels\)|'
+	 r'no ring of up to (?P<top>\S+) m .+|(?P<u>a wider ring with enough .+))', _pixels),
+	(r'the control ring has (?P<n>\d+) pixels with an impact \(fewer than (?P<m>\d+)\): .+',
+	 r'el anillo de control tiene \g<n> píxeles con impacto (menos de \g<m>): muy pocos para su distribución sin la '
+	 'perturbación, así que beyond_null no tiene valores; da un anillo más ancho'),
+	(r'the search of EFFIS by place only has the burnt areas since (?P<y>\d+): .+',
+	 r'la búsqueda de EFFIS por lugar solo tiene las áreas quemadas desde \g<y>: no se han buscado los incendios anteriores dentro '
+	 'del anillo de control; compruébalos en otra fuente'),
+	(r'EFFIS did not give the perimeters of the other fires \((?P<e>.*)\): .+',
+	 r'EFFIS no ha dado los perímetros de los otros incendios (\g<e>): no se han excluido del anillo de control'),
+	(r'the gap of the control ring \((?P<g>\S+) m\) is smaller than the pixel \((?P<s>\S+) m\): .+',
+	 r'la separación del anillo de control (\g<g> m) es menor que el píxel (\g<s> m): los píxeles del borde mezclan terreno de '
+	 r'la zona afectada y del control, lo que acerca sus series; da una separación (gap) de \g<s> m o más'),
+	(r'(?P<n>\d+) other fires? of EFFIS of (?P<t>the period|any year) (?P<w>left out of|inside) the control ring: (?P<f>.+?)(?:; the control has '
+	 r'.+?; leave them out (?P<too>too, )?with .*?(?P<ids>\{.+\}))?', _fires),
+	(r'EFFIS did not answer \((?P<e>.*)\): .+',
+	 r'EFFIS no ha contestado (\g<e>): no se sabe si hay otros incendios dentro del anillo de control, y no se ha buscado ninguno para excluirlo; búscalos con '
+	 'find_burnt_areas'),
 	(r'the control (?P<c>.+?) did not follow the affected area (?P<a>.+?): (?P<problems>their .+), so that the difference '
 	 r'affected - control .+', _pre_fit),
 	(r'the series of (?P<a>.+?) has (?P<x>\d+) % of gaps and that of its control (?P<c>.+?) (?P<y>\d+) %: .+ rest \((?P<u>\d+) %\) '
@@ -317,11 +376,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(p \g<p>): su severidad y sus tiempos de recuperación no se distinguen de los de un año sin ninguna perturbación'),
 	(r'no null event fits before the event: the series needs more than (?P<n>\S+) years before the event of the year before it',
 	 r'no cabe ningún evento nulo antes del evento: la serie necesita más de \g<n> años antes del evento del año anterior'),
-	(r'a reference of (?P<n>\S+) years: the interval median ± MAD .+ only about (?P<p>\d+) % of the years \((?P<q>\d+) % with '
-	 r'20\), .+',
-	 r'una referencia de \g<n> años: el intervalo mediana ± MAD de tan pocos valores es estrecho e inseguro, así que un píxel sin '
-	 r'ningún cambio vuelve a él solo alrededor del \g<p> % de los años (\g<q> % con 20), y su RRT es en parte azar; da '
-	 'reference_years 5 o más si las imágenes lo permiten, y ring para ver las métricas de los píxeles sin la perturbación'),
+	(r'a reference of (?P<n>\S+) years?: the interval median ± MAD .+ a (?P<w>pixel|series) without .+ only about (?P<p>\d+) % of '
+	 r'the years \((?P<q>\d+) % with 20\), .+?(?P<r>, and ring to .+)?', _short),
+	(r'a reference of (?P<n>\S+) years?: its values are many, .+?(?P<r>, and placebo .+)?',
+	 lambda m: f"una referencia de {m['n']} año{'' if m['n'] == '1' else 's'}: sus valores son muchos, pero de tan pocos años "
+	           'que apenas tienen la variabilidad entre ellos (una sequía, un año lluvioso), así que el intervalo mediana ± MAD '
+	           'es inseguro, y con él impact_mad, RRT y la parte recuperada; da reference_years 5 o más si las imágenes lo '
+	           'permiten' + (', y placebo para comparar el impacto con los de los años sin la perturbación' if m['r'] else '')),
 	# LandTrendr and the sample of the accuracy
 	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
 	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '

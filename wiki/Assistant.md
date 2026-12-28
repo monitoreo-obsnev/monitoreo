@@ -798,7 +798,8 @@ after the Lanjarón fire of September 2005? Compare it with a control ring aroun
 series of the affected area, that of its control and their difference, with the metrics of Marcos et al. (2023): the
 drop, the impact and the times to the inflection, the recovery and the new equilibrium (`recovery_metrics`); and, if
 you ask for them, the map of the recovery on each pixel (`recovery_map`) or the control ring as a file
-(`control_ring`). Before choosing a period, «how many Landsat images are there each summer of the 1990s in the park?»
+(`control_ring`). When the region is a fire of EFFIS, it leaves the other fires of EFFIS out of the ring and says which.
+Before choosing a period, «how many Landsat images are there each summer of the 1990s in the park?»
 makes it count the images and the valid observations (`image_count`). See
 [Concepts](Concepts#recovery-after-a-disturbance).
 

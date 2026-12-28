@@ -188,7 +188,9 @@ e.g. 0.5 (the others have none; the rows always have their coverage); default no
 
 \item{ring}{optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
-strata of elevation and aspect, and of their difference (region "affected - control").}
+strata of elevation and aspect, and of their difference (region "affected - control"). It warns when the ring has
+fewer than 30 pixels at the scale of the analysis (and stops without any), when its gap is smaller than the
+pixel, and of the other fires of EFFIS inside it.}
 
 \item{other_metric}{with \code{other_variable}: its metric; default its only metric (e.g. \code{"days"} of the
 SCD, \code{"mean"} of the SCF), or else \code{metric} (\code{"mean"} when the first variable has an only
