@@ -376,8 +376,9 @@ asistente).
 
 **Control ring** (anillo de control, en la fila de **Line per year**), con su **gap** (separación) y **width** (anchura)
 en metros (150 y 1500 por defecto), calcula también la serie de un anillo alrededor de la región, fuera de ella, como control con los mismos
-filtros (una segunda línea; `ring` en los parámetros; no con **Compare with** ni **Line per year**). Ver
-[Conceptos](Conceptos#el-anillo-de-control).
+filtros (una segunda línea; `ring` en los parámetros; no con **Compare with** ni **Line per year**). **Leave out of the ring** (excluir del anillo) quita los otros incendios: `effis` para todas las demás áreas
+quemadas de EFFIS del anillo (con una de EFFIS como región), sus ID (`203085, 50364`, los que da el aviso) o una región
+en JSON. Ver [Conceptos](Conceptos#el-anillo-de-control).
 
 ### 6. Tendencias
 

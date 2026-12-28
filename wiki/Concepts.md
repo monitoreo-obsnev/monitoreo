@@ -3118,7 +3118,9 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the running median of a year are back in the reference interval (the **recovery time**; empty if it has not
   recovered yet); RET, until two yearly medians in a row change less than `equilibrium` (5 %): a new equilibrium, which
   can be below the reference.
-- **Also**: the share of the loss recovered in the last year, the standardized anomalies (z) after the event against
+- **Also**: the share of the loss recovered in the last year (`recovered_pct`; empty, since package 0.3.171, when the impact is within
+  1 MAD of the reference median, as a percentage of a loss of almost nothing means nothing: a control that hardly changed
+  had 1,030 %; the rule only removes the clearest cases, see «A short reference»), the standardized anomalies (z) after the event against
   the same month of the years before, the Mann-Kendall test and Sen slope of the yearly means before and after the
   event, and the seasonal amplitude before and after it (a change of phenology, e.g. from pine forest to a deciduous
   canopy).
@@ -3186,7 +3188,12 @@ plugin and the Earth Engine app do not have it.
 
 - **A short reference**: with few reference years the interval median ± MAD is narrow and unsure. For independent
   normal values, a pixel without any change is back in it only about 28 % of the years with 3 reference years (36 %
-  with 5, 43 % with 10, 46 % with 20; simulated), so that its RRT is partly chance. `recovery_map` warns below 5 years.
+  with 5, 43 % with 10, 46 % with 20; simulated), so that its RRT is partly chance.
+  Likewise, an impact above 1 MAD does not prove a change: with 3 years, 72 % of the cases without any change exceed it by
+  chance (and 41 % are still beyond 3 MADs), and `impact_mad` can be huge only because 3 similar values give a MAD of
+  almost 0. `recovery_map` and, since package 0.3.171, `recovery_metrics` warn below 5 years. Give more years
+  (`reference_years`) if the images allow it, and look at `impact_pct`, the difference with the control and the null
+  events (`placebo`).
 - **The null distribution of the control ring** (`ring`: `ring=True` in Python and R, `--ring` in the command line,
   `ring: true` in the MCP server, or the options of [the control ring](#the-control-ring)): the same metrics on the
   pixels of the ring around the area, matched by strata of elevation and aspect, which had no disturbance. Their values are what the
@@ -3247,7 +3254,7 @@ in the MCP server, the check box **Control ring around the region** in the Earth
 affected area, the region (e.g. the perimeter of a fire from `burn_severity`), as the EVEREST case studies did:
 
 - **The ring**: the land from `gap` (150 m) to `gap` + `width` (1,500 m) of the affected area, without the land within
-  `gap` of `exclude` (a region: other fires or disturbances) and only inside `within` (a region, e.g. the protected
+  `gap` of `exclude` (a region: other fires or disturbances; or `"effis"`, see below) and only inside `within` (a region, e.g. the protected
   area).
 - **The matching, by strata** (`strata`, by default): the pixels of both areas are grouped in strata of elevation
   (bands of 100 m) and aspect (8 sectors of 45°: north, north-east, east and so on, and the flat pixels apart) of the Copernicus DEM, and the
@@ -3265,6 +3272,22 @@ affected area, the region (e.g. the perimeter of a fire from `burn_severity`), a
   both areas are only those between the percentiles 5 and 95 of the elevation of the affected area (the matching until
   package 0.3.146; `match` also takes the slope). In a fire of 2022 in the south of Spain, that matching left an SMD
   of the elevation of 0.86 (see the balance, below).
+- **The pixels of the analysis** (`pixels` and `scale` in `ring` of the answer): the strata keep only a part of the ring
+  and, with coarse data, very few are left. In Sierra Bermeja (2021, `{"effis_id": 55350}`), the default ring without the
+  other fires has 13 pixels of 500 m of the ET of MODIS, and one of 1,500 m from 1,000 m, none. With fewer than 30, a
+  warning proposes a wider ring, counted first in Earth Engine (the number of pixels does not always grow with the width,
+  so it is not extrapolated); without any, the computation stops with an error. Thirty is a rule of thumb, not a
+  guarantee: neighbouring pixels are alike, so that they are fewer independent observations than they look, and a wider
+  ring takes land that differs more (look at the balance). A scale of 30 m does not help MODIS: it repeats the same pixel
+  of 500 m.
+- **The gap and the pixel**: with a `gap` smaller than the pixel, those of the edge mix burnt and unburnt land, and the
+  control carries part of the fire: a warning asks for a `gap` of a pixel at least.
+- **The other fires**: when the region is a burnt area of EFFIS (`effis_id`), the others of the period that touch the
+  ring are looked for in EFFIS, and a warning gives their IDs ready for `exclude`. In Sierra Bermeja, the fire of 2022
+  (203085, 5,042 ha) touches that of 2021: leaving it inside a ring of 6,000 m lowers the annual ET of the control in 2022,
+  against the median of 2018-2020, from −11 % to −15 % (MODIS, 188 and 204 pixels). With `exclude: "effis"` all of them are left out and the answer says which; the assistant does it by itself.
+  EFFIS lacks some small fires and those before its first year, and if it does not answer a warning says so and the
+  computation goes on. The Earth Engine app cannot ask EFFIS.
 - **What it gives**: the series of the affected area, of the ring and of their difference (`affected - control`) in
   `time_series`, and the metrics of the three in `recovery_metrics`; `control_ring` (`monitoreo ring`,
   `mo_control_ring()`) writes both areas to a GeoPackage, with their hectares and the where that matches them.
@@ -3288,7 +3311,7 @@ with 8 sectors, by 0.03 (and the elevation by 0.01). So every analysis with the 
   units, and it does not depend on the number of pixels (a test does: with thousands of pixels, any tiny difference is
   "significant"). It is the balance diagnostic of matched observational studies
   ([Austin 2009](https://doi.org/10.1002/sim.3697); [Stuart 2010](https://doi.org/10.1214/09-STS313)). An |SMD| above
-  0.25 warns of an imbalance that the difference affected − control may carry: narrow the ring, add conditions (a land
+  0.25 warns of an imbalance that the difference affected − control may carry: try another width of the ring, add conditions (a land
   cover, the slope) or use another control.
 - **The fit before the event** (`pre_fit` in the answer of `recovery_metrics` with a control, with the ring or in each
   pair of `pairs`; a line under the table in the app): a BACI design (Before-After Control-Impact,

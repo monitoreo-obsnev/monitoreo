@@ -334,8 +334,13 @@ dock.zones_on.setChecked(True)
 pick(dock.step, 'monthly')
 dock.ring_on.setChecked(True)
 dock.ring_gap.setValue(200)
+assert dock.ring_exclude.isEnabled()
 call = roundtrip('series', lambda: (dock.ring_on.setChecked(False), dock.ring_gap.setValue(150)))
 assert call[1]['ring'] == {'gap': 200.0, 'width': 1500.0} and dock.ring_on.isChecked()
+dock.ring_exclude.setText('203085, 50364')  # the other fires
+call = roundtrip('series', lambda: dock.ring_exclude.setText(''))
+assert call[1]['ring']['exclude'] == {'effis_id': [203085, 50364]} and dock.ring_exclude.text() == '203085, 50364'
+dock.ring_exclude.setText('')
 dock.anomaly_start.setText('2018-01-01')
 dock.anomaly_end.setText('2020-12-31')
 dock.anomaly_threshold.setValue(2)

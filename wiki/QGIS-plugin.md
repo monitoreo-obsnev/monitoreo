@@ -365,8 +365,9 @@ or the assistant).
 
 **Control ring** (in the row of **Line per year**), with its **gap** and **width** in metres (150 and 1500 by default),
 also computes the series of a ring around the region, outside it, as a control with the same filters (a second line;
-`ring` in the parameters; not with **Compare with** or **Line per year**). See
-[Concepts](Concepts#the-control-ring).
+`ring` in the parameters; not with **Compare with** or **Line per year**). **Leave out of the ring** removes the other fires: `effis` for all the other burnt areas of EFFIS in
+the ring (with one of EFFIS as the region), their IDs (`203085, 50364`, those that the warning gives) or a region in
+JSON. See [Concepts](Concepts#the-control-ring).
 
 ### 6. Trends
 

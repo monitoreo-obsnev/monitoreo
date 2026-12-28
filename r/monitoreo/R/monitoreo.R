@@ -1240,7 +1240,9 @@ mo_sf <- function(x, name = NULL) {
 #' @param chart optional path of a PNG chart.
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}) with the affected area
 #'   (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
-#'   strata of elevation and aspect, and of their difference (region "affected - control").
+#'   strata of elevation and aspect, and of their difference (region "affected - control"). It warns when the ring has
+#'   fewer than 30 pixels at the scale of the analysis (and stops without any), when its gap is smaller than the
+#'   pixel, and of the other fires of EFFIS inside it.
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
 #'   a valid value; with \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
@@ -1435,7 +1437,9 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
 #' @param region the affected area (see \code{mo_params}).
 #' @param gap metres between the affected area and the ring (default 150).
 #' @param width width of the ring in metres (default 1500).
-#' @param exclude optional region left out of the ring (with \code{gap} around it).
+#' @param exclude optional region left out of the ring (with \code{gap} around it): other fires, e.g.
+#'   \code{list(effis_id = 203085)}; or \code{"effis"}, with a burnt area of EFFIS as the region: all the other burnt
+#'   areas of EFFIS in the ring.
 #' @param within optional region the ring stays inside.
 #' @param match fixed layers whose percentiles 5 and 95 in the affected area also keep the pixels: \code{"ELEVATION"}
 #'   and/or \code{"SLOPE"} (default none with strata, \code{"ELEVATION"} without them).
@@ -1444,7 +1448,8 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
 #'   \code{list(elevation_step = 100, aspect_classes = 4)}, or \code{FALSE} (no strata: only \code{match}).
 #' @return A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
 #'   affected area and the ring), match, strata (the strata kept, the share of the affected pixels left out,
-#'   dropped_share, and the control pixels kept), balance (of elevation, slope and northness: the means of both areas and their
+#'   dropped_share, and the control pixels kept), fires (the other burnt areas of EFFIS inside the ring), excluded (those
+#'   that "effis" left out), balance (of elevation, slope and northness: the means of both areas and their
 #'   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
 #'   and credits.
 #' @examples

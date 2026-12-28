@@ -221,7 +221,8 @@ CSV). Con
   y las métricas de Marcos et al. (2023), con el periodo, la temporada, la métrica, el estadístico y los filtros del
   panel. El control (opcional): **Use this region as the control** con otra región elegida, o **Control ring around
   the region** (anillo de control alrededor de la región, con **Gap (m)** y **Width (m)**), uno u otro; con él, también
-  la serie del control y la diferencia afectada − control (BACI). La misma casilla del anillo está en **Time series**
+  la serie del control y la diferencia afectada − control (BACI); la app avisa si al anillo le quedan menos de 30
+  píxeles y propone uno más ancho, pero no puede buscar otros incendios dentro. La misma casilla del anillo está en **Time series**
   (ver [Conceptos](Conceptos#recuperación-tras-una-perturbación)). El mapa de la recuperación en cada píxel no está en
   la app. Sus parámetros (`recovery_metrics`) guardan el evento, el paso, la métrica, el estadístico, los años de
   referencia, el equilibrio y el anillo; un control elegido como otra región no se guarda (es una región dibujada).

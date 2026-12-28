@@ -144,7 +144,7 @@ var rows = [];
 ['affected', 'control'].forEach(function (g, k) {
 	for (var m = 1; m <= 12; m++) {
 		rows.push({properties: {region: g, date: '2025-' + (m < 10 ? '0' : '') + m + '-01', value: 0.5 + m / 100 - k / 10,
-			n_pixels: 4, n_images: 1}});
+			n_pixels: 400, n_images: 1}});
 	}
 });
 var ringInfo = {ha: {affected: 812.3, control: 6120}, match: {},
@@ -231,7 +231,7 @@ rows = [];
 	for (var y = 2017; y <= 2025; y++) for (var m = 1; m <= 12; m++) {
 		var after = y > 2021 || (y === 2021 && m > 7);
 		rows.push({properties: {region: g, date: y + '-' + (m < 10 ? '0' : '') + m + '-01',
-			value: 0.6 + 0.1 * Math.sin(m / 2) - (after && !k ? 0.3 : 0) + ((y * 12 + m) % 5) / 100, n_pixels: 4,
+			value: 0.6 + 0.1 * Math.sin(m / 2) - (after && !k ? 0.3 : 0) + ((y * 12 + m) % 5) / 100, n_pixels: 400,
 			n_images: 1}});
 	}
 });

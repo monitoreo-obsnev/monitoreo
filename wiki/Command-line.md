@@ -606,7 +606,9 @@ monitoreo recovery-map NDVI --sensor Landsat --region '{"file": "lanjaron_2005.g
 
 Without `--ring`, the control is another polygon of the region (`--affected` and `--control`, their names), and
 several pairs go in `--pairs`. `--ring-gap`, `--ring-width`, `--ring-exclude`, `--ring-within` and `--ring-match`
-change the ring, which `monitoreo series --ring` also gives. `recovery` and `recovery-map` also take data of Earth
+change the ring, which `monitoreo series --ring` also gives. `--ring-exclude effis` leaves out the other burnt areas of EFFIS in the
+ring, when the region is one of them (`{"effis_id": 55350}`), or give their IDs: `--ring-exclude '{"effis_id": [203085]}'`
+(see [Concepts](Concepts#the-control-ring)). `recovery` and `recovery-map` also take data of Earth
 Engine by its ID (`--collection`, `--band`..., see below). `--direction decrease` (or `increase`) gives the direction of
 the change when it is known, instead of that of the first year after the event, which a winter with snow can turn
 (see [Concepts](Concepts#recovery-after-a-disturbance)).
