@@ -96,6 +96,16 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The control ring counts its pixels at the scale of the analysis: a warning below 30, with a wider ring already tried that has enough, and an error without any, instead of an empty series. With MODIS it no longer proposes a scale of 30 m.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when the gap of the control ring is smaller than the pixel, whose edge pixels mix burnt and unburnt land.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: With a burnt area of EFFIS as the region, a warning names the other fires of EFFIS inside the control ring, with their IDs ready for `exclude`; `exclude` also takes `"effis"`, which leaves out all of them. The search of EFFIS by place starts in 2016, and a warning says so for earlier periods.
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The map of the recovery gives no `beyond_null` when its control ring has fewer than 30 pixels: with one, every pixel was beyond the null distribution.
+- **Assistant**: It leaves the other fires of EFFIS out of the control ring by itself, and says which.
+- **QGIS plugin**: The control ring has a field for what to leave out of it (the other fires): `effis`, the IDs of EFFIS or a region.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The share recovered is empty when the impact is within 1 MAD of the reference median, instead of values such as 1030 %.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics of a series warn of a reference of fewer than 5 years, as the map of the recovery did.
+
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
 - **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of EFFIS in a whole country given as a region (`{"country": "ESP"}`) come in seconds, not minutes, and without Earth Engine: they are those that EFFIS records in the country, now also those of 2000 to 2015.
@@ -117,14 +127,6 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the snow cover frequency (SCF) of a season, a year or a month has data in only a part of its days, and another one when the period cuts the first or the last year of an annual series without a season, of the SCD, the SCF or a sum. They are not left out.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warnings of the incomplete sums name the variable («The sum of PRECIP (TerraClimate) over...»).
 - **Field app**: Version 0.5.16, with the changes above.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The control ring counts its pixels at the scale of the analysis: a warning below 30, with a wider ring already tried that has enough, and an error without any, instead of an empty series. With MODIS it no longer proposes a scale of 30 m.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when the gap of the control ring is smaller than the pixel, whose edge pixels mix burnt and unburnt land.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: With a burnt area of EFFIS as the region, a warning names the other fires of EFFIS inside the control ring, with their IDs ready for `exclude`; `exclude` also takes `"effis"`, which leaves out all of them. The search of EFFIS by place starts in 2016, and a warning says so for earlier periods.
-- **Python package, Command line, MCP server, Assistant, R package** (fix): The map of the recovery gives no `beyond_null` when its control ring has fewer than 30 pixels: with one, every pixel was beyond the null distribution.
-- **Assistant**: It leaves the other fires of EFFIS out of the control ring by itself, and says which.
-- **QGIS plugin**: The control ring has a field for what to leave out of it (the other fires): `effis`, the IDs of EFFIS or a region.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The share recovered is empty when the impact is within 1 MAD of the reference median, instead of values such as 1030 %.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics of a series warn of a reference of fewer than 5 years, as the map of the recovery did.
 
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169
 
