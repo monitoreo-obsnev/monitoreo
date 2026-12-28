@@ -546,9 +546,8 @@ def test_unit_of_the_sums():
 		assert catalog.unit_of(unit, 'sum') == catalog.unit_of(unit, 'SUM') == total, unit
 		assert catalog.unit_of(unit, 'max') == unit
 	assert catalog.unit_of('mm h-1', 'sum') == 'mm h-1' and catalog.unit_of('kg m-2 s-1', 'sum') == 'kg m-2 s-1'
-	# the units of the catalog keep their own: its ET (a total of 8 days) and LE are as they were
-	assert catalog.unit_of('[kg/m²/8 days]', 'sum') == '[kg/m²/8 days]' and catalog.unit_of('[J/m²/day]', 'sum') == \
-		'[J/m²]'
+	# those of the catalog: its ET (a total of 8 days) and its LE (a mean rate per day)
+	assert catalog.unit_of('[kg/m²/8 days]', 'sum') == '[kg/m²]' and catalog.unit_of('[J/m²/day]', 'sum') == '[J/m²]'
 	spec = services.make_spec(collection='UCSB-CHG/CHIRPS/PENTAD', band='precipitation', start='2020-01-01',
 	                          end='2020-12-31', metric='sum', unit='mm/pentad')  # as describe_asset gives it
 	assert spec['unit'] == 'mm (5 day)-1' and services._unit(spec) == 'mm' and variable.describe(spec)['udunits'] == 'mm'

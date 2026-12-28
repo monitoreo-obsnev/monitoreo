@@ -43,6 +43,7 @@ LANDSAT = 'LANDSAT'  # the collection of the catalog with Landsat 5, 7, 8 and 9 
 LEVEL = re.compile(r'\bLevel[- ]?\d[A-Za-z0-9]*(?: \([A-Za-z]+\))?')
 LONG_TITLE = 70  # characters: a longer title is shortened to the part before its subtitle (see title)
 STEP_DAYS = {'daily': 1, 'monthly': 31, 'yearly': 366, 'annual': 366}  # the days that an image of each 'tr' covers
+WHOLE_SUM = 0.95  # a sum with a smaller fraction of its images on each pixel is incomplete (see mark_partial): a convention
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
 
 
@@ -588,6 +589,50 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
 	return out if total else []
 
 
+def _filters_text(spec):
+	from . import variable
+	names = {'view_zenith': 'view zenith angle'}
+	on = [names.get(f, f) for f in variable.filtered_sum(variable.with_metric(spec, 'sum'))]
+	return f"the pixel filter{'s' if len(on) > 1 else ''} ({', '.join(on)})"
+
+
+FILTERED_ADVICE = ' Use the mean, or turn the filters off if the images are good without them.'
+
+
+def mark_partial(spec, rows, steps, left=(), left_out=False):
+	"""The ROWS of a series of SPEC over STEPS ([(first day, day after the last)]) with partial (1) in those whose total
+	is incomplete: the steps of LEFT (their first days: those of partial_sums) and those whose pixel filters leave less than
+	WHOLE_SUM of the images of the sum (observed, see timeseries.table), which a warning names; with LEFT_OUT (the
+	anomalies, the recovery, the trends and the comparisons), without their value. The other rows as they are."""
+	low = [r for r in rows if r.get('observed') is not None and r['observed'] < WHOLE_SUM
+	       and str(r['date'])[:10] not in left and r.get('value') is not None]
+	if low:
+		dates = {str(r['date'])[:10] for r in low}
+		some = len({(r['region'], str(r['date'])[:10]) for r in low}) < len(
+			{(r['region'], str(r['date'])[:10]) for r in rows if str(r['date'])[:10] in dates})
+		_warn(f"The sum of {_name_of(spec)} over {_step_names([s for s in steps if s[0] in dates])} adds only a part of its "
+		      f"images{' in some regions' if some else ''} ({min(r['observed'] for r in low):.0%} of those of each pixel in the "
+		      f"lowest): {_filters_text(spec)} removed the others, so it is lower than the total"
+		      f"{': it is left out.' if left_out else ': do not read it as a decrease.'}{FILTERED_ADVICE}")
+	marked = {id(r) for r in low}
+	return [dict(r, partial=1, **({'value': None} if left_out else {}))
+	        if id(r) in marked or str(r['date'])[:10] in left else r for r in rows]
+
+
+def filtered_warning(spec, left_out=False):
+	"""Warn that a map of the sum of SPEC adds only the images that its pixel filters leave on each pixel
+	(variable.filtered_sum), or, with LEFT_OUT, that each pixel is without the steps with less than WHOLE_SUM of them (the
+	maps of the trends, the comparisons, the recovery and the breaks); nothing if no filter takes images out."""
+	from . import variable
+	if not variable.filtered_sum(spec):
+		return None
+	if left_out:
+		return _warn(f'The sum of {_name_of(spec)} leaves out, on each pixel, the steps in which {_filters_text(spec)} removed '
+		             f'more than {1 - WHOLE_SUM:.0%} of the images.{FILTERED_ADVICE}')
+	return _warn(f'The sum of {_name_of(spec)} adds only the images that {_filters_text(spec)} left on each pixel, so it is '
+	             f'lower than the total where more were removed.{FILTERED_ADVICE}')
+
+
 def _days_with_data(spec, entry, today=None):
 	"""(the data of SPEC, with the ENTRY of the catalog or None, their first day, their last day until TODAY), 'YYYY-MM-DD';
 	the days None without known dates."""
@@ -755,7 +800,25 @@ def check(spec, entry=None, today=None):
 	out = [_warn(w) for w in found]
 	crossed = sensors_warning(spec, entry)
 	stripes = landsat7_warning(spec, entry)
-	return out + [w for w in (crossed, stripes) if w]
+	provisional = not_filled_warning(spec, entry)
+	return out + [w for w in (crossed, stripes, provisional) if w]
+
+
+def not_filled_warning(spec, entry):
+	"""The warning that a part of the period of SPEC of the variable ENTRY has images whose gaps are not filled yet (the ET
+	and the LE of MODIS after the last image of MOD16A2GF: sensors.GAP_FILLED), whose values will change a little; None if
+	not."""
+	from . import composite, sensors
+	if entry is None or entry.get('col') not in sensors.GAP_FILLED or not spec.get('period'):
+		return None
+	(filled, _, last), (recent, _, _) = parts(entry)
+	after = min(dt.date.fromisoformat(last) + dt.timedelta(days=step_days(entry)), dt.date(int(last[:4]) + 1, 1, 1))
+	if all(b <= after for _, _, b in composite.windows(spec['period'], spec.get('season'))):
+		return None
+	return _warn(f"The values of {entry['index']} ({entry['sensor']}) from {after.isoformat()} on are provisional: they come from "
+	             f'{recent}, without the gaps left by the clouds filled, and those before from {filled}, with them filled, which '
+	             'is made once a year. Their annual value may change by some 5 %, and that of a month by more: do not read a '
+	             'small change there as real.')
 
 
 def landsat7_warning(spec, entry):

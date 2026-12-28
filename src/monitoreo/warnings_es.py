@@ -212,6 +212,26 @@ def _nothing(m):
 	        '(con pocos años solo se ven las fuertes).')
 
 
+_ADVICE = r' Use the mean, or turn the filters off if the images are good without them\.'
+_ADVICE_ES = ' Usa la media, o quita los filtros si las imágenes son buenas sin ellos.'
+_FILTER_NAMES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles',
+                 'view zenith angle': 'ángulo cenital de visión'}
+
+
+def _filters(text):
+	"""The pixel filters of a sum (coverage._filters_text) as the subject of «quitar»: «los filtros por píxel (...) quitaron»."""
+	names = [_FILTER_NAMES.get(f, f) for f in text.split(', ')]
+	return (f"los filtros por píxel ({', '.join(names)}) quitaron" if len(names) > 1 else
+	        f'el filtro por píxel ({names[0]}) quitó')
+
+
+def _filtered_sum(m):
+	some = ' en algunas regiones' if m['some'] else ''
+	return (f"La suma de {m['v']} de {_steps(m)} solo suma una parte "
+	        f"de sus imágenes{some} (el {m['p'][:-1]} % de las de cada píxel en la más baja): {_filters(m['f'])} las demás, así "
+	        f"que es menor que el total: {'se deja fuera' if m['out'] else 'no lo leas como un descenso'}.{_ADVICE_ES}")
+
+
 RULES = [  # (the English text whole, a regular expression; the Spanish one, a template or a function of its match)
 	# monitoreo.coverage: the dates, the filters and the sensors of the data
 	(rf'the aerosols filter, on, may remove much of the water that (?P<index>.+?) measures: .+ turn it off: {_OFF}', _water),
@@ -233,6 +253,24 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(rf'The sum of (?P<v>.+) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of '
 	 r'(?P<data>.+), so it is lower than that of the whole step(?:(?P<out>: it is left out\.)|: do not read it as a '
 	 r'decrease\.)', _part),
+	(rf'The sum of (?P<v>.+) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? adds only a part of its images'
+	 r'(?P<some> in some regions)? \((?P<p>\d+%) of those of each pixel in the lowest\): the pixel filters? \((?P<f>[^)]+)\) '
+	 rf'removed the others, so it is lower than the total(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.){_ADVICE}',
+	 _filtered_sum),
+	(rf'The sum of (?P<v>.+) leaves out, on each pixel, the steps in which the pixel filters? \((?P<f>[^)]+)\) removed more '
+	 rf'than (?P<p>\d+%) of the images\.{_ADVICE}',
+	 lambda m: f"La suma de {m['v']} deja fuera, en cada píxel, los pasos en los que {_filters(m['f'])} más del "
+	           f"{m['p'][:-1]} % de las imágenes.{_ADVICE_ES}"),
+	(rf'The sum of (?P<v>.+) adds only the images that the pixel filters? \((?P<f>[^)]+)\) left on each pixel, so it is lower '
+	 rf'than the total where more were removed\.{_ADVICE}',
+	 lambda m: f"La suma de {m['v']} solo suma las imágenes que quedan en cada píxel ({_filters(m['f'])} las demás), así que "
+	           f'es menor que el total donde quitaron más.{_ADVICE_ES}'),
+	(rf'The values of (?P<v>.+?) from (?P<d>{_DAY}) on are provisional: they come from (?P<new>\S+), without the gaps left by '
+	 r'the clouds filled, and those before from (?P<old>\S+), with them filled, which is made once a year\. Their annual value '
+	 r'may change by some (?P<p>\d+) %, .+',
+	 lambda m: f"Los valores de {m['v']} desde el {m['d']} son provisionales: vienen de {m['new']}, sin rellenar los huecos que "
+	           f"dejan las nubes, y los anteriores de {m['old']}, con ellos rellenos, que se hace una vez al año. Su valor "
+	           f"anual puede cambiar alrededor de un {m['p']} %, y el de un mes, más: no leas ahí un cambio pequeño como real."),
 	(rf'(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), '
 	 r'and (?:(?P<mean>the snow changes along the year: do not compare its mean with that of a whole step\.)|its snow cover '
 	 r'days come only from that part(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',

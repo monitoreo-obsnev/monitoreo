@@ -610,8 +610,19 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   to its last image (December of last year), and after it the 8-day product MOD16A2.061
   ([Running et al., 2021](https://doi.org/10.5067/MODIS/MOD16A2.061)), which in Earth Engine begins in 2021. Until
   November 2026 MonitorEO used only MOD16A2.061, so it had no ET nor LE before 2021.
-- **How to read it**: each value is the total of 8 days; the monthly mean of a series is the mean of those totals, not
-  the total of the month.
+- **How to read it**: each value of ET is the total of the 8 days of its image (5 or 6 in the last one of the year), and
+  each value of LE a mean per day; the monthly mean of a series is the mean of those values, not the total of the month.
+- **The total of a month or a year** is the metric `sum`, in kg/m² (mm of water) for ET and J/m² for LE. Each image gives
+  to a month or a year the days that they share, as if its days were equal, so a month has the total of its own days,
+  whatever the images that begin in it, and the 12 months add up to the year. The LE is multiplied by the days of each
+  image. There is no sum by day (`step='daily'`): an image is of 8 days.
+- **Clouds**: the ET and the LE have no cloud filter, in any metric, because their gaps under the clouds are filled
+  already. Until December 2026 MonitorEO removed those filled values: the ET of 2019 in the Picos de Europa National
+  Park was 467 mm, and it is 611 mm with all its images. The clouds are more frequent when the ET is low, so the annual
+  mean was too high too (by 10 % there, on average from 2001 to 2025).
+- **The last year is provisional**: MOD16A2.061 does not have its gaps filled yet. From 2022 to 2025 its annual mean was
+  0 to 5 % away from that of MOD16A2GF.061 in the Picos de Europa and in Sierra Bermeja, and that of a month up to 13 %: a
+  warning says so.
 - **Beware**: it is a model, not a measurement, with a 500 m pixel: its uncertainty grows at fine scales.
 
 ### LST: Land Surface Temperature
@@ -992,6 +1003,12 @@ region, not of a plot. They have no pixel filters.
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
   The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
   an annual series without a season, only have a warning: choose whole years, or a season.
+- **Sums with pixel filters**: the sum of a variable with [pixel filters](#per-pixel-filters) (e.g. the NDVI of MODIS)
+  adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
+  pixels keep on average less than 95 % of their images has a warning and `partial` 1 in its row and in the CSV; the
+  standardized anomalies, the recovery, the trends and the comparisons leave it out, and their maps do so on each pixel.
+  The map of a sum only has a warning. The 95 % is a convention of MonitorEO. Use the mean, which does not grow with the
+  number of images, or turn the filters off if the images are good without them.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')
@@ -1706,7 +1723,7 @@ Metrics and statistics, for **any continuous variable** of the catalog (all but 
 and `BIOME`): `mean`, `median`, `min`,
 `max`, `std` (standard deviation), `cv` (coefficient of variation, in %) and percentiles `pN` (`p5`, `p25`, `p75`,
 `p95`, `p2.5`...); as a metric, also `sum`, `count` and `mode`. Each row of the time series also carries `n_images`, the
-images of that step, and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
+images of that step (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
 cloudy) is unreliable. The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
 as the metric, the snow cover days (SCD) the metric `days` and the snow melt-out day (SMOD) the metric `melt`, but any statistic over the region and between years; the fixed layers (elevation, slope, TWI,
 WorldClim) have no images nor metric, only the statistics of their map over the region (`region_stats`). The

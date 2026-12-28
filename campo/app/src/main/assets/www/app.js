@@ -1243,14 +1243,16 @@
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params);
     delete params.test;
-    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step); }).warnings;
+    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step); });
     return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         var dust = mo.dustWarning(rows, e);  // steps of the aerosols of MODIS without data
+        // a sum with only a part of its images (its pixel filters took the others)
+        var marked = noted(function () { return mo.markPartial(c.spec, rows, steps, partial.value, false); });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings.concat(partial, dust ? [dust] : []),
-          rows: rows.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage}; })});
+          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : []),
+          rows: marked.value.map(function (x) { return {date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage}; })});
       }, progress, null, true);  // with the coverage of each step
     });
   }
@@ -1282,10 +1284,11 @@
           if (error) return reject(new Error(error));
           try {
             var dust = mo.dustWarning(rows, e);
-            var yearly = mo.withParts(rows, sbins, partial.value);
+            var marked = noted(function () { return mo.withParts(rows, sbins, partial.value, c.spec); });
+            var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, dust ? [dust] : []), first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : []), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year

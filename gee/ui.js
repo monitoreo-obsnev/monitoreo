@@ -3840,6 +3840,13 @@
 		}, count ? null : state.minCoverage, true, state.info.area);  // with the coverage, for the hollow points
 	}
 
+	// mo.markPartial with the warnings of the computation that is running
+	function markedRows(s, rows, steps, left, leftOut) {
+		var out;
+		mo.withNotes(runNotes, function () { out = mo.markPartial(s, rows, steps, left, leftOut); });
+		return out;
+	}
+
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
 	// its period (and season), after the pixel filters: n_images, observations (the mean over the pixels with data of
 	// their valid observations, the metric count), coverage (the fraction of the pixels of the region with at least
@@ -3909,7 +3916,7 @@
 		var id = start(), left = [];
 		function go(steps) {
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
-				series = mo.withoutSteps(series, left);
+				series = markedRows(s, series, steps, left, true);  // the incomplete totals, without a value
 				var named = {}, seen = {}, order = [];  // the features of the same name numbered (as services.anomalies)
 				series.forEach(function (r) {
 					var key = r.region + '|' + r.date;
@@ -4053,12 +4060,15 @@
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
 		var id = start();
+		var left = [];  // the steps with data in only a part of their days
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
+				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
 				if (ring) rows = rows.concat(mo.ringDifference(rows));  // the difference affected - control
 				if (doy) mo.withDoy(rows);  // the year and the day of the year of each step
-				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : []);
+				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : [],
+					rows.some(function (r) { return r.partial; }) ? ['partial'] : []);
 				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
@@ -4073,7 +4083,7 @@
 		}
 		function steps(s, regions, ring) {
 			if (state.step !== 'daily') {
-				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step);  // only its warnings
+				left = mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step);
 				return go(s, mo.seriesBins(s, state.step), regions, ring);
 			}
 			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
@@ -4155,7 +4165,8 @@
 		if (step === 'daily') throw new Error(t('dailyCompare'));
 		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
 		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
-			done(mo.withParts(rows, sbins, left), scale);
+			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
+			done(rows, scale);
 		});
 	}
 
@@ -4577,7 +4588,7 @@
 					if (id !== run) return;
 					if (error) return fail(error);
 					var of = {affected: [], control: []};
-					rows = mo.withoutSteps(rows, left);
+					rows = markedRows(s, rows, steps, left, true);  // without a value
 					rows.forEach(function (r) { (of[r.region] || []).push(r); });
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					try {

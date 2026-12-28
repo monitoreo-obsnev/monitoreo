@@ -36,6 +36,10 @@ snow (see melt). It is one per season: with temporal = 'period' it is the mean o
 with 'annual', the interannual metric of them; 'monthly' and '16-day' are refused, and so are the steps of a time
 series, a trend or an animation shorter than a year (check_step). Without a season, that of MELT_SEASON.
 
+The sum of a variable whose images each cover several days (the ET and the LE of MODIS, 8 days: sensors.image_days) is a
+total of days: each image gives to a window the days that they share (see per_day and shared), as if its days were equal,
+so a month has the total of its days whatever the images that begin in it, and the months add up to the year.
+
 The period is [first day, last day] (both included). A season ['MM-DD', 'MM-DD'] keeps only those days of each year;
 it can cross the new year (['11-01', '02-28']), and then it belongs to the year in which it starts.
 """
@@ -97,7 +101,12 @@ def is_yearly(entry):
 def check_step(metric, step, entry=None):
 	"""Raise ValueError if METRIC is that of the snow melt-out day ('melt'), one per season of each year, or ENTRY, that of
 	the variable in the catalog, has one image per year (is_yearly), and STEP (of a time series, a trend, an animation, or
-	the temporal aggregation of a map) is shorter than a year."""
+	the temporal aggregation of a map) is shorter than a year; also for the sum by days of images of several days."""
+	from . import sensors
+	days = sensors.image_days(entry) if step == 'daily' and _low(metric) == 'sum' else None
+	if days:
+		raise ValueError(f"each image of {entry['index']} ({entry['sensor']}) covers {days[0]} days, so it has no sum by day: "
+		                 "use the step '16-day', 'monthly' or 'annual', or the metric mean")
 	if is_yearly(entry) and step not in ('annual', 'period'):
 		raise ValueError(f"{entry['index']} ({entry['sensor']}) has one image per year: use the step 'annual' (temporal "
 		                 f"'annual' or 'period' for a map; a trend without deseasonalize), not '{step}'")
@@ -361,15 +370,70 @@ def spans(period, season=None):
 	return out
 
 
-def reduce_span(col, metric, start, end, bands=('value',), mosaic=None):
+def per_day(col, days, total):
+	"""The images of COL ('value'), each of DAYS days from its date (fewer in the last one of the year, until 31 December),
+	as their amount per day: divided by their days if they are their TOTAL. With the property until, the end of their days
+	(see shared)."""
+	def one(img):
+		img = ee.Image(img)
+		start = ee.Date(img.get('system:time_start'))
+		n = ee.Date.fromYMD(start.get('year').add(1), 1, 1).difference(start, 'day').min(days)
+		out = img.divide(ee.Image.constant(n)) if total else img
+		return out.toFloat().rename('value').copyProperties(img, ['system:time_start']).set(
+			'until', start.advance(n, 'day').millis())
+	return col.map(one)
+
+
+def sharing(col, start, end, days):
+	"""The images of COL (of per_day, with DAYS) with some of their days between START and END (dates or 'YYYY-MM-DD', END
+	excluded). First by their dates, which Earth Engine knows without computing the images (300 months took minutes)."""
+	first = _day(start)
+	return col.filterDate(_iso(first - dt.timedelta(days=days - 1)), _iso(_day(end))).filter(
+		ee.Filter.gt('until', ee.Date(_iso(first)).millis()))
+
+
+def shared(col, start, end, days):
+	"""The images of COL (of per_day) between START and END (see sharing), each times its days in them."""
+	a, b = ee.Date(_iso(_day(start))).millis(), ee.Date(_iso(_day(end))).millis()
+
+	def one(img):
+		img = ee.Image(img)
+		n = ee.Number(img.get('until')).min(b).subtract(ee.Number(img.get('system:time_start')).max(a)).divide(86400000)
+		return img.multiply(ee.Image.constant(n)).toFloat().rename('value')
+	return sharing(col, start, end, days).map(one)
+
+
+def share(col, every, start, end, days=None):
+	"""ee.Image ('value') of the fraction (0 to 1) of the images of each pixel between START and END (END excluded) that have
+	a value in COL: those of EVERY, the same collection without its pixel filters; or, with DAYS (images of per_day), the
+	fraction of the days. Masked where COL has none (water, or a pixel out of the area)."""
+	if days:
+		ones = col.map(lambda i: ee.Image(i).mask().selfMask().toFloat().rename('value').copyProperties(
+			ee.Image(i), ['system:time_start', 'until']))
+		return _reduce(shared(ones, start, end, days), 'sum').divide((_day(end) - _day(start)).days).rename('value')
+	seen, of = (_reduce(c.filterDate(_iso(_day(start)), _iso(_day(end))), 'count') for c in (col, every))
+	return seen.updateMask(seen.gt(0)).divide(of).toFloat().rename('value')
+
+
+def reduce_span(col, metric, start, end, bands=('value',), mosaic=None, days=None):
 	"""Image of the images of COL between START and END (dates or 'YYYY-MM-DD', END excluded) reduced with METRIC (see
 	_reduce), or, for the snow cover days ('days'), their days (see days), and for the snow melt-out day ('melt'),
-	its day (see melt): the reduction of the images of a window, in every tool (maps, series, trends, animations)."""
+	its day (see melt): the reduction of the images of a window, in every tool (maps, series, trends, animations). With
+	DAYS, COL is of per_day (images of several days each), and its sum that of the days of the window (see shared)."""
+	if days and _low(metric) == 'sum':
+		return _reduce(shared(col, start, end, days), 'sum')
 	if is_days(metric) or is_melt(metric):
 		if len(tuple(bands)) > 1:
 			raise ValueError(f"the snow {'cover days have' if is_days(metric) else 'melt-out day has'} no true colour")
 		return days(col, start, end) if is_days(metric) else melt(col, start, end)
 	return _reduce(col.filterDate(_iso(_day(start)), _iso(_day(end))), metric, bands, mosaic)
+
+
+def whole(img, col, every, start, end, days=None):
+	"""IMG, the sum of the images of COL between START and END, masked where less than coverage.WHOLE_SUM of them have a value
+	(see share); IMG as it is without EVERY."""
+	from . import coverage
+	return img if every is None else img.updateMask(share(col, every, start, end, days).gte(coverage.WHOLE_SUM))
 
 
 def date_filter(wins):
@@ -385,9 +449,12 @@ def _mosaic(metric, bands):
 	return m if len(bands) > 1 and m in MOSAICS else None
 
 
-def composite(col, metric, temporal='period', interannual='mean', period=None, season=None, bands=('value',)):
+def composite(col, metric, temporal='period', interannual='mean', period=None, season=None, bands=('value',), days=None,
+              every=None):
 	"""One image of the collection COL of images of PERIOD, aggregated as described in the docstring of the module:
-	images with one band, 'value', or with BANDS, the variable ('value') and its true colour (red, green, blue)."""
+	images with one band, 'value', or with BANDS, the variable ('value') and its true colour (red, green, blue). DAYS: see
+	reduce_span. With EVERY (see share), without the years or months of each pixel with less than coverage.WHOLE_SUM of
+	their images."""
 	if temporal not in TEMPORAL:
 		raise ValueError(f"unknown temporal aggregation {temporal}: use {', '.join(TEMPORAL)}")
 	bands = tuple(bands)
@@ -396,7 +463,13 @@ def composite(col, metric, temporal='period', interannual='mean', period=None, s
 	season = season or (MELT_SEASON if is_melt(metric) else None)
 	wins = windows(period, season)
 	red, mosaic = metric, _mosaic(metric, bands)
+
+	def span(a, b):
+		return whole(reduce_span(col, red, a, b, bands, mosaic, **({'days': days} if days else {})), col, every, a, b, days)
+
 	if temporal == 'period':
+		if days and _low(metric) == 'sum':  # each season has its days
+			return _reduce(ee.ImageCollection.fromImages([span(ws, we) for _, ws, we in wins]), 'sum')
 		if is_days(metric) or is_melt(metric):  # the mean of those of each season or year (see the docstring)
 			each = [reduce_span(col, metric, a, b, bands) for a, b in spans(period, season)]
 			return _reduce(ee.ImageCollection.fromImages(each), 'mean')
@@ -404,12 +477,12 @@ def composite(col, metric, temporal='period', interannual='mean', period=None, s
 	check_metric(interannual)
 	red2, mosaic2 = interannual, _mosaic(interannual, bands)
 	if temporal == 'annual':
-		years = [reduce_span(col, red, ws, we, bands, mosaic) for _, ws, we in wins]
+		years = [span(ws, we) for _, ws, we in wins]
 		return _reduce(ee.ImageCollection.fromImages(years), red2, bands, mosaic2)
 	parts = {}
 	for win in wins:
 		for month, bs, be in bins(win, temporal):
-			parts.setdefault(month, []).append(reduce_span(col, red, bs, be, bands, mosaic))
+			parts.setdefault(month, []).append(span(bs, be))
 	months = [_reduce(ee.ImageCollection.fromImages(imgs), red2, bands, mosaic2) for _, imgs in sorted(parts.items())]
 	# the snow cover days of a season are those of its months, summed
 	return _reduce(ee.ImageCollection.fromImages(months), 'sum' if is_days(metric) else 'mean', bands)
