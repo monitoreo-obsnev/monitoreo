@@ -802,6 +802,35 @@ def missing(name, value, reason):
 	return {'name': name, 'value': value, 'reason': reason}
 
 
+def exclude_text(value):
+	"""What a control ring leaves out (exclude: a region, 'effis' or none) as the panel writes it: '', 'effis', the IDs of
+	burnt areas of EFFIS ('203085, 50364') or the region in JSON."""
+	if not value or isinstance(value, str):
+		return value or ''
+	if set(value) == {'effis_id'}:
+		ids = value['effis_id']
+		return ', '.join(str(i) for i in (ids if isinstance(ids, (list, tuple)) else [ids]))
+	return json.dumps(value, ensure_ascii=False)
+
+
+def exclude_of(text):
+	"""The exclude of the control ring (control.check) of the TEXT of the panel (exclude_text); ValueError if it is none of
+	them."""
+	text = text.strip()
+	if not text or text.lower() == ring_control.EFFIS:
+		return text.lower() or None
+	if re.fullmatch(r'\d+(\s*[,;\s]\s*\d+)*', text):
+		return {'effis_id': [int(i) for i in re.findall(r'\d+', text)]}
+	try:
+		value = json.loads(text)
+	except ValueError:
+		value = None
+	if not isinstance(value, dict):
+		raise ValueError('Leave out of the ring: write effis (all the other fires of EFFIS in the ring), the IDs of burnt '
+		                 'areas of EFFIS with commas (203085, 50364) or a region in JSON')
+	return value
+
+
 def breaks_text(breaks):
 	"""The breaks of some parameters (a list of numbers, or their text) as the panel writes them: '1500, 2000'."""
 	if isinstance(breaks, (list, tuple)):
@@ -2087,6 +2116,13 @@ class MonitorEODock(QDockWidget):
 		row.addWidget(self.ring_width)
 		row.addStretch()
 		f.addRow(tr('Control ring'), info(row, HELP['ring']))
+		self.ring_exclude = QLineEdit()  # the other fires (the exclude of the ring)
+		self.ring_exclude.setPlaceholderText(tr('other fires: effis, or their IDs (203085, 50364)'))
+		self.ring_exclude.setToolTip(tr('Land that is not a control: effis for all the other burnt areas of EFFIS in the ring '
+		                                '(with a burnt area of EFFIS as the region), or the IDs that the warning gives'))
+		self.ring_exclude.setEnabled(False)
+		self.ring_on.toggled.connect(self.ring_exclude.setEnabled)
+		f.addRow(tr('Leave out of the ring'), info(self.ring_exclude, HELP['ring_exclude']))
 		chart = Section('Chart', summary=self.chart_summary)
 		self.chart_box = chart
 		f.addRow(chart)
@@ -3574,18 +3610,19 @@ class MonitorEODock(QDockWidget):
 		return out
 
 	def put_ring(self, value, given, name):
-		"""The control ring of the series or the recovery VALUE (True or {gap, width}; none: unchecked)."""
+		"""The control ring of the series or the recovery VALUE (True or {gap, width, exclude}; none: unchecked)."""
 		if not value:
 			self.ring_on.setChecked(False)
 			return []
 		ring = ring_control.check(value)
-		out = [missing(f'{name}.{k}', ring[k], 'the panel computes the ring without exclude or within') for k in ('exclude', 'within') if ring.get(k)]
+		out = [missing(f'{name}.within', ring['within'], 'the panel computes the ring without within')] if ring['within'] else []
 		usual = ring_control.check(True)  # what the panel computes: the strata of elevation and aspect, without match
 		out += [missing(f'{name}.{k}', ring[k], 'the panel matches the pixels of the ring by strata of elevation and '
 		                'aspect') for k in ('match', 'strata') if ring[k] != usual[k]]
 		self.ring_on.setChecked(True)
 		self.ring_gap.setValue(float(ring['gap']))
 		self.ring_width.setValue(float(ring['width']))
+		self.ring_exclude.setText(exclude_text(ring['exclude']))
 		return out
 
 	def put_anomaly_reference(self, value, given, name):
@@ -4694,10 +4731,13 @@ class MonitorEODock(QDockWidget):
 		return names
 
 	def ring_args(self):
-		"""{'ring': {gap, width}} (in metres) when Control ring is checked, else {}."""
+		"""{'ring': {gap, width}} (in metres; with exclude, if there is something to leave out) when Control ring is checked, else {}."""
 		if not self.ring_on.isChecked():
 			return {}
 		ring = {'gap': self.ring_gap.value(), 'width': self.ring_width.value()}
+		exclude = exclude_of(self.ring_exclude.text())
+		if exclude:
+			ring['exclude'] = exclude
 		ring_control.check(ring)  # before Earth Engine
 		return {'ring': ring}
 

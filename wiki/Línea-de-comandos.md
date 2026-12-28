@@ -128,12 +128,12 @@ SITE_ID    NAME                       DESIG                                     
 555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
 ```
 
-`monitoreo burnt` busca las áreas quemadas de EFFIS (de 2000 a hoy) en una región o un país, de mayor a menor; su
+`monitoreo burnt` busca las áreas quemadas de EFFIS en una región (desde 2016) o un país (desde 2000), de mayor a menor; su
 [perímetro oficial](Conceptos#perímetros-oficiales) es `--region '{"effis_id": ID}'`, y el de una activación de
 Copernicus EMS, `--region '{"ems": "EMSR375"}'`:
 
 ```bash
-monitoreo burnt --region '{"wdpa_id": 555546231}' --start 2010-01-01 --min-area 50
+monitoreo burnt --region '{"wdpa_id": 555546231}' --start 2016-01-01 --min-area 50
 monitoreo burnt --country PT --start 2022-01-01 --end 2022-12-31 --min-area 5000
 ```
 
@@ -617,7 +617,9 @@ monitoreo recovery-map NDVI --sensor Landsat --region '{"file": "lanjaron_2005.g
 
 Sin `--ring`, el control es otro polígono de la región (`--affected` y `--control`, sus nombres), y varias parejas van
 en `--pairs`. `--ring-gap`, `--ring-width`, `--ring-exclude`, `--ring-within` y `--ring-match` cambian el anillo, que
-también da `monitoreo series --ring`. `recovery` y `recovery-map` toman también datos de Earth Engine por su ID
+también da `monitoreo series --ring`. `--ring-exclude effis` deja fuera las demás áreas quemadas de EFFIS del anillo, cuando
+la región es una de ellas (`{"effis_id": 55350}`), o da sus ID: `--ring-exclude '{"effis_id": [203085]}'` (ver
+[Conceptos](Conceptos#el-anillo-de-control)). `recovery` y `recovery-map` toman también datos de Earth Engine por su ID
 (`--collection`, `--band`..., ver abajo). `--direction decrease` (o `increase`) da la dirección del cambio cuando se
 conoce, en lugar de la del primer año tras el evento, que un invierno con nieve puede invertir (ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación)).

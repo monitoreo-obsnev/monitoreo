@@ -628,6 +628,18 @@
             <translation>Anillo de control</translation>
         </message>
         <message>
+            <source>other fires: effis, or their IDs (203085, 50364)</source>
+            <translation>otros incendios: effis, o sus ID (203085, 50364)</translation>
+        </message>
+        <message>
+            <source>Land that is not a control: effis for all the other burnt areas of EFFIS in the ring (with a burnt area of EFFIS as the region), or the IDs that the warning gives</source>
+            <translation>Terreno que no sirve de control: effis para todas las demás áreas quemadas de EFFIS del anillo (con un área quemada de EFFIS como región), o los ID que da el aviso</translation>
+        </message>
+        <message>
+            <source>Leave out of the ring</source>
+            <translation>Excluir del anillo</translation>
+        </message>
+        <message>
             <source>a line per year, over the days of the year</source>
             <translation>una línea por año, sobre los días del año</translation>
         </message>

@@ -82,5 +82,5 @@ def test_the_series_of_a_pixel_marks_the_incomplete_steps():
 	ui = _read('ui.js')
 	body = ui[ui.index('function pixelSeries('):]
 	body = body[:body.index('\n\t}\n')]
-	assert 'mo.markPartial(rows, ls.incomplete)' in body and 'hollowNote(rows' in body
-	assert 'incomplete: incomplete' in ui[ui.index('lastSeries = doy || ring'):][:600]
+	assert 'markedRows(ls.spec, rows, ls.steps, ls.left, false)' in body and 'hollowNote(rows' in body
+	assert 'left: left' in ui[ui.index('lastSeries = doy || ring'):][:600]

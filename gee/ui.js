@@ -235,6 +235,7 @@
 			ringDoy: 'El anillo de control no es para la serie por día del año: desmarca uno de los dos.',
 			ringCompare: 'El anillo de control no es para la comparación de periodos: desmarca uno de los dos.',
 			ringLayer: 'Anillo de control',
+			ringWider: 'El anillo de control tiene pocos píxeles a esta escala: probando anillos más anchos…',
 			ringOnly: 'la app toma el anillo con su separación y anchura (gap, width), sin exclude ni within, emparejado ' +
 				'por estratos de altitud y orientación',
 			recovery: 'Recuperación tras una perturbación', recEvent: 'Fecha del evento (AAAA-MM-DD)',
@@ -684,6 +685,7 @@
 			ringDoy: 'The control ring is not for the series by day of the year: uncheck one of them.',
 			ringCompare: 'The control ring is not for the comparison of periods: uncheck one of them.',
 			ringLayer: 'Control ring',
+			ringWider: 'The control ring has few pixels at this scale: trying wider rings…',
 			ringOnly: 'the app takes the ring with its gap and width, without exclude or within, matched by strata of ' +
 				'elevation and aspect',
 			recovery: 'Recovery after a disturbance', recEvent: 'Date of the event (YYYY-MM-DD)',
@@ -1603,7 +1605,7 @@
 				answered();
 				out.remove(wait);
 				if (error) return out.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
-				mo.markPartial(rows, ls.incomplete);
+				rows = markedRows(ls.spec, rows, ls.steps, ls.left, false);
 				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));
 				if (!rows.some(function (r) { return r.value !== null; })) return out.add(ui.Label(t('queryNoData'), SMALL));
 				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean'));
@@ -3866,6 +3868,13 @@
 		}, count ? null : state.minCoverage, true, state.info.area);  // with the coverage, for the hollow points
 	}
 
+	// mo.markPartial with the warnings of the computation that is running
+	function markedRows(s, rows, steps, left, leftOut) {
+		var out;
+		mo.withNotes(runNotes, function () { out = mo.markPartial(s, rows, steps, left, leftOut); });
+		return out;
+	}
+
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
 	// its period (and season), after the pixel filters: n_images, observations (the mean over the pixels with data of
 	// their valid observations, the metric count), coverage (the fraction of the pixels of the region with at least
@@ -3935,7 +3944,7 @@
 		var id = start(), left = [];
 		function go(steps) {
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
-				series = mo.withoutSteps(series, left);
+				series = markedRows(s, series, steps, left, true);  // the incomplete totals, without a value
 				var named = {}, seen = {}, order = [];  // the features of the same name numbered (as services.anomalies)
 				series.forEach(function (r) {
 					var key = r.region + '|' + r.date;
@@ -3980,7 +3989,7 @@
 			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true, null, step);  // incomplete totals, left out
 			return go(mo.seriesBins(s, step));
 		}
-		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
+		mo.dailyDays(s, state.region.geometry(), state.stepMetric).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
 	}
@@ -4073,38 +4082,42 @@
 		var doy = state.doy && state.step !== 'annual';  // a line per year: not with a value per year
 		if (state.ringOn) {  // its errors before Earth Engine (services.time_series)
 			if (doy) throw new Error(t('ringDoy'));
-			ringOptions();
+			var opts = ringOptions();
 		}
 		if (isProfile()) return computeProfile(e, s);
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
-		var id = start(), incomplete = [];  // the steps with only a part of their days (mo.markPartial)
+		var id = start(), left = [];  // the steps with data in only a part of their days, and the years cut
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
+				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
+				if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, function (w) { shown(rows, scale, w); });
+				shown(rows, scale, []);
+			}, regions);
+			function shown(rows, scale, warnings) {
 				if (ring) rows = rows.concat(mo.ringDifference(rows));  // the difference affected - control
-				mo.markPartial(rows, incomplete);
 				if (doy) mo.withDoy(rows);  // the year and the day of the year of each step
-				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage']
-					.concat(rows.some(mo.partial) ? ['partial'] : [], doy ? ['year', 'doy'] : []);
+				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : [],
+					rows.some(function (r) { return r.partial; }) ? ['partial'] : []);
 				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
-					incomplete: incomplete, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
+					left: left, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
 						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
 					[seriesChart(rows, e, name)]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows)] : [],
-					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], [
+					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], warnings, [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, columns, name, e)]));
-			}, regions);
+			}
 		}
 		function steps(s, regions, ring) {
 			if (state.step !== 'daily') {
-				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step, incomplete);  // its warnings
+				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step, left);  // its warnings
 				return go(s, mo.seriesBins(s, state.step), regions, ring);
 			}
-			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
+			mo.dailyDays(s, (regions || state.region).geometry(), state.stepMetric).evaluate(guardedAsync(id, function (days) {
 				go(s, mo.dailyBins(days), regions, ring);
 			}));
 		}
@@ -4150,6 +4163,27 @@
 		}));
 	}
 
+	// services._check_ring for the panel, once the series ROWS of the ring OPTS (ringOptions) are here: without any pixel
+	// of the control with data at SCALE, an error; else THEN(the labels of the warnings: fewer than mo.RING_MIN_PIXELS, with
+	// a wider ring tried in Earth Engine, and a gap smaller than the pixel). STEPS and METRIC: those of the series
+	function checkedRing(id, opts, rows, steps, metric, scale, then) {
+		var n = mo.ringPixels(rows), gap = mo.ringGapWarning(opts.gap, scale), best = null;
+		function ready(text) {
+			then([text, gap].filter(Boolean).map(function (x) { return ui.Label('⚠ ' + x, WARNING); }));
+		}
+		rows.forEach(function (r) { if (r.n_pixels && (!best || r.n_pixels > best.n_pixels)) best = r; });
+		if (!best || n >= mo.RING_MIN_PIXELS) return ready(null);  // without data in either, the ring is not the problem
+		var span = steps.filter(function (x) { return x[0] === best.date; })[0] || steps[0];
+		message(t('ringWider'));
+		mo.betterRing(state.region, opts, function (where) { return specOf(null, null, null, where); }, metric, scale,
+			state.info.crs, span, guardedAsync(id, function (better) {
+				var text = mo.ringPixelsText(n, scale, opts.gap, opts.width, better);
+				if (!n) throw new Error(text);
+				if (!better) gap = null;  // no width works: neither a wider gap
+				ready(text);
+			}));
+	}
+
 	// The check box of the control ring KEY (of the state) labelled LABEL, with the boxes of its gap and width when it is
 	// on; THEN(on) after a change
 	function ringWidgets(label, key, then) {
@@ -4183,7 +4217,8 @@
 		if (step === 'daily') throw new Error(t('dailyCompare'));
 		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
 		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
-			done(mo.withParts(rows, sbins, left), scale);
+			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
+			done(rows, scale);
 		});
 	}
 
@@ -4594,7 +4629,7 @@
 		mo.checkDates(s, 'recovery metrics');
 		noteDrift(e);
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
-		if (ring) ringOptions();  // its errors before Earth Engine
+		var opts = ring ? ringOptions() : null;  // its errors before Earth Engine
 		var control = ring ? null : state.recoveryControl;
 		if (control && control === state.region) throw new Error(t('recSame'));
 		var steps = mo.seriesBins(s, c[0]);
@@ -4610,15 +4645,21 @@
 					if (id !== run) return;
 					if (error) return fail(error);
 					var of = {affected: [], control: []};
-					rows = mo.withoutSteps(rows, left);
+					rows = markedRows(s, rows, steps, left, true);  // without a value
 					rows.forEach(function (r) { (of[r.region] || []).push(r); });
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
-					try {
-						showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-							c[3], s.season, direction), e, name, scale, c[1], label);
-					} catch (err) {
-						message(err.message || String(err), true);
+					function shown(warnings) {
+						try {
+							showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
+								c[3], s.season, direction), e, name, scale, c[1], label, warnings.concat(short ?
+								[ui.Label('⚠ ' + short, WARNING)] : []));
+						} catch (err) {
+							message(err.message || String(err), true);
+						}
 					}
+					var short = mo.shortReference(c[2], c[0], Boolean(ring || control));
+					if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, shown);
+					shown([]);
 				}, function (k, n) {
 					if (id === run) message(fmt(t('progress'), k, n));
 				}, state.minCoverage, false, state.info.area);
@@ -4663,8 +4704,8 @@
 
 	// The table (the main columns of services.RECOVERY_COLUMNS, all of them in the CSV), the notes, the charts of the
 	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
-	// control ring
-	function showRecovery(r, e, name, scale, ev, ring) {
+	// control ring; WARNINGS, the labels of those of the ring and of the reference
+	function showRecovery(r, e, name, scale, ev, ring, warnings) {
 		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
 			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
@@ -4688,7 +4729,7 @@
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' · ' +
 				fmt(t('recEventIs'), ev)));
 		}
-		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
+		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], warnings || [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 			csvWidget(r.rows, mo.RECOVERY_COLUMNS, name, e)]));
 	}

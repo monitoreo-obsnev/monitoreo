@@ -123,7 +123,7 @@ In **Region** there are these options:
 | **Island at the center of the map** | The island (of more than 1 km²) of the center of the view |
 | **Sea or ocean (IHO)** | Type part of the English name of an ocean or sea (e.g. `Alboran`), click **Search** (or Enter) and choose it in **Sea**: up to 30 of the 101 sea areas of the IHO ([oceans and seas](Concepts#oceans-and-seas)), each with its area and its MRGID (*Alboran Sea · 54,482 km² (MRGID 3324)*), found at once, without Earth Engine |
 | **Sea at the center of the map** | The sea area of the IHO of the center of the view |
-| **Burnt area (EFFIS)** | The official perimeter of a fire of the European Forest Fire Information System: the year of the fire and, if you like, the smallest area (**min. ha**), click **Search** and choose it in **Burnt area** (those that touch the map extent, the largest first, found without Earth Engine: [official perimeters](Concepts#official-perimeters)); in the parameters, `{"effis_id": ...}` |
+| **Burnt area (EFFIS)** | The official perimeter of a fire of the European Forest Fire Information System: the year of the fire (from 2016) and, if you like, the smallest area (**min. ha**), click **Search** and choose it in **Burnt area** (those that touch the map extent, the largest first, found without Earth Engine: [official perimeters](Concepts#official-perimeters)); in the parameters, `{"effis_id": ...}` |
 | **Copernicus EMS activation** | The perimeter of an activation of the Copernicus Emergency Management Service: its code (e.g. `EMSR686`), and optionally the number of an **AOI** (empty: all of them), the **Product** (grading, else the last delineation; or one of them) and a **monitoring** product; in the parameters, `{"ems": {"code": ...}}` |
 
 A whole biome spans continents, so **Biome at the center of the map** keeps its part in the map view (the region
@@ -370,8 +370,9 @@ or the assistant).
 
 **Control ring** (in the row of **Line per year**), with its **gap** and **width** in metres (150 and 1500 by default),
 also computes the series of a ring around the region, outside it, as a control with the same filters (a second line;
-`ring` in the parameters; not with **Compare with** or **Line per year**). See
-[Concepts](Concepts#the-control-ring).
+`ring` in the parameters; not with **Compare with** or **Line per year**). **Leave out of the ring** removes the other fires: `effis` for all the other burnt areas of EFFIS in
+the ring (with one of EFFIS as the region), their IDs (`203085, 50364`, those that the warning gives) or a region in
+JSON. See [Concepts](Concepts#the-control-ring).
 
 ### 6. Trends
 

@@ -893,10 +893,69 @@ def collection(spec, region, res, rgb=False):
 		check_dates(spec)
 		entry = entry_of(spec)
 		start, end = _span(spec)
+		shared = sum_days(spec)
+		if shared:  # the image that begins before the first day and has some of its days in the period
+			start = (dt.date.fromisoformat(start) - dt.timedelta(days=shared - 1)).isoformat()
 		col = sensors.collection(entry, region, start, end, spec['quality'], _resample(spec, res, float(entry['m'])),
 		                         rgb)
+		if shared:
+			col = composite.per_day(col, *sensors.image_days(entry))
 	m = mask(spec, region, res)  # the pixels of the study area to keep, in every image (n_pixels and count too)
 	return col if m is None else col.map(lambda i: ee.Image(i).updateMask(m))
+
+
+def sum_days(spec):
+	"""The days of each image of SPEC when its metric is their sum and each covers several (sensors.image_days: 8, the ET and
+	the LE of MODIS), whose collection is then that of composite.per_day; None if not."""
+	if str(spec.get('metric')).strip().lower() != 'sum' or kind(spec) != 'catalog':
+		return None
+	days = sensors.image_days(entry_of(spec))
+	return days[0] if days else None
+
+
+def with_metric(spec, metric):
+	"""SPEC with METRIC, on which its collection depends (sum_days)."""
+	return spec if spec.get('metric') == metric else dict(spec, metric=metric)
+
+
+def filtered_sum(spec):
+	"""The pixel filters ([names]) that take images out of the sum of SPEC, which is then lower than the total; [] for the
+	other metrics and the data without pixel filters."""
+	if str(spec.get('metric')).strip().lower() != 'sum' or kind(spec) != 'catalog' or is_static(spec):
+		return []
+	entry, quality = entry_of(spec), spec.get('quality')
+	on = [f for f, v in sensors.filters(entry, quality).items()
+	      if v and not (f == 'water' and sensors.permanent_water_of(entry, quality))]
+	if sensors.snow_ndsi_of(entry, quality) is not None and 'snow' not in on:
+		on.append('snow')
+	if sensors.view_zenith_of(entry, quality) is not None:
+		on.append('view_zenith')
+	scene = (quality or {}).get('scene_clouds')
+	if entry['sensor'] in sensors.SCENE_CLOUDS and sensors.fixed_filters(entry) is None and scene is not None and \
+			float(scene) < 100:  # whole scenes
+		on.append('scene_clouds')
+	return on
+
+
+def unfiltered(spec, region, res):
+	"""The collection of SPEC without its pixel filters, to count the images of each pixel (composite.share), or None if they
+	take none out of its sum (filtered_sum)."""
+	if not filtered_sum(spec):
+		return None
+	off = dict(spec.get('quality') or {}, **{f: False for f in sensors.FILTERS}, snow_ndsi=None, scene_clouds=None,
+	           view_zenith='off')
+	if sensors.no_view_zenith(entry_of(spec)):
+		off.pop('view_zenith')
+	return collection(dict(spec, quality=off, where=None, exclude_landcover=None), region, res)
+
+
+def step_image(spec, col, start, end, every=None):
+	"""Image ('value') of the metric of SPEC of the images of COL (its collection) between START and END (END excluded):
+	composite.reduce_span. With EVERY (unfiltered), masked where the pixel filters leave less than coverage.WHOLE_SUM of
+	the images of its sum."""
+	days = sum_days(spec)
+	img = composite.reduce_span(col, spec['metric'], start, end, **({'days': days} if days else {}))
+	return composite.whole(img, col, every, start, end, days)
 
 
 def image(spec, region, res, rgb=False):
@@ -916,8 +975,14 @@ def image(spec, region, res, rgb=False):
 	elif is_static(spec):
 		img = _fixed(_static_spec(spec), res)
 	else:  # its collection is masked already (see collection)
+		more, days = {}, sum_days(spec)
+		if days:
+			more['days'] = days
+		if spec.get('whole') and filtered_sum(spec):  # a comparison: without the years of each pixel with images missing
+			more['every'] = unfiltered(spec, region, res)
+		coverage.filtered_warning(spec, bool(more.get('every')))
 		return composite.composite(collection(spec, region, res), spec['metric'], spec['temporal'],
-		                           spec['interannual'], spec['period'], spec['season'])
+		                           spec['interannual'], spec['period'], spec['season'], **more)
 	m = mask(spec, region, res)
 	return img if m is None else img.updateMask(m)
 

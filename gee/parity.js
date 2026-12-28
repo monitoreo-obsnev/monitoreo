@@ -74,7 +74,7 @@ function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area)
 	mo.series(s, regions, n, metric, stat, scale, crs, sbins.map(function (b) { return [b[2], b[3]]; }),
 		function (error, rows) {
 			if (error) return done(error);
-			done(null, mo.withParts(rows, sbins, left));
+			done(null, mo.withParts(rows, sbins, left, s));
 		}, null, null, false, area);
 }
 

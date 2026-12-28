@@ -172,6 +172,11 @@ var MonitorEO = (function () {
 	// entry E of the variable has one image per year (isYearly), and STEP (of a series, a trend, an animation, or the
 	// temporal aggregation of a map) is shorter than a year
 	function checkStep(metric, step, e) {
+		var several = step === 'daily' && String(metric).trim().toLowerCase() === 'sum' ? imageDays(e) : null;
+		if (several) {
+			throw new Error('each image of ' + e.index + ' (' + e.sensor + ') covers ' + several[0] + ' days, so it has no ' +
+				"sum by day: use the step '16-day', 'monthly' or 'annual', or the metric mean");
+		}
 		if (isYearly(e) && step !== 'annual' && step !== 'period') {
 			throw new Error(e.index + ' (' + e.sensor + ") has one image per year: use the step 'annual' (temporal " +
 				"'annual' or 'period' for a map; a trend without deseasonalize), not '" + step + "'");
@@ -385,10 +390,69 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// composite.per_day: the images of COL ('value'), each of DAYS days from its date (fewer in the last one of the year,
+	// until 31 December), as their amount per day: divided by their days if they are their TOTAL. With the property
+	// until, the end of their days (see shared)
+	function perDay(col, days, total) {
+		return col.map(function (img) {
+			img = ee.Image(img);
+			var start = ee.Date(img.get('system:time_start'));
+			var n = ee.Date.fromYMD(start.get('year').add(1), 1, 1).difference(start, 'day').min(days);
+			var out = total ? img.divide(ee.Image.constant(n)) : img;
+			return out.toFloat().rename('value').copyProperties(img, ['system:time_start'])
+				.set('until', start.advance(n, 'day').millis());
+		});
+	}
+
+	// composite.sharing: the images of COL (of perDay, with DAYS) with some of their days between START and END (END
+	// excluded). First by their dates, which Earth Engine knows without computing the images
+	function sharing(col, start, end, days) {
+		var first = asDate(start);
+		return col.filterDate(iso(addDays(first, 1 - days)), iso(asDate(end)))
+			.filter(ee.Filter.gt('until', ee.Date(iso(first)).millis()));
+	}
+
+	// composite.shared: those images, each times its days between START and END: their sum is the total of these days
+	function shared(col, start, end, days) {
+		var a = ee.Date(iso(asDate(start))).millis(), b = ee.Date(iso(asDate(end))).millis();
+		return sharing(col, start, end, days).map(function (img) {
+			img = ee.Image(img);
+			var n = ee.Number(img.get('until')).min(b).subtract(ee.Number(img.get('system:time_start')).max(a))
+				.divide(86400000);
+			return img.multiply(ee.Image.constant(n)).toFloat().rename('value');
+		});
+	}
+
+	// composite.share: image ('value') of the fraction (0 to 1) of the images of each pixel between START and END (END
+	// excluded) that have a value in COL: those of EVERY, the same collection without its pixel filters; or, with SEVERAL
+	// (images of perDay), the fraction of the days. Masked where COL has none
+	function share(col, every, start, end, several) {
+		if (several) {
+			var ones = col.map(function (i) {
+				return ee.Image(i).mask().selfMask().toFloat().rename('value')
+					.copyProperties(ee.Image(i), ['system:time_start', 'until']);
+			});
+			return reduce(shared(ones, start, end, several), 'sum').divide((asDate(end) - asDate(start)) / 86400000)
+				.rename('value');
+		}
+		var n = [col, every].map(function (c) {
+			return reduce(c.filterDate(iso(asDate(start)), iso(asDate(end))), 'count');
+		});
+		return n[0].updateMask(n[0].gt(0)).divide(n[1]).toFloat().rename('value');
+	}
+
+	// composite.whole: IMG, the sum of the images of COL between START and END, masked where less than WHOLE_SUM of them
+	// have a value (see share); IMG as it is without EVERY
+	function wholeSum(img, col, every, start, end, several) {
+		return every ? img.updateMask(share(col, every, start, end, several).gte(WHOLE_SUM)) : img;
+	}
+
 	// composite.reduce_span: image of the images of COL between START and END (dates or 'YYYY-MM-DD', END excluded)
 	// reduced with RED (see reduce), or, for the snow cover days ('days'), their days (see days), and for the snow
-	// melt-out day ('melt'), its day (see melt)
-	function reduceSpan(col, red, start, end, bands, mosaic) {
+	// melt-out day ('melt'), its day (see melt). With SEVERAL, COL is of perDay (images of several days each), and its
+	// sum that of the days of the window (see shared)
+	function reduceSpan(col, red, start, end, bands, mosaic, several) {
+		if (several && String(red).trim().toLowerCase() === 'sum') return reduce(shared(col, start, end, several), 'sum');
 		if (isDays(red) || isMelt(red)) {
 			if (bands && bands.length > 1) {
 				throw new Error(isDays(red) ? 'the snow cover days have no true colour' :
@@ -415,15 +479,22 @@ var MonitorEO = (function () {
 	}
 
 	// composite.composite: one image of the collection COL of images of PERIOD, with one band, 'value', or with BANDS,
-	// the variable ('value') and its true colour (red, green, blue)
-	function composite(col, metric, temporal, interannual, period, season, bands) {
+	// the variable ('value') and its true colour (red, green, blue). SEVERAL: see reduceSpan. With EVERY (see share),
+	// without the years or months of each pixel with less than WHOLE_SUM of their images
+	function composite(col, metric, temporal, interannual, period, season, bands, several, every) {
 		bands = bands || ['value'];
 		checkMetric(metric);
 		checkStep(metric, temporal);
 		season = season || (isMelt(metric) ? MELT_SEASON : null);
 		var wins = windows(period, season);
 		var red = metric, mos = mosaic(metric, bands);
+		function part(a, b) {
+			return wholeSum(reduceSpan(col, red, a, b, bands, mos, several), col, every, a, b, several);
+		}
 		if (temporal === 'period') {
+			if (several && String(metric).trim().toLowerCase() === 'sum') {  // each season has its days
+				return reduce(ee.ImageCollection.fromImages(wins.map(function (w) { return part(w[1], w[2]); })), 'sum');
+			}
 			if (isDays(metric) || isMelt(metric)) {  // the mean of those of each season or year
 				return reduce(ee.ImageCollection.fromImages(spans(period, season).map(function (sp) {
 					return reduceSpan(col, metric, sp[0], sp[1], bands);
@@ -435,7 +506,7 @@ var MonitorEO = (function () {
 		var red2 = interannual, mos2 = mosaic(interannual, bands);
 		if (temporal === 'annual') {
 			var years = wins.map(function (w) {
-				return reduceSpan(col, red, w[1], w[2], bands, mos);
+				return part(w[1], w[2]);
 			});
 			return reduce(ee.ImageCollection.fromImages(years), red2, bands, mos2);
 		}
@@ -445,7 +516,7 @@ var MonitorEO = (function () {
 		var parts = {};
 		wins.forEach(function (w) {
 			bins(w, temporal).forEach(function (b) {
-				(parts[b[0]] = parts[b[0]] || []).push(reduceSpan(col, red, b[1], b[2], bands, mos));
+				(parts[b[0]] = parts[b[0]] || []).push(part(b[1], b[2]));
 			});
 		});
 		var months = Object.keys(parts).map(Number).sort(function (a, b) { return a - b; }).map(function (m) {
@@ -590,8 +661,9 @@ var MonitorEO = (function () {
 	// catalog.RATE and catalog.RATE_UDUNITS: a rate per month or per day, whose sum is a total: in the catalog
 	// ('[mm/month]', '[mm/day]') and in UDUNITS (the data of Earth Engine outside the catalog: 'mm month-1', 'mm day-1');
 	// in UDUNITS also per period of its images, the total of N days of each one ('mm (5 day)-1' of CHIRPS PENTAD,
-	// 'kg m-2 (8 day)-1' of an 8-day product, written '/N days' too) and 'd-1'. The units of the catalog keep their own
-	var RATE = /^(\[)(.+?)(?:\/(?:month|day)| (?:month|day)-1)(\])$/;
+	// 'kg m-2 (8 day)-1' of an 8-day product, written '/N days' too) and 'd-1'. In the catalog, the ET of MODIS
+	// ('[kg/m²/8 days]') and its LE ('[J/m²/day]') too: their sum counts the days of each image (imageDays)
+	var RATE = /^(\[)(.+?)(?:\/(?:month|day|\d+ days)| (?:month|day)-1)(\])$/;
 	var RATE_UDUNITS = /^()(.+?)(?:\/(?:month|day|d|\d+ ?days?|\(\d+ ?days?\))| (?:month|day|d|\(\d+ ?days?\))-1)()$/;
 
 	// catalog.unit_of: the unit of the values of ENTRY aggregated with METRIC (and between the years with INTERANNUAL,
@@ -973,8 +1045,19 @@ var MonitorEO = (function () {
 	var BURNED_AREA = {valid: ['BurnDate', 366, 1]};
 	// sensors.GAP_FILLED: collections with a gap-filled version, made once a year: its images up to its last one in the
 	// catalog (CATALOG.collections, as the references), and those of the collection after it (MOD16A2.061 begins in
-	// 2021, MOD16A2GF.061 covers 2000 to the end of last year)
+	// 2021, MOD16A2GF.061 covers 2000 to the end of last year). They have no filter of clouds: the values under them are
+	// filled already, and without them the totals were too low (see sensors.GAP_FILLED)
 	var GAP_FILLED = {'MODIS/061/MOD16A2': 'MODIS/061/MOD16A2GF'};
+	// sensors.image_days: [the days of each image, whether its value is their total] of a variable whose images each cover
+	// several days and whose sum is a total of days: [8, true] the ET of MODIS (kg/m²/8 days), [8, false] its LE
+	// (J/m²/day, a mean rate); null for the others
+	var SHARED_UNIT = /\/(?:(\d+) days|day)\]$/;
+	function imageDays(e) {
+		var unit = SHARED_UNIT.exec(String((e || {}).unit || ''));
+		if (!unit || e.static || !/^\d+\s*-?\s*days?$/.test(String(e.tr || '').trim().toLowerCase())) return null;
+		var n = stepDays(e);
+		return n > 1 ? [n, Boolean(unit[1])] : null;
+	}
 	var PRODUCTS = {
 		'MODIS/061/MOD13Q1': VI,
 		'MODIS/061/MYD13Q1': VI,
@@ -983,8 +1066,7 @@ var MonitorEO = (function () {
 		'MODIS/061/MOD11A1#night': LST_NIGHT,
 		'MODIS/061/MYD11A1#night': LST_NIGHT_AQUA,
 		'NASA/ECOSTRESS/L2T_LSTE/V2': ECOSTRESS,
-		'MODIS/061/MOD16A2': {valid: ['ET', 32700],
-			clouds: function (i) { return modisCloudState(i.select('ET_QC')); }},
+		'MODIS/061/MOD16A2': {valid: ['ET', 32700]},  // no filter of clouds: see GAP_FILLED
 		'MODIS/061/MCD15A3H': {
 			valid: ['Lai', 100],
 			clouds: function (i) {
@@ -2008,7 +2090,21 @@ var MonitorEO = (function () {
 	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning)
 	function checkPeriod(s, today) {
 		var out = periodDates(s, today), crossed = sensorsWarning(s), stripes = landsat7Warning(s);
-		return out.concat([crossed, stripes].filter(Boolean));
+		return out.concat([crossed, stripes, notFilledWarning(s)].filter(Boolean));
+	}
+
+	// coverage.not_filled_warning: the warning that a part of the period of the spec S has images whose gaps are not filled
+	// yet (the ET and the LE of MODIS after the last image of MOD16A2GF: GAP_FILLED), whose values will change; or null
+	function notFilledWarning(s) {
+		var e = entryOf(s);
+		if (e.custom || !GAP_FILLED[e.col] || !s.period) return null;
+		var found = coverageParts(e, s.quality), last = found[0][2];
+		var after = iso(minDate(addDays(date(last), stepDays(e)), date((Number(last.slice(0, 4)) + 1) + '-01-01')));
+		if (windows(s.period, s.season).every(function (w) { return iso(w[2]) <= after; })) return null;
+		return noteWarning('The values of ' + e.index + ' (' + e.sensor + ') from ' + after + ' on are provisional: they come ' +
+			'from ' + found[1][0] + ', without the gaps left by the clouds filled, and those before from ' + found[0][0] +
+			', with them filled, which is made once a year. Their annual value may change by some 5 %, and that of a month by ' +
+			'more: do not read a small change there as real.');
 	}
 
 	// coverage.landsat7_warning: the warning that the values of the variable of Landsat of the spec S come in part from
@@ -2093,6 +2189,83 @@ var MonitorEO = (function () {
 		return String(metric).trim().toLowerCase() === 'sum' || isDays(metric);
 	}
 
+	// coverage._step_names
+	function stepNames(list) {
+		return list.slice(0, 4).map(function (st) { return st[0] + ' to ' + iso(addDays(date(st[1]), -1)); }).join(', ') +
+			(list.length > 4 ? ' and others' : '');
+	}
+
+	// coverage.WHOLE_SUM: a sum with a smaller fraction of its images on each pixel is incomplete (markPartial)
+	var WHOLE_SUM = 0.95;
+	var FILTERED_ADVICE = ' Use the mean, or turn the filters off if the images are good without them.';
+
+	// variable.filtered_sum: the pixel filters ([names]) that take images out of the sum of the spec S, which is then lower
+	// than the total; [] for the other metrics and the data without pixel filters
+	function filteredSum(s) {
+		var e = entryOf(s);
+		if (String(s.metric).trim().toLowerCase() !== 'sum' || e.custom || isStatic(s)) return [];
+		var on = filters(e, s.quality), fixed = !fixedFilters(e) && on.water && waterPermanent(s.quality);
+		var out = FILTERS.filter(function (f) { return on[f] && !(f === 'water' && fixed); });
+		if (snowNdsiOf(e, s.quality) !== null && out.indexOf('snow') < 0) out.push('snow');
+		if (viewZenithOf(e, s.quality) !== null) out.push('view_zenith');
+		var scene = withQuality(s.quality).scene_clouds;  // whole scenes
+		if (SCENE_CLOUDS[e.sensor] && !fixedFilters(e) && scene !== null && Number(scene) < 100) out.push('scene_clouds');
+		return out;
+	}
+
+	// coverage._filters_text
+	function filtersText(s) {
+		var on = filteredSum(withMetric(s, 'sum')).map(function (f) {
+			return {view_zenith: 'view zenith angle', scene_clouds: 'clouds of the scene'}[f] || f;
+		});
+		return 'the pixel filter' + (on.length > 1 ? 's' : '') + ' (' + on.join(', ') + ')';
+	}
+
+	// coverage.filtered_warning: warn that a map of the sum of the spec S adds only the images that its pixel filters leave
+	// on each pixel, or, with LEFT_OUT, that each pixel is without the steps with less than WHOLE_SUM of them
+	function filteredWarning(s, leftOut) {
+		if (!filteredSum(s).length) return null;
+		var e = entryOf(s), name = e.index + ' (' + e.sensor + ')';
+		return noteWarning(leftOut ? 'The sum of ' + name + ' leaves out, on each pixel, the steps in which ' + filtersText(s) +
+			' removed more than ' + Math.round((1 - WHOLE_SUM) * 100) + '% of the images: a pixel without enough steps left has no ' +
+			'value.' + FILTERED_ADVICE :
+			'The sum of ' + name + ' adds only the images that ' + filtersText(s) + ' left on each pixel, so it is lower than ' +
+			'the total where more were removed.' + FILTERED_ADVICE);
+	}
+
+	// coverage.mark_partial: the ROWS of a series of the spec S over STEPS with partial (1) in those whose total is
+	// incomplete: the steps LEFT ([[first day, day after the last]], of partialSums) and those whose pixel filters leave
+	// less than WHOLE_SUM of the images of the sum (observed, see seriesTable), which a warning names; with LEFT_OUT (the
+	// anomalies, the recovery, the trends and the comparisons), without their value
+	function markPartial(s, rows, steps, left, leftOut) {
+		var starts = {};
+		(left || []).forEach(function (st) { starts[st[0]] = true; });
+		function day(r) { return String(r.date).slice(0, 10); }
+		function none(v) { return v === null || v === undefined; }
+		var low = rows.filter(function (r) {
+			return !none(r.observed) && r.observed < WHOLE_SUM && !starts[day(r)] && !none(r.value);
+		});
+		if (low.length) {
+			var dates = {}, e = entryOf(s), all = {}, mine = {};
+			low.forEach(function (r) { dates[day(r)] = true; mine[r.region + '|' + day(r)] = true; });
+			rows.forEach(function (r) { if (dates[day(r)]) all[r.region + '|' + day(r)] = true; });
+			noteWarning('The sum of ' + e.index + ' (' + e.sensor + ') over ' +
+				stepNames(steps.filter(function (st) { return dates[st[0]]; })) + ' adds only a part of its images' +
+				(Object.keys(mine).length < Object.keys(all).length ? ' in some regions' : '') + ' (' +
+				Math.round(100 * Math.min.apply(null, low.map(function (r) { return r.observed; }))) + '% of those of each pixel ' +
+				'in the lowest): ' + filtersText(s) + ' removed the others, so it is lower than the total' +
+				(leftOut ? ': it is left out.' : ': do not read it as a decrease.') + FILTERED_ADVICE);
+		}
+		return rows.map(function (r) {
+			if (!starts[day(r)] && low.indexOf(r) < 0) return r;
+			var o = {};
+			for (var k in r) o[k] = r[k];
+			o.partial = 1;
+			if (leftOut) o.value = null;
+			return o;
+		});
+	}
+
 	// coverage.partial_sums: the STEPS ([[first day, day after the last]], ISO) of the total METRIC (isTotal) of the spec
 	// S with data in only a part of their days (the images start or end inside the step, or it is not over yet): a sum is
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
@@ -2109,10 +2282,7 @@ var MonitorEO = (function () {
 		var name = e.index + ' (' + e.sensor + ')';
 		var lastDay = function (st) { return iso(addDays(date(st[1]), -1)); };
 		var whole = function (st) { return [st[0], wholeEnd(s, steps, step, st)]; };
-		var names = function (list) {
-			return list.slice(0, 4).map(function (st) { return st[0] + ' to ' + lastDay(st); }).join(', ') +
-				(list.length > 4 ? ' and others' : '');
-		};
+		var names = stepNames;
 		var seen = steps.filter(function (st) { return st[0] <= stop && st[1] > first; });
 		var out = seen.filter(function (st) { return st[0] < first || lastDay(whole(st)) > stop; });
 		if (out.length) {
@@ -2167,6 +2337,11 @@ var MonitorEO = (function () {
 	// images of a period, and the mean of the SCF, only have the warnings
 	function wholePeriod(s, temporal, today) {
 		if (isStatic(s) || !s.period) return s;
+		if (temporal !== 'period' && filteredSum(s).length) {  // nor, on each pixel, those without all their images
+			var same = s;
+			s = {whole: true};
+			for (var key in same) s[key] = same[key];
+		}
 		var season = s.season && s.season.length ? s.season : null, step = temporal, steps;
 		if (temporal === 'period') {
 			step = season ? 'annual' : null;
@@ -2230,20 +2405,6 @@ var MonitorEO = (function () {
 			out.push(what + ': the value of each season is that of the whole year of its 1 January, not that of the season.');
 		}
 		return out;
-	}
-
-	// services._left_out and services._without: the ROWS of a series without the value of the STEPS ([[first day, day
-	// after the last]]) left out (partialSums)
-	function withoutSteps(rows, steps) {
-		var left = {};
-		steps.forEach(function (st) { left[st[0]] = true; });
-		return rows.map(function (r) {
-			if (!left[String(r.date).slice(0, 10)]) return r;
-			var o = {};
-			for (var k in r) o[k] = r[k];
-			o.value = null;
-			return o;
-		});
 	}
 
 	// coverage._verdict: the error of the period of the spec S (thrown) or the warnings of its days without data (see
@@ -3039,11 +3200,55 @@ var MonitorEO = (function () {
 	function collection(s, region, res, rgb) {
 		if (rgb) checkRgb(s);
 		checkDates(s);
-		var sp = span(s), e = entryOf(s);
+		var sp = span(s), e = entryOf(s), several = sumDays(s);
+		// the image that begins before the first day and has some of its days in the period
+		if (several) sp = [iso(addDays(asDate(sp[0]), 1 - several)), sp[1]];
 		var col = e.custom ? fromCollection(e, region, sp[0], sp[1], res) :
 			sensorCollection(e, region, sp[0], sp[1], s.quality, rgb);
+		if (several) col = perDay(col, several, imageDays(e)[1]);
 		var m = whereMask(s, region, res);
 		return m ? col.map(function (i) { return ee.Image(i).updateMask(m); }) : col;
+	}
+
+	// variable.sum_days: the days of each image of the spec S when its metric is their sum and each covers several (8, the
+	// ET and the LE of MODIS: imageDays), whose collection is then that of perDay; or null
+	function sumDays(s) {
+		if (String(s.metric).trim().toLowerCase() !== 'sum') return null;
+		var e = entryOf(s), several = e.custom ? null : imageDays(e);
+		return several ? several[0] : null;
+	}
+
+	// variable.with_metric: the spec S with METRIC, on which its collection depends (sumDays)
+	function withMetric(s, metric) {
+		if (s.metric === metric) return s;
+		var out = {};
+		for (var k in s) out[k] = s[k];
+		out.metric = metric;
+		return out;
+	}
+
+	// variable.unfiltered: the collection of the spec S without its pixel filters, to count the images of each pixel
+	// (share), or null if they take none out of its sum (filteredSum)
+	function unfiltered(s, region, res) {
+		if (!filteredSum(s).length) return null;
+		var out = {}, k;
+		for (k in s) out[k] = s[k];
+		out.quality = {};
+		for (k in s.quality || {}) out.quality[k] = s.quality[k];
+		FILTERS.forEach(function (f) { out.quality[f] = false; });
+		out.quality.snow_ndsi = null;
+		out.quality.scene_clouds = null;
+		out.quality.view_zenith = 'off';
+		if (noViewZenith(entryOf(s))) delete out.quality.view_zenith;
+		out.where = null;
+		return collection(out, region, res);
+	}
+
+	// variable.step_image: image ('value') of the metric of the spec S of the images of COL (its collection) between START
+	// and END (END excluded); with EVERY (unfiltered), masked where the pixel filters leave less than WHOLE_SUM of them
+	function stepImage(s, col, start, end, every) {
+		var several = sumDays(s);
+		return wholeSum(reduceSpan(col, s.metric, start, end, null, null, several), col, every, start, end, several);
 	}
 
 	// variable.image, for output pixels of RES metres (by default those of the data); with RGB, the true colour of its
@@ -3060,7 +3265,11 @@ var MonitorEO = (function () {
 			var m = whereMask(s, region, res);
 			return m ? img.updateMask(m) : img;
 		}
-		return composite(collection(s, region, res), s.metric, s.temporal, s.interannual, s.period, s.season);
+		// a comparison (wholePeriod): without the years of each pixel with images missing
+		var every = s.whole ? unfiltered(s, region, res) : null;
+		filteredWarning(s, Boolean(every));
+		return composite(collection(s, region, res), s.metric, s.temporal, s.interannual, s.period, s.season, null,
+			sumDays(s), every);
 	}
 
 	// Regions (areas.py) --------------------------------------------------------------------------------------------
@@ -3624,8 +3833,10 @@ var MonitorEO = (function () {
 
 	// The images of the frames of S over REGIONS (the METRIC of the images of each of STEPS, cut to REGIONS)
 	function frameImages(s, regions, steps, metric) {
+		s = withMetric(s, metric);
 		var col = collection(s, regions.geometry());
-		return steps.map(function (b) { return reduceSpan(col, metric, b[0], b[1]).clipToCollection(regions); });
+		filteredWarning(s);
+		return steps.map(function (b) { return stepImage(s, col, b[0], b[1]).clipToCollection(regions); });
 	}
 
 	// maps.frame_ranges: ee.List of the percentiles PCTS of each frame of S over REGIONS ({value_lo, value_hi}, null
@@ -4097,15 +4308,17 @@ var MonitorEO = (function () {
 	function animationRange(s, regions, steps, metric) {
 		var geom = regions.geometry();
 		if (TOTALS.indexOf(String(metric).trim().toLowerCase()) < 0) return image(s, geom).clipToCollection(regions);
+		s = withMetric(s, metric);
 		var col = collection(s, geom);
 		return ee.ImageCollection.fromImages(steps.map(function (b) {
-			return reduceSpan(col, metric, b[0], b[1]);
+			return stepImage(s, col, b[0], b[1]);
 		})).median().rename('value').clipToCollection(regions);
 	}
 
 	// ee.List of the days with images ('YYYY-MM-dd') of the period of S, to evaluate: then dailyBins
-	function dailyDays(s, region) {
-		checkSpecStep(s, 'daily');  // the snow melt-out day: one per year (timeseries.table)
+	// (METRIC: that of the steps, if it is not that of S)
+	function dailyDays(s, region, metric) {
+		checkSpecStep(s, 'daily', metric);  // the snow melt-out day: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var col = collection(s, region).filter(dateFilter(wins));
 		return col.aggregate_array('system:time_start').map(function (t) {
@@ -4262,14 +4475,9 @@ var MonitorEO = (function () {
 		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
 			row.coverage < LOW_COVERAGE;
 	}
-	// timeseries.partial and mark_partial: whether the point of ROW is drawn as a hollow diamond, because its step has only
-	// a part of its days; and the ROWS of a series with partial = 1 in those of the STEPS that partialSums names
+	// timeseries.partial: whether the point of ROW is drawn as a hollow diamond, because its total is incomplete (markPartial)
 	function partial(row) { return row.value !== null && row.value !== undefined && Boolean(row.partial); }
-	function markPartial(rows, steps) {
-		var first = steps.map(function (st) { return st[0]; });
-		rows.forEach(function (r) { if (first.indexOf(String(r.date).slice(0, 10)) >= 0) r.partial = 1; });
-		return rows;
-	}
+
 	// timeseries.is_aerosols and sensors.is_optical_depth: the ARSL, or the bands of its collection by its ID that are
 	// an optical depth (not e.g. its water vapour)
 	function isAerosols(e) {
@@ -4311,23 +4519,35 @@ var MonitorEO = (function () {
 
 	// timeseries.table: ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS
 	// and region of REGIONS, computed on pixels of SCALE metres in CRS; with MIN_COVERAGE, also coverage, and no value
-	// below it; with COVERAGE, coverage without a minimum (image_count)
+	// below it; with COVERAGE, coverage without a minimum (image_count). The rows of a sum whose pixel filters take images
+	// out (filteredSum) also have observed: the fraction of the images of each pixel that it adds (see markPartial)
 	function seriesTable(s, regions, metric, stat, scale, steps, crs, tileScale, minCoverage, coverage, area) {
 		minCoverage = checkMinCoverage(minCoverage);
 		var covered = Boolean(coverage) || minCoverage !== null;
 		var grid = gridArgs(entryOf(s), scale, crs, area);  // MODIS at its resolution: on its own grid; coarse data: finer
+		s = withMetric(s, metric);
 		var col = collection(s, regions.geometry(), scale);
 		checkMetric(metric);
-		var red = metric;
 		// the statistic count is the number of pixels: once (Earth Engine refuses two outputs count)
 		var onlyCount = String(stat).trim().toLowerCase() === 'count';
 		var sred = onlyCount ? ee.Reducer.count() : reducer(stat).combine(ee.Reducer.count(), '', true);
 		var out = ee.String(reducer(stat).getOutputs().get(0));
 		var bands = steps.map(function (st, i) { return 's' + i; });
 		var img = ee.Image.cat(steps.map(function (st, i) {
-			return reduceSpan(col, red, st[0], st[1]).rename(bands[i]);
+			return stepImage(s, col, st[0], st[1]).rename(bands[i]);
 		}));
-		var nImages = ee.List(steps.map(function (st) { return col.filterDate(st[0], st[1]).size(); }));
+		var several = sumDays(s);  // images of several days: those with some of them in the step
+		var nImages = ee.List(steps.map(function (st) {
+			return (several ? sharing(col, st[0], st[1], several) : col.filterDate(st[0], st[1])).size();
+		}));
+		var every = unfiltered(s, regions.geometry(), scale);
+		if (every) {  // the fraction of the images of its pixels that the sum of each step adds (observed), apart
+			// (with a band more: the output of a single one would be called mean)
+			regions = ee.Image.cat(steps.map(function (st, i) {
+				return share(col, every, st[0], st[1], several).rename('observed' + i);
+			}).concat([ee.Image(1).rename('observed')])).reduceRegions(withGrid({collection: regions,
+				reducer: ee.Reducer.mean(), tileScale: tileScale || 4}, grid));
+		}
 		if (covered) {  // the pixels of each region (those that where and the land cover mask keep), apart:
 			// a band more would change the names of the outputs of the steps (those of count are the names of the bands)
 			var total = (whereMask(s, regions.geometry(), scale) || ee.Image(1)).rename('total');
@@ -4361,6 +4581,7 @@ var MonitorEO = (function () {
 				var props = {region: f.get('name'), date: st[0],
 					value: v,
 					n_pixels: n, n_images: nImages.get(i)};
+				if (every) props.observed = f.get('observed' + i);
 				if (covered) {  // the fraction of the pixels of the region with a value (none without its count)
 					var all = ee.Number(f.get('total_count')), valid = f.get(counted[i]);
 					var cover = ee.Algorithms.If(valid, ee.Algorithms.If(all.gt(0), ee.Number(valid).divide(all), 0), null);
@@ -4642,6 +4863,7 @@ var MonitorEO = (function () {
 	// catalog.UDUNITS and catalog.udunits (without per_year): the unit of the catalog (e.g. '[°C]') in UDUNITS ('degC'),
 	// or '' if unknown; the units of the data of Earth Engine are already in UDUNITS ('mm day-1')
 	var UDUNITS = {'[unitless]': '1', '[°C]': 'degC', '[kg/m²/8 days]': 'kg m-2 (8 day)-1', '[J/m²/day]': 'J m-2 day-1',
+		'[kg/m²]': 'kg m-2', '[J/m²]': 'J m-2',  // the sums of ET and LE
 		'[mg m⁻³]': 'mg m-3', '[%]': '%', '[m]': 'm', '[°]': 'degree', '[mm]': 'mm', '[mm/month]': 'mm month-1',
 		'[mm/day]': 'mm day-1', '[kPa]': 'kPa', '[days]': 'day',  // [days]: the snow cover days
 		'[day of year]': 'day',  // the snow melt-out day: days since the 31 December before (1 = 1 January)
@@ -4774,15 +4996,17 @@ var MonitorEO = (function () {
 	// trends._yearly_images: [[year, image 'value']]
 	function yearlyImages(s, region, step, part, metric) {
 		onlyMetric(entryOf(s), metric || 'mean');
-		var col = collection(s, region);
 		var red = metric || 'mean';
 		checkMetric(red);
+		s = withMetric(s, red);
+		var col = collection(s, region), every = unfiltered(s, region);
+		filteredWarning(s, Boolean(every));
 		checkSpecStep(s, step, red);  // the snow melt-out day: one per year
 		var mine = seasonalBins(s, step).filter(function (b) { return b[0] === part; });
 		if (!mine.length) throw new Error('the period has no ' + partLabel(step, part, 'en'));
 		var left = partialStarts(s, mine, red, step);
 		var out = mine.filter(function (b) { return !left[b[2]]; }).map(function (b) {
-			return [b[1], reduceSpan(col, red, b[2], b[3])];
+			return [b[1], stepImage(s, col, b[2], b[3], every)];
 		});
 		if (!out.length) throw new Error('the period has no ' + partLabel(step, part, 'en') + ' with data in all its days');
 		return out;
@@ -4794,15 +5018,17 @@ var MonitorEO = (function () {
 	// value in any year (rounded up)
 	function deseasonalizedImages(s, region, metric) {
 		onlyMetric(entryOf(s), metric || 'mean');
-		var col = collection(s, region);
 		var red = metric || 'mean';
 		checkMetric(red);
+		s = withMetric(s, red);
+		var col = collection(s, region), every = unfiltered(s, region);
+		filteredWarning(s, Boolean(every));
 		checkSpecStep(s, 'monthly', red);  // the snow melt-out day: one per year, not one per month
 		var monthly = {}, months = {}, sbins = seasonalBins(s, 'monthly'), left = partialStarts(s, sbins, red, 'monthly');
 		sbins.forEach(function (b) {
 			if (left[b[2]]) return;
 			monthly[b[1]] = monthly[b[1]] || {};
-			monthly[b[1]][b[0]] = reduceSpan(col, red, b[2], b[3]).rename('value').toDouble();
+			monthly[b[1]][b[0]] = stepImage(s, col, b[2], b[3], every).rename('value').toDouble();
 			months[b[0]] = true;
 		});
 		if (!Object.keys(monthly).length) throw new Error('the period has no month');
@@ -5357,10 +5583,15 @@ var MonitorEO = (function () {
 	}
 
 	// Rows of seriesBins of seasonalBins with their part and year (services._seasonal_rows)
-	// (LEFT: partialStarts, the steps without a value)
-	function withParts(rows, sbins, left) {
+	// (LEFT: partialStarts, the steps without a value; with their spec S, nor those whose sum has not all its images:
+	// markPartial)
+	function withParts(rows, sbins, left, s) {
 		var partYear = {};
 		sbins.forEach(function (b) { partYear[b[2]] = [b[0], b[1]]; });
+		if (s) {
+			rows = markPartial(s, rows, sbins.map(function (b) { return [b[2], b[3]]; }),
+				Object.keys(left || {}).map(function (a) { return [a]; }), true);
+		}
 		rows.forEach(function (r) {
 			r.part = partYear[r.date][0];
 			r.year = partYear[r.date][1];
@@ -6323,8 +6554,10 @@ var MonitorEO = (function () {
 		if (teq === null) out.notes.push('no equilibrium: fewer than two stable yearly windows in a row after tINF');
 		// the share of the initial loss recovered in the last year with data
 		var lastYear = addYears(d[d.length - 1], -1), last = pick(sa, function (j) { return d[j] > lastYear; });
-		if (Math.abs(extreme - med) > 0 && last.length) {
-			out.recovered_pct = pyRound(100 * (1 - (median(last) - med) / (extreme - med)), 1);
+		var little = Math.abs(extreme - med) <= mad;  // recovery.little_impact: no loss to recover
+		if (little) out.notes.push('the impact is within 1 MAD of the reference median: no share recovered');
+		if (last.length) {
+			out.recovered_pct = little ? null : pyRound(100 * (1 - (median(last) - med) / (extreme - med)), 1);
 			out.last_year = d[d.length - 1];
 		}
 		out._series = series;
@@ -6529,6 +6762,25 @@ var MonitorEO = (function () {
 			'with conditions of where';
 	}
 
+	// services._short_reference (CONTROL: with one already; the app has no placebo): the text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS) of
+	// the recovery with STEP, or null; RECOVERY_COVERAGE: the simulated share of the years without a change in median ± MAD
+	var RECOVERY_FEW_YEARS = 5, RECOVERY_COVERAGE = {1: 0, 2: 33, 3: 28, 4: 33};
+
+	function shortReference(years, step, control) {
+		if (years >= RECOVERY_FEW_YEARS) return null;
+		var head = 'a reference of ' + years + ' year' + (years !== 1 ? 's' : '') + ': ';
+		if (step !== 'annual') {
+			return head + 'its values are many, but of so few years that they hardly have the variability between them (a ' +
+				'drought, a wet year), so that the interval median ± MAD is unsure, and with it impact_mad, RRT and the share ' +
+				'recovered; give reference_years 5 or more if the images allow it, and placebo to compare the impact with ' +
+				'those of the years without the disturbance';
+		}
+		return head + 'the interval median ± MAD of so few values is narrow and unsure, so that a series without any change ' +
+			'is back in it only about ' + RECOVERY_COVERAGE[years] + ' % of the years (46 % with 20), and its RRT is partly ' +
+			'chance; a MAD near 0, also by chance, makes impact_mad huge; give reference_years 5 or more if the images allow ' +
+			'it' + (control ? '' : ', and ring to see the metrics of the pixels without the disturbance');
+	}
+
 	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
 	// difference) of REGION
 	function recoveryRow(series, region, m) {
@@ -6637,6 +6889,15 @@ var MonitorEO = (function () {
 		if (out.gap < 0 || out.width <= 0) {
 			throw new Error('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the ' +
 				'ring) more than 0');
+		}
+		if (!out.exclude) {
+			out.exclude = null;
+		} else if (typeof out.exclude === 'string') {  // 'effis': the other fires, which the app does not look for
+			if (out.exclude.trim().toLowerCase() !== 'effis') {
+				throw new Error('ring: exclude is a region (e.g. {"effis_id": [203085]}), or "effis": the other burnt areas ' +
+					'of EFFIS of the period in the ring, not ' + pyRepr(out.exclude));
+			}
+			out.exclude = 'effis';
 		}
 		var strata = out.strata;
 		if (strata === true || strata === null || strata === undefined ||
@@ -6878,6 +7139,92 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// control.MIN_PIXELS, WIDTHS (m), pixels, pixels_text and gap_warning: the pixels of the control with data in the series
+	// ROWS, and the texts of a ring with few or none of them at the scale of the series, and of a gap smaller than the pixel
+	var RING_MIN_PIXELS = 30, RING_WIDTHS = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000];
+	var RING_UNKNOWN = 'unknown', BETTER_SECONDS = 90;  // the search of a wider ring that did not end, and its time
+
+	function ringPixels(rows) {
+		return rows.reduce(function (n, r) {
+			return r.region === RING_NAMES[1] && r.n_pixels > n ? Math.floor(r.n_pixels) : n;
+		}, 0);
+	}
+
+	function ringPixelsText(n, scale, gap, width, better) {
+		if (n >= RING_MIN_PIXELS) return null;
+		var what = 'the control ring (' + pyG(width, 6) + ' m wide, ' + pyG(gap, 6) + ' m from the affected area) has ' +
+			(!n ? 'no pixel of ' + pyG(scale, 6) + ' m with data' : n + ' pixel' + (n > 1 ? 's' : '') + ' of ' +
+				pyG(scale, 6) + ' m (fewer than ' + RING_MIN_PIXELS + ')');
+		what += !n ? ': there is no control to compare with; ' : ': its series is that of a few places, not of the unburnt ' +
+			'land around, and may change by chance; ';
+		if (better && better !== RING_UNKNOWN) {
+			return what + 'give a wider ring, e.g. gap ' + pyG(better.gap, 6) + ' and width ' + pyG(better.width, 6) +
+				' (about ' + better.pixels + ' pixels)';
+		}
+		if (better === RING_UNKNOWN) {
+			return what + 'a wider ring with enough of them could not be looked for: try other widths, or use a variable of ' +
+				'finer pixels';
+		}
+		return what + 'no ring of up to ' + RING_WIDTHS[RING_WIDTHS.length - 1] + ' m has ' + RING_MIN_PIXELS + ' of them: ' +
+			'use a variable of finer pixels, fewer conditions of where, strata with a larger elevation_step or fewer ' +
+			'aspect_classes, or a control area of your own';
+	}
+
+	function ringGapWarning(gap, scale) {
+		if (!scale || gap >= scale) return null;
+		return 'the gap of the control ring (' + pyG(gap, 6) + ' m) is smaller than the pixel (' + pyG(scale, 6) + ' m): the ' +
+			'pixels at the edge mix land of the affected area and of the control, which brings their series closer; give a ' +
+			'gap of ' + pyG(scale, 6) + ' m or more';
+	}
+
+	// services._better_ring: DONE({gap, width, pixels} of the narrowest ring of RING_WIDTHS, wider than that of OPTS
+	// (checkRing) around REGIONS, with at least RING_MIN_PIXELS pixels of SCALE m with data in the step SPAN, null if none has,
+	// or RING_UNKNOWN if some could not be tried).
+	// SPECWITH(where): the spec of the analysis with those conditions too. Three rings at a time
+	function betterRing(regions, opts, specWith, metric, scale, crs, span, done) {
+		var gap = scale > opts.gap ? Math.ceil(scale / 50) * 50 : opts.gap;
+		var widths = RING_WIDTHS.filter(function (w) { return w > opts.width; });
+		var known = true, until = Date.now() + 1000 * BETTER_SECONDS;
+		if (!widths.length) return done(RING_UNKNOWN);
+		function count(width, then) {
+			var mine = {};
+			for (var k in opts) mine[k] = opts[k];
+			mine.gap = gap;
+			mine.width = width;
+			var fc = ringZones(regions, mine);
+			ringInfo(fc, mine.match, mine.strata).evaluate(function (info, error) {
+				if (error || !info) return then(null);
+				if (!info.ha || !(info.ha.control * 1e4 >= RING_MIN_PIXELS * scale * scale)) return then(0);  // too little land
+				try {
+					var r = ringOf(info, mine, fc.filter(ee.Filter.eq('name', RING_NAMES[0])).geometry());
+					seriesTable(specWith(r.where), fc, metric, 'mean', scale, [span], crs).evaluate(function (got, failed) {
+						then(failed || !got ? null : ringPixels(got.features.map(function (f) { return f.properties; })));
+					});
+				} catch (err) {  // not known
+					then(null);
+				}
+			});
+		}
+		function batch(k) {
+			var part = widths.slice(k, k + 3), got = [], left = part.length;
+			if (!left) return done(known ? null : RING_UNKNOWN);
+			if (Date.now() > until) return done(RING_UNKNOWN);
+			part.forEach(function (width, i) {
+				count(width, function (n) {
+					got[i] = n;
+					left -= 1;
+					if (left) return;
+					for (var j = 0; j < part.length; j++) {
+						if (got[j] === null) known = false;
+						else if (got[j] >= RING_MIN_PIXELS) return done({gap: gap, width: part[j], pixels: got[j]});
+					}
+					batch(k + 3);
+				});
+			});
+		}
+		batch(0);
+	}
+
 	// control.difference_rows: the rows of the difference affected - control of the series ROWS (those of both, by
 	// region and date): a row per date with both values, region 'affected - control' and the value of their difference
 	function ringDifference(rows) {
@@ -6900,6 +7247,7 @@ var MonitorEO = (function () {
 					n_images: a.n_images === undefined ? null : a.n_images};
 				var cover = lower(a.coverage, c.coverage);
 				if (cover !== null) row.coverage = cover;
+				if (a.partial || c.partial) row.partial = 1;  // the total of one of them is incomplete
 				out.push(row);
 			}
 		});
@@ -7597,7 +7945,9 @@ var MonitorEO = (function () {
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, isSummed: isSummed, withoutSteps: withoutSteps,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial, isSummed: isSummed,
+		filteredSum: filteredSum, filteredWarning: filteredWarning, notFilledWarning: notFilledWarning, WHOLE_SUM: WHOLE_SUM,
+		imageDays: imageDays, sumDays: sumDays, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
@@ -7636,7 +7986,7 @@ var MonitorEO = (function () {
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
-		dustWarning: dustWarning, hollow: hollow, partial: partial, markPartial: markPartial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
+		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
@@ -7695,7 +8045,9 @@ var MonitorEO = (function () {
 		preFit: preFit, preFitWarning: preFitWarning,
 		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
-		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference,
+		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference, ringPixels: ringPixels,
+		ringPixelsText: ringPixelsText, ringGapWarning: ringGapWarning, betterRing: betterRing,
+		RING_MIN_PIXELS: RING_MIN_PIXELS, RING_WIDTHS: RING_WIDTHS, RING_UNKNOWN: RING_UNKNOWN, shortReference: shortReference,
 		isStrata: isStrata, RECOVERY_DIRECTIONS: RECOVERY_DIRECTIONS, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
 	};
 })();

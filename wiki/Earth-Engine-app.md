@@ -212,7 +212,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   seasonality (STL), its trend, the reference interval and the metrics of Marcos et al. (2023), with the period,
   season, metric, statistic and pixel filters of the panel. The control (optional): **Use this region as the control**
   with another region chosen, or **Control ring around the region** (with **Gap (m)** and **Width (m)**), one or the
-  other; with it, also the series of the control and the difference affected − control (BACI). The same ring checkbox
+  other; with it, also the series of the control and the difference affected − control (BACI); the app warns when the ring
+  has fewer than 30 pixels and proposes a wider one, but cannot look for other fires inside it. The same ring checkbox
   is in **Time series** (see [Concepts](Concepts#recovery-after-a-disturbance)). The map of the recovery on each pixel
   is not in the app. Its parameters (`recovery_metrics`) keep the event, the step, the metric, the statistic, the
   reference years, the equilibrium and the ring; a control chosen as another region is not kept (it is a drawn region).

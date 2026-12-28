@@ -128,7 +128,7 @@ En **Region** hay estas opciones:
 | **Island at the center of the map** | La isla (de más de 1 km²) del centro de la vista |
 | **Sea or ocean (IHO)** | Escribe parte del nombre en inglés de un océano o mar (p. ej. `Alboran`), pulsa **Search** (o Intro) y elígelo en **Sea**: hasta 30 de las 101 áreas marinas de la OHI ([océanos y mares](Conceptos#océanos-y-mares)), cada una con su área y su MRGID (*Alboran Sea · 54,482 km² (MRGID 3324)*); se encuentran al momento, sin Earth Engine |
 | **Sea at the center of the map** | El área marina de la OHI del centro de la vista |
-| **Burnt area (EFFIS)** | El perímetro oficial de un incendio del Sistema Europeo de Información sobre Incendios Forestales: el año del incendio y, si quieres, el área mínima (**min. ha**), pulsa **Search** y elígelo en **Burnt area** (los que tocan la extensión del mapa, primero los mayores, encontrados sin Earth Engine: [perímetros oficiales](Conceptos#perímetros-oficiales)); en los parámetros, `{"effis_id": ...}` |
+| **Burnt area (EFFIS)** | El perímetro oficial de un incendio del Sistema Europeo de Información sobre Incendios Forestales: el año del incendio (desde 2016) y, si quieres, el área mínima (**min. ha**), pulsa **Search** y elígelo en **Burnt area** (los que tocan la extensión del mapa, primero los mayores, encontrados sin Earth Engine: [perímetros oficiales](Conceptos#perímetros-oficiales)); en los parámetros, `{"effis_id": ...}` |
 | **Copernicus EMS activation** | El perímetro de una activación del Servicio de Gestión de Emergencias de Copernicus: su código (p. ej. `EMSR686`) y, si quieres, el número de un **AOI** (vacío: todos), el **Product** (gradación, si no la última delimitación; o uno de ellos) y un producto de **monitoring**; en los parámetros, `{"ems": {"code": ...}}` |
 
 Un bioma entero abarca continentes, así que **Biome at the center of the map** se queda con su parte en la vista del
@@ -381,8 +381,9 @@ asistente).
 
 **Control ring** (anillo de control, en la fila de **Line per year**), con su **gap** (separación) y **width** (anchura)
 en metros (150 y 1500 por defecto), calcula también la serie de un anillo alrededor de la región, fuera de ella, como control con los mismos
-filtros (una segunda línea; `ring` en los parámetros; no con **Compare with** ni **Line per year**). Ver
-[Conceptos](Conceptos#el-anillo-de-control).
+filtros (una segunda línea; `ring` en los parámetros; no con **Compare with** ni **Line per year**). **Leave out of the ring** (excluir del anillo) quita los otros incendios: `effis` para todas las demás áreas
+quemadas de EFFIS del anillo (con una de EFFIS como región), sus ID (`203085, 50364`, los que da el aviso) o una región
+en JSON. Ver [Conceptos](Conceptos#el-anillo-de-control).
 
 ### 6. Tendencias
 

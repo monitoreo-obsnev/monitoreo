@@ -178,15 +178,16 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
 	regions = services.areas.region(region)
 	geom = regions.geometry()
 	res = variables.native_scale(spec)
-	col = variables.collection(spec, geom, res)
-	values = [services.composite.reduce_span(col, metric, a, b).clipToCollection(regions) for a, b in steps]
+	col, days = variables.collection(spec, geom, res), variables.sum_days(spec)
+	services.coverage.filtered_warning(spec)
+	values = [variables.step_image(spec, col, a, b).clipToCollection(regions) for a, b in steps]
 	labels = [animation.label(step, a, b) for a, b in steps]
 	name = name or services._named(spec, metric)
 	unit = unit_text(services._unit(spec))
 	entry = services.ramp_entry(spec)
 	if same_colours or (vmin is not None and vmax is not None):  # the colours of the map of the whole period
 		# as services.timelapse: the sum and the count, which grow with the images, from the median of the steps
-		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res)).clipToCollection(regions)
+		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days).clipToCollection(regions)
 		vis, stretch = maps.vis_params(whole, geom, entry, res, vmin, vmax, palette, percentiles=pct, describe=True)
 		visses, shown = [vis] * len(steps), vis
 	else:  # each map between the percentiles of its own values, in its label

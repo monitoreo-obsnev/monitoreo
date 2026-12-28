@@ -703,12 +703,15 @@ for _ref in (102, 103, 144):
 	_changes['notes'] = dict(TEMPLATES[_changes['index']]['notes'], ft=RBR_S2_NOTE if _ref == 103 else NBR_S2_NOTE)
 
 # The units of the catalog (as shown) in UDUNITS (the units of the CF conventions, read by cf-units, xarray, R units),
-# for the files: '1' is dimensionless. ET is a total of 8 days (8 kg m-2 per 8 days = 1 kg m-2 per day).
+# for the files: '1' is dimensionless. ET is a total of 8 days (8 kg m-2 per 8 days = 1 kg m-2 per day);
+# its sum, and that of LE, are totals (see RATE): 1 kg m-2 of water is 1 mm.
 UDUNITS = {
 	'[unitless]': '1',
 	'[°C]': 'degC',
 	'[kg/m²/8 days]': 'kg m-2 (8 day)-1',
 	'[J/m²/day]': 'J m-2 day-1',
+	'[kg/m²]': 'kg m-2',  # the sum of ET
+	'[J/m²]': 'J m-2',  # the sum of LE
 	'[mg m⁻³]': 'mg m-3',
 	'[%]': '%',  # the snow cover frequency (UDUNITS percent)
 	'[days]': 'day',  # the snow cover days
@@ -760,8 +763,9 @@ def custom_unit(unit):
 # A rate per month or per day, whose sum is a total: in the catalog ('[mm/month]', '[mm/day]') and in UDUNITS (the
 # data of Earth Engine outside the catalog: 'mm month-1', 'mm day-1'); in UDUNITS also per period of its images, the
 # total of N days of each one ('mm (5 day)-1' of CHIRPS PENTAD, 'kg m-2 (8 day)-1' of an 8-day product, written
-# '/N days' too) and 'd-1'. The units of the catalog keep their own (its ET of 8 days and LE are as they are).
-RATE = re.compile(r'^(\[)(.+?)(?:/(?:month|day)| (?:month|day)-1)(\])$')
+# '/N days' too) and 'd-1'. In the catalog, the ET of MODIS ('[kg/m²/8 days]') and its LE ('[J/m²/day]') too: their sum
+# counts the days of each image (sensors.image_days).
+RATE = re.compile(r'^(\[)(.+?)(?:/(?:month|day|\d+ days)| (?:month|day)-1)(\])$')
 RATE_UDUNITS = re.compile(r'^()(.+?)(?:/(?:month|day|d|\d+ ?days?|\(\d+ ?days?\))| '
                           r'(?:month|day|d|\(\d+ ?days?\))-1)()$')
 
@@ -785,7 +789,7 @@ def unit_of(unit, metric=None, interannual=None, stat=None):
 	when its images are aggregated with METRIC (and between the years with INTERANNUAL, if they are), and then over a
 	region with STAT: the coefficient of variation ('cv') of any of them is in % ('[%]'; '%' in UDUNITS); the sum of a
 	rate per month or per day ('[mm/month]', e.g. the annual precipitation; 'mm month-1' in UDUNITS) or per the days of
-	each image ('mm (5 day)-1') is a total ('[mm]', 'mm'); the other metrics keep it."""
+	each image ('[kg/m²/8 days]', 'mm (5 day)-1') is a total ('[mm]', '[kg/m²]', 'mm'); the other metrics keep it."""
 	text = str(unit or '')
 	if is_cv(metric, interannual, stat):
 		return CV_UNIT if text.startswith('[') else '%'

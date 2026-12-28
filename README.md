@@ -97,6 +97,34 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The evapotranspiration and the latent heat of MODIS (ET and LE) no longer lose the values under clouds, in any metric: they are filled already, and without them the totals were too low and the means changed. The ET of 2019 in the Picos de Europa National Park was 467 mm and is 611 mm; its annual mean of 2001 to 2025 was 10 % too high.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the ET and the LE of a month has the total of its days: each image of 8 days is shared between the months, and the 12 months add up to the year. Before, a month had the whole images that began in it (even with every image, May 2020 had 61 mm in the Picos de Europa and June 104; now 78 and 97). A sum by day is an error that says which steps to use.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the LE counts the days of each image: it was 8 times too low.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The unit of the sum of the ET is kg/m² (mm), not kg/m²/8 days, in the charts, the files and the trends.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the pixel filters (clouds, snow...) take more than 5 % of the images of a sum, which is then lower than the total. The time series mark those steps (`partial`, also in the CSV), and the standardized anomalies, the recovery, the trends and the comparisons of periods leave them out, their maps on each pixel. The sum of a whole period (`temporal` period) only has the warning.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning that the ET and the LE of the current year are provisional, until MODIS fills the gaps left by the clouds.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The control ring counts its pixels at the scale of the analysis: a warning below 30, with a wider ring already tried that has enough, and an error without any, instead of an empty series. With MODIS it no longer proposes a scale of 30 m.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when the gap of the control ring is smaller than the pixel, whose edge pixels mix burnt and unburnt land.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: With a burnt area of EFFIS as the region, a warning names the other fires of EFFIS inside the control ring, with their IDs ready for `exclude`; `exclude` also takes `"effis"`, which leaves out all of them. The search of EFFIS by place starts in 2016, and a warning says so for earlier periods.
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The map of the recovery gives no `beyond_null` when its control ring has fewer than 30 pixels: with one, every pixel was beyond the null distribution.
+- **Assistant**: It leaves the other fires of EFFIS out of the control ring by itself, and says which.
+- **QGIS plugin**: The control ring has a field for what to leave out of it (the other fires): `effis`, the IDs of EFFIS or a region.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The share recovered is empty when the impact is within 1 MAD of the reference median, instead of values such as 1030 %.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics of a series warn of a reference of fewer than 5 years, as the map of the recovery did.
+- **Assistant** (fix): The map beside a series has its metric, and its title and legend say it: with annual totals, the map is the total of the last whole year, not the mean of the 8 days.
+- **QGIS plugin, Earth Engine app**: The metric Sum for the evapotranspiration, the precipitation and the water balance of TerraClimate (ET, PRECIP, PET, AET, CWD), so that the parameters of an annual total apply.
+- **QGIS plugin** (fix): Several warnings come one per line, not joined in one paragraph.
+- **QGIS plugin**: The recovery and the anomalies show the metric they take from Time series.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts of the totals draw the incomplete steps, such as the current year, as hollow diamonds or bars with a note, and the CSV marks them in its column `partial`.
+- **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
+- **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
+- **Field app**: Version 0.5.17, with the changes above.
+
+### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of EFFIS in a whole country given as a region (`{"country": "ESP"}`) come in seconds, not minutes, and without Earth Engine: they are those that EFFIS records in the country, now also those of 2000 to 2015.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The search of the burnt areas of EFFIS in a large region with dates or a smallest area asks EFFIS only for those.
+- **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of Greece, the United Kingdom and Kosovo are found with the codes of ISO too (`GR`, `GB`, `XK`; EFFIS writes `EL`, `UK`, `KS`), and those of any country of EFFIS with its three-letter code (`ESP`), instead of an empty list.
 - **Assistant** (fix): The protected areas come with their country, in the list and in what the model reads, and the assistant does not guess it (it had placed the Sierra Nevada National Park of Venezuela in California).
 - **Assistant** (fix): When several protected areas match the request, the list no longer says that the highlighted one is the one used: it asks to press the one to compute with.
 - **Python package, Command line, MCP server**: The protected areas also have the name of their country (`COUNTRY`), next to its code.
@@ -112,13 +140,6 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): The map of the recovery leaves them out too.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the snow cover frequency (SCF) of a season, a year or a month has data in only a part of its days, and another one when the period cuts the first or the last year of an annual series without a season, of the SCD, the SCF or a sum. They are not left out.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warnings of the incomplete sums name the variable («The sum of PRECIP (TerraClimate) over...»).
-- **Assistant** (fix): The map beside a series has its metric, and its title and legend say it: with annual totals, the map is the total of the last whole year, not the mean of the 8 days.
-- **QGIS plugin, Earth Engine app**: The metric Sum for the evapotranspiration, the precipitation and the water balance of TerraClimate (ET, PRECIP, PET, AET, CWD), so that the parameters of an annual total apply.
-- **QGIS plugin** (fix): Several warnings come one per line, not joined in one paragraph.
-- **QGIS plugin**: The recovery and the anomalies show the metric they take from Time series.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts of the totals draw the incomplete steps, such as the current year, as hollow diamonds or bars with a note, and the CSV marks them in its column `partial`.
-- **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
-- **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
 - **Field app**: Version 0.5.16, with the changes above.
 
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169

@@ -697,7 +697,10 @@ def item_facts(tool, args, result=None, names=None):
 		matched = '; '.join(f'{k} {v[0]:g} to {v[1]:g}' for k, v in (r.get('match') or {}).items())
 		facts.append(('Control ring', f'from {float(gap):g} to {float(gap) + float(width):g} m of the affected area'
 		                              + (f'; its pixels and those of the affected area with {matched} (percentiles 5 and '
-		                                 '95 in the affected area)' if matched else '')))
+		                                 '95 in the affected area)' if matched else '')
+		                              + (f"; {r['pixels']} pixels of {r['scale']:g} m" if r.get('pixels') and r.get('scale') else '')
+		                              + (f"; without {len(r['excluded'])} other fire{'s' if len(r['excluded']) > 1 else ''} of "
+		                                 f"EFFIS ({', '.join(str(f['effis_id']) for f in r['excluded'])})" if r.get('excluded') else '')))
 	if tool == 'recovery_map':
 		facts.append(('Event', str(args.get('event'))))
 		facts.append(('Method', 'on each pixel, the annual series (the temporal metric of each year, within the season), '

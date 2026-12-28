@@ -176,19 +176,10 @@ def hollow(row):
 
 
 def partial(row):
-	"""Whether the point of ROW (of a series marked by mark_partial) is drawn as a hollow diamond: its step has only a
-	part of its days, because it is not over, the data end inside it or the period cuts it."""
+	"""Whether the point of ROW (of a series marked by coverage.mark_partial) is drawn as a hollow diamond: its total is
+	incomplete, because its step is not over, the data end inside it, the period cuts it or the pixel filters take many of
+	its images out."""
 	return row.get('value') is not None and bool(row.get('partial'))
-
-
-def mark_partial(rows, steps):
-	"""The ROWS of a series, with partial = 1 in those of the STEPS ([(first day, day after the last)]) that a warning of
-	coverage.partial_sums names: their total looks like a real fall."""
-	first = {a for a, _ in steps}
-	for r in rows:
-		if str(r['date'])[:10] in first:
-			r['partial'] = 1
-	return rows
 
 
 # The cloud mask of MAIAC (MCD19A2, the ARSL) has tests that keep the smoke and the dust, but at 1 km the brightness and
@@ -268,7 +259,9 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	regions again for each one (96 months over the Sierra Nevada National Park took 5 minutes). With MIN_COVERAGE, the
 	rows also have coverage, and those of the steps below it no value (see the module); with COVERAGE, the rows have
 	it without a minimum (image_count). Coarse data at their resolution are reduced on pixels of PIXEL metres (default:
-	that of fine_pixel for the regions), and n_pixels is about their area in pixels of the data (data_pixels)."""
+	that of fine_pixel for the regions), and n_pixels is about their area in pixels of the data (data_pixels). The rows of
+	a sum whose pixel filters take images out (variable.filtered_sum) also have observed: the fraction of the images of
+	each pixel that it adds, their mean over the region (see coverage.mark_partial)."""
 	min_coverage = check_min_coverage(min_coverage)
 	coverage = bool(coverage) or min_coverage is not None
 	if variable.kind(spec) == 'image':
@@ -281,6 +274,7 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	if fine:
 		pixel = pixel or fine_pixel(scale, areas.max_area(regions))
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel if fine else scale, 'crs': crs}
+	spec = variable.with_metric(spec, metric)
 	col = variable.collection(spec, geom, scale)
 	composite.check_metric(metric)
 	variable.check_step(spec, step, metric)  # the snow melt-out day, the GPP: one per year
@@ -290,9 +284,16 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	out = _stat_name(stat)
 	steps = steps if steps is not None else bins(spec, step, geom)
 	bands = [f's{i}' for i in range(len(steps))]
-	img = ee.Image.cat([composite.reduce_span(col, metric, a, b).rename(band)
+	img = ee.Image.cat([variable.step_image(spec, col, a, b).rename(band)
 	                    for band, (a, b) in zip(bands, steps)])
-	n_images = ee.List([col.filterDate(a, b).size() for a, b in steps])
+	days = variable.sum_days(spec)  # images of several days: those with some of them in the step
+	n_images = ee.List([(composite.sharing(col, a, b, days) if days else col.filterDate(a, b)).size() for a, b in steps])
+	every = variable.unfiltered(spec, geom, scale)
+	if every is not None:  # the fraction of the images of its pixels that the sum of each step adds (observed), apart
+		shares = [composite.share(col, every, a, b, days).rename(f'observed{i}') for i, (a, b) in enumerate(steps)]
+		# (with a band more: the output of a single one would be called mean)
+		regions = ee.Image.cat(shares + [ee.Image(1).rename('observed')]).reduceRegions(
+			collection=regions, reducer=ee.Reducer.mean(), **grid, tileScale=tile_scale)
 	if coverage:  # the pixels of each region (those that where and exclude_landcover keep), apart:
 		# a band more would change the names of the outputs of the steps (those of count are the names of the bands)
 		kept = variable.mask(spec, geom, scale) if variable.kind(spec) == 'catalog' or spec.get('where') or \
@@ -326,6 +327,8 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 			value = ee.Algorithms.If(value, ee.Number(value).multiply((pixel / scale) ** 2), value)
 		props = {'region': f.get('name'), 'date': a, 'value': value, 'n_pixels': n,
 		         'n_images': n_images.get(i)}
+		if every is not None:
+			props['observed'] = f.get(f'observed{i}')
 		if coverage:  # the fraction of the pixels of the region with a value (none without its count)
 			total, valid = ee.Number(f.get('total_count')), f.get(counted[i])
 			cover = ee.Algorithms.If(valid, ee.Algorithms.If(total.gt(0), ee.Number(valid).divide(total), 0), None)

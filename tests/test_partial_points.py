@@ -82,7 +82,7 @@ def test_the_series_marks_its_incomplete_year(monkeypatch, tmp_path, figures):
 		assert [r['partial'] for r in csv.DictReader(f)] == ['', '', '1']
 	with open(mean['csv'], encoding='utf-8') as f:
 		assert 'partial' not in next(csv.reader(f))
-	assert 'part of its days' in readme.COLUMNS['partial']
+	assert 'part of their days' in readme.COLUMNS['partial']
 
 
 def test_the_charts_by_day_of_the_year_and_with_bars(figures):
@@ -111,7 +111,7 @@ def test_the_app_marks_the_same_steps():
 		return named.map(function (st) { return st[0]; });
 	})""", {'specs': specs, 'today': TODAY.isoformat()})
 	assert got == [x['expect'] for x in specs]
-	rows = _core("""mo.markPartial(input.rows, [['2026-01-01', '2027-01-01']]).map(function (r) { return mo.partial(r); })""",
+	rows = _core("""mo.markPartial({}, input.rows, [], [['2026-01-01', '2027-01-01']], false).map(function (r) { return mo.partial(r); })""",
 	             {'rows': ROWS})
 	assert rows == [False, False, True]
 
@@ -171,7 +171,7 @@ def test_the_results_viewer_draws_them(tmp_path):
 def test_the_field_app_keeps_and_draws_them():
 	from test_campo import WWW, app_function, read
 	app = read(WWW, 'app.js')
-	assert 'mo.markPartial(rows, incomplete)' in app_function(app, 'computeSeries')
+	assert 'mo.markPartial(c.spec, rows, steps, incomplete, false)' in app_function(app, 'computeSeries')
 	chart = app_function(app, 'chartFor')
 	assert "mo.partial(x) ? 'rectRot' : 'circle'" in chart and 'rows.some(mo.partial)' in app_function(app, 'hollowText')
 	assert "',partial'" in app_function(app, 'csvOf')

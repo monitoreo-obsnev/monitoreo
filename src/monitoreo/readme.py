@@ -41,9 +41,11 @@ COLUMNS = {
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
 	            'the step (0 to 1); the charts draw hollow the points under 0.5, and with min_coverage the steps '
 	            'below it have no value',
-	'partial': '1 in the steps with only a part of its days (a sum, or snow cover days, of a step that is not over, whose '
-	           'data end before it does, or that the period cuts): do not compare their value with those of whole steps; '
-	           'the charts draw them as hollow diamonds',
+	'partial': '1 in the steps whose total (a sum, or the snow cover days) is incomplete: with data in only a part of '
+	           'their days (also a year that the period cuts), or whose pixel filters leave less than 95 % of the images of each pixel; it is lower than the '
+	           'total of the step, so do not compare it: the charts draw it as a hollow diamond (or a hollow bar)',
+	'observed': 'fraction (0 to 1) of the images of each pixel that the sum of the step adds, those left by the pixel '
+	            'filters: their mean over the feature',
 	'min_coverage': 'the smallest coverage of a step with a value (the others have none)',
 	'series': 'which series: affected (the affected area), control (the control area) or difference (affected - control)',
 	'direction': 'the change of the variable after the event: decrease or increase (given, column direction_given, or '
