@@ -724,12 +724,14 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 @tool
 def find_burnt_areas(region: Optional[dict] = None, country: Optional[str] = None, start: Optional[str] = None,
                      end: Optional[str] = None, min_area_ha: Optional[float] = None, limit: int = 20) -> str:
-	"""Burnt areas of the European Forest Fire Information System (EFFIS, 2000 to today) that touch REGION, or in
-	COUNTRY (two-letter code, e.g. "ES", "PT"), which began between START and END (YYYY-MM-DD) and burnt at least
+	"""Burnt areas of the European Forest Fire Information System (EFFIS) that touch REGION (from 2016), or in
+	COUNTRY (two-letter code, e.g. "ES", "PT"; from 2000), which began between START and END (YYYY-MM-DD) and burnt at least
 	MIN_AREA_HA hectares, the largest first: effis_id, firedate, finaldate, area_ha, province, commune and the region to
 	use, {"effis_id": ID}, its official perimeter. Cite EFFIS with the references of the result."""
-	if region is not None and not (isinstance(region, dict) and region.get('bbox') is not None
-	                              and region.get('within') is None):  # a country, a bbox: without Earth Engine
+	from . import perimeters
+	if region is not None and not perimeters.effis_countries(region) and not (
+			isinstance(region, dict) and region.get('bbox') is not None and region.get('within') is None):
+		# (a country, a bbox: without Earth Engine)
 		_ready()
 	rows = services.find_burnt_areas(region, country, start, end, min_area_ha, limit)
 	cited = references.cite('find_burnt_areas', {'region': region})
