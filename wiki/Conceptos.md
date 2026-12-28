@@ -1527,9 +1527,13 @@ polígonos a Earth Engine simplificados a 5 m y los cita con las líneas de cré
   (AOI01): Grading Map*.
 - **EFFIS**: `{'effis_id': 17545}` es un área quemada del Sistema Europeo de Información sobre Incendios Forestales
   (de 2000 a hoy), con el nombre de su lugar, su fecha y sus hectáreas. `find_burnt_areas` las busca en una región
-  (`find_burnt_areas({'wdpa_id': 555546231}, start='2010-01-01', min_area_ha=50)`) o en un país
+  (`find_burnt_areas({'wdpa_id': 555546231}, start='2016-01-01', min_area_ha=50)`) o en un país
   (`find_burnt_areas(country='PT', start='2022-01-01', end='2022-12-31')`), de mayor a menor: también
-  `monitoreo burnt`, `mo_burnt_areas()`, el servidor MCP y el asistente. Se citan con San-Miguel-Ayanz et al. (2012),
+  `monitoreo burnt`, `mo_burnt_areas()`, el servidor MCP y el asistente. **En una región solo encuentra las áreas
+  quemadas desde 2016**, el primer año que EFFIS sirve por lugar; las anteriores, desde 2000, solo en un país. Una región
+  que es solo un país, `{'country': 'ESP'}`, se pide por su país: las áreas quemadas que EFFIS registra en él, en
+  segundos y sin su contorno, así que no está entre ellas un incendio del país vecino que cruza la frontera, y la fecha
+  final (`finaldate`) queda vacía. Se citan con San-Miguel-Ayanz et al. (2012),
   [doi:10.5772/28441](https://doi.org/10.5772/28441).
 - **Un WFS**: `{'wfs': 'https://si.icnf.pt/wfs/areas_ardidas', 'layer': 'BDG:ardida_2022', 'cql_filter': 'AreaHaSIG >
   10000', 'name_field': 'Cod_SGIF'}` son las áreas quemadas del ICNF (Portugal) de 2022 de más de 10.000 ha.

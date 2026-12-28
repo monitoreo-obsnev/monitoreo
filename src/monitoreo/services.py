@@ -904,21 +904,28 @@ def find_admin_units(text, level=1, country=None, limit=20):
 
 
 def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
-	"""The burnt areas of the European Forest Fire Information System (EFFIS, 2000 to today) that touch REGION (any
-	region, see areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept) or that
-	are in COUNTRY (its two-letter code, e.g. "ES" or "PT"), which began between START and END (YYYY-MM-DD) and burnt
-	at least MIN_AREA_HA hectares, the largest first, at most LIMIT: [{effis_id, firedate, finaldate, area_ha, country,
-	province, commune, lastupdate, region}]. Use the region of each, {"effis_id": ID}, as the region of the other
-	tools; {"ems": "EMSR375"} is the perimeter of an activation of Copernicus EMS (monitoreo.perimeters)."""
+	"""The burnt areas of the European Forest Fire Information System (EFFIS) that touch REGION (any region, see
+	areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept; from 2016, the first
+	year that EFFIS serves by place) or that are in COUNTRY (its two-letter code, e.g. "ES" or "PT"; from 2000), which
+	began between START and END (YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the largest first, at most LIMIT:
+	[{effis_id, firedate, finaldate, area_ha, country, province, commune, lastupdate, region}]. A REGION that is only a
+	country, {"country": "ESP"}, is the same as COUNTRY: the burnt areas that EFFIS records in it, without Earth Engine.
+	Use the region of each, {"effis_id": ID}, as the region of the other tools; {"ems": "EMSR375"} is the perimeter of
+	an activation of Copernicus EMS (monitoreo.perimeters)."""
 	from . import perimeters
 	if region is None and not country:
 		raise ValueError('find_burnt_areas takes a region or a country (its two-letter code, e.g. "ES")')
 	for date in (start, end):
 		if date and not re.match(r'^\d{4}-\d{2}-\d{2}$', str(date)):
 			raise ValueError(f'start and end are dates YYYY-MM-DD, not {date!r}')
+	if min_area_ha is not None and not math.isfinite(float(min_area_ha)):
+		raise ValueError(f'min_area_ha is a number of hectares, not {min_area_ha!r}')
 	if region is None:
 		return perimeters.find_burnt_areas(country=country, start=start, end=end, min_area_ha=min_area_ha, limit=limit)
 	areas.check(region)
+	countries = perimeters.effis_countries(region)
+	if countries:
+		return perimeters.find_burnt_areas(country=countries, start=start, end=end, min_area_ha=min_area_ha, limit=limit)
 	if isinstance(region, dict) and region.get('bbox') is not None and region.get('within') is None:
 		return perimeters.find_burnt_areas(region['bbox'], None, None, start, end, min_area_ha, limit)
 	geom = areas.region(region).geometry(100)

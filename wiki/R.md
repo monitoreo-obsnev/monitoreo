@@ -661,7 +661,7 @@ x <- mo_run_parameters(p, csv = "ndvi_landsat.csv")
 | `mo_protected_areas()` | Buscar áreas protegidas de WDPA (`designation = "ramsar"`: solo sitios Ramsar) |
 | `mo_admin_units()` | Buscar unidades administrativas de FAO GAUL 2025, y los municipios de España (nivel 3). `mo_admin("Monachil", level = 3)` acepta también el nombre de un municipio de España (un error los lista si varios lo tienen) |
 | `mo_seas()` | Buscar océanos y mares (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID, sin Earth Engine ([más](Conceptos#océanos-y-mares)) |
-| `mo_burnt_areas()` | Áreas quemadas de EFFIS (de 2000 a hoy) en una región o un país, de mayor a menor ([perímetros oficiales](Conceptos#perímetros-oficiales)) |
+| `mo_burnt_areas()` | Áreas quemadas de EFFIS en una región (desde 2016) o un país (desde 2000), de mayor a menor ([perímetros oficiales](Conceptos#perímetros-oficiales)) |
 | `mo_ems()`, `mo_effis()`, `mo_wfs()`, `mo_url()` | Perímetros oficiales como regiones: una activación de Copernicus EMS, áreas quemadas de EFFIS, una capa de un WFS, un fichero vectorial de la web |
 | `mo_wdpa()`, `mo_ecoregion()`, `mo_biome()`, `mo_country()`, `mo_admin()`, `mo_island()`, `mo_basin()`, `mo_sea()`, `mo_bbox()`, `mo_point()`, `mo_geojson()`, `mo_sf()` | Regiones (un bioma, también solo dentro de otra región: `mo_biome(12, within = mo_country("ESP"))`; un océano o mar por su MRGID o su nombre, o el mar de un punto: `mo_sea(3324)`, `mo_sea(lon = -2.5, lat = 36)`) |
 | `mo_time_series()`, `mo_plot()` | Serie temporal y su gráfica (con `doy`, una línea por año, o el perfil estacional de una o dos variables en dos ejes y) |

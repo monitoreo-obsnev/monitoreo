@@ -1159,9 +1159,9 @@ mo_url <- function(url, layer = NULL, filter = NULL, name_field = NULL, dissolve
 
 #' Burnt areas of EFFIS
 #'
-#' The burnt areas of the European Forest Fire Information System (EFFIS, 2000 to today) that touch a region (its
-#' bounding box is asked to EFFIS) or that are in a country, the largest first. Their official perimeter is the region
-#' \code{mo_effis(effis_id)}.
+#' The burnt areas of the European Forest Fire Information System (EFFIS) that touch a region (its bounding box is asked
+#' to EFFIS; from 2016) or that are in a country (from 2000), the largest first. A region that is only a country is the
+#' same as \code{country}. Their official perimeter is the region \code{mo_effis(effis_id)}.
 #'
 #' @param region a region (see \link{regions}), or NULL with \code{country}.
 #' @param country two-letter code of a country, e.g. \code{"ES"} or \code{"PT"}.
@@ -1176,7 +1176,7 @@ mo_url <- function(url, layer = NULL, filter = NULL, name_field = NULL, dissolve
 #'   \doi{10.5772/28441}
 #' @examples
 #' \dontrun{
-#' fires <- mo_burnt_areas(mo_wdpa(555546231), start = "2010-01-01", min_area_ha = 50)
+#' fires <- mo_burnt_areas(mo_wdpa(555546231), start = "2016-01-01", min_area_ha = 50)
 #' mo_time_series(mo_effis(fires$effis_id[1]), "NBR", "Sentinel-2", "2018-01-01", "2021-12-31")
 #' }
 #' @export
