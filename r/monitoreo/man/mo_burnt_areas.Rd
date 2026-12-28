@@ -29,13 +29,13 @@ A data.frame: effis_id, firedate, finaldate, area_ha, country, province, commune
   attributes references and credits say how to cite them.
 }
 \description{
-The burnt areas of the European Forest Fire Information System (EFFIS, 2000 to today) that touch a region (its
-bounding box is asked to EFFIS) or that are in a country, the largest first. Their official perimeter is the region
-\code{mo_effis(effis_id)}.
+The burnt areas of the European Forest Fire Information System (EFFIS) that touch a region (its bounding box is asked
+to EFFIS; from 2016) or that are in a country (from 2000), the largest first. A region that is only a country is the
+same as \code{country}. Their official perimeter is the region \code{mo_effis(effis_id)}.
 }
 \examples{
 \dontrun{
-fires <- mo_burnt_areas(mo_wdpa(555546231), start = "2010-01-01", min_area_ha = 50)
+fires <- mo_burnt_areas(mo_wdpa(555546231), start = "2016-01-01", min_area_ha = 50)
 mo_time_series(mo_effis(fires$effis_id[1]), "NBR", "Sentinel-2", "2018-01-01", "2021-12-31")
 }
 }

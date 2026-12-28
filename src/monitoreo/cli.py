@@ -804,9 +804,10 @@ def _main(argv):
 	                                'Engine: --region \'{"sea": 3324}\' or \'{"sea": "Alboran Sea"}\'')
 	p.add_argument('text')
 	p.add_argument('--limit', type=int, default=20)
-	p = sub.add_parser('burnt', help='burnt areas of EFFIS (2000 to today) in a region or a country, the largest first: '
+	p = sub.add_parser('burnt', help='burnt areas of EFFIS in a region (from 2016) or a country (from 2000), the largest first: '
 	                                 'their official perimeter is --region \'{"effis_id": ID}\'')
-	p.add_argument('--region', help='JSON dictionary: the burnt areas that touch it (its bounding box is asked to EFFIS)')
+	p.add_argument('--region', help='JSON dictionary: the burnt areas that touch it (its bounding box is asked to EFFIS); '
+	                             '\'{"country": "ESP"}\' is the same as --country ES')
 	p.add_argument('--country', help='two-letter code, e.g. ES or PT (without --region)')
 	p.add_argument('--start', help='that began from this day (YYYY-MM-DD)')
 	p.add_argument('--end', help='that began until this day (YYYY-MM-DD)')

@@ -1523,10 +1523,13 @@ polygons to Earth Engine simplified by 5 m, and cites them with the credit lines
   Grading Map*.
 - **EFFIS**: `{'effis_id': 17545}` is a burnt area of the European Forest Fire Information System (2000 to today),
   named by its place, date and hectares. `find_burnt_areas` finds them in a region
-  (`find_burnt_areas({'wdpa_id': 555546231}, start='2010-01-01', min_area_ha=50)`) or in a country
+  (`find_burnt_areas({'wdpa_id': 555546231}, start='2016-01-01', min_area_ha=50)`) or in a country
   (`find_burnt_areas(country='PT', start='2022-01-01', end='2022-12-31')`), the largest first: also
-  `monitoreo burnt`, `mo_burnt_areas()`, the MCP server and the assistant. They cite San-Miguel-Ayanz et al. (2012),
-  [doi:10.5772/28441](https://doi.org/10.5772/28441).
+  `monitoreo burnt`, `mo_burnt_areas()`, the MCP server and the assistant. **In a region it finds only the burnt areas
+  from 2016**, the first year that EFFIS serves by place; the earlier ones, from 2000, only in a country. A region that
+  is only a country, `{'country': 'ESP'}`, is asked by its country: the burnt areas that EFFIS records in it, in seconds
+  and without its outline, so a fire of the neighbour that crosses the border is not among them, and the final date
+  (`finaldate`) is empty. They cite San-Miguel-Ayanz et al. (2012), [doi:10.5772/28441](https://doi.org/10.5772/28441).
 - **A WFS**: `{'wfs': 'https://si.icnf.pt/wfs/areas_ardidas', 'layer': 'BDG:ardida_2022', 'cql_filter': 'AreaHaSIG >
   10000', 'name_field': 'Cod_SGIF'}` are the burnt areas of ICNF (Portugal) of 2022 of more than 10,000 ha.
   `cql_filter` goes to the server (GeoServer understands it), `filter` is an OGR SQL condition applied after the

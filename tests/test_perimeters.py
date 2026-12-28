@@ -201,9 +201,9 @@ def test_effis_and_find_burnt_areas(tmp_path, monkeypatch):
 	assert feats[0]['name'] == 'EFFIS 17545: Real Sitio de San Ildefonso, Segovia, 2019-08-04, 393 ha'
 	rows = perimeters.find_burnt_areas([-4.2, 40.7, -3.7, 41.0], start='2010-01-01')
 	assert [r['effis_id'] for r in rows] == [17545, 18345] and rows[0]['region'] == {'effis_id': 17545}
-	assert asked[-1][1]['bbox'] == '40.7,-4.2,41.0,-3.7,EPSG:4326'  # WFS 1.1.0 in EPSG:4326: latitude first
 	touch = square(-3.99, 40.89, 0.005)  # only the first one touches it
 	assert [r['effis_id'] for r in perimeters.find_burnt_areas([-4.2, 40.7, -3.7, 41.0], touch)] == [17545]
+	assert asked[-1][1]['bbox'] == '40.7,-4.2,41.0,-3.7,EPSG:4326'  # WFS 1.1.0 in EPSG:4326: latitude first
 	assert [r['effis_id'] for r in perimeters.find_burnt_areas([-4.2, 40.7, -3.7, 41.0], min_area_ha=300)] == [17545]
 
 
@@ -285,3 +285,210 @@ def test_perimeters_of_a_control_ring_are_cited():
 		cited = references.cite(tool, args)
 		assert perimeters.EFFIS_CREDIT in cited['credits']
 		assert 'sanmiguelayanz2012' in [r['id'] for r in cited['references']]
+
+
+# Two processes at once, and the search in a whole country (daily check of 28 December 2026) --------------------------
+
+SAME_FIRE = '''
+import json, math, sys
+from monitoreo import perimeters
+perimeters.FOLDER = sys.argv[1]
+ring = [[-5.2 + 0.05 * math.cos(2 * math.pi * k / 20000), 36.5 + 0.05 * math.sin(2 * math.pi * k / 20000)]
+        for k in range(20000)]
+shape = {'type': 'Polygon', 'coordinates': [ring + ring[:1]]}
+perimeters._json = lambda url, params=None, days=None: {'id': 55350, 'shape': shape, 'area_ha': '8401'}
+print('ready', flush=True)
+sys.stdin.readline()  # all of them start at once
+for _ in range(12):
+	feats, _credits = perimeters.effis(55350)
+	assert len(feats) == 1 and feats[0]['geometry']['coordinates']
+'''
+
+
+def test_the_same_fire_in_several_processes(tmp_path):
+	"""Several processes that use the same effis_id at once read its perimeter whole: none meets the file of another
+	half written («Unterminated object», «cannot read ... as a vector file»)."""
+	import subprocess
+	import sys
+	env = dict(os.environ, PYTHONPATH=os.path.dirname(os.path.dirname(os.path.abspath(perimeters.__file__))))
+	folder = str(tmp_path / 'shared')
+	runs = [subprocess.Popen([sys.executable, '-c', SAME_FIRE, folder], env=env, text=True, stdin=subprocess.PIPE,
+	                         stdout=subprocess.PIPE, stderr=subprocess.PIPE) for _ in range(4)]
+	try:
+		for r in runs:
+			assert r.stdout.readline().strip() == 'ready', r.stderr.read()
+		for r in runs:
+			r.stdin.write('\n')
+			r.stdin.flush()
+		errors = [r.communicate(timeout=120)[1] for r in runs]
+	finally:
+		for r in runs:
+			if r.poll() is None:
+				r.kill()
+	assert [r.returncode for r in runs] == [0] * 4, '\n'.join(e[-400:] for e in errors)
+	assert [n for n in os.listdir(folder) if n.endswith('.part')] == []
+
+
+def _one_fire(monkeypatch, lon):
+	burnt = {'id': 5, 'shape': square(lon, 40.0), 'area_ha': '90'}
+	monkeypatch.setattr(perimeters, '_json', lambda url, params=None, days=None: burnt)
+
+
+def _shape_file():
+	name, = [n for n in os.listdir(perimeters.FOLDER) if n.endswith('_shape.geojson')]
+	return os.path.join(perimeters.FOLDER, name)
+
+
+def test_the_file_of_a_fire_is_written_only_when_it_changes(tmp_path, monkeypatch):
+	_one_fire(monkeypatch, -4.0)
+	perimeters.effis(5)
+	path = _shape_file()
+	os.utime(path, (1, 1))
+	perimeters.effis(5)
+	assert os.path.getmtime(path) == 1  # the same perimeter: not written again
+	with open(path, encoding='utf-8') as f:
+		whole = f.read()
+	with open(path, 'w', encoding='utf-8') as f:
+		f.write(whole[:60])  # as a process stopped while it wrote left it, in a version before
+	assert len(perimeters.effis(5)[0]) == 1
+	_one_fire(monkeypatch, -5.0)  # EFFIS has corrected the perimeter
+	west = min(x for x, _ in perimeters.effis(5)[0][0]['geometry']['coordinates'][0])
+	assert west == pytest.approx(-5.0, abs=1e-3)
+
+
+def test_a_file_that_cannot_be_replaced(tmp_path, monkeypatch):
+	"""Windows does not replace a file that another process has open: the same perimeter is there already, and another
+	one is a clear error, never the old perimeter without a word."""
+	_one_fire(monkeypatch, -4.0)
+	perimeters.effis(5)
+
+	def locked(a, b):
+		raise PermissionError(13, 'in use', b)
+	monkeypatch.setattr(perimeters.os, 'replace', locked)
+	assert len(perimeters.effis(5)[0]) == 1
+	_one_fire(monkeypatch, -5.0)
+	with pytest.raises(ValueError, match='cannot write'):
+		perimeters.effis(5)
+	assert [n for n in os.listdir(perimeters.FOLDER) if n.endswith('.part')] == []
+
+
+def _wfs_of(monkeypatch, *fires):
+	"""The WFS of EFFIS with FIRES (id, date, hectares, geometry), whatever it is asked; what it was asked."""
+	answer = collection(*(f[3] for f in fires), props=[
+		{'id': str(i), 'FIREDATE': f'{d} 00:00:00', 'AREA_HA': str(ha), 'COUNTRY': 'ES'} for i, d, ha, _ in fires])
+	asked = []
+	monkeypatch.setattr(perimeters, '_json', lambda url, params=None, days=None: asked.append((url, params)) or answer)
+	return asked
+
+
+def test_the_date_and_the_area_come_before_the_geometry(monkeypatch):
+	"""EFFIS is asked for the dates and the hectares, and only the burnt areas of them are compared with the outline of
+	the region (that of a country against each burnt area took minutes)."""
+	asked = _wfs_of(monkeypatch, (1, '2022-06-08', 5042, square(-5.0, 36.5)), (2, '2016-07-12', 9000, square(-5.0, 36.5)),
+	                (3, '2022-07-01', 10, square(-5.0, 36.5)), (4, '2022-08-01', 800, square(-3.0, 36.5)))
+	ogr = areas._ogr()
+	made, create = [], ogr.CreateGeometryFromJson
+	monkeypatch.setattr(ogr, 'CreateGeometryFromJson', lambda text: made.append(text) or create(text))
+	rows = perimeters.find_burnt_areas([-6, 36, -2, 38], square(-5.1, 36.4, 0.5), start='2022-01-01', end='2022-12-31',
+	                                   min_area_ha=100)
+	assert [r['effis_id'] for r in rows] == [1]
+	assert len(made) == 3  # the region and the two burnt areas of 2022 of 100 ha or more
+	params = asked[-1][1]
+	assert 'bbox' not in params  # a WFS takes a bbox or a filter, not both
+	for part in ('<Literal>2022-01-01</Literal>', '<Literal>2023-01-01</Literal>', '<Literal>100</Literal>',
+	             '<gml:lowerCorner>36.0 -6.0</gml:lowerCorner>', '<gml:upperCorner>38.0 -2.0</gml:upperCorner>'):
+		assert part in params['filter'], part
+
+
+def test_a_region_of_polygons_with_loose_lines_and_points(monkeypatch):
+	"""Earth Engine gives the outline of a country as a collection with lines and points (and a LinearRing, which GDAL
+	does not read), and a region may have a park and points apart: all its parts count."""
+	_wfs_of(monkeypatch, (1, '2022-06-08', 500, square(-5.0, 36.5)), (2, '2022-06-09', 400, square(-3.0, 36.5)),
+	        (3, '2022-06-10', 300, square(-4.0, 37.5)), (4, '2022-06-11', 200, square(-2.5, 37.5)))
+	box, point = [-6, 36, -2, 38], {'type': 'Point', 'coordinates': [-3.995, 37.505]}
+	ring = {'type': 'LinearRing', 'coordinates': [[-3.1, 36.505], [-2.9, 36.505], [-3.0, 36.6], [-3.1, 36.505]]}
+	mixed = {'type': 'GeometryCollection', 'geometries': [square(-5.1, 36.4, 0.5), ring, point]}
+	assert [r['effis_id'] for r in perimeters.find_burnt_areas(box, mixed)] == [1, 2, 3]
+	assert [r['effis_id'] for r in perimeters.find_burnt_areas(box, point)] == [3]
+	with pytest.raises(ValueError, match='geometry'):  # never all of its box, as if there were no region
+		perimeters.find_burnt_areas(box, {'type': 'GeometryCollection', 'geometries': []})
+
+
+def test_a_box_beyond_the_world(monkeypatch):
+	"""The extent of a map zoomed out (QGIS) is cut to the world: EFFIS answers the others with an error."""
+	asked = _wfs_of(monkeypatch, (1, '2022-06-08', 500, square(-5.0, 36.5)))
+	assert len(perimeters.find_burnt_areas([-200, -100, 200, 100], start='2022-01-01')) == 1
+	assert '<gml:lowerCorner>-90.0 -180.0<' in asked[-1][1]['filter']
+	assert '<gml:upperCorner>90.0 180.0<' in asked[-1][1]['filter']
+	assert perimeters.find_burnt_areas([190, 10, 200, 20]) == [] and len(asked) == 1
+
+
+@pytest.mark.parametrize('area', [float('inf'), float('nan')])
+def test_hectares_that_are_not_a_number(area):
+	from monitoreo import services
+	with pytest.raises(ValueError, match='min_area_ha is a number of hectares'):
+		services.find_burnt_areas({'bbox': [-6, 36, -4, 38]}, min_area_ha=area)
+
+
+def test_an_answer_that_is_not_json_is_removed_once_closed(tmp_path, monkeypatch):
+	"""Windows does not remove an open file: a wrong answer would stay for days."""
+	path = write(tmp_path, 'answer.json', '<html>busy</html>')
+	monkeypatch.setattr(perimeters, 'download', lambda *a, **k: path)
+	opened, remove = [], os.remove
+	monkeypatch.setattr('builtins.open', lambda *a, _open=open, **k: opened.append(_open(*a, **k)) or opened[-1])
+
+	def closed_only(p):
+		assert all(f.closed for f in opened)
+		remove(p)
+	monkeypatch.setattr(perimeters.os, 'remove', closed_only)
+	with pytest.raises(ValueError, match='did not answer with JSON'):
+		perimeters._json('https://example.org/x')
+	assert not os.path.exists(path)
+
+
+@pytest.mark.parametrize('spec, key, code', [
+	({'region': {'country': 'ESP'}}, 'country', 'ES'), ({'region': {'country': ' grc '}}, 'country', 'EL'),
+	({'region': {'country': ['ESP', 'PRT']}}, 'country__in', 'ES,PT'),
+	({'country': 'es'}, 'country', 'ES'), ({'country': 'ESP'}, 'country', 'ES'), ({'country': 'GB'}, 'country', 'UK'),
+	({'country': 'GR'}, 'country', 'EL'), ({'country': 'XK'}, 'country', 'KS')])
+def test_a_whole_country_is_asked_by_its_code(spec, key, code, monkeypatch):
+	"""A region that is only a country is the query of EFFIS by country, without Earth Engine nor its outline; and the
+	codes of EFFIS are not always those of ISO (EL, UK, KS), nor of three letters: it answers nothing to them."""
+	from monitoreo import services
+	asked = []
+	monkeypatch.setattr(perimeters, '_json', lambda url, params=None, days=None: asked.append((url, params)) or {
+		'results': [{'id': 203513, 'firedate': '2022-06-16T01:15:00+02:00', 'area_ha': 28046, 'country': 'ES'}]})
+	rows = services.find_burnt_areas(**spec, start='2022-01-01', end='2022-12-31', min_area_ha=1000)
+	assert [r['effis_id'] for r in rows] == [203513]
+	(url, params), = asked
+	assert url == perimeters.EFFIS_API and params[key] == code
+	assert params['firedate__gte'] == '2022-01-01' and params['area_ha__gte'] == 1000
+
+
+def test_a_whole_country_does_not_cite_the_outline_it_does_not_use():
+	def cited(region):
+		return ' '.join(r['text'] for r in references.cite('find_burnt_areas', {'region': region})['references'])
+	assert 'GAUL' not in cited({'country': 'ESP'}) and 'San-Miguel-Ayanz' in cited({'country': 'ESP'})
+	assert 'GAUL' in cited({'country': 'ESP', 'within': {'bbox': [-6, 36, -4, 38]}})
+
+
+def test_countries_that_are_not_only_a_country_of_effis():
+	assert perimeters.effis_countries({'country': 'ESP', 'within': {'wdpa_id': 1}}) is None
+	assert perimeters.effis_countries({'country': 'USA'}) is None  # not of EFFIS: its outline is asked, as before
+	assert perimeters.effis_countries({'country': ['ESP', 'USA']}) is None
+	assert perimeters.effis_countries({'wdpa_id': 1}) is None and perimeters.effis_countries(None) is None
+	with pytest.raises(ValueError, match='two-letter code'):
+		perimeters.find_burnt_areas(country='Spain')
+	with pytest.raises(ValueError, match='two-letter code'):
+		perimeters.find_burnt_areas(country='USA')
+
+
+def test_the_mcp_server_searches_a_country_without_earth_engine(monkeypatch):
+	pytest.importorskip('mcp')
+	from monitoreo import mcp_server
+
+	def connect(*a, **k):
+		raise AssertionError('it connected to Earth Engine')
+	monkeypatch.setattr(mcp_server, '_ready', connect)
+	monkeypatch.setattr(perimeters, '_json', lambda url, params=None, days=None: {'results': []})
+	assert '"burnt_areas": []' in mcp_server.find_burnt_areas(region={'country': 'ESP'})
