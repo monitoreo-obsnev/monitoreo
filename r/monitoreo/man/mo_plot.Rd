@@ -46,7 +46,9 @@ largest changes of each region, from one class to another, in the colour of the 
 the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 
 The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-data (coverage below 0.5), which a line under the chart says.
+data (coverage below 0.5), and the points of the steps with only a part of their days (partial 1: a sum, or snow cover
+days, of a year that is not over or that the period cuts) are hollow diamonds (hollow bars), which a line under the
+chart says.
 
 Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized

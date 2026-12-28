@@ -175,6 +175,13 @@ def hollow(row):
 	return row.get('value') is not None and row.get('coverage') is not None and row['coverage'] < LOW_COVERAGE
 
 
+def partial(row):
+	"""Whether the point of ROW (of a series marked by coverage.mark_partial) is drawn as a hollow diamond: its total is
+	incomplete, because its step is not over, the data end inside it, the period cuts it or the pixel filters take many of
+	its images out."""
+	return row.get('value') is not None and bool(row.get('partial'))
+
+
 # The cloud mask of MAIAC (MCD19A2, the ARSL) has tests that keep the smoke and the dust, but at 1 km the brightness and
 # the contrast of a dense plume compete with those of a cloud (Lyapustin et al. 2018), and pixels of smoke without clouds
 # may be filtered as cloud (Ye et al. 2022). In the dust episode of March 2022 over Sierra Nevada, the 15th and 16th had

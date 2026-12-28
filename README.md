@@ -111,6 +111,13 @@ Earth Engine app, which gives it its version and date.
 - **QGIS plugin**: The control ring has a field for what to leave out of it (the other fires): `effis`, the IDs of EFFIS or a region.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The share recovered is empty when the impact is within 1 MAD of the reference median, instead of values such as 1030 %.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery metrics of a series warn of a reference of fewer than 5 years, as the map of the recovery did.
+- **Assistant** (fix): The map beside a series has its metric, and its title and legend say it: with annual totals, the map is the total of the last whole year, not the mean of the 8 days.
+- **QGIS plugin, Earth Engine app**: The metric Sum for the evapotranspiration, the precipitation and the water balance of TerraClimate (ET, PRECIP, PET, AET, CWD), so that the parameters of an annual total apply.
+- **QGIS plugin** (fix): Several warnings come one per line, not joined in one paragraph.
+- **QGIS plugin**: The recovery and the anomalies show the metric they take from Time series.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts of the totals draw the incomplete steps, such as the current year, as hollow diamonds or bars with a note, and the CSV marks them in its column `partial`.
+- **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
+- **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
 - **Field app**: Version 0.5.17, with the changes above.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170

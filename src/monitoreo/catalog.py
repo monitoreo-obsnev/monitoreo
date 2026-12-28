@@ -741,6 +741,17 @@ UDUNITS_TEXT = re.compile(r'[A-Za-z0-9 ._^()*/%+-]+')
 _catalog = None
 
 
+# the variables whose sum over the images of a period is a total in the panels (the QGIS plugin and the Earth Engine app
+# offer the metric Sum only for them): the evapotranspiration, the precipitation and the fluxes of the water balance of
+# TerraClimate. The sum of the others, a state (soil water, NDVI, temperature), means nothing
+SUMMED = ('ET', 'PRECIP', 'PET', 'AET', 'CWD')
+
+
+def is_summed(entry):
+	"""Whether the panels offer the metric Sum for the variable ENTRY (of the catalog, not data by their ID)."""
+	return not entry.get('custom') and entry.get('index') in SUMMED
+
+
 def custom_unit(unit):
 	"""The unit of the data of Earth Engine outside the catalog, whose unit UNIT is in UDUNITS ('mm', '1'), as the
 	results give it: in UDUNITS, without the brackets of the units of the catalog ('mm'; '[unitless]' if

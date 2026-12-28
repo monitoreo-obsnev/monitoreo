@@ -1196,3 +1196,23 @@ def test_the_chart_of_the_recovery_is_drawn_from_its_series(plugin, tmp_path):
 	m = recovery.of_series(rows[:96], 'monthly', ev)
 	assert m['direction'] == 'decrease'
 	assert plugin.results.recovery_chart(dict(res, affected='other'), str(tmp_path / 'x.png')) is None
+
+
+def test_several_warnings_are_a_line_each(plugin):
+	"""The warnings of a result in the message bar, which reads HTML: joined with a space, two of them read as one
+	sentence («...give another control the control ring was...»)."""
+	text = plugin.dock.warned_text
+	assert text('Recovery of NDVI', ['the ring has 13 pixels']) == 'Recovery of NDVI: the ring has 13 pixels'
+	assert text('Recovery of NDVI', ['give another control', 'p < 0.05']) == (
+		'Recovery of NDVI:<br>• give another control<br>• p &lt; 0.05')
+
+
+def test_the_anomalies_and_the_recovery_say_the_metric_they_take(plugin, monkeypatch, tmp_path):
+	"""Their metric is chosen in the group Time series: each of both groups shows it, and follows it."""
+	p = _panel(plugin, monkeypatch, tmp_path)
+	p.anomaly_metric, p.recovery_metric = _Text(''), _Text('')
+	p.show_series_metric()
+	assert p.anomaly_metric.text() == p.recovery_metric.text() == 'Mean (from Time series)'
+	p.ts_metric.setCurrentIndex(p.ts_metric.findData('p90'))
+	p.show_series_metric()
+	assert p.anomaly_metric.text() == p.recovery_metric.text() == 'Percentile 90 (from Time series)'

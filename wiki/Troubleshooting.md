@@ -127,6 +127,16 @@ message gives the dates of the data, and so does `describe_variable` (`data_date
 snow) the value is not very representative. A robust metric (`median`) or a longer step helps. In the charts, the
 **hollow** points and bars are those of the steps with data on less than half of the region (`coverage` < 0.5).
 
+**The last year of the annual totals falls.** Probably it is not over: its sum has only a part of its days. The charts
+draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in its column `partial`. Do not compare it
+with the other years: end the period in the last whole year, or choose a season that is over. See **Incomplete sums**
+in [Concepts](Concepts#climate-precipitation-temperature-and-water-balance).
+
+**"... its call is not in the log of the MCP server and there is no ... next to it".** It is the warning of `monitoreo publish` when a file of the report
+comes neither from the log of the MCP server nor with its `<file>.parameters.json`: the page cannot say its variable,
+its unit nor its data. Copy that file next to it (every tool saves it with the result), or write `title`, `ylabel` and
+`uses` in the YAML.
+
 **"... steps with images have no data, or data on few pixels of the region ... dense dust or smoke".** It is the
 warning of the ARSL: its cloud mask can take dense dust or smoke for cloud, so the very episode you look for may be missing
 on those days. Compare the dates with the dust of MERRA-2 (see [ARSL](Concepts#arsl-aerosol-optical-depth)).

@@ -14,7 +14,10 @@ MO.chart = (() => {
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations',
-		'coverage']);
+		'coverage', 'partial', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
+		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
+		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
+		'amplitude_after', 'gaps', 'equilibrium']);  // those of the recovery (services.RECOVERY_COLUMNS)
 	const COLUMNS = MO.es ? {
 		region: 'Región', date: 'Fecha', value: 'Valor', n_images: 'Imágenes', n_pixels: 'Píxeles válidos',
 		label: 'Parte del año', n: 'Años', tau: 'τ', z: 'Z', p_value: 'Valor p', significant: 'Significativa',
@@ -31,7 +34,16 @@ MO.chart = (() => {
 		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
-		observations: 'Observaciones válidas por píxel', coverage: 'Cobertura',
+		observations: 'Observaciones válidas por píxel', coverage: 'Cobertura', partial: 'Paso incompleto (1)',
+		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
+		S95: 'S95', minimum_effect: 'Efecto mínimo', impact: 'Impacto', impact_pct: 'Impacto (%)', impact_mad: 'Impacto (MAD)',
+		tINF: 'tINF', DIT_years: 'DIT (años)', tREF: 'tREF', RRT_years: 'RRT (años)', tEQ: 'tEQ', RET_years: 'RET (años)',
+		recovered_pct: 'Recuperado (%)', z_min_first_year: 'z mínimo del primer año', z_max_first_year: 'z máximo del primer año',
+		steps_abs_z_over_2_after: 'Pasos con |z| > 2 después', sen_before: 'Pendiente de Sen antes', p_before: 'p antes del suceso',
+		sen_after: 'Pendiente de Sen después', p_after: 'p después del suceso', amplitude_before: 'Amplitud anual antes',
+		amplitude_after: 'Amplitud anual después', gaps: 'Parte de pasos rellenados', sensor: 'Sensor', event: 'Suceso', step: 'Paso',
+		metric: 'Métrica', stat: 'Estadístico', reference_years: 'Años de referencia', equilibrium: 'Umbral de equilibrio',
+		direction_given: 'Cambio dado', unit: 'Unidad', scale_m: 'Tamaño de píxel (m)',
 	} : {
 		region: 'Region', date: 'Date', value: 'Value', n_images: 'Images', n_pixels: 'Valid pixels',
 		label: 'Part of the year', n: 'Years', tau: 'τ', z: 'Z', p_value: 'p-value', significant: 'Significant',
@@ -48,14 +60,23 @@ MO.chart = (() => {
 		elevation: 'Elevation (m)', variable: 'Variable', part: 'Step of the year', doy: 'Day of the year',
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
-		observations: 'Valid observations per pixel', coverage: 'Coverage',
+		observations: 'Valid observations per pixel', coverage: 'Coverage', partial: 'Incomplete step (1)',
+		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
+		S95: 'S95', minimum_effect: 'Minimum effect', impact: 'Impact', impact_pct: 'Impact (%)', impact_mad: 'Impact (MAD)',
+		tINF: 'tINF', DIT_years: 'DIT (years)', tREF: 'tREF', RRT_years: 'RRT (years)', tEQ: 'tEQ', RET_years: 'RET (years)',
+		recovered_pct: 'Recovered (%)', z_min_first_year: 'Lowest z of the first year', z_max_first_year: 'Highest z of the first year',
+		steps_abs_z_over_2_after: 'Steps with |z| > 2 after', sen_before: "Sen's slope before", p_before: 'p before the event',
+		sen_after: "Sen's slope after", p_after: 'p after the event', amplitude_before: 'Yearly amplitude before',
+		amplitude_after: 'Yearly amplitude after', gaps: 'Share of steps filled', sensor: 'Sensor', event: 'Event', step: 'Step',
+		metric: 'Metric', stat: 'Statistic', reference_years: 'Reference years', equilibrium: 'Equilibrium threshold',
+		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'coverage'];
+	const OPTIONAL = ['n_ratio', 'r1', 'coverage', 'partial'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
-		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage'],
+		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
 			'n_ratio', 'r1'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other'],
@@ -63,10 +84,12 @@ MO.chart = (() => {
 		areas: ['region', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
-		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage'],
+		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
 		images: ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'],
 	};
+	// the values of the recovery table in Spanish (its CSV has them in English)
+	const VALUES_ES = {affected: 'afectada', control: 'control', difference: 'diferencia', decrease: 'descenso', increase: 'aumento'};
 	// the titles of the columns of a table that are not those of COLUMNS
 	const HEADS = {doy_profile: {label: L('Step of the year', 'Paso del año')}};
 	// the statistics of the RBR of each region (burn_severity with the index RBR, without classes): a table, with the
@@ -202,11 +225,14 @@ MO.chart = (() => {
 		const steps = [...new Set(rows.map(stepOf))].sort();  // also those without a value: an empty place
 		const color = {field: 'region', type: 'nominal', title: null, scale: {domain: regions, range: palette()},
 			legend: regions.length > 1 ? {columns: narrow ? 1 : Math.min(regions.length, 2)} : null};
+		// the steps with only a part of their days, without their fill
+		const thin = data.some(partial) ? {fill: {condition: {test: 'datum.partial', value: HOLLOW_FILL()}, ...color},
+			stroke: {...color, legend: null}} : {color};
 		return {data: {values: data}, height: 280, width: 'container', mark: {type: 'bar'},
 			encoding: Object.assign({
 				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
 				y: {field: 'value', type: 'quantitative', title: axisTitle(result)},
-				color,
+				...thin,
 				tooltip: [{field: 'date', title: COLUMNS.date}].concat(regions.length > 1 ? [{field: 'region', title: COLUMNS.region}] : [],
 					[{field: 'value', type: 'quantitative', title: COLUMNS.value, format: '.4~g'},
 						{field: 'n_images', type: 'quantitative', title: COLUMNS.n_images},
@@ -220,6 +246,13 @@ MO.chart = (() => {
 	const hollow = (r) => Number.isFinite(r.value) && Number.isFinite(r.coverage) && r.coverage < LOW_COVERAGE;
 	const HOLLOW = L('Hollow points or bars: data on less than 50 % of the region.',
 		'Puntos o barras huecos: datos en menos del 50 % de la región.');
+	// Whether the step of the row R has only a part of its days (timeseries.partial): a hollow diamond, or a hollow bar;
+	// PARTIAL: what the chart says of them, under it
+	const partial = (r) => Number.isFinite(r.value) && Boolean(r.partial);
+	const marked = (r) => hollow(r) || partial(r);
+	const PARTIAL = L('Hollow diamonds or bars: only a part of the days or of the images of the step; do not compare its value with the others.',
+		'Rombos o barras huecos: solo una parte de los días o de las imágenes del paso; no compares su valor con el de los demás.');
+	const MARK_SHAPE = {condition: {test: 'datum.partial', value: 'diamond'}, value: 'circle'};
 	const HOLLOW_FILL = () => MO.css('--surface') || '#ffffff';
 
 	// Time series, with the Sen lines of the trends of the report over it (annual series) and, if it is long, an
@@ -265,8 +298,8 @@ MO.chart = (() => {
 		const layers = [
 			{mark: {type: 'line', interpolate: 'linear', invalid: 'break-paths-show-domains'}, encoding: {x: x(long), y, color}},
 			annual && {mark: {type: 'point', filled: true, size: 40, opacity: 1}, encoding: {x: x(long), y, color}},
-			data.some(hollow) && {data: {values: data.filter(hollow)}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(),
-				size: 40, strokeWidth: 1.5, opacity: 1}, encoding: {x: x(long), y, color}},
+			data.some(marked) && {data: {values: data.filter(marked)}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(),
+				size: 60, strokeWidth: 1.5, opacity: 1}, encoding: {x: x(long), y, color, shape: MARK_SHAPE}},
 			sen.length && {data: {values: sen}, mark: {type: 'line', strokeDash: [6, 4], strokeWidth: 2},
 				encoding: {x: x(long), y, color, detail: {field: 'serie'},
 					tooltip: [{field: 'serie', title: L('Line', 'Línea')}, {field: 'slope', title: L('Slope per year', 'Pendiente por año'), format: '+.3~g'}]}},
@@ -565,12 +598,12 @@ MO.chart = (() => {
 				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'value', title: COLUMNS.value, format: '.4~g'}],
 			},
 		};
-		const low = data.filter(hollow);
+		const low = data.filter(marked);
 		if (!low.length) return spec;
 		const {x, y, color} = spec.encoding;  // the hollow points over the lines
 		return {data: spec.data, width: spec.width, height: spec.height, layer: [{mark: spec.mark, encoding: spec.encoding},
 			{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), size: 34, strokeWidth: 1.3,
-				opacity: 1, clip: Boolean(lim)}, encoding: {x, y, color, tooltip: spec.encoding.tooltip}}]};
+				opacity: 1, clip: Boolean(lim)}, encoding: {x, y, color, shape: MARK_SHAPE, tooltip: spec.encoding.tooltip}}]};
 	}
 
 	// The day of the year of the first day of each month (that of a year of 365 days, as charts.MONTH_STARTS of Python)
@@ -755,7 +788,9 @@ MO.chart = (() => {
 		const all = Object.keys(rows[0] || {});
 		const cols = (TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
-		const cell = (c, v) => c === 'significant' ? (v ? L('yes', 'sí') : 'no') : c === 'p_value' ? MO.pValue(v) :
+		const cell = (c, v) => c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
+			['p_value', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
+			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
 			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');
 		return el('div', {class: 'table-wrap'}, el('table', {class: 'data'},
@@ -791,10 +826,11 @@ MO.chart = (() => {
 		const allYears = kind === 'doy' ? [...new Set(rows.map(yearOf))].sort() : null;
 		let shownYears = allYears && allYears.length > 1 ? new Set(allYears) : null;
 		// what the hollow points of the chart are, under it, if it has any
-		const note = el('p', {class: 'hint'}, HOLLOW);
+		const note = el('p', {class: 'hint'}, HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL);
 		const draw = async (subset) => {
 			box.replaceChildren();
 			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow));
+			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial));
 			narrow = (box.clientWidth || container.clientWidth) < 520;
 			const parts = new Set(subset.map((r) => r.key)).size;
 			if (kind === 'series') return embed(box, seriesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
@@ -863,7 +899,7 @@ MO.chart = (() => {
 				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, L('All', 'Todos')),
 				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, L('None', 'Ninguno'))));
 		}
-		container.append(box, note);
+		container.append(box, note, partialNote);
 		await draw(current);
 		views.push(() => draw(current));
 		return {rows, table: () => table(rows, kind)};

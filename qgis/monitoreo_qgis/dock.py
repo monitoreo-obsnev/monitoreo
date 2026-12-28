@@ -29,8 +29,8 @@ from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, QPoint, Qt, QTim
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
-                                 QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QToolButton,
-                                 QVBoxLayout, QWhatsThis, QWidget)
+                                 QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QTextBrowser,
+                                 QToolButton, QVBoxLayout, QWhatsThis, QWidget)
 
 from . import deps
 
@@ -56,6 +56,9 @@ SPREADS = [('Standard deviation', 'std'), ('Coefficient of variation (%)', 'cv')
 METRICS = [('Mean', 'mean'), ('Median', 'median'), ('Minimum', 'min'), ('Maximum', 'max')] + PERCENTILES + SPREADS
 # the only metric of a variable that the others do not take (composite.ONLY: the snow cover days, SCD, and the snow
 # melt-out day, SMOD): in the lists of the metrics only while that variable is chosen (variable_changed)
+# the total of the images: in those lists only for the variables whose sum is a total (catalog.SUMMED: the ET, the
+# precipitation and the water balance)
+SUM_METRICS = [('Sum', 'sum')]
 ONLY_METRICS = [('Days (snow cover)', 'days'), ('Melt-out day (snow)', 'melt')]
 # the steps of the variables with one value per year (the snow melt-out day, composite.check_step): only Annual
 YEARLY_METRICS = ('melt',)
@@ -388,6 +391,27 @@ def result_warnings(result):
 	return found
 
 
+def warned_text(description, warned):
+	"""The message of the task DESCRIPTION with its warnings WARNED ([texts]) for the message bar, which reads HTML: several,
+	a line each, so that they do not read as one sentence."""
+	if len(warned) == 1:
+		return f'{description}: {esc(warned[0])}'
+	return f'{description}:' + ''.join(f'<br>• {esc(w)}' for w in warned)
+
+
+def show_lines(item, width, most=10):
+	"""The height of the text of ITEM, a message of the bar of QGIS (WIDTH pixels wide), for all its lines (at most MOST):
+	by default it has only one, and the others are seen with a scroll bar."""
+	browser = item.findChild(QTextBrowser)
+	if browser is None:  # another version of QGIS: its own height
+		return
+	line = browser.fontMetrics().lineSpacing()
+	text = browser.document().clone()
+	text.setTextWidth(max(200, width - 12 * line))  # without the icon and the buttons of the bar
+	height = int(min(text.size().height(), most * line)) + line // 2
+	browser.setStyleSheet(browser.styleSheet() + f' QTextEdit {{ min-height: {height}px; max-height: {height}px; }}')
+
+
 def restretch(res, percentiles=None, given=None, over='the values of the file', symmetric=False):
 	"""The GeoTIFF of the map RES (an answer of monitoreo.services with its file) with the colour ramp that the panel
 	asks for, when its service could not make it: between the PERCENTILES (lo, hi) of the values of its first band, if
@@ -718,8 +742,15 @@ def right_axis_ok(other, metric, left=None):
 		return False  # the variable of the left axis (not another collection of it: of Terra on one axis, Aqua on the other)
 	if services.is_yearly(other['variable'], other['sensor'], other.get('collection')):
 		return False  # one image per year has no days of the year (GPP, NPP)
+	if metric == 'sum' and not has_sum(other):
+		return False
 	own = other.get('metric')
 	return metric == own if own else metric not in dict(ONLY_METRICS).values() and metric not in YEARLY_METRICS
+
+
+def has_sum(v):
+	"""Whether the lists of the metrics have Sum for the variable V of the panel (a dict with variable): catalog.SUMMED."""
+	return bool(v) and catalog.is_summed({'index': v.get('variable'), 'custom': v.get('custom')})
 
 
 def one_a_year(v):
@@ -1216,9 +1247,10 @@ def panel_fields(analysis, params):
 		if bad:  # unchecked: not another threshold than that of the panel
 			reports.append(missing('min_coverage', p.get('min_coverage'), bad))
 		field('min_coverage', m == MIN_COVERAGE, 'min_coverage' in p)
+	metrics = METRICS + (SUM_METRICS if has_sum(row) else [])
 	if analysis in ('time_series', 'compare_series', 'time_series_to_drive'):
 		take('step', choices=STEPS)
-		take('ts_metric', 'metric', METRICS)
+		take('ts_metric', 'metric', metrics)
 		take('stat', choices=STATS)
 		if analysis == 'time_series':
 			used.update(('doy', 'other_variable', 'other_sensor', 'other_collection'))
@@ -1234,7 +1266,7 @@ def panel_fields(analysis, params):
 			field('ring', None, False)
 	elif analysis == 'anomalies':  # with the step, metric and statistic of Time series
 		take('step', choices=STEPS)
-		take('ts_metric', 'metric', METRICS)
+		take('ts_metric', 'metric', metrics)
 		take('stat', choices=STATS)
 		used.update(('reference', 'threshold', 'min_years'))
 		field('anomaly_reference', p.get('reference'), 'reference' in p, 'reference')
@@ -1244,7 +1276,7 @@ def panel_fields(analysis, params):
 			                       'reference at least'))
 	elif analysis == 'recovery_metrics':  # with the metric and statistic of Time series
 		take('recovery_step', 'step', RECOVERY_STEPS)
-		take('ts_metric', 'metric', METRICS)
+		take('ts_metric', 'metric', metrics)
 		take('stat', choices=STATS)
 		used.update(('event', 'reference_years', 'equilibrium', 'ring', 'affected', 'control', 'pairs'))
 		field('recovery_event', p.get('event'), 'event' in p, 'event')
@@ -1264,7 +1296,7 @@ def panel_fields(analysis, params):
 		take('step', choices=STEPS)
 	elif analysis == 'trend_table':
 		take('trend_step', 'step', TREND_STEPS)
-		take('trend_metric', 'metric', METRICS)
+		take('trend_metric', 'metric', metrics)
 		take('trend_test', 'test', TREND_TESTS)
 		take('stat', choices=STATS)
 		used.add('deseasonalize')
@@ -1272,7 +1304,7 @@ def panel_fields(analysis, params):
 	elif analysis in ('trend_map', 'download_trend'):
 		take('trend_step', 'step', TREND_STEPS)
 		take('trend_part', 'part')
-		take('trend_metric', 'metric', METRICS)
+		take('trend_metric', 'metric', metrics)
 		take('trend_test', 'test', TREND_TESTS)
 		used.add('deseasonalize')
 		field('trend_deseasonalize', bool(p.get('deseasonalize')), 'deseasonalize' in p, 'deseasonalize')
@@ -1294,7 +1326,7 @@ def panel_fields(analysis, params):
 			field('trend_fdr', None, False, 'fdr')
 		colours('trend_colours')
 	elif key in ('map', 'export_map', 'zones', 'transect'):
-		take('map_metric', 'metric', METRICS)
+		take('map_metric', 'metric', metrics)
 		take('temporal', choices=TEMPORAL)
 		take('interannual', choices=METRICS)
 		if key == 'map':
@@ -1349,20 +1381,20 @@ def panel_fields(analysis, params):
 		elif p.get('breaks') is not None:
 			field('area_kind', 'breaks')
 			field('area_breaks', breaks_text(p['breaks']), True, 'breaks')
-			take('map_metric', 'metric', METRICS, 'median' if p.get('metric') is None else _MISSING)
+			take('map_metric', 'metric', metrics, 'median' if p.get('metric') is None else _MISSING)
 			take('temporal', choices=TEMPORAL)
 			take('interannual', choices=METRICS)
 		elif p.get('trend'):
 			field('area_kind', 'trend')
 			take('trend_step', 'step', TREND_STEPS)
 			take('trend_part', 'part')
-			take('trend_metric', 'metric', METRICS, 'mean' if p.get('metric') is None else _MISSING)
+			take('trend_metric', 'metric', metrics, 'mean' if p.get('metric') is None else _MISSING)
 			take('trend_test', 'test', TREND_TESTS)
 		else:
 			field('area_kind', 'classes')
 	elif analysis == 'timelapse':
 		take('anim_step', 'step', ANIMATION_STEPS)
-		take('anim_metric', 'metric', METRICS)
+		take('anim_metric', 'metric', metrics)
 		used.add('fps')
 		field('anim_fps', p.get('fps', defaults.get('fps')), 'fps' in p, 'fps')
 		colours('anim_colours')
@@ -2118,6 +2150,12 @@ class MonitorEODock(QDockWidget):
 		self.doy.toggled.connect(self.doy_changed)
 		self.step.currentIndexChanged.connect(self.doy_changed)
 		self.ts_metric.currentIndexChanged.connect(self.doy_changed)
+		# the metric of the series, shown in the groups that take it (Standardized anomalies, Recovery)
+		self.anomaly_metric, self.recovery_metric = QLabel(), QLabel()
+		for label in (self.anomaly_metric, self.recovery_metric):
+			label.setToolTip(tr('Chosen in the group Time series, as the statistic of the region'))
+		self.ts_metric.currentTextChanged.connect(self.show_series_metric)
+		self.show_series_metric()
 		self.doy_interannual.currentIndexChanged.connect(self.doy_interannual_changed)
 		self.doy_other.currentIndexChanged.connect(self.doy_other_changed)
 		self.doy_changed()
@@ -2164,6 +2202,7 @@ class MonitorEODock(QDockWidget):
 		self.anomaly_threshold.setSingleStep(0.5)
 		self.anomaly_threshold.setValue(services.anomaly.THRESHOLD)
 		f.addRow(tr('Threshold |z|'), info(self.anomaly_threshold, HELP['anomaly_threshold']))
+		f.addRow(tr('Metric'), self.anomaly_metric)
 		b = QPushButton(tr('Compute the anomalies'))
 		b.setToolTip(tr('The z of each step of the time series (its step, metric and statistic) against the same part of '
 		                'the year in the reference years, and the episodes of steps with |z| at or beyond the threshold'))
@@ -2198,6 +2237,7 @@ class MonitorEODock(QDockWidget):
 		self.recovery_control.setPlaceholderText(tr('name of the control feature'))
 		f.addRow(tr('Affected'), info(self.recovery_affected, HELP['recovery_affected']))
 		f.addRow(tr('Control'), self.recovery_control)
+		f.addRow(tr('Metric'), self.recovery_metric)
 		b = QPushButton(tr('Compute the recovery'))
 		b.setToolTip(tr('The metrics of Marcos et al. (2023) of the series of the region (the metric and statistic of '
 		                'Time series) after the event: impact, the times to the inflection point, to the reference and to '
@@ -2868,7 +2908,12 @@ class MonitorEODock(QDockWidget):
 		bar = self.iface.messageBar()
 		logged, text = text, tr(text)  # shown in the language of the interface (i18n), logged in English
 		if lvl != 'Critical':
-			bar.pushMessage('MonitorEO', text, level=level(lvl), duration=duration)
+			if '<br>' not in text:
+				bar.pushMessage('MonitorEO', text, level=level(lvl), duration=duration)
+				return
+			item = bar.createMessage('MonitorEO', text)  # several lines (warned_text), all of them seen
+			show_lines(item, bar.width())
+			bar.pushWidget(item, level(lvl), duration)
 			return
 		sendlogs.write({'error': logged})
 		from monitoreo import about
@@ -4439,7 +4484,7 @@ class MonitorEODock(QDockWidget):
 				sendlogs.write({'task': description, 'end': 'done'})
 			warned = result_warnings(result)
 			if warned:  # days without images, Landsat not harmonized...: the window of the result shows them too
-				self.message(f"{description}: {' '.join(warned)}", 'Warning', 30)
+				self.message(warned_text(description, warned), 'Warning', 30)
 			quota = quota_text(once=True)
 			if quota:  # Earth Engine has put the project in restricted mode: once each time
 				self.message(quota, 'Warning', 60)
@@ -4878,6 +4923,12 @@ class MonitorEODock(QDockWidget):
 			dict(o, metric=catalog.find(o['variable'], o['sensor'], o.get('collection')).get('metric')), metric, left))
 		self.zenith_enabled()  # the view zenith angle of a daily NDWI or LSWI of MODIS on the right axis
 
+	def show_series_metric(self, *_):
+		"""The metric of the group Time series in the groups that compute with it (the anomalies and the recovery)."""
+		text = tr('{metric} (from Time series)').format(metric=self.ts_metric.currentText())
+		for label in (self.anomaly_metric, self.recovery_metric):
+			label.setText(text)
+
 	def doy_interannual_changed(self):
 		"""A line per year: no variable on the right axis (a line per variable needs a metric between the years)."""
 		if self.doy_interannual.currentData() is None and self.doy_other.currentData():
@@ -4922,12 +4973,16 @@ class MonitorEODock(QDockWidget):
 		v = self.variable.currentData() or {}
 		only = v.get('metric')
 		static = bool(v.get('static'))
-		for w in (self.ts_metric, self.trend_metric, self.map_metric, self.anim_metric):
-			for label, m in ONLY_METRICS:  # offered only to the variable whose only metric it is
+		for w, default in ((self.ts_metric, 'mean'), (self.trend_metric, 'mean'), (self.map_metric, 'median'),
+		                   (self.anim_metric, 'median')):
+			for label, m in ONLY_METRICS + SUM_METRICS:  # offered only to the variable whose only metric it is, or with a total
 				i = w.findData(m)
-				if only == m and i < 0:
-					w.addItem(label, m)
-				elif only != m and i >= 0:
+				offered = has_sum(v) if m == 'sum' else only == m
+				if offered and i < 0:
+					w.addItem(tr('Sum') if m == 'sum' else label, m)
+				elif not offered and i >= 0:
+					if w.currentIndex() == i:  # back to that of the panel: Qt would choose the one above it in the list
+						w.setCurrentIndex(w.findData(default))
 					w.removeItem(i)
 			if only:
 				w.setCurrentIndex(max(0, w.findData(only)))

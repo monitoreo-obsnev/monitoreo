@@ -149,7 +149,8 @@ With the [MCP server](MCP-server), [Python](Python-package), the [command line](
 GeoTIFF and CSV files of `download_trend`, `download_comparison`, `download_image`, `burn_severity`, `time_series`,
 `trend_table` and `compare_series` are published, and the figures of the maps (of `map_figure`, or of `map_layer` with
 `figure`; a PNG, PDF or SVG without its call is published as a figure too), with the PNGs of their charts and any other
-file (a PDF).
+file (a PDF). A file outside the log of the MCP server needs its `<file>.parameters.json` next to it (every tool saves it with the
+result): the title, the variable, the unit and the data come from it. Without it, `monitoreo publish` warns.
 The [true colour](Concepts#true-colour-rgb-of-the-images) of `download_rgb` cannot be published yet (the viewer colours
 one band of a GeoTIFF with a ramp, not three bands as colours): `monitoreo publish` refuses it, so leave it out of the
 report; its GeoTIFF and README stay on the computer.

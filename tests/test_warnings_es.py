@@ -5,12 +5,13 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 import shutil
 import subprocess
 
 import pytest
 
-from monitoreo import (anomalies, assistant, catalog, classes, coverage, publish, recovery, sensors, services, timeseries,
+from monitoreo import (anomalies, assistant, catalog, classes, coverage, publish, recovery, report, sensors, services, timeseries,
                        trends, warnings_es)
 
 pytestmark = pytest.mark.filterwarnings('ignore')
@@ -200,3 +201,20 @@ def test_the_page_in_spanish_translates_the_texts_of_the_results():
 	                     timeout=60)
 	assert run.returncode == 0, run.stderr
 	assert json.loads(run.stdout) == list(texts.values())
+
+
+def test_several_warnings_do_not_read_as_one_sentence():
+	"""In the card of the assistant and in the report, each warning begins with a bullet when there are several, the same
+	text in both (the page finds the Spanish of the card by it)."""
+	assert report.warnings_line(['give another control']) == 'give another control'
+	assert report.warnings_line(['give another control', '', 'the control ring was']) == \
+		'• give another control • the control ring was'
+	facts = dict(report.item_facts('time_series', {'variable': 'NDVI', 'sensor': 'Modis'}, {'warnings': ['a', 'b']}))
+	assert facts['Warnings'] == '• a • b'
+
+
+def test_the_report_of_the_plugin_does_without_the_spanish_warnings(monkeypatch):
+	"""The zip of the QGIS plugin has no warnings_es: the README of a result with warnings must not import it."""
+	monkeypatch.setitem(sys.modules, 'monitoreo.warnings_es', None)
+	monkeypatch.delattr('monitoreo.warnings_es', raising=False)
+	assert report.warnings_line(['one', 'two']) == '• one • two'

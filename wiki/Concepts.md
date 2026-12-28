@@ -1003,9 +1003,14 @@ region, not of a plot. They have no pixel filters.
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
   The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
   an annual series without a season, only have a warning: choose whole years, or a season.
+  In a **time series** the value stays, marked: the charts draw it as a **hollow diamond** (or a hollow bar) with a note
+  that says not to compare it, and its row of the CSV has `partial` 1 (the column is there only if a step has it; the CSV exported to Google Drive does not have it: its warning names
+  the steps). E.g.
+  the annual total of the evapotranspiration of the current year, which looks like a fall because its last months are
+  missing.
 - **Sums with pixel filters**: the sum of a variable with [pixel filters](#per-pixel-filters) (e.g. the NDVI of MODIS)
   adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
-  pixels keep on average less than 95 % of their images has a warning and `partial` 1 in its row and in the CSV; the
+  pixels keep on average less than 95 % of their images has a warning, a hollow diamond in the charts and `partial` 1 in its row and in the CSV; the
   standardized anomalies, the recovery, the trends and the comparisons leave it out, and their maps do so on each pixel.
   The map of a sum, and the comparison of the sums of two whole periods
   (`temporal='period'`), only have a warning. The 95 % is a convention of MonitorEO. Use the mean, which does not grow with the

@@ -807,3 +807,35 @@ def test_the_water_removed_in_the_quick_card():
 	assert out['permanent']['id'] == 'p1|ficha|100|permanent'
 	assert out['off']['params'] == {'radius': 100, 'quality': {'water': False}}
 	assert "S['an-water'] || 'qa'" in read(WWW, 'ai.js')  # the assistant of the app: the same list
+
+
+POINT_TOOL = r"""
+var common = require(process.argv[1]);
+var from = common.fromApp(['radiusFor', 'scaleOf', 'regionOf'], {mo: {autoScale: function (e, area) { return [e.m, area]; }}});
+var said = [];
+var check = common.checker(function (line) { said.push(line); });
+check('ET', {mean: 12.5, count: 1}, 'mean');
+check('zero', {mean: 0}, 'mean');
+var before = check.failed();
+check('PRECIP', {mean: null, count: 0}, 'mean');
+check('series', [{value: null}, {value: null}], 'value');
+check('some', [{value: null}, {value: 3}], 'value');
+check('no rows', [], 'value');
+console.log(JSON.stringify({fine: from.radiusFor({m: 10}, 100), coarse: from.radiusFor({m: 4638.3}, 100),
+	scale: from.scaleOf({m: 500}, 0), before: before, failed: check.failed(), said: said}));
+"""
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_tool_of_a_point_uses_the_radius_of_the_app_and_fails_without_a_value():
+	"""tools/test_point.js printed «mean: null» for the precipitation and passed: its own copy of the functions of the app
+	had no radiusFor (a circle of 100 m has no centre of a pixel of 4.6 km), and it checked no value."""
+	run = subprocess.run(['node', '-e', POINT_TOOL, os.path.join(CAMPO, 'tools', 'common.js')], capture_output=True,
+	                     text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert (out['fine'], out['coarse'], out['scale']) == (100, 0, [500, 0])
+	assert out['before'] == [] and out['failed'] == ['PRECIP', 'series', 'no rows'], out
+	tool = read(CAMPO, 'tools', 'test_point.js')
+	assert not re.search(r'function (radiusFor|scaleOf|regionOf)\b', tool)  # those of app.js, not a copy
+	assert 'process.exitCode = 1' in tool or 'process.exit(1)' in tool

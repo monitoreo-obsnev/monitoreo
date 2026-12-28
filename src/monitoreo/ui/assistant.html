@@ -737,13 +737,14 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Snow cover days': 'Días con nieve', 'Snow melt-out day': 'Día del deshielo',
 });
 // the titles of the results and of their maps, their warnings and how their colours are stretched, in English: in
-// Spanish as the assistant gives them (title_es, heading_es, text_es, warnings_es, stretch_es)
+// Spanish as the assistant gives them (title_es, heading_es, text_es, warnings_es, stretch_es, metric_es)
 const TITLES = new Map();
 function learnTitles(o) {  // those of O, an event or an answer of the assistant (also in its main and shown maps)
   if (!o || typeof o !== 'object') return;
   const learn = (en, es) => { if (typeof en === 'string' && es) TITLES.set(en.replace(/\s+/g, ' ').trim(), es); };
   for (const k of ['title', 'heading', 'text', 'warnings']) learn(o[k], o[k + '_es']);
   for (const lg of [o.legend, o.under, o.rgb && o.rgb.legend]) {
+    if (lg) learn(lg.metric, lg.metric_es);
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
   learnTitles(o.main);
@@ -1475,6 +1476,7 @@ function legendItems(lg) {
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
   return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`}),
           el('span', {text: fmt(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
+          ...(lg.metric ? [el('span', {class: 'muted how', text: lg.metric})] : []),  // sum of the images...
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
 }
 

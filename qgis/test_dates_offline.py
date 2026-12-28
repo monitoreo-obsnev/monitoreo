@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtGui import QColor  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QMainWindow  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QMainWindow, QTextBrowser  # noqa: E402
 
 app = QgsApplication([], True)
 QgsApplication.setPrefixPath(os.path.join(APP, 'Contents', 'MacOS'), True)
@@ -197,6 +197,17 @@ dock.run_task('Time series of NDVI', lambda: services.make_spec('NDVI', 'Sentine
 wait()
 assert any(m.startswith('Critical: Time series of NDVI: The images of COPERNICUS/S2_SR_HARMONIZED') and
            'ends before them and has no data' in m for m in messages), messages
+# several warnings: a line each in the bar, which reads them as HTML
+messages.clear()
+dock.run_task('Recovery of NDVI', lambda: {'rows': [], 'warnings': ['give another control', 'the control ring has 13']},
+              done.append)
+wait()
+assert 'Warning: Recovery of NDVI:<br>• give another control<br>• the control ring has 13' in messages, messages
+shown = [w.toPlainText() for w in iface.bar.findChildren(QTextBrowser)]
+assert any(t.split('\n')[-2:] == ['• give another control', '• the control ring has 13'] for t in shown), shown
+# and all of them seen: the bar gives a message one line and a scroll bar
+browser = next(w for w in iface.bar.findChildren(QTextBrowser) if '• the control ring' in w.toPlainText())
+assert browser.maximumHeight() >= 3 * browser.fontMetrics().height(), browser.maximumHeight()
 print('message bar: the warnings of an answer, and the error of a period without images')
 plugin.unload()
 print('OK')

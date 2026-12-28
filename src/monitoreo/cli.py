@@ -450,6 +450,19 @@ def _error(e, args):
 	return text
 
 
+def _step_of_a_map(args, parser):
+	"""The --step of compare-map as its --temporal (that of compare: compare gives a row per part of the year; a map has
+	one value on each pixel): annual, the values of each year; for another one, an error that says what to give."""
+	if args.step != 'annual':
+		parser.error(f'--step {args.step}: compare gives a row for each part of the year, and compare-map makes one map. '
+		             f'For the mean of its {"months" if args.step == "monthly" else "16-day periods"}, --temporal {args.step}; for '
+		             'one part of the year, --season MM-DD MM-DD (e.g. 07-01 07-31, July); for annual totals, --step '
+		             'annual --metric sum')
+	if args.temporal not in ('period', 'annual'):
+		parser.error(f'--step annual and --temporal {args.temporal} are two aggregations: give only one')
+	args.temporal = 'period' if args.z else 'annual'  # the z is already of the values of each year
+
+
 def _same_options(args, parser, skip):
 	"""The options of ARGS that a command of PARSER takes too, as they are written after it in a shell: those given (not
 	their defaults), without those of SKIP (their names in ARGS)."""
@@ -1167,6 +1180,10 @@ def _main(argv):
 			p.add_argument('--other-end', required=True)
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
+			p.add_argument('--step', choices=('annual', 'monthly', '16-day'),
+			               help='annual: as in compare, the metric of each year, then the mean of the years of each '
+			                    'period (--temporal annual), e.g. with --metric sum the annual totals; a map has no '
+			                    'other step')
 			p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
 			p.add_argument('--z', action='store_true', help='the standardized anomaly: (other - mean of the years of '
 			                                               'the reference) / their standard deviation (whole years), '
@@ -1441,7 +1458,9 @@ def _main(argv):
 		args.source = {}
 	if args.cmd == 'anomalies':  # for the command of the map of its strongest episode (see _anomalies)
 		args.map_options = _same_options(args, computes['compare-map'],
-		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution'))
+		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution', 'step'))
+	if args.cmd == 'compare-map' and args.step:
+		_step_of_a_map(args, computes['compare-map'])
 	if getattr(args, 'season', None) and args.cmd in computes:  # each service of a command with dates takes it
 		args.source['season'] = args.season
 	if args.cmd == 'info' and '/' in args.variable:  # an ID of Earth Engine: not the list of every variable

@@ -1196,10 +1196,12 @@ def _sensor_of(spec, sensor=None):
 
 def _warn_partial_sums(spec, step, metric):
 	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
-	of their days, and of the years cut by the period (coverage.partial_sums). The first days of those steps."""
-	if step == 'daily':  # (the days with images need Earth Engine)
-		return set()
-	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step)}
+	of their days, and of the years cut by the period (coverage.partial_sums). The first days of the steps that the
+	warnings name, whose points the charts draw as hollow diamonds (coverage.mark_partial)."""
+	named = []
+	if step != 'daily':  # (the days with images need Earth Engine)
+		coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step, named=named)
+	return {a for a, _ in named}
 
 
 def _left_out(spec, step, metric):
@@ -1246,7 +1248,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	the profile has its rows (timeseries.PROFILE_COLUMNS and PROFILE_META), not those of each year. MIN_COVERAGE (0 to
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
 	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
-	timeseries); the chart draws hollow the points of those under half (timeseries.hollow).
+	timeseries); the chart draws hollow the points of those under half (timeseries.hollow), and as hollow diamonds those
+	of the incomplete totals (partial).
 	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}] (with partial, 1, in those whose sum or snow
 	cover days are incomplete: coverage.mark_partial), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with

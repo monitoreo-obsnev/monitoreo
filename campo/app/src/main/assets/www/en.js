@@ -302,6 +302,7 @@ window.CAMPO_EN = {
  "Imágenes": "Images",
  "{0} de {1} pasos con datos": "{0} of {1} steps with data",
  "Puntos huecos: datos en menos del 50 % de los píxeles.": "Hollow points: data on less than 50 % of the pixels.",
+ "Rombos huecos: solo una parte de los días o de las imágenes del paso; no los compares con los demás.": "Hollow diamonds: only a part of the days or of the images of the step; do not compare them with the others.",
  "Sin datos en el periodo.": "No data in the period.",
  "Años con datos (n)": "Years with data (n)",
  "Pendiente de Sen": "Sen's slope",

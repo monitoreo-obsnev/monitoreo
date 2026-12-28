@@ -2181,6 +2181,9 @@ var MonitorEO = (function () {
 		return mine.length > 1 ? noteWarning(text) : null;
 	}
 
+	// catalog.SUMMED and is_summed: the variables whose sum is a total, for which the panel offers the metric Sum
+	var SUMMED = ['ET', 'PRECIP', 'PET', 'AET', 'CWD'];
+	function isSummed(e) { return !e.custom && SUMMED.indexOf(e.index) >= 0; }
 	// coverage.is_sum: whether the METRIC is a total of the days of a step, the sum of the images or the snow cover days
 	function isTotal(metric) {
 		return String(metric).trim().toLowerCase() === 'sum' || isDays(metric);
@@ -2270,7 +2273,8 @@ var MonitorEO = (function () {
 	// the comparisons). The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
 	// the first and the last year that the period cuts (cutYears), which are not in the answer. Nothing for the data by
 	// their ID, whose dates it does not have
-	function partialSums(s, steps, metric, leftOut, today, step) {
+	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
+	function partialSums(s, steps, metric, leftOut, today, step, named) {
 		var e = entryOf(s), total = isTotal(metric), days = isDays(metric);
 		if (!total && !(e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean')) return [];
 		var data = daysWithData(s, today), found = data[0], first = data[1], stop = data[2];
@@ -2301,6 +2305,7 @@ var MonitorEO = (function () {
 				' (' + names(cut) + '): do not compare its value with those of whole years' +
 				(leftOut ? ' (it is not left out)' : '') + '. Choose a period of whole years, or a season.');
 		}
+		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
 		return total ? out : [];
 	}
 
@@ -4470,6 +4475,9 @@ var MonitorEO = (function () {
 		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
 			row.coverage < LOW_COVERAGE;
 	}
+	// timeseries.partial: whether the point of ROW is drawn as a hollow diamond, because its total is incomplete (markPartial)
+	function partial(row) { return row.value !== null && row.value !== undefined && Boolean(row.partial); }
+
 	// timeseries.is_aerosols and sensors.is_optical_depth: the ARSL, or the bands of its collection by its ID that are
 	// an optical depth (not e.g. its water vapour)
 	function isAerosols(e) {
@@ -7937,7 +7945,7 @@ var MonitorEO = (function () {
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial, isSummed: isSummed,
 		filteredSum: filteredSum, filteredWarning: filteredWarning, notFilledWarning: notFilledWarning, WHOLE_SUM: WHOLE_SUM,
 		imageDays: imageDays, sumDays: sumDays, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
@@ -7978,7 +7986,7 @@ var MonitorEO = (function () {
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
-		dustWarning: dustWarning, hollow: hollow, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
+		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,

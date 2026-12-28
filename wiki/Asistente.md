@@ -597,7 +597,7 @@ imagen, cae entre Landsat 5 y Landsat 8 o empieza después de hoy es un error co
 
 Los mapas que sirve Earth Engine se ven en grande arriba de los resultados, con zoom y desplazamiento: el de un mapa que
 hayas pedido (de una variable, de tendencia o de la comparación de dos periodos) y, con cada serie, estadística o
-comparación sobre una región, el de la **mediana de la variable en su periodo**, que el asistente pide a Earth Engine al
+comparación sobre una región, el de la variable en su periodo (su **mediana**, o la métrica de la serie: ver más abajo), que el asistente pide a Earth Engine al
 terminar el resultado (tarda unos segundos). Si el periodo es de más de un año, este mapa es el de su **último año** (la
 mediana de varios años de imágenes tarda minutos en dibujarse), con sus colores entre los percentiles 1 y 99 de sus
 valores en la región (o el rango de la variable en el catálogo, si Earth Engine no puede calcularlos: ver [Los colores
@@ -611,6 +611,10 @@ mes o parte del año, para toda el área), su gráfica y el mapa de cada píxel.
 tarjeta. Encima del mapa está su título completo: el nombre entero de la variable, el sensor, el periodo del propio mapa
 y el área (por ejemplo, *Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 1 Jun 2024 - 31 Aug 2024 ·
 Doñana (Parque Nacional)*).
+
+El mapa que acompaña a una **serie** tiene su métrica, y su título y su leyenda la dicen: con una serie de totales
+anuales (`sum`), el mapa es el total de su último año completo; con una de totales mensuales, la media de los totales
+de sus 12 últimos meses completos.
 
 En **Date** se elige el mapa de **cada año, mes o periodo de 16 días** del resultado: los pasos de una serie (mensual:
 cada mes; anual: cada año, o cada verano si se pidió una temporada) o, en un mapa de varios años, cada año, solo los que
@@ -653,6 +657,7 @@ Para consultar un píxel, pulsa **Query pixel** (el cursor pasa a ser una flecha
 valor del píxel en ese mapa (en uno de tendencia, su pendiente de Sen y su p-valor) y la **serie temporal de ese
 píxel** (con el paso de la serie del resultado; en un mapa, de 16 días, mensual o anual según el periodo; y con la métrica
 del mapa que ves, para que la serie y el valor del píxel coincidan: la mediana de un mapa salvo que eligiera otra, la
+de la serie en el mapa que acompaña a una serie, la
 única métrica de SCF, CF, SCD y SMOD, esta con un valor por año), calculados
 en Google Earth Engine con tu cuenta. Vuelve a pulsar el botón para terminar y mover el mapa sin consultar.
 **Keep the series as a result** la añade a los resultados, para el informe. En una capa fija no hay serie; en una capa

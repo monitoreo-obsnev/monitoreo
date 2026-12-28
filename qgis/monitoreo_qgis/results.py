@@ -20,7 +20,7 @@ import os
 import shutil
 
 from qgis.PyQt.QtCore import QPointF, QRectF, Qt
-from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap
+from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
                                  QPushButton, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
 
@@ -714,7 +714,8 @@ class ChartWidget(QWidget):
 	written under the chart as «Data: SOURCE», as charts.source_line. With BARS (the snow cover days: services.time_series
 	gives bars), a bar per step from 0 instead of the lines, those of the regions side by side, as
 	charts.time_series_png. The points of the rows with data on less than half of the region (their coverage:
-	timeseries.hollow) are hollow, which a line under the title says."""
+	timeseries.hollow) are hollow, and those of the steps with only a part of their days (timeseries.partial), hollow
+	diamonds or hollow bars, which a line under the title says."""
 
 	def __init__(self, rows, title='', unit='', parent=None, profile=None, other_unit='', ylim=None, other_ylim=None,
 	             source='', bars=False):
@@ -730,6 +731,7 @@ class ChartWidget(QWidget):
 		self.keys = {}  # with doy, the region and the year of each line; of a profile, the region and the axis
 		self.series = {}
 		self.low = {}  # {line: the x of its hollow points}
+		self.cut = {}  # {line: the x of the steps with only a part of their days}
 		if self.profile:  # x: the day of the year of each step of the year
 			self.names = list(dict.fromkeys(r['variable'] for r in profile))[:2]
 			regions = list(dict.fromkeys(r['region'] for r in profile))
@@ -753,6 +755,8 @@ class ChartWidget(QWidget):
 			self.series.setdefault(key, []).append((d, r.get('value')))
 			if not self.bars and timeseries.hollow(r):
 				self.low.setdefault(key, set()).add(d)
+			if timeseries.partial(r):
+				self.cut.setdefault(key, set()).add(d)
 		for v in self.series.values():
 			v.sort(key=lambda point: point[0])
 		self.setMinimumHeight(320)
@@ -806,12 +810,14 @@ class ChartWidget(QWidget):
 		d0, d1 = min(d for d, _ in pts), max(d for d, _ in pts)
 		v0, v1 = value_range([v for _, v in pts], self.ylims[0])
 		width = 0  # of the bars, in days
+		from monitoreo import charts
 		if self.bars:  # from 0, and half a bar more at each end so that the first and the last are whole
-			from monitoreo import charts
 			width = charts.bar_width([d for s in self.series.values() for d, _ in s])
 			v0, v1 = min(v0, 0), max(v1, 0)
 		days = max((d1 - d0).days + width, 1)
-		left, right, top, bottom = 70, 20, 30, 45
+		marks = ([f'○ {charts.HOLLOW_LABEL}'] if self.low else []) + \
+			([f"{'□' if self.bars else '◇'} {charts.PARTIAL_LABEL}"] if self.cut else [])
+		left, right, top, bottom = 70, 20, 30 + 14 * len(marks), 45  # room for a line for each mark
 		plot = QRectF(left, top, self.width() - left - right, self.height() - top - bottom)
 
 		def xy(d, v, shift=0.0):  # SHIFT: days after D (the bars)
@@ -821,11 +827,9 @@ class ChartWidget(QWidget):
 		grid = QPen(QColor('#dddddd'))
 		p.setPen(QColor('black'))
 		p.drawText(QRectF(0, 4, self.width(), 22), Qt.AlignmentFlag.AlignHCenter, self.title)
-		if self.low:
-			from monitoreo import charts
+		if marks:
 			p.setPen(QColor('#555555'))
-			p.drawText(QRectF(plot.left(), plot.top() - 14, plot.width() - 4, 14), Qt.AlignmentFlag.AlignRight,
-			           f'○ {charts.HOLLOW_LABEL}')
+			p.drawText(QRectF(left, 28, plot.width() - 4, 14 * len(marks)), Qt.AlignmentFlag.AlignRight, '\n'.join(marks))
 			p.setPen(QColor('black'))
 		for t in nice_ticks(v0, v1):
 			y = xy(d0, t).y()
@@ -834,9 +838,9 @@ class ChartWidget(QWidget):
 			p.setPen(QColor('black'))
 			p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f'{t:.4g}')
 		years = range(d0.year, d1.year + 1)
-		marks = [dt.date(y, m, 1) for y in years for m in (range(1, 13) if self.doy else
+		dates = [dt.date(y, m, 1) for y in years for m in (range(1, 13) if self.doy else
 		                                                     (1,) if len(years) > 3 else (1, 4, 7, 10))]
-		for d in marks:
+		for d in dates:
 			if d0 <= d <= d1:
 				x = xy(d, v0).x()
 				p.setPen(grid)
@@ -858,27 +862,28 @@ class ChartWidget(QWidget):
 			if self.bars:  # each bar at its date, those of the regions side by side around it
 				mid, half = width / n * (i - (n - 1) / 2), width / n / 2
 				self.draw_bars(p, pen.color(), plot, [(xy(d, 0, mid - half), xy(d, v, mid + half))
-				                                      for d, v in s if v is not None])
+				                                      for d, v in s if v is not None],
+				               [d in self.cut.get(name, ()) for d, v in s if v is not None])
 			else:
 				self.draw_line(p, pen, plot, [(xy(d, v) if v is not None else None) for d, v in s],
-				               [d in self.low.get(name, ()) for d, _ in s])
+				               [d in self.low.get(name, ()) for d, _ in s], [d in self.cut.get(name, ()) for d, _ in s])
 			if len(self.series) > 1:
 				p.drawText(QPointF(plot.left() + 8, plot.top() + 16 + 15 * i), name)
 
-	def draw_bars(self, p, colour, plot, corners):
+	def draw_bars(self, p, colour, plot, corners, cut=()):
 		"""Draw a bar filled with COLOUR between each pair of opposite CORNERS (QPointF: the bottom left at 0 and the top
-		right at its value), inside PLOT."""
+		right at its value), inside PLOT: hollow, those of CUT (a list of booleans, one for each bar)."""
 		p.save()
 		p.setClipRect(plot)
-		p.setPen(Qt.PenStyle.NoPen)
-		p.setBrush(colour)
-		for a, b in corners:
+		for (a, b), hollow in zip(corners, cut or [False] * len(corners)):
+			p.setPen(QPen(colour, 1.2) if hollow else Qt.PenStyle.NoPen)
+			p.setBrush(QColor('white') if hollow else colour)
 			p.drawRect(QRectF(a, b).normalized())
 		p.restore()
 
-	def draw_line(self, p, pen, plot, points, low=()):
+	def draw_line(self, p, pen, plot, points, low=(), cut=()):
 		"""Draw the line of POINTS (QPointF, or None for a gap) with PEN and a dot on each point, inside PLOT: hollow,
-		over the line, those of LOW (a list of booleans, one for each point)."""
+		over the line, those of LOW and, as diamonds, those of CUT (lists of booleans, one for each point)."""
 		p.save()
 		p.setClipRect(plot)
 		p.setPen(pen)
@@ -893,11 +898,17 @@ class ChartWidget(QWidget):
 			p.drawEllipse(pt, 2.5, 2.5)
 		p.setBrush(Qt.BrushStyle.NoBrush)
 		p.drawPath(path)
-		if any(low):  # over the line
+		if any(low) or any(cut):  # over the line
 			p.setPen(QPen(pen.color(), 1.2))
 			p.setBrush(QColor('white'))
-			for pt, hollow in zip(points, low):
-				if hollow and pt is not None:
+			around = plot.adjusted(-1, -1, 1, 1)
+			p.setClipRect(plot.adjusted(-7, -7, 7, 7))  # the last step, on the edge, is drawn whole
+			for pt, hollow, part in zip(points, low, cut or [False] * len(points)):
+				if pt is None or not around.contains(pt):
+					continue
+				if part:
+					p.drawPolygon(QPolygonF([pt + QPointF(*d) for d in ((0, -5), (5, 0), (0, 5), (-5, 0))]))
+				elif hollow:
 					p.drawEllipse(pt, 3, 3)
 		p.restore()
 
@@ -1026,6 +1037,8 @@ class SeriesDialog(QDialog):
 		else:
 			# with the minimum coverage (min_coverage), also the coverage of each step
 			columns = COLUMNS + ([('coverage', 'Coverage')] if any('coverage' in r for r in res['rows']) else [])
+			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
+				columns = columns + [('partial', 'Incomplete step')]
 			table = QTableWidget(len(res['rows']), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])
 			for i, r in enumerate(res['rows']):

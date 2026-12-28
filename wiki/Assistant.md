@@ -592,7 +592,7 @@ Landsat 5 and Landsat 8 or begins after today is an error with the dates of the 
 
 The maps served by Earth Engine are shown large at the top of the results, with zoom and pan: that of a map you asked
 for (of a variable, of a trend or of the comparison of two periods) and, with each series, statistics or comparison on a
-region, the map of the **median of the variable in its period**, which the assistant asks Earth Engine for when the
+region, the map of the variable in its period (its **median**, or the metric of the series: see below), which the assistant asks Earth Engine for when the
 result is finished (it takes a few seconds). If the period is longer than a year, this map is that of its **last year**
 (the median of several years of images takes minutes to draw), with its colours between the percentiles 1 and 99 of its
 values over the region (or the range of the variable in the catalog, if Earth Engine cannot compute them: see [The
@@ -606,6 +606,10 @@ the year, for the whole area), its chart and the map of each pixel. If there are
 Above the map is its full title: the full name of the variable, the sensor, the period of the map itself and the area
 (for example, *Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 1 Jun 2024 - 31 Aug 2024 · Doñana
 (Parque Nacional)*).
+
+The map beside a **series** has its metric, and its title and its legend say it: with a series of annual totals
+(`sum`), the map is the total of its last whole year; with one of monthly totals, the mean of the totals of its
+last 12 whole months.
 
 In **Date** you choose the map of **each year, month or 16-day period** of the result: the steps of a series (monthly:
 each month; annual: each year, or each summer if a season was asked for) or, in a map of several years, each year, only
@@ -648,6 +652,7 @@ To query a pixel, click **Query pixel** (the cursor becomes an arrow) and click 
 pixel in that map (in a trend map, its Sen's slope and its p-value) and the **time series of that pixel** (with the
 step of the series of the result; in a map, 16-day, monthly or annual according to the period; and with the metric of
 the map you see, so that the series and the value of the pixel agree: the median of a map unless it chose another one,
+that of the series in the map beside a series,
 the only metric of SCF, CF, SCD and SMOD, the latter with one value per year), computed in Google
 Earth Engine with your account. Click the button again to finish and move the map without querying.
 **Keep the series as a result** adds it to the results, for the report. A fixed layer has no series; in a categorical

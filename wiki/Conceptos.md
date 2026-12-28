@@ -1018,10 +1018,14 @@ no de una parcela. No tienen filtros por píxel.
   mayo de 2025 tiene 3 de sus 8 meses. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
   último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
   temporada.
+  En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
+  hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
+  algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan
+  los últimos meses.
 - **Sumas con filtros por píxel**: la suma de una variable con [filtros por píxel](#filtros-por-píxel) (p. ej. el NDVI de
   MODIS) solo suma las imágenes que dejan en cada píxel, así que un año nublado parece un año bajo. En una serie temporal,
-  un paso cuyos píxeles conservan de media menos del 95 % de sus imágenes tiene un aviso y `partial` 1 en su fila y en el
-  CSV; las anomalías estandarizadas, la recuperación, las tendencias y las comparaciones lo dejan fuera, y sus mapas lo
+  un paso cuyos píxeles conservan de media menos del 95 % de sus imágenes tiene un aviso, un rombo hueco en las gráficas y `partial` 1 en su fila
+  y en el CSV; las anomalías estandarizadas, la recuperación, las tendencias y las comparaciones lo dejan fuera, y sus mapas lo
   hacen en cada píxel. El mapa de una suma, y la comparación de las sumas de dos periodos
   enteros (`temporal='period'`), solo tienen un aviso. El 95 % es una convención de MonitorEO. Usa la media, que
   no crece con el número de imágenes, o quita los filtros si las imágenes son buenas sin ellos.

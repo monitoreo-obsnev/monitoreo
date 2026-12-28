@@ -219,6 +219,7 @@ def anomalies(region, csv=None, **opts):
 	                                                                             for e in a['episodes']],
 	        'summary': {'extent': a['summary']}, 'reference': ['2020-01-01', '2022-12-31'], 'threshold': 1.5,
 	        'min_years': 3, 'step': 'monthly', 'csv': csv, 'episodes_csv': None, 'chart': None, 'scale': 250.0,
+	        'colours': ('8c510a', '01665e'),
 	        'unit': '[unitless]', 'title': 'Standardized anomalies of NDVI', 'references': [], 'credits': [],
 	        'episode_maps': [{'region': 'extent', 'start': e['start'], 'end': e['end'],
 	                          'map': dict(anomaly.episode_map(e, 'monthly', ['2020-01-01', '2022-12-31']), metric='mean')}
@@ -306,6 +307,12 @@ def wait(timeout=60):
 wait()
 dock.theme.setCurrentIndex(dock.theme.count() - 1)  # all the variables
 
+# the anomalies and the recovery say the metric they take from Time series, and follow it
+for metric, name in (('p90', 'Percentile 90'), ('mean', 'Mean')):
+	dock.ts_metric.setCurrentIndex(dock.ts_metric.findData(metric))
+	for label in (dock.anomaly_metric, dock.recovery_metric):
+		assert label.text() == f'{name} (from Time series)', label.text()
+
 # the group Animation: greyed out for the fixed layers, the only metric of the snow cover frequency
 for text, enabled in (('ELEVATION · Copernicus', False), ('NDVI · Sentinel-2', True)):
 	dock.variable.setCurrentIndex(dock.variable.findText(text, Qt.MatchFlag.MatchStartsWith))
@@ -328,6 +335,17 @@ if smod >= 0:
 	assert dock.temporal.currentData() in ('period', 'annual')
 	dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
 	assert dock.step.isEnabled() and dock.ts_metric.isEnabled() and dock.ts_metric.findData('melt') < 0
+# the metric Sum, only for a variable whose sum is a total (catalog.SUMMED), and back to the default with another one
+for text in ('ET · Modis', 'PRECIP · TerraClimate', 'CWD · TerraClimate'):
+	dock.variable.setCurrentIndex(dock.variable.findText(text, Qt.MatchFlag.MatchStartsWith))
+	assert dock.variable.currentText().startswith(text), text
+	for w in (dock.ts_metric, dock.trend_metric, dock.map_metric, dock.anim_metric):
+		assert w.findData('sum') >= 0 and w.isEnabled(), text
+		w.setCurrentIndex(w.findData('sum'))
+	assert dock.interannual.findData('sum') < 0 and dock.ts_metric.currentData() == 'sum', text
+	dock.variable.setCurrentIndex(dock.variable.findText('NDVI · Sentinel-2', Qt.MatchFlag.MatchStartsWith))
+	for w in (dock.ts_metric, dock.trend_metric, dock.map_metric, dock.anim_metric):
+		assert w.findData('sum') < 0 and w.currentData() == ('mean' if w in (dock.ts_metric, dock.trend_metric) else 'median')
 # the GPP and the NPP, one image per year: the steps Annual and greyed out, with any metric
 for text in ('GPP · Modis', 'NPP · Modis'):
 	dock.step.setCurrentIndex(dock.step.findData('monthly'))

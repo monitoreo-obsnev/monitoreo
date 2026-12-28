@@ -21757,6 +21757,9 @@ var MonitorEO = (function () {
 		return mine.length > 1 ? noteWarning(text) : null;
 	}
 
+	// catalog.SUMMED and is_summed: the variables whose sum is a total, for which the panel offers the metric Sum
+	var SUMMED = ['ET', 'PRECIP', 'PET', 'AET', 'CWD'];
+	function isSummed(e) { return !e.custom && SUMMED.indexOf(e.index) >= 0; }
 	// coverage.is_sum: whether the METRIC is a total of the days of a step, the sum of the images or the snow cover days
 	function isTotal(metric) {
 		return String(metric).trim().toLowerCase() === 'sum' || isDays(metric);
@@ -21846,7 +21849,8 @@ var MonitorEO = (function () {
 	// the comparisons). The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
 	// the first and the last year that the period cuts (cutYears), which are not in the answer. Nothing for the data by
 	// their ID, whose dates it does not have
-	function partialSums(s, steps, metric, leftOut, today, step) {
+	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
+	function partialSums(s, steps, metric, leftOut, today, step, named) {
 		var e = entryOf(s), total = isTotal(metric), days = isDays(metric);
 		if (!total && !(e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean')) return [];
 		var data = daysWithData(s, today), found = data[0], first = data[1], stop = data[2];
@@ -21877,6 +21881,7 @@ var MonitorEO = (function () {
 				' (' + names(cut) + '): do not compare its value with those of whole years' +
 				(leftOut ? ' (it is not left out)' : '') + '. Choose a period of whole years, or a season.');
 		}
+		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
 		return total ? out : [];
 	}
 
@@ -24046,6 +24051,9 @@ var MonitorEO = (function () {
 		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
 			row.coverage < LOW_COVERAGE;
 	}
+	// timeseries.partial: whether the point of ROW is drawn as a hollow diamond, because its total is incomplete (markPartial)
+	function partial(row) { return row.value !== null && row.value !== undefined && Boolean(row.partial); }
+
 	// timeseries.is_aerosols and sensors.is_optical_depth: the ARSL, or the bands of its collection by its ID that are
 	// an optical depth (not e.g. its water vapour)
 	function isAerosols(e) {
@@ -27513,7 +27521,7 @@ var MonitorEO = (function () {
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial, isSummed: isSummed,
 		filteredSum: filteredSum, filteredWarning: filteredWarning, notFilledWarning: notFilledWarning, WHOLE_SUM: WHOLE_SUM,
 		imageDays: imageDays, sumDays: sumDays, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
@@ -27554,7 +27562,7 @@ var MonitorEO = (function () {
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
-		dustWarning: dustWarning, hollow: hollow, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
+		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
@@ -27771,6 +27779,7 @@ var MonitorEO = (function () {
 			ofTheYears: '%s de los a\u00f1os', rightAxis: 'Eje derecho',
 			doyNote: 'Cada punto: %s de los valores de ese paso del a\u00f1o en los a\u00f1os del periodo (n_years en el ' +
 				'CSV: los a\u00f1os con valor), en la mediana de sus d\u00edas del a\u00f1o.',
+			sumOther: 'con la m\u00e9trica Suma, solo otra variable cuya suma es un total (ET, precipitaci\u00f3n o balance de agua)',
 			sameOther: '%s ya es la variable del eje izquierdo: elige otra para el eje derecho.',
 			scalesNote: 'Calculado con p\u00edxeles de %s m (%s) y de %s m (%s).',
 			catalogSearch: 'Buscar en el cat\u00e1logo de Earth Engine', catalogHint: 'palabras en ingl\u00e9s, p. ej. snow cover',
@@ -27816,6 +27825,7 @@ var MonitorEO = (function () {
 			s_monthly: 'Mensual', s_annual: 'Anual', stepMetric: 'M\u00e9trica de cada paso', stat: 'Estad\u00edstico de la regi\u00f3n',
 			cvAxis: 'Coeficiente de variaci\u00f3n', validAxis: 'Observaciones v\u00e1lidas',
 			hollowNote: 'Puntos o barras huecos: datos en menos del 50 % de la regi\u00f3n.',
+			partialNote: 'Rombos o barras huecos: solo una parte de los d\u00edas o de las im\u00e1genes del paso; no compares su valor con el de los dem\u00e1s.',
 			computeSeries: 'Calcular la serie temporal',
 			countImages: 'Contar im\u00e1genes y observaciones',
 			anomalies: 'Anomal\u00edas estandarizadas (z)', anomalyReference: 'Periodo de referencia',
@@ -28218,6 +28228,7 @@ var MonitorEO = (function () {
 			ofTheYears: '%s of the years', rightAxis: 'Right axis',
 			doyNote: 'Each point: %s of the values of that step of the year in the years of the period (n_years in ' +
 				'the CSV: the years with a value), at the median of their days of the year.',
+			sumOther: 'with the metric Sum, only another variable whose sum is a total (ET, precipitation or water balance)',
 			sameOther: '%s is already the variable of the left axis: choose another one for the right axis.',
 			scalesNote: 'Computed on pixels of %s m (%s) and of %s m (%s).',
 			catalogSearch: 'Search the Earth Engine data catalog', catalogHint: 'words in English, e.g. snow cover',
@@ -28263,6 +28274,7 @@ var MonitorEO = (function () {
 			s_monthly: 'Monthly', s_annual: 'Annual', stepMetric: 'Metric of each step', stat: 'Statistic of the region',
 			cvAxis: 'Coefficient of variation', validAxis: 'Valid observations',
 			hollowNote: 'Hollow points or bars: data on less than 50 % of the region.',
+			partialNote: 'Hollow diamonds or bars: only a part of the days or of the images of the step; do not compare its value with the others.',
 			computeSeries: 'Compute the time series',
 			countImages: 'Count images and observations',
 			anomalies: 'Standardized anomalies (z)', anomalyReference: 'Reference period',
@@ -28651,6 +28663,12 @@ var MonitorEO = (function () {
 	function bigNum(x) {
 		var s = String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, state.lang === 'es' ? '.' : ',');
 		return s;
+	}
+
+	// The metrics of the images in the lists of the entry E: also the sum if it is a total (the ET, the precipitation and
+	// the water balance: mo.isSummed)
+	function metricsOf(e) {
+		return mo.isSummed(e) ? METRICS.concat('sum') : METRICS.concat();
 	}
 
 	function metricName(m) {
@@ -29217,9 +29235,11 @@ var MonitorEO = (function () {
 				answered();
 				out.remove(wait);
 				if (error) return out.add(ui.Label(String(error), {fontSize: '12px', color: '#b00020'}));
+				rows = markedRows(ls.spec, rows, ls.steps, ls.left, false);
 				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));
 				if (!rows.some(function (r) { return r.value !== null; })) return out.add(ui.Label(t('queryNoData'), SMALL));
 				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean'));
+				hollowNote(rows, mo.isDays(ls.metric)).forEach(function (w) { out.add(w); });
 				out.add(ui.Label(fmt(t('scaleNote'), num(ls.scale)), SMALL));
 			}, function () {}, null);
 	}
@@ -29768,7 +29788,7 @@ var MonitorEO = (function () {
 	function metricSelect(value, onChange) {
 		var only = entry().metric;
 		// the only metric of a variable that the list of the others has not (the days of the snow cover days)
-		var metrics = METRICS.concat(only && METRICS.indexOf(only) < 0 ? [only] : [])
+		var all = metricsOf(entry()), metrics = all.concat(only && all.indexOf(only) < 0 ? [only] : [])
 			.map(function (m) { return {value: m, label: metricName(m)}; });
 		var s = select(metrics, only || value, onChange);
 		s.setDisabled(Boolean(only) || Boolean(entry().static));
@@ -30573,7 +30593,7 @@ var MonitorEO = (function () {
 
 	function mapWidgets() {
 		var w = [];
-		var metrics = METRICS.map(function (m) { return {value: m, label: metricName(m)}; });
+		var between = METRICS.map(function (m) { return {value: m, label: metricName(m)}; });  // interannual, without the sum
 		w.push(row(ui.Label(t('metric')), metricSelect(state.mapMetric, function (v) {
 			state.mapMetric = v;
 			render();  // the true colour takes only some metrics (the Layer)
@@ -30584,7 +30604,7 @@ var MonitorEO = (function () {
 			render();
 		}, '190px'))];
 		if (state.temporal !== 'period') {
-			time.push(row(ui.Label(t('interannual')), select(metrics, state.interannual, function (v) {
+			time.push(row(ui.Label(t('interannual')), select(between, state.interannual, function (v) {
 				state.interannual = v;
 				render();
 			})));
@@ -31158,7 +31178,8 @@ var MonitorEO = (function () {
 			values[r.region + '|' + r.date] = r;
 		});
 		dates.sort();
-		var low = !bars && rows.some(mo.hollow);  // hollow points: a column of style after that of each region
+		// hollow points (bars: only those of a part of the step): a column of style after that of each region
+		var low = bars ? rows.some(mo.partial) : rows.some(isMarked);
 		var cols = [{id: 'date', label: t('date'), type: 'date'}];
 		regions.forEach(function (g, i) {
 			cols.push({id: 'r' + i, label: g, type: 'number'});
@@ -31169,16 +31190,16 @@ var MonitorEO = (function () {
 			regions.forEach(function (g, i) {
 				var r = values[g + '|' + d];
 				c.push({v: !r || r.value === undefined ? null : r.value});
-				if (low) c.push({v: hollowStyle(r, seriesColour(i))});
+				if (low) c.push({v: hollowStyle(r, seriesColour(i), bars)});
 			});
 			return {c: c};
 		});
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
 		var hAxis = dateAxis(dates, data);
 		if (bars) {
-			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', {title: name,
+			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', coloured({title: name,
 				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
-				hAxis: hAxis, bar: {groupWidth: '80%'}});
+				hAxis: hAxis, bar: {groupWidth: '80%'}}, low));
 		}
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: name,
 			vAxis: {title: axisTitle(e, metric, stat)}, hAxis: hAxis, lineWidth: 1.5,
@@ -31195,12 +31216,18 @@ var MonitorEO = (function () {
 		if (low) options.colors = SERIES_COLOURS;
 		return options;
 	}
-	function hollowStyle(row, colour) {
-		return row && mo.hollow(row) ? 'point {fill-color: #ffffff; stroke-color: ' + colour + '; stroke-width: 1.5}' : null;
+	// (a diamond, or a hollow bar with BARS, for a step with only a part of its days: mo.partial)
+	function hollowStyle(row, colour, bars) {
+		if (!row || !(bars ? mo.partial(row) : isMarked(row))) return null;
+		var style = 'fill-color: #ffffff; stroke-color: ' + colour + '; stroke-width: 1.5';
+		return bars ? style : 'point {' + (mo.partial(row) ? 'shape-type: diamond; size: 6; ' : '') + style + '}';
 	}
-	// The note of the hollow points or bars under a chart of ROWS, if it has any: [widget] or []
-	function hollowNote(rows) {
-		return rows.some(mo.hollow) ? [ui.Label(t('hollowNote'), SMALL)] : [];
+	function isMarked(row) { return mo.hollow(row) || mo.partial(row); }
+	// The notes of the hollow points or bars under a chart of ROWS, if it has any (BARS: only those of a part of the
+	// step): [widgets] or []
+	function hollowNote(rows, bars) {
+		return (!bars && rows.some(mo.hollow) ? [ui.Label(t('hollowNote'), SMALL)] : [])
+			.concat(rows.some(mo.partial) ? [ui.Label(t('partialNote'), SMALL)] : []);
 	}
 
 	// The table of the time series ROWS (that of the snow cover days, under their bars): region, date, value, images
@@ -31247,7 +31274,7 @@ var MonitorEO = (function () {
 		years.sort();
 		days.sort(function (a, b) { return a - b; });
 		function colourOf(k) { return rampColour(mo.YEARS, 0.15 + 0.85 * k / Math.max(years.length - 1, 1)); }
-		var low = rows.some(function (r) { return r.region === region && mo.hollow(r); });
+		var low = rows.some(function (r) { return r.region === region && isMarked(r); });
 		var cols = [{id: 'doy', label: t('dayOfYear'), type: 'number'}];
 		years.forEach(function (y, k) {
 			cols.push({id: 'y' + k, label: String(y), type: 'number'});
@@ -31361,12 +31388,19 @@ var MonitorEO = (function () {
 		return q;
 	}
 
+	// Whether the entry O can go on the right axis with the metric of the panel (right_axis_ok of the QGIS plugin): with
+	// the sum, only another variable whose sum is a total
+	function rightAxisOk(o) {
+		return state.stepMetric !== 'sum' || mo.isSummed(o);
+	}
+
 	// The spec of the variable of the right axis of a profile, computed as the variable of the panel of spec S: the same
 	// period, season, pixel filters of the panel (otherQuality) and pixels of the region (where, the land cover mask),
 	// with its own rules (the SCF and the CF only take the metric mean), as services._other_spec; null without it
 	function otherSpec(s) {
 		if (state.doyOther === 'none') return null;
 		try {
+			if (!rightAxisOk(mo.byRef(state.doyOther))) throw new Error(t('sumOther'));
 			mo.spec({ref: state.doyOther, metric: state.stepMetric});  // its only metric (SCF, CF), before Earth Engine
 			var o = mo.spec({ref: state.doyOther, period: s.period.slice(), season: s.season,
 				quality: otherQuality(mo.byRef(state.doyOther)),
@@ -31683,8 +31717,7 @@ var MonitorEO = (function () {
 		if (isProfile()) return computeProfile(e, s);
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
-		var id = start();
-		var left = [];  // the steps with data in only a part of their days
+		var id = start(), left = [];  // the steps with data in only a part of their days, and the years cut
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
 				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
@@ -31700,10 +31733,10 @@ var MonitorEO = (function () {
 				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
-					name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
+					left: left, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
 						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
-					[seriesChart(rows, e, name)]).concat(bars ? [seriesTable(rows)] : hollowNote(rows),
+					[seriesChart(rows, e, name)]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows)] : [],
 					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], warnings, [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, columns, name, e)]));
@@ -31711,7 +31744,7 @@ var MonitorEO = (function () {
 		}
 		function steps(s, regions, ring) {
 			if (state.step !== 'daily') {
-				left = mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step);
+				mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step, left);  // its warnings
 				return go(s, mo.seriesBins(s, state.step), regions, ring);
 			}
 			mo.dailyDays(s, (regions || state.region).geometry(), state.stepMetric).evaluate(guardedAsync(id, function (days) {
@@ -31879,7 +31912,11 @@ var MonitorEO = (function () {
 		var w = [];
 		var steps = stepsOf(mo.STEPS).map(function (x) { return {value: x, label: t('s_' + x)}; });
 		w.push(row(ui.Label(t('step')), select(steps, state.step, function (v) { state.step = v; })));
-		w.push(row(ui.Label(t('stepMetric')), metricSelect(state.stepMetric, function (v) { state.stepMetric = v; })));
+		w.push(row(ui.Label(t('stepMetric')), metricSelect(state.stepMetric, function (v) {
+			var sums = state.stepMetric === 'sum' || v === 'sum';
+			state.stepMetric = v;
+			if (state.doy && sums) render();  // the variables of the right axis
+		})));
 		var stats = STATS.map(function (m) { return {value: m, label: metricName(m)}; });
 		w.push(row(ui.Label(t('stat')), select(stats, state.stat, function (v) { state.stat = v; })));
 		w.push(check(t('doy'), state.doy, function (v) {
@@ -31912,8 +31949,9 @@ var MonitorEO = (function () {
 		}));
 		var others = [{value: 'none', label: t('noOther')}].concat(variableItems().filter(function (i) {
 			var o = mo.byRef(i.value);
-			return !o.static && !mo.isYearly(o);  // one image per year has no days of the year
+			return !o.static && !mo.isYearly(o) && rightAxisOk(o);  // one image per year has no days of the year
 		}));
+		if (state.doyOther !== 'none' && !rightAxisOk(mo.byRef(state.doyOther))) state.doyOther = 'none';
 		var w = [row(ui.Label(t('interannual')), select(between, state.doyBetween, function (v) {
 			state.doyBetween = v;
 			if (v === 'years') state.doyOther = 'none';
@@ -33619,7 +33657,7 @@ var MonitorEO = (function () {
 				}
 				return set(e.metric);
 			}
-			choose(name, options[name], METRICS, set, skip);
+			choose(name, options[name], metricsOf(e || entry()), set, skip);
 		}
 		// the step, one of ITEMS: annual for a variable with one value per year (oneAYear), as services.with_defaults;
 		// another one given is said, with the reason of the services (its list in the panel has only the annual one)
@@ -33790,6 +33828,7 @@ var MonitorEO = (function () {
 						e && !e.custom ? e.sensor : null, o.other_collection !== undefined ? o.other_collection : null);
 					if (oe.static || oe.two_periods) throw new Error(t('withDates'));
 					if (mo.isYearly(oe)) throw new Error(fmt(t('noDaysOfYear'), oe.index));  // not in its list
+					if (!rightAxisOk(oe)) throw new Error(t('sumOther'));
 					state.doyOther = oe.ref;
 					if (state.doyBetween === 'years') state.doyBetween = 'median';
 				} catch (err) {
@@ -34085,12 +34124,12 @@ var MonitorEO = (function () {
 	var built = false;
 
 	// The metrics chosen that the variable has not: those of the snow days and of the snow melt-out day ('days', 'melt'),
-	// left by such a variable (setVariable), go back to the first ones (Earth Engine stops at a list without its value)
+	// left by such a variable (setVariable), and the sum of a variable with a total, go back to the first ones (Earth Engine stops at a list without its value)
 	function resetMetrics() {
 		if (entry().metric) return;
 		var first = {mapMetric: 'median', stepMetric: 'mean', trendMetric: 'mean', animMetric: 'median'};
 		Object.keys(first).forEach(function (k) {
-			if (METRICS.indexOf(state[k]) < 0) state[k] = first[k];
+			if (metricsOf(entry()).indexOf(state[k]) < 0) state[k] = first[k];
 		});
 	}
 

@@ -1243,13 +1243,14 @@
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params);
     delete params.test;
-    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step); });
+    var incomplete = [];  // the steps with only a part of their days: hollow diamonds
+    var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step, incomplete); });
     return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         var dust = mo.dustWarning(rows, e);  // steps of the aerosols of MODIS without data
         // a sum with only a part of its images (its pixel filters took the others)
-        var marked = noted(function () { return mo.markPartial(c.spec, rows, steps, partial.value, false); });
+        var marked = noted(function () { return mo.markPartial(c.spec, rows, steps, incomplete, false); });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
           project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : []),
           rows: marked.value.map(function (x) {
@@ -1559,9 +1560,11 @@
     return out;
   }
 
-  // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle), or ''
+  // What the hollow points of the chart of ROWS are (mo.hollow: data on less than half of the pixels of the circle;
+  // mo.partial, diamonds: only a part of the days of the step), or ''
   function hollowText(rows) {
-    return rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles.') : '';
+    return (rows.some(mo.hollow) ? ' ' + t('Puntos huecos: datos en menos del 50 % de los píxeles.') : '') +
+      (rows.some(mo.partial) ? ' ' + t('Rombos huecos: solo una parte de los días o de las imágenes del paso; no los compares con los demás.') : '');
   }
 
   function cardHtml(r, i) {
@@ -1638,11 +1641,13 @@
   function chartFor(cv, r) {
     var ink = cssVar('--muted', '#666'), grid = cssVar('--line', '#ddd');
     var ds, labels, paper = cssVar('--card', '#fff');
-    function fill(x) { return mo.hollow(x) ? paper : '#2f7d4f'; }  // hollow: data on less than half of the circle
+    function marked(x) { return mo.hollow(x) || mo.partial(x); }
+    function fill(x) { return marked(x) ? paper : '#2f7d4f'; }  // hollow: data on less than half of the circle, or of the step
     if (r.kind === 'series') {
       labels = r.rows.map(function (x) { return x.date; });
       ds = [{data: r.rows.map(function (x) { return x.value; }), borderColor: '#2f7d4f', backgroundColor: '#2f7d4f',
-        pointBackgroundColor: r.rows.map(fill), pointRadius: r.rows.map(function (x) { return mo.hollow(x) ? 3 : 2; }), borderWidth: 1.5, spanGaps: true}];
+        pointBackgroundColor: r.rows.map(fill), pointRadius: r.rows.map(function (x) { return mo.partial(x) ? 5 : marked(x) ? 3 : 2; }),
+        pointStyle: r.rows.map(function (x) { return mo.partial(x) ? 'rectRot' : 'circle'; }), borderWidth: 1.5, spanGaps: true}];
     } else {
       labels = r.years.map(function (x) { return x.year; });
       var t = r.trend || {};

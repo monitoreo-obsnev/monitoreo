@@ -193,3 +193,40 @@ def test_the_options_shared_by_two_commands():
 	args = p.parse_args(['NDVI', '--no-harmonize', '--landsat7-gap'])
 	assert cli._same_options(args, p, ()) == 'NDVI --no-harmonize --landsat7-gap'
 	assert cli._same_options(p.parse_args(['NDVI', '--landsat7']), p, ()) == 'NDVI --landsat7'
+
+
+def _compare_map(*more):
+	return ['compare-map', 'ET', '--sensor', 'Modis', *DATES, '--region', REGION, '--other-start', '2023-01-01',
+	        '--other-end', '2024-12-31', *more]
+
+
+def test_compare_map_takes_the_annual_step_of_compare(calls):
+	"""--step annual, as in compare: the annual totals of the two periods (--temporal annual)."""
+	with pytest.raises(SystemExit):
+		cli.main(_compare_map('--step', 'annual', '--metric', 'sum'))
+	kw = calls['download_comparison'][1]
+	assert (kw['temporal'], kw['metric']) == ('annual', 'sum')
+	with pytest.raises(SystemExit):  # the z is already of the values of each year
+		cli.main(_compare_map('--step', 'annual', '--z'))
+	kw = calls['download_comparison'][1]
+	assert (kw['temporal'], kw['z']) == ('period', True)
+
+
+@pytest.mark.parametrize('more, said', [
+	(('--step', 'monthly'), ('one map', '--temporal monthly', '--season')),
+	(('--step', '16-day'), ('one map', '--temporal 16-day', '--season')),
+	(('--step', 'annual', '--temporal', 'monthly'), ('--step annual', '--temporal monthly'))])
+def test_compare_map_says_what_to_give_instead_of_another_step(calls, capsys, more, said):
+	with pytest.raises(SystemExit):
+		cli.main(_compare_map(*more))
+	error = capsys.readouterr().err
+	assert all(s in error for s in said), error
+	assert 'download_comparison' not in calls
+
+
+def test_the_command_of_the_map_of_an_episode_has_no_step(calls, monkeypatch):
+	"""anomalies --step 16-day suggests a compare-map command (--z) for its strongest episode: its step is not of it."""
+	seen = []
+	monkeypatch.setattr(cli, '_anomalies', lambda args, *rest: seen.append(args.map_options))
+	cli.main(['anomalies', 'NDVI', '--sensor', 'Modis', *DATES, '--region', REGION, '--step', '16-day'])
+	assert seen and '--step' not in seen[0], seen
