@@ -253,6 +253,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.min_coverage = _Check(False)  # the minimum coverage of the steps of the series: off
 	# the control ring of the series and the recovery: off, 150 m off the region, 1500 m wide
 	p.ring_on, p.ring_gap, p.ring_width = _Check(False), _Spin(150.0), _Spin(1500.0)
+	p.ring_exclude = _Text('')  # and nothing left out of it
 	# the anomalies: the whole period as the reference, |z| ≥ 1.5; the recovery after a fire of 2022
 	p.anomaly_start, p.anomaly_end, p.anomaly_threshold = _Text(''), _Text(''), _Spin(1.5)
 	p.recovery_event, p.recovery_step = _Text('2022-07-15'), _Combo(d.RECOVERY_STEPS, 'monthly')
@@ -446,9 +447,30 @@ def test_the_ring_of_the_panel_is_taken_back_without_warnings(plugin, monkeypatc
 	for ring in (True, {'gap': 200, 'width': 1000}, {'strata': {'elevation_step': 100, 'aspect_classes': 8}}):
 		assert plugin.dock.MonitorEODock.put_ring(panel, ring, {}, 'ring') == [] and panel.ring_on.isChecked()
 	for ring, key in (({'match': ['SLOPE']}, 'match'), ({'strata': False}, 'strata'),
-	                  ({'strata': {'elevation_step': 50}}, 'strata'), ({'exclude': {'effis_id': 1}}, 'exclude')):
+	                  ({'strata': {'elevation_step': 50}}, 'strata'), ({'within': {'wdpa_id': 1}}, 'within')):
 		out = plugin.dock.MonitorEODock.put_ring(panel, ring, {}, 'ring')
 		assert any(f'ring.{key}' in str(x) for x in out), (ring, out)
+
+
+def test_the_other_fires_left_out_of_the_ring_of_the_panel(plugin, monkeypatch, tmp_path, fake):
+	"""The field Leave out of the ring: effis, the IDs of burnt areas or a region, sent and taken back; not «Not applied»."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	panel.ring_on.setChecked(True)
+	for text, exclude in (('effis', 'effis'), ('203085', {'effis_id': [203085]}), ('203085, 50364;7', {
+			'effis_id': [203085, 50364, 7]}), ('{"file": "/x/f.gpkg"}', {'file': '/x/f.gpkg'})):
+		panel.ring_exclude.setText(text)
+		assert panel.ring_args()['ring']['exclude'] == exclude
+		panel.ring_exclude.setText('')
+		assert plugin.dock.MonitorEODock.put_ring(panel, {'exclude': exclude}, {}, 'ring') == []
+		assert panel.ring_args()['ring']['exclude'] == exclude
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'series')
+	assert args['ring']['exclude'] == {'file': '/x/f.gpkg'}
+	assert plugin.dock.MonitorEODock.put_ring(panel, True, {}, 'ring') == [] and panel.ring_exclude.text() == ''
+	assert plugin.dock.exclude_text({'effis_id': 7}) == '7'
+	for text in ('sierra', '[1]', '20 km'):
+		panel.ring_exclude.setText(text)
+		with pytest.raises(ValueError, match='Leave out of the ring'):
+			panel.ring_args()
 
 
 def test_the_ring_the_anomalies_the_recovery_and_the_rest_of_the_app(plugin, monkeypatch, tmp_path, fake):

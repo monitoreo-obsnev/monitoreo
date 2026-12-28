@@ -36,7 +36,9 @@ interpolation (their share is in the answer). Then:
 - tEQ, the first of at least two consecutive medians of windows of a year (from tINF) whose relative change is below
   EQUILIBRIUM (5 %); RET = tEQ - event (the time to a new equilibrium). In the difference (affected - control), whose
   value is about 0, a relative change has no meaning: a change below 1 MAD of the reference instead.
-- The share of the initial loss recovered in the last year with data.
+- The share of the initial loss recovered in the last year with data; none when the impact is within 1 MAD of the
+  reference median (little_impact): there is no loss to recover, and dividing by about 0 gives any number (a control that
+  hardly changed had 1030 % recovered).
 - The standardized anomalies (z) of each step after the event against the steps of the same month (or 16 days) of
   every year before it; their extremes in the first year and the steps with |z| > 2.
 - The Mann-Kendall test and the Sen slope of the yearly means before and after the year of the event.
@@ -264,6 +266,12 @@ def split_stl(dates, y, event, per, window):
 	return season, tr, notes
 
 
+def little_impact(impact, mad):
+	"""Whether the IMPACT (a number or an array, in the unit of the variable) is within 1 MAD of the reference median: no
+	change to recover from. Without a MAD (0, a reference of one year) only an impact of 0 is."""
+	return np.abs(impact) <= mad
+
+
 def _rolling_median(x, window):
 	"""The centred running median of WINDOW steps of X, with at least WINDOW // 2 values at its ends (as pandas)."""
 	half, least = window // 2, max(1, window // 2)
@@ -374,8 +382,11 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		out['notes'].append('no equilibrium: fewer than two stable yearly windows in a row after tINF')
 	# the share of the initial loss recovered in the last year with data
 	last = sa[d > add_years(d[-1], -1)]
-	if abs(extreme - med) > 0 and len(last):
-		out['recovered_pct'] = round(100 * (1 - (float(np.median(last)) - med) / (extreme - med)), 1)
+	little = little_impact(extreme - med, mad)
+	if little:
+		out['notes'].append('the impact is within 1 MAD of the reference median: no share recovered')
+	if len(last):
+		out['recovered_pct'] = None if little else round(100 * (1 - (float(np.median(last)) - med) / (extreme - med)), 1)
 		out['last_year'] = str(d[-1])
 	out['_series'] = {'dates': dates, 'deseasonalized': sa, 'trend': tr, 'seasonal': season}
 	return out
@@ -753,7 +764,7 @@ def _group_metrics(y, dates, event, reference_years, equilibrium, season=None):
 	loss = extreme - med
 	with np.errstate(divide='ignore', invalid='ignore'):
 		rec = 100 * (1 - (np.median(y[:, d > add_years(d[-1], -1)], axis=1) - med) / loss)
-	out['recovered_pct'] = _round(np.where(has & (np.abs(loss) > 0), rec, np.nan), 1)
+	out['recovered_pct'] = _round(np.where(has & ~little_impact(loss, mad), rec, np.nan), 1)
 	return out
 
 

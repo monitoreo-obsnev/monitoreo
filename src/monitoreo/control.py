@@ -32,6 +32,19 @@ matching of observational studies checks it (Austin 2009, doi 10.1002/sim.3697; 
 so that covariates of any unit compare. An |SMD| above SMD_LIMIT (0.25: Stuart 2010, after Rubin 2001) is an imbalance
 that the difference affected - control may carry: a warning (coverage.ControlBalanceWarning). The percentiles of
 MATCH trim the tails of the elevation, but not its distribution inside them, nor the other covariates.
+
+The pixels of the analysis: the strata match pixels of 30 m, but the series is computed on those of its own scale, and a
+ring of 1500 m can be a handful of pixels of 500 m of MODIS. The pixels of the control with data at that scale are
+counted (pixels): none, an error; fewer than MIN_PIXELS, a warning (coverage.ControlPixelsWarning) with the narrowest
+ring of WIDTHS that gives them, tried in Earth Engine (services._better_ring) and not extrapolated from its area,
+because the strata keep a share of the ring that jumps with its width: around the fire of Sierra Bermeja (2021) a ring
+of 1500 m has 18 pixels of 500 m, one of 3500 m, 21, and one of 6000 m, 188. A gap smaller than the pixel is a warning
+too: the pixels at the edge of both areas mix burnt and unburnt land (gap_warning).
+
+The other fires: the land burnt by another fire in the period is not a control. When the affected area is a burnt area
+of EFFIS ({'effis_id': ID}), the other ones of the period that touch the ring are looked for in EFFIS, and a warning
+(coverage.ControlFiresWarning) gives their ids, ready for EXCLUDE; with exclude 'effis' they are left out by themselves,
+and the warning says which. EFFIS does not have every fire: many small ones are missing.
 """
 
 import ee
@@ -43,7 +56,13 @@ ASPECT_CLASSES = 8  # sectors of 45 degrees of the aspect: north (337.5 to 22.5)
 # northness still differed inside each sector: SMD -0.24 in the ring of Lanjarón, -0.03 with 8)
 MAX_DROP = 0.05  # the share of the affected pixels that the strata with fewest control pixels may leave out
 SEED = 0
-MIN_CONTROL = 100  # control pixels kept at least: fewer, a warning
+MIN_CONTROL = 100  # control pixels of 30 m kept at least: fewer, a warning
+MIN_PIXELS = 30  # control pixels of the analysis (at its scale) at least: fewer, a warning. A convention, not a test
+WIDTHS = (2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000)  # m, those tried to propose a wider ring
+UNKNOWN = 'unknown'  # the search of a wider ring did not end: nothing is said of those of WIDTHS
+EFFIS = 'effis'  # exclude: every other burnt area of EFFIS of the period in the ring
+FIRES_NAMED = 10  # the fires that the warning describes; the ids are given for all
+EFFIS_SINCE = 2016  # the search of EFFIS by place has the burnt areas since this year (those before, only by country)
 MATCH = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus'}  # the fixed layers that can match the pixels
 PERCENTILES = (5, 95)
 BALANCE = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus', 'NORTHNESS': 'Copernicus'}  # NORTHNESS: cos(ASPECT)
@@ -70,6 +89,13 @@ def check(ring):
 	if out['gap'] < 0 or out['width'] <= 0:
 		raise ValueError('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the '
 		                 'ring) more than 0')
+	if not out['exclude']:
+		out['exclude'] = None
+	elif isinstance(out['exclude'], str):
+		if out['exclude'].strip().lower() != EFFIS:
+			raise ValueError('ring: exclude is a region (e.g. {"effis_id": [203085]}), or "effis": the other burnt areas '
+			                 f"of EFFIS of the period in the ring, not {out['exclude']!r}")
+		out['exclude'] = EFFIS
 	strata = out['strata']
 	if strata in (True, None) or strata == {}:
 		strata = {}
@@ -117,6 +143,72 @@ def zones(regions, opts, exclude=None, within=None):
 	if within is not None:
 		ring = ring.intersection(within.geometry(), MAX_ERROR)
 	return ee.FeatureCollection([ee.Feature(affected, {'name': NAMES[0]}), ee.Feature(ring, {'name': NAMES[1]})])
+
+
+def pixels(rows):
+	"""The pixels of the control with data in the series ROWS ([{region, n_pixels}]): those of its step with the most
+	(the clouds of the others are of the coverage), 0 without any."""
+	return int(max((r.get('n_pixels') or 0 for r in rows if r['region'] == NAMES[1]), default=0))
+
+
+def pixels_text(n, scale, gap, width, better=None):
+	"""The text about the N pixels of SCALE m of a control ring of GAP and WIDTH m, that of the error (0) or of the warning
+	(fewer than MIN_PIXELS), or None. BETTER: {'gap', 'width', 'pixels'}, a ring tried that has enough of them; None: none
+	of WIDTHS has; UNKNOWN: they could not all be tried."""
+	if n >= MIN_PIXELS:
+		return None
+	what = f'the control ring ({width:g} m wide, {gap:g} m from the affected area) has '
+	what += f'no pixel of {scale:g} m with data' if not n else \
+		f"{n} pixel{'s' if n > 1 else ''} of {scale:g} m (fewer than {MIN_PIXELS})"
+	why = ': there is no control to compare with; ' if not n else \
+		': its series is that of a few places, not of the unburnt land around, and may change by chance; '
+	if better and better != UNKNOWN:
+		return (f"{what}{why}give a wider ring, e.g. gap {better['gap']:g} and width {better['width']:g} (about "
+		        f"{better['pixels']} pixels)")
+	if better == UNKNOWN:
+		return (f'{what}{why}a wider ring with enough of them could not be looked for: try other widths, or use a variable of '
+		        'finer pixels')
+	return (f'{what}{why}no ring of up to {WIDTHS[-1]:g} m has {MIN_PIXELS} of them: use a variable of finer pixels, fewer '
+	        'conditions of where, strata with a larger elevation_step or fewer aspect_classes, or a control area of your own')
+
+
+def gap_warning(gap, scale):
+	"""The text of the warning of a GAP (m) smaller than the pixel of SCALE m of the analysis, or None."""
+	if not scale or gap >= scale:
+		return None
+	return (f'the gap of the control ring ({gap:g} m) is smaller than the pixel ({scale:g} m): the pixels at the edge mix '
+	        'land of the affected area and of the control, which brings their series closer; give a gap of '
+	        f'{scale:g} m or more')
+
+
+def fires_text(found, excluded, exclude=None, when='of the period'):
+	"""The text of the warning of the fires in the ring: FOUND ([{effis_id, firedate, area_ha}] of
+	perimeters.find_burnt_areas), those inside it, or EXCLUDED, those left out of it by exclude 'effis'; None without
+	any. EXCLUDE: the region left out of the ring as given: its ids go on in the exclude proposed. WHEN: the
+	fires looked for, 'of the period' or 'of any year'."""
+	fires = excluded or found
+	if not fires:
+		return None
+	named = ', '.join(f"{f['effis_id']} ({f['firedate']}, {f['area_ha']:,.0f} ha)" for f in fires[:FIRES_NAMED])
+	named += f' and {len(fires) - FIRES_NAMED} more' if len(fires) > FIRES_NAMED else ''
+	n = f"{len(fires)} other fire{'s' if len(fires) > 1 else ''} of EFFIS"
+	if excluded:
+		return f'{n} {when} left out of the control ring: {named}'
+	ids = [f['effis_id'] for f in fires]
+	given = exclude.get('effis_id') if isinstance(exclude, dict) else None
+	before = list(given) if isinstance(given, (list, tuple)) else [given] if given is not None else []
+	add = 'leave them out with exclude ' if before or not exclude else 'leave them out too, with those of exclude: '
+	return (f'{n} {when} inside the control ring: {named}; the control has land burnt too, or still recovering, which '
+	        f'biases the difference; {add}{{"effis_id": {[int(i) for i in before] + ids}}}')
+
+
+def effis_since_text(start):
+	"""The text of the warning of a period that begins at START (YYYY-MM-DD, None: any year) before the fires that the search
+	of EFFIS by place has, or None."""
+	if start and int(str(start)[:4]) >= EFFIS_SINCE:
+		return None
+	return (f'the search of EFFIS by place only has the burnt areas since {EFFIS_SINCE}: earlier fires inside the control ring '
+	        'were not looked for; check them in another source')
 
 
 def difference_rows(rows):

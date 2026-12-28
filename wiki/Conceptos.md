@@ -3191,7 +3191,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   la tendencia y la mediana móvil de un año vuelven al intervalo de referencia (el **tiempo de recuperación**; vacío si
   aún no se ha recuperado); RET, hasta que dos medianas anuales seguidas cambian menos de `equilibrium` (5 %): un nuevo
   equilibrio, que puede quedar por debajo de la referencia.
-- **Además**: la parte de la pérdida recuperada en el último año, las anomalías estandarizadas (z) tras el evento
+- **Además**: la parte de la pérdida recuperada en el último año (`recovered_pct`; vacía, desde el paquete 0.3.171, cuando el impacto
+  no pasa de 1 MAD de la mediana de referencia, porque un porcentaje de una pérdida casi nula no significa nada: un
+  control que apenas cambió daba un 1.030 %; esa regla quita solo los casos más claros, ver «Una referencia corta»), las anomalías estandarizadas (z) tras el evento
   frente al mismo mes de los años anteriores, el test de Mann-Kendall y la pendiente de Sen de las medias anuales antes
   y después del evento, y la amplitud estacional antes y después (un cambio de fenología, p. ej. de pinar a un dosel
   caducifolio).
@@ -3257,8 +3259,12 @@ unos 7 s y menos de 1 GB de memoria (100 000 píxeles a la vez). El plugin de QG
 
 - **Una referencia corta**: con pocos años de referencia, el intervalo mediana ± MAD es estrecho e incierto. Con
   valores normales independientes, un píxel sin ningún cambio solo está dentro de él un 28 % de los años con 3 años de
-  referencia (36 % con 5, 43 % con 10, 46 % con 20; simulado), así que su RRT es en parte azar. `recovery_map` avisa
-  por debajo de 5 años.
+  referencia (36 % con 5, 43 % con 10, 46 % con 20; simulado), así que su RRT es en parte azar. Por lo mismo, un
+  impacto de más de 1 MAD no demuestra un cambio: con 3 años lo supera por azar un 72 % de los casos sin ningún cambio
+  (y aún un 41 % queda más allá de 3 MAD), y `impact_mad` puede ser enorme solo porque 3 valores parecidos dan una MAD
+  casi nula. `recovery_map` y, desde el paquete 0.3.171, `recovery_metrics` avisan por debajo de 5 años. Da más años
+  (`reference_years`) si las imágenes lo permiten, y mira `impact_pct`, la diferencia con el control y los eventos nulos
+  (`placebo`).
 - **La distribución nula del anillo de control** (`ring`: `ring=True` en Python y R, `--ring` en la línea de comandos,
   `ring: true` en el servidor MCP, o las opciones de [el anillo de control](#el-anillo-de-control)): las mismas métricas
   en los píxeles del anillo alrededor del área, emparejados por estratos de altitud y orientación, que no tuvieron la perturbación. Sus valores
@@ -3323,7 +3329,7 @@ alrededor del área afectada, la región (p. ej. el perímetro de un incendio de
 de estudio de EVEREST:
 
 - **El anillo**: el terreno de `gap` (150 m) a `gap` + `width` (1.500 m) del área afectada, sin el terreno a menos de
-  `gap` de `exclude` (una región: otros incendios o perturbaciones) y solo dentro de `within` (una región, p. ej. el
+  `gap` de `exclude` (una región: otros incendios o perturbaciones; o `"effis"`, ver abajo) y solo dentro de `within` (una región, p. ej. el
   espacio protegido).
 - **El emparejamiento, por estratos** (`strata`, por defecto): los píxeles de las dos áreas se agrupan en estratos de
   altitud (bandas de 100 m) y orientación (8 sectores de 45°: norte, noreste, este, etc., y los píxeles llanos aparte) del DEM de
@@ -3342,6 +3348,26 @@ de estudio de EVEREST:
   píxeles de las dos áreas son solo los que están entre los percentiles 5 y 95 de la altitud del área afectada (el
   emparejamiento hasta el paquete 0.3.146; `match` admite también la pendiente). En un incendio de 2022 en el sur de
   España, ese emparejamiento dejaba una SMD de la altitud de 0,86 (ver el equilibrio, abajo).
+- **Los píxeles del análisis** (`pixels` y `scale` en `ring` de la respuesta): los estratos conservan solo una parte del
+  anillo y, con datos gruesos, quedan muy pocos. En Sierra Bermeja (2021, `{"effis_id": 55350}`), el anillo por defecto
+  sin los demás incendios tiene 13 píxeles de 500 m de la ET de MODIS, y uno de 1.500 m desde 1.000 m, ninguno. Con
+  menos de 30 hay un aviso que propone un anillo más ancho, contado antes en Earth Engine (el número de píxeles no
+  crece siempre con la anchura, así que no se extrapola); sin ninguno, el cálculo se para con un error. Treinta es una
+  regla práctica, no una garantía: los píxeles vecinos se parecen, así que son menos observaciones independientes de
+  las que parecen, y un anillo más ancho coge terreno más distinto (mira el equilibrio). Una escala de 30 m no ayuda
+  con MODIS: repite el mismo píxel de 500 m, y se cuentan los de 500. La búsqueda dura como mucho 90 s; si no acaba, el
+  aviso lo dice. En `recovery_map`, con menos de 30 píxeles de control con impacto, `beyond_null` queda vacío: con uno
+  solo, todo parecía fuera de lo normal.
+- **La separación y el píxel**: con un `gap` menor que el píxel, los del borde mezclan terreno quemado y sin quemar, y
+  el control lleva parte del incendio: un aviso pide un `gap` de al menos un píxel.
+- **Los otros incendios**: si la región es un área quemada de EFFIS (`effis_id`), se buscan en EFFIS las demás del
+  periodo que tocan el anillo, y un aviso da sus ID listos para `exclude`. En Sierra Bermeja, el incendio de 2022
+  (203085, 5.042 ha) toca el de 2021: dejarlo dentro de un anillo de 6.000 m baja la ET anual del control de 2022, frente
+  a la mediana de 2018-2020, de −11 % a −15 % (MODIS, 188 y 204 píxeles). Con `exclude: "effis"` se dejan fuera todas y se dice cuáles; el asistente lo hace solo. EFFIS no tiene todos
+  los incendios pequeños, y su búsqueda por lugar empieza en 2016: si el periodo empieza antes, un aviso dice que los
+  anteriores no se han buscado. Tampoco se buscan los de antes del periodo, aunque su terreno aún se recupere: empieza
+  el periodo antes o da sus ID. Si EFFIS no contesta, se avisa de que no se ha excluido nada y el cálculo sigue. La app de
+  Earth Engine no puede consultar EFFIS.
 - **Qué da**: las series del área afectada, del anillo y de su diferencia (`affected - control`) en `time_series`, y
   las métricas de las tres en `recovery_metrics`; `control_ring` (`monitoreo ring`, `mo_control_ring()`) escribe las
   dos áreas en un GeoPackage, con sus hectáreas y el where que las empareja.
@@ -3366,7 +3392,7 @@ sectores, en 0,03 (y la altitud en 0,01). Por eso cada análisis con anillo comp
   sí: con miles de píxeles, cualquier diferencia mínima es «significativa»). Es el diagnóstico de equilibrio de los
   estudios observacionales emparejados ([Austin 2009](https://doi.org/10.1002/sim.3697);
   [Stuart 2010](https://doi.org/10.1214/09-STS313)). Un |SMD| por encima de 0,25 avisa de un desequilibrio que la
-  diferencia afectada − control puede arrastrar: estrecha el anillo, añade condiciones (una cubierta, la pendiente) o
+  diferencia afectada − control puede arrastrar: prueba otra anchura del anillo, añade condiciones (una cubierta, la pendiente) o
   usa otro control.
 - **El ajuste antes del evento** (`pre_fit` en la respuesta de `recovery_metrics` con un control, con el anillo o en
   cada pareja de `pairs`; una línea bajo la tabla en la app): un diseño BACI (*Before-After Control-Impact*,

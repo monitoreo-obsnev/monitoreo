@@ -22,7 +22,9 @@ mo_control_ring(
 
 \item{width}{width of the ring in metres (default 1500).}
 
-\item{exclude}{optional region left out of the ring (with \code{gap} around it).}
+\item{exclude}{optional region left out of the ring (with \code{gap} around it): other fires, e.g.
+\code{list(effis_id = 203085)}; or \code{"effis"}, with a burnt area of EFFIS as the region: all the other burnt
+areas of EFFIS in the ring.}
 
 \item{within}{optional region the ring stays inside.}
 
@@ -37,7 +39,8 @@ and/or \code{"SLOPE"} (default none with strata, \code{"ELEVATION"} without them
 \value{
 A list: region (both areas, as a region), where (the conditions that match them), ha (the hectares of the
   affected area and the ring), match, strata (the strata kept, the share of the affected pixels left out,
-  dropped_share, and the control pixels kept), balance (of elevation, slope and northness: the means of both areas and their
+  dropped_share, and the control pixels kept), fires (the other burnt areas of EFFIS inside the ring), excluded (those
+  that "effis" left out), balance (of elevation, slope and northness: the means of both areas and their
   standardized mean difference, SMD; a warning when an |SMD| is above 0.25), gap, width, file, readme, references
   and credits.
 }

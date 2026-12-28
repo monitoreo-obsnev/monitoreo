@@ -6546,8 +6546,10 @@ var MonitorEO = (function () {
 		if (teq === null) out.notes.push('no equilibrium: fewer than two stable yearly windows in a row after tINF');
 		// the share of the initial loss recovered in the last year with data
 		var lastYear = addYears(d[d.length - 1], -1), last = pick(sa, function (j) { return d[j] > lastYear; });
-		if (Math.abs(extreme - med) > 0 && last.length) {
-			out.recovered_pct = pyRound(100 * (1 - (median(last) - med) / (extreme - med)), 1);
+		var little = Math.abs(extreme - med) <= mad;  // recovery.little_impact: no loss to recover
+		if (little) out.notes.push('the impact is within 1 MAD of the reference median: no share recovered');
+		if (last.length) {
+			out.recovered_pct = little ? null : pyRound(100 * (1 - (median(last) - med) / (extreme - med)), 1);
 			out.last_year = d[d.length - 1];
 		}
 		out._series = series;
@@ -6752,6 +6754,25 @@ var MonitorEO = (function () {
 			'with conditions of where';
 	}
 
+	// services._short_reference (CONTROL: with one already; the app has no placebo): the text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS) of
+	// the recovery with STEP, or null; RECOVERY_COVERAGE: the simulated share of the years without a change in median ± MAD
+	var RECOVERY_FEW_YEARS = 5, RECOVERY_COVERAGE = {1: 0, 2: 33, 3: 28, 4: 33};
+
+	function shortReference(years, step, control) {
+		if (years >= RECOVERY_FEW_YEARS) return null;
+		var head = 'a reference of ' + years + ' year' + (years !== 1 ? 's' : '') + ': ';
+		if (step !== 'annual') {
+			return head + 'its values are many, but of so few years that they hardly have the variability between them (a ' +
+				'drought, a wet year), so that the interval median ± MAD is unsure, and with it impact_mad, RRT and the share ' +
+				'recovered; give reference_years 5 or more if the images allow it, and placebo to compare the impact with ' +
+				'those of the years without the disturbance';
+		}
+		return head + 'the interval median ± MAD of so few values is narrow and unsure, so that a series without any change ' +
+			'is back in it only about ' + RECOVERY_COVERAGE[years] + ' % of the years (46 % with 20), and its RRT is partly ' +
+			'chance; a MAD near 0, also by chance, makes impact_mad huge; give reference_years 5 or more if the images allow ' +
+			'it' + (control ? '' : ', and ring to see the metrics of the pixels without the disturbance');
+	}
+
 	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
 	// difference) of REGION
 	function recoveryRow(series, region, m) {
@@ -6860,6 +6881,15 @@ var MonitorEO = (function () {
 		if (out.gap < 0 || out.width <= 0) {
 			throw new Error('ring: gap (the distance from the affected area) is 0 or more metres, and width (that of the ' +
 				'ring) more than 0');
+		}
+		if (!out.exclude) {
+			out.exclude = null;
+		} else if (typeof out.exclude === 'string') {  // 'effis': the other fires, which the app does not look for
+			if (out.exclude.trim().toLowerCase() !== 'effis') {
+				throw new Error('ring: exclude is a region (e.g. {"effis_id": [203085]}), or "effis": the other burnt areas ' +
+					'of EFFIS of the period in the ring, not ' + pyRepr(out.exclude));
+			}
+			out.exclude = 'effis';
 		}
 		var strata = out.strata;
 		if (strata === true || strata === null || strata === undefined ||
@@ -7099,6 +7129,92 @@ var MonitorEO = (function () {
 		var out = {gap: opts.gap, width: opts.width, ha: ha, match: matched, where: where};
 		if (strata) out.strata = strata;
 		return out;
+	}
+
+	// control.MIN_PIXELS, WIDTHS (m), pixels, pixels_text and gap_warning: the pixels of the control with data in the series
+	// ROWS, and the texts of a ring with few or none of them at the scale of the series, and of a gap smaller than the pixel
+	var RING_MIN_PIXELS = 30, RING_WIDTHS = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000];
+	var RING_UNKNOWN = 'unknown', BETTER_SECONDS = 90;  // the search of a wider ring that did not end, and its time
+
+	function ringPixels(rows) {
+		return rows.reduce(function (n, r) {
+			return r.region === RING_NAMES[1] && r.n_pixels > n ? Math.floor(r.n_pixels) : n;
+		}, 0);
+	}
+
+	function ringPixelsText(n, scale, gap, width, better) {
+		if (n >= RING_MIN_PIXELS) return null;
+		var what = 'the control ring (' + pyG(width, 6) + ' m wide, ' + pyG(gap, 6) + ' m from the affected area) has ' +
+			(!n ? 'no pixel of ' + pyG(scale, 6) + ' m with data' : n + ' pixel' + (n > 1 ? 's' : '') + ' of ' +
+				pyG(scale, 6) + ' m (fewer than ' + RING_MIN_PIXELS + ')');
+		what += !n ? ': there is no control to compare with; ' : ': its series is that of a few places, not of the unburnt ' +
+			'land around, and may change by chance; ';
+		if (better && better !== RING_UNKNOWN) {
+			return what + 'give a wider ring, e.g. gap ' + pyG(better.gap, 6) + ' and width ' + pyG(better.width, 6) +
+				' (about ' + better.pixels + ' pixels)';
+		}
+		if (better === RING_UNKNOWN) {
+			return what + 'a wider ring with enough of them could not be looked for: try other widths, or use a variable of ' +
+				'finer pixels';
+		}
+		return what + 'no ring of up to ' + RING_WIDTHS[RING_WIDTHS.length - 1] + ' m has ' + RING_MIN_PIXELS + ' of them: ' +
+			'use a variable of finer pixels, fewer conditions of where, strata with a larger elevation_step or fewer ' +
+			'aspect_classes, or a control area of your own';
+	}
+
+	function ringGapWarning(gap, scale) {
+		if (!scale || gap >= scale) return null;
+		return 'the gap of the control ring (' + pyG(gap, 6) + ' m) is smaller than the pixel (' + pyG(scale, 6) + ' m): the ' +
+			'pixels at the edge mix land of the affected area and of the control, which brings their series closer; give a ' +
+			'gap of ' + pyG(scale, 6) + ' m or more';
+	}
+
+	// services._better_ring: DONE({gap, width, pixels} of the narrowest ring of RING_WIDTHS, wider than that of OPTS
+	// (checkRing) around REGIONS, with at least RING_MIN_PIXELS pixels of SCALE m with data in the step SPAN, null if none has,
+	// or RING_UNKNOWN if some could not be tried).
+	// SPECWITH(where): the spec of the analysis with those conditions too. Three rings at a time
+	function betterRing(regions, opts, specWith, metric, scale, crs, span, done) {
+		var gap = scale > opts.gap ? Math.ceil(scale / 50) * 50 : opts.gap;
+		var widths = RING_WIDTHS.filter(function (w) { return w > opts.width; });
+		var known = true, until = Date.now() + 1000 * BETTER_SECONDS;
+		if (!widths.length) return done(RING_UNKNOWN);
+		function count(width, then) {
+			var mine = {};
+			for (var k in opts) mine[k] = opts[k];
+			mine.gap = gap;
+			mine.width = width;
+			var fc = ringZones(regions, mine);
+			ringInfo(fc, mine.match, mine.strata).evaluate(function (info, error) {
+				if (error || !info) return then(null);
+				if (!info.ha || !(info.ha.control * 1e4 >= RING_MIN_PIXELS * scale * scale)) return then(0);  // too little land
+				try {
+					var r = ringOf(info, mine, fc.filter(ee.Filter.eq('name', RING_NAMES[0])).geometry());
+					seriesTable(specWith(r.where), fc, metric, 'mean', scale, [span], crs).evaluate(function (got, failed) {
+						then(failed || !got ? null : ringPixels(got.features.map(function (f) { return f.properties; })));
+					});
+				} catch (err) {  // not known
+					then(null);
+				}
+			});
+		}
+		function batch(k) {
+			var part = widths.slice(k, k + 3), got = [], left = part.length;
+			if (!left) return done(known ? null : RING_UNKNOWN);
+			if (Date.now() > until) return done(RING_UNKNOWN);
+			part.forEach(function (width, i) {
+				count(width, function (n) {
+					got[i] = n;
+					left -= 1;
+					if (left) return;
+					for (var j = 0; j < part.length; j++) {
+						if (got[j] === null) known = false;
+						else if (got[j] >= RING_MIN_PIXELS) return done({gap: gap, width: part[j], pixels: got[j]});
+					}
+					batch(k + 3);
+				});
+			});
+		}
+		batch(0);
 	}
 
 	// control.difference_rows: the rows of the difference affected - control of the series ROWS (those of both, by
@@ -7921,7 +8037,9 @@ var MonitorEO = (function () {
 		preFit: preFit, preFitWarning: preFitWarning,
 		ringBalance: ringBalance, ringBalanceOf: ringBalanceOf, RING_SMD_LIMIT: RING_SMD_LIMIT,
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
-		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference,
+		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference, ringPixels: ringPixels,
+		ringPixelsText: ringPixelsText, ringGapWarning: ringGapWarning, betterRing: betterRing,
+		RING_MIN_PIXELS: RING_MIN_PIXELS, RING_WIDTHS: RING_WIDTHS, RING_UNKNOWN: RING_UNKNOWN, shortReference: shortReference,
 		isStrata: isStrata, RECOVERY_DIRECTIONS: RECOVERY_DIRECTIONS, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
 	};
 })();

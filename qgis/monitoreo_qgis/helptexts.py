@@ -600,6 +600,19 @@ HELP = {
 		'the land covers of the conditions), and their <b>difference</b> (region − ring). The ring shares the weather of the region, so '
 		'the difference keeps what happened to the region alone (BACI: before-after control-impact). Also the control '
 		'of the <b>Recovery after a disturbance</b>. Not with the comparison of periods or a line per year.</p>'
+		'<p>With coarse data (MODIS, 500 m) a narrow ring keeps a handful of pixels: below 30 the result warns and '
+		'proposes a wider ring, tried in Earth Engine; without any pixel it stops. With a gap smaller than the pixel, the '
+		'pixels of the edge mix burnt and unburnt land.</p>'
+		+ manual('Concepts#the-control-ring'),
+	'ring_exclude':
+		'<p>Another fire inside the ring is not a control: it lowers the ring and hides part of the change of the region. With '
+		'a burnt area of EFFIS as the region, the result warns of the other fires of EFFIS of the period in the ring, with '
+		'their IDs. Write here:</p>'
+		'<ul><li><b>effis</b>: leaves out all of them, and the result says which;</li>'
+		'<li>the <b>IDs</b> of burnt areas of EFFIS, with commas: <code>203085, 50364</code>;</li>'
+		'<li>a region in JSON, e.g. <code>{"file": "/path/fires.gpkg"}</code>.</li></ul>'
+		'<p>EFFIS lacks some small fires, and its search by place starts in 2016: check other sources (e.g. the regional '
+		'administration) if the control falls with the fire.</p>'
 		+ manual('Concepts#the-control-ring'),
 	'anomaly_reference':
 		'<p>The z of each step (of the step, metric and statistic of <b>Time series</b>) is its value minus the mean '

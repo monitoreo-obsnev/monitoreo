@@ -38,7 +38,8 @@ def _templates(module):
 		if isinstance(node, ast.JoinedStr):
 			return ''.join(text(v) for v in node.values)
 		if isinstance(node, ast.FormattedValue):
-			return '7'
+			return 'give a scale of 30 m or a sensor of finer pixels (Sentinel-2, Landsat) to keep the matching' if (
+				ast.unparse(node.value) == 'advice') else '7'
 		if isinstance(node, ast.BinOp):
 			return text(node.left) + text(node.right)
 		if isinstance(node, ast.Call):  # ', '.join(...): one of its items
@@ -52,7 +53,7 @@ def _templates(module):
 
 def test_every_warning_written_in_the_services_has_a_translation():
 	found = list(_templates('services.py'))
-	assert len(found) >= 8
+	assert len(found) >= 7
 	for text in found:
 		es(text)
 

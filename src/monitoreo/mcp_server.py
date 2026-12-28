@@ -1258,21 +1258,22 @@ def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[st
 
 
 @tool
-def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: Optional[dict] = None,
+def control_ring(region: dict, gap: float = 150, width: float = 1500, exclude: Optional[Union[dict, str]] = None,
                  within: Optional[dict] = None, match: Optional[List[str]] = None,
                  strata: Union[bool, dict] = True) -> str:
 	"""The control area of a disturbance: a ring from gap to gap + width metres around the region (the affected area,
-	e.g. a burned perimeter), without the land within gap of exclude (a region: other fires) and only inside within (a
-	region, e.g. the protected area), and the where that matches the pixels of
-	both by strata of elevation and aspect (strata: true, 100 m and 8 sectors, or {"elevation_step", "aspect_classes"};
-	false: none) and match (["ELEVATION"], "SLOPE": percentiles 5-95 of the affected area). Writes both areas to a
-	GeoPackage (file): use {"file": <file>, "name_field": "region"} with that where as the region of time_series or
-	recovery_metrics, or ring true in them. Returns hectares, strata, balance (SMD), where, file."""
+	e.g. a burned perimeter), without the land within gap of exclude (a region: other fires; "effis", with an effis_id
+	as region: all the others in the ring) and only inside within (a region, e.g. the protected area), and the where
+	that matches the pixels of both by strata of elevation and aspect (strata: true, 100 m and 8 sectors, or
+	{"elevation_step", "aspect_classes"}; false: none) and match (["ELEVATION"], "SLOPE": percentiles 5-95 of the
+	affected area). Writes both areas to a GeoPackage (file): use {"file": <file>, "name_field": "region"} with that
+	where as the region of time_series or recovery_metrics, or ring true in them. Returns hectares, strata, balance
+	(SMD), fires (those of EFFIS inside it), where, file."""
 	_ready()
 	path = _out(_stem('control_ring', f'{gap:g}', f'{width:g}'), 'gpkg')
 	res = services.control_ring(region, gap, width, exclude, within, match, path=path, strata=strata)
-	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'strata', 'balance', 'where', 'gap', 'width', 'file',
-	                                       'warnings', 'readme', 'references', 'credits')})
+	return _text({k: res.get(k) for k in ('title', 'ha', 'match', 'strata', 'balance', 'fires', 'excluded', 'where',
+	                                       'gap', 'width', 'file', 'warnings', 'readme', 'references', 'credits')})
 
 
 @tool
