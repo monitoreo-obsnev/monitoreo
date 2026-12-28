@@ -7,7 +7,8 @@ of REDIAM, in Andalusia):
                                                 activation: that of its grading product or, without one, of its last
                                                 delineation; aoi (its number), product ("delineation" or "grading")
                                                 and monitoring (its number, 0 the first product) choose others
-    {"effis_id": 17545}                         a burnt area of EFFIS (2000 to today; find_burnt_areas finds them)
+    {"effis_id": 17545}                         a burnt area of EFFIS (2000 to today; find_burnt_areas finds them: those
+                                                before 2016, only by country)
     {"wfs": URL, "layer": "BDG:ardida_2022"}    the features of a layer of a WFS; cql_filter (sent to the server, as
                                                 GeoServer understands it), filter (an OGR SQL condition on its fields,
                                                 applied here), name_field and dissolve (one feature) optional
@@ -23,6 +24,7 @@ The results cite their sources (credits): EMS as its citation guidelines ask, EF
 What the services answer is data: nothing of it is run, and only their polygons, names, dates and areas are read.
 """
 
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -37,6 +39,13 @@ EFFIS_LAYER = 'ms:modis.ba.poly'
 EFFIS_PAGE = 'https://forest-fire.emergency.copernicus.eu/'
 EFFIS_CREDIT = ('Burnt areas of the European Forest Fire Information System (EFFIS), Copernicus Emergency Management '
                 f'Service: {EFFIS_PAGE}')
+# The countries of EFFIS: its codes (those of ISO 3166-1 alpha-2, but EL, UK and KS) by their ISO3 code
+EFFIS_COUNTRIES = dict(x.split(':') for x in (
+	'ALB:AL AUT:AT BEL:BE BGR:BG BIH:BA CHE:CH CYP:CY CZE:CZ DEU:DE DNK:DK DZA:DZ EGY:EG ESP:ES EST:EE FIN:FI FRA:FR '
+	'GBR:UK GEO:GE GRC:EL HRV:HR HUN:HU IRL:IE ISR:IL ITA:IT JOR:JO LBN:LB LBY:LY LTU:LT LVA:LV MAR:MA MDA:MD MKD:MK '
+	'MLT:MT MNE:ME NLD:NL NOR:NO POL:PL PRT:PT PSE:PS ROU:RO RUS:RU SRB:RS SVK:SK SVN:SI SWE:SE SYR:SY TUN:TN TUR:TR '
+	'UKR:UA XKX:KS').split())
+EFFIS_CODES = {'GR': 'EL', 'GB': 'UK', 'XK': 'KS'}  # the two-letter codes of ISO that EFFIS writes otherwise
 KEYS = ('ems', 'effis_id', 'wfs', 'url')
 OPTIONS = {'ems': ('aoi', 'product', 'monitoring'), 'effis_id': (),
            'wfs': ('layer', 'cql_filter', 'filter', 'name_field', 'dissolve'),
@@ -198,12 +207,42 @@ def download(url, params=None, ext='', days=CACHE_DAYS):
 
 def _json(url, params=None, days=CACHE_DAYS):
 	path = download(url, params, '.json', days)
-	with open(path, encoding='utf-8') as f:
+	with open(path, 'rb') as f:
+		text = f.read()
+	try:
+		return json.loads(text)
+	except ValueError:
+		with contextlib.suppress(OSError):  # another process may have removed it
+			os.remove(path)  # closed: Windows does not remove an open file
+		raise ValueError(f'{url} did not answer with JSON') from None
+
+
+def _write(path, text):
+	"""Write TEXT to PATH in FOLDER, whole or not at all: other processes may read it or write it at the same time. A
+	file that has TEXT already is left as it is."""
+	import tempfile
+
+	def same():
 		try:
-			return json.load(f)
-		except ValueError:
-			os.remove(path)
-			raise ValueError(f'{url} did not answer with JSON') from None
+			with open(path, encoding='utf-8') as f:
+				return f.read() == text
+		except (OSError, ValueError):
+			return False
+	if same():
+		return
+	tmp = None
+	try:
+		os.makedirs(FOLDER, exist_ok=True)
+		fd, tmp = tempfile.mkstemp(suffix='.part', dir=FOLDER)
+		with os.fdopen(fd, 'w', encoding='utf-8') as f:
+			f.write(text)
+		os.replace(tmp, path)
+	except OSError as e:
+		if not same():  # Windows does not replace a file that another process has open: that one may have written it
+			raise ValueError(f'cannot write {path}: {e}') from None
+	finally:
+		if tmp and os.path.exists(tmp):
+			os.remove(tmp)
 
 
 # Reading polygons --------------------------------------------------------------------------------------------------
@@ -432,51 +471,123 @@ def effis(ids):
 		if not shape:
 			raise ValueError(f'EFFIS has no burnt area {i} (find_burnt_areas finds them)')
 		path = _path(f'{EFFIS_API}{i}/', {'format': 'json'}, '.json')[:-len('.json')] + '_shape.geojson'
-		os.makedirs(FOLDER, exist_ok=True)
-		with open(path, 'w', encoding='utf-8') as f:
-			json.dump({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': shape,
-			                                                      'properties': {}}]}, f)
+		_write(path, json.dumps({'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'geometry': shape,
+		                                                                    'properties': {}}]}))
 		feats += read(path, dissolve=True, name=_effis_label(r))
 	return feats, [EFFIS_CREDIT]
 
 
+def effis_countries(region):
+	"""The codes of EFFIS of REGION if it is only a country or a list of them ({"country": "ESP"}) and EFFIS has them
+	all; else None."""
+	if not isinstance(region, dict) or [k for k in region if region[k] is not None] != ['country']:
+		return None
+	v = region['country']
+	codes = [EFFIS_COUNTRIES.get(str(c).strip().upper()) for c in (v if isinstance(v, (list, tuple)) else [v])]
+	return codes if codes and all(codes) else None
+
+
+def _effis_code(country):
+	"""The code of EFFIS of COUNTRY (its two-letter or three-letter code), else ValueError."""
+	c = str(country).strip().upper()
+	code = EFFIS_COUNTRIES.get(c) or EFFIS_CODES.get(c, c)
+	if not re.match(r'^[A-Z]{2}$', code):
+		raise ValueError(f'country is the two-letter code of a country of EFFIS, e.g. "ES" or "PT", not {country!r}')
+	return code
+
+
+def _effis_filter(bounds, start, end, min_area_ha):
+	"""The filter (OGC Filter Encoding 1.1) of the burnt areas of EFFIS in BOUNDS that began between START and END and
+	burnt at least MIN_AREA_HA hectares."""
+	w, s, e, n = bounds
+	parts = []
+	if start:
+		parts.append(('GreaterThanOrEqualTo', 'FIREDATE', str(start)[:10]))
+	if end:  # the whole day of END (FIREDATE has an hour)
+		parts.append(('LessThan', 'FIREDATE', _day_after(end)))
+	if min_area_ha:
+		parts.append(('GreaterThanOrEqualTo', 'AREA_HA', int(float(min_area_ha))))
+	return ('<Filter xmlns="http://www.opengis.net/ogc" xmlns:gml="http://www.opengis.net/gml"><And>'
+	        + ''.join(f'<PropertyIs{op}><PropertyName>{field}</PropertyName><Literal>{v}</Literal></PropertyIs{op}>'
+	                  for op, field, v in parts)
+	        + f'<BBOX><gml:Envelope srsName="EPSG:4326"><gml:lowerCorner>{s} {w}</gml:lowerCorner>'
+	          f'<gml:upperCorner>{n} {e}</gml:upperCorner></gml:Envelope></BBOX></And></Filter>')
+
+
+def _day_after(date):
+	return (dt.date.fromisoformat(str(date)[:10]) + dt.timedelta(days=1)).isoformat()
+
+
+def _toucher(geometry):
+	"""A function that says if a GeoJSON geometry touches GEOMETRY (another, in EPSG:4326). Its polygons, its lines and
+	its points are prepared once each, for the thousands of burnt areas of a large region: Earth Engine gives the
+	outline of a country as a collection with hundreds of loose lines and points."""
+	from . import areas
+	ogr = areas._ogr()
+	parts = {'MultiPolygon': [], 'MultiLineString': [], 'MultiPoint': []}
+
+	def add(g):
+		t, c = g.get('type'), g.get('coordinates')
+		if t == 'GeometryCollection':
+			for x in g.get('geometries') or []:
+				add(x)
+		elif t in parts:
+			parts[t] += c
+		elif c:
+			parts['MultiLineString' if t in ('LineString', 'LinearRing') else f'Multi{t}'].append(c)
+	add(geometry)
+	prepared = []
+	for t, coords in parts.items():
+		g = ogr.CreateGeometryFromJson(json.dumps({'type': t, 'coordinates': coords})) if coords else None
+		if g is not None and t == 'MultiPolygon':
+			g = _polygons(g, ogr)
+		if g is not None and not g.IsEmpty():
+			prepared.append(g.CreatePreparedGeometry())
+	if not prepared:
+		raise ValueError('the region has no geometry to search its burnt areas')
+
+	def touches(other):
+		o = ogr.CreateGeometryFromJson(json.dumps(other))
+		return o is not None and any(p.Intersects(o) for p in prepared)
+	return touches
+
+
 def find_burnt_areas(bounds=None, geometry=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
-	"""The burnt areas of EFFIS (2000 to today) in BOUNDS ([w, s, e, n]; those that touch GEOMETRY, a GeoJSON
-	geometry in EPSG:4326, if given) or in COUNTRY (its two-letter code, e.g. ES or PT), that began between START and
-	END (YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the largest first, at most LIMIT: [{effis_id,
-	firedate, finaldate, area_ha, country, province, commune, lastupdate, region}]."""
-	rows = []
+	"""The burnt areas of EFFIS in BOUNDS ([w, s, e, n]; those that touch GEOMETRY, a GeoJSON geometry in EPSG:4326, if
+	given), from 2016, the first year of its WFS; or in COUNTRY (its two-letter code, e.g. ES or PT, or a list of
+	them), from 2000; that began between START and END (YYYY-MM-DD) and burnt at least MIN_AREA_HA hectares, the
+	largest first, at most LIMIT: [{effis_id, firedate, finaldate (None by country: EFFIS does not give it), area_ha,
+	country, province, commune, lastupdate, region}]."""
 	if bounds:
 		w, s, e, n = [float(x) for x in bounds]
-		d = _json(EFFIS_WFS, {'service': 'WFS', 'request': 'GetFeature', 'version': '1.1.0', 'typename': EFFIS_LAYER,
-		                      'srsName': 'EPSG:4326', 'bbox': f'{s},{w},{n},{e},EPSG:4326', 'outputformat': 'geojson'},
-		          days=1)
-		touch = None
-		if geometry:
-			from . import areas
-			ogr = areas._ogr()
-			touch = ogr.CreateGeometryFromJson(json.dumps(geometry))
-		for f in d.get('features') or []:
-			p = {k.lower(): v for k, v in (f.get('properties') or {}).items()}
-			if touch is not None and f.get('geometry'):
-				g = ogr.CreateGeometryFromJson(json.dumps(f['geometry']))
-				if g is None or not g.Intersects(touch):
-					continue
-			rows.append(p)
+		# a map zoomed out goes beyond the world, which EFFIS answers with an error
+		w, s, e, n = bounds = max(w, -180.0), max(s, -90.0), min(e, 180.0), min(n, 90.0)
+		if w > e or s > n:
+			return []
+		params = {'service': 'WFS', 'request': 'GetFeature', 'version': '1.1.0', 'typename': EFFIS_LAYER,
+		          'srsName': 'EPSG:4326', 'outputformat': 'geojson'}
+		if start or end or min_area_ha:  # a WFS takes a bbox or a filter, not both
+			params['filter'] = _effis_filter(bounds, start, end, min_area_ha)
+		else:
+			params['bbox'] = f'{s},{w},{n},{e},EPSG:4326'
+		found = [({k.lower(): v for k, v in (f.get('properties') or {}).items()}, f.get('geometry'))
+		         for f in _json(EFFIS_WFS, params, days=1).get('features') or []]
 	elif country:
-		params = {'format': 'json', 'country': str(country).strip().upper(), 'ordering': '-area_ha',
-		          'limit': int(limit)}
+		codes = [_effis_code(c) for c in (country if isinstance(country, (list, tuple)) else [country])]
+		params = {'format': 'json', 'ordering': '-area_ha', 'limit': int(limit)}
+		params['country' if len(codes) == 1 else 'country__in'] = ','.join(codes)
 		if start:
 			params['firedate__gte'] = str(start)[:10]
 		if end:  # the whole day of END (firedate has an hour)
-			params['firedate__lt'] = (dt.date.fromisoformat(str(end)[:10]) + dt.timedelta(days=1)).isoformat()
+			params['firedate__lt'] = _day_after(end)
 		if min_area_ha:
 			params['area_ha__gte'] = int(float(min_area_ha))
-		rows = list(_json(EFFIS_API, params, days=1).get('results') or [])
+		found = [(r, None) for r in _json(EFFIS_API, params, days=1).get('results') or []]
 	else:
 		raise ValueError('find_burnt_areas takes a region (its bounding box) or a country (e.g. "ES")')
+	touches = _toucher(geometry) if bounds and geometry else None
 	out = []
-	for r in rows:
+	for r, shape in found:
 		date = str(r.get('firedate') or '')[:10]
 		try:
 			area = float(r.get('area_ha') or 0)
@@ -484,6 +595,8 @@ def find_burnt_areas(bounds=None, geometry=None, country=None, start=None, end=N
 			area = 0
 		if (start and date < str(start)[:10]) or (end and date > str(end)[:10]) or \
 				(min_area_ha and area < float(min_area_ha)):
+			continue
+		if touches and shape and not touches(shape):  # last: it is what takes the time
 			continue
 		i = int(r.get('id'))
 		out.append({'effis_id': i, 'firedate': date, 'finaldate': str(r.get('finaldate') or '')[:10] or None,

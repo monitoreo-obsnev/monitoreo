@@ -126,12 +126,12 @@ SITE_ID    NAME                       DESIG                                     
 555580771  Doñana                     Special Protection Area (Birds Directive)           Spain    ESP   1283
 ```
 
-`monitoreo burnt` finds the burnt areas of EFFIS (2000 to today) in a region or a country, the largest first; their
+`monitoreo burnt` finds the burnt areas of EFFIS in a region (from 2016) or a country (from 2000), the largest first; their
 [official perimeter](Concepts#official-perimeters) is `--region '{"effis_id": ID}'`, and that of an activation of
 Copernicus EMS, `--region '{"ems": "EMSR375"}'`:
 
 ```bash
-monitoreo burnt --region '{"wdpa_id": 555546231}' --start 2010-01-01 --min-area 50
+monitoreo burnt --region '{"wdpa_id": 555546231}' --start 2016-01-01 --min-area 50
 monitoreo burnt --country PT --start 2022-01-01 --end 2022-12-31 --min-area 5000
 ```
 

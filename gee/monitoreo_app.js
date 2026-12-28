@@ -37,7 +37,7 @@ var CATALOG = {
   ],
   "manual": "https://github.com/monitoreo-obsnev/monitoreo/wiki",
   "name": "MonitorEO-OBSNEV",
-  "released": "2026-12-27",
+  "released": "2026-12-28",
   "repository": "https://github.com/monitoreo-obsnev/monitoreo",
   "version": "0.3.170"
  },

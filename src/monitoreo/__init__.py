@@ -57,4 +57,4 @@ if _sys.platform == 'win32' and _os.environ.get('SYSTEMROOT'):
 	_os.environ.setdefault('WINDIR', _os.environ['SYSTEMROOT'])
 
 __version__ = "0.3.170"
-__released__ = "2026-12-27"
+__released__ = "2026-12-28"

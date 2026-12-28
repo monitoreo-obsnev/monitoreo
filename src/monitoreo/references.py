@@ -396,6 +396,8 @@ def cite(tool, args=None, date=None, datasets=()):
 	order of a list of references. DATE (default: today) is that of the computation; DATASETS, other Earth Engine
 	datasets that it used."""
 	args = dict(args or {})
+	if tool == 'find_burnt_areas' and perimeters.effis_countries(args.get('region')):
+		args['region'] = None  # asked to EFFIS by its country, without the outline of GAUL
 	period = _period(args)
 	ids, credits = [], []
 	cols = _region(args.get('region')) + _region(args.get('area')) + _region(args.get('offset_region')) + list(datasets)
