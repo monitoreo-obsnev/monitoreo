@@ -96,6 +96,15 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The evapotranspiration and the latent heat of MODIS (ET and LE) no longer lose the values under clouds, in any metric: they are filled already, and without them the totals were too low and the means changed. The ET of 2019 in the Picos de Europa National Park was 467 mm and is 611 mm; its annual mean of 2001 to 2025 was 10 % too high.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the ET and the LE of a month has the total of its days: each image of 8 days is shared between the months, and the 12 months add up to the year. Before, a month had the whole images that began in it (even with every image, May 2020 had 61 mm in the Picos de Europa and June 104; now 78 and 97). A sum by day is an error that says which steps to use.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the LE counts the days of each image: it was 8 times too low.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The unit of the sum of the ET is kg/m² (mm), not kg/m²/8 days, in the charts, the files and the trends.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the pixel filters (clouds, snow...) take more than 5 % of the images of a sum, which is then lower than the total. The time series mark those steps (`partial`, also in the CSV), and the standardized anomalies, the recovery, the trends and the comparisons of periods leave them out, their maps on each pixel. The sum of a whole period (`temporal` period) only has the warning.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning that the ET and the LE of the current year are provisional, until MODIS fills the gaps left by the clouds.
+- **Field app**: Version 0.5.17, with the changes above.
+
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
 - **Python package, Command line, MCP server, Assistant, R package** (fix): The burnt areas of EFFIS in a whole country given as a region (`{"country": "ESP"}`) come in seconds, not minutes, and without Earth Engine: they are those that EFFIS records in the country, now also those of 2000 to 2015.
@@ -116,13 +125,7 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): The map of the recovery leaves them out too.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the snow cover frequency (SCF) of a season, a year or a month has data in only a part of its days, and another one when the period cuts the first or the last year of an annual series without a season, of the SCD, the SCF or a sum. They are not left out.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warnings of the incomplete sums name the variable («The sum of PRECIP (TerraClimate) over...»).
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The evapotranspiration and the latent heat of MODIS (ET and LE) no longer lose the values under clouds, in any metric: they are filled already, and without them the totals were too low and the means changed. The ET of 2019 in the Picos de Europa National Park was 467 mm and is 611 mm; its annual mean of 2001 to 2025 was 10 % too high.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the ET and the LE of a month has the total of its days: each image of 8 days is shared between the months, and the 12 months add up to the year. Before, a month had the whole images that began in it (even with every image, May 2020 had 61 mm in the Picos de Europa and June 104; now 78 and 97). A sum by day is an error that says which steps to use.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the LE counts the days of each image: it was 8 times too low.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The unit of the sum of the ET is kg/m² (mm), not kg/m²/8 days, in the charts, the files and the trends.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the pixel filters (clouds, snow...) take more than 5 % of the images of a sum, which is then lower than the total. The time series mark those steps (`partial`, also in the CSV), and the standardized anomalies, the recovery, the trends and the comparisons of periods leave them out, their maps on each pixel. The sum of a whole period (`temporal` period) only has the warning.
-- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning that the ET and the LE of the current year are provisional, until MODIS fills the gaps left by the clouds.
-- **Field app**: Version 0.5.17, with the changes above.
+- **Field app**: Version 0.5.16, with the changes above.
 
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169
 
