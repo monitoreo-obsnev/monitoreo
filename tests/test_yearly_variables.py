@@ -108,7 +108,8 @@ var out = given.cases.map(function (c) {
 var s = mo.spec({ref: given.ref, period: given.years, metric: 'mean'});
 process.stdout.write(JSON.stringify({periods: out, step: said(function () { mo.seriesBins(s, 'monthly'); }),
 	annual: mo.seriesBins(s, 'annual').length,
-	left: mo.withoutSteps([{date: '2023-10-01', value: 5}, {date: '2024-10-01', value: 1}], [['2024-10-01', '2025-10-01']])}));
+	left: mo.markPartial(s, [{date: '2023-10-01', value: 5}, {date: '2024-10-01', value: 1}], [],
+		[['2024-10-01', '2025-10-01']], true)}));
 """
 	given = {'gee': os.path.join(ROOT, 'gee'), 'ref': catalog.find('GPP', 'Modis')['ref'], 'years': YEARS,
 	         'cases': [[p, s] for p, s, _, _ in PERIODS]}

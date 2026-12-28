@@ -1196,9 +1196,10 @@ def _sensor_of(spec, sensor=None):
 
 def _warn_partial_sums(spec, step, metric):
 	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
-	of their days, and of the years cut by the period (coverage.partial_sums)."""
-	if step != 'daily':  # (the days with images need Earth Engine)
-		coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step)
+	of their days, and of the years cut by the period (coverage.partial_sums). The first days of those steps."""
+	if step == 'daily':  # (the days with images need Earth Engine)
+		return set()
+	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step)}
 
 
 def _left_out(spec, step, metric):
@@ -1209,9 +1210,15 @@ def _left_out(spec, step, metric):
 	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True, step=step)}
 
 
-def _without(rows, left):
-	"""The ROWS of a series without the value of the steps LEFT out (_left_out)."""
-	return [dict(r, value=None) if str(r['date'])[:10] in left else r for r in rows] if left else rows
+def _without(rows, left, spec, step):
+	"""The ROWS of a series of SPEC without the value of the steps LEFT out (_left_out) nor of those whose sum has not all
+	its images (coverage.mark_partial)."""
+	return coverage.mark_partial(spec, rows, _steps_of(spec, step), left, left_out=True)
+
+
+def _steps_of(spec, step):
+	"""The steps of STEP of SPEC, to name them in a warning; none for the days with images, which need Earth Engine."""
+	return [] if step == 'daily' else timeseries.bins(spec, step)
 
 
 @_cited
@@ -1240,7 +1247,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
 	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
 	timeseries); the chart draws hollow the points of those under half (timeseries.hollow).
-	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}], 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
+	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}] (with partial, 1, in those whose sum or snow
+	cover days are incomplete: coverage.mark_partial), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
 	the profile also 'profile' ([{region, variable, part, doy, label, value, n_years}]), 'variables' (the names of
 	the variables, as in the rows and the profile, e.g. ['NDSI Sentinel-2', 'NDVI Sentinel-2']), 'units' and 'scales'
@@ -1318,15 +1326,17 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region
 	# are hollow (timeseries.hollow)
 	cover = {'min_coverage': min_coverage, 'coverage': True}
-	_warn_partial_sums(spec, step, metric)
-	if other:
-		_warn_partial_sums(other, step, other_metric)
+	part = _warn_partial_sums(spec, step, metric)
+	other_part = _warn_partial_sums(other, step, other_metric) if other else set()
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
 	                                     first_progress if progress and other else progress, **cover)
 	other_rows, other_scale = timeseries.series(
 		other, regions, step, other_metric, stat, scale,
 		(lambda done, total: progress(first_total[0] + done, first_total[0] + total)) if progress else None,
 		**cover) if other else ([], None)
+	rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
+	if other:
+		other_rows = coverage.mark_partial(other, other_rows, _steps_of(other, step), other_part)
 	if ring_info:  # the difference affected - control, a series more
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
 		rows = rows + control.difference_rows(rows)
@@ -1382,7 +1392,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		if min_coverage is not None:
 			meta['min_coverage'] = min_coverage
 		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
-		                                  (['year', 'doy'] if doy else []))
+		                                  (['year', 'doy'] if doy else []) +
+		                                  (['partial'] if any(r.get('partial') for r in rows) else []))
 	if chart and rows:
 		try:
 			if profiled:
@@ -1413,13 +1424,15 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	variables.check_step(spec, step, metric)  # the snow melt-out day: one per year, as the GPP, before Earth Engine
 	variables.check_dates(spec, 'time series')
 	_warn_partial_sums(spec, step, metric)
+	coverage.filtered_warning(spec)
 	regions = areas.region(region)
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	table = timeseries.table(spec, regions, step, metric, stat, scale, min_coverage=min_coverage, coverage=True)
 	name = _slug(name or f"{_what(variable, sensor, source)}_{step}_{metric}_{start}_{end}")
 	task = ee.batch.Export.table.toDrive(collection=table, description=name[:100], folder=folder, fileNamePrefix=name,
 	                                     fileFormat='CSV',
-	                                     selectors=timeseries.COLUMNS + ['coverage'])
+	                                     selectors=timeseries.COLUMNS + ['coverage'] +
+	                                     (['observed'] if variables.filtered_sum(spec) else []))
 	task.start()
 	return {'operation': task.operation_name or f'projects/{_project}/operations/{task.id}', 'file': name + '.csv',
 	        'folder': folder}
@@ -1718,8 +1731,9 @@ def _count_areas(spec, fc, metric, scale, span):
 def _count_grid(spec, fc, metric, grid, res, spans):
 	"""[{region, n_pixels}] of the areas FC, as _count_areas, on the pixels of GRID (RES m) whose centre they hold, those of the
 	map of recovery_map: a row per area and step of SPANS (the years of its reference)."""
+	spec = variables.with_metric(spec, metric)
 	col = variables.collection(spec, fc.geometry(), res)
-	img = ee.Image.cat([composite.reduce_span(col, metric, a, b).rename(f'n{i}') for i, (a, b) in enumerate(spans)])
+	img = ee.Image.cat([variables.step_image(spec, col, a, b).rename(f'n{i}') for i, (a, b) in enumerate(spans)])
 	if len(spans) == 1:  # a single band would be called count
 		img = img.addBands(img.rename('n1'))
 	x, res_x, _, y, _, res_y = grid.geotransform
@@ -2007,7 +2021,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('recovery_map needs one window per calendar year: give a season inside the year')
-	col = variables.collection(spec, geom, res)
+	col, every = variables.collection(spec, geom, res), variables.unfiltered(spec, geom, res)
+	coverage.filtered_warning(spec, True)
 	if ring_info:  # its pixels, in the years of the reference, before the download of every year
 		before = ([s for s in steps if str(s[1])[:10] <= str(ev)] or steps)[-reference_years:]
 		pixel = max(res, native)
@@ -2031,7 +2046,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	try:
 		for k in range(0, len(steps), YEARS_PER_REQUEST):
 			group = steps[k:k + YEARS_PER_REQUEST]
-			img = ee.Image.cat([composite.reduce_span(col, metric, a, b).rename(f'y{a[:4]}') for a, b in group])
+			img = ee.Image.cat([variables.step_image(spec, col, a, b, every).rename(f'y{a[:4]}') for a, b in group])
 			part = f'{yearly}.{k}.tif'
 			parts.append(part)
 			download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers,
@@ -2141,13 +2156,14 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
-	col = variables.collection(spec, geom, res)
+	col, every = variables.collection(spec, geom, res), variables.unfiltered(spec, geom, res)
+	coverage.filtered_warning(spec, True)
 	if len(years) < breaks.SHORT_SERIES:
 		coverage._warn(f'LandTrendr on {len(years)} years: it was built and tested on series of 20 years or more, and with '
 		               f'fewer than {breaks.SHORT_SERIES} its F test refuses many models with a vertex (pixels with no '
 		               'vertex have no change); give a longer period if the images allow it, or a pval_threshold of 0.1',
 		               coverage.BreaksWarning)
-	img = breaks.image([(int(a[:4]), composite.reduce_span(col, metric, a, b)) for a, b in steps], direction,
+	img = breaks.image([(int(a[:4]), variables.step_image(spec, col, a, b, every)) for a, b in steps], direction,
 	                   min_magnitude, max_segments, recovery_threshold, pval_threshold)
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
 	part = f'{path}.part.tif'
@@ -2464,7 +2480,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
-	rows = _without(rows, left)
+	rows = _without(rows, left, spec, step)
 	names = sorted({r['region'] for r in rows})
 	if ring_info:
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
@@ -2577,7 +2593,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
 	                                       min_coverage=min_coverage, coverage=True)
-	series = _without(series, left)
+	series = _without(series, left, spec, step)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
@@ -2975,10 +2991,11 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 		animation.check(step, len(steps))
 	res = variables.native_scale(spec)
 	bounds = _bounds(regions)
-	col = variables.collection(spec, geom, res)
+	col, days = variables.collection(spec, geom, res), variables.sum_days(spec)
+	coverage.filtered_warning(spec)
 	entry = ramp_entry(spec)
 	if same_colours or (vmin is not None and vmax is not None):  # one colour ramp for every frame
-		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res)).clipToCollection(regions)
+		whole = animation.range_image(col, steps, metric, variables.image(spec, geom, res), days).clipToCollection(regions)
 		vis, stretch = maps.vis_params(whole, geom, entry, res, vmin, vmax, palette, percentiles=pct, describe=True)
 		if stretch['method'] in ('percentiles', 'mixed'):
 			stretch = dict(stretch, text=stretch['text'].replace('of the values of the map over the region', (
@@ -2986,7 +3003,7 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 				'of the map of the whole period')) + ': the same colours for every frame')
 		visses = [vis] * len(steps)
 	else:  # each frame between the percentiles of its own values (one request for all of them)
-		ranges = maps.frame_ranges([composite.reduce_span(col, metric, a, b).clipToCollection(regions)
+		ranges = maps.frame_ranges([variables.step_image(spec, col, a, b).clipToCollection(regions)
 		                            for a, b in steps], geom, res, pct)
 		default = maps.vis_params(None, None, entry, res, palette=palette, compute=False)  # a frame without values
 		visses = [dict(default, min=float(vmin if vmin is not None else lo if lo is not None else default['min']),
@@ -2996,10 +3013,11 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 			v['min'], v['max'] = maps.ordered(v['min'], v['max'], (vmin is not None, vmax is not None), 'a frame')
 		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None)
 		vis = dict(default, min=min(v['min'] for v in visses), max=max(v['max'] for v in visses))
-	frames = animation.frames(col, regions, steps, metric, visses, res, bounds, dimensions)
+	frames = animation.frames(col, regions, steps, metric, visses, res, bounds, dimensions, days)
 	pictures = animation.fetch_frames(frames, animation.frame_grid(bounds, dimensions), progress=progress)
 	unmasked = variables.collection(dict(spec, resample='nearest', where=None, exclude_landcover=None), geom, 1e9)
-	counts = ee.List([unmasked.filterDate(a, b).size() for a, b in steps]).getInfo()
+	counts = ee.List([(composite.sharing(unmasked, a, b, days) if days else unmasked.filterDate(a, b)).size()
+	                  for a, b in steps]).getInfo()
 	labels = [animation.label(step, a, b) + ('' if n else ' · no images') for (a, b), n in zip(steps, counts)]
 	path = path or _slug(f"animation_{_file_stem(variable, sensor, metric, start, end, source)}_{step}") + '.gif'
 	unit = _unit(spec)
@@ -3831,10 +3849,10 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_cover
 	                               steps=[(a, b) for _, _, a, b in bins], min_coverage=min_coverage, coverage=True)
 	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True,
 	                                           step=step)}
+	# the total of a part of its days, or of its images, is not that of a year
+	rows = coverage.mark_partial(spec, rows, [(a, b) for _, _, a, b in bins], left, left_out=True)
 	for r in rows:
 		r['part'], r['year'] = part_year[r['date']]
-		if r['date'] in left:  # the total of a part of its days is not that of a year
-			r['value'] = None
 	return rows, used
 
 
@@ -4192,6 +4210,8 @@ def _whole(spec, temporal):
 	metric = spec.get('metric')
 	if not metric or not spec.get('period') or variables.is_static(spec):
 		return spec
+	if temporal != 'period' and variables.filtered_sum(spec):  # nor, on each pixel, those without all their images
+		spec = dict(spec, whole=True)
 	season = spec.get('season')
 	if temporal != 'period':
 		steps, step = timeseries.bins(spec, temporal), temporal

@@ -617,8 +617,19 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   que se hace una vez al año, hasta su última imagen (diciembre del año pasado), y después el producto de 8 días
   MOD16A2.061 ([Running et al., 2021](https://doi.org/10.5067/MODIS/MOD16A2.061)), que en Earth Engine empieza en 2021.
   Hasta noviembre de 2026 MonitorEO usaba solo MOD16A2.061, así que no tenía ET ni LE antes de 2021.
-- **Cómo se lee**: cada valor es el total de 8 días; la media mensual de una serie es la media de esos totales, no el
-  total del mes.
+- **Cómo se lee**: cada valor de la ET es el total de los 8 días de su imagen (5 o 6 en la última del año), y cada valor
+  del LE, una media por día; la media mensual de una serie es la media de esos valores, no el total del mes.
+- **El total de un mes o de un año** es la métrica `sum`, en kg/m² (mm de agua) para la ET y J/m² para el LE. Cada imagen
+  da a un mes o a un año los días que comparten, como si sus días fueran iguales, así que un mes tiene el total de sus
+  propios días, sean cuales sean las imágenes que empiezan en él, y los 12 meses suman el año. El LE se multiplica por
+  los días de cada imagen. No hay suma por día (`step='daily'`): una imagen es de 8 días.
+- **Nubes**: la ET y el LE no tienen filtro de nubes, en ninguna métrica, porque sus huecos bajo las nubes ya están
+  rellenos. Hasta diciembre de 2026 MonitorEO quitaba esos valores rellenos: la ET de 2019 en el Parque Nacional de los
+  Picos de Europa era de 467 mm, y es de 611 mm con todas sus imágenes. Las nubes son más frecuentes cuando la ET es
+  baja, así que la media anual también era demasiado alta (un 10 % allí, de media de 2001 a 2025).
+- **El último año es provisional**: MOD16A2.061 aún no tiene sus huecos rellenos. De 2022 a 2025 su media anual se
+  apartó de la de MOD16A2GF.061 entre un 0 y un 5 % en Picos de Europa y en Sierra Bermeja, y la de un mes hasta un 13 %:
+  un aviso lo dice.
 - **Cuidado**: es un modelo, no una medida, con 500 m de píxel: su incertidumbre crece a escalas finas.
 
 ### LST: temperatura de la superficie
@@ -1007,6 +1018,13 @@ no de una parcela. No tienen filtros por píxel.
   mayo de 2025 tiene 3 de sus 8 meses. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
   último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
   temporada.
+- **Sumas con filtros por píxel**: la suma de una variable con [filtros por píxel](#filtros-por-píxel) (p. ej. el NDVI de
+  MODIS) solo suma las imágenes que dejan en cada píxel, así que un año nublado parece un año bajo. En una serie temporal,
+  un paso cuyos píxeles conservan de media menos del 95 % de sus imágenes tiene un aviso y `partial` 1 en su fila y en el
+  CSV; las anomalías estandarizadas, la recuperación, las tendencias y las comparaciones lo dejan fuera, y sus mapas lo
+  hacen en cada píxel. El mapa de una suma, y la comparación de las sumas de dos periodos
+  enteros (`temporal='period'`), solo tienen un aviso. El 95 % es una convención de MonitorEO. Usa la media, que
+  no crece con el número de imágenes, o quita los filtros si las imágenes son buenas sin ellos.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')
@@ -1737,7 +1755,7 @@ Métricas y estadísticos, para **cualquier variable continua** del catálogo (t
 `ECOREGION` y `BIOME`): `mean` (media), `median`
 (mediana), `min`, `max`, `std` (desviación típica), `cv` (coeficiente de variación, en %) y percentiles `pN` (`p5`,
 `p25`, `p75`, `p95`, `p2.5`...); como métrica, también `sum`, `count` y `mode`. Cada fila de la serie lleva además
-`n_images`, las imágenes de ese paso, y `n_pixels`, los píxeles válidos que entraron en el valor: un valor con pocos
+`n_images`, las imágenes de ese paso (en la suma de la ET y el LE, las que tienen en él alguno de sus 8 días), y `n_pixels`, los píxeles válidos que entraron en el valor: un valor con pocos
 píxeles (casi todo nublado) es poco fiable. La frecuencia de nieve (SCF) y la de nubes (CF) solo tienen la media de sus
 imágenes como métrica, los días de nieve (SCD) la métrica `days` y el día de deshielo (SMOD) la métrica `melt`, pero cualquier estadístico sobre la región y entre años; las capas fijas (elevación, pendiente,
 TWI, WorldClim) no tienen imágenes ni métrica, solo los estadísticos de su mapa en la región (`region_stats`). Las capas

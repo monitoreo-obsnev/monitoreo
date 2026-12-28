@@ -37,6 +37,22 @@ NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 
 CASES = {
+	# the sum of the ET and the LE of MODIS, whose images are of 8 days (sensors.image_days), and a sum that its pixel filters
+	# leave incomplete (coverage.mark_partial)
+	'series_et_sum': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'sum', 'stat': 'mean',
+	                  'spec': {'ref': 1, 'period': ['2019-12-01', '2020-03-31']}},
+	'series_le_sum_season': {'kind': 'series', 'region': GUAJARES, 'step': 'annual', 'metric': 'sum', 'stat': 'mean',
+	                         'spec': {'ref': 2, 'period': ['2018-10-01', '2021-05-31'], 'season': ['10-01', '05-31']}},
+	'series_ndvi_sum': {'kind': 'series', 'region': GUAJARES, 'step': 'annual', 'metric': 'sum', 'stat': 'mean',
+	                    'spec': {'ref': 25, 'period': ['2019-01-01', '2021-12-31']}},
+	'trends_ndvi_sum': {'kind': 'trends', 'region': GUAJARES, 'step': 'annual', 'metric': 'sum', 'stat': 'mean',
+	                    'spec': {'ref': 25, 'period': ['2010-01-01', '2021-12-31']}},
+	'trend_image_ndvi_sum': {'kind': 'trend_image', 'region': GUAJARES, 'step': 'annual', 'part': 0, 'metric': 'sum',
+	                         'spec': {'ref': 25, 'period': ['2010-01-01', '2021-12-31']}},
+	'map_et_sum_annual': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {
+		'ref': 1, 'period': ['2019-01-01', '2020-12-31'], 'metric': 'sum', 'temporal': 'annual'}},
+	'map_et_sum_period': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {
+		'ref': 1, 'period': ['2019-10-15', '2020-03-20'], 'metric': 'sum'}},
 	# the CLre, without data where B5 is near 0: the shadow of the slopes of Peneda-Gerês in winter
 	'series_clre_s2_shadow': {'kind': 'series', 'region': {'bbox': [-8.18, 41.78, -8.12, 41.82]}, 'step': 'monthly',
 	                          'metric': 'mean', 'stat': 'mean', 'spec': {'ref': 158, 'period': ['2021-12-01', '2021-12-31']}},

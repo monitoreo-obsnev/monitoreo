@@ -675,8 +675,28 @@ def _vi_clouds(i):
 # the gap-filled version up to its last one in the catalog (catalog.json, collections: the date the references cite
 # too, so that a new year of it changes neither the values nor their citation until the catalog is updated; see
 # tests/test_ee.py), and those of the collection after it (the evapotranspiration of MODIS: MOD16A2.061 begins in
-# 2021, MOD16A2GF.061 covers 2000 to the end of last year, with the same bands)
+# 2021, MOD16A2GF.061 covers 2000 to the end of last year, with the same bands). They have no filter of clouds
+# (2026-12-28): the values under clouds are filled already, and without them the totals were too low (the ET of 2019 of
+# Picos de Europa, 467 mm instead of 611) and the annual means too high (by 10 % there, from 2001 to 2025), because the
+# clouds are more frequent when the ET is low. Nor the images not filled yet, so that the last year is computed as the
+# others: from 2022 to 2025, the annual mean of MOD16A2.061 without the filter was 0 to 5 % away from that of
+# MOD16A2GF.061 in Picos de Europa and Sierra Bermeja, and with it -2 to 11 % (see coverage.not_filled_warning)
 GAP_FILLED = {'MODIS/061/MOD16A2': 'MODIS/061/MOD16A2GF'}
+
+SHARED_UNIT = re.compile(r'/(?:(\d+) days|day)\]$')
+
+
+def image_days(entry):
+	"""(the days of each image, whether its value is their total) of a variable whose images each cover several days and
+	whose sum is a total of days: (8, True) the ET of MODIS (kg/m²/8 days), (8, False) its LE (J/m²/day, a mean rate);
+	None for the others. The last image of each year has fewer days, until 31 December (5, or 6 in a leap year)."""
+	from . import coverage
+	unit = SHARED_UNIT.search(str((entry or {}).get('unit') or ''))
+	if not unit or entry.get('static') or not re.match(r'\d+\s*-?\s*days?$', str(entry.get('tr') or '').strip().lower()):
+		return None
+	days = coverage.step_days(entry)
+	return (days, bool(unit.group(1))) if days > 1 else None
+
 
 def _surface_reflectance(band):
 	"""The pixel filters of the surface reflectance of MODIS from its state flags BAND (state_1km of the daily MOD09GA
@@ -728,7 +748,7 @@ PRODUCTS = {
 	# (no surface of the Earth has it) has no value
 	'NASA/ECOSTRESS/L2T_LSTE/V2': {'valid': ('LST', 400, 150), 'clouds': lambda i: i.select('cloud').eq(0),
 	                               'water': lambda i: i.select('water').eq(0)},
-	'MODIS/061/MOD16A2': {'valid': ('ET', 32700), 'clouds': lambda i: _modis_cloud_state(i.select('ET_QC'))},
+	'MODIS/061/MOD16A2': {'valid': ('ET', 32700)},  # no filter of clouds: see GAP_FILLED
 	'MODIS/061/MCD15A3H': {  # FparExtra_QC: bits 0-1 land/sea (0 land), 2 snow, 3 aerosol, 4 cirrus, 5 cloud, 6 shadow
 		'valid': ('Lai', 100),
 		'clouds': lambda i: _modis_cloud_state(i.select('FparLai_QC')).And(bits(i.select('FparExtra_QC'), 4, 6).eq(0)),

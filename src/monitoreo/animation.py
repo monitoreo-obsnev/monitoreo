@@ -79,31 +79,33 @@ def label(step, first, after):
 	return f'{a.isoformat()} to {last.isoformat()}'
 
 
-def frames(col, regions, steps, metric, vis, res=None, bounds=None, dimensions=DIMENSIONS):
+def frames(col, regions, steps, metric, vis, res=None, bounds=None, dimensions=DIMENSIONS, days=None):
 	"""The frames (ee.Image, RGB, visualized) of the collection COL of images of a variable ('value') over REGIONS:
 	for each (first day, day after the last) of STEPS, the METRIC of its images coloured with VIS (or with its own of
 	a list VIS, one per step: the range of each frame), on a light grey
 	region (no data) over white, with the outline of the regions. RES (metres of the data) and BOUNDS ([w, s, e, n])
-	compute the data coarser than the pixels of the frames on their own grid (see maps.coarse)."""
+	compute the data coarser than the pixels of the frames on their own grid (see maps.coarse). DAYS: see
+	composite.reduce_span."""
 	outside = ee.Image.constant(0).visualize(palette=[OUTSIDE])
 	inside = ee.Image.constant(0).clipToCollection(regions).visualize(palette=[NO_DATA])
 	outline = ee.Image().byte().paint(regions, 1, 2).visualize(palette=[OUTLINE])
 	out = []
 	visses = vis if isinstance(vis, (list, tuple)) else [vis] * len(steps)
 	for (a, b), v in zip(steps, visses):
-		value = composite.reduce_span(col, metric, a, b)
+		value = composite.reduce_span(col, metric, a, b, **({'days': days} if days else {}))
 		value = maps.coarse(value, res, bounds, dimensions).clipToCollection(regions)
 		out.append(outside.blend(inside).blend(value.visualize(**v)).blend(outline))
 	return out
 
 
-def range_image(col, steps, metric, whole):
+def range_image(col, steps, metric, whole, days=None):
 	"""The map whose percentiles colour every frame when they have the same colours (see services.timelapse): WHOLE, that of the whole period or, for a METRIC of TOTALS
 	(sum, count), which grows with the images, the median of the frames of STEPS (the METRIC of the images of COL of
 	each step): that of the whole period would be that of all the steps, as many times bigger as they are."""
 	if str(metric).strip().lower() not in TOTALS:
 		return whole
-	return ee.ImageCollection.fromImages([composite.reduce_span(col, metric, a, b) for a, b in steps]) \
+	more = {'days': days} if days else {}
+	return ee.ImageCollection.fromImages([composite.reduce_span(col, metric, a, b, **more) for a, b in steps]) \
 		.median().rename('value')
 
 
