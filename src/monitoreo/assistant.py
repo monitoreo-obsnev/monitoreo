@@ -55,14 +55,15 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 import webbrowser
 import zipfile
 
 from . import __released__, __version__, about, areas, catalog, composite, countries, documents, engine, logs, manual, report
-from . import services, warnings_es
+from . import coverage, services, timeseries, warnings_es
 from .variable import bands_of, check_rgb, pin_where
-from .publish import MONTHS_ES, STEPS_ES, significant_text, stretch_text_es
-from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps
+from .publish import MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
+from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps, without_images
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
 SETTINGS = os.path.join(OUTPUT, 'assistant.json')
@@ -820,6 +821,74 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	return whole[0][0].isoformat(), whole[-1][1].isoformat()
 
 
+def _year_before(last):
+	"""The first day of the 12 months that end on LAST ('YYYY-MM-DD')."""
+	end = dt.date.fromisoformat(last)
+	day = end.replace(year=end.year - 1, day=min(end.day, 28) if end.month == 2 else end.day)
+	return (day + dt.timedelta(days=1)).isoformat()
+
+
+def series_metric(args):
+	"""The arguments of the map beside a time series of ARGS (period_map): the metric of its values, over their last year.
+	The totals (animation.TOTALS: a sum, the snow cover days) are those of the series: of its last whole year, or the
+	mean of the totals of each month or 16 days over the last year; the total of a year beside those of its months, or
+	the typical value of an image beside the totals of the years, would not compare."""
+	from . import animation
+	metric, step = metric_of(args, 'mean'), args.get('step') or 'monthly'
+	metric = metric if isinstance(metric, str) else 'mean'
+	first, last, total = args['start'][:10], args['end'][:10], metric.strip().lower() in animation.TOTALS
+	if total:
+		step = 'monthly' if step == 'daily' else step
+		if step == 'annual':  # without the first and the last year if the period cuts them
+			first, last = complete_years(first, last, args.get('season'), metric)
+		try:
+			spec = services.make_spec(**{k: args[k] for k in ('variable', 'sensor', 'season', 'quality') + SOURCE
+			                             if args.get(k) is not None}, start=first, end=last, metric=metric)
+			steps, empty = timeseries.bins(spec, step), without_images(args)
+			with coverage.collect(), warnings.catch_warnings():  # its warnings are already those of the series
+				warnings.simplefilter('ignore')
+				left = coverage.partial_sums(spec, steps, metric, left_out=True, step=step)
+			whole = [(a, (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()) for a, b in steps if (a, b) not in left]
+			whole = [s for s in whole if not (empty and empty(*s))]  # with data in all their days
+			if step != 'annual' and len(whole) > 1:  # nor the months or 16 days that the period cuts, which lower the mean
+				a, b = steps[0][0], steps[-1]
+				if step == 'monthly' and whole[0][0] == a and a[8:] != '01' and a[5:] != (args.get('season') or [''])[0]:
+					whole = whole[1:]
+				if whole[-1][0] == b[0] and coverage.whole_end(spec, steps, step, b) != b[1]:
+					whole = whole[:-1]
+			if whole:
+				first, last = whole[-1 if step == 'annual' else 0][0], whole[-1][1]
+				if step != 'annual':  # the whole steps of the last 12 months
+					first = next((a for a, _ in whole if a >= _year_before(last)), first)
+					return {'metric': metric, 'start': first, 'end': last, 'temporal': step, 'interannual': 'mean'}
+		except (ValueError, KeyError, TypeError):  # the period: Earth Engine says what is wrong with it
+			pass
+	return {'metric': metric, 'start': max(first, _year_before(last)), 'end': last,
+	        **({'temporal': step, 'interannual': 'mean'} if total and step in ('monthly', '16-day') else {})}
+
+
+def metric_text(m, lang='en'):
+	"""What each value of the map M ({'tool', 'args'}) is, for its title and its legend, in LANG ('en' or 'es'): 'sum of
+	the images', 'mean of the monthly values (sum of the images)'; None for a map of another tool, a fixed layer or
+	classes."""
+	a, es = m['args'], lang == 'es'
+	if m['tool'] != 'map_layer' or not dated(a) or report._map_classes(m.get('result') or {}):
+		return None
+	stat = stat_es if es else report._stat
+	metric = metric_of(a, 'median')
+	if not isinstance(metric, str):
+		return None
+	what = ('días con nieve' if es else 'snow cover days') if metric == 'days' else \
+		('día del deshielo' if es else 'snow melt-out day') if metric == 'melt' else \
+		f"{stat(metric)} {'de las imágenes' if es else 'of the images'}"
+	each = {'annual': ('annual', 'anuales'), 'monthly': ('monthly', 'mensuales'),
+	        '16-day': ('16-day', 'de 16 días')}.get(a.get('temporal'))
+	if not each:
+		return what
+	between = stat(a.get('interannual') or 'mean')
+	return f'{between} de los valores {each[1]} ({what})' if es else f'{between} of the {each[0]} values ({what})'
+
+
 def main_label(m, args):
 	"""The name in the page of the map M of a result of ARGS: its interannual value, its whole period or its last
 	year (a fixed layer: that it has no dates)."""
@@ -1140,7 +1209,7 @@ def warnings_text(warned):
 	if not warned:
 		return ''
 	return (' The page also shows these warnings of its data, which you must tell the user in your answer (they are of '
-	        'this result only: do not apply them to another one): ' + ' '.join(warned))
+	        'this result only: do not apply them to another one): ' + report.warnings_line(warned))
 
 
 def quota_text(warning):
@@ -2316,8 +2385,8 @@ class Assistant:
 	async def period_map(self, item):
 		"""The map of the variable over the period of a result over regions, for the map of the page: the area, and
 		the value and series of each pixel; the maps of each of its steps are made when the page asks for them
-		(step_map). That of region_stats is the map of its statistics; that of the others, the median of the last year
-		of the period; that of compare_series, the compared period (the reference one is a step: see map_steps).
+		(step_map). That of region_stats is the map of its statistics; that of a series, its metric in the last year
+		of the period (see series_metric); that of compare_series, the compared period (the reference one is a step: see map_steps).
 		Its colours are stretched between the percentiles 1 and 99 of its values over the region (or
 		the range the user chose, see set_range): if Earth Engine cannot compute them (big areas, long periods), the
 		range of the catalog. The event for the page, or None if Earth Engine cannot make it (the result is there
@@ -2343,9 +2412,7 @@ class Assistant:
 		elif item['tool'] == 'region_stats':
 			args.update({k: a[k] for k in ('metric', 'temporal', 'interannual') if a.get(k) is not None})
 		else:
-			end = dt.date.fromisoformat(args['end'][:10])
-			year_before = end.replace(year=end.year - 1, day=min(end.day, 28) if end.month == 2 else end.day)
-			args.update(start=max(args['start'], (year_before + dt.timedelta(days=1)).isoformat()), metric='median')
+			args.update(series_metric(a))
 		try:  # its colours between the percentiles 1 and 99 of its values (maps.STRETCH), without the PNG preview
 			error, texts, _ = await self.call(tool, self.map_call(tool, args, item))
 			result = json.loads(texts[0]) if not error and texts else {}
@@ -2413,7 +2480,7 @@ class Assistant:
 						if item['tool'] == 'compare_series':
 							first, last = complete_years(step['start'], step['end'], a.get('season'), args['metric'])
 							args.update(start=first, end=last)
-					elif item['tool'] == 'compare_series':  # the default metric of that tool
+					elif item['tool'] in ('compare_series', 'time_series'):  # the default metric of those tools
 						args.update(metric=metric_of(a, 'mean'))
 					if a.get('where'):
 						args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
@@ -2532,8 +2599,8 @@ class Assistant:
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
 		warned = [str(w) for w in data_warnings(result) if w]
 		if warned:  # as in its facts, and in Spanish: those without a translation stay in English
-			card['warnings'] = ' '.join(warned)
-			card['warnings_es'] = ' '.join(warnings_es.spanish(w) or w for w in warned)
+			card['warnings'] = report.warnings_line(warned)
+			card['warnings_es'] = report.warnings_line(warned, warnings_es.spanish)
 		try:  # what to cite with it (its references never stop the page)
 			cited = report.item_references(tool, args, result)
 			card['references'] = [{'citation': r['citation'], 'url': r.get('url')} for r in cited['references']]
@@ -2626,8 +2693,12 @@ class Assistant:
 		whether it can also show the true colour of its images (the select Layer, see true_colour)."""
 		result = m['result']
 		fdr = m.get('fdr') or (m.get('args') or {}).get('fdr')  # its «Significant pixels only»: at this FDR
-		out = {'title': m['title'], 'title_es': m.get('title_es'), 'heading': self.heading(m),
-		       'heading_es': self.heading_es(m), 'legend': None,
+		metric, metric_es = metric_text(m), metric_text(m, 'es')  # the values of the map, in its title and its legend
+		heading, heading_es = self.heading(m), self.heading_es(m)
+		if metric:
+			heading, heading_es = f'{heading} · {metric}', heading_es and f'{heading_es} · {metric_es}'
+		out = {'title': m['title'], 'title_es': m.get('title_es'), 'heading': heading, 'heading_es': heading_es,
+		       'legend': None,
 		       'map': {'url': result['url'], 'bounds': result['bounds'],
 		               'pixel': m['tool'] in ('map_layer', 'trend_map'),  # with the value of the pixel
 		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA or this FDR
@@ -2647,6 +2718,8 @@ class Assistant:
 			out['legend'] = {**{k: result.get(k) for k in ('min', 'max', 'palette')},
 			                 'unit': report.unit_text(result.get('unit'), per_year='/ year' in str(result.get('unit'))),
 			                 'stretch': stretch_text(result), 'stretch_es': stretch_text(result, 'es')}
+			if metric:
+				out['legend'].update(metric=metric[0].upper() + metric[1:], metric_es=metric_es[0].upper() + metric_es[1:])
 		elif m['tool'] == 'rgb_map':  # the true colour of the images: the range of its reflectance, without colours
 			out['legend'] = {'text': report.map_style(m['tool'], m['args'], result)['text']}
 		return out

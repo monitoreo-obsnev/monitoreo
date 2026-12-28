@@ -14,7 +14,7 @@ MAX_MAP_STEPS = 400  # maps of the steps of a result that are offered (the last 
 UNITS = {'annual': 'years', 'monthly': 'months', '16-day': '16-day periods'}
 
 
-def _without_images(args):
+def without_images(args):
 	"""A function of the first and last day (ISO) of a step that tells whether the data of ARGS have no images then,
 	so that its map would be refused (coverage.refused: a step before their first image, in a gap between their
 	collections or after today); None if their dates are not known (they are checked when the map is made)."""
@@ -70,7 +70,7 @@ def map_steps(tool, args):
 	parts = [(ws, we) for _, ws, we in wins] if unit == 'annual' else \
 	        [(bs, be) for win in wins for _, bs, be in composite.bins(win, unit)]
 	parts = sorted(set(parts))
-	empty = _without_images(args)
+	empty = without_images(args)
 	if empty:  # their maps would be refused (and Play of the assistant would stop at them)
 		parts = [(a, b) for a, b in parts if not empty(a.isoformat(), (b - dt.timedelta(days=1)).isoformat())]
 	steps = []

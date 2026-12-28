@@ -450,12 +450,13 @@ def log_call(tool, args, result, folder=None):
 		                    'result': result}, ensure_ascii=False, default=str) + '\n')
 
 
-def _logged_call(path, log):
+def _logged_call(path, log, same=False):
 	"""The last call of the log LOG that wrote a file of the name of PATH (any of its files: also the GIF of an
-	animation made as a video, whose file is the MP4): {tool, args, result}, or None."""
+	animation made as a video, whose file is the MP4), with SAME only this very file, not one of the same name in another
+	folder: {tool, args, result}, whose file is PATH; or None."""
 	if not log or not os.path.isfile(log):
 		return None
-	name, found = os.path.basename(path), None
+	name, here, found = os.path.basename(path), os.path.realpath(path), None
 	with open(log, encoding='utf-8') as f:
 		for line in f:
 			try:
@@ -463,15 +464,81 @@ def _logged_call(path, log):
 			except ValueError:
 				continue
 			res = c.get('result') or {}
-			if any(isinstance(res.get(k), str) and os.path.basename(res[k]) == name
-			       for k in ('file', 'gif', 'csv', 'chart')):
-				found = c
+			of = [k for k in ('file', 'gif', 'csv', 'chart') if isinstance(res.get(k), str) and
+			      os.path.basename(res[k]) == name and (not same or os.path.realpath(os.path.expanduser(res[k])) == here)]
+			if of:
+				found = dict(c, result=dict(res, **{k: path for k in of}))
 	return found
+
+
+class NoParametersWarning(UserWarning):
+	"""A file of a report whose call is not known: neither in the log of the MCP server nor in a file of parameters next
+	to it, so that the report cannot say its variable, its unit nor its data."""
+
+
+def _saved_call(path):
+	"""The call of the file PATH by the parameters that its tool saved next to it (<file>.parameters.json, see
+	monitoreo.parameters), as _logged_call: {tool, args, result}, with what of the result the parameters give (unit,
+	title of the y axis, data_source, mode, stats), without Earth Engine; or None, with a warning."""
+	from . import parameters
+	saved = parameters.path_of(path)
+	name = os.path.basename(path)
+	if not os.path.isfile(saved):
+		warnings.warn(NoParametersWarning(
+			f'{name}: its call is not in the log of the MCP server and there is no {os.path.basename(saved)} next to it, so the '
+			'report does not say its variable, its unit nor its data: copy that file with it, or give its title, tool and '
+			'args (or uses, the variables it was made from)'), stacklevel=2)
+		return None
+	try:
+		p = parameters.read(saved)
+		if p['analysis'] not in parameters.ANALYSES:
+			raise ValueError(f"{p['analysis']!r} is not an analysis of MonitorEO")
+	except (OSError, ValueError) as e:
+		warnings.warn(NoParametersWarning(f'{name}: {os.path.basename(saved)} is not used: {e}'), stacklevel=2)
+		return None
+	tool, args = p['analysis'], p['parameters']
+	return {'tool': tool, 'args': args, 'result': _result_of(tool, args, path)}
+
+
+def _result_of(tool, args, path):
+	"""What the parameters of a call of TOOL with ARGS say of its result, the file PATH: its unit, the title of its y
+	axis and the data of its values, as the services give them."""
+	import inspect
+	from . import services
+	table = path.lower().endswith('.csv')
+	out = {'csv' if table else 'file': path}
+	columns = _columns(path) if table else set()
+	if tool == 'area_by_class' and {'from_label', 'to_label'} <= columns:
+		out['mode'] = 'transitions'
+	if 'zone_label' in columns:
+		out['stats'] = [s for s in _list(args.get('stats')) or services.REGION_STATS if s in columns]
+	if not (args.get('variable') or args.get('collection') or args.get('image')):
+		return out  # the severity of a fire, the area of a land cover: they say their own
+	own = inspect.signature(getattr(services, tool)).parameters
+	given = {k: args.get(k, own[k].default if k in own and own[k].default is not inspect.Parameter.empty else None)
+	         for k in inspect.signature(services.make_spec).parameters if k != 'two_periods'}
+	stat = args.get('stat') or ('mean' if 'stat' in own else None)
+	try:
+		with coverage.collect() as notes, warnings.catch_warnings():  # those of its period came with the result
+			warnings.simplefilter('ignore')
+			spec = services.make_spec(**{k: v for k, v in given.items() if v is not None})
+			unit = services._unit(spec, stat)
+			if tool == 'download_comparison' and args.get('z'):
+				out.update(unit='[unitless]', variable_unit=unit)
+			else:
+				out['unit'] = unit
+			if tool in ('time_series', 'transect') and not is_profile(tool, args):
+				out['ylabel'] = services._ylabel(spec, stat)
+			out['data_source'] = notes.source()
+	except (ValueError, KeyError, TypeError) as e:
+		warnings.warn(NoParametersWarning(f'{os.path.basename(path)}: its unit and its data are not said: {e}'), stacklevel=2)
+	return out
 
 
 def _items(spec, base, folders, log):
 	"""The results of SPEC as {tool, args, result, title, caption, ...}, with the paths of their files resolved (the MP4
 	of an animation that is no longer there is left out: its GIF is the animation)."""
+	from . import parameters
 	for item in _list(spec.get('results')):
 		item = {'file': item} if isinstance(item, str) else dict(item)
 		if 'answer' in item:
@@ -488,7 +555,15 @@ def _items(spec, base, folders, log):
 			item.setdefault('result', text[0] if text else {})
 		elif 'file' in item and 'result' not in item:
 			path = _find(item.pop('file'), base, folders)
-			c = _logged_call(path, log) or {}
+			c = _logged_call(path, log, same=True)
+			if c is None and os.path.isfile(parameters.path_of(path)) and not item.get('tool'):  # those next to it, first
+				c = _saved_call(path)
+			c = c or _logged_call(path, log)  # a copy of a file of the log
+			known = item.get('tool') or item.get('title') and (item.get('uses') or  # or a photo with its title
+			                                                    path.lower().endswith(figures.FORMATS))
+			if c is None and not known and not os.path.isfile(parameters.path_of(path)):
+				_saved_call(path)  # its warning
+			c = c or {}
 			item.setdefault('tool', c.get('tool'))
 			item.setdefault('args', c.get('args'))
 			item['result'] = c.get('result') or {'file' if path.lower().endswith(('.tif', '.tiff') + ANIMATIONS +
@@ -690,6 +765,13 @@ def _title_es(tool, args):
 		return f'Color verdadero de las imágenes de {var}, {period}{season}'
 	if tool == 'timelapse':
 		return f'Animación de {var}, fotogramas {FRAMES_ES.get(step, step)}, {period}{season}'
+	if tool in ('recovery_metrics', 'recovery_map'):
+		what = 'Recuperación' if tool == 'recovery_metrics' else 'Mapa de la recuperación'
+		return f"{what} de {var} tras {args.get('event')}, {period}{season}"
+	if tool == 'anomalies':
+		return f'Anomalías estandarizadas de {var}, {period}{season}'
+	if tool == 'image_count':
+		return f'Número de imágenes de {var}, {period}{season}'
 	if tool == 'map_figure':
 		return f'Figura del mapa de {var}{dated}'
 	if tool == 'transect':
@@ -778,6 +860,13 @@ def _default_title(tool, args, lang='en'):
 		return f'True colour of the images of {var}, {period}{season}'
 	if tool == 'timelapse':
 		return f'Animation of {var}, {STEPS.get(step, step)} frames, {period}{season}'
+	if tool in ('recovery_metrics', 'recovery_map'):
+		what = 'Recovery' if tool == 'recovery_metrics' else 'Map of the recovery'
+		return f"{what} of {var} after {args.get('event')}, {period}{season}"
+	if tool == 'anomalies':
+		return f'Standardized anomalies of {var}, {period}{season}'
+	if tool == 'image_count':
+		return f'Number of images of {var}, {period}{season}'
 	if tool == 'map_figure':
 		return f'Figure of the map of {var}' + (f', {period}{season}' if period and not is_static(args) else '')
 	if tool == 'transect':

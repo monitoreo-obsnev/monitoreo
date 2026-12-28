@@ -688,6 +688,10 @@
             <translation>Umbral |z|</translation>
         </message>
         <message>
+            <source>Metric</source>
+            <translation>Métrica</translation>
+        </message>
+        <message>
             <source>Compute the anomalies</source>
             <translation>Calcular las anomalías</translation>
         </message>
@@ -802,10 +806,6 @@
         <message>
             <source>Temporary GeoTIFF with Sen's slope, τ, Z, p-value, intercept and number of years of each pixel (queryable with the Identify Features tool)</source>
             <translation>GeoTIFF temporal con la pendiente de Sen, τ, Z, p-valor, valor inicial y número de años de cada píxel (consultable con la herramienta Identificar objetos)</translation>
-        </message>
-        <message>
-            <source>Metric</source>
-            <translation>Métrica</translation>
         </message>
         <message>
             <source>Temporal aggregation</source>
@@ -1212,6 +1212,10 @@
             <translation>ancho</translation>
         </message>
         <message>
+            <source>Chosen in the group Time series, as the statistic of the region</source>
+            <translation>Se elige en el grupo Serie temporal, como el estadístico de la región</translation>
+        </message>
+        <message>
             <source>(empty: the whole period)</source>
             <translation>(vacío: todo el periodo)</translation>
         </message>
@@ -1258,6 +1262,10 @@
         <message>
             <source>Not with the annual step: one value per year has no days of the year</source>
             <translation>No con el paso anual: un valor por año no tiene días del año</translation>
+        </message>
+        <message>
+            <source>{metric} (from Time series)</source>
+            <translation>{metric} (de Serie temporal)</translation>
         </message>
         <message>
             <source>The comparison has no values</source>
@@ -1310,6 +1318,10 @@
         <message>
             <source>Open parameters…</source>
             <translation>Abrir parámetros…</translation>
+        </message>
+        <message>
+            <source>Sum</source>
+            <translation>Suma</translation>
         </message>
         <message>
             <source>significant only</source>

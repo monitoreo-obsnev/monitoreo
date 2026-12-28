@@ -129,6 +129,16 @@ anteriores, Landsat (desde 1984) o MODIS (desde 2000). El mensaje da las fechas 
 nieve) el valor es poco representativo. Una métrica robusta (`median`) o un paso más largo ayudan. En las gráficas, los
 puntos y las barras **huecos** son los de los pasos con datos en menos de la mitad de la región (`coverage` < 0,5).
 
+**El último año de los totales anuales cae.** Seguramente no ha terminado: su suma solo tiene una parte de sus días. Las
+gráficas lo pintan como un rombo hueco (o una barra hueca) con una nota, y el CSV lleva 1 en su columna `partial`. No lo
+compares con los demás años: acaba el periodo en el último año completo, o elige una temporada ya terminada. Ver **Sumas
+incompletas** en [Conceptos](Conceptos#clima-precipitación-temperatura-y-balance-de-agua).
+
+**"... its call is not in the log of the MCP server and there is no ... next to it".** Es el aviso de `monitoreo publish` cuando un fichero del informe no
+está en el registro del servidor MCP ni tiene al lado su `<fichero>.parameters.json`: la página no puede decir su
+variable, su unidad ni sus datos. Copia ese archivo a su lado (todas las herramientas lo guardan con el resultado), o
+escribe `title`, `ylabel` y `uses` en el YAML.
+
 **"... steps with images have no data, or data on few pixels of the region ... dense dust or smoke".** Es el aviso
 del ARSL: su máscara de nubes puede tomar por nube el polvo o el humo densos, así que esos días puede faltar justo el
 episodio que buscas. Compara las fechas con el polvo de MERRA-2 (ver

@@ -545,7 +545,7 @@ def _step_names(steps):
 	return names + (' and others' if len(steps) > 4 else '')
 
 
-def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
+def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, named=None):
 	"""The STEPS ([(first day, day after the last)]) of the total METRIC (is_sum) of SPEC with data in only a part of
 	their days, [(first day, day after the last)]: the images of the data start or end inside the step, or it is not over
 	yet. A sum is then lower than that of a whole step, which looks like a dry year (the rain of October to May of
@@ -555,7 +555,8 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
 	recovery, the trends and the comparisons). The mean of the SCF has the same problem, but only a warning: its steps
 	are never in the answer. Nothing for another metric nor for the data without known dates.
 	With STEP 'annual' and no season, a warning also names the first and the last year of the same variables if the
-	period cuts them (cut_years); they are not in the answer either."""
+	period cuts them (cut_years); they are not in the answer either. NAMED: a list that gets every step that a warning
+	names, whose points the charts draw hollow (timeseries.partial)."""
 	from . import composite, variable
 	total = is_sum(metric)
 	if not total and not _is_scf(spec, metric):
@@ -585,6 +586,8 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
 		_warn(f"The period cuts the first or the last year of {'the sum of ' if total and not composite.is_days(metric) else ''}"
 		      f'{_name_of(spec)} ({_step_names(cut)}): do not compare its value with those of whole '
 		      f"years{' (it is not left out)' if left_out else ''}. Choose a period of whole years, or a season.")
+	if named is not None:
+		named += out + cut
 	return out if total else []
 
 

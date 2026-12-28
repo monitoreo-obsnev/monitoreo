@@ -494,7 +494,14 @@ monitoreo trend-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2
     --season 06-01 09-30 --alpha 0.05 --out ndvi_tendencia.tif
 monitoreo compare-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-01-01 --end 2009-12-31 \
     --other-start 2020-01-01 --other-end 2024-12-31 --out ndvi_diferencia.tif
+# la media de los totales anuales de cada periodo, y su diferencia
+monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2016-01-01 --end 2020-12-31 \
+    --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_diferencia.tif
 ```
+
+`compare-map` admite `--step annual` como `compare`: la métrica de cada año y después la media de los años (lo mismo que
+`--temporal annual`). Los pasos `monthly` y `16-day` dan en `compare` una fila por cada parte del año, que un solo mapa no
+puede tener: el error dice qué poner en su lugar (`--temporal monthly`, o una `--season`).
 
 Todas las órdenes con fechas aceptan `--season MM-DD MM-DD`: solo esos días de cada año (p. ej. `06-01 09-30`, el
 verano, o `12-01 02-28`, un invierno que cruza el año nuevo).

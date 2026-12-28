@@ -139,6 +139,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   range** of its values; its range, next to the slider and in the list of their dates), and the list of their dates, and **Download the GIF** prepares a link to
   it (without the dates written on it: the GIF of the other tools has them). See
   [Concepts](Concepts#animations-timelapses).
+- **Sum**, in the lists of the metrics of the images, is offered only for ET, PRECIP, PET, AET and CWD, whose sum is a
+  total (e.g. **Step** annual and **Sum**, the total of each year). See [Concepts](Concepts#climate-precipitation-temperature-and-water-balance).
 - **Time series**: **Step**, **Metric of each step**, **Statistic of the region**, **A line per year, over the days of
   the year** (to compare the years: a chart for each polygon, and the year and the day of the year in the CSV) and
   **Compute the time series**. The snow cover days (SCD) come with a bar per step and their table under it (region,

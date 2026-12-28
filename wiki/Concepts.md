@@ -992,6 +992,11 @@ region, not of a plot. They have no pixel filters.
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
   The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
   an annual series without a season, only have a warning: choose whole years, or a season.
+  In a **time series** the value stays, marked: the charts draw it as a **hollow diamond** (or a hollow bar) with a note
+  that says not to compare it, and its row of the CSV has `partial` 1 (the column is there only if a step has it; the CSV exported to Google Drive does not have it: its warning names
+  the steps). E.g.
+  the annual total of the evapotranspiration of the current year, which looks like a fall because its last months are
+  missing.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')

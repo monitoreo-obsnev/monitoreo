@@ -1189,9 +1189,12 @@ def _sensor_of(spec, sensor=None):
 
 def _warn_partial_sums(spec, step, metric):
 	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
-	of their days, and of the years cut by the period (coverage.partial_sums)."""
+	of their days, and of the years cut by the period (coverage.partial_sums); the steps named by the warnings, whose
+	points the charts draw as hollow diamonds (timeseries.mark_partial)."""
+	named = []
 	if step != 'daily':  # (the days with images need Earth Engine)
-		coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step)
+		coverage.partial_sums(spec, timeseries.bins(spec, step), metric, step=step, named=named)
+	return named
 
 
 def _left_out(spec, step, metric):
@@ -1232,7 +1235,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	the profile has its rows (timeseries.PROFILE_COLUMNS and PROFILE_META), not those of each year. MIN_COVERAGE (0 to
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
 	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
-	timeseries); the chart draws hollow the points of those under half (timeseries.hollow).
+	timeseries); the chart draws hollow the points of those under half (timeseries.hollow), and as hollow diamonds those
+	of the steps with only a part of their days (partial 1: a total that is not over, or that the period cuts).
 	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}], 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
 	the profile also 'profile' ([{region, variable, part, doy, label, value, n_years}]), 'variables' (the names of
@@ -1310,9 +1314,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region
 	# are hollow (timeseries.hollow)
 	cover = {'min_coverage': min_coverage, 'coverage': True}
-	_warn_partial_sums(spec, step, metric)
-	if other:
-		_warn_partial_sums(other, step, other_metric)
+	incomplete = _warn_partial_sums(spec, step, metric)
+	other_incomplete = _warn_partial_sums(other, step, other_metric) if other else []
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale,
 	                                     first_progress if progress and other else progress, **cover)
 	other_rows, other_scale = timeseries.series(
@@ -1322,6 +1325,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	if ring_info:  # the difference affected - control, a series more
 		rows = rows + control.difference_rows(rows)
 		_strata_scale(ring_info, used_scale)
+	timeseries.mark_partial(rows, incomplete)
+	timeseries.mark_partial(other_rows, other_incomplete)
 	if doy:
 		timeseries.with_doy(rows)
 		timeseries.with_doy(other_rows)
@@ -1374,6 +1379,7 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		if min_coverage is not None:
 			meta['min_coverage'] = min_coverage
 		out['csv'] = timeseries.write_csv(rows, csv, meta, timeseries.COLUMNS + ['coverage'] +
+		                                  (['partial'] if any(r.get('partial') for r in rows) else []) +
 		                                  (['year', 'doy'] if doy else []))
 	if chart and rows:
 		try:

@@ -326,7 +326,7 @@ percentiles_arg <- function(percentiles) {
 #' @keywords internal
 NULL
 
-utils::globalVariables(c("date", "value", "region", "doy", "year", "variable", "plotted"))
+utils::globalVariables(c("date", "value", "region", "doy", "year", "variable", "plotted", "whole"))
 
 # The data that a function computes: a variable of the catalog and its sensor (with them, collection is one of the
 # collections of that variable), or instead the data of Earth Engine given by its ID (collection or image, with band,
@@ -1242,7 +1242,8 @@ mo_sf <- function(x, name = NULL) {
 #'   (e.g. a burned perimeter) as the region: also the series of a control ring around it, its pixels matched by
 #'   strata of elevation and aspect, and of their difference (region "affected - control").
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
-#'   a valid value; with \code{doy}, also year and doy) with the
+#'   a valid value; partial, 1 in the steps with only a part of their days, if a sum or the snow cover days has any; with
+#'   \code{doy}, also year and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
 #'   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its
@@ -1815,7 +1816,9 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-#' data (coverage below 0.5), which a line under the chart says.
+#' data (coverage below 0.5), and the points of the steps with only a part of their days (partial 1: a sum, or snow cover
+#' days, of a year that is not over or that the period cuts) are hollow diamonds (hollow bars), which a line under the
+#' chart says.
 #'
 #' Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 #' (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized
@@ -1849,16 +1852,19 @@ mo_plot <- function(ts) {
   by_doy <- all(c("year", "doy") %in% names(ts))  # a line per year over the days of the year (doy = TRUE)
   ylim <- attr(ts, "ylim")  # with doy, the range of the y axis if it was given (NULL: from the data)
   regions <- unique(ts$region)
-  low <- is_low(ts)  # the hollow points
-  note <- if (any(low)) hollow_label
+  low <- is_low(ts) & !is_partial(ts)  # the hollow points
+  cut <- is_partial(ts)  # the hollow diamonds
+  note <- c(if (any(is_low(ts))) hollow_label, if (any(cut)) partial_label)
   if (by_doy && gg) {
     ts$year <- factor(ts$year)
     hollow <- ts[low, ]
+    diamonds <- ts[cut, ]
     p <- ggplot2::ggplot(ts, ggplot2::aes(x = doy, y = value, colour = year, group = year)) +
       ggplot2::geom_line(linewidth = 0.4) +
       ggplot2::geom_line(data = ts[ts$year == levels(ts$year)[nlevels(ts$year)], ], linewidth = 1.1) +
       ggplot2::geom_point(size = 0.8) +
       ggplot2::geom_point(data = hollow, shape = 21, fill = "white", size = 1.6) +
+      ggplot2::geom_point(data = diamonds, shape = 23, fill = "white", size = 2) +
       ggplot2::scale_colour_viridis_d(begin = 0, end = 0.85, direction = -1) +  # the newest year the darkest
       ggplot2::scale_x_continuous(limits = c(1, 366), breaks = starts, labels = month.abb) +
       ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
@@ -1878,8 +1884,8 @@ mo_plot <- function(ts) {
         s <- ts[ts$region == regions[i] & ts$year == years[k], ]
         s <- s[order(s$doy), ]
         lines(s$doy, s$value, col = cols[k], lwd = widths[k], lty = i, type = "o", pch = 20)
-        s <- s[is_low(s), ]
-        points(s$doy, s$value, col = cols[k], pch = 21, bg = "white")
+        s <- s[is_low(s) | is_partial(s), ]
+        points(s$doy, s$value, col = cols[k], pch = ifelse(is_partial(s), 23, 21), bg = "white")
       }
     }
     legend("topleft", legend = years, col = cols, lwd = widths, bty = "n")
@@ -1892,6 +1898,7 @@ mo_plot <- function(ts) {
     return(ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, colour = region)) +
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
       ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8) +
+      ggplot2::geom_point(data = ts[cut, ], shape = 23, fill = "white", size = 2.2) +
       ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal())
   }
@@ -1899,8 +1906,8 @@ mo_plot <- function(ts) {
   for (i in seq_along(regions)) {
     s <- ts[ts$region == regions[i], ]
     lines(s$date, s$value, col = i, type = "o", pch = 20)
-    s <- s[is_low(s), ]
-    points(s$date, s$value, col = i, pch = 21, bg = "white")
+    s <- s[is_low(s) | is_partial(s), ]
+    points(s$date, s$value, col = i, pch = ifelse(is_partial(s), 23, 21), bg = "white")
   }
   if (length(regions) > 1) legend("topleft", legend = regions, col = seq_along(regions), lty = 1, bty = "n")
   base_source(src, note)
@@ -1917,6 +1924,16 @@ is_low <- function(ts) {
 # What the hollow points and bars of a chart are, in the line under it
 hollow_label <- "Hollow: data on less than 50 % of the region"
 
+# Which rows of TS, a series, have a step with only a part of its days (timeseries.partial of Python); none without the
+# column partial, that of the series with some of them.
+is_partial <- function(ts) {
+  if (!"partial" %in% names(ts)) return(rep(FALSE, nrow(ts)))
+  !is.na(ts$value) & !is.na(ts$partial) & ts$partial != 0
+}
+
+# What the hollow diamonds and bars of a series are, in the line under it
+partial_label <- "Hollow diamonds or bars: only a part of the days or images of the step, do not compare"
+
 # The bars of the snow cover days TS (mo_plot): a bar per step from 0 at its date, 80 % of the shortest gap between two
 # steps wide (charts.bar_width of Python), those of the regions side by side; no bar where a step has no value.
 plot_bars <- function(ts, title, unit, gg, src) {
@@ -1924,10 +1941,14 @@ plot_bars <- function(ts, title, unit, gg, src) {
   regions <- unique(ts$region)
   days <- sort(unique(as.numeric(ts$date)))
   width <- 0.8 * (if (length(days) > 1) min(diff(days)) else 1)
+  cut <- is_partial(ts)  # the steps with only a part of their days: hollow bars
+  note <- if (any(cut)) partial_label
   if (gg) {
-    p <- ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, fill = region)) +
+    ts$whole <- !cut
+    p <- ggplot2::ggplot(ts, ggplot2::aes(x = date, y = value, fill = region, colour = region, alpha = whole)) +
       ggplot2::geom_col(width = width, position = ggplot2::position_dodge(width = width, preserve = "single")) +
-      ggplot2::labs(title = title, x = NULL, y = unit, fill = NULL, caption = wrapped(src)) +
+      ggplot2::scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0), guide = "none") +
+      ggplot2::labs(title = title, x = NULL, y = unit, fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
       ggplot2::theme_minimal()
     return(if (length(regions) > 1) p else p + ggplot2::theme(legend.position = "none"))
   }
@@ -1936,10 +1957,10 @@ plot_bars <- function(ts, title, unit, gg, src) {
   for (i in seq_along(regions)) {
     s <- ts[ts$region == regions[i], ]
     x <- as.numeric(s$date) + step * (i - (length(regions) + 1) / 2)
-    rect(x - step / 2, 0, x + step / 2, s$value, col = i, border = NA)
+    rect(x - step / 2, 0, x + step / 2, s$value, col = ifelse(is_partial(s), "white", i), border = i)
   }
   if (length(regions) > 1) legend("topleft", legend = regions, fill = seq_along(regions), bty = "n")
-  base_source(src)
+  base_source(src, note)
   invisible(ts)
 }
 

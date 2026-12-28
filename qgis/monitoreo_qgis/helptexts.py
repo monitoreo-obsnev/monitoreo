@@ -437,7 +437,8 @@ HELP = {
 	'ts_metric':
 		'<p>How the images of each step are summarized on each pixel: with the step Monthly and <b>Mean</b>, the mean '
 		'of the images of each month. The median and the percentiles resist outliers better, such as clouds that '
-		'escape the filters.</p>' + SPREAD_HELP
+		'escape the filters.</p><p><b>Sum</b>, only for the evapotranspiration, the precipitation and the water balance, '
+		'is the total of each step: with the step Annual, that of each year.</p>' + SPREAD_HELP
 		+ manual('Concepts#from-the-pile-of-images-to-a-number-metric-and-statistic'),
 	'stat':
 		'<p>How the pixels of the region (of each polygon) are summarized in one value per step, after the metric of '

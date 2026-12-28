@@ -238,6 +238,11 @@ the values: activate **Identify Features** and click on the map to see the NDVI 
   `Coefficient of variation (%)` (100 × standard deviation / mean; see
   [Concepts](Concepts#standard-deviation-and-coefficient-of-variation)). E.g. how much the mean NDVI changes from year
   to year: Metric `Mean`, `Each year, then between years`, Metric between years `Coefficient of variation (%)`.
+- **Sum** is in the lists of the metrics of the images (not in **Metric between years** nor in the statistic) only for the
+  variables whose sum is a total: the evapotranspiration (ET), the precipitation (PRECIP) and, of the water balance of
+  TerraClimate, the potential and the actual evapotranspiration (PET, AET) and the climatic water deficit (CWD). E.g. the
+  annual total: **Step** `Annual` and **Metric of each step** `Sum`; in a map, Metric `Sum`, `Each year, then between
+  years`, Metric between years `Mean`. The sum of the others (NDVI, temperature, soil water) means nothing.
 
 **Layer** chooses what **Add the layer to the map** adds: the **Index** (the map of the variable, as above), its **True
 colour (RGB)** or **Both**. The true colour is a temporary GeoTIFF with the bands red, green and blue: the surface
@@ -528,7 +533,8 @@ TWI, WorldClim, ecoregions and biomes) have no animation. See [Concepts](Concept
 
 Was the summer of a year unusually dry? The group **Standardized anomalies (z)**, with the **Step**, **Metric of each
 step** and **Statistic of the region** of **Time series**: a **Reference period** inside the period (at least 3 years;
-empty: the whole period) and a **Threshold |z|** (1.5 by default). **Compute the anomalies** opens a window with a bar
+empty: the whole period) and a **Threshold |z|** (1.5 by default). The line **Metric: ... (from Time series)** says which
+metric it takes (also in the recovery). **Compute the anomalies** opens a window with a bar
 chart of the z of each step (its value minus the mean of the same part of the year in the reference, divided by its
 standard deviation) with lines at ± the threshold, the table of the anomalies and the table of the episodes
 (consecutive steps beyond the threshold with the same sign: start, end, steps, peak, intensity and mean z), with
@@ -632,8 +638,8 @@ ID)**; **Earth Engine ID** `IDAHO_EPSCOR/TERRACLIMATE` and **Read**; **Band** `p
 (collection)**; **Unit (UDUNITS)** `mm month-1` (**Read** gives `mm`, those of each month); **Period** `1991-01-01` –
 `2020-12-31`. **Compute the time series** with **Step** `Monthly` gives the precipitation of each month and, in
 **Trends (Mann-Kendall and Sen)**, **Parts of the year** `Months` tells whether that of each month has changed. The
-annual precipitation (the sum of the 12 months of each year) needs the metric `sum`, which the plugin does not offer:
-compute it in [Python](Python-package#13-other-earth-engine-data-by-its-id),
+annual precipitation (the sum of the 12 months of each year) needs the metric `sum`, which the plugin does not offer
+for the data by their ID (it does for PRECIP of the catalog, also of TerraClimate): compute it in [Python](Python-package#13-other-earth-engine-data-by-its-id),
 [R](R-package#9-other-earth-engine-data-by-its-id), the [command line](Command-line#other-earth-engine-data-by-its-id)
 or with the [assistant](Assistant#other-earth-engine-data).
 

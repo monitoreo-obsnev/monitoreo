@@ -601,6 +601,15 @@ def _trend_test(args):
 		        "trend added back (one year less); Sen's slope of the yearly values"}[test]
 
 
+def warnings_line(warned, translate=None):
+	"""The warnings WARNED ([texts]) of a result in one text: with several, a bullet before each, so that they do not read
+	as one sentence. TRANSLATE gives each one in another language, or None if it has no translation."""
+	texts = [str(w) for w in warned if w]
+	if translate:
+		texts = [translate(w) or w for w in texts]
+	return texts[0] if len(texts) == 1 else ' '.join(f'• {w}' for w in texts)
+
+
 def item_facts(tool, args, result=None, names=None):
 	"""How a result was computed: [(label, text)] in English."""
 	result = result if isinstance(result, dict) else {}
@@ -648,7 +657,7 @@ def item_facts(tool, args, result=None, names=None):
 		facts.append((label, period_text(args['other_start'], args['other_end']) + season_text(args.get('season'))))
 	warned = result.get('warnings') if isinstance(result.get('warnings'), list) else []
 	if any(warned):  # days of the period without images of its data (monitoreo.coverage)
-		facts.append(('Warnings', ' '.join(str(w) for w in warned if w)))
+		facts.append(('Warnings', warnings_line(warned)))
 	if tool in ('time_series', 'trend_table', 'compare_series', 'trend_map', 'download_trend', 'timelapse',
 	            'image_count', 'recovery_metrics', 'anomalies') or (tool == 'area_by_class' and args.get('trend')):
 		step = args.get('step') or ('annual' if 'trend' in tool or tool in ('timelapse', 'area_by_class', 'image_count')

@@ -112,6 +112,13 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): The map of the recovery leaves them out too.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning when the snow cover frequency (SCF) of a season, a year or a month has data in only a part of its days, and another one when the period cuts the first or the last year of an annual series without a season, of the SCD, the SCF or a sum. They are not left out.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warnings of the incomplete sums name the variable («The sum of PRECIP (TerraClimate) over...»).
+- **Assistant** (fix): The map beside a series has its metric, and its title and legend say it: with annual totals, the map is the total of the last whole year, not the mean of the 8 days.
+- **QGIS plugin, Earth Engine app**: The metric Sum for the evapotranspiration, the precipitation and the water balance of TerraClimate (ET, PRECIP, PET, AET, CWD), so that the parameters of an annual total apply.
+- **QGIS plugin** (fix): Several warnings come one per line, not joined in one paragraph.
+- **QGIS plugin**: The recovery and the anomalies show the metric they take from Time series.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The charts of the totals draw the incomplete steps, such as the current year, as hollow diamonds or bars with a note, and the CSV marks them in its column `partial`.
+- **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
+- **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
 - **Field app**: Version 0.5.16, with the changes above.
 
 ### [v0.3.159](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.159) · 2026-12-26 · package 0.3.169

@@ -152,6 +152,8 @@ Con el [servidor MCP](MCP), [Python](Python), la [línea de comandos](Línea-de-
 GeoTIFF y los CSV de `download_trend`, `download_comparison`, `download_image`, `burn_severity`, `time_series`,
 `trend_table` y `compare_series` y las figuras de los mapas (de `map_figure`, o de `map_layer` con `figure`; un PNG, PDF o
 SVG sin su llamada se publica también como figura), con los PNG de sus gráficos y cualquier otro fichero (un PDF).
+Un fichero que no está en el registro del servidor MCP necesita a su lado su `<fichero>.parameters.json` (todas las herramientas lo guardan con el
+resultado): de él salen el título, la variable, la unidad y los datos. Sin él, `monitoreo publish` avisa.
 El [color verdadero](Conceptos#color-verdadero-rgb-de-las-imágenes) de `download_rgb` todavía no se puede publicar (el
 visor colorea una banda de un GeoTIFF con una rampa, no tres bandas como colores): `monitoreo publish` lo rechaza, así
 que déjalo fuera del informe; su GeoTIFF y su README se quedan en el ordenador.

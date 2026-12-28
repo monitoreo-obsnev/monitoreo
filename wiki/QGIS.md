@@ -246,6 +246,11 @@ valores: activa **Identificar objetos** (*Identify Features*) y pulsa en el mapa
   `Coefficient of variation (%)` (100 × desviación típica / media; ver
   [Conceptos](Conceptos#desviación-típica-y-coeficiente-de-variación)). P. ej. cuánto cambia el NDVI medio de un año a
   otro: Metric `Mean`, `Each year, then between years`, Metric between years `Coefficient of variation (%)`.
+- **Sum** (suma) está en las listas de la métrica de las imágenes (no en **Metric between years** ni en el estadístico)
+  solo con las variables cuya suma es un total: la evapotranspiración (ET), la precipitación (PRECIP) y, del balance
+  hídrico de TerraClimate, la evapotranspiración potencial y la real (PET, AET) y el déficit hídrico climático (CWD).
+  P. ej. el total anual: **Step** `Annual` y **Metric of each step** `Sum`; en un mapa, Metric `Sum`, `Each year, then
+  between years`, Metric between years `Mean`. La suma de las demás (NDVI, temperatura, agua del suelo) no significa nada.
 
 **Layer** (capa) elige qué añade **Add the layer to the map**: el **Index** (el mapa de la variable, como arriba), su
 **True colour (RGB)** (color verdadero) o **Both** (ambos). El color verdadero es un GeoTIFF temporal con las bandas
@@ -541,7 +546,8 @@ fotogramas. Las capas fijas (elevación, pendiente, TWI, WorldClim, ecorregiones
 
 ¿Fue el verano de un año anormalmente seco? El grupo **Standardized anomalies (z)**, con el **Step**, la **Metric of
 each step** y el **Statistic of the region** de **Time series**: un **Reference period** (periodo de referencia) dentro
-del periodo (al menos 3 años; vacío: todo el periodo) y un **Threshold |z|** (umbral, 1,5 por defecto). **Compute the
+del periodo (al menos 3 años; vacío: todo el periodo) y un **Threshold |z|** (umbral, 1,5 por defecto). La línea
+**Metric: ... (from Time series)** dice qué métrica toma (también en la recuperación). **Compute the
 anomalies** abre una ventana con un gráfico de barras de la z de cada paso (su valor menos la media de la misma parte
 del año en la referencia, dividido por su desviación típica) con líneas en ± el umbral, la tabla de las anomalías y la
 de los episodios (pasos seguidos más allá del umbral con el mismo signo: inicio, fin, pasos, pico, intensidad y z
@@ -650,7 +656,8 @@ its ID)**; **Earth Engine ID** `IDAHO_EPSCOR/TERRACLIMATE` y **Read**; **Band** 
 (collection)**; **Unit (UDUNITS)** `mm month-1` (**Read** da `mm`, los de cada mes); **Period** `1991-01-01` –
 `2020-12-31`. **Compute the time series** con **Step** `Monthly` da la precipitación de cada mes y, en **Trends
 (Mann-Kendall and Sen)**, **Parts of the year** `Months` dice si la de cada mes ha cambiado. La precipitación anual (la
-suma de los 12 meses de cada año) necesita la métrica `sum`, que el complemento no ofrece: calcúlala en
+suma de los 12 meses de cada año) necesita la métrica `sum`, que el complemento no ofrece con
+los datos por su ID (sí con PRECIP del catálogo, también de TerraClimate): calcúlala en
 [Python](Python#13-otros-datos-de-earth-engine-por-su-id), [R](R#9-otros-datos-de-earth-engine-por-su-id), la
 [línea de comandos](Línea-de-comandos#otros-datos-de-earth-engine-por-su-id) o con el
 [asistente](Asistente#otros-datos-de-earth-engine).

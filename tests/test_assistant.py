@@ -11,7 +11,7 @@ import threading
 
 import pytest
 
-from monitoreo import assistant, maps, report, services
+from monitoreo import assistant, maps, report, services, timeseries
 from monitoreo.steps import MAX_MAP_STEPS, UNITS, map_steps
 
 TOOLS = [
@@ -137,8 +137,8 @@ def test_the_model_does_not_get_the_results(monkeypatch):
 	assert shown['legend']['palette'] == MAP['palette'] and shown['title'] == result['title']  # the list of maps
 	assert result['title'].endswith(' · Sierra Nevada (Parque Nacional)')  # the region, in the titles
 	assert a.mapped == ('map_layer', {'region': {'wdpa_id': 389011}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
-	                                  'start': ARGS['start'], 'end': ARGS['end'], 'metric': 'median', 'quick': False,
-	                                  'preview': False})  # its colours from its percentiles 1 and 99, without PNG
+	                                  'start': ARGS['start'], 'end': ARGS['end'], 'metric': 'mean', 'quick': False,
+	                                  'preview': False})  # the metric of the series; its colours from its percentiles 1 and 99, without PNG
 	assert a.map_of(1)[1]['args'] == {k: v for k, v in a.mapped[1].items() if k not in ('quick', 'preview')}
 
 
@@ -272,7 +272,7 @@ def test_map_heading():
 	card = a.map_card(m)
 	assert card['title'] == 'NDVI series'
 	assert card['heading'] == ('Map of Normalized Difference Vegetation Index (NDVI, Sentinel-2), 2024 · Sierra Nevada '
-	                           '(Parque Nacional)')
+	                           '(Parque Nacional) · median of the images')
 	fixed = a.map_card({'tool': 'map_layer', 'args': {'region': {'bbox': [0, 0, 1, 1]}, 'variable': 'SLOPE',
 	                                                  'sensor': 'Copernicus'}, 'result': MAP, 'title': 'Slope'})
 	assert fixed['heading'].startswith('Map of Slope (SLOPE, Copernicus) · ')
@@ -1375,10 +1375,10 @@ def test_map_and_pixel():
 	assert shown['steps_label'] == 'Date'
 	assert shown['steps'][0] == {'key': '2018-01-01/2018-01-31', 'label': 'Jan 2018'}
 	assert a.results[0]['map']['args']['start'] == '2024-01-01'  # the last year of the period, which is longer
-	assert px['value'] == 0.42 and calls[0][1]['metric'] == 'median' and calls[0][1]['start'] == '2024-01-01'
+	assert px['value'] == 0.42 and calls[0][1]['metric'] == 'mean' and calls[0][1]['start'] == '2024-01-01'
 	assert calls[1][1]['start'] == '2018-01-01'  # the series of the pixel, over the whole period
 	assert calls[1][0] == 'time_series' and calls[1][1]['step'] == 'monthly'  # 7 years, but monthly as the result
-	assert calls[1][1]['metric'] == 'median'  # that of the map shown, so that its value and the series agree
+	assert calls[1][1]['metric'] == 'mean'  # that of the map shown, so that its value and the series agree
 
 	# the map of a month, with the colours of that of the result; its pixel, and its tiles again
 	async def step():
@@ -1694,11 +1694,12 @@ def test_series_and_fixed_image_of_earth_engine(tmp_path):
 
 	a, shown, step = asyncio.run(series())
 	same = {'region': region, **TERRACLIMATE}
-	assert a.calls[0] == ('map_layer', {**same, 'start': '2020-01-01', 'end': '2020-12-31', 'metric': 'median',
+	assert a.calls[0] == ('map_layer', {**same, 'start': '2020-01-01', 'end': '2020-12-31', 'metric': 'sum',
+	                                    'temporal': 'monthly', 'interannual': 'mean',  # the mean of the monthly sums
 	                                    'quick': False, 'preview': False})
 	assert shown['title'].startswith('Monthly time series of IDAHO_EPSCOR/TERRACLIMATE pr')
 	assert shown['heading'].startswith('Map of IDAHO_EPSCOR/TERRACLIMATE pr, 2020')
-	assert len(shown['steps']) == 36 and shown['main'] == 'Last year of the period (2020)'
+	assert len(shown['steps']) == 36 and shown['main'] == 'Interannual value: mean of the months (2020)'
 	assert a.calls[1] == ('map_layer', {**same, 'start': '2019-03-01', 'end': '2019-03-31', 'metric': 'sum',
 	                                    'quick': False, 'preview': False})
 	assert step['title'].startswith('Map of IDAHO_EPSCOR/TERRACLIMATE pr, ')
@@ -1784,7 +1785,8 @@ def test_several_bands_of_earth_engine():
 	                                       'bands aet and def on each pixel; values × 0.1 + 0 (each band, before the '
 	                                       'sum); unit mm')
 	same = {k: args[k] for k in ('region', 'collection', 'band', 'band_reducer', 'band_scale', 'unit')}
-	assert a.calls[0] == ('map_layer', {**same, 'start': '2020-01-01', 'end': '2020-12-31', 'metric': 'median',
+	assert a.calls[0] == ('map_layer', {**same, 'start': '2020-01-01', 'end': '2020-12-31', 'metric': 'sum',
+	                                    'temporal': 'monthly', 'interannual': 'mean',  # the mean of the monthly sums
 	                                    'quick': False, 'preview': False})
 	assert a.calls[1][1]['band'] == ['aet', 'def'] and a.calls[1][1]['band_reducer'] == 'sum'
 	assert shown['heading'].startswith('Map of IDAHO_EPSCOR/TERRACLIMATE sum of aet, def, 2020')
@@ -3589,3 +3591,67 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
 	assert "el('dd', {text: v, translate: 'no'})" in page and "el('td', {text: v ?? '–', translate: 'no'})" in page
 	assert "text: o.textContent" not in page
+
+
+def _series_map(args, today=None):
+	"""The call of the map beside a time series of ARGS, and what the page shows of it."""
+	calls = []
+
+	class Maps(FakeAssistant):
+		async def call(self, name, args):
+			calls.append((name, args))
+			return None, [json.dumps({**MAP, 'min': 8.1, 'max': 16.2, 'palette': ['#000000', '#ffffff'],
+			                          'unit': '[kg/m²]'})], []
+
+	a = Maps({**assistant.DEFAULTS, 'project': 'p'})
+	a.results.append({'id': 1, 'tool': 'time_series', 'args': args, 'result': SERIES, 'image': None, 'title': 'Series'})
+	shown = asyncio.run(a.period_map(a.results[0]))
+	return calls[0][1], shown
+
+
+ET = {'region': {'wdpa_id': 389011}, 'variable': 'ET', 'sensor': 'Modis', 'start': '2019-01-01', 'end': '2024-12-31'}
+
+
+def test_the_map_beside_a_series_has_its_metric():
+	"""Beside a series of annual sums, the map was the median of the images: typical 8-day values (8.1 to 16.2 kg/m²)
+	beside annual totals of some 600, and nothing said it."""
+	call, shown = _series_map({**ET, 'step': 'annual', 'metric': 'sum'})
+	assert (call['metric'], call['start'], call['end']) == ('sum', '2024-01-01', '2024-12-31')
+	assert shown['heading'].endswith(' · sum of the images') and shown['heading_es'].endswith(' · suma de las imágenes')
+	assert shown['legend']['metric'] == 'Sum of the images' and shown['legend']['metric_es'] == 'Suma de las imágenes'
+	# the totals of each month: their mean over the last year, not the total of the year
+	call, shown = _series_map({**ET, 'step': 'monthly', 'metric': 'sum'})
+	assert (call['metric'], call['temporal'], call['interannual']) == ('sum', 'monthly', 'mean')
+	assert shown['legend']['metric'] == 'Mean of the monthly values (sum of the images)'
+	assert shown['legend']['metric_es'] == 'Media de los valores mensuales (suma de las imágenes)'
+	# the default of a series is the mean, not the median of a map
+	call, shown = _series_map({**ET, 'step': 'monthly'})
+	assert call['metric'] == 'mean' and 'temporal' not in call and shown['legend']['metric'] == 'Mean of the images'
+
+
+def test_the_map_beside_annual_sums_is_that_of_the_last_whole_year():
+	"""The year that is not over, or whose data end inside it, would be a lower total, and the last 12 months are not one of
+	the values of the series."""
+	call, _ = _series_map({**ET, 'variable': 'PRECIP', 'sensor': 'TerraClimate', 'start': '2015-01-01',
+	                       'end': '2025-06-30', 'step': 'annual', 'metric': 'sum'})  # its data end in December 2024
+	assert (call['start'], call['end']) == ('2024-01-01', '2024-12-31')
+	call, _ = _series_map({**ET, 'variable': 'SCD', 'start': '2015-01-01', 'end': '2024-12-31', 'step': 'annual',
+	                       'season': ['10-01', '05-31']})  # its only metric: days
+	assert (call['metric'], call['start'], call['end']) == ('days', '2023-10-01', '2024-05-31')
+	call, _ = _series_map({**ET, 'variable': 'SCD', 'start': '2024-02-01', 'end': '2024-03-31', 'step': 'annual',
+	                       'season': ['10-01', '05-31']})  # no whole season: the period, as before
+	assert (call['start'], call['end']) == ('2024-02-01', '2024-03-31')
+
+
+@pytest.mark.parametrize('step, start, end, first, last', [
+	('monthly', '2020-01-01', '2025-02-28', '2024-03-01', '2025-02-28'),
+	('monthly', '2020-01-01', '2025-06-15', '2024-06-01', '2025-05-31'),  # the half June at the end is left out
+	('monthly', '2025-01-20', '2025-06-30', '2025-02-01', '2025-06-30'),
+	('16-day', '2020-01-01', '2025-06-25', '2024-07-11', '2025-06-25')])  # a step of its grid (25 June 2024 is before)
+def test_the_map_beside_the_totals_of_the_months_has_whole_steps(step, start, end, first, last):
+	"""The mean of the totals of the months: a month cut by the period would lower it."""
+	m = assistant.series_metric({'variable': 'PRECIP', 'sensor': 'ERA5-Land', 'start': start, 'end': end, 'step': step,
+	                             'metric': 'sum'})
+	steps = timeseries.bins(services.make_spec('PRECIP', 'ERA5-Land', start, end, metric='sum'), step)
+	assert (m['start'], m['end']) == (first, last)
+	assert first in [a for a, _ in steps]

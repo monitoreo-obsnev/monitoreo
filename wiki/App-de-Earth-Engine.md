@@ -148,6 +148,8 @@ CSV). Con
   lista de sus fechas, y **Download the
   GIF** prepara un enlace para descargarlo (sin las fechas escritas: el GIF de las demás herramientas las lleva). Ver
   [Conceptos](Conceptos#animaciones-timelapses).
+- **Suma** (**Sum**), en las listas de la métrica de las imágenes, sale solo con ET, PRECIP, PET, AET y CWD, cuya suma es
+  un total (p. ej. **Step** anual y **Sum**, el total de cada año). Ver [Conceptos](Conceptos#clima-precipitación-temperatura-y-balance-de-agua).
 - **Time series**: **Step**, **Metric of each step**, **Statistic of the region**, **A line per year, over the days of
   the year** (una línea por año, para comparar los años: un gráfico por cada polígono, y el año y el día del año en el
   CSV) y **Compute the time series**. Los días de nieve (SCD) salen con una barra por paso y su tabla debajo (región,

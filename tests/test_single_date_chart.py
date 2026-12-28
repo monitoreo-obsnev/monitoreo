@@ -13,7 +13,7 @@ import pytest
 pytestmark = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 
 UI = Path(__file__).resolve().parents[1] / 'gee' / 'ui.js'
-FUNCTIONS = ('dateCell', 'dateAxis', 'regionsOf', 'seriesColour', 'coloured', 'hollowStyle', 'seriesChart', 'countChart')
+FUNCTIONS = ('dateCell', 'dateAxis', 'regionsOf', 'seriesColour', 'coloured', 'isMarked', 'hollowStyle', 'seriesChart', 'countChart')
 
 
 def _function(source, name):
@@ -24,7 +24,8 @@ def _function(source, name):
 def _chart(call, rows, days=False):
 	source = UI.read_text(encoding='utf-8')
 	script = '\n'.join(_function(source, n) for n in FUNCTIONS) + """
-var mo = {isDays: function () { return %s; }, hollow: function (r) { return r.value !== null && r.coverage < 0.5; }},
+var mo = {isDays: function () { return %s; }, hollow: function (r) { return r.value !== null && r.coverage < 0.5; },
+	partial: function (r) { return r.value !== null && Boolean(r.partial); }},
 	state = {}, SERIES_COLOURS = ['#3366cc', '#dc3912'];
 function t(x) { return x; }
 function axisTitle() { return ''; }

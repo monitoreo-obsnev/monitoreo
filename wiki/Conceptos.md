@@ -1007,6 +1007,10 @@ no de una parcela. No tienen filtros por píxel.
   mayo de 2025 tiene 3 de sus 8 meses. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
   último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
   temporada.
+  En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
+  hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
+  algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan
+  los últimos meses.
 
 ```python
 mo.time_series({'wdpa_id': 389011}, 'PRECIP', 'ERA5-Land', '1991-01-01', '2020-12-31', step='annual', metric='sum')

@@ -493,7 +493,14 @@ monitoreo trend-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2
     --season 06-01 09-30 --alpha 0.05 --out ndvi_trend.tif
 monitoreo compare-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-01-01 --end 2009-12-31 \
     --other-start 2020-01-01 --other-end 2024-12-31 --out ndvi_difference.tif
+# the mean of the annual totals of each period, and their difference
+monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2016-01-01 --end 2020-12-31 \
+    --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_difference.tif
 ```
+
+`compare-map` takes `--step annual` as `compare` does: the metric of each year and then the mean of the years (the same
+as `--temporal annual`). The steps `monthly` and `16-day` give a row for each part of the year in `compare`, which one
+map cannot have: the error says what to give instead (`--temporal monthly`, or a `--season`).
 
 Every command with dates takes `--season MM-DD MM-DD`: only those days of each year (e.g. `06-01 09-30`, the summer,
 or `12-01 02-28`, a winter across the new year).
