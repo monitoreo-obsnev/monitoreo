@@ -1007,7 +1007,8 @@ region, not of a plot. They have no pixel filters.
   adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
   pixels keep on average less than 95 % of their images has a warning and `partial` 1 in its row and in the CSV; the
   standardized anomalies, the recovery, the trends and the comparisons leave it out, and their maps do so on each pixel.
-  The map of a sum only has a warning. The 95 % is a convention of MonitorEO. Use the mean, which does not grow with the
+  The map of a sum, and the comparison of the sums of two whole periods
+  (`temporal='period'`), only have a warning. The 95 % is a convention of MonitorEO. Use the mean, which does not grow with the
   number of images, or turn the filters off if the images are good without them.
 
 ```python

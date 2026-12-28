@@ -215,7 +215,7 @@ def _nothing(m):
 _ADVICE = r' Use the mean, or turn the filters off if the images are good without them\.'
 _ADVICE_ES = ' Usa la media, o quita los filtros si las imágenes son buenas sin ellos.'
 _FILTER_NAMES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles',
-                 'view zenith angle': 'ángulo cenital de visión'}
+                 'view zenith angle': 'ángulo cenital de visión', 'clouds of the scene': 'nubes de la escena'}
 
 
 def _filters(text):
@@ -258,9 +258,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 rf'removed the others, so it is lower than the total(?:(?P<out>: it is left out\.)|: do not read it as a decrease\.){_ADVICE}',
 	 _filtered_sum),
 	(rf'The sum of (?P<v>.+) leaves out, on each pixel, the steps in which the pixel filters? \((?P<f>[^)]+)\) removed more '
-	 rf'than (?P<p>\d+%) of the images\.{_ADVICE}',
+	 rf'than (?P<p>\d+%) of the images: a pixel without enough steps left has no value\.{_ADVICE}',
 	 lambda m: f"La suma de {m['v']} deja fuera, en cada píxel, los pasos en los que {_filters(m['f'])} más del "
-	           f"{m['p'][:-1]} % de las imágenes.{_ADVICE_ES}"),
+	           f"{m['p'][:-1]} % de las imágenes: un píxel al que no le quedan pasos suficientes no tiene valor.{_ADVICE_ES}"),
 	(rf'The sum of (?P<v>.+) adds only the images that the pixel filters? \((?P<f>[^)]+)\) left on each pixel, so it is lower '
 	 rf'than the total where more were removed\.{_ADVICE}',
 	 lambda m: f"La suma de {m['v']} solo suma las imágenes que quedan en cada píxel ({_filters(m['f'])} las demás), así que "

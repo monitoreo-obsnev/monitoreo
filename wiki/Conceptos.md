@@ -1022,7 +1022,8 @@ no de una parcela. No tienen filtros por píxel.
   MODIS) solo suma las imágenes que dejan en cada píxel, así que un año nublado parece un año bajo. En una serie temporal,
   un paso cuyos píxeles conservan de media menos del 95 % de sus imágenes tiene un aviso y `partial` 1 en su fila y en el
   CSV; las anomalías estandarizadas, la recuperación, las tendencias y las comparaciones lo dejan fuera, y sus mapas lo
-  hacen en cada píxel. El mapa de una suma solo tiene un aviso. El 95 % es una convención de MonitorEO. Usa la media, que
+  hacen en cada píxel. El mapa de una suma, y la comparación de las sumas de dos periodos
+  enteros (`temporal='period'`), solo tienen un aviso. El 95 % es una convención de MonitorEO. Usa la media, que
   no crece con el número de imágenes, o quita los filtros si las imágenes son buenas sin ellos.
 
 ```python

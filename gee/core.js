@@ -2205,12 +2205,16 @@ var MonitorEO = (function () {
 		var out = FILTERS.filter(function (f) { return on[f] && !(f === 'water' && fixed); });
 		if (snowNdsiOf(e, s.quality) !== null && out.indexOf('snow') < 0) out.push('snow');
 		if (viewZenithOf(e, s.quality) !== null) out.push('view_zenith');
+		var scene = withQuality(s.quality).scene_clouds;  // whole scenes
+		if (SCENE_CLOUDS[e.sensor] && !fixedFilters(e) && scene !== null && Number(scene) < 100) out.push('scene_clouds');
 		return out;
 	}
 
 	// coverage._filters_text
 	function filtersText(s) {
-		var on = filteredSum(withMetric(s, 'sum')).map(function (f) { return f === 'view_zenith' ? 'view zenith angle' : f; });
+		var on = filteredSum(withMetric(s, 'sum')).map(function (f) {
+			return {view_zenith: 'view zenith angle', scene_clouds: 'clouds of the scene'}[f] || f;
+		});
 		return 'the pixel filter' + (on.length > 1 ? 's' : '') + ' (' + on.join(', ') + ')';
 	}
 
@@ -2220,7 +2224,8 @@ var MonitorEO = (function () {
 		if (!filteredSum(s).length) return null;
 		var e = entryOf(s), name = e.index + ' (' + e.sensor + ')';
 		return noteWarning(leftOut ? 'The sum of ' + name + ' leaves out, on each pixel, the steps in which ' + filtersText(s) +
-			' removed more than ' + Math.round((1 - WHOLE_SUM) * 100) + '% of the images.' + FILTERED_ADVICE :
+			' removed more than ' + Math.round((1 - WHOLE_SUM) * 100) + '% of the images: a pixel without enough steps left has no ' +
+			'value.' + FILTERED_ADVICE :
 			'The sum of ' + name + ' adds only the images that ' + filtersText(s) + ' left on each pixel, so it is lower than ' +
 			'the total where more were removed.' + FILTERED_ADVICE);
 	}
@@ -3227,6 +3232,7 @@ var MonitorEO = (function () {
 		for (k in s.quality || {}) out.quality[k] = s.quality[k];
 		FILTERS.forEach(function (f) { out.quality[f] = false; });
 		out.quality.snow_ndsi = null;
+		out.quality.scene_clouds = null;
 		out.quality.view_zenith = 'off';
 		if (noViewZenith(entryOf(s))) delete out.quality.view_zenith;
 		out.where = null;
@@ -4305,8 +4311,9 @@ var MonitorEO = (function () {
 	}
 
 	// ee.List of the days with images ('YYYY-MM-dd') of the period of S, to evaluate: then dailyBins
-	function dailyDays(s, region) {
-		checkSpecStep(s, 'daily');  // the snow melt-out day: one per year (timeseries.table)
+	// (METRIC: that of the steps, if it is not that of S)
+	function dailyDays(s, region, metric) {
+		checkSpecStep(s, 'daily', metric);  // the snow melt-out day: one per year (timeseries.table)
 		var wins = windows(s.period, s.season);
 		var col = collection(s, region).filter(dateFilter(wins));
 		return col.aggregate_array('system:time_start').map(function (t) {
@@ -7116,6 +7123,7 @@ var MonitorEO = (function () {
 					n_images: a.n_images === undefined ? null : a.n_images};
 				var cover = lower(a.coverage, c.coverage);
 				if (cover !== null) row.coverage = cover;
+				if (a.partial || c.partial) row.partial = 1;  // the total of one of them is incomplete
 				out.push(row);
 			}
 		});

@@ -591,7 +591,7 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None):
 
 def _filters_text(spec):
 	from . import variable
-	names = {'view_zenith': 'view zenith angle'}
+	names = {'view_zenith': 'view zenith angle', 'scene_clouds': 'clouds of the scene'}
 	on = [names.get(f, f) for f in variable.filtered_sum(variable.with_metric(spec, 'sum'))]
 	return f"the pixel filter{'s' if len(on) > 1 else ''} ({', '.join(on)})"
 
@@ -610,7 +610,10 @@ def mark_partial(spec, rows, steps, left=(), left_out=False):
 		dates = {str(r['date'])[:10] for r in low}
 		some = len({(r['region'], str(r['date'])[:10]) for r in low}) < len(
 			{(r['region'], str(r['date'])[:10]) for r in rows if str(r['date'])[:10] in dates})
-		_warn(f"The sum of {_name_of(spec)} over {_step_names([s for s in steps if s[0] in dates])} adds only a part of its "
+		# without STEPS (the days with images), those of the rows
+		named = [s for s in steps if s[0] in dates] or [
+			(d, (dt.date.fromisoformat(d) + dt.timedelta(days=1)).isoformat()) for d in sorted(dates)]
+		_warn(f"The sum of {_name_of(spec)} over {_step_names(named)} adds only a part of its "
 		      f"images{' in some regions' if some else ''} ({min(r['observed'] for r in low):.0%} of those of each pixel in the "
 		      f"lowest): {_filters_text(spec)} removed the others, so it is lower than the total"
 		      f"{': it is left out.' if left_out else ': do not read it as a decrease.'}{FILTERED_ADVICE}")
@@ -628,7 +631,7 @@ def filtered_warning(spec, left_out=False):
 		return None
 	if left_out:
 		return _warn(f'The sum of {_name_of(spec)} leaves out, on each pixel, the steps in which {_filters_text(spec)} removed '
-		             f'more than {1 - WHOLE_SUM:.0%} of the images.{FILTERED_ADVICE}')
+		             f'more than {1 - WHOLE_SUM:.0%} of the images: a pixel without enough steps left has no value.{FILTERED_ADVICE}')
 	return _warn(f'The sum of {_name_of(spec)} adds only the images that {_filters_text(spec)} left on each pixel, so it is '
 	             f'lower than the total where more were removed.{FILTERED_ADVICE}')
 

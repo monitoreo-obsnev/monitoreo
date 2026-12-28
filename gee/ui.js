@@ -3961,7 +3961,7 @@
 			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true, null, step);  // incomplete totals, left out
 			return go(mo.seriesBins(s, step));
 		}
-		mo.dailyDays(s, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
+		mo.dailyDays(s, state.region.geometry(), state.stepMetric).evaluate(guardedAsync(id, function (days) {
 			go(mo.dailyBins(days));
 		}));
 	}
@@ -4086,7 +4086,7 @@
 				left = mo.partialSums(s, mo.seriesBins(s, state.step), state.stepMetric, false, null, state.step);
 				return go(s, mo.seriesBins(s, state.step), regions, ring);
 			}
-			mo.dailyDays(s, (regions || state.region).geometry()).evaluate(guardedAsync(id, function (days) {
+			mo.dailyDays(s, (regions || state.region).geometry(), state.stepMetric).evaluate(guardedAsync(id, function (days) {
 				go(s, mo.dailyBins(days), regions, ring);
 			}));
 		}

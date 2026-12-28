@@ -930,6 +930,10 @@ def filtered_sum(spec):
 		on.append('snow')
 	if sensors.view_zenith_of(entry, quality) is not None:
 		on.append('view_zenith')
+	scene = (quality or {}).get('scene_clouds')
+	if entry['sensor'] in sensors.SCENE_CLOUDS and sensors.fixed_filters(entry) is None and scene is not None and \
+			float(scene) < 100:  # whole scenes
+		on.append('scene_clouds')
 	return on
 
 
@@ -938,7 +942,8 @@ def unfiltered(spec, region, res):
 	take none out of its sum (filtered_sum)."""
 	if not filtered_sum(spec):
 		return None
-	off = dict(spec.get('quality') or {}, **{f: False for f in sensors.FILTERS}, snow_ndsi=None, view_zenith='off')
+	off = dict(spec.get('quality') or {}, **{f: False for f in sensors.FILTERS}, snow_ndsi=None, scene_clouds=None,
+	           view_zenith='off')
 	if sensors.no_view_zenith(entry_of(spec)):
 		off.pop('view_zenith')
 	return collection(dict(spec, quality=off, where=None, exclude_landcover=None), region, res)

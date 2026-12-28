@@ -9,7 +9,7 @@ import subprocess
 
 import pytest
 
-from monitoreo import catalog, composite, coverage, sensors, services, timeseries, warnings_es
+from monitoreo import catalog, composite, control, coverage, sensors, services, timeseries, warnings_es
 from monitoreo import variable as variables
 
 pytestmark = pytest.mark.filterwarnings('ignore')
@@ -81,7 +81,8 @@ def test_the_gap_filled_images_have_no_filter_of_clouds():
 def test_the_pixel_filters_of_a_sum_are_those_of_the_app():
 	specs = [_spec(i, s, quality=q) for i, s in (
 		('NDVI', 'Modis'), ('NDVI', 'Sentinel-2'), ('NDVI', 'Landsat'), ('LST', 'Modis'), ('ET', 'Modis'), ('LAI', 'Modis'),
-		('NDWI', 'Modis'), ('PRECIP', 'CHIRPS')) for q in ({}, OFF, {'water': 'permanent'})]
+		('NDWI', 'Modis'), ('PRECIP', 'CHIRPS')) for q in (
+			{}, OFF, {'water': 'permanent'}, dict(OFF, scene_clouds=20), {'scene_clouds': 100})]
 	assert _app('out = given.map(function (g) { return mo.filteredSum(mo.spec(g)); });', [_of(s) for s in specs]) == [
 		variables.filtered_sum(s) for s in specs]
 
@@ -123,6 +124,35 @@ def test_a_sum_without_all_its_images_is_marked(left_out, left):
 	given = {'spec': _of(spec), 'rows': ROWS, 'steps': YEARS, 'left': left, 'out': left_out}
 	assert _app('out = [mo.markPartial(mo.spec(given.spec), given.rows, given.steps, given.left, given.out), '
 	            'mo.notes().warnings];', given) == [rows, list(notes.warnings)]
+
+
+def test_the_scenes_left_out_by_their_clouds_count_as_missing():
+	spec = _spec('NDVI', 'Landsat', quality=dict(OFF, scene_clouds=20))
+	assert variables.filtered_sum(spec) == ['scene_clouds']
+	with coverage.collect() as notes:
+		coverage.filtered_warning(spec)
+	assert 'the pixel filter (clouds of the scene)' in notes.warnings[0]
+	assert 'el filtro por píxel (nubes de la escena) quitó' in warnings_es.spanish(notes.warnings[0])
+
+
+def test_a_daily_sum_names_its_days():
+	with coverage.collect() as notes:
+		coverage.mark_partial(_spec('NDVI', 'Sentinel-2'), [dict(ROWS[0], date='2019-05-03')], [])
+	assert 'over 2019-05-03 to 2019-05-03 adds only' in notes.warnings[0] and warnings_es.spanish(notes.warnings[0])
+
+
+def test_the_app_refuses_the_days_of_a_sum_whose_spec_has_another_metric():
+	spec = _of(_spec(metric='mean'))
+	assert 'covers 8 days' in _app(
+		"try { mo.dailyDays(mo.spec(given), null, 'sum'); } catch (e) { out = e.message; }", spec)
+
+
+def test_the_difference_with_the_control_of_an_incomplete_sum_is_marked():
+	rows = [{'region': 'affected', 'date': '2019-01-01', 'value': 5.0, 'n_images': 3},
+	        {'region': 'control', 'date': '2019-01-01', 'value': 6.0, 'n_images': 3, 'partial': 1}]
+	assert control.difference_rows(rows)[0]['partial'] == 1
+	assert _app('out = mo.ringDifference(given)[0].partial;', rows) == 1
+	assert 'partial' not in control.difference_rows([dict(r, partial=None) for r in rows])[0]
 
 
 def test_the_rows_of_a_whole_sum_stay_as_they_are():
