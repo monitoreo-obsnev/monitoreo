@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from monitoreo import catalog, control
+from monitoreo import catalog, control, services
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 node = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
@@ -45,6 +45,9 @@ process.stdout.write(JSON.stringify({
 	}),
 	nothing: attempt(function () { return mo.ringOf({ha: {affected: 1, control: 2}, match: {ELEVATION: {}}}, opts); }),
 	empty: attempt(function () { return mo.ringOf({ha: {affected: 120.5, control: null}, match: {}}, opts); }),
+	texts: input.texts.map(function (x) { return mo.ringPixelsText.apply(null, x); }),
+	gaps: input.gaps.map(function (x) { return mo.ringGapWarning(x[0], x[1]); }),
+	short: input.short.map(function (x) { return mo.shortReference.apply(null, x); }),
 	elevation: mo.findEntry('ELEVATION', 'Copernicus').ref,
 	names: mo.RING_NAMES}));
 """
@@ -58,7 +61,12 @@ CASES = [True, {}, {'gap': 0}, {'gap': '200', 'width': '1000.5'}, {'gap': ' 1e2 
          {'strata': {'elevation_step': '50', 'aspect_classes': 8}}, {'strata': {'aspect_classes': 0}},
          {'strata': {'aspect_classes': '4'}}, {'strata': {'aspect_classes': 3}}, {'strata': {'elevation_step': 0}},
          {'strata': {'elevation_step': 'x'}}, {'strata': {'step': 1}}, {'strata': 'yes'}, {'strata': [1]},
-         {'strata': False, 'match': []}, {'strata': {'elevation_step': 200}, 'match': 'SLOPE'}]
+         {'strata': False, 'match': []}, {'exclude': 'effis'}, {'exclude': ' EFFIS'}, {'exclude': 'x'}, {'exclude': False}, {'strata': {'elevation_step': 200}, 'match': 'SLOPE'}]
+
+TEXTS = [[n, scale, 150, 1500, better] for n in (0, 1, 13, 30) for scale in (30, 463.3127, 11132) for better in (
+	None, control.UNKNOWN, {'gap': 500, 'width': 5000, 'pixels': 53})]
+GAPS = [[150, 30], [150, 500], [0, 463.3127], [500, 500]]
+SHORT = [[years, step, own] for years in (1, 2, 3, 4, 5) for step in ('annual', 'monthly', '16-day') for own in (False, True)]
 
 FRACTIONS = [({0: 50, 1: 30, 2: 20}, {0: 500, 1: 100, 2: 400}), ({0: 50, 1: 47, 2: 3}, {0: 500, 1: 470, 2: 1}),
              ({0: 80, 5: 20}, {0: 100}), ({}, {0: 1}), ({3: 10, 7: 10}, {3: 10, 7: 10}),
@@ -99,7 +107,10 @@ def test_the_core_checks_the_ring_and_its_difference_as_the_package():
 	without_images = [{k: v for k, v in r.items() if k != 'n_images'} for r in _rows()]
 	app = _node(CORE, {'check': CASES, 'difference': [_rows(), without_images, []],
 	                   'fractions': [[{str(k): v for k, v in a.items()}, {str(k): v for k, v in c.items()}]
-	                                 for a, c in FRACTIONS]})
+	                                 for a, c in FRACTIONS], 'texts': TEXTS, 'gaps': GAPS, 'short': SHORT})
+	assert app['texts'] == [control.pixels_text(*x) for x in TEXTS]  # of few pixels, of the gap and of a short reference
+	assert app['gaps'] == [control.gap_warning(*x) for x in GAPS]
+	assert app['short'] == [services._short_reference(*x) if x[0] < services.RECOVERY_FEW_YEARS else None for x in SHORT]
 	for ring, got in zip(CASES, app['check']):
 		assert got == _python(ring), (ring, got)
 	for (a, c), got in zip(FRACTIONS, app['fractions']):  # control.fractions, with the strata as texts in JSON
@@ -192,6 +203,22 @@ out.lines = find(results, 'Chart', function (c) { return c.opts.type === 'LineCh
 out.layers = layers.slice();
 find(results, 'Button', function (w) { return w.opts.label === 'Download CSV'; })[0].opts.onClick();
 out.csv = CSV.filter(function (p) { return p.region === 'affected - control'; });
+// a ring of 9 pixels, and wider ones tried in turn (2000, 3000 and 4000 m...); none with 30 of them; and one without any
+function few(n) {
+	return {features: rows.map(function (r) {
+		var p = JSON.parse(JSON.stringify(r.properties));
+		if (p.region === 'control') p.n_pixels = n;
+		return {properties: p};
+	})};
+}
+function tries(counts) {
+	return counts.reduce(function (a, n) { return a.concat([ringInfo, few(n)]); }, []);
+}
+out.few = [[9, [10, 40, 60]], [9, [1, 1, 1, 1, 1, 1, 1, 1, 1]], [0, [10, 40, 60]], [9, [null, null, null]]].map(function (c) {
+	queue([ringInfo, balance, few(c[0])].concat(c[1][0] === null ? [] : tries(c[1])));
+	button('Compute the time series').opts.onClick();
+	return last().texts;
+});
 out.shown = show('time_series').json.parameters;
 boxes('200')[0].opts.onChange('0');
 CALLS.length = 0;
@@ -294,6 +321,11 @@ def test_the_panel_has_the_ring_in_both_languages():
 	        'elevation of 100 m and 8 sectors of aspect: 33 % of the ring kept, and 0 % of the affected area left '
 	        'out.') in out['series']['texts']
 	assert len(out['csv']) == 12 and all(math.isclose(r['value'], 0.1) for r in out['csv'])
+	better, none, zero, unknown = (' '.join(x) for x in out['few'])
+	assert '9 pixels of ' in better and 'gap 200 and width 3000 (about 40 pixels)' in better
+	assert 'no ring of up to 20000 m has 30' in none and 'no ring of up to' not in unknown
+	assert 'has no pixel of' in zero and 'gap 200 and width 3000' in zero
+	assert 'could not be looked for' in unknown
 	assert out['shown']['ring'] == {'gap': 200, 'width': 1000}
 	assert out['doy'] == ['The control ring is not for the series by day of the year: uncheck one of them.']
 	skipped = tp._not_applied(out['applied'])

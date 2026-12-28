@@ -893,6 +893,8 @@ def fix_args(name, args, tools):
 		ring = out['ring'] if isinstance(out['ring'], dict) else {}
 		if ring.get('exclude') is None:
 			out['ring'] = dict(ring, exclude='effis')
+	if name == 'control_ring' and out.get('exclude') is None and _is_effis(out.get('region')):
+		out['exclude'] = 'effis'
 	return out
 
 

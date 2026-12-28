@@ -1519,12 +1519,18 @@ def _ring(region, ring, analysis_where=None, period=None):
 	if own:
 		found = _other_fires(next((f['geometry'] for f in feats if f['properties']['name'] == 'control'), None),
 		                     own + _effis_ids(opts['exclude']), period)
-		if found and auto:
+		out = bool(found and auto and _fires_ready(found))  # else the ring keeps them, and the warning says so
+		if out:
 			opts = dict(opts, exclude={'effis_id': [f['effis_id'] for f in found]})
 			fc, feats, ha = _zones(region, opts)
-		fires['excluded' if auto else 'fires'] = found or []
+		fires['excluded' if out else 'fires'] = found or []
+		if auto and not out:
+			opts = dict(opts, exclude=None)
 		text = control.fires_text(fires['fires'], fires['excluded'], opts['exclude'],
 		                          'of the period' if period and any(period) else 'of any year')
+		if text:
+			coverage._warn(text, coverage.ControlFiresWarning)
+		text = control.effis_since_text((period or (None,))[0]) if found is not None else None
 		if text:
 			coverage._warn(text, coverage.ControlFiresWarning)
 	gj = {'type': 'FeatureCollection', 'features': [
@@ -1546,6 +1552,22 @@ def _ring(region, ring, analysis_where=None, period=None):
 	                                                     **({'strata': strata} if strata else {})}
 
 
+class EmptyRing(ValueError):
+	"""A control ring without any land."""
+
+
+def _fires_ready(found):
+	"""Whether the perimeters of the burnt areas FOUND (_other_fires) can be had, before they are left out of the ring: they
+	come from another server of EFFIS than their search, one by one; else a ControlFiresWarning."""
+	try:
+		areas.region({'effis_id': [f['effis_id'] for f in found]})
+	except Exception as e:  # never the end of the analysis
+		coverage._warn(f'EFFIS did not give the perimeters of the other fires ({str(e)[:200]}): they were not left out of the '
+		               'control ring', coverage.ControlFiresWarning)
+		return False
+	return True
+
+
 def _zones(region, opts):
 	"""(the ee.FeatureCollection of the affected area REGION and its ring with OPTS (control.zones), its features from
 	Earth Engine, their hectares {affected, control}); ValueError if the ring is empty."""
@@ -1554,7 +1576,7 @@ def _zones(region, opts):
 	feats = timeseries.get_info(fc.map(lambda f: f.set('ha', f.geometry().area(control.MAX_ERROR).divide(1e4))))['features']
 	ha = {f['properties']['name']: f['properties'].get('ha') or 0.0 for f in feats}
 	if not ha.get('control'):
-		raise ValueError('the control ring is empty: give a larger width, a smaller gap, or fewer areas in exclude or a '
+		raise EmptyRing('the control ring is empty: give a larger width, a smaller gap, or fewer areas in exclude or a '
 		                 'larger within')
 	return fc, feats, ha
 
@@ -1583,7 +1605,7 @@ def _other_fires(geometry, known, period=None):
 		found = perimeters.find_burnt_areas(bounds, geometry, None, start, end, None, 1000)
 	except Exception as e:  # anything the network, the answer of EFFIS or GDAL do: never the end of the analysis
 		coverage._warn(f'EFFIS did not answer ({str(e)[:200]}): it is not known whether other fires are inside the control '
-		               'ring; look at them with find_burnt_areas', coverage.ControlFiresWarning)
+		               'ring, and none was looked for to leave it out; look at them with find_burnt_areas', coverage.ControlFiresWarning)
 		return None
 	return [{k: f[k] for k in ('effis_id', 'firedate', 'area_ha')} for f in found if f['effis_id'] not in known]
 
@@ -1657,16 +1679,26 @@ def _strata(region, fc, where, opts):
 def _control_pixels(info, n, scale, better):
 	"""Check the N pixels of SCALE m with data of the control ring of INFO (_ring, which gets 'pixels' and 'scale'):
 	ValueError without any, and ControlPixelsWarnings for fewer than control.MIN_PIXELS and for a gap smaller than the
-	pixel. BETTER() finds a wider ring for the text (_better_ring), only when it is needed."""
+	pixel. BETTER() finds a wider ring for the text (_better_ring), only when it is needed. False when no width has enough
+	of them: the advice to widen the ring or its gap is then of no use."""
 	info.update(pixels=n, scale=scale)
 	if n < control.MIN_PIXELS:
-		text = control.pixels_text(n, scale, info['gap'], info['width'], better())
+		wider = better()
+		text = control.pixels_text(n, scale, info['gap'], info['width'], wider)
 		if not n:
 			raise ValueError(text)
 		coverage._warn(text, coverage.ControlPixelsWarning)
+		if wider is None:
+			return False
 	text = control.gap_warning(info['gap'], scale)
 	if text:
 		coverage._warn(text, coverage.ControlPixelsWarning)
+	return True
+
+
+def _data_count(n, scale, native):
+	"""N pixels of SCALE m as pixels of the data of NATIVE m, when SCALE is finer: repeated, they are not more values."""
+	return timeseries.data_pixels(n, native, scale) if native and scale and scale < native else n
 
 
 def _count_areas(spec, fc, metric, scale, span):
@@ -1676,46 +1708,92 @@ def _count_areas(spec, fc, metric, scale, span):
 	return [f['properties'] for f in timeseries.get_info(got)['features']]
 
 
-def _better_ring(region, info, ring, spec, analysis_where, period, metric, scale, span):
+def _count_grid(spec, fc, metric, grid, res, spans):
+	"""[{region, n_pixels}] of the areas FC, as _count_areas, on the pixels of GRID (RES m) whose centre they hold, those of the
+	map of recovery_map: a row per area and step of SPANS (the years of its reference)."""
+	col = variables.collection(spec, fc.geometry(), res)
+	img = ee.Image.cat([composite.reduce_span(col, metric, a, b).rename(f'n{i}') for i, (a, b) in enumerate(spans)])
+	if len(spans) == 1:  # a single band would be called count
+		img = img.addBands(img.rename('n1'))
+	x, res_x, _, y, _, res_y = grid.geotransform
+	got = timeseries.get_info(img.reduceRegions(fc, ee.Reducer.count().unweighted(), None, grid.crs,
+	                                            [res_x, 0, x, 0, res_y, y], 4))['features']
+	return [{'region': f['properties'].get('name'), 'n_pixels': v} for f in got for k, v in f['properties'].items()
+	        if re.fullmatch(r'n\d+', k)]
+
+
+BETTER_SECONDS = 90  # of the search of a wider ring: only the text of a warning depends on it
+
+
+def _better_ring(region, info, ring, analysis_where, period, scale, count):
 	"""The narrowest ring of control.WIDTHS, wider than that of INFO (_ring, with the options RING) around the affected area
-	REGION, with at least control.MIN_PIXELS pixels of SCALE m of the control with data of SPEC (with the conditions
-	ANALYSIS_WHERE, in its PERIOD) in the step SPAN: {'gap', 'width', 'pixels'}, or None. Its gap is at least the pixel.
-	Each one is matched and counted in Earth Engine, three at a time, without the fires already left out."""
-	from concurrent.futures import ThreadPoolExecutor
+	REGION, with at least control.MIN_PIXELS pixels of SCALE m of the control with data (with the conditions ANALYSIS_WHERE,
+	in its PERIOD): {'gap', 'width', 'pixels'}; None if none has; control.UNKNOWN if some could not be tried, in
+	BETTER_SECONDS or for an error (never the end of an analysis that is already computed). Its gap is at least the pixel.
+	COUNT(areas, conditions of the ring): its pixels in Earth Engine, matched first, three rings at a time, without the
+	fires already left out and without trying those whose whole land is less than MIN_PIXELS pixels."""
+	from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 	gap = max(info['gap'], math.ceil(scale / 50) * 50 if scale > info['gap'] else 0)
 	opts = control.check(ring)
 	if opts['exclude'] == control.EFFIS:
 		opts['exclude'] = {'effis_id': [f['effis_id'] for f in info['excluded']]} if info['excluded'] else None
+	widths = [w for w in control.WIDTHS if w > info['width']]
+	if not widths:
+		return control.UNKNOWN
+	until = time.monotonic() + BETTER_SECONDS
 
-	def count(width):
+	def tried(width):
+		if time.monotonic() > until:
+			return None
 		mine = dict(opts, gap=gap, width=float(width))
 		try:
-			fc = _zones(region, mine)[0]
-			where = _matched(region, fc, mine, analysis_where, period)[0]
-			return control.pixels(_count_areas(dict(spec, where=_where_list(analysis_where) + where), fc, metric, scale, span))
-		except (ValueError, ee.EEException):  # an empty ring, or too big for Earth Engine: not a proposal
+			fc, _, ha = _zones(region, mine)
+			if ha['control'] * 1e4 < control.MIN_PIXELS * scale ** 2:
+				return 0
+			return count(fc, _matched(region, fc, mine, analysis_where, period)[0])
+		except EmptyRing:
 			return 0
-	widths = [w for w in control.WIDTHS if w > info['width']]
-	with ThreadPoolExecutor(3) as pool:
+		except Exception:  # the network, or too big for Earth Engine: not known
+			return None
+	pool, known = ThreadPoolExecutor(3), True
+	try:
 		for k in range(0, len(widths), 3):
-			for width, n in zip(widths[k:k + 3], pool.map(count, widths[k:k + 3])):
-				if n >= control.MIN_PIXELS:
+			futures = [pool.submit(tried, w) for w in widths[k:k + 3]]
+			for width, future in zip(widths[k:k + 3], futures):
+				try:
+					n = future.result(max(until - time.monotonic(), 0.01))
+				except FutureTimeout:
+					return control.UNKNOWN
+				if n is None:
+					known = False
+				elif n >= control.MIN_PIXELS:
 					return {'gap': gap, 'width': float(width), 'pixels': n}
-	return None
+	finally:
+		pool.shutdown(wait=False, cancel_futures=True)  # those that go on are not waited for
+	return None if known else control.UNKNOWN
 
 
 def _check_ring(info, ring, region, rows, spec, analysis_where, period, step, metric, scale):
 	"""The checks of the control ring INFO (_ring) of the affected area REGION with the options RING once its series
-	ROWS (of SPEC, by STEP and METRIC, at SCALE) are computed: its pixels at that scale (_control_pixels) and the strata
-	(_strata_scale)."""
+	ROWS (of SPEC, by STEP and METRIC, at SCALE) are computed: its pixels at that scale, or at that of the data if it is
+	coarser (_control_pixels), and the strata (_strata_scale)."""
+	native = variables.native_scale(spec)
+	pixel = max(scale, native or 0)
+
 	def better():
 		best = max(rows, key=lambda r: r.get('n_pixels') or 0, default=None)  # the step with the most data
-		spans = timeseries.bins(spec, step, areas.region(region).geometry())
+		try:
+			spans = timeseries.bins(spec, step, areas.region(region).geometry())
+		except Exception:  # as in _better_ring
+			return control.UNKNOWN
 		span = next((s for s in spans if best and str(s[0])[:10] == str(best['date'])[:10]), spans[0] if spans else None)
-		return _better_ring(region, info, ring, spec, analysis_where, period, metric, scale, span) if span else None
+		return _better_ring(region, info, ring, analysis_where, period, pixel, lambda fc, where: _data_count(control.pixels(
+			_count_areas(dict(spec, where=_where_list(analysis_where) + where), fc, metric, scale, span)), scale, native))
+	useful = True
 	if any(r.get('n_pixels') for r in rows):  # without data in either area, the ring is not the problem
-		_control_pixels(info, control.pixels(rows), scale, better)
-	_strata_scale(info, scale, variables.native_scale(spec))
+		useful = _control_pixels(info, _data_count(control.pixels(rows), scale, native), pixel, better)
+	if useful:
+		_strata_scale(info, pixel, native)
 
 
 STRATA_SCALE = 60  # m: coarser pixels of the analysis than those of the matching (30 m), a warning
@@ -1849,22 +1927,23 @@ RECOVERY_FEW_YEARS = 5  # recovery_map and recovery_metrics warn of a reference 
 RECOVERY_COVERAGE = {1: 0.0, 2: 0.33, 3: 0.28, 4: 0.33, 5: 0.36, 10: 0.43, 20: 0.46}
 
 
-def _short_reference(years, step=None):
+def _short_reference(years, step=None, control=False, placebo=False):
 	"""The text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS): of recovery_map (STEP None)
 	or of recovery_metrics with STEP: annual, as few values as years, whose MAD can be near 0 by chance; monthly or 16-day,
-	many values, but of few years (the simulated shares are not theirs)."""
+	many values, but of few years (the simulated shares are not theirs). CONTROL and PLACEBO: whether the analysis has them
+	already: not proposed."""
 	head = f"a reference of {years} year{'s' if years != 1 else ''}: "
 	if step not in (None, 'annual'):
 		return (head + 'its values are many, but of so few years that they hardly have the variability between them (a '
 		        'drought, a wet year), so that the interval median ± MAD is unsure, and with it impact_mad, RRT and the '
-		        'share recovered; give reference_years 5 or more if the images allow it, and placebo to compare the '
-		        'impact with those of the years without the disturbance')
+		        'share recovered; give reference_years 5 or more if the images allow it'
+		        + ('' if placebo else ', and placebo to compare the impact with those of the years without the disturbance'))
 	what = 'pixel' if step is None else 'series'
 	return (head + f'the interval median ± MAD of so few values is narrow and unsure, so that a {what} without any change '
 	        f'is back in it only about {100 * RECOVERY_COVERAGE.get(years, 0.3):.0f} % of the years (46 % with 20), and its '
 	        'RRT is partly chance; ' + ('' if step is None else 'a MAD near 0, also by chance, makes impact_mad huge; ')
-	        + 'give reference_years 5 or more if the images allow it, and ring to see the metrics of the pixels without the '
-	        'disturbance')
+	        + 'give reference_years 5 or more if the images allow it'
+	        + ('' if control else ', and ring to see the metrics of the pixels without the disturbance'))
 
 
 @_cited
@@ -1901,7 +1980,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	import numpy as np
 	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium)
 	if reference_years < RECOVERY_FEW_YEARS:
-		coverage._warn(_short_reference(reference_years), coverage.RecoveryReferenceWarning)
+		coverage._warn(_short_reference(reference_years, control=bool(ring)), coverage.RecoveryReferenceWarning)
 	ring_info = None
 	if ring:
 		burnt, own_where = region, source.get('where')
@@ -1922,13 +2001,21 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	if len(set(years)) != len(years):
 		raise ValueError('recovery_map needs one window per calendar year: give a season inside the year')
 	col = variables.collection(spec, geom, res)
-	if ring_info:  # its pixels, in the last year before the event, before the download of every year
-		before = [s for s in steps if str(s[1])[:10] <= str(ev)] or steps
-		counts = _count_areas(spec, regions, metric, res, before[-1]) if before else []
+	if ring_info:  # its pixels, in the years of the reference, before the download of every year
+		before = ([s for s in steps if str(s[1])[:10] <= str(ev)] or steps)[-reference_years:]
+		pixel = max(res, native)
+
+		def counted(fc, where=None):
+			own = spec if where is None else dict(spec, where=_where_list(own_where) + where)
+			return _count_grid(own, fc, metric, grid, res, before)
+		counts = counted(regions) if before else []
+		useful = True
 		if any(r.get('n_pixels') for r in counts):
-			_control_pixels(ring_info, control.pixels(counts), res, lambda: _better_ring(
-				burnt, ring_info, ring, spec, own_where, (start, end), metric, res, before[-1]))
-		_strata_scale(ring_info, res, native)
+			useful = _control_pixels(ring_info, _data_count(control.pixels(counts), res, native), pixel, lambda: _better_ring(
+				burnt, ring_info, ring, own_where, (start, end), pixel,
+				lambda fc, where: _data_count(control.pixels(counted(fc, where)), res, native)))
+		if useful:
+			_strata_scale(ring_info, pixel, native)
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_recovery_{ev}') + '.tif'
 	yearly = os.path.splitext(path)[0] + '_yearly.tif'
 	desc = variables.describe(spec)
@@ -1969,6 +2056,12 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	null = None
 	if zone is not None:
 		got, null = recovery.null_of_control(got, zone == 1, zone == 2)
+		n = _data_count((null or {}).get('pixels') or 0, res, native)
+		if n < control.MIN_PIXELS:  # percentiles 2.5 and 97.5 of a few values are their extremes: everything is beyond
+			got['beyond_null'] = np.full(zone.shape, np.nan)
+			coverage._warn(f'the control ring has {n} pixels with an impact (fewer than {control.MIN_PIXELS}): too few for '
+			               'its distribution without the disturbance, so that beyond_null has no values; give a wider ring',
+			               coverage.ControlPixelsWarning)
 	meta = {'source': 'Google Earth Engine and MonitorEO (monitoreo.recovery.pixel_metrics)',
 	        'monitoreo': json.dumps(dict(desc, years=years, event=str(ev), reference_years=reference_years,
 	                                     equilibrium=equilibrium, method='Marcos et al. 2023, annual'), default=str)}
@@ -2341,7 +2434,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	direction = recovery.check_direction(direction)
 	pairs = _check_pairs(pairs, affected, control, ring)
 	if reference_years < RECOVERY_FEW_YEARS:
-		coverage._warn(_short_reference(reference_years, step), coverage.RecoveryReferenceWarning)
+		coverage._warn(_short_reference(reference_years, step, bool(ring or pairs or control is not None),
+		                                bool(placebo)), coverage.RecoveryReferenceWarning)
 	ring_info = None
 	if ring:
 		if affected is not None or control is not None:

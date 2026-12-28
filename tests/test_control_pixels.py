@@ -53,8 +53,8 @@ def fake_ring(monkeypatch):
 		                      'balance': {}, 'fires': [], 'excluded': [], 'strata': {'elevation_step': 100}}))
 	monkeypatch.setattr(services.areas, 'region', lambda r: type('FC', (), {'geometry': lambda self: None})())
 
-	def better(region, info, ring, spec, where, period, metric, scale, span):
-		got['asked'].append((region, scale, span))
+	def better(region, info, ring, where, period, scale, count):
+		got['asked'].append((region, scale))
 		return got['better']
 	monkeypatch.setattr(services, '_better_ring', better)
 	noise = np.random.default_rng(1).normal(0, 0.1, 40)
@@ -66,7 +66,7 @@ def fake_ring(monkeypatch):
 				n = 400 if name == 'affected' else got['pixels']
 				rows.append({'region': name, 'date': f'{y}-01-01', 'n_images': 46, 'n_pixels': n, 'coverage': 1,
 				             'value': (15 + noise[2 * i + k] - (5 if y == 2022 and not k else 0)) if n else None})
-		return rows, 500.0
+		return rows, float(scale or 500)
 	monkeypatch.setattr(timeseries, 'series', series)
 	return got
 
@@ -86,7 +86,7 @@ def test_a_ring_of_few_pixels_warns_and_an_empty_one_stops(fake_ring, tool):
 	few, gap = _caught(caught, coverage.ControlPixelsWarning)
 	assert '13 pixels of 500 m' in few and 'width 5000' in few and 'smaller than the pixel' in gap
 	assert res['ring']['pixels'] == 13 and res['ring']['scale'] == 500
-	assert fake_ring['asked'] == [(FIRE, 500.0, ('2010-01-01', '2011-01-01'))]  # the affected area, not both
+	assert fake_ring['asked'] == [(FIRE, 500.0)]  # the affected area, not both
 	fake_ring['pixels'] = 0  # an empty series with exit code 0, until package 0.3.170
 	with pytest.raises(ValueError, match='no pixel of 500 m with data.+gap 500 and width 5000'):
 		_run(tool)
@@ -106,26 +106,71 @@ def test_a_scale_of_30_m_is_not_proposed_for_modis(fake_ring):
 	assert 'da una escala de 30 m' in _es(str(got[0].message))
 
 
-def test_the_wider_ring_is_the_narrowest_one_tried_with_enough_pixels(monkeypatch):
-	"""The pixels do not grow with the width (the strata keep another share of each ring): each one is counted."""
-	have = {3000: 0, 4000: 28, 5000: 53, 6000: 187, 8000: 90}
-	tried = []
+def test_repeated_pixels_of_modis_are_not_more_pixels(fake_ring):
+	"""A scale of 30 m repeats the pixels of 500 m: 3600 of them are 13 of the data, with the same warnings."""
+	fake_ring['pixels'] = 3600
+	res, caught = _run('time_series', scale=30)
+	few, gap = _caught(caught, coverage.ControlPixelsWarning)
+	assert '13 pixels of 500 m' in few and 'smaller than the pixel (500 m)' in gap and res['ring']['scale'] == 500
+	assert any('mixes several' in t for t in _caught(caught, coverage.ControlBalanceWarning))
+
+
+def test_without_any_width_that_works_no_other_width_is_advised(fake_ring):
+	fake_ring['better'] = None
+	_, caught = _run('time_series')
+	few, = _caught(caught, coverage.ControlPixelsWarning)
+	assert 'no ring of up to 20000 m' in few and not _caught(caught, coverage.ControlBalanceWarning)
+	fake_ring['better'] = control.UNKNOWN
+	_, caught = _run('time_series')
+	few = _caught(caught, coverage.ControlPixelsWarning)[0]
+	assert 'could not be looked for' in few and 'no ring of up to' not in few and 'no se pudo buscar' in _es(few)
+
+
+@pytest.fixture
+def rings(monkeypatch):
+	"""services._better_ring with the pixels of each width in HAVE (an exception: raised), and the rings that it tries."""
+	got = {'have': {2000: services.EmptyRing('empty'), 3000: 0, 4000: 28, 5000: 53, 6000: 187, 8000: 90}, 'tried': [],
+	       'ha': 1e6}
 
 	def zones(region, opts):
-		tried.append((opts['gap'], opts['width'], opts['exclude']))
-		if opts['width'] == 2000:
-			raise ValueError('the control ring is empty')
-		return opts, [], {}
+		got['tried'].append((opts['gap'], opts['width'], opts['exclude']))
+		if isinstance(got['have'][opts['width']], Exception):
+			raise got['have'][opts['width']]
+		return opts, [], {'affected': 1.0, 'control': got['ha']}
 	monkeypatch.setattr(services, '_zones', zones)
 	monkeypatch.setattr(services, '_matched', lambda region, fc, *a: ([], {}, None, [], []))
-	monkeypatch.setattr(services, '_count_areas', lambda spec, fc, *a: [{'region': 'control', 'n_pixels': have[fc['width']]}])
-	info = {'gap': 150.0, 'width': 1500.0, 'excluded': [OTHER]}
-	args = (FIRE, info, {'exclude': 'effis'}, {}, None, None, 'mean')
-	assert services._better_ring(*args, 463.3, ('a', 'b')) == {'gap': 500, 'width': 5000.0, 'pixels': 53}
-	assert {t[0] for t in tried} == {500} and all(t[2] == {'effis_id': [203085]} for t in tried)
-	assert max(t[1] for t in tried) == 8000  # three at a time: up to the group of the first one
-	have.update({w: 0 for w in control.WIDTHS})
-	assert services._better_ring(*args, 500, ('a', 'b')) is None
+
+	def run(scale=500, width=1500.0):
+		got['tried'].clear()
+		return services._better_ring(FIRE, {'gap': 150.0, 'width': width, 'excluded': [OTHER]}, {'exclude': 'effis'}, None, None,
+		                             scale, lambda fc, where: got['have'][fc['width']])
+	got['run'] = run
+	return got
+
+
+def test_the_wider_ring_is_the_narrowest_one_tried_with_enough_pixels(rings):
+	"""The pixels do not grow with the width (the strata keep another share of each ring): each one is counted."""
+	assert rings['run'](463.3) == {'gap': 500, 'width': 5000.0, 'pixels': 53}
+	assert {t[0] for t in rings['tried']} == {500} and all(t[2] == {'effis_id': [203085]} for t in rings['tried'])
+	assert max(t[1] for t in rings['tried']) <= 8000  # three at a time: up to the group of the first one
+	rings['have'].update({w: 0 for w in control.WIDTHS})
+	assert rings['run']() is None
+
+
+def test_a_width_that_could_not_be_tried_is_not_one_without_pixels(rings, monkeypatch):
+	for error in (ConnectionError('x'), TimeoutError('x'), services.ee.EEException('Too many concurrent aggregations')):
+		rings['have'].update({w: error for w in control.WIDTHS})  # an error does not end the analysis
+		assert rings['run']() == control.UNKNOWN
+	rings['have'].update({w: 0 for w in control.WIDTHS})
+	assert rings['run'](width=25000.0) == control.UNKNOWN and not rings['tried']  # none to try
+	monkeypatch.setattr(services, 'BETTER_SECONDS', -1)
+	assert rings['run']() == control.UNKNOWN and not rings['tried']
+
+
+def test_a_ring_of_less_land_than_30_pixels_is_not_counted(rings):
+	rings['have'].update({w: 99 for w in control.WIDTHS})
+	rings['ha'] = 30 * 11132 ** 2 / 1e4 - 1
+	assert rings['run'](11132) is None
 
 
 # The other fires ---------------------------------------------------------------------------------------------------
@@ -171,13 +216,14 @@ def ring_of_effis(monkeypatch):
 	monkeypatch.setattr(services, '_matched', lambda *a: ([], {}, None, [], []))
 	monkeypatch.setattr(services, '_balance_stats', lambda *a: {})
 	monkeypatch.setattr(perimeters, 'find_burnt_areas', find)
+	monkeypatch.setattr(services.areas, 'region', lambda region: None)
 	return got
 
 
 def _fires_of(ring, region=FIRE):
 	with warnings.catch_warnings(record=True) as caught:
 		warnings.simplefilter('always')
-		info = services._ring(region, ring, None, ('2015-01-01', '2025-12-31'))[2]
+		info = services._ring(region, ring, None, ('2016-01-01', '2025-12-31'))[2]
 	return info, _caught(caught, coverage.ControlFiresWarning)
 
 
@@ -186,7 +232,7 @@ def test_the_other_fires_inside_the_ring(ring_of_effis):
 	assert info['fires'] == [OTHER] and info['excluded'] == [] and len(texts) == 1 and '203085' in texts[0]
 	bounds, geometry, country, start, end = ring_of_effis['asked'][0][:5]
 	assert bounds == [-5.3, 36.4, -5.1, 36.6] and geometry['type'] == 'Polygon' and country is None
-	assert (start, end) == ('2015-01-01', '2025-12-31') and ring_of_effis['zones'] == [None]
+	assert (start, end) == ('2016-01-01', '2025-12-31') and ring_of_effis['zones'] == [None]
 	info, texts = _fires_of({'exclude': {'effis_id': [203085]}})  # already left out
 	assert info['fires'] == [] and texts == []
 	info, texts = _fires_of(True, {'wdpa_id': 1})  # not a burnt area of EFFIS: EFFIS is not asked
@@ -208,6 +254,24 @@ def test_without_an_answer_of_effis_the_ring_goes_on(ring_of_effis):
 	assert 'EFFIS no ha contestado' in _es(texts[0])
 
 
+def test_without_the_perimeters_of_the_other_fires_the_ring_keeps_them_and_says_so(ring_of_effis, monkeypatch):
+	"""The search of EFFIS answers and the server of its perimeters does not: the analysis goes on."""
+	def fail(region):
+		raise ValueError('cannot download https://api.effis.emergency.copernicus.eu/x: timeout')
+	monkeypatch.setattr(services.areas, 'region', fail)
+	info, texts = _fires_of({'exclude': 'effis'})
+	assert info['fires'] == [OTHER] and info['excluded'] == [] and ring_of_effis['zones'] == [None]
+	assert 'were not left out' in texts[0] and 'inside the control ring: 203085' in texts[1]
+	assert 'no se han excluido' in _es(texts[0])
+
+
+def test_the_fires_before_2016_are_said_not_to_be_looked_for(ring_of_effis):
+	assert control.effis_since_text('2016-01-01') is None
+	with pytest.warns(coverage.ControlFiresWarning, match='only has the burnt areas since 2016') as got:
+		services._ring(FIRE, True, None, ('2010-01-01', '2025-12-31'))
+	assert any('desde 2016' in _es(str(w.message)) for w in got if 'since 2016' in str(w.message))
+
+
 def test_the_assistant_leaves_out_the_other_fires_by_itself():
 	tools = [{'type': 'function', 'function': {'name': n, 'parameters': {'properties': {'region': {'type': 'object'}, 'ring': {
 		'anyOf': [{'type': 'boolean'}, {'type': 'object'}]}}}}} for n in assistant.RINGED]
@@ -218,6 +282,10 @@ def test_the_assistant_leaves_out_the_other_fires_by_itself():
 		assert ring('{"width": 6000}', json.dumps(FIRE)) == {'width': 6000, 'exclude': 'effis'}
 		assert ring({'exclude': {'effis_id': 7}}) == {'exclude': {'effis_id': 7}} and ring({'exclude': False}) == {'exclude': False}
 		assert ring(True, {'wdpa_id': 1}) is True and not ring(False)
+	ring_tool = [{'type': 'function', 'function': {'name': 'control_ring', 'parameters': {'properties': {
+		'region': {'type': 'object'}, 'exclude': {'type': 'object'}}}}}]
+	assert assistant.fix_args('control_ring', {'region': FIRE}, ring_tool)['exclude'] == 'effis'
+	assert 'exclude' not in assistant.fix_args('control_ring', {'region': {'wdpa_id': 1}}, ring_tool)
 
 
 def test_the_command_line_takes_effis(monkeypatch, capsys):
@@ -262,6 +330,9 @@ def test_recovery_metrics_warns_of_a_short_reference(fake_ring):
 	text, = _caught(caught, coverage.RecoveryReferenceWarning)
 	assert text.startswith('a reference of 3 years') and '28 %' in text and 'series' in text and 'impact_mad' in text
 	assert 'una serie sin ningún cambio' in _es(text) and 'impact_mad' in _es(text)
+	assert 'and ring to' not in text and 'y ring para' not in _es(text)  # it has one
+	assert 'y ring para' in _es(services._short_reference(3, 'annual')) and 'y placebo' in _es(services._short_reference(3, 'monthly'))
+	assert 'placebo' not in services._short_reference(3, 'monthly', placebo=True)
 	_, caught = _run('recovery_metrics', reference_years=5)
 	assert not _caught(caught, coverage.RecoveryReferenceWarning)
 	monthly = services._short_reference(1, 'monthly')
@@ -289,3 +360,22 @@ def test_the_ring_of_sierra_bermeja_with_modis():
 	assert wide['ring']['pixels'] >= control.MIN_PIXELS and abs(wide['ring']['pixels'] - n) < 0.2 * n
 	with pytest.raises(ValueError, match='no pixel of 500 m with data'):
 		services.recovery_metrics(FIRE, ring={'gap': 1000, 'width': 1500, 'exclude': {'effis_id': 203085}}, **args)
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_the_map_of_the_recovery_counts_the_pixels_of_its_grid(tmp_path):
+	"""The pixels counted before the download are those of the null distribution, and with a few of them there is no
+	beyond_null: it was 1 on every pixel, from a single pixel of the control."""
+	services.init()
+	args = dict(variable='ET', sensor='Modis', start='2016-01-01', end='2025-12-31', event='2021-09-08', metric='sum')
+	with warnings.catch_warnings(record=True) as caught:
+		warnings.simplefilter('always')
+		res = services.recovery_map(FIRE, ring={'exclude': 'effis'}, path=str(tmp_path / 'few.tif'), **args)
+	assert res['ring']['pixels'] == res['summary']['null']['pixels'] < control.MIN_PIXELS
+	assert res['summary']['beyond_null_share'] is None
+	texts = _caught(caught, coverage.ControlPixelsWarning)
+	assert any('too few for its distribution' in t for t in texts)
+	gap, width = (int(x) for x in __import__('re').search(r'gap (\d+) and width (\d+) ', ' '.join(texts)).groups())
+	wide = services.recovery_map(FIRE, ring={'gap': gap, 'width': width, 'exclude': 'effis'}, path=str(tmp_path / 'wide.tif'), **args)
+	assert wide['summary']['null']['pixels'] >= control.MIN_PIXELS and wide['summary']['beyond_null_share'] is not None

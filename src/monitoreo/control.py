@@ -59,8 +59,10 @@ SEED = 0
 MIN_CONTROL = 100  # control pixels of 30 m kept at least: fewer, a warning
 MIN_PIXELS = 30  # control pixels of the analysis (at its scale) at least: fewer, a warning. A convention, not a test
 WIDTHS = (2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000)  # m, those tried to propose a wider ring
+UNKNOWN = 'unknown'  # the search of a wider ring did not end: nothing is said of those of WIDTHS
 EFFIS = 'effis'  # exclude: every other burnt area of EFFIS of the period in the ring
 FIRES_NAMED = 10  # the fires that the warning describes; the ids are given for all
+EFFIS_SINCE = 2016  # the search of EFFIS by place has the burnt areas since this year (those before, only by country)
 MATCH = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus'}  # the fixed layers that can match the pixels
 PERCENTILES = (5, 95)
 BALANCE = {'ELEVATION': 'Copernicus', 'SLOPE': 'Copernicus', 'NORTHNESS': 'Copernicus'}  # NORTHNESS: cos(ASPECT)
@@ -152,7 +154,7 @@ def pixels(rows):
 def pixels_text(n, scale, gap, width, better=None):
 	"""The text about the N pixels of SCALE m of a control ring of GAP and WIDTH m, that of the error (0) or of the warning
 	(fewer than MIN_PIXELS), or None. BETTER: {'gap', 'width', 'pixels'}, a ring tried that has enough of them; None: none
-	of WIDTHS has."""
+	of WIDTHS has; UNKNOWN: they could not all be tried."""
 	if n >= MIN_PIXELS:
 		return None
 	what = f'the control ring ({width:g} m wide, {gap:g} m from the affected area) has '
@@ -160,9 +162,12 @@ def pixels_text(n, scale, gap, width, better=None):
 		f"{n} pixel{'s' if n > 1 else ''} of {scale:g} m (fewer than {MIN_PIXELS})"
 	why = ': there is no control to compare with; ' if not n else \
 		': its series is that of a few places, not of the unburnt land around, and may change by chance; '
-	if better:
+	if better and better != UNKNOWN:
 		return (f"{what}{why}give a wider ring, e.g. gap {better['gap']:g} and width {better['width']:g} (about "
 		        f"{better['pixels']} pixels)")
+	if better == UNKNOWN:
+		return (f'{what}{why}a wider ring with enough of them could not be looked for: try other widths, or use a variable of '
+		        'finer pixels')
 	return (f'{what}{why}no ring of up to {WIDTHS[-1]:g} m has {MIN_PIXELS} of them: use a variable of finer pixels, fewer '
 	        'conditions of where, strata with a larger elevation_step or fewer aspect_classes, or a control area of your own')
 
@@ -195,6 +200,15 @@ def fires_text(found, excluded, exclude=None, when='of the period'):
 	add = 'leave them out with exclude ' if before or not exclude else 'leave them out too, with those of exclude: '
 	return (f'{n} {when} inside the control ring: {named}; the control has land burnt too, or still recovering, which '
 	        f'biases the difference; {add}{{"effis_id": {[int(i) for i in before] + ids}}}')
+
+
+def effis_since_text(start):
+	"""The text of the warning of a period that begins at START (YYYY-MM-DD, None: any year) before the fires that the search
+	of EFFIS by place has, or None."""
+	if start and int(str(start)[:4]) >= EFFIS_SINCE:
+		return None
+	return (f'the search of EFFIS by place only has the burnt areas since {EFFIS_SINCE}: earlier fires inside the control ring '
+	        'were not looked for; check them in another source')
 
 
 def difference_rows(rows):

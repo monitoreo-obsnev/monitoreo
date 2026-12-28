@@ -6518,11 +6518,11 @@ var MonitorEO = (function () {
 			'with conditions of where';
 	}
 
-	// services._short_reference: the text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS) of
+	// services._short_reference (CONTROL: with one already; the app has no placebo): the text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS) of
 	// the recovery with STEP, or null; RECOVERY_COVERAGE: the simulated share of the years without a change in median ± MAD
 	var RECOVERY_FEW_YEARS = 5, RECOVERY_COVERAGE = {1: 0, 2: 33, 3: 28, 4: 33};
 
-	function shortReference(years, step) {
+	function shortReference(years, step, control) {
 		if (years >= RECOVERY_FEW_YEARS) return null;
 		var head = 'a reference of ' + years + ' year' + (years !== 1 ? 's' : '') + ': ';
 		if (step !== 'annual') {
@@ -6534,7 +6534,7 @@ var MonitorEO = (function () {
 		return head + 'the interval median ± MAD of so few values is narrow and unsure, so that a series without any change ' +
 			'is back in it only about ' + RECOVERY_COVERAGE[years] + ' % of the years (46 % with 20), and its RRT is partly ' +
 			'chance; a MAD near 0, also by chance, makes impact_mad huge; give reference_years 5 or more if the images allow ' +
-			'it, and ring to see the metrics of the pixels without the disturbance';
+			'it' + (control ? '' : ', and ring to see the metrics of the pixels without the disturbance');
 	}
 
 	// services._recovery_row: the row of the table (RECOVERY_COLUMNS) of the metrics M of SERIES (affected, control or
@@ -6898,6 +6898,7 @@ var MonitorEO = (function () {
 	// control.MIN_PIXELS, WIDTHS (m), pixels, pixels_text and gap_warning: the pixels of the control with data in the series
 	// ROWS, and the texts of a ring with few or none of them at the scale of the series, and of a gap smaller than the pixel
 	var RING_MIN_PIXELS = 30, RING_WIDTHS = [2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000];
+	var RING_UNKNOWN = 'unknown', BETTER_SECONDS = 90;  // the search of a wider ring that did not end, and its time
 
 	function ringPixels(rows) {
 		return rows.reduce(function (n, r) {
@@ -6912,9 +6913,13 @@ var MonitorEO = (function () {
 				pyG(scale, 6) + ' m (fewer than ' + RING_MIN_PIXELS + ')');
 		what += !n ? ': there is no control to compare with; ' : ': its series is that of a few places, not of the unburnt ' +
 			'land around, and may change by chance; ';
-		if (better) {
+		if (better && better !== RING_UNKNOWN) {
 			return what + 'give a wider ring, e.g. gap ' + pyG(better.gap, 6) + ' and width ' + pyG(better.width, 6) +
 				' (about ' + better.pixels + ' pixels)';
+		}
+		if (better === RING_UNKNOWN) {
+			return what + 'a wider ring with enough of them could not be looked for: try other widths, or use a variable of ' +
+				'finer pixels';
 		}
 		return what + 'no ring of up to ' + RING_WIDTHS[RING_WIDTHS.length - 1] + ' m has ' + RING_MIN_PIXELS + ' of them: ' +
 			'use a variable of finer pixels, fewer conditions of where, strata with a larger elevation_step or fewer ' +
@@ -6929,11 +6934,14 @@ var MonitorEO = (function () {
 	}
 
 	// services._better_ring: DONE({gap, width, pixels} of the narrowest ring of RING_WIDTHS, wider than that of OPTS
-	// (checkRing) around REGIONS, with at least RING_MIN_PIXELS pixels of SCALE m with data in the step SPAN, or null).
+	// (checkRing) around REGIONS, with at least RING_MIN_PIXELS pixels of SCALE m with data in the step SPAN, null if none has,
+	// or RING_UNKNOWN if some could not be tried).
 	// SPECWITH(where): the spec of the analysis with those conditions too. Three rings at a time
 	function betterRing(regions, opts, specWith, metric, scale, crs, span, done) {
 		var gap = scale > opts.gap ? Math.ceil(scale / 50) * 50 : opts.gap;
 		var widths = RING_WIDTHS.filter(function (w) { return w > opts.width; });
+		var known = true, until = Date.now() + 1000 * BETTER_SECONDS;
+		if (!widths.length) return done(RING_UNKNOWN);
 		function count(width, then) {
 			var mine = {};
 			for (var k in opts) mine[k] = opts[k];
@@ -6941,27 +6949,30 @@ var MonitorEO = (function () {
 			mine.width = width;
 			var fc = ringZones(regions, mine);
 			ringInfo(fc, mine.match, mine.strata).evaluate(function (info, error) {
-				if (error || !info) return then(0);
-				try {  // an empty ring, or too big for Earth Engine: not a proposal
+				if (error || !info) return then(null);
+				if (!info.ha || !(info.ha.control * 1e4 >= RING_MIN_PIXELS * scale * scale)) return then(0);  // too little land
+				try {
 					var r = ringOf(info, mine, fc.filter(ee.Filter.eq('name', RING_NAMES[0])).geometry());
 					seriesTable(specWith(r.where), fc, metric, 'mean', scale, [span], crs).evaluate(function (got, failed) {
-						then(failed || !got ? 0 : ringPixels(got.features.map(function (f) { return f.properties; })));
+						then(failed || !got ? null : ringPixels(got.features.map(function (f) { return f.properties; })));
 					});
-				} catch (err) {
-					then(0);
+				} catch (err) {  // not known
+					then(null);
 				}
 			});
 		}
 		function batch(k) {
 			var part = widths.slice(k, k + 3), got = [], left = part.length;
-			if (!left) return done(null);
+			if (!left) return done(known ? null : RING_UNKNOWN);
+			if (Date.now() > until) return done(RING_UNKNOWN);
 			part.forEach(function (width, i) {
 				count(width, function (n) {
 					got[i] = n;
 					left -= 1;
 					if (left) return;
 					for (var j = 0; j < part.length; j++) {
-						if (got[j] >= RING_MIN_PIXELS) return done({gap: gap, width: part[j], pixels: got[j]});
+						if (got[j] === null) known = false;
+						else if (got[j] >= RING_MIN_PIXELS) return done({gap: gap, width: part[j], pixels: got[j]});
 					}
 					batch(k + 3);
 				});
@@ -7789,7 +7800,7 @@ var MonitorEO = (function () {
 		RING: RING, RING_MATCH: RING_MATCH, RING_NAMES: RING_NAMES, checkRing: checkRing, ringZones: ringZones,
 		ringInfo: ringInfo, ringOf: ringOf, ringDifference: ringDifference, ringPixels: ringPixels,
 		ringPixelsText: ringPixelsText, ringGapWarning: ringGapWarning, betterRing: betterRing,
-		RING_MIN_PIXELS: RING_MIN_PIXELS, RING_WIDTHS: RING_WIDTHS, shortReference: shortReference,
+		RING_MIN_PIXELS: RING_MIN_PIXELS, RING_WIDTHS: RING_WIDTHS, RING_UNKNOWN: RING_UNKNOWN, shortReference: shortReference,
 		isStrata: isStrata, RECOVERY_DIRECTIONS: RECOVERY_DIRECTIONS, ringFractions: ringFractions, ringDefault: ringDefault, strataCodes: strataCodes, strataMask: strataMask
 	};
 })();

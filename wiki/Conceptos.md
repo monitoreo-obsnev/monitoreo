@@ -3333,14 +3333,18 @@ de estudio de EVEREST:
   crece siempre con la anchura, así que no se extrapola); sin ninguno, el cálculo se para con un error. Treinta es una
   regla práctica, no una garantía: los píxeles vecinos se parecen, así que son menos observaciones independientes de
   las que parecen, y un anillo más ancho coge terreno más distinto (mira el equilibrio). Una escala de 30 m no ayuda
-  con MODIS: repite el mismo píxel de 500 m.
+  con MODIS: repite el mismo píxel de 500 m, y se cuentan los de 500. La búsqueda dura como mucho 90 s; si no acaba, el
+  aviso lo dice. En `recovery_map`, con menos de 30 píxeles de control con impacto, `beyond_null` queda vacío: con uno
+  solo, todo parecía fuera de lo normal.
 - **La separación y el píxel**: con un `gap` menor que el píxel, los del borde mezclan terreno quemado y sin quemar, y
   el control lleva parte del incendio: un aviso pide un `gap` de al menos un píxel.
 - **Los otros incendios**: si la región es un área quemada de EFFIS (`effis_id`), se buscan en EFFIS las demás del
   periodo que tocan el anillo, y un aviso da sus ID listos para `exclude`. En Sierra Bermeja, el incendio de 2022
   (203085, 5.042 ha) toca el de 2021: dejarlo dentro de un anillo de 6.000 m baja la ET anual del control de 2022, frente
   a la mediana de 2018-2020, de −11 % a −15 % (MODIS, 188 y 204 píxeles). Con `exclude: "effis"` se dejan fuera todas y se dice cuáles; el asistente lo hace solo. EFFIS no tiene todos
-  los incendios pequeños ni los anteriores a su primer año, y si no contesta se avisa y el cálculo sigue. La app de
+  los incendios pequeños, y su búsqueda por lugar empieza en 2016: si el periodo empieza antes, un aviso dice que los
+  anteriores no se han buscado. Tampoco se buscan los de antes del periodo, aunque su terreno aún se recupere: empieza
+  el periodo antes o da sus ID. Si EFFIS no contesta, se avisa de que no se ha excluido nada y el cálculo sigue. La app de
   Earth Engine no puede consultar EFFIS.
 - **Qué da**: las series del área afectada, del anillo y de su diferencia (`affected - control`) en `time_series`, y
   las métricas de las tres en `recovery_metrics`; `control_ring` (`monitoreo ring`, `mo_control_ring()`) escribe las

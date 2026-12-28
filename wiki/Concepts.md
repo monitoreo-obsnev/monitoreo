@@ -3279,15 +3279,19 @@ affected area, the region (e.g. the perimeter of a fire from `burn_severity`), a
   so it is not extrapolated); without any, the computation stops with an error. Thirty is a rule of thumb, not a
   guarantee: neighbouring pixels are alike, so that they are fewer independent observations than they look, and a wider
   ring takes land that differs more (look at the balance). A scale of 30 m does not help MODIS: it repeats the same pixel
-  of 500 m.
+  of 500 m, and those of 500 are counted. The search takes 90 s at most; if it does not end, the warning says so. In
+  `recovery_map`, with fewer than 30 pixels of the control with an impact, `beyond_null` is empty: with a single one,
+  everything looked unusual.
 - **The gap and the pixel**: with a `gap` smaller than the pixel, those of the edge mix burnt and unburnt land, and the
   control carries part of the fire: a warning asks for a `gap` of a pixel at least.
 - **The other fires**: when the region is a burnt area of EFFIS (`effis_id`), the others of the period that touch the
   ring are looked for in EFFIS, and a warning gives their IDs ready for `exclude`. In Sierra Bermeja, the fire of 2022
   (203085, 5,042 ha) touches that of 2021: leaving it inside a ring of 6,000 m lowers the annual ET of the control in 2022,
   against the median of 2018-2020, from −11 % to −15 % (MODIS, 188 and 204 pixels). With `exclude: "effis"` all of them are left out and the answer says which; the assistant does it by itself.
-  EFFIS lacks some small fires and those before its first year, and if it does not answer a warning says so and the
-  computation goes on. The Earth Engine app cannot ask EFFIS.
+  EFFIS lacks some small fires, and its search by place starts in 2016: when the period starts earlier, a warning says that
+  the earlier ones were not looked for. Those before the period are not looked for either, though their land may still be
+  recovering: start the period earlier or give their IDs. If EFFIS does not answer, a warning says that nothing was left
+  out and the computation goes on. The Earth Engine app cannot ask EFFIS.
 - **What it gives**: the series of the affected area, of the ring and of their difference (`affected - control`) in
   `time_series`, and the metrics of the three in `recovery_metrics`; `control_ring` (`monitoreo ring`,
   `mo_control_ring()`) writes both areas to a GeoPackage, with their hectares and the where that matches them.

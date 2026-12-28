@@ -4144,6 +4144,7 @@
 			state.info.crs, span, guardedAsync(id, function (better) {
 				var text = mo.ringPixelsText(n, scale, opts.gap, opts.width, better);
 				if (!n) throw new Error(text);
+				if (!better) gap = null;  // no width works: neither a wider gap
 				ready(text);
 			}));
 	}
@@ -4615,7 +4616,7 @@
 							message(err.message || String(err), true);
 						}
 					}
-					var short = mo.shortReference(c[2], c[0]);
+					var short = mo.shortReference(c[2], c[0], Boolean(ring || control));
 					if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, shown);
 					shown([]);
 				}, function (k, n) {

@@ -611,7 +611,7 @@ HELP = {
 		'<ul><li><b>effis</b>: leaves out all of them, and the result says which;</li>'
 		'<li>the <b>IDs</b> of burnt areas of EFFIS, with commas: <code>203085, 50364</code>;</li>'
 		'<li>a region in JSON, e.g. <code>{"file": "/path/fires.gpkg"}</code>.</li></ul>'
-		'<p>EFFIS lacks the small fires and those before its first year: check other sources (e.g. the regional '
+		'<p>EFFIS lacks some small fires, and its search by place starts in 2016: check other sources (e.g. the regional '
 		'administration) if the control falls with the fire.</p>'
 		+ manual('Concepts#the-control-ring'),
 	'anomaly_reference':
