@@ -6,7 +6,7 @@ El asistente es una forma más sencilla de usar el [servidor MCP](MCP): un chat 
 ordenador, con el modelo de lenguaje de MonitorEO, **Claude Sonnet 5.5** de Anthropic, que funciona en la nube a
 través de MonitorEO, sin instalar nada ni tener cuenta ni clave; o, si lo prefieres, con un modelo abierto que funciona
 en tu propio ordenador (con [Ollama](https://ollama.com)), que responde peor (ver [Qué modelo](#qué-modelo)). Le pides en lenguaje natural lo que quieres calcular, por ejemplo *"Serie mensual del NDVI en el
-Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Los títulos de los resultados, sus tablas y los informes siguen en inglés. El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
+Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Con la ventana en español, los títulos de los resultados y sus tablas también están en español. El informe tiene su propio idioma: ver [Informe](#informe). El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
 muestra los mapas de Earth Engine (pinchando en un píxel, su valor y su serie temporal) y reúne los resultados en un
 informe para imprimir o guardar en PDF.
 
@@ -14,7 +14,8 @@ informe para imprimir o guardar en PDF.
 informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
 describirlos ni sacar conclusiones. Las anomalías estandarizadas y la recuperación tras una perturbación (sus episodios,
 S95, RRT...) son la excepción: se muestran y van al informe como los demás, y al modelo le llegan también sus valores,
-para decir qué episodios o tiempos hay. Si se lo pides, responde que la interpretación corresponde a personal técnico. Sí
+para decir qué episodios o tiempos hay. De un mapa de tendencia se le dice qué píxeles
+muestra y, si ninguno es significativo, el aviso que lo dice. Si se lo pides, responde que la interpretación corresponde a personal técnico. Sí
 aconseja sobre qué variable, sensor, periodo o herramienta conviene, con la información del catálogo de MonitorEO,
 responde preguntas sobre MonitorEO con este manual (la wiki), lee los documentos que le subas para entender tu
 pregunta (un informe que replicar, una tabla de tus parcelas: ver [Tus documentos](#tus-documentos-informes-y-tablas))
@@ -366,6 +367,17 @@ flechas izquierda y derecha, Inicio y Fin pasan de una a otra. Un lector de pant
 cálculo, y lee los nombres de los grupos de botones (las acciones de la conversación, los
 controles del mapa, la comparación de dos mapas) y de las ventanas (Crear informe, Enviar los registros).
 
+### Las cifras clave de una tendencia
+
+Debajo de la respuesta, la página escribe la línea clave de cada tabla de tendencias que la respuesta ha calculado o
+nombra: *"Resultado 1: Pendiente de Sen -0,00426 mg m⁻³ por año, p = 0,49, no significativa al 0,05 (2003-2025, 23
+años)"*. La escribe MonitorEO a partir de la tabla; el modelo de lenguaje no ve esas cifras. La pendiente de Sen es la
+mediana del cambio por año, y p es el de la prueba de Mann-Kendall (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)). «No
+significativa» quiere decir que la prueba no detecta una tendencia con esos años, no que no la haya.
+
+**Fechas finales.** El asistente mantiene la fecha final que pides. Con un modelo pequeño en tu ordenador, un periodo sin
+fecha final llega hasta la última imagen de los datos, no hasta hoy.
+
 ### Preguntas sobre MonitorEO
 
 También responde preguntas sobre la herramienta con este manual, que descarga de GitHub (y guarda en
@@ -632,6 +644,15 @@ mapas de tendencia, la casilla **Significant pixels only (p < 0.05)** deja solo 
 significativa según la prueba de Mann-Kendall; se mantiene al cambiar de mes y se puede desmarcar en cualquier momento.
 La vista que se añade al informe es la que se ve, con la casilla marcada o no.
 
+Si pides el mapa solo con sus píxeles significativos (*"con un FDR de 0,1"*, *"p < 0,01"*), se abre con esa casilla
+marcada y con tu umbral en su texto. FDR es la
+[tasa de falsos descubrimientos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia) (*false discovery rate*): la parte
+de los píxeles conservados que se espera que sean falsos (Benjamini y Hochberg, 1995,
+https://doi.org/10.1111/j.2517-6161.1995.tb02031.x). Si ningún píxel es significativo, un aviso lo dice y da el menor FDR
+que conservaría alguno: el mapa está vacío, lo que no prueba que no haya tendencia. Si la tendencia ya es un resultado,
+el asistente muestra el mapa de ese resultado y no lo repite como uno nuevo; **Add this view to the report** lleva el
+mapa al informe.
+
 También se elige, en **Map settings**, un menú sobre el mapa (con **Significant pixels only** y **Colours**, para que la
 barra sobre el mapa tenga siempre la misma altura y el mapa no salte al cargarse; se cierra con un clic fuera de él o
 con Esc):
@@ -765,7 +786,8 @@ norte, escala de colores y los créditos (`map_layer` con `figure`; ver [Concept
 
 **Create report** lo reúne todo, sin que tengas que elegir nada: todos los resultados (también las vistas del mapa y
 las series de un píxel que hayas guardado) con su gráfica o mapa y su tabla de valores, y una sección **Data and
-methods** (datos y métodos). Pide un título, lo guarda en
+methods** (datos y métodos). Pide un título y el idioma del informe, inglés o español (por defecto, español si la
+ventana o tu última pregunta está en español), lo guarda en
 `~/MonitorEO/informes` y lo abre en el navegador. Es un solo archivo HTML, con las gráficas y los mapas dentro, que
 se puede mover, enviar o abrir sin conexión. Para el PDF no hace falta ninguna impresora, ni una impresora PDF: pulsa
 **Print or save as PDF** y, como destino, **Guardar como PDF**, que traen todos los navegadores (en Safari, el menú
@@ -779,7 +801,10 @@ espaciales, los métodos y los tests de tendencia, cada uno con los números de 
 no son todos. Después, cada resultado lleva su ficha (cómo se calculó), la gráfica o el mapa, su tabla de valores (las
 largas, en un anexo al final; los valores están también en el CSV), el enlace a su sección del manual y la llamada de
 Python que lo reproduce. Al final van las referencias, los créditos de los datos, la cita de MonitorEO, la financiación
-y los logos. El informe no tiene ningún texto del modelo ni interpretación de los resultados.
+y los logos. El informe no tiene ningún texto del modelo ni interpretación de los resultados. Un informe
+en español tiene en español sus textos, sus métodos y sus tablas, y los números con coma decimal; los nombres de los
+lugares y de las clases de cada mapa de cubierta del suelo, las referencias y el código de Python quedan como están en los
+datos.
 
 Para dejar algo fuera, pídelo en el chat antes de pulsar **Create report**: *"el informe solo con los resultados 2 y
 3"*, *"sin las tablas"*, *"sin el resultado 1"*, *"sin los datos y métodos"*. El asistente lo guarda (un aviso dice lo
