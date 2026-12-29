@@ -219,7 +219,7 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
 - **Cómo se lee**: como el SAVI, de −1 a 1; cerca de 0 o negativo en agua libre, roca y nieve; más alto cuanto más
   vegetación.
 - **Cuidado**: el filtro de agua quita los píxeles de agua, donde está la vegetación acuática: como con el NDWI, las
-  herramientas lo desmarcan con el WAVI (`'auto'`).
+  herramientas lo desactivan con el WAVI.
 
 ### MSAVI2: índice de vegetación ajustado al suelo modificado
 
@@ -303,11 +303,44 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     lagunas. Como cada banda se divide por una desviación típica de solo unos 0,015, una diferencia de 0,01 de
     reflectancia cambia el resultado en unos +1,3 mg/m³ en B4, −0,8 en B8 y −0,4 en B12 (la desviación típica de la
     clorofila de las muestras es de 1,1 mg/m³).
+  - **En MonitorEO la Chl-a de Sentinel-2 solo tiene datos en el agua**: los píxeles de cada imagen con un NDWI mayor que 0
+    (verde por encima del infrarrojo cercano, [McFeeters, 1996](https://doi.org/10.1080/01431169608948714)). En los píxeles
+    interiores de las lagunas de Sierra Nevada por encima de 2500 m (de julio a octubre, de 2021 a 2023) eso conserva el 85 %
+    de las observaciones despejadas; la clase de agua de Sentinel-2 (SCL), solo el 29 %; y el agua permanente del JRC,
+    ninguna, porque el hielo las cubre durante meses. No es perfecto: lo pasa en torno al 2 % de las observaciones de la tierra
+    alrededor de la bahía de Málaga (superficies oscuras o en sombra). Como la tierra no tiene datos, la cobertura de una
+    región con tierra es baja: dibuja el polígono de la laguna, mejor que un rectángulo a su alrededor. Hasta la
+    versión 0.3.170 del paquete la tierra tenía valores: no mezcles en una serie archivos de antes y de después.
+  - **Fuera de Sierra Nevada cada resultado lleva un aviso**: sus valores no son clorofila. En el mar usa la Chl-a de MODIS, y
+    en otros lagos, embalses y lagunas el [NDCI](#ndci-índice-de-clorofila-de-diferencia-normalizada), un índice y no una
+    concentración. El límite es el Parque Natural de Sierra Nevada con 2 km a su alrededor: dentro también hay embalses y
+    balsas para los que el modelo no está calibrado, y en ellos no hay aviso.
   - Hasta la versión 0.3.57 del paquete la Chl-a de Sentinel-2 era el modelo de B8, B3 y B4 de un borrador del artículo
     sin esa estandarización: daba unos 1,07 mg/m³ en todas partes, y esos valores no son comparables con los de ahora.
 - **Cuidado**: el producto de MODIS está pensado para el mar: en costas turbias, embalses y lagos sus valores son poco
-  fiables, y con 4,6 km de píxel solo vale para masas de agua muy grandes. Desactiva el filtro de agua
-  (`{'water': False}` o `'auto'`).
+  fiables, y con 4,6 km de píxel solo vale para masas de agua muy grandes.
+- **MODIS: fechas, huecos y versiones** (las imágenes de las colecciones de Earth Engine, comprobadas el 28 de diciembre
+  de 2026):
+  - Los datos de Aqua acaban el 30 de noviembre de 2025 y los de Terra, el 29 de noviembre de 2025: un periodo posterior no
+    tiene datos y el resultado lo avisa.
+  - Aqua no tiene imágenes del 30 de julio al 5 de agosto de 2002, del 1 de julio al 24 de agosto de 2021, del 1 de noviembre
+    al 3 de diciembre de 2021 ni del 1 al 14 de abril de 2022. Los huecos más largos de Terra son del 6 al 17 de agosto de
+    2000, del 15 de junio al 1 de julio de 2001, del 1 de julio al 8 de agosto de 2021 y del 10 al 27 de octubre de 2022. La
+    media de un mes o un año con un hueco es la de los días que quedan: con el ciclo estacional de la clorofila, la falta de
+    un mes entero puede sesgar la media anual.
+  - **Las imágenes vienen de varias versiones del software de la NASA.** Lo dicen sus propiedades: las anteriores al 1 de
+    marzo de 2022 se hicieron hasta la primavera de 2022, y las posteriores desde noviembre de 2024, con versiones más nuevas
+    y más bandas. La NASA reprocesa toda la serie de vez en cuando (la última vez, la
+    [R2022](https://oceancolor.gsfc.nasa.gov/data/reprocessing/r2022/), con coeficientes y calibración nuevos), así que por
+    esas fechas la colección **probablemente** mezcla dos reprocesados, pero ni la NASA ni la página de la colección lo
+    dicen: es una inferencia de MonitorEO. Un salto de una serie larga hacia marzo de 2022 puede venir, por tanto, del
+    procesado. En el mar de Alborán (de febrero a abril), unos 55 píxeles costeros solo tienen datos desde 2022, de unos 3750
+    en total. Para una tendencia, compara la serie hasta 2021 con la completa, o usa los archivos L3 de un solo reprocesado
+    de la [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/).
+  - **Su distribución es asimétrica**: unos pocos píxeles con mucha clorofila suben la media de una región (en el
+    mar de Alborán, de febrero a abril de 2025, la media es 0,80 mg/m³ y la mediana 0,38). Calcula también la mediana
+    espacial (`stat='median'`) para contrastar la media: la clorofila del mar sigue más o menos una distribución
+    log-normal ([Campbell, 1995](https://doi.org/10.1029/95JC00458)).
 
 ### NDCI: índice de clorofila de diferencia normalizada
 
@@ -317,7 +350,7 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
   donde absorbe.
 - **Cómo se lee**: sube con la clorofila. Es un índice relativo, no una concentración: para pasar a mg/m³ hay que
   calibrarlo con muestras de agua.
-- **Cuidado**: solo tiene sentido en píxeles de agua, así que desactiva el filtro de agua. El fondo de las aguas poco
+- **Cuidado**: solo tiene sentido en píxeles de agua: dibuja el polígono de la masa de agua. El filtro de agua está desactivado por defecto. El fondo de las aguas poco
   profundas y la vegetación acuática lo alteran. En agua clara y oscura B5 y B4 están cerca de 0 y el índice es ruido, a
   menudo muy por debajo de 0, así que los píxeles de cada imagen con B5 + B4 menor que 0,02 (una reflectancia media de
   0,01, más o menos el doble de la [incertidumbre de una reflectancia de superficie](https://doi.org/10.1029/2007JD009662))
@@ -344,13 +377,12 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   `collection='MODIS/MOD09GA_006_NDWI'` (463 m, de 2000 a febrero de 2023), se queda, para que no cambien los
   resultados calculados con él. Para valores diarios, mira [el NDWI y el LSWI diarios de
   MODIS](#ndwi-y-lswi-diarios-de-modis).
-- **Cuidado**: con el NDWI de agua libre, desactiva el filtro de agua (`{'water': False}` o `'auto'`); si no, quita
-  justo lo que se quiere medir. **Con Landsat, también el de aerosoles** (`{'water': False, 'aerosols': False}`, o
-  `'auto'` en los dos): la banda de calidad de Landsat 8 y 9 marca gran parte del agua libre como aerosol alto, y la de
+- **Cuidado**: con el NDWI de agua libre el filtro de agua está desactivado por defecto, porque quitaría justo lo que se
+  quiere medir. **Con Landsat, desactiva también el de aerosoles** (`{'aerosols': False}`, o `'auto'`): la banda de calidad de Landsat 8 y 9 marca gran parte del agua libre como aerosol alto, y la de
   Landsat 5 y 7 no tiene esa marca, así que una serie cambiaría en 2013. En la laguna de Fuente de Piedra (Málaga) marcó
   hasta el 96 % de los píxeles de agua de una fecha; con él, las hectáreas inundadas cada primavera se separaban de las de
   Sentinel-2 149 ha de media (2018 a 2026), y 18 ha sin él. El complemento de QGIS, la app de Earth Engine y la app de campo
-  desactivan los dos solos; las demás herramientas avisan.
+  lo desactivan solos; las demás herramientas avisan.
 - **Reflectancia por debajo de 0**: la corrección atmosférica deja el infrarrojo cercano del agua clara algo por debajo
   de 0. En Sentinel-2 y Landsat cuenta como 0 (un NDWI de 1, agua), en vez de dejar el píxel sin dato.
 - **Comprobado en 14 masas de agua** (primaveras y veranos de 2018, 2021 y 2024, la superficie con un NDWI mayor que 0 de
@@ -1624,7 +1656,8 @@ y compartir igual.)
   `Modis`: el Ocean Color L3SMI de Aqua y Terra, 4,6 km; en la copia del catálogo de datos de Earth Engine de MonitorEO
   sus imágenes acaban el 30 de noviembre de 2025, y un periodo posterior lo avisa). El resto del catálogo es de tierra
   (los productos de tierra de MODIS, ERA5-Land, TerraClimate, CHIRPS, WorldClim...), y Sentinel-2 y Landsat solo ven
-  las aguas costeras: sus resultados sobre un mar lo dicen en un aviso. Otros datos del mar se calculan por su ID
+  las aguas costeras (Sentinel-2, [hasta 20 km de la costa](https://sentinel.esa.int/web/sentinel/user-guides/sentinel-2-msi/revisit-coverage),
+  y el Mediterráneo y los mares cerrados): sus resultados sobre un mar lo dicen en un aviso. Otros datos del mar se calculan por su ID
   ([Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id)), p. ej. la temperatura de la superficie del mar
   de NOAA OISST, `NOAA/CDR/OISST/V2_1`.
 - **El mar Mediterráneo entero** es una región más, `{'sea': 1905}` o `{'sea': 'Mediterranean Sea'}` (MRGID del
@@ -2077,7 +2110,8 @@ exportarla.
 ## Filtros por píxel
 
 Por defecto se quitan los píxeles con **nubes** (y sus sombras), **agua**, **nieve** y, donde hay banda de calidad
-para ello (Landsat 8 y 9, y el NDVI, EVI y LAI de MODIS), **aerosoles**. Se cambian con `quality`:
+para ello (Landsat 8 y 9, y el NDVI, EVI y LAI de MODIS), **aerosoles**; con las variables que miden
+agua (NDWI, Chl-a, NDCI, WAVI), el agua se queda. Se cambian con `quality`:
 
 ```python
 quality={'snow': False}                       # dejar la nieve
@@ -2087,7 +2121,7 @@ quality={'scene_clouds': 20}                  # solo escenas con menos del 20 % 
 quality={'topographic': True}                 # Landsat: corrección topográfica (ver abajo)
 quality={'snow_ndsi': 0.4}                    # nieve también por su NDSI (Sentinel-2 y Landsat, ver abajo)
 quality={'water': 'permanent'}                # el agua permanente del JRC, no la marcada en cada imagen (ver abajo)
-quality={'water': 'qa'}                       # el agua marcada en cada imagen (por defecto; también en la severidad)
+quality={'water': 'qa'}                       # el agua marcada en cada imagen (por defecto en casi todas las variables; también en la severidad)
 quality={'harmonize': False}                  # Landsat 5 y 7 tal cual, no como Landsat 8 y 9 (ver abajo)
 quality={'landsat7': True}                    # también Landsat 7 después de 2003, con sus franjas (ver abajo)
 ```
@@ -2096,10 +2130,12 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   (`cloud_score`: un píxel es claro si su puntuación es al menos 0,6). Con `None` se usa la clasificación SCL de
   Sentinel-2.
 - **Cuidado con las variables que miden lo que quita un filtro**: el NDSI mide la nieve, el NDWI, la Chl-a y el
-  NDCI miden el agua, y el WAVI la vegetación en el agua y a su alrededor. Para ellas, desactiva ese filtro (`{'snow': False}` con el NDSI, `{'water': False}` con el
-  NDWI) o usa `'auto'`. El filtro de aerosoles de Landsat también quita el agua libre: desactívalo también con el
-  [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada) de Landsat. Si está activado, el resultado lo avisa en sus advertencias (la línea de comandos, el servidor
-  MCP, el asistente y los paquetes de Python y R); el complemento de QGIS y la app de Earth Engine lo desactivan solos.
+  NDCI miden el agua, y el WAVI la vegetación en el agua y a su alrededor. El filtro de agua está desactivado
+  por defecto en las cuatro últimas, en todas las herramientas (hasta la versión 0.3.170 del paquete estaba activado en la
+  línea de comandos y en Python, R y el servidor MCP, con un aviso), y `{'water': True}` lo activa. Con el NDSI, desactiva el
+  de nieve (`{'snow': False}` o `'auto'`). El filtro de aerosoles de Landsat también quita el agua libre: desactívalo también con el
+  [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada) de Landsat. Si alguno de esos filtros está activado, el resultado lo avisa en sus advertencias (la línea de comandos, el servidor
+  MCP, el asistente y los paquetes de Python y R); el complemento de QGIS y la app de Earth Engine los desactivan solos.
 - **Nieve por su NDSI** (`snow_ndsi`, desactivado por defecto): con el filtro de nieve activado, cada imagen de
   Sentinel-2 y Landsat pierde además los píxeles cuyo NDSI (verde e infrarrojo de onda corta,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) es ese número o más, p. ej. 0,4: los restos y
@@ -2116,8 +2152,8 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   de Lanjarón de 2005, Landsat 5 marcó como agua 442 de las 3384 ha quemadas. La severidad de incendios la usa siempre
   que el filtro de agua está activado, y conviene usarla en cualquier otro análisis de un área quemada (series, mapas,
   tendencias, recuperación, anomalías). Por eso el filtro de agua tiene tres estados en todos los análisis y
-  herramientas: el agua marcada en cada imagen (`'qa'`, el estado por defecto, y `True`), el agua permanente
-  (`'permanent'`, el estado por defecto de la severidad de incendios) y ninguna (`False` u `'off'`). En la línea de
+  herramientas: el agua marcada en cada imagen (`'qa'`, el estado por defecto de casi todas las variables, y `True`), el agua permanente
+  (`'permanent'`, el estado por defecto de la severidad de incendios) y ninguna (`False` u `'off'`, el estado por defecto de las variables que miden agua). En la línea de
   órdenes, `--water qa|permanent|off`; en el plugin de QGIS, la lista **Water** bajo las casillas de los filtros (su
   primer elemento es el estado por defecto de cada análisis); en la app de Earth Engine, la lista **agua:** junto a
   ellas; en la app de campo, **Agua que se quita**. `{'water': 'qa'}` da a la severidad de incendios las marcas de

@@ -110,9 +110,14 @@ painted the other way round, so the map is not computed. Give both ends (`vmin=0
 difference, the other end is the symmetric around 0 (see [Map colours](Concepts#map-colours)).
 
 **The NDSI comes out empty or very low; the NDWI does not see water.** The snow filter removes the snow that the NDSI
-measures and the water filter removes the water of the NDWI, Chl-a and NDCI. Switch it off: `quality={'snow': False}`
-or `{'water': False}` (`'auto'` switches it off only for the variables that measure it). The QGIS plugin and the Earth
-Engine app switch it off by themselves when you choose the variable ([Concepts](Concepts#per-pixel-filters)).
+measures: switch it off with `quality={'snow': False}` (`'auto'` switches it off only for the variables that measure it).
+The QGIS plugin and the Earth Engine app switch it off by themselves when you choose the variable. The water filter is off
+by default with the NDWI, Chl-a, NDCI and WAVI; up to version 0.3.170 of the package it was on, and needed
+`{'water': False}` ([Concepts](Concepts#per-pixel-filters)).
+
+**The Chl-a of Sentinel-2 comes out empty, or with a warning.** It has data only on water, and it is calibrated only for the
+small high-mountain lakes of Sierra Nevada: elsewhere its values are not chlorophyll. At sea use the Chl-a of MODIS; in
+other lakes, reservoirs and lagoons, the NDCI ([Concepts](Concepts#chl-a-chlorophyll-a-in-water)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (or "... so its first 15 months have no
 data").** The period begins before the first image of the data (or ends after the last one of data that ended): if it

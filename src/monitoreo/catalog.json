@@ -14,6 +14,8 @@
   "ft": "formula: a band, an expression of the bands, N(b1,b2) for the normalized difference, SCF(green,nir,swir1) for the snow of the snow cover frequency (sensors.SCF), or TWI(elevation band,upstream area band) for the topographic wetness index of MERIT Hydro, TWI(elv,upa) (sensors.TWI)",
   "denominator": "the denominator of the formula ft, with the same band names, for min_denominator (EVI and MSI of Sentinel-2 and Landsat, CLre, CLreB7 and NDCI)",
   "min_denominator": "the pixels of each image whose denominator is below it have no data (see sensors.denominator_mask)",
+  "water_only": "two bands, green and near infrared: the pixels of each image whose green is not above their near infrared (an NDWI of 0 or less: land) have no data (see sensors.water_only_mask; the Chl-a of Sentinel-2)",
+  "valid_area": "the only waters where the formula is calibrated: their name, and the polygon (a ring of [longitude, latitude]) whose regions get no warning (see services.valid_area_warning; the Chl-a of Sentinel-2)",
   "scale": "scale factor of the bands",
   "offset": "offset of the bands",
   "clouds_bandQA": "QA band for clouds",
@@ -2326,9 +2328,9 @@
    "sensor": "Modis",
    "col": "NASA/OCEANDATA/MODIS-Aqua/L3SMI",
    "tr": "daily",
-   "dr": "2002/07/03-now",
+   "dr": "2002/07/03-2025/11/30",
    "ds": "7/3/02",
-   "de": "now",
+   "de": "11/30/25",
    "vname": "Concentración de Clorofila",
    "ft": "chlor_a",
    "f": "chlor_a",
@@ -2380,11 +2382,11 @@
    ],
    "enlace": "pag2.obsnev.es",
    "aux": 1,
-   "vname_en": "Chlorophylla concentration",
+   "vname_en": "Chlorophyll-a concentration",
    "type_en": "Carbon (Primary Production)",
-   "vname_fr": "Chlorophylla concentration",
+   "vname_fr": "Chlorophyll-a concentration",
    "type_fr": "Carbon (Primary Production)",
-   "vname_de": "Chlorophylla concentration",
+   "vname_de": "Chlorophyll-a concentration",
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "sea": true
@@ -2397,9 +2399,9 @@
    "sensor": "Modis",
    "col": "NASA/OCEANDATA/MODIS-Terra/L3SMI",
    "tr": "daily",
-   "dr": "2000/02/24-now",
+   "dr": "2000/02/24-2025/11/29",
    "ds": "2/24/00",
-   "de": "now",
+   "de": "11/29/25",
    "vname": "Concentración de Clorofila",
    "ft": "chlor_a",
    "f": "chlor_a",
@@ -2451,11 +2453,11 @@
    ],
    "enlace": "pag2.obsnev.es",
    "aux": 1,
-   "vname_en": "Chlorophylla concentration",
+   "vname_en": "Chlorophyll-a concentration",
    "type_en": "Carbon (Primary Production)",
-   "vname_fr": "Chlorophylla concentration",
+   "vname_fr": "Chlorophyll-a concentration",
    "type_fr": "Carbon (Primary Production)",
-   "vname_de": "Chlorophylla concentration",
+   "vname_de": "Chlorophyll-a concentration",
    "type_de": "Carbon (Primary Production)",
    "large_areas": true,
    "sea": true
@@ -2474,11 +2476,85 @@
    "vname": "Concentración de Clorofila",
    "ft": "1.0702 - 0.5751 * (B12 - 0.023899) / 0.014371 + 1.9729 * (B4 - 0.029789) / 0.015196 - 1.1902 * (B8 - 0.025612) / 0.014664",
    "f": "1.0702 - 0.5751 * (B12 - 0.023899) / 0.014371 + 1.9729 * (B4 - 0.029789) / 0.015196 - 1.1902 * (B8 - 0.025612) / 0.014664",
+   "water_only": [
+    "B3",
+    "B8"
+   ],
+   "valid_area": {
+    "name": "small high-mountain lakes of Sierra Nevada (Spain)",
+    "polygon": [
+     [
+      -2.567,
+      36.978
+     ],
+     [
+      -2.568,
+      36.998
+     ],
+     [
+      -2.626,
+      37.11
+     ],
+     [
+      -2.646,
+      37.126
+     ],
+     [
+      -2.748,
+      37.169
+     ],
+     [
+      -3.189,
+      37.268
+     ],
+     [
+      -3.282,
+      37.269
+     ],
+     [
+      -3.566,
+      37.15
+     ],
+     [
+      -3.612,
+      37.125
+     ],
+     [
+      -3.666,
+      37.05
+     ],
+     [
+      -3.641,
+      36.996
+     ],
+     [
+      -3.542,
+      36.908
+     ],
+     [
+      -3.491,
+      36.896
+     ],
+     [
+      -3.366,
+      36.895
+     ],
+     [
+      -2.579,
+      36.964
+     ],
+     [
+      -2.567,
+      36.978
+     ]
+    ]
+   },
    "fe": 0,
    "QA": "#",
    "unit": "[mg m⁻³]",
    "references": [
-    "llodrallabres2026"
+    "llodrallabres2026",
+    "mcfeeters1996"
    ],
    "clouds": 0,
    "clouds_bandQA": "SCL",
@@ -2521,15 +2597,15 @@
    ],
    "enlace": "pag2.obsnev.es",
    "aux": 5,
-   "vname_en": "Chlorophylla concentration",
+   "vname_en": "Chlorophyll-a concentration",
    "type_en": "Carbon (Primary Production)",
-   "vname_fr": "Chlorophylla concentration",
+   "vname_fr": "Chlorophyll-a concentration",
    "type_fr": "Carbon (Primary Production)",
-   "vname_de": "Chlorophylla concentration",
+   "vname_de": "Chlorophyll-a concentration",
    "type_de": "Carbon (Primary Production)",
    "large_areas": false,
    "notes": {
-    "ft": "Model of the small high-mountain lakes of Sierra Nevada (Spain), oligo-mesotrophic (0.03 to 4.5 mg m-3 in its 56 samples of 2020, 2021 and 2023): Table 3b of Llodrà-Llabrés et al. (2026, https://doi.org/10.1029/2026WR043523), a linear model of the surface reflectance of B12, B4 and B8, each standardized with the mean and standard deviation of the samples (the constants of the formula, which the data of the article give: https://www.hydroshare.org/resource/36d2115b22c144d4ab3f08d3e21245a8). Only valid on the water of such lakes, best 40 to 60 m from the shore and worse closer than about 20 m: over land, other waters or the shore its values (even below 0) are not chlorophyll. Nor on water altered by Saharan dust: the article left out its samples of 2022, of an extreme dust deposition, and on them the model gives 0.4 to 17.8 mg m-3 where 0.02 to 2.8 were measured. Values above about 4.5 mg m-3, the highest of its samples, are outside its calibration. Calibrated with Sentinel-2 corrected with 6SV; here, the Sen2Cor reflectance of COPERNICUS/S2_SR_HARMONIZED."
+    "ft": "Model of the small high-mountain lakes of Sierra Nevada (Spain), oligo-mesotrophic (0.03 to 4.5 mg m-3 in its 56 samples of 2020, 2021 and 2023): Table 3b of Llodrà-Llabrés et al. (2026, https://doi.org/10.1029/2026WR043523), a linear model of the surface reflectance of B12, B4 and B8, each standardized with the mean and standard deviation of the samples (the constants of the formula, which the data of the article give: https://www.hydroshare.org/resource/36d2115b22c144d4ab3f08d3e21245a8). Only valid on the water of such lakes, best 40 to 60 m from the shore and worse closer than about 20 m: over land, other waters or the shore its values (even below 0) are not chlorophyll. Nor on water altered by Saharan dust: the article left out its samples of 2022, of an extreme dust deposition, and on them the model gives 0.4 to 17.8 mg m-3 where 0.02 to 2.8 were measured. Values above about 4.5 mg m-3, the highest of its samples, are outside its calibration. Calibrated with Sentinel-2 corrected with 6SV; here, the Sen2Cor reflectance of COPERNICUS/S2_SR_HARMONIZED. The pixels of each image whose green (B3) is not above their near infrared (B8), an NDWI of 0 or less, have no data: they are land, or the mixed pixels of a shore. Some dark or shaded land stays."
    }
   },
   {

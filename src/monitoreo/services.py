@@ -192,6 +192,11 @@ def _cited(fn):
 				out['warnings'] = list(out.get('warnings') or []) + [sea]
 				# as the warnings of the periods, so that the command line and the console show it
 				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
+			# (the true colour has no values of the variable)
+			for text in () if fn.__name__ in ('rgb_map', 'download_rgb') else valid_area_warnings(a):
+				if text not in (out.get('warnings') or []):
+					out['warnings'] = list(out.get('warnings') or []) + [text]
+					warnings.warn(text, coverage.ValidAreaWarning, stacklevel=2)
 			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
 			drift = drift_warning(fn.__name__, a)
 			if drift and drift not in (out.get('warnings') or []):
@@ -243,8 +248,90 @@ def sea_warning(args):
 	if entry is None or entry.get('sea'):
 		return None
 	marine = sorted({f"{e['index']} ({e['sensor']})" for e in catalog.variables() if e.get('sea')})
+	if sensors.measures('water', entry) and entry['sensor'] in ('Sentinel-2', 'Landsat'):  # they do see the water
+		return (f"{entry['index']} of {entry['sensor']} may cover a sea only in part: its images are of the land and the "
+		        'coastal waters (those of Sentinel-2, up to 20 km from the shore, but the whole Mediterranean and the closed seas). '
+		        f"Look at the coverage of the result. For the whole of a sea, use {', '.join(marine)}.")
 	return (f"{entry['index']} of {entry['sensor']} has no data over the open sea: its data are of the land "
 	        f"(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use {', '.join(marine)}.")
+
+
+def valid_area_warning(entry, inside):
+	"""The warning of the variable of the catalog ENTRY when its formula is calibrated only for some waters (valid_area:
+	the Chl-a of Sentinel-2, the lakes of Sierra Nevada) and the region is not INSIDE them; else None."""
+	if inside or not entry or not entry.get('valid_area'):
+		return None
+	return (f"{entry['index']} of {entry['sensor']} is calibrated only for the {entry['valid_area']['name']}: elsewhere its "
+	        'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), '
+	        'an index and not a concentration.')
+
+
+def valid_area_warnings(args):
+	"""The warnings (valid_area_warning) of the variables of a call with the arguments ARGS: variable (or ref),
+	other_variable, those of the zones and, with the condition named, those of where. Only for a variable with a
+	valid_area is Earth Engine asked whether the region (the line, in a transect) is inside it; if that fails, or without a
+	region, the warning is given."""
+	zones = args.get('zones') if isinstance(args.get('zones'), dict) else {}
+	where = args.get('where') or []
+	found = [(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), ''),
+	         (args.get('other_variable'), args.get('other_sensor'), args.get('other_collection'), None, ''),
+	         (zones.get('variable') or zones.get('index'), zones.get('sensor'), zones.get('collection'), zones.get('ref'), '')]
+	found += [(c.get('variable'), c.get('sensor'), c.get('collection'), c.get('ref'), 'where')
+	          for c in ([where] if isinstance(where, dict) else where) if isinstance(c, dict)]
+	out, inside = [], {}
+	for k, (name, sensor, collection, ref, label) in enumerate(found):
+		entry = references._entry(name, sensor, collection, ref) if name or ref else None
+		if entry is None or not entry.get('valid_area') or (k == 0 and args.get('image')):
+			continue
+		if entry['ref'] not in inside:
+			inside[entry['ref']] = _inside(_place(args), entry['valid_area']['polygon'])
+		text = valid_area_warning(entry, inside[entry['ref']])
+		if text and label:
+			text = f"where, the condition on {entry['index']} ({entry['sensor']}): {text}"
+		if text and text not in out:
+			out.append(text)
+	return out
+
+
+def warn_valid_area(**args):
+	"""Give the warnings of valid_area_warnings, for the functions whose answer cannot carry them (composite_image,
+	thumbnail, monitoreo.notebook): noted for those who collect them (coverage.noted: mo_image of R)."""
+	for text in valid_area_warnings(args):
+		coverage._warn(text, coverage.ValidAreaWarning)
+
+
+def _place(args):
+	"""Where a call with the arguments ARGS computes: its region or, in a transect, its line."""
+	if args.get('line') is not None:
+		return ee.Geometry.LineString(transect_line(args['line']))
+	return args.get('region')
+
+
+def _recipe_warnings(p):
+	"""The warnings (valid_area_warning) of the variables of the catalog of the plan P of a recipe, over its study area
+	(not inside, when it also downloads its ecoregions)."""
+	out = []
+	for spec in p.specs:
+		entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
+		if entry is None or not entry.get('valid_area'):
+			continue
+		inside = 'ecoregion' not in p.grids and _inside(p.geometry, entry['valid_area']['polygon'])
+		text = valid_area_warning(entry, inside)
+		if text and text not in out:
+			out.append(coverage._warn(text, coverage.ValidAreaWarning))  # to 'warnings' of the answer (_cited)
+	return out
+
+
+def _inside(region, ring):
+	"""Whether REGION (as the tools take it, or an ee.Geometry) is inside the polygon of RING ([[lon, lat], ...]), with
+	geometries computed within 100 m: a request to Earth Engine. False if it cannot be known."""
+	if region is None:
+		return False
+	try:
+		geom = region if isinstance(region, ee.Geometry) else areas.region(region).geometry(100)
+		return bool(ee.Geometry.Polygon([ring], None, False).contains(geom, 100).getInfo())
+	except Exception:  # the warning is the safe side
+		return False
 
 
 def tag_references(path, cited):
@@ -2738,6 +2825,8 @@ def composite_image(region, variable=None, sensor=None, start=None, end=None, me
 	instead (bands red, green and blue: see rgb_map). Returns (image, regions)."""
 	_, regions, img, _ = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
 	                            quality, clip, resolution, source, rgb)
+	if not rgb:
+		warn_valid_area(region=region, variable=variable, sensor=sensor, **source)
 	return img, regions
 
 
@@ -2947,6 +3036,7 @@ def thumbnail(region, variable=None, sensor=None, start=None, end=None, metric='
 	map_layer: PERCENTILES of its values, default [1, 99], or VMIN and VMAX)."""
 	spec, regions, whole, res = _build(region, variable, sensor, start, end, metric, temporal, interannual, season,
 	                                   quality, False, None, source)
+	warn_valid_area(region=region, variable=variable, sensor=sensor, **source)
 	if variables.is_categorical(spec):  # the colour of each class
 		vis = _class_map(spec, regions)[0]
 	else:
@@ -3830,6 +3920,7 @@ def download_variables(recipe, area, folder, layer=None, buffer=None, only=None,
 	log = log or recipes._quiet
 	p = recipes.plan(recipe, area, layer, buffer, only, warn=log)
 	out = p.summary()
+	_recipe_warnings(p)
 	if dry_run:
 		images = recipes.n_images(p)
 		for f in out['files']:

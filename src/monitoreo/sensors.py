@@ -80,11 +80,11 @@ RGB_BANDS = ['red', 'green', 'blue']  # the bands of the true colour, in this or
 SCENE_CLOUDS = {'Sentinel-2': 'CLOUDY_PIXEL_PERCENTAGE', 'Landsat': 'CLOUD_COVER_LAND'}
 
 # Quality options and their defaults. The pixel filters of MonitorEO (clouds, water, snow, aerosols) remove, in
-# every image, the pixels that its QA bands flag; all of them are on by default. 'auto' = on, except for the
-# variables that measure what the filter removes (MEASURES).
+# every image, the pixels that its QA bands flag; all of them are on by default, but that of water for the variables
+# that measure water (see defaults). 'auto' = on, except for the variables that measure what the filter removes (MEASURES).
 QUALITY = {
 	'clouds': True,        # clouds and cloud shadows
-	'water': True,         # water
+	'water': True,         # water (off for the variables that measure it: see defaults)
 	'snow': True,          # snow and ice
 	'aerosols': True,      # high aerosol content (Landsat 8 and 9, MODIS NDVI, EVI and LAI)
 	'cloud_score': 0.6,    # Sentinel-2 clouds: minimum Cloud Score+ (cs_cdf) of a clear pixel; None = SCL classes
@@ -876,6 +876,13 @@ def permanent_land():
 	return ee.Image(w['image']).select(w['band']).unmask(0).lt(w['min'])
 
 
+def defaults(entry):
+	"""The quality options (QUALITY) of ENTRY when none is given: the filter of water is off for the variables that measure
+	water (MEASURES: NDWI, Chl-a, NDCI, WAVI), whose values it would remove, as in the QGIS plugin and the Earth Engine
+	app; given as true (or qa, or permanent), it is on, with a warning (coverage.filters_warning)."""
+	return dict(QUALITY, water=False) if measures('water', entry or {}) else dict(QUALITY)
+
+
 def filters(entry, quality=None):
 	"""Pixel filters (clouds, water, snow, aerosols) that apply to ENTRY with QUALITY: {filter: True/False}, with
 	'auto' resolved and False for the filters its sensor has no QA band for (e.g. aerosols of Sentinel-2); with fixed
@@ -883,7 +890,7 @@ def filters(entry, quality=None):
 	fixed = fixed_filters(entry)
 	if fixed is not None:
 		return {f: f in fixed for f in FILTERS}
-	quality = dict(QUALITY, **(quality or {}))
+	quality = dict(defaults(entry), **(quality or {}))
 	sensor, col = entry['sensor'], entry['col']
 	available = {'Sentinel-2': {'clouds', 'water', 'snow'}, 'Landsat': set(FILTERS)}.get(sensor)
 	if available is None:
@@ -1127,6 +1134,21 @@ def aerosols_collection(region, start, end):
 	return out if out is not None else col.filterDate(start, end)
 
 
+def water_only_mask(entry, img):
+	"""Mask of the pixels of the image IMG that are water, for a formula that only has a meaning on it ('water_only' of
+	ENTRY, its green and near infrared bands: the Chl-a of Sentinel-2), or None: those whose green is above their near
+	infrared, an NDWI above 0 (McFeeters 1996), also where the atmospheric correction leaves the near infrared of clear water
+	below 0 (normalizedDifference gives no data there). Compared in the lakes of Sierra Nevada over 2500 m (July to October of
+	2021 to 2023, Google Earth Engine): in their inner pixels it keeps 85 % of the clear observations, the class water of
+	the SCL only 29 %, and none of them is permanent water of the JRC Global Surface Water (water in at least 50 % of the
+	observations: ice covers them for months). In the Bay of Malaga (April 2025) it leaves 2 % of the observations of the land,
+	dark or shaded surfaces."""
+	if not entry.get('water_only'):
+		return None
+	green, nir = entry['water_only']
+	return img.select(green).gt(img.select(nir))
+
+
 def raw_collection(entry, region, start, end, quality):
 	"""Images of the collection of ENTRY over REGION between START and END (excluded), with the band names of the
 	formulas, filtered by the scene cloud cover if asked (and, for the SCF, with its scene filter and the TOA
@@ -1192,7 +1214,7 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 	each image also has the bands red, green and blue of its true colour on the same pixels (see RGB and _with_rgb)."""
 	if rgb and rgb_of(entry) is None:
 		raise _no_rgb(entry)
-	quality = dict(QUALITY, **(quality or {}))
+	quality = dict(defaults(entry), **(quality or {}))
 	scale = number(entry.get('scale'), 1.0)
 	offset = number(entry.get('offset'), 0.0)
 	kind, bands = parse_formula(entry)
@@ -1229,6 +1251,9 @@ def collection(entry, region, start, end, quality=None, resample=None, rgb=False
 		valid = denominator_mask(entry, data, names)
 		if valid is not None:
 			out = out.updateMask(valid)
+		water = water_only_mask(entry, img)
+		if water is not None:
+			out = out.updateMask(water)
 		out = out.toFloat().rename('value')
 		if rgb:
 			out = _with_rgb(img, out, entry, resample, region if topo else None)

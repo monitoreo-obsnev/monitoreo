@@ -451,7 +451,7 @@ var out = {};
 mo.variables().forEach(function (e) {
 	out[e.index + ' ' + e.sensor] = {applies: snowNdsiApplies(e), off: measuredOff(e),
 		filters: mo.filters(e, measuredOff(e))};
-	(out.all = out.all || []).push({off: measuredOff(e), has: mo.filters(e, {})});
+	(out.all = out.all || []).push({off: measuredOff(e), has: mo.filters(e, {clouds: true, water: true, snow: true, aerosols: true})});
 });
 process.stdout.write(JSON.stringify(out));
 """

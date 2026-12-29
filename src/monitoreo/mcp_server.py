@@ -256,7 +256,8 @@ as those of every region wider than 40 degrees of longitude): give it within a c
 MODIS, the climate or coarse pixels at an annual or monthly step. The large areas (more than 100,000 km²: a country,
 a biome, most seas) are computed by default on pixels of 1 to 10 km (never finer than the data); give scale or
 resolution for others. Over the open sea only the variables with data there have values (today the chlorophyll-a of
-MODIS, Chl-a); the others are of the land, and their results over a sea say so in warnings. Within cuts the outline of the region; for the pixels
+MODIS, Chl-a); the others are of the land and the coastal waters, as their warnings say. Chlorophyll in lakes, reservoirs
+and lagoons: NDCI (the Chl-a of Sentinel-2 is only for the high-mountain lakes of Sierra Nevada). Within cuts the outline of the region; for the pixels
 of a biome in a country (at the pixel of the layer BIOME) use instead the country with where on the classes of BIOME,
 {"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}, or zones by its classes.
 Every tool with a region takes where: only the pixels of the region whose variables pass some conditions, e.g. above

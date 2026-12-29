@@ -45,7 +45,8 @@ def caught():
 # The filter of aerosols ----------------------------------------------------------------------------------------------
 
 def test_the_aerosols_filter_removes_the_water_of_landsat(caught):
-	assert sensors.conflicts(LANDSAT) == ['water', 'aerosols']
+	assert sensors.conflicts(LANDSAT) == ['aerosols']  # the filter of water is off by default for what measures it
+	assert sensors.conflicts(LANDSAT, {'water': True}) == ['water', 'aerosols']
 	assert sensors.filters(LANDSAT, {'water': 'auto', 'aerosols': 'auto'}) == {
 		'clouds': True, 'water': False, 'snow': True, 'aerosols': False}
 	assert sensors.filters(LANDSAT)['aerosols']  # the default does not change: a warning says it
@@ -55,7 +56,8 @@ def test_the_aerosols_filter_removes_the_water_of_landsat(caught):
 
 
 def test_only_for_the_water_of_landsat():
-	assert sensors.conflicts(catalog.find('NDWI', 'Sentinel-2')) == ['water']  # it has no filter of aerosols
+	assert sensors.conflicts(catalog.find('NDWI', 'Sentinel-2')) == []  # it has no filter of aerosols
+	assert sensors.conflicts(catalog.find('NDWI', 'Sentinel-2'), {'water': True}) == ['water']
 	assert 'aerosols' not in sensors.conflicts(catalog.find('NDWI', 'Modis'))
 	for index in ('NDVI', 'LSWI', 'EVI'):
 		assert sensors.conflicts(catalog.find(index, 'Landsat')) == []

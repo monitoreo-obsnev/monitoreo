@@ -358,7 +358,7 @@ J. Llodrà‐Llabrés, J. C. Pérez‐Girón, T. Postma et al. (2026). *Satellit
 
 Se muestrearon cinco lagunas glaciares de Sierra Nevada en 2020, 2021 y 2023 y unas 100 medidas de clorofila-a se emparejaron con imágenes de Sentinel-2, PlanetScope y WorldView-3. Los modelos con varias bandas (sobre todo verde e infrarrojo cercano) funcionaron tan bien como los de índices espectrales; Sentinel-2 y Planet superaron al WorldView-3, más fino, y Planet siguió siendo fiable cerca de la orilla, donde el efecto de adyacencia es mayor.
 
-**Con MonitorEO**: Chl-a (Sentinel-2), NDCI (Sentinel-2); serie temporal, mapa, estadísticas de un mapa; periodo 2020-06-01 / 2023-10-31; región un polígono dibujado sobre cada laguna (lagunas pequeñas: Sentinel-2, píxeles de 10-20 m). Pregúntale al asistente: *"Serie mensual de la clorofila-a (Chl-a) de Sentinel-2 en la Laguna de la Caldera (polígono dibujado), de junio a octubre de 2020 a 2023, con el filtro de agua automático"*
+**Con MonitorEO**: Chl-a (Sentinel-2), NDCI (Sentinel-2); serie temporal, mapa, estadísticas de un mapa; periodo 2020-06-01 / 2023-10-31; región un polígono dibujado sobre cada laguna (lagunas pequeñas: Sentinel-2, píxeles de 10-20 m). Pregúntale al asistente: *"Serie mensual de la clorofila-a (Chl-a) de Sentinel-2 en la Laguna de la Caldera (polígono dibujado), de junio a octubre de 2020 a 2023"*
 
 ### ¿Qué índices, modelos y correcciones atmosféricas funcionan para estimar la clorofila-a en aguas continentales con Sentinel-2?
 
@@ -366,7 +366,7 @@ Joana Llodrà-Llabrés, Javier Martínez-López, Thedmer Postma et al. (2023). *
 
 Esta revisión sintetiza los estudios que estimaron la clorofila-a, indicador del estado trófico, con Sentinel-2 en lagos, embalses y ríos, comparando índices, modelos, correcciones atmosféricas y muestreos de campo. Evalúa qué decisiones influyen más en la exactitud y cuán operativos son los métodos, y propone líneas de avance.
 
-**Con MonitorEO**: NDCI (Sentinel-2), Chl-a (Sentinel-2); serie temporal, mapa; periodo 2018-01-01 / 2024-12-31; región un polígono dibujado sobre un lago o embalse. Pregúntale al asistente: *"Serie mensual del NDCI de Sentinel-2 entre 2018 y 2024 en el embalse de Cubillas (polígono dibujado), con el filtro de agua automático"*
+**Con MonitorEO**: NDCI (Sentinel-2); serie temporal, mapa; periodo 2018-01-01 / 2024-12-31; región un polígono dibujado sobre un lago o embalse. Pregúntale al asistente: *"Serie mensual del NDCI de Sentinel-2 entre 2018 y 2024 en el embalse de Cubillas (polígono dibujado)"*
 
 ## Incendios
 

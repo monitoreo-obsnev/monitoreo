@@ -265,7 +265,8 @@ percentiles_arg <- function(percentiles) {
 #' @param interannual statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 #'   \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).
 #' @param season optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).
-#' @param quality pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed);
+#' @param quality pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed, but the
+#'   water of the variables that measure it: NDWI, Chl-a, NDCI, WAVI);
 #'   \code{list(water = "permanent")} leaves out the permanent water of the JRC Global Surface Water instead of the
 #'   water flagged in each image, which takes burned land for water (the default of \code{mo_burn_severity()});
 #'   \code{list(water = "qa")} the water flagged in each image (also in \code{mo_burn_severity()}) and
@@ -2713,8 +2714,11 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
   if (isTRUE(rgb)) variables$check_rgb(spec)
   # the percentiles on the pixels of the data (without a scale, Earth Engine would take pixels of 1 degree)
   res <- variables$native_scale(spec)
-  out <- do.call(s$composite_image, c(list(region, variable, sensor, start, end, metric, temporal, interannual, season,
-                                           quality, clip, rgb = isTRUE(rgb)), data))
+  got <- do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
+                 c(list(s$composite_image, region, variable, sensor, start, end, metric, temporal, interannual, season,
+                        quality, clip, rgb = isTRUE(rgb)), data))
+  out <- got[[1]]
+  data_warnings(list(warnings = setdiff(unlist(got[[2]]), unlist(made[[2]]))))  # those of its place (services)
   stretch <- NULL
   if (isTRUE(variables$is_categorical(spec)) && !isTRUE(rgb)) {
     # a categorical layer (ECOREGION, BIOME): the colour of each class of those in the region, as services.map_layer
