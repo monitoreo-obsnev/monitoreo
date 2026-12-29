@@ -341,9 +341,11 @@ def test_the_answer_has_the_warnings_and_the_data(ee, tmp_path):
 	with pytest.warns(coverage.DataDatesWarning) as caught:
 		out = services.time_series(REGION, 'NDVI', 'Sentinel-2', '2016-01-01', '2026-12-31', step='annual',
 		                           chart=str(tmp_path / 'chart.png'))
-	assert len([w for w in caught if issubclass(w.category, coverage.DataDatesWarning)]) == 1  # once in a call
-	assert out['warnings'] == [f'The images of {S2} start on 2017-03-28: the period asked for begins on 2016-01-01, '
-	                           'so its first 15 months have no data.']
+	assert len([w for w in caught if w.category is coverage.DataDatesWarning]) == 1  # once in a call
+	assert out['warnings'][0] == (f'The images of {S2} start on 2017-03-28: the period asked for begins on 2016-01-01, '
+	                              'so its first 15 months have no data.')
+	assert [w[:73] for w in out['warnings'][1:]] == [
+		'The mean of NDVI (Sentinel-2) over 2017-01-01 to 2017-12-31 (279 of its 3']  # coverage.thin
 	assert out['data_source'] == S2
 	assert ee[0]['source'] == S2  # the chart says it
 	# a period with images of its data all along: no warnings, the data all the same

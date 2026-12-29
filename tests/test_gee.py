@@ -11,7 +11,7 @@ import subprocess
 import ee
 import pytest
 
-from monitoreo import areas, catalog, maps, services, trends
+from monitoreo import areas, catalog, coverage, maps, services, trends
 from monitoreo import variable as variables
 
 GEE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gee')
@@ -35,6 +35,8 @@ WET = {'variable': 'TWI', 'sensor': 'MERIT Hydro', 'ref': 148, 'min': 10}  # the
 MEDITERRANEAN = {'variable': 'BIOME', 'sensor': 'RESOLVE', 'ref': 150, 'classes': [12]}  # a categorical layer
 NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 315, 'max': 45}  # across the north
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
+COAST = {'bbox': [-4.6, 36.2, -4.0, 36.75]}  # the coast of Málaga, in the sea of Alborán
+CHLA = {'ref': 17, 'period': ['2003-01-01', '2025-12-31'], 'season': ['02-01', '04-30']}
 
 NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
 CASES = {
@@ -223,6 +225,20 @@ CASES = {
 	                   'season': ['06-01', '09-30']}},
 	'trend_map_july': {'kind': 'trend_image', 'region': GUAJARES, 'step': 'monthly', 'part': 7, 'metric': 'mean',
 	                   'spec': {'ref': 25, 'period': ['2005-01-01', '2020-12-31']}},
+	# the years with data that each pixel of the map of a trend needs, at the coast of Alborán, where some have few, and
+	# the gap of the ocean colour of MODIS-Aqua in the summer of 2021 (coverage.thin)
+	'trend_map_chla': {'kind': 'trend_image', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean', 'spec': CHLA},
+	'trend_map_chla_2_years': {'kind': 'trend_image', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean',
+	                           'min_years': 2, 'spec': CHLA},
+	'few_years_chla': {'kind': 'few_years', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean', 'spec': CHLA},
+	'few_years_chla_sample': {'kind': 'few_years', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean',
+	                          'min_years': 20, 'sample': 500, 'spec': CHLA},
+	'gaps_chla_annual': {'kind': 'gaps', 'region': COAST, 'step': 'annual', 'metric': 'mean',
+	                     'spec': dict(CHLA, period=['2019-01-01', '2024-12-31'], season=None)},
+	'gaps_chla_monthly': {'kind': 'gaps', 'region': COAST, 'step': 'monthly', 'metric': 'mean',
+	                      'spec': dict(CHLA, period=['2021-01-01', '2022-12-31'], season=None)},
+	'trends_chla_gap': {'kind': 'trends', 'region': COAST, 'step': 'annual', 'metric': 'mean', 'stat': 'mean',
+	                    'spec': dict(CHLA, period=['2018-01-01', '2024-12-31'], season=None)},
 	'burn_severity': {'kind': 'burn', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	                  'spec': {'ref': 102, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
 	'burn_rbr': {'kind': 'burn_rbr', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
@@ -368,8 +384,16 @@ def python(c):
 	regions = areas.region(region)
 	geom = regions.geometry()
 	native = variables.native_scale(spec)
+	if c['kind'] == 'few_years':
+		years = trends.years_of(spec, c['step'], c['part'])
+		return services._few_years(trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], 1), regions, native,
+		                           trends.check_min_years(c.get('min_years'), years), years, sample=c.get('sample'))['few_years']
+	if c['kind'] == 'gaps':
+		with coverage.collect() as notes:
+			found = services._gaps(spec, geom, services.timeseries.bins(spec, c['step']), c['metric'])
+		return {'steps': sorted(found), 'warnings': list(notes.warnings)}
 	if c['kind'] == 'trend_image':
-		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'])
+		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], c.get('min_years'))
 		return img.reduceRegion(ee.Reducer.mean(), geom, native, bestEffort=True).getInfo()
 	if c['kind'] == 'rgb_percentiles':
 		img = variables.image(spec, geom, native, rgb=True).clipToCollection(regions)

@@ -20211,6 +20211,15 @@ var MonitorEO = (function () {
 		return every ? img.updateMask(share(col, every, start, end, several).gte(WHOLE_SUM)) : img;
 	}
 
+	// composite.enough: IMG, the reduction of the images of COL between START and END, masked where they are fewer than
+	// LEAST (leastOfMap: a gap of the collection); IMG as it is without LEAST
+	function enough(img, col, start, end, least, several) {
+		if (!least) return img;
+		var mine = several ? sharing(col, start, end, several) :
+			col.filterDate(iso(asDate(start)), iso(asDate(end)));
+		return img.updateMask(ee.Image.constant(mine.size().gte(least)));
+	}
+
 	// composite.reduce_span: image of the images of COL between START and END (dates or 'YYYY-MM-DD', END excluded)
 	// reduced with RED (see reduce), or, for the snow cover days ('days'), their days (see days), and for the snow
 	// melt-out day ('melt'), its day (see melt). With SEVERAL, COL is of perDay (images of several days each), and its
@@ -20244,8 +20253,10 @@ var MonitorEO = (function () {
 
 	// composite.composite: one image of the collection COL of images of PERIOD, with one band, 'value', or with BANDS,
 	// the variable ('value') and its true colour (red, green, blue). SEVERAL: see reduceSpan. With EVERY (see share),
-	// without the years or months of each pixel with less than WHOLE_SUM of their images
-	function composite(col, metric, temporal, interannual, period, season, bands, several, every) {
+	// without the years or months of each pixel with less than WHOLE_SUM of their images. LEAST: a function of the first
+	// day and the day after the last of each of them, the fewest images that they need (leastOfMap); those with fewer
+	// are left out
+	function composite(col, metric, temporal, interannual, period, season, bands, several, every, least) {
 		bands = bands || ['value'];
 		checkMetric(metric);
 		checkStep(metric, temporal);
@@ -20253,7 +20264,8 @@ var MonitorEO = (function () {
 		var wins = windows(period, season);
 		var red = metric, mos = mosaic(metric, bands);
 		function part(a, b) {
-			return wholeSum(reduceSpan(col, red, a, b, bands, mos, several), col, every, a, b, several);
+			var img = wholeSum(reduceSpan(col, red, a, b, bands, mos, several), col, every, a, b, several);
+			return least && temporal !== 'period' ? enough(img, col, a, b, least(iso(asDate(a)), iso(asDate(b))), several) : img;
 		}
 		if (temporal === 'period') {
 			if (several && String(metric).trim().toLowerCase() === 'sum') {  // each season has its days
@@ -22009,15 +22021,221 @@ var MonitorEO = (function () {
 			'the total where more were removed.' + FILTERED_ADVICE);
 	}
 
-	// coverage.mark_partial: the ROWS of a series of the spec S over STEPS with partial (1) in those whose total is
-	// incomplete: the steps LEFT ([[first day, day after the last]], of partialSums) and those whose pixel filters leave
-	// less than WHOLE_SUM of the images of the sum (observed, see seriesTable), which a warning names; with LEFT_OUT (the
-	// anomalies, the recovery, the trends and the comparisons), without their value
-	function markPartial(s, rows, steps, left, leftOut) {
-		var starts = {};
+	// coverage.WHOLE_IMAGES: another metric with a smaller fraction of the images of its step has a gap (thin)
+	var WHOLE_IMAGES = 0.8;
+	var ALL_IMAGES = 1e9;  // coverage.ALL_IMAGES: more images than a step has
+	// coverage.IRREGULAR: the sensors, and the collection of swaths, whose number of images changes with the satellites in
+	// orbit, the latitude and the clouds
+	var LATE = 180;  // coverage.LATE: days: the images of a step that ended before are not expected any more
+	var IRREGULAR = ['Landsat', 'Sentinel-2', 'ECOSTRESS', 'MODIS/061/MCD19A2_GRANULES'];
+
+	// coverage.dates_of_images: how many images the collection of the spec S should have between START and END (END
+	// excluded), from its calendar; null without a known one
+	function datesOfImages(s, start, end) {
+		var e = calendarEntry(s);
+		if (!e || e.static || IRREGULAR.indexOf(e.sensor) >= 0 || IRREGULAR.indexOf(e.col) >= 0) return null;
+		var a = date(start), n = Math.round((date(end) - a) / 86400000), k, count = 0;
+		var tr = String(e.tr || '').trim().toLowerCase();
+		if (tr === 'monthly') {
+			for (k = 0; k < n; k++) if (addDays(a, k).getUTCDate() === 1) count++;
+			return count;
+		}
+		var every = stepDays(e);
+		if (tr !== 'daily' && [4, 8, 16].indexOf(every) < 0) return null;
+		function yearDay(d) { return Math.round((d - ymd(d.getUTCFullYear(), 1, 1)) / 86400000); }
+		var found = coverageParts(e), first = found ? datesOf(found)[0] : null;
+		var phase = first ? yearDay(date(first)) % every : 0, several = sumDays(s) || 1;
+		for (k = 1 - several; k < n; k++) {
+			var d = addDays(a, k), until = minDate(addDays(d, several), ymd(d.getUTCFullYear() + 1, 1, 1));
+			if (yearDay(d) % every === phase && until > a) count++;
+		}
+		return count;
+	}
+
+	function wholeShare(s) {
+		return String(s.metric).trim().toLowerCase() === 'sum' ? WHOLE_SUM : WHOLE_IMAGES;
+	}
+
+	// The day after TODAY (ISO; default: that of the computer)
+	function afterToday(today) { return iso(addDays(date(today || iso(new Date())), 1)); }
+
+	// coverage.least_images: the fewest images with which the step from START to END (END excluded) of the spec S has no
+	// gap; null if it has no known calendar, and for a count and the days of a single image
+	function leastImages(s, start, end, today) {
+		if (countsOnly(s)) return null;
+		var after = afterToday(today), n = start < after ? datesOfImages(s, start, end < after ? end : after) : null;
+		if (!n) return null;
+		var least = Math.ceil(n * wholeShare(s) - 1e-9);
+		return n > 2 && wholeShare(s) === WHOLE_IMAGES ? Math.min(least, n - 1) : least;
+	}
+
+	// coverage._calendar_entry: the variable of the catalog whose calendar the spec S has (its own or, for a collection
+	// given by its ID, the first one of that collection), or null
+	function calendarEntry(s) {
+		var e = entryOf(s);
+		if (!e.custom) return e;
+		return CATALOG.variables.filter(function (v) { return v.col === e.col && !v.static; })[0] || null;
+	}
+
+	// coverage.in_dates: whether the step from START to END (END excluded) of the spec S has some day in the dates of its data
+	function inDates(s, start, end, today) {
+		var e = calendarEntry(s), d = e ? daysWithData(s, today, e) : [null, null, null];
+		if (!d[1]) return true;
+		var last = iso(addDays(date(end), -1));
+		return start <= d[2] && last >= d[1] && (e.col !== 'LANDSAT' ||
+			d[0].some(function (p) { return overlaps(p, start, last); }));
+	}
+
+	// coverage._days_seen: [the days between START and END in the dates of the data of the spec S, all its days until
+	// TODAY] for those whose number of images says nothing (IRREGULAR), or null for other data
+	function daysSeen(s, start, end, today) {
+		var e = calendarEntry(s);
+		if (!e || e.static || countsOnly(s) || (IRREGULAR.indexOf(e.sensor) < 0 && IRREGULAR.indexOf(e.col) < 0) ||
+			(stepDays(e) || 1) > 31) return null;
+		var after = afterToday(today), found = coverageParts(e, s.quality) || [], a = date(start), seen = 0;
+		var n = Math.max(0, Math.round((date(end < after ? end : after) - a) / 86400000));
+		for (var k = 0; k < n; k++) {
+			var d = iso(addDays(a, k));
+			if (found.some(function (p) { return overlaps(p, d, d); })) seen++;
+		}
+		return [seen, n];
+	}
+
+	// coverage.thin: the STEPS of the spec S with a gap of its collection: [[first day, day after the last, text]], those
+	// with fewer images (IMAGES: {first day: how many}) than leastImages, or with fewer days in the dates of the data without
+	// a regular calendar (daysSeen); those without any image, only inside the data
+	function thin(s, steps, images, today) {
+		var out = [], after = afterToday(today), late = iso(addDays(date(after), -1 - LATE));
+		var some = Object.keys(images || {}).filter(function (a) { return images[a]; }).sort().pop() || '';
+		steps.forEach(function (st) {
+			var n = (images || {})[st[0]], least = leastImages(s, st[0], st[1], today);
+			if (n === 0 && !(inDates(s, st[0], st[1], today) && (st[0] < some || st[1] <= late))) return;
+			if (n !== null && n !== undefined && least && n < least) {
+				out.push([st[0], st[1], n + ' of its ' + datesOfImages(s, st[0], st[1] < after ? st[1] : after) + ' images']);
+				return;
+			}
+			var days = daysSeen(s, st[0], st[1], today);
+			if (days && days[1] && days[0] < wholeShare(s) * days[1] && (days[0] || between(s, st[0], today))) {
+				out.push([st[0], st[1], days[0] + ' of its ' + days[1] + ' days']);
+			}
+		});
+		return out;
+	}
+
+	// coverage._between: whether START is after the first image of the spec S and not after the last one
+	function between(s, start, today) {
+		var d = daysWithData(s, today, calendarEntry(s));
+		return Boolean(d[1]) && d[1] < start && start <= d[2];
+	}
+
+	// coverage.least_of_map: the fewest images with which a map takes the year or the month from START to END of the spec S
+	function leastOfMap(s, start, end) {
+		return thin(s, [[start, end]]).length ? ALL_IMAGES : leastImages(s, start, end);
+	}
+
+	// coverage._name_of: the variable of the entry E in a warning: 'Chl-a (Modis)', or the ID and the band
+	function dataName(e) { return e.custom ? entryName(e) : e.index + ' (' + e.sensor + ')'; }
+
+	// coverage.GAP_ADVICE: what thinWarning says of the steps, by its LEFT_OUT
+	var GAP_ADVICE = {'true': ': it is left out.', 'false': ': do not compare it with the others.',
+		map: ': the map takes it with the others.', period: ': the period has fewer images of that time of the year, so a ' +
+			'part of the difference may be of the season.'};
+
+	// coverage.thin_warning: warn of the steps FOUND (thin) of the spec S, LEFT_OUT of the analysis (true) or not (false),
+	// or in a map of the mean of the steps ('map') or of all the images of two periods ('period')
+	function thinWarning(s, found, leftOut) {
+		if (!found.length) return null;
+		var steps = found.slice().sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+		var named = steps.slice(0, 4).map(function (st) { return stepNames([st]) + ' (' + st[2] + ')'; }).join(', ') +
+			(steps.length > 4 ? ' and others' : '');
+		var metric = String(s.metric).trim().toLowerCase(), name = dataName(entryOf(s));
+		var what = isDays(metric) || isMelt(metric) ? name : 'The ' + metric + ' of ' + name;
+		if (found.every(function (st) { return st[2].indexOf('0 of') === 0; })) {
+			return noteWarning(what + ' over ' + named + ' has no value: the collection has no images on those dates.');
+		}
+		return noteWarning(what + ' over ' + named +
+			' misses a part of its images: the collection has none on those dates, ' + (metric === 'sum' ?
+			'so it is lower than the total' : 'so its value is that of the other days, maybe of another season') +
+			GAP_ADVICE[String(leftOut || false)]);
+	}
+
+	// variable.step_counts: ee.List of the images of the spec S over REGION in each of STEPS, to evaluate
+	function stepCounts(s, region, steps) {
+		var plain = {};
+		for (var k in s) plain[k] = s[k];
+		plain.where = null;
+		var col = collection(plain, region), several = sumDays(s);
+		return ee.List(steps.map(function (st) {
+			return (several ? sharing(col, st[0], st[1], several) : col.filterDate(st[0], st[1])).size();
+		}));
+	}
+
+	// services._gaps, for a map, which has no rows with their images: notes the warning of the STEPS of the spec S with a
+	// gap of the collection, then calls DONE with them ([[first day, day after the last, text]]). It asks Earth Engine
+	// for the number of images of each one, only for the data whose calendar is known
+	function gapsOf(s, region, steps, leftOut, done) {
+		var noted = NOTES;
+		function end(images) {
+			withNotes(noted, function () {
+				var found = thin(s, steps, images);
+				thinWarning(s, found, leftOut);
+				done(found);
+			});
+		}
+		if (!steps.some(function (st) { return leastImages(s, st[0], st[1]); })) return end(null);
+		stepCounts(s, region, steps).evaluate(function (counts, error) {
+			var images = {};
+			if (counts) steps.forEach(function (st, i) { images[st[0]] = counts[i]; });
+			end(counts ? images : null);  // the map leaves them out anyway
+		});
+	}
+
+	// services._compared_gaps, for the map of a comparison: notes the warnings of the years (or months, with TEMPORAL) with a
+	// gap of the collection of its periods SPECS (after wholePeriod), left out except with TEMPORAL 'period', then calls
+	// DONE with null and the first days of those of each period, or with the error of a period that has no other ones (or
+	// fewer than LEAST years, that of the reference of a z)
+	function comparedGaps(specs, region, temporal, done, least) {
+		var whole = Boolean(temporal) && temporal !== 'period', outs = [];
+		function next(i) {
+			if (i === specs.length) return done(null, outs);
+			var s = specs[i];
+			if (!s.period || isStatic(s)) return next(i + 1);
+			var steps = seriesBins(s, whole ? temporal : 'annual');
+			gapsOf(s, region, steps, whole || 'period', function (left) {
+				var starts = left.map(function (st) { return st[0]; });
+				var rest = steps.filter(function (st) { return inDates(s, st[0], st[1]) && starts.indexOf(st[0]) < 0; });
+				outs.push(starts);
+				var e = entryOf(s);
+				if (whole && left.length && rest.length && rest.length < (i ? 1 : least || 1)) {
+					return done(new Error('the period ' + s.period[0] + ' to ' + s.period[1] + ' of ' + dataName(e) +
+						' has ' + rest.length + ' years without a gap of the collection, and the standardized anomaly needs at least ' +
+						least + ' in the reference: choose a longer period, or a season without the gap'));
+				}
+				if (!whole || !left.length || rest.length) return next(i + 1);
+				done(new Error('the period ' + s.period[0] + ' to ' + s.period[1] + ' of ' + dataName(e) + ' has no ' +
+					'year or month with at least ' + Math.round(100 * wholeShare(s)) + '% of its images (a gap of the collection): ' +
+					'choose another period, or a season without the gap'));
+			});
+		}
+		next(0);
+	}
+
+	// coverage.mark_partial: the ROWS of a series of the spec S over STEPS with partial (1) in those that are incomplete:
+	// the steps LEFT ([[first day, day after the last]], of partialSums), those with a gap of the collection (thin, from
+	// their n_images) and those whose pixel filters leave less than WHOLE_SUM of the images of the sum (observed, see
+	// seriesTable), which a warning names; with LEFT_OUT (the anomalies, the recovery, the trends and the comparisons),
+	// without their value
+	function markPartial(s, rows, steps, left, leftOut, today) {
+		var starts = {}, images = {};
 		(left || []).forEach(function (st) { starts[st[0]] = true; });
 		function day(r) { return String(r.date).slice(0, 10); }
 		function none(v) { return v === null || v === undefined; }
+		rows.forEach(function (r) {  // those of the step with a value, or without any image: the same ones in every region
+			if (!none(r.n_images) && (!none(r.value) || !r.n_images)) images[day(r)] = Math.max(images[day(r)] || 0, r.n_images);
+		});
+		var gaps = thin(s, steps.filter(function (st) { return images.hasOwnProperty(st[0]) && !starts[st[0]]; }), images, today);
+		thinWarning(s, gaps, leftOut);
+		gaps.forEach(function (st) { if (images[st[0]]) starts[st[0]] = true; });  // without images, no point to mark
 		var low = rows.filter(function (r) {
 			return !none(r.observed) && r.observed < WHOLE_SUM && !starts[day(r)] && !none(r.value);
 		});
@@ -22086,8 +22304,8 @@ var MonitorEO = (function () {
 	}
 
 	// coverage._days_with_data: [the data of the spec S, their first day, their last day until TODAY]
-	function daysWithData(s, today) {
-		var e = entryOf(s), found = e.static || e.custom ? null : coverageParts(e, s.quality);
+	function daysWithData(s, today, calendar) {
+		var e = calendar || entryOf(s), found = e.static || e.custom ? null : coverageParts(e, s.quality);
 		var dates = found ? datesOf(found) : [], stop = today || iso(new Date());
 		if (!dates[0]) return [found, null, null];
 		if (dates[1]) {
@@ -22113,7 +22331,7 @@ var MonitorEO = (function () {
 	// images of a period, and the mean of the SCF, only have the warnings
 	function wholePeriod(s, temporal, today) {
 		if (isStatic(s) || !s.period) return s;
-		if (temporal !== 'period' && filteredSum(s).length) {  // nor, on each pixel, those without all their images
+		if (temporal !== 'period') {  // nor those with a gap, nor, on each pixel, the sums without all their images
 			var same = s;
 			s = {whole: true};
 			for (var key in same) s[key] = same[key];
@@ -22242,8 +22460,9 @@ var MonitorEO = (function () {
 	// {warnings, data, landsat} (data: [[entry, periods]] of its variables, see used; landsat: the sensors of Landsat
 	// of its variables that are not harmonized, see sensorsWarning); the panel keeps those of each computation (they are
 	// another object after resetNotes)
+	function noNotes() { return {warnings: [], data: [], landsat: {}}; }
 	function resetNotes() {
-		NOTES = {warnings: [], data: [], landsat: {}};
+		NOTES = noNotes();
 	}
 
 	function notes() {
@@ -23021,10 +23240,12 @@ var MonitorEO = (function () {
 	}
 
 	// variable.step_image: image ('value') of the metric of the spec S of the images of COL (its collection) between START
-	// and END (END excluded); with EVERY (unfiltered), masked where the pixel filters leave less than WHOLE_SUM of them
-	function stepImage(s, col, start, end, every) {
+	// and END (END excluded); with EVERY (unfiltered), masked where the pixel filters leave less than WHOLE_SUM of them;
+	// with GAPS, without any value if the collection has a gap (leastOfMap)
+	function stepImage(s, col, start, end, every, gaps) {
 		var several = sumDays(s);
-		return wholeSum(reduceSpan(col, s.metric, start, end, null, null, several), col, every, start, end, several);
+		var img = wholeSum(reduceSpan(col, s.metric, start, end, null, null, several), col, every, start, end, several);
+		return gaps ? enough(img, col, start, end, leastOfMap(s, start, end), several) : img;
 	}
 
 	// variable.image, for output pixels of RES metres (by default those of the data); with RGB, the true colour of its
@@ -23041,11 +23262,11 @@ var MonitorEO = (function () {
 			var m = whereMask(s, region, res);
 			return m ? img.updateMask(m) : img;
 		}
-		// a comparison (wholePeriod): without the years of each pixel with images missing
+		// a comparison (wholePeriod): without the years of each pixel with images missing, nor those with a gap
 		var every = s.whole ? unfiltered(s, region, res) : null;
 		filteredWarning(s, Boolean(every));
 		return composite(collection(s, region, res), s.metric, s.temporal, s.interannual, s.period, s.season, null,
-			sumDays(s), every);
+			sumDays(s), every, s.whole ? function (a, b) { return leastOfMap(s, a, b); } : null);
 	}
 
 	// Regions (areas.py) --------------------------------------------------------------------------------------------
@@ -24696,6 +24917,7 @@ var MonitorEO = (function () {
 	var TREND_STEPS = ['monthly', '16-day', 'annual'];
 	var OUTPUTS = ['slope', 'tau', 'z', 'p_value', 'intercept', 'n'];
 	var MIN_YEARS = 2;
+	var MIN_YEARS_MAP = 8;  // trends.MIN_YEARS_MAP: those of each pixel of a map (defaultMinYears)
 	var TREND_TESTS = ['mk', 'hamed-rao', 'tfpw'];  // trends.TESTS
 	var Z_LAG = 1.96, TIE = 1e-6;
 	var MONTHS = {
@@ -24821,7 +25043,7 @@ var MonitorEO = (function () {
 		if (!mine.length) throw new Error('the period has no ' + partLabel(step, part, 'en'));
 		var left = partialStarts(s, mine, red, step);
 		var out = mine.filter(function (b) { return !left[b[2]]; }).map(function (b) {
-			return [b[1], stepImage(s, col, b[2], b[3], every)];
+			return [b[1], stepImage(s, col, b[2], b[3], every, true)];
 		});
 		if (!out.length) throw new Error('the period has no ' + partLabel(step, part, 'en') + ' with data in all its days');
 		return out;
@@ -24843,7 +25065,7 @@ var MonitorEO = (function () {
 		sbins.forEach(function (b) {
 			if (left[b[2]]) return;
 			monthly[b[1]] = monthly[b[1]] || {};
-			monthly[b[1]][b[0]] = stepImage(s, col, b[2], b[3], every).rename('value').toDouble();
+			monthly[b[1]][b[0]] = stepImage(s, col, b[2], b[3], every, true).rename('value').toDouble();
 			months[b[0]] = true;
 		});
 		if (!Object.keys(monthly).length) throw new Error('the period has no month');
@@ -25008,7 +25230,98 @@ var MonitorEO = (function () {
 		return [blended, r1];
 	}
 
-	// trends.trend_image
+	// trends.years_of: the years of the period (and season) of the spec S with PART of STEP
+	// (without the steps LEFT, their first days, nor those out of the dates of the data; with DESEASONALIZE, those with half
+	// of the months)
+	function trendYears(s, step, part, left, deseasonalize) {
+		var all = {}, years = {}, most = 0;
+		seasonalBins(s, deseasonalize ? 'monthly' : step).forEach(function (b) {
+			if (!deseasonalize && b[0] !== part) return;
+			all[b[0]] = true;
+			if ((left || []).indexOf(b[2]) < 0 && inDates(s, b[2], b[3])) (years[b[1]] = years[b[1]] || {})[b[0]] = true;
+		});
+		most = deseasonalize ? Math.ceil(Object.keys(all).length / 2) : 1;
+		return Object.keys(years).filter(function (y) { return Object.keys(years[y]).length >= most; }).length;
+	}
+
+	// trends.default_min_years: the years with a value that each pixel of the map of a trend needs by default, in a
+	// period of YEARS years
+	function defaultMinYears(years) {
+		return Math.max(Math.min(MIN_YEARS_MAP, Math.ceil(years / 2)), Math.min(3, years), MIN_YEARS);
+	}
+
+	// trends.check_min_years: MIN_YEARS of a map of a trend over YEARS years; without it, defaultMinYears
+	function checkMinYears(minYears, years) {
+		if (minYears === null || minYears === undefined || String(minYears).trim() === '') return defaultMinYears(years);
+		var n = Number(minYears);
+		if (typeof minYears === 'boolean' || !isFinite(n) || n !== Math.floor(n) || n < MIN_YEARS) {
+			throw new Error('min_years is the years with data that each pixel needs, a whole number from ' + MIN_YEARS +
+				' on, not ' + minYears);
+		}
+		if (n > Math.max(years, MIN_YEARS)) {
+			throw new Error('min_years ' + n + ': the period has ' + years + ' years with data, so no pixel would have a trend');
+		}
+		return n;
+	}
+
+	// trends.few_years: the counts {left_out, m} (to evaluate; {sum: [left_out, m]} with SAMPLE) of the pixels of IMG
+	// (trendImage with minYears 1, cut to REGIONS) with a value in fewer than MIN_YEARS years, and in some year
+	function fewYears(img, regions, scale, minYears, sample) {
+		var n = img.select('n');
+		n = n.updateMask(n.gt(0));
+		var bands = ee.Image.cat([n.lt(minYears).rename('left_out'), n.gt(0).rename('m')]).toFloat();
+		if (sample) {
+			var points = ee.FeatureCollection.randomPoints({region: regions.geometry(), points: sample, seed: 0, maxError: 1});
+			return bands.sampleRegions({collection: points, scale: scale, geometries: false, tileScale: 4})
+				.reduceColumns(ee.Reducer.sum().repeat(2), ['left_out', 'm']);
+		}
+		// the map, cut to the regions, has the pixels of their edges too
+		return bands.clipToCollection(regions).reduceRegion({reducer: ee.Reducer.sum().unweighted(),
+			geometry: regions.geometry().buffer(2 * scale, scale), scale: scale, maxPixels: 1e13, tileScale: 4});
+	}
+	// The {min_years, left_out, m, scale, sampled} of trends.few_years from the COUNTS of fewYears (null: not counted)
+	function fewYearsInfo(counts, minYears, scale, sample) {
+		if (!counts) return {min_years: minYears};
+		var got = sample ? counts.sum || [0, 0] : [counts.left_out, counts.m];
+		var out = {min_years: minYears, left_out: Math.round(got[0] || 0), m: Math.round(got[1] || 0), scale: scale};
+		if (sample) out.sampled = true;
+		return out;
+	}
+	var SHORT_TREND = 5;  // trends.SHORT_TREND
+	// trends.short_text (in Spanish, as monitoreo.warnings_es), or null
+	function shortTrendText(years, lang) {
+		if (years >= SHORT_TREND) return null;
+		return lang === 'es' ? 'La tendencia tiene como mucho ' + years + ' a\u00f1os con datos: la pendiente de tan pocos a\u00f1os es ' +
+			'sobre todo ruido, y la prueba de Mann-Kendall no puede darla por significativa (p < 0,05) con menos de ' +
+			SHORT_TREND + ', por fuerte que sea. Elige un periodo m\u00e1s largo.' : 'The trend has at most ' + years + ' years with ' +
+			'data: the slope of so few years is mostly noise, and the Mann-Kendall test cannot find it significant (p < 0.05) ' +
+			'with fewer than ' + SHORT_TREND + ', however strong it is. Choose a longer period.';
+	}
+
+	// trends.few_years_text (in Spanish, as monitoreo.warnings_es), or null if the map leaves out no pixel
+	function fewYearsText(info, years, lang) {
+		var es = lang === 'es', k = info.min_years, left = info.left_out;
+		var why = es ? 'la pendiente de pocos a\u00f1os es sobre todo ruido, y ensancha los colores de un mapa. min_years cambia ' +
+			'ese n\u00famero (es ' + k + ')' : 'the slope of few years is mostly noise, and it stretches the colours of a map. ' +
+			'min_years changes that number (it is ' + k + ')';
+		if (left === null || left === undefined) {
+			return es ? 'Los p\u00edxeles con valor en menos de ' + k + ' de los ' + years + ' a\u00f1os con datos, si los hay, quedan fuera ' +
+				'(sin contar): ' + why + '.' : 'The pixels with a value in fewer than ' + k + ' of the ' + years + ' years with data, if any, ' +
+				'are left out (not counted): ' + why + '.';
+		}
+		if (!left) return null;
+		var share = 100 * left / info.m, tenth = share.toFixed(1);
+		if (es) {
+			return left + ' de los ' + info.m + ' p\u00edxeles con datos' + (info.sampled ? ' en puntos aleatorios de la regi\u00f3n' : '') +
+				' (' + (share < 0.1 ? 'menos del 0,1' : tenth.replace('.', ',')) + ' %) tienen valor en menos de ' + k + ' de los ' +
+				years + ' a\u00f1os con datos y quedan fuera: ' + why + '.';
+		}
+		return left + ' of the ' + info.m + ' pixels with data' + (info.sampled ? ' under random points of the region' : '') +
+			' (' + (share < 0.1 ? 'less than 0.1' : tenth) + ' %) have a value in fewer than ' + k + ' of the ' + years +
+			' years with data and are left out: ' + why + '.';
+	}
+
+	// trends.trend_image; masked where there are fewer than MIN_YEARS years (default: defaultMinYears)
 	function trendImage(s, region, step, part, metric, minYears, test, deseasonalize) {
 		test = checkTest(test);
 		checkDeseasonalize(deseasonalize, step);
@@ -25046,7 +25359,7 @@ var MonitorEO = (function () {
 		var p = ee.Image.constant(1).subtract(z.abs().divide(Math.sqrt(2)).erf());
 		var intercept = sen.select('offset').add(slope.multiply(first));
 		var out = ee.Image.cat([slope, tau, z, p, intercept, n.toFloat()]).rename(OUTPUTS);
-		return out.updateMask(n.gte(minYears || MIN_YEARS));
+		return out.updateMask(n.gte(minYears || defaultMinYears(trendYears(s, step, part))));
 	}
 
 	// trends.check_fdr, fdr_edges, bh_threshold, fdr_histogram, fdr_counts and fdr_mask: the pixels significant at
@@ -25582,9 +25895,12 @@ var MonitorEO = (function () {
 		return Math.pow(mean(other) - m, 2) / sxx;
 	}
 	// services._z_star: the years of the reference spec REF and of the other period OTHER (in its season), and z_star
-	function zStar(info, ref, other, detrend) {
+	// LEFT: the first days of the years left out of each period (comparedGaps)
+	function zStar(info, ref, other, detrend, left) {
 		function first(w) { return w[0]; }
-		var n = windows(ref.period, ref.season).map(first), k = windows(other, ref.season).map(first);
+		function kept(i) { return function (w) { return !left || left[i].indexOf(iso(w[1])) < 0; }; }
+		var n = windows(ref.period, ref.season).filter(kept(0)).map(first);
+		var k = windows(other, ref.season).filter(kept(1)).map(first);
 		info.years = [n.length, k.length];
 		info.z_star = zThreshold(info.p_star, n.length, k.length, detrend ? detrendLever(n, k) : null);
 		return info;
@@ -27812,9 +28128,10 @@ var MonitorEO = (function () {
 		conflicts: conflicts,
 		sensorCollection: sensorCollection, spec: spec, entryOf: entryOf, isStatic: isStatic, checkDates: checkDates,
 		shortTitle: shortTitle, joinWords: joinWords, joinTitles: joinTitles, dataText: dataText, assetTitle: assetTitle,
-		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial, isSummed: isSummed,
+		coverageParts: coverageParts, dataSource: dataSource, stepDays: stepDays, checkPeriod: checkPeriod, partialSums: partialSums, markPartial: markPartial,
+		datesOfImages: datesOfImages, leastImages: leastImages, thin: thin, thinWarning: thinWarning, gapsOf: gapsOf, comparedGaps: comparedGaps, isSummed: isSummed,
 		filteredSum: filteredSum, filteredWarning: filteredWarning, notFilledWarning: notFilledWarning, WHOLE_SUM: WHOLE_SUM,
-		imageDays: imageDays, sumDays: sumDays, unfiltered: unfiltered, stepImage: stepImage,
+		imageDays: imageDays, sumDays: sumDays, withMetric: withMetric, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,
@@ -27865,7 +28182,9 @@ var MonitorEO = (function () {
 		MONTH_STARTS: MONTH_STARTS, withDoy: withDoy, checkInterannual: checkInterannual, overYears: overYears,
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
-		seasonalBins: seasonalBins, trendImage: trendImage, deseasonalizedImages: deseasonalizedImages,
+		seasonalBins: seasonalBins, trendImage: trendImage, trendYears: trendYears, defaultMinYears: defaultMinYears,
+		checkMinYears: checkMinYears, fewYears: fewYears, fewYearsInfo: fewYearsInfo, fewYearsText: fewYearsText, shortTrendText: shortTrendText,
+		MIN_YEARS_MAP: MIN_YEARS_MAP, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
 		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
@@ -27875,7 +28194,7 @@ var MonitorEO = (function () {
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
 		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
-		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS,
+		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
 		classify: classify, burnSeverity: burnSeverity, severityTable: severityTable, RBR_OFFSET: RBR_OFFSET,
 		RBR_COLUMNS: RBR_COLUMNS, burnRatio: burnRatio, rbrTable: rbrTable,
@@ -28124,7 +28443,7 @@ var MonitorEO = (function () {
 			anomalyHelp: 'La z de cada paso es su valor menos la media de la misma parte del a\u00f1o (mes, 16 d\u00edas, a\u00f1o) en ' +
 				'los a\u00f1os de referencia, dividido por su desviaci\u00f3n t\u00edpica (al menos 3 a\u00f1os); un episodio es una racha ' +
 				'de pasos seguidos con |z| igual o mayor que el umbral del mismo signo. Sin referencia: todo el periodo.',
-			anomalyTitle: 'Anomal\u00edas estandarizadas de %s, referencia %s, |z| \u2265 %s',
+			anomalyTitle: 'Anomal\u00edas estandarizadas de %s, referencia %s, |z|\u00a0\u2265\u00a0%s',
 			anomalySummary: '%s: %s pasos con z, %s bajo \u2212%s y %s sobre %s; %s episodios (%s negativos, %s positivos).',
 			anomalyNone: 'Ning\u00fan paso tiene z: la referencia necesita al menos 3 a\u00f1os con valor de cada parte del a\u00f1o.',
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
@@ -28208,6 +28527,9 @@ var MonitorEO = (function () {
 				'sus meses: cada mes pesa lo mismo (no pesan m\u00e1s los meses con m\u00e1s im\u00e1genes despejadas, como el verano de ' +
 				'la LST). Un a\u00f1o necesita la mitad de los meses con valor.',
 			deseasonalized: 'a partir de los meses',
+			minYears: 'A\u00f1os con datos de cada p\u00edxel (mapa)', minYearsNote: 'Los p\u00edxeles con valor en menos a\u00f1os quedan fuera ' +
+				'del mapa de la tendencia: la pendiente de pocos a\u00f1os es sobre todo ruido. Vac\u00edo: 8, o la mitad de los a\u00f1os de ' +
+				'un periodo m\u00e1s corto (al menos 3).',
 			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelaci\u00f3n)',
 			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelaci\u00f3n de los valores ' +
 				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de m\u00e1s.',
@@ -28291,6 +28613,8 @@ var MonitorEO = (function () {
 			tooManySteps: 'Son %s pasos (m\u00e1ximo %s): usa un paso m\u00e1s largo o un periodo m\u00e1s corto.',
 			dailyCompare: 'Para comparar periodos o calcular tendencias, el paso no puede ser diario.',
 			fewYears: 'Las tendencias necesitan un periodo de al menos dos a\u00f1os.',
+			fewWhole: 'El periodo no tiene dos a\u00f1os con todas sus im\u00e1genes (los dem\u00e1s tienen un hueco de la colecci\u00f3n o no est\u00e1n ' +
+				'completos), y una tendencia necesita al menos 2, mejor 8 o m\u00e1s: elige un periodo m\u00e1s largo, o una temporada sin el hueco.',
 			badDate: 'Fecha no v\u00e1lida: \u00ab%s\u00bb. Usa AAAA-MM-DD (y MM-DD en la temporada).',
 			endBeforeStart: 'Periodo %s / %s: el final es anterior al inicio.', error: 'Error: ',
 			noData: 'No hay datos en ese periodo.',
@@ -28575,7 +28899,7 @@ var MonitorEO = (function () {
 				'year) in the reference years, divided by their standard deviation (at least 3 years); an episode is a ' +
 				'run of consecutive steps with |z| at or beyond the threshold, of the same sign. Without a reference: the ' +
 				'whole period.',
-			anomalyTitle: 'Standardized anomalies of %s, reference %s, |z| \u2265 %s',
+			anomalyTitle: 'Standardized anomalies of %s, reference %s, |z|\u00a0\u2265\u00a0%s',
 			anomalySummary: '%s: %s steps with z, %s below \u2212%s and %s above %s; %s episodes (%s negative, %s positive).',
 			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
@@ -28659,6 +28983,9 @@ var MonitorEO = (function () {
 				'anomaly of its months: every month weighs the same (the months with more clear images, as the summer of ' +
 				'the LST, do not weigh more). A year needs half of the months with a value.',
 			deseasonalized: 'from the months',
+			minYears: 'Years with data of each pixel (map)', minYearsNote: 'The pixels with a value in fewer years are left ' +
+				'out of the map of the trend: the slope of few years is mostly noise. Empty: 8, or half of the years of a ' +
+				'shorter period (at least 3).',
 			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
 			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
 				'yearly values, which makes Mann-Kendall find significant trends too often.',
@@ -28741,6 +29068,8 @@ var MonitorEO = (function () {
 			tooManySteps: '%s steps (at most %s): use a longer step or a shorter period.',
 			dailyCompare: 'To compare periods or compute trends, the step cannot be daily.',
 			fewYears: 'Trends need a period of at least two years.',
+			fewWhole: 'The period has fewer than 2 years with all their images (the others have a gap of the collection or are ' +
+				'not whole), and a trend needs 2 at least, better 8 or more: choose a longer period, or a season without the gap.',
 			badDate: 'Not a valid date: "%s". Use YYYY-MM-DD (and MM-DD for the season).',
 			endBeforeStart: 'Period %s / %s: the end is before the start.', error: 'Error: ',
 			noData: 'No data in that period.',
@@ -28884,7 +29213,7 @@ var MonitorEO = (function () {
 		// the series, comparisons and trend tables without value in the steps whose valid pixels are less than this
 		// fraction of those of the region (min_coverage; null: all of them)
 		minCoverage: null,
-		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', deseasonalize: false, trendPart: 7, output: 'slope', significant: false,
+		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', deseasonalize: false, trendMinYears: '', trendPart: 7, output: 'slope', significant: false,
 		fdr: null, fdrQ: '0.1',
 		animStep: 'annual', animMetric: 'median', doy: false,
 		// the colour range of every map (Colour range, with the options of Map): its percentiles (maps.STRETCH by
@@ -30730,23 +31059,31 @@ var MonitorEO = (function () {
 		if (fdrQ && !fdr) {
 			var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
 			colourRange();  // its errors before Earth Engine
-			mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(start(), function (h) {
-				var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, o.period, state.zDetrend);
-				info.scale = fdrScale;
-				if (fdrSample) info.sampled = true;
-				mo.resetNotes();  // those of the specs of the map, made again
-				addMapWith(info);
-			}));
+			var fdrId = start();
+			mo.comparedGaps([s, o], geom, 'annual', function (error, left) {  // the years left out, for z*
+				if (fdrId !== run) return;
+				if (error) return message(error.message, true);
+				mo.fdrHistogram(img, geom, fdrScale, fdrSample).evaluate(guardedAsync(fdrId, function (h) {
+					var info = mo.zStar(mo.bhThreshold(mo.fdrCounts(h), fdrQ), s, o.period, state.zDetrend, left);
+					info.scale = fdrScale;
+					if (fdrSample) info.sampled = true;
+					mo.resetNotes();  // those of the specs of the map, made again
+					addMapWith(info);
+				}));
+			}, zYears());
 			return;
 		}
 		if (fdrQ) {
 			img = mo.fdrApply(img, fdr);
 			name = name + ' \u00b7 ' + mo.fdrNote(fdr, state.lang);
 			if (fdr.m && !fdr.p_star) {  // no significant pixel: no colours to compute
-				start();
-				emptyLegend(name);
-				return show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('\u26a0 ' + mo.nothingText(fdr, state.lang,
-					'difference'), WARNING)]);
+				var emptyId = start();
+				return mo.comparedGaps([s, o], geom, 'annual', function () {  // its warnings
+					if (emptyId !== run) return;
+					emptyLegend(name);
+					show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('\u26a0 ' + mo.nothingText(fdr, state.lang,
+						'difference'), WARNING)]);
+				});
 			}
 		}
 		// the true colour of the same images and pixels, with the same metric (services.rgb_map)
@@ -30777,9 +31114,25 @@ var MonitorEO = (function () {
 		var indexRange = layer !== 'rgb' && !(given[0] && given[1]);
 		if (indexRange) pending++;
 		if (rgb) pending++;
-		if (indexRange) mo.percentiles(band, geom, scale, cr.pcts).evaluate(got('index'));
-		if (rgb) mo.rgbPercentiles(rgb, geom, scale, rgbPcts(cr)).evaluate(got('rgb'));
-		if (!indexRange && !rgb) draw();
+		// the years or months with a gap in a map of their mean, only a warning (services._build)
+		if (!compare && !e.static && s.temporal && s.temporal !== 'period') {
+			mo.gapsOf(s, geom, mo.seriesBins(s, s.temporal), 'map', function () {
+				if (id === run) ask();
+			});
+		} else if (!compare) ask();
+		else {  // first, the years with a gap of the collection, for their warnings (services._compared_gaps)
+			mo.comparedGaps([s, o], geom, zMap ? 'annual' : s.temporal, function (error) {
+				if (id !== run) return;
+				if (error) return message(error.message, true);
+				ask();
+			}, zMap ? zYears() : null);
+		}
+
+		function ask() {
+			if (indexRange) mo.percentiles(band, geom, scale, cr.pcts).evaluate(got('index'));
+			if (rgb) mo.rgbPercentiles(rgb, geom, scale, rgbPcts(cr)).evaluate(got('rgb'));
+			if (!indexRange && !rgb) draw();
+		}
 
 		function draw() {
 			if (id !== run) return;
@@ -30955,7 +31308,7 @@ var MonitorEO = (function () {
 	// Hectares and % of each class over each feature of the region, of a land cover map of a year, of the variable cut
 	// at the breaks (its map, as Map) or of its trend on each pixel (as Trends): a bar chart, a table and the CSV
 	function areaByClass() {
-		var kind = state.areaKind, regions = state.region, img, legend, extra = {}, name, native, colours;
+		var kind = state.areaKind, regions = state.region, img, legend, extra = {}, name, native, colours, before;
 		computed('area_by_class');
 		if (!state.region || !state.info) return message(t('noRegion'), true);
 		var geom = regions.geometry();
@@ -31005,8 +31358,18 @@ var MonitorEO = (function () {
 				var ts = specOf(null, state.trendMetric);
 				noteDrift(e);
 				var part = state.trendStep === 'annual' ? 0 : state.trendPart;
-				img = mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, null,
-					state.trendTest), 0.05);
+				trendYears(ts, state.trendStep, part);  // its errors before Earth Engine
+				var classed = function (least) {
+					return mo.classifyTrend(mo.trendImage(ts, geom, state.trendStep, part, state.trendMetric, least,
+						state.trendTest), 0.05);
+				};
+				img = classed(2);  // its errors and warnings
+				before = function (id, then) {
+					trendNotes(ts, state.trendStep, part, false, false, id, function (least) {
+						img = mo.withNotes(mo.noNotes(), function () { return classed(least); });
+						then();
+					});
+				};
 				legend = mo.TREND_CLASSES.map(function (c) { return [c[0], state.lang === 'es' ? c[3] : c[1], {}]; });
 				colours = mo.trendClasses(e).map(function (c) { return c[2]; });
 				name = title(e, [t('trendMap'), ts.period.join('/')].concat(testName(true)));  // not from the months
@@ -31017,7 +31380,11 @@ var MonitorEO = (function () {
 		var pixel = kind === 'landcover' ? scale : mo.reductionPixel(entry(), scale, state.info.area);
 		var id = start();
 		var covered = kind === 'breaks' || kind === 'trend';  // also the area without data (services.area_by_class)
-		if (covered) img = mo.withNoData(img, mo.whereMask(specOf(null, state.mapMetric), geom, scale));
+		var where = covered ? mo.whereMask(specOf(null, state.mapMetric), geom, scale) : null;
+		if (before) before(id, hectares);  // the warnings of the trend, and the years that its pixels need
+		else hectares();
+		function hectares() {
+		if (covered) img = mo.withNoData(img, where);
 		mo.classHectares(img, regions, pixel, state.info.crs).evaluate(guardedAsync(id, function (fc) {
 			if (kind === 'classes') {  // the classes with area, with their colours (services.area_by_class)
 				legend = mo.classAreaLegend(entry(), fc.features, state.lang);
@@ -31057,6 +31424,7 @@ var MonitorEO = (function () {
 							r.percent === null ? '' : num(r.percent, 3)];
 					})), 'Table')] : []));
 		}));
+		}
 	}
 
 	// The changes of the land cover map from its year to another: the hectares of each pair of broad land covers (each
@@ -32387,6 +32755,52 @@ var MonitorEO = (function () {
 		});
 	}
 
+	// The years that the reference of a z needs (services._compared_gaps)
+	function zYears() { return state.zDetrend ? Math.max(mo.ZMIN_YEARS, mo.DETREND_MIN_YEARS) : mo.ZMIN_YEARS; }
+
+	// The years with data that each pixel of the map of the trend of PART of STEP of S needs (least: the box, or
+	// mo.defaultMinYears) and those that it can have (years), without the steps LEFT out (their first days)
+	function trendYears(s, step, part, des, left) {
+		var years = mo.trendYears(s, step, part, left, des);
+		return {least: mo.checkMinYears(String(state.trendMinYears || '').trim(), years), years: years};
+	}
+
+	// The warnings of the map of a trend: its years or months with a gap of the collection (services._gaps) and the
+	// pixels that it leaves out, with data in fewer years than they need (trendYears; services._few_years); then THEN with
+	// the years that they need. ALL: the map of the years with data itself, from 2 on
+	function trendNotes(s, step, part, des, all, id, then) {
+		var geom = state.region.geometry(), e = mo.entryOf(s), unit = des ? 'monthly' : step;
+		var red = mo.withMetric(s, state.trendMetric), bins = mo.seasonalBins(s, unit).filter(function (b) {
+			return des || b[0] === part;
+		});
+		// the incomplete sums, whose warning is that of trendImage
+		var kept = mo.withNotes(mo.noNotes(), function () { return mo.partialStarts(red, bins, red.metric, unit); });
+		var steps = bins.filter(function (b) { return !kept[b[2]]; }).map(function (b) { return [b[2], b[3]]; });
+		mo.gapsOf(red, geom, steps, true, function (gaps) {
+			if (id !== run) return;
+			var left = Object.keys(kept).concat(gaps.map(function (st) { return st[0]; })), tm;
+			try {
+				if (left.length && mo.trendYears(s, step, part, left, des) < 2) throw new Error(t('fewWhole'));
+				tm = trendYears(s, step, part, des, left);
+			} catch (error) {
+				return message(error.message, true);
+			}
+			var short = mo.shortTrendText(tm.years, state.lang);
+			if (short) mo.withNotes(runNotes, function () { mo.noteWarning(short); });
+			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
+			if (tm.least <= 2) return guardedAsync(id, then)(tm.least);
+			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;
+			mo.fewYears(mo.trendImage(s, geom, step, part, state.trendMetric, 1, state.trendTest, des), state.region, scale,
+				tm.least, sample).evaluate(function (counts, error) {
+				if (id !== run) return;
+				var info = mo.fewYearsInfo(error ? null : counts, tm.least, scale, sample);  // the map is still there
+				var text = mo.fewYearsText(info, tm.years, state.lang);
+				if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
+				guardedAsync(id, then)(tm.least);
+			});
+		});
+	}
+
 	function trendMap() {
 		var e = entry();
 		computed('trend_map');
@@ -32399,7 +32813,11 @@ var MonitorEO = (function () {
 		if (step === '16-day' && part > 23) part = 23;
 		var geom = state.region.geometry();
 		var q = mo.checkFdr(state.fdr);  // before Earth Engine
-		var trend = mo.trendImage(s, geom, step, part, state.trendMetric, null, state.trendTest, deseasonalizing());
+		trendYears(s, step, part, deseasonalizing());  // its errors before Earth Engine
+		function trendOf(least) {
+			return mo.trendImage(s, geom, step, part, state.trendMetric, least, state.trendTest, deseasonalizing());
+		}
+		var trend = trendOf(2);  // its errors and warnings
 		var cr = colourRange();  // tau and p_value keep their fixed ramps
 		var id = start();
 		var alpha = !q && state.significant ? 0.05 : null;
@@ -32407,13 +32825,16 @@ var MonitorEO = (function () {
 		// every pixel of the data, or in a bigger region those under FDR_POINTS random points: never bigger pixels
 		// (computed from averaged inputs) nor averaged p-values (as trends.FDR_PIXELS)
 		var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;
-		if (!q) return draw(alpha ? trend.updateMask(trend.select('p_value').lt(alpha)) : trend, null);
-		mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
-			var info = mo.bhThreshold(mo.fdrCounts(h), q);
-			info.scale = fdrScale;
-			if (fdrSample) info.sampled = true;
-			draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang), info.m && !info.p_star ? info : null);
-		}));
+		trendNotes(s, step, part, deseasonalizing(), state.output === 'n', id, function (least) {
+			trend = mo.withNotes(mo.noNotes(), function () { return trendOf(least); });
+			if (!q) return draw(alpha ? trend.updateMask(trend.select('p_value').lt(alpha)) : trend, null);
+			mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(guardedAsync(id, function (h) {
+				var info = mo.bhThreshold(mo.fdrCounts(h), q);
+				info.scale = fdrScale;
+				if (fdrSample) info.sampled = true;
+				draw(mo.fdrApply(trend, info), mo.fdrNote(info, state.lang), info.m && !info.p_star ? info : null);
+			}));
+		});
 		function draw(img, fdrNote, nothing) {  // NOTHING: the threshold that no pixel passes (services._nothing)
 		img = img.clipToCollection(state.region);
 		var output = state.output;
@@ -32513,6 +32934,8 @@ var MonitorEO = (function () {
 		}
 		var outputs = mo.OUTPUTS.map(function (o) { return {value: o, label: t('o_' + o)}; });
 		w.push(row(ui.Label(t('output')), select(outputs, state.output, function (v) { state.output = v; }, '190px')));
+		w.push(row(ui.Label(t('minYears')), box(state.trendMinYears, function (v) { state.trendMinYears = v.trim(); }, '50px')));
+		w.push(ui.Label(t('minYearsNote'), SMALL));
 		w.push(check(t('significant'), state.significant, function (v) {
 			state.significant = v;
 			if (v && state.fdr) {  // one threshold of the p-values: p < 0.05 or the false discovery rate
@@ -33074,7 +33497,8 @@ var MonitorEO = (function () {
 			takes: ['region', 'other_start', 'other_end'].concat(SOURCE, PIXELS, MAP_OPTIONS, RANGE, ['z', 'fdr']),
 			defaults: MAP_DEFAULTS},
 		area_by_class: {group: 'areas', button: 'computeAreas',
-			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test'].concat(
+			takes: ['region', 'landcover', 'year', 'other_year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test',
+				'min_years'].concat(
 				SOURCE, PIXELS, MAP_OPTIONS),
 			defaults: {temporal: 'period', interannual: 'mean', step: 'annual', alpha: 0.05, test: 'mk'}},
 		region_stats: {group: 'gradients', button: 'zoneOrRegion', takes: ['region', 'zones'].concat(SOURCE, PIXELS,
@@ -33106,7 +33530,7 @@ var MonitorEO = (function () {
 				PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
 		trend_map: {group: 'trends', button: 'trendMap',
-			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize'].concat(SOURCE,
+			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize', 'min_years'].concat(SOURCE,
 				PIXELS, RANGE),
 			defaults: {step: 'annual', output: 'slope', metric: 'mean', test: 'mk'}},
 		burn_severity: {group: 'fire', button: 'burn',
@@ -33123,7 +33547,7 @@ var MonitorEO = (function () {
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
 		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat',
 		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'direction', 'alpha', 'fdr',
-		'test', 'deseasonalize', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
+		'test', 'deseasonalize', 'min_years', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
@@ -33436,6 +33860,7 @@ var MonitorEO = (function () {
 			p.metric = state.trendMetric;
 			if (state.trendTest !== 'mk') p.test = state.trendTest;
 			if (analysis !== 'area_by_class' && deseasonalizing()) p.deseasonalize = true;
+			if (analysis !== 'trend_table' && String(state.trendMinYears || '').trim()) p.min_years = Number(state.trendMinYears);
 		}
 		if (analysis === 'trend_table') p.stat = state.stat;
 		if (['time_series', 'compare_series', 'trend_table', 'anomalies', 'recovery_metrics'].indexOf(analysis) >= 0 &&
@@ -34023,6 +34448,15 @@ var MonitorEO = (function () {
 			}
 			if (o.part !== undefined) choose('part', o.part, mo.parts(state.trendStep), function (v) { state.trendPart = v; }, skip);
 		}
+		function minYearsOf() {  // the years with data of each pixel of the map of a trend (empty: the default)
+			state.trendMinYears = '';
+			if (o.min_years === undefined || o.min_years === null) return;
+			try {
+				state.trendMinYears = String(mo.checkMinYears(o.min_years, 1000));  // those of the period: when it is made
+			} catch (err) {
+				skip('min_years', err.message || String(err));
+			}
+		}
 		function significance() {  // the app takes the trends as significant with p < 0.05
 			if (o.alpha !== undefined && Number(o.alpha) !== 0.05) skip('alpha', t('onlyAlpha'));
 		}
@@ -34191,6 +34625,7 @@ var MonitorEO = (function () {
 			step(mo.TREND_STEPS, function (v) { state.trendStep = v; });
 			metric('metric', function (m) { state.trendMetric = m; });
 			choose('test', options.test, mo.TREND_TESTS, function (v) { state.trendTest = v; }, skip);
+			minYearsOf();
 			state.deseasonalize = false;
 			if (o.deseasonalize) {
 				try {
@@ -34294,6 +34729,7 @@ var MonitorEO = (function () {
 				options.metric = o.metric !== undefined ? o.metric : 'mean';  // that of each year, as trend_map
 				metric('metric', function (m) { state.trendMetric = m; });
 				choose('test', options.test, mo.TREND_TESTS, function (v) { state.trendTest = v; }, skip);
+				minYearsOf();
 				significance();
 			} else {
 				state.areaKind = 'classes';  // those of a categorical layer

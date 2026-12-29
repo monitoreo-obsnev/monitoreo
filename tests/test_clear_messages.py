@@ -211,10 +211,11 @@ class _Fake:
 
 def _services(monkeypatch, values=None):
 	"""The services without Earth Engine: the maps have the percentiles VALUES (None: no pixel)."""
-	for name, value in (('_trend', ({'index': 'NDVI', 'sensor': 'Modis'}, _Fake(), _Fake(), None, 250, 'NDVI trend')),
+	for name, value in (('_trend', ({'index': 'NDVI', 'sensor': 'Modis'}, _Fake(), _Fake(), None, 250, 'NDVI trend',
+	                               _Fake(), 5, 10)),
 	                    ('_comparison', ({'index': 'NDVI', 'sensor': 'Modis', 'period': ['2001-01-01', '2010-12-31']},
 	                                     _Fake(), _Fake(), 250, 'NDVI z')),
-	                    ('_fit_grid', (_Fake(), 250)), ('_bounds', [0, 0, 1, 1])):
+	                    ('_few_years', {}), ('_fit_grid', (_Fake(), 250)), ('_bounds', [0, 0, 1, 1])):
 		monkeypatch.setattr(services, name, lambda *a, _value=value, **k: _value)
 	monkeypatch.setattr(services.maps, 'tile_url', lambda img, vis: f"https://ee/{vis['min']}")
 	monkeypatch.setattr(services.maps, 'vis_params', lambda *a, **k: (

@@ -478,7 +478,8 @@ monitoreo compare NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 200
 
 Lo mismo en cada píxel, como GeoTIFF: `trend-map` (bandas slope, tau, z, p_value, intercept y n; `--part 7` con
 `--step monthly` para julio, `--alpha 0.05` para quedarse solo con los píxeles significativos, o `--fdr 0.1` con los
-significativos a una tasa de falsos descubrimientos de 0,1 sobre los píxeles de la región: ver
+significativos a una tasa de falsos descubrimientos de 0,1 sobre los píxeles de la región; `--min-years 12` para los años con
+datos que necesita cada píxel, 8 por defecto en un periodo largo: ver
 [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia)) y `compare-map` (bandas
 difference, reference y other; con `--z`, la anomalía estandarizada del otro periodo frente a los años de la
 referencia, y con `--z --fdr 0.05` solo los píxeles cuya diferencia es significativa a esa tasa de falsos

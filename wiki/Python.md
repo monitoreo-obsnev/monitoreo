@@ -611,6 +611,9 @@ Con `fdr=0.1` en vez de `alpha`, solo los píxeles significativos a una tasa de 
 píxeles de la región (Benjamini-Hochberg; el resultado tiene `fdr`: su umbral `p_star`, `m` y `significant`): ver
 [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia).
 
+Los píxeles con datos en pocos años quedan fuera: `min_years`, 8 por defecto en un periodo largo (el resultado tiene
+`few_years`: cuántos; ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
+
 Verde: aumento; rojo: descenso; en blanco, los píxeles sin tendencia significativa. Con valores, en GeoTIFF:
 
 ```python

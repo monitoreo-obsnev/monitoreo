@@ -329,7 +329,8 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     al 3 de diciembre de 2021 ni del 1 al 14 de abril de 2022. Los huecos más largos de Terra son del 6 al 17 de agosto de
     2000, del 15 de junio al 1 de julio de 2001, del 1 de julio al 8 de agosto de 2021 y del 10 al 27 de octubre de 2022. La
     media de un mes o un año con un hueco es la de los días que quedan: con el ciclo estacional de la clorofila, la falta de
-    un mes entero puede sesgar la media anual.
+    un mes entero puede sesgar la media anual. MonitorEO avisa de esos pasos y los deja fuera de las tendencias y de las
+    anomalías: ver [Los huecos dentro de una colección](#los-huecos-dentro-de-una-colección).
   - **Las imágenes vienen de varias versiones del software de la NASA.** Lo dicen sus propiedades: las anteriores al 1 de
     marzo de 2022 se hicieron hasta la primavera de 2022, y las posteriores desde noviembre de 2024, con versiones más nuevas
     y más bandas. La NASA reprocesa toda la serie de vez en cuando (la última vez, la
@@ -1782,6 +1783,36 @@ imagen es la del día anterior al final de la extensión de la ficha, que en una
 año (`ESA/WorldCover/v200`, de 2021, termina el 2022-01-01). Los mapas de cada paso de un resultado que ofrecen el
 asistente (**Date**, **▶ Play**) y el complemento de QGIS (**Map of**) son solo los que tienen imágenes de los datos.
 
+### Los huecos dentro de una colección
+
+Una colección puede tener huecos entre su primera y su última imagen. La clorofila de MODIS-Aqua en Earth Engine
+(`NASA/OCEANDATA/MODIS-Aqua/L3SMI`), por ejemplo, no tiene imágenes del 1-7-2021 al 24-8-2021, del 1-11-2021 al 3-12-2021
+ni del 1-4-2022 al 14-4-2022: la media anual de 2021 sale de 275 de sus 365 días, sin casi todo el mínimo del verano. MonitorEO
+compara las imágenes de cada paso con las que debe tener según el **calendario de la colección** (una al día, al mes o cada
+4, 8 o 16 días), no con las de los demás años, porque así no toma por un hueco un año bisiesto ni un satélite nuevo:
+
+- **Cuándo es un hueco**: el paso tiene menos del **80 %** de sus imágenes (en una suma, menos del 95 %; de 3 o 4 imágenes,
+  si le falta más de una). Los dos límites son convenciones de MonitorEO, no umbrales de la literatura.
+- **Landsat, Sentinel-2, ECOSTRESS y MAIAC** no tienen un número fijo de imágenes: en ellos cuentan los días del paso dentro de las
+  fechas de sus datos. Con Landsat se marcan 2012 y 2013 (entre Landsat 5 y Landsat 8: 2013 tiene 289 de sus 365 días, el
+  79 %) y 1984; con Sentinel-2, 2017, que empieza el 28 de marzo. Los huecos de estas colecciones en un sitio (nubes,
+  órbitas) se ven en `n_images` y con `image_count`.
+- **En una serie temporal** el valor se queda, con un aviso (*275 of its 365 images*), un rombo hueco en las gráficas y
+  `partial` 1 en el CSV. Un paso sin ninguna imagen no tiene valor, y el aviso también lo nombra.
+- **Las tendencias, las anomalías estandarizadas, las comparaciones, la recuperación y las rupturas dejan fuera esos pasos**, en
+  las tablas y en los mapas. Si así no quedan años suficientes, un error lo dice.
+- **Solo un aviso**: los mapas de la media de varios años o meses (`temporal='annual'` o `'monthly'`), las animaciones (no en la
+  app de Earth Engine) y las comparaciones de todas las imágenes de dos periodos (`temporal='period'`).
+- **Sin comprobar**: el mapa de un solo periodo (`temporal='period'`) y los datos dados por un ID que no está en el catálogo
+  de MonitorEO.
+
+Dejarlos fuera no es siempre lo que menos error da. Con el hueco de 2021 simulado en cada año de una serie completa, el error medio de la
+pendiente de Sen es menor sin ese año en las variables muy estacionales (temperatura del suelo: 0,08 frente a 0,11 °C por
+década), y mayor en las que lo son menos (clorofila: 0,006 frente a 0,003 mg m⁻³ por década), porque también se pierde un
+año. MonitorEO lo deja fuera porque el sesgo no se ve en el resultado y la falta de un año sí. Dos formas de
+no perderlo: una `season` sin el hueco (de febrero a abril, 2021 está completo), o `deseasonalize`, que calcula el año
+con sus otros meses.
+
 ## Del montón de imágenes a un número: métrica y estadístico
 
 Una serie temporal resume los datos dos veces:
@@ -2672,6 +2703,23 @@ un 4-5 %. Por eso una tendencia de 4 años o menos nunca es significativa con 0,
 de unos 8 años los p-valores toman tan pocos valores que la FDR de un mapa apenas encuentra píxeles significativos. Es
 la corrección de pyMannKendall (Hussain y Mahmud, 2019, [doi:10.21105/joss.01556](https://doi.org/10.21105/joss.01556))
 y la de las tendencias de `recovery_metrics`; MonitorEO la aplica en las tendencias desde la versión que sigue a v0.3.135.
+
+**Los años que necesita cada píxel (`min_years`).** En un mapa, unos píxeles tienen datos todos los años y otros, junto a la
+costa o en una isla, solo dos o tres. La pendiente de tan pocos años es sobre todo ruido: en el mar de Alborán (clorofila de
+MODIS-Aqua, de febrero a abril, 2003-2025) los 43 píxeles con menos de 8 años daban pendientes de −0,56 a +1,23 mg m⁻³ por
+año, los otros 2.604 de −0,11 a +0,23, y esos 43 ensanchaban los colores del mapa de ±0,039 a ±0,057. Por eso los mapas
+(`trend_map`, `download_trend`) y las clases de la tendencia (`area_by_class` con `trend`) dejan fuera los píxeles con datos
+en menos de `min_years` años:
+
+- **Por defecto**, 8 o la mitad de los años con datos del periodo si son menos de 16, y al menos 3. El mapa de los años con datos (`output='n'`)
+  los muestra todos, desde 2.
+- **Cuántos quedan fuera** lo dicen un aviso, el README del resultado y `few_years` (`min_years`, `left_out` y `m`, los
+  píxeles con datos). En una región muy grande se cuenta en 20.000 puntos al azar.
+- **Para cambiarlo**: `min_years=12` en Python y R, `--min-years 12` en la línea de comandos, **Years with data** (en **Trends**)
+  en QGIS y **Años con datos de cada píxel (mapa)** en la app de Earth Engine.
+- **Lo que no garantiza**: es un filtro de valores extremos, no una prueba de que la pendiente sea fiable. Cuenta los años, no cómo
+  se reparten: 8 años seguidos al principio del periodo pasan el filtro. Mira `n` antes de comparar píxeles.
+- Con menos de 5 años con datos, un aviso dice que ninguna tendencia puede ser significativa.
 
 Interpretación: una pendiente de +0,0019 NDVI/año con p = 0,005 en agosto de 2005 a 2024 es un aumento de unas
 0,036 unidades de NDVI en 19 años, poco probable por azar. Un p-valor alto no prueba que no haya cambio: con pocos

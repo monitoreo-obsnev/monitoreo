@@ -212,6 +212,9 @@ class _Spin:
 	def setEnabled(self, on):
 		self.enabled = on
 
+	def minimum(self):
+		return 1
+
 
 class _Colours:
 	"""The Colour range of a group of the panel (dock.ColourRange) on fakes of its fields: its percentiles (by default
@@ -269,6 +272,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.trend_test = _Combo(d.TREND_TESTS, 'mk')
 	p.trend_fdr, p.trend_fdr_q = _Check(False), _Spin(0.1)  # the false discovery rate: off by default
 	p.trend_deseasonalize = _Check(False)  # each year from its months (the annual step): off
+	p.trend_min_years = _Spin(1)  # the years with data of each pixel: the default of the service
 	p.map_metric, p.temporal = _Combo(d.METRICS, 'median'), _Combo(d.TEMPORAL, 'period')
 	p.interannual, p.map_kind = _Combo(d.METRICS, 'mean'), _Combo(d.MAP_KINDS, 'index')
 	p.map_z = _Check(False)  # the difference of two periods in standardized anomalies: off

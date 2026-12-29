@@ -205,7 +205,7 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_direction',
           'recovery_affected',
           'recovery_control', 'quality', 'trend_step',
-          'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize',
+          'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize', 'trend_min_years',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
@@ -1316,6 +1316,8 @@ def panel_fields(analysis, params):
 		take('trend_test', 'test', TREND_TESTS)
 		used.add('deseasonalize')
 		field('trend_deseasonalize', bool(p.get('deseasonalize')), 'deseasonalize' in p, 'deseasonalize')
+		used.add('min_years')
+		field('trend_min_years', p.get('min_years'), 'min_years' in p, 'min_years')
 		used.update(('alpha', 'fdr'))
 		if p.get('alpha') not in (None, ALPHA):
 			reports.append(missing('alpha', p['alpha'], f'the panel shows only the pixels with p < {ALPHA:g} '
@@ -1398,6 +1400,8 @@ def panel_fields(analysis, params):
 			take('trend_part', 'part')
 			take('trend_metric', 'metric', metrics, 'mean' if p.get('metric') is None else _MISSING)
 			take('trend_test', 'test', TREND_TESTS)
+			used.add('min_years')
+			field('trend_min_years', p.get('min_years'), 'min_years' in p, 'min_years')
 		else:
 			field('area_kind', 'classes')
 	elif analysis == 'timelapse':
@@ -2298,6 +2302,7 @@ class MonitorEODock(QDockWidget):
 		options = Section('Options of the map', summary=lambda: ', '.join(
 			x for x in (tr('significant only') if self.trend_alpha.isChecked() else '',
 			            f'FDR q = {self.trend_fdr_q.value():g}' if self.trend_fdr.isChecked() else '',
+			            f'n ≥ {self.trend_min_years.value()}' if self.trend_min_years.value() > 1 else '',
 			            self.trend_colours.summary()) if x))
 		self.trend_options_box = options
 		f.addRow(options)
@@ -2308,6 +2313,10 @@ class MonitorEODock(QDockWidget):
 		fdr_row.addWidget(self.trend_fdr_q)
 		fdr_row.addStretch(1)
 		f.addRow('', info(fdr_row, HELP['trend_fdr']))
+		self.trend_min_years = QSpinBox()  # the years with data of each pixel; its lowest value: the default of the service
+		self.trend_min_years.setRange(1, 60)
+		self.trend_min_years.setSpecialValueText(tr('automatic'))
+		f.addRow(tr('Years with data'), info(self.trend_min_years, HELP['trend_min_years']))
 		self.trend_colours = ColourRange()
 		f.addRow(tr('Colour range'), info(self.trend_colours, HELP['trend_colours']))
 		f = trend_form
@@ -2606,6 +2615,7 @@ class MonitorEODock(QDockWidget):
 		for c in checks:
 			c.toggled.connect(refresh)
 		self.trend_fdr_q.valueChanged.connect(refresh)
+		self.trend_min_years.valueChanged.connect(refresh)
 		self.map_fdr_q.valueChanged.connect(refresh)
 		self.view_zenith_degrees.valueChanged.connect(refresh)
 		for c in self.where:
@@ -3687,6 +3697,15 @@ class MonitorEODock(QDockWidget):
 			return [missing(name, value, "deseasonalize is for step 'annual' (the year from its months)")]
 		self.trend_deseasonalize.setChecked(bool(value))
 		return []
+
+	def put_trend_min_years(self, value, given, name):
+		"""The years with data that each pixel of the map needs (None: the default of the service)."""
+		if value is None:
+			self.trend_min_years.setValue(self.trend_min_years.minimum())
+			return []
+		if value == 1:  # the value of the box for the default
+			return [missing(name, value, 'a trend needs 2 years or more')]
+		return self.put_number(self.trend_min_years, value, name)
 
 	def put_map_z(self, value, given, name):
 		self.map_z.setChecked(bool(value))
@@ -5089,6 +5108,11 @@ class MonitorEODock(QDockWidget):
 		on = self.trend_deseasonalize.isChecked() and self.trend_step.currentData() == 'annual'
 		return {'deseasonalize': True} if on else {}
 
+	def min_years_args(self):
+		"""{'min_years': n} with the years of the options of the map, else {} (the default of the service)."""
+		n = self.trend_min_years.value()
+		return {'min_years': n} if n > self.trend_min_years.minimum() else {}
+
 	def run_trend_table(self):
 		call = self.call_of('trend_table')
 		if not call:
@@ -5124,7 +5148,7 @@ class MonitorEODock(QDockWidget):
 		                              metric=self.trend_metric.currentData(),
 		                              alpha=ALPHA if self.trend_alpha.isChecked() else None,
 		                              fdr=self.trend_fdr_q.value() if self.trend_fdr.isChecked() else None,
-		                              test=self.trend_test.currentData(), **self.deseasonalize_args(),
+		                              test=self.trend_test.currentData(), **self.deseasonalize_args(), **self.min_years_args(),
 		                              **self.trend_colours.args(services.download_trend))
 
 	def run_trend_map(self):
@@ -5222,7 +5246,8 @@ class MonitorEODock(QDockWidget):
 				            interannual=self.interannual.currentData())
 		else:
 			opts = dict(var, trend=True, step=self.trend_step.currentData(), metric=self.trend_metric.currentData(),
-			            test=self.trend_test.currentData(), part=self.trend_part.currentData() if self.trend_step.currentData() != 'annual' else None)
+			            test=self.trend_test.currentData(), part=self.trend_part.currentData() if self.trend_step.currentData() != 'annual' else None,
+			            **self.min_years_args())
 		return 'area_by_class', dict(region=region, **opts)
 
 	def run_areas(self):

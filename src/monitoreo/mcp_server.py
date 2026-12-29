@@ -947,14 +947,14 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                   band_reducer: Optional[str] = None, band_scale: Optional[float] = None,
                   band_offset: Optional[float] = None, unit: Optional[str] = None, terrain: Optional[str] = None,
-                  categorical: bool = False,
+                  categorical: bool = False, min_years: Optional[int] = None,
                   where: Optional[list] = None):
 	"""Hectares and % of each class over each feature of a region, of one of: landcover, a land cover map of a year
 	(landcover_maps; e.g. "CORINE", 2018): each class of the map with its broad land cover, without variable (with
 	other_year, its changes between the two years: each pair of classes and a Sankey diagram); breaks,
 	the map of a variable (as map_layer, also the fixed layers) cut at those values, e.g. [1500, 2000, 2500] for the
-	ELEVATION; or trend true, the trend of a variable on each pixel (as trend_map: step, part, metric of each year, the
-	mean by default; start and end) in significant decrease, no significant trend and significant increase
+	ELEVATION; or trend true, the trend of a variable on each pixel (as trend_map: step, part, min_years, metric of each year,
+	the mean by default; start and end) in significant decrease, no significant trend and significant increase
 	(p < alpha). The % is of the area with a class. Writes a CSV and returns a bar chart."""
 	_ready()
 	if landcover:
@@ -969,7 +969,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	res = services.area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
 	                             landcover, year, breaks, trend, step, part, alpha, test=test, scale=scale,
 	                             csv=_out(stem, 'csv'),
-	                             chart=_out(stem, 'png'), where=where, other_year=other_year, **source)
+	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
+	                             min_years=min_years, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
 	                                    'unchanged_ha', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
@@ -1449,17 +1450,16 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
               band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
               where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
               quick: bool = False, percentiles: Optional[List[float]] = None, preview: bool = True,
-              fdr: Optional[float] = None, deseasonalize: bool = False):
+              fdr: Optional[float] = None, deseasonalize: bool = False, min_years: Optional[int] = None):
 	"""Map of the trend of a part of the year computed on each pixel (see trend_table): part is the month (1-12)
 	with step 'monthly', 1-23 with '16-day', nothing with 'annual'; output 'slope' (Sen, per year), 'tau', 'z',
 	'p_value', 'intercept' or 'n' (years with data); alpha (e.g. 0.05) keeps only the significant pixels, or fdr
-	(e.g. 0.1, instead of alpha) those significant at that false discovery rate of Benjamini-Hochberg over all the
-	pixels of the region (fewer false positives among many pixels; Wilks 2016: fdr = 2 alpha; the result gives its
-	threshold p_star and pixels m). test, deseasonalize: as trend_table. Returns
-	the URL of its Earth Engine tiles (XYZ, valid for some hours) and a preview. quick: only the tiles, at once
-	(without the preview, and with a fixed colour ramp instead of that of the map). percentiles (default [1, 99]) or
-	vmin and vmax: the colour ramp (tau and p_value: fixed). Required: region, start and end, and variable and sensor
-	or collection and band."""
+	(e.g. 0.1, instead of alpha) those significant at that false discovery rate of Benjamini-Hochberg over the region
+	(fewer false positives; Wilks 2016: fdr = 2 alpha; the result gives its threshold p_star and pixels m). test,
+	deseasonalize: as trend_table. min_years: pixels with fewer years of data are left out (default 8, or half of a
+	short period). Returns the URL of its tiles (XYZ, valid for some hours) and a preview. quick: only the tiles, with a
+	fixed colour ramp. percentiles (default [1, 99]) or vmin and vmax: the colour ramp (tau and p_value: fixed). Required:
+	region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
@@ -1469,7 +1469,8 @@ def trend_map(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	                                                     f'fdr{fdr:g}' if fdr else None), 'png')
 	res = services.trend_map(region, variable, sensor, start, end, step, part, output, metric, season=season,
 	                         quality=quality, alpha=alpha, test=test, vmin=vmin, vmax=vmax, thumbnail=thumb, quick=quick,
-	                         where=where, percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize, **source)
+	                         where=where, percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize,
+	                         min_years=min_years, **source)
 	return [_text(res)] + _preview(res)
 
 
@@ -1483,11 +1484,10 @@ def download_trend(region: dict, variable: Optional[str] = None, sensor: Optiona
                    band_offset: Optional[float] = None, unit: Optional[str] = None,
                    where: Optional[list] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
                    percentiles: Optional[List[float]] = None, fdr: Optional[float] = None,
-                   deseasonalize: bool = False) -> str:
+                   deseasonalize: bool = False, min_years: Optional[int] = None) -> str:
 	"""Download the trend of a part of the year on each pixel (see trend_map) to a GeoTIFF on this computer with
 	the bands slope, tau, z, p_value, intercept and n (alpha or fdr: only the significant pixels, see trend_map). For
-	small regions (Earth Engine computes it in tiles).
-	percentiles or vmin, vmax: its colours.
+	small regions. percentiles or vmin, vmax: its colours.
 	Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
@@ -1498,7 +1498,8 @@ def download_trend(region: dict, variable: Optional[str] = None, sensor: Optiona
 	return _text(services.download_trend(region, variable, sensor, start, end, step, part, metric, season=season,
 	                                     quality=quality, alpha=alpha, test=test, resolution=resolution, crs=crs,
 	                                     path=_out(stem, 'tif'), where=where, vmin=vmin, vmax=vmax,
-	                                     percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize, **source))
+	                                     percentiles=percentiles, fdr=fdr, deseasonalize=deseasonalize,
+	                                     min_years=min_years, **source))
 
 
 @tool

@@ -175,6 +175,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   (p < 0.05)**, or **Or those significant at a false discovery rate q =** (0.1 by default): Earth Engine first computes
   the threshold p\* of Benjamini-Hochberg from the p-values of the region, and the name of the layer gives it with the
   pixels kept (see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)); the parameters keep it as `fdr`.
+  **Years with data of each pixel (map)** leaves out the pixels with fewer years (empty: 8 in a long period), and a
+  warning says how many (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
   With the step **The year**, **Each year from its months (annual step)** computes each year from its monthly anomalies,
   every month weighing the same (the mean of the climatologies of the months plus the mean anomaly of the months of
   that year; a year needs half of the months with values), in the table and on each pixel of the map, so that a year

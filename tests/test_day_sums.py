@@ -194,12 +194,12 @@ def test_the_images_not_filled_yet_are_provisional():
 
 
 def test_a_comparison_of_filtered_sums_asks_for_whole_steps():
-	"""services._whole: the maps of a comparison are, on each pixel, without the years with images missing."""
+	"""services._whole: the maps of a comparison are without the years with a gap of the collection and, on each pixel,
+	those of a sum with images missing."""
 	spec = _spec('NDVI')
 	assert services._whole(spec, 'annual').get('whole') is True
 	assert not services._whole(spec, 'period').get('whole')
-	assert not services._whole(_spec(), 'annual').get('whole')
-	assert not services._whole(_spec('NDVI', metric='mean'), 'annual').get('whole')
+	assert services._whole(_spec('NDVI', metric='mean'), 'annual').get('whole') is True
 
 
 # With Earth Engine ----------------------------------------------------------------------------------------------------

@@ -36,7 +36,8 @@ mo_area_by_class(
   unit = NULL,
   terrain = NULL,
   categorical = NULL,
-  other_year = NULL
+  other_year = NULL,
+  min_years = NULL
 )
 }
 \arguments{
@@ -188,6 +189,8 @@ pair of classes (from_class, from_label, from_landcover, to_class, to_label, to_
 attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, and with \code{chart} a
 Sankey diagram of the broad land covers (of the first feature of the region, named in its title, when it has
 several).}
+
+\item{min_years}{with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).}
 }
 \value{
 A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,

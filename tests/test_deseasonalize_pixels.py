@@ -86,6 +86,7 @@ def _months(years, rng, gaps):
 def _fake(monkeypatch, values):
 	monkeypatch.setattr(trends, 'ee', FakeEE)
 	monkeypatch.setattr(trends.variables, 'collection', lambda spec, region, res: 'col')
+	monkeypatch.setattr(trends.coverage, 'least_of_map', lambda spec, a, b: None)  # data without a calendar
 	monkeypatch.setattr(composite, 'reduce_span',
 	                    lambda col, metric, a, b: Image(values[(int(a[:4]), int(a[5:7]))]))
 

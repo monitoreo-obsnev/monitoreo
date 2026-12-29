@@ -1245,8 +1245,9 @@ mo_sf <- function(x, name = NULL) {
 #'   fewer than 30 pixels at the scale of the analysis (and stops without any), when its gap is smaller than the
 #'   pixel, and of the other fires of EFFIS inside it.
 #' @return A data.frame (region, date, value, n_pixels, n_images, coverage, the fraction of the pixels of the region with
-#'   a valid value; partial, 1 in the steps with only a part of their days, if a sum or the snow cover days has any; with
-#'   \code{doy}, also year and doy) with the
+#'   a valid value; partial, 1 in the incomplete steps, if there are any: a sum or the snow cover days with only a part of
+#'   their days, or any metric with a gap of the collection, less than 80 \% of its images; with \code{doy}, also year
+#'   and doy) with the
 #'   attributes title, unit, ylabel (title of the y axis of \code{mo_plot()}, e.g. "Snow Cover Frequency (SCF)
 #'   [\%]"), scale, csv, references and credits (see \code{mo_references()}), data_source (the Earth Engine
 #'   collections of its values and their product level: \code{mo_plot()} writes it under the chart), warnings (of its
@@ -1822,9 +1823,9 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-#' data (coverage below 0.5), and the points of the steps with only a part of their days (partial 1: a sum, or snow cover
-#' days, of a year that is not over or that the period cuts) are hollow diamonds (hollow bars), which a line under the
-#' chart says.
+#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a sum, or snow cover days, of a year that
+#' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
+#' a line under the chart says.
 #'
 #' Under every chart, a line says where its values come from: "Data: " and the attribute data_source of the series
 #' (the Earth Engine collections and their product level, e.g. "Data: COPERNICUS/S2_SR_HARMONIZED (Harmonized
@@ -2901,6 +2902,7 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #'   \code{"16-day"}), the part (month 1-12 or 16 days 1-23) and the p-value below which a trend is significant.
 #' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 #'   \code{mo_trend_table()}).
+#' @param min_years with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
 #' @return A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,
 #'   value_from and value_to; ha, percent; for breaks and trend, coverage: the fraction of the region with data, with a
@@ -2939,7 +2941,7 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                              interannual = "mean", step = "annual", part = NULL, alpha = 0.05, test = "mk", season = NULL,
                              quality = NULL, scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL,
                              image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
-                             unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL) {
+                             unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL, min_years = NULL) {
   if (is.null(landcover)) check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
                                      band_reducer = band_reducer, categorical = categorical)
   res <- services()$area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
@@ -2951,7 +2953,8 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
                                   where = where, image = image, band = band, band_reducer = band_reducer,
                                   band_scale = band_scale, band_offset = band_offset, unit = unit, terrain = terrain,
                                   categorical = categorical,
-                                  other_year = if (is.null(other_year)) NULL else as.integer(other_year))
+                                  other_year = if (is.null(other_year)) NULL else as.integer(other_year),
+                                  min_years = if (is.null(min_years)) NULL else as.integer(min_years))
   df <- rows_df(res$rows)
   for (k in c("title", "mode", "unit", "scale", "csv", "chart")) attr(df, k) <- res[[k]]
   if (!is.null(res$by_landcover)) attr(df, "by_landcover") <- rows_df(res$by_landcover)
@@ -3285,6 +3288,10 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
 #'   pixels). With the positive spatial autocorrelation of the pixels it stays valid or a bit conservative; Wilks (2016)
 #'   recommends \code{fdr = 2 * alpha}. Without any significant pixel the map is empty: \code{none_significant} has the
 #'   smallest threshold that would keep any (\code{min_q}, or \code{min_p} with \code{alpha}).
+#' @param min_years the years with data that each pixel of the map needs, the others are left out (default \code{NULL}: 8,
+#'   or half of the years of the period if they are fewer than 16, at least 3): the slope of few years is mostly noise, and
+#'   a few such pixels stretch the colours of the whole map. A warning says how many it leaves out, also in the element
+#'   \code{few_years}.
 #' @param vmin,vmax the ends of the colour ramp of any output; either of them, the other end that of its default ramp:
 #'   symmetric around 0 for \code{"slope"} and \code{"z"}, from \code{percentiles} for \code{"n"} and
 #'   \code{"intercept"}, and fixed for \code{"tau"} (-1 to 1) and \code{"p_value"} (0 to 0.1).
@@ -3337,7 +3344,7 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
                          output = "slope", metric = NULL, season = NULL, quality = NULL, alpha = NULL,
                          test = "mk", thumbnail = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                          band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
-                         vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE) {
+                         vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE, min_years = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(part)) part <- as.integer(part)
   res <- services()$trend_map(region, variable, sensor, start, end, step, part, output, metric, season = season,
@@ -3345,7 +3352,8 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
                               collection = collection,
                               where = where, image = image, band = band, band_reducer = band_reducer,
                               band_scale = band_scale, band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
-                              percentiles = percentiles_arg(percentiles), fdr = fdr, deseasonalize = deseasonalize)
+                              percentiles = percentiles_arg(percentiles), fdr = fdr, deseasonalize = deseasonalize,
+                              min_years = if (is.null(min_years)) NULL else as.integer(min_years))
   answer(res)
 }
 
@@ -3404,7 +3412,7 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
                               metric = NULL, season = NULL, quality = NULL, alpha = NULL, test = "mk",
                               resolution = NULL, crs = "auto", collection = NULL, where = NULL, image = NULL, band = NULL,
                               band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL, vmin = NULL,
-                              vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE) {
+                              vmax = NULL, percentiles = NULL, fdr = NULL, deseasonalize = FALSE, min_years = NULL) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   if (!is.null(part)) part <- as.integer(part)
   res <- services()$download_trend(region, variable, sensor, start, end, step, part, metric, season, quality, alpha,
@@ -3413,7 +3421,8 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
                                    image = image, band = band, band_reducer = band_reducer, band_scale = band_scale,
                                    band_offset = band_offset, unit = unit, vmin = vmin, vmax = vmax,
                                    percentiles = percentiles_arg(percentiles), fdr = fdr,
-                                   deseasonalize = deseasonalize)
+                                   deseasonalize = deseasonalize,
+                                   min_years = if (is.null(min_years)) NULL else as.integer(min_years))
   answer(res)
 }
 

@@ -377,6 +377,8 @@ def test_the_panel_has_the_recovery_in_both_languages():
 	assert out['same']['texts'][0].startswith('The control is the affected region')
 	# the table of the three series, with the values of the package
 	table, = out['tables']
+	# March 2017 is left out: Sentinel-2 begins on the 28th (coverage.thin)
+	affected, control = ([dict(r, value=None) if r['date'] == '2017-03-01' else r for r in rs] for rs in (affected, control))
 	ms = {'affected': recovery.of_series(affected, 'monthly', ev), 'control': recovery.of_series(control, 'monthly', ev)}
 	ms['difference'] = recovery.of_series(recovery.difference(affected, control, 'monthly'), 'monthly', ev,
 	                                      relative=False)
