@@ -119,6 +119,12 @@ Earth Engine app, which gives it its version and date.
 - **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
 - **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
 - **Field app**: Version 0.5.17, with the changes above.
+- **Assistant** (fix): A trend map asked for with an FDR or a p-value opens with only its significant pixels, warns when there is none, and the answer no longer says that a map of all the pixels is filtered.
+- **Assistant** (fix): The map of a trend that is already in the results opens in that result, instead of repeating it as a new one.
+- **Assistant** (fix): The end date of the request stays as given; with a small model on the computer, a period without one goes up to the last image of the data, not beyond it.
+- **Assistant**: The key figures of a trend (Sen's slope, p-value, whether it is significant) under the answer, written by MonitorEO from the table, not by the language model.
+- **Assistant**: The printable report in Spanish or in English, with the language in the dialog Create report.
+- **Assistant** (fix): With the page in Spanish, the dates of the maps, the line of each result and the name of the model are in Spanish.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
