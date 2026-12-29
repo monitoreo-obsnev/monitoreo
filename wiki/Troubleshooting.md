@@ -137,6 +137,14 @@ draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in 
 with the other years: end the period in the last whole year, or choose a season that is over. See **Incomplete sums**
 in [Concepts](Concepts#climate-precipitation-temperature-and-water-balance).
 
+**A year in the middle is a hollow diamond, or is missing in the trend.** The collection has no images in a part of that year,
+and the warning says how many (*275 of its 365 images*). See [The gaps inside a
+collection](Concepts#the-gaps-inside-a-collection).
+
+**The map of a trend leaves pixels without colour.** They have data in fewer years than `min_years` asks for (8 by default in a
+long period): the warning says how many they are. With `min_years=2` they all show, but their slope is mostly noise. See
+[Concepts](Concepts#seasonal-trends-mann-kendall-and-sen).
+
 **"... its call is not in the log of the MCP server and there is no ... next to it".** It is the warning of `monitoreo publish` when a file of the report
 comes neither from the log of the MCP server nor with its `<file>.parameters.json`: the page cannot say its variable,
 its unit nor its data. Copy that file next to it (every tool saves it with the result), or write `title`, `ylabel` and

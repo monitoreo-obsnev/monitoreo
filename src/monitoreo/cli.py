@@ -57,7 +57,7 @@
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
                                                      a reference period against another, by part of the year
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
-                        [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--out F.tif]
+                        [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--min-years N] [--out F.tif]
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
@@ -247,6 +247,8 @@ SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-
 TREND_TESTS = ('mk', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
 DESEASONALIZE_HELP = ('with --step annual: each year from its monthly anomalies, every month weighing the same (not the '
                       'mean of its images, which weighs more the months with more clear images)')
+MIN_YEARS_HELP = ('the pixels with data in fewer than N years are left out of the map (default: 8, or half of the years of '
+                  'the period if they are fewer than 16, at least 3): the slope of few years is mostly noise')
 TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), hamed-rao (its variance corrected for the autocorrelation '
              'of the yearly values, Hamed & Rao 1998) or tfpw (trend-free pre-whitening, Yue et al. 2002)')
 
@@ -1169,6 +1171,7 @@ def _main(argv):
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
+			p.add_argument('--min-years', type=int, metavar='N', help=MIN_YEARS_HELP)
 			p.add_argument('--alpha', type=float, help='only the pixels whose trend has p_value below ALPHA, e.g. 0.05 '
 			                                         '(the others NoData)')
 			p.add_argument('--fdr', type=float, metavar='Q',
@@ -1234,6 +1237,7 @@ def _main(argv):
 	p.add_argument('--part', type=int, help='with --trend and --step monthly or 16-day: the month (1-12) or 16 days')
 	p.add_argument('--alpha', type=float, default=0.05, help='with --trend: significant if p < alpha (default 0.05)')
 	p.add_argument('--test', default='mk', choices=TREND_TESTS, help='with --trend: ' + TEST_HELP)
+	p.add_argument('--min-years', type=int, metavar='N', help='with --trend: ' + MIN_YEARS_HELP)
 	p.add_argument('--scale', type=float, help='pixel size in metres (default: that of the data, bigger in big regions: '
 	                                           '1 to 10 km over more than 100,000 km²)')
 	p.add_argument('--csv')
@@ -2140,7 +2144,7 @@ def _trend_or_compare_map(args, services):
 		region = json.loads(args.region)
 		if args.cmd == 'trend-map':
 			res = services.download_trend(region, step=args.step, part=args.part, test=args.test, alpha=args.alpha,
-			                              fdr=args.fdr, deseasonalize=args.deseasonalize, **same)
+			                              fdr=args.fdr, deseasonalize=args.deseasonalize, min_years=args.min_years, **same)
 		else:
 			res = services.download_comparison(region, other_start=args.other_start, other_end=args.other_end,
 			                                   temporal=args.temporal, interannual=args.interannual, z=args.z,
@@ -2231,7 +2235,7 @@ def _areas(args, services):
 		                             temporal=args.temporal, interannual=args.interannual, landcover=args.landcover,
 		                             year=args.year, breaks=args.breaks, trend=args.trend, step=args.step,
 		                             part=args.part, alpha=args.alpha, test=args.test, scale=args.scale, csv=args.csv, chart=args.png,
-		                             where=_where(args), other_year=args.other_year, **args.source)
+		                             where=_where(args), other_year=args.other_year, min_years=args.min_years, **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	if res['mode'] == 'transitions':

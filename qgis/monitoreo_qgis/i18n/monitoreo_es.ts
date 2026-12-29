@@ -808,6 +808,14 @@
             <translation>Parte del año del mapa</translation>
         </message>
         <message>
+            <source>automatic</source>
+            <translation>automático</translation>
+        </message>
+        <message>
+            <source>Years with data</source>
+            <translation>Años con datos</translation>
+        </message>
+        <message>
             <source>Colour range</source>
             <translation>Rango de colores</translation>
         </message>

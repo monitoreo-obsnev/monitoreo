@@ -167,8 +167,23 @@ var CASES = {
 	},
 	trend_image: function (c, regions, done) {
 		var s = mo.spec(c.spec), geom = regions.geometry();
-		mo.trendImage(s, geom, c.step, c.part, c.metric).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom,
+		mo.trendImage(s, geom, c.step, c.part, c.metric, c.min_years).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom,
 			scale: Number(mo.entryOf(s).m), bestEffort: true}).evaluate(function (st, error) { done(error, st); });
+	},
+	// the pixels that the map of a trend leaves out for their few years (services._few_years)
+	few_years: function (c, regions, done) {
+		var s = mo.spec(c.spec), m = Number(mo.entryOf(s).m), least = mo.checkMinYears(c.min_years, mo.trendYears(s, c.step, c.part));
+		mo.fewYears(mo.trendImage(s, regions.geometry(), c.step, c.part, c.metric, 1), regions, m, least, c.sample)
+			.evaluate(function (counts, error) { done(error, mo.fewYearsInfo(counts, least, m, c.sample)); });
+	},
+	// the steps with a gap of the collection, for a map (services._gaps)
+	gaps: function (c, regions, done) {
+		var s = mo.spec(c.spec);
+		s.metric = c.metric;
+		mo.resetNotes();
+		mo.gapsOf(s, regions.geometry(), mo.seriesBins(s, c.step), true, function (found) {
+			done(null, {steps: found.map(function (st) { return st[0]; }), warnings: mo.notes().warnings});
+		});
 	},
 	burn: function (c, regions, done) {
 		var before = mo.spec(burnSpec(c.spec)), after = mo.spec(burnSpec(c.spec));

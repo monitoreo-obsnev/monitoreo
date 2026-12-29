@@ -606,6 +606,9 @@ With `fdr=0.1` instead of `alpha`, only the pixels significant at a false discov
 region (Benjamini-Hochberg; the result has `fdr`: its threshold `p_star`, `m` and `significant`): see
 [Concepts](Concepts#false-discovery-rate-of-the-trend-maps).
 
+The pixels with data in few years are left out: `min_years`, 8 by default in a long period (the result has `few_years`: how
+many; see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
+
 Green: increase; red: decrease; white, the pixels without a significant trend. With values, as GeoTIFF:
 
 ```python

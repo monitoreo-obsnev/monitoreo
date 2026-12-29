@@ -176,9 +176,9 @@ def hollow(row):
 
 
 def partial(row):
-	"""Whether the point of ROW (of a series marked by coverage.mark_partial) is drawn as a hollow diamond: its total is
-	incomplete, because its step is not over, the data end inside it, the period cuts it or the pixel filters take many of
-	its images out."""
+	"""Whether the point of ROW (of a series marked by coverage.mark_partial) is drawn as a hollow diamond: its step is
+	incomplete, because it is not over, the data end inside it, the period cuts it, the collection has a gap in it or the
+	pixel filters take many of its images out."""
 	return row.get('value') is not None and bool(row.get('partial'))
 
 

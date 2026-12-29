@@ -215,7 +215,7 @@ LABELS = {
 	'Pixel size of the computation': 'Tamaño de píxel del cálculo',
 	'RdNBR, median (percentiles 10 to 90)': 'RdNBR, mediana (percentiles 10 a 90)', 'References': 'Referencias',
 	'Significant if': 'Significativo si', 'Topographic correction': 'Corrección topográfica',
-	'Trend test': 'Prueba de tendencia', 'Variables': 'Variables', 'Study area': 'Zona de estudio',
+	'Years with data of each pixel': 'Años con datos de cada píxel', 'Trend test': 'Prueba de tendencia', 'Variables': 'Variables', 'Study area': 'Zona de estudio',
 	'Before the fire': 'Antes del incendio', 'After the fire': 'Después del incendio',
 	'Burned area': 'Superficie quemada', 'Changed': 'Superficie que cambió',
 	'Grid of the study area': 'Malla de la zona de estudio', 'Grid of the ecoregions': 'Malla de las ecorregiones',
@@ -415,6 +415,10 @@ RULES = {
 		(r', with stripes without data \(about (\S+) % of each scene\)$', r', con franjas sin datos (alrededor del \1 % de cada escena)')],
 	'Minimum coverage': [(r'^steps without value where the valid pixels are less than (\S+) of the pixels of the region$',
 	                      r'pasos sin valor donde los píxeles válidos son menos de \1 de los píxeles de la región')],
+	'Years with data of each pixel': [
+		(r'^at least (\d+)', r'al menos \1'), (r'(\S+) of the (\S+) pixels with data', r'\1 de los \2 píxeles con datos'),
+		(r' under random points of the region', ' en puntos aleatorios de la región'),
+		(r' have fewer and are left out$', ' tienen menos y quedan fuera')],
 	'Trend test': [
 		(r'modified by Hamed and Rao \(1998\)', 'modificada por Hamed y Rao (1998)'),
 		(r'with trend-free pre-whitening \(Yue et al\. 2002\)', 'con preblanqueo sin tendencia (Yue et al. 2002)'),

@@ -200,6 +200,7 @@ def test_the_map_of_the_trend_leaves_them_out(monkeypatch, caught):
 	spec, = variables.specs(RAIN)
 	monkeypatch.setattr(services.trends.variables, 'collection', lambda *a: 'images')
 	monkeypatch.setattr(services.trends.composite, 'reduce_span', lambda col, metric, a, b: (a, b))
+	monkeypatch.setattr(services.trends.composite, 'enough', lambda img, *a: img)  # the gaps: tests/test_gaps.py
 	years = [y for y, _ in services.trends._yearly_images(spec, None, 4638, 'annual', 0, 'sum')]
 	assert years == [2022, 2023]
 

@@ -164,8 +164,9 @@ HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # the big models of the cloud, with room for them (see test_assistant), see these of HIDDEN and those of HIDDEN_IN: the
 # pixel size, the range of the colours of a map and its CRS, which the user may ask for
 BIG_SHOWN = ('scale', 'vmin', 'vmax', 'crs')
-HIDDEN_IN = {'area_by_class': ('test',),
+HIDDEN_IN = {'area_by_class': ('test', 'min_years'),
              'compare_map': ('interannual', 'fdr', 'detrend'), 'download_comparison': ('interannual', 'fdr', 'detrend'),
+             'download_trend': ('min_years',),  # that of trend_map has it
              'export_image_to_drive': ('interannual',)}
 RANGE = ('percentiles', 'vmin', 'vmax')  # the range of the colours of a map that the model or the user gave
 
@@ -3086,6 +3087,9 @@ class Assistant:
 				**({'deseasonalize': True} if ma.get('deseasonalize') else {})})
 			trend = json.loads(texts[0]) if not error and texts else {}
 			row = next((r for r in trend.get('trends') or [] if not ma.get('part') or r.get('part') == ma['part']), {})
+			# a pixel that the map leaves out for its few years has no trend here either
+			few = (m['result'].get('few_years') or {}).get('min_years') or 0
+			row = {} if (row.get('n') or 0) < few else row
 			out.update(value=row.get('slope'), p_value=row.get('p_value'), label="Sen's slope")
 		elif m['tool'] == 'map_layer':
 			ma = m['args']

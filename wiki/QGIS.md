@@ -408,7 +408,8 @@ por defecto: ver [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-map
 da su umbral p\* y los píxeles que quedan), y pulsa **Trend map**. Se añade un GeoTIFF con seis
 bandas por píxel: pendiente de Sen (la que se pinta, de rojo, descenso, a verde, aumento, o de azul a rojo en una temperatura, simétrica en torno a 0
 hasta el mayor de sus percentiles de **Colour range** en valor absoluto), τ, Z, p-valor, valor inicial y número de
-años. **Identificar objetos** da las seis.
+años. **Identificar objetos** da las seis. **Years with data** deja fuera los píxeles con menos años
+(**automatic**: 8 en un periodo largo), y un aviso dice cuántos (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
 
 También desde la ventana de las tendencias: **Map of** ofrece la tendencia anual (la de los valores de cada año) y,
 con **Parts of the year** `Months` o `16 days`, la de cada mes o bloque. Marca si quieres **Significant pixels only

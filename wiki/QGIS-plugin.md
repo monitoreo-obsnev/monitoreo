@@ -398,7 +398,8 @@ default: see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps); the na
 and the pixels kept), and click **Trend map**. A GeoTIFF is added with six bands per
 pixel: Sen's slope (the one that is painted, from red, decrease, to green, increase, or from blue to red for a temperature, symmetric around 0 up to the
 largest of its percentiles of **Colour range** in absolute value), τ, Z, p-value, initial value and number of years.
-**Identify Features** gives all six.
+**Identify Features** gives all six. **Years with data** leaves out the pixels with fewer years (**automatic**: 8 in
+a long period), and a warning says how many (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
 
 Also from the trends window: **Map of** offers the annual trend (that of the values of each year) and, with **Parts of
 the year** `Months` or `16 days`, that of each month or block. Check **Significant pixels only (p < 0.05)** if you want

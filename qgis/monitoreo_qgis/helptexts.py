@@ -655,6 +655,12 @@ HELP = {
 		'weighs the same, so the months with more clear images (the summer, for the land surface temperature) do not '
 		'weigh more, and a missing month does not move the year by its usual value. A year needs half of the months '
 		'with a value. For the trend table and the trend map.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
+	'trend_min_years':
+		'<p>The years with data that each pixel of the trend map needs: those with fewer are left out, and a warning says '
+		'how many. The slope of 2 or 3 years is mostly their noise, and a few such pixels (a coast, an island) stretch the '
+		'colours of the whole map and hide the pattern of the others. <b>Automatic</b>: 8 years, from which the test of '
+		'Mann-Kendall works well enough, or half of the years of the period if they are fewer than 16 (at least 3). Also '
+		'for the classes of the trend of <b>Area by class</b>.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'map_z':
 		'<p>Only with <b>Compare with</b>. Checked, the map is the difference between the periods in <b>standardized '
 		'anomalies</b>: the mean of the other period minus that of the reference, divided by the standard deviation '

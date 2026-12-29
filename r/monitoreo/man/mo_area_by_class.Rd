@@ -36,7 +36,8 @@ mo_area_by_class(
   unit = NULL,
   terrain = NULL,
   categorical = NULL,
-  other_year = NULL
+  other_year = NULL,
+  min_years = NULL
 )
 }
 \arguments{
@@ -90,6 +91,8 @@ Engine may have added images since), gives an R warning, as those days may have 
 
 \item{test}{with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 \code{mo_trend_table()}).}
+
+\item{min_years}{with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).}
 
 \item{season}{optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).}
 

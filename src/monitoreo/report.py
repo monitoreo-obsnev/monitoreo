@@ -376,7 +376,7 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixels of the region', 'Discarded pixels',
                 'Landsat 5 and 7 harmonized', 'Landsat 7', 'Topographic correction', 'Pixel size of the computation',
                 'Minimum coverage', 'Step', 'Temporal metric', 'Temporal aggregation', 'Spatial statistic', 'Method',
-                'Trend test', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
+                'Trend test', 'Years with data of each pixel', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
 
 
 def methods_section(items, names=None, project=None, shared=False, lang='en'):
@@ -813,6 +813,11 @@ def item_facts(tool, args, result=None, names=None):
 		                                      'the years), every month weighing the same'))
 	if test:
 		facts.append(('Trend test', test))
+	few = result.get('few_years') if isinstance(result, dict) and test else None
+	if few:  # the pixels that a map of a trend leaves out (trends.few_years)
+		out = '' if few.get('left_out') is None else f"; {_num(few['left_out'])} of the {_num(few['m'])} pixels with data" + (
+			' under random points of the region' if few.get('sampled') else '') + ' have fewer and are left out'
+		facts.append(('Years with data of each pixel', f"at least {few['min_years']}{out}"))
 	if tool == 'trend_table':
 		facts.append(('Significant if', f"p < {_num(args.get('alpha') or 0.05)}"))
 	if tool in ('trend_map', 'download_trend') and args.get('alpha'):

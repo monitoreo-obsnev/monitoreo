@@ -32,7 +32,8 @@ mo_download_trend(
   vmax = NULL,
   percentiles = NULL,
   fdr = NULL,
-  deseasonalize = FALSE
+  deseasonalize = FALSE,
+  min_years = NULL
 )
 }
 \arguments{
@@ -182,6 +183,11 @@ smallest threshold that would keep any (\code{min_q}, or \code{min_p} with \code
 
 \item{deseasonalize}{with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
 same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).}
+
+\item{min_years}{the years with data that each pixel of the map needs, the others are left out (default \code{NULL}: 8,
+or half of the years of the period if they are fewer than 16, at least 3): the slope of few years is mostly noise, and
+a few such pixels stretch the colours of the whole map. A warning says how many it leaves out, also in the element
+\code{few_years}.}
 }
 \value{
 A list (file, bands, grid, resolution, native_resolution, name, unit, min, max, palette, stretch: how the

@@ -951,13 +951,22 @@ def unfiltered(spec, region, res):
 	return collection(dict(spec, quality=off, where=None, exclude_landcover=None), region, res)
 
 
-def step_image(spec, col, start, end, every=None):
+def step_image(spec, col, start, end, every=None, gaps=False):
 	"""Image ('value') of the metric of SPEC of the images of COL (its collection) between START and END (END excluded):
 	composite.reduce_span. With EVERY (unfiltered), masked where the pixel filters leave less than coverage.WHOLE_SUM of
-	the images of its sum."""
+	the images of its sum; with GAPS, without any value if the collection has a gap (coverage.least_of_map)."""
 	days = sum_days(spec)
 	img = composite.reduce_span(col, spec['metric'], start, end, **({'days': days} if days else {}))
-	return composite.whole(img, col, every, start, end, days)
+	img = composite.whole(img, col, every, start, end, days)
+	return composite.enough(img, col, start, end, coverage.least_of_map(spec, start, end), days) if gaps else img
+
+
+def step_counts(spec, region, steps):
+	"""{first day: the images of SPEC over REGION in each of STEPS ([(first day, day after the last)])}, as the n_images of
+	a series (a request to Earth Engine)."""
+	col, days = collection(dict(spec, resample='nearest', where=None, exclude_landcover=None), region, 1e9), sum_days(spec)
+	sizes = ee.List([(composite.sharing(col, a, b, days) if days else col.filterDate(a, b)).size() for a, b in steps])
+	return dict(zip([a for a, _ in steps], sizes.getInfo()))
 
 
 def image(spec, region, res, rgb=False):
@@ -982,6 +991,8 @@ def image(spec, region, res, rgb=False):
 			more['days'] = days
 		if spec.get('whole') and filtered_sum(spec):  # a comparison: without the years of each pixel with images missing
 			more['every'] = unfiltered(spec, region, res)
+		if spec.get('whole'):  # nor those with a gap of the collection
+			more['least'] = lambda a, b: coverage.least_of_map(spec, a, b)
 		coverage.filtered_warning(spec, bool(more.get('every')))
 		return composite.composite(collection(spec, region, res), spec['metric'], spec['temporal'],
 		                           spec['interannual'], spec['period'], spec['season'], **more)

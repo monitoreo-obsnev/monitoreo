@@ -132,7 +132,17 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 
 	class Regions:
 		def geometry(self):
-			return 'geometry'
+			return Geometry('geometry')
+
+	class Every:  # the trend of every pixel: cut to the regions, with the pixels of their edges
+		def clipToCollection(self, regions):
+			return 'every'
+
+	class Geometry(str):
+		def buffer(self, distance, error):
+			return (str(self), distance, error)
+
+	every = Every()
 
 	class Grid:
 		def describe(self):
@@ -141,7 +151,10 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 	monkeypatch.setattr(services.areas, 'region', lambda region: Regions())
 	monkeypatch.setattr(services.variables, 'native_scale', lambda spec: 10)
 	monkeypatch.setattr(services, '_fit_grid', lambda *a: (Grid(), 30.0))
-	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), 'img', None, 10, 'NDVI trend'))
+	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), 'img', None, 10, 'NDVI trend',
+	                                                       every, 3, 5))
+	monkeypatch.setattr(services.trends, 'few_years', lambda img, geometry, scale, k, grid=None, sample=None: got.update(
+		few=(img, geometry, scale, k)) or {'min_years': k, 'left_out': 0, 'm': 400, 'scale': scale})
 	monkeypatch.setattr(services.trends, 'fdr_mask', lambda img, geometry, scale, q, grid=None: got.update(
 		mask=(img, geometry, scale, q), grid=grid) or ('masked', info))
 	monkeypatch.setattr(services, 'download', lambda img, grid, path, **kw: got.update(img=img, path=path, **kw))
@@ -153,6 +166,7 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 	res = services.download_trend(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', fdr=0.1,
 	                              path=str(tmp_path / 'trend.tif'))
 	assert got['mask'] == ('img', 'geometry', 30.0, 0.1) and got['img'] == 'masked'
+	assert got['few'] == ('every', ('geometry', 60.0, 30.0), 30.0, 3) and res['few_years']['min_years'] == 3  # before the mask
 	assert isinstance(got['grid'], Grid)  # the p-values of the pixels of the GeoTIFF (its crs and transform)
 	assert res['fdr'] == info and res['name'] == 'NDVI trend, ' + trends.fdr_note(info)
 	assert json.loads(got['metadata']['monitoreo'])['fdr'] == info
@@ -160,10 +174,12 @@ def test_the_services_take_it(monkeypatch, tmp_path):
 	assert got['path'].endswith('_fdr0_1.tif') and 'fdr' in res
 	masked = types.SimpleNamespace(lt=lambda alpha: ('p <', alpha))  # with alpha, the pixels with p < alpha
 	trend = types.SimpleNamespace(select=lambda band: masked, updateMask=lambda mask: ('masked', mask))
-	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), trend, None, 10, 'NDVI trend'))
+	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), trend, None, 10, 'NDVI trend',
+	                                                       every, 3, 5))
 	res = services.download_trend(REGION, 'NDVI', 'Sentinel-2', '2018-01-01', '2022-12-31', alpha=0.05)
 	assert 'fdr' not in res and '_fdr' not in got['path'] and got['img'] == ('masked', ('p <', 0.05))
-	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), 'img', None, 10, 'NDVI trend'))
+	monkeypatch.setattr(services, '_trend', lambda *a, **k: ({'unit': '1'}, Regions(), 'img', None, 10, 'NDVI trend',
+	                                                       every, 3, 5))
 	# the map of tiles: every pixel of the data, or those under FDR_POINTS random points in a big region (as the app)
 	monkeypatch.setattr(services, '_fit_grid', lambda regions, resolution, crs, max_pixels=None, native=None: got.update(
 		fit=(resolution, crs, max_pixels, native)) or (Grid(), 250.0))
@@ -374,7 +390,7 @@ def test_the_earth_engine_app_has_the_option():
 		ui = f.read()
 	assert "mo.fdrHistogram(trend, geom, fdrScale, fdrSample).evaluate(" in ui and \
 		'var fdrScale = Number(e.m), fdrSample = rangeScale(e) > fdrScale ? mo.FDR_POINTS : null;' in ui and 'mo.fdrApply(trend, info)' in ui
-	assert "'alpha', 'test', 'fdr', 'deseasonalize'].concat(SOURCE," in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
+	assert "'alpha', 'test', 'fdr', 'deseasonalize', 'min_years'].concat(SOURCE," in ui and 'if (state.fdr) p.fdr = mo.checkFdr(state.fdr);' in ui
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='utf-8') as f:
 		assert 'fdrHistogram' in f.read()  # the app built (gee/build.py --app-only)
 
