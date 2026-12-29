@@ -23265,7 +23265,7 @@ var MonitorEO = (function () {
 	}
 
 	// The variables of the catalog with a valid_area (validAreaWarning), by their ref: whether the geometry GEOM is
-	// inside it, with a tolerance of 100 m (services._inside), on the server
+	// inside it, with geometries computed within 100 m (services._inside), on the server
 	function inValidAreas(geom) {
 		var out = {};
 		CATALOG.variables.forEach(function (e) {
@@ -24042,7 +24042,6 @@ var MonitorEO = (function () {
 			// areas.auto_crs: across the antimeridian (bounds of 360 degrees), its bounds in PACIFIC_CRS too, for its span
 			pacific: ee.Algorithms.If(boundsLon(geom, 2).subtract(boundsLon(geom, 0)).gt(359),
 				geom.bounds(1000, PACIFIC_CRS).coordinates(), null),
-			validAreas: inValidAreas(regions.geometry(100)),  // whether it is inside the area of a variable's calibration
 			total: geom.area(1000),
 			boundsArea: geom.bounds(1000).area(1000)
 		});
@@ -27670,7 +27669,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -29193,6 +29192,11 @@ var MonitorEO = (function () {
 			}
 			render();
 		});
+		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
+		state.validAreas = null;
+		ee.Dictionary(mo.inValidAreas(fc.geometry(100))).evaluate(function (v) {
+			if (v && state.region === fc) state.validAreas = v;
+		});
 		fc.geometry().bounds(1000).evaluate(function (b) {
 			if (!b || state.region !== fc) return;
 			frame.bounds = b;
@@ -30258,6 +30262,16 @@ var MonitorEO = (function () {
 		return s;
 	}
 
+	// The warnings of the entry E and of the variable of where when their formula is calibrated only for some waters (the
+	// Chl-a of Sentinel-2) and the place is not inside them: INSIDE, from mo.inValidAreas (none: not known, warned)
+	function noteValidAreas(e, inside) {
+		var where = state.whereOn ? mo.byRef(whereRef()) : null;
+		[[e, ''], [where, 'where, the condition on ']].forEach(function (x) {
+			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[String(x[0].ref)]);
+			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text);
+		});
+	}
+
 	// The region checked for the entry E (and that the data of Earth Engine of the panel can be computed): true, or
 	// false after showing why not
 	function ready(e) {
@@ -30282,8 +30296,7 @@ var MonitorEO = (function () {
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
 		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
-		var valid = mo.validAreaWarning(e.custom ? null : e, (state.info.validAreas || {})[String(e.ref)]);
-		if (valid) mo.noteWarning(valid);
+		noteValidAreas(e, state.validAreas);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
 			return false;
@@ -31086,7 +31099,9 @@ var MonitorEO = (function () {
 		mo.used(demSpec);  // the elevation is on the chart too (services.transect)
 		var dem = mo.image(demSpec, line.buffer(1000), 30);
 		var id = start();
-		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates()}).evaluate(guardedAsync(id, function (d) {
+		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates(),
+			valid: mo.inValidAreas(line)}).evaluate(guardedAsync(id, function (d) {
+			mo.withNotes(runNotes, function () { noteValidAreas(e, d.valid); });
 			var step = Math.max(native, d.length / 100);
 			var cuts = mo.transectCuts(d.length, step);
 			var name = fmt(t('profileTitle'), m.name, num(d.length / 1000, 3));

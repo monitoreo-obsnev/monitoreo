@@ -127,6 +127,14 @@ def test_the_warning_outside_sierra_nevada(monkeypatch):
 	        'other_sensor': 'Sentinel-2'}
 	assert services.valid_area_warnings(both) == [text]
 	assert services.valid_area_warnings(dict(args, other_variable='Chl-a', other_sensor='Sentinel-2')) == [text]  # once
+	# those of a condition of where, named, and of the zones
+	condition = {'variable': 'Chl-a', 'sensor': 'Sentinel-2', 'min': 2}
+	ndci = {'region': SEA, 'variable': 'NDCI', 'sensor': 'Sentinel-2'}
+	label = 'where, the condition on Chl-a (Sentinel-2): '
+	assert services.valid_area_warnings(dict(ndci, where=[condition])) == [label + text]
+	assert warnings_es.spanish(label + text).startswith('where, la condición sobre Chl-a')
+	assert services.valid_area_warnings(dict(ndci, zones=dict(condition, breaks=[1, 2]))) == [text]
+	assert services.valid_area_warnings(dict(ndci, region=LAKE, where=[condition])) == []
 	del asked[:]
 	for index, sensor in (('Chl-a', 'Modis'), ('NDCI', 'Sentinel-2'), ('NDVI', 'Sentinel-2')):
 		assert services.valid_area_warnings({'region': SEA, 'variable': index, 'sensor': sensor}) == []
@@ -155,6 +163,44 @@ def test_the_results_have_it(monkeypatch):
 	assert any(issubclass(x.category, coverage.ValidAreaWarning) for x in w)
 	assert issubclass(coverage.ValidAreaWarning, coverage.DataDatesWarning)  # shown by the command line
 	assert not fake(LAKE, 'Chl-a', 'Sentinel-2').get('warnings')
+
+
+def test_a_transect_is_checked_by_its_line(monkeypatch):
+	monkeypatch.setattr(services.ee.Geometry, 'LineString', lambda coords: ('line', coords))
+	line = [[-3.3300, 37.0540], [-3.3275, 37.0550]]
+	assert services._place({'line': line, 'region': None}) == ('line', line)
+	assert services._place({'region': SEA}) == SEA
+	monkeypatch.setattr(services, '_inside', lambda place, ring: place == ('line', line))
+	args = {'variable': 'Chl-a', 'sensor': 'Sentinel-2'}
+	assert services.valid_area_warnings(dict(args, line=line)) == []
+	assert len(services.valid_area_warnings(dict(args, line=[[-4.4, 36.6], [-4.3, 36.6]]))) == 1
+
+
+def test_an_image_without_answer_notes_it(monkeypatch):
+	"""composite_image (R, rgee, geemap) and thumbnail give no dictionary: noted for coverage.noted; none with rgb."""
+	monkeypatch.setattr(services, '_inside', lambda region, ring: False)
+	monkeypatch.setattr(services, '_build', lambda *a, **k: (None, 'regions', 'image', 20))
+	for rgb, n in ((False, 1), (True, 0)):
+		with warnings.catch_warnings():
+			warnings.simplefilter('ignore')
+			out, found = coverage.noted(services.composite_image, SEA, 'Chl-a', 'Sentinel-2', '2025-04-01', '2025-04-30',
+			                            rgb=rgb)
+		assert out == ('image', 'regions') and len(found) == n
+	source = open(os.path.join(GEE, '..', 'src', 'monitoreo', 'notebook.py'), encoding='utf-8').read()
+	assert source.count('services.warn_valid_area(') == 3
+
+
+def test_a_recipe_makes_again_the_files_with_land():
+	old = variables.specs({'index': 'Chl-a', 'sensor': 'Sentinel-2', 'metric': 'mean', 'quality': {'water': 'auto'},
+	                       'period': ['2021-06-01', '2021-08-31']})[0]
+	assert 'water_only' in recipe.spec_key(old)
+	assert 'water_only' not in recipe.spec_key(dict(old, index='NDCI'))
+
+
+def test_the_panel_checks_the_line_and_where():
+	ui = open(os.path.join(GEE, 'ui.js'), encoding='utf-8').read()
+	assert ui.count('noteValidAreas(e, ') == 3  # its definition, ready() and the profile along a line
+	assert 'noteValidAreas(e, d.valid)' in ui and 'noteValidAreas(e, state.validAreas)' in ui
 
 
 def test_a_recipe_has_it(monkeypatch):

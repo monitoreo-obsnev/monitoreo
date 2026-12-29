@@ -612,8 +612,8 @@ los problemas y las fuentes.
   condición de `where` empiezan por «where, the condition on ...»); un periodo que termina antes de la primera imagen,
   cae entre Landsat 5 y Landsat 8 o empieza después de hoy es un error con las fechas de los datos. `describe_variable`
   las da (`data_dates`; ver [Conceptos](Conceptos#las-fechas-de-los-datos)).
-- Los filtros por píxel están activados por defecto. Para el NDSI pide que no quite la nieve y para el NDWI, que no
-  quite el agua (ver [Conceptos](Conceptos#filtros-por-píxel)).
+- Los filtros por píxel están activados por defecto. Para el NDSI pide que no quite la nieve y para el NDWI de Landsat,
+  que no quite los aerosoles altos; el agua se queda por defecto con las variables que la miden (ver [Conceptos](Conceptos#filtros-por-píxel)).
 - Con la cuenta compartida tienes tus research EECUs (100 EECU-h al mes, solo para investigación): cuando se acaban,
   hay que pasar a tu cuenta y tu proyecto (el error lo dice). MonitorEO no muestra los EECU gastados. Cuando Earth
   Engine pone el proyecto en modo restringido, las respuestas lo avisan (`quota_warning`)

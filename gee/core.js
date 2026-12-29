@@ -3616,7 +3616,7 @@ var MonitorEO = (function () {
 	}
 
 	// The variables of the catalog with a valid_area (validAreaWarning), by their ref: whether the geometry GEOM is
-	// inside it, with a tolerance of 100 m (services._inside), on the server
+	// inside it, with geometries computed within 100 m (services._inside), on the server
 	function inValidAreas(geom) {
 		var out = {};
 		CATALOG.variables.forEach(function (e) {
@@ -4393,7 +4393,6 @@ var MonitorEO = (function () {
 			// areas.auto_crs: across the antimeridian (bounds of 360 degrees), its bounds in PACIFIC_CRS too, for its span
 			pacific: ee.Algorithms.If(boundsLon(geom, 2).subtract(boundsLon(geom, 0)).gt(359),
 				geom.bounds(1000, PACIFIC_CRS).coordinates(), null),
-			validAreas: inValidAreas(regions.geometry(100)),  // whether it is inside the area of a variable's calibration
 			total: geom.area(1000),
 			boundsArea: geom.bounds(1000).area(1000)
 		});
@@ -8021,7 +8020,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,

@@ -2714,8 +2714,11 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
   if (isTRUE(rgb)) variables$check_rgb(spec)
   # the percentiles on the pixels of the data (without a scale, Earth Engine would take pixels of 1 degree)
   res <- variables$native_scale(spec)
-  out <- do.call(s$composite_image, c(list(region, variable, sensor, start, end, metric, temporal, interannual, season,
-                                           quality, clip, rgb = isTRUE(rgb)), data))
+  got <- do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
+                 c(list(s$composite_image, region, variable, sensor, start, end, metric, temporal, interannual, season,
+                        quality, clip, rgb = isTRUE(rgb)), data))
+  out <- got[[1]]
+  data_warnings(list(warnings = setdiff(unlist(got[[2]]), unlist(made[[2]]))))  # those of its place (services)
   stretch <- NULL
   if (isTRUE(variables$is_categorical(spec)) && !isTRUE(rgb)) {
     # a categorical layer (ECOREGION, BIOME): the colour of each class of those in the region, as services.map_layer

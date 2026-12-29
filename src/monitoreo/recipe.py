@@ -247,6 +247,9 @@ def spec_key(spec):
 		default = catalog.DEFAULT_COLLECTIONS.get((catalog.name_key(key['index']), catalog.name_key(key['sensor'])))
 		if default:
 			key['collection'] = default
+		entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
+		if entry and entry.get('water_only'):  # without data on land since 0.3.171: the files of before are made again
+			key['water_only'] = True
 	return json.loads(json.dumps(key, sort_keys=True, default=str))
 
 
