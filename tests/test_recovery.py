@@ -231,7 +231,8 @@ def test_the_service(monkeypatch, tmp_path):
 	ids = [r['id'] for r in res['references']]
 	assert {'marcos2023', 'cleveland1990', 'mann1945', 'sen1968', 'stewartoaten1986'} <= set(ids)
 	assert set(res['pre_fit']) == {'steps', 'r', 'difference_sd', 'trend'} and res['pre_fit']['steps'] > 0
-	assert res['gaps'] == {'affected': 0, 'control': 0, 'union': 0} and 'placebo' not in res
+	gap = pytest.approx(10 / 132, abs=1e-3)  # May 2012 to February 2013, without Landsat 5 nor 8
+	assert res['gaps'] == {'affected': gap, 'control': gap, 'union': gap} and 'placebo' not in res
 	with pytest.warns(coverage.PlaceboWarning, match='only 2 null events in burned - ring'):
 		res = services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Landsat', '2005-01-01', '2016-12-31',
 		                                event=str(event), affected='burned', control='ring', placebo=True)

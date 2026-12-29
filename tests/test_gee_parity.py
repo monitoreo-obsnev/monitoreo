@@ -325,6 +325,8 @@ def test_the_panel_computes_the_anomalies_the_years_from_their_months_and_the_re
 	                     timeout=120)
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
+	# March 2017 is left out: Sentinel-2 begins on the 28th (coverage.thin)
+	monthly = [dict(r, value=None) if r['date'] == '2017-03-01' else r for r in monthly]
 	want = anomalies.of_series(monthly, 'monthly', (dt.date(2015, 1, 1), dt.date(2020, 12, 31)), 1.5)
 	bars, = out['bars']  # the z of each step of the chart: those of the package
 	assert len(bars) == len(want['rows']) and all((a is None and r['z'] is None) or a == pytest.approx(r['z'], rel=1e-9)

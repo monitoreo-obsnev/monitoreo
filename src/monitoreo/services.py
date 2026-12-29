@@ -1300,9 +1300,22 @@ def _left_out(spec, step, metric):
 
 
 def _without(rows, left, spec, step):
-	"""The ROWS of a series of SPEC without the value of the steps LEFT out (_left_out) nor of those whose sum has not all
-	its images (coverage.mark_partial)."""
+	"""The ROWS of a series of SPEC without the value of the steps LEFT out (_left_out), of those with a gap of the
+	collection nor of those whose sum has not all its images (coverage.mark_partial)."""
 	return coverage.mark_partial(spec, rows, _steps_of(spec, step), left, left_out=True)
+
+
+def _gaps(spec, region, steps, metric, left_out=True):
+	"""The first days of STEPS ([(first day, day after the last)]) of METRIC of SPEC with a gap of the collection
+	(coverage.thin), with their warning (LEFT_OUT: see coverage.thin_warning), for a map, which has no rows with their
+	images: a request to Earth Engine for the number of images of each one, only for the data whose calendar is known."""
+	spec = variables.with_metric(spec, metric)
+	counts = None
+	if any(coverage.least_images(spec, a, b) for a, b in steps):
+		counts = variables.step_counts(spec, region, steps)
+	found = coverage.thin(spec, steps, counts)
+	coverage.thin_warning(spec, found, left_out)
+	return {a for a, _ in found}
 
 
 def _steps_of(spec, step):
@@ -2108,6 +2121,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	geom = regions.geometry()
 	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
+	left = _gaps(spec, geom, steps, metric)
+	steps = [s for s in steps if s[0] not in left]
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('recovery_map needs one window per calendar year: give a season inside the year')
@@ -2243,6 +2258,8 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	geom = regions.geometry()
 	left = _left_out(spec, 'annual', metric)  # a sum, or snow cover days, of a part of its days would be a false change
 	steps = [s for s in timeseries.bins(spec, 'annual', geom) if s[0] not in left]
+	left = _gaps(spec, geom, steps, metric)
+	steps = [s for s in steps if s[0] not in left]
 	years = [int(a[:4]) for a, _ in steps]
 	if len(set(years)) != len(years):
 		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
@@ -2699,8 +2716,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	for text in anomaly.warnings_of(summary, step, threshold, ref):
 		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
-	title = (f"Standardized anomalies of {_filtered(spec)} | {step} {metric}, spatial {stat}, reference "
-	         f"{ref[0]} / {ref[1]}, |z| ≥ {threshold:g}")
+	title = (f"Standardized anomalies of {_filtered(spec)}{_season_text(spec)} | {step} {metric}, spatial {stat}, reference "
+	         f"{ref[0]} / {ref[1]}, |z|\u00a0≥\u00a0{threshold:g}")  # the threshold in one line
 	colours = list(trends.signs(diverging(spec)))  # of the bars below 0 and above
 	out = {'rows': [{k: r.get(k) for k in ANOMALY_COLUMNS} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
@@ -2839,6 +2856,8 @@ def _build(region, var_name, sensor, start, end, metric, temporal, interannual, 
 	regions = areas.region(region)
 	res = res or variables.native_scale(spec)
 	img = variables.image(spec, regions.geometry(), res, rgb)
+	if spec.get('period') and temporal not in (None, 'period') and not variables.is_static(spec):
+		_gaps(spec, regions.geometry(), timeseries.bins(spec, temporal), spec['metric'], left_out='map')
 	if clip:
 		img = img.clipToCollection(regions)
 	return spec, regions, img, res
@@ -3111,6 +3130,8 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	unmasked = variables.collection(dict(spec, resample='nearest', where=None, exclude_landcover=None), geom, 1e9)
 	counts = ee.List([(composite.sharing(unmasked, a, b, days) if days else unmasked.filterDate(a, b)).size()
 	                  for a, b in steps]).getInfo()
+	if step != 'daily':  # the frames with a gap of the collection
+		coverage.thin_warning(spec, coverage.thin(spec, steps, {a: n for (a, _), n in zip(steps, counts)}))
 	labels = [animation.label(step, a, b) + ('' if n else ' · no images') for (a, b), n in zip(steps, counts)]
 	path = path or _slug(f"animation_{_file_stem(variable, sensor, metric, start, end, source)}_{step}") + '.gif'
 	unit = _unit(spec)
@@ -3474,7 +3495,7 @@ def unit_text_of(unit):
 def area_by_class(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
                   interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
                   step='annual', part=None, alpha=0.05, test='mk', scale=None, csv=None, chart=None, other_year=None,
-                  **source):
+                  min_years=None, **source):
 	"""Hectares and % of each class over each feature of REGION (see monitoreo.classes), of one of:
 	LANDCOVER, a land cover map of YEAR (see landcover_maps; default: its last year), each class of the map with its
 	broad land cover; BREAKS, the map of a variable (as map_layer: METRIC, by default the median, TEMPORAL, INTERANNUAL;
@@ -3482,7 +3503,8 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	or TREND, the trend of a variable on each pixel (as trend_map: STEP, PART and METRIC of each year, by default the
 	mean), in significant
 	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
-	'hamed-rao' or 'tfpw', see trend_table); or, for a categorical
+	'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
+	as without data; or, for a categorical
 	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
 	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
 	('by_group'), with the colours of the classes. The area of each pixel is
@@ -3543,9 +3565,11 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 		title = f"Area of each class of {_named(spec, metric)}"
 	else:
 		metric = metric or 'mean'  # the metric of each year of the trends
-		spec, regions, trend_img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric,
-		                                                      season, quality, None, source, clip=False,
-		                                                      test=test)
+		spec, regions, trend_img, part, native, name, unlimited, min_years, years = _trend(
+			region, variable, sensor, start, end, step, part, metric, season, quality, None, source, clip=False, test=test,
+			min_years=min_years)
+		if min_years > trends.MIN_YEARS:
+			_few_years(unlimited, regions, native, min_years, years, sample=_p_sample(regions, native))
 		res = scale or classes.scale_for(native, regions)
 		img = classes.classify_trend(trend_img, alpha)
 		legend = [(c, label, {}) for c, label, _ in classes.TREND]
@@ -4024,7 +4048,9 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 
 
 def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, res, source, clip=True,
-           test='mk', deseasonalize=False):
+           test='mk', deseasonalize=False, min_years=None):
+	"""(spec, regions, the image of the trend, part, native scale, its name, the image with every pixel, the years that
+	each pixel needs, those with data that it can have)."""
 	test = trends.check_test(test)
 	trends.check_deseasonalize(deseasonalize, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
@@ -4032,18 +4058,53 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 	variables.check_dates(spec, 'trends')
 	regions = areas.region(region)
 	part = _part(step, part)
+	trends.check_min_years(min_years, trends.years_of(spec, step, part, deseasonalize=deseasonalize))  # before Earth Engine
+	unit = 'monthly' if deseasonalize else step
+	bins = [(a, b) for u, _, a, b in trends.seasonal_bins(spec, unit) if deseasonalize or u == part]
+	with coverage.collect(), warnings.catch_warnings():  # trend_image gives its warnings
+		warnings.simplefilter('ignore')
+		left = {a for a, _ in coverage.partial_sums(spec, bins, metric, left_out=True, step=unit)}
+	left |= _gaps(spec, regions.geometry(), [s for s in bins if s[0] not in left], metric)
+	years = trends.years_of(spec, step, part, left, deseasonalize)  # those that a pixel can have
+	if left and years < trends.MIN_YEARS:
+		raise ValueError(f"the period has {years} year{'' if years == 1 else 's'} with all their images (the others have a gap of "
+		                 'the collection or are not whole), and a trend needs 2 at least, better 8 or more: choose a longer period, '
+		                 'or a season without the gap')
+	min_years = trends.check_min_years(min_years, years)
+	short = trends.short_text(years)
+	if short:
+		coverage._warn(short, coverage.FewYearsWarning)
 	native = float(variables.native_scale(spec))
-	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, test=test,
-	                         deseasonalize=deseasonalize)
+	kw = {'test': test, 'deseasonalize': deseasonalize}
+	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, min_years, **kw)
+	every = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, 1, **kw)
 	name = (f"{_title(spec)} | trend {trends.part_key(step, part)}{' (from the months)' if deseasonalize else ''} "
 	        f"({metric}{trends.test_note(test)})")
-	return spec, regions, img.clipToCollection(regions) if clip else img, part, native, name
+	return (spec, regions, img.clipToCollection(regions) if clip else img, part, native, name, every, min_years, years)
+
+
+def _few_years(every, regions, scale, min_years, years, quick=False, **pixels):
+	"""{'few_years': trends.few_years} of the map of a trend whose pixels need MIN_YEARS of YEARS, with its warning when it
+	leaves some out; EVERY: its image without that limit. Not counted if QUICK, nor if Earth Engine cannot."""
+	info = {'min_years': min_years}
+	if not quick:
+		try:
+			geometry = regions.geometry()
+			if not pixels.get('sample'):  # the map, cut to the regions, has the pixels of their edges too
+				every, geometry = every.clipToCollection(regions), geometry.buffer(2 * scale, scale)
+			info = trends.few_years(every, geometry, scale, min_years, **pixels)
+		except ee.EEException:  # the map is still there
+			pass
+	text = trends.few_years_text(info, years)
+	if text:
+		coverage._warn(text, coverage.FewYearsWarning)
+	return {'few_years': info}
 
 
 @_cited
 def trend_map(region, variable=None, sensor=None, start=None, end=None, step='annual', part=None, output='slope',
               metric='mean', season=None, quality=None, alpha=None, test='mk', vmin=None, vmax=None, palette=None,
-              thumbnail=None, quick=False, percentiles=None, fdr=None, deseasonalize=False, **source):
+              thumbnail=None, quick=False, percentiles=None, fdr=None, deseasonalize=False, min_years=None, **source):
 	"""Map of the trend of a part of the year (PART: month 1-12 with STEP 'monthly', 1-23 with '16-day', none with
 	'annual') of a variable over REGION, computed on each pixel: OUTPUT is 'slope' (Sen, per year), 'tau', 'z',
 	'p_value', 'intercept' or 'n' (years with data); ALPHA (e.g. 0.05) leaves only the pixels with p_value < ALPHA;
@@ -4054,6 +4115,9 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	with a sample, sampled};
 	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table); DESEASONALIZE (STEP 'annual'): the value of
 	each year on each pixel from its monthly anomalies, every month weighing the same (as trend_table).
+	MIN_YEARS: the pixels with a value in fewer years are left out (default: 8, or half of the years of a period of fewer
+	than 16, at least 3: trends.default_min_years; for the output n, 2), and a warning says how many, also in few_years:
+	{min_years, left_out, m (the pixels with data), scale and, with a sample, sampled}.
 	Earth Engine tiles (the values cannot be queried: download_trend for that). QUICK: with a fixed colour ramp
 	(slope: ±2 % of the range of the variable in the catalog per year) instead of that of the map, which takes
 	minutes over big regions and long periods. The colour ramp of the slope and z: symmetric around 0, up to the
@@ -4068,9 +4132,13 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	if output not in trends.OUTPUTS:
 		raise ValueError(f"unknown output {output}: use {', '.join(trends.OUTPUTS)}")
 	fdr = trends.check_fdr(fdr, alpha)  # before Earth Engine
-	spec, regions, img, part, native, name = _trend(region, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, None, source, clip=False, test=test,
-	                                                deseasonalize=deseasonalize)
+	if output == 'n' and min_years in (None, ''):  # the map of the years with data itself
+		min_years = trends.MIN_YEARS
+	spec, regions, img, part, native, name, unlimited, min_years, years = _trend(
+		region, variable, sensor, start, end, step, part, metric, season, quality, None, source, clip=False, test=test,
+		deseasonalize=deseasonalize, min_years=min_years)
+	few = _few_years(unlimited, regions, native, min_years, years, quick, sample=_p_sample(regions, native)) if (
+		min_years > trends.MIN_YEARS) else {}
 	fdr_info, nothing, every = None, None, img
 	if fdr:
 		img, fdr_info = trends.fdr_mask(img, regions.geometry(), native, fdr, sample=_p_sample(regions, native))
@@ -4120,7 +4188,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		vis['palette'] = maps.ramp(None, palette)
 	unit = _unit(spec)
 	out = dict(vis, url=maps.tile_url(band, vis), stretch=stretch, name=f'{name}: {output}', bounds=_bounds(regions),
-	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}),
+	           thumbnail=None, **({'fdr': fdr_info} if fdr_info else {}), **few,
 	           unit=(f'{unit} / year' if unit else '') if output == 'slope' else unit if output == 'intercept' else '')
 	out.update(_no_colours(nothing))
 	return _preview(out, whole, vis, regions, native, thumbnail)
@@ -4154,9 +4222,9 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
                    season=None, quality=None, alpha=None, test='mk', resolution=None, crs='auto', path=None,
                    max_pixels=None,
                    tile=512, workers=8, progress=None, vmin=None, vmax=None, percentiles=None, fdr=None,
-                   deseasonalize=False, **source):
+                   deseasonalize=False, min_years=None, **source):
 	"""Download the trend of a part of the year of a variable over REGION (see trend_map) to the GeoTIFF PATH, with a
-	band per output: slope, tau, z, p_value, intercept, n (NoData -9999 where there are fewer than 2 years or, with
+	band per output: slope, tau, z, p_value, intercept, n (NoData -9999 where there are fewer than MIN_YEARS years, see trend_map, or, with
 	ALPHA, p_value >= ALPHA of the trend test TEST, or with FDR, p_value > p* of Benjamini-Hochberg over the pixels of
 	the grid: see trend_map; DESEASONALIZE: see trend_map), on a grid of RESOLUTION metres (default: that of the data, or 1 to 10 km in a large area;
 	2, 3, ... times bigger if the grid has more than MAX_PIXELS).
@@ -4176,8 +4244,10 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	variables.check_step(spec0, 'monthly' if deseasonalize else step, metric)
 	native = float(variables.native_scale(spec0))
 	grid, res = _fit_grid(regions_, resolution, crs, max_pixels, native)
-	spec, regions, img, part, native, name = _trend(regions_, variable, sensor, start, end, step, part, metric, season,
-	                                                quality, res, source, test=test, deseasonalize=deseasonalize)
+	spec, regions, img, part, native, name, unlimited, min_years, years = _trend(
+		regions_, variable, sensor, start, end, step, part, metric, season, quality, res, source, test=test,
+		deseasonalize=deseasonalize, min_years=min_years)
+	few = _few_years(unlimited, regions, res, min_years, years, grid=grid) if min_years > trends.MIN_YEARS else {}
 	fdr_info, nothing, every = None, None, img
 	if alpha:
 		img = img.updateMask(img.select('p_value').lt(alpha))
@@ -4191,7 +4261,8 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	download(img, grid, path, tile=tile, workers=workers, progress=progress, bands=list(trends.OUTPUTS),
 	         metadata={'source': 'Google Earth Engine', 'monitoreo': json.dumps(dict(
 	             variables.describe(spec), trend=step, part=trends.part_key(step, part), alpha=alpha,
-	             test=test, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
+	             test=test, min_years=min_years,
+	             **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {}),
 	             **({'fdr': fdr_info} if fdr_info else {})), default=str)})
 	colours, stretch = _file_colours(path, pct, vmin, vmax, symmetric=True, over='the slope in the file')
 	if alpha and (_percentiles(path)[0] if None not in (vmin, vmax) else stretch) is None:  # it is empty
@@ -4199,7 +4270,7 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 	vis = dict(trends.vis('slope', palette=diverging(spec)), **colours)
 	out = dict(vis, stretch=stretch, file=path, bands=list(trends.OUTPUTS), grid=grid.describe(), resolution=res,
 	           native_resolution=native, name=name, unit=f'{_unit(spec)} / year' if _unit(spec) else '',
-	           **({'fdr': fdr_info} if fdr_info else {}))
+	           **({'fdr': fdr_info} if fdr_info else {}), **few)
 	return {**out, **_no_colours(nothing)}
 
 
@@ -4304,7 +4375,7 @@ def _whole(spec, temporal):
 	metric = spec.get('metric')
 	if not metric or not spec.get('period') or variables.is_static(spec):
 		return spec
-	if temporal != 'period' and variables.filtered_sum(spec):  # nor, on each pixel, those without all their images
+	if temporal != 'period':  # nor those with a gap, nor, on each pixel, the sums without all their images
 		spec = dict(spec, whole=True)
 	season = spec.get('season')
 	if temporal != 'period':
@@ -4319,6 +4390,32 @@ def _whole(spec, temporal):
 	if list(period) == list(spec['period']):
 		return spec
 	return dict(spec, period=period, where=variables.pin_where(spec.get('where'), *spec['period']))
+
+
+def _compared_gaps(specs, region, temporal, least=1):
+	"""The warnings of the years (or months, with TEMPORAL) with a gap of the collection of the periods SPECS of a
+	comparison, which leaves them out, except with TEMPORAL 'period' (one value of all the images): the first days of those
+	of each period. ValueError if a period has no other ones, or the first one, the reference, fewer than LEAST: its map
+	would be empty."""
+	out = []
+	for i, spec in enumerate(specs):
+		if not spec.get('period') or variables.is_static(spec):
+			continue
+		steps = timeseries.bins(spec, 'annual' if temporal in (None, 'period') else temporal)
+		whole = temporal not in (None, 'period')
+		left = _gaps(spec, region, steps, spec['metric'], left_out=whole or 'period')
+		out.append(left)
+		rest = [a for a, b in steps if a not in left and coverage.in_dates(spec, a, b)]
+		if whole and left and 0 < len(rest) < (1 if i else least):
+			raise ValueError(f"the period {spec['period'][0]} to {spec['period'][1]} of {coverage._name_of(spec)} has {len(rest)} "
+			                 'years without a gap of the collection, and the standardized anomaly needs at least '
+			                 f'{least} in the reference: choose a longer period, or a season without the gap')
+		if whole and left and not rest:
+			raise ValueError(f"the period {spec['period'][0]} to {spec['period'][1]} of {coverage._name_of(spec)} has no year or "
+			                 'month with at least '
+			                 f'{coverage._whole_share(spec):.0%} of its images (a gap of the collection): choose another period, or a '
+			                 'season without the gap')
+	return out
 
 
 def _comparison(region, variable, sensor, start, end, other_start, other_end, metric, temporal, interannual, season,
@@ -4339,6 +4436,8 @@ def _comparison(region, variable, sensor, start, end, other_start, other_end, me
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
 	geom = regions.geometry()
+	if not two_periods:
+		_compared_gaps((ref, oth), geom, temporal)
 	a = variables.image(ref, geom, res or native)
 	b = variables.image(oth, geom, res or native)
 	img = ee.Image.cat([b.subtract(a), a, b]).rename(['difference', 'reference', 'other'])
@@ -4364,9 +4463,10 @@ def _z_star(info, spec, other_start, other_end, detrend=False):
 	"""Into the FDR INFO of a map of z of the reference SPEC against OTHER_START to OTHER_END: 'years' (those of the
 	reference and of the other period, in its season) and 'z_star', the |z| that a pixel with all of them needs
 	(trends.z_threshold, with DETREND that of the reference without its trend; None without a threshold)."""
-	ref = [y for y, _, _ in composite.windows(spec['period'], spec.get('season'))]
+	gaps = spec.get('gap_years') or (set(), set())  # those left out (_compared_gaps)
+	ref = [y for y, a, _ in composite.windows(spec['period'], spec.get('season')) if a.isoformat() not in gaps[0]]
 	period = _whole(dict(spec, period=[str(other_start), str(other_end)]), 'annual')['period']  # as _z_comparison
-	other = [y for y, _, _ in composite.windows(period, spec.get('season'))]
+	other = [y for y, a, _ in composite.windows(period, spec.get('season')) if a.isoformat() not in gaps[1]]
 	lever = trends.detrend_lever(ref, other) if detrend else None
 	info.update(years=[len(ref), len(other)], z_star=trends.z_threshold(info.get('p_star'), len(ref), len(other), lever))
 	return info
@@ -4407,6 +4507,8 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	n = variables.image(n_spec, geom, res or native)
 	b = variables.image(oth, geom, res or native)
 	k = variables.image(k_spec, geom, res or native)
+	left = _compared_gaps((ref, oth), geom, 'annual', max(anomaly.MIN_YEARS, trends.DETREND_MIN_YEARS if detrend else 0))
+	ref = dict(ref, gap_years=left)  # for _z_star
 	years = composite.windows(ref['period'], ref.get('season'))  # at most the years of the reference
 	if detrend:  # the years of each period, from their line (trends.yearly_collection: the same values as image)
 		res_ = res or native

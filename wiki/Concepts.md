@@ -322,7 +322,8 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   - Aqua has no images from 30 July to 5 August 2002, from 1 July to 24 August 2021, from 1 November to 3 December 2021 and
     from 1 to 14 April 2022. The longest gaps of Terra are 6 to 17 August 2000, 15 June to 1 July 2001, 1 July to 8 August
     2021 and 10 to 27 October 2022. The mean of a month or a year with a gap is that of the days left: with the seasonal
-    cycle of chlorophyll, the lack of a whole month can bias the annual mean.
+    cycle of chlorophyll, the lack of a whole month can bias the annual mean. MonitorEO warns of those steps and leaves
+    them out of the trends and the anomalies: see [The gaps inside a collection](#the-gaps-inside-a-collection).
   - **The images come from several versions of NASA's software.** Their properties say it: those before 1 March 2022 were
     made up to the spring of 2022, and the later ones from November 2024 on, with newer versions and more bands. NASA
     reprocesses the whole series from time to time (the last one, [R2022](https://oceancolor.gsfc.nasa.gov/data/reprocessing/r2022/),
@@ -1749,6 +1750,37 @@ image is the day before the end of the extent of the record, which for a yearly 
 (`ESA/WorldCover/v200`, of 2021, ends on 2022-01-01). The maps of each step of a result that the assistant (**Date**,
 **▶ Play**) and the QGIS plugin (**Map of**) offer are only those with images of the data.
 
+### The gaps inside a collection
+
+A collection can have gaps between its first and its last image. The chlorophyll of MODIS-Aqua in Earth Engine
+(`NASA/OCEANDATA/MODIS-Aqua/L3SMI`), for example, has no images from 1-7-2021 to 24-8-2021, from 1-11-2021 to 3-12-2021 nor
+from 1-4-2022 to 14-4-2022: the annual mean of 2021 comes from 275 of its 365 days, without most of the minimum of the summer.
+MonitorEO compares the images of each step with those that it should have by the **calendar of the collection** (one a day, a
+month or every 4, 8 or 16 days), not with those of the other years, so that a leap year or a new satellite is not taken for a
+gap:
+
+- **When it is a gap**: the step has less than **80 %** of its images (less than 95 % in a sum; of 3 or 4 images, when more
+  than one is missing). Both limits are conventions of MonitorEO, not thresholds of the literature.
+- **Landsat, Sentinel-2, ECOSTRESS and MAIAC** have no fixed number of images: for them, what counts is the days of the step in the
+  dates of their data. With Landsat, 2012 and 2013 are marked (between Landsat 5 and Landsat 8: 2013 has 289 of its 365 days,
+  79 %), and 1984; with Sentinel-2, 2017, which begins on 28 March. The gaps of these collections in a place (clouds, orbits)
+  show in `n_images` and with `image_count`.
+- **In a time series** the value stays, with a warning (*275 of its 365 images*), a hollow diamond in the charts and `partial`
+  1 in the CSV. A step without any image has no value, and the warning names it too.
+- **The trends, the standardized anomalies, the comparisons, the recovery and the breaks leave those steps out**, in the
+  tables and in the maps. If too few years are left, an error says so.
+- **Only a warning**: the maps of the mean of several years or months (`temporal='annual'` or `'monthly'`), the animations (not in
+  the Earth Engine app) and the comparisons of all the images of two periods (`temporal='period'`).
+- **Not checked**: the map of a single period (`temporal='period'`) and the data given by an ID that is not in the catalog of
+  MonitorEO.
+
+Leaving them out is not always what gives the smallest error. With the gap of 2021 simulated in each year of a whole series,
+the mean error of Sen's slope is smaller without that year in the very seasonal variables (land surface temperature: 0.08
+against 0.11 °C per decade), and larger in the less seasonal ones (chlorophyll: 0.006 against 0.003 mg m⁻³ per decade),
+because a year is lost too. MonitorEO leaves it out because the bias does not show in the result, and a missing year does. Two
+ways of not losing it: a `season` without the gap (from February to April, 2021 is whole), or `deseasonalize`, which computes
+the year from its other months.
+
 ## From the pile of images to a number: metric and statistic
 
 A time series summarizes the data twice:
@@ -2603,6 +2635,23 @@ fewer is never significant at 0.05 (its slope is still given), and with fewer th
 few values that the FDR of a map finds hardly any significant pixel. It is the correction of pyMannKendall (Hussain
 and Mahmud, 2019, [doi:10.21105/joss.01556](https://doi.org/10.21105/joss.01556)) and that of the trends of
 `recovery_metrics`; MonitorEO applies it to the trends since the version after v0.3.135.
+
+**The years that each pixel needs (`min_years`).** In a map, some pixels have data every year and others, by the coast or in an
+island, only in two or three. The slope of so few years is mostly noise: in the Alboran Sea (chlorophyll of MODIS-Aqua,
+February to April, 2003-2025) the 43 pixels with fewer than 8 years gave slopes from −0.56 to +1.23 mg m⁻³ per year, the other
+2,604 from −0.11 to +0.23, and those 43 stretched the colours of the map from ±0.039 to ±0.057. So the maps (`trend_map`,
+`download_trend`) and the classes of the trend (`area_by_class` with `trend`) leave out the pixels with data in fewer than
+`min_years` years:
+
+- **By default**, 8, or half of the years with data of the period if they are fewer than 16, and at least 3. The map of the years with data
+  (`output='n'`) shows them all, from 2 on.
+- **How many are left out** is in a warning, in the README of the result and in `few_years` (`min_years`, `left_out` and `m`,
+  the pixels with data). In a very large region they are counted under 20,000 random points.
+- **To change it**: `min_years=12` in Python and R, `--min-years 12` in the command line, **Years with data** (in **Trends**) in QGIS
+  and **Years with data of each pixel (map)** in the Earth Engine app.
+- **What it does not guarantee**: it is a filter of extreme values, not a proof that the slope is reliable. It counts the years,
+  not how they are spread: 8 years in a row at the start of the period pass. Look at `n` before comparing pixels.
+- With fewer than 5 years with data, a warning says that no trend can be significant.
 
 Interpretation: a slope of +0.0019 NDVI/year with p = 0.005 in August from 2005 to 2024 is an increase of about 0.036
 NDVI units in 19 years, unlikely by chance. A high p-value does not prove that there is no change: with few years or a

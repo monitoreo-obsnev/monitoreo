@@ -16,7 +16,10 @@ The trend of each part is computed on its yearly values (on each pixel, or on a 
   slope      Sen's slope: median of the slopes between pairs of years (units of the variable per year)
   intercept  value of the Sen line in the first year of the period (median of value - slope * (year - first year))
 A part needs MIN_YEARS years with data; n is that of each pixel or region (years with data), not the number of
-years of the period.
+years of the period. A map needs more on each pixel, MIN_YEARS_MAP (8) or, in a period of fewer than 16 years, half of
+its years, at least 3 (default_min_years; min_years gives another number): the slope of 2 or 3 years is mostly their
+noise, and a few such pixels (a coast, an island) set the range of the colours of the whole map. The years or months
+with a gap of the collection (coverage.thin) are left out of every trend.
 
 The continuity correction (as pyMannKendall, Hussain & Mahmud 2019, and recovery_metrics): S takes a
 few integer values, and the normal approximation of S without it finds significant trends too often with few years.
@@ -110,6 +113,7 @@ from . import variable as variables
 STEPS = ('monthly', '16-day', 'annual')
 OUTPUTS = ('slope', 'tau', 'z', 'p_value', 'intercept', 'n')
 MIN_YEARS = 2
+MIN_YEARS_MAP = 8  # those of each pixel of a map (see default_min_years): the normal approximation of Mann-Kendall needs them
 TESTS = ('mk', 'hamed-rao', 'tfpw')
 TEST_NAMES = {'mk': 'Mann-Kendall', 'hamed-rao': 'Mann-Kendall modified by Hamed and Rao (1998)',
               'tfpw': 'Mann-Kendall with trend-free pre-whitening (Yue et al. 2002)'}
@@ -237,7 +241,7 @@ def _yearly_images(spec, region, res, step, part, metric):
 	left = coverage.partial_sums(spec, [(a, b) for _, a, b in bins], metric, left_out=True, step=step)
 	every = variables.unfiltered(spec, region, res)
 	coverage.filtered_warning(spec, every is not None)
-	out = [(year, variables.step_image(spec, col, a, b, every)) for year, a, b in bins if (a, b) not in left]
+	out = [(year, variables.step_image(spec, col, a, b, every, gaps=True)) for year, a, b in bins if (a, b) not in left]
 	if not out:
 		raise ValueError(f'the period has no {part_label(step, part)} with data in all its days')
 	return out
@@ -261,7 +265,7 @@ def _deseasonalized_images(spec, region, res, metric):
 	for u, year, a, b in bins:
 		if (a, b) in left:
 			continue
-		monthly.setdefault(year, {})[u] = variables.step_image(spec, col, a, b, every).rename('value').toDouble()
+		monthly.setdefault(year, {})[u] = variables.step_image(spec, col, a, b, every, gaps=True).rename('value').toDouble()
 	if not monthly:
 		raise ValueError('the period has no month')
 	months = sorted({u for parts_ in monthly.values() for u in parts_})
@@ -362,12 +366,99 @@ def _tfpw_images(series, slope, n, first):
 	return blended, r1
 
 
-def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_years=MIN_YEARS, test='mk',
+def years_of(spec, step='annual', part=0, left=(), deseasonalize=False):
+	"""The years of the period (and season) of SPEC with PART of STEP in the dates of its data (coverage.in_dates), without
+	the steps LEFT out (their first days): the most that a pixel of its trend can have. With DESEASONALIZE, those with half
+	of the months."""
+	units, years = set(), {}
+	for u, year, a, b in seasonal_bins(spec, 'monthly' if deseasonalize else step):
+		if deseasonalize or u == part:
+			units.add(u)
+			if a not in left and coverage.in_dates(spec, a, b):
+				years.setdefault(year, set()).add(u)
+	need = math.ceil(len(units) / 2) if deseasonalize else 1
+	return sum(len(got) >= need for got in years.values())
+
+
+def default_min_years(years):
+	"""The years with a value that each pixel of the map of a trend needs by default, in a period of YEARS years:
+	MIN_YEARS_MAP or half of them (rounded up), the smaller, but at least 3 (all of them in a period of 2 years)."""
+	return max(min(MIN_YEARS_MAP, math.ceil(years / 2)), min(3, years), MIN_YEARS)
+
+
+def check_min_years(min_years, years):
+	"""MIN_YEARS of a map of a trend over YEARS years, as a whole number from MIN_YEARS to YEARS; None: the default
+	(default_min_years)."""
+	if min_years is None or min_years == '':
+		return default_min_years(years)
+	try:
+		n = float(min_years)
+	except (TypeError, ValueError):
+		n = None
+	if n is None or isinstance(min_years, bool) or not math.isfinite(n) or n != int(n) or n < MIN_YEARS:
+		raise ValueError(f'min_years is the years with data that each pixel needs, a whole number from {MIN_YEARS} on, not '
+		                 f'{min_years!r}')
+	if n > max(years, MIN_YEARS):
+		raise ValueError(f'min_years {int(n)}: the period has {years} years with data, so no pixel would have a trend')
+	return int(n)
+
+
+def few_years(img, geometry, scale, min_years, grid=None, sample=None):
+	"""How many pixels of IMG (trend_image with min_years 1) have a value in fewer than MIN_YEARS years over GEOMETRY:
+	{'min_years', 'left_out' (those with some year, but fewer), 'm' (those with some year), 'scale' and, with SAMPLE,
+	'sampled'}; the pixels as those of fdr_histogram (every pixel of SCALE, those of GRID, or under SAMPLE points)."""
+	n = img.select('n')
+	n = n.updateMask(n.gt(0))
+	bands = ee.Image.cat([n.lt(min_years).rename('left_out'), n.gt(0).rename('m')]).toFloat()
+	if sample:
+		points = ee.FeatureCollection.randomPoints(region=geometry, points=int(sample), seed=0, maxError=1)
+		got = bands.sampleRegions(collection=points, scale=scale, geometries=False, tileScale=4).reduceColumns(
+			ee.Reducer.sum().repeat(2), ['left_out', 'm']).getInfo()
+		left_out, m = got.get('sum') or [0, 0]
+	else:
+		where = {'crs': grid.crs, 'crsTransform': [grid.res, 0, grid.xmin, 0, -grid.res, grid.ymax]} if grid else \
+			{'scale': scale}
+		got = bands.reduceRegion(reducer=ee.Reducer.sum().unweighted(), geometry=geometry, maxPixels=1e13, tileScale=4,
+		                         **where).getInfo()
+		left_out, m = got.get('left_out'), got.get('m')
+	return {'min_years': min_years, 'left_out': int(round(left_out or 0)), 'm': int(round(m or 0)), 'scale': scale,
+	        **({'sampled': True} if sample else {})}
+
+
+SHORT_TREND = 5  # years: with fewer, |Z| never reaches 1.96 (4 values always rising: Z 1.70, p 0.09)
+
+
+def short_text(years):
+	"""The warning of the map of a trend whose pixels can have fewer than SHORT_TREND years, YEARS, or None."""
+	if years >= SHORT_TREND:
+		return None
+	return (f'The trend has at most {years} years with data: the slope of so few years is mostly noise, and the Mann-Kendall test '
+	        f'cannot find it significant (p < 0.05) with fewer than {SHORT_TREND}, however strong it is. Choose a longer period.')
+
+
+def few_years_text(info, years):
+	"""The warning of a map of a trend over YEARS years that leaves out pixels with few of them, from INFO (few_years;
+	without left_out when they were not counted), or None if it leaves out none."""
+	k, left = info['min_years'], info.get('left_out')
+	why = (f'the slope of few years is mostly noise, and it stretches the colours of a map. min_years changes that number '
+	       f'(it is {k})')
+	if left is None:
+		return f'The pixels with a value in fewer than {k} of the {years} years with data, if any, are left out (not counted): {why}.'
+	if not left:
+		return None
+	of = f"{info['m']} pixels with data{' under random points of the region' if info.get('sampled') else ''}"
+	share = 100 * left / info['m']
+	return (f"{left} of the {of} ({'less than 0.1' if share < 0.1 else f'{share:.1f}'} %) have a value in fewer than {k} of "
+	        f'the {years} years with data and are left out: {why}.')
+
+
+def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_years=None, test='mk',
                 deseasonalize=False):
 	"""ee.Image with the bands of OUTPUTS (see the docstring of the module) of the trend of PART of STEP of the
 	variable SPEC over REGION, on pixels of RES metres, with the trend test TEST (TESTS); masked where there are
-	fewer than MIN_YEARS years. DESEASONALIZE (STEP 'annual'): the value of each year on each pixel from its monthly
-	anomalies, every month weighing the same (see _deseasonalized_images), as trend_table with deseasonalize."""
+	fewer than MIN_YEARS years (default: default_min_years of those of the period). DESEASONALIZE (STEP 'annual'): the
+	value of each year on each pixel from its monthly anomalies, every month weighing the same (see
+	_deseasonalized_images), as trend_table with deseasonalize."""
 	test = check_test(test)
 	check_deseasonalize(deseasonalize, step)
 	images = (_deseasonalized_images(spec, region, res, metric) if deseasonalize else
@@ -399,7 +490,7 @@ def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_yea
 	p = ee.Image.constant(1).subtract(z.abs().divide(math.sqrt(2)).erf())
 	intercept = sen.select('offset').add(slope.multiply(first))
 	out = ee.Image.cat([slope, tau, z, p, intercept, n.toFloat()]).rename(list(OUTPUTS))
-	return out.updateMask(n.gte(min_years))
+	return out.updateMask(n.gte(default_min_years(years_of(spec, step, part)) if min_years is None else min_years))
 
 
 def check_deseasonalize(deseasonalize, step):

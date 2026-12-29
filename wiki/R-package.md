@@ -442,7 +442,8 @@ With `test = "hamed-rao"` or `test = "tfpw"`, the test is corrected for the auto
 (columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)); also in
 `mo_trend_map()`, `mo_download_trend()` and `mo_area_by_class(trend = TRUE)`. In `mo_trend_map()` and
 `mo_download_trend()`, `fdr = 0.1` keeps only the pixels significant at that false discovery rate over the pixels of the
-region, instead of `alpha` (see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)).
+region, instead of `alpha` (see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)). `min_years` is the years with
+data that each pixel needs (8 by default in a long period; see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
 
 In each pixel, as GeoTIFF with the bands `slope`, `tau`, `z`, `p_value`, `intercept` and `n`:
 

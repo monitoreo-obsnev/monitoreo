@@ -37,7 +37,8 @@ def series(monkeypatch):
 		calls.append(step)
 		steps = services.timeseries.bins(spec, step) if step != 'daily' else [('2024-01-01', '2024-01-02')]
 		return [{'region': 'x', 'date': d, 'value': 10.0 if d == steps[-1][0] else 100.0 + i % 3, 'n_pixels': 5,
-		         'n_images': 1, 'coverage': 1} for i, (d, _) in enumerate(steps)], 500
+		         'n_images': coverage.dates_of_images(spec, d, after) or 1, 'coverage': 1}
+		        for i, (d, after) in enumerate(steps)], 500
 	monkeypatch.setattr(services.timeseries, 'series', fake)
 	monkeypatch.setattr(services.areas, 'region', lambda r: r)
 	return calls

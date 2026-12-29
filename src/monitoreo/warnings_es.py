@@ -68,6 +68,40 @@ def _part(m):
 	        'menor que la del paso completo' + (': se deja fuera.' if m['out'] else ': no la leas como un descenso.'))
 
 
+_METRICS = {'mean': 'La media', 'median': 'La mediana', 'min': 'El mínimo', 'max': 'El máximo', 'sum': 'La suma',
+            'std': 'La desviación típica', 'cv': 'El coeficiente de variación', 'mosaic': 'El mosaico'}
+
+
+_GAP_ADVICE = {': it is left out.': ': se deja fuera.', ': do not compare it with the others.': ': no lo compares con los demás.',
+               ': the map takes it with the others.': ': el mapa lo toma con los demás.',
+               ': the period has fewer images of that time of the year, so a part of the difference may be of the season.':
+               ': el periodo tiene menos imágenes de esa época del año, así que parte de la diferencia puede ser de la estación.'}
+
+
+def _with_gap(m):
+	steps = re.sub(rf'({_DAY}) to ({_DAY}) \((\d+) of its (\d+) (images|days)\)',
+	               lambda k: f"{k[1]} a {k[2]} ({k[3]} de sus {k[4]} {'imágenes' if k[5] == 'images' else 'días'})", m['steps'])
+	name = m['metric'] and (_METRICS.get(m['metric']) or 'El ' + re.sub(r'^p(?=\d)', 'percentil ', m['metric']))
+	what = f"{name + ' de ' if name else ''}{m['v']} de {steps}{' y otros' if m['more'] else ''}"
+	if 'end' not in m.groupdict():
+		return f'{what} no tiene valor: la colección no tiene imágenes en esas fechas.'
+	return (f"{what} no tiene una parte de sus "
+	        'imágenes: la colección no las tiene en esas fechas, así que ' + ('es menor que el total' if m['low'] else
+	        'su valor es el de los demás días, quizá de otra época del año') + _GAP_ADVICE[m['end']])
+
+
+def _few_years(m):
+	if m['n']:
+		who = (f"{m['n']} de los {m['m']} píxeles con datos{' en puntos aleatorios de la región' if m['sampled'] else ''} ("
+		       f"{'menos del 0,1' if m['p'] == 'less than 0.1' else _comma(m['p'])} %) tienen valor en menos de {m['k']} de los {m['y']} "
+		       'años con datos y quedan fuera')
+	else:
+		who = (f"Los píxeles con valor en menos de {m['k2']} de los {m['y2']} años con datos, si los hay, quedan fuera (sin "
+		       'contar)')
+	return (f"{who}: la pendiente de pocos años es sobre todo ruido, y ensancha los colores de un mapa. min_years cambia ese "
+	        f"número (es {m['is']}).")
+
+
 def _snow_part(m):
 	return (f"{m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, y "
 	        + ('la nieve cambia a lo largo del año: no compares su media con la de un paso completo.' if m['mean'] else
@@ -276,6 +310,20 @@ def _filtered_sum(m):
 
 
 RULES = [  # (the English text whole, a regular expression; the Spanish one, a template or a function of its match)
+	(r'The trend has at most (?P<n>\d+) years with data: the slope of so few years is mostly noise, and the Mann-Kendall test '
+	 r'cannot find it significant \(p < 0\.05\) with fewer than (?P<k>\d+), however strong it is\. Choose a longer period\.',
+	 lambda m: f"La tendencia tiene como mucho {m['n']} años con datos: la pendiente de tan pocos años es sobre todo ruido, y la "
+	           f"prueba de Mann-Kendall no puede darla por significativa (p < 0,05) con menos de {m['k']}, por fuerte que sea. "
+	           'Elige un periodo más largo.'),
+	(rf'(?:The (?P<metric>\S+) of )?(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? misses a part of its images: '
+	 r'the collection has none on those dates, so (?:(?P<low>it is lower than the total)|its value is that of the other days, '
+	 r'maybe of another season)(?P<end>: .+)', _with_gap),
+	(rf'(?:The (?P<metric>\S+) of )?(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has no value: '
+	 r'the collection has no images on those dates\.', _with_gap),
+	(r'(?:(?P<n>\d+) of the (?P<m>\d+) pixels with data(?P<sampled> under random points of the region)? \((?P<p>less than 0\.1|[\d.]+) '
+	 r'%\) have a value in fewer than (?P<k>\d+) of the (?P<y>\d+) years with data and are left out|The pixels with a value in fewer '
+	 r'than (?P<k2>\d+) of the (?P<y2>\d+) years with data, if any, are left out \(not counted\)): the slope of few years is mostly '
+	 r'noise, and it stretches the colours of a map\. min_years changes that number \(it is (?P<is>\d+)\)\.', _few_years),
 	# monitoreo.coverage: the dates, the filters and the sensors of the data
 	(rf'the aerosols filter, on, may remove much of the water that (?P<index>.+?) measures: .+ turn it off: {_OFF}', _water),
 	(rf'the (?P<f>\w+) filter, on, removes the pixels of what (?P<index>.+?) measures \(\w+\): .+ turn it off: {_OFF}',

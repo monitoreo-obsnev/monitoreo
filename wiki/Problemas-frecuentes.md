@@ -139,6 +139,14 @@ gráficas lo pintan como un rombo hueco (o una barra hueca) con una nota, y el C
 compares con los demás años: acaba el periodo en el último año completo, o elige una temporada ya terminada. Ver **Sumas
 incompletas** en [Conceptos](Conceptos#clima-precipitación-temperatura-y-balance-de-agua).
 
+**Un año de en medio sale como un rombo hueco, o falta en la tendencia.** La colección no tiene imágenes en una parte de ese
+año, y el aviso dice cuántas (*275 of its 365 images*). Ver [Los huecos dentro de una
+colección](Conceptos#los-huecos-dentro-de-una-colección).
+
+**El mapa de una tendencia deja píxeles sin color.** Tienen datos en menos años de los que pide `min_years` (8 por defecto en un
+periodo largo): el aviso dice cuántos son. Con `min_years=2` salen todos, pero su pendiente es sobre todo ruido. Ver
+[Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen).
+
 **"... its call is not in the log of the MCP server and there is no ... next to it".** Es el aviso de `monitoreo publish` cuando un fichero del informe no
 está en el registro del servidor MCP ni tiene al lado su `<fichero>.parameters.json`: la página no puede decir su
 variable, su unidad ni sus datos. Copia ese archivo a su lado (todas las herramientas lo guardan con el resultado), o

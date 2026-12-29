@@ -35,6 +35,7 @@ of_entry and of_asset what a chart says of its data.
 import contextlib
 import contextvars
 import datetime as dt
+import math
 import re
 import warnings
 
@@ -44,6 +45,12 @@ LEVEL = re.compile(r'\bLevel[- ]?\d[A-Za-z0-9]*(?: \([A-Za-z]+\))?')
 LONG_TITLE = 70  # characters: a longer title is shortened to the part before its subtitle (see title)
 STEP_DAYS = {'daily': 1, 'monthly': 31, 'yearly': 366, 'annual': 366}  # the days that an image of each 'tr' covers
 WHOLE_SUM = 0.95  # a sum with a smaller fraction of its images on each pixel is incomplete (see mark_partial): a convention
+WHOLE_IMAGES = 0.8  # another metric with a smaller fraction of the images of its step has a gap (see thin): a convention
+# the sensors, and the collection of swaths, whose number of images changes with the satellites in orbit, the latitude and
+# the clouds: a step with fewer of them has no gap for that (see dates_of_images)
+ALL_IMAGES = 10 ** 9  # more images than a step has: none is enough (least_of_map)
+IRREGULAR = ('Landsat', 'Sentinel-2', 'ECOSTRESS', 'MODIS/061/MCD19A2_GRANULES')
+LATE = 180  # days: the images of a step that ended before are not expected any more (ERA5-Land comes months later)
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
 
 
@@ -71,6 +78,16 @@ class RecoveryReferenceWarning(DataDatesWarning):
 class Landsat7Warning(DataDatesWarning):
 	"""The values of a variable of Landsat come in part from images of Landsat 7 after the failure of its scan line
 	corrector (2003-05-31, quality landsat7), with stripes without data (see landsat7_warning): a DataDatesWarning, so
+	that the tools show it with the warnings of the periods."""
+
+
+class GapWarning(DataDatesWarning):
+	"""Steps of a series, or years of a map, with a gap of the collection (see thin): a DataDatesWarning, so that the tools
+	show it with the warnings of the periods."""
+
+
+class FewYearsWarning(DataDatesWarning):
+	"""A map of a trend leaves out the pixels with a value in few years (see trends.few_years_text): a DataDatesWarning, so
 	that the tools show it with the warnings of the periods."""
 
 
@@ -607,6 +624,146 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 	return out if total else []
 
 
+def _calendar_entry(spec):
+	"""The variable of the catalog whose calendar SPEC has: its own or, for a collection given by its ID, the first one of
+	that collection; None for other data."""
+	from . import catalog, variable
+	if variable.kind(spec) == 'catalog':
+		return variable.entry_of(spec)
+	return next((e for e in catalog.variables() if e['col'] == spec.get('collection') and not e.get('static')), None)
+
+
+def in_dates(spec, start, end, today=None):
+	"""Whether the step from START to END (END excluded) of SPEC has some day in the dates of its data (until TODAY): False
+	before their first image, after the last one of data that ended and between Landsat 5 and 8. True without known dates."""
+	entry = _calendar_entry(spec)
+	found, first, stop = _days_with_data(spec, entry, today)
+	last = (dt.date.fromisoformat(end) - dt.timedelta(days=1)).isoformat()
+	return not first or (start <= stop and last >= first and (
+		(entry or {}).get('col') != LANDSAT or any(_overlaps(p, start, last) for p in found)))
+
+
+def dates_of_images(spec, start, end):
+	"""How many images the collection of SPEC should have between START and END ('YYYY-MM-DD', END excluded), from its
+	calendar: one a day, a month or every 4, 8 or 16 days of the year (those of MODIS start again each 1 January). For the
+	sum of images of several days (variable.sum_days), those with some of their days in it. None without a known calendar:
+	IRREGULAR, one image a year, the fixed layers and the data given by an ID that is not in the catalog."""
+	from . import variable
+	entry = _calendar_entry(spec)
+	if entry is None or entry.get('static') or entry['sensor'] in IRREGULAR or entry['col'] in IRREGULAR:
+		return None
+	a, b = dt.date.fromisoformat(start), dt.date.fromisoformat(end)
+	tr = str(entry.get('tr') or '').strip().lower()
+	if tr == 'monthly':
+		return sum(d.day == 1 for d in (a + dt.timedelta(days=k) for k in range((b - a).days)))
+	every = step_days(entry)
+	if not (tr == 'daily' or every in (4, 8, 16)):
+		return None
+	first = dates(entry)['start']
+	phase = (dt.date.fromisoformat(first).timetuple().tm_yday - 1) % every if first else 0
+	days = variable.sum_days(spec) or 1
+
+	def seen(d):  # an image of this date, with a day in the step: the last one of a year ends with it
+		until = min(d + dt.timedelta(days=days), dt.date(d.year + 1, 1, 1))
+		return (d.timetuple().tm_yday - 1) % every == phase and until > a
+	return sum(seen(a + dt.timedelta(days=k)) for k in range(1 - days, (b - a).days))
+
+
+def _whole_share(spec):
+	return WHOLE_SUM if str(spec.get('metric')).strip().lower() == 'sum' else WHOLE_IMAGES
+
+
+def least_images(spec, start, end, today=None):
+	"""The fewest images with which the step from START to END (END excluded) of SPEC has no gap: WHOLE_SUM of its dates
+	(dates_of_images, until TODAY) for a sum, WHOLE_IMAGES for another metric (or all but one, of 3 or 4: a composite of 8
+	days fewer does not make a month another season); None if it has no known calendar, for a count and for the days of a
+	single image."""
+	if counts(spec):
+		return None
+	after = ((today or dt.date.today()) + dt.timedelta(days=1)).isoformat()
+	n = dates_of_images(spec, start, min(end, after)) if start < after else None
+	if not n:
+		return None
+	least = math.ceil(n * _whole_share(spec) - 1e-9)
+	return min(least, n - 1) if n > 2 and _whole_share(spec) == WHOLE_IMAGES else least
+
+
+def _days_seen(spec, start, end, today=None):
+	"""(the days between START and END, END excluded, in the dates of the data of SPEC, all its days until TODAY) for those
+	whose number of images says nothing (IRREGULAR), or None for other data: Landsat 5 ended in May 2012 and Landsat 8 began
+	in March 2013 (see parts), and the Sentinel-2 of MonitorEO begins on 28 March 2017."""
+	entry = _calendar_entry(spec)
+	if entry is None or entry.get('static') or counts(spec) or not (
+			entry['sensor'] in IRREGULAR or entry['col'] in IRREGULAR) or (step_days(entry) or 1) > 31:
+		return None
+	a = dt.date.fromisoformat(start)
+	b = min(dt.date.fromisoformat(end), (today or dt.date.today()) + dt.timedelta(days=1))
+	days = [(a + dt.timedelta(days=k)).isoformat() for k in range((b - a).days)]
+	found = parts(entry, spec.get('quality'))
+	return sum(any(_overlaps(p, d, d) for p in found) for d in days), len(days)
+
+
+def thin(spec, steps, images=None, today=None):
+	"""The STEPS ([(first day, day after the last)]) of SPEC with a gap of its collection: {(first day, day after the last):
+	text}, those with fewer images (IMAGES: {first day: how many}) than least_images, e.g. '275 of its 365 images', or, for
+	the data without a regular calendar (IRREGULAR), with fewer days in their dates, e.g. '126 of its 366 days'. MODIS-Aqua
+	has no ocean colour in Earth Engine from July to 24 August 2021, for example, so the mean of that year is without most of
+	the minimum of the summer. A step without any image is here only inside the data: not before their first image nor after
+	the last one (check says it), nor if they may still come (no later step has any, and it ended less than LATE days ago)."""
+	out = {}
+	some = max([a for a, n in (images or {}).items() if n], default='')
+	late = ((today or dt.date.today()) - dt.timedelta(days=LATE)).isoformat()
+	for a, b in steps:
+		n, least = (images or {}).get(a), least_images(spec, a, b, today)
+		if n == 0 and not (in_dates(spec, a, b, today) and (a < some or b <= late)):
+			continue
+		if n is not None and least and n < least:
+			after = ((today or dt.date.today()) + dt.timedelta(days=1)).isoformat()
+			out[(a, b)] = f'{n} of its {dates_of_images(spec, a, min(b, after))} images'
+			continue
+		days = _days_seen(spec, a, b, today)
+		if days and days[1] and days[0] < _whole_share(spec) * days[1] and (days[0] or _between(spec, a, today)):
+			out[(a, b)] = f'{days[0]} of its {days[1]} days'
+	return out
+
+
+def _between(spec, start, today=None):
+	"""Whether START is after the first image of SPEC and not after the last one (between Landsat 5 and 8)."""
+	_, first, stop = _days_with_data(spec, _calendar_entry(spec), today)
+	return bool(first) and first < start <= stop
+
+
+def least_of_map(spec, start, end):
+	"""The fewest images with which a map takes the year or the month from START to END (END excluded) of SPEC (thin on each
+	step, in the graph of Earth Engine): least_images, or more than any has for those with few days in the dates of their
+	data (_days_seen); None if any number will do."""
+	return ALL_IMAGES if thin(spec, [(start, end)]) else least_images(spec, start, end)
+
+
+# what thin_warning says of the steps, by its LEFT_OUT
+GAP_ADVICE = {True: ': it is left out.', False: ': do not compare it with the others.',
+              'map': ': the map takes it with the others.',
+              'period': ': the period has fewer images of that time of the year, so a part of the difference may be of the '
+                        'season.'}
+
+
+def thin_warning(spec, found, left_out=False):
+	"""Warn of the steps FOUND (thin) of SPEC (GapWarning): LEFT_OUT of the analysis (True) or not (False), or in a map
+	of the mean of the steps ('map') or of all the images of two periods ('period'): GAP_ADVICE."""
+	from . import composite
+	if not found:
+		return None
+	steps = sorted(found)
+	named = ', '.join(f'{_step_names([s])} ({found[s]})' for s in steps[:4]) + (' and others' if len(steps) > 4 else '')
+	metric = str(spec.get('metric')).strip().lower()
+	what = _name_of(spec) if composite.is_days(metric) or composite.is_melt(metric) else f'The {metric} of {_name_of(spec)}'
+	low = 'so it is lower than the total' if metric == 'sum' else 'so its value is that of the other days, maybe of another season'
+	if all(t.startswith('0 of') for t in found.values()):
+		return _warn(f'{what} over {named} has no value: the collection has no images on those dates.', GapWarning)
+	return _warn(f'{what} over {named} misses a part of its images: the collection has none on those dates, {low}'
+	             + GAP_ADVICE[left_out], GapWarning)
+
+
 def _filters_text(spec):
 	from . import variable
 	names = {'view_zenith': 'view zenith angle', 'scene_clouds': 'clouds of the scene'}
@@ -617,11 +774,20 @@ def _filters_text(spec):
 FILTERED_ADVICE = ' Use the mean, or turn the filters off if the images are good without them.'
 
 
-def mark_partial(spec, rows, steps, left=(), left_out=False):
-	"""The ROWS of a series of SPEC over STEPS ([(first day, day after the last)]) with partial (1) in those whose total
-	is incomplete: the steps of LEFT (their first days: those of partial_sums) and those whose pixel filters leave less than
-	WHOLE_SUM of the images of the sum (observed, see timeseries.table), which a warning names; with LEFT_OUT (the
-	anomalies, the recovery, the trends and the comparisons), without their value. The other rows as they are."""
+def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
+	"""The ROWS of a series of SPEC over STEPS ([(first day, day after the last)]) with partial (1) in those that are
+	incomplete: the steps of LEFT (their first days: those of partial_sums), those with a gap of the collection (thin, from
+	their n_images) and those whose pixel filters leave less than WHOLE_SUM of the images of the sum (observed, see
+	timeseries.table), which a warning names; with LEFT_OUT (the anomalies, the recovery, the trends and the comparisons),
+	without their value. The other rows as they are."""
+	images = {}  # those of the step with a value, or without any image: the same ones in every region
+	for r in rows:
+		if r.get('n_images') is not None and (r.get('value') is not None or not r['n_images']):
+			day = str(r['date'])[:10]
+			images[day] = max(images.get(day, 0), r['n_images'])
+	gaps = thin(spec, [s for s in steps if s[0] in images and s[0] not in left], images, today)
+	thin_warning(spec, gaps, left_out)
+	left = set(left) | {a for a, _ in gaps}
 	low = [r for r in rows if r.get('observed') is not None and r['observed'] < WHOLE_SUM
 	       and str(r['date'])[:10] not in left and r.get('value') is not None]
 	if low:
@@ -636,8 +802,9 @@ def mark_partial(spec, rows, steps, left=(), left_out=False):
 		      f"lowest): {_filters_text(spec)} removed the others, so it is lower than the total"
 		      f"{': it is left out.' if left_out else ': do not read it as a decrease.'}{FILTERED_ADVICE}")
 	marked = {id(r) for r in low}
+	empty = {a for a, _ in gaps if not images[a]}  # no point to mark
 	return [dict(r, partial=1, **({'value': None} if left_out else {}))
-	        if id(r) in marked or str(r['date'])[:10] in left else r for r in rows]
+	        if id(r) in marked or str(r['date'])[:10] in left - empty else r for r in rows]
 
 
 def filtered_warning(spec, left_out=False):

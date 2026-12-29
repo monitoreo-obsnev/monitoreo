@@ -436,6 +436,15 @@ def whole(img, col, every, start, end, days=None):
 	return img if every is None else img.updateMask(share(col, every, start, end, days).gte(coverage.WHOLE_SUM))
 
 
+def enough(img, col, start, end, least, days=None):
+	"""IMG, the reduction of the images of COL between START and END, masked where they are fewer than LEAST
+	(coverage.least_of_map: a gap of the collection); IMG as it is without LEAST. DAYS: see reduce_span."""
+	if not least:
+		return img
+	mine = sharing(col, start, end, days) if days else col.filterDate(_iso(_day(start)), _iso(_day(end)))
+	return img.updateMask(ee.Image.constant(mine.size().gte(least)))
+
+
 def date_filter(wins):
 	"""Filter of the dates of the windows."""
 	filters = [ee.Filter.date(_iso(ws), _iso(we)) for _, ws, we in wins]
@@ -450,11 +459,12 @@ def _mosaic(metric, bands):
 
 
 def composite(col, metric, temporal='period', interannual='mean', period=None, season=None, bands=('value',), days=None,
-              every=None):
+              every=None, least=None):
 	"""One image of the collection COL of images of PERIOD, aggregated as described in the docstring of the module:
 	images with one band, 'value', or with BANDS, the variable ('value') and its true colour (red, green, blue). DAYS: see
 	reduce_span. With EVERY (see share), without the years or months of each pixel with less than coverage.WHOLE_SUM of
-	their images."""
+	their images. LEAST: a function of the first day and the day after the last of each of them, the fewest images that
+	they need (coverage.least_of_map), or None; those with fewer are left out."""
 	if temporal not in TEMPORAL:
 		raise ValueError(f"unknown temporal aggregation {temporal}: use {', '.join(TEMPORAL)}")
 	bands = tuple(bands)
@@ -465,7 +475,8 @@ def composite(col, metric, temporal='period', interannual='mean', period=None, s
 	red, mosaic = metric, _mosaic(metric, bands)
 
 	def span(a, b):
-		return whole(reduce_span(col, red, a, b, bands, mosaic, **({'days': days} if days else {})), col, every, a, b, days)
+		img = whole(reduce_span(col, red, a, b, bands, mosaic, **({'days': days} if days else {})), col, every, a, b, days)
+		return enough(img, col, a, b, least(_iso(_day(a)), _iso(_day(b))), days) if least and temporal != 'period' else img
 
 	if temporal == 'period':
 		if days and _low(metric) == 'sum':  # each season has its days

@@ -185,6 +185,8 @@ CSV). Con
   por defecto): Earth Engine calcula primero el umbral p\* de Benjamini-Hochberg con los p-valores de la región, y el
   nombre de la capa lo da con los píxeles que quedan (ver
   [Conceptos](Conceptos#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia)); los parámetros lo guardan como `fdr`.
+  **Años con datos de cada píxel (mapa)** deja fuera los píxeles con menos años (vacío: 8 en un periodo largo), y un
+  aviso dice cuántos (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
   Con el paso **The year**, **Each year from its months (annual step)** (cada año a partir de sus meses) calcula cada
   año con sus anomalías mensuales, todos los meses con el mismo peso (la media de las climatologías de los meses más la
   anomalía media de los meses de ese año; un año necesita la mitad de los meses con valor), en la tabla y en cada píxel

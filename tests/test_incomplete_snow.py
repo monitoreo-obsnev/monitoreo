@@ -121,6 +121,7 @@ def test_the_series_the_anomalies_and_the_trends(monkeypatch, today):
 def test_the_maps_of_the_trend_and_of_the_comparison(monkeypatch, today):
 	monkeypatch.setattr(trends.variables, 'collection', lambda *a: 'images')
 	monkeypatch.setattr(trends.composite, 'reduce_span', lambda col, metric, a, b: (a, b))
+	monkeypatch.setattr(trends.composite, 'enough', lambda img, *a: img)  # the gaps: tests/test_gaps.py
 	with pytest.warns(coverage.DataDatesWarning, match='it is left out'):
 		years = [y for y, _ in trends._yearly_images(_spec(), None, 500, 'annual', 0, 'days')]
 	assert years == list(range(2000, 2026))
@@ -149,6 +150,7 @@ def test_the_maps_of_each_year_leave_them_out(monkeypatch, today, tool, more):
 	monkeypatch.setattr(services, '_fit_grid', lambda *a: ('grid', 500))
 	monkeypatch.setattr(services.variables, 'collection', lambda *a: 'images')
 	monkeypatch.setattr(services.composite, 'reduce_span', reduce_span)
+	monkeypatch.setattr(services, '_gaps', lambda *a, **k: set())  # they need Earth Engine
 	monkeypatch.setattr(services.ee.Image, 'cat', lambda *a: Image())
 	monkeypatch.setattr(services, 'download', lambda *a, **k: None)
 	monkeypatch.setattr(services, '_read_stack', stop)  # after the images of every year
@@ -224,6 +226,7 @@ def test_the_maps_of_a_comparison_leave_them_out(monkeypatch, today, z):
 			return lambda *a, **k: self
 	monkeypatch.setattr(services.areas, 'region', lambda r: Image())
 	monkeypatch.setattr(services.variables, 'native_scale', lambda s: 500)
+	monkeypatch.setattr(services, '_gaps', lambda *a, **k: set())  # they need Earth Engine
 	monkeypatch.setattr(services.variables, 'image', lambda s, *a: asked.append(s['period'][1]) or Image())
 	monkeypatch.setattr(services.ee.Image, 'cat', lambda *a: Image())
 	monkeypatch.setattr(services.trends, 'student_p_image', lambda *a: Image())
