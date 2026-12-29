@@ -13663,7 +13663,7 @@ var CATALOG = {
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Aqua/L3SMI",
    "denominator": null,
-   "dr": "2002/07/03-now",
+   "dr": "2002/07/03-2025/11/30",
    "fb": {
     "chlor_a": "chlor_a"
    },
@@ -13711,7 +13711,7 @@ var CATALOG = {
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m⁻³]",
    "vname": "Concentración de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration"
   },
   {
    "axis": null,
@@ -13720,7 +13720,7 @@ var CATALOG = {
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Terra/L3SMI",
    "denominator": null,
-   "dr": "2000/02/24-now",
+   "dr": "2000/02/24-2025/11/29",
    "fb": {
     "chlor_a": "chlor_a"
    },
@@ -13768,7 +13768,7 @@ var CATALOG = {
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m⁻³]",
    "vname": "Concentración de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration"
   },
   {
    "axis": null,
@@ -13826,8 +13826,81 @@ var CATALOG = {
    "type": "Carbono (Producción Primaria)",
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m⁻³]",
+   "valid_area": {
+    "name": "small high-mountain lakes of Sierra Nevada (Spain)",
+    "polygon": [
+     [
+      -2.567,
+      36.978
+     ],
+     [
+      -2.568,
+      36.998
+     ],
+     [
+      -2.626,
+      37.11
+     ],
+     [
+      -2.646,
+      37.126
+     ],
+     [
+      -2.748,
+      37.169
+     ],
+     [
+      -3.189,
+      37.268
+     ],
+     [
+      -3.282,
+      37.269
+     ],
+     [
+      -3.566,
+      37.15
+     ],
+     [
+      -3.612,
+      37.125
+     ],
+     [
+      -3.666,
+      37.05
+     ],
+     [
+      -3.641,
+      36.996
+     ],
+     [
+      -3.542,
+      36.908
+     ],
+     [
+      -3.491,
+      36.896
+     ],
+     [
+      -3.366,
+      36.895
+     ],
+     [
+      -2.579,
+      36.964
+     ],
+     [
+      -2.567,
+      36.978
+     ]
+    ]
+   },
    "vname": "Concentración de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration",
+   "water_only": [
+    "B3",
+    "B8"
+   ]
   },
   {
    "axis": null,

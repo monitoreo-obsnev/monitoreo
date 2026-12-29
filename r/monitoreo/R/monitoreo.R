@@ -265,7 +265,8 @@ percentiles_arg <- function(percentiles) {
 #' @param interannual statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 #'   \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).
 #' @param season optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).
-#' @param quality pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed);
+#' @param quality pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed, but the
+#'   water of the variables that measure it: NDWI, Chl-a, NDCI, WAVI);
 #'   \code{list(water = "permanent")} leaves out the permanent water of the JRC Global Surface Water instead of the
 #'   water flagged in each image, which takes burned land for water (the default of \code{mo_burn_severity()});
 #'   \code{list(water = "qa")} the water flagged in each image (also in \code{mo_burn_severity()}) and

@@ -13666,7 +13666,7 @@ var CATALOG = {
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Aqua/L3SMI",
    "denominator": null,
-   "dr": "2002/07/03-now",
+   "dr": "2002/07/03-2025/11/30",
    "fb": {
     "chlor_a": "chlor_a"
    },
@@ -13714,7 +13714,7 @@ var CATALOG = {
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m\u207b\u00b3]",
    "vname": "Concentraci\u00f3n de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration"
   },
   {
    "axis": null,
@@ -13723,7 +13723,7 @@ var CATALOG = {
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Terra/L3SMI",
    "denominator": null,
-   "dr": "2000/02/24-now",
+   "dr": "2000/02/24-2025/11/29",
    "fb": {
     "chlor_a": "chlor_a"
    },
@@ -13771,7 +13771,7 @@ var CATALOG = {
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m\u207b\u00b3]",
    "vname": "Concentraci\u00f3n de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration"
   },
   {
    "axis": null,
@@ -13829,8 +13829,81 @@ var CATALOG = {
    "type": "Carbono (Producci\u00f3n Primaria)",
    "type_en": "Carbon (Primary Production)",
    "unit": "[mg m\u207b\u00b3]",
+   "valid_area": {
+    "name": "small high-mountain lakes of Sierra Nevada (Spain)",
+    "polygon": [
+     [
+      -2.567,
+      36.978
+     ],
+     [
+      -2.568,
+      36.998
+     ],
+     [
+      -2.626,
+      37.11
+     ],
+     [
+      -2.646,
+      37.126
+     ],
+     [
+      -2.748,
+      37.169
+     ],
+     [
+      -3.189,
+      37.268
+     ],
+     [
+      -3.282,
+      37.269
+     ],
+     [
+      -3.566,
+      37.15
+     ],
+     [
+      -3.612,
+      37.125
+     ],
+     [
+      -3.666,
+      37.05
+     ],
+     [
+      -3.641,
+      36.996
+     ],
+     [
+      -3.542,
+      36.908
+     ],
+     [
+      -3.491,
+      36.896
+     ],
+     [
+      -3.366,
+      36.895
+     ],
+     [
+      -2.579,
+      36.964
+     ],
+     [
+      -2.567,
+      36.978
+     ]
+    ]
+   },
    "vname": "Concentraci\u00f3n de Clorofila",
-   "vname_en": "Chlorophylla concentration"
+   "vname_en": "Chlorophyll-a concentration",
+   "water_only": [
+    "B3",
+    "B8"
+   ]
   },
   {
    "axis": null,
@@ -20682,9 +20755,12 @@ var MonitorEO = (function () {
 		});
 	}
 
-	function withQuality(quality) {
+	// QUALITY with the options not given: those of QUALITY, but the filter of water off for ENTRY, if given, when it
+	// measures water (sensors.defaults)
+	function withQuality(quality, entry) {
 		var q = {};
 		for (var k in QUALITY) q[k] = QUALITY[k];
+		if (entry && measures('water', entry)) q.water = false;
 		for (k in quality || {}) q[k] = quality[k];
 		return q;
 	}
@@ -20697,7 +20773,7 @@ var MonitorEO = (function () {
 			FILTERS.forEach(function (f) { out[f] = fixed.indexOf(f) >= 0; });
 			return out;
 		}
-		quality = withQuality(quality);
+		quality = withQuality(quality, entry);
 		var available;
 		if (entry.sensor === 'Sentinel-2') available = ['clouds', 'water', 'snow'];
 		else if (entry.sensor === 'Landsat') available = FILTERS;
@@ -20926,11 +21002,18 @@ var MonitorEO = (function () {
 		return data.expression(entry.denominator, names).gte(entry.min_denominator);
 	}
 
+	// sensors.water_only_mask: the pixels of the image IMG whose green is above their near infrared (an NDWI above 0:
+	// water), for a formula that only has a meaning on it (the Chl-a of Sentinel-2), or null
+	function waterOnlyMask(entry, img) {
+		if (!entry.water_only) return null;
+		return img.select(entry.water_only[0]).gt(img.select(entry.water_only[1]));
+	}
+
 	// sensors.collection: single band images ('value', float) of the variable of ENTRY between START and END (excluded);
 	// with RGB, each image also has the bands red, green and blue of its true colour on the same pixels (see withRgb)
 	function sensorCollection(entry, region, start, end, quality, rgb) {
 		if (rgb && !rgbOf(entry)) throw noRgb(entry);
-		quality = withQuality(quality);
+		quality = withQuality(quality, entry);
 		checkHarmonize(entry, quality);  // before the SCF and the CF too: Landsat only, and its reflectances
 		checkLandsat7(entry, quality);
 		if (isScf(entry)) return scfCollection(entry, region, start, end, quality, rgb);
@@ -20959,6 +21042,8 @@ var MonitorEO = (function () {
 			}
 			var valid = denominatorMask(entry, data, names);
 			if (valid) out = out.updateMask(valid);
+			var water = waterOnlyMask(entry, img);
+			if (water) out = out.updateMask(water);
 			out = out.toFloat().rename('value');
 			if (rgb) out = withRgb(img, out, entry, topo ? region : null);
 			return out.copyProperties(img, ['system:time_start']);
@@ -21485,8 +21570,8 @@ var MonitorEO = (function () {
 		var s = {metric: 'mean', temporal: 'period', interannual: 'mean', season: null, quality: {}};
 		for (var k in options) s[k] = options[k];
 		var asked = s.quality || {};
-		s.quality = withQuality(s.quality);
 		var entry = s.entry ? s.entry : s.ref === undefined || s.ref === null ? null : byRef(s.ref);
+		s.quality = withQuality(s.quality, entry);
 		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
 		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
 		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
@@ -23161,8 +23246,42 @@ var MonitorEO = (function () {
 		var marine = CATALOG.variables.filter(function (e) { return e.sea; })
 			.map(function (e) { return e.index + ' (' + e.sensor + ')'; });
 		marine = marine.filter(function (m, i) { return marine.indexOf(m) === i; }).sort();
+		if (measures('water', entry) && (entry.sensor === 'Sentinel-2' || entry.sensor === 'Landsat')) {  // they see it
+			return entry.index + ' of ' + entry.sensor + ' may cover a sea only in part: its images are of the land and the ' +
+				'coastal waters (those of Sentinel-2, up to 20 km from the shore, but the whole Mediterranean and the closed seas). ' +
+				'Look at the coverage of the result. For the whole of a sea, use ' + marine.join(', ') + '.';
+		}
 		return entry.index + ' of ' + entry.sensor + ' has no data over the open sea: its data are of the land ' +
 			'(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use ' + marine.join(', ') + '.';
+	}
+
+	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
+	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
+	function validAreaWarning(entry, inside) {
+		if (inside || !entry || !entry.valid_area) return null;
+		return entry.index + ' of ' + entry.sensor + ' is calibrated only for the ' + entry.valid_area.name + ': elsewhere its ' +
+			'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), ' +
+			'an index and not a concentration.';
+	}
+
+	// The variables of the catalog with a valid_area (validAreaWarning), by their ref: whether the geometry GEOM is
+	// inside it, with a tolerance of 100 m (services._inside), on the server
+	function inValidAreas(geom) {
+		var out = {};
+		CATALOG.variables.forEach(function (e) {
+			if (e.valid_area) out[String(e.ref)] = ee.Geometry.Polygon([e.valid_area.polygon], null, false).contains(geom, 100);
+		});
+		return out;
+	}
+
+	// Whether the point LON, LAT is inside the valid_area of ENTRY (without Earth Engine, for the field app)
+	function pointInValidArea(entry, lon, lat) {
+		var ring = entry.valid_area.polygon, inside = false;
+		for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+			if ((ring[i][1] > lat) !== (ring[j][1] > lat) && lon < (ring[j][0] - ring[i][0]) * (lat - ring[i][1]) /
+				(ring[j][1] - ring[i][1]) + ring[i][0]) inside = !inside;
+		}
+		return inside;
 	}
 
 	// areas.region of {island_at: [LON, LAT]}: the island of more than 1 km\u00b2 at that point
@@ -23923,6 +24042,7 @@ var MonitorEO = (function () {
 			// areas.auto_crs: across the antimeridian (bounds of 360 degrees), its bounds in PACIFIC_CRS too, for its span
 			pacific: ee.Algorithms.If(boundsLon(geom, 2).subtract(boundsLon(geom, 0)).gt(359),
 				geom.bounds(1000, PACIFIC_CRS).coordinates(), null),
+			validAreas: inValidAreas(regions.geometry(100)),  // whether it is inside the area of a variable's calibration
 			total: geom.area(1000),
 			boundsArea: geom.bounds(1000).area(1000)
 		});
@@ -27550,7 +27670,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -30161,6 +30281,9 @@ var MonitorEO = (function () {
 		}
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
+		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
+		var valid = mo.validAreaWarning(e.custom ? null : e, (state.info.validAreas || {})[String(e.ref)]);
+		if (valid) mo.noteWarning(valid);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
 			return false;
@@ -33483,8 +33606,9 @@ var MonitorEO = (function () {
 			}
 			return;
 		}
-		// harmonize: on unless given false, as the package (sensors.OPTIONS)
-		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
+		// harmonize: on unless given false, as the package (sensors.OPTIONS); the water: off for what measures it
+		// (sensors.defaults)
+		var q = {clouds: true, water: Boolean(fixed) || !mo.measures('water', e), snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
 		if (quality !== undefined && (!quality || typeof quality !== 'object' || Array.isArray(quality))) {
 			skip('quality', 'the pixel filters are a dictionary, e.g. {"clouds": true, "snow": false}');
 		} else if (quality !== undefined) {

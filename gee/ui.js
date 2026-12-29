@@ -2531,6 +2531,9 @@
 		}
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
+		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
+		var valid = mo.validAreaWarning(e.custom ? null : e, (state.info.validAreas || {})[String(e.ref)]);
+		if (valid) mo.noteWarning(valid);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
 			return false;
@@ -5853,8 +5856,9 @@
 			}
 			return;
 		}
-		// harmonize: on unless given false, as the package (sensors.OPTIONS)
-		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
+		// harmonize: on unless given false, as the package (sensors.OPTIONS); the water: off for what measures it
+		// (sensors.defaults)
+		var q = {clouds: true, water: Boolean(fixed) || !mo.measures('water', e), snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
 		if (quality !== undefined && (!quality || typeof quality !== 'object' || Array.isArray(quality))) {
 			skip('quality', 'the pixel filters are a dictionary, e.g. {"clouds": true, "snow": false}');
 		} else if (quality !== undefined) {

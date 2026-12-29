@@ -442,9 +442,9 @@ J. Llodrà‐Llabrés, J. C. Pérez‐Girón, T. Postma et al. (2026). *Satellit
 
 Five glacial lakes of Sierra Nevada were sampled in 2020, 2021 and 2023, and about 100 chlorophyll-a measurements were matched with Sentinel-2, PlanetScope and WorldView-3 images. Multi-band models (green and near-infrared above all) did as well as models with spectral indices; Sentinel-2 and Planet beat the finer WorldView-3, and Planet stayed reliable close to the shore, where the adjacency effect is strongest.
 
-**With MonitorEO**: Chl-a (Sentinel-2), NDCI (Sentinel-2); time series, map, statistics of a map; period 2020-06-01 / 2023-10-31; region a drawn polygon over each lake (small lakes: Sentinel-2, 10-20 m pixels). Ask the assistant: *"Monthly series of Sentinel-2 chlorophyll-a (Chl-a) in Laguna de la Caldera (drawn polygon), June to October of 2020 to 2023, with the automatic water filter"*
+**With MonitorEO**: Chl-a (Sentinel-2), NDCI (Sentinel-2); time series, map, statistics of a map; period 2020-06-01 / 2023-10-31; region a drawn polygon over each lake (small lakes: Sentinel-2, 10-20 m pixels). Ask the assistant: *"Monthly series of Sentinel-2 chlorophyll-a (Chl-a) in Laguna de la Caldera (drawn polygon), June to October of 2020 to 2023"*
 
-> The Sentinel-2 Chl-a formula of the MonitorEO catalog comes from this article (reference llodrallabres2026). Pass quality {"water": "auto"} and a season of the ice-free months; Planet and WorldView-3 are not in MonitorEO; pixels next to the shore suffer the adjacency effect.
+> The Sentinel-2 Chl-a formula of the MonitorEO catalog comes from this article (reference llodrallabres2026). Give a season of the ice-free months; Planet and WorldView-3 are not in MonitorEO; pixels next to the shore suffer the adjacency effect.
 
 ### Which indices, models and atmospheric corrections work to estimate chlorophyll-a in inland waters with Sentinel-2?
 
@@ -452,9 +452,9 @@ Joana Llodrà-Llabrés, Javier Martínez-López, Thedmer Postma et al. (2023). *
 
 This review synthesises the studies that retrieved chlorophyll-a, an indicator of trophic state, from Sentinel-2 in lakes, reservoirs and rivers, comparing indices, models, atmospheric corrections and field sampling. It assesses which choices matter most for accuracy and how operational the methods are, and proposes ways forward.
 
-**With MonitorEO**: NDCI (Sentinel-2), Chl-a (Sentinel-2); time series, map; period 2018-01-01 / 2024-12-31; region a drawn polygon over a lake or reservoir. Ask the assistant: *"Monthly series of Sentinel-2 NDCI between 2018 and 2024 in the Cubillas reservoir (drawn polygon), with the automatic water filter"*
+**With MonitorEO**: NDCI (Sentinel-2); time series, map; period 2018-01-01 / 2024-12-31; region a drawn polygon over a lake or reservoir. Ask the assistant: *"Monthly series of Sentinel-2 NDCI between 2018 and 2024 in the Cubillas reservoir (drawn polygon)"*
 
-> Pass quality {"water": "auto"}; MonitorEO uses the Sentinel-2 L2A surface reflectance, not the alternative atmospheric corrections compared in the review.
+> The Chl-a (Sentinel-2) of MonitorEO is calibrated only for the lakes of Sierra Nevada, not for reservoirs. MonitorEO uses the Sentinel-2 L2A surface reflectance, not the alternative atmospheric corrections compared in the review.
 
 ## Fire
 

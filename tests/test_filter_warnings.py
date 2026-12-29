@@ -24,7 +24,10 @@ def test_a_filter_that_removes_what_the_variable_measures_is_warned():
 	snow = _warned('NDSI', 'Sentinel-2', *PERIOD)
 	assert len(snow) == 1 and 'the snow filter, on, removes the pixels of what NDSI measures' in snow[0]
 	assert "quality {'snow': false}" in snow[0] and '--no-snow' in snow[0]
-	assert _warned('NDWI', 'Sentinel-2', *PERIOD)[0].startswith('the water filter, on, removes')
+	# that of water is off by default for what measures it: only warned when it is asked for
+	assert not _warned('NDWI', 'Sentinel-2', *PERIOD)
+	for on in (True, 'qa', 'permanent'):
+		assert _warned('NDWI', 'Sentinel-2', *PERIOD, quality={'water': on})[0].startswith('the water filter, on, removes')
 	assert not _warned('NDSI', 'Sentinel-2', *PERIOD, quality={'snow': False})
 	assert not _warned('NDSI', 'Sentinel-2', *PERIOD, quality={'snow': 'auto'})  # auto: off for what it measures
 	assert not _warned('NDVI', 'Sentinel-2', *PERIOD)

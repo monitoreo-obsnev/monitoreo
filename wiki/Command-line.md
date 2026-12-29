@@ -813,8 +813,8 @@ monitoreo image NDVI --sensor Landsat --region '{"bbox": [-3.40, 37.03, -3.25, 3
 The clouds, water, snow and aerosols of each image are removed by default (see
 [Per-pixel filters](Concepts#per-pixel-filters)). `--no-clouds`, `--no-water`, `--no-snow` and `--no-aerosols` keep
 them, in the commands that compute a variable of the catalog (not the data by their ID). A filter that removes what
-the variable measures gives a warning: the snow filter with the NDSI, the water filter with the NDWI, Chl-a, NDCI and
-WAVI. `--water qa|permanent|off` chooses which water the water filter removes: that flagged in each image (`qa`, the
+the variable measures gives a warning (the snow filter with the NDSI); that of water is already off with the NDWI, Chl-a,
+NDCI and WAVI, and `--water qa` turns it on. `--water qa|permanent|off` chooses which water the water filter removes: that flagged in each image (`qa`, the
 default), the permanent water of the JRC Global Surface Water (`permanent`, the default of `burn`), which keeps the
 dark ash of a burned area that the flags take for water, or none (`off`, as `--no-water`); see
 [Per-pixel filters](Concepts#per-pixel-filters). The NDSI of the Sierra Nevada National Park, with its snow:

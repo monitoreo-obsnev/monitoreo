@@ -132,11 +132,11 @@ def expand(recipe, warn=_quiet):
 
 class Plan:
 	"""What a recipe downloads: the recipe, the specs of its files, its grids ({'study': Grid, 'ecoregion': Grid})
-	and the ecoregions (ee.FeatureCollection in eco, their properties in ecoregions)."""
+	and the ecoregions (ee.FeatureCollection in eco, their properties in ecoregions); geometry, that of the study area."""
 
-	def __init__(self, recipe, specs, grids, area, eco=None, ecoregions=None):
+	def __init__(self, recipe, specs, grids, area, eco=None, ecoregions=None, geometry=None):
 		self.recipe, self.specs, self.grids, self.area = recipe, specs, grids, area
-		self.eco, self.ecoregions = eco, ecoregions or []
+		self.eco, self.ecoregions, self.geometry = eco, ecoregions or [], geometry
 
 	def summary(self):
 		"""Plain description: area, grids (with pixels and MB per variable), ecoregions and files with their pixel
@@ -201,7 +201,7 @@ def plan(recipe, area, layer=None, buffer=None, only=None, extra=(), warn=_quiet
 		if 'ecoregion' not in grids:
 			raise ValueError('the recipe has no ecoregion: resolution')
 		del grids['study']
-	return Plan(recipe, specs, grids, name, eco, info)
+	return Plan(recipe, specs, grids, name, eco, info, geom)
 
 
 def n_images(p):

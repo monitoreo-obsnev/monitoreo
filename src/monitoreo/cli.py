@@ -385,8 +385,8 @@ def _strata(given, off):
 
 FILTER_HELP = {  # the pixel filters that can be turned off (sensors.FILTERS): all of them on by default
 	'clouds': 'keep the pixels flagged as clouds and cloud shadows (the clouds filter, on by default, removes them)',
-	'water': 'keep the pixels flagged as water (the water filter, on by default, removes them): for the variables that '
-	         'measure water, its quality or its vegetation (NDWI, Chl-a, NDCI, WAVI)',
+	'water': 'keep the pixels flagged as water (the water filter removes them). It is on by default, but already off for the '
+	         'variables that measure water, its quality or its vegetation (NDWI, Chl-a, NDCI, WAVI)',
 	'snow': 'keep the pixels flagged as snow and ice (the snow filter, on by default, removes them): for the NDSI, which '
 	        'measures snow',
 	'aerosols': 'keep the pixels flagged with high aerosol content (the aerosols filter, on by default, removes them; '
@@ -394,7 +394,7 @@ FILTER_HELP = {  # the pixel filters that can be turned off (sensors.FILTERS): a
 
 
 WATER_HELP = ('the water filter: qa, the pixels flagged as water by the QA band of each image (the default, but in '
-              'burn: permanent); permanent, those of the permanent water of the JRC Global Surface Water (Pekel et al. '
+              'burn, permanent, and for the variables that measure water, off); permanent, those of the permanent water of the JRC Global Surface Water (Pekel et al. '
               '2016), as the flags of each image take dark surfaces, such as the ash of a fire, for water; off, none '
               '(as --no-water)')
 

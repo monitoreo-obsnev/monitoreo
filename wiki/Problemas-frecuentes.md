@@ -111,10 +111,15 @@ línea de órdenes, `--vmin` y `--vmax`; en la app de Earth Engine y en QGIS, **
 `vmin` y `vmax`: todos muestran el mismo error. En la pendiente, la z y la diferencia, el otro extremo es el simétrico
 en torno a 0 (ver [Colores de los mapas](Conceptos#colores-de-los-mapas)).
 
-**El NDSI sale vacío o muy bajo; el NDWI no ve el agua.** El filtro de nieve quita la nieve que mide el NDSI y el de
-agua, el agua del NDWI, la Chl-a y el NDCI. Desactívalo: `quality={'snow': False}` o `{'water': False}` (con
-`'auto'`, solo en las variables que lo miden). El complemento de QGIS y la app de Earth Engine lo desactivan solos al
-elegir la variable ([Conceptos](Conceptos#filtros-por-píxel)).
+**El NDSI sale vacío o muy bajo; el NDWI no ve el agua.** El filtro de nieve quita la nieve que mide el NDSI:
+desactívalo con `quality={'snow': False}` (con `'auto'`, solo en las variables que la miden). El complemento de QGIS y la app
+de Earth Engine lo desactivan solos al elegir la variable. El filtro de agua está desactivado por defecto con el NDWI, la
+Chl-a, el NDCI y el WAVI; hasta la versión 0.3.170 del paquete estaba activado y hacía falta `{'water': False}`
+([Conceptos](Conceptos#filtros-por-píxel)).
+
+**La Chl-a de Sentinel-2 sale vacía o con un aviso.** Solo tiene datos en el agua, y solo está calibrada para las pequeñas
+lagunas de alta montaña de Sierra Nevada: en otros sitios sus valores no son clorofila. En el mar usa la Chl-a de MODIS; en
+otros lagos, embalses y lagunas, el NDCI ([Conceptos](Conceptos#chl-a-clorofila-a-en-el-agua)).
 
 **"The images of ... start on 2017-03-28: the period asked for ... has no data" (o "... so its first 15 months have no
 data").** El periodo empieza antes de la primera imagen de los datos (o termina después de la última de datos que

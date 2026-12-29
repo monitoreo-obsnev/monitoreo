@@ -192,6 +192,10 @@ def _cited(fn):
 				out['warnings'] = list(out.get('warnings') or []) + [sea]
 				# as the warnings of the periods, so that the command line and the console show it
 				warnings.warn(sea, coverage.DataDatesWarning, stacklevel=2)
+			for text in valid_area_warnings(a):
+				if text not in (out.get('warnings') or []):
+					out['warnings'] = list(out.get('warnings') or []) + [text]
+					warnings.warn(text, coverage.ValidAreaWarning, stacklevel=2)
 			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
 			drift = drift_warning(fn.__name__, a)
 			if drift and drift not in (out.get('warnings') or []):
@@ -243,8 +247,67 @@ def sea_warning(args):
 	if entry is None or entry.get('sea'):
 		return None
 	marine = sorted({f"{e['index']} ({e['sensor']})" for e in catalog.variables() if e.get('sea')})
+	if sensors.measures('water', entry) and entry['sensor'] in ('Sentinel-2', 'Landsat'):  # they do see the water
+		return (f"{entry['index']} of {entry['sensor']} may cover a sea only in part: its images are of the land and the "
+		        'coastal waters (those of Sentinel-2, up to 20 km from the shore, but the whole Mediterranean and the closed seas). '
+		        f"Look at the coverage of the result. For the whole of a sea, use {', '.join(marine)}.")
 	return (f"{entry['index']} of {entry['sensor']} has no data over the open sea: its data are of the land "
 	        f"(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use {', '.join(marine)}.")
+
+
+def valid_area_warning(entry, inside):
+	"""The warning of the variable of the catalog ENTRY when its formula is calibrated only for some waters (valid_area:
+	the Chl-a of Sentinel-2, the lakes of Sierra Nevada) and the region is not INSIDE them; else None."""
+	if inside or not entry or not entry.get('valid_area'):
+		return None
+	return (f"{entry['index']} of {entry['sensor']} is calibrated only for the {entry['valid_area']['name']}: elsewhere its "
+	        'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), '
+	        'an index and not a concentration.')
+
+
+def valid_area_warnings(args):
+	"""The warnings (valid_area_warning) of the variables of a call with the arguments ARGS: variable (or ref) and
+	other_variable. Only for a variable with a valid_area is Earth Engine asked whether the region is inside it (with a
+	tolerance of 100 m); if that fails, or without a region, the warning is given."""
+	found = [references._entry(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'))
+	         if args.get('variable') or args.get('ref') else None,
+	         references._entry(args.get('other_variable'), args.get('other_sensor'), args.get('other_collection'))
+	         if args.get('other_variable') else None]
+	out = []
+	for entry in found:
+		if entry is None or not entry.get('valid_area') or args.get('image'):
+			continue
+		text = valid_area_warning(entry, _inside(args.get('region'), entry['valid_area']['polygon']))
+		if text and text not in out:
+			out.append(text)
+	return out
+
+
+def _recipe_warnings(p):
+	"""The warnings (valid_area_warning) of the variables of the catalog of the plan P of a recipe, over its study area
+	(not inside, when it also downloads its ecoregions)."""
+	out = []
+	for spec in p.specs:
+		entry = variables.entry_of(spec) if variables.kind(spec) == 'catalog' else None
+		if entry is None or not entry.get('valid_area'):
+			continue
+		inside = 'ecoregion' not in p.grids and _inside(p.geometry, entry['valid_area']['polygon'])
+		text = valid_area_warning(entry, inside)
+		if text and text not in out:
+			out.append(coverage._warn(text, coverage.ValidAreaWarning))  # to 'warnings' of the answer (_cited)
+	return out
+
+
+def _inside(region, ring):
+	"""Whether REGION (as the tools take it, or an ee.Geometry) is inside the polygon of RING ([[lon, lat], ...]), with a tolerance of 100 m:
+	a request to Earth Engine. False if it cannot be known."""
+	if region is None:
+		return False
+	try:
+		geom = region if isinstance(region, ee.Geometry) else areas.region(region).geometry(100)
+		return bool(ee.Geometry.Polygon([ring], None, False).contains(geom, 100).getInfo())
+	except Exception:  # the warning is the safe side
+		return False
 
 
 def tag_references(path, cited):
@@ -3830,6 +3893,7 @@ def download_variables(recipe, area, folder, layer=None, buffer=None, only=None,
 	log = log or recipes._quiet
 	p = recipes.plan(recipe, area, layer, buffer, only, warn=log)
 	out = p.summary()
+	_recipe_warnings(p)
 	if dry_run:
 		images = recipes.n_images(p)
 		for f in out['files']:
