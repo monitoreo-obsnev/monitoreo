@@ -2728,7 +2728,7 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
       maps$rgb_vis(out[[1]], out[[2]]$geometry(), res, vmin = vmin, vmax = vmax, percentiles = percentiles,
                    describe = TRUE)
     } else {
-      maps$vis_params(out[[1]], out[[2]]$geometry(), s$variable_entry(spec), res, vmin = vmin, vmax = vmax,
+      maps$vis_params(out[[1]], out[[2]]$geometry(), s$ramp_entry(spec), res, vmin = vmin, vmax = vmax,
                       percentiles = percentiles, describe = TRUE)
     }
     vis <- made[[1]]

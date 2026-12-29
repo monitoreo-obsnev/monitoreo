@@ -394,6 +394,7 @@
 			st_minGivenSym: 'Colores: mínimo dado, el otro extremo simétrico en torno a 0, el mayor de |p%s| y |p%s| de %s.',
 			st_maxGivenSym: 'Colores: máximo dado, el otro extremo simétrico en torno a 0, el mayor de |p%s| y |p%s| de %s.',
 			st_given: 'Colores: rango dado (Mín. y Máx.).',
+			st_log: 'Escala logarítmica.',
 			st_catalog: 'Colores: rango del catálogo (Earth Engine no pudo calcular los percentiles).',
 			st_rgbCatalog: 'Colores: reflectancia de 0 a 0,3 (Earth Engine no pudo calcular los percentiles).',
 			st_fixed: 'Colores: rango fijo.',
@@ -843,6 +844,7 @@
 			st_minGivenSym: 'Colours: minimum given, the other end symmetric around 0, the largest of |p%s| and |p%s| of %s.',
 			st_maxGivenSym: 'Colours: maximum given, the other end symmetric around 0, the largest of |p%s| and |p%s| of %s.',
 			st_given: 'Colours: range given (Min and Max).',
+			st_log: 'Logarithmic scale.',
 			st_catalog: 'Colours: range of the catalog (Earth Engine could not compute the percentiles).',
 			st_rgbCatalog: 'Colours: reflectance from 0 to 0.3 (Earth Engine could not compute the percentiles).',
 			st_fixed: 'Colours: fixed range.',
@@ -1351,19 +1353,25 @@
 		return run;
 	}
 
-	function colourBar(vis, title, note) {
+	function colourBar(vis, title, note, log) {
 		legend.clear();
-		addColourBar(vis, title, null, null, note);
+		addColourBar(vis, title, null, null, note, log);
 	}
 
 	// The colour bar of VIS with its TITLE at the end of the legend, or of PANEL (MARGIN: that of the title; below the
-	// classes of the RdNBR, that of its continuous layer), and under it NOTE (how its range was computed: stretchText)
-	function addColourBar(vis, title, margin, panel, note) {
+	// classes of the RdNBR, that of its continuous layer), and under it NOTE (how its range was computed: stretchText);
+	// with LOG (mo.isLog), on a logarithmic axis, with the value in its middle
+	function addColourBar(vis, title, margin, panel, note, log) {
 		panel = panel || legend;
 		panel.add(ui.Label(title, {fontWeight: 'bold', fontSize: '12px', margin: margin || '0 0 4px 0'}));
 		panel.add(ui.Thumbnail({image: ee.Image.pixelLonLat().select(0), params: {bbox: [0, 0, 1, 0.1],
-			dimensions: '200x12', format: 'png', min: 0, max: 1, palette: vis.palette}, style: {margin: '0'}}));
-		panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0'}),
+			dimensions: '200x12', format: 'png', min: 0, max: 1, palette: log ? mo.legendColours(vis.palette, vis.min, vis.max) :
+				vis.palette}, style: {margin: '0'}}));
+		if (log) {
+			panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0', width: '75px'}),
+				ui.Label(num(Math.sqrt(vis.min * vis.max)), {fontSize: '11px', margin: '0', width: '50px', textAlign: 'center'}),
+				ui.Label(num(vis.max), {fontSize: '11px', margin: '0', width: '75px', textAlign: 'right'})));
+		} else panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0'}),
 			ui.Label(num(vis.max), {fontSize: '11px', margin: '0 0 0 150px'})));
 		if (note) panel.add(ui.Label(note, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 		panel.style().set('shown', true);
@@ -2676,8 +2684,14 @@
 	}
 
 	// How the colour ramp of a map was stretched, in words (maps.stretch_text), from STRETCH (mo.stretchOf; symmetric:
-	// around 0, as the difference and the slope) over OVER (a key st_of_*: 'map', 'difference', 'frames'...)
+	// around 0, as the difference and the slope; log: on a logarithmic scale, mo.isLog) over OVER (a key st_of_*: 'map', 'difference', 'frames'...)
 	function stretchText(stretch, over) {
+		var text = rangeText(stretch, over);
+		return text && stretch.log ? text + ' ' + t('st_log') : text;
+	}
+
+	// stretchText without its scale
+	function rangeText(stretch, over) {
 		if (!stretch) return '';
 		if (stretch.method === 'given') return t('st_given');
 		if (stretch.method === 'catalog') return t(over === 'rgb' ? 'st_rgbCatalog' : 'st_catalog');
@@ -2867,12 +2881,13 @@
 					stretch.symmetric = stretch.method === 'percentiles' || stretch.method === 'mixed';
 				} else {
 					vis = mo.visParams(stats, ramped, null, cr.vmin, cr.vmax);
+					stretch.log = mo.isLog(ramped, vis.min, vis.max);
 				}
 				map.addLayer(band, vis, name);
 				var unit = zMap ? t('zUnit') : unitText(e, state.mapMetric, state.temporal === 'period' ? null :
 					state.interannual);
 				colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, zMap ? 'z' : compare ? 'difference' :
-					'map'));
+					'map'), stretch.log);
 				widgets.push(ui.Label(name, {fontWeight: 'bold'}));
 				if (catalog) widgets.push(ui.Label(t(e.custom ? 'rangeNoteData' : 'rangeNote'), SMALL));
 				widgets.push(downloadWidget(img, e, zMap ? mo.Z_BANDS : compare ? ['difference', 'reference', 'other'] :
@@ -2933,6 +2948,7 @@
 			var vis = mo.visParams(computed ? {value_lo: Math.min.apply(null, los), value_hi: Math.max.apply(null, his)} :
 				null, ramped, null, cr.vmin, cr.vmax);
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !computed);
+			stretch.log = mo.isLog(ramped, vis.min, vis.max);
 			var left = ui.Map(), right = ui.Map();
 			[left, right].forEach(function (m) { m.setOptions('HYBRID'); m.setControlVisibility({layerList: false}); });
 			left.addLayer(img.select('reference'), vis, s.period.join('/'));
@@ -2940,7 +2956,7 @@
 			var key = ui.Panel({style: {position: 'bottom-left', padding: '6px 8px'}});
 			var unit = unitText(e, s.metric, s.temporal === 'period' ? null : s.interannual);
 			addColourBar(vis, title(e, [metricName(s.metric)]) + (unit ? ' ' + unit : ''), null, key,
-				stretchText(stretch, 'periods'));
+				stretchText(stretch, 'periods'), stretch.log);
 			left.add(key);
 			var leftNav = navPanel();  // in a narrow window, the way back to the panel and the results
 			left.add(leftNav);
@@ -3340,16 +3356,18 @@
 			mo.transectStats(m.image, dem, line, cuts, native, mo.utmOf(d.centroid[0], d.centroid[1]))
 				.evaluate(guardedAsync(id, function (fc) {
 					var rows = mo.transectRows(fc.features, cuts, d.length);
-					var chart = [[t('distance'), entry().index || 'value', t('elevationM')]].concat(rows.map(function (r) {
-						return [r.distance_m / 1000, r.value, r.elevation];
-					}));
+					var high = !mo.flatAtSeaLevel(rows);  // over the sea, no elevation (services.transect)
+					var chart = [[t('distance'), entry().index || 'value'].concat(high ? [t('elevationM')] : [])]
+						.concat(rows.map(function (r) {
+							return [r.distance_m / 1000, r.value].concat(high ? [r.elevation] : []);
+						}));
+					var axes = {0: {title: unitText(e, state.mapMetric, state.temporal === 'period' ? null : state.interannual)}};
+					if (high) axes[1] = {title: t('elevationM')};
 					show([ui.Label(name, {fontWeight: 'bold'}),
-						ui.Chart(chart, 'LineChart', {hAxis: {title: t('distance')}, series: {1: {targetAxisIndex: 1,
-							color: '#9e9e9e'}}, vAxes: {0: {title: unitText(e, state.mapMetric,
-							state.temporal === 'period' ? null : state.interannual)},
-							1: {title: t('elevationM')}}}),
+						ui.Chart(chart, 'LineChart', {hAxis: {title: t('distance')},
+							series: high ? {1: {targetAxisIndex: 1, color: '#9e9e9e'}} : {}, vAxes: axes}),
 						ui.Label(fmt(t('profileNote'), num(step)), SMALL),
-						csvWidget(rows, ['distance_m', 'value', 'elevation', 'lon', 'lat'], name, e)]);
+						csvWidget(rows, ['distance_m', 'value'].concat(high ? ['elevation'] : [], ['lon', 'lat']), name, e)]);
 				}));
 		}));
 	}
@@ -3444,10 +3462,14 @@
 			var frames = mo.animationFrames(s, region, steps, state.animMetric, same ? vises[0] : vises);
 			var params = {dimensions: 600, region: geom.bounds(1000), framesPerSecond: 1, crs: 'EPSG:3857'};
 			var labels = steps.map(function (b) { return mo.frameLabel(step, b[0], b[1], state.lang); });
-			var note = stretchText(stretch, over);
+			function logOf(i) { return mo.isLog(ramped, vises[i].min, vises[i].max); }
+			function noteOf(i) {
+				stretch.log = logOf(i);
+				return stretchText(stretch, over);
+			}
 			var bar = name + (unit ? ' ' + unit : '');
 			function rangeOf(i) { return num(vises[i].min) + ' – ' + num(vises[i].max); }
-			colourBar(vises[0], bar, note);
+			colourBar(vises[0], bar, noteOf(0), logOf(0));
 			var gif = ui.Panel();
 			gif.add(button(t('animGif'), function () {
 				gif.clear();
@@ -3473,14 +3495,14 @@
 					frameLayer.setName(labels[i]);
 					current.setValue(labels[i]);
 					frameRange.setValue(rangeOf(i));
-					if (!same) colourBar(vises[i], bar + ' · ' + labels[i], note);
+					if (!same) colourBar(vises[i], bar + ' · ' + labels[i], noteOf(i), logOf(i));
 				}});
 			var summary = same ? fmt(t('animFrames'), steps.length, num(vises[0].min), num(vises[0].max), labels.join(', ')) :
 				fmt(t('animFramesEach'), steps.length, labels.map(function (l, i) {
 					return l + ' (' + rangeOf(i) + ')';
 				}).join(', '));
 			show([ui.Label(name, {fontWeight: 'bold'}), ui.Thumbnail({image: frames, params: params}),
-				ui.Label(summary, SMALL), ui.Label(note, SMALL), ui.Label(t('animNote'), SMALL), gif]
+				ui.Label(summary, SMALL), ui.Label(noteOf(0), SMALL), ui.Label(t('animNote'), SMALL), gif]
 				.concat(steps.length > 1 ?
 				[ui.Label(t('animSlider'), {fontWeight: 'bold', fontSize: '12px'}), row(slider, current, frameRange)] : []));
 		}
@@ -4484,7 +4506,7 @@
 		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') {
 			return unlessEmpty(function () { add(fixed, {method: 'fixed'}); });
 		}
-		var entryRamp = mo.rampEntry(e, state.trendMetric);
+		var entryRamp = mo.linearEntry(mo.rampEntry(e, state.trendMetric));
 		// as services.trend_map: the slope and z symmetric around 0, the ends given over that
 		function withGiven(vis) {
 			var out = {min: cr.vmin !== null ? cr.vmin : vis.min, max: cr.vmax !== null ? cr.vmax : vis.max,

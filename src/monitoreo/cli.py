@@ -170,6 +170,7 @@ that is not in the catalog...) stop the command before it connects to Earth Engi
 """
 
 import argparse
+import difflib
 import functools
 import inspect
 import json
@@ -772,16 +773,66 @@ def main(argv=None):
 	stdout = sys.stdout
 	try:
 		out = _main(argv)
+		sys.stdout = stdout  # (--json: the rest went to the standard error)
+		if JSON_TABLES is not None:
+			_emit_json(stdout)
+		_flush(stdout)  # what is left, here, where a closed pipe is caught (not when Python ends)
+	except SystemExit:  # an error, or --help: what it printed too
+		_flush(stdout)
+		raise
 	except ImportError as e:
 		from .areas import gdal_message, is_gdal_missing
 		if not is_gdal_missing(e):
 			raise
 		sys.exit(f'ERROR: {gdal_message()}')
+	except BrokenPipeError:
+		_flush(stdout, '\n')  # it ends here if who read the output closed it, which only writing to it says
+		raise  # another connection (that of Earth Engine)
 	finally:
-		sys.stdout = stdout  # (--json: the rest went to the standard error)
-	if JSON_TABLES is not None:
-		_emit_json(stdout)
+		sys.stdout = stdout
 	return out
+
+
+CLOSED_PIPE = 141  # the exit code of a program whose output was closed (128 + SIGPIPE), as the shells give it
+
+
+def _flush(stream, end=''):
+	"""Write END and what is left of STREAM, the standard output. If its reader closed it (monitoreo ... | head), which is not an
+	error of the command, end without a traceback: what is left goes nowhere, so that Python does not fail again
+	writing it when it ends (as the documentation of Python on SIGPIPE says)."""
+	try:
+		if stream is not None:
+			stream.write(end)
+			stream.flush()
+	except BrokenPipeError:
+		try:
+			null = os.open(os.devnull, os.O_WRONLY)
+			os.dup2(null, stream.fileno())
+			os.close(null)
+		except (OSError, ValueError):  # a stream without a file
+			pass
+		sys.exit(CLOSED_PIPE)
+
+
+# the options that say the same thing with another name in another command (or in another program): an unknown option
+# of a group suggests the one of its group that the command has, before the closest in letters
+SAME_OPTIONS = (('--scale', '--resolution', '--res', '--pixel', '--pixel-size'),
+                ('--out', '--output', '--path', '--file', '--csv'), ('--png', '--chart', '--plot', '--figure'),
+                ('--start', '--from', '--begin', '--since'), ('--end', '--to', '--until'),
+                ('--sensor', '--satellite'), ('--region', '--area', '--roi', '--aoi'), ('--stat', '--stats'),
+                ('--vmin', '--min'), ('--vmax', '--max'))
+
+
+def _unknown_options(unknown, command):
+	"""The error of the arguments UNKNOWN to the parser COMMAND of a subcommand, with the closest of its options."""
+	options = [o for a in command._actions for o in a.option_strings if o.startswith('--')]
+	hints = []
+	for name in [u.partition('=')[0] for u in unknown if u.startswith('--')]:
+		same = [o for group in SAME_OPTIONS if name in group for o in group if o in options]
+		close = same[:1] or difflib.get_close_matches(name, options, 1, 0.6)
+		if close:
+			hints.append(f"{close[0]} instead of {name}")
+	return f"unrecognized arguments: {' '.join(unknown)}" + (f" (perhaps {', '.join(hints)}?)" if hints else '')
 
 
 def _main(argv):
@@ -1432,7 +1483,9 @@ def _main(argv):
 		sub.choices[name].add_argument('--json', action='store_true', help=JSON_HELP)
 	for name in FILE_COMMANDS:
 		sub.choices[name].add_argument('--json', action='store_true', help=FILE_HELP)
-	args = parser.parse_args(_list_args(sys.argv[1:] if argv is None else argv))
+	args, unknown = parser.parse_known_args(_list_args(sys.argv[1:] if argv is None else argv))
+	if unknown:  # with the usage of the subcommand, not that of the whole program
+		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
 	_check_json(args)  # before Earth Engine
 	if getattr(args, 'json', False):  # the tables to the standard output, as JSON; the rest to the standard error
 		JSON_TABLES = {}
@@ -1536,7 +1589,11 @@ def _main(argv):
 		_table(rows, ['ref', 'variable', 'sensor', 'collection', 'resolution_m', 'unit', 'name'])
 		return
 	if args.cmd == 'info':
-		print(json.dumps(services.describe_variable(args.variable, args.sensor), ensure_ascii=False, indent=1))
+		try:
+			told = services.describe_variable(args.variable, args.sensor)
+		except KeyError as e:  # not in the catalog: the closest ones
+			sys.exit(f'ERROR: {e.args[0]}')
+		print(json.dumps(told, ensure_ascii=False, indent=1))
 		return
 	if args.cmd == 'classes':  # the table of classes of catalog.json: without Earth Engine
 		try:
@@ -2177,11 +2234,12 @@ def _image(args, services):
 				print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 				      f"{res['resolution']:g} m | {len(res['classes'])} classes: "
 				      + '; '.join(c['label'] for c in res['classes'][:10]) + ('...' if len(res['classes']) > 10 else '')
-				      if res['classes'] else f"{res['file']}: no valid pixel")
+				      + _documented(res) if res['classes'] else f"{res['file']}: no valid pixel")
 			else:
 				print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 				      f"{res['resolution']:g} m | {images} | {_range_label(res)} {res['min']:.4g} to {res['max']:.4g} "
-				      f"{res['unit']}".rstrip() if res['min'] is not None else f"{res['file']}: no valid pixel")
+				      f"{res['unit']}".rstrip() + _documented(res)
+				      if res['min'] is not None else f"{res['file']}: no valid pixel")
 			if not res['classes'] if res.get('classes') is not None else res['min'] is None:
 				empty.append(res['file'])
 			resolution = res['resolution']
@@ -2192,8 +2250,8 @@ def _image(args, services):
 			                            vmin=args.vmin if alone else None, vmax=args.vmax if alone else None, **same)
 			print(f"{res['file']}: {res['name']} | {res['grid']['width']} x {res['grid']['height']} pixels of "
 			      f"{res['resolution']:g} m | {res['images']} images | bands {', '.join(res['bands'])} | reflectance "
-			      f"{res['min']:.4g} to {res['max']:.4g} ({_range_label(res, 'p2-p98')})" if res['min'] is not None
-			      else f"{res['file']}: no valid pixel")
+			      f"{res['min']:.4g} to {res['max']:.4g} ({_range_label(res, 'p2-p98')})" + _documented(res)
+			      if res['min'] is not None else f"{res['file']}: no valid pixel")
 			if res['min'] is None:
 				empty.append(res['file'])
 	except ValueError as e:
@@ -2288,8 +2346,9 @@ def _transect(args, services):
 		                        chart=args.png, where=_where(args), scale=args.scale, **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
-	_table(_fmt(res['rows']), ['distance_m', 'value', 'elevation', 'lon', 'lat'])
-	print(f"\n{res['title']} | segments of {res['spacing']:.4g} m | elevation in m"
+	high = any('elevation' in r for r in res['rows'])  # none over the sea
+	_table(_fmt(res['rows']), ['distance_m', 'value'] + (['elevation'] if high else []) + ['lon', 'lat'])
+	print(f"\n{res['title']} | segments of {res['spacing']:.4g} m" + (' | elevation in m' if high else '')
 	      + (f" | unit {res['unit']}" if res['unit'] else '') + (f" | CSV {res['csv']}" if res.get('csv') else '')
 	      + (f" | chart {res['chart']}" if res.get('chart') else '')
 	      + _documented(res))

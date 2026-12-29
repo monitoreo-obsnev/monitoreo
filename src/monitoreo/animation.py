@@ -492,8 +492,9 @@ def write(pictures, path, labels, title, vmin, vmax, palette, unit='', credits='
 	ext = os.path.splitext(path)[1].lower()
 	os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
 	gif = path if ext == '.gif' else os.path.splitext(path)[0] + '.gif'
-	drawn = [annotate(f, i, labels, title, vmin, vmax, palette, unit, credits) for i, f in enumerate(pictures)]
-	save_gif(drawn, gif, int(round(1000 / float(fps))), ramp(palette, 200))
+	palettes = palette if palette and isinstance(palette[0], (list, tuple)) else [palette] * len(pictures)
+	drawn = [annotate(f, i, labels, title, vmin, vmax, palettes[i], unit, credits) for i, f in enumerate(pictures)]
+	save_gif(drawn, gif, int(round(1000 / float(fps))), ramp(palettes[0], 200))
 	if ext == '.mp4':
 		to_mp4(gif, path)
 	return gif

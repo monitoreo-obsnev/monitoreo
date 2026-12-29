@@ -6,9 +6,11 @@ its ID), variables (each with the references of its formula or algorithm), landc
 cover masks) and classes (the tables of classes of the categorical layers, ECOREGION and BIOME: the code, name and
 colour of each class; see monitoreo.categorical). monitoreo.references gathers the references of each result."""
 
+import difflib
 import json
 import os
 import re
+import unicodedata
 
 CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'catalog.json')
 
@@ -929,15 +931,57 @@ def find(index, sensor=None, collection=None, ref=None):
 	           and (sensor is None or low(e['sensor']) == low(sensor))
 	           and (collection is None or e['col'] == collection)]
 	if not matches:
-		options = sorted({f"{e['index']} ({e['sensor']})" for e in entries
-		                  if low(e['index']) == low(index) or sensor is None})
-		raise KeyError(f"{index} with sensor {sensor}{f' and collection {collection}' if collection else ''} "
-		               f"is not in the catalog of MonitorEO. Options: {', '.join(options) or 'see the list of variables (list_variables)'}"
-		               + _modis_hint(index, sensor))
+		options = sorted({f"{e['index']} ({e['sensor']})" for e in entries if low(e['index']) == low(index)})
+		near = [] if options else closest(index, sensor)
+		tell = f"Options: {', '.join(options)}" if options else \
+			(f"The closest ones: {'; '.join(near)}. For the others, see" if near else 'See') + \
+			' the list of variables (list_variables; command line: monitoreo list)'
+		given = (f' with sensor {sensor}' if sensor else '') + (f' and collection {collection}' if collection else '')
+		raise KeyError(f"{index}{given} "
+		               f"is not in the catalog of MonitorEO. {tell}" + _modis_hint(index, sensor))
 	if collection is None and len(matches) > 1:  # the default of a variable whose first collection has ended
 		default = DEFAULT_COLLECTIONS.get((low(matches[0]['index']), low(matches[0]['sensor'])))
 		return next((e for e in matches if e['col'] == default), matches[0])
 	return matches[0]
+
+
+def _words(text):
+	"""The words of TEXT in lower case, without accents."""
+	text = unicodedata.normalize('NFKD', str(text)).encode('ascii', 'ignore').decode('ascii').lower()
+	return re.findall(r'[a-z0-9]+', text)
+
+
+def closest(name, sensor=None, limit=5):
+	"""The variables closest to NAME, which is not one of the catalog, the closest first, at most LIMIT: ['Chl-a (Modis,
+	Sentinel-2): Chlorophyll-a concentration', ...]. Those with the words of NAME in their name, in English or in
+	Spanish, with or without accents and also with a typo ('Clorofila', 'clorofla', 'surface temperature'), or with a
+	similar index ('NVDI'); those of SENSOR first. [] if none is close."""
+	wanted = _words(name)
+	wanted = [w for w in wanted if len(w) > 1] or wanted  # 'clorofila a': the a alone says nothing
+	if not wanted:
+		return []
+	found = {}
+	for e in variables():
+		mine, its = ''.join(wanted), ''.join(_words(e['index']))
+		score = 0.95 if sorted(mine) == sorted(its) else difflib.SequenceMatcher(None, mine, its).ratio()  # NVDI: NDVI
+		score = score if score >= 0.6 else 0
+		for lang in ('vname_en', 'vname'):
+			words = _words(e.get(lang) or '')
+			# each word of NAME by its most similar one of the variable (its beginning is enough: 'temp'), and among those
+			# that have them all, the shortest name first
+			each = [max((1.0 if len(w) > 3 and x.startswith(w) else difflib.SequenceMatcher(None, w, x).ratio()
+			             for x in words), default=0) for w in wanted]
+			mean = sum(each) / len(each)
+			if mean >= 0.8:
+				score = max(score, mean - 0.01 * len(words))
+		if score:
+			row = found.setdefault(e['index'], {'score': 0, 'sensors': [], 'name': e.get('vname_en') or e.get('vname')})
+			row['score'] = max(row['score'], score)
+			if e['sensor'] not in row['sensors']:
+				row['sensors'].append(e['sensor'])
+	key = name_key(sensor or '')
+	order = sorted(found.items(), key=lambda x: (bool(key) and key not in map(name_key, x[1]['sensors']), -x[1]['score']))
+	return [f"{index} ({', '.join(row['sensors'])}): {row['name']}" for index, row in order[:limit]]
 
 
 # the satellites and products of MODIS that are not sensors of the catalog: Terra (MOD...) and Aqua (MYD...) are both

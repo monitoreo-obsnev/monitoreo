@@ -249,6 +249,7 @@ window.CAMPO_EN = {
  "Opacidad": "Opacity",
  "Mostrar": "Show",
  "calculando la imagen de {0} × {1} píxeles en Earth Engine": "computing the {0} × {1} pixel image in Earth Engine",
+ "escala logarítmica": "logarithmic scale",
  "imagen de la capa: HTTP {0}": "layer image: HTTP {0}",
  "Capa en el mapa… ({0})": "Layer on the map… ({0})",
  "Ficha rápida": "Quick sheet",

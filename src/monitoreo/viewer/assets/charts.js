@@ -390,7 +390,7 @@ MO.chart = (() => {
 		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
 		const domain = [L('Below the usual', 'Por debajo de lo habitual'), L('Above the usual', 'Por encima de lo habitual')];
 		const colours = Array.isArray(result.colours) && result.colours.length === 2 ? result.colours :
-			[MO.css('--series-other'), MO.css('--series-1')];
+			[MO.css('--below'), MO.css('--above')];  // brown and teal, as the PNG and the other tools (trends.SIGNS)
 		const color = {field: 'sign', type: 'nominal', scale: {domain, range: colours}, legend: {title: null, orient: 'top'}};
 		const low = data.some((r) => r.low);  // the outline of every bar, and no fill in the hollow ones
 		const monthly = result.step === 'monthly';
@@ -700,22 +700,25 @@ MO.chart = (() => {
 			resolve: {scale: {y: 'independent'}}};
 	}
 
-	// A profile along a line (transect): the variable against the distance, over the elevation in grey
+	// A profile along a line (transect): the variable against the distance, over the elevation in grey (not over the
+	// sea, where it is 0 in the whole line: charts.flat_at_sea_level)
 	function transectSpec(rows, result) {
 		const data = rows.map((r) => ({...r, km: r.distance_m / 1000}));
+		const high = rows.some((r) => Number.isFinite(r.elevation) && r.elevation !== 0);
+		const across = {field: 'km', type: 'quantitative', title: L('Distance along the line (km)', 'Distancia a lo largo de la línea (km)')};
 		return {
 			data: {values: data}, width: 'container', height: 260, resolve: {scale: {y: 'independent'}},
 			layer: [
-				{mark: {type: 'area', color: '#bdbdbd', opacity: 0.5},
-					encoding: {x: {field: 'km', type: 'quantitative', title: L('Distance along the line (km)', 'Distancia a lo largo de la línea (km)')},
+				...(high ? [{mark: {type: 'area', color: '#bdbdbd', opacity: 0.5},
+					encoding: {x: across,
 						y: {field: 'elevation', type: 'quantitative', title: COLUMNS.elevation, axis: {orient: 'right'},
-							scale: {zero: false}}}},
+							scale: {zero: false}}}}] : []),
 				{mark: {type: 'line', point: true, color: '#1f77b4'},
-					encoding: {x: {field: 'km', type: 'quantitative'},
+					encoding: {x: across,
 						y: {field: 'value', type: 'quantitative', title: axisTitle(result, COLUMNS.value),
 							scale: {zero: false}},
 						tooltip: [{field: 'km', title: 'km', format: '.2f'}, {field: 'value', title: COLUMNS.value, format: '.4~g'},
-							{field: 'elevation', title: COLUMNS.elevation, format: '.0f'}]}},
+							...(high ? [{field: 'elevation', title: COLUMNS.elevation, format: '.0f'}] : [])]}},
 			],
 		};
 	}

@@ -13,6 +13,11 @@ region (STRETCH), each map with its own: the map of each step of a series and ea
 (frame_ranges). The user can give other percentiles, or the minimum and the maximum (vmin, vmax). The maps of classes
 (land cover, ecoregions, burn severity) keep the colour of each class.
 
+The variables of the catalog that spread over several orders of magnitude (log_ramp: the chlorophyll of the ocean
+colour, log-normal in the sea: Campbell 1995, doi 10.1029/95JC00458) have their colours on a logarithmic scale when the
+range of the map is wide (is_log): the values of the pixels do not change, only the colours, which log_colours spreads
+so that any tool that paints a palette evenly between two values (Earth Engine, QGIS, a web map) shows them so.
+
 The PNG previews (thumbnail) are computed by Earth Engine in a single request, which has to end in some minutes. Data
 coarser than the pixels of the preview are computed on their own grid (coarse): the mean of 25 years of daily MODIS
 (1 km) over an island of 40 km took more than 5 minutes at 768 pixels, and Earth Engine answered HTTP Error 400.
@@ -33,6 +38,8 @@ DEFAULT_PALETTE = ['000080', '0000FF', '0080FF', '00FFFF', '80FFFF', 'FFFFFF', '
 STRETCH = (1, 99)  # percentiles of the values of a map between which its colour ramp is stretched (default)
 RGB_STRETCH = (2, 98)  # percentiles of the reflectance of the true colour between which it is stretched
 RGB_RANGE = (0.0, 0.3)  # the reflectance of the true colour when it is not computed (quick) or cannot be
+LOG_RATIO = 10  # a map of a variable with log_ramp has a logarithmic ramp when its maximum is this many times its minimum
+LOG_COLOURS = 50  # colours of the palette of a logarithmic ramp (see log_colours)
 PREVIEW_PIXELS = 768  # width or height of the PNG previews
 PREVIEW_TIMEOUT = 300  # seconds that Earth Engine has to make a PNG preview
 
@@ -40,6 +47,44 @@ PREVIEW_TIMEOUT = 300  # seconds that Earth Engine has to make a PNG preview
 def ramp(entry=None, colours=None):
 	"""Colours (hex, without #) of the ramp of a catalog ENTRY (pm), or COLOURS, or DEFAULT_PALETTE."""
 	return [str(c).lstrip('#') for c in (colours or (entry or {}).get('pm') or DEFAULT_PALETTE)]
+
+
+def is_log(entry, vmin, vmax, palette=None):
+	"""Whether the colours of a map of the catalog ENTRY from VMIN to VMAX are on a logarithmic scale: a variable with
+	log_ramp, both ends above 0 and the maximum LOG_RATIO times the minimum or more (one order of magnitude). Not with a
+	PALETTE of the user, which is painted as it was given."""
+	return bool((entry or {}).get('log_ramp') and not palette and vmin is not None and vmax is not None
+	            and vmin > 0 and vmax >= LOG_RATIO * vmin)
+
+
+def _colour_at(palette, t):
+	"""The colour (hex) at T (0 to 1) of PALETTE, whose colours are evenly spaced (as Earth Engine interpolates it)."""
+	x = max(0.0, min(1.0, t)) * (len(palette) - 1)
+	i = min(int(x), max(len(palette) - 2, 0))
+	a, b = palette[i].lstrip('#'), palette[min(i + 1, len(palette) - 1)].lstrip('#')
+	return ''.join(f'{int(int(a[k:k + 2], 16) + (int(b[k:k + 2], 16) - int(a[k:k + 2], 16)) * (x - i) + 0.5):02x}'
+	               for k in (0, 2, 4))
+
+
+def log_colours(palette, vmin, vmax, n=LOG_COLOURS):
+	"""N colours evenly spaced from VMIN to VMAX (as Earth Engine, QGIS or a web map paint a palette) that show PALETTE on
+	a logarithmic scale: the colour of a value v is that of PALETTE at log(v / VMIN) / log(VMAX / VMIN)."""
+	span = math.log(vmax / vmin)
+	return [_colour_at(palette, math.log((vmin + (vmax - vmin) * i / (n - 1)) / vmin) / span) for i in range(n)]
+
+
+def legend_colours(palette, vmin, vmax, n=LOG_COLOURS):
+	"""The colours of the bar of a map whose PALETTE is that of log_colours, on a logarithmic axis from VMIN to VMAX: N,
+	evenly spaced in it. They are those that the map paints for each value, read from its palette."""
+	ratio = vmax / vmin
+	return [_colour_at(palette, (vmin * ratio ** (i / (n - 1)) - vmin) / (vmax - vmin)) for i in range(n)]
+
+
+def ramp_between(entry, vmin, vmax, palette=None):
+	"""(the colours of a map of the catalog ENTRY from VMIN to VMAX, or PALETTE; whether they are on a logarithmic
+	scale: see is_log)."""
+	colours, log = ramp(entry, palette), is_log(entry, vmin, vmax, palette)
+	return (log_colours(colours, vmin, vmax) if log else colours), log
 
 
 def check_percentiles(percentiles, default=None):
@@ -65,11 +110,11 @@ def _reducer(lo_p, hi_p):
 	return ee.Reducer.percentile([lo_p, hi_p], ['lo', 'hi'])
 
 
-def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, symmetric=False):
+def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, symmetric=False, log=False):
 	"""How a colour ramp was stretched, for the legend and the README: {'method' ('percentiles', 'given', 'catalog' or
 	'mixed': one end given), 'percentiles' ([lo, hi], when they were used), 'given' ('min' or 'max', when mixed),
 	'catalog' (mixed: the other end from the range of the catalog), 'symmetric' (around 0, up to the largest of the
-	percentiles in absolute value: trends and differences), 'over' (COMPUTED: what the percentiles are of), 'text'}
+	percentiles in absolute value: trends and differences), 'log' (LOG: on a logarithmic scale, see is_log), 'over' (COMPUTED: what the percentiles are of), 'text'}
 	(see stretch_text)."""
 	lo_p, hi_p = percentiles
 	if vmin_given and vmax_given:
@@ -86,6 +131,8 @@ def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, sym
 		out = {'method': 'percentiles', 'percentiles': [lo_p, hi_p]}
 	if symmetric and out.get('percentiles'):
 		out['symmetric'] = True
+	if log:
+		out['log'] = True
 	if computed is not None:
 		out['over'] = computed
 	out['text'] = stretch_text(out)
@@ -96,9 +143,18 @@ CATALOG_TEXT = ('the range of the variable in the catalog of MonitorEO (the perc
                 'quick map, or Earth Engine could not compute them)')
 
 
+LOG_TEXT = ', on a logarithmic scale'
+
+
 def stretch_text(stretch):
 	"""The range of a colour ramp in words, from STRETCH (see stretch_of), e.g. «stretched between the percentiles 1
-	and 99 of the values of the map over the region»; '' without it."""
+	and 99 of the values of the map over the region», and that its scale is logarithmic if it is; '' without it."""
+	text = _range_text(stretch)
+	return text + LOG_TEXT if text and stretch.get('log') else text
+
+
+def _range_text(stretch):
+	"""The range of stretch_text, without its scale."""
 	if not isinstance(stretch, dict):
 		return ''
 	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
@@ -141,7 +197,8 @@ def vis_params(image, region_geom, entry=None, scale=None, vmin=None, vmax=None,
 	"""Colour ramp of a single band image ('value'): from the PERCENTILES (by default STRETCH, 1 and 99) of the image
 	over REGION_GEOM, or VMIN and VMAX (either of them, the other end from its percentile), with the palette of the
 	catalog entry ENTRY (pm) or PALETTE. Without COMPUTE, or if Earth Engine cannot compute them (big regions and long
-	periods run out of memory), the range of ENTRY. With DESCRIBE, (the ramp, how it was stretched: see stretch_of)."""
+	periods run out of memory), the range of ENTRY. The colours of a variable that spreads over orders of magnitude are
+	on a logarithmic scale in a wide range (see is_log). With DESCRIBE, (the ramp, how it was stretched: see stretch_of)."""
 	lo_p, hi_p = check_percentiles(percentiles)
 	catalog = False
 	if vmin is None or vmax is None:
@@ -165,9 +222,10 @@ def vis_params(image, region_geom, entry=None, scale=None, vmin=None, vmax=None,
 	else:
 		given = (True, True)
 	vmin, vmax = ordered(vmin, vmax, given)
-	vis = {'min': float(vmin), 'max': float(vmax), 'palette': ramp(entry, palette)}
+	colours, log = ramp_between(entry, vmin, vmax, palette)
+	vis = {'min': float(vmin), 'max': float(vmax), 'palette': colours}
 	if describe:
-		return vis, stretch_of(None, (lo_p, hi_p), *given, catalog=catalog)
+		return vis, stretch_of(None, (lo_p, hi_p), *given, catalog=catalog, log=log)
 	return vis
 
 

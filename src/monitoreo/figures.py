@@ -16,6 +16,8 @@ import math
 import os
 import textwrap
 
+from .maps import legend_colours
+
 FORMATS = ('.png', '.pdf', '.svg')
 KM_PER_DEGREE = 111.32  # of latitude, and of longitude at the equator
 CREDIT_LINE = 5.5 * 1.25 / 72  # inches of a line of the credits (5.5 points)
@@ -45,6 +47,21 @@ def nice(x):
 	return max(m * k for m in (1, 2, 5) if m * k <= x)
 
 
+def log_values(vmin, vmax, most=7):
+	"""The values written on a logarithmic colour ramp from VMIN to VMAX: its 1, 2 and 5 × 10^k, or only the 1 × 10^k if
+	they are more than MOST."""
+	tens = range(math.floor(math.log10(vmin)), math.ceil(math.log10(vmax)) + 1)
+	every = [float(f'{m}e{k}') for k in tens for m in (1, 2, 5) if vmin <= float(f'{m}e{k}') <= vmax]
+	return every if len(every) <= most else [v for v in every if float(f'{v:e}'.split('e')[0]) == 1]
+
+
+def log_ticks(bar, vmin, vmax):
+	"""Write the values of log_values on the colour bar BAR (matplotlib), as numbers and not as powers of 10."""
+	values = log_values(vmin, vmax)
+	bar.set_ticks(values, labels=[f'{v:g}' for v in values])
+	bar.ax.minorticks_off()
+
+
 def scale_bar(bounds, share=0.25):
 	"""(length in km, length in degrees of longitude) of a scale bar of about SHARE of the width of BOUNDS, at their
 	mean latitude."""
@@ -69,15 +86,15 @@ def degrees(x, axis, digits=2):
 	return f'{abs(x):.{digits}f}° {sign}'
 
 
-def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=300, width=7.0, classes=None):
+def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=300, width=7.0, classes=None, log=False):
 	"""Write to PATH (.png, .pdf or .svg) the figure of the map PNG (bytes of a thumbnail of Earth Engine of BOUNDS,
 	[w, s, e, n], in EPSG:4326) coloured with VIS ({'min', 'max', 'palette'}), with its grid, scale bar, north arrow,
 	colour ramp with UNIT, TITLE and CREDITS (lines); with CLASSES ([{'value', 'label', 'color'}], those of a categorical
-	layer), the legend of the classes instead of the colour ramp (at most LEGEND_CLASSES, then how many more). Returns
-	PATH."""
+	layer), the legend of the classes instead of the colour ramp (at most LEGEND_CLASSES, then how many more). With LOG, the
+	palette of VIS is that of maps.log_colours and the colour ramp has a logarithmic axis. Returns PATH."""
 	from matplotlib.backends.backend_agg import FigureCanvasAgg
 	from matplotlib.colorbar import ColorbarBase
-	from matplotlib.colors import LinearSegmentedColormap, Normalize
+	from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize
 	from matplotlib.figure import Figure
 	from matplotlib.image import imread
 	from matplotlib.patches import Rectangle
@@ -138,8 +155,12 @@ def map_figure(png, bounds, vis, unit='', title='', credits=(), path=None, dpi=3
 		           ncol=min(3, len(handles)), frameon=False, handlelength=1.2, columnspacing=1.2)
 	else:  # the colour ramp, under the map
 		cax = fig.add_axes([0.25, bottom - 0.62 / height, 0.56, 0.16 / height])
-		cmap = LinearSegmentedColormap.from_list('ramp', ['#' + str(c).lstrip('#') for c in vis['palette']])
-		bar = ColorbarBase(cax, cmap=cmap, norm=Normalize(vis['min'], vis['max']), orientation='horizontal')
+		colours = legend_colours(vis['palette'], vis['min'], vis['max']) if log else vis['palette']
+		cmap = LinearSegmentedColormap.from_list('ramp', ['#' + str(c).lstrip('#') for c in colours])
+		norm = LogNorm if log else Normalize  # on a logarithmic scale, see maps.is_log
+		bar = ColorbarBase(cax, cmap=cmap, norm=norm(vis['min'], vis['max']), orientation='horizontal')
+		if log:
+			log_ticks(bar, vis['min'], vis['max'])
 		bar.ax.tick_params(labelsize=7)
 		if unit:
 			bar.set_label(unit, fontsize=8)

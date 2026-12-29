@@ -36,8 +36,10 @@ def _outputs():
 
 
 def path_of(path):
-	"""The file of the parameters of the file PATH of a result: <file without extension>.parameters.json."""
-	return os.path.splitext(path)[0] + SUFFIX
+	"""The file of the parameters of the file PATH of a result: <file without extension>.parameters.json, or
+	<file>.parameters.json if it is there (that of a file with the name of another one: see readme.readme_path)."""
+	own = str(path) + SUFFIX
+	return own if os.path.exists(own) else os.path.splitext(path)[0] + SUFFIX
 
 
 def make(analysis, args):

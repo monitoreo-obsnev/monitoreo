@@ -14,7 +14,7 @@ import types
 
 import pytest
 
-from monitoreo import maps
+from monitoreo import catalog, maps
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 node = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
@@ -58,6 +58,7 @@ var vis = input.vis.map(function (v) { return mo.visParams(v[0], v[1], null, v[2
 process.stdout.write(JSON.stringify({checks: checks, vis: vis, rgb: mo.checkPercentiles(null, mo.RGB_STRETCH)}));
 """
 
+CHLOROPHYLL = {'minp': 0, 'maxp': 100, 'log_ramp': True, 'pm': catalog.find('Chl-a', 'Modis')['pm']}
 VIS = [  # [percentiles, entry, vmin, vmax]
 	[{'value_lo': 0.12, 'value_hi': 0.63}, {'minp': 0, 'maxp': 1}, None, None],
 	[{'value_lo': 0.12, 'value_hi': 0.63}, {'minp': 0, 'maxp': 1}, 0.0, None],
@@ -65,6 +66,10 @@ VIS = [  # [percentiles, entry, vmin, vmax]
 	[{'value_lo': None, 'value_hi': None}, {'minp': -1, 'maxp': 1}, None, None],  # without pixels: the catalog
 	[{}, {'minp': -1, 'maxp': 1}, None, 0.2],
 	[{'value_lo': 0.3, 'value_hi': 0.3}, None, None, None],
+	[{'value_lo': 0.11, 'value_hi': 7.3}, CHLOROPHYLL, None, None],  # on a logarithmic scale (maps.is_log)
+	[{'value_lo': 0.2, 'value_hi': 1.9}, CHLOROPHYLL, None, None],  # a narrow range: linear
+	[{'value_lo': 0.2, 'value_hi': 1.9}, CHLOROPHYLL, 0.05, 20],
+	[{'value_lo': 0, 'value_hi': 30}, CHLOROPHYLL, None, None],  # no logarithm of 0
 ]
 
 

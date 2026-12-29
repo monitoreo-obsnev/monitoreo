@@ -54,7 +54,7 @@ from monitoreo import (__released__, __version__, about, areas, catalog, communi
                        municipalities, references, seas, sensors, services)
 
 FIELDS = ['ref', 'type', 'type_en', 'index', 'vname', 'vname_en', 'sensor', 'col', 'm', 'tr', 'dr', 'unit', 'ft',
-          'scale', 'offset', 'minp', 'maxp', 'pm', 'large_areas', 'sea', 'two_periods', 'metric', 'axis', 'static',
+          'scale', 'offset', 'minp', 'maxp', 'pm', 'log_ramp', 'large_areas', 'sea', 'two_periods', 'metric', 'axis', 'static',
           'band', 'terrain', 'image_asset', 'theme', 'classes',  # classes: the key of the table of a categorical layer
           'circular',  # circular: an angle (ASPECT), whose conditions of where with min greater than max go across 0
           'product', 'hours',  # the QA of another product (the night LST of MODIS), the solar hours kept (ECOSTRESS)

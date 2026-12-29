@@ -364,15 +364,22 @@ def zones_png(rows, stats, path=None, title=None, ylabel=None, xlabel=None, dpi=
 	return _png(fig, path)
 
 
+def flat_at_sea_level(rows):
+	"""Whether the elevation of every segment of ROWS (of transect) is 0: a line over the sea, whose elevation says
+	nothing."""
+	z = [r['elevation'] for r in rows if r.get('elevation') is not None]
+	return bool(z) and not any(z)
+
+
 def transect_png(rows, path=None, title=None, ylabel=None, dpi=120, source=None):
 	"""PNG (bytes) of a profile along a line (ROWS of transect: distance_m, value, elevation): the variable against the
-	distance, and the elevation in grey on a second axis."""
+	distance, and the elevation in grey on a second axis (not over the sea: see flat_at_sea_level)."""
 	from matplotlib.figure import Figure
 
 	fig = Figure(figsize=(9, 4.2), dpi=dpi)
 	ax = fig.add_subplot()
 	x = [r['distance_m'] / 1000 for r in rows]
-	if any(r.get('elevation') is not None for r in rows):
+	if any(r.get('elevation') is not None for r in rows) and not flat_at_sea_level(rows):
 		ax2 = ax.twinx()
 		z = [r['elevation'] if r.get('elevation') is not None else float('nan') for r in rows]
 		ax2.fill_between(x, z, min((v for v in z if v == v), default=0), color='#bdbdbd', alpha=0.5, linewidth=0)

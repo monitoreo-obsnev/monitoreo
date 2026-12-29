@@ -39,6 +39,9 @@ def _drawn(monkeypatch, tmp_path, bounds, credits=('Contains modified Copernicus
 	vis = {'min': 0.1, 'max': 0.8, 'palette': ['ff0000', '00ff00']}
 	figures.map_figure(buf.getvalue(), figures.padded(bounds), vis, 'NDVI', 'NDVI', list(credits),
 	                   str(tmp_path / 'map.png'), dpi=100, width=width)
+	# laid out again at its own dpi, that of matplotlibrc (200 in some computers): the arrow keeps its place of the last
+	# drawing, that of the file (100 dpi), and the N and the frame are measured at the dpi of the figure
+	drawn[-1].draw_without_rendering()
 	return drawn[-1]
 
 
@@ -76,10 +79,12 @@ def test_the_credits_have_their_room(monkeypatch, tmp_path, bounds):
 	assert box.y1 < ramp.y0 and box.y1 < the_map.y0 and box.y0 >= 0, (box, ramp, the_map)
 
 
-def test_the_north_arrow_of_a_very_wide_map(monkeypatch, tmp_path):
+@pytest.mark.parametrize('dpi', [100, 200])  # figure.dpi of matplotlibrc
+def test_the_north_arrow_of_a_very_wide_map(monkeypatch, tmp_path, dpi):
 	# the north arrow has the same size on the page in a strip of 15:1 (a coast) as in any map, with the N above it,
 	# readable, and both on the map
 	sizes = []
+	monkeypatch.setitem(pytest.importorskip('matplotlib').rcParams, 'figure.dpi', dpi)
 	for bounds in ([-3.6, 37.0, -2.6, 37.2], [-10, 36, 5, 37]):
 		fig = _drawn(monkeypatch, tmp_path, bounds)
 		renderer, ax = fig.canvas.get_renderer(), fig.axes[0]
