@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, areas, assets, catalog, fire, perimeters, references, sensors, services
+from . import __version__, areas, assets, catalog, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
@@ -258,7 +258,8 @@ th, td { border-bottom: 1px solid var(--line); padding: 3px 6px; text-align: rig
 th { background: var(--soft); }
 th:first-child, td:first-child, td.text { text-align: left; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: .85em; }
-.legend .bar { height: 12px; width: 220px; border: 1px solid var(--line); }
+.legend .bar { height: 12px; width: 220px; border: 1px solid var(--line); display: flex; }
+.legend .bar i { margin: auto; padding: 0 3px; background: #fff; color: #222; font: 9px/11px sans-serif; }
 .legend.classes { flex-wrap: wrap; gap: 4px 14px; }
 .legend .class { display: inline-flex; align-items: center; gap: 5px; }
 .legend .how { opacity: .75; }
@@ -893,6 +894,8 @@ def item_facts(tool, args, result=None, names=None):
 			facts.append(('Zones', f"{zone_name(z)}, cut at {', '.join(f'{b:g}' for b in classes_of(z.get('breaks')))}"
 			                       + (f" ({z.get('metric') or 'mean'} of {period_text(*z['period'])})" if z.get('period')
 			                          else '')))
+	if tool == 'transect' and result.get('rows') and not any('elevation' in r for r in result['rows']):
+		facts.append(('Elevation', '0 m in the whole line (the sea): left out of the table and the chart'))
 	if tool == 'transect' and result.get('length_m'):
 		from .services import transect_line
 		try:  # the points of the line, whatever its form (a list of points, its JSON text, a GeoJSON LineString)
@@ -1624,14 +1627,43 @@ def _legend(result, es=None):
 	if not result.get('palette'):
 		text = result.get('text') and (es.legend(result['text']) if es else result['text'])
 		return f'<figcaption class="legend">{_e(text)}{_how(result, es)}</figcaption>' if text else ''
-	colours = ', '.join(f'#{c.lstrip("#")}' for c in result['palette'])
+	middle = bar_middle(result)
 	unit = unit_text(result.get('unit'))
-	low, high = _num(result.get('min')), _num(result.get('max'))
+	low, high, middle = _num(result.get('min')), _num(result.get('max')), _num(middle) if middle else ''
 	if es:
-		unit, low, high = es.unit(unit or ''), es.number(low), es.number(high)
+		unit, low, high, middle = es.unit(unit or ''), es.number(low), es.number(high), es.number(middle)
+	high += f' {_e(unit)}' if unit else ''
+	if frames_log(result):  # the bar of each frame is in the frame: one for all of them would not be true
+		return f'<figcaption class="legend"><span>{low} – {high}</span>{_how(result, es)}</figcaption>'
+	colours = ', '.join(f'#{c.lstrip("#")}' for c in bar_colours(result))
 	return (f'<figcaption class="legend"><span>{low}</span>'
-	        f'<span class="bar" style="background: linear-gradient(to right, {colours})"></span>'
-	        f'<span>{high}{" " + _e(unit) if unit else ""}</span>{_how(result, es)}</figcaption>')
+	        f'<span class="bar" style="background: linear-gradient(to right, {colours})">'
+	        f'{f"<i>{middle}</i>" if middle else ""}</span><span>{high}</span>{_how(result, es)}</figcaption>')
+
+
+def _log(result):
+	"""Whether the colours of the map RESULT are on a logarithmic scale (its stretch, see maps.is_log)."""
+	st = result.get('stretch')
+	return isinstance(st, dict) and bool(st.get('log')) and (result.get('min') or 0) > 0
+
+
+def frames_log(result):
+	"""Whether RESULT is an animation whose frames have each its own range, some on a logarithmic scale
+	(maps.frame_stretch): no single bar has their colours."""
+	st = result.get('stretch')
+	return isinstance(st, dict) and bool(st.get('log_frames'))
+
+
+def bar_colours(result):
+	"""The colours of the bar of the legend of the map RESULT, evenly spaced: its palette, or with a logarithmic scale
+	those of its values on a logarithmic axis (maps.legend_colours)."""
+	return maps.legend_colours(result['palette'], result['min'], result['max']) if _log(result) else result['palette']
+
+
+def bar_middle(result):
+	"""The value in the middle of the bar of a map with a logarithmic scale (the geometric mean of its ends), which tells
+	it from a linear one; None with a linear scale."""
+	return math.sqrt(result['min'] * result['max']) if _log(result) else None
 
 
 def _how(result, es=None):

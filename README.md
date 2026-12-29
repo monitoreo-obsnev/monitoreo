@@ -131,6 +131,13 @@ Earth Engine app, which gives it its version and date.
 - **Earth Engine app** (fix): The pasted parameters of a variable that measures water, without `quality`, no longer turn the water filter on, which left it without data.
 - **All tools** (fix): The chlorophyll-a is written «Chlorophyll-a concentration» (it was «Chlorophylla»), and the catalog gives the last day of the data of MODIS (30 November 2025 those of Aqua, 29 November 2025 those of Terra), not «now».
 - **Field app**: Version 0.5.17, with the changes above.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The chlorophyll a (Chl-a) has a ramp from light to dark green, safe for colour blindness, and the maps of MODIS with a wide range (10 times or more) have their colours on a logarithmic scale, which the legend says: the open sea is no longer one colour.
+- **Results viewer** (fix): The anomalies are brown and teal, as in the other tools, not red and blue.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two results with the same name but for the extension (map.tif and map.pdf) keep each its README and its parameters: the second one no longer overwrites those of the first.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): A profile over the sea has no empty axis of elevation.
+- **Results viewer** (fix): A report about a sea, an ecoregion, a biome or a municipality has its name, not «Region».
+- **Python package, Command line, MCP server, Assistant, R package**: A variable that is not in the catalog gets the closest ones, by their name in English or in Spanish: «Clorofila» suggests Chl-a.
+- **Command line** (fix): A mistyped option shows the usage of its command, not that of the whole program, and suggests the closest one; `monitoreo ... | head` ends without a traceback; the line of `image` names its README and its parameters.
 - **Assistant** (fix): A trend map asked for with an FDR or a p-value opens with only its significant pixels, warns when there is none, and the answer no longer says that a map of all the pixels is filtered.
 - **Assistant** (fix): The map of a trend that is already in the results opens in that result, instead of repeating it as a new one.
 - **Assistant** (fix): The end date of the request stays as given; with a small model on the computer, a period without one goes up to the last image of the data, not beyond it.

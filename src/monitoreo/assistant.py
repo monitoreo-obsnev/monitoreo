@@ -2944,8 +2944,13 @@ class Assistant:
 			elif style and style.get('text'):  # the true colour of the images: the range of its reflectance
 				card['legend'] = {'text': style['text']}
 			elif style:
-				card['legend'] = {k: style.get(k) for k in ('min', 'max', 'palette')}
+				drawn = {**style, 'stretch': style.get('stretch') or result.get('stretch')}
+				card['legend'] = {'min': style.get('min'), 'max': style.get('max'), 'palette': report.bar_colours(drawn),
+				                  'middle': report.bar_middle(drawn)}
 				card['legend']['unit'] = report.unit_text(style.get('unit') or result.get('unit'))
+				if report.frames_log(drawn):  # the bar of each frame is in the animation
+					card['legend'].update(palette=None, text=f"{report._num(style.get('min'))} – {report._num(style.get('max'))} "
+					                                         f"{card['legend']['unit'] or ''}".rstrip())
 				card['legend']['stretch'] = stretch_text({**result, **style})
 				card['legend']['stretch_es'] = stretch_text({**result, **style}, 'es')
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
@@ -3030,7 +3035,8 @@ class Assistant:
 		elif result.get('none_significant'):
 			out['legend'] = {'text': report.NONE_SIGNIFICANT}
 		elif result.get('palette'):
-			out['legend'] = {**{k: result.get(k) for k in ('min', 'max', 'palette')},
+			out['legend'] = {'min': result.get('min'), 'max': result.get('max'), 'palette': report.bar_colours(result),
+			                 'middle': report.bar_middle(result),
 			                 'unit': report.unit_text(result.get('unit'), per_year='/ year' in str(result.get('unit'))),
 			                 'stretch': stretch_text(result), 'stretch_es': stretch_text(result, 'es')}
 			if metric:

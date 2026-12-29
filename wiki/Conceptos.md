@@ -319,6 +319,8 @@ que se dan son **orientativos**: dependen del lugar, la época y el sensor. Las 
     sin esa estandarización: daba unos 1,07 mg/m³ en todas partes, y esos valores no son comparables con los de ahora.
 - **Cuidado**: el producto de MODIS está pensado para el mar: en costas turbias, embalses y lagos sus valores son poco
   fiables, y con 4,6 km de píxel solo vale para masas de agua muy grandes.
+- **Colores**: de verde claro (poca) a verde muy oscuro (mucha), en escala logarítmica cuando el rango del mapa de MODIS
+  es amplio: ver [Colores de los mapas](#colores-de-los-mapas).
 - **MODIS: fechas, huecos y versiones** (las imágenes de las colecciones de Earth Engine, comprobadas el 28 de diciembre
   de 2026):
   - Los datos de Aqua acaban el 30 de noviembre de 2025 y los de Terra, el 29 de noviembre de 2025: un periodo posterior no
@@ -2025,6 +2027,21 @@ mantiene por defecto sus percentiles 2 y 98, de las tres bandas juntas
 - **Simétricos en torno a 0**: la pendiente de Sen y la z de una tendencia, y la diferencia de dos periodos, van de −m a
   m, con m el mayor de |p1| y |p99|, para que el 0 (sin cambio) quede en el color del centro. Con un solo extremo dado
   (`vmin` o `vmax`), el otro es su simétrico en torno a 0.
+- **Escala logarítmica de la clorofila**: la clorofila a del mar se reparte en varios órdenes de magnitud y su
+  distribución es aproximadamente log-normal ([Campbell, 1995](https://doi.org/10.1029/95JC00458)): con una escala lineal,
+  unas pocas aguas costeras muy ricas se llevan casi toda la rampa y el mar abierto queda de un solo color. En los mapas
+  de la `Chl-a` de MODIS cuyo máximo es al menos 10 veces su mínimo (los dos por encima de 0), los colores van en
+  **escala logarítmica**: multiplicar la concentración por un mismo número avanza lo mismo en la rampa. Cambian los
+  colores, nunca los valores. La leyenda y el resultado lo dicen («on a logarithmic scale»; `log` en `stretch`), y el
+  número en el centro de la barra es el que está a medio camino en esa escala (1 entre 0,1 y 10). Con un rango menor, con una
+  `palette` tuya, en la desviación típica y el coeficiente de variación, en las diferencias y en las tendencias, la
+  escala es lineal. En la `Chl-a` de Sentinel-2 también: su modelo puede dar valores negativos, que no tienen logaritmo.
+  La paleta que da el resultado tiene entre 50 y 256 colores, separados por igual en valor, para que cualquier programa la pinte
+  bien; por encima de unas 500 veces el mínimo, los valores más bajos tienen menos contraste del que les daría una escala
+  logarítmica exacta (la barra de la leyenda lo muestra tal como es).
+- **La rampa de la clorofila** (`Chl-a`) es *algae* de cmocean, de verde claro a verde muy oscuro ([Thyng et al.,
+  2016](https://doi.org/10.5670/oceanog.2016.66)): su claridad baja siempre y a pasos parecidos, así que el orden se lee
+  también sin distinguir el rojo del verde, o impreso en gris. La anterior iba de azul a naranja y a verde.
 - **Escalas fijas**: la tau de una tendencia (de −1 a 1) y su p-valor (de 0 a 0,1); los mapas de clases (usos del suelo,
   `ECOREGION`, `BIOME`: el color de cada clase), las clases de severidad de incendios (dNBR, RdNBR) y el estilo del
   GeoTIFF del RBR. La SCF y la SCD siguen el estiramiento como cualquier otra variable: para la escala completa de la
@@ -2600,7 +2617,8 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   de un incendio, a lo largo de un río), cortada en tramos de la misma longitud (100 por defecto, de al menos un píxel
   de los datos): cada tramo recibe la media de los píxeles que cruza (a menos de medio píxel de él) y la **elevación**
   media del DEM de Copernicus, para que el gráfico muestre juntas la variable y el relieve. No es para una capa
-  categórica: la media de unos códigos en un tramo no es una clase.
+  categórica: la media de unos códigos en un tramo no es una clase. Sobre el mar, donde la elevación es 0 en toda la
+  línea, el gráfico y la tabla no llevan elevación (tampoco la columna del CSV).
 
 ## Tendencias estacionales (Mann-Kendall y Sen)
 
@@ -3517,7 +3535,9 @@ el diagnóstico dice si el anillo sirve; si no sirve, la solución es cambiar el
 - **README**: junto a los ficheros de cada resultado, `<nombre>.README.txt`, para que se entiendan sin MonitorEO:
   qué se calculó y cómo, cada columna del CSV o banda del GeoTIFF con su unidad, los valores que faltan, la llamada que
   lo reproduce en Python y las referencias que hay que citar. Una receta (`download_variables`) escribe `README.txt`
-  en cada carpeta, con todos sus ficheros. La respuesta de cada herramienta da su ruta (`readme`); el asistente lo
+  en cada carpeta, con todos sus ficheros. Si dos resultados se llaman igual salvo por la extensión (`mapa.tif` y
+  `mapa.pdf`), el segundo lleva la suya (`mapa.pdf.README.txt` y `mapa.pdf.parameters.json`), y ninguno pisa al
+  otro. La respuesta de cada herramienta da su ruta (`readme`); el asistente lo
   enlaza y el plugin de QGIS lo guarda junto al CSV.
 - **Parámetros**: junto a los ficheros de cada resultado, `<nombre>.parameters.json`, los parámetros del análisis,
   para repetirlo en cualquier herramienta ([abajo](#parámetros-de-un-análisis)). La respuesta de cada herramienta da su

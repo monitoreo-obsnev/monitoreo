@@ -316,6 +316,8 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
     now.
 - **Beware**: the MODIS product is meant for the sea: on turbid coasts, reservoirs and lakes its values are unreliable,
   and with a 4.6 km pixel it is only valid for very large water bodies.
+- **Colours**: from light green (little) to a very dark green (much), on a logarithmic scale when the range of the map of
+  MODIS is wide: see [Colours of the maps](#colours-of-the-maps).
 - **MODIS: dates, gaps and versions** (the images of the Earth Engine collections, checked on 28 December 2026):
   - The data of Aqua end on 30 November 2025 and those of Terra on 29 November 2025: a later period has no data and the
     result warns of it.
@@ -1988,6 +1990,21 @@ and 98 by default, of the three bands together ([True colour](#true-colour-rgb-o
 - **Symmetric around 0**: Sen's slope and the z of a trend, and the difference of two periods, go from −m to m, with m
   the largest of |p1| and |p99|, so that 0 (no change) is the colour in the middle. With only one end given (`vmin` or
   `vmax`), the other one is its symmetric around 0.
+- **The logarithmic scale of the chlorophyll**: the chlorophyll a of the sea spreads over several orders of magnitude and
+  its distribution is about log-normal ([Campbell, 1995](https://doi.org/10.1029/95JC00458)): on a linear scale, a few very
+  rich coastal waters take almost the whole ramp and the open sea is left in one colour. In the maps of the `Chl-a` of
+  MODIS whose maximum is at least 10 times their minimum (both above 0), the colours are on a **logarithmic scale**:
+  multiplying the concentration by the same number moves the same along the ramp. The colours change, never the values.
+  The legend and the result say it («on a logarithmic scale»; `log` in `stretch`), and the number in the middle of the
+  bar is the one halfway on that scale (1 between 0.1 and 10). With a smaller range, with a `palette` of yours, in the
+  standard deviation and the coefficient of variation, in the differences and in the trends, the scale is linear. So is
+  that of the `Chl-a` of Sentinel-2: its model can give negative values, which have no logarithm. The palette of the
+  result has 50 to 256 colours, evenly spaced in value, so that any program paints it right; beyond about 500 times the
+  minimum, the lowest values have less contrast than an exact logarithmic scale would give them (the bar of the legend
+  shows it as it is).
+- **The ramp of the chlorophyll** (`Chl-a`) is *algae* of cmocean, from light green to a very dark green ([Thyng et al.,
+  2016](https://doi.org/10.5670/oceanog.2016.66)): its lightness always goes down, in similar steps, so that its order is
+  read also without telling red from green, or printed in grey. The former one went from blue to orange and to green.
 - **Fixed scales**: the tau of a trend (−1 to 1) and its p-value (0 to 0.1); the maps of classes (land cover,
   `ECOREGION`, `BIOME`: the colour of each class), the burn severity classes (dNBR, RdNBR) and the style of the RBR
   GeoTIFF. The SCF and the SCD follow the stretch like any other variable: for the whole scale of the SCF, 0 to 100 %,
@@ -2551,7 +2568,8 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   river), cut in segments of the same length (100 by default, at least a pixel of the data long): each segment gets the
   mean of the pixels it crosses (within half a pixel of it) and the mean **elevation** of the Copernicus DEM, so that
   the chart shows the variable and the relief together. Not for a categorical layer: the mean of codes over a segment
-  is no class.
+  is no class. Over the sea, where the elevation is 0 in the whole line, the chart and the table have no elevation (nor
+  the CSV its column).
 
 ## Seasonal trends (Mann-Kendall and Sen)
 
@@ -3456,7 +3474,9 @@ diagnostic says whether the ring serves; if it does not, the remedy is to change
 - **README**: next to the files of each result, `<name>.README.txt`, so that they can be understood without
   MonitorEO: what was computed and how, each column of the CSV or band of the GeoTIFF with its unit, the missing values,
   the call that reproduces it in Python and the references to cite. A recipe (`download_variables`) writes
-  `README.txt` in each folder, with every file. The answer of each tool gives its path (`readme`); the assistant links
+  `README.txt` in each folder, with every file. If two results have the same name but for the extension (`map.tif` and
+  `map.pdf`), the second one keeps its own (`map.pdf.README.txt` and `map.pdf.parameters.json`), and neither overwrites
+  the other. The answer of each tool gives its path (`readme`); the assistant links
   it and the QGIS plugin saves it next to the CSV.
 - **Parameters**: next to the files of each result, `<name>.parameters.json`, the parameters of the analysis, to
   repeat it in any tool ([below](#parameters-of-an-analysis)). The answer of each tool gives its path (`parameters`).

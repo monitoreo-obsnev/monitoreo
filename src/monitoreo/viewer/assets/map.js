@@ -37,6 +37,18 @@ MO.map = (() => {
 		return ['interpolate', ['linear'], v, ...L.palette.flatMap((c, k) => [L.min + (L.max - L.min) * k / (n - 1), rgba(c)])];
 	}
 
+	// The colours of the bar of the legend L, evenly spaced: its palette, or on a logarithmic scale (L.log) the colours
+	// that the map paints at values evenly spaced on a logarithmic axis (maps.legend_colours)
+	function barColours(L) {
+		if (!L.log) return L.palette;
+		const n = L.palette.length, rgb = L.palette.map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+		return L.palette.map((c, k) => {
+			const v = L.min * Math.pow(L.max / L.min, k / (n - 1));
+			const x = Math.min(Math.max((v - L.min) / (L.max - L.min), 0), 1) * (n - 1), i = Math.min(Math.floor(x), n - 2);
+			return `rgb(${rgb[i].map((a, j) => Math.round(a + (rgb[i + 1][j] - a) * (x - i))).join(',')})`;
+		});
+	}
+
 	function style(result, band, dim) {
 		const names = result.bands.map((b) => b.name);
 		let c = colour(band, names.indexOf(band.name) + 1);
@@ -57,6 +69,7 @@ MO.map = (() => {
 		} else {
 			const ticks = [L.min, L.max];
 			if (L.min < 0 && L.max > 0) ticks.splice(1, 0, 0);
+			if (L.log) ticks.splice(1, 0, Math.sqrt(L.min * L.max));  // the middle of a logarithmic axis
 			// the values beyond the ends of the ramp have the colours of the ends (but τ goes from -1 to 1)
 			const label = (v, i) => {
 				const s = MO.num(v, 3);
@@ -64,7 +77,7 @@ MO.map = (() => {
 				return i === 0 ? `≤ ${s}` : `≥ ${s}`;
 			};
 			items.push(el('div', {class: 'legend-ramp'},
-				el('div', {class: 'legend-bar', style: `background:linear-gradient(to right,${L.palette.join(',')})`}),
+				el('div', {class: 'legend-bar', style: `background:linear-gradient(to right,${barColours(L).join(',')})`}),
 				el('div', {class: 'legend-ticks'}, ticks.map((v, i) => el('span', {}, band.name === 'p_value' && i === 0 ? '0' : label(v, i))))));
 			// how the range of the colours was computed (percentiles 1 and 99 of the values, or given by the user)
 			if (L.how) items.push(el('div', {class: 'legend-how'}, `${T('Colours', 'Colores')}: ${L.how}`));

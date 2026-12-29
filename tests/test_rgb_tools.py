@@ -64,7 +64,8 @@ def test_the_command_line_writes_the_true_colour(downloads, capsys, tmp_path):
 	assert (call['metric'], call['temporal'], call['interannual'], call['where']) == (None, 'period', 'mean', None)
 	out = capsys.readouterr()
 	assert out.out == (f'{rgb}: NDVI Sentinel-2 | 2021-06-01 / 2021-06-30 (median), true colour | 60 x 40 pixels of '
-	                   '30 m | 6 images | bands red, green, blue | reflectance 0.01234 to 0.3104 (p2-p98)\n')
+	                   '30 m | 6 images | bands red, green, blue | reflectance 0.01234 to 0.3104 (p2-p98)'
+	                   f' | README {rgb}.README.txt\n')
 	assert '1/1 tiles' in out.err
 
 
@@ -85,7 +86,7 @@ def test_the_command_line_writes_both_on_the_same_grid(downloads, capsys, tmp_pa
 	       ('max', 'annual', 'median', ABOVE)
 	lines = capsys.readouterr().out.splitlines()
 	assert lines[0] == (f'{tif}: NDVI Landsat | 2021-06-01 / 2021-06-30 (max) | 60 x 40 pixels of 20 m | 6 images | '
-	                    'p1-p99 0.1234 to 0.8 [unitless]')
+	                    'p1-p99 0.1234 to 0.8 [unitless]' f' | README {tif}.README.txt')
 	assert lines[1].startswith(f'{rgb}: NDVI Landsat | 2021-06-01 / 2021-06-30 (max), true colour | 60 x 40 pixels of '
 	                           '20 m | 6 images | bands red, green, blue | reflectance 0.01234 to 0.3104 (p2-p98)')
 	assert len(lines) == 2

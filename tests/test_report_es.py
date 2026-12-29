@@ -16,7 +16,7 @@ import pytest
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 sys.path.insert(0, os.path.join(ROOT, 'src'))
 
-from monitoreo import assistant, report, report_es, variable  # noqa: E402
+from monitoreo import assistant, maps, report, report_es, variable  # noqa: E402
 
 BOX = [-3.4, 37, -3.2, 37.1]
 NDVI = {'variable': 'NDVI', 'sensor': 'Modis', 'start': '2003-01-01', 'end': '2020-12-31', 'region': BOX}
@@ -81,6 +81,7 @@ CALLS = [
 	('area_by_class', {**NDVI, 'trend': True}, {}),
 	('area_by_class', {'variable': 'ECOREGION', 'sensor': 'RESOLVE', 'region': BOX}, {}),
 	('transect', {**NDVI, 'line': [[-3.4, 37], [-3.2, 37.1]]}, {'length_m': 21234.5, 'spacing': 250}),
+	('transect', {**NDVI, 'line': [[-4, 36.2], [-3.5, 36.3]]}, {'length_m': 45000, 'spacing': 250, 'rows': [{'distance_m': 0}]}),
 	('map_figure', NDVI, {}), ('rgb_map', S2, {'min': 0.01, 'max': 0.3}), ('download_rgb', S2, {}),
 	('burn_severity', FIRE, {'burned_ha': {'a': 1234.5}, 'perimeter_ha': {'a': 7166.7}, 'perimeter_patches': {'a': 26},
 	                         'burned_min': 0.1, 'min_ha': 1, 'perimeter_kept': 'the largest patch', 'offset': 0.0123}),
@@ -180,6 +181,18 @@ def test_the_report_in_spanish(tmp_path):
 	body = re.sub(r'<style>.*?</style>|<code>.*?</code>|<ol class="references">.*?</section>|<footer>.*', '', text, flags=re.S)
 	left = [t for t in re.findall(r'>([^<>]+)<', body) if ENGLISH.search(t)]
 	assert not left, left
+
+
+def test_the_legend_of_a_logarithmic_scale_in_spanish():
+	stretch = {'method': 'percentiles', 'percentiles': [1, 99], 'over': 'the values of the map over the region', 'log': True}
+	drawn = {'min': 0.15, 'max': 2.4, 'palette': ['ffffff', '000000'], 'unit': 'mg/m³', 'stretch': {
+		**stretch, 'text': maps.stretch_text(stretch)}}
+	text = report._legend(drawn, report_es)
+	assert '<i>0,6</i>' in text and '<span>0,15</span>' in text and '2,4' in text and 'en escala logarítmica' in text
+	assert not ENGLISH.search(re.sub('<.*?>', ' ', text)), text
+	frames = report._legend({**drawn, 'stretch': {**drawn['stretch'], 'log_frames': True}}, report_es)
+	assert '0,15 – 2,4' in frames and 'class="bar"' not in frames
+	assert '<i>0.6</i>' in report._legend(drawn) and 'on a logarithmic scale' in report._legend(drawn)
 
 
 def test_the_report_in_english_does_not_change(tmp_path):

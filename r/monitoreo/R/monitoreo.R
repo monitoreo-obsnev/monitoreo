@@ -2733,7 +2733,7 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
       maps$rgb_vis(out[[1]], out[[2]]$geometry(), res, vmin = vmin, vmax = vmax, percentiles = percentiles,
                    describe = TRUE)
     } else {
-      maps$vis_params(out[[1]], out[[2]]$geometry(), s$variable_entry(spec), res, vmin = vmin, vmax = vmax,
+      maps$vis_params(out[[1]], out[[2]]$geometry(), s$ramp_entry(spec), res, vmin = vmin, vmax = vmax,
                       percentiles = percentiles, describe = TRUE)
     }
     vis <- made[[1]]
@@ -2845,8 +2845,8 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
 #' @param line the line: a matrix or list of points \code{list(c(lon, lat), ...)}, or a GeoJSON LineString.
 #' @param spacing,points the length of the segments in metres, or their number (segments at least a pixel of the
 #'   data long: fewer on a line shorter than \code{points} pixels).
-#' @return A data.frame (distance_m, value, elevation, lon, lat) with the attributes title, unit, length_m, spacing,
-#'   csv, chart, references and credits (see \code{mo_references()}).
+#' @return A data.frame (distance_m, value, elevation, lon, lat; without elevation over the sea, where it is 0 in the
+#'   whole line) with the attributes title, unit, length_m, spacing, csv, chart, references and credits (see \code{mo_references()}).
 #' @references Wu, Q. (2020). geemap: A Python package for interactive mapping with Google Earth Engine. Journal of
 #'   Open Source Software, 5(51), 2305. \doi{10.21105/joss.02305}
 #' @examples

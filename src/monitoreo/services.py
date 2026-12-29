@@ -2938,7 +2938,8 @@ def map_figure(region, variable=None, sensor=None, start=None, end=None, metric=
 		f'Computed with MonitorEO in Google Earth Engine. {about.CITATION}']
 	name = _named(spec, metric)
 	path = path or _slug(f"figure_{_file_stem(variable, sensor, metric, start, end, source)}") + '.png'
-	figures.map_figure(png, bounds, vis, unit_text(_unit(spec)), title or name, credits, path, dpi, width, legend)
+	figures.map_figure(png, bounds, vis, unit_text(_unit(spec)), title or name, credits, path, dpi, width, legend,
+	                   log=bool((stretch or {}).get('log')))
 	if legend is not None:
 		return dict(file=path, min=None, max=None, palette=None, classes=legend, name=name, unit=_unit(spec),
 		            bounds=bounds, scale=res, dpi=int(dpi))
@@ -3036,10 +3037,12 @@ def spread(spec):
 def ramp_entry(spec):
 	"""The catalog entry of SPEC for the colour ramp of its map (None outside the catalog): its palette, and the
 	range of its values when Earth Engine cannot compute it, that of the variable or, for a spread (see spread), 0 to
-	100 % for the coefficient of variation and 0 to half the range of the variable for the standard deviation."""
+	100 % for the coefficient of variation and 0 to half the range of the variable for the standard deviation, never on
+	a logarithmic scale (maps.is_log): it is not the variable."""
 	entry = variable_entry(spec)
 	if entry is None or not spread(spec):
 		return entry
+	entry = dict(entry, log_ramp=False)
 	if catalog.is_cv(spec.get('metric'), _between(spec)):
 		return dict(entry, minp=0, maxp=100)
 	lo, hi = entry.get('minp'), entry.get('maxp')
@@ -3123,7 +3126,9 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 		          for lo, hi in ranges]
 		for v in visses:
 			v['min'], v['max'] = maps.ordered(v['min'], v['max'], (vmin is not None, vmax is not None), 'a frame')
-		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None)
+			v['palette'] = maps.ramp_between(entry, v['min'], v['max'], palette)[0]
+		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None, log=any(
+			maps.is_log(entry, v['min'], v['max'], palette) for v in visses))
 		vis = dict(default, min=min(v['min'] for v in visses), max=max(v['max'] for v in visses))
 	frames = animation.frames(col, regions, steps, metric, visses, res, bounds, dimensions, days)
 	pictures = animation.fetch_frames(frames, animation.frame_grid(bounds, dimensions), progress=progress)
@@ -3142,9 +3147,12 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 	data = [f'Data: {coverage.source()}'] if coverage.source() else []  # where its values come from
 	credits = '; '.join(data + ['MonitorEO', 'Google Earth Engine'] + list(cited.get('credits') or []))
 	video = os.path.splitext(path)[1].lower() == '.mp4'
+	# the bar of each frame: on a logarithmic axis if its colours are (maps.is_log)
+	bars = [maps.legend_colours(v['palette'], v['min'], v['max']) if maps.is_log(entry, v['min'], v['max'], palette)
+	        else v['palette'] for v in visses]
 	gif = animation.write(pictures, os.path.splitext(path)[0] + '.gif' if video else path, labels,
 	                      f"{name} · {STEP_NAMES.get(step, step)}", [v['min'] for v in visses],
-	                      [v['max'] for v in visses], vis['palette'], unit_text(unit), credits, fps)
+	                      [v['max'] for v in visses], bars, unit_text(unit), credits, fps)
 	note = None
 	if video:  # without ffmpeg (or if it fails) the animation is its GIF, and the note says why there is no MP4
 		try:
@@ -3317,7 +3325,8 @@ def transect(line, variable=None, sensor=None, start=None, end=None, metric='med
 	SPACING metres (default: its length / POINTS, at least the pixel of the data), and each segment gets the mean of the
 	pixels it crosses (those within half a pixel of it: a segment shorter than a pixel would get none), as the transects
 	of geemap. Writes the table to CSV and a chart of the variable and the elevation
-	along the line to CHART (PNG).
+	along the line to CHART (PNG). Over the sea, where the elevation is 0 in the whole line, the rows, the table and
+	the chart have no elevation.
 	Returns {'rows': [{distance_m, lon, lat, value, elevation}], 'length_m', 'spacing', 'scale', 'unit', 'title', 'csv',
 	'chart'}."""
 	coords = transect_line(line)
@@ -3356,13 +3365,17 @@ def transect(line, variable=None, sensor=None, start=None, end=None, metric='med
 		lon, lat = (p.get('centre') or [None, None])[:2]
 		rows.append({'distance_m': (a + b) / 2, 'lon': lon, 'lat': lat, 'value': p.get('value'),
 		             'elevation': p.get('elevation')})
+	columns = TRANSECT_COLUMNS
+	if charts.flat_at_sea_level(rows):
+		columns = [c for c in columns if c != 'elevation']
+		rows = [{k: v for k, v in r.items() if k != 'elevation'} for r in rows]
 	title = f"{_named(spec, metric)} along a line of {length / 1000:.3g} km"
 	out = {'rows': rows, 'length_m': length, 'spacing': step, 'scale': scale or native, 'unit': _unit(spec),
 	       'ylabel': _ylabel(spec), 'title': title, 'csv': None, 'chart': None}
 	if csv:
 		out['csv'] = timeseries.write_csv(rows, csv, {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		                                              'unit': catalog.udunits(out['unit']), 'scale_m': out['scale']},
-		                                  TRANSECT_COLUMNS)
+		                                  columns)
 	if chart and rows:
 		try:
 			charts.transect_png(rows, chart, title, _ylabel(spec), source=coverage.source())
@@ -3761,7 +3774,10 @@ def download_image(region, variable=None, sensor=None, start=None, end=None, met
 		return dict(out, min=None, max=None, palette=None,
 		            classes=categorical.legend(variables.entry_of(spec), _values(path)))
 	colours, stretch = _file_colours(path, pct, vmin, vmax)
-	return dict(out, **colours, palette=maps.ramp(variable_entry(spec)), stretch=stretch)
+	palette, log = maps.ramp_between(ramp_entry(spec), colours['min'], colours['max'])
+	if log:
+		stretch = maps.stretch_of(stretch.get('over'), pct, vmin is not None, vmax is not None, log=True)
+	return dict(out, **colours, palette=palette, stretch=stretch)
 
 
 @_cited
@@ -4155,7 +4171,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	if nothing:  # no colours to compute
 		vis = vis or trends.vis(output, palette=ramp) or {'min': 0, 'max': 1, 'palette': ramp}
 	elif quick and (vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None))):
-		entry = ramp_entry(spec) or {}  # the range of the yearly values (0 to 100 % for the coefficient of variation)
+		entry = dict(ramp_entry(spec) or {}, log_ramp=False)  # the range of the yearly values (0 to 100 % for the coefficient of variation)
 		span = entry.get('maxp', 1) - entry.get('minp', 0) if all(
 			isinstance(entry.get(k), (int, float)) for k in ('minp', 'maxp')) else 1
 		years = int(str(end)[:4]) - int(str(start)[:4]) + 1
@@ -4164,7 +4180,8 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 		stretch = {'method': 'catalog', 'text': 'range from that of the variable in the catalog of MonitorEO (quick map: '
 		                                        'the percentiles of the map were not computed)'}
 	elif vis is None or (output in ('slope', 'z', 'n') and (vmin is None or vmax is None)):
-		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), ramp_entry(spec), native,
+		entry = dict(ramp_entry(spec) or {}, log_ramp=False)  # its ends may be given below: a linear scale
+		auto, stretch = maps.vis_params(band.rename('value'), regions.geometry(), entry, native,
 		                                percentiles=pct, describe=True)
 		vis = trends.vis(output, auto['min'], auto['max'], ramp) or auto
 		if output in ('slope', 'z') and stretch.get('method') == 'percentiles':

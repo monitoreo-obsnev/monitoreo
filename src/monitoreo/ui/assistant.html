@@ -142,7 +142,8 @@ th:first-child, td:first-child { text-align: left; }
 .legend { display: flex; align-items: center; gap: 8px; font-size: .85em; margin-top: 4px; }
 ol.refs { padding-left: 1.6em; margin: 6px 0; font-size: .85em; }
 ol.refs li { margin: 2px 0; overflow-wrap: anywhere; }
-.legend .bar { height: 12px; width: 200px; max-width: 50vw; border: 1px solid var(--line); }
+.legend .bar { height: 12px; width: 200px; max-width: 50vw; border: 1px solid var(--line); display: flex; }
+.legend .bar i { margin: auto; padding: 0 3px; background: #fff; color: #222; font: 9px/11px sans-serif; }
 .legend.classes { flex-wrap: wrap; gap: 4px 14px; }
 #maplegend { flex-wrap: wrap; }  /* the index and, under it, its true colour («Both») */
 .legend .class { display: inline-flex; align-items: center; gap: 5px; }
@@ -744,7 +745,7 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica', 'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo',
   'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase', 'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo',
   'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas', '% of the area with classes': '% de la superficie con clases',
-  'Distance (m)': 'Distancia (m)', 'Elevation (m)': 'Elevación (m)', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
+  'Distance (m)': 'Distancia (m)', 'Elevation (m)': 'Elevación (m)', 'Elevation': 'Elevación', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
   'Severity class': 'Clase de severidad', 'dNBR from': 'dNBR desde', 'dNBR to': 'dNBR hasta', 'RdNBR from': 'RdNBR desde',
   'RdNBR to': 'RdNBR hasta', 'RBR mean': 'RBR medio', 'RBR median': 'Mediana del RBR', 'RBR std. dev.': 'Desv. típica del RBR',
   'RBR CV (%)': 'CV del RBR (%)', 'RBR percentile 10': 'Percentil 10 del RBR', 'RBR percentile 90': 'Percentil 90 del RBR',
@@ -1509,9 +1510,11 @@ function legendItems(lg) {
     return lg.classes.map(c => el('span', {class: 'class'}, el('span', {class: 'swatch', style: `background: ${c.color}`}),
                                   el('span', {text: c.label})));
   }
-  if (!lg.palette) return lg.text ? [el('span', {text: lg.text})] : [];
+  if (!lg.palette) return lg.text ? [el('span', {text: lg.text}),
+    ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])] : [];
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
-  return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`}),
+  return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
+          ...(lg.middle ? [el('i', {text: fmt(lg.middle)})] : [])),  // the middle of a logarithmic scale
           el('span', {text: fmt(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
           ...(lg.metric ? [el('span', {class: 'muted how', text: lg.metric})] : []),  // sum of the images...
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...

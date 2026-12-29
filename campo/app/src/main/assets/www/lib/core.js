@@ -57,11 +57,13 @@ var MonitorEO = (function () {
 			var options = [];
 			variables().forEach(function (e) {
 				var o = e.index + ' (' + e.sensor + ')';
-				if ((nameKey(e.index) === nameKey(index) || none(sensor)) && options.indexOf(o) < 0) options.push(o);
+				if (nameKey(e.index) === nameKey(index) && options.indexOf(o) < 0) options.push(o);
 			});
-			throw new Error((none(index) ? 'None' : index) + ' with sensor ' + (none(sensor) ? 'None' : sensor) +
-				(collection ? ' and collection ' + collection : '') + ' is not in the catalog of MonitorEO. Options: ' +
-				(options.sort().join(', ') || 'see the list of variables (list_variables)'));
+			// (the package also says the closest variables, catalog.closest: here they are chosen from a menu)
+			throw new Error((none(index) ? 'None' : index) + (sensor ? ' with sensor ' + sensor : '') +
+				(collection ? ' and collection ' + collection : '') + ' is not in the catalog of MonitorEO. ' +
+				(options.length ? 'Options: ' + options.sort().join(', ') :
+					'See the list of variables (list_variables; command line: monitoreo list)'));
 		}
 		if (none(collection) && matches.length > 1) {  // the default of a variable whose first collection has ended
 			var col = DEFAULT_COLLECTIONS[nameKey(matches[0].index) + ' ' + nameKey(matches[0].sensor)];
@@ -4441,6 +4443,11 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// charts.flat_at_sea_level: whether no segment of ROWS has an elevation other than 0 (a line over the sea)
+	function flatAtSeaLevel(rows) {
+		return rows.length > 0 && !rows.some(function (r) { return Boolean(r.elevation); });
+	}
+
 	// The changes of a land cover map between two years (classes.pairs, transition_rows, broad_transitions)
 	var PAIR = 1000;
 
@@ -8011,6 +8018,47 @@ var MonitorEO = (function () {
 		return (colours || (entry || {}).pm || DEFAULT_PALETTE).map(function (c) { return String(c).replace(/^#/, ''); });
 	}
 
+	// maps.LOG_RATIO and LOG_COLOURS: the ramp of a variable with log_ramp is logarithmic when the maximum of the map is
+	// LOG_RATIO times its minimum or more, with LOG_COLOURS colours at least and at most (maps.log_size)
+	var LOG_RATIO = 10, LOG_COLOURS = [50, 256];
+
+	// maps.is_log: whether the colours of a map of ENTRY from VMIN to VMAX are on a logarithmic scale
+	function isLog(entry, vmin, vmax, palette) {
+		return Boolean(entry && entry.log_ramp && !palette && vmin > 0 && vmax >= LOG_RATIO * vmin);
+	}
+
+	// maps._colour_at: the colour (hex) at T (0 to 1) of PALETTE, whose colours are evenly spaced
+	function colourAt(palette, t) {
+		var x = Math.max(0, Math.min(1, t)) * (palette.length - 1);
+		var i = Math.min(Math.floor(x), Math.max(palette.length - 2, 0));
+		var a = palette[i], b = palette[Math.min(i + 1, palette.length - 1)];
+		return [0, 2, 4].map(function (k) {
+			var from = parseInt(a.substr(k, 2), 16), to = parseInt(b.substr(k, 2), 16);
+			return ('0' + Math.floor(from + (to - from) * (x - i) + 0.5).toString(16)).slice(-2);
+		}).join('');
+	}
+
+	// maps.log_colours: colours evenly spaced from VMIN to VMAX (as Earth Engine paints a palette) that show PALETTE on a
+	// logarithmic scale, without changing the values of the pixels
+	function logColours(palette, vmin, vmax) {
+		var span = Math.log(vmax / vmin), out = [];
+		var n = Math.min(Math.max(Math.ceil(vmax / vmin / 2), LOG_COLOURS[0]), LOG_COLOURS[1]);
+		for (var i = 0; i < n; i++) {
+			out.push(colourAt(palette, Math.log((vmin + (vmax - vmin) * i / (n - 1)) / vmin) / span));
+		}
+		return out;
+	}
+
+	// maps.legend_colours: the colours of the bar of a map whose PALETTE is that of logColours, evenly spaced on a
+	// logarithmic axis from VMIN to VMAX: those that the map paints for each value
+	function legendColours(palette, vmin, vmax) {
+		var out = [];
+		for (var i = 0; i < LOG_COLOURS[0]; i++) {
+			out.push(colourAt(palette, (vmin * Math.pow(vmax / vmin, i / (LOG_COLOURS[0] - 1)) - vmin) / (vmax - vmin)));
+		}
+		return out;
+	}
+
 	// maps.STRETCH: the percentiles of the values of a map between which its colour ramp is stretched (default)
 	var STRETCH = [1, 99];
 
@@ -8076,7 +8124,9 @@ var MonitorEO = (function () {
 		if (given(vmin)) lo = Number(vmin);
 		if (given(vmax)) hi = Number(vmax);
 		var ends = ordered(lo, hi, given(vmin), given(vmax));
-		return {min: ends[0], max: ends[1], palette: ramp(entry, palette)};
+		var colours = ramp(entry, palette);
+		return {min: ends[0], max: ends[1], palette: isLog(entry, ends[0], ends[1], palette) ?
+			logColours(colours, ends[0], ends[1]) : colours};
 	}
 
 	// maps.ordered: [LO, HI] of a colour ramp, the maximum above the minimum: an error when only one end was given by
@@ -8117,6 +8167,7 @@ var MonitorEO = (function () {
 		if (!e || e.custom || !spread(metric, temporal, interannual)) return e;
 		var out = {};
 		for (var k in e) out[k] = e[k];
+		out.log_ramp = false;  // a spread is not the variable (maps.is_log)
 		if (isCv(metric) || (temporal && temporal !== 'period' && isCv(interannual))) {
 			out.minp = 0;
 			out.maxp = 100;
@@ -8124,6 +8175,14 @@ var MonitorEO = (function () {
 			out.minp = 0;
 			out.maxp = typeof e.minp === 'number' && typeof e.maxp === 'number' ? (e.maxp - e.minp) / 2 : 1;
 		}
+		return out;
+	}
+
+	// The entry E with its colours on a linear scale, for the maps of a trend (services.trend_map)
+	function linearEntry(e) {
+		var out = {};
+		for (var k in e) out[k] = e[k];
+		out.log_ramp = false;
 		return out;
 	}
 
@@ -8350,7 +8409,7 @@ var MonitorEO = (function () {
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
-		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
+		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows, flatAtSeaLevel: flatAtSeaLevel,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
 		animationSteps: animationSteps, animationFrames: animationFrames, TOTALS: TOTALS,
@@ -8387,7 +8446,7 @@ var MonitorEO = (function () {
 		ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
-		rampEntry: rampEntry,
+		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,
 		rgbOf: rgbOf, withRgb: withRgb, noTopographic: noTopographic, SNOW_NDSI: SNOW_NDSI,

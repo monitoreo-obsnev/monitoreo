@@ -68,10 +68,11 @@ the PNOA orthophoto.
 - **One chart per gradient** (the type of analysis Gradients): the median of each elevation band with its percentiles
   25 and 75 (`region_stats` with `zones`; without the median among the statistics chosen, the mean or else the first
   of them; without the percentiles 25 and 75, those of 5 and 95 if they are there, or else no band: the legend says
-  which), and a profile along a line over its elevation (`transect`). The statistics of a categorical layer
+  which), and a profile along a line over its elevation (`transect`; without it over the sea). The statistics of a categorical layer
   (`region_stats` of `ECOREGION` or `BIOME`) give its majority class (**Majority class**), with its code and name.
 - **One chart of the standardized anomalies** (`anomalies`, the type of analysis Standardized anomalies): a bar per
-  step with its z, red below the usual and blue above it, and dashed lines at the threshold of its episodes (± 1.5 by
+  step with its z, brown below the usual and teal above it as in the other tools (a temperature, blue and red; the
+  aerosols, purple and orange), and dashed lines at the threshold of its episodes (± 1.5 by
   default), with a selector of the region when there are several. The recovery after a disturbance
   (`recovery_metrics`, `recovery_map`), the number of images (`image_count`) and the statistics of regions
   (`region_stats` without zones) are types of analysis of their own too, with their tables and maps. The number of

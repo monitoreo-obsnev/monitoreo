@@ -92,8 +92,6 @@ Engine may have added images since), gives an R warning, as those days may have 
 \item{test}{with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 \code{mo_trend_table()}).}
 
-\item{min_years}{with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).}
-
 \item{season}{optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).}
 
 \item{quality}{pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed, but the
@@ -191,6 +189,8 @@ pair of classes (from_class, from_label, from_landcover, to_class, to_label, to_
 attributes by_landcover (each pair of broad land covers), changed_ha and unchanged_ha, and with \code{chart} a
 Sankey diagram of the broad land covers (of the first feature of the region, named in its title, when it has
 several).}
+
+\item{min_years}{with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).}
 }
 \value{
 A data.frame (region, class, label and, for a land cover map, map, year and landcover; for breaks,

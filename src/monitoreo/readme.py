@@ -2,8 +2,8 @@
 of the British Ecological Society asks: what each column or band is, with its unit and missing values, how it was
 computed, with which version and when, how to reproduce it and how to cite it):
 
-  - a README next to the files of each result (<file>.README.txt), plain text: title, how it was computed, the columns
-    of its CSV or the bands of its GeoTIFF, to reproduce it in Python and the references to cite;
+  - a README next to the files of each result (<file>.README.txt; see readme_path), plain text: title, how it was
+    computed, the columns of its CSV or the bands of its GeoTIFF, to reproduce it in Python and the references to cite;
   - the metadata of its GeoTIFFs: the call that made it (call), the version of MonitorEO (monitoreo_version), when it
     was computed (computed, ISO 8601), the references, and the name and unit of each band;
   - README.txt in each folder of a recipe (monitoreo.recipe), with every file, from the record of the folder;
@@ -22,6 +22,8 @@ from . import __version__, about, publish, references
 
 WIDTH = 100
 NODATA = -9999
+SUFFIX = '.README.txt'  # next to the files of a result (see readme_path)
+TITLE = 'README of '  # the first line of a README, with the name of its file
 # outputs and callbacks of the functions of monitoreo.services: not part of what was computed
 NOT_ARGS = {'csv', 'chart', 'path', 'thumbnail', 'progress', 'log', 'folder', 'tile', 'workers', 'record', 'wait',
             'drive_dir', 'overwrite', 'dry_run', 'quick'}
@@ -446,7 +448,7 @@ def text(tool, args, result, computed=None):
 	files = _files(result, ('file', 'yearly', 'gif', 'csv', 'episodes_csv', 'chart', 'perimeter'))
 	name = os.path.basename(files[0]) if files else tool
 	title = report.item_title(tool, given, result)
-	out = [f'README of {name}', '=' * min(WIDTH, len(f'README of {name}')), '', title,
+	out = [TITLE + name, '=' * min(WIDTH, len(TITLE + name)), '', title,
 	       _wrap(f'Computed with MonitorEO {__version__} in Google Earth Engine on {computed or _now()}.', '', '')]
 	out += _section('Files')
 	figure = 'figure of the map ({}), with its grid, scale bar, north arrow, colour ramp and credits'
@@ -599,8 +601,34 @@ def _files(result, keys):
 
 
 def readme_path(path):
-	"""The README of the file PATH: <file without extension>.README.txt."""
-	return os.path.splitext(path)[0] + '.README.txt'
+	"""Where the README of the file PATH is written: <file without extension>.README.txt or, when that is the README of
+	another file that is still there (bloom.pdf, for bloom.tif), <file>.README.txt (bloom.tif.README.txt), where it
+	stays: each output keeps its own. The file of its parameters takes the same name (monitoreo.parameters)."""
+	own, short = path + SUFFIX, os.path.splitext(path)[0] + SUFFIX
+	if os.path.exists(own):
+		return own
+	other = _readme_of(short)
+	taken = other and other != os.path.basename(path) and os.path.exists(os.path.join(os.path.dirname(path), other))
+	return own if taken else short
+
+
+def lists(readme, path):
+	"""Whether the README explains the file PATH: its section Files, with those of its result, has it."""
+	try:
+		with open(readme, encoding='utf-8') as f:
+			return re.search(rf'(?m)^\s*{re.escape(os.path.basename(path))}:', f.read()) is not None
+	except (OSError, UnicodeDecodeError):
+		return False
+
+
+def _readme_of(path):
+	"""The name of the file that the README PATH explains (its first line, 'README of <name>'), or None."""
+	try:
+		with open(path, encoding='utf-8') as f:
+			first = f.readline().rstrip('\n')
+	except (OSError, UnicodeDecodeError):
+		return None
+	return first[len(TITLE):] if first.startswith(TITLE) else None
 
 
 def document(tool, args, result, computed=None):
@@ -625,7 +653,7 @@ def document(tool, args, result, computed=None):
 		fh.write(text(tool, args, result, computed))
 	from . import parameters  # and its parameters, to repeat it in any tool (monitoreo.parameters)
 	if publish.services_call(tool, dict(args or {}))[0] in parameters.ANALYSES:
-		result['parameters'] = parameters.save(tool, args, parameters.path_of(files[0]))
+		result['parameters'] = parameters.save(tool, args, path[:-len(SUFFIX)] + parameters.SUFFIX)
 	return path
 
 

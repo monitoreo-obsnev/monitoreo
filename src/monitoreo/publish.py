@@ -1052,6 +1052,17 @@ def _continuous(lo, hi, palette, symmetric=False):
 	return {'type': 'continuous', 'min': float(lo), 'max': float(hi), 'palette': _hex(palette)}
 
 
+def _ramped(lo, hi, entry, args=None):
+	"""The legend of a layer of the variable of the catalog ENTRY from LO to HI with its ramp, on a logarithmic scale
+	('log') in a wide range of a variable that has it (maps.is_log); not the spread of its values (ARGS)."""
+	from . import services
+	legend = _continuous(lo, hi, maps.ramp(entry))
+	if services.spread(args or {}):
+		return legend
+	colours, log = maps.ramp_between(entry, legend['min'], legend['max'])
+	return dict(legend, palette=_hex(colours), log=True) if log else legend
+
+
 def _severity_legend(index='dNBR', lang='en'):
 	"""The legend of the classes of the burn INDEX ('dNBR' or 'RdNBR') in the viewer, in LANG."""
 	classes = fire.legend(index if index in fire.CLASSES else 'dNBR')
@@ -1132,6 +1143,12 @@ def stretch_text_en(stretch):
 	English of the viewer: as maps.stretch_text, with the percentiles as ordinals («stretched between the 1st and 99th
 	percentiles of the values in the map»); '' for a fixed range, the frames of an animation, or without it (the text
 	of the result is shown then)."""
+	text = _range_en(stretch)
+	return text + maps.LOG_TEXT if text and stretch.get('log') else text
+
+
+def _range_en(stretch):
+	"""The range of stretch_text_en, without its scale."""
 	if not isinstance(stretch, dict) or stretch.get('per_frame'):
 		return ''
 	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
@@ -1160,6 +1177,17 @@ def stretch_text_en(stretch):
 def stretch_text_es(stretch):
 	"""How the range of the colours of a map was computed (a STRETCH of maps.stretch_of, or of the services: method
 	fixed, catalog, given, mixed or percentiles), in Spanish, as maps.stretch_text; '' without it."""
+	text = _range_es(stretch)
+	if text and stretch.get('log_frames'):
+		return text + f'; los de máximo {maps.LOG_RATIO} o más veces su mínimo{LOG_TEXT_ES}'
+	return text + LOG_TEXT_ES if text and stretch.get('log') else text
+
+
+LOG_TEXT_ES = ', en escala logarítmica'
+
+
+def _range_es(stretch):
+	"""The range of stretch_text_es, without its scale."""
 	if not isinstance(stretch, dict):
 		return ''
 	m, (lo, hi) = stretch.get('method'), (stretch.get('percentiles') or [None, None])
@@ -1252,11 +1280,15 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 				_continuous(lo, hi, list(reversed(change)) if name in REVERSED_BANDS and not palette else diverging,
 				            not ranged)
 		elif name in ('reference', 'other', 'nbr_before', 'nbr_after'):
-			legend = _continuous(*pair_range, ramp)
+			legend = _ramped(*pair_range, entry, args)
 		elif main and result.get('min') is not None and result.get('max') is not None:
-			legend = _continuous(result['min'], result['max'], palette or result.get('palette') or ramp)
+			drawn = palette or result.get('palette')
+			legend = _continuous(result['min'], result['max'], drawn) if drawn else _ramped(
+				result['min'], result['max'], entry, args)
+			if result.get('palette') and not palette and chosen.get('log'):  # its palette is that of maps.log_colours
+				legend['log'] = True
 		else:
-			legend = _continuous(lo, hi, palette if main and palette else ramp)
+			legend = _continuous(lo, hi, palette) if main and palette else _ramped(lo, hi, entry, args)
 		if st is None and legend.get('type') == 'continuous':  # no values: no colours, and why
 			only = tool in TREND_MAPS + ('compare_map', 'download_comparison') and (args.get('alpha') or args.get('fdr'))
 			legend = {'type': 'categories', 'classes': [{'value': 0, 'color': NOT_SIGNIFICANT, 'label': (
@@ -1265,13 +1297,15 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result
-				how = stretch_text_es(chosen) if es else stretch_text_en(chosen) or chosen.get('text')
+				said = dict(chosen, log=bool(legend.get('log')))  # the scale is that of the colours drawn
+				how = stretch_text_es(said) if es else stretch_text_en(said) or chosen.get('text')
 			elif es:
 				pct_text = f'los percentiles {lo_p} y {hi_p} de los valores de la banda'
 				how = (f'estirado entre el percentil {lo_p} más bajo y el percentil {hi_p} más alto de los dos periodos'
 				       if name in ('reference', 'other', 'nbr_before', 'nbr_after') else
 				       f'simétrico alrededor de 0, hasta el mayor en valor absoluto de {pct_text}'
-				       if name in DIVERGING_BANDS else f'estirado entre {pct_text}')
+				       if name in DIVERGING_BANDS else f'estirado entre {pct_text}') + (
+				       LOG_TEXT_ES if legend.get('log') else '')
 			else:
 				lo_o, hi_o = _ordinal(pct[0]), _ordinal(pct[1])
 				how = (f"stretched from the lower of the two periods' {lo_o} percentiles to the higher of their {hi_o} "
@@ -1279,6 +1313,7 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 				       f'symmetric around 0, up to the larger absolute value of the {lo_o} and {hi_o} percentiles of '
 				       'this layer' if name in DIVERGING_BANDS else
 				       f'stretched between the {lo_o} and {hi_o} percentiles of this layer')
+				how += maps.LOG_TEXT if legend.get('log') else ''
 			if how:
 				legend['how'] = how
 		out.append({'name': name, 'label': label, 'unit': u, 'legend': legend, 'stats': st})
@@ -1962,6 +1997,29 @@ def _own_trend(entry, folder, alpha=0.05, lang='en'):
 	return lines
 
 
+def _place_names(region, lang='en'):
+	"""The names of the seas, the ecoregions, the biomes or the municipalities of Spain of the REGION of a call, those
+	that the tables of the package have (without Earth Engine; those of the biomes in LANG): [] for any other region."""
+	from . import areas, municipalities, seas
+	if not isinstance(region, dict):
+		return []
+	try:
+		if region.get('sea') is not None:
+			return [n for n in map(seas.name_of, seas.codes(region['sea'])) if n]
+		if region.get('sea_at') is not None:  # which one it is, Earth Engine knows
+			lon, lat = (float(v) for v in region['sea_at'])
+			west = 'O' if _es(lang) else 'W'
+			return [f"{'Mar en' if _es(lang) else 'Sea at'} {_numtext(abs(lat), lang)}° {'N' if lat >= 0 else 'S'}, "
+			        f"{_numtext(abs(lon), lang)}° {'E' if lon >= 0 else west}"]
+		for key, name_of in (('ecoregion_id', areas.ecoregion_name), ('biome_id', lambda c: areas.biome_name(c, lang)),
+		                     ('admin3', municipalities.label)):
+			if region.get(key) is not None:
+				return [n for n in map(name_of, _list(region[key])) if n]
+	except (ValueError, TypeError):  # not one of the tables
+		pass
+	return []
+
+
 def _region(spec, items, lang='en'):
 	region = spec.get('region') or {}
 	region = {'name': region} if isinstance(region, str) else dict(region)
@@ -1972,7 +2030,8 @@ def _region(spec, items, lang='en'):
 				region['wdpa_id'] = w[0] if isinstance(w, list) and len(w) == 1 else w
 				break
 	if not region.get('name'):
-		names = [r for it in items for r in it['result'].get('regions') or []]
+		names = [r for it in items for r in it['result'].get('regions') or []] or \
+			[n for it in items for n in _place_names(it['args'].get('region'), lang)]
 		region['name'] = ', '.join(dict.fromkeys(names)) or ('Región' if _es(lang) else 'Region')
 	return region
 

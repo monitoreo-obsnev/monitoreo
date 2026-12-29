@@ -196,7 +196,7 @@ LABELS = {
 	'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo', 'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase',
 	'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo', 'From': 'De', 'To': 'A', 'Hectares': 'Hectáreas',
 	'% of the area with classes': '% de la superficie con clases', 'Distance (m)': 'Distancia (m)',
-	'Elevation (m)': 'Elevación (m)', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
+	'Elevation (m)': 'Elevación (m)', 'Elevation': 'Elevación', 'Longitude': 'Longitud', 'Latitude': 'Latitud',
 	'Severity class': 'Clase de severidad', 'dNBR from': 'dNBR desde', 'dNBR to': 'dNBR hasta',
 	'RdNBR from': 'RdNBR desde', 'RdNBR to': 'RdNBR hasta', 'RBR mean': 'RBR medio', 'RBR median': 'Mediana del RBR',
 	'RBR std. dev.': 'Desv. típica del RBR', 'RBR CV (%)': 'CV del RBR (%)',
@@ -306,6 +306,8 @@ _FILTERS = [
 	 r'agua permanente (JRC Global Surface Water, agua en al menos el \1 % de las observaciones)'),
 	(r'\bclouds\b', 'nubes'), (r'\bwater\b', 'agua'), (r'\bsnow\b', 'nieve'), (r'\baerosols\b', 'aerosoles')]
 RULES = {
+	'Elevation': [(r'^0 m in the whole line \(the sea\): left out of the table and the chart$',
+	               '0 m en toda la línea (el mar): fuera de la tabla y de la gráfica')],
 	'Sensor': [(r', pixel of (\S+) m, collection ', r', píxel de \1 m, colección ')],
 	'Other variable (right axis)': [
 		(r', pixel of (\S+) m, collection ', r', píxel de \1 m, colección '),

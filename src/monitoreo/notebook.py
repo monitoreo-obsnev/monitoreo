@@ -201,7 +201,9 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
 		          for lo, hi in ranges]
 		for v in visses:
 			v['min'], v['max'] = maps.ordered(v['min'], v['max'], (vmin is not None, vmax is not None), 'a map')
-		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None, 'map')
+			v['palette'] = maps.ramp_between(entry, v['min'], v['max'], palette)[0]
+		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None, 'map',
+		                             any(maps.is_log(entry, v['min'], v['max'], palette) for v in visses))
 		labels = [f"{lab} ({v['min']:.4g} to {v['max']:.4g}{' ' + unit if unit else ''})" for lab, v in zip(labels, visses)]
 		vis, shown = dict(default, min=min(v['min'] for v in visses), max=max(v['max'] for v in visses)), None
 	imgs = [img.visualize(**v).set('system:time_start', ee.Date(a).millis())

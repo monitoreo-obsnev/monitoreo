@@ -1322,6 +1322,15 @@
     var dlat = (LAYER_R + 50) / 111320, dlon = dlat / Math.cos(p.lat * Math.PI / 180);
     return [p.lat - dlat, p.lon - dlon, p.lat + dlat, p.lon + dlon];
   }
+  // The bar of the colours of a layer VIS ({min, max, palette, log: on a logarithmic scale, mo.isLog}) and its values,
+  // with that of its middle on a logarithmic scale
+  function barHtml(vis) {
+    var colours = vis.log ? mo.legendColours(vis.palette, vis.min, vis.max) : vis.palette;
+    return '<div class="bar" style="background:linear-gradient(90deg,' + colours.map(function (x) { return '#' + x; }).join(',') + ')"></div>';
+  }
+  function rangeHtml(vis) {
+    return num(vis.min) + ' – ' + (vis.log ? num(Math.sqrt(vis.min * vis.max)) + ' – ' : '') + num(vis.max);
+  }
   function showLayer(r) {
     var e = mo.byRef(r.params.ref), b = r.bounds, vis = r.vis;
     if (eeLayer) { map.removeLayer(eeLayer); URL.revokeObjectURL(eeLayer._url); }
@@ -1332,8 +1341,7 @@
     $('layer-legend').innerHTML = '<div class="row between"><b>' + esc(varLabel(e)) + '</b>' +
       '<button id="lg-eye" class="small" title="' + esc(t('Ocultar o mostrar la capa')) + '">' + t('Ocultar') + '</button></div>' +
       (r.params.period ? r.params.period.join(' → ') : '') +
-      '<div class="bar" style="background:linear-gradient(90deg,' + vis.palette.map(function (x) { return '#' + x; }).join(',') +
-      ')"></div>' + num(vis.min) + ' – ' + num(vis.max) + (u ? ' ' + esc(u) : '') +
+      barHtml(vis) + rangeHtml(vis) + (u ? ' ' + esc(u) : '') + (vis.log ? ' · ' + esc(t('escala logarítmica')) : '') +
       '<label class="opacity">' + t('Opacidad') + ' <span id="lg-op">' + op + ' %</span><input id="lg-range" type="range" min="0" max="100" step="5" value="' + op + '"></label>';
     var shown_ = true;
     $('lg-range').oninput = function () {
@@ -1359,7 +1367,7 @@
     var img = mo.image(c.spec, area, undefined).clip(area);
     var scale = Math.max(Number(e.m), 30), box = layerBox(p);
     return evaluate(mo.percentiles(img, area, scale)).then(function (stats) {
-      var vis = mo.visParams(stats, mo.rampEntry(e, c.params.metric || 'mean', 'period'));
+      var ramped = mo.rampEntry(e, c.params.metric || 'mean', 'period'), vis = mo.visParams(stats, ramped);
       if (progress) progress(t('calculando la imagen de {0} × {1} píxeles en Earth Engine', layerPx(e), layerPx(e)));
       return new Promise(function (resolve, reject) {
         img.visualize(vis).getThumbURL({region: ee.Geometry.Rectangle([box[1], box[0], box[3], box[2]], null, false),
@@ -1373,7 +1381,9 @@
         var params = Object.assign({}, c.params, {radius: LAYER_R});
         delete params.step; delete params.test;
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
-          source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])), bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette}, image: blob};
+          source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])),
+          bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette,
+            log: mo.isLog(ramped, vis.min, vis.max)}, image: blob};
       });
     });
   }
@@ -1612,8 +1622,8 @@
     } else if (r.kind === 'layer') {
       var ul = unitText(e, r.params.metric || 'mean');
       body = '<img class="layer-img" data-img="' + i + '" alt="">' +
-        '<div class="bar" style="background:linear-gradient(90deg,' + r.vis.palette.map(function (x) { return '#' + x; }).join(',') + ')"></div>' +
-        '<div class="small muted">' + num(r.vis.min) + ' – ' + num(r.vis.max) + (ul ? ' ' + esc(ul) : '') + '</div>';
+        barHtml(r.vis) +
+        '<div class="small muted">' + rangeHtml(r.vis) + (ul ? ' ' + esc(ul) : '') + (r.vis.log ? ' · ' + esc(i18n.t('escala logarítmica')) : '') + '</div>';
     }
     var first = r.kind === 'layer' ? '<button class="small primary" data-show="' + i + '">' + i18n.t('Ver en el mapa') + '</button>' :
       '<button class="small" data-csv="' + i + '">CSV</button>';

@@ -417,11 +417,12 @@ def restretch(res, percentiles=None, given=None, over='the values of the file', 
 	asks for, when its service could not make it: between the PERCENTILES (lo, hi) of the values of its first band, if
 	its stretch has others (symmetric around 0 with SYMMETRIC, as the slope of a trend), and from the minimum and
 	maximum of GIVEN ((vmin, vmax), None where not given). Updates its min, max and stretch (see maps.stretch_of).
-	Without a file, values or with classes (a categorical layer), RES as it is. Returns RES."""
+	A logarithmic scale (maps.is_log) stays with the new ends, if they are far enough apart. Without a file, values or with classes (a categorical layer), RES as it is. Returns RES."""
 	if not isinstance(res, dict) or not res.get('file') or res.get('classes') is not None or res.get('min') is None:
 		return res
 	pct, (vmin, vmax) = tuple(percentiles or maps.STRETCH), given or (None, None)
 	had = res.get('stretch') if isinstance(res.get('stretch'), dict) else {}
+	ends = (res['min'], res['max'])
 	if percentiles is None or (vmin is not None and vmax is not None) or tuple(had.get('percentiles') or ()) == pct:
 		pass  # stretched so by its service, or from the minimum and maximum given
 	elif not had and pct == tuple(maps.STRETCH):  # stretched so by its service (by default), without saying it
@@ -437,6 +438,12 @@ def restretch(res, percentiles=None, given=None, over='the values of the file', 
 	if vmin is not None or vmax is not None:
 		res['min'], res['max'] = given_colours(given, res['min'], res['max'])
 		res['stretch'] = maps.stretch_of(over, pct, vmin is not None, vmax is not None)
+	if had.get('log') and (res['min'], res['max']) != ends:
+		res['palette'], log = maps.ramp_between({'pm': maps.legend_colours(res['palette'], *ends), 'log_ramp': True},
+		                                        res['min'], res['max'])
+		if log:
+			st = res['stretch']
+			res['stretch'] = maps.stretch_of(st.get('over'), pct, vmin is not None, vmax is not None, log=True)
 	return res
 
 
@@ -5543,10 +5550,15 @@ class MonitorEODock(QDockWidget):
 		if i is not None:
 			if 'colors' not in kept and i.get('min') is not None:
 				kept['colors'] = (i['min'], i['max'])
+				kept['ramp'] = (i.get('palette'), bool((i.get('stretch') or {}).get('log')))
 			elif i.get('min') is not None and i.get('classes') is None:  # those of the first map, to compare them
 				i['min'], i['max'] = kept['colors']
 				i['stretch'] = {'method': 'first', 'text': 'the colour range of the first map of the series, so that '
 				                'its maps can be compared'}
+				if kept.get('ramp') and i.get('palette'):  # with its scale: its palette is made for its range (maps.is_log)
+					i['palette'], log = kept['ramp']
+					if log:
+						i['stretch'].update(log=True, text=i['stretch']['text'] + maps.LOG_TEXT)
 			if 'url' in i:
 				self.add_tile_layer(i, name, group, zoom=zoom, period=period)
 			else:

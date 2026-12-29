@@ -168,8 +168,8 @@ on pixels more than twice as big as its own; one band, without \code{band_scale}
 \item{scale}{pixel size of the statistics in metres (default: automatic).}
 }
 \value{
-A data.frame (distance_m, value, elevation, lon, lat) with the attributes title, unit, length_m, spacing,
-  csv, chart, references and credits (see \code{mo_references()}).
+A data.frame (distance_m, value, elevation, lon, lat; without elevation over the sea, where it is 0 in the
+  whole line) with the attributes title, unit, length_m, spacing, csv, chart, references and credits (see \code{mo_references()}).
 }
 \description{
 The map of \code{mo_map_layer()} with the same arguments (also the fixed layers) along a line: the line is cut in

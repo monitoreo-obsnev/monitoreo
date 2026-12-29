@@ -69,11 +69,12 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
 - **Un gráfico por cada gradiente** (el tipo de análisis Gradients): la mediana de cada franja de altitud con sus
   percentiles 25 y 75 (`region_stats` con `zones`; sin la mediana entre los estadísticos elegidos, la media o si no
   el primero de ellos; sin los percentiles 25 y 75, los 5 y 95 si están, o si no ninguna banda: la leyenda dice
-  cuáles), y un perfil a lo largo de una línea sobre su elevación (`transect`). Las estadísticas de una capa
+  cuáles), y un perfil a lo largo de una línea sobre su elevación (`transect`; sin ella sobre el mar). Las estadísticas de una capa
   categórica (`region_stats` de `ECOREGION` o `BIOME`) dan su clase mayoritaria (**Majority class**), con su código y
   su nombre.
 - **Un gráfico de las anomalías estandarizadas** (`anomalies`, el tipo de análisis Standardized anomalies): una barra
-  por paso con su z, roja por debajo de lo habitual y azul por encima, y líneas discontinuas en el umbral de sus
+  por paso con su z, marrón por debajo de lo habitual y verde azulado por encima, como en las demás herramientas (una
+  temperatura, azul y rojo; los aerosoles, morado y naranja), y líneas discontinuas en el umbral de sus
   episodios (± 1,5 por defecto), con un selector de la región cuando hay varias. La recuperación tras una perturbación
   (`recovery_metrics`, `recovery_map`), el número de imágenes (`image_count`) y las estadísticas de regiones
   (`region_stats` sin zonas) son también tipos de análisis propios, con sus tablas y mapas. El número de imágenes

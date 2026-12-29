@@ -12759,6 +12759,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ET",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 3276.7,
    "metric": null,
@@ -12810,6 +12811,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LE",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 327000000,
    "metric": null,
@@ -12862,6 +12864,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 0.6,
    "metric": null,
@@ -12921,6 +12924,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": null,
    "metric": null,
@@ -12980,6 +12984,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDSI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -13033,6 +13038,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDSI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 100,
    "metric": null,
@@ -13086,6 +13092,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDSI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 100,
    "metric": null,
@@ -13140,6 +13147,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDSI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1,
    "metric": null,
@@ -13194,6 +13202,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -13252,6 +13261,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 10,
    "maxp": 1,
    "metric": null,
@@ -13313,6 +13323,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ALBEDO",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -13381,6 +13392,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ALBEDO",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 32.77,
    "metric": null,
@@ -13453,6 +13465,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ALBEDO",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1,
    "metric": null,
@@ -13520,6 +13533,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 90,
    "metric": null,
@@ -13572,6 +13586,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 90,
    "metric": null,
@@ -13624,6 +13639,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 90,
    "metric": null,
@@ -13676,6 +13692,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "Chl-a",
    "large_areas": true,
+   "log_ramp": true,
    "m": 4616,
    "maxp": 100,
    "metric": null,
@@ -13683,22 +13700,17 @@ var CATALOG = {
    "minp": 0,
    "offset": 0,
    "pm": [
-    "#0000ff",
-    "DF923D",
-    "F1B555",
-    "FCD163",
-    "99B718",
-    "74A901",
-    "66A000",
-    "529400",
-    "3E8601",
-    "207401",
-    "056201",
-    "004C00",
-    "023B01",
-    "012E01",
-    "011D01",
-    "011301"
+    "d7f9d0",
+    "b8e3ac",
+    "96cd8a",
+    "72bb6c",
+    "44a855",
+    "129450",
+    "097d4b",
+    "156641",
+    "1a5034",
+    "183a25",
+    "122414"
    ],
    "product": null,
    "ref": 17,
@@ -13733,6 +13745,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "Chl-a",
    "large_areas": true,
+   "log_ramp": true,
    "m": 4616,
    "maxp": 100,
    "metric": null,
@@ -13740,22 +13753,17 @@ var CATALOG = {
    "minp": 0,
    "offset": 0,
    "pm": [
-    "#0000ff",
-    "DF923D",
-    "F1B555",
-    "FCD163",
-    "99B718",
-    "74A901",
-    "66A000",
-    "529400",
-    "3E8601",
-    "207401",
-    "056201",
-    "004C00",
-    "023B01",
-    "012E01",
-    "011D01",
-    "011301"
+    "d7f9d0",
+    "b8e3ac",
+    "96cd8a",
+    "72bb6c",
+    "44a855",
+    "129450",
+    "097d4b",
+    "156641",
+    "1a5034",
+    "183a25",
+    "122414"
    ],
    "product": null,
    "ref": 18,
@@ -13792,6 +13800,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "Chl-a",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 4,
    "metric": null,
@@ -13799,22 +13808,17 @@ var CATALOG = {
    "minp": 0,
    "offset": 0,
    "pm": [
-    "#0000ff",
-    "DF923D",
-    "F1B555",
-    "FCD163",
-    "99B718",
-    "74A901",
-    "66A000",
-    "529400",
-    "3E8601",
-    "207401",
-    "056201",
-    "004C00",
-    "023B01",
-    "012E01",
-    "011D01",
-    "011301"
+    "d7f9d0",
+    "b8e3ac",
+    "96cd8a",
+    "72bb6c",
+    "44a855",
+    "129450",
+    "097d4b",
+    "156641",
+    "1a5034",
+    "183a25",
+    "122414"
    ],
    "product": null,
    "ref": 19,
@@ -13924,6 +13928,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "EVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -13981,6 +13986,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "EVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 250,
    "maxp": 1,
    "metric": null,
@@ -14038,6 +14044,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "EVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 250,
    "maxp": 1,
    "metric": null,
@@ -14097,6 +14104,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "EVI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 10,
    "maxp": 1,
    "metric": null,
@@ -14155,6 +14163,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -14212,6 +14221,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 250,
    "maxp": 1,
    "metric": null,
@@ -14269,6 +14279,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDVI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 250,
    "maxp": 1,
    "metric": null,
@@ -14327,6 +14338,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDVI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 10,
    "maxp": 1,
    "metric": null,
@@ -14384,6 +14396,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ARSL",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 0.01,
    "metric": null,
@@ -14445,6 +14458,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 463,
    "maxp": 1,
    "metric": null,
@@ -14502,6 +14516,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 90,
    "metric": null,
@@ -14555,6 +14570,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDCI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1,
    "metric": null,
@@ -14612,6 +14628,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LAI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 500,
    "maxp": 1,
    "metric": null,
@@ -14670,6 +14687,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CLre",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 5,
    "metric": null,
@@ -14728,6 +14746,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "WAVI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 10,
    "maxp": 1,
    "metric": null,
@@ -14786,6 +14805,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CLreB7",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 5,
    "metric": null,
@@ -14844,6 +14864,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "MSI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 2,
    "metric": null,
@@ -14903,6 +14924,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "MSI",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 2,
    "metric": null,
@@ -14962,6 +14984,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "MSAVI2",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -15020,6 +15043,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "MSAVI2",
    "large_areas": false,
+   "log_ramp": null,
    "m": 10,
    "maxp": 1,
    "metric": null,
@@ -15078,6 +15102,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -15136,6 +15161,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -15194,6 +15220,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -15253,6 +15280,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -15311,6 +15339,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "GPP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 2,
    "metric": null,
@@ -15361,6 +15390,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "GPP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 2,
    "metric": null,
@@ -15411,6 +15441,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NPP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 1,
    "metric": null,
@@ -15461,6 +15492,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NPP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 1,
    "metric": null,
@@ -15516,6 +15548,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TCB",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 0.45,
    "metric": null,
@@ -15579,6 +15612,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TCG",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 0.35,
    "metric": null,
@@ -15642,6 +15676,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TCW",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 0.05,
    "metric": null,
@@ -15701,6 +15736,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NBR",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -15752,6 +15788,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NBR",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1,
    "metric": null,
@@ -15803,6 +15840,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RBR",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1,
    "metric": null,
@@ -15854,6 +15892,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RBR",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1,
    "metric": null,
@@ -15906,6 +15945,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 100,
    "metric": "mean",
@@ -15956,6 +15996,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ELEVATION",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 3500,
    "metric": null,
@@ -16006,6 +16047,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SLOPE",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 45,
    "metric": null,
@@ -16056,6 +16098,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 100,
    "metric": "mean",
@@ -16106,6 +16149,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 100,
    "metric": "mean",
@@ -16158,6 +16202,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 240,
    "metric": "days",
@@ -16208,6 +16253,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 240,
    "metric": "days",
@@ -16258,6 +16304,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 240,
    "metric": "days",
@@ -16310,6 +16357,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCF",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 100,
    "metric": "mean",
@@ -16362,6 +16410,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SCD",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 240,
    "metric": "days",
@@ -16414,6 +16463,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SMOD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 243,
    "metric": "melt",
@@ -16464,6 +16514,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SMOD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 243,
    "metric": "melt",
@@ -16514,6 +16565,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SMOD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 243,
    "metric": "melt",
@@ -16566,6 +16618,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SMOD",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 243,
    "metric": "melt",
@@ -16616,6 +16669,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ASPECT",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 360,
    "metric": null,
@@ -16666,6 +16720,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 100,
    "metric": "mean",
@@ -16716,6 +16771,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 100,
    "metric": "mean",
@@ -16766,6 +16822,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 10,
    "maxp": 100,
    "metric": "mean",
@@ -16816,6 +16873,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CF",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 100,
    "metric": "mean",
@@ -16866,6 +16924,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "PRECIP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 11132,
    "maxp": 200,
    "metric": null,
@@ -16916,6 +16975,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TMEAN",
    "large_areas": true,
+   "log_ramp": null,
    "m": 11132,
    "maxp": 35,
    "metric": null,
@@ -16967,6 +17027,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TMIN",
    "large_areas": true,
+   "log_ramp": null,
    "m": 11132,
    "maxp": 30,
    "metric": null,
@@ -17018,6 +17079,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TMAX",
    "large_areas": true,
+   "log_ramp": null,
    "m": 11132,
    "maxp": 45,
    "metric": null,
@@ -17069,6 +17131,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "PRECIP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 200,
    "metric": null,
@@ -17119,6 +17182,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TMIN",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 30,
    "metric": null,
@@ -17170,6 +17234,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "TMAX",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 45,
    "metric": null,
@@ -17221,6 +17286,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "PET",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 250,
    "metric": null,
@@ -17271,6 +17337,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "AET",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 150,
    "metric": null,
@@ -17321,6 +17388,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "CWD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 200,
    "metric": null,
@@ -17371,6 +17439,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SOILM",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 300,
    "metric": null,
@@ -17421,6 +17490,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "VPD",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 3,
    "metric": null,
@@ -17471,6 +17541,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "PRECIP",
    "large_areas": true,
+   "log_ramp": null,
    "m": 5566,
    "maxp": 20,
    "metric": null,
@@ -17521,6 +17592,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO01",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 30,
    "metric": null,
@@ -17572,6 +17644,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO02",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 20,
    "metric": null,
@@ -17623,6 +17696,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO03",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 100,
    "metric": null,
@@ -17674,6 +17748,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO04",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 15,
    "metric": null,
@@ -17725,6 +17800,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO05",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 45,
    "metric": null,
@@ -17776,6 +17852,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO06",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 20,
    "metric": null,
@@ -17827,6 +17904,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO07",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 50,
    "metric": null,
@@ -17878,6 +17956,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO08",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 35,
    "metric": null,
@@ -17929,6 +18008,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO09",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 35,
    "metric": null,
@@ -17980,6 +18060,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO10",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 35,
    "metric": null,
@@ -18031,6 +18112,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO11",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 35,
    "metric": null,
@@ -18082,6 +18164,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO12",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 3000,
    "metric": null,
@@ -18132,6 +18215,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO13",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 500,
    "metric": null,
@@ -18182,6 +18266,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO14",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 200,
    "metric": null,
@@ -18232,6 +18317,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO15",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 150,
    "metric": null,
@@ -18283,6 +18369,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO16",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 1500,
    "metric": null,
@@ -18333,6 +18420,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO17",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 500,
    "metric": null,
@@ -18383,6 +18471,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO18",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 1500,
    "metric": null,
@@ -18433,6 +18522,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "BIO19",
    "large_areas": true,
+   "log_ramp": null,
    "m": 928,
    "maxp": 1500,
    "metric": null,
@@ -18483,6 +18573,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "PDSI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 4638,
    "maxp": 4,
    "metric": null,
@@ -18533,6 +18624,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SPEI1",
    "large_areas": true,
+   "log_ramp": null,
    "m": 55660,
    "maxp": 2.5,
    "metric": null,
@@ -18583,6 +18675,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SPEI3",
    "large_areas": true,
+   "log_ramp": null,
    "m": 55660,
    "maxp": 2.5,
    "metric": null,
@@ -18633,6 +18726,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SPEI6",
    "large_areas": true,
+   "log_ramp": null,
    "m": 55660,
    "maxp": 2.5,
    "metric": null,
@@ -18683,6 +18777,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "SPEI12",
    "large_areas": true,
+   "log_ramp": null,
    "m": 55660,
    "maxp": 2.5,
    "metric": null,
@@ -18733,6 +18828,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "BURNDATE",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 366,
    "metric": "min",
@@ -18783,6 +18879,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "BURNDATE",
    "large_areas": true,
+   "log_ramp": null,
    "m": 250,
    "maxp": 366,
    "metric": "min",
@@ -18834,6 +18931,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RdNBR",
    "large_areas": false,
+   "log_ramp": null,
    "m": 20,
    "maxp": 1.2,
    "metric": null,
@@ -18885,6 +18983,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RdNBR",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 1.2,
    "metric": null,
@@ -18936,6 +19035,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RdNBR",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 1.2,
    "metric": null,
@@ -18987,6 +19087,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "RdNBR",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 1.2,
    "metric": null,
@@ -19038,6 +19139,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "TWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 90,
    "maxp": 20,
    "metric": null,
@@ -19088,6 +19190,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "ECOREGION",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": null,
    "metric": null,
@@ -19128,6 +19231,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "BIOME",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": null,
    "metric": null,
@@ -19168,6 +19272,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "CANOPY_HEIGHT",
    "large_areas": true,
+   "log_ramp": null,
    "m": 10,
    "maxp": 30,
    "metric": null,
@@ -19218,6 +19323,7 @@ var CATALOG = {
    "image_asset": true,
    "index": "TREE_COVER",
    "large_areas": true,
+   "log_ramp": null,
    "m": 30,
    "maxp": 100,
    "metric": null,
@@ -19268,6 +19374,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST_NIGHT",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 90,
    "metric": null,
@@ -19320,6 +19427,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST_NIGHT",
    "large_areas": true,
+   "log_ramp": null,
    "m": 1000,
    "maxp": 90,
    "metric": null,
@@ -19375,6 +19483,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LST_NIGHT",
    "large_areas": false,
+   "log_ramp": null,
    "m": 70,
    "maxp": 90,
    "metric": null,
@@ -19428,6 +19537,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -19486,6 +19596,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "NDWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -19544,6 +19655,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -19603,6 +19715,7 @@ var CATALOG = {
    "image_asset": null,
    "index": "LSWI",
    "large_areas": true,
+   "log_ramp": null,
    "m": 500,
    "maxp": 0.6,
    "metric": null,
@@ -19706,11 +19819,13 @@ var MonitorEO = (function () {
 			var options = [];
 			variables().forEach(function (e) {
 				var o = e.index + ' (' + e.sensor + ')';
-				if ((nameKey(e.index) === nameKey(index) || none(sensor)) && options.indexOf(o) < 0) options.push(o);
+				if (nameKey(e.index) === nameKey(index) && options.indexOf(o) < 0) options.push(o);
 			});
-			throw new Error((none(index) ? 'None' : index) + ' with sensor ' + (none(sensor) ? 'None' : sensor) +
-				(collection ? ' and collection ' + collection : '') + ' is not in the catalog of MonitorEO. Options: ' +
-				(options.sort().join(', ') || 'see the list of variables (list_variables)'));
+			// (the package also says the closest variables, catalog.closest: here they are chosen from a menu)
+			throw new Error((none(index) ? 'None' : index) + (sensor ? ' with sensor ' + sensor : '') +
+				(collection ? ' and collection ' + collection : '') + ' is not in the catalog of MonitorEO. ' +
+				(options.length ? 'Options: ' + options.sort().join(', ') :
+					'See the list of variables (list_variables; command line: monitoreo list)'));
 		}
 		if (none(collection) && matches.length > 1) {  // the default of a variable whose first collection has ended
 			var col = DEFAULT_COLLECTIONS[nameKey(matches[0].index) + ' ' + nameKey(matches[0].sensor)];
@@ -24090,6 +24205,11 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// charts.flat_at_sea_level: whether no segment of ROWS has an elevation other than 0 (a line over the sea)
+	function flatAtSeaLevel(rows) {
+		return rows.length > 0 && !rows.some(function (r) { return Boolean(r.elevation); });
+	}
+
 	// The changes of a land cover map between two years (classes.pairs, transition_rows, broad_transitions)
 	var PAIR = 1000;
 
@@ -27660,6 +27780,47 @@ var MonitorEO = (function () {
 		return (colours || (entry || {}).pm || DEFAULT_PALETTE).map(function (c) { return String(c).replace(/^#/, ''); });
 	}
 
+	// maps.LOG_RATIO and LOG_COLOURS: the ramp of a variable with log_ramp is logarithmic when the maximum of the map is
+	// LOG_RATIO times its minimum or more, with LOG_COLOURS colours at least and at most (maps.log_size)
+	var LOG_RATIO = 10, LOG_COLOURS = [50, 256];
+
+	// maps.is_log: whether the colours of a map of ENTRY from VMIN to VMAX are on a logarithmic scale
+	function isLog(entry, vmin, vmax, palette) {
+		return Boolean(entry && entry.log_ramp && !palette && vmin > 0 && vmax >= LOG_RATIO * vmin);
+	}
+
+	// maps._colour_at: the colour (hex) at T (0 to 1) of PALETTE, whose colours are evenly spaced
+	function colourAt(palette, t) {
+		var x = Math.max(0, Math.min(1, t)) * (palette.length - 1);
+		var i = Math.min(Math.floor(x), Math.max(palette.length - 2, 0));
+		var a = palette[i], b = palette[Math.min(i + 1, palette.length - 1)];
+		return [0, 2, 4].map(function (k) {
+			var from = parseInt(a.substr(k, 2), 16), to = parseInt(b.substr(k, 2), 16);
+			return ('0' + Math.floor(from + (to - from) * (x - i) + 0.5).toString(16)).slice(-2);
+		}).join('');
+	}
+
+	// maps.log_colours: colours evenly spaced from VMIN to VMAX (as Earth Engine paints a palette) that show PALETTE on a
+	// logarithmic scale, without changing the values of the pixels
+	function logColours(palette, vmin, vmax) {
+		var span = Math.log(vmax / vmin), out = [];
+		var n = Math.min(Math.max(Math.ceil(vmax / vmin / 2), LOG_COLOURS[0]), LOG_COLOURS[1]);
+		for (var i = 0; i < n; i++) {
+			out.push(colourAt(palette, Math.log((vmin + (vmax - vmin) * i / (n - 1)) / vmin) / span));
+		}
+		return out;
+	}
+
+	// maps.legend_colours: the colours of the bar of a map whose PALETTE is that of logColours, evenly spaced on a
+	// logarithmic axis from VMIN to VMAX: those that the map paints for each value
+	function legendColours(palette, vmin, vmax) {
+		var out = [];
+		for (var i = 0; i < LOG_COLOURS[0]; i++) {
+			out.push(colourAt(palette, (vmin * Math.pow(vmax / vmin, i / (LOG_COLOURS[0] - 1)) - vmin) / (vmax - vmin)));
+		}
+		return out;
+	}
+
 	// maps.STRETCH: the percentiles of the values of a map between which its colour ramp is stretched (default)
 	var STRETCH = [1, 99];
 
@@ -27725,7 +27886,9 @@ var MonitorEO = (function () {
 		if (given(vmin)) lo = Number(vmin);
 		if (given(vmax)) hi = Number(vmax);
 		var ends = ordered(lo, hi, given(vmin), given(vmax));
-		return {min: ends[0], max: ends[1], palette: ramp(entry, palette)};
+		var colours = ramp(entry, palette);
+		return {min: ends[0], max: ends[1], palette: isLog(entry, ends[0], ends[1], palette) ?
+			logColours(colours, ends[0], ends[1]) : colours};
 	}
 
 	// maps.ordered: [LO, HI] of a colour ramp, the maximum above the minimum: an error when only one end was given by
@@ -27766,6 +27929,7 @@ var MonitorEO = (function () {
 		if (!e || e.custom || !spread(metric, temporal, interannual)) return e;
 		var out = {};
 		for (var k in e) out[k] = e[k];
+		out.log_ramp = false;  // a spread is not the variable (maps.is_log)
 		if (isCv(metric) || (temporal && temporal !== 'period' && isCv(interannual))) {
 			out.minp = 0;
 			out.maxp = 100;
@@ -27773,6 +27937,14 @@ var MonitorEO = (function () {
 			out.minp = 0;
 			out.maxp = typeof e.minp === 'number' && typeof e.maxp === 'number' ? (e.maxp - e.minp) / 2 : 1;
 		}
+		return out;
+	}
+
+	// The entry E with its colours on a linear scale, for the maps of a trend (services.trend_map)
+	function linearEntry(e) {
+		var out = {};
+		for (var k in e) out[k] = e[k];
+		out.log_ramp = false;
 		return out;
 	}
 
@@ -27999,7 +28171,7 @@ var MonitorEO = (function () {
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
 		dustWarning: dustWarning, hollow: hollow, partial: partial, LOW_COVERAGE: LOW_COVERAGE, duplicatedSpans: duplicatedSpans,
-		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows,
+		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows, flatAtSeaLevel: flatAtSeaLevel,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
 		animationSteps: animationSteps, animationFrames: animationFrames, TOTALS: TOTALS,
@@ -28036,7 +28208,7 @@ var MonitorEO = (function () {
 		ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
-		rampEntry: rampEntry,
+		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
 		CV: CV, SPREAD: SPREAD, isCv: isCv, cv: cv, cvNumber: cvNumber, statValue: statValue,
 		RGB: RGB, RGB_BANDS: RGB_BANDS, RGB_METRICS: RGB_METRICS, RGB_STRETCH: RGB_STRETCH, RGB_RANGE: RGB_RANGE,
 		rgbOf: rgbOf, withRgb: withRgb, noTopographic: noTopographic, SNOW_NDSI: SNOW_NDSI,
@@ -28467,6 +28639,7 @@ var MonitorEO = (function () {
 			st_minGivenSym: 'Colores: m\u00ednimo dado, el otro extremo sim\u00e9trico en torno a 0, el mayor de |p%s| y |p%s| de %s.',
 			st_maxGivenSym: 'Colores: m\u00e1ximo dado, el otro extremo sim\u00e9trico en torno a 0, el mayor de |p%s| y |p%s| de %s.',
 			st_given: 'Colores: rango dado (M\u00edn. y M\u00e1x.).',
+			st_log: 'Escala logar\u00edtmica.',
 			st_catalog: 'Colores: rango del cat\u00e1logo (Earth Engine no pudo calcular los percentiles).',
 			st_rgbCatalog: 'Colores: reflectancia de 0 a 0,3 (Earth Engine no pudo calcular los percentiles).',
 			st_fixed: 'Colores: rango fijo.',
@@ -28921,6 +29094,7 @@ var MonitorEO = (function () {
 			st_minGivenSym: 'Colours: minimum given, the other end symmetric around 0, the largest of |p%s| and |p%s| of %s.',
 			st_maxGivenSym: 'Colours: maximum given, the other end symmetric around 0, the largest of |p%s| and |p%s| of %s.',
 			st_given: 'Colours: range given (Min and Max).',
+			st_log: 'Logarithmic scale.',
 			st_catalog: 'Colours: range of the catalog (Earth Engine could not compute the percentiles).',
 			st_rgbCatalog: 'Colours: reflectance from 0 to 0.3 (Earth Engine could not compute the percentiles).',
 			st_fixed: 'Colours: fixed range.',
@@ -29429,19 +29603,25 @@ var MonitorEO = (function () {
 		return run;
 	}
 
-	function colourBar(vis, title, note) {
+	function colourBar(vis, title, note, log) {
 		legend.clear();
-		addColourBar(vis, title, null, null, note);
+		addColourBar(vis, title, null, null, note, log);
 	}
 
 	// The colour bar of VIS with its TITLE at the end of the legend, or of PANEL (MARGIN: that of the title; below the
-	// classes of the RdNBR, that of its continuous layer), and under it NOTE (how its range was computed: stretchText)
-	function addColourBar(vis, title, margin, panel, note) {
+	// classes of the RdNBR, that of its continuous layer), and under it NOTE (how its range was computed: stretchText);
+	// with LOG (mo.isLog), on a logarithmic axis, with the value in its middle
+	function addColourBar(vis, title, margin, panel, note, log) {
 		panel = panel || legend;
 		panel.add(ui.Label(title, {fontWeight: 'bold', fontSize: '12px', margin: margin || '0 0 4px 0'}));
 		panel.add(ui.Thumbnail({image: ee.Image.pixelLonLat().select(0), params: {bbox: [0, 0, 1, 0.1],
-			dimensions: '200x12', format: 'png', min: 0, max: 1, palette: vis.palette}, style: {margin: '0'}}));
-		panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0'}),
+			dimensions: '200x12', format: 'png', min: 0, max: 1, palette: log ? mo.legendColours(vis.palette, vis.min, vis.max) :
+				vis.palette}, style: {margin: '0'}}));
+		if (log) {
+			panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0', width: '75px'}),
+				ui.Label(num(Math.sqrt(vis.min * vis.max)), {fontSize: '11px', margin: '0', width: '50px', textAlign: 'center'}),
+				ui.Label(num(vis.max), {fontSize: '11px', margin: '0', width: '75px', textAlign: 'right'})));
+		} else panel.add(row(ui.Label(num(vis.min), {fontSize: '11px', margin: '0'}),
 			ui.Label(num(vis.max), {fontSize: '11px', margin: '0 0 0 150px'})));
 		if (note) panel.add(ui.Label(note, {fontSize: '11px', color: '#555', margin: '2px 0 0 0', maxWidth: '220px'}));
 		panel.style().set('shown', true);
@@ -30771,8 +30951,14 @@ var MonitorEO = (function () {
 	}
 
 	// How the colour ramp of a map was stretched, in words (maps.stretch_text), from STRETCH (mo.stretchOf; symmetric:
-	// around 0, as the difference and the slope) over OVER (a key st_of_*: 'map', 'difference', 'frames'...)
+	// around 0, as the difference and the slope; log: on a logarithmic scale, mo.isLog) over OVER (a key st_of_*: 'map', 'difference', 'frames'...)
 	function stretchText(stretch, over) {
+		var text = rangeText(stretch, over);
+		return text && stretch.log ? text + ' ' + t('st_log') : text;
+	}
+
+	// stretchText without its scale
+	function rangeText(stretch, over) {
 		if (!stretch) return '';
 		if (stretch.method === 'given') return t('st_given');
 		if (stretch.method === 'catalog') return t(over === 'rgb' ? 'st_rgbCatalog' : 'st_catalog');
@@ -30986,12 +31172,13 @@ var MonitorEO = (function () {
 					stretch.symmetric = stretch.method === 'percentiles' || stretch.method === 'mixed';
 				} else {
 					vis = mo.visParams(stats, ramped, null, cr.vmin, cr.vmax);
+					stretch.log = mo.isLog(ramped, vis.min, vis.max);
 				}
 				map.addLayer(band, vis, name);
 				var unit = zMap ? t('zUnit') : unitText(e, state.mapMetric, state.temporal === 'period' ? null :
 					state.interannual);
 				colourBar(vis, name + (unit ? ' ' + unit : ''), stretchText(stretch, zMap ? 'z' : compare ? 'difference' :
-					'map'));
+					'map'), stretch.log);
 				widgets.push(ui.Label(name, {fontWeight: 'bold'}));
 				if (catalog) widgets.push(ui.Label(t(e.custom ? 'rangeNoteData' : 'rangeNote'), SMALL));
 				widgets.push(downloadWidget(img, e, zMap ? mo.Z_BANDS : compare ? ['difference', 'reference', 'other'] :
@@ -31052,6 +31239,7 @@ var MonitorEO = (function () {
 			var vis = mo.visParams(computed ? {value_lo: Math.min.apply(null, los), value_hi: Math.max.apply(null, his)} :
 				null, ramped, null, cr.vmin, cr.vmax);
 			var stretch = mo.stretchOf(cr.pcts, cr.vmin !== null, cr.vmax !== null, !computed);
+			stretch.log = mo.isLog(ramped, vis.min, vis.max);
 			var left = ui.Map(), right = ui.Map();
 			[left, right].forEach(function (m) { m.setOptions('HYBRID'); m.setControlVisibility({layerList: false}); });
 			left.addLayer(img.select('reference'), vis, s.period.join('/'));
@@ -31059,7 +31247,7 @@ var MonitorEO = (function () {
 			var key = ui.Panel({style: {position: 'bottom-left', padding: '6px 8px'}});
 			var unit = unitText(e, s.metric, s.temporal === 'period' ? null : s.interannual);
 			addColourBar(vis, title(e, [metricName(s.metric)]) + (unit ? ' ' + unit : ''), null, key,
-				stretchText(stretch, 'periods'));
+				stretchText(stretch, 'periods'), stretch.log);
 			left.add(key);
 			var leftNav = navPanel();  // in a narrow window, the way back to the panel and the results
 			left.add(leftNav);
@@ -31476,16 +31664,18 @@ var MonitorEO = (function () {
 			mo.transectStats(m.image, dem, line, cuts, native, mo.utmOf(d.centroid[0], d.centroid[1]))
 				.evaluate(guardedAsync(id, function (fc) {
 					var rows = mo.transectRows(fc.features, cuts, d.length);
-					var chart = [[t('distance'), entry().index || 'value', t('elevationM')]].concat(rows.map(function (r) {
-						return [r.distance_m / 1000, r.value, r.elevation];
-					}));
+					var high = !mo.flatAtSeaLevel(rows);  // over the sea, no elevation (services.transect)
+					var chart = [[t('distance'), entry().index || 'value'].concat(high ? [t('elevationM')] : [])]
+						.concat(rows.map(function (r) {
+							return [r.distance_m / 1000, r.value].concat(high ? [r.elevation] : []);
+						}));
+					var axes = {0: {title: unitText(e, state.mapMetric, state.temporal === 'period' ? null : state.interannual)}};
+					if (high) axes[1] = {title: t('elevationM')};
 					show([ui.Label(name, {fontWeight: 'bold'}),
-						ui.Chart(chart, 'LineChart', {hAxis: {title: t('distance')}, series: {1: {targetAxisIndex: 1,
-							color: '#9e9e9e'}}, vAxes: {0: {title: unitText(e, state.mapMetric,
-							state.temporal === 'period' ? null : state.interannual)},
-							1: {title: t('elevationM')}}}),
+						ui.Chart(chart, 'LineChart', {hAxis: {title: t('distance')},
+							series: high ? {1: {targetAxisIndex: 1, color: '#9e9e9e'}} : {}, vAxes: axes}),
 						ui.Label(fmt(t('profileNote'), num(step)), SMALL),
-						csvWidget(rows, ['distance_m', 'value', 'elevation', 'lon', 'lat'], name, e)]);
+						csvWidget(rows, ['distance_m', 'value'].concat(high ? ['elevation'] : [], ['lon', 'lat']), name, e)]);
 				}));
 		}));
 	}
@@ -31580,10 +31770,14 @@ var MonitorEO = (function () {
 			var frames = mo.animationFrames(s, region, steps, state.animMetric, same ? vises[0] : vises);
 			var params = {dimensions: 600, region: geom.bounds(1000), framesPerSecond: 1, crs: 'EPSG:3857'};
 			var labels = steps.map(function (b) { return mo.frameLabel(step, b[0], b[1], state.lang); });
-			var note = stretchText(stretch, over);
+			function logOf(i) { return mo.isLog(ramped, vises[i].min, vises[i].max); }
+			function noteOf(i) {
+				stretch.log = logOf(i);
+				return stretchText(stretch, over);
+			}
 			var bar = name + (unit ? ' ' + unit : '');
 			function rangeOf(i) { return num(vises[i].min) + ' \u2013 ' + num(vises[i].max); }
-			colourBar(vises[0], bar, note);
+			colourBar(vises[0], bar, noteOf(0), logOf(0));
 			var gif = ui.Panel();
 			gif.add(button(t('animGif'), function () {
 				gif.clear();
@@ -31609,14 +31803,14 @@ var MonitorEO = (function () {
 					frameLayer.setName(labels[i]);
 					current.setValue(labels[i]);
 					frameRange.setValue(rangeOf(i));
-					if (!same) colourBar(vises[i], bar + ' \u00b7 ' + labels[i], note);
+					if (!same) colourBar(vises[i], bar + ' \u00b7 ' + labels[i], noteOf(i), logOf(i));
 				}});
 			var summary = same ? fmt(t('animFrames'), steps.length, num(vises[0].min), num(vises[0].max), labels.join(', ')) :
 				fmt(t('animFramesEach'), steps.length, labels.map(function (l, i) {
 					return l + ' (' + rangeOf(i) + ')';
 				}).join(', '));
 			show([ui.Label(name, {fontWeight: 'bold'}), ui.Thumbnail({image: frames, params: params}),
-				ui.Label(summary, SMALL), ui.Label(note, SMALL), ui.Label(t('animNote'), SMALL), gif]
+				ui.Label(summary, SMALL), ui.Label(noteOf(0), SMALL), ui.Label(t('animNote'), SMALL), gif]
 				.concat(steps.length > 1 ?
 				[ui.Label(t('animSlider'), {fontWeight: 'bold', fontSize: '12px'}), row(slider, current, frameRange)] : []));
 		}
@@ -32673,7 +32867,7 @@ var MonitorEO = (function () {
 		if (fixed && output !== 'slope' && output !== 'z' && output !== 'n') {
 			return unlessEmpty(function () { add(fixed, {method: 'fixed'}); });
 		}
-		var entryRamp = mo.rampEntry(e, state.trendMetric);
+		var entryRamp = mo.linearEntry(mo.rampEntry(e, state.trendMetric));
 		// as services.trend_map: the slope and z symmetric around 0, the ends given over that
 		function withGiven(vis) {
 			var out = {min: cr.vmin !== null ? cr.vmin : vis.min, max: cr.vmax !== null ? cr.vmax : vis.max,
