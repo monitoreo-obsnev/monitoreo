@@ -992,7 +992,7 @@
   function measuredOff(e) {
     var q = {};
     if (e.static || mo.fixedFilters(e)) return q;
-    var has = mo.filters(e, {});
+    var has = mo.filters(e, {clouds: true, water: true, snow: true, aerosols: true});  // those its sensor has
     mo.FILTERS.forEach(function (f) { if (has[f] && mo.measures(f, e)) q[f] = false; });
     return q;
   }
@@ -1211,6 +1211,13 @@
       params.step || '', (params.season || []).join('/'), JSON.stringify(params.quality || {}), params.test || ''].join('|');
   }
 
+  // The warnings of the variable E at the points PTS: a formula calibrated only for some waters (the Chl-a of
+  // Sentinel-2, the lakes of Sierra Nevada), in any other place
+  function placeWarnings(e, pts) {
+    var w = e.valid_area && mo.validAreaWarning(e, pts.every(function (p) { return mo.pointInValidArea(e, p.lon, p.lat); }));
+    return w ? [w] : [];
+  }
+
   // The value of the period: the composite of the images (or the fixed layer) over the region, mean and spread
   function computeValue(p, c, project) {
     var e = c.e, r = radiusFor(c.e, c.params.radius);
@@ -1224,7 +1231,7 @@
     delete params.step; delete params.test;
     return evaluate(ee.Dictionary(d)).then(function (v) {
       return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-        project: project, source: c.source, warnings: c.whole.concat(c.warnings), stats: v.stats, images: v.images};
+        project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])), stats: v.stats, images: v.images};
     });
   }
   $('an-value').onclick = function () {
@@ -1252,7 +1259,7 @@
         // a sum with only a part of its images (its pixel filters took the others)
         var marked = noted(function () { return mo.markPartial(c.spec, rows, steps, incomplete, false); });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : []),
+          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p])),
           rows: marked.value.map(function (x) {
             return Object.assign({date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage},
               x.partial ? {partial: 1} : {});  // an incomplete total
@@ -1292,7 +1299,7 @@
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : []), first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p])), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year
@@ -1374,7 +1381,8 @@
         var params = Object.assign({}, c.params, {radius: LAYER_R});
         delete params.step; delete params.test;
         return {id: resultId('layer', p.id, params), kind: 'layer', params: params, scale: Number(e.m), project: project,
-          source: c.source, warnings: c.whole.concat(c.warnings), bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette,
+          source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])),
+          bounds: box, vis: {min: vis.min, max: vis.max, palette: vis.palette,
             log: mo.isLog(ramped, vis.min, vis.max)}, image: blob};
       });
     });

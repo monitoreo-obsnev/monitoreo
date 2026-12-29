@@ -11,7 +11,7 @@ import subprocess
 import ee
 import pytest
 
-from monitoreo import areas, maps, services, trends
+from monitoreo import areas, catalog, maps, services, trends
 from monitoreo import variable as variables
 
 GEE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gee')
@@ -36,7 +36,13 @@ MEDITERRANEAN = {'variable': 'BIOME', 'sensor': 'RESOLVE', 'ref': 150, 'classes'
 NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 315, 'max': 45}  # across the north
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 
+NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
 CASES = {
+	# what measures water, without quality: its filter of water is off, and the Chl-a of Sentinel-2 has data only on water
+	'series_chla_s2_bay_of_malaga': {'kind': 'series', 'region': {'bbox': [-4.45, 36.66, -4.35, 36.74]}, 'step': 'monthly',
+	                                 'metric': 'mean', 'stat': 'mean', 'spec': {'ref': 19, 'period': ['2025-04-01', '2025-04-30']}},
+	'series_ndwi_s2_default': {'kind': 'series', 'region': {'bbox': [-3.70, 37.265, -3.66, 37.285]}, 'step': 'monthly',
+	                           'metric': 'mean', 'stat': 'mean', 'spec': {'ref': NDWI_S2, 'period': ['2023-06-01', '2023-06-30']}},
 	# the sum of the ET and the LE of MODIS, whose images are of 8 days (sensors.image_days), and a sum that its pixel filters
 	# leave incomplete (coverage.mark_partial)
 	'series_et_sum': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'sum', 'stat': 'mean',

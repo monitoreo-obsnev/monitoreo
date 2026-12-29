@@ -1108,9 +1108,12 @@ var MonitorEO = (function () {
 		});
 	}
 
-	function withQuality(quality) {
+	// QUALITY with the options not given: those of QUALITY, but the filter of water off for ENTRY, if given, when it
+	// measures water (sensors.defaults)
+	function withQuality(quality, entry) {
 		var q = {};
 		for (var k in QUALITY) q[k] = QUALITY[k];
+		if (entry && measures('water', entry)) q.water = false;
 		for (k in quality || {}) q[k] = quality[k];
 		return q;
 	}
@@ -1123,7 +1126,7 @@ var MonitorEO = (function () {
 			FILTERS.forEach(function (f) { out[f] = fixed.indexOf(f) >= 0; });
 			return out;
 		}
-		quality = withQuality(quality);
+		quality = withQuality(quality, entry);
 		var available;
 		if (entry.sensor === 'Sentinel-2') available = ['clouds', 'water', 'snow'];
 		else if (entry.sensor === 'Landsat') available = FILTERS;
@@ -1352,11 +1355,18 @@ var MonitorEO = (function () {
 		return data.expression(entry.denominator, names).gte(entry.min_denominator);
 	}
 
+	// sensors.water_only_mask: the pixels of the image IMG whose green is above their near infrared (an NDWI above 0:
+	// water), for a formula that only has a meaning on it (the Chl-a of Sentinel-2), or null
+	function waterOnlyMask(entry, img) {
+		if (!entry.water_only) return null;
+		return img.select(entry.water_only[0]).gt(img.select(entry.water_only[1]));
+	}
+
 	// sensors.collection: single band images ('value', float) of the variable of ENTRY between START and END (excluded);
 	// with RGB, each image also has the bands red, green and blue of its true colour on the same pixels (see withRgb)
 	function sensorCollection(entry, region, start, end, quality, rgb) {
 		if (rgb && !rgbOf(entry)) throw noRgb(entry);
-		quality = withQuality(quality);
+		quality = withQuality(quality, entry);
 		checkHarmonize(entry, quality);  // before the SCF and the CF too: Landsat only, and its reflectances
 		checkLandsat7(entry, quality);
 		if (isScf(entry)) return scfCollection(entry, region, start, end, quality, rgb);
@@ -1385,6 +1395,8 @@ var MonitorEO = (function () {
 			}
 			var valid = denominatorMask(entry, data, names);
 			if (valid) out = out.updateMask(valid);
+			var water = waterOnlyMask(entry, img);
+			if (water) out = out.updateMask(water);
 			out = out.toFloat().rename('value');
 			if (rgb) out = withRgb(img, out, entry, topo ? region : null);
 			return out.copyProperties(img, ['system:time_start']);
@@ -1911,8 +1923,8 @@ var MonitorEO = (function () {
 		var s = {metric: 'mean', temporal: 'period', interannual: 'mean', season: null, quality: {}};
 		for (var k in options) s[k] = options[k];
 		var asked = s.quality || {};
-		s.quality = withQuality(s.quality);
 		var entry = s.entry ? s.entry : s.ref === undefined || s.ref === null ? null : byRef(s.ref);
+		s.quality = withQuality(s.quality, entry);
 		// variable.specs: harmonize on by default for the variables that can have it (sensors.OPTIONS), off when false
 		if (entry && !('harmonize' in asked) && !noHarmonize(entry)) s.quality.harmonize = true;
 		else if (asked.harmonize !== undefined && !harmonize(asked)) delete s.quality.harmonize;
@@ -3587,8 +3599,42 @@ var MonitorEO = (function () {
 		var marine = CATALOG.variables.filter(function (e) { return e.sea; })
 			.map(function (e) { return e.index + ' (' + e.sensor + ')'; });
 		marine = marine.filter(function (m, i) { return marine.indexOf(m) === i; }).sort();
+		if (measures('water', entry) && (entry.sensor === 'Sentinel-2' || entry.sensor === 'Landsat')) {  // they see it
+			return entry.index + ' of ' + entry.sensor + ' may cover a sea only in part: its images are of the land and the ' +
+				'coastal waters (those of Sentinel-2, up to 20 km from the shore, but the whole Mediterranean and the closed seas). ' +
+				'Look at the coverage of the result. For the whole of a sea, use ' + marine.join(', ') + '.';
+		}
 		return entry.index + ' of ' + entry.sensor + ' has no data over the open sea: its data are of the land ' +
 			'(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use ' + marine.join(', ') + '.';
+	}
+
+	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
+	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
+	function validAreaWarning(entry, inside) {
+		if (inside || !entry || !entry.valid_area) return null;
+		return entry.index + ' of ' + entry.sensor + ' is calibrated only for the ' + entry.valid_area.name + ': elsewhere its ' +
+			'values are not chlorophyll. At sea, use Chl-a (Modis); in other lakes, reservoirs and lagoons, NDCI (Sentinel-2), ' +
+			'an index and not a concentration.';
+	}
+
+	// The variables of the catalog with a valid_area (validAreaWarning), by their ref: whether the geometry GEOM is
+	// inside it, with geometries computed within 100 m (services._inside), on the server
+	function inValidAreas(geom) {
+		var out = {};
+		CATALOG.variables.forEach(function (e) {
+			if (e.valid_area) out[String(e.ref)] = ee.Geometry.Polygon([e.valid_area.polygon], null, false).contains(geom, 100);
+		});
+		return out;
+	}
+
+	// Whether the point LON, LAT is inside the valid_area of ENTRY (without Earth Engine, for the field app)
+	function pointInValidArea(entry, lon, lat) {
+		var ring = entry.valid_area.polygon, inside = false;
+		for (var i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+			if ((ring[i][1] > lat) !== (ring[j][1] > lat) && lon < (ring[j][0] - ring[i][0]) * (lat - ring[i][1]) /
+				(ring[j][1] - ring[i][1]) + ring[i][0]) inside = !inside;
+		}
+		return inside;
 	}
 
 	// areas.region of {island_at: [LON, LAT]}: the island of more than 1 km² at that point
@@ -8033,7 +8079,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,

@@ -337,6 +337,14 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<now>\S+) local solar time in the summer of 2026, instead of (?P<before>\S+) until (?P<last>\d+)(?P<why>.*?)\. Part of '
 	 r'a change that reaches (?P<year>\d+) comes from the hour, .+ The hour is in the band (?P<band>\S+) of (?P<col>\S+) '
 	 r'\(band_scale 0\.1\)\. .+', _drift),
+	(r'(?P<v>.+?) of (?P<s>.+?) may cover a sea only in part: .+ For the whole of a sea, use (?P<m>.+)\.',
+	 lambda m: f"{m['v']} de {m['s']} puede cubrir solo una parte de un mar: sus imágenes son de la tierra y de las aguas costeras (las de "
+	           'Sentinel-2, hasta 20 km de la costa, pero todo el Mediterráneo y los mares cerrados). Mira la cobertura del resultado. '
+	           f"Para un mar entero, usa {m['m']}."),
+	(r'(?P<v>.+?) of (?P<s>.+?) is calibrated only for the small high-mountain lakes of Sierra Nevada \(Spain\): .+',
+	 lambda m: f"{m['v']} de {m['s']} solo está calibrada para las pequeñas lagunas de alta montaña de Sierra Nevada (España): en "
+	           'otros sitios sus valores no son clorofila. En el mar, usa Chl-a (Modis); en otros lagos, embalses y lagunas, '
+	           'NDCI (Sentinel-2), un índice y no una concentración.'),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),

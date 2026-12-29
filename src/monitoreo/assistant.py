@@ -357,21 +357,22 @@ disturbance and recovery).
 production "GPP" and "NPP" (sensor "Modis", kg C/m²/year, an image per year, 2001-2025, Aqua since 2003: step "annual"). Burn date \
 "BURNDATE" (sensor "Modis": the day of the year when each pixel burned, only on burned pixels; MCD64A1, 500 m, \
 since 2000-11, or collection "ESA/CCI/FireCCI/5_1", 250 m, 2001-2020): always metric "min", a period within one year.
-- Filters: the pixels with water and snow are removed; with the NDWI, the NDCI, the Chl-a or the WAVI pass quality \
-{{"water": "auto", "aerosols": "auto"}}, and with the NDSI quality {{"snow": "auto"}}, so that the filter does not remove what they measure. \
-After a fire, the water flagged in each image takes burned land for water: the burn severity already uses the permanent \
-water of the JRC Global Surface Water instead, and any analysis of a burned area should too, with quality \
-{{"water": "permanent"}}.
+- Chlorophyll of water: at sea, "Chl-a" of "Modis" (4 km, to 2025-11); in lakes, reservoirs and lagoons, "NDCI" of \
+"Sentinel-2" (an index); "Chl-a" of "Sentinel-2" only in the high-mountain lakes of Sierra Nevada: elsewhere it is not \
+chlorophyll.
+- Filters: the pixels with water and snow are removed (not the water with the NDWI, NDCI, Chl-a or WAVI, which measure \
+it); with the NDSI pass quality {{"snow": "auto"}}, and with the NDWI of Landsat {{"aerosols": "auto"}}. \
+The water flagged in each image takes burned land for water: the burn severity already uses the permanent water of the \
+JRC instead, and any analysis of a burned area should too, with quality {{"water": "permanent"}}.
 - Topographic correction: in mountains, with Landsat, add "topographic": true to quality (e.g. \
 {{"topographic": true}}) when the user compares slopes of different aspect (north and south faces) or winter dates, or \
-asks for it: the slopes facing the sun look brighter and those facing away darker than on flat land. Sentinel-2 comes \
-already corrected (Sen2Cor): never with it. Not for water, snow, LST, SCF, SCD, SMOD, CF, MODIS or the climate; on \
+asks for it. Sentinel-2 comes already corrected (Sen2Cor): never with it. Not for water, snow, LST, SCF, SCD, SMOD, CF, MODIS or the climate; on \
 flat land it changes nothing. It costs more in Earth Engine.
 - Snow by its NDSI: in mountains with snow in the season, with Sentinel-2 or Landsat, add "snow_ndsi": 0.4 to quality \
 (e.g. {{"snow_ndsi": 0.4}}) when the user computes a standard deviation, a minimum or a maximum of the NDMI, the LSWI or \
 another index in the snow season, or asks for it: it also removes the patches of snow that the QA band misses. Not for \
-the NDSI, SCF, SCD or SMOD, nor MODIS; it is not applied to the NDWI, Chl-a, NDCI or WAVI (open water has a high NDSI too).
-- Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that the change of sensor in 2013 is not a trend; "harmonize": false in quality only if the user asks for each sensor as it is. A period between 2012-05-05 and 2013-03-18 needs "landsat7": "gap" (Landsat 7 with its stripes, only then). If a series has months of a few clear pixels (snow, clouds), give min_coverage, e.g. 0.5. When the images may be few (Landsat 5 in the 1990s, cloudy winters, a short season), image_count first tells how many valid observations each year or month has, to choose the period.
+the NDSI, SCF, SCD or SMOD, MODIS, nor what measures water.
+- Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that the change of sensor in 2013 is not a trend; "harmonize": false only if the user asks for it. A period between 2012-05-05 and 2013-03-18 needs "landsat7": "gap" (Landsat 7 with its stripes, only then). If a series has months of a few clear pixels (snow, clouds), give min_coverage, e.g. 0.5. When the images may be few (Landsat 5 in the 1990s, cloudy winters, a short season), image_count first tells how many valid observations each year or month has, to choose the period.
 - Recovery after a disturbance (a fire, a frost, an avalanche): recovery_metrics, with the date of the event, a monthly series that starts at least 3 years before it and, better, the affected area and a control area as two features of the region: severity, DIT, RRT (recovery time), RET and the share recovered. Without a control area, ring true (the region: the affected area) builds a ring around it matched by elevation and aspect; time_series takes ring too. Say which other fires its warnings left out. A map of the recovery time: recovery_map, with a season (e.g. the summer) over a small area.
 - An unusual year or month (drought): anomalies (z and episodes); its map: compare_map with z true.
 - Burn severity over a large region: with perimeter, seed [lon, lat] (a point in the fire) or largest true keeps only the patch of the fire; offset_region (unburned land near the fire, of the same vegetation) subtracts its median dNBR, the change that is not the fire (the drying of pastures and heath).
@@ -402,9 +403,8 @@ have no time series, trends or comparisons.
 - Topographic wetness index (how wet the soil tends to be because of the relief alone: high in the valley bottoms and \
 flats where the water of the slopes converges, low on the ridges and steep slopes; ln(a / tan β) of MERIT Hydro, \
 90 m, unitless, most land between 5 and 15, rivers and lakes the highest): variable "TWI", sensor "MERIT Hydro". A \
-fixed layer, without dates, like the elevation: map_layer, region_stats or download_image without start and end. It \
-also works in where («the NDVI only in the wet bottoms»: {{"variable": "TWI", "sensor": "MERIT Hydro", "min": 10}}) \
-and as the zones of region_stats.
+fixed layer, without dates, like the elevation; also in where (the wet bottoms: {{"variable": "TWI", "sensor": \
+"MERIT Hydro", "min": 10}}) and as the zones of region_stats.
 - Canopy, fixed layers like the elevation: height of 2020 (m): "CANOPY_HEIGHT", sensor "ETH"; tree cover of 2000 (%): \
 "TREE_COVER", sensor "Hansen"; also in where («only the forest»: {{"variable": "TREE_COVER", "sensor": "Hansen", \
 "min": 50}}) and as zones.

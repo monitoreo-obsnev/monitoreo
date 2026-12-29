@@ -240,7 +240,9 @@ def specs(var, defaults=None, two_periods=False):
 		raise ValueError(f"variable {var.get('name', var)}: unknown keys {', '.join(sorted(unknown))}")
 	base = {**DEFAULTS, **{k: v for k, v in (defaults or {}).items() if k in KEYS}, **var}
 	# all the quality options, so that the record of a file changes when a default changes
-	base['quality'] = {**sensors.QUALITY, **((defaults or {}).get('quality') or {}), **(var.get('quality') or {})}
+	# (that of water off for a variable of the catalog that measures water: sensors.defaults)
+	usual = sensors.defaults(entry_of(base)) if base.get('index') else sensors.QUALITY
+	base['quality'] = {**usual, **((defaults or {}).get('quality') or {}), **(var.get('quality') or {})}
 	unknown = set(base['quality']) - set(sensors.QUALITY) - set(sensors.OPTIONS)
 	if unknown:
 		raise ValueError(f"unknown quality options {', '.join(sorted(unknown))}: use "

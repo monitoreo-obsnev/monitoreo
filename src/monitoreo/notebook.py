@@ -80,6 +80,7 @@ def add_map(m, region, variable=None, sensor=None, start=None, end=None, metric=
 	maps.check_percentiles(percentiles)
 	spec, regions, whole, res = services._build(region, variable, sensor, start, end, metric, temporal, interannual,
 	                                            season, quality, False, None, source)
+	services.warn_valid_area(region=region, variable=variable, sensor=sensor, **source)
 	img = whole.clipToCollection(regions)
 	legend = stretch = None
 	if variables.is_categorical(spec):  # class codes: the colour of each class, and their legend
@@ -121,6 +122,7 @@ def compare(region, variable=None, sensor=None, start=None, end=None, other_star
 	spec = services.make_spec(variable, sensor, start, end, metric=metric, temporal=temporal, interannual=interannual,
 	                          season=season, quality=quality, **source)
 	variables.check_dates(spec, 'comparisons of periods')
+	services.warn_valid_area(region=region, variable=variable, sensor=sensor, **source)
 	regions, img, native, _ = services._comparison(region, variable, sensor, start, end, other_start, other_end, metric,
 	                                               temporal, interannual, season, quality, None, source)[1:5]
 	geom = regions.geometry()
@@ -180,6 +182,7 @@ def time_slider(m, region, variable=None, sensor=None, start=None, end=None, ste
 	res = variables.native_scale(spec)
 	col, days = variables.collection(spec, geom, res), variables.sum_days(spec)
 	services.coverage.filtered_warning(spec)
+	services.warn_valid_area(region=region, variable=variable, sensor=sensor, **source)
 	values = [variables.step_image(spec, col, a, b).clipToCollection(regions) for a, b in steps]
 	labels = [animation.label(step, a, b) for a, b in steps]
 	name = name or services._named(spec, metric)

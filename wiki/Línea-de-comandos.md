@@ -815,7 +815,8 @@ monitoreo image NDVI --sensor Landsat --region '{"bbox": [-3.40, 37.03, -3.25, 3
 Las nubes, el agua, la nieve y los aerosoles de cada imagen se quitan por defecto (ver
 [Filtros por píxel](Conceptos#filtros-por-píxel)). `--no-clouds`, `--no-water`, `--no-snow` y `--no-aerosols` los
 conservan, en las órdenes que calculan una variable del catálogo (no los datos por su ID). Un filtro que quita lo que
-mide la variable da un aviso: el de nieve con el NDSI, el de agua con el NDWI, la Chl-a, el NDCI y el WAVI.
+mide la variable da un aviso (el de nieve con el NDSI); el de agua ya está desactivado con el NDWI, la Chl-a, el NDCI y el
+WAVI, y `--water qa` lo activa.
 `--water qa|permanent|off` elige qué agua quita el filtro de agua: la marcada en cada imagen (`qa`, por defecto), el
 agua permanente del JRC Global Surface Water (`permanent`, la de `burn` por defecto), que conserva la ceniza oscura de
 un área quemada que las marcas confunden con agua, o ninguna (`off`, como `--no-water`); ver

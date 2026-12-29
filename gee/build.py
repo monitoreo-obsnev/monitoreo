@@ -59,6 +59,7 @@ FIELDS = ['ref', 'type', 'type_en', 'index', 'vname', 'vname_en', 'sensor', 'col
           'circular',  # circular: an angle (ASPECT), whose conditions of where with min greater than max go across 0
           'product', 'hours',  # the QA of another product (the night LST of MODIS), the solar hours kept (ECOSTRESS)
           'denominator', 'min_denominator']  # EVI, CLre, CLreB7, MSI, NDCI: no data where the denominator of ft is below it
+FEW = ['water_only', 'valid_area']  # only in the entries that have them: the Chl-a of Sentinel-2, only over water
 LOGO_WIDTHS = [340, 340, 200]  # pixels of the logos of about.LOGOS in the app (the Code Editor shows them at their size)
 COMMUNITY_DOCS = community.SITE + '/projects/'  # where the pages of the datasets of the GEE Community Catalog are
 REPO = 'users/monitoreo-obsnev/monitoreo'  # the git repository of the scripts of the app in Earth Engine
@@ -75,7 +76,8 @@ def entries():
 	out = []
 	for e in catalog.variables():
 		kind, bands = sensors.parse_formula(e)
-		out.append(dict({k: e.get(k) for k in FIELDS}, fk=kind, fb=bands))
+		out.append(dict({k: e.get(k) for k in FIELDS}, fk=kind, fb=bands,
+		                **{k: e[k] for k in FEW if e.get(k)}))
 	return out
 
 

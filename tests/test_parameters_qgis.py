@@ -819,7 +819,8 @@ def test_the_defaults_of_the_parameters_not_given(plugin):
 	                                                                  'sensor': 'Landsat'})
 	assert reports == [] and fields['map_metric'] == {'value': 'median', 'given': False, 'name': 'metric'}
 	assert fields['season']['value'] is None and fields['compare']['value'] is None
-	assert fields['quality'] == {'value': {'filters': dict({f: True for f in sensors.FILTERS}, water_mode=True, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False),
+	# the water: 'auto', off for the variables that measure it (sensors.defaults)
+	assert fields['quality'] == {'value': {'filters': dict({f: True for f in sensors.FILTERS}, water='auto', water_mode=True, cloud_score=True, topographic=False, snow_ndsi=False, harmonize=None, landsat7=False),
 	                                       'own': False}, 'given': False, 'name': 'quality'}
 	_, fields, reports = plugin.dock.panel_fields('download_image', {'variable': 'ELEVATION', 'sensor': 'Copernicus'})
 	assert 'quality' not in fields and 'period' not in fields  # a fixed layer

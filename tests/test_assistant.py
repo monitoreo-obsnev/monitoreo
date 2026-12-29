@@ -1032,8 +1032,12 @@ def test_instructions_of_the_big_models():
 	assert big.index('Variables of the catalog') < big.index('How to help the user')
 	assert 'no LaTeX' in big and 'Never tell the user to write options' in big and 'no LaTeX' not in small
 	for text in (small, big):  # both: the filter of what the variable measures, off
-		assert 'with the NDWI, the NDCI, the Chl-a or the WAVI pass quality {"water": "auto", "aerosols": "auto"}' in text
-		assert 'with the NDSI quality {"snow": "auto"}' in text
+		assert '(not the water with the NDWI, NDCI, Chl-a or WAVI, which measure it)' in text
+		assert 'with the NDWI of Landsat {"aerosols": "auto"}' in text
+		# the chlorophyll of each water, by where its data are and its formula is calibrated
+		assert 'at sea, "Chl-a" of "Modis"' in text and '"NDCI" of "Sentinel-2" (an index)' in text
+		assert 'only in the high-mountain lakes of Sierra Nevada: elsewhere it is not chlorophyll' in text
+		assert 'with the NDSI pass quality {"snow": "auto"}' in text
 	a = FakeAssistant({**assistant.DEFAULTS, 'provider': 'monitoreo'})
 	assert 'How to help the user' in a.system_prompt() and a.advice_limit() == assistant.BIG_ADVICE
 	a.settings['provider'] = 'ollama'

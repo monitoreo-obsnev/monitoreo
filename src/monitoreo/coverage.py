@@ -79,6 +79,11 @@ class PixelFilterWarning(DataDatesWarning):
 	sensors.conflicts): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class ValidAreaWarning(DataDatesWarning):
+	"""A variable whose formula is calibrated only for some waters is computed outside them (the Chl-a of Sentinel-2: see
+	services.valid_area_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""

@@ -1451,6 +1451,11 @@
 			}
 			render();
 		});
+		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
+		state.validAreas = null;
+		ee.Dictionary(mo.inValidAreas(fc.geometry(100))).evaluate(function (v) {
+			if (v && state.region === fc) state.validAreas = v;
+		});
 		fc.geometry().bounds(1000).evaluate(function (b) {
 			if (!b || state.region !== fc) return;
 			frame.bounds = b;
@@ -2516,6 +2521,16 @@
 		return s;
 	}
 
+	// The warnings of the entry E and of the variable of where when their formula is calibrated only for some waters (the
+	// Chl-a of Sentinel-2) and the place is not inside them: INSIDE, from mo.inValidAreas (none: not known, warned)
+	function noteValidAreas(e, inside) {
+		var where = state.whereOn ? mo.byRef(whereRef()) : null;
+		[[e, ''], [where, 'where, the condition on ']].forEach(function (x) {
+			var text = mo.validAreaWarning(x[0] && !x[0].custom ? x[0] : null, x[0] && (inside || {})[String(x[0].ref)]);
+			if (text) mo.noteWarning((x[1] ? x[1] + x[0].index + ' (' + x[0].sensor + '): ' : '') + text);
+		});
+	}
+
 	// The region checked for the entry E (and that the data of Earth Engine of the panel can be computed): true, or
 	// false after showing why not
 	function ready(e) {
@@ -2539,6 +2554,8 @@
 		}
 		var sea = mo.seaWarning(state.regionSpec, e);  // a variable of the land over a sea: a warning with the result
 		if (sea) mo.noteWarning(sea);
+		// a formula calibrated only for some waters (the Chl-a of Sentinel-2) outside them
+		noteValidAreas(e, state.validAreas);
 		if (e.sensor === 'Sentinel-2' && area > LIMITS.s2AreaKm2) {
 			message(fmt(t('s2TooBig'), bigNum(LIMITS.s2AreaKm2), bigNum(area)), true);
 			return false;
@@ -3349,7 +3366,9 @@
 		mo.used(demSpec);  // the elevation is on the chart too (services.transect)
 		var dem = mo.image(demSpec, line.buffer(1000), 30);
 		var id = start();
-		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates()}).evaluate(guardedAsync(id, function (d) {
+		ee.Dictionary({length: line.length(1), centroid: line.centroid(1).coordinates(),
+			valid: mo.inValidAreas(line)}).evaluate(guardedAsync(id, function (d) {
+			mo.withNotes(runNotes, function () { noteValidAreas(e, d.valid); });
 			var step = Math.max(native, d.length / 100);
 			var cuts = mo.transectCuts(d.length, step);
 			var name = fmt(t('profileTitle'), m.name, num(d.length / 1000, 3));
@@ -5875,8 +5894,9 @@
 			}
 			return;
 		}
-		// harmonize: on unless given false, as the package (sensors.OPTIONS)
-		var q = {clouds: true, water: true, snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
+		// harmonize: on unless given false, as the package (sensors.OPTIONS); the water: off for what measures it
+		// (sensors.defaults)
+		var q = {clouds: true, water: Boolean(fixed) || !mo.measures('water', e), snow: true, aerosols: true, cloud_score: 0.6, harmonize: true};
 		if (quality !== undefined && (!quality || typeof quality !== 'object' || Array.isArray(quality))) {
 			skip('quality', 'the pixel filters are a dictionary, e.g. {"clouds": true, "snow": false}');
 		} else if (quality !== undefined) {

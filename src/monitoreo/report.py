@@ -1699,7 +1699,12 @@ def _discarded(entry, quality):
 		w = sensors.PERMANENT_WATER
 		names = [f"permanent water (JRC Global Surface Water, water in at least {w['min']} % of the observations)"
 		         if n == FILTERS['water'] else n for n in names]
-	return ', '.join(names) if names else 'none'
+	text = ', '.join(names) if names else 'none'
+	if sensors.measures('water', e) and not on['water'] and sensors.fixed_filters(e) is None:  # off by default: said
+		text += f" (not the water, which {e['index']} measures)"
+	if e.get('water_only'):
+		text += '; the land (an NDWI of 0 or less) has no data'
+	return text
 
 
 def _entry(variable, sensor, collection=None, ref=None):

@@ -216,7 +216,7 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
 - **How to read it**: like the SAVI, from −1 to 1; near 0 or negative in open water, rock and snow; higher with
   more vegetation.
 - **Beware**: the water filter removes the pixels of water, where the aquatic vegetation is: as with the NDWI, the tools
-  uncheck it with the WAVI (`'auto'`).
+  leave it off with the WAVI.
 
 ### MSAVI2: Modified Soil Adjusted Vegetation Index
 
@@ -300,14 +300,43 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
     these lakes. As each band is divided by a standard deviation of only about 0.015, a difference of 0.01 of reflectance
     changes the result by about +1.3 mg/m³ in B4, −0.8 in B8 and −0.4 in B12 (the standard deviation of the chlorophyll
     of the samples is 1.1 mg/m³).
+  - **In MonitorEO the Chl-a of Sentinel-2 has data only on water**: the pixels of each image with an NDWI above 0 (green
+    above near infrared, [McFeeters, 1996](https://doi.org/10.1080/01431169608948714)). In the inner pixels of the lakes of
+    Sierra Nevada above 2500 m (July to October, 2021 to 2023) that keeps 85 % of the clear observations; the water class of
+    Sentinel-2 (SCL), only 29 %; and the permanent water of the JRC, none, as the ice covers them for months. It is not
+    perfect: about 2 % of the observations of the land around the Bay of Malaga pass it (dark or shaded surfaces). As the land
+    has no data, the coverage of a region with land is low: draw the polygon of the lake, better than a box around it. Up to version
+    0.3.170 of the package the land had values: do not mix files of before and after in a series.
+  - **Outside Sierra Nevada every result carries a warning**: its values are not chlorophyll. At sea use the Chl-a of
+    MODIS, and in other lakes, reservoirs and lagoons the [NDCI](#ndci-normalized-difference-chlorophyll-index), an index and
+    not a concentration. The limit is the Natural Park of Sierra Nevada with 2 km around it: inside it there are also
+    reservoirs and ponds for which the model is not calibrated, and there is no warning for them.
   - Up to version 0.3.57 of the package the Chl-a of Sentinel-2 was the model of B8, B3 and B4 of a draft of the article
     without that standardization: it gave about 1.07 mg/m³ everywhere, and those values are not comparable with those of
     now.
 - **Beware**: the MODIS product is meant for the sea: on turbid coasts, reservoirs and lakes its values are unreliable,
-  and with a 4.6 km pixel it is only valid for very large water bodies. Turn off the water filter (`{'water': False}` or
-  `'auto'`).
+  and with a 4.6 km pixel it is only valid for very large water bodies.
 - **Colours**: from light green (little) to a very dark green (much), on a logarithmic scale when the range of the map of
   MODIS is wide: see [Colours of the maps](#colours-of-the-maps).
+- **MODIS: dates, gaps and versions** (the images of the Earth Engine collections, checked on 28 December 2026):
+  - The data of Aqua end on 30 November 2025 and those of Terra on 29 November 2025: a later period has no data and the
+    result warns of it.
+  - Aqua has no images from 30 July to 5 August 2002, from 1 July to 24 August 2021, from 1 November to 3 December 2021 and
+    from 1 to 14 April 2022. The longest gaps of Terra are 6 to 17 August 2000, 15 June to 1 July 2001, 1 July to 8 August
+    2021 and 10 to 27 October 2022. The mean of a month or a year with a gap is that of the days left: with the seasonal
+    cycle of chlorophyll, the lack of a whole month can bias the annual mean.
+  - **The images come from several versions of NASA's software.** Their properties say it: those before 1 March 2022 were
+    made up to the spring of 2022, and the later ones from November 2024 on, with newer versions and more bands. NASA
+    reprocesses the whole series from time to time (the last one, [R2022](https://oceancolor.gsfc.nasa.gov/data/reprocessing/r2022/),
+    with new coefficients and calibration), so by those dates the collection **probably** mixes two reprocessings, but
+    neither NASA nor the page of the collection says so: it is an inference of MonitorEO. A step in a long series around
+    March 2022 may therefore come from the processing. In the Alboran Sea (February to April), some 55 coastal pixels
+    have data only from 2022 on, against about 3750 in all. For a trend, compare the series up to 2021 with the whole one,
+    or use the L3 files of a single reprocessing from the [Ocean Color Web](https://oceancolor.gsfc.nasa.gov/).
+  - **Its distribution is skewed**: a few pixels with a lot of chlorophyll raise the mean of a region (in the
+    Alboran Sea, February to April 2025, the mean is 0.80 mg/m³ and the median 0.38). Compute the spatial median too
+    (`stat='median'`) to check the mean: chlorophyll in the sea is roughly log-normal
+    ([Campbell, 1995](https://doi.org/10.1029/95JC00458)).
 
 ### NDCI: Normalized Difference Chlorophyll Index
 
@@ -317,7 +346,7 @@ are B2 (blue), B3 (green), B4 (red), B5 (red edge, 705 nm), B7 (red edge, 783 nm
   where it absorbs.
 - **How to read it**: it rises with chlorophyll. It is a relative index, not a concentration: to turn it into mg/m³ it
   has to be calibrated with water samples.
-- **Beware**: it only makes sense on water pixels, so turn off the water filter. The bottom of shallow waters and aquatic
+- **Beware**: it only makes sense on water pixels: draw the polygon of the water body. The water filter is off by default. The bottom of shallow waters and aquatic
   vegetation alter it. In clear, dark water B5 and B4 are near 0 and the index is noise, often far below 0, so the pixels
   of each image where B5 + B4 is below 0.02 (a mean reflectance of 0.01, about twice the
   [uncertainty of a surface reflectance](https://doi.org/10.1029/2007JD009662)) have no data. The threshold is of
@@ -342,12 +371,11 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   water, snow and high aerosols). The NDWI computed by Earth Engine from the daily reflectance,
   `collection='MODIS/MOD09GA_006_NDWI'` (463 m, from 2000 to February 2023), stays, so that the results computed with
   it do not change. For daily values, see [the daily NDWI and LSWI of MODIS](#daily-ndwi-and-lswi-of-modis).
-- **Beware**: with the open-water NDWI, turn off the water filter (`{'water': False}` or `'auto'`); otherwise it removes
-  exactly what you want to measure. **With Landsat, also that of aerosols** (`{'water': False, 'aerosols': False}`, or
-  `'auto'` in both): the quality band of Landsat 8 and 9 flags much of the open water as high aerosol, and that of Landsat 5
+- **Beware**: with the open-water NDWI the water filter is off by default, as it would remove exactly what you want to
+  measure. **With Landsat, turn off also that of aerosols** (`{'aerosols': False}`, or `'auto'`): the quality band of Landsat 8 and 9 flags much of the open water as high aerosol, and that of Landsat 5
   and 7 has no such flag, so a series would change in 2013. In the lagoon of Fuente de Piedra (Málaga), it flagged up to 96 %
   of the water pixels of a date; with it, the hectares flooded each spring differed from those of Sentinel-2 by 149 ha on
-  average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn both off
+  average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn it off
   themselves; the other tools warn.
 - **Reflectance below 0**: the atmospheric correction leaves the near infrared of clear water slightly below 0. In
   Sentinel-2 and Landsat it counts as 0 (an NDWI of 1, water), instead of leaving the pixel without data.
@@ -1601,7 +1629,8 @@ Engine app too. (*IHO Sea Areas* itself, of 2018, has a licence CC BY-NC-SA 4.0:
   `Modis`: the Ocean Color L3SMI of Aqua and Terra, 4.6 km; in the copy of the Earth Engine data catalog of MonitorEO
   its images end on 30 November 2025, and a later period warns of it). The rest of the catalog is of the land (the
   land products of MODIS, ERA5-Land, TerraClimate, CHIRPS, WorldClim...), and Sentinel-2 and Landsat only see the
-  coastal waters: their results over a sea say so in a warning. Other data of the sea can be computed by their ID
+  coastal waters (Sentinel-2, [up to 20 km from the shore](https://sentinel.esa.int/web/sentinel/user-guides/sentinel-2-msi/revisit-coverage),
+  and the Mediterranean and the closed seas): their results over a sea say so in a warning. Other data of the sea can be computed by their ID
   ([Earth Engine data by its ID](#earth-engine-data-by-its-id)), e.g. the sea surface temperature of NOAA OISST,
   `NOAA/CDR/OISST/V2_1`.
 - **The whole Mediterranean Sea** is one more region, `{'sea': 1905}` or `{'sea': 'Mediterranean Sea'}` (MRGID of the
@@ -2056,7 +2085,8 @@ its mean latitude, so that the shapes and the scale bar are right in the middle 
 ## Per-pixel filters
 
 By default the pixels with **clouds** (and their shadows), **water**, **snow** and, where there is a quality band for
-it (Landsat 8 and 9, and the NDVI, EVI and LAI of MODIS), **aerosols** are removed. They are changed with `quality`:
+it (Landsat 8 and 9, and the NDVI, EVI and LAI of MODIS), **aerosols** are removed; with the variables that
+measure water (NDWI, Chl-a, NDCI, WAVI), the water is kept. They are changed with `quality`:
 
 ```python
 quality={'snow': False}                       # keep the snow
@@ -2066,7 +2096,7 @@ quality={'scene_clouds': 20}                  # only scenes with less than 20 % 
 quality={'topographic': True}                 # Landsat: topographic correction (see below)
 quality={'snow_ndsi': 0.4}                    # snow also by its NDSI (Sentinel-2 and Landsat, see below)
 quality={'water': 'permanent'}                # the permanent water of the JRC, not that flagged in each image (see below)
-quality={'water': 'qa'}                       # the water flagged in each image (the default; also in the burn severity)
+quality={'water': 'qa'}                       # the water flagged in each image (the default of most variables; also in the burn severity)
 quality={'harmonize': False}                  # Landsat 5 and 7 as they are, not as Landsat 8 and 9 (see below)
 quality={'landsat7': True}                    # Landsat 7 after 2003 too, with its stripes (see below)
 ```
@@ -2075,10 +2105,11 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   (`cloud_score`: a pixel is clear if its score is at least 0.6). With `None` the SCL classification of Sentinel-2 is
   used.
 - **Beware of the variables that measure what a filter removes**: the NDSI measures snow, the NDWI, Chl-a and NDCI
-  measure water, and the WAVI the vegetation in and around water. For them, switch that filter off (`{'snow': False}` with the NDSI, `{'water': False}` with the NDWI) or
-  use `'auto'`. The filter of aerosols of Landsat also removes open water: switch it off too with the
-  [NDWI](#ndwi-normalized-difference-water-index) of Landsat. When it is on, the result says so in its warnings (the command line, the MCP server, the assistant,
-  the Python and R packages); the QGIS plugin and the Earth Engine app switch it off themselves.
+  measure water, and the WAVI the vegetation in and around water. The water filter is off by default for the
+  last four, in every tool (up to version 0.3.170 of the package it was on in the command line and in Python, R and the MCP
+  server, with a warning), and `{'water': True}` turns it on. With the NDSI, switch off that of snow (`{'snow': False}` or `'auto'`). The filter of aerosols of Landsat also removes open water: switch it off too with the
+  [NDWI](#ndwi-normalized-difference-water-index) of Landsat. When one of those filters is on, the result says so in its warnings (the command line, the MCP server, the assistant,
+  the Python and R packages); the QGIS plugin and the Earth Engine app switch them off themselves.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) is that number or more, e.g. 0.4: the patches and
@@ -2095,8 +2126,8 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   2005, Landsat 5 flagged as water 442 of the 3384 ha burned. The burn severity uses it whenever the water filter is on,
   and any other analysis of a burned area (series, maps, trends, recovery, anomalies) should use it too.
   So the water filter has three states in every analysis and tool: the water flagged in each image (`'qa'`, the
-  default, and `True`), the permanent water (`'permanent'`, the default of the burn severity) and none (`False` or
-  `'off'`). In the command line, `--water qa|permanent|off`; in the QGIS plugin, the list **Water** under the check
+  default of most variables, and `True`), the permanent water (`'permanent'`, the default of the burn severity) and none (`False` or
+  `'off'`, the default of the variables that measure water). In the command line, `--water qa|permanent|off`; in the QGIS plugin, the list **Water** under the check
   boxes of the filters (its first item is the default of each analysis); in the Earth Engine app, the list
   **water:** next to them; in the Field app, **Agua que se quita** (Water removed). `{'water': 'qa'}` gives the burn
   severity the flags of each image, as before v0.3.77; the parameters of an analysis (`.parameters.json`) keep the

@@ -176,7 +176,8 @@ def test_the_new_variables_of_modis_climate_and_fire():
 			e = catalog.find(index, 'Modis', col)
 			assert (e['m'], e['tr'], e['scale'], e['unit'], e['references']) == (500, '8-days', 0.0001, '[unitless]', refs)
 			assert e['ft'] == f'N(sur_refl_b02,{band})' and e['theme'] == 'water' and e['large_areas']
-			assert sensors.filters(e) == {f: True for f in sensors.FILTERS}  # those of StateQA
+			# those of StateQA; that of water, off for the NDWI, which measures it
+			assert sensors.filters(e) == {f: f != 'water' or index != 'NDWI' for f in sensors.FILTERS}
 			assert sensors.filters(e, {'water': 'auto'})['water'] is (index != 'NDWI')  # the NDWI measures water
 			assert set(sensors.PRODUCTS[col]) == set(sensors.FILTERS)
 	for index, band in (('GPP', 'Gpp'), ('NPP', 'Npp')):

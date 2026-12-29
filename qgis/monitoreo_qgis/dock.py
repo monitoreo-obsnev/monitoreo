@@ -1022,10 +1022,11 @@ def region_kind(region):
 
 def quality_fields(quality, burn=False):
 	"""The pixel filters QUALITY of some parameters as the panel takes them ({filter: True, False or 'auto',
-	'cloud_score': whether Cloud Score+ is checked}; those not given, as sensors.QUALITY; harmonize None when not given,
+	'cloud_score': whether Cloud Score+ is checked}; those not given, as sensors.QUALITY, and the water 'auto' (off for the
+	variables that measure it: sensors.defaults); harmonize None when not given,
 	as it is on by default) and the reports of those it cannot take (its Cloud Score+ is 0.6, and it has no filter of
 	whole scenes)."""
-	q, reports = dict(sensors.QUALITY), []
+	q, reports = dict(sensors.QUALITY, water='auto'), []
 	if quality is not None and not isinstance(quality, dict):
 		reports.append(missing('quality', quality, 'the pixel filters are a dictionary, e.g. {"snow": false}'))
 		quality = {}

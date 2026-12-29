@@ -49,7 +49,8 @@ rbr, dnbr, nbr_before and nbr_after; RdNBR: rdnbr, severity (class 0 to 3), dnbr
 
 \item{season}{optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).}
 
-\item{quality}{pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed);
+\item{quality}{pixel filters, e.g. \code{list(snow = FALSE)} (default: clouds, water, snow and aerosols removed, but the
+water of the variables that measure it: NDWI, Chl-a, NDCI, WAVI);
 \code{list(water = "permanent")} leaves out the permanent water of the JRC Global Surface Water instead of the
 water flagged in each image, which takes burned land for water (the default of \code{mo_burn_severity()});
 \code{list(water = "qa")} the water flagged in each image (also in \code{mo_burn_severity()}) and
