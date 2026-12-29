@@ -175,6 +175,7 @@ form#ask textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 30v
 dialog { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); color: var(--ink);
          width: min(560px, calc(100vw - 32px)); }
 dialog input { width: 100%; margin-top: 4px; }
+#reportLang { display: block; margin-top: 4px; }
 dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; margin: 14px 0 0; }
 dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: border-box; }
 #logsDialog { width: min(820px, calc(100vw - 32px)); }
@@ -350,6 +351,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
 <dialog id="reportDialog" aria-label="Create report">
   <form method="dialog">
     <label>Title of the report<input id="reportTitle" required></label>
+    <label>Language of the report<select id="reportLang"><option value="en">English</option><option value="es">Español</option></select></label>
     <p class="muted" id="reportContents">It has every result, with its chart or map, its table of values, how it was
       computed and its references, and a section of the data and methods. To leave something out, ask for it in the
       chat.</p>
@@ -525,7 +527,7 @@ const ES = {
     'Otro mapa de los resultados (o de las fechas de este) a la izquierda de una línea que mueves sobre el mapa mostrado, para compararlos',
   'Compare with': 'Comparar con', 'Position of the line between the two maps': 'Posición de la línea entre los dos mapas',
   'The results and their maps appear here.': 'Los resultados y sus mapas aparecen aquí.',
-  'Title of the report': 'Título del informe',
+  'Language of the report': 'Idioma del informe', 'Title of the report': 'Título del informe',
   'It has every result, with its chart or map, its table of values, how it was computed and its references, and a section of the data and methods. To leave something out, ask for it in the chat.':
     'Tiene todos los resultados, con su gráfica o mapa, su tabla de valores, cómo se calcularon y sus referencias, y una sección de datos y métodos. Para dejar algo fuera, pídelo en el chat.',
   'It is saved in the folder MonitorEO/informes and opened in the browser, where it can be printed or saved as PDF.':
@@ -558,6 +560,9 @@ const ES = {
   'Preparing the true colour of the images in Google Earth Engine…': 'Preparando el color verdadero de las imágenes en Google Earth Engine…',
   'Preparing the map with those colours in Google Earth Engine…': 'Preparando el mapa con esos colores en Google Earth Engine…',
   'Preparing the map of the period in Google Earth Engine…': 'Preparando el mapa del periodo en Google Earth Engine…',
+  'Preparing the map of the trend of each pixel in Google Earth Engine…': 'Preparando el mapa de la tendencia de cada píxel en Google Earth Engine…',
+  'Preparing the map of the significant pixels in Google Earth Engine…': 'Preparando el mapa de los píxeles significativos en Google Earth Engine…',
+  'Fixed layer, without dates': 'Capa fija, sin fechas',
   'Preparing the view…': 'Preparando la vista…', ' (Play has stopped)': ' (la reproducción se ha parado)',
   ', significant pixels only': ', solo píxeles significativos', 'the map on the left': 'el mapa de la izquierda', 'this map': 'este mapa',
   'and opened in the browser.': 'y abierto en el navegador.',
@@ -625,7 +630,32 @@ Object.assign(ES, {  // GLM (Z.ai), the second model of the automatic choice
   '✓ ready: the conversation goes to Z.ai (Zhipu), the company of GLM': '✓ listo: la conversación va a Z.ai (Zhipu), la empresa de GLM',
   '⚠ GLM needs a key of its API: write it below': '⚠ GLM necesita una clave de su API: escríbela abajo',
 });
+// the dates of the labels of the maps: «1 Apr 2025 - 30 Apr 2025», «Apr 2025», «April»
+const MONTHS_ES = {January: 'enero', February: 'febrero', March: 'marzo', April: 'abril', May: 'mayo', June: 'junio',
+                   July: 'julio', August: 'agosto', September: 'septiembre', October: 'octubre', November: 'noviembre',
+                   December: 'diciembre'};
+const MONTH = Object.keys(MONTHS_ES).map(m => m.slice(0, 3)).join('|');
+const datesEs = text => text.replace(new RegExp(`\\b(${MONTH}) (\\d{4})\\b`, 'g'), (m, month, year) =>
+  Object.entries(MONTHS_ES).find(([en]) => en.startsWith(month))[1].slice(0, 3) + ' ' + year);
+const STATS_ES = {mean: 'media', median: 'mediana', minimum: 'mínimo', maximum: 'máximo', sum: 'suma', count: 'número',
+                  'standard deviation': 'desviación típica', 'coefficient of variation (%)': 'coeficiente de variación (%)'};
 const PATTERNS = [
+  [new RegExp(`^(\\d{1,2} )?(${MONTH}) \\d{4}( - \\d{1,2} (${MONTH}) \\d{4})?$`), m => datesEs(m)],
+  [/^Trend of (January|February|March|April|May|June|July|August|September|October|November|December)$/,
+   (m, month) => `Tendencia de ${MONTHS_ES[month]}`],
+  [/^Trend of 16-day period (\d+)$/, 'Tendencia del periodo de 16 días $1'],
+  [/^Annual trend: Sen's slope of the values of each year \((.+)\)$/,
+   (m, period) => `Tendencia anual: pendiente de Sen de los valores de cada año (${datesEs(period)})`],
+  [/^Whole period \((.+)\)$/, (m, period) => `Todo el periodo (${datesEs(period)})`],
+  [/^Last year of the period \((.+)\)$/, (m, period) => `Último año del periodo (${datesEs(period)})`],
+  [/^Interannual value: (.+) of the (years|months|16-day periods) \((.+)\)$/, (m, stat, each, period) =>
+    `Valor interanual: ${STATS_ES[stat] || stat} de los ${{years: 'años', months: 'meses'}[each] || 'periodos de 16 días'} (${datesEs(period)})`],
+  [/^(.+) of MonitorEO$/, (m, model) => /^(Gemini|Claude) [\w. ]+$/.test(model) ? `${model} de MonitorEO` : m],
+  [/^This trend is already in result (\d+): its map is shown(?:, with only its significant pixels \((.+)\))?\.$/, (m, n, kept) =>
+    `Esta tendencia ya está en el resultado ${n}: se muestra su mapa` + (kept ? `, solo con sus píxeles significativos (${kept.replace('.', ',')}).` : '.')],
+  [/^Shows only the pixels whose trend is significant \(Mann-Kendall test, p < (\S+)\)$/, (m, p) =>
+    `Muestra solo los píxeles cuya tendencia es significativa (prueba de Mann-Kendall, p < ${p.replace('.', ',')})`],
+  [/^Significant pixels only \(p < (\S+)\)$/, (m, p) => `Solo píxeles significativos (p < ${p.replace('.', ',')})`],
   [/^The result (\d+) has no preview image \((.*)\): its map is in the panel of the maps, and «Add this view to the report» puts it in the report\.$/,
    'El resultado $1 no tiene imagen de vista previa ($2): su mapa está en el panel de los mapas, y «Añadir esta vista al informe» lo pone en el informe.'],
   [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the NDVI after the fire\), or download it from the result\.$/,
@@ -679,11 +709,13 @@ const PATTERNS = [
   [/^… and (.+) rows more in the report and in the CSV\.$/, '… y $1 filas más en el informe y en el CSV.'],
   [/^Click on the map to see (.+) \(computed in Google Earth Engine\)\.$/, (m, w) => `Pulsa en el mapa para ver ${tr(w)} (se calcula en Google Earth Engine).`],
   [/^Press «Query pixel» to see (.+)\.$/, (m, w) => `Pulsa «Consultar píxel» para ver ${tr(w)}.`],
-  [/^Preparing the map of (.+) in Google Earth Engine…$/, 'Preparando el mapa de $1 en Google Earth Engine…'],
+  [/^Preparing the map of (.+?)(, significant pixels only)? in Google Earth Engine…$/, (m, w, only) =>
+    `Preparando el mapa de ${tr(w)}${only ? ', solo píxeles significativos,' : ''} en Google Earth Engine…`],
   [/^Left: (.+) · right: the map shown$/, (m, w) => `Izquierda: ${tr(w)} · derecha: el mapa mostrado`],
-  [/^Reference period \((.+)\)$/, 'Periodo de referencia ($1)'], [/^Compared period \((.+)\)$/, 'Periodo comparado ($1)'],
-  [/^Difference \((.+) against (.+)\)$/, 'Diferencia ($1 frente a $2)'],
-  [/^Standardized anomaly \((?!z\))(.+) against (.+)\)$/, 'Anomalía estandarizada ($1 frente a $2)'],
+  [/^Reference period \((.+)\)$/, (m, p) => `Periodo de referencia (${datesEs(p)})`],
+  [/^Compared period \((.+)\)$/, (m, p) => `Periodo comparado (${datesEs(p)})`],
+  [/^Difference \((.+) against (.+)\)$/, (m, a, b) => `Diferencia (${datesEs(a)} frente a ${datesEs(b)})`],
+  [/^Standardized anomaly \((?!z\))(.+) against (.+)\)$/, (m, a, b) => `Anomalía estandarizada (${datesEs(a)} frente a ${datesEs(b)})`],
   [/^Changed area \(RdNBR ≥ (.+)\)$/, 'Superficie que cambió (RdNBR ≥ $1)'], [/^Changed \((.+)\)$/, 'Superficie que cambió ($1)'],
   [/^ · its (\d+) sea areas as one$/, ' · sus $1 áreas marinas como una'],
   [/^ · no value on (.+) \(pixel without data\)$/, (m, w) => ` · sin valor en ${tr(w)} (píxel sin datos)`],
@@ -749,6 +781,7 @@ function learnTitles(o) {  // those of O, an event or an answer of the assistant
     if (lg && lg.stretch) learn('Colours ' + lg.stretch, lg.stretch_es && 'Colores: ' + lg.stretch_es);
   }
   learnTitles(o.main);
+  if (o.type === 'map') Object.values(o.cache || {}).forEach(learnTitles);  // the maps that come with a trend
 }
 const UNIT_WORDS = [['per year', 'por año'], ['day of year', 'día del año'], ['days', 'días'], ['day', 'día'],
                     ['months', 'meses'], ['month', 'mes'], ['years', 'años'], ['year', 'año']];  // publish.UNIT_WORDS_ES
@@ -757,6 +790,8 @@ const SKIP = 'script, style, code, .msg, [translate="no"]';  // what is never tr
 const SKIP_TEXT = 'textarea, ' + SKIP;  // nor what the user writes (but the placeholder of its box is)
 let uiLang = 'en';
 const english = new WeakMap();  // a text node or an element: its English text or attributes
+
+for (const k of Object.keys(ES)) if (k !== k.trim()) ES[k.trim()] ??= ES[k].trim();  // tr looks them up without spaces
 
 function tr(text) {  // TEXT in the language of the page (the same if it has no translation)
   if (uiLang !== 'es' || typeof text !== 'string') return text;
@@ -772,7 +807,8 @@ function tr(text) {  // TEXT in the language of the page (the same if it has no 
   if (out === undefined) {
     // the text may be the prefix alone: its node ends where a link begins («What it is (manual): »)
     const prefix = Object.keys(PREFIXES).find(p => (key + ' ').startsWith(p));
-    if (prefix) out = PREFIXES[prefix].trim() + key.slice(prefix.trim().length);
+    const rest = prefix && key.slice(prefix.trim().length);
+    if (prefix) out = PREFIXES[prefix].trim() + (prefix === 'Date: ' ? tr(rest) : rest);  // the date of a map too
   }
   if (out === undefined) {
     const whole = text.replace(/\s+/g, ' ');  // (some begin with a space: « · its 3 sea areas as one»)
@@ -1703,7 +1739,14 @@ function showMap(id) {  // the map of the result ID, at its main date (and the l
   $('layerlabel').hidden = !e.rgb;  // the true colour of its images, if they have one (the choice stays as it was)
   display(id, '', e, true);
   syncSlider();
-  if (e.map.trend && $('significant').checked) showStep('');  // the box stays as it was
+  const first = e.open;  // a trend, the first time: its part of the year, and the box as the request asked for it (the
+  delete e.open;         // assistant has told the model what the map shows)
+  if (first) {
+    $('significant').checked = first.significant;
+    if (first.key) $('mapstep').value = first.key;
+    syncSlider();
+    if (first.key || first.significant) showStep(first.key);
+  } else if (e.map.trend && $('significant').checked) showStep('');  // the box stays as it was
   if (e.compare) {  // a comparison of two periods: the reference one at once on the left of the line
     $('swipesel').value = 'd' + e.compare;
     swipeWith('d' + e.compare);
@@ -1726,12 +1769,12 @@ function display(id, key, m, fit) {  // the map M (that of the result ID or of i
   const top = mode === 'rgb' && rgb ? rgb : m;  // the true colour alone, or the map of the variable (over it: «Both»)
   $('maptitle').textContent = top.heading || top.title || '';  // what the map shows: variable, period and region
   $('siglabel').hidden = !m.map.trend;
-  if (m.map.trend) {  // its pixels with p < 0.05, or those significant at the false discovery rate of its trend map
-    const q = m.map.fdr, label = $('siglabel');
-    label.lastChild.nodeValue = q ? ` Significant pixels only (FDR q = ${q})` : ' Significant pixels only (p < 0.05)';
+  if (m.map.trend) {  // its pixels with p < 0.05, or those significant at the p or false discovery rate asked for
+    const q = m.map.fdr, p = m.map.alpha || 0.05, label = $('siglabel');
+    label.lastChild.nodeValue = q ? ` Significant pixels only (FDR q = ${q})` : ` Significant pixels only (p < ${p})`;
     label.title = q ? 'Shows only the pixels whose trend is significant at the false discovery rate q of ' +
       'Benjamini-Hochberg over the pixels of the region' : 'Shows only the pixels whose trend is significant ' +
-      '(Mann-Kendall test, p < 0.05)';
+      `(Mann-Kendall test, p < ${p})`;
   }
   if (overlay) overlay.remove();
   if (under) { under.remove(); under = null; }
@@ -2111,6 +2154,8 @@ function show(e) {
   }
   else if (e.type === 'layers') renderLayers(e.layers);  // a study area made by a result: the perimeter of a fire
   else if (e.type === 'quota_warning') notice('⚠ ' + e.text, true);  // Earth Engine in restricted mode: it is slow
+  else if (e.type === 'figures') $('chat').append(el('div', {class: 'notice figures', text: e.text}));  // the key figures
+  // of a trend, under the answer of the model: written by the program (key_figures of assistant.py)
   else if (e.type === 'data_warning') notice('⚠ ' + e.text, true);  // days of the period without images of its data
   else if (e.type === 'other_tool') $('chat').append(el('div', {class: 'notice'}, 'For ' + e.what + ', MonitorEO has ',
     el('b', {text: e.name}), ': ', el('a', {href: e.url, target: '_blank', rel: 'noopener', text: 'its manual'}), '.'));
@@ -2202,19 +2247,22 @@ function reportText(c) {  // what the report has, in words (as Assistant.report_
   return out + (c.methods === false ? ', without the section of the data and methods' :
                 ', and the section of the data and methods');
 }
+let reportLangChosen = false;  // the language that the user chose for the report stays for the next ones
+$('reportLang').onchange = () => { reportLangChosen = true; };
 $('report').onclick = () => {
   if (!document.querySelector('[data-result]')) return notice('There are no results for the report yet.', true);
   $('reportContents').textContent = reportChoice ? 'As asked in the chat, it has ' + reportText(reportChoice) + '.' :
     'It has every result, with its chart or map, its table of values, how it was computed and its references, and a ' +
     'section of the data and methods. To leave something out, ask for it in the chat.';
   $('reportTitle').value = $('reportTitle').value || question || '';
+  if (!reportLangChosen) $('reportLang').value = uiLang === 'es' || userLang === 'es' ? 'es' : 'en';
   $('reportDialog').showModal();
 };
 
 $('reportDialog').onclose = async () => {
   if ($('reportDialog').returnValue !== 'ok') return;
   try {
-    const r = await api('/api/report', {title: $('reportTitle').value});
+    const r = await api('/api/report', {title: $('reportTitle').value, lang: $('reportLang').value});
     const div = el('div', {class: 'notice'}, 'Report saved in ', el('code', {text: r.path}),
                    ' and opened in the browser. ');
     if (r.url) div.append(el('a', {href: fileUrl(r.url), target: '_blank', rel: 'noopener', text: 'Open it again'}));

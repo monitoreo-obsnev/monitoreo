@@ -60,9 +60,11 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, about, areas, catalog, composite, countries, documents, engine, logs, manual, report
-from . import coverage, services, timeseries, warnings_es
+from . import coverage, report_es, services, timeseries, warnings_es
 from .variable import bands_of, check_rgb, pin_where
-from .publish import MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
+from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
+from .report_es import region_text_es
+from .trends import check_fdr
 from .steps import COMPARISONS, PERIOD_MAP, UNITS, map_steps, period_steps, without_images
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -582,6 +584,9 @@ mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure 
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
+- When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
+the page writes its slope and its p-value under your answer, so never say that they cannot be known.
+- trend_map with fdr or alpha, after a trend, opens the map of that same result with only its significant pixels.
 - On a map of many pixels some come out significant by chance: for the pixels where the change is real, give fdr \
 (0.1; the false discovery rate of Benjamini-Hochberg) to trend_map, download_trend, and compare_map and \
 download_comparison with z true (its p-value: Student's t of the difference of the means of the years).
@@ -749,11 +754,23 @@ YEAR = re.compile(r'\b(?:19|20)\d{2}\b')
 UNTIL = re.compile(r'\b(?:hasta|until|till|through)\b', re.I)
 
 
+def last_image(args):
+	"""The day (ISO) of the last image of the data of the call ARGS, a variable of the catalog (see coverage.dates), or
+	None if they go on, or if it is not known."""
+	try:
+		if not args.get('variable'):
+			return None
+		return coverage.dates(catalog.find(args['variable'], args.get('sensor'), args.get('collection')))['end']
+	except (KeyError, ValueError, TypeError):  # an unknown variable: the tool says it
+		return None
+
+
 def open_end(args, said, today=None):
-	"""ARGS up to today when the last message of the user that gives a year (SAID, all of them) asks «desde 2018»
-	(«since 2018») with no end, and the model ends before: small models end it at the end of a year, or at today's
-	day of the year asked for."""
-	today = (today or dt.date.today()).isoformat()
+	"""ARGS up to today, or up to the last image of its data if they have ended, when the last message of the user that
+	gives a year (SAID, all of them) asks «desde 2018» («since 2018») with no end, and the model ends before: small
+	models end it at the end of a year, or at today's day of the year asked for. Only for them: the big models of the
+	cloud give the end that they want (see Assistant.run_tool)."""
+	today = min((today or dt.date.today()).isoformat(), last_image(args) or '9999')
 	if not isinstance(args.get('end'), str) or args['end'] >= today:
 		return args
 	text = next((t for t in reversed(said) if YEAR.search(t)), '')
@@ -1243,6 +1260,177 @@ def receipt(n, title):
 # what the model gets, after the receipt, of a comparison of two periods: it told the user that there were no maps
 COMPARED = (' If Earth Engine can make them, the page also shows the maps of its two periods, over the results: the list Date (or Period) has each '
             'one, and Compare with puts one of them on the left of a line that the user drags on the map.')
+
+
+def trend_filter(args):
+	"""The pixels that a trend map of the call ARGS leaves: {'fdr': q} or {'alpha': p}, or {} for all of them. With both
+	(small models fill every argument), the FDR. ValueError if they are not between 0 and 1."""
+	fdr = check_fdr(args.get('fdr') or None)
+	if fdr:
+		return {'fdr': fdr}
+	if not args.get('alpha'):
+		return {}
+	try:
+		alpha = float(args['alpha'])
+	except (TypeError, ValueError):
+		alpha = 0
+	if not 0 < alpha < 1:
+		raise ValueError(f"alpha must be a number between 0 and 1 (e.g. 0.05), not {args['alpha']!r}")
+	return {'alpha': alpha}
+
+
+def filter_text(kept):
+	"""The threshold of the pixels KEPT ({'fdr': q} or {'alpha': p}, see trend_filter), as the page writes it."""
+	return f"FDR q = {kept['fdr']:g}" if kept.get('fdr') else f"p < {kept.get('alpha') or ALPHA:g}"
+
+
+def trend_map_args(a):
+	"""The arguments of the map of the trend of each pixel beside a trend table of ARGS (see period_map): the annual
+	trend, of the same yearly values."""
+	args = {k: a[k] for k in ('region', 'variable', 'sensor', 'start', 'end', 'season', 'quality') + SOURCE
+	        if a.get(k) is not None}
+	if a.get('where'):  # the pixels of the result, whatever the period of the map
+		args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
+	args.update({k: a[k] for k in RANGE if a.get(k) is not None})  # the range the model gave, if any
+	args.update(step='annual', metric=metric_of(a, 'mean'))
+	if a.get('test') not in (None, 'mk'):  # the same trend test on each pixel
+		args['test'] = a['test']
+	if a.get('deseasonalize') and (a.get('step') or 'annual') == 'annual':  # the same yearly values
+		args['deseasonalize'] = True
+	return args
+
+
+def same_trend(a, b):
+	"""Whether the trend tables of the calls A and B have the same map of the trend of each pixel: the same data,
+	region, filters and test, and the same images, though their dates differ (an end after the last image, or outside the
+	season)."""
+	def key(args):
+		out = {k: v for k, v in trend_map_args(args).items() if v not in ({}, [])}
+		first, last = args.get('start'), min(str(args.get('end')), last_image(args) or '9999')
+		if args.get('where'):  # its conditions, over the same images
+			out['where'] = pin_where(args['where'], first, last)
+		try:
+			out['images'] = [str(d) for win in composite.windows((first, last), args.get('season')) for d in win]
+			del out['start'], out['end']
+		except (KeyError, ValueError, TypeError):  # the dates as they are
+			pass
+		return json.dumps(out, sort_keys=True, default=str)
+	return key(a) == key(b)
+
+
+def trend_text(shown, kept=None):
+	"""What the model gets of the map of the trend beside a trend table: which pixels it shows, SHOWN ('all', 'some':
+	only the significant ones, 'none': no pixel is, 'failed': they could not be computed, so it has all of them, or None:
+	there is no map), with KEPT, the threshold that the call asked for (trend_filter). Without it, the model said that a
+	map of every pixel left only the significant ones (check of 2026-12-29)."""
+	if shown is None:
+		return (' Earth Engine could not make the map of the trend of each pixel: the result has only its table and its '
+		        'chart. Tell the user.')
+	box = f'«Significant pixels only ({filter_text(kept or {})})»'
+	what = " The page also shows the map of the trend (Sen's slope) of each pixel. "
+	if shown == 'some':
+		return what + (f'It opens with the box {box} on: it shows only the pixels whose trend is significant with that '
+		               'threshold; without the box, it shows all the pixels.')
+	if shown == 'none':
+		return what + (f'It opens with the box {box} on, and it is empty: NO pixel has a significant trend with that '
+		               'threshold. Tell the user; without the box, the map shows the slope of all the pixels, significant '
+		               'or not.')
+	return what + (('Its significant pixels could not be computed: it' if shown == 'failed' else 'It') +
+	               ' shows ALL the pixels, also those whose trend is not significant: never say that it leaves only the '
+	               f'significant ones. The box {box} over the map does it.')
+
+
+# what the model gets of a trend, after its receipt: the figures that the page writes under its answer (key_figures)
+FIGURES = (" Under your answer, the page writes the key figures of this trend (Sen's slope, p-value and whether it is "
+           'significant): if the user asks whether something rises or falls, refer them to those figures and to the '
+           'number of the result; do not write figures yourself.')
+MAX_FIGURES = 4  # rows of a trend table (regions, parts of the year) whose figures are written under the answer
+
+
+def key_figures(item, lang='en'):
+	"""The key line of the trend table ITEM, written by the program from its rows, never by the model, in LANG ('en' or
+	'es'): «Sen's slope -0.0043 mg m⁻³ per year, p = 0.49, not significant at 0.05 (2003-2025, 23 years)»; with several rows (regions
+	or parts of the year), each one with its name, at most MAX_FIGURES of them: first how many are significant, and
+	then the significant ones. None if it is not a trend table, or has no trend."""
+	result, args = item.get('result'), item.get('args') or {}
+	if item.get('tool') != 'trend_table' or not isinstance(result, dict):
+		return None
+	rows = [r for r in result.get('trends') or result.get('rows') or [] if isinstance(r, dict)
+	        and all(isinstance(r.get(k), (int, float)) and math.isfinite(r[k]) for k in ('slope', 'p_value'))]
+	if not rows:
+		return None
+	es = lang == 'es'
+	table_alpha = float(args.get('alpha') or ALPHA)
+	alpha = float(item.get('alpha') or table_alpha)  # that of its map, if the user asked for another one later
+	unit = report.unit_text(result.get('unit'), lang=lang)
+	per_year = f"{' ' + unit if unit else ''} {'por año' if es else 'per year'}"
+	slope = 'pendiente de Sen' if es else "Sen's slope"
+	test = '' if report._test_of(args) == 'mk' else f' ({report._test_short(args)})'
+
+	def number(v, spec='.2g'):
+		text = f'{v:{spec}}'
+		return report_es.number(text) if es else text
+
+	def significant(r):  # that of its table (False without enough years), or at the other alpha
+		if r.get('significant') is False and r['p_value'] < table_alpha:
+			return False
+		return r['p_value'] < alpha
+
+	def p_text(p):  # with the digits that tell it from alpha: 0.0496 is not 0.05
+		if p < 0.001:
+			return f"p < {number(0.001, 'g')}"
+		digits = next((d for d in range(2, 8) if p == alpha or (r := float(f'{p:.{d}g}')) != alpha and (r < alpha) == (p < alpha)), 8)
+		return f"p = {number(p, f'.{digits}g')}"
+
+	def one(r):
+		yes, change = significant(r), r['slope']
+		change = number(change, '+,.0f' if abs(change) >= 1000 else '+.3g') if change else '0'
+		word = ('significativa' if yes else 'no significativa') if es else ('significant' if yes else 'not significant')
+		text = (f"{slope} {change}{per_year}, "
+		        f"{p_text(r['p_value'])}{test}, {word} {'al' if es else 'at'} {number(alpha, 'g')}")
+		if r.get('n'):
+			years = f"{r['first_year']}-{r['last_year']}, " if r.get('first_year') and r.get('last_year') else ''
+			text += f" ({years}{r['n']} {'años' if es else 'years'})"
+		return text
+
+	def label(r):
+		names = [str(r['region'])] if len({x.get('region') for x in rows}) > 1 else []
+		if len({x.get('part') or x.get('label') for x in rows}) > 1:
+			name = str(r.get('label') or r.get('part'))
+			names.append(report_es.cell(name) if es else name)
+		return ', '.join(names)
+
+	if len(rows) == 1:
+		text = one(rows[0])
+		return text[0].upper() + text[1:] + '.'
+	chosen = rows
+	head = ''
+	if len(rows) > MAX_FIGURES:
+		chosen = [r for r in rows if significant(r)]
+		head = (f'{len(chosen)} de {len(rows)} tendencias significativas al {number(alpha, "g")}' if es else
+		        f'{len(chosen)} of {len(rows)} trends significant at {number(alpha, "g")}')
+		if not chosen:
+			return head + '.'
+	text = '; '.join(f'{label(r)}: {one(r)}' for r in chosen[:MAX_FIGURES])
+	if len(chosen) > MAX_FIGURES:
+		text += f"; {'y' if es else 'and'} {len(chosen) - MAX_FIGURES} {'más, en la tabla' if es else 'more, in the table'}"
+	return (f'{head}. ' if head else '') + text + '.'
+
+
+# «result 1», «resultados 1 y 2», «results 1-3»; not the 2 of «result 1, 2 months»
+_QUANTITY = r'(?:%|(?:months?|years?|days?|pixels?|km|ha|mes(?:es)?|años?|días?|píxel(?:es)?)\b)'
+_N = r'\d+(?:\s*[-–]\s*\d+)?(?!\d|[.,]\d)'
+NAMED = re.compile(rf'\b(?:results?|resultados?)\s+(?:#|n\.?\s*º\s*)?({_N}(?:\s*(?:,|and|y|e)\s*{_N}(?!\s+{_QUANTITY}))*)',
+                   re.I)
+
+
+def named_results(text):
+	"""The numbers of the results that TEXT, an answer of the model, names: «result 1», «los resultados 1 y 3»."""
+	out = set()
+	for found in NAMED.findall(str(text or '').replace('*', '')):
+		for first, last in re.findall(r'(\d+)(?:\s*[-–]\s*(\d+))?', found):
+			out.update(range(int(first), min(int(last or first), int(first) + 100) + 1))
+	return out
 
 
 def told(n, title):
@@ -1875,6 +2063,7 @@ class Assistant:
 		self.messages, self.results, self.names, self.question, self.pixels = [], [], {}, None, []
 		self.rgb_locks = {}  # one true colour at a time for each result (see step_map)
 		self.call_id = None  # the id of the call of the model being run (cloud), for the answer of its tool
+		self.figures = []  # the trends of the message being answered, whose key figures go under its answer (figures_of)
 		self.waiting = False  # whether the user has to choose or answer before anything is computed (see chat)
 		self.shown = {}  # the documents whose text is in the conversation: {name: {chars, size (of its parts)}}
 		self.inline_used = 0  # characters of documents put in the conversation (also of those removed since)
@@ -2170,7 +2359,7 @@ class Assistant:
 			self.messages.append({'role': 'user', 'content': note, 'document': True})
 		self.messages.append({'role': 'user', 'content': text})
 		self.question = self.question or said
-		self.waiting = False
+		self.waiting, self.figures = False, []
 		self.active = None  # each message of the user tries the first provider of the settings again
 		for _ in range(MAX_STEPS):
 			yield {'type': 'status', 'text': f'The model ({self.model_name()}) is thinking…'}
@@ -2186,6 +2375,8 @@ class Assistant:
 					self.shown, self.inline_used, self.dropped = before[0], before[1], before[2] + [
 						k for k in self.dropped if k not in before[2]]
 				yield {'type': 'error', 'text': f'Language model: {e}'}
+				for event in self.figures_of(''):  # those of the trends computed before it failed
+					yield event
 				return
 			calls = message.get('tool_calls') or []
 			message['content'] = await asyncio.to_thread(fix_links, message.get('content') or '', said)
@@ -2195,6 +2386,8 @@ class Assistant:
 			if message['content']:
 				yield {'type': 'assistant', 'text': message['content']}
 			if not calls:
+				for event in self.figures_of(message['content']):
+					yield event
 				return
 			# the user has to answer first: after a question of the model, its computations do not run; after a search
 			# whose areas the user has to choose from (self.waiting), neither do the computations that follow, and the
@@ -2215,6 +2408,8 @@ class Assistant:
 				return
 		yield {'type': 'error', 'text': 'I have stopped: too many steps for a single message. Ask for it in a more '
 		                                'concrete way, in parts.'}
+		for event in self.figures_of(''):
+			yield event
 
 	async def run_tool(self, call):
 		"""Run a call of the model: the answers of the advice tools go to the model, those of the others only to the
@@ -2241,7 +2436,7 @@ class Assistant:
 			if name == 'find_protected_areas' and args.get('text'):
 				args['text'] = search_name(args['text'])
 			args = self.with_layer(args)
-			if name in RESULTS + TOLD + TASKS:
+			if name in RESULTS + TOLD + TASKS and not self.cloud():
 				args = open_end(args, self.said())
 		except ValueError as e:
 			self._tool_message(name, f'Error: {e}.')
@@ -2265,11 +2460,22 @@ class Assistant:
 			if args is None:
 				return
 		tool = name  # the tool computed: that of the call, but the trend over an area instead of its map
-		fdr = None  # the false discovery rate of a trend map, kept for its «Significant pixels only»
+		kept, part, limit = {}, None, {}  # the significant pixels and the part of the year that a trend map asked for
 		if name == 'trend_map' and not ('point' in (args.get('region') or {}) and not args['region'].get('buffer')):
 			tool = 'trend_table'  # its table and chart (Sen and Mann-Kendall of each part, for the whole area) and the
-			fdr = args.get('fdr')
+			try:
+				kept = trend_filter(args)
+			except ValueError as e:
+				self._tool_message(name, f'Error: {e}.')
+				return
+			if args.get('step') in ('monthly', '16-day') and str(args.get('part') or '').isdigit():
+				part = f"part:{int(args['part'])}"
 			args = {k: v for k, v in args.items() if k not in ('part', 'output', 'alpha', 'fdr')}  # map of each pixel
+			if kept.get('alpha'):  # the table is significant at the same p as its map
+				args['alpha'] = kept['alpha']
+		elif name == 'trend_table' and args.get('alpha'):  # and the box of its map, at that of the table
+			with contextlib.suppress(ValueError):  # the tool refuses it
+				limit = trend_filter({'alpha': args['alpha']})
 		title = self.titled(tool, args)
 		if name in RESULTS + TOLD + TASKS:
 			problem = self.not_ready()
@@ -2277,6 +2483,11 @@ class Assistant:
 				yield {'type': 'error', 'text': problem[0].upper() + problem[1:] + '.'}
 				self._tool_message(name, f'Error: not computed; {problem}.')
 				return
+		same = self.computed_trend(args) if name == 'trend_map' and tool == 'trend_table' else None
+		if same:  # its table and chart are there already: only its map, not the same result again
+			async for event in self.trend_result_map(name, same, kept, part, again=True):
+				yield event
+			return
 		if name in RESULTS + TOLD:
 			yield {'type': 'running', 'text': f'Computing in Google Earth Engine: {title}…',
 			       'facts': _facts(tool, args, None, self.all_names())}
@@ -2362,7 +2573,7 @@ class Assistant:
 			images = [preview] if preview else []
 		item = {'id': len(self.results) + 1, 'tool': tool, 'args': args, 'result': result,
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
-		        **({'fdr': fdr} if fdr else {})}
+		        **(kept or limit)}
 		self.results.append(item)
 		yield {'type': 'result', **self.card(item)}
 		if isinstance(result, dict) and result.get('thumbnail_error'):  # the map is there (its tiles), without its PNG
@@ -2387,6 +2598,10 @@ class Assistant:
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
 			                   warnings_text(warned))
 			return
+		if tool == 'trend_table':  # the model is told what the map shows: after it
+			async for event in self.trend_result_map(name, item, kept, part, warned):
+				yield event
+			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + warnings_text(warned))
@@ -2395,6 +2610,97 @@ class Assistant:
 			event = await self.period_map(item)
 			if event:
 				yield event
+
+	def computed_trend(self, args):
+		"""The last trend table of the conversation whose map is that of the trend map of ARGS (the same data, region and
+		images: see same_trend) and the same step, whose trends are those of its table; None without one."""
+		for item in reversed(self.results):
+			if item['tool'] == 'trend_table' and same_trend(item['args'], args) and (
+					(item['args'].get('step') or 'annual') == (args.get('step') or 'annual')):
+				return item
+		return None
+
+	async def trend_result_map(self, name, item, kept, part=None, warned=(), again=False):
+		"""The map of the trend of each pixel of the trend table ITEM, for the call of the tool NAME: with the
+		significant pixels KEPT (trend_filter) if it asked for them, and that of its PART of the year ('part:7'). It
+		yields the events for the page (its map, and its warnings that are not among those of the table, WARNED: e.g. that no pixel is
+		significant) and then tells the model what the page shows. With AGAIN, the table was computed before: only its
+		map is shown."""
+		n = item['id']
+		if again:
+			text = (f'Done: the trend is already computed, as result {n} («{item["title"]}»), with its table and its chart: '
+			        'there is no new result. You do not see its values: do not describe or '
+			        'interpret them.')
+			if kept and trend_filter(item) != kept:  # another threshold: its maps of significant pixels are made again
+				item.update({'fdr': None, 'alpha': None, **kept})
+				item['maps'] = {k: m for k, m in (item.get('maps') or {}).items() if not k.endswith(SIGNIFICANT)}
+				if item.get('map'):
+					item['map'].update({'fdr': None, 'alpha': None, **kept})
+		else:
+			text = receipt(n, item['title'])
+		yield {'type': 'status', 'text': 'Preparing the map of the trend of each pixel in Google Earth Engine…'}
+		shown, found, event, opened = None, [], None, None
+		try:
+			event = None if again and item.get('map') else await self.period_map(item)
+			if item.get('map'):
+				shown = 'all'
+				event = event or self.map_event(item)
+				found += data_warnings(item['map']['result'])
+				key = part if part and any(s['key'] == part for s in item.get('steps') or []) else ''
+				if key or kept:
+					if kept:
+						yield {'type': 'status', 'text': 'Preparing the map of the significant pixels in Google Earth Engine…'}
+					try:
+						opened = await self.step_map(n, key, bool(kept))
+						result = item['maps'][opened['key']]['result']
+						found += data_warnings(result)
+						if kept:
+							shown = 'none' if result.get('none_significant') or result.get('min', 0) is None else 'some'  # no pixel, or no value
+					except Exception as e:  # the map of every pixel is there
+						shown, key = 'failed' if kept else 'all', ''
+						reason = re.sub(r'^[A-Za-z]+Error: ', '', str(e))
+						yield {'type': 'notice', 'text': f'That map could not be prepared: {reason}'}
+				event['open'] = {'key': key, 'significant': shown in ('some', 'none')}
+				if opened:
+					event['cache'] = {opened['key']: opened}
+		except asyncio.CancelledError:  # stopped while its map was made: the table is there, and the model knows it
+			self._tool_message(name, text + ' The user stopped it before its map was shown.' + warnings_text(warned))
+			raise
+		if event:
+			yield event
+		if again and item.get('map') and n in self.figures:
+			pass  # said already in this answer: the model asks for the map of each month in a call of its own
+		elif again and item.get('map'):
+			yield {'type': 'notice', 'text': f'This trend is already in result {n}: its map is shown'
+			                                 + (f', with only its significant pixels ({filter_text(kept)}).' if shown in
+			                                    ('some', 'none') else '.')}
+		elif again:
+			yield {'type': 'notice', 'text': f'The map of result {n} could not be prepared.'}
+		new = [w for w in dict.fromkeys(found) if w not in (data_warnings(item['result']) if not warned else warned)]
+		for w in new:
+			es = warnings_es.spanish(w)
+			yield {'type': 'data_warning', 'text': f'Result {n}, map: {w}', 'text_es': es and f'Resultado {n}, mapa: {es}'}
+		self.figures.append(n)
+		self._tool_message(name, text + trend_text(shown, kept or trend_filter(item)) + (
+			f' It opens at the trend of its part of the year ({part.split(":")[1]}).' if (event or {}).get('open', {}).get('key')
+			else '') + FIGURES + warnings_text([*warned, *new]))
+
+	def map_event(self, item):
+		"""The event for the page of the map of the period of the result ITEM (see period_map)."""
+		return {'type': 'map', 'id': item['id'], **self.map_card(item['map']), **self.steps_card(item),
+		        'title': item['title'], 'title_es': item.get('title_es')}  # in the list of maps, that of the result
+
+	def figures_of(self, answer):
+		"""The events of the key figures (key_figures) that the page writes under ANSWER, the last one of the model to a
+		message: those of the trends computed or shown for it, and of those that it names («result 1»)."""
+		ids = [n for n in dict.fromkeys([*self.figures, *sorted(named_results(answer))])]
+		self.figures = []
+		for n in ids:
+			item = next((r for r in self.results if r['id'] == n), None)
+			text = item and key_figures(item)
+			if text:
+				yield {'type': 'figures', 'id': n, 'text': f'Result {n}: {text}',
+				       'text_es': f"Resultado {n}: {key_figures(item, 'es')}"}
 
 	async def period_map(self, item):
 		"""The map of the variable over the period of a result over regions, for the map of the page: the area, and
@@ -2413,12 +2719,7 @@ class Assistant:
 		args.update({k: a[k] for k in RANGE if a.get(k) is not None})  # the range the model gave, if any
 		tool = 'map_layer'
 		if item['tool'] == 'trend_table':  # the trend of the values of each year on each pixel
-			tool = 'trend_map'
-			args.update(step='annual', metric=metric_of(a, 'mean'))
-			if a.get('test') not in (None, 'mk'):  # the same trend test on each pixel
-				args['test'] = a['test']
-			if a.get('deseasonalize') and (a.get('step') or 'annual') == 'annual':  # the same yearly values
-				args['deseasonalize'] = True
+			tool, args = 'trend_map', trend_map_args(a)
 		elif item['tool'] == 'compare_series' and period_steps(a):
 			args.update(period_statistic('compare_series', a))
 			first, last = complete_years(a['other_start'], a['other_end'], a.get('season'), args['metric'])
@@ -2437,9 +2738,8 @@ class Assistant:
 			return None
 		item['map'] = {'tool': tool, 'args': args, 'result': result, 'title': self.titled(tool, args),
 		               'title_es': self.titled_es(tool, args),
-		               **({'fdr': item['fdr']} if item.get('fdr') else {})}  # «Significant pixels only» at that FDR
-		return {'type': 'map', 'id': item['id'], **self.map_card(item['map']), **self.steps_card(item),
-		        'title': item['title'], 'title_es': item.get('title_es')}  # in the list of maps, that of the result
+		               **{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}}  # «Significant pixels only» with it
+		return self.map_event(item)
 
 	def steps_card(self, item):
 		"""What the page offers of the maps of each step of the result ITEM (see map_steps): {'main', 'steps'}; in
@@ -2459,8 +2759,8 @@ class Assistant:
 		with the range of colours of the map of the result (that of the whole period: the percentiles 1 and 99 of its
 		values, or the range the user chose for the maps of the result, set_range), the same for every date, so that
 		they can be compared as the frames of an animation (common_range); of a trend with
-		SIGNIFICANT, only its pixels with Mann-Kendall p < ALPHA (or significant at the false discovery rate that the
-		model gave to its trend map); with RGB, the true colour of its images (rgb_map with the same arguments: the
+		SIGNIFICANT, only its pixels with Mann-Kendall p < ALPHA (or significant at the p or the false discovery rate
+		that the model gave to its trend map); with RGB, the true colour of its images (rgb_map with the same arguments: the
 		same images, dates and pixels; key with RGB), stretched between the percentiles 2 and 98 of its own
 		reflectance. What the page shows of it, with the key that names it."""
 		item, main = self.map_of(rid)
@@ -2500,10 +2800,10 @@ class Assistant:
 						args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
 					if (not rgb or main['tool'] == 'rgb_map') and not difference:  # the percentiles (or ends) the model gave to the result
 						args.update({k: a[k] for k in RANGE if a.get(k) is not None})
-				if significant:  # p < ALPHA, or the false discovery rate that the trend map asked for (Benjamini-Hochberg)
-					fdr = item.get('fdr') or args.get('fdr')  # (a trend map on a point keeps its own arguments)
+				if significant:  # p < ALPHA, or the p or false discovery rate that the trend map asked for (trend_filter)
+					kept = trend_filter(item) or trend_filter(args)  # (a trend map on a point keeps its own arguments)
 					args = {k: v for k, v in args.items() if k not in ('alpha', 'fdr')}
-					args.update({'fdr': fdr} if fdr else {'alpha': ALPHA})
+					args.update(kept or {'alpha': ALPHA})
 				if rgb:  # the same images in true colour, stretched between the percentiles of their own reflectance
 					tool = 'rgb_map'
 				call = self.map_call(tool, args, None if rgb or difference else item)
@@ -2524,7 +2824,7 @@ class Assistant:
 					raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))
 				maps[name] = {'tool': tool, 'args': args, 'result': json.loads(texts[0]), 'title': self.titled(tool, args),
 				              'title_es': self.titled_es(tool, args)}
-		card = self.map_card(maps[name])
+		card = self.map_card({**{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}, **maps[name]})  # its threshold
 		if main['tool'] == 'compare_map' and key:  # the box «Colours» is that of the difference
 			card['range'] = False
 		return {'key': name, **card}
@@ -2711,7 +3011,7 @@ class Assistant:
 		"""What the map of the page shows of the map M (a result with tiles, or the map of the period of one); 'rgb':
 		whether it can also show the true colour of its images (the select Layer, see true_colour)."""
 		result = m['result']
-		fdr = m.get('fdr') or (m.get('args') or {}).get('fdr')  # its «Significant pixels only»: at this FDR
+		kept = {} if m['tool'] != 'trend_map' else {k: m.get(k) or (m.get('args') or {}).get(k) for k in ('fdr', 'alpha')}
 		metric, metric_es = metric_text(m), metric_text(m, 'es')  # the values of the map, in its title and its legend
 		heading, heading_es = self.heading(m), self.heading_es(m)
 		if metric:
@@ -2720,8 +3020,8 @@ class Assistant:
 		       'legend': None,
 		       'map': {'url': result['url'], 'bounds': result['bounds'],
 		               'pixel': m['tool'] in ('map_layer', 'trend_map'),  # with the value of the pixel
-		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA or this FDR
-		               **({'fdr': float(fdr)} if fdr else {})},
+		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA, or this p or FDR
+		               **{k: float(v) for k, v in kept.items() if v}},
 		       'rgb': true_colour(m),
 		       # the box «Colours»: maps with a colour ramp, but not the fixed ones of the tau and p-value of a trend
 		       'range': bool(result.get('palette')) and not result.get('none_significant') and \
@@ -2926,10 +3226,11 @@ class Assistant:
 			+ (', and the section of the data and methods' if c.get('methods', True) else
 			   ', without the section of the data and methods')
 
-	def write_report(self, title, ids=None, tables=None, methods=None):
+	def write_report(self, title, ids=None, tables=None, methods=None, lang='en'):
 		"""Write the report and return its path: by default everything (every result, with its table of values, and
 		the section of the data and methods), or what the user asked for in the chat (report_choice); IDS, TABLES (the
-		numbers of the results with their tables) and METHODS, if given, decide instead."""
+		numbers of the results with their tables) and METHODS, if given, decide instead. LANG is the language of its texts,
+		'en' or 'es' (the dialog Create report)."""
 		c = self.report_choice or {}
 		if ids is None:
 			ids = c.get('results') or [r['id'] for r in self.results]
@@ -2946,7 +3247,7 @@ class Assistant:
 			raise ValueError('there are no results for the report')
 		return report.write(items, title=title or self.question, question=self.question,
 		                    project=self.settings.get('project'), shared=not self.settings.get('project'),
-		                    names=self.all_names(), methods=methods)
+		                    names=self.all_names(), methods=methods, lang=lang)
 
 	async def ask_model(self):
 		"""The next message of the model, and the providers that failed before the one that answered, [(provider,
@@ -3533,38 +3834,6 @@ def _log(entry):
 	logs.write(LOG, entry)
 
 
-# the words of report.region_text in Spanish, for the titles of the page (the names of the places stay as they are)
-REGION_ES = [(re.compile(a), b) for a, b in (
-	(r'^Rectangle of longitude (\S+) to (\S+) and latitude (\S+) to (\S+)$', r'Rectángulo de longitud \1 a \2 y latitud \3 a \4'),
-	(r'^Pixel at (.+)$', r'Píxel en \1'), (r'^Circle of (\S+) m radius at (.+)$', r'Círculo de \1 m de radio en \2'),
-	(r'^Island at the point ', 'Isla del punto '), (r'^Sea at the point ', 'Mar del punto '),
-	(r'^Ecoregion of the point ', 'Ecorregión del punto '), (r'^Biome of the point ', 'Bioma del punto '),
-	(r'^Protected area “', 'Espacio protegido “'), (r'\(country, FAO GAUL', '(país, FAO GAUL'),
-	(r'\(administrative unit, FAO GAUL', '(unidad administrativa, FAO GAUL'),
-	(r'Administrative unit (\S+) of level (\d) \(FAO', r'Unidad administrativa \1 de nivel \2 (FAO'),
-	(r'Municipality (\d+) of Spain \(IGN\)', r'Municipio \1 de España (IGN)'),
-	(r', municipality of Spain \(IGN\)', ', municipio de España (IGN)'),
-	(r'\bIHO sea area, Marine Regions\)', 'área marina de la IHO, Marine Regions)'),
-	(r'\bIHO sea areas, Marine Regions\)', 'áreas marinas de la IHO, Marine Regions)'),
-	(r'\bSea (\d+) \(', r'Mar \1 ('), (r'\bProtected area WDPA (\d+)', r'Espacio protegido WDPA \1'),
-	(r'^Study area «(.+)» \((\d+) polygons?, ', r'Zona de estudio «\1» (polígonos: \2, '), (r'^Study area «', 'Zona de estudio «'),
-	(r', names in the field ', ', nombres en el campo '),
-	(r'\bEcoregion (\d+) of RESOLVE', r'Ecorregión \1 de RESOLVE'), (r'\bBiome (\d+) of RESOLVE', r'Bioma \1 de RESOLVE'),
-	(r'^Observed event of Copernicus EMS ', 'Evento observado de Copernicus EMS '),
-	(r'\((ecoregion|biome) (\d+) of RESOLVE', lambda m: f"({'ecorregión' if m[1] == 'ecoregion' else 'bioma'} {m[2]} de RESOLVE"),
-	(r'^Watershed of level (\d+) of HydroBASINS at the point ', r'Cuenca de nivel \1 de HydroBASINS en el punto '),
-	(r'\bWatershed (\d+) of HydroBASINS', r'Cuenca \1 de HydroBASINS'),
-	(r', with every basin upstream', ', con todas las cuencas de aguas arriba'),
-	(r'^File ', 'Archivo '), (r'^GeoJSON geometry \((\d+) features?\)$', r'Geometría GeoJSON (entidades: \1)'))]
-
-
-def region_text_es(text):
-	"""TEXT, the region of report.region_text (without its within), in Spanish."""
-	for pattern, spanish in REGION_ES:
-		text = pattern.sub(spanish, text)
-	return text
-
-
 def _title(name, args):
 	try:
 		return report.item_title(name, args)
@@ -3859,7 +4128,7 @@ def make_app(assistant, token, port):
 		body = await request.json()
 		tables = body.get('tables')
 		path = await asyncio.to_thread(assistant.write_report, body.get('title'), body.get('ids'),
-		                               None if tables is None else set(tables), body.get('methods'))
+		                               None if tables is None else set(tables), body.get('methods'), body.get('lang') or 'en')
 		webbrowser.open(pathlib.Path(path).resolve().as_uri())
 		return JSONResponse({'path': path, 'url': _file_url(path)})
 

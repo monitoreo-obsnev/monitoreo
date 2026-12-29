@@ -13,12 +13,14 @@ charts, maps and logos are embedded in the file, so it can be moved, sent and op
 go to an annex at the end. It ends with the references of the results (monitoreo.references: those of their variables,
 data and methods, of Google Earth Engine and of MonitorEO), numbered, each result with the numbers of its own, and the
 credits that the terms of use of the data ask for. The texts are in English, as those of the viewer of results
-(monitoreo.publish).
+(monitoreo.publish), or in Spanish with lang='es' (monitoreo.report_es translates those of the facts and the tables; the
+references, the credits and the code stay as they are).
 """
 
 import base64
 import datetime as dt
 import html
+import importlib
 import math
 import os
 import re
@@ -285,63 +287,88 @@ a { color: var(--accent); word-break: break-word; }
 """
 
 
+def _spanish(lang):
+	"""The translations of the report (monitoreo.report_es) in the language LANG: None in English."""
+	if lang not in ('en', 'es'):
+		raise ValueError(f"the language of a report is 'en' (English) or 'es' (Spanish), not {lang!r}")
+	if lang == 'en':
+		return None
+	# by its name: the QGIS plugin has report.py but not this module, which only the assistant asks for
+	return importlib.import_module(f'{__package__}.report_es')
+
+
+def _words(es):
+	"""The function that gives the fixed texts of the report in its language: ES is that of _spanish."""
+	return es.text if es else lambda text: text
+
+
+PRINT_HINT = ('To save it as a PDF, with no printer: <b>Print or save as PDF</b> and, as the destination, <b>Save as PDF</b> '
+              '(<b>Save to PDF</b> in Firefox; in Safari, the menu <b>PDF</b> at the bottom of the dialog). Turn off '
+              '“Headers and footers” in the options of the print dialog.')
+NO_INTERPRETATION = ('This report gathers the results of the computations and how they were obtained, without interpreting '
+                     'them. Their interpretation is up to technical staff.')
+FROM_DATA = ('from the data named below. Each result below repeats how it was computed, with its references (at the end) and '
+             'the code to reproduce it in Python.')
+
+
 def write(items, path=None, title=None, question=None, project=None, names=None, date=None, shared=False,
-          methods=True):
+          methods=True, lang='en'):
 	"""Write the report of ITEMS (see the module) to PATH (default: a file in ~/MonitorEO/informes named after the
 	title and the time). QUESTION is that of the user, PROJECT the Google Cloud project that computed the results (or
 	SHARED: the shared account of MonitorEO), NAMES the names of the protected areas by their WDPA ID and METHODS
-	whether it has the section of the data and methods. Returns the path."""
-	title = title or 'MonitorEO report'
+	whether it has the section of the data and methods. LANG is the language of its texts, 'en' or 'es' (the title and the
+	question stay as given). Returns the path."""
+	title = title or _words(_spanish(lang))('MonitorEO report')
 	if not path:
 		os.makedirs(FOLDER, exist_ok=True)
 		path = os.path.join(FOLDER, f'{slug(title)[:60] or "report"}_{dt.datetime.now():%Y%m%d-%H%M%S}.html')
-	text = html_report(items, title, question, project, names, date, shared, methods)
+	text = html_report(items, title, question, project, names, date, shared, methods, lang)
 	with open(path, 'w', encoding='utf-8') as f:
 		f.write(text)
 	return path
 
 
-def html_report(items, title, question=None, project=None, names=None, date=None, shared=False, methods=True):
+def html_report(items, title, question=None, project=None, names=None, date=None, shared=False, methods=True,
+                lang='en'):
 	"""The HTML of the report (see write)."""
+	es = _spanish(lang)
+	t = _words(es)
 	date = date or dt.date.today()
-	a = services.about('en')
+	a = services.about(lang)
 	logos = [_data_url(p) for p in a['logos']]
 	annex = []
 	refs, credits, numbers = references.of_items(items, date)
-	sections = [_item(item, i + 1, names or {}, annex, numbers[i]) for i, item in enumerate(items)]
-	out = ['<!doctype html><html lang="en"><head><meta charset="utf-8">',
+	sections = [_item(item, i + 1, names or {}, annex, numbers[i], es) for i, item in enumerate(items)]
+	out = [f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8">',
 	       '<meta name="viewport" content="width=device-width, initial-scale=1">',
 	       f'<title>{_e(title)}</title><style>{CSS}</style></head><body><main>',
 	       f'<header class="top"><img src="{logos[0]}" alt="MonitorEO-OBSNEV"><div><b>MonitorEO-OBSNEV</b><br>'
-	       '<span class="meta">Sierra Nevada Global Change Observatory · University of Granada</span></div>'
+	       f'<span class="meta">{t("Sierra Nevada Global Change Observatory · University of Granada")}</span></div>'
 	       '</header>',
-	       '<p class="hint noprint">To save it as a PDF, with no printer: <b>Print or save as PDF</b> and, as the '
-	       'destination, <b>Save as PDF</b> (<b>Save to PDF</b> in Firefox; in Safari, the menu <b>PDF</b> at the bottom '
-	       'of the dialog). Turn off '
-	       '“Headers and footers” in the options of the print dialog.</p>',
+	       '<p class="hint noprint">' + t(PRINT_HINT) + '</p>',
 	       f'<h1>{_e(title)}</h1>',
-	       f'<p class="meta">{_long_date(date)} · {len(items)} result{"s" if len(items) != 1 else ""}'
-	       + (f' · computed in Google Earth Engine with the project {_e(project)}' if project else
-	          ' · computed in Google Earth Engine with the shared account of MonitorEO' if shared else '') + '</p>']
+	       f'<p class="meta">{es.long_date(date) if es else _long_date(date)} · {len(items)} '
+	       + t('result' if len(items) == 1 else 'results')
+	       + (f' · {t("computed in Google Earth Engine with the project")} {_e(project)}' if project else
+	          f' · {t("computed in Google Earth Engine with the shared account of MonitorEO")}' if shared else '') + '</p>']
 	if question:
-		out.append(f'<div class="question"><b>Question:</b> {_e(question)}</div>')
-	out.append('<p class="note">This report gathers the results of the computations and how they were obtained, '
-	           'without interpreting them. Their interpretation is up to technical staff.</p>')
+		out.append(f'<div class="question"><b>{t("Question:")}</b> {_e(question)}</div>')
+	out.append(f'<p class="note">{t(NO_INTERPRETATION)}</p>')
 	if methods:
-		out.append(methods_section(items, names or {}, project, shared))
+		out.append(methods_section(items, names or {}, project, shared, lang))
 	out += sections
 	if refs:
-		out.append('<section class="result"><h2>References</h2><ol class="references">' + ''.join(
+		out.append(f'<section class="result"><h2>{t("References")}</h2><ol class="references">' + ''.join(
 			f'<li>{_e(r["citation"])}' + (f' <a href="{_e(r["url"])}">{_e(r["url"])}</a>' if r.get('url') else '')
 			+ '</li>' for r in refs) + '</ol>'
 			+ (f'<p class="note">{"<br>".join(_e(c) for c in credits)}</p>' if credits else '') + '</section>')
 	if annex:
-		out.append('<section class="annex"><h2>Annex: full tables</h2>' + ''.join(annex) + '</section>')
-	out.append(f'<footer><p><b>How to cite MonitorEO:</b> {_e(a["citation"])}</p>'
+		out.append(f'<section class="annex"><h2>{t("Annex: full tables")}</h2>' + ''.join(annex) + '</section>')
+	out.append(f'<footer><p><b>{t("How to cite MonitorEO:")}</b> {_e(a["citation"])}</p>'
 	           f'<p>{_e(a["acknowledgements"])}</p>'
-	           f'<p class="meta">Made with MonitorEO {_e(__version__)} · Manual: {_e(a["manual"])}</p>'
+	           f'<p class="meta">{t("Made with MonitorEO")} {_e(__version__)} · {t("Manual:")} {_e(a["manual"])}</p>'
 	           '<div class="logos">' + ''.join(f'<img src="{u}" alt="">' for u in logos) + '</div></footer>')
-	out.append('<button class="print noprint" onclick="window.print()">Print or save as PDF</button>')
+	out.append(f'<button class="print noprint" onclick="window.print()">{t("Print or save as PDF")}</button>')
 	out.append('</main></body></html>')
 	return '\n'.join(out)
 
@@ -353,34 +380,34 @@ METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixel
                 'Trend test', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
 
 
-def methods_section(items, names=None, project=None, shared=False):
+def methods_section(items, names=None, project=None, shared=False, lang='en'):
 	"""The section of the data and methods of the report: where it was computed and, for each kind of fact of how
 	the results were computed (METHOD_FACTS: variables, sensors, data, pixel filters, metrics, methods, tests), its
 	different texts, each with the numbers of the results that it applies to. Only facts of the results (item_facts),
-	no text of a language model."""
+	no text of a language model. LANG is the language of its texts, 'en' or 'es'."""
+	es = _spanish(lang)
+	t = _words(es)
 	found = {}  # {label: {text: [numbers of the results]}}, in the order of the results
 	for n, item in enumerate(items, 1):
 		args, result = item.get('args') or {}, item.get('result')
 		facts = item_facts(item['tool'], args, result if isinstance(result, dict) else None, names or {})
 		for label, text in facts:
 			if label in METHOD_FACTS and text:
-				numbers = found.setdefault(label, {}).setdefault(str(text), [])
+				said = es.fact(label, text, args, result, names)[1] if es else str(text)
+				numbers = found.setdefault(label, {}).setdefault(said, [])
 				if n not in numbers:
 					numbers.append(n)
-	where = (f'with the project {_e(project)}' if project else 'with the shared account of MonitorEO' if shared
-	         else '')
-	out = ['<section class="result methods"><h2>Data and methods</h2>',
-	       '<p>The results were computed with MonitorEO in Google Earth Engine' + (f' {where}' if where else '') +
-	       ', from the data named below. Each '
-	       'result below repeats how it was computed, with its references (at the end) and the code to reproduce it '
-	       'in Python.</p>']
+	where = (f' {t("with the project")} {_e(project)}' if project else f' {t("with the shared account of MonitorEO")}'
+	         if shared else '')
+	out = [f'<section class="result methods"><h2>{t("Data and methods")}</h2>',
+	       f'<p>{t("The results were computed with MonitorEO in Google Earth Engine")}{where}, {t(FROM_DATA)}</p>']
 	several = len(items) > 1
 	rows = []
 	for label in METHOD_FACTS:
 		for text, numbers in (found.get(label) or {}).items():
-			which = (f' (result{"s" if len(numbers) > 1 else ""} {", ".join(map(str, numbers))})'
+			which = (f' ({t("results" if len(numbers) > 1 else "result")} {", ".join(map(str, numbers))})'
 			         if several and len(numbers) < len(items) else '')
-			rows.append(f'<dt>{_e(label)}</dt><dd>{_e(text)}{which}</dd>')
+			rows.append(f'<dt>{_e(es.label(label) if es else label)}</dt><dd>{_e(text)}{which}</dd>')
 	if rows:
 		out.append('<dl>' + ''.join(rows) + '</dl>')
 	out.append('</section>')
@@ -392,7 +419,7 @@ def item_references(tool, args, result=None, date=None):
 	return references.of_result(tool, args, result, date)
 
 
-# the same titles in Spanish: those that the page of the assistant shows (the reports are in English)
+# the same titles in Spanish: those that the page of the assistant and the reports in Spanish show
 TITLES_ES = {'region_stats': 'Estadísticas de {var}, {period}{season}', 'map_layer': 'Mapa de {var}, {period}{season}',
              'rgb_map': 'Color verdadero de las imágenes de {var}, {period}{season}',
              'download_rgb': 'Color verdadero de las imágenes de {var}, {period}{season} (GeoTIFF)',
@@ -1279,13 +1306,19 @@ def _region_text(region, names):
 	return str(region)
 
 
-def _item(item, n, names, annex, refs=()):
+def _item(item, n, names, annex, refs=(), es=None):
+	"""The section of the result N of the report, in Spanish with ES (monitoreo.report_es)."""
+	t = _words(es)
 	tool, args, result = item['tool'], item.get('args') or {}, item.get('result')
 	title = item.get('title') or item_title(tool, args, result if isinstance(result, dict) else None)
+	if es:
+		title = es.title(item, title)
 	out = [f'<section class="result"><h2>{n}. {_e(title)}</h2><dl>']
 	facts = item_facts(tool, args, result, names) + view_facts(item)
 	if refs:
 		facts.append(('References', ', '.join(f'[{i}]' for i in refs) + ' (at the end)'))
+	if es:
+		facts = [es.fact(k, v, args, result, names) for k, v in facts]
 	out += [f'<dt>{_e(k)}</dt><dd>{_e(v)}</dd>' for k, v in facts]
 	out.append('</dl>')
 	image = item.get('image') or (result.get('chart') or result.get('thumbnail') if isinstance(result, dict) else None)
@@ -1298,38 +1331,42 @@ def _item(item, n, names, annex, refs=()):
 			out.append(f'<figure><img src="{src}" alt="{_e(title)}">')
 			style = map_style(tool, args, result)
 			if style:
-				out.append(_class_legend(style['classes']) if style.get('classes') else _legend(
-					{**result, **({'palette': None} if style.get('text') and result.get('min') is None else {}), **style}))
+				out.append(_class_legend(style['classes'], es) if style.get('classes') else _legend(
+					{**result, **({'palette': None} if style.get('text') and result.get('min') is None else {}), **style},
+					es))
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
-				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}))
+				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}, es))
 			out.append('</figure>')
 	table = item_table(tool, result, args) if item.get('table', True) else None
 	episodes = episodes_table(result) if tool == 'anomalies' and item.get('table', True) else None
+	if es:
+		table = es.table(table)
+		episodes = episodes and (es.episodes(episodes[0]), *es.table(episodes[1:]))
 	if episodes:  # before the steps: what was unusual
 		caption, labels, rows = episodes
 		if len(rows) <= MAX_ROWS:
 			out.append(f'<p class="note">{_e(caption)}.</p>' + (_table(labels, rows) if rows else ''))
 		else:
-			out.append(f'<p class="note">Table of {len(rows)} episodes: in the annex (table {n}, episodes).</p>')
-			annex.append(f'<h3>Table {n}, episodes. {_e(title)}</h3>' + _table(labels, rows))
+			out.append(f'<p class="note">{t("Table of {} episodes: in the annex (table {}, episodes).").format(len(rows), n)}</p>')
+			annex.append(f'<h3>{t("Table {}, episodes.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
 	if table:
 		labels, rows = table
 		if len(rows) <= MAX_ROWS:
 			out.append(_table(labels, rows))
 		else:
-			part = f" ({result['rows_note']})" if tool == 'anomalies' and result.get('rows_note') else ''
-			out.append(f'<p class="note">Table of {len(rows)} rows: in the annex (table {n}).{_e(part)}</p>')
-			annex.append(f'<h3>Table {n}. {_e(title)}</h3>' + _table(labels, rows))
+			part = f" ({t(result['rows_note'])})" if tool == 'anomalies' and result.get('rows_note') else ''
+			out.append(f'<p class="note">{t("Table of {} rows: in the annex (table {}).").format(len(rows), n)}{_e(part)}</p>')
+			annex.append(f'<h3>{t("Table {}.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
 	files = [result.get(k) for k in ('csv', 'file') if isinstance(result, dict) and result.get(k)]
 	if files:
-		out.append('<p class="note">Files: ' + ' · '.join(_e(f) for f in files) + '</p>')
+		out.append(f'<p class="note">{t("Files:")} ' + ' · '.join(_e(f) for f in files) + '</p>')
 	links = manual_links(args, result)
 	if links:  # what each variable is: its section of the manual (the wiki)
-		out.append('<p class="note">What it is (manual of MonitorEO): ' + ' · '.join(
-			f'<a href="{_e(link["url"])}">{_e(link["title"])}</a>' for link in links) + '</p>')
+		out.append(f'<p class="note">{t("What it is (manual of MonitorEO):")} ' + ' · '.join(
+			f'<a href="{_e((es and link.get("url_es")) or link["url"])}">{_e(es.heading(link["title"]) if es else link["title"])}</a>' for link in links) + '</p>')
 	call = python_call(tool, args)
 	if call:
-		out.append(f'<h3>To reproduce it in Python</h3><code>import monitoreo.services as mo<br>{_e(call)}</code>')
+		out.append(f'<h3>{t("To reproduce it in Python")}</h3><code>import monitoreo.services as mo<br>{_e(call)}</code>')
 	out.append('</section>')
 	return ''.join(out)
 
@@ -1579,22 +1616,24 @@ def view_facts(item):
 	        ('Base map', (BASEMAPS.get(view.get('base')) or BASEMAPS['osm'])['name'])]
 
 
-def _legend(result):
+def _legend(result, es=None):
 	"""The legend of a map: a bar from min to max with its palette or, without a palette (the true colour of the
-	images, see map_style), its text."""
+	images, see map_style), its text; in Spanish with ES (monitoreo.report_es)."""
 	if not result.get('palette'):
-		return f'<figcaption class="legend">{_e(result["text"])}{_how(result)}</figcaption>' if result.get('text') else ''
-	if frames_log(result):  # the bar of each frame is in the frame: one for all of them would not be true
-		unit = unit_text(result.get('unit'))
-		return (f'<figcaption class="legend"><span>{_num(result.get("min"))} – {_num(result.get("max"))}'
-		        f'{" " + _e(unit) if unit else ""}</span>{_how(result)}</figcaption>')
+		text = result.get('text') and (es.legend(result['text']) if es else result['text'])
+		return f'<figcaption class="legend">{_e(text)}{_how(result, es)}</figcaption>' if text else ''
 	middle = bar_middle(result)
-	colours = ', '.join(f'#{c.lstrip("#")}' for c in bar_colours(result))
 	unit = unit_text(result.get('unit'))
-	return (f'<figcaption class="legend"><span>{_num(result.get("min"))}</span>'
+	low, high, middle = _num(result.get('min')), _num(result.get('max')), _num(middle) if middle else ''
+	if es:
+		unit, low, high, middle = es.unit(unit or ''), es.number(low), es.number(high), es.number(middle)
+	high += f' {_e(unit)}' if unit else ''
+	if frames_log(result):  # the bar of each frame is in the frame: one for all of them would not be true
+		return f'<figcaption class="legend"><span>{low} – {high}</span>{_how(result, es)}</figcaption>'
+	colours = ', '.join(f'#{c.lstrip("#")}' for c in bar_colours(result))
+	return (f'<figcaption class="legend"><span>{low}</span>'
 	        f'<span class="bar" style="background: linear-gradient(to right, {colours})">'
-	        f'{f"<i>{_num(middle)}</i>" if middle else ""}</span>'
-	        f'<span>{_num(result.get("max"))}{" " + _e(unit) if unit else ""}</span>{_how(result)}</figcaption>')
+	        f'{f"<i>{middle}</i>" if middle else ""}</span><span>{high}</span>{_how(result, es)}</figcaption>')
 
 
 def _log(result):
@@ -1622,15 +1661,16 @@ def bar_middle(result):
 	return math.sqrt(result['min'] * result['max']) if _log(result) else None
 
 
-def _how(result):
+def _how(result, es=None):
 	"""How the colours of the legend of RESULT were stretched (see maps.stretch_of), after its bar."""
 	st = result.get('stretch') if isinstance(result.get('stretch'), dict) else None
-	return f'<span class="how">({_e(st["text"])})</span>' if st and st.get('text') else ''
+	text = st and st.get('text')
+	return f'<span class="how">({_e(es.stretch(st) if es else text)})</span>' if text else ''
 
 
-def _class_legend(classes):
+def _class_legend(classes, es=None):
 	items = ''.join(f'<span class="class"><span class="swatch" style="background: {_e(c["color"])}"></span>'
-	                f'{_e(class_label(c))}</span>' for c in classes)
+	                f'{_e(es.class_label(class_label(c)) if es else class_label(c))}</span>' for c in classes)
 	return f'<figcaption class="legend classes">{items}</figcaption>'
 
 
@@ -1696,7 +1736,7 @@ def _num(v, digits=4):
 
 
 def _numeric(s):
-	return bool(re.fullmatch(r'[-−]?[\d,]+(\.\d+)?(e[-+]?\d+)?|–|yes|no', s))
+	return bool(re.fullmatch(r'[-−]?[\d,\u202f]+(\.\d+)?(e[-+]?\d+)?|–|yes|no|sí', s))
 
 
 def _long_date(d):
