@@ -13,13 +13,14 @@ gathers the results into a report to print or save as PDF.
 The texts of the window can be in English or in Spanish: choose it in the list of language at the top right
 (**English** / **Español**), which is remembered for the next time (by default, the language of your browser). You can
 write in English or in Spanish: the assistant answers in the language of each question (a Spanish question gets a
-Spanish answer). The titles of the results, their tables and the reports stay in English. The examples in this page are in English; they work the same in Spanish.
+Spanish answer). With the window in Spanish, the titles of the results and their tables are in Spanish too. A report has its own language: see [Report](#report). The examples in this page are in English; they work the same in Spanish.
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
 them or draw conclusions. The standardized anomalies and the recovery after a disturbance (their episodes, S95, RRT...)
 are the exception: they are shown and go to the report like the others, and the model also gets their values, to say
-which episodes or times there are. If you ask, it answers that interpretation is a job for technical staff. It does advise on
+which episodes or times there are. Of a trend map, it is told which pixels the map shows and, when none is
+significant, the warning that says so. If you ask, it answers that interpretation is a job for technical staff. It does advise on
 which variable, sensor, period or tool to use, with the information of the MonitorEO catalog, answers questions about
 MonitorEO with this manual (the wiki), reads the documents you upload to understand your question (a report to
 replicate, a table of your plots: see [Your documents](#your-documents-reports-and-tables)) and, if something cannot be
@@ -363,6 +364,17 @@ Home and End move between them. A screen reader announces the status of a comput
 it), and reads the names of the groups of buttons (the actions of the conversation, the controls of the map, the
 comparison of two maps) and of the windows (Create report, Send the logs).
 
+### The key figures of a trend
+
+Below the answer, the page writes the key line of each trend table that the answer computed or names: *"Result 1: Sen's
+slope -0.00426 mg m⁻³ per year, p = 0.49, not significant at 0.05 (2003-2025, 23 years)"*. MonitorEO writes it from the
+table; the language model does not see those figures. Sen's slope is the median change per year, and p is that of the
+Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
+those years, not that there is none.
+
+**End dates.** The assistant keeps the end date that you ask for. With a small model on your computer, a period without
+an end date goes up to the last image of the data, not up to today.
+
 ### Questions about MonitorEO
 
 It also answers questions about the tool with this manual, which it downloads from GitHub (and saves in
@@ -627,6 +639,14 @@ trend maps, the **Significant pixels only (p < 0.05)** box leaves only the pixel
 to the Mann-Kendall test; it is kept when you change month and can be unchecked at any time. The view added to the
 report is the one you see, with the box checked or not.
 
+If you ask for the map with only its significant pixels (*"with an FDR of 0.1"*, *"p < 0.01"*), it opens with that box
+checked and with your threshold in its label. FDR is the
+[false discovery rate](Concepts#false-discovery-rate-of-the-trend-maps): the share of the pixels kept that is
+expected to be false (Benjamini & Hochberg, 1995, https://doi.org/10.1111/j.2517-6161.1995.tb02031.x). When no pixel is
+significant, a notice says so and gives the smallest FDR that would keep any: the map is empty, which does not prove
+that there is no trend. If the trend is already a result, the assistant shows the map of that result and does not
+repeat it as a new one; **Add this view to the report** takes the map to the report.
+
 You also choose, in **Map settings**, a menu over the map (with **Significant pixels only** and **Colours**, so that
 the bar above the map keeps one height and the map does not jump when it loads; it closes with a click out of it or
 with Esc):
@@ -760,7 +780,8 @@ the credits (`map_layer` with `figure`; see [Concepts](Concepts#figures-of-the-m
 
 **Create report (N)** gathers everything, without you choosing anything: every result (also the map views and the
 series of a pixel that you saved) with its chart or map and its table of values, and a section **Data and methods**. It
-asks for a title, saves it in
+asks for a title and for the language of the report, English or Spanish (by default, Spanish if the window or your last
+question is in Spanish), saves it in
 `~/MonitorEO/informes` and opens it in the browser. It is a single HTML file, with the charts and maps inside, that can
 be moved, sent or opened offline. The PDF needs no printer, nor a PDF printer: click **Print or save as PDF** and, as
 the destination, **Save as PDF**, which every browser has (in Firefox, **Save to PDF**; in Safari, the menu **PDF** at
@@ -773,7 +794,9 @@ trend tests, each with the numbers of the results it applies to when it is not a
 sheet (how it was computed), the chart or the map, its table of values (the long ones, in an appendix at the end; the
 values are also in the CSV), the link to its section of the manual and the Python call that reproduces it. At the end
 come the references, the credits of the data, the citation of MonitorEO, the funding and the logos. The report has no
-text from the model and no interpretation of the results.
+text from the model and no interpretation of the results. A report in Spanish has its texts, methods and tables in
+Spanish and its numbers with a decimal comma; the names of the places and of the classes of each land cover map, the
+references and the Python code stay as they are in the data.
 
 To leave something out, ask for it in the chat before pressing **Create report**: *"the report only with results 2 and
 3"*, *"without the tables"*, *"without result 1"*, *"without the data and methods"*. The assistant keeps it (a notice
