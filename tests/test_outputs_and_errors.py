@@ -52,6 +52,19 @@ def test_two_outputs_with_the_same_name_keep_their_readme(tmp_path):
 	                                        'bloom2006.pdf.README.txt', 'bloom2006.pdf.parameters.json', 'bloom2006.tif']
 
 
+def test_a_chart_has_the_parameters_of_its_own_result(tmp_path):
+	"""The files of a result share one file of parameters, named as the first of them: those of its chart are not those
+	of another result that has the short name."""
+	_output(tmp_path / 'bloom.tif')
+	(tmp_path / 'bloom.csv').write_text('date,value\n2006-01-01,1\n')
+	(tmp_path / 'bloom.png').write_bytes(b'x')
+	res = {'csv': str(tmp_path / 'bloom.csv'), 'chart': str(tmp_path / 'bloom.png'), 'file': None, 'rows': []}
+	readme.document('time_series', dict(ARGS, step='monthly'), res)
+	assert res['parameters'] == str(tmp_path / 'bloom.csv.parameters.json')
+	assert parameters.path_of(str(tmp_path / 'bloom.png')) == res['parameters']
+	assert parameters.path_of(str(tmp_path / 'bloom.tif')) == str(tmp_path / 'bloom.parameters.json')
+
+
 def test_the_readme_of_a_file_that_is_gone_is_replaced(tmp_path):
 	_output(tmp_path / 'a.tif')
 	os.remove(tmp_path / 'a.tif')
@@ -65,7 +78,8 @@ def _rows(heights):
 
 def test_a_profile_over_the_sea_has_no_elevation(monkeypatch):
 	assert charts.flat_at_sea_level(_rows([0, 0, None, 0]))
-	assert not charts.flat_at_sea_level(_rows([0, 0, 3])) and not charts.flat_at_sea_level(_rows([None, None]))
+	assert charts.flat_at_sea_level(_rows([None, None]))  # no data of elevation, far from the coast
+	assert not charts.flat_at_sea_level(_rows([0, 0, 3]))
 	assert not charts.flat_at_sea_level([]) and not charts.flat_at_sea_level(_rows([12, 12]))  # a plateau has its height
 	pytest.importorskip('matplotlib')
 	axes = []
@@ -83,6 +97,9 @@ def test_a_report_about_a_sea_has_its_name():
 	assert publish._region({'region': {'name': 'My bay'}}, items)['name'] == 'My bay'
 	named = [{'args': ARGS, 'result': {'regions': ['The region of the result']}}]
 	assert publish._region({}, named)['name'] == 'The region of the result'
+	point = [{'args': dict(ARGS, region={'sea_at': [-4, 36.5]}), 'result': {}}]
+	assert publish._region({}, point)['name'] == 'Sea at 36.5° N, 4° W'
+	assert publish._region({}, point, 'es')['name'] == 'Mar en 36,5° N, 4° O'
 	box = [{'args': dict(ARGS, region={'bbox': [-4, 36, -3, 37]}), 'result': {}}]
 	assert publish._region({}, box)['name'] == 'Region' and publish._region({}, box, 'es')['name'] == 'Región'
 
@@ -103,14 +120,29 @@ def test_a_closed_pipe_is_not_an_error(command):
 	('image', ['--scale', '100'], '--resolution instead of --scale'),
 	('image', ['--sensr', 'Modis'], '--sensor instead of --sensr'),
 	('transect', ['--resolution=100'], '--scale instead of --resolution'),
+	('image', ['--regoin', '1', '--sensr', 'Modis'], '--region instead of --regoin, --sensor instead of --sensr'),
 ])
 def test_an_unknown_option_shows_the_usage_of_its_command(command, unknown, said, capsys):
 	line = ['--line', '[[-4, 36], [-3, 36]]'] if command == 'transect' else ['--region', '389011']
 	with pytest.raises(SystemExit) as error:
 		cli.main([command, 'NDVI', '--sensor', 'Modis', '--start', '2020-01-01', '--end', '2020-12-31', *line, *unknown])
+	unknown = [u for u in unknown if u.startswith('--')]
 	err = capsys.readouterr().err
 	assert error.value.code == 2 and err.startswith(f'usage: monitoreo {command} ')
 	assert f'unrecognized arguments: {" ".join(unknown)} (perhaps {said}?)' in err
+
+
+def test_no_misleading_option_is_suggested(capsys):
+	for argv in (['figure', 'NDVI', '--scale', '100'], ['count', 'NDVI', '--stat', 'mean'], ['list', '--palette', 'x']):
+		with pytest.raises(SystemExit):
+			cli.main(argv)
+		assert 'perhaps' not in capsys.readouterr().err, argv
+
+
+def test_a_mistyped_option_is_said_before_the_missing_ones(capsys):
+	with pytest.raises(SystemExit):
+		cli.main(['image', 'NDVI', '--regoin', '389011'])
+	assert '--regoin (perhaps --region instead of --regoin?)' in capsys.readouterr().err
 
 
 @pytest.mark.parametrize('name, first', [

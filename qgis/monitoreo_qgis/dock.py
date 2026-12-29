@@ -5524,10 +5524,15 @@ class MonitorEODock(QDockWidget):
 		if i is not None:
 			if 'colors' not in kept and i.get('min') is not None:
 				kept['colors'] = (i['min'], i['max'])
+				kept['ramp'] = (i.get('palette'), bool((i.get('stretch') or {}).get('log')))
 			elif i.get('min') is not None and i.get('classes') is None:  # those of the first map, to compare them
 				i['min'], i['max'] = kept['colors']
 				i['stretch'] = {'method': 'first', 'text': 'the colour range of the first map of the series, so that '
 				                'its maps can be compared'}
+				if kept.get('ramp') and i.get('palette'):  # with its scale: its palette is made for its range (maps.is_log)
+					i['palette'], log = kept['ramp']
+					if log:
+						i['stretch'].update(log=True, text=i['stretch']['text'] + maps.LOG_TEXT)
 			if 'url' in i:
 				self.add_tile_layer(i, name, group, zoom=zoom, period=period)
 			else:

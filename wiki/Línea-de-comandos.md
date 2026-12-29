@@ -865,6 +865,11 @@ monitoreo assistant             # asistente de IA, en su ventana (ver la página
 monitoreo --version             # la versión y la fecha en que se publicó: 0.3.41 (released 2026-11-13)
 ```
 
+Una opción mal escrita da el uso de su orden y la más parecida (`perhaps --region instead of --regoin?`), y una variable
+que no está en el catálogo, las más cercanas, por su nombre en inglés o en español (`monitoreo info Clorofila` sugiere
+`Chl-a`). La salida se puede cortar con `| head`: la orden termina sin error en pantalla (código de salida 141, el de las
+órdenes de la terminal).
+
 Las órdenes que calculan avisan al terminar cuando Earth Engine ha puesto el proyecto en modo restringido (con la
 cuenta compartida, cómo usar tu proyecto; ver [Conceptos](Conceptos#eecu-y-research-eecus)). MonitorEO no muestra los
 EECU gastados: su cuenta no era la de Earth Engine.

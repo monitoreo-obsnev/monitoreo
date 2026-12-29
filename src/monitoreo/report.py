@@ -1584,6 +1584,10 @@ def _legend(result):
 	images, see map_style), its text."""
 	if not result.get('palette'):
 		return f'<figcaption class="legend">{_e(result["text"])}{_how(result)}</figcaption>' if result.get('text') else ''
+	if frames_log(result):  # the bar of each frame is in the frame: one for all of them would not be true
+		unit = unit_text(result.get('unit'))
+		return (f'<figcaption class="legend"><span>{_num(result.get("min"))} – {_num(result.get("max"))}'
+		        f'{" " + _e(unit) if unit else ""}</span>{_how(result)}</figcaption>')
 	middle = bar_middle(result)
 	colours = ', '.join(f'#{c.lstrip("#")}' for c in bar_colours(result))
 	unit = unit_text(result.get('unit'))
@@ -1597,6 +1601,13 @@ def _log(result):
 	"""Whether the colours of the map RESULT are on a logarithmic scale (its stretch, see maps.is_log)."""
 	st = result.get('stretch')
 	return isinstance(st, dict) and bool(st.get('log')) and (result.get('min') or 0) > 0
+
+
+def frames_log(result):
+	"""Whether RESULT is an animation whose frames have each its own range, some on a logarithmic scale
+	(maps.frame_stretch): no single bar has their colours."""
+	st = result.get('stretch')
+	return isinstance(st, dict) and bool(st.get('log_frames'))
 
 
 def bar_colours(result):

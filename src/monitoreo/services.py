@@ -3018,9 +3018,8 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 		for v in visses:
 			v['min'], v['max'] = maps.ordered(v['min'], v['max'], (vmin is not None, vmax is not None), 'a frame')
 			v['palette'] = maps.ramp_between(entry, v['min'], v['max'], palette)[0]
-		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None)
-		if any(maps.is_log(entry, v['min'], v['max'], palette) for v in visses):
-			stretch['text'] += f"; on a logarithmic scale the frames whose maximum is {maps.LOG_RATIO} times their minimum or more"
+		stretch = maps.frame_stretch(ranges, pct, vmin is not None, vmax is not None, log=any(
+			maps.is_log(entry, v['min'], v['max'], palette) for v in visses))
 		vis = dict(default, min=min(v['min'] for v in visses), max=max(v['max'] for v in visses))
 	frames = animation.frames(col, regions, steps, metric, visses, res, bounds, dimensions, days)
 	pictures = animation.fetch_frames(frames, animation.frame_grid(bounds, dimensions), progress=progress)

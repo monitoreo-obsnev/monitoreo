@@ -23865,10 +23865,9 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// charts.flat_at_sea_level: whether the elevation of every segment of ROWS is 0 (a line over the sea)
+	// charts.flat_at_sea_level: whether no segment of ROWS has an elevation other than 0 (a line over the sea)
 	function flatAtSeaLevel(rows) {
-		var z = rows.map(function (r) { return r.elevation; }).filter(function (v) { return v !== null && v !== undefined; });
-		return z.length > 0 && z.every(function (v) { return v === 0; });
+		return rows.length > 0 && !rows.some(function (r) { return Boolean(r.elevation); });
 	}
 
 	// The changes of a land cover map between two years (classes.pairs, transition_rows, broad_transitions)
@@ -27347,8 +27346,8 @@ var MonitorEO = (function () {
 	}
 
 	// maps.LOG_RATIO and LOG_COLOURS: the ramp of a variable with log_ramp is logarithmic when the maximum of the map is
-	// LOG_RATIO times its minimum or more, with LOG_COLOURS colours
-	var LOG_RATIO = 10, LOG_COLOURS = 50;
+	// LOG_RATIO times its minimum or more, with LOG_COLOURS colours at least and at most (maps.log_size)
+	var LOG_RATIO = 10, LOG_COLOURS = [50, 256];
 
 	// maps.is_log: whether the colours of a map of ENTRY from VMIN to VMAX are on a logarithmic scale
 	function isLog(entry, vmin, vmax, palette) {
@@ -27370,8 +27369,9 @@ var MonitorEO = (function () {
 	// logarithmic scale, without changing the values of the pixels
 	function logColours(palette, vmin, vmax) {
 		var span = Math.log(vmax / vmin), out = [];
-		for (var i = 0; i < LOG_COLOURS; i++) {
-			out.push(colourAt(palette, Math.log((vmin + (vmax - vmin) * i / (LOG_COLOURS - 1)) / vmin) / span));
+		var n = Math.min(Math.max(Math.ceil(vmax / vmin / 2), LOG_COLOURS[0]), LOG_COLOURS[1]);
+		for (var i = 0; i < n; i++) {
+			out.push(colourAt(palette, Math.log((vmin + (vmax - vmin) * i / (n - 1)) / vmin) / span));
 		}
 		return out;
 	}
@@ -27380,8 +27380,8 @@ var MonitorEO = (function () {
 	// logarithmic axis from VMIN to VMAX: those that the map paints for each value
 	function legendColours(palette, vmin, vmax) {
 		var out = [];
-		for (var i = 0; i < LOG_COLOURS; i++) {
-			out.push(colourAt(palette, (vmin * Math.pow(vmax / vmin, i / (LOG_COLOURS - 1)) - vmin) / (vmax - vmin)));
+		for (var i = 0; i < LOG_COLOURS[0]; i++) {
+			out.push(colourAt(palette, (vmin * Math.pow(vmax / vmin, i / (LOG_COLOURS[0] - 1)) - vmin) / (vmax - vmin)));
 		}
 		return out;
 	}

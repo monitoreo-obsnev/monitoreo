@@ -1178,6 +1178,8 @@ def stretch_text_es(stretch):
 	"""How the range of the colours of a map was computed (a STRETCH of maps.stretch_of, or of the services: method
 	fixed, catalog, given, mixed or percentiles), in Spanish, as maps.stretch_text; '' without it."""
 	text = _range_es(stretch)
+	if text and stretch.get('log_frames'):
+		return text + f'; los de máximo {maps.LOG_RATIO} o más veces su mínimo{LOG_TEXT_ES}'
 	return text + LOG_TEXT_ES if text and stretch.get('log') else text
 
 
@@ -1295,7 +1297,8 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
 			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result
-				how = stretch_text_es(chosen) if es else stretch_text_en(chosen) or chosen.get('text')
+				said = dict(chosen, log=bool(legend.get('log')))  # the scale is that of the colours drawn
+				how = stretch_text_es(said) if es else stretch_text_en(said) or chosen.get('text')
 			elif es:
 				pct_text = f'los percentiles {lo_p} y {hi_p} de los valores de la banda'
 				how = (f'estirado entre el percentil {lo_p} más bajo y el percentil {hi_p} más alto de los dos periodos'
@@ -2003,6 +2006,11 @@ def _place_names(region, lang='en'):
 	try:
 		if region.get('sea') is not None:
 			return [n for n in map(seas.name_of, seas.codes(region['sea'])) if n]
+		if region.get('sea_at') is not None:  # which one it is, Earth Engine knows
+			lon, lat = (float(v) for v in region['sea_at'])
+			west = 'O' if _es(lang) else 'W'
+			return [f"{'Mar en' if _es(lang) else 'Sea at'} {_numtext(abs(lat), lang)}° {'N' if lat >= 0 else 'S'}, "
+			        f"{_numtext(abs(lon), lang)}° {'E' if lon >= 0 else west}"]
 		for key, name_of in (('ecoregion_id', areas.ecoregion_name), ('biome_id', lambda c: areas.biome_name(c, lang)),
 		                     ('admin3', municipalities.label)):
 			if region.get(key) is not None:

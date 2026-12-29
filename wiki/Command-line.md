@@ -863,6 +863,11 @@ monitoreo assistant             # AI assistant, in its own window (see the Assis
 monitoreo --version             # the version and the date it was released: 0.3.41 (released 2026-11-13)
 ```
 
+A mistyped option gives the usage of its command and the closest one (`perhaps --region instead of --regoin?`), and a
+variable that is not in the catalog, the closest ones, by their name in English or in Spanish (`monitoreo info Clorofila`
+suggests `Chl-a`). The output can be cut with `| head`: the command ends without an error on the screen (exit code 141,
+that of the commands of the shell).
+
 The commands that compute warn you when they finish if Earth Engine has put the project in restricted mode (with the
 shared account, how to use your project; see [Concepts](Concepts#eecus-and-research-eecus)). MonitorEO does not show
 the EECUs spent: its count was not that of Earth Engine.

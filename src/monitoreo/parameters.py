@@ -13,6 +13,7 @@ the tools save them and apply them: those that cannot be applied (not parameters
 variable or a sensor that is not in the catalog) are left out and listed, with the reason (check)."""
 
 import inspect
+import glob
 import json
 import os
 
@@ -37,9 +38,15 @@ def _outputs():
 
 def path_of(path):
 	"""The file of the parameters of the file PATH of a result: <file without extension>.parameters.json, or
-	<file>.parameters.json if it is there (that of a file with the name of another one: see readme.readme_path)."""
-	own = str(path) + SUFFIX
-	return own if os.path.exists(own) else os.path.splitext(path)[0] + SUFFIX
+	<file>.parameters.json if it is there (that of a file with the name of another one: see readme.readme_path). A
+	result with several files (a CSV and its chart) has one, named as its first file: that whose README lists PATH."""
+	from . import readme
+	stem = os.path.splitext(path)[0]
+	bases = [str(path), stem]
+	if not os.path.exists(bases[0] + SUFFIX) and not readme.lists(stem + readme.SUFFIX, path):
+		others = glob.glob(glob.escape(stem) + '.*' + readme.SUFFIX)
+		bases[1:1] = [f[:-len(readme.SUFFIX)] for f in sorted(others) if readme.lists(f, path)]
+	return next((b + SUFFIX for b in bases if os.path.exists(b + SUFFIX)), stem + SUFFIX)
 
 
 def make(analysis, args):

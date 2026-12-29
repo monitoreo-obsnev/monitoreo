@@ -365,10 +365,9 @@ def zones_png(rows, stats, path=None, title=None, ylabel=None, xlabel=None, dpi=
 
 
 def flat_at_sea_level(rows):
-	"""Whether the elevation of every segment of ROWS (of transect) is 0: a line over the sea, whose elevation says
-	nothing."""
-	z = [r['elevation'] for r in rows if r.get('elevation') is not None]
-	return bool(z) and not any(z)
+	"""Whether no segment of ROWS (of transect) has an elevation other than 0: a line over the sea (0, or no data far
+	from the coast), whose elevation says nothing."""
+	return bool(rows) and not any(r.get('elevation') for r in rows)
 
 
 def transect_png(rows, path=None, title=None, ylabel=None, dpi=120, source=None):

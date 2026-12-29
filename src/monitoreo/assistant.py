@@ -2647,6 +2647,9 @@ class Assistant:
 				card['legend'] = {'min': style.get('min'), 'max': style.get('max'), 'palette': report.bar_colours(drawn),
 				                  'middle': report.bar_middle(drawn)}
 				card['legend']['unit'] = report.unit_text(style.get('unit') or result.get('unit'))
+				if report.frames_log(drawn):  # the bar of each frame is in the animation
+					card['legend'].update(palette=None, text=f"{report._num(style.get('min'))} – {report._num(style.get('max'))} "
+					                                         f"{card['legend']['unit'] or ''}".rstrip())
 				card['legend']['stretch'] = stretch_text({**result, **style})
 				card['legend']['stretch_es'] = stretch_text({**result, **style}, 'es')
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images

@@ -119,6 +119,13 @@ Earth Engine app, which gives it its version and date.
 - **Results viewer** (fix): A file from any folder gets its title, variable, unit and data from the `.parameters.json` next to it, with a warning if there is none; the table of the recovery has names and rounded numbers.
 - **Command line**: `compare-map` takes `--step annual`, for the difference of the annual totals, and explains what to give instead of the other steps.
 - **Field app**: Version 0.5.17, with the changes above.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app, Results viewer**: The chlorophyll a (Chl-a) has a ramp from light to dark green, safe for colour blindness, and the maps of MODIS with a wide range (10 times or more) have their colours on a logarithmic scale, which the legend says: the open sea is no longer one colour.
+- **Results viewer** (fix): The anomalies are brown and teal, as in the other tools, not red and blue.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two results with the same name but for the extension (map.tif and map.pdf) keep each its README and its parameters: the second one no longer overwrites those of the first.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): A profile over the sea has no empty axis of elevation.
+- **Results viewer** (fix): A report about a sea, an ecoregion, a biome or a municipality has its name, not «Region».
+- **Python package, Command line, MCP server, Assistant, R package**: A variable that is not in the catalog gets the closest ones, by their name in English or in Spanish: «Clorofila» suggests Chl-a.
+- **Command line** (fix): A mistyped option shows the usage of its command, not that of the whole program, and suggests the closest one; `monitoreo ... | head` ends without a traceback; the line of `image` names its README and its parameters.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».

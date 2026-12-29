@@ -58,7 +58,7 @@ def test_only_a_wide_range_of_the_chlorophyll_is_logarithmic():
 
 def test_each_value_has_the_colour_of_its_logarithm():
 	palette, log = maps.ramp_between(CHL, *RANGE)
-	assert log and len(palette) == maps.LOG_COLOURS and (palette[0], palette[-1]) == (CHL['pm'][0], CHL['pm'][-1])
+	assert log and len(palette) == maps.log_size(*RANGE) == 50 and (palette[0], palette[-1]) == (CHL['pm'][0], CHL['pm'][-1])
 	n = len(palette)
 	for i in range(n):  # exact at each of its colours
 		v = RANGE[0] + (RANGE[1] - RANGE[0]) * i / (n - 1)
@@ -77,6 +77,33 @@ def test_the_bar_of_the_legend_has_the_colours_of_the_map():
 		for i in range(0, len(bar), 7):
 			v = lo * (hi / lo) ** (i / (len(bar) - 1))
 			assert _rgb(bar[i]) == _painted(palette, lo, hi, v), v
+
+
+def test_the_low_values_of_a_very_wide_range_are_told_apart():
+	"""From 0.02 to 20 (1000 times), the colour painted at 0.1 is not almost that of 0.02: at least half the way that the
+	logarithm gives it."""
+	lo, hi = 0.02, 20.0
+	palette = maps.ramp_between(CHL, lo, hi)[0]
+	light = [_lightness('%02x%02x%02x' % tuple(c)) for c in (_painted(palette, lo, hi, lo), _painted(palette, lo, hi, 0.1),
+	                                                        _rgb(maps._colour_at(CHL['pm'], math.log(5) / math.log(1000))))]
+	assert light[0] - light[1] > 0.5 * (light[0] - light[2])
+	assert maps.log_size(lo, hi) == 256
+
+
+def test_the_frames_with_their_own_range_have_no_single_bar():
+	st = maps.frame_stretch([(0.1, 5), (0.5, 1)], (1, 99), False, False, log=True)
+	assert st['log_frames'] and 'log' not in st and st['text'].endswith('10 times their minimum or more, on a logarithmic scale')
+	assert publish.stretch_text_es(st).endswith('10 o más veces su mínimo, en escala logarítmica')
+	html = report._legend({'min': 0.1, 'max': 5.0, 'palette': CHL['pm'], 'stretch': st, 'unit': ''})
+	assert 'gradient' not in html and '0.1 – 5' in html
+
+
+def test_the_palette_of_the_user_is_not_said_to_be_logarithmic(tmp_path):
+	import numpy as np
+	res = {'min': 0.1, 'max': 10.0, 'palette': maps.ramp_between(CHL, *RANGE)[0],
+	       'stretch': maps.stretch_of(None, (1, 99), False, False, log=True)}
+	(band,) = _report(tmp_path, np.geomspace(0.1, 10, 400).reshape(20, 20), ['ffffff', '000000'], **res)
+	assert 'log' not in band['legend'] and 'logarithmic' not in band['legend']['how']
 
 
 def test_the_scale_is_said_in_words():
@@ -122,7 +149,7 @@ def test_the_figure_has_a_logarithmic_bar(tmp_path, monkeypatch):
 	assert [t.get_text() for t in bars[0].get_xticklabels()] == ['0.1', '0.2', '0.5', '1', '2', '5', '10']
 
 
-def _report(tmp_path, values, **result):
+def _report(tmp_path, values, user=None, **result):
 	gdal = pytest.importorskip('osgeo.gdal')
 	import numpy as np
 	path = str(tmp_path / 'chl.tif')
@@ -135,7 +162,7 @@ def _report(tmp_path, values, **result):
 	ds.GetRasterBand(1).WriteArray(values.astype(np.float32))
 	ds = None
 	args = {'region': {'sea': 3324}, 'variable': 'Chl-a', 'sensor': 'Modis', 'start': '2020-01-01', 'end': '2020-12-31'}
-	return publish._bands('download_image', args, dict(result, file=path), {'value': values}, None, 'mg m⁻³')
+	return publish._bands('download_image', args, dict(result, file=path), {'value': values}, user, 'mg m⁻³')
 
 
 def test_the_legend_of_the_viewer(tmp_path):
@@ -149,7 +176,7 @@ def test_the_legend_of_the_viewer(tmp_path):
 	assert band['legend']['log'] is True and band['legend']['palette'] == ['#' + c for c in palette]
 	assert band['legend']['how'].endswith(', on a logarithmic scale')
 	(band,) = _report(tmp_path, values)
-	assert band['legend']['log'] is True and len(band['legend']['palette']) == maps.LOG_COLOURS
+	assert band['legend']['log'] is True and len(band['legend']['palette']) >= maps.LOG_COLOURS[0]
 	assert band['legend']['how'].count('on a logarithmic scale') == 1
 	(band,) = _report(tmp_path, np.linspace(1, 3, 400).reshape(20, 20))
 	assert 'log' not in band['legend'] and band['legend']['palette'] == ['#' + c for c in CHL['pm']]

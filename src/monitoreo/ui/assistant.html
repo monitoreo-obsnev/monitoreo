@@ -1473,7 +1473,8 @@ function legendItems(lg) {
     return lg.classes.map(c => el('span', {class: 'class'}, el('span', {class: 'swatch', style: `background: ${c.color}`}),
                                   el('span', {text: c.label})));
   }
-  if (!lg.palette) return lg.text ? [el('span', {text: lg.text})] : [];
+  if (!lg.palette) return lg.text ? [el('span', {text: lg.text}),
+    ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])] : [];
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
   return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
           ...(lg.middle ? [el('i', {text: fmt(lg.middle)})] : [])),  // the middle of a logarithmic scale

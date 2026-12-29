@@ -610,6 +610,15 @@ def readme_path(path):
 	return own if taken else short
 
 
+def lists(readme, path):
+	"""Whether the README explains the file PATH: its section Files, with those of its result, has it."""
+	try:
+		with open(readme, encoding='utf-8') as f:
+			return re.search(rf'(?m)^\s*{re.escape(os.path.basename(path))}:', f.read()) is not None
+	except (OSError, UnicodeDecodeError):
+		return False
+
+
 def _readme_of(path):
 	"""The name of the file that the README PATH explains (its first line, 'README of <name>'), or None."""
 	try:

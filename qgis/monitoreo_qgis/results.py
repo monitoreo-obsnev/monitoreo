@@ -288,7 +288,7 @@ def save_file(src, path, res):
 	fields and how to cite it, and the parameters of its analysis (<name>.parameters.json), to repeat it in any tool. If
 	they are there for another file of the same name (bloom.pdf, for bloom.tif), with the extension (bloom.tif.README.txt)."""
 	from monitoreo.parameters import SUFFIX
-	from monitoreo.readme import SUFFIX as README, readme_path
+	from monitoreo.readme import SUFFIX as README, TITLE, readme_path
 	shutil.copyfile(src, path)
 	if src not in (res.get('csv'), res.get('file'), res.get('gif'), res.get('perimeter')):
 		return
@@ -296,6 +296,9 @@ def save_file(src, path, res):
 	if isinstance(readme, str) and os.path.exists(readme):
 		with open(readme, encoding='utf-8') as f:  # with the name of the copy, that of the file it explains
 			text = f.read().replace(os.path.basename(src), os.path.basename(path))
+		first, _, rest = text.partition('\n')  # that of a result with several files names the first of them
+		if first.startswith(TITLE):
+			text = TITLE + os.path.basename(path) + '\n' + rest
 		with open(target, 'w', encoding='utf-8') as f:
 			f.write(text)
 	p = result_parameters(res)

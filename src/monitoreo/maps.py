@@ -39,7 +39,7 @@ STRETCH = (1, 99)  # percentiles of the values of a map between which its colour
 RGB_STRETCH = (2, 98)  # percentiles of the reflectance of the true colour between which it is stretched
 RGB_RANGE = (0.0, 0.3)  # the reflectance of the true colour when it is not computed (quick) or cannot be
 LOG_RATIO = 10  # a map of a variable with log_ramp has a logarithmic ramp when its maximum is this many times its minimum
-LOG_COLOURS = 50  # colours of the palette of a logarithmic ramp (see log_colours)
+LOG_COLOURS = (50, 256)  # colours of the palette of a logarithmic ramp, at least and at most (see log_size)
 PREVIEW_PIXELS = 768  # width or height of the PNG previews
 PREVIEW_TIMEOUT = 300  # seconds that Earth Engine has to make a PNG preview
 
@@ -66,14 +66,21 @@ def _colour_at(palette, t):
 	               for k in (0, 2, 4))
 
 
-def log_colours(palette, vmin, vmax, n=LOG_COLOURS):
-	"""N colours evenly spaced from VMIN to VMAX (as Earth Engine, QGIS or a web map paint a palette) that show PALETTE on
+def log_size(vmin, vmax):
+	"""The colours of log_colours from VMIN to VMAX: enough for the second one to be at 3 times VMIN or less, as they are
+	painted evenly between them (up to 500 times VMIN; beyond, the lowest values have less contrast, and the bar of the
+	legend shows it), within LOG_COLOURS."""
+	return int(min(max(math.ceil(vmax / vmin / 2), LOG_COLOURS[0]), LOG_COLOURS[1]))
+
+
+def log_colours(palette, vmin, vmax):
+	"""Colours (log_size) evenly spaced from VMIN to VMAX (as Earth Engine, QGIS or a web map paint a palette) that show PALETTE on
 	a logarithmic scale: the colour of a value v is that of PALETTE at log(v / VMIN) / log(VMAX / VMIN)."""
-	span = math.log(vmax / vmin)
+	span, n = math.log(vmax / vmin), log_size(vmin, vmax)
 	return [_colour_at(palette, math.log((vmin + (vmax - vmin) * i / (n - 1)) / vmin) / span) for i in range(n)]
 
 
-def legend_colours(palette, vmin, vmax, n=LOG_COLOURS):
+def legend_colours(palette, vmin, vmax, n=LOG_COLOURS[0]):
 	"""The colours of the bar of a map whose PALETTE is that of log_colours, on a logarithmic axis from VMIN to VMAX: N,
 	evenly spaced in it. They are those that the map paints for each value, read from its palette."""
 	ratio = vmax / vmin
@@ -244,11 +251,12 @@ def frame_ranges(images, region_geom, scale=None, percentiles=None):
 	return [((d or {}).get('value_lo'), (d or {}).get('value_hi')) for d in got]
 
 
-def frame_stretch(ranges, percentiles, vmin_given, vmax_given, what='frame'):
+def frame_stretch(ranges, percentiles, vmin_given, vmax_given, what='frame', log=False):
 	"""How the colours of the frames (or maps of each step) with their RANGES (see frame_ranges) were stretched: each
 	between the PERCENTILES of its own values (stretch_of, per_frame), those without them (a frame without values, or
 	all if Earth Engine could not compute them) with the range of the catalog: 'catalog' for all, or the frames that
-	took it (catalog_frames, numbered from 1) and said in its text."""
+	took it (catalog_frames, numbered from 1) and said in its text; log_frames with LOG: those with a wide range are on
+	a logarithmic scale (is_log)."""
 	missing = [i + 1 for i, (lo, hi) in enumerate(ranges) if lo is None or hi is None]
 	every = bool(ranges) and len(missing) == len(ranges)
 	out = stretch_of(f'the values of each {what} over the region', percentiles, vmin_given, vmax_given,
@@ -263,6 +271,9 @@ def frame_stretch(ranges, percentiles, vmin_given, vmax_given, what='frame'):
 				out['catalog_frames'] = missing
 				out['text'] += (f"; {what}s {', '.join(map(str, missing))} (without values) have the range of the "
 				                'variable in the catalog')
+	if log:
+		out['log_frames'] = True
+		out['text'] += f'; the {what}s whose maximum is {LOG_RATIO} times their minimum or more, on a logarithmic scale'
 	return out
 
 

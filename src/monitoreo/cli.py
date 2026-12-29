@@ -828,8 +828,9 @@ def _unknown_options(unknown, command):
 	options = [o for a in command._actions for o in a.option_strings if o.startswith('--')]
 	hints = []
 	for name in [u.partition('=')[0] for u in unknown if u.startswith('--')]:
-		same = [o for group in SAME_OPTIONS if name in group for o in group if o in options]
-		close = same[:1] or difflib.get_close_matches(name, options, 1, 0.6)
+		groups = [group for group in SAME_OPTIONS if name in group]  # not the closest in letters: it says something else
+		close = [o for group in groups for o in group if o in options][:1] if groups else \
+			difflib.get_close_matches(name, options, 1, 0.75)
 		if close:
 			hints.append(f"{close[0]} instead of {name}")
 	return f"unrecognized arguments: {' '.join(unknown)}" + (f" (perhaps {', '.join(hints)}?)" if hints else '')
@@ -1483,7 +1484,14 @@ def _main(argv):
 		sub.choices[name].add_argument('--json', action='store_true', help=JSON_HELP)
 	for name in FILE_COMMANDS:
 		sub.choices[name].add_argument('--json', action='store_true', help=FILE_HELP)
-	args, unknown = parser.parse_known_args(_list_args(sys.argv[1:] if argv is None else argv))
+	given = _list_args(sys.argv[1:] if argv is None else argv)
+	if given and given[0] in sub.choices:  # before what is missing, which a mistyped option may be (--regoin)
+		options = [o for a in sub.choices[given[0]]._actions for o in a.option_strings]
+		typed = given[1:given.index('--')] if '--' in given else given[1:]
+		wrong = [a for a in typed if re.match('--[a-z]', a) and not any(o.startswith(a.partition('=')[0]) for o in options)]
+		if wrong:
+			sub.choices[given[0]].error(_unknown_options(wrong, sub.choices[given[0]]))
+	args, unknown = parser.parse_known_args(given)
 	if unknown:  # with the usage of the subcommand, not that of the whole program
 		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
 	_check_json(args)  # before Earth Engine
