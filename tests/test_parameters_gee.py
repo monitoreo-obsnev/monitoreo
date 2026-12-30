@@ -1015,3 +1015,33 @@ def test_the_step_of_a_variable_with_one_value_per_year():
 	assert _not_applied(monthly['said'])['temporal'].startswith('GPP (Modis) has one image per year')
 	assert 'one image per year' in _not_applied(right['said'])['other_variable']
 	assert (other['shown']['step'], other['shown']['metric']) == ('monthly', 'mean')  # the default again for the others
+
+
+BOXES = {'Casa de Campo': [-3.77, 40.405, -3.72, 40.435], 'Coca': [-4.55, 41.2, -4.5, 41.24]}
+NAMED = r"""
+out.boxes = apply(input.boxes).report;
+out.shown = show('time_series').json;
+out.named = apply(input.named).report;
+out.shownNamed = show('time_series').json;
+out.bad = input.badBoxes.map(function (b) {
+	return apply({analysis: 'time_series', parameters: {region: {boxes: b}, variable: 'NDVI', sensor: 'Landsat'}}).report;
+});
+"""
+
+
+def test_the_boxes_with_their_names():
+	"""Several boxes with their names, and the name of a box (issue 476): the app takes them, as the polygons of a GeoJSON
+	(boxes) and as the box with its name, and writes them again as a region of the package with the same names."""
+	def ask(region):
+		return {'analysis': 'time_series', 'parameters': {'region': region, 'variable': 'NDVI', 'sensor': 'Landsat',
+		                                                  'start': '2020-01-01', 'end': '2021-12-31'}}
+	named = {'bbox': BOXES['Coca'], 'name': 'Coca'}
+	bad = [[1, 2, 3, 4], {}, {'a': [1, 2, 3]}, {'a': [1, 2, 3, 4], ' a': [1, 2, 3, 4]}, {' ': [1, 2, 3, 4]}]
+	out = _app(NAMED, boxes=ask({'boxes': BOXES}), named=ask(named), badBoxes=bad)
+	assert 'region' not in _not_applied(out['boxes']) and 'region' not in _not_applied(out['named'])
+	features = out['shown']['parameters']['region']['geojson']['features']
+	assert [f['properties']['name'] for f in features] == list(BOXES)
+	assert features[0]['geometry']['coordinates'][0][0] == [-3.77, 40.405]
+	assert out['shownNamed']['parameters']['region'] == named
+	areas.check(out['shown']['parameters']['region'])
+	assert all('region' in _not_applied(r) for r in out['bad']), out['bad']

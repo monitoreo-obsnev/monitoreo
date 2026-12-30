@@ -144,6 +144,13 @@ Earth Engine app, which gives it its version and date.
 - **Assistant**: The key figures of a trend (Sen's slope, p-value, whether it is significant) under the answer, written by MonitorEO from the table, not by the language model.
 - **Assistant**: The printable report in Spanish or in English, with the language in the dialog Create report.
 - **Assistant** (fix): With the page in Spanish, the dates of the maps, the line of each result and the name of the model are in Spanish.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A region of several rectangles with their names, `{"boxes": {"Casa de Campo": [w, s, e, n], "Coca": [w, s, e, n]}}` (`mo_boxes()` in R), e.g. an affected area and its control.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A rectangle takes a `name`, and a point too in the package: the tables, the charts and the files say it instead of `bbox`.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The READMEs write the coordinates of the region to 5 decimals: 40.405 was written 40.41, about 500 m away.
+- **Assistant**: The key figures of a comparison of two periods under the answer: the mean of each one, their difference, its percentage and the years.
+- **Assistant** (fix): Two areas asked for one after the other with pixels of another size (10 m and 20 m) have a notice that says so; areas to compare are computed together, with the same pixel.
+- **Assistant, Field app** (fix): The tables that the model writes in its answers are shown as tables, not as text with bars.
+- **Assistant** (fix): The table of the recovery, in the page and in the report, is all in Spanish when the assistant is.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».

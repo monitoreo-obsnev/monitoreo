@@ -24,7 +24,9 @@ si uno de ellos tiene activada la API Resource Manager, todos), cada uno comprob
 está el tuyo, dalo igualmente ([Cuenta de Earth Engine](Cuenta-de-Earth-Engine#3-tu-proyecto-en-monitoreo)).
 
 Las regiones se escriben como JSON entre comillas simples (ver [Conceptos](Conceptos#regiones)):
-`'{"wdpa_id": 389012}'`, `'{"bbox": [-6.6, 36.8, -6.2, 37.2]}'`, `'{"file": "zonas.gpkg", "name_field": "nombre"}'`.
+`'{"wdpa_id": 389012}'`, `'{"bbox": [-6.6, 36.8, -6.2, 37.2], "name": "Doñana"}'`, `'{"file": "zonas.gpkg", "name_field": "nombre"}'`. Varios
+rectángulos, con sus nombres, son `'{"boxes": {"Casa de Campo": [-3.77, 40.405, -3.72, 40.435], "Coca": [-4.55, 41.2,
+-4.5, 41.24]}}'`: las tablas tienen una fila o una serie de cada uno.
 Un bioma de RESOLVE 2017 es `'{"biome_id": 12}'` (de 1 a 14, o 99, Roca y hielo; `monitoreo classes BIOME` los lista)
 o `'{"biome_at": [-3.3, 37.1]}'`, el de un punto ([Conceptos](Conceptos#biomas)), y cualquier región admite `"within"`,
 otra región, para quedarse solo con su parte dentro de ella

@@ -337,7 +337,7 @@ never made up; or a list), {{"sea_at": [lon, lat]}} (the sea at a point), {{"eco
 {{"biome_at": [lon, lat]}} (the biome at a point), {{"biome_id": N}} (a biome of RESOLVE: {biomes}), \
 {{"basin_at": [lon, lat], "level": 8}} (the HydroBASINS watershed, level 1 to 12, at a point; "upstream": true \
 adds all upstream; the outlet is the basin's, not the point) or {{"basin_id": HYBAS_ID}} (never made up), \
-{{"bbox": [west, south, east, north]}}, {{"point": [lon, lat], "buffer": metres}} or an official perimeter: \
+{{"bbox": [west, south, east, north]}} (or several, {{"boxes": {{"name": [w, s, e, n]}}}}), {{"point": [lon, lat], "buffer": metres}} or an official perimeter: \
 {{"ems": "EMSR375"}} (an activation of Copernicus EMS), {{"effis_id": ID}} (a burnt area of EFFIS: find_burnt_areas, \
 never made up), {{"wfs": URL, "layer": NAME}} or {{"url": URL}}. Any region takes "within", \
 another region: only its part inside it, e.g. {{"biome_id": 12, "within": {{"country": "ESP"}}}} (the Mediterranean \
@@ -551,7 +551,8 @@ SMALL = {  # rules 6 and 7 for the small models of Ollama: short answers, which 
 # BIG_RULES: with the tools, under 180,000 characters (the small ones of Ollama, under 90,000: see test_assistant)
 BIG_RULES = {  # for the big models of the cloud, which can explain more: how to use the assistant and the concepts
 	'style': 'clear and to the point: a computation in one or two sentences; an explanation as long as it needs, in short '
-	         'paragraphs or a list of steps. Plain text with lists and bold only: no tables, no LaTeX nor math notation '
+	         'paragraphs or a list of steps. Plain text with lists, bold and, if it helps or the user asks for one, a short '
+	         'Markdown table (the page shows it as a table); no LaTeX nor math notation '
 	         '(write a formula as (NIR - red) / (NIR + red)).',
 	'manual_rule': 'For questions about MonitorEO (its variables, sensors, concepts, the assistant or its other tools), '
 	               'consult manual first and answer with what it says, with the link of the page. Explain in plain words '
@@ -586,7 +587,14 @@ the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) o
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
-the page writes its slope and its p-value under your answer, so never say that they cannot be known.
+the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
+comparison of two periods of its series: the page writes the mean of each period and their difference.
+- Several areas in one computation: a list of IDs ({"wdpa_id": [ID, ID]}) or, for rectangles given by their coordinates, \
+{"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [west, south, east, north]}}, each with its name. Areas to \
+compare always go in one call, so that all have the same pixel size; if they cannot (a protected area and a rectangle), \
+give every call the same scale (metres). In recovery_metrics, an affected area and a control given as rectangles are \
+two boxes, and affected and control are their names; never give a ring instead of a control that the user names.
+- Name a rectangle or a point as the user calls it: {"bbox": [west, south, east, north], "name": "Casa de Campo"}.
 - trend_map with fdr or alpha, after a trend, opens the map of that same result with only its significant pixels.
 - On a map of many pixels some come out significant by chance: for the pixels where the change is real, give fdr \
 (0.1; the false discovery rate of Benjamini-Hochberg) to trend_map, download_trend, and compare_map and \
@@ -1345,6 +1353,10 @@ def trend_text(shown, kept=None):
 FIGURES = (" Under your answer, the page writes the key figures of this trend (Sen's slope, p-value and whether it is "
            'significant): if the user asks whether something rises or falls, refer them to those figures and to the '
            'number of the result; do not write figures yourself.')
+# the same of a comparison of two periods (compare_series)
+COMPARISON_FIGURES = (' Under your answer, the page writes the key figures of this comparison (the mean of each period, their '
+                      'difference and the years of each): if the user asks how much it changed, refer them to those figures '
+                      'and to the number of the result; do not write figures yourself.')
 MAX_FIGURES = 4  # rows of a trend table (regions, parts of the year) whose figures are written under the answer
 
 
@@ -1352,8 +1364,11 @@ def key_figures(item, lang='en'):
 	"""The key line of the trend table ITEM, written by the program from its rows, never by the model, in LANG ('en' or
 	'es'): «Sen's slope -0.0043 mg m⁻³ per year, p = 0.49, not significant at 0.05 (2003-2025, 23 years)»; with several rows (regions
 	or parts of the year), each one with its name, at most MAX_FIGURES of them: first how many are significant, and
-	then the significant ones. None if it is not a trend table, or has no trend."""
+	then the significant ones. That of a comparison of periods, in comparison_figures. None if it is neither, or has no
+	values."""
 	result, args = item.get('result'), item.get('args') or {}
+	if item.get('tool') == 'compare_series':
+		return comparison_figures(item, lang)
 	if item.get('tool') != 'trend_table' or not isinstance(result, dict):
 		return None
 	rows = [r for r in result.get('trends') or result.get('rows') or [] if isinstance(r, dict)
@@ -1416,6 +1431,116 @@ def key_figures(item, lang='en'):
 	if len(chosen) > MAX_FIGURES:
 		text += f"; {'y' if es else 'and'} {len(chosen) - MAX_FIGURES} {'más, en la tabla' if es else 'more, in the table'}"
 	return (f'{head}. ' if head else '') + text + '.'
+
+
+# units whose zero is a convention (a temperature, a day of the year) or that are a percentage already: the change of a
+# value in them has no percentage of its own
+NO_PERCENT = re.compile(r'°C|°F|%|day of (the )?year|\bdoy\b|°$', re.I)
+
+
+def comparison_figures(item, lang='en'):
+	"""The key line of the comparison of periods ITEM (compare_series), written by the program from its table, in LANG ('en'
+	or 'es'): «0.460 (2017-2020, 4 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)»; with several rows
+	(regions, or parts of the year), each one with its name or, when they are more than MAX_FIGURES, how many rise and how
+	many fall and the largest change of each sign. The percentage, only of a positive reference in a unit with a true zero
+	(NO_PERCENT). None without a row with values in both periods."""
+	result, args = item.get('result'), item.get('args') or {}
+	if not isinstance(result, dict):
+		return None
+	table = [r for r in result.get('comparison') or result.get('profile') or [] if isinstance(r, dict)]
+	rows = [r for r in table if all(isinstance(r.get(k), (int, float)) and math.isfinite(r[k])
+	                                for k in ('reference', 'other', 'difference'))]
+	if not rows:
+		return None
+	es = lang == 'es'
+	unit = report.unit_text(result.get('unit'), lang=lang)
+	percent = not NO_PERCENT.search(report.unit_text(result.get('unit')) or '')
+
+	def years(a, b):
+		a, b = str(args.get(a) or '')[:4], str(args.get(b) or '')[:4]
+		return a if a == b else f'{a}-{b}'
+	spans = years('start', 'end'), years('other_start', 'other_end')
+
+	def number(v, decimals, sign=''):
+		text = f'{v:{sign},.{decimals}f}'
+		if not float(text.replace(',', '')):  # not «-0.000»
+			text = text.lstrip('+-')
+		return report_es.number(text) if es else text
+
+	def decimals_of(r):  # three figures of the values and two of their difference
+		big, change = max(abs(r['reference']), abs(r['other'])), abs(r['difference'])
+		return min(6, max([0, *(n - 1 - math.floor(math.log10(v)) for v, n in ((big, 3), (change, 2)) if v > 0)]))
+	shared = max(map(decimals_of, rows)) if len(rows) <= MAX_FIGURES else None  # the rows written together have the same
+
+	def one(r):
+		decimals = decimals_of(r) if shared is None else shared
+		a, b = number(r['reference'], decimals), number(r['other'], decimals)
+
+		def n(k):  # the years with a value in that period
+			count = r.get(k)
+			word = ('año' if es else 'year') + ('' if count == 1 else 's')
+			return f', {count} {word}' if count else ''
+		text = (f"{a} ({spans[0]}{n('n_reference')}) {'a' if es else 'to'} {b} ({spans[1]}{n('n_other')}), "
+		        f"{'diferencia' if es else 'difference'} {number(r['difference'], decimals, '+')}{' ' + unit if unit else ''}")
+		if percent and r['reference'] > 0:
+			text += f" ({number(100 * r['difference'] / r['reference'], 1, '+')} %)"
+		return text
+
+	regions = len({x.get('region') for x in table}) > 1
+	parts = len({x.get('part') for x in table}) > 1
+
+	def label(r):
+		names = [str(r['region'])] if regions else []
+		if parts:
+			name = str(r.get('label') or r.get('part'))
+			names.append(report_es.cell(name) if es else name)
+		return ', '.join(names)
+
+	if len(table) == 1:
+		return one(rows[0]) + '.'
+	if len(rows) <= MAX_FIGURES:
+		return '; '.join(f'{label(r)}: {one(r)}' for r in rows) + '.'
+	down, up = [r for r in rows if r['difference'] < 0], [r for r in rows if r['difference'] > 0]
+	what = ('partes del año' if es else 'parts of the year') if not regions else \
+		('regiones' if es else 'regions') if not parts else \
+		'regiones y partes del año' if es else 'regions and parts of the year'
+	text = (f'baja en {len(down)} y sube en {len(up)} de {len(rows)} {what}' if es else
+	        f'lower in {len(down)} and higher in {len(up)} of {len(rows)} {what}')
+	for some, pick, name in ((down, min, ('mayor descenso', 'largest decrease')), (up, max, ('mayor aumento', 'largest increase'))):
+		if some:
+			r = pick(some, key=lambda x: x['difference'])
+			text += f"; {name[0] if es else name[1]}, {label(r)}: {one(r)}"
+	return text[0].upper() + text[1:] + '.'
+
+
+# the tools whose results are compared between areas, and the arguments that do not tell two of them apart: the area
+# itself, its pixel and how it is drawn
+AREA_SERIES = ('time_series', 'region_stats', 'trend_table', 'compare_series', 'anomalies', 'recovery_metrics', 'image_count')
+AREA_ARGS = ('region', 'scale', 'affected', 'control', 'ylim', 'other_ylim') + RANGE
+
+
+def pixels_warning(item, before, name_of):
+	"""The warning of the result ITEM when the last of the results BEFORE it that is the same computation over another area
+	has pixels of another size (each one is computed at the pixel of its area, see areas.default_scale); NAME_OF: the
+	name of the area of some arguments. None without one, or with the same pixel."""
+	def size(x):
+		return x['result'].get('scale') if isinstance(x.get('result'), dict) else None
+
+	def asked(x):
+		return {k: v for k, v in x['args'].items() if k not in AREA_ARGS and v is not None}
+	here = size(item)
+	if item['tool'] not in AREA_SERIES or not isinstance(here, (int, float)):
+		return None
+	for other in reversed(before):
+		if other['tool'] != item['tool'] or not isinstance(size(other), (int, float)) or asked(other) != asked(item) \
+				or other['args'].get('region') == item['args'].get('region'):
+			continue
+		if abs(size(other) - here) < 1e-6:
+			return None
+		return (f"these values are of pixels of {here:g} m, and those of the same computation over {name_of(other['args'])}, "
+		        f'of {size(other):g} m (the pixel depends on the size of the area): to compare both areas, ask for them '
+		        'together, or with the same pixel size')
+	return None
 
 
 # «result 1», «resultados 1 y 2», «results 1-3»; not the 2 of «result 1, 2 months»
@@ -2064,7 +2189,7 @@ class Assistant:
 		self.messages, self.results, self.names, self.question, self.pixels = [], [], {}, None, []
 		self.rgb_locks = {}  # one true colour at a time for each result (see step_map)
 		self.call_id = None  # the id of the call of the model being run (cloud), for the answer of its tool
-		self.figures = []  # the trends of the message being answered, whose key figures go under its answer (figures_of)
+		self.figures = []  # the trends and comparisons of the message being answered, whose key figures go under its answer (figures_of)
 		self.waiting = False  # whether the user has to choose or answer before anything is computed (see chat)
 		self.shown = {}  # the documents whose text is in the conversation: {name: {chars, size (of its parts)}}
 		self.inline_used = 0  # characters of documents put in the conversation (also of those removed since)
@@ -2575,7 +2700,12 @@ class Assistant:
 		item = {'id': len(self.results) + 1, 'tool': tool, 'args': args, 'result': result,
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
 		        **(kept or limit)}
+		text = pixels_warning(item, self.results, self.region_name)
+		if text and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
+			result['warnings'] = [*(result.get('warnings') or []), text]
 		self.results.append(item)
+		if tool == 'compare_series':
+			self.figures.append(item['id'])
 		yield {'type': 'result', **self.card(item)}
 		if isinstance(result, dict) and result.get('thumbnail_error'):  # the map is there (its tiles), without its PNG
 			yield {'type': 'notice', 'text': f"The result {item['id']} has no preview image "
@@ -2604,6 +2734,7 @@ class Assistant:
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
+			COMPARISON_FIGURES if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + warnings_text(warned))
 		if tool in PERIOD_MAP:
@@ -2693,7 +2824,7 @@ class Assistant:
 
 	def figures_of(self, answer):
 		"""The events of the key figures (key_figures) that the page writes under ANSWER, the last one of the model to a
-		message: those of the trends computed or shown for it, and of those that it names («result 1»)."""
+		message: those of the trends and comparisons computed or shown for it, and of those that it names («result 1»)."""
 		ids = [n for n in dict.fromkeys([*self.figures, *sorted(named_results(answer))])]
 		self.figures = []
 		for n in ids:
@@ -2931,7 +3062,8 @@ class Assistant:
 			table = report.item_table(tool, {**result, 'rows': report.latest_first(result.get('rows') or [])}, args)
 		if table:
 			labels, rows = table
-			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN)}
+			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),
+			                 'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN]))}
 			if tool == 'anomalies':
 				note = result.get('rows_note') if isinstance(result, dict) else None  # those that the answer has not
 				card['table']['caption'] = 'Steps, the latest first' + (f' ({note})' if note else '')
@@ -3341,12 +3473,13 @@ class Assistant:
 	def region_name(self, args, lang='en'):
 		"""A short name of the region of ARGS: the protected area, the study area, the pixel... (in Spanish with LANG
 		'es')"""
-		text = (lambda r: region_text_es(report.region_text({k: v for k, v in r.items() if k != 'within'},
-		                                                     self.all_names()))) if lang == 'es' else \
-			(lambda r: report.region_text({k: v for k, v in r.items() if k != 'within'}, self.all_names()))
 		region = args.get('region') if isinstance(args.get('region'), dict) else args.get('area')
 		if not isinstance(region, dict):
 			return ''
+		full = (lambda r: region_text_es(report.region_text({k: v for k, v in r.items() if k != 'within'},
+		                                                     self.all_names()))) if lang == 'es' else \
+			(lambda r: report.region_text({k: v for k, v in r.items() if k != 'within'}, self.all_names()))
+		text = lambda r: '; '.join(areas.given_names(r)) or full(r)  # noqa: E731 (named: without its coordinates)
 		within, inside = '', region.get('within')
 		while isinstance(inside, dict):
 			within += (' dentro de ' if lang == 'es' else ' within ') + text(inside)

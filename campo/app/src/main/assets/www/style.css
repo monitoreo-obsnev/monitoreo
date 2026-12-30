@@ -123,6 +123,9 @@ body.dl-mode .map-tools, body.dl-mode .legend { display: none; }
   padding: 10px 12px; font-size: 14px; }
 .ask-log .ai p { margin: 0 0 6px; } .ask-log .ai p:last-child { margin-bottom: 0; }
 .ask-log .ai ul { margin: 4px 0 6px; padding-left: 20px; }
+.ask-log .ai .md-table { overflow-x: auto; margin: 4px 0 8px; }
+.ask-log .ai .md-table table { border-collapse: collapse; font-size: 13.5px; }
+.ask-log .ai .md-table td, .ask-log .ai .md-table th { padding: 4px 8px; border-bottom: 1px solid var(--line); }
 .ask-log .steps { display: flex; flex-direction: column; gap: 3px; }
 .ask-log .steps:not(:empty) { margin-bottom: 6px; }
 .ask-log .step { font-size: 12px; color: var(--muted); }

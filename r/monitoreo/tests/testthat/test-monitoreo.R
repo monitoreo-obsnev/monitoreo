@@ -68,6 +68,16 @@ test_that("catalog and regions", {
   expect_equal(mo_biome(lon = -3.3, lat = 37.1, within = mo_bbox(-4, 36.5, -2.5, 37.5))$within$bbox[[1]], -4)
 })
 
+test_that("boxes and points with a name", {
+  expect_equal(mo_bbox(1, 2, 3, 4), list(bbox = list(1, 2, 3, 4)))
+  expect_equal(mo_bbox(1, 2, 3, 4, name = "Coca"), list(bbox = list(1, 2, 3, 4), name = "Coca"))
+  expect_equal(mo_point(1, 2, name = "plot")$name, "plot")
+  boxes <- mo_boxes("Casa de Campo" = c(1, 2, 3, 4), Coca = c(5, 6, 7, 8))
+  expect_equal(boxes, list(boxes = list("Casa de Campo" = list(1, 2, 3, 4), Coca = list(5, 6, 7, 8))))
+  expect_equal(mo_boxes(list("Casa de Campo" = c(1, 2, 3, 4), Coca = c(5, 6, 7, 8))), boxes)
+  expect_error(mo_boxes(c(1, 2, 3, 4)), "with its name")
+})
+
 test_that("references", {
   out <- capture.output(refs <- mo_references())
   expect_length(refs, 2)
