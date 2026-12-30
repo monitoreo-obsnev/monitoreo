@@ -193,6 +193,11 @@ HELP = {
 		'have extended since) is computed with a warning, in the message bar and in the window of the result: those '
 		'days may have no data. The windows and charts also say which data the values come from (<b>Data:</b> the Earth '
 		'Engine collection and its product level).</p>'
+		'<p><b>Whole record</b> puts the first and the last day of the images of the variable chosen (until today if they '
+		'go on), after the copy of the Earth Engine data catalog of MonitorEO: from 1984 with Landsat, 2000 with MODIS and '
+		'2017 with Sentinel-2. A trend needs many years; choosing a variable does not change the period by itself. The '
+		'first and the last year may be incomplete: for annual values, a <b>Season</b> that both '
+		'have, or whole years, are comparable.</p>'
 		'<p>Long periods with Sentinel-2 over big areas take minutes: start with one year.</p>'
 		+ manual('Concepts#period-and-season'),
 	'compare':
@@ -347,7 +352,10 @@ HELP = {
 		+ manual('Concepts#land-cover-mask'),
 	'landcover':
 		'<p>The broad land covers to leave out of the results, or the only ones to keep: water, trees, grassland, wetlands, cropland, '
-		'shrubland, built-up, bare ground, and snow and ice.</p>',
+		'shrubland, built-up, bare ground, and snow and ice.</p>'
+		'<p>Under each one, the classes of the map in it, with their codes: checking the broad land cover checks all of '
+		'them, and you can check only some. In CORINE, <b>Trees</b> includes the transitional woodland-shrub (324); for the '
+		'coniferous forests alone, check only 312.</p>',
 	'filters':
 		'<p>Removes from each image, before computing, the pixels that its quality bands mark with clouds (and their '
 		'shadows), water, snow or many aerosols. Each product has its own bands: aerosols can only be removed in '

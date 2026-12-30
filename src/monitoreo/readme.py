@@ -666,6 +666,13 @@ def _where(where):
 	return report.where_text(where)
 
 
+def _landcover_classes(where):
+	"""The classes of the land cover map that WHERE keeps or leaves out, for the README of a recipe; '' without any."""
+	from . import report
+	text = report.landcover_classes_text(where)
+	return f"classes of the land cover map {text.replace('; ', ', ')}" if text else ''
+
+
 def recipe_folder(folder, result=None, record='monitoreo.json'):
 	"""Write README.txt in a FOLDER of a recipe from its record: its grid and each file with its variable, metric,
 	period, pixel filters, images and download, and the references of RESULT (the answer of download_variables).
@@ -709,6 +716,7 @@ def recipe_folder(folder, result=None, record='monitoreo.json'):
 		         f"Landsat 5 and 7 harmonized: {src['harmonization']}" if src.get('harmonization') else '',
 		         f"Landsat 7: {src['landsat7']}" if src.get('landsat7') else '',
 		         'only the pixels where ' + _where(src['where']) if src.get('where') else '',
+		         _landcover_classes(src.get('where')),
 		         f"{f['images']} images" if f.get('images') is not None else '',
 		         f"downloaded {f['downloaded']}" if f.get('downloaded') else '', f"via {f['via']}" if f.get('via') else '']
 		out.append(_wrap(f"{name}: " + '; '.join(p for p in parts if p) + '.'))

@@ -151,6 +151,52 @@ def test_half_of_the_pixel_or_more(monkeypatch, share, kept, left):
 	assert landcover.keep({'landcover': 'CORINE', 'year': 2018, 'exclude': ['trees']}, None, 1000).value is left
 
 
+def test_the_classes_of_the_map_by_their_codes(monkeypatch):
+	"""classes and exclude take the codes of the map, alone or with broad land covers: the conifers of CORINE without the
+	transitional woodland-shrub (324) of its trees."""
+	check = lambda **k: landcover.check(dict({'landcover': 'CORINE', 'year': 2000}, **k))[2]
+	assert check(classes=[312]) == check(classes=['312']) == check(classes=[312.0]) == check(classes=312) == [312]
+	assert check(classes=[312, ' 312', 313]) == [312, 313]  # each once
+	assert check(classes=[324, 'Trees', 322]) == ['trees', 322]  # 324 is of the trees already
+	assert check(exclude=[324, 'water']) == [324, 'water']
+	corine = landcover.find('CORINE')
+	assert landcover.codes(corine, [312]) == [312] and landcover.codes(corine, [324, 'wetland']) == [324, 411, 412, 421, 422, 423]
+	zero = {'landcover': 'DynamicWorld', 'year': 2020, 'classes': 0}  # its water: a class, not an empty option
+	assert landcover.check(zero)[2] == [0] and landcover.keeps(zero)
+	seen = []
+	import ee
+
+	class Remapped(_Image):
+		def remap(self, codes, ones, default):
+			seen.append(codes)
+			return self
+	monkeypatch.setattr(ee, 'Image', _Image)
+	monkeypatch.setattr(landcover, 'source', lambda m, year, region: Remapped(1))
+	assert landcover.keep({'landcover': 'CORINE', 'classes': [312]}, None, 30).value and seen == [[312]]
+
+
+def test_the_classes_in_the_texts():
+	conifers, no324 = dict(ONLY_TREES, classes=[312]), dict(ONLY_TREES, classes=None, exclude=[324, 'water'])
+	assert landcover.text(conifers) == 'the land cover is 312 Coniferous forest (CORINE Land Cover 2018)'
+	assert landcover.short(conifers) == 'only 312 Coniferous forest, CORINE 2018'
+	assert landcover.short(no324, 'es') == 'sin 324 Transitional woodland-shrub ni agua, CORINE 2018'
+	args = {'region': {'bbox': [-3.6, 36.8, -3.5, 36.9]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
+	        'start': '2020-01-01', 'end': '2020-12-31'}
+	facts = lambda c: dict(report.item_facts('map_layer', dict(args, where=[ABOVE, c])))
+	assert facts(ONLY_TREES)['Classes of the land cover map'] == (
+		'kept, of CORINE Land Cover 2018: 311 Broad-leaved forest; 312 Coniferous forest; 313 Mixed forest; '
+		'324 Transitional woodland-shrub')  # what its trees are
+	assert facts(conifers)['Classes of the land cover map'] == 'kept, of CORINE Land Cover 2018: 312 Coniferous forest'
+	assert facts(no324)['Classes of the land cover map'].startswith('left out, of CORINE Land Cover 2018: 324 ')
+	assert 'Classes of the land cover map' not in dict(report.item_facts('map_layer', dict(args, where=[ABOVE])))
+	from monitoreo import readme, report_es
+	assert '324 Transitional woodland-shrub' in ' '.join(readme.text('map_layer', dict(args, where=[ONLY_TREES]), {}).split())
+	two = dict(ONLY_TREES, classes=[312, 'shrubland', 313, 121])
+	assert report_es.fact('Pixels of the region', 'only where ' + landcover.text(two))[1] == (
+		'solo donde la cubierta del suelo es 312 Coniferous forest, matorral, 313 Mixed forest o 121 Industrial or '
+		'commercial units (CORINE Land Cover 2018)')
+
+
 @pytest.mark.parametrize('condition, message', [
 	({'landcover': 'SIOSE', 'exclude': ['water']}, 'unknown land cover map'),
 	({'landcover': 'CORINE', 'year': 2019, 'exclude': ['water']}, 'has no map of 2019'),
@@ -159,7 +205,11 @@ def test_half_of_the_pixel_or_more(monkeypatch, share, kept, left):
 	({'landcover': 'CORINE', 'year': 2018, 'classes': []}, 'needs classes'),
 	({'landcover': 'CORINE', 'year': 2018, 'classes': ['trees'], 'exclude': ['water']}, 'exclude .*, not both, of water'),
 	({'landcover': 'CORINE', 'year': 2018, 'classes': ['forest']}, "unknown land cover 'forest'"),
-	({'landcover': 'CORINE', 'year': 2018, 'classes': 311}, 'are a list'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': [312, 325]}, 'CORINE Land Cover has no class 325: its classes are 111, 112'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': [31]}, 'has no class 31'),
+	({'landcover': 'WorldCover', 'year': 2021, 'classes': [312]}, 'ESA WorldCover has no class 312'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': [True]}, 'unknown land cover True: .*, or the codes of the classes of CORINE'),
+	({'landcover': 'CORINE', 'year': 2018, 'classes': [31.5]}, 'unknown land cover 31.5'),
 	({'landcover': 'CORINE', 'year': 2018, 'exclude': ['urban']}, "unknown land cover 'urban'"),
 	({'landcover': 'CORINE', 'year': 2018, 'exclude': ['water'], 'min': 1}, 'unknown keys min'),
 ])
@@ -313,7 +363,11 @@ def test_the_same_in_the_app():
 	              {'landcover': 'MODIS', 'year': 2010, 'classes': [c['key'] for c in landcover.classes()][1:]}, {'landcover': 'worldcover', 'exclude': ['water']},
 	              {'landcover': 'Dynamic World', 'year': 2020, 'exclude': ['built', 'snow']},
 	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['cropland', 'trees']}, ONLY_BUILT,
-	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['water', 'grassland', 'wetland', 'shrubland', 'built', 'snow', 'bare']}]
+	              {'landcover': 'MODIS', 'year': 2010, 'exclude': ['water', 'grassland', 'wetland', 'shrubland', 'built', 'snow', 'bare']},
+	              # the classes of the map, by their codes
+	              dict(ONLY_TREES, classes=[312]), dict(ONLY_TREES, classes=312), dict(ONLY_TREES, classes=['313', 312, 'shrubland', 324]),
+	              dict(ONLY_TREES, classes=['trees', 324, 322]), dict(ONLY_TREES, classes=None, exclude=[324, 'water']),
+	              {'landcover': 'DynamicWorld', 'year': 2020, 'classes': 0}, {'landcover': 'DynamicWorld', 'year': 2020, 'classes': [0]}]
 	script = """
 	var fs = require('fs'), vm = require('vm'), path = require('path');
 	global.ee = {};
@@ -329,7 +383,8 @@ def test_the_same_in_the_app():
 	});
 	var errors = [{landcover: 'CORINE', year: 2019, exclude: ['water']}, {landcover: 'CORINE', exclude: []},
 		{landcover: 'CORINE', exclude: ['urban']}, {landcover: 'CORINE', classes: ['trees'], exclude: ['water']},
-		{landcover: 'CORINE', classes: ['urban']}].map(function (c) {
+		{landcover: 'CORINE', classes: ['urban']}, {landcover: 'CORINE', year: 2018, classes: [999]},
+		{landcover: 'WorldCover', year: 2021, classes: [312]}, {landcover: 'CORINE', year: 2018, classes: [true]}].map(function (c) {
 		try { mo.landcoverCheck(c); return null; } catch (e) { return e.message; }
 	});
 	var pinned = mo.pinWhere(cases.slice(0, 1).concat([{ref: 27, min: 0.3}]), '2020-01-01', '2020-12-31');
@@ -347,6 +402,7 @@ def test_the_same_in_the_app():
 		assert (a['text'], a['es']) == (landcover.text(c), landcover.text(c, 'es'))
 		assert a['short'] == [landcover.short(c), landcover.short(c, 'es')]
 	assert all(app['errors'])
+	assert app['errors'][5].startswith('CORINE Land Cover has no class 999: its classes are 111, 112, 121')
 	assert 'period' not in app['pinned'][0] and app['pinned'][1]['period'] == ['2020-01-01', '2020-12-31']
 	assert (app['maps'], app['classes']) == (len(landcover.maps()), len(landcover.classes()))
 
@@ -420,6 +476,32 @@ check('Trees (311, 312, 313, 324)').opts.onChange(true);
 answer = {value_lo: 0.1, value_hi: 0.8};
 button('Add to the map').opts.onClick();
 out.keep = layers[layers.length - 1];
+// its classes, one by one: without the transitional woodland-shrub, only the conifers, all of them again
+function on() {
+	return find(controls, 'Checkbox').filter(function (w) { return /^\d+ |\(\d/.test(w.opts.label) && w.opts.value; })
+		.map(function (w) { return w.opts.label; });
+}
+out.trees = on();
+check('324 Transitional woodland-shrub').opts.onChange(false);
+out.no324 = on();
+out.label = find(controls, 'Checkbox').map(function (w) { return w.opts.label; }).filter(function (x) { return /^Trees/.test(x); });
+check('311 Broad-leaved forest').opts.onChange(false);
+check('313 Mixed forest').opts.onChange(false);
+answer = {value_lo: 0.1, value_hi: 0.8};
+button('Add to the map').opts.onClick();
+out.conifers = layers[layers.length - 1];
+['311 Broad-leaved forest', '313 Mixed forest', '324 Transitional woodland-shrub'].forEach(function (x) {
+	check(x).opts.onChange(true);
+});
+out.again = on();
+check(out.again[0]).opts.onChange(false);
+check('312 Coniferous forest').opts.onChange(true);
+check('Shrubland (322, 323)').opts.onChange(true);
+selectWith('CORINE').opts.onChange('MODIS');  // another map: 312 is not one of its classes
+out.modis = on();
+selectWith('CORINE').opts.onChange('CORINE');
+check('Show the classes of the map in each').opts.onChange(false);
+out.folded = find(controls, 'Checkbox').filter(function (w) { return /^\d+ /.test(w.opts.label); }).length;
 check(lc).opts.onChange(false);
 answer = {value_lo: 0.1, value_hi: 0.8};
 button('Add to the map').opts.onClick();
@@ -452,4 +534,9 @@ def test_the_panel_of_the_app():
 	assert out['none']['texts'][-1].endswith(message)
 	assert out['keepChecked'] == 0 and out['keepNone']['texts'][-1].endswith(message)
 	assert '(only trees, CORINE 2018)' in out['keep']
+	each = ['311 Broad-leaved forest', '312 Coniferous forest', '313 Mixed forest', '324 Transitional woodland-shrub']
+	assert out['trees'] == ['Trees (311, 312, 313, 324)'] + each == out['again']
+	assert out['no324'] == each[:3] and out['label'] == ['Trees (311, 312, 313, 324): only 311, 312, 313']
+	assert '(only 312 Coniferous forest, CORINE 2018)' in out['conifers']
+	assert [x.split(' (')[0] for x in out['modis'] if '(' in x and not x[0].isdigit()] == ['Shrubland'] and out['folded'] == 0
 	assert 'land cover' not in out['off']

@@ -440,6 +440,8 @@ has risen. It can go on: *"And by month?"* (monthly `step`) or *"Make me the map
 - *"Annual NDVI of Sentinel-2 since 2018 in Sierra Nevada National Park, without the water bodies and the towns of
   CORINE 2018."* (`time_series` with a land cover mask in `where`, after `landcover_maps`:
   [Concepts](Concepts#land-cover-mask))
+- *"Annual median of the NDMI of Landsat in July and August since 1985 in the Sierra de Baza Natural Park, only its
+  coniferous forest."* (`time_series` with the `LSWI`, the same formula, and `"classes": [312]` of CORINE in `where`)
 - *"Compute the burn severity of the August 2023 fire in Teide National Park with the Sentinel-2
   dNBR."* (`burn_severity`)
 - *"Burn severity of that fire with the RdNBR and the classes of Miller and Thode, from May to August 2023 and one

@@ -154,12 +154,17 @@ comparaciones, exportaciones y la severidad de incendios) los píxeles de alguno
 con el mapa (**Map**: ESA WorldCover, Dynamic World, CORINE Land Cover o MODIS MCD12Q1, con su píxel y cobertura), su
 año (**Year**), qué hacer con los píxeles (**Pixels**: **Leave out these land covers**, quitar los de estos usos, o
 **Keep only these land covers**, dejar solo los de estos usos) y la lista **Land covers**, donde marcas los usos (para
-quitar, agua y urbano por defecto). El ⓘ de **Land covers** lista las clases del mapa elegido en cada uso. Un píxel queda
+quitar, agua y urbano por defecto). Bajo cada uso, la lista tiene las clases del mapa
+elegido que son de él, con sus códigos: marcar el uso las marca todas, y puedes marcar solo algunas, como *312 Coniferous
+forest* sin *324 Transitional woodland-shrub*, que CORINE tiene entre los árboles. Las clases marcadas son de ese mapa: con otro, solo quedan
+marcados los usos generales. Un píxel queda
 fuera, o se conserva, cuando esos usos, sumados, cubren la mitad o más de él ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
 
 ### 3. Elegir la variable y el periodo
 
 - **Variable**: `NDVI · Sentinel-2 · 10 m · S2_SR_HARMONIZED`. Cada entrada dice el sensor, el píxel y la colección.
+  Escribe en la lista para buscar por cualquier parte del texto; los otros nombres de una variable también cuentan: `NDMI`
+  encuentra el LSWI, la misma fórmula. Intro toma la primera que encuentra, también de otro tema.
   La elevación y la pendiente (`ELEVATION · Copernicus` y `SLOPE · Copernicus`) y el índice topográfico de humedad
   (`TWI · MERIT Hydro`, 90 m, sin unidades: ver [Conceptos](Conceptos#twi-índice-topográfico-de-humedad)) son capas
   fijas, sin fechas: el periodo, las métricas, los filtros, la serie temporal y las tendencias salen en gris, y solo se
@@ -170,7 +175,9 @@ fuera, o se conserva, cuando esos usos, sumados, cubren la mitad o más de él (
   leyenda de las de la región, **Area by class** da la superficie de cada clase, **Gradients** usa sus clases como zonas
   y **Only the pixels where** guarda o quita algunas clases; no tienen perfil a lo largo de una línea (ver
   [Conceptos](Conceptos#ecoregion-y-biome-ecorregiones-y-biomas)).
-- **Period**: del `2023-06-01` al `2023-08-31` (el verano de 2023). Un periodo que termina antes de la primera imagen de
+- **Period**: del `2023-06-01` al `2023-08-31` (el verano de 2023). **Whole record** (todo el registro) pone el primer y el
+  último día de las imágenes de la variable (hasta hoy si siguen), p. ej. desde 1984 con Landsat, para una tendencia; elegir una variable no cambia
+  el periodo por sí solo. El primer y el último año pueden estar incompletos. Un periodo que termina antes de la primera imagen de
   los datos, cae entre Landsat 5 y Landsat 8 o empieza después de hoy se rechaza, con sus fechas. Uno que empieza antes
   de la primera imagen (la reflectancia de superficie de Sentinel-2, nivel 2A, empieza el 2017-03-28) o termina después
   de la última de datos que terminaron se calcula con un aviso en la barra de mensajes y, en naranja, en la ventana del

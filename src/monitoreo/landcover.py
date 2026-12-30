@@ -8,10 +8,13 @@ monitoreo.variable.where_specs):
 
     {"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}
     {"landcover": "CORINE", "year": 2018, "classes": ["trees"]}
+    {"landcover": "CORINE", "year": 2018, "classes": [312]}
 
 landcover is one of the maps (MAPS: ESA WorldCover, Dynamic World, CORINE Land Cover, MODIS MCD12Q1), year one of its
-years (by default its last one) and either exclude, the broad land covers to leave out, or classes, those to keep. A
-pixel of the result is left out when the land covers excluded cover half of it or more, or kept when the land covers of
+years (by default its last one) and either exclude, the broad land covers to leave out, or classes, those to keep. Both
+also take the codes of the classes of the map, alone or with broad land covers: 312, the coniferous forest of CORINE,
+without the transitional woodland-shrub (324) that its trees include. A pixel of the result is left out when the land
+covers excluded cover half of it or more, or kept when the land covers of
 classes, together, cover half of it or more, as the conditions on a categorical layer (monitoreo.categorical). On pixels
 more than twice as big as those of the map, that is the share of its pixels of the map; otherwise, the class of the map
 at the pixel. It is also left out where the map has no data (e.g. CORINE outside Europe), as the other conditions of
@@ -87,24 +90,21 @@ def is_landcover(condition):
 
 
 def check(condition):
-	"""(map, year, [broad land covers]) of the land cover CONDITION of where, or ValueError with what is wrong (without
-	Earth Engine). The land covers are those excluded, or those kept (see keeps)."""
+	"""(map, year, [broad land covers or codes of the map]) of the land cover CONDITION of where, or ValueError with what
+	is wrong (without Earth Engine). The land covers are those excluded, or those kept (see keeps)."""
 	unknown = set(condition) - KEYS
 	if unknown:
 		raise ValueError(f"a land cover condition of where has unknown keys {', '.join(sorted(unknown))}: use "
 		                 f"{', '.join(sorted(KEYS))}, e.g. {{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
 		                 '["water", "built"]}')
 	m, year = map_of(condition)
-	given = [condition[k] for k in ('classes', 'exclude') if condition.get(k)]
+	given = [condition[k] for k in ('classes', 'exclude') if _given(condition.get(k))]
 	keys = [c['key'] for c in classes()]
 	if len(given) != 1:
 		raise ValueError("a land cover condition of where needs classes (the land covers to keep) or exclude (those to leave "
-		                 f"out){', not both' if given else ''}, of {', '.join(keys)}")
-	names = [given[0]] if isinstance(given[0], str) else given[0]
-	try:
-		names = _keys(names)
-	except TypeError:  # a number: not a list
-		raise ValueError(f"the land covers of a condition of where are a list, e.g. [\"trees\"], not {names!r}") from None
+		                 f"out){', not both' if given else ''}, of {', '.join(keys)}, or codes of the map")
+	names = [given[0]] if isinstance(given[0], (str, int, float)) else given[0]  # a single one (R: classes = 312)
+	names = _keys(names, m)
 	if keeps(condition) and not codes(m, names):
 		raise ValueError(f"{m['name']} has no class of {', '.join(names)}: no pixel would be kept")
 	return m, year, names
@@ -112,7 +112,12 @@ def check(condition):
 
 def keeps(condition):
 	"""Whether the land cover CONDITION of where keeps its land covers (classes) instead of leaving them out (exclude)."""
-	return bool(condition.get('classes'))
+	return _given(condition.get('classes'))
+
+
+def _given(value):
+	"""Whether a condition gives this VALUE of classes or exclude: not None nor empty (0 is a class of Dynamic World)."""
+	return bool(value) or value == 0 and not isinstance(value, bool)
 
 
 def map_of(condition):
@@ -132,22 +137,42 @@ def map_of(condition):
 	return m, year
 
 
-def _keys(names):
-	"""The broad land covers NAMES (their keys, in any case), each once, or ValueError."""
+def _code(x):
+	"""The code of a class that X is (312, 312.0 or '312'), or None if it is not a whole number."""
+	if isinstance(x, bool):
+		return None
+	if isinstance(x, float) and x.is_integer():  # R and JSON write 312 as a decimal number
+		return int(x)
+	text = str(x).strip()
+	return int(text) if text.isascii() and text.isdigit() else None
+
+
+def _keys(names, m=None):
+	"""The broad land covers NAMES (their keys, in any case), each once, or ValueError. With the map M, also the codes of
+	its classes (numbers), but those of a broad land cover of NAMES, which has them already."""
 	keys = [c['key'] for c in classes()]
 	out = []
 	for x in names:
 		k = str(x).strip().lower()
-		if k not in keys:
-			raise ValueError(f"unknown land cover {x!r}: use {', '.join(keys)}")
+		code = _code(x)
+		if code is not None and m is not None:
+			if str(code) not in m['classes']:
+				raise ValueError(f"{m['name']} has no class {code}: its classes are {', '.join(map(str, codes(m, keys)))} "
+				                 f"(landcover_maps gives their names; command line: monitoreo landcover --map {m['key']})")
+			k = code
+		elif k not in keys:
+			raise ValueError(f"unknown land cover {x!r}: use {', '.join(keys)}" + (
+				f", or the codes of the classes of {m['name']}" if m is not None else
+				'. The zones are these broad land covers: for one class of the map, a condition of where, e.g. '
+				'{"landcover": "CORINE", "year": 2018, "classes": [312]}' if code is not None else ''))
 		if k not in out:
 			out.append(k)
-	return out
+	return [k for k in out if isinstance(k, str) or m['classes'][str(k)] not in out]
 
 
 def codes(m, keys):
-	"""The classes (codes) of the map M that are the broad land covers KEYS."""
-	return sorted(int(code) for code, k in m['classes'].items() if k in keys)
+	"""The classes (codes) of the map M that are the broad land covers KEYS, or whose codes are in KEYS."""
+	return sorted(int(code) for code, k in m['classes'].items() if k in keys or int(code) in keys)
 
 
 def source(m, year, region=None):
@@ -242,14 +267,31 @@ def label(key, lang='en'):
 	return (c.get(lang) or c['en']) if c else key
 
 
+def _item(m, k, lang='en'):
+	"""The land cover K of a condition on the map M in words: a broad land cover (trees), or a class of the map with its
+	code and its name in the map (312 Coniferous forest)."""
+	return label(k, lang).lower() if isinstance(k, str) else f"{k} {m['names'][str(k)]}"
+
+
+def classes_text(condition):
+	"""The classes of the map that the land cover CONDITION keeps or leaves out, with their codes and names, for the
+	READMEs: «kept, of CORINE Land Cover 2018: 311 Broad-leaved forest; 312 Coniferous forest; ...»; None if it is wrong."""
+	try:
+		m, year, keys = check(condition)
+	except (ValueError, KeyError, TypeError):
+		return None
+	names = '; '.join(f"{c} {m['names'][str(c)]}" for c in codes(m, keys))
+	return f"{'kept' if keeps(condition) else 'left out'}, of {m['name']} {year}: {names}"
+
+
 def text(condition, lang='en'):
 	"""The land cover CONDITION in words, e.g. «the land cover is not water or built-up (CORINE Land Cover 2018)»,
-	or «the land cover is trees (CORINE Land Cover 2018)»."""
+	or «the land cover is trees (CORINE Land Cover 2018)»; a class of the map, with its code and its name."""
 	try:
 		m, year, keys = check(condition)
 	except ValueError:
 		return str(condition)
-	names, kept = [label(k, lang).lower() for k in keys], keeps(condition)
+	names, kept = [_item(m, k, lang) for k in keys], keeps(condition)
 	which = f" {('o' if kept else 'ni') if lang == 'es' else 'or'} ".join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
 	if lang == 'es':
 		return f"el uso del suelo {'' if kept else 'no '}es {which} ({m['name']} {year})"
@@ -258,15 +300,17 @@ def text(condition, lang='en'):
 
 def short(condition, lang='en'):
 	"""The land cover CONDITION in a few words, for the titles: «without water or built-up, CORINE 2018»; with
-	classes, or when it leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»."""
+	classes, or when it leaves out more land covers of the map than it keeps, those kept: «only built-up, CORINE 2018»;
+	with a class of the map, its code and name: «only 312 Coniferous forest, CORINE 2018»."""
 	try:
 		m, year, keys = check(condition)
 	except ValueError:
 		return str(condition)
 	es = lang == 'es'
 	kept = keys if keeps(condition) else [c['key'] for c in classes() if c['key'] not in keys and codes(m, [c['key']])]
-	only = keeps(condition) or bool(kept) and len(kept) < len(keys)
-	names = [label(k, lang).lower() for k in (kept if only else keys)]
+	broad = all(isinstance(k, str) for k in keys)  # with a class of the map left out, the others of its land cover are kept
+	only = keeps(condition) or broad and bool(kept) and len(kept) < len(keys)
+	names = [_item(m, k, lang) for k in (kept if only else keys)]
 	join = (' o ' if only else ' ni ') if es else ' or '
 	which = join.join([', '.join(names[:-1]), names[-1]] if len(names) > 1 else names)
 	head = ('solo' if only else 'sin') if es else ('only' if only else 'without')

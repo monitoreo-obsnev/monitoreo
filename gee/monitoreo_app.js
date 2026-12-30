@@ -19804,6 +19804,15 @@ var MonitorEO = (function () {
 		return String(name).toLowerCase().replace(/ /g, '');
 	}
 
+	// catalog.OTHER_NAMES: other names of the variables in the literature, the same formula: the LSWI (Xiao et al. 2004) is
+	// the NDMI (Wilson & Sader 2002) and the NDII (Hardisky et al. 1983)
+	var OTHER_NAMES = {NDMI: 'LSWI', NDII: 'LSWI'};
+
+	// catalog.other_names: the other names of the variable INDEX: ['NDMI', 'NDII'] of the LSWI
+	function otherNames(index) {
+		return Object.keys(OTHER_NAMES).filter(function (name) { return nameKey(OTHER_NAMES[name]) === nameKey(index); });
+	}
+
 	// catalog.find: the entry of a variable by REF, or by INDEX and SENSOR and, when several collections have them
 	// (MOD13Q1 and MYD13Q1), COLLECTION (without it, the first entry); an Error with the options if there is none
 	// catalog.DEFAULT_COLLECTIONS: the collection of a variable without collection when the first one has ended
@@ -19821,10 +19830,12 @@ var MonitorEO = (function () {
 				var o = e.index + ' (' + e.sensor + ')';
 				if (nameKey(e.index) === nameKey(index) && options.indexOf(o) < 0) options.push(o);
 			});
+			var same = options.length ? [] : Object.keys(OTHER_NAMES).filter(function (o) { return nameKey(o) === nameKey(index); });
 			// (the package also says the closest variables, catalog.closest: here they are chosen from a menu)
 			throw new Error((none(index) ? 'None' : index) + (sensor ? ' with sensor ' + sensor : '') +
 				(collection ? ' and collection ' + collection : '') + ' is not in the catalog of MonitorEO. ' +
 				(options.length ? 'Options: ' + options.sort().join(', ') :
+					same.length ? 'It is the ' + OTHER_NAMES[same[0]] + ' of the catalog, the same formula with another name' :
 					'See the list of variables (list_variables; command line: monitoreo list)'));
 		}
 		if (none(collection) && matches.length > 1) {  // the default of a variable whose first collection has ended
@@ -22635,7 +22646,7 @@ var MonitorEO = (function () {
 
 	// Land cover masks (landcover.py): the pixels of some broad land covers (water, built...) left out of a result,
 	// or the only ones kept, after a land cover map of a year and the table of correspondences of its classes
-	// (CATALOG.landcover): a condition of where, {landcover: map, year, exclude or classes: [broad land covers]} ------
+	// (CATALOG.landcover): a condition of where, {landcover: map, year, exclude or classes: [broad land covers or codes]} ------
 
 	var LANDCOVER_SHARE = 0.5;  // landcover.SHARE: left out when the land covers excluded cover this or more, kept when those of classes do
 
@@ -22686,34 +22697,55 @@ var MonitorEO = (function () {
 
 	// landcover.keeps: whether the land cover condition C keeps its land covers (classes) instead of leaving them out
 	function landcoverKeeps(c) {
-		return [].concat(c.classes || []).length > 0;
+		return landcoverList(c.classes).length > 0;
 	}
 
-	// landcover.check: [map, year, [broad land covers, excluded or kept]] of the land cover condition C, or an Error
+	// The land covers of a condition as a list: [] without them (0 is a class, the water of Dynamic World)
+	function landcoverList(v) {
+		return v === undefined || v === null || v === '' || v === false ? [] : [].concat(v);
+	}
+
+	// landcover._keys: the broad land covers NAMES, in any case, and the codes of the classes of the map M (numbers), each
+	// once, without the codes of a broad land cover of NAMES, which has them already; or an Error
+	function landcoverKeys(names, m) {
+		var keys = landcoverClasses().map(function (k) { return k.key; }), out = [];
+		names.forEach(function (name) {
+			var k = String(name).trim().toLowerCase();
+			if (typeof name !== 'boolean' && /^\d+$/.test(k)) {
+				k = Number(k);
+				if (!m.classes[String(k)]) {
+					throw new Error(m.name + ' has no class ' + k + ': its classes are ' + landcoverCodes(m, keys).join(', '));
+				}
+			} else if (keys.indexOf(k) < 0) {
+				throw new Error('unknown land cover ' + name + ': use ' + keys.join(', ') + ', or the codes of the classes of ' +
+					m.name);
+			}
+			if (out.indexOf(k) < 0) out.push(k);
+		});
+		return out.filter(function (k) { return typeof k === 'string' || out.indexOf(m.classes[String(k)]) < 0; });
+	}
+
+	// landcover.check: [map, year, [broad land covers or codes of the map, excluded or kept]] of the land cover condition
+	// C, or an Error
 	function landcoverCheck(c) {
 		var x = landcoverMapOf(c), m = x[0], year = x[1];
 		var keys = landcoverClasses().map(function (k) { return k.key; });
-		var exclude = [].concat(c.exclude || []), kept = landcoverKeeps(c);
+		var exclude = landcoverList(c.exclude), kept = landcoverKeeps(c);
 		if (kept === exclude.length > 0) {
 			throw new Error('a land cover condition of where needs classes (the land covers to keep) or exclude (those to ' +
-				'leave out)' + (kept ? ', not both' : '') + ', of ' + keys.join(', '));
+				'leave out)' + (kept ? ', not both' : '') + ', of ' + keys.join(', ') + ', or codes of the map');
 		}
-		var names = [];  // in any case, each once, as landcover._keys
-		(kept ? [].concat(c.classes) : exclude).forEach(function (name) {
-			var k = String(name).trim().toLowerCase();
-			if (keys.indexOf(k) < 0) throw new Error('unknown land cover ' + name + ': use ' + keys.join(', '));
-			if (names.indexOf(k) < 0) names.push(k);
-		});
+		var names = landcoverKeys(kept ? landcoverList(c.classes) : exclude, m);
 		if (kept && !landcoverCodes(m, names).length) {
 			throw new Error(m.name + ' has no class of ' + names.join(', ') + ': no pixel would be kept');
 		}
 		return [m, year, names];
 	}
 
-	// landcover.codes: the classes (codes) of the map M that are the broad land covers KEYS
+	// landcover.codes: the classes (codes) of the map M that are the broad land covers KEYS, or whose codes are in KEYS
 	function landcoverCodes(m, keys) {
 		return Object.keys(m.classes).filter(function (code) {
-			return keys.indexOf(m.classes[code]) >= 0;
+			return keys.indexOf(m.classes[code]) >= 0 || keys.indexOf(Number(code)) >= 0;
 		}).map(Number).sort(function (a, b) { return a - b; });
 	}
 
@@ -22767,13 +22799,18 @@ var MonitorEO = (function () {
 			'MODIS, 500 m) or a smaller region (' + error + ')';
 	}
 
+	// landcover._item: the land cover K of a condition on the map M in words, in LANG: a broad land cover (trees), or a
+	// class of the map with its code and its name in the map (312 Coniferous forest)
+	function landcoverItem(m, k, lang) {
+		if (typeof k === 'number') return k + ' ' + m.names[String(k)];
+		var cl = landcoverClasses().filter(function (y) { return y.key === k; })[0];
+		return (cl[lang] || cl.en).toLowerCase();
+	}
+
 	// landcover.text: the land cover condition C in words, in LANG
 	function landcoverText(c, lang) {
 		var x = landcoverCheck(c), kept = landcoverKeeps(c);
-		var names = x[2].map(function (k) {
-			var cl = landcoverClasses().filter(function (y) { return y.key === k; })[0];
-			return (cl[lang] || cl.en).toLowerCase();
-		});
+		var names = x[2].map(function (k) { return landcoverItem(x[0], k, lang); });
 		var which = names.length > 1 ? names.slice(0, -1).join(', ') +
 			(lang === 'es' ? (kept ? ' o ' : ' ni ') : ' or ') + names[names.length - 1] : names[0];
 		return (lang === 'es' ? 'el uso del suelo ' + (kept ? '' : 'no ') + 'es ' :
@@ -22788,11 +22825,10 @@ var MonitorEO = (function () {
 		var kept = landcoverKeeps(c) ? x[2] : landcoverClasses().map(function (y) { return y.key; }).filter(function (k) {
 			return x[2].indexOf(k) < 0 && landcoverCodes(x[0], [k]).length;
 		});
-		var only = landcoverKeeps(c) || kept.length > 0 && kept.length < x[2].length;
-		var names = (only ? kept : x[2]).map(function (k) {
-			var cl = landcoverClasses().filter(function (y) { return y.key === k; })[0];
-			return (cl[lang] || cl.en).toLowerCase();
-		});
+		// with a class of the map left out, the others of its broad land cover are kept: it says those left out
+		var broad = x[2].every(function (k) { return typeof k === 'string'; });
+		var only = landcoverKeeps(c) || broad && kept.length > 0 && kept.length < x[2].length;
+		var names = (only ? kept : x[2]).map(function (k) { return landcoverItem(x[0], k, lang); });
 		var join = es ? (only ? ' o ' : ' ni ') : ' or ';
 		return (es ? (only ? 'solo ' : 'sin ') : (only ? 'only ' : 'without ')) +
 			(names.length > 1 ? names.slice(0, -1).join(', ') + join + names[names.length - 1] : names[0]) + ', ' +
@@ -24112,11 +24148,14 @@ var MonitorEO = (function () {
 
 	// services.region_stats with the zones of the categorical entry ZE: the rows of the zones with pixels of the
 	// evaluated FEATURES of zoneStats (zone: the code of the class; zone_label: its code and name, in LANG); without
-	// ZE, those of a land cover map (landcoverZone; zone_label: the broad land cover)
-	function classZoneRows(features, ze, lang) {
+	// ZE, those of a land cover map (landcoverZone; zone_label: the broad land cover). A zone without pixels of the
+	// variable has no row (it exists in the region, but where, the pixel filters or the clouds leave it empty)
+	function classZoneRows(features, ze, lang, empty) {
 		var out = [];
 		features.forEach(function (f) {
-			(f.properties.groups || []).slice().sort(function (a, b) { return a.zone - b.zone; }).forEach(function (g) {
+			(f.properties.groups || []).filter(function (g) { return empty ? !g.count : g.count > 0; }).sort(function (a, b) {
+				return a.zone - b.zone;
+			}).forEach(function (g) {
 				var z = Math.round(g.zone);
 				var row = {region: String(f.properties.name), zone: z,
 					zone_label: ze ? categoryLabel(ze, z, lang) : landcoverName(landcoverClasses()[z - 1].key, lang),
@@ -24127,6 +24166,14 @@ var MonitorEO = (function () {
 			});
 		});
 		return out;
+	}
+
+	// The names of the zones of classZoneRows without pixels (empty_zones of services.region_stats): 'Trees', or with
+	// several features 'A: Trees'
+	function emptyZones(features, ze, lang) {
+		return classZoneRows(features, ze, lang, true).map(function (r) {
+			return (features.length > 1 ? r.region + ': ' : '') + r.zone_label;
+		});
 	}
 
 	// services.area_by_class of the categorical entry E: the legend ([class, label, {group, group_label}]: the
@@ -28234,7 +28281,7 @@ var MonitorEO = (function () {
 
 	return {
 		WIKI_HEADINGS: WIKI_HEADINGS, WIKI_SAME: WIKI_SAME, wikiAnchor: wikiAnchor, wikiSection: wikiSection,
-		CATALOG: CATALOG, variables: variables, byRef: byRef, nameKey: nameKey, findEntry: findEntry, number: number,
+		CATALOG: CATALOG, variables: variables, byRef: byRef, nameKey: nameKey, findEntry: findEntry, otherNames: otherNames, number: number,
 		unitOf: unitOf, themes: themes, otherThemes: otherThemes,
 		PARAMETER_ANALYSES: PARAMETER_ANALYSES, PARAMETER_OUTPUTS: PARAMETER_OUTPUTS, PARAMETER_META: PARAMETER_META,
 		readParameters: readParameters, parametersText: parametersText,
@@ -28275,7 +28322,7 @@ var MonitorEO = (function () {
 		categoryLegend: categoryLegend, classVis: classVis, categoricalImage: categoricalImage, classesIn: classesIn,
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
-		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
+		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
@@ -28432,7 +28479,8 @@ var MonitorEO = (function () {
 			water_off: 'ninguno (conservar el agua)',
 			landcoverHeader: 'M\u00e1scara de usos del suelo', landcoverOn: 'Quitar algunos usos del suelo o quedarse solo con ellos',
 			landcoverYear: 'A\u00f1o del mapa', landcoverLeaveOut: 'Quitar los p\u00edxeles de estos usos',
-			landcoverKeepOnly: 'Solo los p\u00edxeles de estos usos',
+			landcoverKeepOnly: 'Solo los p\u00edxeles de estos usos', landcoverEach: 'Ver las clases del mapa en cada uso',
+			landcoverOnly: 'solo %s',
 			landcoverNote: 'Cuentan los p\u00edxeles que esos usos cubren en la mitad o m\u00e1s: se quitan, o son los \u00fanicos que se quedan. ' +
 				'Tambi\u00e9n se quitan donde el mapa no tiene ' +
 				'datos (CORINE fuera de Europa). Tras un incendio, usa un mapa anterior a \u00e9l. ' +
@@ -28536,6 +28584,7 @@ var MonitorEO = (function () {
 			areaBroad: 'Por usos del suelo generales; cada par de clases, en el CSV.', badYears: 'elige dos a\u00f1os distintos.',
 			gradients: 'Gradientes (franjas de altitud y perfiles)', zonesOf: 'Franjas de', zoneStats: 'Estad\u00edsticas de cada franja',
 			zoneTitle: '%s por franjas de %s', zoneBand: 'Franja', zoneNote: 'Con las opciones de Mapa; p\u00edxeles de %s m.',
+			zoneEmpty: 'Sin p\u00edxeles (los dejan fuera la m\u00e1scara, las condiciones o los filtros): %s.',
 			drawLine: 'Dibujar una l\u00ednea y su perfil', drawLineHelp: 'Dibuja la l\u00ednea en el mapa: un clic por v\u00e9rtice y doble clic para terminarla.',
 			profileTitle: '%s a lo largo de una l\u00ednea de %s km', distance: 'Distancia (km)', elevationM: 'Elevaci\u00f3n (m)',
 			profileNote: 'Tramos de %s m: la media de los p\u00edxeles que cruza cada uno. Con las opciones de Mapa.',
@@ -28887,7 +28936,8 @@ var MonitorEO = (function () {
 			water_off: 'none (keep the water)',
 			landcoverHeader: 'Land cover mask', landcoverOn: 'Leave out some land covers or keep only them',
 			landcoverYear: 'Year of the map', landcoverLeaveOut: 'Leave out the pixels of these land covers',
-			landcoverKeepOnly: 'Only the pixels of these land covers',
+			landcoverKeepOnly: 'Only the pixels of these land covers', landcoverEach: 'Show the classes of the map in each',
+			landcoverOnly: 'only %s',
 			landcoverNote: 'It takes the pixels that those land covers cover in half or more: they are left out, or the only ones kept. ' +
 				'Pixels are also left out where the map has ' +
 				'no data (CORINE outside Europe). After a fire, use a map from before it. ' +
@@ -28991,6 +29041,7 @@ var MonitorEO = (function () {
 			areaBroad: 'By broad land cover; each pair of classes, in the CSV.', badYears: 'choose two different years.',
 			gradients: 'Gradients (elevation bands and profiles)', zonesOf: 'Bands of', zoneStats: 'Statistics of each band',
 			zoneTitle: '%s by bands of %s', zoneBand: 'Band', zoneNote: 'With the options of Map; pixels of %s m.',
+			zoneEmpty: 'Without pixels (the mask, the conditions or the filters leave none): %s.',
 			drawLine: 'Draw a line and its profile', drawLineHelp: 'Draw the line on the map: a click per vertex and a double click to end it.',
 			profileTitle: '%s along a line of %s km', distance: 'Distance (km)', elevationM: 'Elevation (m)',
 			profileNote: 'Segments of %s m: the mean of the pixels that each one crosses. With the options of Map.',
@@ -29333,7 +29384,9 @@ var MonitorEO = (function () {
 		whereKeep: 'classes', whereCodes: '', whereFind: '',
 		// the land cover mask, a condition of where: its map, year (null: the default of the map) and what to do with the land covers
 		landcoverOn: false, landcoverMap: 'WorldCover', landcoverYear: null, landcoverUse: 'exclude',
-		landcoverChosen: {exclude: ['water', 'built'], classes: []},  // the land covers checked to leave out, and to keep
+		// the land covers checked to leave out and those to stay with: broad ones (keys) and classes of the map (codes)
+		landcoverChosen: {exclude: ['water', 'built'], classes: []},
+		landcoverEach: true,  // the classes of the map under each broad land cover
 		mapMetric: 'median', temporal: 'period', interannual: 'mean', mapLayer: 'index',  // index, rgb or both
 		step: 'monthly', stepMetric: 'mean', stat: 'mean',
 		// the series, comparisons and trend tables without value in the steps whose valid pixels are less than this
@@ -30439,7 +30492,9 @@ var MonitorEO = (function () {
 			return a.index < b.index ? -1 : a.index > b.index ? 1 : a.sensor < b.sensor ? -1 : a.sensor > b.sensor ? 1 :
 				a.ref - b.ref;
 		}).map(function (e) {
-			return {value: e.ref, label: [e.index, e.sensor, e.m + ' m', mo.colLabel(e.col)].join(' \u00b7 ')};
+			var others = mo.otherNames(e.index);  // \u00abLSWI (= NDMI, NDII)\u00bb: the search of the menu finds it by them too
+			return {value: e.ref, label: [e.index + (others.length ? ' (= ' + others.join(', ') + ')' : ''), e.sensor,
+				e.m + ' m', mo.colLabel(e.col)].join(' \u00b7 ')};
 		});
 	}
 
@@ -30807,8 +30862,30 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// The land cover mask, in Pixel filters: unfolds when checked, with the map, its year and the broad land covers
-	// to leave out of every result, or the only ones to keep (a condition of where, see landcoverArgs)
+	// The land covers CHOSEN of the map M once ITEM, a broad land cover (its key) or a class of the map (its code), is
+	// checked (ON) or not: a broad land cover has all its classes, and without one of them it is the others
+	function landcoverToggle(m, chosen, item, on) {
+		var key = typeof item === 'number' ? m.classes[String(item)] : item, all = mo.landcoverCodes(m, [key]);
+		var mine = chosen.indexOf(key) >= 0 ? all : all.filter(function (c) { return chosen.indexOf(c) >= 0; });
+		var out = chosen.filter(function (k) { return k !== key && all.indexOf(k) < 0; });
+		if (typeof item !== 'number') return on ? out.concat([key]) : out;
+		mine = mine.filter(function (c) { return c !== item; }).concat(on ? [item] : []);
+		return out.concat(mine.length === all.length ? [key] : mine.sort(function (a, b) { return a - b; }));
+	}
+
+	// The map KEY of the mask: the codes chosen are classes of the map before (10 is another class in another map), so
+	// only the broad land covers stay
+	function setLandcoverMap(key) {
+		if (key === state.landcoverMap) return;
+		state.landcoverMap = key;
+		['exclude', 'classes'].forEach(function (use) {
+			state.landcoverChosen[use] = state.landcoverChosen[use].filter(function (k) { return typeof k !== 'number'; });
+		});
+	}
+
+	// The land cover mask, in Pixel filters: unfolds when checked, with the map, its year and the broad land covers,
+	// each with the classes of the map in it, to leave out of every result, or the only ones to keep (a condition of
+	// where, see landcoverArgs)
 	function landcoverWidgets() {
 		var w = [header(t('landcoverHeader')), check(t('landcoverOn'), state.landcoverOn, function (v) {
 			state.landcoverOn = v;
@@ -30819,7 +30896,7 @@ var MonitorEO = (function () {
 			return {value: m.key, label: [m.name, m.m + ' m', m.coverage].join(' \u00b7 ')};
 		});
 		w.push(select(maps, state.landcoverMap, function (key) {
-			state.landcoverMap = key;
+			setLandcoverMap(key);
 			render();
 		}, '320px'));
 		var m = mo.landcoverMap(state.landcoverMap);
@@ -30832,14 +30909,27 @@ var MonitorEO = (function () {
 				state.landcoverUse = v;
 				render();
 			}, '320px'));
-		var use = state.landcoverUse;
+		w.push(check(t('landcoverEach'), state.landcoverEach, function (v) {
+			state.landcoverEach = v;
+			render();
+		}));
+		var use = state.landcoverUse, chosen = state.landcoverChosen[use];
+		function toggle(item) {
+			return function (v) {
+				state.landcoverChosen[use] = landcoverToggle(m, state.landcoverChosen[use], item, v);
+				render();  // a broad land cover and its classes change together
+			};
+		}
 		mo.landcoverClasses().forEach(function (c) {
 			var codes = mo.landcoverCodes(m, [c.key]);  // the classes of the map in it, e.g. \u00abWater (511, 512, ...)\u00bb
-			w.push(check((c[state.lang] || c.en) + (codes.length ? ' (' + codes.join(', ') + ')' : ''),
-				state.landcoverChosen[use].indexOf(c.key) >= 0, function (v) {
-					state.landcoverChosen[use] = state.landcoverChosen[use].filter(function (k) { return k !== c.key; });
-					if (v) state.landcoverChosen[use].push(c.key);
-				}));
+			var some = codes.filter(function (k) { return chosen.indexOf(k) >= 0; });  // only these ones of its classes
+			w.push(check((c[state.lang] || c.en) + (codes.length ? ' (' + codes.join(', ') + ')' : '') +
+				(some.length ? ': ' + fmt(t('landcoverOnly'), some.join(', ')) : ''), chosen.indexOf(c.key) >= 0, toggle(c.key)));
+			if (state.landcoverEach && codes.length > 1) codes.forEach(function (k) {
+				var each = check(k + ' ' + m.names[String(k)], chosen.indexOf(c.key) >= 0 || some.indexOf(k) >= 0, toggle(k));
+				each.style().set({margin: '0 0 2px 28px', fontSize: '12px'});
+				w.push(each);
+			});
 		});
 		w.push(ui.Label(t('landcoverNote'), SMALL, mo.CATALOG.about.manual + (state.lang === 'en' ?
 			'/Concepts#land-cover-mask' : '/Conceptos#m\u00e1scara-de-usos-del-suelo')));
@@ -31731,12 +31821,13 @@ var MonitorEO = (function () {
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
+			var empty = mo.emptyZones(fc.features, z, state.lang);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.zone_label, num(r.p25), num(r.p50),
 						num(r.p75), num(r.mean)];
 				})), 'Table'),
-				ui.Label(fmt(t('zoneNote'), num(scale)), SMALL),
+				ui.Label(fmt(t('zoneNote'), num(scale)) + (empty.length ? ' ' + fmt(t('zoneEmpty'), empty.join(', ')) : ''), SMALL),
 				csvWidget(rows, ['region', 'zone', 'zone_label', 'p25', 'p50', 'p75', 'mean', 'n_pixels'], name, e)]);
 		})));
 	}
@@ -34559,10 +34650,12 @@ var MonitorEO = (function () {
 					return refuse(err.message || String(err));
 				}
 				state.landcoverOn = onLandcover = true;
-				state.landcoverMap = lc[0].key;
+				setLandcoverMap(lc[0].key);
 				state.landcoverYear = lc[1];
 				state.landcoverUse = mo.landcoverKeeps(c) ? 'classes' : 'exclude';
-				state.landcoverChosen[state.landcoverUse] = lc[2].slice();
+				state.landcoverChosen[state.landcoverUse] = lc[2].reduce(function (chosen, k) {
+					return landcoverToggle(lc[0], chosen, k, true);
+				}, []);
 				return;
 			}
 			if (onVariable) return refuse(t('whereOne'));

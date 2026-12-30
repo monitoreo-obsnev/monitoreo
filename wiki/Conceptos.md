@@ -408,6 +408,14 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   (Aqua), con los filtros de píxeles de su banda `StateQA`. Para valores diarios, mira [el NDWI y el LSWI diarios de
   MODIS](#ndwi-y-lswi-diarios-de-modis).
 - **Cómo se lee**: más alto, más agua.
+- **Otros nombres de la misma fórmula**: **NDMI**, índice de humedad de diferencia normalizada
+  ([Wilson y Sader, 2002](https://doi.org/10.1016/S0034-4257(01)00318-2)), y **NDII**, índice infrarrojo de diferencia
+  normalizada (Hardisky et al., 1983, *Photogrammetric Engineering and Remote Sensing*, 49(1), 77–83; ver
+  [Sriwongsitanon et al., 2016](https://doi.org/10.5194/hess-20-3361-2016)). No son variables
+  del catálogo: el error de `NDMI` lleva al `LSWI`, y las búsquedas de variables también. No lo confundas con el NDWI de Sentinel-2 y Landsat, el de
+  [McFeeters (1996)](https://doi.org/10.1080/01431169608948714) con el verde y el infrarrojo cercano, que mide el **agua
+  libre**; el NDWI de MODIS es el de [Gao (1996)](https://doi.org/10.1016/S0034-4257(96)00067-3), del agua de la
+  vegetación, con otro infrarrojo (1,24 µm).
 - **Cuidado**: suma la señal de las hojas y la del suelo, y no las separa.
 
 ### NDWI y LSWI diarios de MODIS
@@ -2475,7 +2483,14 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
   parte con datos. Por ejemplo, un píxel de 1 km con un 45 % de árboles, un 30 % de matorral y un 25 % de
   cultivo no está en `'classes': ['trees']`, pero sí en `'classes': ['trees', 'shrubland']`.
 - `trees` es más amplio que «bosque»: incluye el matorral boscoso de transición de CORINE (324) y las sabanas arboladas de
-  MODIS, y no las dehesas (244), que son cultivos (ver [la tabla](#la-tabla-de-correspondencias)).
+  MODIS, y no las dehesas (244), que son cultivos (ver [la tabla](#la-tabla-de-correspondencias)). Puede ser una parte
+  grande: en el Parque Natural de la Sierra de Baza, 11.344 de las 32.878 ha de árboles de CORINE 2000 (el 35 %) son de la clase 324.
+- **Las clases del mapa, por su código**: `classes` y `exclude` también admiten los códigos de las clases del mapa, solos o
+  junto a usos generales: `'classes': [312]` es solo el bosque de coníferas de CORINE, `'classes': [311, 312, 313]` los
+  bosques sin el 324, y `'exclude': ['water', 324]` quita el agua y el 324. Un código es de su mapa: el 10 es la cubierta
+  arbórea de WorldCover y los pastizales de MODIS. El README de cada resultado dice qué clases se conservaron o se quitaron
+  (*Classes of the land cover map: kept, of CORINE Land Cover 2000: 312 Coniferous forest*). Una clase más fina no es más segura: los mapas
+  confunden más las clases parecidas que los usos generales, y CORINE no tiene manchas de menos de 25 ha.
 - Con `classes`, los píxeles que mezclan muchos usos, sin ninguno en la mitad, no están en ninguno: los resultados de cada
   uso por separado no suman la región entera. Y un píxel conservado puede tener hasta la mitad de otros usos, así que su
   valor no es de árboles puros. Para comparar usos en una sola tabla están las
@@ -2524,12 +2539,12 @@ de **Land covers** en QGIS) da sus nombres. Cómo pasan las clases de cada mapa 
 
 | Herramienta | Cómo |
 |---|---|
-| Python, servidor MCP | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` o, para conservar solo algunos, `'classes': ['trees']`; `landcover_maps()` lista los mapas, sus años y las clases de cada mapa en cada uso |
-| Línea de órdenes | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` o `"classes": ["trees"]`; `monitoreo landcover` (y `monitoreo landcover --map CORINE`) los lista |
-| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` o `classes = "trees"`; `mo_landcover_maps()` los lista |
+| Python, servidor MCP | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` o, para conservar solo algunos, `'classes': ['trees']`, o `'classes': [312]`, una clase del mapa; `landcover_maps()` lista los mapas, sus años y las clases de cada mapa en cada uso |
+| Línea de órdenes | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` o `"classes": ["trees"]`, o `"classes": [312]`; `monitoreo landcover` (y `monitoreo landcover --map CORINE`) los lista |
+| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` o `classes = "trees"`, o `classes = 312`; `mo_landcover_maps()` los lista |
 | Asistente | pídelo: *"NDVI de 2023 en la provincia de Granada sin las masas de agua ni los pueblos"*, *"solo los bosques"* |
-| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**), si quitar los usos (**Leave out these land covers**) o quedarse solo con ellos (**Keep only these land covers**), y cuáles (**Land covers**; su ⓘ lista las clases del mapa en cada uno) |
-| App de Earth Engine | **Máscara de usos del suelo**, antes del tema: **Quitar algunos usos del suelo o quedarse solo con ellos**, y luego el mapa, su año, qué hacer con los usos y cuáles (con las clases del mapa en cada uno) |
+| QGIS | el grupo **Land cover mask**, antes de **Variable**: márcalo y elige el mapa (**Map**), su año (**Year**), si quitar los usos (**Leave out these land covers**) o quedarse solo con ellos (**Keep only these land covers**), y cuáles (**Land covers**), cada uno con las clases del mapa en él, para marcarlo entero o clase por clase |
+| App de Earth Engine | **Máscara de usos del suelo**, antes del tema: **Quitar algunos usos del suelo o quedarse solo con ellos**, y luego el mapa, su año, qué hacer con los usos y cuáles, enteros o clase por clase (**Ver las clases del mapa en cada uso**) |
 
 Referencias de los mapas: Zanaga et al. (2021), [ESA WorldCover 10 m 2020 v100](https://doi.org/10.5281/zenodo.5571936);
 Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221); Brown et al. (2022),
@@ -2616,7 +2631,8 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   solo algunos (`'classes': ['built', 'cropland']`). En píxeles más del doble de grandes que los del mapa (el kilómetro de la
   LST de MODIS sobre los 100 m de CORINE), cada píxel es de su uso más frecuente, que puede ocupar menos de la mitad:
   un píxel del borde de una ciudad mezcla varios. La condición de `where` usa otra regla (la mitad o más del
-  píxel, para quitarlo con `exclude` o conservarlo con `classes`), así que sus números de píxeles no son los mismos. Los mapas de 10 m (WorldCover,
+  píxel, para quitarlo con `exclude` o conservarlo con `classes`), así que sus números de píxeles no son los mismos. Un uso
+  que `where` o los filtros de píxeles dejan sin píxeles no es una fila: va aparte (`empty_zones`; la línea de comandos, QGIS y la app de Earth Engine los nombran). Los mapas de 10 m (WorldCover,
   Dynamic World) son demasiado finos para los datos de 1 km en regiones grandes: con la LST de MODIS, Dynamic World ya
   falla en una región de 0,7° de ancho y WorldCover en una de 6° (en una de 4° funciona). Usa CORINE o MODIS en ese
   caso. Una diferencia entre dos usos no es solo la del uso: compara altitudes y orientaciones
@@ -3036,8 +3052,9 @@ necesita). En una serie anual con una temporada que cruza el año nuevo (p. ej.,
 temporadas enteras del episodio y las que empiezan dentro de la referencia: con octubre a mayo y la referencia
 `2000-10-01` a `2020-09-30`, las 20 temporadas de 2000-01 a 2019-20 (hasta el 31 de mayo de 2020). Si la serie empieza dentro de una temporada, su z cuenta esa temporada cortada, pero el mapa la deja fuera de la referencia. El mapa de un episodio diario compara sus días con esos mismos días
 de los años de referencia, no con los 15 días de alrededor como su z: con nubes, muchos píxeles pueden quedar sin
-valor. La línea de comandos escribe la orden completa del más fuerte (el de mayor intensidad, que cuenta
-cuánto duró, no el de mayor pico), el
+valor. La línea de comandos escribe la orden completa del episodio negativo más fuerte y la del positivo más
+fuerte (los de mayor intensidad, que cuenta cuánto duraron, no los de mayor pico: si otro episodio de ese signo tiene un
+paso más extremo, dice cuál), para que un episodio húmedo largo no esconda una sequía; el
 complemento de QGIS añade al mapa el del episodio elegido en la ventana de las anomalías (**Map of**) y la app de Earth
 Engine tiene **Map of the episode** bajo la tabla de los episodios.
 

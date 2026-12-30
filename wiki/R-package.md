@@ -146,6 +146,7 @@ classes of each map in each land cover; [Concepts](Concepts#land-cover-mask)):
 no_water <- list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))
 mo_time_series(sn, "NDVI", "Sentinel-2", "2018-01-01", "2024-12-31", step = "annual", where = no_water)
 only_trees <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # the pixels with half or more of it
+only_conifers <- list(list(landcover = "CORINE", year = 2018, classes = 312))  # a class of the map, by its code
 ```
 
 ## 3. Time series

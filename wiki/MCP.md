@@ -443,6 +443,8 @@ subido. Puede seguir: *"¿Y por meses?"* (`step` mensual) o *"Hazme el mapa de l
 - *"NDVI anual de Sentinel-2 desde 2018 en el Parque Nacional de Sierra Nevada, sin las masas de agua ni los pueblos
   de CORINE 2018."* (`time_series` con una máscara de usos del suelo en `where`, después de `landcover_maps`:
   [Conceptos](Conceptos#máscara-de-usos-del-suelo))
+- *"Mediana anual del NDMI de Landsat en julio y agosto desde 1985 en el Parque Natural de la Sierra de Baza, solo en su
+  bosque de coníferas."* (`time_series` con el `LSWI`, la misma fórmula, y `"classes": [312]` de CORINE en `where`)
 - *"Calcula la severidad del incendio de agosto de 2023 en el Parque Nacional del Teide con el dNBR de
   Sentinel-2."* (`burn_severity`)
 - *"Severidad de ese incendio con el RdNBR y las clases de Miller y Thode, de mayo a agosto de 2023 y un año

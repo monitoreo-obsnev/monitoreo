@@ -148,13 +148,17 @@ Optionally, in the group **Pixel filters** (tab **Data**), the group **Land cove
 comparisons, exports and the burn severity) the pixels of some land covers, or keeps only those of some: check it, and it unfolds with the **Map**
 (ESA WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1, with their pixel and coverage), its **Year**, what
 to do with the **Pixels** (**Leave out these land covers** or **Keep only these land covers**) and the list **Land
-covers**, where you check them (to leave out, water and built-up by default). The ⓘ of **Land covers** lists the classes
-of the map chosen in each one. A pixel is left out, or kept, when those land covers, together, cover half of it or more
+covers**, where you check them (to leave out, water and built-up by default). Under each land cover, the list has the classes
+of the map chosen in it, with their codes: checking the land cover checks all of them, and you can check only some, such as
+*312 Coniferous forest* without *324 Transitional woodland-shrub*, which CORINE has among the trees. The classes checked are of that
+map: with another map, only the broad land covers stay checked. A pixel is left out, or kept, when those land covers, together, cover half of it or more
 ([Concepts](Concepts#land-cover-mask)).
 
 ### 3. Choose the variable and the period
 
 - **Variable**: `NDVI · Sentinel-2 · 10 m · S2_SR_HARMONIZED`. Each entry gives the sensor, the pixel and the collection.
+  Write in the list to search it, by any part of the text; the other names of a variable count too: `NDMI` finds the
+  LSWI, the same formula. Enter takes the first one found, also from another theme.
   The elevation and the slope (`ELEVATION · Copernicus` and `SLOPE · Copernicus`) and the topographic wetness index
   (`TWI · MERIT Hydro`, 90 m, unitless: see [Concepts](Concepts#twi-topographic-wetness-index)) are fixed layers,
   without dates: the period, the metrics, the filters, the time series and the trends are greyed out, and only the map
@@ -165,7 +169,9 @@ of the map chosen in each one. A pixel is left out, or kept, when those land cov
   of those in the region, **Area by class** gives the area of each class, **Gradients** uses their classes as zones and
   **Only the pixels where** keeps or leaves out some classes; they have no profile along a line (see
   [Concepts](Concepts#ecoregion-and-biome-ecoregions-and-biomes)).
-- **Period**: from `2023-06-01` to `2023-08-31` (summer 2023). A period that ends before the first image of the data,
+- **Period**: from `2023-06-01` to `2023-08-31` (summer 2023). **Whole record** puts the first and the last day of the
+  images of the variable (until today if they go on), e.g. since 1984 with Landsat, for a trend; choosing a variable does not change the period by
+  itself. The first and the last year may be incomplete. A period that ends before the first image of the data,
   falls between Landsat 5 and Landsat 8 or begins after today is refused, with their dates. One that begins before the
   first image (the Sentinel-2 surface reflectance, Level-2A, starts on 2017-03-28) or ends after the last one of data
   that ended is computed with a warning in the message bar and, in orange, in the window of the result, which also says,
