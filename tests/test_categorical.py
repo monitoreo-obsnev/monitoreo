@@ -356,6 +356,9 @@ def test_the_zones_without_pixels(monkeypatch, tmp_path, capsys):
 	table, note = out.split('2 zones without pixels left out', 1)
 	assert 'Trees' in table and 'None' not in table and 'Built-up' not in table
 	assert 'Built-up' in note.splitlines()[0] and 'Cropland' in note.splitlines()[0]
+	assert 'outside the region' not in note
+	cli.main(command + ['--json'])
+	assert {z['zone_label'] for z in json.loads(capsys.readouterr().out)['empty_zones']} == {'Built-up', 'Cropland'}
 	bands = {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [1000]}
 	rows = [{'region': 'A', 'zone': 1, 'zone_label': 'below 1000 m', 'p50': None, 'n_pixels': 0},
 	        {'region': 'A', 'zone': 2, 'zone_label': '1000 m or more', 'p50': 0.4, 'n_pixels': 9}]
@@ -363,7 +366,7 @@ def test_the_zones_without_pixels(monkeypatch, tmp_path, capsys):
 	command[command.index('--zones') + 1] = json.dumps(bands)
 	cli.main(command)
 	out = capsys.readouterr().out
-	assert '1 zone without pixels left out' in out and 'None' not in out
+	assert '1 zone without pixels left out (outside the region' in out and 'None' not in out
 	cli.main(command + ['--json'])
 	assert len(json.loads(capsys.readouterr().out)['rows']) == 2  # with --json, whole
 
@@ -675,6 +678,7 @@ var legend = mo.classAreaLegend(eco, input.features, 'en');
 out.areas = {legend: legend, rows: mo.areaRows(input.features, legend, {}),
 	groups: mo.classGroupRows(input.features, legend, mo.categoryGroupEntry(eco), 'en')};
 out.zoneRows = mo.classZoneRows(input.zoneFeatures, bio, 'en');
+out.emptyZones = mo.emptyZones([{properties: {name: 'A', groups: [{zone: 1, count: 0}, {zone: 2, count: 5}]}}], null, 'en');
 out.udunits = mo.UDUNITS;
 out.classLabel = mo.classLabel(mo.categoryLegend(bio, [12], 'en')[0], 'en');  // fire.class_label: without dNBR
 process.stdout.write(JSON.stringify(out));
@@ -782,6 +786,7 @@ def test_the_app_gives_the_same_areas_and_zones(app):
 	assert [tuple(x) for x in app['areas']['legend']] == legend
 	assert app['areas']['rows'] == classes.rows(ha, legend)
 	assert app['areas']['groups'] == classes.by_group(ha, legend, BIO)
+	assert app['emptyZones'] == [landcover.classes()[0]['en']]
 	rows = app['zoneRows']
 	assert [(r['zone'], r['zone_label'], r['p50'], r['p25'], r['n_pixels']) for r in rows] == [
 		(12, '12 Mediterranean Forests, Woodlands & Scrub', 0.4, 0.1, 50), (13, '13 Deserts & Xeric Shrublands', 0.2, None,

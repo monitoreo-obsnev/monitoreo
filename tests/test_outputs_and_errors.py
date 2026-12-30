@@ -174,7 +174,9 @@ def test_info_of_an_unknown_variable_has_no_traceback():
 	assert str(error.value).startswith('ERROR: Clorofila is not in the catalog of MonitorEO. The closest ones: Chl-a (')
 
 
-@pytest.mark.parametrize('name', ['NDMI', 'ndmi', 'NDII'])
+@pytest.mark.parametrize('name', ['NDMI', 'ndmi', 'NDII', 'NDMI Landsat', 'NDMI (Landsat)', 'ndmi_landsat', 'NDMI index',
+                                  'Normalized Difference Moisture Index', 'normalised difference infrared index',
+                                  'índice de humedad de diferencia normalizada', 'Indice infrarrojo de diferencia normalizada'])
 def test_another_name_of_a_variable_leads_to_it(name, capsys):
 	"""The NDMI (Wilson & Sader 2002) and the NDII (Hardisky et al. 1983) are the formula of the LSWI: not the NDWI, which
 	measures the open water, however similar its letters."""
@@ -189,6 +191,29 @@ def test_another_name_of_a_variable_leads_to_it(name, capsys):
 		cli.main(['info', name])
 	assert 'It is the LSWI of the catalog' in str(error.value)
 	assert {r['variable'] for r in services.list_variables(text=name)} == {'LSWI'}
+
+
+@pytest.mark.parametrize('name', ['NDWI', 'moisture', 'Landsat', 'index', 'normalized difference vegetation index', 'soil moisture', ''])
+def test_what_is_not_another_name(name):
+	assert catalog._named(name) is None
+
+
+def test_the_search_by_the_name_in_full():
+	assert {r['variable'] for r in services.list_variables(text='Normalized Difference Moisture Index')} == {'LSWI'}
+	assert {r['variable'] for r in services.list_variables(text='NDMI Landsat')} == {'LSWI'}
+
+
+@pytest.mark.parametrize('index, sensor, last', [('SPEI3', 'SPEIbase', '2024-12-31'), ('GPP', 'Modis', '2025-12-31'),
+                                                 ('PRECIP', 'TerraClimate', '2024-12-31'), ('NDVI', 'Landsat', None)])
+def test_the_last_day_of_the_whole_record(index, sensor, last, monkeypatch):
+	from monitoreo import coverage
+	entry = next(e for e in catalog.variables() if e['index'] == index and e['sensor'] == sensor and
+	             (index != 'GPP' or e['col'] == 'MODIS/061/MOD17A3HGF'))
+	ends = {'CSIC/SPEI/2_11': '2025-01-01', 'MODIS/061/MOD17A3HGF': '2025-01-01', 'IDAHO_EPSCOR/TERRACLIMATE': '2024-12-01'}
+	records = {k: dict(v, end=ends.get(k, v.get('end'))) for k, v in coverage._records().items()}
+	monkeypatch.setattr(coverage, '_records', lambda: records)
+	assert coverage.record(entry)[1] == last
+	assert coverage.record(next(e for e in catalog.variables() if e.get('static'))) is None
 
 
 def test_the_other_names_are_those_of_the_formula():

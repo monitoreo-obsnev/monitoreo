@@ -2584,7 +2584,7 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   over the 100 m of CORINE), each pixel is of its most frequent land cover, which may cover less than half of it: a pixel
   of the edge of a city mixes several. The condition of `where` uses another rule (half of the pixel or more, to
   leave it out with `exclude` or to keep it with `classes`), so its numbers of pixels are not the same. A land cover that
-  `where` or the pixel filters leave without pixels is not a row: it is listed apart (`empty_zones`; the command line says how many). The maps of 10 m (WorldCover, Dynamic
+  `where` or the pixel filters leave without pixels is not a row: it is listed apart (`empty_zones`; the command line, QGIS and the Earth Engine app name them). The maps of 10 m (WorldCover, Dynamic
   World) are too fine for data of 1 km over large regions: with the LST of MODIS, Dynamic World already fails over a region
   0.7° wide and WorldCover over one of 6° (it works over 4°). Use CORINE or MODIS there. A difference between two land covers is not only that of the cover: compare similar elevations and aspects
   (`where`).

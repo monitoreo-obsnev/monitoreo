@@ -171,6 +171,7 @@
 			areaBroad: 'Por usos del suelo generales; cada par de clases, en el CSV.', badYears: 'elige dos años distintos.',
 			gradients: 'Gradientes (franjas de altitud y perfiles)', zonesOf: 'Franjas de', zoneStats: 'Estadísticas de cada franja',
 			zoneTitle: '%s por franjas de %s', zoneBand: 'Franja', zoneNote: 'Con las opciones de Mapa; píxeles de %s m.',
+			zoneEmpty: 'Sin píxeles (los dejan fuera la máscara, las condiciones o los filtros): %s.',
 			drawLine: 'Dibujar una línea y su perfil', drawLineHelp: 'Dibuja la línea en el mapa: un clic por vértice y doble clic para terminarla.',
 			profileTitle: '%s a lo largo de una línea de %s km', distance: 'Distancia (km)', elevationM: 'Elevación (m)',
 			profileNote: 'Tramos de %s m: la media de los píxeles que cruza cada uno. Con las opciones de Mapa.',
@@ -627,6 +628,7 @@
 			areaBroad: 'By broad land cover; each pair of classes, in the CSV.', badYears: 'choose two different years.',
 			gradients: 'Gradients (elevation bands and profiles)', zonesOf: 'Bands of', zoneStats: 'Statistics of each band',
 			zoneTitle: '%s by bands of %s', zoneBand: 'Band', zoneNote: 'With the options of Map; pixels of %s m.',
+			zoneEmpty: 'Without pixels (the mask, the conditions or the filters leave none): %s.',
 			drawLine: 'Draw a line and its profile', drawLineHelp: 'Draw the line on the map: a click per vertex and a double click to end it.',
 			profileTitle: '%s along a line of %s km', distance: 'Distance (km)', elevationM: 'Elevation (m)',
 			profileNote: 'Segments of %s m: the mean of the pixels that each one crosses. With the options of Map.',
@@ -3406,12 +3408,13 @@
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
+			var empty = mo.emptyZones(fc.features, z, state.lang);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.zone_label, num(r.p25), num(r.p50),
 						num(r.p75), num(r.mean)];
 				})), 'Table'),
-				ui.Label(fmt(t('zoneNote'), num(scale)), SMALL),
+				ui.Label(fmt(t('zoneNote'), num(scale)) + (empty.length ? ' ' + fmt(t('zoneEmpty'), empty.join(', ')) : ''), SMALL),
 				csvWidget(rows, ['region', 'zone', 'zone_label', 'p25', 'p50', 'p75', 'mean', 'n_pixels'], name, e)]);
 		})));
 	}

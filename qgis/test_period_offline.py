@@ -4,7 +4,7 @@ Python of QGIS (offscreen, seconds):
     PYTHONNOUSERSITE=1 PYTHONPATH=src <python of QGIS> qgis/test_period_offline.py
 
 (macOS: /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python, with QGIS_APP for another QGIS). It checks the period
-that the button puts for each variable of the catalog (monitoreo.coverage.dates) and for the data of Earth Engine by
+that the button puts for each variable of the catalog (monitoreo.coverage.record) and for the data of Earth Engine by
 their ID, that choosing a variable does not change it, and that NDMI and NDII find the LSWI.
 """
 
@@ -105,19 +105,22 @@ dock.theme.setCurrentIndex(item_index(dock.theme, None))  # «All the variables�
 for i in range(dock.variable.count()):  # every variable: those of coverage.dates, greyed out without them
 	dock.variable.setCurrentIndex(i)
 	v = dock.variable.currentData()
-	d = coverage.dates(catalog.find(None, ref=v['ref']))
-	assert dock.whole_record.isEnabled() == bool(d['start']), v
+	d = coverage.record(catalog.find(None, ref=v['ref']))
+	assert dock.whole_record.isEnabled() == bool(d), v
 	assert dock.whole_record.isEnabled() != bool(v.get('static')), v
-	if d['start']:
+	if d:
 		dock.whole_record.click()
-		assert period() == (d['start'], d['end'] or today), (v, period())
+		assert period() == (d[0], min(d[1] or today, today)), (v, period())
 print('whole record of', dock.variable.count(), 'variables: OK')
 
 # the data of Earth Engine by their ID: the dates of their record, or greyed out without one
-for asset, first in (('ECMWF/ERA5_LAND/MONTHLY_AGGR', '1950-02-01'), ('users/nobody/unknown', None)):
+for asset, first in (('ECMWF/ERA5_LAND/MONTHLY_AGGR', '1950-02-01'), ('ESA/WorldCover/v200', '2021-01-01'),
+                     ('users/nobody/unknown', None)):
 	entry = {'custom': True, 'asset': asset, 'static': False}
 	dock.variable.setItemData(dock.variable.currentIndex(), entry)
-	assert (dock.record_dates() or [None])[0] == first, (asset, dock.record_dates())
+	found = dock.record_dates()
+	assert (found or [None])[0] == first, (asset, found)
+	assert asset != 'ESA/WorldCover/v200' or found[1] == '2021-12-31', found  # its end in the catalog is 2022-01-01
 dock.put_whole_record()  # without dates: a message, and the period stays
 dock.theme.setCurrentIndex(dock.theme.findData('vegetation'))
 dock.theme.setCurrentIndex(item_index(dock.theme, None))
@@ -152,6 +155,13 @@ assert dock.variable.currentData()['variable'] == 'LSWI' and dock.theme.currentD
 assert edit.text() == dock.variable.itemText(dock.variable.currentIndex())
 where = [dock.where[0]['variable'].itemText(i) for i in range(dock.where[0]['variable'].count())]
 assert 'LSWI (= NDMI, NDII) · Landsat' in where, where
+for theme, text, variable, sensor in (('snow', 'CF', 'CF', None), ('vegetation', 'et', 'ET', None), ('vegetation', 'NDMI Landsat', 'LSWI', 'Landsat'),
+                                      ('vegetation', 'normalized difference moisture index', 'LSWI', None), (None, 'ndvi modis', 'NDVI', 'Modis')):
+	dock.theme.setCurrentIndex(item_index(dock.theme, theme))
+	edit.setText(text)
+	edit.returnPressed.emit()
+	v = dock.variable.currentData()
+	assert v['variable'] == variable and sensor in (None, v['sensor']), (text, v)
 print('search of the variables: OK')
 plugin.unload()
 print('OK')

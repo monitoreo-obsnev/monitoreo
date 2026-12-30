@@ -174,7 +174,7 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The land cover mask also takes the classes of the map by their codes, such as `"classes": [312]`, only the coniferous forest of CORINE, whose trees include the transitional woodland-shrub (324). The README of every result says which classes were kept or left out.
 - **QGIS plugin, Earth Engine app**: The list of the land covers of the mask has the classes of the map under each one, to check only some.
 - **Command line**: `anomalies` gives the map command of the strongest negative episode and of the strongest positive one, not only of the strongest of all, and says if another one has a more extreme step.
-- **Python package, Command line, MCP server, Assistant, R package, Earth Engine app** (fix): The statistics by land cover or by class have no empty rows of the classes left without pixels by the land cover mask or the filters: they are listed apart, and the command line says how many.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The statistics by land cover or by class have no empty rows of the classes left without pixels by the land cover mask or the filters: they are listed apart, and the command line, QGIS and the Earth Engine app name them.
 - **QGIS plugin**: The button Whole record puts the dates of the images of the variable chosen in the period, and the list Variable has a search.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170

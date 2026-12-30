@@ -816,7 +816,8 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 		others = catalog.other_names(e['index'])
 		if others:
 			row['other_names'] = others  # the same formula under another name (LSWI: NDMI, NDII)
-		if text and str(text).lower() not in ' '.join([row['variable'], e['vname'], e.get('vname_en', ''), *others]).lower():
+		if text and str(text).lower() not in ' '.join([row['variable'], e['vname'], e.get('vname_en', ''), *others]).lower() \
+				and catalog._named(text) != e['index']:
 			continue
 		out.append(row)
 	return out

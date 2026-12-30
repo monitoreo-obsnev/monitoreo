@@ -2309,11 +2309,14 @@ def _stats(args, services):
 		empty += [r for r in rows if not r.get('n_pixels')]
 		rows = [r for r in rows if r.get('n_pixels')]
 	_table(_fmt(rows), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels'])
-	if empty:
+	if empty and JSON_TABLES is not None:
+		_table(empty, ['region', 'zone', 'zone_label'], 'empty_zones')
+	elif empty:
 		several = len({r['region'] for r in rows + empty}) > 1
 		names = ', '.join((f"{r['region']}: " if several else '') + r['zone_label'] for r in empty[:10])
-		print(f"{len(empty)} zone{'s' if len(empty) > 1 else ''} without pixels left out (outside the region, or left out "
-		      f"by --where or the pixel filters): {names}" + (f' and {len(empty) - 10} more' if len(empty) > 10 else ''))
+		why = '--where or the pixel filters leave none' if res.get('empty_zones') else \
+			'outside the region, or --where or the pixel filters leave none'  # the bands of a layer: all of them are rows
+		print(f"{len(empty)} zone{'s' if len(empty) > 1 else ''} without pixels left out ({why}): {names}" + (f' and {len(empty) - 10} more' if len(empty) > 10 else ''))
 	cv = ' | cv in %' if any(str(s).lower() == 'cv' for s in res.get('stats') or stats or []) else ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '') + cv
 	      + _documented(res))

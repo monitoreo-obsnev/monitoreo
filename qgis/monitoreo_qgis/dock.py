@@ -1709,10 +1709,34 @@ def variable_name(v):
 	return v['variable'] + (f" (= {', '.join(v['other_names'])})" if v.get('other_names') else '')
 
 
+FAR = 6  # the closeness of an item without the text sought
+
+
+def closeness(text, item):
+	"""How close TEXT, written in a search, is to ITEM of a list («LSWI (= NDMI, NDII) · Landsat · 30 m · LANDSAT»): 0, the
+	item itself; 1, its variable or another name of it (ET is the ET, not the CANOPY_HEIGHT); 2, its beginning; 3, a part of
+	it; 4, all its words («NDMI Landsat»); 5, another name of its variable in full (catalog.closest); FAR if none."""
+	low, sought = item.lower(), text.strip().lower()
+	name = low.split(' · ')[0]
+	if sought == low:
+		return 0
+	if sought in re.split(r' \(= |, |\)', name):
+		return 1
+	if low.startswith(sought):
+		return 2
+	if sought in low:
+		return 3
+	if all(w in low for w in sought.split()):
+		return 4
+	same = catalog._named(text)
+	return 5 if same and name.split(' (')[0] == same.lower() else FAR
+
+
 def searchable(box, elsewhere=None):
 	"""The QComboBox BOX with a search: what is written in it opens the list of the items with that text anywhere (their
-	other names too: NDMI finds the LSWI), and Enter takes the first one; without one, ELSEWHERE(text) may choose it. Anything
-	else written is not a value: the item chosen comes back when the box loses the focus."""
+	other names too: NDMI finds the LSWI), and Enter takes the closest one (see closeness), unless ELSEWHERE(text, its
+	closeness) chooses a closer one. Anything else written is not a value: the item chosen comes back when the box loses
+	the focus."""
 	box.setEditable(True)
 	box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
 	search = box.completer()
@@ -1729,11 +1753,10 @@ def searchable(box, elsewhere=None):
 	def enter():
 		text = edit.text().strip()
 		if text and text != box.itemText(box.currentIndex()):
-			i = box.findText(text, Qt.MatchFlag.MatchContains)
-			if i >= 0:
-				box.setCurrentIndex(i)
-			elif elsewhere:
-				elsewhere(text)
+			found = [closeness(text, box.itemText(i)) for i in range(box.count())]
+			best = min(found, default=FAR)
+			if not (elsewhere and elsewhere(text, best)) and best < FAR:
+				box.setCurrentIndex(found.index(best))
 		back()
 	edit.returnPressed.connect(enter)
 	edit.editingFinished.connect(back)
@@ -4351,16 +4374,20 @@ class MonitorEODock(QDockWidget):
 		return (f"{variable_name(v)} · {v['sensor']} · {v['resolution_m']} m · "
 		        f"{collection_label(v['collection'], {x['collection'] for x in self.all_variables})}")
 
-	def search_themes(self, text):
-		"""TEXT written in the list Variable that no variable of the theme has: the theme and the variable of the first one
-		of the catalog with it (the LSWI is of the water, and NDMI may be sought in the vegetation)."""
-		for v in self.all_variables:
-			if text.lower() in self.variable_text(v).lower():
-				i = item_index(self.theme, (catalog.theme_of(v['variable']) or {}).get('key'))
-				if i >= 0:
-					self.theme.setCurrentIndex(i)
-					self.variable.setCurrentIndex(max(0, self.variable_index(v)))
-				return
+	def search_themes(self, text, best):
+		"""TEXT written in the list Variable: the theme and the variable of the catalog closest to it, if it is closer than
+		BEST, the closeness of those of the theme chosen (the LSWI is of the water, and NDMI may be sought in the
+		vegetation). True if there is one."""
+		found = [closeness(text, self.variable_text(v)) for v in self.all_variables]
+		if min(found, default=FAR) >= best:
+			return False
+		v = self.all_variables[found.index(min(found))]
+		i = item_index(self.theme, (catalog.theme_of(v['variable']) or {}).get('key'))
+		if i < 0:
+			return False
+		self.theme.setCurrentIndex(i)
+		self.variable.setCurrentIndex(max(0, self.variable_index(v)))
+		return True
 
 	def fill_variables(self, choose=None):
 		"""The variables of the theme chosen (all of them with «All the variables»), keeping the one chosen if it is
@@ -4400,15 +4427,15 @@ class MonitorEODock(QDockWidget):
 		if v.get('static'):
 			return None
 		if v.get('custom'):
-			found = coverage.of_asset(assets.normalize(v.get('asset') or ''))
+			found = coverage.record_of_asset(assets.normalize(v.get('asset') or ''))
 		elif v.get('ref') is not None:
-			found = coverage.dates(catalog.find(None, ref=v['ref']))
+			found = coverage.record(catalog.find(None, ref=v['ref']))
 		else:
 			return None
-		if not found['start']:
+		if not found:
 			return None
 		today = QDate.currentDate().toString('yyyy-MM-dd')
-		return found['start'], min(found['end'] or today, today)
+		return found[0], min(found[1] or today, today)
 
 	def put_whole_record(self):
 		"""The button «Whole record»: the period, from the first to the last image of the variable chosen."""

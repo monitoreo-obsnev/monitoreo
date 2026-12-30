@@ -302,7 +302,7 @@ _WHERE = [
 		('shrubland', 'matorral'), ('built-up', 'urbano y artificial'), ('bare ground', 'suelo desnudo'),
 		('bare', 'suelo desnudo'), ('snow and ice', 'nieve y hielo'), ('water', 'agua'))],
 	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
-	(r'(?<=[a-zó]) or (?=(?!commercial units)[a-zá]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
+	(r'(?<=[a-zó\x00]) or (?=(?!commercial units)[a-zá\x00]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
 	(r'^none \(the data keep only their own mask: the pixel filters of MonitorEO are for the variables of its catalog\)$',
 	 'ninguno (los datos conservan solo su propia máscara: los filtros de píxel de MonitorEO son para las variables de su catálogo)'),
@@ -615,6 +615,19 @@ def method(text):
 	return None
 
 
+def _class_names(text):
+	"""TEXT of a condition with the names of the classes of the land cover maps, which go with their code and stay as in
+	the map (80 Permanent water bodies), replaced by marks that the rules of _WHERE do not change: (text, names)."""
+	from . import landcover
+	found = sorted({f'{c} {n}' for m in landcover.maps() for c, n in m['names'].items()}, key=len, reverse=True)
+	kept = []
+
+	def mark(m):
+		kept.append(m[0])
+		return f'\x00{len(kept) - 1}\x00'
+	return re.sub('|'.join(rf'(?<![\w.]){re.escape(n)}(?!\w)' for n in found), mark, text), kept
+
+
 def fact(name, text, args=None, result=None, names=None):
 	"""The fact (NAME, TEXT) of report.item_facts, of the call ARGS and its RESULT, in Spanish: (name, text)."""
 	args, text, out = args or {}, str(text), None
@@ -644,9 +657,11 @@ def fact(name, text, args=None, result=None, names=None):
 		out = method(text)
 	if out is None:
 		kind = re.sub(r' \(.*\)$', '', name) if name.startswith('Changed') else name
-		out = text
+		out, kept = _class_names(text) if RULES.get(kind) is _WHERE else (text, [])
 		for pattern, spanish in RULES.get(kind, ()):
 			out = re.sub(pattern, spanish, out)
+		for i, words in enumerate(kept):
+			out = out.replace(f'\x00{i}\x00', words)
 		out = dates(out)
 		if kind in NAMED:  # their numbers, not those of the names of their regions
 			out = re.sub(rf'(?<![\w.,]){N}(?= ha\b| manchas\b)|(?<=≥ ){N}', lambda m: number(m[0]), out)

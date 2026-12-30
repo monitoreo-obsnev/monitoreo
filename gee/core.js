@@ -4388,10 +4388,10 @@ var MonitorEO = (function () {
 	// evaluated FEATURES of zoneStats (zone: the code of the class; zone_label: its code and name, in LANG); without
 	// ZE, those of a land cover map (landcoverZone; zone_label: the broad land cover). A zone without pixels of the
 	// variable has no row (it exists in the region, but where, the pixel filters or the clouds leave it empty)
-	function classZoneRows(features, ze, lang) {
+	function classZoneRows(features, ze, lang, empty) {
 		var out = [];
 		features.forEach(function (f) {
-			(f.properties.groups || []).filter(function (g) { return g.count > 0; }).sort(function (a, b) {
+			(f.properties.groups || []).filter(function (g) { return empty ? !g.count : g.count > 0; }).sort(function (a, b) {
 				return a.zone - b.zone;
 			}).forEach(function (g) {
 				var z = Math.round(g.zone);
@@ -4404,6 +4404,14 @@ var MonitorEO = (function () {
 			});
 		});
 		return out;
+	}
+
+	// The names of the zones of classZoneRows without pixels (empty_zones of services.region_stats): 'Trees', or with
+	// several features 'A: Trees'
+	function emptyZones(features, ze, lang) {
+		return classZoneRows(features, ze, lang, true).map(function (r) {
+			return (features.length > 1 ? r.region + ': ' : '') + r.zone_label;
+		});
 	}
 
 	// services.area_by_class of the categorical entry E: the legend ([class, label, {group, group_label}]: the
@@ -8544,7 +8552,7 @@ var MonitorEO = (function () {
 		categoryLegend: categoryLegend, classVis: classVis, categoricalImage: categoricalImage, classesIn: classesIn,
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
-		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
+		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,

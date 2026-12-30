@@ -2632,7 +2632,7 @@ estadísticas zonales por grupo y los transectos de geemap (Wu, 2020):
   LST de MODIS sobre los 100 m de CORINE), cada píxel es de su uso más frecuente, que puede ocupar menos de la mitad:
   un píxel del borde de una ciudad mezcla varios. La condición de `where` usa otra regla (la mitad o más del
   píxel, para quitarlo con `exclude` o conservarlo con `classes`), así que sus números de píxeles no son los mismos. Un uso
-  que `where` o los filtros de píxeles dejan sin píxeles no es una fila: va aparte (`empty_zones`; la línea de comandos dice cuántos). Los mapas de 10 m (WorldCover,
+  que `where` o los filtros de píxeles dejan sin píxeles no es una fila: va aparte (`empty_zones`; la línea de comandos, QGIS y la app de Earth Engine los nombran). Los mapas de 10 m (WorldCover,
   Dynamic World) son demasiado finos para los datos de 1 km en regiones grandes: con la LST de MODIS, Dynamic World ya
   falla en una región de 0,7° de ancho y WorldCover en una de 6° (en una de 4° funciona). Usa CORINE o MODIS en ese
   caso. Una diferencia entre dos usos no es solo la del uso: compara altitudes y orientaciones

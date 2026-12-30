@@ -920,6 +920,11 @@ DEFAULT_COLLECTIONS = {('ndwi', 'modis'): 'MODIS/061/MOD09A1'}
 # difference of the near infrared and SWIR1 is the LSWI (Xiao et al. 2004) here, the NDMI of Wilson & Sader (2002,
 # https://doi.org/10.1016/S0034-4257(01)00318-2) and the NDII of Hardisky et al. (1983) (core.js: the same)
 OTHER_NAMES = {'NDMI': 'LSWI', 'NDII': 'LSWI'}
+# those names in full, in English and in Spanish, and the words that people write beside a name (see _named)
+OTHER_TITLES = {'NDMI': ('Normalized Difference Moisture Index', 'Índice de humedad de diferencia normalizada'),
+                'NDII': ('Normalized Difference Infrared Index', 'Índice infrarrojo de diferencia normalizada')}
+BESIDE = {'the', 'of', 'el', 'la', 'de', 'del', 'con', 'with', 'from', 'index', 'indice', 'landsat', 'sentinel', 'sentinel2',
+          's2', '2', 'modis'}
 
 
 def other_names(index):
@@ -928,8 +933,13 @@ def other_names(index):
 
 
 def _named(name):
-	"""The variable of the catalog whose other name (OTHER_NAMES) is NAME, or None."""
-	return next((i for other, i in OTHER_NAMES.items() if name_key(other) == name_key(name)), None)
+	"""The variable of the catalog whose other name (OTHER_NAMES) is NAME, or None: its letters or its name in full
+	(OTHER_TITLES), also with the word index or the sensor beside it ('NDMI Landsat', 'NDMI index')."""
+	def key(text):
+		return {'normalized' if w == 'normalised' else w for w in _words(text)} - BESIDE
+	wanted = key(name)
+	return next((i for other, i in OTHER_NAMES.items()
+	             if name_key(other) == name_key(name) or wanted in [key(t) for t in (other, *OTHER_TITLES[other])]), None)
 
 
 def find(index, sensor=None, collection=None, ref=None):

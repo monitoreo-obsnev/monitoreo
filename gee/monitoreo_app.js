@@ -24150,10 +24150,10 @@ var MonitorEO = (function () {
 	// evaluated FEATURES of zoneStats (zone: the code of the class; zone_label: its code and name, in LANG); without
 	// ZE, those of a land cover map (landcoverZone; zone_label: the broad land cover). A zone without pixels of the
 	// variable has no row (it exists in the region, but where, the pixel filters or the clouds leave it empty)
-	function classZoneRows(features, ze, lang) {
+	function classZoneRows(features, ze, lang, empty) {
 		var out = [];
 		features.forEach(function (f) {
-			(f.properties.groups || []).filter(function (g) { return g.count > 0; }).sort(function (a, b) {
+			(f.properties.groups || []).filter(function (g) { return empty ? !g.count : g.count > 0; }).sort(function (a, b) {
 				return a.zone - b.zone;
 			}).forEach(function (g) {
 				var z = Math.round(g.zone);
@@ -24166,6 +24166,14 @@ var MonitorEO = (function () {
 			});
 		});
 		return out;
+	}
+
+	// The names of the zones of classZoneRows without pixels (empty_zones of services.region_stats): 'Trees', or with
+	// several features 'A: Trees'
+	function emptyZones(features, ze, lang) {
+		return classZoneRows(features, ze, lang, true).map(function (r) {
+			return (features.length > 1 ? r.region + ': ' : '') + r.zone_label;
+		});
 	}
 
 	// services.area_by_class of the categorical entry E: the legend ([class, label, {group, group_label}]: the
@@ -28306,7 +28314,7 @@ var MonitorEO = (function () {
 		categoryLegend: categoryLegend, classVis: classVis, categoricalImage: categoricalImage, classesIn: classesIn,
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
-		classZoneRows: classZoneRows, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
+		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
 		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
@@ -28568,6 +28576,7 @@ var MonitorEO = (function () {
 			areaBroad: 'Por usos del suelo generales; cada par de clases, en el CSV.', badYears: 'elige dos a\u00f1os distintos.',
 			gradients: 'Gradientes (franjas de altitud y perfiles)', zonesOf: 'Franjas de', zoneStats: 'Estad\u00edsticas de cada franja',
 			zoneTitle: '%s por franjas de %s', zoneBand: 'Franja', zoneNote: 'Con las opciones de Mapa; p\u00edxeles de %s m.',
+			zoneEmpty: 'Sin p\u00edxeles (los dejan fuera la m\u00e1scara, las condiciones o los filtros): %s.',
 			drawLine: 'Dibujar una l\u00ednea y su perfil', drawLineHelp: 'Dibuja la l\u00ednea en el mapa: un clic por v\u00e9rtice y doble clic para terminarla.',
 			profileTitle: '%s a lo largo de una l\u00ednea de %s km', distance: 'Distancia (km)', elevationM: 'Elevaci\u00f3n (m)',
 			profileNote: 'Tramos de %s m: la media de los p\u00edxeles que cruza cada uno. Con las opciones de Mapa.',
@@ -29024,6 +29033,7 @@ var MonitorEO = (function () {
 			areaBroad: 'By broad land cover; each pair of classes, in the CSV.', badYears: 'choose two different years.',
 			gradients: 'Gradients (elevation bands and profiles)', zonesOf: 'Bands of', zoneStats: 'Statistics of each band',
 			zoneTitle: '%s by bands of %s', zoneBand: 'Band', zoneNote: 'With the options of Map; pixels of %s m.',
+			zoneEmpty: 'Without pixels (the mask, the conditions or the filters leave none): %s.',
 			drawLine: 'Draw a line and its profile', drawLineHelp: 'Draw the line on the map: a click per vertex and a double click to end it.',
 			profileTitle: '%s along a line of %s km', distance: 'Distance (km)', elevationM: 'Elevation (m)',
 			profileNote: 'Segments of %s m: the mean of the pixels that each one crosses. With the options of Map.',
@@ -31803,12 +31813,13 @@ var MonitorEO = (function () {
 			var rows = mo.withDataPixels(mo.classZoneRows(fc.features, z, state.lang), e, scale, state.info.area);
 			if (!counted) noteFewPixels(rows, e, scale);
 			var regionNames = regionsOf(rows);
+			var empty = mo.emptyZones(fc.features, z, state.lang);
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('areaClass'), 'p25', 'p50', 'p75', metricName('mean')]].concat(rows.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.zone_label, num(r.p25), num(r.p50),
 						num(r.p75), num(r.mean)];
 				})), 'Table'),
-				ui.Label(fmt(t('zoneNote'), num(scale)), SMALL),
+				ui.Label(fmt(t('zoneNote'), num(scale)) + (empty.length ? ' ' + fmt(t('zoneEmpty'), empty.join(', ')) : ''), SMALL),
 				csvWidget(rows, ['region', 'zone', 'zone_label', 'p25', 'p50', 'p75', 'mean', 'n_pixels'], name, e)]);
 		})));
 	}
