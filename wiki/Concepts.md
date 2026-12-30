@@ -2822,7 +2822,7 @@ same trend. With Zᵢ = Sᵢ / √var(Sᵢ) of each of the k series (without the
 | Column | What it is |
 |---|---|
 | `chi2_homogeneity`, `p_homogeneity` | the test as published, which assumes independent series |
-| `p_homogeneity_corrected` | the same statistic with the correlation of the series, estimated as in `p_corrected` ([Dietz and Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); empty with fewer than 2 years per series |
+| `p_homogeneity_corrected` | the same statistic with the correlation of the series, estimated as in `p_corrected` ([Dietz and Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); empty with fewer than 3 years per series |
 | `homogeneous` | `False`, with a **warning**, if the second one (or the first where it is empty) is below `alpha` |
 
 In that example p = 0.0006 and 0.001: the regions differ. When they do, read the trend of each one in its own row, not
@@ -2832,11 +2832,14 @@ the common trend nor its slope.
   the first test supposes. In simulations of 2 regions and 20 years with a correlation of 0.9, one with a trend of 2
   standard deviations and the other without any, the published test found the difference in 20 % of the cases and the
   corrected one in 97 %; without differences both stayed at 5 % or less.
-- **Few years.** The normal approximation needs about 10 years or more. With fewer than 2 years per series the
-  correlations are badly estimated (the corrected test missed clear differences and found false ones), and the published
-  test decides.
+- **Few years.** The normal approximation needs about 10 years or more. With fewer than 3 years per series the
+  correlations are badly estimated (the corrected test missed clear differences), and the published test decides. It sees
+  little when the series go together: with 12 months of 24 years, a correlation of 0.6 and a trend of 2 standard
+  deviations in one month alone, it found the difference in 5 % of the cases (with 36 years, the corrected test in 70 %).
+  So with 12 months and fewer than 36 years, `homogeneous` = `True` says little: look at the trend of each month.
 - **Correlated years.** Like Mann-Kendall, it supposes that each year is independent of the one before. With an
-  autocorrelation of 0.3 it finds false differences in 7 to 23 % of the cases, and with 0.6 in 20 to 60 %.
+  autocorrelation of 0.3 it finds false differences in about 10 to 20 % of the cases, and with 0.6 in 25 to 50 % with 2 to 4 series
+  and about 80 % with 12 (25 to 40 years).
 - **It compares how steady the trends are (Z), not their slopes.** With the same slope, a region with fewer years or more
   noise has a lower Z. `True` does not prove that they are alike either: with few years it may miss the difference.
 - One significant region beside another that is not does not show by itself that they differ

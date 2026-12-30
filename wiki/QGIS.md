@@ -122,7 +122,7 @@ En **Region** hay estas opciones:
 | **Layer (selected features or all)** | Una capa de polígonos del proyecto: las entidades seleccionadas o, si no hay, todas. **Name** es el campo con el nombre de cada polígono; cada uno da su propia serie. |
 | **Map extent** | El rectángulo que se ve en el mapa |
 | **Protected area (WDPA)** | Escribe parte del nombre, pulsa **Search** y elige el área en **Area**; con **Ramsar only**, solo los sitios Ramsar |
-| **Administrative unit** | Escribe parte del nombre, elige **Level 1** (comunidades, regiones...) o **Level 2** (provincias, municipios...) de FAO GAUL 2025 y, si quieres, el país (ISO3), o **Level 3 · Municipalities (Spain)** (los [municipios de España](Conceptos#municipios-de-españa) del IGN: su nombre, con o sin tildes, o su código del INE; se encuentran al momento, sin Earth Engine), pulsa **Search** y elígela en **Unit**. Con varias unidades (p. ej. para comparar dos municipios), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Unit**, todas del mismo nivel, cada una con su fila en las tablas y su línea en los gráficos; **Clear** vacía la lista |
+| **Administrative unit** | Escribe parte del nombre, elige **Level 1** (comunidades, regiones...) o **Level 2** (provincias, municipios...) de FAO GAUL 2025 y, si quieres, el país (ISO3), o **Level 3 · Municipalities (Spain)** (los [municipios de España](Conceptos#municipios-de-españa) del IGN: su nombre, con o sin tildes, o su código del INE; se encuentran al momento, sin Earth Engine), pulsa **Search** y elígela en **Unit**. Con varias unidades (p. ej. para comparar dos municipios), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Unit**, todas del mismo nivel, cada una con su fila en las tablas y su línea en los gráficos; **Clear** vacía la lista. La app de Earth Engine abre los parámetros de una sola unidad |
 | **Country** | El código ISO3 de un país (p. ej. `ESP`): el país entero (es grande: usa MODIS o un píxel grueso) |
 | **Ecoregion at the center of the map** | La ecorregión de RESOLVE 2017 del centro de la vista |
 | **Biome at the center of the map** | El bioma de RESOLVE 2017 (la unión de sus ecorregiones) del centro de la vista, solo su parte en la vista del mapa |
@@ -328,10 +328,11 @@ Pasos: `Monthly`, `Annual`, `16 days` o `Daily (days with images)`. Con una capa
 por polígono.
 
 **Count images and observations** (contar imágenes y observaciones), debajo, cuenta antes de calcular una serie: las
-imágenes de la variable en cada paso del **Step** y sus observaciones válidas (tras los filtros por píxel), como barras,
+imágenes de la variable en cada paso del **Step** y sus observaciones válidas (tras los filtros por píxel) por píxel con
+datos, como barras,
 y la fracción de la región con al menos una, como línea (ver
 [Cuántas imágenes tiene un periodo](Conceptos#cuántas-imágenes-tiene-un-periodo)). Su ventana trae el resumen de cada
-polígono de la región y la tabla de cada paso, y **Save CSV…**.
+polígono de la región y la tabla de cada paso (también con las observaciones por píxel de toda la región), y **Save CSV…**.
 
 La clorofila a de MODIS (`Chl-a`) tiene dos entradas en **Variable**, **MODIS-Aqua/L3SMI** y **MODIS-Terra/L3SMI**,
 por su colección; al aplicar parámetros o cambiar de tema se mantiene la elegida. Con un perfil por día del año y una

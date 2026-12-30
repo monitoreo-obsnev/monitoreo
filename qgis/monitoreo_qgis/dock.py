@@ -4992,13 +4992,16 @@ class MonitorEODock(QDockWidget):
 				self.admin.addItem(*admin_item(u, level))
 			what = ('municipality of Spain', 'municipalities of Spain') if spain else \
 				('administrative unit', 'administrative units')
+			add = ''
+			if self.admin_units:  # the region stays that of the units added, all of one level
+				add = ': Add puts the one chosen with those of the region' if self.admin_units[0][1][0] == level else \
+					': the region is still that of the units added, of another level; press Clear to change it'
 			if units and units[0].get('closest'):  # none contains it: the closest names, to check
 				closest = 'the closest name' if len(units) == 1 else f'the {len(units)} closest names'
-				self.message(f'No municipality of Spain has "{text}" in its name: {closest}, check the one chosen',
+				self.message(f'No municipality of Spain has "{text}" in its name: {closest}, check the one chosen{add}',
 				             'Warning', 6)
-			elif units and self.admin_units:  # the region stays that of the units added
-				self.message(f'{counted(len(units), *what)} with "{text}": Add puts the one chosen with those of the region',
-				             'Info', 6)
+			elif units and self.admin_units:
+				self.message(f'{counted(len(units), *what)} with "{text}"{add}', 'Info', 6)
 			else:
 				self.message(f'{counted(len(units), *what)} with "{text}"', 'Info', 4)
 

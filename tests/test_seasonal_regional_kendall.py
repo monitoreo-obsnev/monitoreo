@@ -168,11 +168,11 @@ def test_the_size_of_the_homogeneity_test():
 
 
 def test_many_regions_and_few_years():
-	"""With fewer than 2 years per series the correlations are badly estimated: the test of independent series decides,
+	"""With fewer than 3 years per series the correlations are badly estimated: the test of independent series decides,
 	and finds the regions that go in opposite directions."""
-	flat = trends.combined_rows(_regions((0.0,) * 6, 11), 'annual')['regional'][0]
+	flat = trends.combined_rows(_regions((0.0,) * 6, 17), 'annual')['regional'][0]
 	assert flat['p_homogeneity_corrected'] is None and flat['homogeneous'] == (flat['p_homogeneity'] >= 0.05)
-	assert trends.combined_rows(_regions((0.0,) * 6, 12), 'annual')['regional'][0]['p_homogeneity_corrected'] is not None
+	assert trends.combined_rows(_regions((0.0,) * 6, 18), 'annual')['regional'][0]['p_homogeneity_corrected'] is not None
 	opposite = trends.combined_rows(_regions((0.25,) * 6 + (-0.25,) * 6, 12), 'annual')['regional'][0]
 	assert opposite['homogeneous'] is False and not opposite['significant']
 

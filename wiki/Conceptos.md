@@ -2869,7 +2869,7 @@ tendencia. Con Zᵢ = Sᵢ / √var(Sᵢ) de cada una de las k series (sin la co
 | Columna | Qué es |
 |---|---|
 | `chi2_homogeneity`, `p_homogeneity` | la prueba tal como se publicó, que supone series independientes |
-| `p_homogeneity_corrected` | el mismo estadístico con la correlación de las series, estimada como en `p_corrected` ([Dietz y Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); vacía con menos de 2 años por serie |
+| `p_homogeneity_corrected` | el mismo estadístico con la correlación de las series, estimada como en `p_corrected` ([Dietz y Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); vacía con menos de 3 años por serie |
 | `homogeneous` | `False`, con un **aviso**, si la segunda (o la primera donde está vacía) es menor que `alpha` |
 
 En ese ejemplo p = 0,0006 y 0,001: las regiones son distintas. Cuando lo son, lee la tendencia de cada una en su propia
@@ -2879,10 +2879,14 @@ fila, no la tendencia común ni su pendiente.
   más clara de lo que supone la primera prueba. En simulaciones de 2 regiones y 20 años con una correlación de 0,9, una con
   una tendencia de 2 desviaciones típicas y la otra sin ninguna, la prueba publicada encontró la diferencia en un 20 % de
   los casos y la corregida en un 97 %; sin diferencias, las dos se quedaron en un 5 % o menos.
-- **Pocos años.** La aproximación normal necesita unos 10 años o más. Con menos de 2 años por serie las correlaciones se
-  estiman mal (la prueba corregida no veía diferencias claras y encontraba otras falsas), y decide la publicada.
+- **Pocos años.** La aproximación normal necesita unos 10 años o más. Con menos de 3 años por serie las correlaciones se
+  estiman mal (la prueba corregida no veía diferencias claras), y decide la publicada, que ve poco cuando las series van
+  juntas: con 12 meses de 24 años, una correlación de 0,6 y una tendencia de 2 desviaciones típicas en un solo mes,
+  encontró la diferencia en un 5 % de los casos (con 36 años, la corregida en un 70 %). Así que con 12 meses y menos de 36
+  años, `homogeneous` = `True` dice poco: mira la tendencia de cada mes.
 - **Años correlacionados.** Como Mann-Kendall, supone que cada año es independiente del anterior. Con una autocorrelación de
-  0,3 encuentra diferencias falsas en un 7–23 % de los casos, y con 0,6 en un 20–60 %.
+  0,3 encuentra diferencias falsas en un 10–20 % de los casos, aproximadamente, y con 0,6 en un 25–50 % con 2 a 4 series y
+  en torno al 80 % con 12 (de 25 a 40 años).
 - **Compara lo constantes que son las tendencias (Z), no sus pendientes.** Con la misma pendiente, una región con menos años
   o más ruido tiene una Z menor. `True` tampoco demuestra que sean iguales: con pocos años puede no ver la diferencia.
 - Que una región sea significativa y otra no, no demuestra por sí solo que sean distintas

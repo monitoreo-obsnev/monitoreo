@@ -993,9 +993,10 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 
 COMBINED_MIN = 2  # series (parts of the year or regions) with a trend to combine
 HOMOGENEITY_PIVOT = 1e-6  # series (nearly) identical in their order: no inverse
-HOMOGENEITY_YEARS = 2  # years per series that the homogeneity test needs to estimate their correlations: in simulations with
-# fewer (e.g. 12 series of 12 years, 23 of 25) it misses clear differences (2 to 15 % found, 38 to 100 % by the test of
-# independent series) and finds false ones between series with the same trend (up to 23 %)
+HOMOGENEITY_YEARS = 3  # years per series that the corrected homogeneity test needs to estimate their correlations: in simulations
+# with 2 (12 series of 24 years, half of them with a trend of 2 standard deviations) it found the difference in 32 % of
+# the cases if the series are independent and 53 % with a correlation of 0.6, the published test in 87 and 70 %; with 3,
+# in 87 and 100 % (96 and 98 %), and in one series alone in 70 % with 0.6 (11 %)
 COMBINED_YEARS = 10  # years: with fewer, the covariances of the series, and so p_corrected, are noisy
 
 
