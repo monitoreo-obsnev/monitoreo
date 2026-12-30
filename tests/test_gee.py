@@ -419,8 +419,7 @@ def python(c):
 		                      for b in breaks.BANDS])
 		means = bands.reduceRegion(ee.Reducer.mean(), geom, **args).getInfo()
 		area = ee.Image.pixelArea().divide(1e4)
-		abrupt = img.select('duration_years').subtract(img.select('year_latest')).add(img.select('year')).lte(
-			breaks.ABRUPT_YEARS)
+		abrupt = img.select('shortest').lte(breaks.ABRUPT_YEARS)
 		groups = area.addBands([area.multiply(abrupt), img.select('year'), img.select('year_latest')]).updateMask(
 			kept).reduceRegion(ee.Reducer.sum().repeat(2).group(2, 'year').group(3, 'latest'), geom, **args).getInfo()
 		starts = sorted((g['year'], late['latest'], *g['sum']) for late in groups['groups'] for g in late['groups'])

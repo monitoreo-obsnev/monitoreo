@@ -139,6 +139,25 @@ def test_a_slow_decline_does_not_hide_a_fall_and_a_gap_gives_two_years():
 	assert change((2016, 2017), change_years=[2018, 2020])['kept'] == 1
 	assert change(min_magnitude=0.9)['kept'] == 0
 
+	def pixel(values, **kw):
+		return breaks.image([(y, ee.Image.constant(v if v is not None else 0).updateMask(0 if v is None else 1))
+		                     for y, v in values.items()], **kw).reduceRegion(
+			ee.Reducer.first(), ee.Geometry.Point([-3.5, 37.0]), 30).getInfo()
+	# with fewer than 6 years with a value, no model (Earth Engine gives one, even with a change, to 3 years)
+	for seen in ((1985, 1987, 1988), (1998, 1999, 2005), (1990, 1995, 2000, 2005, 2010)):
+		few = {y: None if y not in seen else 0.8 if y < seen[-1] else 0.3 for y in range(1985, 2015)}
+		assert set(pixel(few).values()) == {None}, seen
+	# a fall that begins in 2011 and is not seen again until 2016: it can have ended in 2012, in 2 years
+	end = pixel({y: 0.8 if y <= 2010 else 0.72 if y == 2011 else None if y < 2016 else 0.32 for y in range(1985, 2027)},
+	            max_duration=3, min_magnitude=0.1)
+	assert (end['kept'], end['year'], end['year_latest'], end['duration_years'], end['shortest']) == (1, 2011, 2011, 6, 2)
+	# a fire whose shrubland is back in 2 years: with the default recovery_threshold, a false decline of decades
+	fire = {y: 0.3 if y in (2006, 2007) else 0.8 for y in range(1985, 2027)}
+	slow = pixel(fire, min_magnitude=0.1)
+	assert slow['duration_years'] > 15 and slow['magnitude'] > -0.2
+	fast = pixel(fire, min_magnitude=0.1, recovery_threshold=1)
+	assert (fast['year'], fast['duration_years']) == (2006, 1) and fast['magnitude'] < -0.45
+
 
 @pytest.mark.ee
 @pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')

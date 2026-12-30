@@ -5676,7 +5676,7 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// breaks.image: the CHANGE_BANDS and 'kept' of the change of each pixel of YEARLY ([[year, image of one band]]) with
+	// breaks.image: the CHANGE_BANDS, 'shortest' and 'kept' of the change of each pixel of YEARLY ([[year, image of one band]]) with
 	// the options O of checkChanges; masked where LandTrendr has no model
 	function changeImage(yearly, o) {
 		var sign = o.direction === 'decrease' ? -1 : 1;  // LandTrendr takes a disturbance as a rise of its first band
@@ -5691,17 +5691,19 @@ var MonitorEO = (function () {
 		args.pvalThreshold = o.pval_threshold;
 		var lt = ee.Algorithms.TemporalSegmentation.LandTrendr(args);
 		var arr = lt.select('LandTrendr');  // rows: year, value, fitted value, is a vertex; a column per year with a value
-		arr = arr.updateMask(arr.arrayLength(1).gte(2));
+		arr = arr.updateMask(arr.arrayLength(1).gte(LANDTRENDR.minObservationsNeeded));  // it fits also 3 years
 		var observed = arr.arraySlice(0, 0, 1);
 		var following = observed.arraySlice(1, 1, null).arrayCat(observed.arraySlice(1, -1, null), 1);
-		var vertices = arr.arrayCat(following, 0).arrayMask(arr.arraySlice(0, 3, 4));
+		var before = observed.arraySlice(1, 0, 1).arrayCat(observed.arraySlice(1, 0, -1), 1);  // the previous one with a value
+		var vertices = arr.arrayCat(following, 0).arrayCat(before, 0).arrayMask(arr.arraySlice(0, 3, 4));
 		vertices = vertices.updateMask(vertices.arrayLength(1).gte(2));
 		var left = vertices.arraySlice(1, 0, -1), right = vertices.arraySlice(1, 1, null);
 		var startYear = left.arraySlice(0, 0, 1), endYear = right.arraySlice(0, 0, 1);
 		var startValue = left.arraySlice(0, 2, 3), endValue = right.arraySlice(0, 2, 3), latest = left.arraySlice(0, 4, 5);
 		var change = endValue.subtract(startValue);  // positive: the disturbance (in the flipped series)
 		var duration = endYear.subtract(startYear);
-		var least = endYear.subtract(latest).add(1);  // the shortest it can have been: without the gap at its start
+		// the shortest it can have been: from the latest year of its start to the year after the last value before its end
+		var least = right.arraySlice(0, 5, 6).subtract(latest).add(2).max(1);
 		var passes = change.gt(0);
 		if (o.min_magnitude) passes = passes.and(change.gte(o.min_magnitude));
 		if (o.max_duration) passes = passes.and(least.lte(o.max_duration));
@@ -5718,16 +5720,16 @@ var MonitorEO = (function () {
 		var failed = passes.not();
 		var inside = failed.eq(0).or(failed.arrayReduce(ee.Reducer.min(), [1]).arrayGet([0, 0]).neq(0));
 		var ranked = startYear.arrayCat(change, 0).arrayCat(duration, 0).arrayCat(startValue, 0).arrayCat(latest, 0)
-			.arrayCat(passes, 0).arrayMask(inside).arraySort(key.arrayMask(inside)).arraySlice(1, 0, 1);
-		var flat = ranked.arrayProject([0]).arrayFlatten([['start', 'change', 'duration', 'pre', 'latest', 'passes']]);
+			.arrayCat(least, 0).arrayCat(passes, 0).arrayMask(inside).arraySort(key.arrayMask(inside)).arraySlice(1, 0, 1);
+		var flat = ranked.arrayProject([0]).arrayFlatten([['start', 'change', 'duration', 'pre', 'latest', 'least', 'passes']]);
 		var magnitude = flat.select('change').multiply(sign), years = flat.select('duration');
 		var out = ee.Image.cat([flat.select('start').add(1).rename('year'), magnitude.rename('magnitude'),
 			years.rename('duration_years'), flat.select('pre').multiply(sign).rename('pre_value'),
-			magnitude.divide(years).rename('rate'), lt.select('rmse').rename('rmse'),
+			magnitude.divide(years).rename('rate'), lt.select('rmse').updateMask(vertices.arrayLength(1).mask()).rename('rmse'),
 			vertices.arrayLength(1).subtract(1).rename('n_segments'), flat.select('latest').rename('year_latest')]).toFloat();
 		// a vertex inside: two segments at least
 		var keep = flat.select('passes').eq(1).and(vertices.arrayLength(1).gte(3));
-		return out.addBands(keep.rename('kept').toFloat());
+		return out.addBands(flat.select('least').rename('shortest').toFloat()).addBands(keep.rename('kept').toFloat());
 	}
 
 	// breaks.split on the image IMG of changeImage: its CHANGE_BANDS, rmse and n_segments on every pixel with a model, the
@@ -5744,7 +5746,7 @@ var MonitorEO = (function () {
 	// vertex, 0 without a change that passes, else the year of its change, those of its gap and whether it is abrupt
 	function changeCodes(img) {
 		var gap = img.select('year_latest').subtract(img.select('year'));
-		var abrupt = img.select('duration_years').subtract(gap).lte(ABRUPT_YEARS);
+		var abrupt = img.select('shortest').lte(ABRUPT_YEARS);
 		var code = img.select('year').toDouble().multiply(1000).add(gap.multiply(10)).add(abrupt);
 		return code.where(img.select('kept').neq(1), 0).where(img.select('n_segments').eq(1), 1).round().rename('class');
 	}
@@ -5798,7 +5800,7 @@ var MonitorEO = (function () {
 				'models with a vertex (pixels with no vertex have no change); give a longer period if the images allow it, or a ' +
 				'p-value of 0.1.');
 		}
-		if (!o.min_magnitude && (o.sort !== 'greatest' || o.max_duration)) {
+		if (!o.min_magnitude && (o.sort !== 'greatest' || o.max_duration || o.change_years)) {
 			out.push(es ? 'Sin un cambio mínimo, el cambio de un píxel puede ser uno pequeño, de su ruido, en lugar del que importa: ' +
 				'escribe el menor cambio que quieres conservar (positivo, en la unidad de la variable).' : 'Without a smallest ' +
 				'change, the change of a pixel may be a small one, of its noise, instead of the one that matters: write the smallest ' +

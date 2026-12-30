@@ -2320,13 +2320,15 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 		raise ValueError('breaks_map needs one window per calendar year: give a season inside the year')
 	col, every = variables.collection(spec, geom, res), variables.unfiltered(spec, geom, res)
 	coverage.filtered_warning(spec, True)
+	if len(years) < breaks.MIN_OBSERVATIONS:  # without the years with no images, or with a part of a sum
+		breaks.check(direction, None, None, len(years))  # its error
 	if len(years) < breaks.SHORT_SERIES:
 		coverage._warn(f'LandTrendr on {len(years)} years: it was built and tested on series of 20 years or more, and with '
 		               f'fewer than {breaks.SHORT_SERIES} its F test refuses many models with a vertex (pixels with no '
 		               'vertex have no change); give a longer period if the images allow it, or a pval_threshold of 0.1',
 		               coverage.BreaksWarning)
-	if not min_magnitude and (sort != 'greatest' or max_duration):
-		chosen = f'sort {sort}' if sort != 'greatest' else f'max_duration {max_duration}'
+	if not min_magnitude and (sort != 'greatest' or max_duration or change_years):
+		chosen = (f'sort {sort}' if sort != 'greatest' else f'max_duration {max_duration}' if max_duration else 'change_years')
 		coverage._warn(f'{chosen} without min_magnitude: '
 		               'the change of a pixel may be a small one, of its noise, instead of the one that matters; give the '
 		               'smallest change to keep (positive, in the unit of the variable)', coverage.BreaksWarning)
@@ -2335,12 +2337,13 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
 	part = f'{path}.part.tif'
 	try:
-		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS + ['kept'])
+		download(img.clipToCollection(regions), grid, part, tile=tile, workers=workers, bands=breaks.BANDS + ['shortest', 'kept'])
 		stack, gt, proj = _read_stack(part)
 	finally:
 		if os.path.exists(part):
 			os.remove(part)
-	got, counts = breaks.split({b: stack[i] for i, b in enumerate(breaks.BANDS + ['kept'])})
+	raw = {b: stack[i] for i, b in enumerate(breaks.BANDS + ['shortest', 'kept'])}
+	got, counts = breaks.split(raw)
 	lt_params = breaks.params(max_segments, recovery_threshold, pval_threshold)
 	no_vertex_share = counts['no_vertex'] / counts['modelled'] if counts['modelled'] else None
 	if no_vertex_share is not None and no_vertex_share > breaks.NO_VERTEX_SHARE:
@@ -2357,7 +2360,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	                                     landtrendr=lt_params, method='LandTrendr, Kennedy et al. 2010, 2018'),
 	                                default=str)}
 	_write_bands(path, got, gt, proj, meta)
-	summary = breaks.summary(got, counts, areas.pixel_ha(grid))
+	summary = breaks.summary(got, counts, areas.pixel_ha(grid), raw['shortest'])
 	if summary['in_a_gap'] and summary['in_a_gap'] >= 0.01 * summary['pixels']:  # a few pixels: only in the summary
 		gaps = [(r['years'], r['pixels']) for r in summary['starts'] if '-' in r['years']]
 		top = ', '.join(y for y, _ in sorted(gaps, key=lambda x: -x[1])[:3])

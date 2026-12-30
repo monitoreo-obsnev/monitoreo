@@ -248,21 +248,24 @@ OTHER_TOOLS = [  # what the assistant does not do, by the words of the request (
 	 'publishing reports for anyone to see (its administrators do it)', WIKI + 'Results-viewer'),
 ]
 ON_FILES = [  # analyses of MonitorEO on files of the user, which the assistant does not have: who does them
-	(r'(muestra|puntos|sample|points)\W.{0,40}(exactitud|precision|accuracy|validar|validate|validation)|'
-	 r'(exactitud|precision|accuracy|validar|validacion|validate|validation)\W.{0,40}\b(mapa|clasificacion|map|classification)\b|'
-	 r'matriz de confusion|confusion matrix|error matrix|olofsson|adjusted area|(superficie|area)s? ajustada',
+	# somebody who assesses a map of their own, not who asks how accurate one of the catalog is
+	(r'\b(evalu|valid|comprob|verific|estim|assess|check|test)\w*\W.{0,50}\b(exactitud|precision|accuracy)\b.{0,50}\b(mapa|clasific|map\b|classif)|'
+	 r'\bvalid(ar|acion|ate|ating|ation)\b.{0,20}\b(mapa|clasificacion|map|classification)\b.{0,60}\b(puntos|muestra|campo|points|sample|field)\b|'
+	 r'\b(accuracy|exactitud) (of|de) (my|mi)\b|'
+	 r'matriz de confusion|confusion matrix|error matrix|olofsson|adjusted areas\b|(superficies|areas) ajustadas\b',
 	 'the command line (or the Python or R package)',
 	 'assessing the accuracy of a map of classes with a stratified sample of points (monitoreo accuracy-sample) and '
 	 'its areas adjusted for the errors of the map (monitoreo adjusted-area)',
 	 WIKI + 'Concepts#accuracy-of-a-map-of-classes-and-adjusted-areas'),
-	(r'(calibr)\w*\W.{0,60}(severidad|severity|\bcbi\b|dnbr|rbr)|(severidad|severity|\bcbi\b|dnbr|rbr)\W.{0,60}calibr',
+	(r'\b(calibr|valid)\w*\W.{0,60}\bcbi\b|calibr\w*\W.{0,60}(severidad|severity|dnbr|rbr)|(severidad|severity|\bcbi\b|dnbr|rbr)\W.{0,60}calibr',
 	 'the command line (or the Python or R package)',
 	 'calibrating the thresholds of the burn severity with field plots (monitoreo calibrate-severity)',
 	 WIKI + 'Concepts#calibrating-the-thresholds-with-field-plots-cbi-or-geocbi'),
 ]
 LANDTRENDR = (  # only for the small models: the big ones have breaks_map
-	r'landtrendr|land trendr|(que|en que|cual) (ano|fecha)\W.{0,60}(cada (pixel|sitio|lugar|zona)|mapa)|'
-	r'(mapa|map)\W.{0,40}\b(ano|year|date|fecha)\b.{0,30}(cambi|caida|perdid|descenso|change|drop|loss|fall|decrease)|'
+	r'landtrendr|land trendr|(que|en que|cual) (ano|fecha)\W.{0,60}cada (pixel|sitio|lugar)|'
+	r'\b(ano|fecha) (del?|de la) ((mayor|ultim[ao]) )?(cambio|caida|perdida|descenso)|'
+	r'\b(year|date) of (the )?((greatest|biggest|largest|last) )?(change|drop|loss|fall|decrease)|'
 	r'(when|which year|what year)\W.{0,60}each (pixel|place|site)',
 	'the command line (or the QGIS plugin, the Earth Engine app, or the Python or R package)',
 	'mapping when and how much each pixel changed, with LandTrendr (monitoreo breaks-map)',
@@ -611,7 +614,8 @@ hides a fire or a felling: for abrupt changes give max_duration 3; for the last 
 years, change_years. Always give min_magnitude with them (positive, in the unit of the variable; e.g. 0.1 of NDVI, NBR \
 or LSWI) and say which you chose: without it a pixel shows its noise. You get its summary: say the years with most \
 area, the abrupt changes apart from the gradual ones, and a year such as 2011-2013 as it is: those pixels had no image \
-between them, and nobody knows which. The first year of a change in autumn, seen in the summers, is the next one. A \
+between them, and nobody knows which. The first year of a change in autumn, seen in the summers, is the next one. In a shrubland that comes back in 2 or 3 \
+years a fire can be lost, or look like a slow decline of decades: for fires there give recovery_threshold 1. A \
 change is not a cause: do not say that it was a fire, a drought or a felling.
 - Three analyses of MonitorEO on files of the user are not in the assistant, but they exist: never say that MonitorEO \
 does not have them, nor send the user to other programs. They are in the command line and the Python and R packages: \

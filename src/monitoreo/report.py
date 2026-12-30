@@ -472,9 +472,10 @@ def _breaks_facts(args, result):
 	if args.get('min_magnitude'):
 		filters.append(f"at least {float(args['min_magnitude']):g} in the unit of the variable")
 	if args.get('max_duration'):
-		filters.append(f"{int(args['max_duration'])} years at most")
+		filters.append(f"{int(args['max_duration'])} year{'s' if int(args['max_duration']) > 1 else ''} at most")
 	if args.get('change_years'):
-		filters.append('started from {} to {}'.format(*args['change_years']))
+		a, b = args['change_years']
+		filters.append(f'started in {a}' if a == b else f'started from {a} to {b}')
 	lt = result.get('landtrendr') or breaks.params(args.get('max_segments') or breaks.MAX_SEGMENTS, args.get(
 		'recovery_threshold') or breaks.RECOVERY_THRESHOLD, args.get('pval_threshold') or breaks.PVAL_THRESHOLD)
 	facts = [('Method', 'LandTrendr on each pixel: straight segments fitted to the value of each year, joined at '

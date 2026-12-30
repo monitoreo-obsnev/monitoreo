@@ -91,6 +91,13 @@ def test_the_app_checks_and_sums_the_changes_as_the_package():
 	assert out['quiet'] == []
 
 
+@node
+def test_the_years_without_a_smallest_change_give_a_warning():
+	script = CORE.replace('quiet: mo.changeWarnings({sort: \'greatest\', max_duration: null,',
+	                      'quiet: mo.changeWarnings({sort: \'greatest\', change_years: [2005, 2010], max_duration: null,')
+	assert 'noise' in _node(script, {'checks': [], 'groups': GROUPS})['quiet'][0]
+
+
 STEPS = r"""
 function rowWith(label) {
 	return find(controls, 'Panel', function (w) {

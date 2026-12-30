@@ -3459,11 +3459,11 @@ aplican antes de elegir, de modo que un píxel cuyo mayor cambio no pasa puede d
   los mapas de cambio de [LT-GEE](https://emapr.github.io/LT-GEE/working-with-outputs.html);
 - `max_duration`: solo los cambios que duran como mucho esos años; `3` deja los bruscos;
 - `change_years`: solo los que empiezan entre dos años, p. ej. `[2012, 2020]`;
-- `min_magnitude`: solo los de al menos ese tamaño. Dalo con los otros tres: sin él, el cambio más rápido o el último de
-  un píxel suele ser su ruido, y un aviso lo dice.
+- `min_magnitude`: solo los de al menos ese tamaño. Dalo con los otros tres: sin él, el cambio de un píxel que
+  encuentran es a menudo su ruido, y un aviso lo dice.
 
-Donde las imágenes tienen un hueco, las herramientas conceden el beneficio de la duda: un cambio pasa `max_duration` si
-pudo ser así de corto, y `change_years` si alguno de los años en que pudo empezar está entre ellos.
+Donde las imágenes tienen un hueco, al principio o al final de un cambio, las herramientas conceden el beneficio de la
+duda: un cambio pasa `max_duration`, y cuenta como brusco en el resumen, si pudo ser así de corto, y `change_years` si alguno de los años en que pudo empezar está entre ellos.
 
 El resumen da las hectáreas por el año en que empieza el cambio, los **bruscos** (3 años como mucho) aparte de los
 **graduales**, porque el año de un descenso lento (el vértice donde empieza una recta de muchos años) dice mucho menos
@@ -3484,6 +3484,11 @@ píxeles quemados no tenía vértice, y su «mayor cambio» era una recta lenta 
 20 años o más). `recovery_threshold` (1: se admite una recuperación de un año) y `pval_threshold` (p. ej. 0,1) relajan
 los dos filtros (`--recovery-threshold` y `--pval-threshold` en la línea de comandos); mira la banda `n_segments` al
 cambiarlos.
+
+**Una recuperación rápida puede dar también un falso cambio gradual**, sin ningún aviso. En una serie de 1985 a 2026
+inventada para esta prueba, en 0,8 salvo 0,3 en 2006 y 2007, el `recovery_threshold` por defecto (0,25) da un descenso de
+0,13 en 22 años desde 1986, y con `max_duration` 3 el píxel no tiene cambio; con 1, la caída de 2006, de 0,5 en un año.
+Para los incendios de matorrales, calcula también el mapa con `recovery_threshold` 1 y compáralos.
 
 **Un cambio no es una perturbación**: todo píxel tiene un mayor cambio, también el ruido de uno sin perturbar.
 `min_magnitude` (positivo, en la unidad de la variable, p. ej. 0,1 de NDVI) deja solo los cambios de al menos ese

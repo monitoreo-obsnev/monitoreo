@@ -1457,8 +1457,11 @@ mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, me
                                direction = direction, min_magnitude = min_magnitude,
                                max_segments = as.integer(max_segments), recovery_threshold = recovery_threshold,
                                pval_threshold = pval_threshold, sort = sort,
-                               max_duration = if (is.null(max_duration)) NULL else as.integer(max_duration),
-                               change_years = if (is.null(change_years)) NULL else as.list(as.integer(change_years)),
+                               max_duration = if (is.null(max_duration)) NULL else max_duration,
+                               # whole years as integers; 2012.5 as it is, for its error
+                               change_years = if (is.null(change_years)) NULL else lapply(change_years, function(y) {
+                                 if (is.numeric(y) && y == round(y)) as.integer(y) else y
+                               }),
                                path = if (is.null(path)) NULL else path.expand(path), where = where,
                                collection = collection, band = band))
 }

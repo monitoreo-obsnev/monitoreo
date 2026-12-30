@@ -24,10 +24,10 @@ the greatest change (SORTS: or the fastest, or the newest), among those that pas
 The filters, as those of the change maps of LandTrendr (LT-GEE, Kennedy et al. 2018), keep only the segments of at least
 min_magnitude, that last at most max_duration years (an abrupt change apart from a gradual one: a pixel with a slow
 decline of 15 years and a fire has the decline as its greatest change, which hides the fire) and that start in
-change_years (the first and the last). They are applied to every segment before one is chosen (LT-GEE's examples filter
-the segment already chosen, and lose the fire of that pixel). They leave out only what surely fails them: in a gap, the
-duration is the shortest it can have had, duration_years - (year_latest - year), and the change passes change_years if
-any year from year to year_latest does.
+change_years (the first and the last). They are applied to every segment before one is chosen. They leave out only what
+surely fails them: in a gap of the images, at the start or at the end of the change, the duration is the shortest it can
+have had (it started in year_latest, and ended the year after the last value before its end), and the change passes
+change_years if any year from year to year_latest does.
 
 A pixel without a change in that direction, or with fewer than MIN_OBSERVATIONS years with a value, has no value. A
 pixel whose model has no vertex inside the period (one segment: a straight line from its first year to its last) has
@@ -37,8 +37,9 @@ slow loss over the whole period. Its bands rmse and n_segments (1) are kept, its
 the models whose F test has a p-value below PVAL_THRESHOLD, and refuses a recovery faster than 1 / RECOVERY_THRESHOLD
 years (Kennedy et al. 2018, table 1: 0.25, a recovery of 4 years at least): with few years (fewer than SHORT_SERIES,
 LandTrendr was built and tested on series of 20 years or more) or a fast recovery (a Mediterranean shrubland after a
-fire), every model with a vertex may be refused, and the pixel keeps the line. recovery_threshold (1: a recovery of
-a year allowed) and pval_threshold (e.g. 0.1) relax them. A
+fire), every model with a vertex may be refused, and the pixel keeps the line; or the model kept may smooth the fire into
+a slow and small decline of many years, a false gradual change. recovery_threshold (1: a recovery of a year allowed) and
+pval_threshold (e.g. 0.1) relax them. A
 change is not a disturbance: LandTrendr finds the greatest segment of every pixel, also of the noise of an undisturbed
 one. Give min_magnitude (in the unit of the variable, as a positive number) to keep only the changes at least that big
 (e.g. the NDVI loss of a fire, 0.1 or more), and see its distribution over an undisturbed area (as the control ring of
@@ -157,9 +158,11 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
           recovery_threshold=RECOVERY_THRESHOLD, pval_threshold=PVAL_THRESHOLD, sort='greatest', max_duration=None,
           change_years=None):
 	"""ee.Image of the BANDS of the change in DIRECTION of each pixel of YEARLY ([(year, ee.Image of one band, the value
-	of that year)]) with LandTrendr (see the module), and the band 'kept': 1 where the pixel has one that passes
+	of that year)]) with LandTrendr (see the module), the band 'shortest' (the fewest years that the change can have lasted,
+	which is duration_years without a gap of the images) and the band 'kept': 1 where the pixel has one that passes
 	MIN_MAGNITUDE, MAX_DURATION and CHANGE_YEARS and starts at a vertex inside the period (the model has 2 segments or
-	more), else 0 (see split); of several, the one of SORT (SORTS). Masked where LandTrendr has no model."""
+	more), else 0 (see split); of several, the one of SORT (SORTS). Masked where LandTrendr has no model or the pixel has
+	fewer than MIN_OBSERVATIONS years with a value (Earth Engine fits a line, or even a change, to 3 of them)."""
 	sign = -1 if direction == 'decrease' else 1  # LandTrendr takes a disturbance as a rise of its first band
 	col = ee.ImageCollection.fromImages([
 		ee.Image(img).multiply(sign).rename('value').toFloat().set('system:time_start',
@@ -168,11 +171,12 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
 	lt = ee.Algorithms.TemporalSegmentation.LandTrendr(timeSeries=col, **params(max_segments, recovery_threshold,
 	                                                                                 pval_threshold))
 	arr = lt.select('LandTrendr')  # rows: year, value, fitted value, is a vertex; a column per year with a value
-	arr = arr.updateMask(arr.arrayLength(1).gte(2))
+	arr = arr.updateMask(arr.arrayLength(1).gte(MIN_OBSERVATIONS))
 	observed = arr.arraySlice(0, 0, 1)
 	following = observed.arraySlice(1, 1, None).arrayCat(observed.arraySlice(1, -1, None), 1)  # the next year with a value
+	before = observed.arraySlice(1, 0, 1).arrayCat(observed.arraySlice(1, 0, -1), 1)  # and the one before
 	is_vertex = arr.arraySlice(0, 3, 4)
-	vertices = arr.arrayCat(following, 0).arrayMask(is_vertex)
+	vertices = arr.arrayCat(following, 0).arrayCat(before, 0).arrayMask(is_vertex)
 	vertices = vertices.updateMask(vertices.arrayLength(1).gte(2))  # a pixel with a model: one segment at least
 	left, right = vertices.arraySlice(1, 0, -1), vertices.arraySlice(1, 1, None)
 	start_year, end_year = left.arraySlice(0, 0, 1), right.arraySlice(0, 0, 1)
@@ -180,7 +184,8 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
 	latest = left.arraySlice(0, 4, 5)
 	change = end_value.subtract(start_value)  # positive: the disturbance (in the flipped series)
 	duration = end_year.subtract(start_year)
-	least = end_year.subtract(latest).add(1)  # the shortest it can have been: duration, without the gap at its start
+	# the shortest it can have been: from the latest year of its start to the year after the last value before its end
+	least = right.arraySlice(0, 5, 6).subtract(latest).add(2).max(1)
 	passes = change.gt(0)  # a change in the direction of the disturbance
 	if min_magnitude:
 		passes = passes.And(change.gte(float(min_magnitude)))
@@ -198,8 +203,8 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
 		key = change.toDouble().multiply(-1)
 	order = passes.Not().arrayCat(key, 0)
 	ranked = _first(start_year.arrayCat(change, 0).arrayCat(duration, 0).arrayCat(start_value, 0).arrayCat(latest, 0)
-	                .arrayCat(passes, 0), order)
-	flat = ranked.arrayProject([0]).arrayFlatten([['start', 'change', 'duration', 'pre', 'latest', 'passes']])
+	                .arrayCat(least, 0).arrayCat(passes, 0), order)
+	flat = ranked.arrayProject([0]).arrayFlatten([['start', 'change', 'duration', 'pre', 'latest', 'least', 'passes']])
 	magnitude = flat.select('change').multiply(sign)
 	duration_years = flat.select('duration')
 	out = ee.Image.cat([
@@ -208,12 +213,12 @@ def image(yearly, direction='decrease', min_magnitude=None, max_segments=MAX_SEG
 		duration_years.rename('duration_years'),
 		flat.select('pre').multiply(sign).rename('pre_value'),
 		magnitude.divide(duration_years).rename('rate'),
-		lt.select('rmse').rename('rmse'),
+		lt.select('rmse').updateMask(vertices.arrayLength(1).mask()).rename('rmse'),  # 0 where there is no model
 		vertices.arrayLength(1).subtract(1).rename('n_segments'),
 		flat.select('latest').rename('year_latest'),
 	]).toFloat()
 	keep = flat.select('passes').eq(1).And(vertices.arrayLength(1).gte(3))  # a vertex inside: two segments at least
-	return out.addBands(keep.rename('kept').toFloat())
+	return out.addBands(flat.select('least').rename('shortest').toFloat()).addBands(keep.rename('kept').toFloat())
 
 
 def _first(segments, order):
@@ -243,19 +248,20 @@ def years_label(year, latest):
 	return f'{int(year)}' if not latest > year else f'{int(year)}-{int(latest)}'
 
 
-def summary(out, counts, pixel_ha=None):
-	"""The summary of the bands OUT and the COUNTS of split: {'pixels' (with a change), 'years': {year: those whose
+def summary(out, counts, pixel_ha=None, shortest=None):
+	"""The summary of the bands OUT and the COUNTS of split (SHORTEST: the band of image, else the duration without the gap
+	at its start): {'pixels' (with a change), 'years': {year: those whose
 	change starts that year at the earliest}, 'magnitude_median', 'abrupt_share' (those of duration_years 1),
 	'modelled', 'no_vertex', 'no_vertex_share'} and, with the years in a gap as 2011-2013 (years_label), 'starts':
-	[{'years', 'pixels', 'abrupt', 'gradual'}] (abrupt: of ABRUPT_YEARS at most, without the gap at their start; the
-	others gradual), their totals 'abrupt' and 'gradual', 'abrupt_max_years' and 'in_a_gap' (the pixels whose year is
+	[{'years', 'pixels', 'abrupt', 'gradual'}] (abrupt: those that can have lasted ABRUPT_YEARS
+	at most; the others gradual), their totals 'abrupt' and 'gradual', 'abrupt_max_years' and 'in_a_gap' (the pixels whose year is
 	one of several). With PIXEL_HA, the hectares of a pixel, 'ha' too, and in each of 'starts' (with
 	abrupt_ha and gradual_ha)."""
 	import numpy as np
 	have = np.isfinite(out['year'])
 	n = int(have.sum())
 	year, latest = out['year'][have].astype(int), out['year_latest'][have].astype(int)
-	abrupt = out['duration_years'][have] - (latest - year) <= ABRUPT_YEARS
+	abrupt = (out['duration_years'][have] - (latest - year) if shortest is None else shortest[have]) <= ABRUPT_YEARS
 	starts = []
 	for a, b in sorted(set(zip(year.tolist(), latest.tolist()))):
 		these = (year == a) & (latest == b)

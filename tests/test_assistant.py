@@ -1068,10 +1068,17 @@ def test_the_analyses_on_files_and_landtrendr_are_known():
 		assert assistant.other_tool(text) is None, text
 		assert 'breaks-map' in assistant.other_tool(text, big=False)[1], text
 	for text in ('Mapa del NDVI del año 2020', 'Serie del LSWI de cada año', 'Map of the NDVI in the year 2020',
-	             '¿Cuándo hay imágenes de Landsat?', 'Un mapa de la severidad del incendio', 'Trend map of the NDVI'):
+	             '¿Cuándo hay imágenes de Landsat?', 'Un mapa de la severidad del incendio', 'Trend map of the NDVI',
+	             '¿Qué precisión tiene el mapa de CORINE?', 'What is the accuracy of the land cover map of ESA?',
+	             'Serie del NDVI en los puntos de muestreo, con buena precisión', '¿De qué año es el mapa de CORINE?',
+	             'NDVI en un área ajustada al perímetro del incendio', '¿En qué año hay menos nieve? Haz un mapa',
+	             'Mapa del NDVI del año 2020 y su cambio respecto a 2010'):
 		assert assistant.other_tool(text, big=False) is None, text
 	for text, command in (('Quiero validar el mapa de severidad con puntos', 'accuracy-sample'),
 	                      ('Accuracy of my land cover map with a confusion matrix', 'adjusted-area'),
+	                      ('¿Puedo comprobar la exactitud de mi mapa de clases?', 'accuracy-sample'),
+	                      ('How do I assess the accuracy of a classification?', 'accuracy-sample'),
+	                      ('Validar los umbrales con mis parcelas CBI', 'calibrate-severity'),
 	                      ('Calibrar los umbrales de severidad con mis parcelas CBI', 'calibrate-severity')):
 		name, what, url = assistant.other_tool(text)
 		assert 'command line' in name and command in what and '#' in url, text

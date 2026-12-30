@@ -310,7 +310,7 @@
 				'o ninguno',
 			changeSegments: 'Segmentos como mucho', changeRecovery: 'Umbral de recuperación', changePval: 'Valor p como mucho',
 			changeOptionsNote: 'Opciones de LandTrendr. Umbral de recuperación 0,25: rechaza una recuperación en menos de 4 años ' +
-				'(1: la acepta en uno, como la de un matorral). Valor p 0,05: con pocos años, 0,1 conserva más cambios, y más falsos.',
+				'(1: la acepta en uno, como la de un matorral, cuyo incendio puede perderse o salir como un descenso lento). Valor p 0,05: con pocos años, 0,1 conserva más cambios, y más falsos.',
 			changeSeason: 'El mapa de cambios necesita una temporada dentro del año natural (un valor por año)',
 			changeYear: 'Primer año del cambio', changeAbrupt: 'Brusco, 3 años como mucho (ha)', changeGradual: 'Gradual, más de ' +
 				'3 años (ha)', changeLegend: 'primer año del cambio de cada píxel; sin color, sin cambio',
@@ -792,7 +792,7 @@
 				'(YYYY), or neither',
 			changeSegments: 'Segments at most', changeRecovery: 'Recovery threshold', changePval: 'p-value at most',
 			changeOptionsNote: 'Options of LandTrendr. Recovery threshold 0.25: it refuses a recovery in fewer than 4 years (1: ' +
-				'it accepts one of a year, as that of a shrubland). p-value 0.05: with few years, 0.1 keeps more changes, and ' +
+				'it accepts one of a year, as that of a shrubland, whose fire can be lost or look like a slow decline). p-value 0.05: with few years, 0.1 keeps more changes, and ' +
 				'more false ones.',
 			changeSeason: 'The change map needs a season inside the calendar year (one value per year)',
 			changeYear: 'First year of the change', changeAbrupt: 'Abrupt, 3 years at most (ha)', changeGradual: 'Gradual, more ' +

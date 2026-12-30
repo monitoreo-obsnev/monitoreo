@@ -671,7 +671,7 @@ HELP = {
 		'than an abrupt fall of the same pixel and hide it: then use <b>The fastest</b>, or a limit of years.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
 	'change_duration':
 		'<p>Only the changes that last at most these years. 3 keeps the abrupt ones (a fire, a felling, a '
-		'windthrow) and leaves out the gradual ones (a dieback, a drought of several years). A change that starts '
+		'windthrow) and leaves out the gradual ones (a dieback, a drought of several years). A change that starts or ends '
 		'in a gap of the images counts with the shortest duration that it can have.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
 	'change_years':
 		'<p>Only the changes that start in these years, both included, e.g. 2012 and 2016 for a drought or a pest '
@@ -684,7 +684,8 @@ HELP = {
 	'change_recovery':
 		'<p>LandTrendr refuses a model with a recovery faster than 1 / this number of years: 0.25, 4 years at '
 		'least. Where the vegetation comes back sooner (a shrubland after a fire), 1 accepts a recovery of one '
-		'year; otherwise the pixel keeps a straight line, without a change.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+		'year; otherwise the pixel keeps a straight line, without a change, or its fire looks like a slow and small decline '
+		'of many years.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
 	'change_pval':
 		'<p>A model with vertices is kept if the p-value of its F test is this one at most (0.05). With few years, '
 		'0.1 keeps more changes, and more false ones.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),

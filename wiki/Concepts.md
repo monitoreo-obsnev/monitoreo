@@ -3404,11 +3404,11 @@ all of them apply before the choice, so that a pixel whose greatest change does 
   change maps of [LT-GEE](https://emapr.github.io/LT-GEE/working-with-outputs.html);
 - `max_duration`: only the changes that last this many years at most; `3` leaves the abrupt ones;
 - `change_years`: only those that start between two years, e.g. `[2012, 2020]`;
-- `min_magnitude`: only those at least that big. Give it with the other three: without it, the fastest or the newest
-  change of a pixel is usually its noise, and a warning says so.
+- `min_magnitude`: only those at least that big. Give it with the other three: without it, the change of a pixel that
+  they find is often its noise, and a warning says so.
 
-Where the images have a gap, the tools give the benefit of the doubt: a change passes `max_duration` if it can have been
-that short, and `change_years` if one of the years in which it can have started is among them.
+Where the images have a gap, at the start or at the end of a change, the tools give the benefit of the doubt: a change
+passes `max_duration`, and counts as abrupt in the summary, if it can have been that short, and `change_years` if one of the years in which it can have started is among them.
 
 The summary gives the hectares by the year in which the change starts, the **abrupt** ones (3 years at most) apart from
 the **gradual** ones, as the year of a slow decline (the vertex where a line of many years begins) says much less than
@@ -3428,6 +3428,11 @@ the pixels with a model, or when the period has fewer than 15 years (LandTrendr 
 years or more). `recovery_threshold` (1: a recovery of a year allowed) and `pval_threshold` (e.g. 0.1) relax both
 filters (`--recovery-threshold` and `--pval-threshold` in the command line); look at the band `n_segments` after a
 change of them.
+
+**A fast recovery can also give a false gradual change**, with no warning. In a series of 1985 to 2026 made up for this
+test, at 0.8 except for 0.3 in 2006 and 2007, the default `recovery_threshold` (0.25) gives a decline of 0.13 in 22 years
+from 1986, and with `max_duration` 3 the pixel has no change; with 1, the fall of 2006, of 0.5 in one year. For the fires
+of shrublands, compute the map with `recovery_threshold` 1 too and compare them.
 
 **A change is not a disturbance**: every pixel has a greatest change, also the noise of an undisturbed one.
 `min_magnitude` (positive, in the unit of the variable, e.g. 0.1 of NDVI) keeps only the changes at least that big;
