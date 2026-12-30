@@ -135,7 +135,7 @@ Landsat 7 after 2003: quality {"landsat7": true} also uses the images of Landsat
 corrector (2003-05-31), each with stripes without data (about 22 % of the scene): more images in cloudy places, and
 images from 2012-05-05 to 2013-03-18, between Landsat 5 and Landsat 8 (a period there is an error without it); a
 condition of where on Landsat in those days needs its own quality {"landsat7": true}. "gap": only 2011-11-18 to
-2013-03-17. "fill": only in the steps that Landsat 5, 8 and 9 see on less than 80 % of the region.
+2013-03-17. "fill": only in the steps that Landsat 5, 8 and 9 see on less than 80 % of the region (LST: until 2019).
 Steps that see only part of the region (clouds, few images): anomalies, trend_table, compare_series and
 recovery_metrics leave out those under 80 % of the coverage of the best step, with a warning and partial_steps: tell
 the user; time_series only warns. min_coverage (also export_time_series_to_drive): another fraction, of all the pixels

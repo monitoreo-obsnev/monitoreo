@@ -22195,11 +22195,12 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.fillable: those of STEPS of the variable of Landsat E that quality landsat7 'fill' may fill: after the failure
-	// of the scan line corrector and until the last image of Landsat 7, or, for the LST, until the end of LANDSAT7_LST
-	function fillable(e, steps) {
+	// of the scan line corrector and until the last image of Landsat 7, or, for the LST, until the end of LANDSAT7_LST (unless
+	// EVERY)
+	function fillable(e, steps, every) {
 		return steps.filter(function (st) {
 			return st[1] > LANDSAT7.slc_failure && st[0] <= LANDSAT7_LAST &&
-				(e.index !== 'LST' || iso(addDays(date(st[1]), -1)) <= LANDSAT7_LST);
+				(every || e.index !== 'LST' || iso(addDays(date(st[1]), -1)) <= LANDSAT7_LST);
 		});
 	}
 
@@ -23369,6 +23370,10 @@ var MonitorEO = (function () {
 		s.quality.landsat7_steps = found.map(function (x) { return [x[0], x[1]]; });
 		used(s);
 		filledWarning(s, found);
+		if (found.late) {  // coverage.unfilled_warning
+			noteWarning('The LST does not take the images of Landsat 7 after ' + LANDSAT7_LST + ' (quality landsat7: fill): since then ' +
+				'it passes earlier each year, when the surface has warmed less, so they would add a false cooling.');
+		}
 	}
 	// The steps (of STEPS, default those of S) already asked for, or an Error with what filled needs (fill), which the panel computes before trying again
 	function knownFill(s, region, steps) {
@@ -23386,8 +23391,10 @@ var MonitorEO = (function () {
 		var asked = steps, kind = guessStep(fillSteps(s, steps));
 		var alone = fillSteps(s, steps).length === 1;  // nothing to compare it with: the whole region
 		steps = fillable(entryOf(s), fillSteps(s, steps));
+		var late = fillable(entryOf(s), fillSteps(s, asked), true).length > steps.length;
 		function end(found) {
 			found.step = kind;
+			found.late = late;
 			FILLED[key] = found;
 			withNotes(noted, function () { noteFill(s, found); });
 			done(null);
@@ -24060,7 +24067,8 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.LANDSAT_HOUR: the minutes between the passes of Landsat 5 and 7 and those of Landsat 8, by year (below 0:
-	// earlier); and those from which hourWarning warns, between the means of two periods and between two years of one
+	// earlier); and those from which hourWarning warns: between the means of two periods or along the trend of one, and between
+	// two years of one
 	var LANDSAT_HOUR = {
 		LT05: {1984: -31, 1985: -31, 1986: -37, 1987: -34, 1988: -29, 1989: -33, 1990: -40, 1991: -37, 1992: -37,
 			1993: -38, 1994: -42, 1995: -54, 1996: -46, 1997: -29, 1998: -22, 1999: -22, 2000: -23, 2001: -20,
@@ -24069,7 +24077,7 @@ var MonitorEO = (function () {
 		LE07: {1999: -7, 2000: -9, 2001: -11, 2002: -12, 2003: -11, 2004: -11, 2005: -11, 2006: -10, 2007: -10,
 			2008: -10, 2009: -10, 2010: -8, 2011: -6, 2012: -5, 2013: -4, 2014: -3, 2015: 0, 2016: 2, 2017: 3,
 			2018: -1, 2019: -11, 2020: -29, 2021: -57, 2022: -92, 2023: -129}};
-	var HOUR_OF_PERIODS = 20, HOUR_OF_YEARS = 25;
+	var HOUR_OF_PERIODS = 15, HOUR_OF_YEARS = 25;
 
 	// coverage.is_landsat_lst
 	function isLandsatLst(e) {
@@ -24082,7 +24090,8 @@ var MonitorEO = (function () {
 	// coverage.landsat_hours: [[year, the mean minutes between the images of Landsat and those of Landsat 8]] of the years of
 	// PERIOD (with SEASON) of the entry E, read with QUALITY; by its ID, its images are those of any day
 	function landsatHours(e, period, season, quality) {
-		var found = e.custom ? ((CATALOG.coverage || {}).landsat7 || []).filter(function (p) { return p[0] === e.col; }) :
+		var known = e.custom ? ((CATALOG.coverage || {}).landsat7 || []).filter(function (p) { return p[0] === e.col; }) : null;
+		var found = known ? (known.length ? known : [[e.col, null, null]]) :
 			coverageParts(e, landsat7Mode(quality) === 'fill' ? null : quality) || [];
 		var out = [];
 		windows(period, season).forEach(function (w) {
@@ -24109,21 +24118,39 @@ var MonitorEO = (function () {
 		if (!isLandsatLst(e)) return null;
 		var hours = periods.map(function (p) { return landsatHours(e, p, season, quality); }).filter(function (h) { return h.length; });
 		if (!hours.length) return null;
-		var two = hours.length > 1, sides = two ? hours.slice(0, 2).map(function (h) {
-			var first = h[0][0], last = h[h.length - 1][0];
-			return {mean: h.reduce(function (t, x) { return t + x[1]; }, 0) / h.length, first: first,
-				label: h.length > 1 ? first + '-' + last : String(first), hours: h};
-		}) : hours[0].map(function (x) { return {mean: x[1], first: x[0], label: String(x[0]), hours: [x]}; });
-		sides.sort(function (a, b) { return a.mean - b.mean || a.first - b.first; });
-		var early = sides[0], late = sides[sides.length - 1], minutes = pyRound(late.mean - early.mean, 0);
-		if (minutes < (two ? HOUR_OF_PERIODS : HOUR_OF_YEARS)) return null;
-		var old = early.hours.reduce(function (m, x) { return x[1] < m[1] ? x : m; })[0] < 2000;  // Landsat 5; else Landsat 7
-		return 'The satellites of Landsat did not always pass at the same hour: the images of ' + early.label + ' are about ' +
-			minutes + ' minutes earlier than those of ' + late.label + ' (' + (old ? 'the orbit of Landsat 5 drifted' :
-			'the orbit of Landsat 7 drifts since 2017') + '). The surface warms along the morning, by several degrees an hour in ' +
-			'summer, so part of the change, a false ' + (early.first < late.first ? 'warming' : 'cooling') + ', comes from the ' +
-			'hour, not from the surface. Compare it with the change of a nearby control area of the same land cover (bare soil ' +
-			'warms faster than vegetation), ' + (old ? 'or begin in 2000' : 'or leave out the images of Landsat 7 after 2019') + '.';
+		function mean(values) { return values.reduce(function (t, v) { return t + v; }, 0) / values.length; }
+		function col(h, k) { return h.map(function (x) { return x[k]; }); }
+		function label(h) { return h.length > 1 ? h[0][0] + '-' + h[h.length - 1][0] : String(h[0][0]); }
+		var low, high, moved = 0, enough;  // the sides: {mean, x: their mean year, h: their hours}
+		function by(a, b) { return a.mean - b.mean || a.h[0][0] - b.h[0][0]; }
+		if (hours.length > 1) {
+			var sides = hours.slice(0, 2).map(function (h) { return {mean: mean(col(h, 1)), x: mean(col(h, 0)), h: h}; }).sort(by);
+			low = sides[0];
+			high = sides[1];
+			moved = (high.mean - low.mean) * (high.x > low.x ? 1 : high.x < low.x ? -1 : 0);
+			enough = pyRound(high.mean - low.mean, 0) >= HOUR_OF_PERIODS;
+		} else {
+			var h = hours[0], years = h.map(function (x) { return {mean: x[1], h: [x]}; }).sort(by);
+			low = years[0];
+			high = years[years.length - 1];
+			var x = mean(col(h, 0)), y = mean(col(h, 1)), square = 0, both = 0;
+			h.forEach(function (p) {
+				square += (p[0] - x) * (p[0] - x);
+				both += (p[0] - x) * (p[1] - y);
+			});
+			moved = square ? both / square * (Math.max.apply(null, col(h, 0)) - Math.min.apply(null, col(h, 0))) : 0;
+			if (pyRound(Math.abs(moved), 0) < HOUR_OF_PERIODS) moved = 0;
+			enough = moved || pyRound(high.mean - low.mean, 0) >= HOUR_OF_YEARS;
+		}
+		if (!enough) return null;
+		var old = low.h.reduce(function (m, x) { return x[1] < m[1] ? x : m; })[0] < 2012;  // Landsat 5; else Landsat 7
+		return 'The satellites of Landsat did not always pass at the same hour: the images of ' + label(low.h) + ' are about ' +
+			pyRound(high.mean - low.mean, 0) + ' minutes earlier than those of ' + label(high.h) + ' (' + (old ?
+				'the orbit of Landsat 5 drifted' : 'the orbit of Landsat 7 drifts since 2017') + '). The surface warms along the ' +
+			'morning, by several degrees an hour in summer, so part of the change' + (moved ? ', a false ' + (moved > 0 ? 'warming' :
+				'cooling') + ' over the years,' : '') + ' comes from the hour, not from the surface. Compare it with the change of a ' +
+			'nearby control area of the same land cover (bare soil warms faster than vegetation), ' + (old ?
+				'or use the years from 2013, with Landsat 8 and 9 alone' : 'or leave out the images of Landsat 7 after 2019') + '.';
 	}
 
 	// coverage.ORBIT_DRIFT: Terra and Aqua no longer keep the hour of their passes: 'last' year that keeps it, and the
@@ -29175,7 +29202,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -29358,7 +29385,7 @@ var MonitorEO = (function () {
 			topographic: 'correcci\u00f3n topogr\u00e1fica SCS+C de Landsat (monta\u00f1a: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar tambi\u00e9n Landsat 7 despu\u00e9s de 2003 (con franjas sin datos)',
-			landsat7All: 'todas sus im\u00e1genes', landsat7Fill: 'solo en los pasos que los dem\u00e1s ven a medias (menos del 80 %)',
+			landsat7All: 'todas sus im\u00e1genes', landsat7Fill: 'solo en los pasos que los dem\u00e1s ven a medias (menos del 80 %; con la LST, hasta 2019)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
 			minCoverage: 'Pasos que ven solo una parte de la regi\u00f3n', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
 			minCoverageOf: 'menos del %s % de la regi\u00f3n, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
@@ -29847,7 +29874,7 @@ var MonitorEO = (function () {
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
-			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %)',
+			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %; for the LST, until 2019)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
 			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
 			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',

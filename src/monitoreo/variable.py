@@ -39,7 +39,7 @@ interannual over period and season (see composite). Other keys:
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
                      corrector, or 'fill', only those of the steps that Landsat 5, 8 and 9 see on less than 80 % of the
-                     region (see filled), or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
+                     region (see filled; for the LST, until 2019), or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
                      sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
@@ -98,16 +98,21 @@ LANDSAT7_GAP_TEXT = (f"the images of Landsat 7 of {sensors.LANDSAT7['gap'][0]} t
                      f"({sensors.LANDSAT7['slc_failure']}), with stripes without data (about 22 % of each scene)")
 
 
-def landsat7_text(quality):
-	"""What quality landsat7 of QUALITY adds (LANDSAT7_TEXT or LANDSAT7_GAP_TEXT), or None."""
+def landsat7_text(quality, entry=None):
+	"""What quality landsat7 of QUALITY adds (LANDSAT7_TEXT or LANDSAT7_GAP_TEXT) to the variable ENTRY, or None."""
 	mode = sensors.landsat7_mode(quality)
 	if mode == 'fill':
 		steps = quality.get(sensors.LANDSAT7_STEPS)
 		which = 'in the steps' if steps is None else 'in no step, as there is none' if not steps else 'in ' + ', '.join(
 			f'{a} to {(dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()}'
 			for a, b in sensors.filled_spans(steps, sensors.LANDSAT7['slc_failure'])) + ', the steps'
+		if (entry or {}).get('index') == 'LST':  # coverage.fillable
+			which = which.replace('step', f'step until {sensors.LANDSAT7_LST}', 1) if steps == [] else which
+			end = f'; for the LST, none after {sensors.LANDSAT7_LST}, as Landsat 7 passes earlier since then'
+		else:
+			end = ''
 		return (f'{LANDSAT7_TEXT}, only {which} that Landsat 5, 8 and 9 see on less than {sensors.LANDSAT7_FILL:.0%} of the '
-		        'region')
+		        f'region{end}')
 	return LANDSAT7_GAP_TEXT if mode == 'gap' else LANDSAT7_TEXT if mode else None
 
 
@@ -949,7 +954,7 @@ def filled(spec, region, steps=None, step=None):
 		step = spec.get('temporal') if spec.get('temporal') in ('annual', 'monthly', '16-day') else 'annual'
 		steps = timeseries.bins(spec, step)
 	alone = len(steps) == 1  # nothing to compare it with: the whole region
-	steps = coverage.fillable(entry, steps)
+	asked, steps = steps, coverage.fillable(entry, steps)
 	regions = region if isinstance(region, ee.FeatureCollection) else ee.FeatureCollection(
 		[ee.Feature(ee.Geometry(region), {'name': 'region'})])
 	bare = dict(spec, metric='count', quality={k: v for k, v in quality.items() if k != 'landsat7'})
@@ -989,6 +994,7 @@ def filled(spec, region, steps=None, step=None):
 	spec['quality'][sensors.LANDSAT7_STEPS] = [list(s) for s in sorted(found)]
 	coverage.used(spec, entry)
 	coverage.filled_warning(spec, found, step)
+	coverage.unfilled_warning(entry, asked)
 	return spec['quality'][sensors.LANDSAT7_STEPS]
 
 
@@ -1158,7 +1164,7 @@ def describe(spec, rgb=False):
 		if sensors.harmonize(spec['quality']) and not sensors.no_harmonize(e):
 			d['harmonization'] = HARMONIZE_TEXT
 		if sensors.landsat7(spec['quality']) and e.get('sensor') == 'Landsat':
-			d['landsat7'] = landsat7_text(spec['quality'])
+			d['landsat7'] = landsat7_text(spec['quality'], e)
 		if sensors.permanent_water_of(e, spec['quality']):
 			w = sensors.PERMANENT_WATER
 			d['water_filter'] = (f"permanent water of the JRC Global Surface Water ({w['image']}, band {w['band']} >= "

@@ -700,25 +700,28 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   Landsat 5 drifted all its life ([Zhang & Roy, 2016](https://doi.org/10.1016/j.rse.2016.08.022)) and Landsat 7 drifts
   since its last manoeuvre in 2017 ([Qiu et al., 2021](https://doi.org/10.1016/j.srs.2021.100026)). At their hour the
   surface is warming, so an earlier image is colder. Minutes before Landsat 8 (medians of 18 places, from 65° N to 45° S, measured
-  with MonitorEO in December 2026; the places differ by some 5 minutes):
+  with MonitorEO in December 2026; the places differ by some 5 minutes; below 0, after it):
 
   | | 1984–1994 | 1995 | 1996 | 1997 | 1998–2003 | 2004–2011 | 2012–2019 | 2020 | 2021 | 2022 | 2023 |
   |---|---|---|---|---|---|---|---|---|---|---|---|
-  | Landsat 5 | 29–42 | 54 | 46 | 29 | 22–24 | 7–18 | – | – | – | – | – |
-  | Landsat 7 | – | – | – | – | 7–12 | 6–11 | 0–11 | 29 | 57 | 92 | 129 |
+  | Landsat 5 | 29–42 | 54 | 46 | 29 | 20–24 | 7–18 | – | – | – | – | – |
+  | Landsat 7 | – | – | – | – | 7–12 | 6–11 | −3 to 11 | 29 | 57 | 92 | 129 |
 
   A trend, a comparison of periods or the anomalies of the `LST` of Landsat warn when the mean hours of two periods differ by
-  20 minutes or more, or those of two years of one period by 25 (both are conventions). How much it weighs: in
+  15 minutes or more, when the hours of a period move by as many along its linear trend, or when two of its years differ by 25
+  (all three are conventions). How much it weighs: in
   the summers of 2020 to 2023, in which both satellites saw the same places at different hours, the LST of Landsat 7 was below
-  that of Landsat 8 by 4.4 to 10.2 °C in Tabernas (Almería) and by 1.7 to 6.6 °C in the greenhouses of El Ejido, that is, about 5
-  and 3 °C an hour. So the 36 minutes between 1985–1994 and 2015–2024 may explain, very roughly, 3 of the 5.2 °C that the
-  summers of Tabernas seem to have warmed. The rest is not proven warming either: the sensors are different ones, and there
-  are only images with clear sky. No correction is applied, as it depends on the cover, the season and the
+  that of Landsat 8 by 4.4 to 10.2 °C in Tabernas (Almería) and by 1.7 to 6.6 °C in the greenhouses of El Ejido. With the summers of
+  2014 to 2023 that is about 5 and 3 °C an hour, a rough figure: also in 2014 to 2018, at almost the same hour, both satellites
+  differed by up to 2.6 °C in Tabernas. So the 36 minutes between 1985–1994 and 2015–2024 may explain some 2 to 3 of
+  the 5.2 °C that the summers of Tabernas seem to have warmed. The rest is not proven warming either: the sensors are different ones,
+  and there are only images with clear sky. No correction is applied, as it depends on the cover, the season and the
   weather. What to do:
-  - begin in 2000, when the difference is already of less than 25 minutes;
   - compare the change with that of a nearby control area **of the same land cover**: both had the same hours, so the
     difference between their changes loses most of the bias. With another cover (greenhouses against bare soil) it does not,
-    because each one warms at its own pace.
+    because each one warms at its own pace;
+  - or use only the years from 2013, with Landsat 8 and 9 alone: a short series, but without this bias. **Beginning in 2000 is not
+    enough**: until 2024 the hours still move some 21 minutes, almost as fast as from 1997.
 
   The effect of the drift on the trends of the LST of Landsat is described by
   [Gök et al. (2024)](https://doi.org/10.5194/tc-18-5259-2024).
@@ -2199,10 +2202,18 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   | NDVI, El Ejido | −0.051 | −0.043 | 94 % and 98 % |
   | NDVI, Picos de Europa | +0.080 | +0.061 | 86 % and 90 % |
 
-  In the six other places tried (Tabernas, Sierra Nevada, Baza, La Mancha, Alcornocales and Doñana) nothing warned and the changes
-  differed little. The filter stays on by default, because the observations that it removes are worse: they are further from the
-  usual summer of their pixel than the rest, in the eight places. The maps have no such warning, as they do not compute the coverage of
-  each step.
+  In the six other places tried nothing warned, but no warning does not mean no effect: in Alcornocales the NDVI changed by +0.042 with
+  the filter and +0.038 without it, and the region seen was the same. In Doñana (+0.024 and +0.022), Tabernas, Sierra Nevada, Baza and
+  La Mancha both were almost equal.
+
+  Whether to use the filter has no single answer, so it stays on by default and the warning asks to try both ways. In favour: the
+  observations that it removes are further from the usual summer of their pixel than the rest (on average, in the eight places; the usual summer was
+  that of the observations not removed, which favours the filter somewhat). Against: in the summers of 2014 to 2019, that Landsat 7 (without the filter) and Landsat 8
+  saw at the same time, the NDVI of both was further apart with the filter than without it in Picos de Europa (0.070 and 0.048),
+  Alcornocales (0.023 and 0.019) and Doñana (0.017 and 0.015), closer in El Ejido (0.018 and 0.024), and the same in the other
+  four; in Picos, because of the pixels lost, as on the same pixels both gave 0.009. With `landsat7: true` the steps with images
+  of both groups do not count for the warning, so it has fewer to compare. The maps have no such warning, as they do not compute the
+  coverage of each step.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) is that number or more, e.g. 0.4: the patches and

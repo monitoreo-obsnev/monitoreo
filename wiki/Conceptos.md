@@ -712,25 +712,28 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   ecuador), pero Landsat 5 fue a la deriva toda su vida ([Zhang y Roy, 2016](https://doi.org/10.1016/j.rse.2016.08.022)) y
   Landsat 7 lo está desde su última maniobra, en 2017 ([Qiu et al., 2021](https://doi.org/10.1016/j.srs.2021.100026)). A su
   hora la superficie se está calentando, así que una imagen más temprana es más fría. Minutos antes que Landsat 8 (medianas de 18
-  sitios, de 65° N a 45° S, medidas con MonitorEO en diciembre de 2026; los sitios difieren en unos 5 minutos):
+  sitios, de 65° N a 45° S, medidas con MonitorEO en diciembre de 2026; los sitios difieren en unos 5 minutos; por debajo de 0, después):
 
   | | 1984–1994 | 1995 | 1996 | 1997 | 1998–2003 | 2004–2011 | 2012–2019 | 2020 | 2021 | 2022 | 2023 |
   |---|---|---|---|---|---|---|---|---|---|---|---|
-  | Landsat 5 | 29–42 | 54 | 46 | 29 | 22–24 | 7–18 | – | – | – | – | – |
-  | Landsat 7 | – | – | – | – | 7–12 | 6–11 | 0–11 | 29 | 57 | 92 | 129 |
+  | Landsat 5 | 29–42 | 54 | 46 | 29 | 20–24 | 7–18 | – | – | – | – | – |
+  | Landsat 7 | – | – | – | – | 7–12 | 6–11 | de −3 a 11 | 29 | 57 | 92 | 129 |
 
   Una tendencia, una comparación de periodos o las anomalías de la `LST` de Landsat avisan cuando las horas medias de dos
-  periodos difieren en 20 minutos o más, o las de dos años de un mismo periodo en 25 (ambos son convenciones). Cuánto pesa: en los
+  periodos difieren en 15 minutos o más, cuando las horas de un periodo se mueven otro tanto a lo largo de su tendencia lineal, o
+  cuando dos de sus años difieren en 25 (las tres son convenciones). Cuánto pesa: en los
   veranos de 2020 a 2023, en que los dos satélites vieron los mismos sitios a horas distintas, la LST de Landsat 7 quedó por
-  debajo de la de Landsat 8 entre 4,4 y 10,2 °C en Tabernas (Almería) y entre 1,7 y 6,6 °C en los invernaderos de El Ejido, es
-  decir, unos 5 y 3 °C por hora. Así, los 36 minutos que hay entre 1985–1994 y 2015–2024 pueden explicar, muy a grandes rasgos, 3
-  de los 5,2 °C que parecen haberse calentado los veranos de Tabernas. El resto tampoco es un calentamiento
+  debajo de la de Landsat 8 entre 4,4 y 10,2 °C en Tabernas (Almería) y entre 1,7 y 6,6 °C en los invernaderos de El Ejido. Con los
+  veranos de 2014 a 2023 son unos 5 y 3 °C por hora, una cifra aproximada: también de 2014 a 2018, casi a la misma hora, los dos
+  satélites difirieron hasta en 2,6 °C en Tabernas. Así, los 36 minutos que hay entre 1985–1994 y 2015–2024 pueden explicar
+  unos 2 o 3 de los 5,2 °C que parecen haberse calentado los veranos de Tabernas. El resto tampoco es un calentamiento
   demostrado: los sensores son otros y solo hay imágenes con cielo despejado. No se aplica ninguna corrección, porque
   depende de la cubierta, la estación y el tiempo. Qué hacer:
-  - empieza en 2000, cuando la diferencia ya es de menos de 25 minutos;
   - compara el cambio con el de una zona de control cercana **de la misma cubierta**: las dos tuvieron las mismas horas, así
     que la diferencia entre sus cambios pierde casi todo el sesgo. Con otra cubierta (invernaderos frente a suelo desnudo)
-    no, porque cada una se calienta a su ritmo.
+    no, porque cada una se calienta a su ritmo;
+  - o usa solo los años desde 2013, con Landsat 8 y 9: una serie corta, pero sin este sesgo. **Empezar en 2000 no basta**: hasta
+    2024 las horas se mueven todavía unos 21 minutos, casi tan deprisa como desde 1997.
 
   El efecto de la deriva en las tendencias de la LST de Landsat lo describen
   [Gök et al. (2024)](https://doi.org/10.5194/tc-18-5259-2024).
@@ -2242,10 +2245,18 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   | NDVI, El Ejido | −0,051 | −0,043 | 94 % y 98 % |
   | NDVI, Picos de Europa | +0,080 | +0,061 | 86 % y 90 % |
 
-  En los otros seis sitios probados (Tabernas, Sierra Nevada, Baza, La Mancha, Alcornocales y Doñana) no hubo aviso y los cambios
-  variaron poco. El filtro sigue activado por defecto, porque las observaciones que quita son peores: se alejan más que las demás
-  del verano habitual de su píxel, en los ocho sitios. Los mapas no tienen este aviso, porque no calculan la cobertura de
-  cada paso.
+  En los otros seis sitios probados no hubo aviso, pero que no lo haya no significa que no haya efecto: en Alcornocales el NDVI cambió
+  +0,042 con el filtro y +0,038 sin él, y la región vista era la misma. En Doñana (+0,024 y +0,022), Tabernas, Sierra Nevada, Baza y
+  La Mancha los dos fueron casi iguales.
+
+  Si conviene usar el filtro no tiene una respuesta única, así que sigue activado por defecto y el aviso pide probar de las dos formas. A
+  favor: las observaciones que quita se alejan más que las demás del verano habitual de su píxel (de media, en los ocho sitios; ese verano
+  habitual era el de las observaciones no quitadas, lo que favorece algo al filtro). En contra: en los veranos de 2014 a 2019, que vieron a la vez Landsat 7
+  (sin el filtro) y Landsat 8, el NDVI de los dos se parecía menos con el filtro que sin él en Picos de Europa (0,070 y 0,048 de
+  diferencia), Alcornocales (0,023 y 0,019) y Doñana (0,017 y 0,015), más en El Ejido (0,018 y 0,024), y lo mismo en los otros
+  cuatro; en Picos, por los píxeles perdidos, porque en los mismos píxeles los dos daban 0,009. Con `landsat7: true` los pasos con
+  imágenes de los dos grupos no cuentan para el aviso, así que tiene menos que comparar. Los mapas no tienen este aviso, porque no
+  calculan la cobertura de cada paso.
 - **Nieve por su NDSI** (`snow_ndsi`, desactivado por defecto): con el filtro de nieve activado, cada imagen de
   Sentinel-2 y Landsat pierde además los píxeles cuyo NDSI (verde e infrarrojo de onda corta,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) es ese número o más, p. ej. 0,4: los restos y

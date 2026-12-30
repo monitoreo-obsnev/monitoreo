@@ -414,7 +414,7 @@ HELP = {
 		'2013-03-18), a period that has no data without them. With <b>Only in the gap between Landsat 5 and 8</b> also '
 		'checked, only its images of 2011-11-18 to 2013-03-17: the series of other years keep Landsat 5, 8 and 9 alone. '
 		'With <b>Only in the steps with few images</b>, only in the steps (years, months...) that Landsat 5, 8 and 9 see on '
-		'less than 80 % of the region, whatever the year. '
+		'less than 80 % of the region, whatever the year (for the LST, until 2019, as it passes earlier since then). '
 		'The results warn of the stripes; the reflectance of Landsat 7 (ETM+) is not that of Landsat 8 and 9 (OLI): Roy '
 		'et al. 2016.</p>'
 		+ manual('Concepts#per-pixel-filters'),

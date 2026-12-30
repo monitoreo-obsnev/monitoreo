@@ -594,9 +594,10 @@ LANDSAT_HOUR = {'LT05': {1984: -31, 1985: -31, 1986: -37, 1987: -34, 1988: -29, 
                          2018: -1, 2019: -11, 2020: -29, 2021: -57, 2022: -92, 2023: -129}}
 # In the summers of 2020 to 2023, when both passed at different hours, the LST of Landsat 7 was below that of Landsat 8 by 4.4 to
 # 10.2 °C in Tabernas (Almería), and by 1.7 to 6.6 in the greenhouses of El Ejido: some 5 and 3 °C an hour.
-# The warning is given from these minutes on between the means of two periods, and between two years of a single one, whose
-# hours vary more (conventions): Landsat 5 before 2000 and Landsat 7 after 2019, against the other years.
-HOUR_OF_PERIODS, HOUR_OF_YEARS = 20, 25
+# The warning is given from these minutes on (conventions) between the means of two periods, or that the linear trend of the hours
+# moves over a single one (HOUR_OF_PERIODS), or between its two most different years (HOUR_OF_YEARS). From 2000 to 2024, without
+# the images of Landsat 7 after 2003, the hours still move some 21 minutes, almost as fast as since 1997: beginning in 2000 is not enough.
+HOUR_OF_PERIODS, HOUR_OF_YEARS = 15, 25
 LST_OF_LANDSAT = re.compile(r'(?:^|/)(LT05|LE07|LC08|LC09)/C02/T[12]_L2$')
 
 
@@ -649,33 +650,42 @@ def landsat_hours(collection, period, season=None, quality=None):
 def hour_warning(collection, name, periods, season=None, quality=None):
 	"""The warning that a change between years (a trend, a comparison of periods, anomalies) of the land surface
 	temperature of Landsat (COLLECTION and NAME: see is_landsat_lst; read with QUALITY) over PERIODS ([[start, end], ...], with
-	SEASON) mixes images of different hours: the means of two periods differ by HOUR_OF_PERIODS minutes, or two years of one
-	by HOUR_OF_YEARS; None if not."""
+	SEASON) mixes images of different hours: the means of two periods differ by HOUR_OF_PERIODS minutes, the linear trend of the
+	hours of a single one moves them by as many, or two of its years differ by HOUR_OF_YEARS; None if not. It says the sense of the
+	false change over the years, that of the hours, except when only two years of a period differ (it depends on them)."""
 	if not is_landsat_lst(collection, name):
 		return None
 	hours = [h for h in (landsat_hours(collection, p, season, quality) for p in periods) if h]
 	if not hours:
 		return None
+	if len(hours) > 1:
+		sides = sorted((sum(h.values()) / len(h), min(h), sum(h) / len(h), h) for h in hours[:2])
+		(low, _, x, one), (high, _, y, other) = sides
+		moved = (high - low) * ((y > x) - (y < x))  # over the years, whatever the period of reference
+		enough = round(high - low) >= HOUR_OF_PERIODS
+	else:
+		h = hours[0]
+		low, first = min((m, y) for y, m in h.items())
+		high, last = max((m, y) for y, m in h.items())
+		one, other = {first: low}, {last: high}
+		x, y = sum(h) / len(h), sum(h.values()) / len(h)
+		square = sum((k - x) ** 2 for k in h)
+		moved = sum((k - x) * (m - y) for k, m in h.items()) / square * (max(h) - min(h)) if square else 0
+		moved = moved if round(abs(moved)) >= HOUR_OF_PERIODS else 0
+		enough = moved or round(high - low) >= HOUR_OF_YEARS
+	if not enough:
+		return None
 
 	def label(h):
 		return f'{min(h)}-{max(h)}' if len(h) > 1 else str(min(h))
-	if len(hours) > 1:
-		sides = sorted((sum(h.values()) / len(h), min(h), label(h), h) for h in hours[:2])
-		least = HOUR_OF_PERIODS
-	else:
-		sides = sorted((m, y, str(y), {y: m}) for y, m in hours[0].items())
-		least = HOUR_OF_YEARS
-	(low, first, early, one), (high, second, late, _) = sides[0], sides[-1]
-	minutes = round(high - low)
-	if minutes < least:
-		return None
-	old = min(one, key=one.get) < 2000  # Landsat 5; else Landsat 7
-	return (f"The satellites of Landsat did not always pass at the same hour: the images of {early} are about {minutes} minutes "
-	        f"earlier than those of {late} "
+	old = min(one, key=one.get) < 2012  # Landsat 5; else Landsat 7
+	sense = f", a false {'warming' if moved > 0 else 'cooling'} over the years," if moved else ''
+	return (f"The satellites of Landsat did not always pass at the same hour: the images of {label(one)} are about "
+	        f"{round(high - low)} minutes earlier than those of {label(other)} "
 	        f"({'the orbit of Landsat 5 drifted' if old else 'the orbit of Landsat 7 drifts since 2017'}). The surface warms along the "
-	        f"morning, by several degrees an hour in summer, so part of the change, a false {'warming' if first < second else 'cooling'}, "
-	        'comes from the hour, not from the surface. Compare it with the change of a nearby control area of the same land cover '
-	        f"(bare soil warms faster than vegetation), {'or begin in 2000' if old else 'or leave out the images of Landsat 7 after 2019'}.")
+	        f'morning, by several degrees an hour in summer, so part of the change{sense} comes from the hour, not from the surface. '
+	        'Compare it with the change of a nearby control area of the same land cover (bare soil warms faster than vegetation), '
+	        f"{'or use the years from 2013, with Landsat 8 and 9 alone' if old else 'or leave out the images of Landsat 7 after 2019'}.")
 
 
 # The check of a period ----------------------------------------------------------------------------------------------
@@ -933,14 +943,24 @@ def _fill_advice(spec, steps):
 LANDSAT7_LAST = '2024-01-19'  # its last image
 
 
-def fillable(entry, steps):
+def fillable(entry, steps, every=False):
 	"""Those of STEPS ([(first day, day after the last)]) of the variable of Landsat ENTRY that quality landsat7 'fill' may fill:
-	after the failure of the scan line corrector and until the last image of Landsat 7, or, for the LST, until the end of
-	sensors.LANDSAT7_LST, the last year in which it kept its hour."""
+	after the failure of the scan line corrector and until the last image of Landsat 7, or, for the LST (unless EVERY), until the
+	end of sensors.LANDSAT7_LST, the last year in which it kept its hour."""
 	from . import sensors
-	last = sensors.LANDSAT7_LST if entry.get('index') == 'LST' else None
+	last = sensors.LANDSAT7_LST if entry.get('index') == 'LST' and not every else None
 	return [(a, b) for a, b in steps if b > sensors.LANDSAT7['slc_failure'] and a <= LANDSAT7_LAST and (
 		not last or (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat() <= last)]
+
+
+def unfilled_warning(entry, steps):
+	"""The warning that quality landsat7 'fill' fills none of the STEPS of the LST of Landsat (ENTRY) after sensors.LANDSAT7_LST
+	(see fillable), or None if there are none."""
+	from . import sensors
+	if len(fillable(entry, steps, True)) == len(fillable(entry, steps)):
+		return None
+	return _warn(f'The LST does not take the images of Landsat 7 after {sensors.LANDSAT7_LST} (quality landsat7: fill): since then it '
+	             'passes earlier each year, when the surface has warmed less, so they would add a false cooling.', Landsat7Warning)
 
 
 def thin_warning(spec, found, left_out=False):
