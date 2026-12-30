@@ -105,7 +105,7 @@ class _Line:
 def _panel(dock, text='', level=1, country=''):
 	"""The widgets of the region Administrative unit of the panel, with the messages it shows and the tasks it runs."""
 	panel = types.SimpleNamespace(admin_text=_Line(text), admin_level=_Combo(dock.ADMIN_LEVELS),
-	                              admin_country=_Line(country), admin_country_typed='', admin=_Combo(),
+	                              admin_country=_Line(country), admin_country_typed='', admin=_Combo(), admin_units=[],
 	                              region_kind=types.SimpleNamespace(currentData=lambda: 'admin'), messages=[], tasks=[])
 	panel.admin_level.setCurrentIndex([v for _, v in dock.ADMIN_LEVELS].index(level))
 	panel.message = lambda text, lvl='Info', duration=6: panel.messages.append((lvl, text))
@@ -169,7 +169,8 @@ def test_the_municipalities_are_found_at_once_without_earth_engine(plugin, no_ea
 	panel = _panel(dock, text, level=3, country='ESP')
 	dock.MonitorEODock.search_admin(panel)
 	assert panel.tasks == [] and panel.messages[-1][0] == 'Info', panel.messages
-	assert 'municipalities of Spain' in panel.messages[-1][1] and f'"{text}"' in panel.messages[-1][1]
+	noun = 'municipality' if panel.admin.count() == 1 else 'municipalities'  # 1 municipality, not 1 municipalities
+	assert f'{panel.admin.count()} {noun} of Spain' in panel.messages[-1][1] and f'"{text}"' in panel.messages[-1][1]
 	assert panel.admin.count() >= 1 and panel.admin.currentData() == (3, first)
 	unit = municipalities.find(first)[0]
 	assert panel.admin.itemText(0) == f"{unit['DISP_EN']} · INE {first}"  # e.g. «Monachil (Granada) · INE 18134»
@@ -208,7 +209,7 @@ def test_levels_1_and_2_are_searched_in_earth_engine_as_before(plugin, monkeypat
 	done(work())
 	assert calls == [('Granada', 2, 'ESP', 30)]
 	assert panel.admin.items == [('Granada, Andalucía, Spain (GAUL 141938)', (2, 141938))]
-	assert panel.messages[-1] == ('Info', '1 administrative units with "Granada"')
+	assert panel.messages[-1] == ('Info', '1 administrative unit with "Granada"')
 	assert dock.MonitorEODock.region(panel) == {'admin2': 141938}
 
 
@@ -252,3 +253,49 @@ def test_the_help_explains_the_levels(plugin):
 	assert f'{plugin.helptexts.about.MANUAL}/QGIS-plugin#2-choose-the-region' in text
 	assert dict(plugin.dock.ADMIN_LEVELS)['Level 3 · Municipalities (Spain)'] == 3  # the same name as in the list
 	assert 'a municipality of Spain (level 3, of the Instituto Geográfico Nacional)' in help_['region']
+
+
+def test_several_units_in_the_region(plugin):
+	"""Units added one by one, searching between them: {"admin3": [codes]}, checked offline; the same one twice or one of
+	another level is refused; without any, the one chosen in the list, as before."""
+	dock = plugin.dock
+	panel = _panel(dock, level=3, country='ESP')
+	panel.admin.currentText = lambda: panel.admin.itemText(panel.admin.index)
+	panel.admin_names, panel.admin_added = _Line(), types.SimpleNamespace(setVisible=lambda on: shown.append(on))
+	panel.refresh_titles = lambda: None
+	shown = []
+	panel.set_admin_units = lambda units: dock.MonitorEODock.set_admin_units(panel, units)
+	add = lambda: dock.MonitorEODock.add_admin(panel)  # noqa: E731
+	add()
+	assert panel.messages[-1][0] == 'Warning' and panel.admin_units == []
+	for text in ('El Ejido', 'Tabernas'):
+		panel.admin_text.setText(text)
+		dock.MonitorEODock.search_admin(panel)
+		add()
+	assert dock.MonitorEODock.region(panel) == {'admin3': ['04902', '04088']}
+	assert panel.admin_names.text().endswith('El Ejido (Almería), Tabernas (Almería)') and shown[-1] is True
+	add()
+	assert 'already' in panel.messages[-1][1] and len(panel.admin_units) == 2
+	panel.admin.addItem('Granada, Andalucía, Spain (GAUL 1234)', (2, 1234))
+	panel.admin.setCurrentIndex(panel.admin.count() - 1)
+	add()
+	assert 'same level' in panel.messages[-1][1] and len(panel.admin_units) == 2
+	panel.set_admin_units([])
+	assert dock.MonitorEODock.region(panel) == {'admin2': 1234} and shown[-1] is False
+	add()
+	assert dock.MonitorEODock.region(panel) == {'admin2': 1234}  # one added: a single code
+
+
+def test_the_parameters_give_several_units(plugin):
+	kind = plugin.dock.region_kind
+	assert kind({'admin3': ['04902', 4088]}) == ('admin', (3, ['04902', '04088']))
+	assert kind({'admin3': ['04902', '04902']}) == ('admin', (3, '04902'))
+	assert kind({'admin2': [1, 2]}) == ('admin', (2, [1, 2])) and kind({'admin1': 7}) == ('admin', (1, 7))
+	assert kind({'admin2': []})[0] is None and kind({'admin3': ['04902', '99999']})[0] is None
+	assert plugin.dock.admin_name('El Ejido (Almería) · INE 04902') == 'El Ejido (Almería)'
+	assert plugin.dock.admin_name('Granada, Andalucía, Spain (GAUL 1234)') == 'Granada, Andalucía, Spain'
+	assert plugin.dock.admin_name('GAUL 12, level 2 (from the parameters: Search gives its name)') == 'GAUL 12'
+
+
+def test_the_singular_of_the_counts(plugin):
+	assert plugin.dock.counted(1, 'sea', 'seas') == '1 sea' and plugin.dock.counted(0, 'sea', 'seas') == '0 seas'

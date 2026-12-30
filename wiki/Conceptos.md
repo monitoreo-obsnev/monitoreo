@@ -2326,8 +2326,10 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
 - **Cuántas imágenes tiene un periodo** (`image_count` en Python y en el servidor MCP, `monitoreo count` en la línea
   de órdenes, `mo_image_count()` en R; el asistente lo pide por su cuenta): para cada año, mes o 16 días de un periodo,
   las **imágenes** del paso sobre la región (`n_images`), las **observaciones válidas por píxel** tras los filtros
-  (`observations`: las imágenes con valor en cada píxel, de media en los píxeles con al menos una) y la **cobertura**
-  (la fracción de la región con al menos una). Úsalo antes de una serie o una tendencia cuando los datos pueden ser
+  (`observations`: las imágenes con valor en cada píxel, de media en los píxeles con al menos una; `observations_all`: en
+  todos los píxeles de la región, 0 en los que no tienen ninguna) y la **cobertura** (la fracción de la región con al
+  menos una). Con pocos píxeles con datos la primera parece mucho: la LST de MODIS de Tabernas en el verano de 2020 tenía
+  32 observaciones en el 10 % de sus píxeles con datos, y 3,4 de media en el municipio. Úsalo antes de una serie o una tendencia cuando los datos pueden ser
   pocos (los veranos de Landsat 5 en los años noventa, inviernos nubosos, una estación corta) para elegir el periodo,
   el paso y la estación. En QGIS y en la app de Earth Engine, la serie temporal con la métrica **count** da las
   observaciones. En los compuestos (16 días o un mes de MODIS: una imagen por paso, así que como mucho una observación
@@ -2856,6 +2858,39 @@ con pocos años (menos de unos 10) son ruidosas, y `p_corrected` también, que p
 `p_independent`: las herramientas que muestran estos tests **avisan** con menos de 10 años, y solo hay que fiarse de una
 tendencia común si las dos son bajas. En el NDVI mensual de MODIS de dos cuadros de
 Sierra Nevada (2005–2020), el oeste daba p = 0,0003 suponiendo meses independientes y p = 0,063 con sus covarianzas.
+
+**¿Comparten las series la tendencia?** Una tendencia común puede ser significativa por una sola serie. El albedo de verano
+de Landsat, 1985–2025, sube en El Ejido (invernaderos; p < 0,001) y no en Tabernas (p = 0,82), y la prueba regional de los
+dos dice p = 0,0009: una tendencia que Tabernas no tiene. Por eso cada prueba lleva la **prueba de homogeneidad** de
+[van Belle y Hughes (1984)](https://doi.org/10.1029/WR020i001p00127), cuya hipótesis nula es que las series tienen la misma
+tendencia. Con Zᵢ = Sᵢ / √var(Sᵢ) de cada una de las k series (sin la corrección por continuidad, como ellos), la suma de
+(Zᵢ − media de Z)² sigue una ji-cuadrado de k − 1 grados de libertad:
+
+| Columna | Qué es |
+|---|---|
+| `chi2_homogeneity`, `p_homogeneity` | la prueba tal como se publicó, que supone series independientes |
+| `p_homogeneity_corrected` | el mismo estadístico con la correlación de las series, estimada como en `p_corrected` ([Dietz y Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); vacía con menos de 3 años por serie |
+| `homogeneous` | `False`, con un **aviso**, si la segunda (o la primera donde está vacía) es menor que `alpha` |
+
+En ese ejemplo p = 0,0006 y 0,001: las regiones son distintas. Cuando lo son, lee la tendencia de cada una en su propia
+fila, no la tendencia común ni su pendiente.
+
+- **Por qué dos valores.** Las regiones vecinas comparten los años buenos y los malos, así que una diferencia entre ellas es
+  más clara de lo que supone la primera prueba. En simulaciones de 2 regiones y 20 años con una correlación de 0,9, una con
+  una tendencia de 2 desviaciones típicas y la otra sin ninguna, la prueba publicada encontró la diferencia en un 20 % de
+  los casos y la corregida en un 97 %; sin diferencias, las dos se quedaron en un 5 % o menos.
+- **Pocos años.** La aproximación normal necesita unos 10 años o más. Con menos de 3 años por serie las correlaciones se
+  estiman mal (la prueba corregida no veía diferencias claras), y decide la publicada, que ve poco cuando las series van
+  juntas: con 12 meses de 24 años, una correlación de 0,6 y una tendencia de 2 desviaciones típicas en un solo mes,
+  encontró la diferencia en un 5 % de los casos (con 36 años, la corregida en un 70 %). Así que con 12 meses y menos de 36
+  años, `homogeneous` = `True` dice poco: mira la tendencia de cada mes.
+- **Años correlacionados.** Como Mann-Kendall, supone que cada año es independiente del anterior. Con una autocorrelación de
+  0,3 encuentra diferencias falsas en un 10–20 % de los casos, aproximadamente, y con 0,6 en un 25–50 % con 2 a 4 series y
+  en torno al 80 % con 12 (de 25 a 40 años).
+- **Compara lo constantes que son las tendencias (Z), no sus pendientes.** Con la misma pendiente, una región con menos años
+  o más ruido tiene una Z menor. `True` tampoco demuestra que sean iguales: con pocos años puede no ver la diferencia.
+- Que una región sea significativa y otra no, no demuestra por sí solo que sean distintas
+  ([Gelman y Stern, 2006](https://doi.org/10.1198/000313006X152649)): para eso está esta prueba.
 
 Comprobado con pyMannKendall 1.4.3 (`seasonal_test` y la varianza de `correlated_seasonal_test`, que no aplica la
 corrección por continuidad). Cada serie usa siempre la prueba de Mann-Kendall, sea cual sea `test` (Hamed-Rao o TFPW

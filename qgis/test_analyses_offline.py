@@ -427,12 +427,26 @@ for text, code in (('monachil', '18134'), ('18087', '18087')):
 	assert not dock.tasks, 'a task for the municipalities'
 	assert dock.admin.currentData() == (3, code), dock.admin.currentData()
 	assert dock.region() == {'admin3': code}, dock.region()
-	assert messages[-1] == f'Info: 1 municipalities of Spain with "{text}"', messages[-1]
+	assert messages[-1] == f'Info: 1 municipality of Spain with "{text}"', messages[-1]
 assert dock.admin.itemText(0) == 'Granada (Granada) · INE 18087', dock.admin.itemText(0)
 dock.admin_level.setCurrentIndex(0)
 assert dock.admin_country.text() == 'prt' and dock.admin_country.isEnabled()
 assert 'INE' not in dock.admin_text.placeholderText()
 assert dock.region() == {'admin3': '18087'}  # the unit chosen keeps its level
+# several units: each one added, searching between them; their names under the list, and in the line above the tabs
+dock.admin_level.setCurrentIndex(2)
+assert not dock.shown(dock.admin_added)
+for text in ('04902', '04088'):
+	dock.admin_text.setText(text)
+	dock.search_admin()
+	dock.add_admin()
+assert dock.region() == {'admin3': ['04902', '04088']}, dock.region()
+assert dock.shown(dock.admin_added) and 'El Ejido (Almería), Tabernas (Almería)' in dock.admin_names.text()
+assert dock.region_summary() == 'El Ejido (Almería), Tabernas (Almería)', dock.region_summary()
+dock.set_admin_units([])
+assert dock.region() == {'admin3': '04088'} and not dock.shown(dock.admin_added)
+dock.admin_level.setCurrentIndex(0)
+print('region: several municipalities at once')
 dock.admin_country.setText('')
 dock.admin_text.setText('')
 dock.admin.clear()
