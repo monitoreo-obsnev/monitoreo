@@ -3365,7 +3365,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	default) and 'count', with mode_label (its code and name) in the rows; for the area of each class, area_by_class.
 	So is an image of class codes given by its ID with categorical true (e.g. ESA/WorldCover/v200, band Map), without
 	the names of its classes (no mode_label).
-	{'rows': [{region, mean, std, cv, min, p5, p50, p95, max, n_pixels}], 'stats', 'scale', 'unit' (of the map: that of
+	{'rows': [{region, mean, std, cv, min, p5, p50, p95, max, n_pixels, coverage (without zones: the fraction of the pixels of
+	the feature with data; a warning under a half)}], 'stats', 'scale', 'unit' (of the map: that of
 	cv is %), 'title', 'csv', 'chart'}, and with the zones of classes 'empty_zones' ([{region, zone, zone_label}])."""
 	klass = _categorical(variable, sensor, source)  # class codes: their statistic is the majority class
 	codes = bool(klass) or bool(source.get('image') and variables.truthy(source.get('categorical')))
@@ -3439,13 +3440,24 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row['n_pixels'] = by.get(z, {}).get('count', 0)
 				rows.append(row)
 	else:
-		fc = img.reduceRegions(collection=regions, reducer=red, **grid, tileScale=4)
+		counted = regions
+		if not codes:  # the pixels of each feature (those that where and exclude_landcover keep, on the pixels of the map), apart
+			kept = variables.mask(spec, regions.geometry(), res) if variables.kind(spec) == 'catalog' or spec.get('where') or \
+				spec.get('exclude_landcover') else None
+			total = (kept if kept is not None else ee.Image(1)).rename('total')
+			counted = regions.map(lambda f: ee.Feature(f).set('total_count', total.reduceRegion(
+				red, ee.Feature(f).geometry(), **grid, maxPixels=1e13, tileScale=4).get('total' if stats == ['count'] else 'total_count')))
+		fc = img.reduceRegions(collection=counted, reducer=red, **grid, tileScale=4)
 		for f in fc.getInfo()['features']:
 			p = f['properties']
 			row = {'region': str(p.get('name'))}
 			row.update({s: composite.value_of(p, s, names) for s in stats})
 			row['n_pixels'] = p.get('count')
+			if p.get('total_count') and p.get('count') is not None:
+				row['coverage'] = min(p['count'] / p['total_count'], 1)
 			rows.append(row)
+		if metric != 'count':  # (not of the images counted)
+			coverage.low_coverage_warning(spec, [(r['region'], r.get('coverage')) for r in rows])
 	if pixel != scale:  # their area in pixels of the data
 		for row in rows:
 			row['n_pixels'] = timeseries.data_pixels(row['n_pixels'], scale, pixel)
@@ -3469,7 +3481,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 		out['ylabel'] = _ylabel(spec)
 	if csv:
 		columns = ['region'] + (['zone', 'zone_label', 'zone_from', 'zone_to'] if zone_cuts else []) + stats + \
-			(['mode_label'] if klass and 'mode' in stats else []) + ['n_pixels']
+			(['mode_label'] if klass and 'mode' in stats else []) + ['n_pixels'] + ([] if zone_cuts or codes else ['coverage'])
 		out['csv'] = timeseries.write_csv(rows, csv, {'variable': _source_name(variable, source),
 		                                              'sensor': sensor or '', 'unit': catalog.udunits(out['unit']),
 		                                              'scale_m': scale}, columns)
@@ -4178,7 +4190,7 @@ def _part(step, part):
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
                  'first_year', 'last_year', 'n_ratio', 'r1']
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
-                      'n_reference', 'n_other']
+                      'n_reference', 'n_other', 'coverage_reference', 'coverage_other']
 
 
 @_cited
@@ -4497,8 +4509,9 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	the comparison to CSV and the chart of both periods by part of the year to CHART if given (with a single part, as
 	the step 'annual': the value of each year and the mean of each period).
 	Returns {'profile': [{region, part, key, label, reference, other, difference, std_reference, std_other (the standard
-	deviation between the years of each period), n_reference, n_other}], 'rows':
-	[{period ('reference' or 'other'), region, part, year, date, value, n_pixels, n_images}], 'csv', 'chart',
+	deviation between the years of each period), n_reference, n_other, coverage_reference, coverage_other (the mean
+	fraction of the region with data in the years of each period)}], 'rows':
+	[{period ('reference' or 'other'), region, part, year, date, value, n_pixels, n_images, coverage}], 'csv', 'chart',
 	'scale', 'unit', 'title', 'periods': {'reference': [first, last day], 'other': [...]}, 'names' (short names
 	of both periods, e.g. 2018-2021)}."""
 	check_stat(stat)  # before Earth Engine

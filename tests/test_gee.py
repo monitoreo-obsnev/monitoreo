@@ -27,6 +27,7 @@ TWO = {'geojson': {'type': 'FeatureCollection', 'features': [
 ]}}
 SIERRA_BERMEJA = {'bbox': [-5.23, 36.47, -5.10, 36.57]}  # fire of September 2021
 BAZA = {'bbox': [-2.95, 37.28, -2.75, 37.40]}  # Sierra de Baza: a single image of Landsat 5 in the summer of 2008, none in 2011
+EL_EJIDO = {'bbox': [-2.90, 36.70, -2.70, 36.80]}  # greenhouses: few MODIS LST of good quality in winter
 LAGUNAS = {'bbox': [-3.40, 37.03, -3.33, 37.07]}  # the glacial lakes of Sierra Nevada, below the Mulhacén
 
 ABOVE_800 = {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'ref': 106, 'min': 800}  # where: the app takes the ref
@@ -256,6 +257,13 @@ CASES = {
 	                    'spec': dict(CHLA, period=['2018-01-01', '2024-12-31'], season=None)},
 	# the steps that see a part of the region (coverage.seen_in_part), the images of Landsat 7 only in them (quality landsat7
 	# 'fill': variable.filled) and the comparison on common pixels (timeseries.common_reference)
+	'region_stats_lst_winter': {'kind': 'region_stats', 'region': EL_EJIDO, 'spec': {
+		'ref': 15, 'period': ['2020-01-01', '2020-02-15'], 'metric': 'mean'}},
+	'region_stats_lst_night_where': {'kind': 'region_stats', 'region': TWO, 'spec': {
+		'ref': 191, 'period': ['2020-07-01', '2020-07-31'], 'metric': 'mean', 'where': [ABOVE_800]}},
+	'region_stats_trees': {'kind': 'region_stats', 'region': BAZA, 'spec': {
+		'ref': 25, 'period': ['2020-07-01', '2020-07-31'], 'metric': 'mean',
+		'where': [{'landcover': 'CORINE', 'year': 2018, 'classes': [312]}]}},
 	'seen_in_part': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median', 'spec': LSWI},
 	'seen_in_part_kept_common': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median', 'spec': LSWI, 'common': True,
 	                             'min_coverage': 0},
@@ -401,6 +409,9 @@ def python(c):
 		out = services.burn_severity(region, 'Sentinel-2', start=start, end=end, other_start=c['after'][0],
 		                             other_end=c['after'][1], index='RBR')
 		return {'stats': out['stats']}
+	if c['kind'] == 'region_stats':
+		out = services.region_stats(region, start=start, end=end, **_spec_args(s))
+		return {'rows': out['rows'], 'warnings': [w for w in out.get('warnings') or [] if 'has data only on' in w]}
 	if c['kind'] == 'burn_perimeter':
 		import tempfile
 		with tempfile.TemporaryDirectory() as folder:

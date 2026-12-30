@@ -235,7 +235,7 @@ CASES = [
 	                    'other_end': '2024-12-31', 'step': '16-day', 'metric': 'median', 'stat': 'median',
 	                    'quality': QUALITY}),
 	('trend_table', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'LST', 'sensor': 'Modis',
-	                 'collection': 'MODIS/061/MOD11A1', 'ref': 30, 'start': '2010-01-01', 'end': '2020-12-31',
+	                 'start': '2010-01-01', 'end': '2020-12-31',
 	                 'step': 'monthly', 'metric': 'mean', 'stat': 'mean', 'test': 'hamed-rao', 'quality': QUALITY}),
 	('trend_map', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
 	               'start': '2017-01-01', 'end': '2024-12-31', 'step': '16-day', 'part': 5, 'output': 'p_value',
@@ -575,10 +575,6 @@ rightAxis().opts.onChange(input.aqua);
 out.aqua = show();
 apply(out.aqua.json);
 out.aquaApplied = rightAxis().opts.value;
-// the second LST of MOD11A1 (another band, the same collection): the parameters cannot name it, and say so
-apply({analysis: 'time_series', parameters: input.profiles[0]});
-rightAxis().opts.onChange(input.lst);
-out.lst = show();
 """
 
 BBOX = {'bbox': [-3.62, 36.86, -3.5, 36.93]}
@@ -613,12 +609,10 @@ def test_the_profile_on_two_axes_writes_the_filters_of_both():
 	"""A profile with a variable on the right axis: the services take one quality for both variables
 	(services._other_spec), so Show writes for each filter the value that gives each axis the filters the app computes
 	it with ('auto' where only one of them leaves it out, as the QGIS plugin; with fixed filters on the left, those of
-	the right axis), and Apply takes them back; a filter that no value gives both axes, and a right axis that the
-	services cannot name (the second collection of a variable and sensor), are said."""
+	the right axis), and Apply takes them back; a filter that no value gives both axes is said."""
 	aqua = catalog.find('NDVI', 'Modis', 'MODIS/061/MYD13Q1')
-	lst = [e for e in catalog.variables() if (e['index'], e['col']) == ('LST', 'MODIS/061/MOD11A1')]
-	assert len(lst) == 2 and catalog.find('LST', 'Modis', 'MODIS/061/MOD11A1')['ref'] == lst[0]['ref']
-	out = _app(PROFILE, profiles=PROFILES, aqua=aqua['ref'], lst=lst[1]['ref'])
+	assert [e['ref'] for e in catalog.variables() if (e['index'], e['col']) == ('LST', 'MODIS/061/MOD11A1')] == [15]
+	out = _app(PROFILE, profiles=PROFILES, aqua=aqua['ref'])
 	for given, want, case in zip(PROFILES, PROFILE_QUALITY, out['cases']):
 		assert not _not_applied(case['applied']), (given, case['applied'])
 		shown = case['shown']['json']
@@ -649,10 +643,6 @@ def test_the_profile_on_two_axes_writes_the_filters_of_both():
 	assert catalog.find('NDVI', 'Modis')['col'] == 'MODIS/061/MOD13Q1' and out['aquaApplied'] == aqua['ref']
 	assert not any('Right axis' in r for r in out['aqua']['report'])
 	assert parameters.check(out['aqua']['json'])['not_applied'] == []
-	said = [r for r in out['lst']['report'] if r.startswith('Right axis: ')]
-	assert len(said) == 1 and 'the other tools take the first entry of the collection MODIS/061/MOD11A1' in said[0], \
-		out['lst']['report']
-	assert out['lst']['json']['parameters']['other_variable'] == 'LST'
 
 
 FIRE_AND_TRENDS = r"""

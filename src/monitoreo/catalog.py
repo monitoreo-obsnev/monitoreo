@@ -633,13 +633,13 @@ EXTRA.update({
 	190: (15, dict(NIGHT_LST, ft='LST_Night_1km', f='LST_Night_1km', QA='QC_Night',
 	               product='MODIS/061/MOD11A1#night', notes={
 		'ft': 'Land surface temperature of the night of MODIS Terra (MOD11A1 v6.1, band LST_Night_1km, about 22:00 '
-		      'local solar time until 2021 and earlier every year since, as Terra left its orbit), 1 km, in °C; only the pixels of good quality (QC_Night bits 0-1 = 0) and, with the snow filter (on by '
+		      'local solar time until 2021 and earlier every year since, as Terra left its orbit), 1 km, in °C; only the pixels and nights whose quality flag states an error of 1 °C or less (QC_Night bits 0-1 = 0, or bits 0-1 = 1 with bits 6-7 = 0): the others have no data, also under a clear sky, most often in winter and, with the snow filter (on by '
 		      'default), without snow that day in MOD10A1. Cold air pools in '
 		      'valleys and hollows at night: the night LST shows the inversions and the cold refuges.'})),
 	191: (16, dict(NIGHT_LST, ft='LST_Night_1km', f='LST_Night_1km', QA='QC_Night',
 	               product='MODIS/061/MYD11A1#night', notes={
 		'ft': 'Land surface temperature of the night of MODIS Aqua (MYD11A1 v6.1, band LST_Night_1km, about 2:00 '
-		      'local solar time until 2022 and later every year since, as Aqua left its orbit), 1 km, in °C; only the pixels of good quality (QC_Night bits 0-1 = 0) and, with the snow filter (on by '
+		      'local solar time until 2022 and later every year since, as Aqua left its orbit), 1 km, in °C; only the pixels and nights whose quality flag states an error of 1 °C or less (QC_Night bits 0-1 = 0, or bits 0-1 = 1 with bits 6-7 = 0): the others have no data, also under a clear sky, most often in winter and, with the snow filter (on by '
 		      'default), without snow that day in MYD10A1.'})),
 	192: (15, dict(NIGHT_LST, sensor='ECOSTRESS', col='NASA/ECOSTRESS/L2T_LSTE/V2', m=70, tr='irregular',
 	               dr='2018/07/09-now', ds='7/9/18', ft='LST', f='LST (K) - 273.15', QA='cloud, water', scale=1,
@@ -904,6 +904,17 @@ def variables():
 	return [dict(e, theme=(theme_of(e['index']) or {}).get('key')) for e in entries + extra]
 
 
+# refs of entries that left the catalog because they computed the same as another one, {ref: that of the other}: the results
+# and the parameters that cite them still work, and no list shows them. Ref 30 was the same band of the same collection as
+# ref 15 (the LST of MODIS Terra), with the same pixel filters, whatever its note said (core.js: the same)
+SAME_REFS = {30: 15}
+
+
+def ref_of(ref):
+	"""The ref of the entry of the catalog that REF names: itself, or the one that computes the same (SAME_REFS)."""
+	return SAME_REFS.get(int(ref), int(ref))
+
+
 def name_key(name):
 	"""NAME (of a variable or a sensor) as the catalog compares it: in lower case and without spaces ('MERIT Hydro',
 	'merit hydro' and 'MERITHydro' are the same sensor)."""
@@ -949,7 +960,7 @@ def find(index, sensor=None, collection=None, ref=None):
 	entries = variables()
 	if ref is not None:
 		for e in entries:
-			if e['ref'] == int(ref):
+			if e['ref'] == ref_of(ref):
 				return e
 		raise KeyError(f'no entry with ref {ref} in the catalog of MonitorEO')
 	low = name_key

@@ -2841,7 +2841,8 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #'   \code{stats} has them and not those; with neither, no band).
 #' @return A data.frame (region, with \code{zones} also zone, zone_label, zone_from and zone_to, the columns of
 #'   \code{stats}: by default mean, std, cv, min, p5, p50, p95, max, and with \code{zones} p25 and p75 too; and
-#'   n_pixels) with the attributes title, unit (of the map; cv is in \%), scale, references and credits (see
+#'   n_pixels, and without \code{zones} coverage: the fraction of the pixels with data, with a warning under a half) with the
+#'   attributes title, unit (of the map; cv is in \%), scale, references and credits (see
 #'   \code{mo_references()}) and, with the zones of classes, empty_zones (a data.frame: region, zone, zone_label).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
@@ -3504,7 +3505,8 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
 #'   production (GPP, NPP), one value per year.
 #' @return A data.frame (region, key, label, reference, other, difference, std_reference, std_other, n_reference,
-#'   n_other), where std_reference and std_other are the standard deviations between the years of each period, with the
+#'   n_other, coverage_reference, coverage_other), where std_reference and std_other are the standard deviations between the
+#'   years of each period, and coverage_reference and coverage_other the mean fraction of the region with data in them, with the
 #'   attributes rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y
 #'   axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,

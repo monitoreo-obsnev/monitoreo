@@ -162,6 +162,21 @@ var CASES = {
 			});
 		});
 	},
+	// services.region_stats without zones: the statistics of the map, its coverage and its warnings
+	region_stats: function (c, regions, done) {
+		var s = mo.spec(c.spec), entry = mo.entryOf(s);
+		setup(entry, regions, function (error, g) {
+			if (error) return done(error);
+			var img = mo.image(s, regions.geometry());
+			mo.regionStats(img, regions, g.scale, g.crs, entry, g.area, s).evaluate(function (fc, err) {
+				if (err) return done(err);
+				var rows = mo.regionStatsRows(fc.features);
+				mo.resetNotes();
+				mo.lowCoverageOf(s, rows);
+				done(null, {rows: rows, warnings: mo.notes().warnings});
+			});
+		});
+	},
 	percentiles: function (c, regions, done) {
 		var s = mo.spec(c.spec), geom = regions.geometry();
 		var img = c.difference ? (function () {
