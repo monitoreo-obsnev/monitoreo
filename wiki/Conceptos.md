@@ -3326,9 +3326,10 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   el temporal Filomena (8 de enero de 2021), el NDVI de verano del arbolado de la Casa de Campo (Madrid) bajó un 18 % y el
   del arbolado de su anillo de control un 9 %, así que la diferencia es la mitad del impacto. Las herramientas **avisan**
   cuando el control cambió en la dirección de la zona afectada: la media de su primer año frente a las de sus años de
-  referencia, con una t predictiva de una cola (p < 0,10), y un impacto de al menos el 10 % del de la zona afectada.
-  `control_change` en la respuesta tiene la p, los años de referencia y esa parte (en `recovery_map`, en el resumen, con
-  la mediana de los píxeles del anillo). Un límite fijo en MAD no sirve: con 3 años de referencia, el 21 % de los controles
+  referencia, con una t predictiva de una cola (p < 0,10), y un
+  cambio de al menos el 10 % del de la zona afectada, en las mismas medias; los años sin imágenes no cuentan. `control_change`
+  en la respuesta tiene `changed` (si avisa), la p, los años de referencia y esa parte (en `recovery_map`, en el resumen, con
+  la mediana de los píxeles del anillo). Un límite fijo en MAD no sirve: con 3 años de referencia, el 20 % de los controles
   sin ningún cambio quedan a más de 3 MAD por debajo de su mediana (el 13 % con 5), frente al 10 % con esta t para
   cualquier número de años (simulado, valores normales independientes). **Que no avise no prueba que el control sea
   bueno**: con 3 años de referencia, la t ve el 53 % de las bajadas de 2 desviaciones

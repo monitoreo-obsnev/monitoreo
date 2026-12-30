@@ -1356,8 +1356,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @return A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
 #'   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
 #'   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
-#'   recovered_pct_median and, with ring, null, beyond_null_share and control_change,
-#'   when the control changed too), ring, readme, references and credits.
+#'   recovered_pct_median and, with ring, null, beyond_null_share and control_change:
+#'   \code{changed}, whether the control changed too), ring, readme, references and credits.
 #' @references Marcos, B., Gonçalves, J., Alcaraz-Segura, D., Cunha, M., & Honrado, J. P. (2023). Assessing the
 #'   resilience of ecosystem functioning to wildfires using satellite-derived metrics of post-fire trajectories.
 #'   Remote Sensing of Environment, 286, 113441. \doi{10.1016/j.rse.2022.113441}
@@ -1616,8 +1616,8 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #'   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
 #'   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
 #'   significant), gaps (with a control: the shares of gaps of both series and of either; the control and the
-#'   difference use only the steps with a value in both), control_change (with a control that changed too, in the direction
-#'   of the affected area, with a warning: its p_value, reference_years and share_of_affected),
+#'   difference use only the steps with a value in both), control_change (with a control: changed, whether it changed too in the
+#'   direction of the affected area, with a warning; its p_value, reference_years and share_of_affected),
 #'   placebo (with \code{placebo}), series (the time series),
 #'   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
 #'   the series with the event, the reference interval and the times tINF, tREF and tEQ.
@@ -1660,7 +1660,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
   attr(df, "placebo") <- res$placebo  # with placebo: the metrics of the null events
   attr(df, "ring") <- res$ring  # with ring: also the balance of the covariates of both areas (SMD)
   attr(df, "pre_fit") <- res$pre_fit  # with a control: how it followed the affected area before the event
-  attr(df, "control_change") <- res$control_change  # with a control that changed too (a warning says so)
+  attr(df, "control_change") <- res$control_change  # with a control: whether it changed too
   attr(df, "pairs") <- res$pairs
   attr(df, "series") <- rows_df(res$series)
   attr(df, "event") <- res$event

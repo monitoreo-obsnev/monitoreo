@@ -2106,6 +2106,9 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	ControlChangeWarning."""
 	areas.need_gdal()  # before Earth Engine
 	import numpy as np
+	if season and len(season) == 2 and str(season[0]) > str(season[1]):
+		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
+		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
 	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium, season)
 	if reference_years < RECOVERY_FEW_YEARS:
 		coverage._warn(_short_reference(reference_years, control=bool(ring)), coverage.RecoveryReferenceWarning)
@@ -2114,9 +2117,6 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 		burnt, own_where = region, source.get('where')
 		region, ring_where, ring_info = _ring(region, ring, own_where, (start, end))
 		source = dict(source, where=_where_list(own_where) + ring_where)
-	if season and len(season) == 2 and str(season[0]) > str(season[1]):
-		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
-		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec, 'recovery map')
 	regions = areas.region(region)
@@ -2650,7 +2650,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if placebo:
 		out['placebo'] = _placebos(series, out_metrics, step, ev, reference_years, equilibrium, spec.get('season'),
-		                           f'{affected} - {control}' if control else affected, direction)
+		                           f'{affected} - {control}' if control else affected, direction, start)
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'event': str(ev), 'step': step,
 		        'metric': metric, 'stat': stat, 'reference_years': reference_years, 'equilibrium': equilibrium,
@@ -2667,12 +2667,13 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	return out
 
 
-def _placebos(series, metrics, step, ev, reference_years, equilibrium, season, label, direction=None):
+def _placebos(series, metrics, step, ev, reference_years, equilibrium, season, label, direction=None,
+              start=None):
 	"""{name: recovery.placebo} of each of SERIES ({name: rows}: affected, control, difference) with the METRICS of
 	the real event (and its DIRECTION), and the PlaceboWarning of the difference (of the affected area without it), named
-	LABEL."""
+	LABEL. START: the first day of the period."""
 	out = {k: recovery.placebo(rows, step, ev, metrics[k], reference_years, equilibrium, k != 'difference', season,
-	                           direction)
+	                           direction, start=start)
 	       for k, rows in series.items()}
 	text = recovery.placebo_warning(out.get('difference', out.get('affected')), label)
 	if text:
@@ -2819,7 +2820,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		                           direction=direction) for k, v in series.items()}
 		if placebo:
 			nulls[f'{a} | {c}'] = _placebos(series, m, step, ev, reference_years, equilibrium, season, f'{a} - {c}',
-			                                direction)
+			                                direction, spec['period'][0])
 		table += [_recovery_row(k, a if k == 'affected' else c if k == 'control' else f'{a} - {c}', v)
 		          for k, v in m.items()]
 		metrics[f'{a} | {c}'] = {k: recovery.clean(v) for k, v in m.items()}

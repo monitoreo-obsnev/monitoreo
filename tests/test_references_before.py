@@ -40,6 +40,7 @@ CHECKS = [('annual', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, SUMMER),  # 
           ('annual', FILOMENA, '2017-11-01', '2025-12-31', 3, 0.05, ['11-01', '03-31']),  # the winters across the new year
           ('annual', FILOMENA, '2017-11-02', '2025-12-31', 3, 0.05, ['11-01', '03-31']),
           ('annual', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, None),
+          ('annual', '2020-02-29', '2017-12-01', '2025-12-31', 3, 0.05, ['12-01', '02-28']),  # three whole winters
           ('monthly', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, None)]
 
 
@@ -52,7 +53,7 @@ def _checked(args):
 
 def test_the_reference_counts_the_complete_seasons():
 	got = [_checked(c) for c in CHECKS]
-	assert [isinstance(x, list) for x in got] == [True, True, False, False, False, True, True, False, False, False]
+	assert [isinstance(x, list) for x in got] == [True, True, False, False, False, True, True, False, False, True, False]
 	assert 'the 4 seasons (06-01 to 09-15) before the event' in got[2] and got[2].endswith('start on 2017-06-01 or before')
 	assert got[3].endswith('start on 2016-06-01 or before') and got[4].endswith('start on 2018-06-01 or before')
 	assert got[7].endswith('start on 2017-11-01 or before')
@@ -70,7 +71,7 @@ def test_the_start_of_the_error_works():
 
 def test_the_seasons_checked_are_those_of_the_reference():
 	"""With the first start that works, the reference has as many whole seasons as years asked."""
-	for season in (SUMMER, ['01-01', '03-31'], ['11-01', '03-31'], ['10-01', '12-31']):
+	for season in (SUMMER, ['01-01', '03-31'], ['11-01', '03-31'], ['10-01', '12-31'], ['12-01', '02-28']):
 		for event in (FILOMENA, '2020-02-29', '2021-08-01', '2021-12-31'):
 			ev = dt.date.fromisoformat(event)
 			first = recovery.reference_start(ev, 3, season)
@@ -115,7 +116,6 @@ def test_the_control_of_filomena_changed_too():
 	a, c = _of(_yearly(CASA)), _of(_yearly(RING))
 	got = recovery.control_change(a, c, 'annual', event, 4, SUMMER)
 	assert got['changed'] and got['reference_years'] == 4 and 0.02 < got['p_value'] < 0.1
-	assert got['share_of_affected'] == pytest.approx(100 * c['impact'] / a['impact'], abs=0.1)
 	text = recovery.control_change_warning(got, c, 'ring')
 	assert 'the control ring changed too' in text and '-8.7 %' in text and 'underestimates the impact' in text
 	assert 'farther away' in text and 'weather' in text
@@ -143,25 +143,29 @@ def test_a_change_of_the_control_that_hardly_matters_has_no_warning():
 
 def test_the_warning_has_few_false_alarms():
 	"""Annual controls without any change, 3 and 5 reference years: about 10 % have the warning (ALPHA, one-sided); a
-	fixed 3 MAD, 21 and 13 %. And a monthly one, whose S95 is an extreme, is judged by the mean of its year."""
+	fixed 3 MAD, 20 and 13 %. And a monthly one, whose S95 is an extreme, is judged by the mean of its year."""
 	rng = np.random.default_rng(4)
 	event = dt.date(2021, 1, 1)
-	for n, mads in ((3, 0.205), (5, 0.128)):
+	fell = recovery.of_series(_yearly([0.5] * 5 + [0.49] * 2, 2016), 'annual', event, 5)  # as much as the noise
+	fell['impact'], fell['direction'] = -0.01, 'decrease'
+	for n, mads in ((3, 0.204), (5, 0.128)):
 		x = 0.5 + rng.normal(0, 0.02, (3000, n + 2))
 		dates = [dt.date(2021 - n + i, 7, 1) for i in range(n + 2)]
 		fixed = alarms = 0
 		for y in x:
 			m = recovery.metrics(dates, y, event, 1, n, direction='decrease')
 			fixed += (m['impact_mad'] or 0) < -3
-			alarms += recovery.control_change({'impact': -0.01, 'direction': 'decrease'}, m, 'annual', event, n)['changed']
+			alarms += recovery.control_change(fell, m, 'annual', event, n)['changed']
 		assert alarms / 3000 == pytest.approx(recovery.CONTROL_ALPHA, abs=0.02)
 		assert fixed / 3000 == pytest.approx(mads, abs=0.025)
 	alarms = 0
+	fell = recovery.of_series([{'date': str(dt.date(2016 + i // 12, i % 12 + 1, 1)), 'value': 0.5 - 0.01 * (i >= 60)}
+	                           for i in range(84)], 'monthly', event, 5, direction='decrease')
 	for k in range(150):
 		y = 0.5 + 0.1 * np.sin(np.arange(84) * np.pi / 6) + rng.normal(0, 0.02, 84) + np.repeat(rng.normal(0, 0.01, 7), 12)
 		rows = [{'date': str(dt.date(2016 + i // 12, i % 12 + 1, 1)), 'value': v} for i, v in enumerate(y)]
 		m = recovery.of_series(rows, 'monthly', event, 5, direction='decrease')
-		alarms += recovery.control_change({'impact': -0.01, 'direction': 'decrease'}, m, 'monthly', event, 5)['changed']
+		alarms += recovery.control_change(fell, m, 'monthly', event, 5)['changed']
 	assert alarms / 150 < 0.18
 
 
@@ -201,6 +205,66 @@ def test_the_control_of_a_map_that_changed_too():
 	flat = np.where((zone == 1)[None], np.array(CASA)[:, None, None], 0.47 + 0.01 * (np.arange(9) % 3)[:, None, None]) + noise
 	assert not recovery.map_control_change(flat, years, zone == 1, zone == 2, dt.date(2021, 1, 8), 4, 0.05, SUMMER)[0]['changed']
 	assert recovery.map_control_change(stack, years, zone == 1, zone == 3, dt.date(2021, 1, 8), 4, 0.05, SUMMER) is None
+
+
+def _without(rows, *years):
+	return [r for r in rows if int(r['date'][:4]) not in years]
+
+
+def test_a_year_without_images_is_not_a_reference_year():
+	"""The steps filled by interpolation are no observations: they lie between their neighbours, and would count as years."""
+	event = dt.date(2021, 1, 8)
+	a = _of(_yearly(CASA))
+	got = recovery.control_change(a, _of(_without(_yearly(RING), 2019)), 'annual', event, 4, SUMMER)
+	alone = anomalies.p_value(RING[4], [RING[0], RING[1], RING[3]], False) / 2
+	assert got['reference_years'] == 3 and got['p_value'] == pytest.approx(alone, abs=1e-4)
+	assert recovery.control_change(a, _of(_without(_yearly(RING), 2021)), 'annual', event, 4, SUMMER) is None
+	rows = [{'date': str(dt.date(2015 + i // 12, i % 12 + 1, 1)), 'value': 0.5 + 0.01 * ((i * 7) % 5)} for i in range(120)]
+	event = dt.date(2021, 1, 1)
+	whole = recovery.of_series(rows, 'monthly', event, 4)
+	assert recovery.control_change(whole, whole, 'monthly', event, 4)['reference_years'] == 4
+	less = recovery.of_series(_without(rows, 2018), 'monthly', event, 4)
+	assert recovery.control_change(whole, less, 'monthly', event, 4)['reference_years'] == 3
+	assert recovery.control_change(whole, recovery.of_series(_without(rows, 2021), 'monthly', event, 4), 'monthly', event, 4) is None
+
+
+def test_the_share_is_that_of_the_means_of_the_test():
+	event = dt.date(2021, 1, 8)
+	got = recovery.control_change(_of(_yearly(CASA)), _of(_yearly(RING)), 'annual', event, 4, SUMMER)
+	want = 100 * (RING[4] - np.mean(RING[:4])) / (CASA[4] - np.mean(CASA[:4]))
+	assert got['share_of_affected'] == pytest.approx(want, abs=0.1)
+
+
+def test_the_null_events_need_their_whole_reference():
+	"""The period begins in the middle of the first window of the reference of the null event: there is none."""
+	event = dt.date(2021, 1, 8)
+	for start, season, n in (('2017-08-20', SUMMER, 0), ('2017-04-01', SUMMER, 1), ('2017-11-01', None, 0), ('2017-01-01', None, 1)):
+		p = recovery.placebo(_yearly(CASA), 'annual', event, season=season, start=start)
+		assert (p['n'] if p else 0) == n, (start, season)
+
+
+def test_the_service_gives_the_start_to_the_null_events(monkeypatch):
+	_service(monkeypatch, _yearly(CASA, region='casa'))
+	seen = []
+	monkeypatch.setattr(recovery, 'placebo', lambda *a, **k: seen.append(k.get('start')))
+	services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Sentinel-2', affected='casa', start='2017-04-01', end='2025-12-31',
+	                          event=FILOMENA, step='annual', season=SUMMER, reference_years=3, placebo=True)
+	_service(monkeypatch, _yearly(CASA, region='casa') + _yearly(RING, region='ring'))
+	services.recovery_metrics({'wdpa_id': 1}, 'NDVI', 'Sentinel-2', pairs=[['casa', 'ring']], start='2017-04-01',
+	                          end='2025-12-31', event=FILOMENA, step='annual', season=SUMMER, reference_years=3, placebo=True)
+	assert len(seen) == 4 and all(str(x)[:10] == '2017-04-01' for x in seen)
+
+
+def test_a_season_of_one_day_and_one_across_the_new_year():
+	with pytest.raises(ValueError, match='the season is two days'):
+		recovery.check('annual', FILOMENA, '2017-04-01', '2025-12-31', 3, season=['06-01'])
+
+
+def test_the_map_refuses_a_winter_before_asking_for_another_start(monkeypatch):
+	monkeypatch.setattr(services.areas, 'need_gdal', lambda: None)
+	with pytest.raises(ValueError, match='a season inside the calendar year'):
+		services.recovery_map({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Sentinel-2', '2018-04-01', '2025-12-31', event=FILOMENA,
+		                      season=['11-01', '03-31'], reference_years=3)
 
 
 # a reference of the anomalies before their period ------------------------------------------------------------------
@@ -292,7 +356,9 @@ def test_the_app_does_the_same():
 	cases = [(_yearly(CASA), _yearly(RING), 'annual', FILOMENA, 4, SUMMER),
 	         (_yearly(CASA), _yearly(RING), 'annual', FILOMENA, 1, SUMMER),
 	         (a, c, 'monthly', FILOMENA, 5, None), (a, flat, 'monthly', FILOMENA, 5, None),
-	         (a, c, 'monthly', '2021-02-28', 3, None)]
+	         (a, c, 'monthly', '2021-02-28', 3, None), (_yearly(CASA), _without(_yearly(RING), 2019), 'annual', FILOMENA, 4, SUMMER),
+	         (_yearly(CASA), _without(_yearly(RING), 2021), 'annual', FILOMENA, 4, SUMMER),
+	         (a, _without(c, 2018), 'monthly', FILOMENA, 5, None), (a, _without(c, 2021), 'monthly', FILOMENA, 5, None)]
 	run = subprocess.run(['node', '-e', APP, GEE], input=json.dumps({
 		'check': CHECKS, 'of': cases, 'episodes': EPISODES,
 		'before': [['2021-01-01', ['2017-01-01', '2020-12-31']], ['2017-01-01', ['2018-01-01', '2020-12-31']]]}),

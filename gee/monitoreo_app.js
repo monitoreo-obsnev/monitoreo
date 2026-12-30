@@ -26539,15 +26539,15 @@ var MonitorEO = (function () {
 	}
 
 	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so
-	// many years before or, with a SEASON, the first day of the first of its complete seasons
+	// many years before or, with a SEASON, the first day of the first of its complete seasons (the last REFERENCE_YEARS)
 	function referenceStart(event, referenceYears, season) {
-		var since = addYears(event, -referenceYears), first = null;
+		var since = addYears(event, -referenceYears), starts = [];
 		if (!season || !season.length) return since;
-		for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)) && first === null; y++) {
+		for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)); y++) {
 			var w = yearWindow(y, season);
-			if (w[1] > since && w[1] <= event) first = w[0];
+			if (w[1] > since && w[1] <= event) starts.push(w[0]);
 		}
-		return first;
+		return starts[starts.length - referenceYears];
 	}
 
 	// recovery.annual_masks: [pre, post, year1] (arrays of booleans) of the values of an annual series of DATES: pre,
@@ -26563,6 +26563,9 @@ var MonitorEO = (function () {
 			year1.push(w[0] >= event && !found);
 			if (w[0] >= event) found = true;
 		});
+		for (var j = pre.length - 1, n = 0; j >= 0; j--) {  // the last REFERENCE_YEARS: from 29 February, one more would fit
+			if (pre[j] && ++n > referenceYears) pre[j] = false;
+		}
 		return [pre, post, year1];
 	}
 
@@ -26832,6 +26835,8 @@ var MonitorEO = (function () {
 		if (m._series && STEPS_PER_YEAR[step] > 1) m.seasonal_amplitude = seasonalAmplitude(dates, m._series.seasonal, event);
 		m._series = m._series || {dates: dates, deseasonalized: y, trend: null, seasonal: null};
 		m._series.values = y;
+		var seen = recoveryObserved(rows, step);  // the other steps are filled
+		m._series.observed = dates.map(function (x) { return seen.hasOwnProperty(x); });
 		return m;
 	}
 
@@ -26929,20 +26934,20 @@ var MonitorEO = (function () {
 	}
 
 	// recovery.CONTROL_ALPHA and CONTROL_SHARE; _year_means: the means of the deseasonalized series of the metrics M in each
-	// of the REFERENCE_YEARS before the EVENT and in the first year after it: [[means], mean or null]
+	// of the REFERENCE_YEARS before the EVENT and in the first year after it, of the steps with a value: [[means], mean or null]
 	var CONTROL_ALPHA = 0.1, CONTROL_SHARE = 10;
 
 	function yearMeans(m, step, event, referenceYears, season) {
-		var s = m._series || {}, d = s.dates || [], y = s.deseasonalized;
+		var s = m._series || {}, d = s.dates || [], y = s.deseasonalized, seen = s.observed;
 		if (!y || !d.length) return [[], null];
 		if (step === 'annual') {
 			var masks = annualMasks(d, event, referenceYears, season);
-			var one = pick(y, function (j) { return masks[2][j]; });
-			return [pick(y, function (j) { return masks[0][j]; }), one.length ? one[0] : null];
+			var one = pick(y, function (j) { return masks[2][j] && seen[j]; });
+			return [pick(y, function (j) { return masks[0][j] && seen[j]; }), one.length ? one[0] : null];
 		}
 		var ends = stepEnds(d), need = STEPS_PER_YEAR[step] / 2, before = [];
 		function mean(test) {
-			var v = pick(y, test);
+			var v = pick(y, function (j) { return seen[j] && test(j); });
 			return v.length >= need ? meanOf(v) : null;
 		}
 		function year(k) {
@@ -26963,10 +26968,12 @@ var MonitorEO = (function () {
 		if (affected.impact === undefined || control.impact === undefined) return null;
 		var v = yearMeans(control, step, event, referenceYears || REFERENCE_YEARS, season), before = v[0], after = v[1];
 		var p = after !== null && before.length > 1 ? anomalyPValue(after, before, false) : null;
-		if (p === null) return null;
-		var same = (after < meanOf(before)) === (affected.direction === 'decrease');
+		var a = yearMeans(affected, step, event, referenceYears || REFERENCE_YEARS, season);
+		if (p === null || a[1] === null || !a[0].length) return null;
+		var down = affected.direction === 'decrease', fell = a[1] - meanOf(a[0]);
+		var same = (after < meanOf(before)) === down;
 		p = same ? p / 2 : 1 - p / 2;
-		var share = affected.impact ? 100 * control.impact / affected.impact : null;
+		var share = fell && (fell < 0) === down ? 100 * (after - meanOf(before)) / fell : null;
 		return {changed: p < CONTROL_ALPHA && share !== null && share >= CONTROL_SHARE, p_value: pyRound(p, 4),
 			reference_years: before.length, share_of_affected: share === null ? null : pyRound(share, 1)};
 	}
@@ -26979,8 +26986,8 @@ var MonitorEO = (function () {
 		if (control.impact_pct !== null) size.push(signed(control.impact_pct, 1) + ' %');
 		if (control.impact_mad !== null) size.push(signed(control.impact_mad, 1) + ' MAD');
 		return 'the control ' + name + ' changed too, in the direction of the affected area (impact ' + (size.join(', ') ||
-			(control.impact >= 0 ? '+' : '') + pyG(control.impact, 3)) + ', ' + pyRound(change.share_of_affected, 0).toFixed(0) +
-			' % of that of the affected area; one-sided p ' + pyRound(change.p_value, 2).toFixed(2) + ' against its ' +
+			(control.impact >= 0 ? '+' : '') + pyG(control.impact, 3)) + '; the mean of its first year changed ' + pyRound(change.share_of_affected, 0).toFixed(0) +
+			' % as much as that of the affected area; one-sided p ' + pyRound(change.p_value, 2).toFixed(2) + ' against its ' +
 			change.reference_years + ' reference years): the disturbance, or the weather, may have reached it. If it was the ' +
 			'disturbance (a storm, a drought, a frost), the difference affected - control underestimates the impact; give a ' +
 			'control farther away, of the same vegetation, that it did not reach';

@@ -3269,9 +3269,10 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   storm Filomena (8 January 2021), the summer NDVI of the trees of the Casa de Campo (Madrid) fell 18 % and that of the
   trees of its control ring 9 %, so that the difference is half of the impact. The tools **warn** when the control changed
   in the direction of the affected area: the mean of its first year against those of its reference years, with a one-sided
-  predictive t (p < 0.10), and an impact of at least 10 % of that of the affected area. `control_change` in the answer has
-  the p, the reference years and that share (in `recovery_map`, in the summary, with the median of the pixels of the ring).
-  A fixed limit in MADs does not serve: with 3 reference years, 21 % of the controls without any change are more than 3
+  predictive t (p < 0.10), and a change of
+  at least 10 % of that of the affected area, in the same means; the years without images do not count. `control_change` in the
+  answer has `changed` (whether it warns), the p, the reference years and that share (in `recovery_map`, in the summary, with the median of the pixels of the ring).
+  A fixed limit in MADs does not serve: with 3 reference years, 20 % of the controls without any change are more than 3
   MADs below their median (13 % with 5), against 10 % with this t for any number of years (simulated, independent normal
   values). **No warning does not prove a good control**: with 3 reference years, the t sees 53 % of the falls of 2 standard
   deviations between years and 91 % of those of 4 (64 % and 97 % with 5 years). And **a warning does not prove a bad

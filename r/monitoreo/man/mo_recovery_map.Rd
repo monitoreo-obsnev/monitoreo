@@ -139,8 +139,8 @@ impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of th
 A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
-  recovered_pct_median and, with ring, null, beyond_null_share and control_change,
-  when the control changed too), ring, readme, references and credits.
+  recovered_pct_median and, with ring, null, beyond_null_share and control_change:
+  \code{changed}, whether the control changed too), ring, readme, references and credits.
 }
 \description{
 The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}
