@@ -713,6 +713,35 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   `time_series(region, collection='MODIS/061/MOD11A1', band='Night_view_time', band_scale=0.1, unit='h', ...)`. No
   correction is applied: it would need the daily cycle of each cover
   ([Julien & Sobrino, 2021](https://doi.org/10.3390/rs13050925); [Wilson et al., 2023](https://doi.org/10.1117/12.2680308)).
+- **The hour of the Landsat images**: Landsat 8 and 9 keep their hour (about 10:11 of local solar time at the equator), but
+  Landsat 5 drifted all its life ([Zhang & Roy, 2016](https://doi.org/10.1016/j.rse.2016.08.022)) and Landsat 7 drifts
+  since its last manoeuvre in 2017 ([Qiu et al., 2021](https://doi.org/10.1016/j.srs.2021.100026)). At their hour the
+  surface is warming, so an earlier image is colder. Minutes before Landsat 8 (medians of 18 places, from 65° N to 45° S, measured
+  with MonitorEO in December 2026; the places differ by some 5 minutes; below 0, after it):
+
+  | | 1984–1994 | 1995 | 1996 | 1997 | 1998–2003 | 2004–2011 | 2012–2019 | 2020 | 2021 | 2022 | 2023 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|
+  | Landsat 5 | 29–42 | 54 | 46 | 29 | 20–24 | 7–18 | – | – | – | – | – |
+  | Landsat 7 | – | – | – | – | 7–12 | 6–11 | −3 to 11 | 29 | 57 | 92 | 129 |
+
+  A trend, a comparison of periods or the anomalies of the `LST` of Landsat warn when the mean hours of two periods differ by
+  15 minutes or more, when the hours of a period move by as many along its linear trend, or when two of its years differ by 25
+  (all three are conventions). How much it weighs: in
+  the summers of 2020 to 2023, in which both satellites saw the same places at different hours, the LST of Landsat 7 was below
+  that of Landsat 8 by 4.4 to 10.2 °C in Tabernas (Almería) and by 1.7 to 6.6 °C in the greenhouses of El Ejido. With the summers of
+  2014 to 2023 that is about 5 and 3 °C an hour, a rough figure: also in 2014 to 2018, at almost the same hour, both satellites
+  differed by up to 2.6 °C in Tabernas. So the 36 minutes between 1985–1994 and 2015–2024 may explain some 2 to 3 of
+  the 5.2 °C that the summers of Tabernas seem to have warmed. The rest is not proven warming either: the sensors are different ones,
+  and there are only images with clear sky. No correction is applied, as it depends on the cover, the season and the
+  weather. What to do:
+  - compare the change with that of a nearby control area **of the same land cover**: both had the same hours, so the
+    difference between their changes loses most of the bias. With another cover (greenhouses against bare soil) it does not,
+    because each one warms at its own pace;
+  - or use only the years from 2013, with Landsat 8 and 9 alone: a short series, but without this bias. **Beginning in 2000 is not
+    enough**: until 2024 the hours still move some 21 minutes, almost as fast as from 1997.
+
+  The effect of the drift on the trends of the LST of Landsat is described by
+  [Gök et al. (2024)](https://doi.org/10.5194/tc-18-5259-2024).
 
 - **At night** (`LST_NIGHT`): the land surface temperature of the night, to see the cold air that pools in valleys
   and hollows (inversions) and the cold refuges of the mountains:
@@ -2176,6 +2205,32 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   server, with a warning), and `{'water': True}` turns it on. With the NDSI, switch off that of snow (`{'snow': False}` or `'auto'`). The filter of aerosols of Landsat also removes open water: switch it off too with the
   [NDWI](#ndwi-normalized-difference-water-index) of Landsat. When one of those filters is on, the result says so in its warnings (the command line, the MCP server, the assistant,
   the Python and R packages); the QGIS plugin and the Earth Engine app switch them off themselves.
+- **The filter of aerosols of Landsat exists only for Landsat 8 and 9** (`SR_QA_AEROSOL`,
+  [Vermote et al., 2016](https://doi.org/10.1016/j.rse.2016.04.008)): Landsat 5 and 7 have no such band. Besides hazy days,
+  it takes some covers for haze, in almost every image in some places: greenhouses, salt pans, open water, shaded slopes. So a comparison of Landsat 5 or 7 with 8 or 9 may be made with different pixels. The time series, the
+  trends of the tables, the recovery, the anomalies and the comparisons of periods warn when the steps of Landsat 8 and 9 see on average more than 3
+  points less of the region than those of Landsat 5 and 7 (a convention). Then repeat the
+  analysis without the filter (`{'aerosols': False}`, `--no-aerosols`) and see if the result holds; if both differ, give both.
+  Between 1985–1994 and 2015–2024 the change of the summers was:
+
+  | | With the filter | Without it | Region seen by Landsat 8 and 9, with and without |
+  |---|---|---|---|
+  | Albedo, El Ejido | +0.092 | +0.082 | 94 % and 98 % |
+  | NDVI, El Ejido | −0.051 | −0.043 | 94 % and 98 % |
+  | NDVI, Picos de Europa | +0.080 | +0.061 | 86 % and 90 % |
+
+  In the six other places tried nothing warned, but no warning does not mean no effect: in Alcornocales the NDVI changed by +0.042 with
+  the filter and +0.038 without it, and the region seen was the same. In Doñana (+0.024 and +0.022), Tabernas, Sierra Nevada, Baza and
+  La Mancha both were almost equal.
+
+  Whether to use the filter has no single answer, so it stays on by default and the warning asks to try both ways. In favour: the
+  observations that it removes are further from the usual summer of their pixel than the rest (on average, in the eight places; the usual summer was
+  that of the observations not removed, which favours the filter somewhat). Against: in the summers of 2014 to 2019, that Landsat 7 (without the filter) and Landsat 8
+  saw at the same time, the NDVI of both was further apart with the filter than without it in Picos de Europa (0.070 and 0.048),
+  Alcornocales (0.023 and 0.019) and Doñana (0.017 and 0.015), closer in El Ejido (0.018 and 0.024), and the same in the other
+  four; in Picos, because of the pixels lost, as on the same pixels both gave 0.009. With `landsat7: true` the steps with images
+  of both groups do not count for the warning, so it has fewer to compare. The maps have no such warning, as they do not compute the
+  coverage of each step.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) is that number or more, e.g. 0.4: the patches and
@@ -2253,7 +2308,9 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   for the coverage of each step, and the steps chosen depend on the region: `gap` gives the same images in all of them.
   Every result with images of Landsat 7 after 2003-05-31 warns of their stripes and of their days, and cites
   [Roy et al. (2016)](https://doi.org/10.1016/j.rse.2015.12.024), who compared the reflectance and the NDVI of ETM+
-  (Landsat 7) and OLI (Landsat 8): they are not the same, so harmonize them where it applies (on by default).
+  (Landsat 7) and OLI (Landsat 8): they are not the same, so harmonize them where it applies (on by default). With the `LST`,
+  `fill` stops at the end of 2019, as Landsat 7 passes earlier and earlier since then (see
+  [The hour of the Landsat images](#lst-land-surface-temperature)); `True` still uses its later images, with a warning.
 - **Steps that see only part of the region** (since package 0.3.171). A year with a single image, or a month with clouds
   or snow, has the value of the pixels seen, and those pixels are not a random sample: they may be the driest or the
   greenest ones. In the pine woods of the Sierra de Baza, July and August 2008 have a single image of Landsat 5, which

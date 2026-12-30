@@ -48,7 +48,8 @@ def test_the_data_by_their_id_and_the_other_variables():
 	assert coverage.drift_warning(TERRA, 'Night_view_time', period) is None  # the hour itself
 	for e in catalog.variables():
 		text = coverage.drift_warning(e['col'], e['index'], period)
-		assert bool(text) == (e['index'] in ('LST', 'LST_NIGHT') and e['sensor'] == 'Modis'), (e['index'], e['sensor'])
+		assert bool(text) == (e['index'] in ('LST', 'LST_NIGHT') and e['sensor'] == 'Modis' or
+		                      e['index'] == 'LST' and e['sensor'] == 'Landsat'), (e['index'], e['sensor'])  # test_landsat_hour.py
 
 
 def test_only_the_changes_between_years():

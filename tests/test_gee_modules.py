@@ -56,9 +56,11 @@ def test_every_file_is_ascii_and_under_the_limit_of_earth_engine():
 	for name, text in files.items():
 		assert build.MODULE.fullmatch(name)
 		assert len(text.encode('ascii')) <= build.LIMIT, name  # encode fails if a character is not ASCII
-	# the app is ui.js and the module core is core.js, as they are, with the \u escapes of monitoreo_app.js
+	# the app is ui.js and the module core is core.js, without the lines that are only a comment, with the \u escapes of
+	# monitoreo_app.js
 	assert files['app'].endswith(build.ascii_js(_read('ui.js')))
-	assert files['core'].endswith(build.ascii_js(_read('core.js')) + '\nexports.MonitorEO = MonitorEO;\n')
+	assert build.without_comments("\t// a\n\tb = 'http://c';  // d\n// e\n") == "\tb = 'http://c';  // d\n"
+	assert files['core'].endswith(build.without_comments(build.ascii_js(_read('core.js'))) + '\nexports.MonitorEO = MonitorEO;\n')
 	with open(os.path.join(GEE, 'monitoreo_app.js'), encoding='ascii') as f:
 		assert build.ascii_js(_read('core.js')) in f.read()
 	assert build.ascii_js('aá \U0001f600') == 'a\\u00e1\\u2028\\ud83d\\ude00'

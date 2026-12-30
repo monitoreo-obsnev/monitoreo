@@ -95,7 +95,7 @@
 			topographic: 'corrección topográfica SCS+C de Landsat (montaña: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar también Landsat 7 después de 2003 (con franjas sin datos)',
-			landsat7All: 'todas sus imágenes', landsat7Fill: 'solo en los pasos que los demás ven a medias (menos del 80 %)',
+			landsat7All: 'todas sus imágenes', landsat7Fill: 'solo en los pasos que los demás ven a medias (menos del 80 %; con la LST, hasta 2019)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
 			minCoverage: 'Pasos que ven solo una parte de la región', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
 			minCoverageOf: 'menos del %s % de la región, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
@@ -584,7 +584,7 @@
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
-			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %)',
+			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %; for the LST, until 2019)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
 			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
 			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',
@@ -2700,10 +2700,10 @@
 		if (text) mo.withNotes(runNotes, function () { mo.noteWarning(text); });
 	}
 
-	// The warning of the drift of the hour of MODIS in a change between years of the LST (mo.driftWarning) over PERIODS
+	// The warning of the change of the hour of MODIS or Landsat in a change between years of the LST (mo.driftWarning) over PERIODS
 	// (default: that of the panel), with those of the computation that is starting
 	function noteDrift(e, periods) {
-		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null);
+		var text = mo.driftWarning(e, periods || [state.period], state.seasonOn ? state.season : null, state.quality);
 		if (text) mo.noteWarning(text);
 	}
 

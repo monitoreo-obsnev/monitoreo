@@ -1310,7 +1310,7 @@
     var first = trendYears(c)[0][0];
     var sbins = mo.seasonalBins(c.spec, 'annual');
     var partial = noted(function () { return mo.partialStarts(c.spec, sbins, c.params.metric, 'annual'); });  // left out
-    var drift = mo.driftWarning(e, [c.spec.period], c.spec.season);  // the LST of MODIS, seen at another hour since 2022
+    var drift = mo.driftWarning(e, [c.spec.period], c.spec.season, c.spec.quality);  // the LST of MODIS or Landsat, seen at another hour
     if (drift) partial.warnings.push(drift);
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});

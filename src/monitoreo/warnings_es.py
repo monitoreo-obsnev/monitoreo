@@ -499,12 +499,35 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'no 1 January, so it has no data\.|the value of each season is that of the whole year of its 1 January, not that of the '
 	 r'season\.)', _one_a_year),
 	(rf'Part of the values come from Landsat 7 after the failure of its scan line corrector on (?P<f>{_DAY}) \(quality '
-	 r'(?P<q>landsat7(?:: gap)?)\): its images of (?P<days>.+) have about (?P<p>\d+) % of their pixels without data, .+',
+	 r'(?P<q>landsat7(?:: gap)?)\): its images of (?P<days>.+) have about (?P<p>\d+) % of their pixels without data, '
+	 r'.+?\)\.(?: In (?P<y>\d+) it passed about (?P<min>\d+) minutes earlier than Landsat 8, .+)?',
 	 lambda m: f"Parte de los valores vienen de Landsat 7 después del fallo de su corrector de líneas (SLC) el {m['f']} "
 	           f"(quality {m['q']}): sus imágenes de {m['days'].replace(' to ', ' a ')} no tienen datos en alrededor del "
 	           f"{m['p']} % de sus píxeles, en franjas que se ensanchan hacia los bordes de la escena, así que un paso con "
 	           'pocas imágenes puede no tener valor en esas franjas, o mostrarlas. Su reflectancia es la del ETM+, no la del '
-	           'OLI (Landsat 8 y 9; Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).'),
+	           'OLI (Landsat 8 y 9; Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).' + (
+	            f" En {m['y']} pasaba unos {m['min']} minutos antes que Landsat 8, cuando la superficie se ha calentado menos, así "
+	            'que su LST es más baja.' if m['y'] else '')),
+	(r'The satellites of Landsat did not always pass at the same hour: the images of (?P<a>\S+) are about (?P<min>\d+) minutes '
+	 r'earlier than those of (?P<b>\S+) \(the orbit of Landsat (?P<sat>\d) .+?\)\. .+? so part of the change(?:, a false (?P<what>warming|cooling) over the years,)? '
+	 r'comes from the hour, .+',
+	 lambda m: f"Los satélites Landsat no han pasado siempre a la misma hora: las imágenes de {m['a']} son unos {m['min']} minutos más "
+	           f"tempranas que las de {m['b']} (la órbita de Landsat {'5 derivó' if m['sat'] == '5' else '7 deriva desde 2017'}). La "
+	           'superficie se calienta a lo largo de la mañana, varios grados por hora en verano, así que parte del cambio'
+	           + (f", un {'calentamiento' if m['what'] == 'warming' else 'enfriamiento'} falso con los años," if m['what'] else '')
+	           + ' viene de la hora, no de la superficie. '
+	           'Compáralo con el cambio de una zona de control cercana con la misma cubierta (el suelo desnudo se calienta más '
+	           f"rápido que la vegetación), {'o usa los años desde 2013, solo con Landsat 8 y 9' if m['sat'] == '5' else 'o deja fuera las imágenes de Landsat 7 posteriores a 2019'}."),
+	(r'The LST does not take the images of Landsat 7 after (?P<d>\S+) \(quality landsat7: fill\): .+',
+	 lambda m: f"La LST no toma las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill): desde entonces pasa cada año más "
+	           'temprano, cuando la superficie se ha calentado menos, así que añadirían un enfriamiento falso.'),
+	(r'The steps of Landsat 8 and 9 of (?P<v>.+) have data on (?P<now>\d+)% of (?P<r>.+) on average, and those of Landsat 5 and 7 '
+	 r'on (?P<old>\d+)%(?: \(and less also in (?P<n>\d+) more regions?\))?\. The aerosols filter, on, may be the cause: .+',
+	 lambda m: f"Los pasos de Landsat 8 y 9 de {m['v']} tienen datos en el {m['now']} % de {m['r']} de media, y los de Landsat 5 y 7, "
+	           f"en el {m['old']} %" + (f" (y también en menos en {m['n']} regiones más)" if m['n'] else '') + '. La causa puede ser el '
+	           'filtro de aerosoles, que está activado: solo lo tienen Landsat 8 y 9, y también quita algunas cubiertas (invernaderos, '
+	           'salinas, agua, laderas en sombra), así que parte de un cambio entre ambos puede venir de los píxeles perdidos. Mira '
+	           "si el resultado se mantiene sin él: quality {'aerosols': false} (en la línea de órdenes, --no-aerosols)."),
 	(r'(?P<name>.+?) is not harmonized between Landsat 5 and 7 .+ not from the surface\. (?:It cannot be harmonized: '
 	 r'(?P<why>.+)\.|Its harmonization, on by default, is off \(quality harmonize: false\)\.)', _harmonized),
 	(r'The orbit of (?P<sat>\w+) drifts since (?P<since>\d+), so MODIS sees the surface (?P<how>earlier|later) each year: about '

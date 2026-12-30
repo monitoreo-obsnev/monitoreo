@@ -866,7 +866,7 @@ def item_facts(tool, args, result=None, names=None):
 	if entry and not static and sensors.harmonize_args(q_args) and not sensors.no_harmonize(entry):  # by default too
 		facts.append(('Landsat 5 and 7 harmonized', variables.HARMONIZE_TEXT))
 	if entry and not static and sensors.landsat7(q_args) and entry.get('sensor') == 'Landsat':
-		facts.append(('Landsat 7', variables.landsat7_text(q_args)))
+		facts.append(('Landsat 7', variables.landsat7_text(q_args, entry)))
 	if args.get('min_coverage'):
 		facts.append(('Minimum coverage', f"steps without value where the valid pixels are less than "
 		                                  f"{float(args['min_coverage']):g} of the pixels of the region"))

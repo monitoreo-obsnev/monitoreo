@@ -550,7 +550,7 @@ def drift_of(collection, name):
 	return ORBIT_DRIFT[m.group(1)], 'NIGHT' in str(name).upper() or bool(re.search(r'21A1N\b', str(collection)))
 
 
-def drift_warning(collection, name, periods, season=None):
+def drift_warning(collection, name, periods, season=None, quality=None):
 	"""The warning that a change between years (a trend, a comparison of periods, anomalies) of the land surface
 	temperature of MODIS (COLLECTION and NAME: see drift_of) over PERIODS ([[start, end], ...], with SEASON) reaches the
 	years in which its satellite passes at another hour (ORBIT_DRIFT), so that part of it comes from the hour; None if
@@ -558,7 +558,7 @@ def drift_warning(collection, name, periods, season=None):
 	from . import composite
 	found = drift_of(collection, name)
 	if not found:
-		return None
+		return hour_warning(collection, name, periods, season, quality)
 	drift, night = found
 	last = max(composite.windows(p, season)[-1][2] - dt.timedelta(days=1) for p in periods)
 	if last.year <= drift['last']:
@@ -575,6 +575,117 @@ def drift_warning(collection, name, periods, season=None):
 	        f"from the hour, not from the surface: end the period in {drift['last']}, or compare with the result that does. "
 	        f'The hour is in the band {band} of {collection} (band_scale 0.1). The difference between two nearby areas '
 	        'changes less with the hour.')
+
+
+# The hour of Landsat ------------------------------------------------------------------------------------------------
+
+# The minutes between the passes of Landsat 5 and 7 and those of Landsat 8, by year (below 0: earlier). Landsat 8 and 9 keep
+# theirs (within 2 minutes, about 10:11 of local solar time at the equator); Landsat 5 drifted all its life (Zhang & Roy 2016)
+# and Landsat 7 drifts since its last manoeuvre in 2017 (Qiu et al. 2021). The surface warms along the morning, so the trends of
+# the LST of Landsat are biased by it (Gök et al. 2024). Medians over 18 places of all the continents, from 65° N to 45° S, of
+# the median of the images of each year minus that of Landsat 8 at the same place, computed on 2026-12-30: the places differ
+# by some 5 minutes, and the difference does not depend on the latitude.
+LANDSAT_HOUR = {'LT05': {1984: -31, 1985: -31, 1986: -37, 1987: -34, 1988: -29, 1989: -33, 1990: -40, 1991: -37, 1992: -37,
+                         1993: -38, 1994: -42, 1995: -54, 1996: -46, 1997: -29, 1998: -22, 1999: -22, 2000: -23, 2001: -20,
+                         2002: -24, 2003: -23, 2004: -18, 2005: -12, 2006: -7, 2007: -7, 2008: -14, 2009: -12, 2010: -10,
+                         2011: -11},
+                'LE07': {1999: -7, 2000: -9, 2001: -11, 2002: -12, 2003: -11, 2004: -11, 2005: -11, 2006: -10, 2007: -10,
+                         2008: -10, 2009: -10, 2010: -8, 2011: -6, 2012: -5, 2013: -4, 2014: -3, 2015: 0, 2016: 2, 2017: 3,
+                         2018: -1, 2019: -11, 2020: -29, 2021: -57, 2022: -92, 2023: -129}}
+# In the summers of 2020 to 2023, when both passed at different hours, the LST of Landsat 7 was below that of Landsat 8 by 4.4 to
+# 10.2 °C in Tabernas (Almería), and by 1.7 to 6.6 in the greenhouses of El Ejido: some 5 and 3 °C an hour.
+# The warning is given from these minutes on (conventions) between the means of two periods, or that the linear trend of the hours
+# moves over a single one (HOUR_OF_PERIODS), or between its two most different years (HOUR_OF_YEARS). From 2000 to 2024, without
+# the images of Landsat 7 after 2003, the hours still move some 21 minutes, almost as fast as since 1997: beginning in 2000 is not enough.
+HOUR_OF_PERIODS, HOUR_OF_YEARS = 15, 25
+LST_OF_LANDSAT = re.compile(r'(?:^|/)(LT05|LE07|LC08|LC09)/C02/T[12]_L2$')
+
+
+class LandsatHourWarning(DataDatesWarning):
+	"""A trend, a comparison or the anomalies of the land surface temperature of Landsat mix years in which its satellites
+	passed at different hours (see hour_warning): a DataDatesWarning, so that the tools show it with the warnings of the
+	periods."""
+
+
+def is_landsat_lst(collection, name):
+	"""Whether NAME (the index of the variable, or the band) of COLLECTION (its ID) is a surface temperature of Landsat."""
+	name = name[0] if isinstance(name, (list, tuple)) and name else name
+	name = str(name or '').upper()
+	return (collection == LANDSAT and name == 'LST') or (
+		bool(LST_OF_LANDSAT.search(str(collection or ''))) and bool(re.match(r'ST_B\d', name)))
+
+
+def landsat_hours(collection, period, season=None, quality=None):
+	"""{year: the mean minutes between the images of Landsat and those of Landsat 8 (LANDSAT_HOUR)} of the years of PERIOD
+	([start, end], with SEASON) of COLLECTION (LANDSAT, read with QUALITY, or one of its collections by its ID): each
+	satellite with the days of the year in which it has images. The steps of 'fill' are not known here: they do not go past
+	2019 (sensors.LANDSAT7_LST), when Landsat 7 kept its hour."""
+	from . import composite
+	if collection == LANDSAT:
+		from . import catalog, sensors
+		entry = catalog.find('LST', 'Landsat')
+		found = parts(entry, None if sensors.landsat7_mode(quality) == 'fill' else quality)
+	else:
+		rec = _records().get(collection) or {}
+		found = [(collection, rec.get('start'), rec.get('end'))]
+	out = {}
+	for _, a, b in composite.windows(period, season):
+		middle = (a + (b - a) / 2).year  # that of most of its days, also of a season across the new year
+		total = days = 0
+		for col, first, last in found:
+			start = max(a, dt.date.fromisoformat(first)) if first else a
+			stop = min(b, dt.date.fromisoformat(last) + dt.timedelta(days=1)) if last else b
+			n = (stop - start).days
+			sat = re.search(r'/(LT05|LE07|LC08|LC09)/', col)
+			if n <= 0 or not sat:
+				continue
+			table = LANDSAT_HOUR.get(sat[1])
+			total += n * (0 if table is None else table[min(max(middle, min(table)), max(table))])
+			days += n
+		if days:
+			out[middle] = total / days
+	return out
+
+
+def hour_warning(collection, name, periods, season=None, quality=None):
+	"""The warning that a change between years (a trend, a comparison of periods, anomalies) of the land surface
+	temperature of Landsat (COLLECTION and NAME: see is_landsat_lst; read with QUALITY) over PERIODS ([[start, end], ...], with
+	SEASON) mixes images of different hours: the means of two periods differ by HOUR_OF_PERIODS minutes, the linear trend of the
+	hours of a single one moves them by as many, or two of its years differ by HOUR_OF_YEARS; None if not. It says the sense of the
+	false change over the years, that of the hours, except when only two years of a period differ (it depends on them)."""
+	if not is_landsat_lst(collection, name):
+		return None
+	hours = [h for h in (landsat_hours(collection, p, season, quality) for p in periods) if h]
+	if not hours:
+		return None
+	if len(hours) > 1:
+		sides = sorted((sum(h.values()) / len(h), min(h), sum(h) / len(h), h) for h in hours[:2])
+		(low, _, x, one), (high, _, y, other) = sides
+		moved = (high - low) * ((y > x) - (y < x))  # over the years, whatever the period of reference
+		enough = round(high - low) >= HOUR_OF_PERIODS
+	else:
+		h = hours[0]
+		low, first = min((m, y) for y, m in h.items())
+		high, last = max((m, y) for y, m in h.items())
+		one, other = {first: low}, {last: high}
+		x, y = sum(h) / len(h), sum(h.values()) / len(h)
+		square = sum((k - x) ** 2 for k in h)
+		moved = sum((k - x) * (m - y) for k, m in h.items()) / square * (max(h) - min(h)) if square else 0
+		moved = moved if round(abs(moved)) >= HOUR_OF_PERIODS else 0
+		enough = moved or round(high - low) >= HOUR_OF_YEARS
+	if not enough:
+		return None
+
+	def label(h):
+		return f'{min(h)}-{max(h)}' if len(h) > 1 else str(min(h))
+	old = min(one, key=one.get) < 2012  # Landsat 5; else Landsat 7
+	sense = f", a false {'warming' if moved > 0 else 'cooling'} over the years," if moved else ''
+	return (f"The satellites of Landsat did not always pass at the same hour: the images of {label(one)} are about "
+	        f"{round(high - low)} minutes earlier than those of {label(other)} "
+	        f"({'the orbit of Landsat 5 drifted' if old else 'the orbit of Landsat 7 drifts since 2017'}). The surface warms along the "
+	        f'morning, by several degrees an hour in summer, so part of the change{sense} comes from the hour, not from the surface. '
+	        'Compare it with the change of a nearby control area of the same land cover (bare soil warms faster than vegetation), '
+	        f"{'or use the years from 2013, with Landsat 8 and 9 alone' if old else 'or leave out the images of Landsat 7 after 2019'}.")
 
 
 # The check of a period ----------------------------------------------------------------------------------------------
@@ -824,13 +935,32 @@ def _fill_advice(spec, steps):
 	"""What to try for the STEPS of Landsat that its images see in part or not at all, after 2003 and without Landsat 7 yet."""
 	from . import sensors, variable
 	if variable.kind(spec) != 'catalog' or variable.entry_of(spec).get('col') != LANDSAT or \
-			sensors.landsat7(spec.get('quality')) or not any(
-				b > sensors.LANDSAT7['slc_failure'] and a <= LANDSAT7_LAST for a, b in steps):
+			sensors.landsat7(spec.get('quality')) or not fillable(variable.entry_of(spec), steps):
 		return ''
 	return ' The images of Landsat 7 may fill them (quality landsat7: "fill").'
 
 
 LANDSAT7_LAST = '2024-01-19'  # its last image
+
+
+def fillable(entry, steps, every=False):
+	"""Those of STEPS ([(first day, day after the last)]) of the variable of Landsat ENTRY that quality landsat7 'fill' may fill:
+	after the failure of the scan line corrector and until the last image of Landsat 7, or, for the LST (unless EVERY), until the
+	end of sensors.LANDSAT7_LST, the last year in which it kept its hour."""
+	from . import sensors
+	last = sensors.LANDSAT7_LST if entry.get('index') == 'LST' and not every else None
+	return [(a, b) for a, b in steps if b > sensors.LANDSAT7['slc_failure'] and a <= LANDSAT7_LAST and (
+		not last or (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat() <= last)]
+
+
+def unfilled_warning(entry, steps):
+	"""The warning that quality landsat7 'fill' fills none of the STEPS of the LST of Landsat (ENTRY) after sensors.LANDSAT7_LST
+	(see fillable), or None if there are none."""
+	from . import sensors
+	if len(fillable(entry, steps, True)) == len(fillable(entry, steps)):
+		return None
+	return _warn(f'The LST does not take the images of Landsat 7 after {sensors.LANDSAT7_LST} (quality landsat7: fill): since then it '
+	             'passes earlier each year, when the surface has warmed less, so they would add a false cooling.', Landsat7Warning)
 
 
 def thin_warning(spec, found, left_out=False):
@@ -986,6 +1116,57 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 		return rows, out
 	drop = {id(r) for r in found}
 	return [dict(r, value=None) if id(r) in drop else r for r in rows], out
+
+
+# With the filter of aerosols, a warning when the steps of Landsat 8 and 9 see on average this fraction of a region less than
+# those of Landsat 5 and 7, which have no such filter (a convention: see aerosols_warning)
+AEROSOLS_LOST = 0.03
+
+
+class AerosolsFilterWarning(DataDatesWarning):
+	"""The filter of aerosols, that only Landsat 8 and 9 have, may leave their steps with less of the region than those of
+	Landsat 5 and 7 (see aerosols_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+def aerosols_warning(spec, rows, steps):
+	"""The warning that the steps of Landsat 8 and 9 of the ROWS of a series of SPEC ([{region, date, coverage, n_images}], over
+	STEPS [(first day, day after the last)]) have data on less of a region than those of Landsat 5 and 7, by more than
+	AEROSOLS_LOST on average, with the filter of aerosols on: only Landsat 8 and 9 have it (SR_QA_AEROSOL), and it removes for
+	good some covers (salt pans, greenhouses, water, shaded slopes: in El Ejido, 4 % of the municipality), so the two groups see
+	different pixels. Not of the steps with images of both groups, nor of those without images. None if not."""
+	from . import sensors, variable
+	if variable.kind(spec) != 'catalog' or counts(dict(spec, metrics=None)) or all(r.get('coverage') is None for r in rows):
+		return None
+	entry = variable.entry_of(spec)
+	if entry.get('col') != LANDSAT or entry.get('static') or not sensors.filters(entry, spec.get('quality') or {})['aerosols']:
+		return None
+	new = {c for c, bands, _ in sensors.LANDSAT if bands is sensors.LANDSAT_89}
+	found, end, group = parts(entry, spec.get('quality')), dict(steps), {}
+	for a, b in end.items():
+		last = (dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()
+		seen = {p[0] in new for p in found if _overlaps(p, a, last)}
+		if len(seen) == 1:
+			group[a] = seen.pop()
+	name, by = _names_of(rows), {}
+	for r in rows:
+		day = str(r['date'])[:10]
+		if day in group and r.get('coverage') is not None and r.get('n_images') != 0:
+			by.setdefault(name[id(r)], {True: [], False: []})[group[day]].append(r['coverage'])
+	lost = []
+	for n, g in by.items():
+		if g[True] and g[False]:
+			old, now = (sum(g[k]) / len(g[k]) for k in (False, True))
+			if old - now > AEROSOLS_LOST:
+				lost.append((now - old, n, old, now))
+	if not lost:
+		return None
+	_, n, old, now = min(lost)
+	more = f" (and less also in {len(lost) - 1} more region{'s' if len(lost) > 2 else ''})" if len(lost) > 1 else ''
+	return _warn(f'The steps of Landsat 8 and 9 of {_name_of(spec)} have data on {now:.0%} of {n} on average, and those of Landsat 5 '
+	             f'and 7 on {old:.0%}{more}. The aerosols filter, on, may be the cause: only Landsat 8 and 9 have it, and it also '
+	             'removes some land covers (greenhouses, salt pans, water, shaded slopes), so a part of a change between both may come '
+	             "from the pixels lost. See if the result holds without it: quality {'aerosols': false} (command line: "
+	             '--no-aerosols).', AerosolsFilterWarning)
 
 
 def _why_no_data(spec):
@@ -1346,12 +1527,19 @@ def landsat7_warning(spec, entry):
 	if not used:
 		return None
 	days = ', '.join(f'{u[0]} to {u[1]}' for u in used)
+	late = max(u[1] for u in used)
+	hour = ''
+	if entry.get('index') == 'LST' and late > sensors.LANDSAT7_LST:
+		table = LANDSAT_HOUR['LE07']
+		year = min(int(late[:4]), max(table))
+		hour = (f' In {year} it passed about {-table[year]} minutes earlier than Landsat 8, when the surface has warmed less, so its '
+		        'LST is lower.')
 	return _warn(f"Part of the values come from Landsat 7 after the failure of its scan line corrector on {failure} "
 	             f"(quality landsat7{': gap' if mode == 'gap' else ''}): its images of {days} have about "
 	             f"{round(100 * sensors.LANDSAT7['no_data'])} % of their pixels without data, in stripes that widen "
 	             'towards the edges of the scene, so a step with few images may have no value in those stripes, or show '
 	             'them. Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, '
-	             'https://doi.org/10.1016/j.rse.2015.12.024).', Landsat7Warning)
+	             f'https://doi.org/10.1016/j.rse.2015.12.024).{hour}', Landsat7Warning)
 
 
 def filled_warning(spec, found, step=None):
