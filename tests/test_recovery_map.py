@@ -64,7 +64,8 @@ def _one_by_one(stack, years, event, reference_years=recovery.REFERENCE_YEARS, e
 				continue
 			k = np.where(have)[0]
 			yy = np.interp(np.arange(k[0], k[-1] + 1), k, y[k])
-			m = recovery.metrics(dates[k[0]:k[-1] + 1], yy, event, 1, reference_years, equilibrium, season=season)
+			m = recovery.metrics(dates[k[0]:k[-1] + 1], yy, event, 1, reference_years, equilibrium, season=season,
+			                     observed=have[k[0]:k[-1] + 1])
 			if 'reference' not in m or 'direction' not in m:
 				continue
 			out['reference_median'][i, j] = m['reference']['median']
@@ -129,10 +130,18 @@ def test_the_gaps_are_filled_as_np_interp():
 	got = recovery.pixel_metrics(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
 	want = _one_by_one(np.array(a)[:, None, None], range(2000, 2009), dt.date(2001, 1, 1), 1, 0.2)
 	assert got['RRT_years'][0, 0] == want['RRT_years'][0, 0] == 3.5
-	b = [0, np.nan, np.nan, 3, 0, np.nan, np.nan, np.nan, np.nan, 1, np.nan, np.nan]
-	got = recovery.pixel_metrics(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
-	want = _one_by_one(np.array(b, dtype=float)[:, None, None], range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
-	assert got['RET_years'][0, 0] == want['RET_years'][0, 0] == 3.5
+	# round values and a coarse equilibrium, so that many changes are just at the limit; the first year after the event
+	# (2005) is always seen: a filled one gives no metrics
+	rng = np.random.default_rng(5)
+	many = np.where(rng.random((12, 20, 20)) < .5, np.nan, rng.integers(0, 4, (12, 20, 20)).astype(float))
+	many[5] = rng.integers(0, 4, (20, 20))
+	got = recovery.pixel_metrics(many, range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
+	want = _one_by_one(many, range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)
+	assert np.isfinite(want['RET_years']).sum() > 20
+	for band in ('RRT_years', 'RET_years', 'DIT_years'):
+		assert np.array_equal(got[band], want[band], equal_nan=True), band
+	many[5] = np.nan
+	assert np.isnan(recovery.pixel_metrics(many, range(2000, 2012), dt.date(2005, 1, 1), 2, 0.5)['impact']).all()
 
 
 def test_the_bands_are_documented():

@@ -84,7 +84,7 @@ def _with_gap(m):
 	name = m['metric'] and (_METRICS.get(m['metric']) or 'El ' + re.sub(r'^p(?=\d)', 'percentil ', m['metric']))
 	what = f"{name + ' de ' if name else ''}{m['v']} de {steps}{' y otros' if m['more'] else ''}"
 	if 'end' not in m.groupdict():
-		return f'{what} no tiene valor: la colección no tiene imágenes en esas fechas.'
+		return f'{what} no tiene valor: la colección no tiene imágenes en esas fechas.' + _fill(m)
 	return (f"{what} no tiene una parte de sus "
 	        'imágenes: la colección no las tiene en esas fechas, así que ' + ('es menor que el total' if m['low'] else
 	        'su valor es el de los demás días, quizá de otra época del año') + _GAP_ADVICE[m['end']])
@@ -298,6 +298,66 @@ def _nothing(m):
 	        '(con pocos años solo se ven las fuertes).')
 
 
+_FILL = r'(?P<fill> The images of Landsat 7 may fill them \(quality landsat7: "fill"\)\.)?'
+
+
+_HALF = (r'(?P<half> That is more than half of the steps with a value: .+? keep more of them\.)?'
+         r'(?: No year is left of months? (?P<gone>[\d, ]+)\.)?')
+
+
+def _fill(m):
+	return ' Las imágenes de Landsat 7 pueden rellenarlos (quality landsat7: "fill").' if m['fill'] else ''
+
+
+def _no_images(m):
+	one = m['n'] == '1'
+	return (f"{m['v']} no tiene imágenes de la región en {m['n']} paso{'' if one else 's'}, que no tiene{'' if one else 'n'} valor: "
+	        + re.sub(r' and (\d+) more$', r' y \1 más', m['steps']).replace(' to ', ' a ') + '.' + _fill(m))
+
+
+def _no_data(m):
+	one = m['n'] == '1'
+	return (f"{m['v']} no tiene datos en {'la región' if m['where'] == 'the region' else 'alguna de las regiones'} en {m['n']} "
+	        f"paso{'' if one else 's'}, que no tiene{'' if one else 'n'} valor: " + re.sub(r' and (\d+) more', r' y \1 más', m['steps'])
+	        + '. No hay imágenes de ella, o los filtros de píxeles los quitaron todos.' + _fill(m))
+
+
+def _seen_part(m):
+	one = m['n'] == '1'
+	where = 'la región' if m['where'] == 'the region' else 'alguna de las regiones'
+	best = ' (de lo que ve su mejor paso)' if m['best'] else ''
+	more = f", y {m['more']} más con una cobertura mayor" if m['more'] else ''
+	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en menos del {m['p'][:-1]} % de "
+	        f"{where}{best}: {re.sub(r'([0-9])%', r'\1 %', m['steps'])}{more}. ")
+	its = f"{'Su valor es el' if one else 'Sus valores son los'} de los píxeles vistos, que pueden ser los más secos o los más verdes"
+	if m['end'].startswith(('It is not', 'They are not')):
+		return text + (f"No se {'deja' if one else 'dejan'} fuera, porque aquí un píxel sin datos puede ser un resultado, no un hueco: "
+		               f"da min_coverage para dejarlo{'' if one else 's'} fuera.") + _fill(m)
+	if 'do not compare' in m['end']:
+		return f"{text}{its}: no lo{'' if one else 's'} compares con los demás.{_fill(m)}"
+	return (f"{text}{its}, así que se {'deja' if one else 'dejan'} fuera (min_coverage: otra fracción, de todos los píxeles, o 0 para conservarlos todos)."
+	        + (' Son más de la mitad de los pasos con valor: un paso más largo (p. ej. annual, con una temporada), una min_coverage '
+	           'menor (p. ej. 0,5) o common_pixels con min_coverage 0 conservan más.' if m['half'] else '')
+	        + (f" No queda ningún año de {'los meses' if ',' in m['gone'] else 'el mes'} {m['gone']}." if m['gone'] else '') + _fill(m))
+
+
+def _filled(m):
+	steps = re.sub(r'\((\d+)% to (\d+)%\)', r'(del \1 % al \2 %)', m['steps'])
+	steps = re.sub(r'\((\d+) of its (\d+) days\)', r'(\1 de sus \2 días)', steps).replace(
+		'(0 images over the region)', '(0 imágenes de la región)')
+	return (f"{m['v']} toma también las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill) en {m['n']} "
+	        f"paso{'' if m['n'] == '1' else 's'}, de los que Landsat 5, 8 y 9 ven menos del {m['p']} % de la región (entre paréntesis, "
+	        f"la parte de la región vista sin él y con él): {re.sub(r' and ([0-9]+) more$', r' y \1 más', steps)}. Alrededor del "
+	        f"{m['q']} % de los píxeles de cada una de sus imágenes no tienen datos, en franjas, y su reflectancia es la del ETM+, no "
+	        'la del OLI (Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).')
+
+
+def _never_whole(m):
+	more = f" (ni de {m['k']} {'región' if m['k'] == '1' else 'regiones'} más)" if m['k'] else ''
+	return (f"Ningún paso de {m['v']} tiene datos en más del {m['p']} % de {m['r']}{more}: sus valores son los de esa parte (el agua, "
+	        'las nubes, la nieve o el borde de las imágenes pueden quitar el resto), y la cobertura de cada paso se compara con ella.')
+
+
 _ADVICE = r' Use the mean, or turn the filters off if the images are good without them\.'
 _ADVICE_ES = ' Usa la media, o quita los filtros si las imágenes son buenas sin ellos.'
 _FILTER_NAMES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles',
@@ -328,7 +388,18 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'the collection has none on those dates, so (?:(?P<low>it is lower than the total)|its value is that of the other days, '
 	 r'maybe of another season)(?P<end>: .+)', _with_gap),
 	(rf'(?:The (?P<metric>\S+) of )?(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has no value: '
-	 r'the collection has no images on those dates\.', _with_gap),
+	 rf'the collection has no images on those dates\.{_FILL}', _with_gap),
+	(rf'(?P<v>.+?) has no images over the region in (?P<n>\d+) steps?, which ha(?:s|ve) no value: (?P<steps>.+?)\.{_FILL}', _no_images),
+	(r'(?P<v>.+?) has no data over (?P<where>the region|some of the regions) in (?P<n>\d+) steps?, which ha(?:s|ve) no value: '
+	 rf'(?P<steps>.+?)\. There are no images of it, or the pixel filters removed all their pixels\.{_FILL}', _no_data),
+	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) (?:has|have) data on less than (?P<p>\d+%) of (?P<where>the region|some of '
+	 r'the regions)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
+	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}', _seen_part),
+	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '
+	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
+	 r'pixels .+', _filled),
+	(r'No step of (?P<v>.+?) has data on more than (?P<p>\d+)% of (?P<r>.+?)(?: \(and as little in (?P<k>\d+) more regions?\))?: its '
+	 r'values are those of that part .+', _never_whole),
 	(r'(?:(?P<n>\d+) of the (?P<m>\d+) pixels with data(?P<sampled> under random points of the region)? \((?P<p>less than 0\.1|[\d.]+) '
 	 r'%\) have a value in fewer than (?P<k>\d+) of the (?P<y>\d+) years with data and are left out|The pixels with a value in fewer '
 	 r'than (?P<k2>\d+) of the (?P<y2>\d+) years with data, if any, are left out \(not counted\)): the slope of few years is mostly '

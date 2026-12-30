@@ -405,15 +405,26 @@ HELP = {
 		'used too: more images in cloudy places, and images between Landsat 5 (until 2012-05-05) and Landsat 8 (from '
 		'2013-03-18), a period that has no data without them. With <b>Only in the gap between Landsat 5 and 8</b> also '
 		'checked, only its images of 2011-11-18 to 2013-03-17: the series of other years keep Landsat 5, 8 and 9 alone. '
+		'With <b>Only in the steps with few images</b>, only in the steps (years, months...) that Landsat 5, 8 and 9 see on '
+		'less than 80 % of the region, whatever the year. '
 		'The results warn of the stripes; the reflectance of Landsat 7 (ETM+) is not that of Landsat 8 and 9 (OLI): Roy '
 		'et al. 2016.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'min_coverage':
-		'<p>For the time series, the comparison of periods, the trend table and the export of the series. Checked, a step '
-		'(a month, a year...) has no value when its valid pixels, after the pixel filters, are less than half the pixels '
-		'of the region: a month with clouds, shadow or snow over most of it gives the value of the few pixels left, '
-		'which can be far from that of the region. The table always has the coverage of each step, and the chart draws '
-		'hollow the points under half of it.</p>'
+		'<p>A step (a month, a year...) with clouds, snow or few images over the region has the value of the few pixels '
+		'left, which can be far from that of the region. <b>As each analysis</b>, the default: the anomalies, the trend '
+		'table, the comparison of periods and the recovery leave out the steps with data on less than 80 % of what the '
+		'best step sees, with a warning that names them and their coverage; the time series keeps them, with the warning. '
+		'<b>50%</b> or <b>80% of the region</b>: no value in the steps with valid pixels in less than that part of all '
+		'its pixels, also in the series and its export. <b>Keep every step</b>: none is left out. The table always has the '
+		'coverage of each step, and the chart draws hollow the points under half of it.</p>'
+		+ manual('Concepts#per-pixel-filters'),
+	'common_pixels':
+		'<p>For the anomalies, the trend table, the comparison of periods and the recovery. Checked, each pixel is taken '
+		'minus its own mean of the reference (in the trends, of all the years) before the region is averaged, and the mean '
+		'of the region is added back: a step that sees only part of the region is compared with that same part, not with '
+		'the whole. It corrects which pixels are seen, not the few images of the step. Only with the statistic mean, and '
+		'not with daily steps.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'topographic':
 		'<p>Only for Landsat. Checked, the reflectance of each image is corrected for the relief before the variable is '

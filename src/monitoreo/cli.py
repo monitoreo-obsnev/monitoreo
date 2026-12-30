@@ -324,11 +324,20 @@ LANDSAT7_HELP = ('use Landsat 7 also after 2003-05-31, with the stripes without 
                  '2013-03-18)')
 LANDSAT7_GAP_HELP = ('use Landsat 7 after 2003-05-31 only in the gap between Landsat 5 and Landsat 8, its images of '
                      '2011-11-18 to 2013-03-17 (quality landsat7 "gap")')
+LANDSAT7_FILL_HELP = ('use Landsat 7 after 2003-05-31 only in the steps that Landsat 5, 8 and 9 see on less than 80 %% of '
+                      'the region (quality landsat7 "fill"), e.g. the summers of 2008 or 2012')
 VIEW_ZENITH_HELP = ('the daily surface reflectance of MODIS (the NDWI and LSWI with --collection MODIS/061/MOD09GA or '
                     'MYD09GA, the RdNBR and the cloud frequency CF of MODIS): keep only the pixels seen at this view '
                     'zenith angle (degrees, band SensorZenith) or less; default 40; off: no limit')
 MIN_COVERAGE_HELP = ('leave without value the steps whose valid pixels (after the pixel filters) are less than this '
                      'fraction of the pixels of the region, e.g. 0.5; the CSV gets their coverage')
+MIN_COVERAGE_SERIES_HELP = MIN_COVERAGE_HELP + (' (default: none is left out, and a warning names those that see less '
+                                                'than 80 %% of what the best step sees; 0: no warning)')
+MIN_COVERAGE_LEFT_HELP = MIN_COVERAGE_HELP + (' (default: those that see less than 80 %% of what the best step sees are '
+                                              'left out, with a warning; 0 keeps them all)')
+COMMON_PIXELS_HELP = ('compare common pixels: subtract from each pixel its own mean of the reference (in trend, of all the '
+                      'years) before averaging the region, so that a step that sees only part of it is compared with that '
+                      'same part (--stat mean; not daily)')
 
 
 EXCLUDE_HELP = ('a region left out of the ring: other fires or disturbances, e.g. \'{"effis_id": [203085]}\'; or effis, with '
@@ -418,6 +427,7 @@ def _topographic_option(p):
 	seven = p.add_mutually_exclusive_group()
 	seven.add_argument('--landsat7', action='store_const', const=True, default=False, help=LANDSAT7_HELP)
 	seven.add_argument('--landsat7-gap', dest='landsat7', action='store_const', const='gap', help=LANDSAT7_GAP_HELP)
+	seven.add_argument('--landsat7-fill', dest='landsat7', action='store_const', const='fill', help=LANDSAT7_FILL_HELP)
 
 
 # the themes of the data of Earth Engine outside the catalog (catalog.OTHER_THEMES), with the commands and options of
@@ -479,7 +489,7 @@ def _same_options(args, parser, skip):
 			out.append(str(value))
 		elif isinstance(action, argparse.BooleanOptionalAction):  # --harmonize, --no-harmonize
 			out.append(action.option_strings[0 if value else -1])
-		elif action.nargs == 0:  # a flag; those of one name (--landsat7, --landsat7-gap) differ in their value
+		elif action.nargs == 0:  # a flag; those of one name (--landsat7, --landsat7-gap, --landsat7-fill) differ in their value
 			if value == action.const:
 				out.append(action.option_strings[0])
 		else:
@@ -568,7 +578,7 @@ def _topographic(args):
 	if getattr(args, 'harmonize', None) is not None:
 		q['harmonize'] = bool(args.harmonize)
 	if getattr(args, 'landsat7', False):
-		q['landsat7'] = args.landsat7  # True, or 'gap' (sensors.landsat7_mode)
+		q['landsat7'] = args.landsat7  # True, 'gap' or 'fill' (sensors.landsat7_mode)
 	if getattr(args, 'view_zenith', None) is not None:
 		q['view_zenith'] = args.view_zenith  # degrees, or False (off): the daily surface reflectance of MODIS
 	return {'quality': q} if q else {}
@@ -959,7 +969,7 @@ def _main(argv):
 	                    'maximum of the values of its variable)')
 	p.add_argument('--other-ylim', nargs=2, type=float, metavar=('MIN', 'MAX'),
 	               help='the range of the right y axis, that of --other-variable (default as --ylim)')
-	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
+	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_SERIES_HELP)
 	_ring_options(p)
 	computes['recovery-map'] = p = sub.add_parser('recovery-map', help='the recovery after a disturbance on each pixel: '
 	                                                                   'a GeoTIFF of the metrics of Marcos et al. (2023) '
@@ -1057,7 +1067,8 @@ def _main(argv):
 	p.add_argument('--placebo', action='store_true',
 	               help='also the metrics of null events, the same day of each year before the event (a placebo in '
 	                    'time): the p-value of the impact and the percentile of each metric among them')
-	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
+	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
+	p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
 	p.add_argument('--scale', type=float)
 	p.add_argument('--csv')
 	p.add_argument('--png')
@@ -1079,7 +1090,8 @@ def _main(argv):
 	p.add_argument('--step', help=STEP_HELP, choices=('daily', 'monthly', '16-day', 'annual'))
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
-	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
+	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
+	p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
 	p.add_argument('--scale', type=float)
 	p.add_argument('--csv', help='CSV of the steps (the episodes go to <csv>_episodes.csv)')
 	p.add_argument('--png')
@@ -1202,7 +1214,8 @@ def _main(argv):
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
-		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_HELP)
+		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
+		p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
 		p.add_argument('--scale', type=float)
 		p.add_argument('--csv')
 		p.add_argument('--png')
@@ -2059,7 +2072,7 @@ def _recovery(args, services, progress):
 		                                step=args.step, metric=args.metric, stat=args.stat, scale=args.scale,
 		                                affected=args.affected, control=args.control,
 		                                reference_years=args.reference_years, equilibrium=args.equilibrium,
-		                                min_coverage=args.min_coverage, csv=args.csv, chart=args.png, progress=progress,
+		                                min_coverage=args.min_coverage, common_pixels=args.common_pixels, csv=args.csv, chart=args.png, progress=progress,
 		                                ring=_ring(args), pairs=json.loads(args.pairs) if args.pairs else None,
 		                                placebo=args.placebo, direction=args.direction, where=_where(args), **args.source)
 	except ValueError as e:
@@ -2112,7 +2125,7 @@ def _anomalies(args, services, progress):
 		res = services.anomalies(json.loads(args.region), start=args.start, end=args.end, step=args.step,
 		                         metric=args.metric, stat=args.stat, reference=args.reference, threshold=args.threshold,
 		                         min_years=args.min_years, scale=args.scale, min_coverage=args.min_coverage,
-		                         csv=args.csv, chart=args.png, progress=progress, where=_where(args), **args.source)
+		                         common_pixels=args.common_pixels, csv=args.csv, chart=args.png, progress=progress, where=_where(args), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
 	if JSON_TABLES is not None:  # --json: the z of each step too
@@ -2382,7 +2395,7 @@ def _trend_or_compare(args, services):
 		region = json.loads(args.region)
 		same = dict(args.source, start=args.start, end=args.end, step=args.step, metric=args.metric, stat=args.stat,
 		            scale=args.scale, csv=args.csv, chart=args.png, progress=progress, where=_where(args),
-		            min_coverage=args.min_coverage)
+		            min_coverage=args.min_coverage, common_pixels=args.common_pixels)
 		if args.cmd == 'trend':
 			res = services.trend_table(region, test=args.test, deseasonalize=args.deseasonalize, **same)
 		else:

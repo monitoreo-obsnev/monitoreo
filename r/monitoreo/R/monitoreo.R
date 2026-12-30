@@ -137,6 +137,8 @@ cited <- function(df, res) {
   # writes it under the chart), and the warnings of its period
   attr(df, "data_source") <- if (is.null(res$data_source)) NULL else as.character(res$data_source)
   attr(df, "warnings") <- if (length(res$warnings)) as.character(unlist(res$warnings)) else NULL
+  # the steps that see only part of the region (or none of it), left out or only warned of
+  attr(df, "partial_steps") <- if (length(res$partial_steps)) rows_df(res$partial_steps) else NULL
   data_warnings(res)
   class(df) <- unique(c("mo_result", class(df)))  # its attributes kept when it is subset (`[.mo_result`)
   df
@@ -284,13 +286,22 @@ percentiles_arg <- function(percentiles) {
 #'   \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 #'   harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 #'   failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
-#'   images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
+#'   images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8, and \code{list(landsat7 = "fill")} only those
+#'   of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region; off by default, for Landsat.
 #'   \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
 #'   \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
 #'   MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
 #'   limit.
 #' @param min_coverage the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-#'   e.g. 0.5 (the others have none; the rows always have their coverage); default none.
+#'   e.g. 0.5 (the others have none; the rows always have their coverage). By default (\code{NULL}), the functions that
+#'   compare steps (\code{mo_anomalies()}, \code{mo_trend_table()}, \code{mo_compare_series()} and
+#'   \code{mo_recovery_metrics()}) leave out those that see less than 80 \% of what the best step sees, with a warning
+#'   that names them (attribute partial_steps: region, step, coverage, images, satellites), and \code{mo_time_series()}
+#'   only warns; 0 keeps every step.
+#' @param common_pixels \code{TRUE} to compare common pixels: from each pixel its own mean of the reference (in the
+#'   trends, of all the years) is subtracted before the region is averaged, and the mean of the region is added back, so
+#'   that a step that sees only part of the region is compared with that same part. Only with \code{stat = "mean"}, not
+#'   with daily steps.
 #' @param where only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
 #'   each a variable of the catalog (and sensor) between \code{min} and \code{max}, aggregated over the period of the
 #'   result (or its own \code{period = c(start, end)}) with \code{metric} (default \code{"mean"}), \code{temporal} and
@@ -1609,7 +1620,9 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' @param reference_years years before the event of the reference (default 3): in an annual series, whole calendar
 #'   years or, with a season, complete seasons.
 #' @param equilibrium relative change of the yearly medians below which the series is stable (default 0.05).
-#' @param min_coverage optional minimum coverage of the steps (see \code{mo_time_series()}).
+#' @param min_coverage the smallest coverage of a step, as a fraction of the pixels of the region. By default
+#'   (\code{NULL}), the steps that see less than 80 \% of what the best step sees are left out, with a warning that names
+#'   them (attribute partial_steps); 0 keeps every step.
 #' @param csv optional path of a CSV file with the table of the metrics.
 #' @param chart optional path of a PNG chart of the trajectories.
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
@@ -1663,7 +1676,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                 control = NULL, step = NULL, metric = NULL, stat = "mean", season = NULL,
                                 quality = NULL, scale = NULL, reference_years = 3, equilibrium = 0.05,
                                 min_coverage = NULL, csv = NULL, chart = NULL, collection = NULL, band = NULL,
-                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE, direction = NULL) {
+                                where = NULL, ring = NULL, pairs = NULL, placebo = FALSE, direction = NULL,
+                                common_pixels = FALSE) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat,
                                      season = season, quality = quality, scale = scale, affected = affected,
@@ -1673,7 +1687,8 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
                                      chart = if (is.null(chart)) NULL else path.expand(chart),
                                      collection = collection, band = band, where = where, ring = ring,
                                      pairs = if (is.null(pairs)) NULL else lapply(pairs, as.list),
-                                     placebo = isTRUE(placebo), direction = direction)
+                                     placebo = isTRUE(placebo), direction = direction,
+                                     common_pixels = isTRUE(common_pixels))
   df <- rows_df(res$rows)
   attr(df, "metrics") <- res$metrics
   attr(df, "gaps") <- res$gaps  # with a control: the gaps of both series and of either
@@ -1706,7 +1721,9 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #'   period); one that begins before \code{start} makes the series start with it, with a warning.
 #' @param threshold |z| of an anomalous step (default 1.5).
 #' @param min_years reference years that a part of the year needs for its z (default 3).
-#' @param min_coverage optional minimum coverage of the steps (see \code{mo_time_series()}).
+#' @param min_coverage the smallest coverage of a step, as a fraction of the pixels of the region. By default
+#'   (\code{NULL}), the steps that see less than 80 \% of what the best step sees are left out, with a warning that names
+#'   them (attribute partial_steps); 0 keeps every step.
 #' @param csv optional path of a CSV file of the steps (the episodes go to \code{<csv>_episodes.csv}).
 #' @param chart optional path of a PNG chart of the z.
 #' @return A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,
@@ -1732,7 +1749,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, step = NULL, metric = NULL,
                          stat = "mean", reference = NULL, threshold = 1.5, min_years = 3, season = NULL,
                          quality = NULL, scale = NULL, min_coverage = NULL, csv = NULL, chart = NULL,
-                         collection = NULL, band = NULL, where = NULL) {
+                         collection = NULL, band = NULL, where = NULL, common_pixels = FALSE) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   res <- services()$anomalies(region, variable, sensor, start, end, step, metric, stat,
                               reference = if (is.null(reference)) NULL else as.list(reference),
@@ -1740,7 +1757,7 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
                               quality = quality, scale = scale, min_coverage = min_coverage,
                               csv = if (is.null(csv)) NULL else path.expand(csv),
                               chart = if (is.null(chart)) NULL else path.expand(chart), collection = collection,
-                              band = band, where = where)
+                              band = band, where = where, common_pixels = isTRUE(common_pixels))
   df <- rows_df(res$rows)
   attr(df, "episodes") <- rows_df(res$episodes)
   attr(df, "summary") <- res$summary
@@ -3282,13 +3299,14 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
                            stat = "mean", season = NULL, quality = NULL, scale = NULL, alpha = 0.05, test = "mk",
                            csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL, band = NULL,
                            band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                           min_coverage = NULL, deseasonalize = FALSE) {
+                           min_coverage = NULL, deseasonalize = FALSE, common_pixels = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$trend_table(region, variable, sensor, start, end, step, metric, stat, season = season,
                                 quality = quality, scale = scale, alpha = alpha, test = test, csv = csv, chart = chart,
                                 collection = collection, where = where, image = image, band = band,
                                 band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
-                                unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize)
+                                unit = unit, min_coverage = min_coverage, deseasonalize = deseasonalize,
+                                common_pixels = isTRUE(common_pixels))
   df <- rows_df(res$rows)
   attr(df, "yearly") <- rows_df(res$yearly)
   for (k in c("seasonal", "regional")) if (length(res[[k]])) attr(df, k) <- rows_df(res[[k]])
@@ -3488,13 +3506,14 @@ mo_compare_series <- function(region, variable = NULL, sensor = NULL, start, end
                               step = NULL, metric = NULL, stat = "mean", season = NULL, quality = NULL,
                               scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL, image = NULL,
                               band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL, unit = NULL,
-                              min_coverage = NULL) {
+                              min_coverage = NULL, common_pixels = FALSE) {
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, band_reducer = band_reducer)
   res <- services()$compare_series(region, variable, sensor, start, end, other_start, other_end, step, metric, stat,
                                    season = season, quality = quality, scale = scale, csv = csv, chart = chart,
                                    collection = collection, where = where, image = image, band = band,
                                    band_reducer = band_reducer, band_scale = band_scale, band_offset = band_offset,
-                                   unit = unit, min_coverage = min_coverage)
+                                   unit = unit, min_coverage = min_coverage,
+                                   common_pixels = isTRUE(common_pixels))
   df <- rows_df(res$profile)
   attr(df, "rows") <- rows_df(res$rows)
   for (k in c("title", "unit", "ylabel", "scale", "csv", "chart")) attr(df, k) <- res[[k]]

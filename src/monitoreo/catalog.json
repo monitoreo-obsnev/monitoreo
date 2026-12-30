@@ -568,6 +568,9 @@
   "landsat7": [
    "roy2016"
   ],
+  "common_pixels": [
+   "jones1994"
+  ],
   "orbit_drift": [
    "julien2021",
    "wilson2023"
@@ -663,6 +666,10 @@
   "roy2016": {
    "citation": "Roy, D. P., Kovalskyy, V., Zhang, H. K., Vermote, E. F., Yan, L., Kumar, S. S., & Egorov, A. (2016). Characterization of Landsat-7 to Landsat-8 reflective wavelength and normalized difference vegetation index continuity. Remote Sensing of Environment, 185, 57–70.",
    "doi": "10.1016/j.rse.2015.12.024"
+  },
+  "jones1994": {
+   "citation": "Jones, P. D. (1994). Hemispheric surface air temperature variations: A reanalysis and an update to 1993. Journal of Climate, 7(11), 1794–1802.",
+   "doi": "10.1175/1520-0442(1994)007<1794:HSATVA>2.0.CO;2"
   },
   "warton2006": {
    "citation": "Warton, D. I., Wright, I. J., Falster, D. S., & Westoby, M. (2006). Bivariate line-fitting methods for allometry. Biological Reviews, 81(2), 259–291.",

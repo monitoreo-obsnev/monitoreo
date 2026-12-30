@@ -69,13 +69,15 @@ function setup(entry, regions, done) {
 	});
 }
 
-function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area) {
+// (REFERENCE: the spec whose years give the mean of each pixel on common pixels, or null)
+function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area, reference) {
 	var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);
+	var common = reference ? mo.commonParts(mo.withMetric(s, metric), mo.withMetric(reference, metric), step) : null;
 	mo.series(s, regions, n, metric, stat, scale, crs, sbins.map(function (b) { return [b[2], b[3]]; }),
 		function (error, rows) {
 			if (error) return done(error);
-			done(null, mo.withParts(rows, sbins, left, s));
-		}, null, null, false, area);
+			done(null, mo.withParts(rows, sbins, left, s), sbins.map(function (b) { return [b[2], b[3]]; }));
+		}, null, null, true, area, common);
 }
 
 // The spec of the burn indices: with the burn quality (fire.burn_quality, core.burnQuality: water as the permanent
@@ -109,10 +111,11 @@ var CASES = {
 		var s = mo.spec(c.spec), entry = mo.entryOf(s);
 		setup(entry, regions, function (error, g) {
 			if (error) return done(error);
-			seasonalRows(s, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (err, yearly) {
+			seasonalRows(s, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (err, yearly, steps) {
 				if (err) return done(err);
+				yearly = mo.seenInPart(mo.withMetric(s, c.metric), yearly, steps, c.step, null, c.stat, true).rows;
 				done(null, {rows: mo.trendRows(yearly, c.step, mo.windows(s.period, s.season)[0][0], 'en'), yearly: yearly});
-			}, g.area);
+			}, g.area, c.common ? s : null);
 		});
 	},
 	compare: function (c, regions, done) {
@@ -121,12 +124,42 @@ var CASES = {
 		other.where = mo.pinWhere(ref.where, ref.period[0], ref.period[1]);  // services.same_area
 		setup(mo.entryOf(ref), regions, function (error, g) {
 			if (error) return done(error);
-			seasonalRows(ref, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (e1, a) {
+			seasonalRows(ref, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (e1, a, sa) {
 				if (e1) return done(e1);
-				seasonalRows(other, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (e2, b) {
-					done(e2, e2 ? null : {profile: mo.profile(a, b)});
-				}, g.area);
-			}, g.area);
+				seasonalRows(other, regions, c.step, c.metric, c.stat, g.scale, g.crs, g.n, function (e2, b, sb) {
+					if (e2) return done(e2);
+					a.forEach(function (r) { r.period = 'reference'; });
+					b.forEach(function (r) { r.period = 'other'; });
+					var both = mo.seenInPart(mo.withMetric(mo.bothPeriods(ref, other), c.metric), a.concat(b), sa.concat(sb),
+						c.step, null, c.stat, true).rows;
+					done(null, {profile: mo.profile(both.slice(0, a.length), both.slice(a.length))});
+				}, g.area, c.common ? ref : null);
+			}, g.area, c.common ? ref : null);
+		});
+	},
+	// the annual series of the anomalies (services.anomalies) without the steps that see a part of the region, with c.common
+	// on common pixels, and its warnings
+	seen_in_part: function (c, regions, done) {
+		mo.resetNotes();
+		var s = mo.withMetric(mo.spec(c.spec), c.metric), steps = mo.seriesBins(s, 'annual'), parts = {}, noted = mo.notes();
+		steps.forEach(function (st) { parts[st[0]] = 0; });
+		var common = c.common ? mo.commonOf(s, steps, steps, parts) : null;
+		setup(mo.entryOf(s), regions, function (error, g) {
+			if (error) return done(error);
+			mo.withNotes(noted, function () {
+				mo.series(s, regions, g.n, c.metric, 'mean', g.scale, g.crs, steps, function (err, rows) {
+					if (err) return done(err);
+					mo.withNotes(noted, function () {
+						rows = mo.markPartial(s, rows, steps, [], true);
+						var out = mo.seenInPart(s, rows, steps, 'annual', c.min_coverage, 'mean', true);
+						done(null, {rows: out.rows.map(function (r) {
+							return {region: r.region, date: r.date, value: r.value, coverage: r.coverage};
+						}), partial_steps: out.partial.map(function (p) {
+							return {region: p.region, step: p.step, label: p.label, coverage: p.coverage, left_out: p.left_out};
+						}), warnings: noted.warnings});
+					});
+				}, null, null, true, g.area, common);
+			});
 		});
 	},
 	percentiles: function (c, regions, done) {
@@ -281,15 +314,24 @@ function main(cases) {
 					results[names[i]] = {error: String(err)};
 					return next(i + 1);
 				}
-				try {
-					CASES[c.kind](c, regions, function (e, out) {
-						results[names[i]] = e ? {error: String(e)} : out;
+				(function run(again) {
+					try {
+						CASES[c.kind](c, regions, function (e, out) {
+							results[names[i]] = e ? {error: String(e)} : out;
+							next(i + 1);
+						});
+					} catch (e) {
+						if (e.fill && again) {  // quality landsat7 'fill', as fillFirst in the panel
+							return mo.filled(e.fill.spec, e.fill.region, 1, e.fill.steps, {}, function (failed) {
+								if (!failed) return run(false);
+								results[names[i]] = {error: String(failed)};
+								next(i + 1);
+							});
+						}
+						results[names[i]] = {error: String(e.stack || e)};
 						next(i + 1);
-					});
-				} catch (e) {
-					results[names[i]] = {error: String(e.stack || e)};
-					next(i + 1);
-				}
+					}
+				}(true));
 			});
 		});
 	}

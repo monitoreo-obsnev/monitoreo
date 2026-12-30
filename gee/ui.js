@@ -94,8 +94,14 @@
 			topographic: 'corrección topográfica SCS+C de Landsat (montaña: laderas al sol y a la sombra, sol bajo)',
 			harmonize: 'armonizar Landsat 5 y 7 con Landsat 8 y 9 (Collection 2)',
 			landsat7: 'usar también Landsat 7 después de 2003 (con franjas sin datos)',
+			landsat7All: 'todas sus imágenes', landsat7Fill: 'solo en los pasos que los demás ven a medias (menos del 80 %)',
 			landsat7Gap: 'solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)',
-			minCoverage: 'sin valor en los pasos con menos del %s % de píxeles válidos',
+			minCoverage: 'Pasos que ven solo una parte de la región', minCoverageDefault: 'por defecto: menos del 80 % del mejor paso',
+			minCoverageOf: 'menos del %s % de la región, sin valor', minCoverageAll: 'conservarlos todos, sin aviso',
+			minCoverageNote: 'Por defecto, las anomalías, las tendencias, las comparaciones y la recuperación los dejan fuera, y la ' +
+				'serie temporal solo avisa: su valor es el de los píxeles vistos, que pueden ser los más secos o los más verdes.',
+			commonPixels: 'comparar píxeles comunes (cada píxel menos su media de la referencia)',
+			filling: 'Buscando los pasos que Landsat 7 puede rellenar...',
 			coverage: 'Cobertura',
 			conflict: 'Ojo: el filtro de %s quita lo que mide esta variable.',
 			fixedFilters: 'Filtros fijos de esta variable: no se pueden cambiar.',
@@ -549,8 +555,14 @@
 			topographic: 'topographic correction SCS+C of Landsat (mountains: slopes in the sun and in the shade, low sun)',
 			harmonize: 'harmonize Landsat 5 and 7 with Landsat 8 and 9 (Collection 2)',
 			landsat7: 'also Landsat 7 after 2003 (with stripes without data)',
+			landsat7All: 'all its images', landsat7Fill: 'only in the steps that the others see in part (less than 80 %)',
 			landsat7Gap: 'only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)',
-			minCoverage: 'no value in the steps with less than %s % valid pixels',
+			minCoverage: 'Steps that see only part of the region', minCoverageDefault: 'default: less than 80 % of the best step',
+			minCoverageOf: 'less than %s % of the region, no value', minCoverageAll: 'keep them all, without a warning',
+			minCoverageNote: 'By default the anomalies, the trends, the comparisons and the recovery leave them out, and the time ' +
+				'series only warns: their value is that of the pixels seen, which may be the driest or the greenest ones.',
+			commonPixels: 'compare common pixels (each pixel minus its mean of the reference)',
+			filling: 'Finding the steps that Landsat 7 can fill...',
 			coverage: 'Coverage',
 			conflict: 'Note: the %s filter removes what this variable measures.',
 			fixedFilters: 'Fixed filters of this variable: they cannot be changed.',
@@ -970,9 +982,10 @@
 		landcoverChosen: {exclude: ['water', 'built'], classes: []},  // the land covers checked to leave out, and to keep
 		mapMetric: 'median', temporal: 'period', interannual: 'mean', mapLayer: 'index',  // index, rgb or both
 		step: 'monthly', stepMetric: 'mean', stat: 'mean',
-		// the series, comparisons and trend tables without value in the steps whose valid pixels are less than this
-		// fraction of those of the region (min_coverage; null: all of them)
-		minCoverage: null,
+		// the steps whose valid pixels are less than this fraction of those of the region have no value (min_coverage; null: by
+		// default, those under 0.8 of what the best step sees in the analyses that compare steps, and a warning in the
+		// series; 0: all of them kept). commonPixels: each pixel against its own mean of the reference (common_pixels)
+		minCoverage: null, commonPixels: false,
 		trendStep: 'monthly', trendMetric: 'mean', trendTest: 'mk', deseasonalize: false, trendMinYears: '', trendPart: 7, output: 'slope', significant: false,
 		fdr: null, fdrQ: '0.1',
 		animStep: 'annual', animMetric: 'median', doy: false,
@@ -2323,16 +2336,17 @@
 				state.quality.harmonize = v;
 			}));
 		}
-		if (e.sensor === 'Landsat' && !e.custom) {  // Landsat 7 after 2003 (sensors.LANDSAT7): all, or only in the gap
-			var gap = check(t('landsat7Gap'), state.quality.landsat7 === 'gap', function (v) {
-				state.quality.landsat7 = v ? 'gap' : true;
-			});
-			gap.style().set({margin: '0 0 0 24px', shown: Boolean(state.quality.landsat7)});
+		if (e.sensor === 'Landsat' && !e.custom) {  // Landsat 7 after 2003 (sensors.LANDSAT7): all, in the steps seen in part or in the gap
+			var which = select([{value: 'all', label: t('landsat7All')}, {value: 'fill', label: t('landsat7Fill')},
+				{value: 'gap', label: t('landsat7Gap')}], mo.landsat7Mode(state.quality) || 'all', function (v) {
+				if (state.quality.landsat7) state.quality.landsat7 = v === 'all' ? true : v;
+			}, '300px');
+			which.style().set({margin: '0 0 0 24px', shown: Boolean(state.quality.landsat7)});
 			w.push(check(t('landsat7'), Boolean(state.quality.landsat7), function (v) {
-				state.quality.landsat7 = v ? (gap.getValue() ? 'gap' : true) : false;
-				gap.style().set('shown', v);
+				state.quality.landsat7 = v ? (which.getValue() === 'all' ? true : which.getValue()) : false;
+				which.style().set('shown', v);
 			}));
-			w.push(gap);
+			w.push(which);
 		}
 		mo.conflicts(e, state.quality).forEach(function (f) {
 			w.push(ui.Label(fmt(t('conflict'), t(f)), {fontSize: '12px', color: '#b06000'}));
@@ -2595,14 +2609,27 @@
 	}
 
 	function guarded(f) {
-		return function () {
+		return function again() {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
 			try {
 				f();
 			} catch (e) {
+				if (e.fill) return fillFirst(e, start(), again);
 				message(e.message || String(e), true);
 			}
 		};
+	}
+
+	// quality landsat7 'fill': the steps that the ERROR of the core asks for (mo.filled) in the computation ID, then AGAIN,
+	// which finds them
+	function fillFirst(error, id, again) {
+		message(t('filling'));
+		mo.filled(error.fill.spec, error.fill.region, 1, error.fill.steps, state.info && {area: state.info.area, crs: state.info.crs},
+			function (failed) {
+				if (id !== run) return;
+				if (failed) return fail(failed);
+				again();
+			});
 	}
 
 	// The title of a result of the entry E (or of what LABEL names: the variables of a profile by day of the year),
@@ -3701,13 +3728,19 @@
 		})), 'Table');
 	}
 
-	// The check box of the minimum coverage of the steps (min_coverage, mo.MIN_COVERAGE_DEFAULT unless the parameters
-	// gave another one): of the series, the comparisons and the trend tables
-	function minCoverageBox() {
-		return check(fmt(t('minCoverage'), num((state.minCoverage || mo.MIN_COVERAGE_DEFAULT) * 100)),
-			Boolean(state.minCoverage), function (v) {
-				state.minCoverage = v ? (state.minCoverage || mo.MIN_COVERAGE_DEFAULT) : null;
-			});
+	// What to do with the steps that see a part of the region (min_coverage): the default, a fraction
+	// (mo.MIN_COVERAGE_DEFAULT unless the parameters gave another one) or none; of the series and the analyses of its steps
+	function minCoverageWidgets() {
+		var given = state.minCoverage || mo.MIN_COVERAGE_DEFAULT;
+		return [ui.Label(t('minCoverage'), {margin: '8px 8px 0 8px'}), select([{value: 'default', label: t('minCoverageDefault')},
+			{value: 'given', label: fmt(t('minCoverageOf'), num(given * 100))}, {value: 'all', label: t('minCoverageAll')}],
+			state.minCoverage === null ? 'default' : state.minCoverage ? 'given' : 'all', function (v) {
+				state.minCoverage = v === 'default' ? null : v === 'given' ? given : 0;
+			}, '300px'), ui.Label(t('minCoverageNote'), SMALL)];
+	}
+	// The check box of the comparison on common pixels (common_pixels)
+	function commonPixelsBox() {
+		return check(t('commonPixels'), state.commonPixels, function (v) { state.commonPixels = v; });
 	}
 
 	// The colour at F (0 to 1) along the ramp COLOURS (hex), between its two nearest colours
@@ -3891,10 +3924,14 @@
 			fmt(t('ofTheYears'), metricName(between).toLowerCase())], names.join(' ' + t('and') + ' '));
 		var id = start();
 		function fetch(spec, done) {  // the days with images of each variable, daily
-			if (step !== 'daily') return fetchSeries(spec, metric, mo.seriesBins(spec, step), id, done);
-			mo.dailyDays(spec, state.region.geometry()).evaluate(guardedAsync(id, function (days) {
-				fetchSeries(spec, metric, mo.dailyBins(days), id, done);
-			}));
+			function go(steps) {
+				fetchSeries(spec, metric, steps, id, function (rows, scale) {
+					seenRows(mo.withMetric(spec, metric), rows, steps, step, false);
+					done(rows, scale);
+				});
+			}
+			if (step !== 'daily') return go(mo.seriesBins(spec, step));
+			mo.dailyDays(spec, state.region.geometry()).evaluate(guardedAsync(id, function (days) { go(mo.dailyBins(days)); }));
 		}
 		function draw(parts, scales) {
 			var rows = [];
@@ -3944,8 +3981,9 @@
 
 	// The time series of S (or, with PARTS, the values of each part of the year in each year: trends and comparisons)
 	// over the region, or the features REGIONS (the affected area and its control ring): done(rows, scale)
-	// (COUNT: the valid observations of image_count, with the statistic mean, without a minimum of coverage)
-	function fetchSeries(s, metric, steps, id, done, regions, count) {
+	// (COUNT: the valid observations of image_count, with the statistic mean, without a minimum of coverage; ANALYSIS,
+	// {common: mo.commonOf or null}: a series whose steps in part are left out later, seenRows)
+	function fetchSeries(s, metric, steps, id, done, regions, count, analysis) {
 		if (steps.length > LIMITS.maxSteps) throw new Error(fmt(t('tooManySteps'), steps.length, LIMITS.maxSteps));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		mo.series(s, regions || state.region, regions ? 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
@@ -3955,7 +3993,15 @@
 			done(rows, scale);
 		}, function (k, n) {
 			if (id === run) message(fmt(t('progress'), k, n));
-		}, count ? null : state.minCoverage, true, state.info.area);  // with the coverage, for the hollow points
+		}, count || analysis ? null : state.minCoverage, true, state.info.area, analysis && analysis.common);  // with the coverage
+	}
+
+	// The ROWS of a series of S over STEPS without the value of the steps that see a part of the region (LEFT_OUT) or with
+	// it, and their warning (mo.seenInPart with the notes of the computation that is running)
+	function seenRows(s, rows, steps, step, leftOut) {
+		var out, least = leftOut ? state.minCoverage : mo.checkLeast(state.minCoverage)[0] === null ? 0 : null;
+		mo.withNotes(runNotes, function () { out = mo.seenInPart(s, rows, steps, step, least, state.stat, leftOut); });
+		return out.rows;
 	}
 
 	// mo.markPartial with the warnings of the computation that is running
@@ -4038,8 +4084,17 @@
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
 		var id = start(), left = [];
 		function go(steps) {
+			var common = null;
+			if (mo.checkCommon(state.commonPixels, state.stat, step)) {
+				var partOf = {};
+				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], step, wins, s.season); });
+				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, steps.filter(function (st) {
+					return st[0] >= ref[0] && st[0] <= ref[1];
+				}), partOf);
+			}
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
 				series = markedRows(s, series, steps, left, true);  // the incomplete totals, without a value
+				series = seenRows(mo.withMetric(s, state.stepMetric), series, steps, step, true);
 				var named = {}, seen = {}, order = [];  // the features of the same name numbered (as services.anomalies)
 				series.forEach(function (r) {
 					var key = r.region + '|' + r.date;
@@ -4078,7 +4133,7 @@
 				show(w.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
 					csvWidget(rows, mo.ANOMALY_COLUMNS, name, e)],
 					episodes.length ? [csvWidget(episodes, mo.EPISODE_COLUMNS, name + ' · ' + t('episodes'), e)] : []));
-			});
+			}, null, false, {common: common});
 		}
 		if (step !== 'daily') {
 			left = mo.partialSums(s, mo.seriesBins(s, step), state.stepMetric, true, null, step);  // incomplete totals, left out
@@ -4186,6 +4241,7 @@
 		function go(s, steps, regions, ring) {
 			fetchSeries(s, state.stepMetric, steps, id, function (rows, scale) {
 				rows = markedRows(s, rows, steps, left, false);  // partial, in the rows of an incomplete total
+				seenRows(mo.withMetric(s, state.stepMetric), rows, steps, state.step, false);  // the warning of the steps in part
 				if (!rows.some(function (r) { return r.value !== null; })) return noData();
 				if (ring) return checkedRing(id, opts, rows, steps, state.stepMetric, scale, function (w) { shown(rows, scale, w); });
 				shown(rows, scale, []);
@@ -4302,19 +4358,24 @@
 			try {
 				f(value);
 			} catch (e) {
+				if (e.fill) return fillFirst(e, id, function () { guardedAsync(id, f)(value); });
 				message(e.message || String(e), true);
 			}
 		};
 	}
 
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
-	function seasonalSeries(s, step, metric, id, done) {
+	// (REFERENCE: the spec whose years give the mean of each pixel on common pixels, S itself in a trend)
+	function seasonalSeries(s, step, metric, id, done, reference) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
 		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
-		fetchSeries(s, metric, sbins.map(function (b) { return [b[2], b[3]]; }), id, function (rows, scale) {
+		var steps = sbins.map(function (b) { return [b[2], b[3]]; });
+		var common = mo.checkCommon(state.commonPixels, state.stat, step) ?
+			mo.commonParts(mo.withMetric(s, metric), mo.withMetric(reference || s, metric), step) : null;
+		fetchSeries(s, metric, steps, id, function (rows, scale) {
 			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
-			done(rows, scale);
-		});
+			done(rows, scale, steps);
+		}, null, false, {common: common});
 	}
 
 	function partName(step, part) {
@@ -4365,8 +4426,14 @@
 		});
 		var name = title(e, [names[0] + ' / ' + names[1], metricName(state.stepMetric).toLowerCase()]);
 		var id = start();
-		seasonalSeries(a, step, state.stepMetric, id, function (ra, scale) {
-			seasonalSeries(b, step, state.stepMetric, id, function (rb) {
+		seasonalSeries(a, step, state.stepMetric, id, function (ra, scale, sa) {
+			seasonalSeries(b, step, state.stepMetric, id, function (rb, other, sb) {
+				// both periods at once: the best step of the region may be of the other one
+				ra.forEach(function (r) { r.period = 'reference'; });
+				rb.forEach(function (r) { r.period = 'other'; });
+				var both = seenRows(mo.withMetric(mo.bothPeriods(a, b), state.stepMetric), ra.concat(rb), sa.concat(sb), step, true);
+				rb = both.slice(ra.length);
+				ra = both.slice(0, ra.length);
 				ra = mo.numbered(ra);
 				rb = mo.numbered(rb);
 				var prof = mo.profile(ra, rb);
@@ -4410,7 +4477,7 @@
 				show(charts.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
 					['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
 						'n_reference', 'n_other'], name, e)]));
-			});
+			}, a);
 		});
 	}
 
@@ -4430,8 +4497,8 @@
 			render();
 		}));
 		if (state.doy) w = w.concat(doyWidgets());
-		w = w.concat(ringWidgets('ringOn', 'ringOn'));
-		w.push(minCoverageBox());
+		w = w.concat(ringWidgets('ringOn', 'ringOn'), minCoverageWidgets());
+		if (state.compareOn) w.push(commonPixelsBox());
 		w.push(button(t('computeSeries'), guarded(computeSeries)));
 		w.push(button(t('countImages'), guarded(countImages)));  // services.image_count
 		// the standardized anomalies of the series and their episodes (services.anomalies)
@@ -4442,6 +4509,7 @@
 		w.push(row(ui.Label(t('anomalyThreshold')), box(state.anomalyThreshold, function (v) {
 			state.anomalyThreshold = v.trim();
 		}, '50px')));
+		if (!state.compareOn) w.push(commonPixelsBox());  // above, with a comparison
 		w.push(button(t('computeAnomalies'), guarded(computeAnomalies)));
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no time series
 	}
@@ -4525,7 +4593,8 @@
 		var id = start();
 		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
 		// deseasonalize: the months of each year, then each year from them (services.trend_table)
-		seasonalSeries(s, des ? 'monthly' : step, state.trendMetric, id, function (yearly, scale) {
+		seasonalSeries(s, des ? 'monthly' : step, state.trendMetric, id, function (yearly, scale, steps) {
+			yearly = seenRows(mo.withMetric(s, state.trendMetric), yearly, steps, des ? 'monthly' : step, true);
 			if (des) yearly = mo.deseasonalizedYears(yearly);
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
 			var unit = unitText(e, state.trendMetric, null, state.stat);
@@ -4729,7 +4798,7 @@
 			w.push(check(t('deseasonalize'), state.deseasonalize, function (v) { state.deseasonalize = v; }));
 			w.push(ui.Label(t('deseasonalizeNote'), SMALL));
 		}
-		w.push(minCoverageBox());
+		w = w.concat(minCoverageWidgets(), [commonPixelsBox()]);
 		w.push(button(t('trendTable'), guarded(trendTable)));
 		if (state.trendStep !== 'annual') {
 			var parts = mo.parts(state.trendStep).map(function (p) {
@@ -4803,6 +4872,7 @@
 				render();
 			})) : use);
 		}
+		w = w.concat(minCoverageWidgets(), [commonPixelsBox()]);
 		w.push(button(t('computeRecovery'), guarded(computeRecovery)));
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no series
 	}
@@ -4830,13 +4900,23 @@
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
 		var id = start();
 		var left = mo.partialSums(s, steps, state.stepMetric, true, null, c[0]);  // the incomplete totals, left out
+		var isCommon = mo.checkCommon(state.commonPixels, state.stat, c[0]);
 		function go(s, regions, label) {
+			var common = null;
+			if (isCommon) {  // against the reference years before the event (services.recovery_metrics)
+				var wins = c[0] === '16-day' ? mo.windows(s.period, s.season) : [], partOf = {};
+				var before = steps.filter(function (st) { return st[1] <= c[1]; }), first = mo.referenceStart(c[1], c[2], s.season);
+				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], c[0], wins); });
+				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, c[0] === 'annual' ? before.slice(-c[2]) :
+					before.filter(function (st) { return st[0] >= first; }), partOf);
+			}
 			mo.series(s, regions, ring || control ? 2 : 1, state.stepMetric, state.stat, scale, state.info.crs, steps,
 				function (error, rows) {
 					if (id !== run) return;
 					if (error) return fail(error);
 					var of = {affected: [], control: []};
 					rows = markedRows(s, rows, steps, left, true);  // without a value
+					rows = seenRows(mo.withMetric(s, state.stepMetric), rows, steps, c[0], true);
 					rows.forEach(function (r) { (of[r.region] || []).push(r); });
 					if (!of.affected.some(function (r) { return r.value !== null; })) return noData();
 					function shown(warnings) {
@@ -4853,7 +4933,7 @@
 					shown([]);
 				}, function (k, n) {
 					if (id === run) message(fmt(t('progress'), k, n));
-				}, state.minCoverage, false, state.info.area);
+				}, null, true, state.info.area, common);
 		}
 		if (ring) return withRing(id, go);
 		go(s, ee.FeatureCollection([ee.Feature(state.region.geometry(), {name: 'affected'})].concat(control ?
@@ -5324,22 +5404,23 @@
 			takes: ['region', 'step', 'metric', 'stat', 'doy', 'interannual', 'other_variable', 'other_sensor',
 				'other_collection', 'min_coverage', 'ring'].concat(SOURCE, PIXELS), defaults: {step: 'monthly', metric: 'mean', stat: 'mean'}},
 		compare_series: {group: 'series', button: 'computeSeries',
-			takes: ['region', 'other_start', 'other_end', 'step', 'metric', 'stat', 'min_coverage'].concat(SOURCE, PIXELS),
+			takes: ['region', 'other_start', 'other_end', 'step', 'metric', 'stat', 'min_coverage', 'common_pixels'].concat(SOURCE,
+				PIXELS),
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean'}},
 		image_count: {group: 'series', button: 'countImages', takes: ['region', 'step'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual'}},
 		recovery_metrics: {group: 'recovery', button: 'computeRecovery',
 			// (affected, control and pairs: applied as not, with the reason: recControlApply)
 			takes: ['region', 'event', 'step', 'metric', 'stat', 'reference_years', 'equilibrium', 'direction', 'ring',
-				'min_coverage', 'affected', 'control', 'pairs'].concat(SOURCE, PIXELS),
+				'min_coverage', 'common_pixels', 'affected', 'control', 'pairs'].concat(SOURCE, PIXELS),
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', reference_years: 3, equilibrium: 0.05}},
 		anomalies: {group: 'series', button: 'computeAnomalies',
-			takes: ['region', 'step', 'metric', 'stat', 'reference', 'threshold', 'min_years', 'min_coverage'].concat(SOURCE,
-				PIXELS),  // (min_years other than 3: applied as not)
+			takes: ['region', 'step', 'metric', 'stat', 'reference', 'threshold', 'min_years', 'min_coverage',
+				'common_pixels'].concat(SOURCE, PIXELS),  // (min_years other than 3: applied as not)
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', threshold: 1.5}},
 		trend_table: {group: 'trends', button: 'trendTable',
-			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'deseasonalize', 'min_coverage'].concat(SOURCE,
-				PIXELS),
+			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'deseasonalize', 'min_coverage',
+				'common_pixels'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
 		trend_map: {group: 'trends', button: 'trendMap',
 			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize', 'min_years'].concat(SOURCE,
@@ -5360,7 +5441,7 @@
 		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat',
 		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'direction', 'alpha', 'fdr',
 		'test', 'deseasonalize', 'min_years', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
-		'z', 'same_colours', 'min_coverage', 'ring'];
+		'z', 'same_colours', 'min_coverage', 'common_pixels', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
 		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'boxes', 'point', 'ems', 'effis_id', 'wfs',
@@ -5456,7 +5537,7 @@
 		if (state.quality.snow_ndsi && state.quality.snow && mo.SNOW_NDSI[sensor]) q.snow_ndsi = state.quality.snow_ndsi;
 		// Landsat 5 and 7 harmonized: on by default in the package (sensors.OPTIONS), so false only when unchecked
 		if (!state.quality.harmonize && e && !mo.noHarmonize(e)) q.harmonize = false;
-		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = state.quality.landsat7;  // true or 'gap'
+		if (state.quality.landsat7 && sensor === 'Landsat') q.landsat7 = state.quality.landsat7;  // true, 'gap' or 'fill'
 		// the view zenith angle of the daily surface reflectance of MODIS: when it is not the default (40)
 		if (e && !mo.noViewZenith(e) && mo.viewZenithOf(e, state.quality) !== mo.VIEW_ZENITH_DEFAULT) {
 			q.view_zenith = mo.viewZenithOf(e, state.quality) === null ? false : mo.viewZenithOf(e, state.quality);
@@ -5677,8 +5758,11 @@
 		}
 		if (analysis === 'trend_table') p.stat = state.stat;
 		if (['time_series', 'compare_series', 'trend_table', 'anomalies', 'recovery_metrics'].indexOf(analysis) >= 0 &&
-			state.minCoverage) {
+			state.minCoverage !== null) {
 			p.min_coverage = state.minCoverage;
+		}
+		if (['compare_series', 'trend_table', 'anomalies', 'recovery_metrics'].indexOf(analysis) >= 0 && state.commonPixels) {
+			p.common_pixels = true;
 		}
 		if (analysis === 'time_series' && state.ringOn) {
 			var ring = ringOptions();
@@ -6074,7 +6158,8 @@
 		if (fixed && !profile) {  // their own filters; of Landsat (SCF, CF), Landsat 7 after 2003 yes
 			var own = e.sensor === 'Landsat' && !e.custom && quality && typeof quality === 'object' &&
 				!Array.isArray(quality);
-			state.quality.landsat7 = own && mo.landsat7(quality) ? (mo.landsat7Mode(quality) === 'gap' ? 'gap' : true) : false;
+			state.quality.landsat7 = own && mo.landsat7(quality) ? (mo.landsat7Mode(quality) === 'all' ? true :
+				mo.landsat7Mode(quality)) : false;
 			state.quality.harmonize = true;  // the default of the others (not for the SCF and the CF: their own thresholds)
 			if (quality !== undefined && !(own && Object.keys(quality).every(function (k) { return k === 'landsat7'; }))) {
 				skip('quality', e.custom ? t('customFilters') : t('fixedFilters'));
@@ -6104,12 +6189,12 @@
 					q.topographic = Boolean(v);
 				} else if ((k === 'harmonize' || k === 'landsat7') && (v === true || v === false || v === null ||
 						(typeof v === 'string' && ['true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''].concat(
-							k === 'landsat7' ? ['all', 'gap'] : []).indexOf(v.trim().toLowerCase()) >= 0))) {
+							k === 'landsat7' ? ['all', 'gap', 'fill'] : []).indexOf(v.trim().toLowerCase()) >= 0))) {
 					try {  // sensors.check_harmonize, check_landsat7: only for the variables that can have them
 						if (k === 'harmonize') mo.checkHarmonize(e, one);
 						else mo.checkLandsat7(e, one);
 						q[k] = k === 'harmonize' ? mo.harmonize(one) :
-							mo.landsat7Mode(one) === 'gap' ? 'gap' : mo.landsat7(one);
+							['gap', 'fill'].indexOf(mo.landsat7Mode(one)) >= 0 ? mo.landsat7Mode(one) : mo.landsat7(one);
 					} catch (err) {
 						skip('quality', err.message, one);
 					}
@@ -6135,7 +6220,7 @@
 		state.quality.snow_ndsi = q.snow_ndsi || null;
 		state.quality.view_zenith = q.view_zenith === undefined ? null : q.view_zenith;  // null: the default
 		state.quality.harmonize = Boolean(q.harmonize);
-		state.quality.landsat7 = q.landsat7 === 'gap' ? 'gap' : Boolean(q.landsat7);
+		state.quality.landsat7 = q.landsat7 === 'gap' || q.landsat7 === 'fill' ? q.landsat7 : Boolean(q.landsat7);
 	}
 
 	// The period, the other period (of a comparison; for a fire, the periods before and after it) and the season of
@@ -6328,11 +6413,13 @@
 		if (ANALYSES[analysis].takes.indexOf('min_coverage') >= 0) {  // the minimum coverage of the steps, or none
 			state.minCoverage = null;
 			try {
-				state.minCoverage = mo.checkMinCoverage(o.min_coverage);
+				var least = mo.checkLeast(o.min_coverage);  // the default, a fraction, or 0 (all of them)
+				state.minCoverage = least[1] ? null : least[0] || 0;
 			} catch (err) {
 				skip('min_coverage', err.message || String(err));
 			}
 		}
+		if (ANALYSES[analysis].takes.indexOf('common_pixels') >= 0) state.commonPixels = Boolean(o.common_pixels);
 		if (analysis === 'map_layer' || analysis === 'compare_map') state.mapLayer = 'index';
 		if (analysis === 'rgb_map') state.mapLayer = 'rgb';
 		if (['map_layer', 'rgb_map', 'compare_map', 'region_stats', 'transect'].indexOf(analysis) >= 0) mapOptions();

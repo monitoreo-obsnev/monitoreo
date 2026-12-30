@@ -51,6 +51,7 @@ It ports herramientas/metricas_recuperacion.py of the EVEREST case studies (2026
 import calendar
 import datetime as dt
 import math
+import warnings
 
 import numpy as np
 
@@ -304,13 +305,19 @@ def _rolling_median(x, window):
 	return out
 
 
+FIRST_YEAR_EMPTY = ('no values in the first year after the event: no impact, nor the recovery from it (if the year was left out '
+                    'for its coverage, min_coverage keeps it and landsat7 "fill" may complete it)')
+
+
 def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
-            season=None, direction=None):
+            season=None, direction=None, observed=None):
 	"""The metrics of Marcos et al. (2023) of a regular series (see the module): a dictionary with notes on what could
 	not be computed, and '_series' (the deseasonalized series, the trend and the seasonal component) for the chart.
 	An annual series (PER 1) has its reference, its values after the event and its first year from the windows of its
 	years (annual_masks, with SEASON). DIRECTION: 'decrease' or 'increase', the direction of the change when it is known
-	(None: that of the median of the first year after the event)."""
+	(None: that of the median of the first year after the event). OBSERVED: whether each value is of the data (default: all),
+	not filled by interpolation (regular): a filled year of an annual series is neither of the reference nor the first after
+	the event, and with a finer STEP a first year without any observed value has no impact."""
 	direction = check_direction(direction)
 	out = {'notes': []}
 	months = season  # the season of the values (the name season is that of the seasonal component below)
@@ -331,10 +338,19 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	d = np.array(dates)
 	if per == 1:
 		in_ref, post, in_year1 = annual_masks(dates, event, reference_years, months)
+		if observed is not None:
+			in_ref, in_year1 = in_ref & observed, in_year1 & observed
 	else:  # the step that holds the event (it ends after it, begins before it) is in neither
 		in_ref = (step_ends(dates) <= event) & (d >= add_years(event, -reference_years))
 		post = d >= event
 		in_year1 = post & (d < add_years(event, 1))
+		if observed is not None and in_year1.any():
+			n = int((in_year1 & observed).sum())
+			if not n:
+				in_year1 = in_year1 & observed
+			elif 2 * n < in_year1.sum():
+				out['notes'].append(f'only {n} of the {int(in_year1.sum())} steps of the first year after the event have a value: '
+				                    'the others are filled by interpolation, and the impact depends on them')
 	pre = sa[in_ref]
 	if len(pre) < max(3, per):
 		out['notes'].append(f'only {len(pre)} values in the {reference_years} years before the event')
@@ -350,7 +366,7 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 		return out
 	year1 = sa[in_year1]
 	if not len(year1):
-		out['notes'].append('no values in the first year after the event')
+		out['notes'].append(FIRST_YEAR_EMPTY)
 		return out
 	p95, p05 = float(np.percentile(year1, 95)), float(np.percentile(year1, 5))
 	seen = -1 if np.median(year1) < med else 1  # -1: the disturbance lowers the variable
@@ -414,10 +430,10 @@ def metrics(dates, y, event, per, reference_years=REFERENCE_YEARS, equilibrium=E
 	return out
 
 
-def anomalies(dates, y, event, step, season=None):
+def anomalies(dates, y, event, step, season=None, observed=None):
 	"""The standardized anomalies (z) of the steps after the event against those of the same part of the year (month,
 	16 days; the year, in an annual series) of every year before it (annual: the years whose window ends before the
-	event, see annual_masks)."""
+	event, see annual_masks). OBSERVED: as in metrics (the filled years of an annual series do not count)."""
 	d = np.array(dates)
 	y = np.asarray(y, dtype=float)
 	if step == 'monthly':
@@ -429,6 +445,8 @@ def anomalies(dates, y, event, step, season=None):
 	z = np.full(len(y), np.nan)
 	if step == 'annual':
 		before, post, year1 = annual_masks(dates, event, len(dates) + 1, season)
+		if observed is not None:
+			before, post, year1 = before & observed, post & observed, year1 & observed
 	else:  # the step that holds the event is in neither
 		before = step_ends(dates) <= event
 		post = d >= event
@@ -503,15 +521,16 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 	dates, y, gaps = regular(rows, step)
 	if not dates:
 		return {'notes': ['no values'], 'gaps': 1.0}
-	m = metrics(dates, y, event, STEPS_PER_YEAR[step], reference_years, equilibrium, relative, season, direction)
+	seen = ~np.isnan(_grid(rows, step)[1])  # the others are filled
+	m = metrics(dates, y, event, STEPS_PER_YEAR[step], reference_years, equilibrium, relative, season, direction, seen)
 	m['gaps'] = round(gaps, 3)
-	m['anomalies'] = anomalies(dates, y, event, step, season)
+	m['anomalies'] = anomalies(dates, y, event, step, season, seen)
 	m['trends'] = yearly_trends(dates, y, event)
 	if '_series' in m and STEPS_PER_YEAR[step] > 1:
 		m['seasonal_amplitude'] = seasonal_amplitude(dates, m['_series']['seasonal'], event)
 	m.setdefault('_series', {'dates': dates, 'deseasonalized': y, 'trend': None, 'seasonal': None})
 	m['_series']['values'] = y
-	m['_series']['observed'] = ~np.isnan(_grid(rows, step)[1])  # the others are filled
+	m['_series']['observed'] = seen
 	return m
 
 
@@ -836,11 +855,12 @@ def _first(cond):
 	return np.argmax(cond, axis=1), cond.any(axis=1)
 
 
-def _group_metrics(y, dates, event, reference_years, equilibrium, season=None):
+def _group_metrics(y, seen, dates, event, reference_years, equilibrium, season=None):
 	"""The bands of pixel_metrics of the pixels Y (pixels x steps: their years DATES, from the first to the last year
 	with a value of all of them, the gaps filled), as metrics computes them, step by step, for an annual series (one
 	value per year, without seasonality; its trend the running median of 3 years), on all the pixels at once:
-	{band: array of the pixels}, or None where none of them has a value in the first year after the event."""
+	{band: array of the pixels}, or None where none of them has a value in the first year after the event. SEEN (as Y): the
+	values that are not filled, the only ones of the reference and of the first year after the event (metrics, OBSERVED)."""
 	n, steps = y.shape
 	d = np.array(dates)
 	pre, post, year1 = annual_masks(list(dates), event, reference_years, season)
@@ -848,11 +868,16 @@ def _group_metrics(y, dates, event, reference_years, equilibrium, season=None):
 		return None
 	padded = np.pad(y, ((0, 0), (1, 1)), constant_values=np.nan)
 	trend = np.nanmedian(np.stack([padded[:, :-2], padded[:, 1:-1], padded[:, 2:]]), axis=0)  # _rolling_median(y, 3)
-	med = np.median(y[:, pre], axis=1)
-	mad = np.median(np.abs(y[:, pre] - med[:, None]), axis=1)
-	first = y[:, year1]
-	p95, p05 = np.percentile(first, 95, axis=1), np.percentile(first, 5, axis=1)
-	sign = np.where(np.median(first, axis=1) < med, -1, 1)
+	real = np.where(seen, y, np.nan)
+	whole = bool(seen[:, pre | year1].all())  # the functions for NaN are slower
+	median, percentile = (np.median, np.percentile) if whole else (np.nanmedian, np.nanpercentile)
+	with warnings.catch_warnings():  # the pixels without any value in them: NaN
+		warnings.simplefilter('ignore', RuntimeWarning)
+		med = median(real[:, pre], axis=1)
+		mad = median(np.abs(real[:, pre] - med[:, None]), axis=1)
+		first = real[:, year1]
+		p95, p05 = percentile(first, 95, axis=1), percentile(first, 5, axis=1)
+		sign = np.where(median(first, axis=1) < med, -1, 1)
 	extreme = np.where(sign < 0, p05, p95)
 	with np.errstate(divide='ignore', invalid='ignore'):
 		pct = np.where(np.abs(med) > 1e-9, 100 * (extreme - med) / np.abs(med), np.nan)
@@ -890,7 +915,8 @@ def _group_metrics(y, dates, event, reference_years, equilibrium, season=None):
 	with np.errstate(divide='ignore', invalid='ignore'):
 		rec = 100 * (1 - (np.median(y[:, d > add_years(d[-1], -1)], axis=1) - med) / loss)
 	out['recovered_pct'] = _round(np.where(has & ~little_impact(loss, mad), rec, np.nan), 1)
-	return out
+	none = ~(seen[:, pre].any(axis=1) & seen[:, year1].any(axis=1))
+	return out if not none.any() else {b: np.where(none, np.nan, v) for b, v in out.items()}
 
 
 def pixel_metrics(stack, years, event, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, progress=None,
@@ -902,7 +928,8 @@ def pixel_metrics(stack, years, event, reference_years=REFERENCE_YEARS, equilibr
 	1 for an increase; RRT and RET NaN where they did not happen). With NumPy, PIXELS_AT_ONCE pixels at a time (the
 	memory: some arrays of pixels x years) and, among them, those with the same first and last year with a value at
 	once (their series are as long). PROGRESS(done, total, 'groups of pixels') after each PIXELS_AT_ONCE. The reference
-	and the first year after the event are those of the windows of the years (the calendar year, or SEASON): the year
+	and the first year after the event have only years with a value, not filled (without the first year, no metrics), and are
+	those of the windows of the years (the calendar year, or SEASON): the year
 	whose window holds the event is in neither (see annual_masks)."""
 	stack = np.asarray(stack, dtype=float)
 	n_years, rows, cols = stack.shape
@@ -942,7 +969,7 @@ def _chunk_metrics(y, dates, event, reference_years, equilibrium, season=None):
 		filled = np.where(have, y, np.where(behind > before, (b - a) / (behind - before) * (at - before) + a, a))
 	for f, l in sorted({(f, l) for f, l in zip(first[ok].tolist(), last[ok].tolist())}):
 		mine = np.where(ok & (first == f) & (last == l))[0]
-		got = _group_metrics(filled[mine, f:l + 1], dates[f:l + 1], event, reference_years, equilibrium, season)
+		got = _group_metrics(filled[mine, f:l + 1], have[mine, f:l + 1], dates[f:l + 1], event, reference_years, equilibrium, season)
 		if got is not None:
 			for band, values in got.items():
 				out[band][mine] = values

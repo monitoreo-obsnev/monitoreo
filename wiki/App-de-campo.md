@@ -122,7 +122,8 @@ En **Ajustes → Cuenta de Earth Engine**:
   agua permanente del JRC Global Surface Water (tras un incendio: las marcas confunden la ceniza oscura con agua) o
   ninguna. No en las variables que miden agua, que la conservan. Para las variables de Landsat, **Armonizar Landsat 5
   y 7 con Landsat 8 y 9** (marcada por defecto) y **Landsat 7 después de 2003**: no, solo en el hueco entre Landsat 5 y
-  8 (2011-11-18 a 2013-03-17), o todas sus imágenes, con las franjas sin datos de su corrector de líneas de barrido (ver
+  8 (2011-11-18 a 2013-03-17), solo en los pasos con pocas imágenes (los que las demás ven en menos del 80 % de la
+  región), o todas sus imágenes, con las franjas sin datos de su corrector de líneas de barrido (ver
   [Filtros por píxel](Conceptos#filtros-por-píxel)).
 - **Mapas sin conexión**: ⤓ en el mapa. Encuadra la zona, elige el detalle máximo y el mapa base (satélite y/o
   topográfico). Antes de descargar dice el tamaño de la zona, las teselas y los MB aproximados. Las zonas descargadas se

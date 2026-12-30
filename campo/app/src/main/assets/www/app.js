@@ -982,8 +982,8 @@
     if ($('an-snowndsi').checked && snowNdsiApplies(e)) q.snow_ndsi = mo.SNOW_NDSI_DEFAULT;
     if ($('an-water').value !== 'qa') q.water = $('an-water').value;  // the permanent water, or none (sensors.water_mode)
     if (!$('an-harmonize').checked && !e.static && !mo.noHarmonize(e)) q.harmonize = false;  // on by default
-    var seven = $('an-landsat7').value;  // Landsat 7 after 2003: all its images, or only in the gap of 2011 to 2013
-    if (seven && !e.static && e.sensor === 'Landsat') q.landsat7 = seven === 'gap' ? 'gap' : true;
+    var seven = $('an-landsat7').value;  // Landsat 7 after 2003: all its images, or only where they are needed
+    if (seven && !e.static && e.sensor === 'Landsat') q.landsat7 = seven === 'gap' || seven === 'fill' ? seven : true;
     return q;
   }
   // The pixel filters of what E measures, off, as in the Earth Engine app and the QGIS plugin: {filter: false} (the
@@ -1085,7 +1085,7 @@
       // the flags take dark surfaces such as ash for water, or none; not for what the variable measures (the NDWI)
       var w = o.quality && mo.waterMode(o.quality);
       if (w && w !== 'qa' && q.water !== false && mo.filters(e, {}).water) q.water = w === 'off' ? false : w;
-      // Landsat 5 and 7 harmonized with Landsat 8 and 9 (on by default) and Landsat 7 after 2003 (true or 'gap'):
+      // Landsat 5 and 7 harmonized with Landsat 8 and 9 (on by default) and Landsat 7 after 2003 (true, 'gap' or 'fill'):
       // only for the variables of Landsat; said, not ignored, for the others
       if (o.quality && o.quality.harmonize === false) {
         if (!mo.noHarmonize(e)) q.harmonize = false;
@@ -1093,7 +1093,7 @@
       }
       var seven = o.quality && mo.landsat7Mode(o.quality);
       if (seven) {
-        if (e.sensor === 'Landsat') q.landsat7 = seven === 'gap' ? 'gap' : true;
+        if (e.sensor === 'Landsat') q.landsat7 = seven === 'gap' || seven === 'fill' ? seven : true;
         else own.push(t('Landsat 7 no se aplica: {0} ({1}) no es una variable de Landsat', e.index, e.sensor));
       }
       if (Object.keys(q).length) params.quality = opts.quality = q;
@@ -1218,20 +1218,36 @@
     return w ? [w] : [];
   }
 
+  // quality landsat7 'fill': the steps of the computation C that take Landsat 7 over REGION (a geometry, or the features of
+  // regionOf), of STEPS or its years, which mo.filled asks Earth Engine for; their warning, among those of C
+  function filledFirst(c, region, steps, scale, crs) {
+    mo.resetNotes();
+    var own = mo.notes();
+    return new Promise(function (resolve, reject) {
+      mo.filled(c.spec, region, 1, steps, {scale: scale, crs: crs}, function (error) {
+        if (error) return reject(new Error(error));
+        c.warnings = c.warnings.concat(own.warnings);
+        resolve();
+      });
+    });
+  }
+
   // The value of the period: the composite of the images (or the fixed layer) over the region, mean and spread
   function computeValue(p, c, project) {
     var e = c.e, r = radiusFor(c.e, c.params.radius);
     var fc = regionOf([p], r), geom = fc.geometry(), scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
-    var img = mo.image(c.spec, geom, scale);
-    var red = ee.Reducer.mean().combine(ee.Reducer.stdDev(), '', true).combine(ee.Reducer.minMax(), '', true)
-      .combine(ee.Reducer.count(), '', true);
-    var d = {stats: img.reduceRegion({reducer: red, geometry: geom, scale: scale, crs: crs, maxPixels: 1e9, tileScale: 4})};
-    if (!e.static) d.images = mo.collection(Object.assign({}, c.spec, {metric: 'mean'}), geom, scale).size();  // not the one before a sum
-    var params = Object.assign({}, c.params);
-    delete params.step; delete params.test;
-    return evaluate(ee.Dictionary(d)).then(function (v) {
-      return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
-        project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])), stats: v.stats, images: v.images};
+    return filledFirst(c, geom, null, scale, crs).then(function () {
+      var img = mo.image(c.spec, geom, scale);
+      var red = ee.Reducer.mean().combine(ee.Reducer.stdDev(), '', true).combine(ee.Reducer.minMax(), '', true)
+        .combine(ee.Reducer.count(), '', true);
+      var d = {stats: img.reduceRegion({reducer: red, geometry: geom, scale: scale, crs: crs, maxPixels: 1e9, tileScale: 4})};
+      if (!e.static) d.images = mo.collection(Object.assign({}, c.spec, {metric: 'mean'}), geom, scale).size();  // not the one before a sum
+      var params = Object.assign({}, c.params);
+      delete params.step; delete params.test;
+      return evaluate(ee.Dictionary(d)).then(function (v) {
+        return {id: resultId('value', p.id, params), kind: 'value', params: params, scale: scale, crs: crs,
+          project: project, source: c.source, warnings: c.whole.concat(c.warnings).concat(placeWarnings(e, [p])), stats: v.stats, images: v.images};
+      });
     });
   }
   $('an-value').onclick = function () {
@@ -1252,12 +1268,17 @@
     delete params.test;
     var incomplete = [];  // the steps with only a part of their days: hollow diamonds
     var partial = noted(function () { return mo.partialSums(c.spec, steps, c.params.metric, false, null, c.params.step, incomplete); });
-    return new Promise(function (resolve, reject) {
+    return filledFirst(c, regionOf([p], r), steps, scale, crs).then(function () { return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs, steps, function (error, rows) {
         if (error) return reject(new Error(error));
         var dust = mo.dustWarning(rows, e);  // steps of the aerosols of MODIS without data
         // a sum with only a part of its images (its pixel filters took the others)
-        var marked = noted(function () { return mo.markPartial(c.spec, rows, steps, incomplete, false); });
+        var marked = noted(function () {
+          var out = mo.markPartial(c.spec, rows, steps, incomplete, false);
+          // the steps whose value is that of a part of the region: only the warning, as in the other tools
+          mo.seenInPart(mo.withMetric(c.spec, c.params.metric), out, steps, c.params.step, null, 'mean', false);
+          return out;
+        });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
           project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p])),
           rows: marked.value.map(function (x) {
@@ -1265,7 +1286,7 @@
               x.partial ? {partial: 1} : {});  // an incomplete total
           })});
       }, progress, null, true);  // with the coverage of each step
-    });
+    }); });
   }
   $('an-series').onclick = function () {
     run(t('Serie temporal'), function (p, project, c, say) {
@@ -1289,13 +1310,18 @@
     if (drift) partial.warnings.push(drift);
     var scale = scaleOf(e, r), crs = mo.utmOf(p.lon, p.lat);
     var params = Object.assign({}, c.params, {step: 'annual', test: mo.checkTest(c.params.test || 'mk')});
-    return new Promise(function (resolve, reject) {
+    var years = sbins.map(function (b) { return [b[2], b[3]]; });
+    return filledFirst(c, regionOf([p], r), years, scale, crs).then(function () { return new Promise(function (resolve, reject) {
       mo.series(c.spec, regionOf([p], r), 1, c.params.metric, 'mean', scale, crs,
-        sbins.map(function (b) { return [b[2], b[3]]; }), function (error, rows) {
+        years, function (error, rows) {
           if (error) return reject(new Error(error));
           try {
             var dust = mo.dustWarning(rows, e);
-            var marked = noted(function () { return mo.withParts(rows, sbins, partial.value, c.spec); });
+            // without the years that see only a part of the region (mo.seenInPart), as services.trend_table
+            var marked = noted(function () {
+              return mo.seenInPart(mo.withMetric(c.spec, c.params.metric), mo.withParts(rows, sbins, partial.value, c.spec),
+                years, 'annual', null, 'mean', true).rows;
+            });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
@@ -1303,7 +1329,7 @@
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year
-    });
+    }); });
   }
   $('an-trend').onclick = function () {
     run(t('Tendencia'), function (p, project, c, say) {
@@ -1364,9 +1390,11 @@
   function computeLayer(p, c, project, progress) {
     var e = c.e;
     var area = ee.Geometry.Point([p.lon, p.lat]).buffer(LAYER_R);
-    var img = mo.image(c.spec, area, undefined).clip(area);
-    var scale = Math.max(Number(e.m), 30), box = layerBox(p);
-    return evaluate(mo.percentiles(img, area, scale)).then(function (stats) {
+    var scale = Math.max(Number(e.m), 30), box = layerBox(p), img;
+    return filledFirst(c, area, null, scale, mo.utmOf(p.lon, p.lat)).then(function () {
+      img = mo.image(c.spec, area, undefined).clip(area);
+      return evaluate(mo.percentiles(img, area, scale));
+    }).then(function (stats) {
       var ramped = mo.rampEntry(e, c.params.metric || 'mean', 'period'), vis = mo.visParams(stats, ramped);
       if (progress) progress(t('calculando la imagen de {0} × {1} píxeles en Earth Engine', layerPx(e), layerPx(e)));
       return new Promise(function (resolve, reject) {

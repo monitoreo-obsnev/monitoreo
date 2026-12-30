@@ -38,7 +38,8 @@ interannual over period and season (see composite). Other keys:
                      Landsat 5 and 7 as that of Landsat 8 and 9 (see sensors.HARMONIZE), on by
                      default for the variables that can have it (see sensors.no_harmonize), false: off; with
                      landsat7: true, the images of Landsat 7 after 2003-05-31 too, with the gaps of its scan line
-                     corrector, or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
+                     corrector, or 'fill', only those of the steps that Landsat 5, 8 and 9 see on less than 80 % of the
+                     region (see filled), or 'gap', only those of 2011-11-18 to 2013-03-17, between Landsat 5 and 8 (see
                      sensors.LANDSAT7; off by default)
   resample           'auto' (bilinear when the output pixels are smaller than those of the data), 'nearest',
                      'bilinear' or 'bicubic'; a categorical layer (ECOREGION, BIOME: class codes), only 'auto' or
@@ -60,9 +61,11 @@ interannual over period and season (see composite). Other keys:
 """
 
 import datetime as dt
+import json
 import math
 import numbers
 import re
+import warnings
 
 import ee
 
@@ -98,7 +101,16 @@ LANDSAT7_GAP_TEXT = (f"the images of Landsat 7 of {sensors.LANDSAT7['gap'][0]} t
 def landsat7_text(quality):
 	"""What quality landsat7 of QUALITY adds (LANDSAT7_TEXT or LANDSAT7_GAP_TEXT), or None."""
 	mode = sensors.landsat7_mode(quality)
+	if mode == 'fill':
+		steps = quality.get(sensors.LANDSAT7_STEPS)
+		which = 'in the steps' if steps is None else 'in no step, as there is none' if not steps else 'in ' + ', '.join(
+			f'{a} to {(dt.date.fromisoformat(b) - dt.timedelta(days=1)).isoformat()}'
+			for a, b in sensors.filled_spans(steps, sensors.LANDSAT7['slc_failure'])) + ', the steps'
+		return (f'{LANDSAT7_TEXT}, only {which} that Landsat 5, 8 and 9 see on less than {sensors.LANDSAT7_FILL:.0%} of the '
+		        'region')
 	return LANDSAT7_GAP_TEXT if mode == 'gap' else LANDSAT7_TEXT if mode else None
+
+
 # what an image of class codes given by its ID (categorical: true) is, in the errors and the files
 CATEGORICAL_TEXT = ('class codes (categorical: true): nearest neighbour, never interpolated, and on pixels more than '
                     'twice as big as its own the majority class (mode) of its pixels; no scale, offset, unit, terrain '
@@ -262,7 +274,7 @@ def specs(var, defaults=None, two_periods=False):
 			zenith = sensors.view_zenith(base['quality'])
 			base['quality'].pop(o, None)
 			continue
-		if o == 'landsat7':  # true (as before: True in the spec) or 'gap' (only its images of the gap of 2011-2013)
+		if o == 'landsat7':  # true (as before: True in the spec), 'gap' (only its images of the gap of 2011-2013) or 'fill'
 			mode = sensors.landsat7_mode({o: v})
 			if mode is None:
 				base['quality'].pop(o, None)
@@ -395,7 +407,7 @@ def specs(var, defaults=None, two_periods=False):
 	return out
 
 
-def truthy(v):
+def truthy(v, name='categorical'):
 	"""Whether V (a flag of a recipe, a tool or the command line) is on: True, 'true', 'yes', 'on', 1."""
 	if v in (None, False, 0, ''):
 		return False
@@ -403,7 +415,7 @@ def truthy(v):
 		return True
 	if str(v).strip().lower() in ('false', 'no', 'off', '0'):
 		return False
-	raise ValueError(f'categorical: give true or false, not {v!r}')
+	raise ValueError(f'{name}: give true or false, not {v!r}')
 
 
 def check_categorical(spec, k=None):
@@ -459,6 +471,11 @@ def pin_where(where, start, end):
 	        for c in conditions]  # a map has its year; the strata of a control ring are fixed layers
 
 
+def _condition_label(entry):
+	"""How the warnings and the errors of a condition of where on ENTRY begin."""
+	return f"where, the condition on {entry['index']} ({entry['sensor']}): "
+
+
 def where_specs(spec):
 	"""[(spec of its variable, min, max)] of each condition of SPEC['where']: the variable of the catalog aggregated
 	over the period and season of SPEC (or over the period of the condition, [start, end], if it has one), with the
@@ -499,7 +516,7 @@ def where_specs(spec):
 			if not isinstance(period, (list, tuple)) or len(period) != 2:
 				raise ValueError(f'the period of the condition on {e["index"]} is [start, end]')
 			var.update(period=[str(d) for d in period], metric=c.get('metric') or e.get('metric') or 'mean')
-		label = f"where, the condition on {e['index']} ({e['sensor']}): "
+		label = _condition_label(e)
 		try:
 			with coverage.labelled(label):  # its warnings, named as its errors: they are not about the result
 				cs = specs({k: v for k, v in var.items() if v is not None})[0]
@@ -565,7 +582,8 @@ def mask(spec, region, res):
 			masks.append(control.strata_mask(c, lambda name: image(specs({'index': name, 'sensor': 'Copernicus'})[0],
 			                                                       region, res), areas.region))
 	for cs, lo, hi in where_specs(spec):
-		value = image(cs, region, res)
+		with coverage.labelled(_condition_label(entry_of(cs))):  # e.g. the steps that Landsat 7 fills
+			value = image(cs, region, res)
 		m = ee.Image(1).updateMask(value.mask())
 		if across_zero(entry_of(cs), lo, hi):  # an angle from min to 360 and from 0 to max (e.g. the north: 315 to 45)
 			m = m.And(value.gte(float(lo)).Or(value.lte(float(hi))))
@@ -889,6 +907,7 @@ def collection(spec, region, res, rgb=False):
 	aggregation (with RGB, also the bands red, green and blue of their true colour: see sensors.collection)."""
 	if rgb:
 		check_rgb(spec)
+	filled(spec, region)  # quality landsat7 'fill': the steps that take the images of Landsat 7, if not known yet
 	if kind(spec) == 'collection':
 		col = _from_collection(spec, region, res)
 	else:
@@ -904,6 +923,95 @@ def collection(spec, region, res, rgb=False):
 			col = composite.per_day(col, *sensors.image_days(entry))
 	m = mask(spec, region, res)  # the pixels of the study area to keep, in every image (n_pixels and count too)
 	return col if m is None else col.map(lambda i: ee.Image(i).updateMask(m))
+
+
+_filled = {}  # {what filled asked Earth Engine: its answer}
+
+
+def filled(spec, region, steps=None, step=None):
+	"""With quality landsat7 'fill', the steps of SPEC ([[first day, day after the last]]) that take the images of Landsat 7
+	after the failure of its scan line corrector, noted in the quality of SPEC (sensors.LANDSAT7_STEPS, once: its copies
+	share it) with their warning; None without it. They are those of STEPS ([(first day, day after the last)], of STEP;
+	default those of the aggregation of SPEC, or its years or seasons for a map of the period and a daily series) that Landsat
+	5, 8 and 9 see, after the pixel filters and on the pixels of where, on less than sensors.LANDSAT7_FILL of what the best
+	step sees (a single step: of the whole) of REGION (an ee.FeatureCollection: of any of its features; or an ee.Geometry), or with images on less than
+	that fraction of their days (between Landsat 5 and 8), and of which Landsat 7 sees more. It asks Earth Engine for the
+	coverage of the steps after 2003 without Landsat 7, and with it only of those that lack some."""
+	quality = spec.get('quality') or {}
+	if sensors.landsat7_mode(quality) != 'fill' or kind(spec) != 'catalog' or is_static(spec):
+		return None
+	if sensors.LANDSAT7_STEPS in quality:
+		return quality[sensors.LANDSAT7_STEPS]
+	from . import timeseries
+	entry = entry_of(spec)
+	if steps is None or step == 'daily':
+		step = spec.get('temporal') if spec.get('temporal') in ('annual', 'monthly', '16-day') else 'annual'
+		steps = timeseries.bins(spec, step)
+	alone = len(steps) == 1  # nothing to compare it with: the whole region
+	since = sensors.LANDSAT7['slc_failure']
+	steps = [(a, b) for a, b in steps if b > since and a <= coverage.LANDSAT7_LAST]
+	regions = region if isinstance(region, ee.FeatureCollection) else ee.FeatureCollection(
+		[ee.Feature(ee.Geometry(region), {'name': 'region'})])
+	bare = dict(spec, metric='count', quality={k: v for k, v in quality.items() if k != 'landsat7'})
+	key = json.dumps([regions.serialize(), steps, alone, bare], default=str, sort_keys=True)
+	if key not in _filled:
+		found = {}
+		with coverage.collect(), warnings.catch_warnings():  # the call gives the warnings of its own result
+			warnings.simplefilter('ignore')
+
+			def seen(s, of):
+				"""({step: {feature: coverage}}, {first day: images}) of the steps OF."""
+				rows, _ = timeseries.series(s, regions, step, 'count', 'mean', steps=of, coverage=True)
+				got, images = {}, {}
+				for i, r in enumerate(rows):
+					got.setdefault(r['date'], []).append((r['region'], i, r.get('coverage') or 0))
+					images[r['date']] = r.get('n_images') or 0
+				return {d: [c for _, _, c in sorted(v)] for d, v in got.items()}, images
+			without, images = seen(bare, steps) if steps else ({}, {})
+			gaps = coverage.thin(dict(bare, metric=spec.get('metric')), steps, images)
+			share = sensors.LANDSAT7_FILL
+			lacking = [s for s in steps if s in gaps or min(without.get(s[0]) or [0]) < share]
+			if lacking:
+				more, _ = seen(dict(bare, quality=dict(bare['quality'], landsat7=True)), lacking)
+				every = list(without.values()) + list(more.values())
+				best = [max(c) for c in zip(*every)]  # of each feature
+				for s in lacking:
+					a, z = without.get(s[0]) or [0] * len(best), more.get(s[0]) or [0] * len(best)
+					low = [(x, y) for x, y, b in zip(a, z, best) if y > x + 0.005 and x < share * (1 if alone else b)]
+					if low:
+						found[s] = min(low)
+					elif s in gaps and any(z):
+						found[s] = gaps[s]
+		_filled[key] = found
+	found = _filled[key]
+	if spec.get('quality') is None:
+		return []
+	spec['quality'][sensors.LANDSAT7_STEPS] = [list(s) for s in sorted(found)]
+	coverage.used(spec, entry)
+	coverage.filled_warning(spec, found, step)
+	return spec['quality'][sensors.LANDSAT7_STEPS]
+
+
+def satellites(spec, region, steps):
+	"""[{satellite: its images}] of each of STEPS ([(feature, first day, day after the last)]) of SPEC over that feature of
+	REGION (its property name, an ee.FeatureCollection), before the pixel filters, e.g. [{'Landsat 5': 1}]; None for the data
+	that are not of Landsat or Sentinel-2, or if Earth Engine does not answer."""
+	entry = entry_of(spec) if kind(spec) == 'catalog' else {}
+	prop = {'Landsat': 'SPACECRAFT_ID', 'Sentinel-2': 'SPACECRAFT_NAME'}.get(entry.get('sensor'))
+	if not prop or not steps or is_static(spec):
+		return None
+	first, last = min(a for _, a, _ in steps), max(b for _, _, b in steps)
+	out = {}
+	named = region.map(lambda f: f.set('name', ee.Algorithms.String(f.get('name'))))  # as the rows of a series
+	for name in dict.fromkeys(n for n, _, _ in steps):
+		mine = named.filter(ee.Filter.eq('name', name)).geometry()
+		col = sensors.raw_collection(entry, mine, first, last, spec['quality'])
+		out.update({(name, a, b): col.filterDate(a, b).aggregate_histogram(prop) for n, a, b in steps if n == name})
+	try:
+		got = ee.List([out[s] for s in steps]).getInfo()
+	except ee.EEException:  # the answer is still there without them
+		return None
+	return [{str(k).replace('LANDSAT_', 'Landsat '): int(v) for k, v in (g or {}).items()} for g in got]
 
 
 def sum_days(spec):

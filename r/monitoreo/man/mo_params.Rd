@@ -112,14 +112,24 @@ and snow);
 \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
-images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
+images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8, and \code{list(landsat7 = "fill")} only those
+of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region; off by default, for Landsat.
 \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
 \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
 MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
 limit.}
 
 \item{min_coverage}{the smallest fraction of the pixels of the region with a valid value for a step to have a value,
-e.g. 0.5 (the others have none; the rows always have their coverage); default none.}
+e.g. 0.5 (the others have none; the rows always have their coverage). By default (\code{NULL}), the functions that
+compare steps (\code{mo_anomalies()}, \code{mo_trend_table()}, \code{mo_compare_series()} and
+\code{mo_recovery_metrics()}) leave out those that see less than 80 \% of what the best step sees, with a warning
+that names them (attribute partial_steps: region, step, coverage, images, satellites), and \code{mo_time_series()}
+only warns; 0 keeps every step.}
+
+\item{common_pixels}{\code{TRUE} to compare common pixels: from each pixel its own mean of the reference (in the
+trends, of all the years) is subtracted before the region is averaged, and the mean of the region is added back, so
+that a step that sees only part of the region is compared with that same part. Only with \code{stat = "mean"}, not
+with daily steps.}
 
 \item{where}{only the pixels of the region whose variables pass these conditions (all of them): a list of lists,
 each a variable of the catalog (and sensor) between \code{min} and \code{max}, aggregated over the period of the

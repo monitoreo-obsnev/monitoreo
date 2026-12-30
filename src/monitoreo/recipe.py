@@ -40,6 +40,7 @@ for them (or, with wait=False, imports those already finished).
     recipe.run(plan, 'out', log=print)
 """
 
+import copy
 import datetime
 import json
 import os
@@ -315,6 +316,7 @@ def run(p, folder, record=RECORD, overwrite=False, drive_all=False, drive_dir=No
 				log(f'  {f}: export task already started')
 				pending.append((name, f))
 				continue
+			s = copy.deepcopy(s)  # its quality takes the steps of landsat7 'fill' on this grid (variable.filled)
 			img = variables.image(s, region, g.res)
 			if name == 'ecoregion':
 				img = img.clipToCollection(p.eco)

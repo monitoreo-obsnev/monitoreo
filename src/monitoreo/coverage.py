@@ -50,6 +50,16 @@ WHOLE_IMAGES = 0.8  # another metric with a smaller fraction of the images of it
 # the clouds: a step with fewer of them has no gap for that (see dates_of_images)
 ALL_IMAGES = 10 ** 9  # more images than a step has: none is enough (least_of_map)
 IRREGULAR = ('Landsat', 'Sentinel-2', 'ECOSTRESS', 'MODIS/061/MCD19A2_GRANULES')
+# A step with data on a smaller fraction of a region than this, of the pixels that its best step sees, is that of a part of the
+# region: the anomalies, the trend tables, the comparisons and the recovery leave it out unless min_coverage says another
+# thing (see seen_in_part). In July and August of 2008 a single image of Landsat 5 saw 49 % of the forests of the Sierra de Baza, its
+# wettest part: a dry year (z = -1.3 with all of it) came out as a wet one (+0.7). A convention, not a test
+MIN_COVERAGE = 0.8
+PART_NAMED = 6  # the steps that its warning names, those of the smallest coverage; the others are in partial_steps
+# what the warning adds when the analysis loses more than half of its steps (the months of Landsat in mountains with snow)
+MOST_LEFT_OUT = (' That is more than half of the steps with a value: a longer step (e.g. annual, with a season), a smaller '
+                 'min_coverage (e.g. 0.5) or common_pixels with min_coverage 0 keep more of them.')
+SATELLITES_OF = 200  # the steps in part, at most, whose images and satellites are asked to Earth Engine
 LATE = 180  # days: the images of a step that ended before are not expected any more (ERA5-Land comes months later)
 ASSET_STEP = 31  # days: the images of the data given by their ID may each cover up to a month (their step is unknown)
 
@@ -83,6 +93,11 @@ class Landsat7Warning(DataDatesWarning):
 
 class GapWarning(DataDatesWarning):
 	"""Steps of a series, or years of a map, with a gap of the collection (see thin): a DataDatesWarning, so that the tools
+	show it with the warnings of the periods."""
+
+
+class PartialCoverageWarning(DataDatesWarning):
+	"""Steps of a series with data on only a part of their region (see seen_in_part): a DataDatesWarning, so that the tools
 	show it with the warnings of the periods."""
 
 
@@ -286,7 +301,8 @@ def parts(entry, quality=None):
 		from . import sensors
 		out = []
 		seven = sensors.landsat7_mode(quality) or entry.get('landsat7_slc_off')  # see used
-		for col, _, first, last in sensors.landsat_parts({'landsat7': seven}):
+		steps = (quality or {}).get(sensors.LANDSAT7_STEPS) or entry.get(sensors.LANDSAT7_STEPS)
+		for col, _, first, last in sensors.landsat_parts({'landsat7': seven, sensors.LANDSAT7_STEPS: steps}):
 			rec = _records().get(col) or {}
 			start, end = rec.get('start'), rec.get('end')
 			if last:  # its images until the day before LAST
@@ -379,7 +395,11 @@ class Notes:
 		for w in other.warnings:
 			self.warn(w)
 		for key, (entry, asset, periods) in other.data.items():
-			self.data.setdefault(key, [entry, asset, []])[2].extend(periods)
+			mine = self.data.setdefault(key, [entry, asset, []])
+			if entry and entry.get('landsat7_steps'):  # those of 'fill' (used), of both calls
+				both = {tuple(s) for s in list(entry['landsat7_steps']) + list(mine[0].get('landsat7_steps') or [])}
+				mine[0] = dict(entry, landsat7_steps=sorted(both))
+			mine[2].extend(periods)
 		for message, seen in other.landsat.items():  # two calls inside this one, one before 2013 and one after
 			mine = self.landsat.setdefault(message, set())
 			mine |= seen
@@ -445,11 +465,18 @@ def used(spec, entry=None):
 		return
 	from . import sensors
 	if entry and entry.get('col') == LANDSAT and sensors.landsat7(spec.get('quality')):  # Landsat 7 after 2003 too
-		entry = dict(entry, landsat7_slc_off=sensors.landsat7_mode(spec.get('quality')))  # 'all' or 'gap' (see parts)
+		entry = dict(entry, landsat7_slc_off=sensors.landsat7_mode(spec.get('quality')))  # 'all', 'gap' or 'fill' (see parts)
+		mine = spec['quality'].get(sensors.LANDSAT7_STEPS)
+		if mine is not None:  # the steps of 'fill', known after the check of the period: with those of the other calls
+			before = (notes.data.get(('entry', entry['col'], 'fill')) or [{}])[0].get(sensors.LANDSAT7_STEPS) or []
+			entry[sensors.LANDSAT7_STEPS] = sorted({tuple(s) for s in list(before) + list(mine)})
 	key = (('entry', entry['col'], entry.get('landsat7_slc_off')) if entry else ('asset', asset))
 	period = spec.get('period')
 	periods = [(str(period[0])[:10], str(period[1])[:10])] if period and not (entry or {}).get('static') else []
-	notes.data.setdefault(key, [entry, asset, []])[2].extend(periods)
+	noted = notes.data.setdefault(key, [entry, asset, []])
+	if entry and entry.get(sensors.LANDSAT7_STEPS):
+		noted[0] = entry
+	noted[2].extend(periods)
 
 
 def source():
@@ -714,13 +741,19 @@ def thin(spec, steps, images=None, today=None):
 	the data without a regular calendar (IRREGULAR), with fewer days in their dates, e.g. '126 of its 366 days'. MODIS-Aqua
 	has no ocean colour in Earth Engine from July to 24 August 2021, for example, so the mean of that year is without most of
 	the minimum of the summer. A step without any image is here only inside the data: not before their first image nor after
-	the last one (check says it), nor if they may still come (no later step has any, and it ended less than LATE days ago)."""
+	the last one (check says it), nor if they may still come (no later step has any, and it ended less than LATE days ago). Of
+	any data, also those without a regular calendar: Landsat has images of the summer of 2011, but none over the Sierra de
+	Baza (NO_IMAGES)."""
 	out = {}
 	some = max([a for a, n in (images or {}).items() if n], default='')
 	late = ((today or dt.date.today()) - dt.timedelta(days=LATE)).isoformat()
 	for a, b in steps:
 		n, least = (images or {}).get(a), least_images(spec, a, b, today)
-		if n == 0 and not (in_dates(spec, a, b, today) and (a < some or b <= late)):
+		inside = in_dates(spec, a, b, today)
+		if n == 0 and not ((inside or _between(spec, a, today)) and (a < some or b <= late)):
+			continue
+		if n == 0 and inside and not least and not counts(spec):
+			out[(a, b)] = NO_IMAGES
 			continue
 		if n is not None and least and n < least:
 			after = ((today or dt.date.today()) + dt.timedelta(days=1)).isoformat()
@@ -730,6 +763,9 @@ def thin(spec, steps, images=None, today=None):
 		if days and days[1] and days[0] < _whole_share(spec) * days[1] and (days[0] or _between(spec, a, today)):
 			out[(a, b)] = f'{days[0]} of its {days[1]} days'
 	return out
+
+
+NO_IMAGES = '0 images over the region'  # what thin says of a step without any
 
 
 def _between(spec, start, today=None):
@@ -752,20 +788,51 @@ GAP_ADVICE = {True: ': it is left out.', False: ': do not compare it with the ot
                         'season.'}
 
 
+MANY_STEPS = 8  # the steps without images that a warning names
+
+
+def _fill_advice(spec, steps):
+	"""What to try for the STEPS of Landsat that its images see in part or not at all, after 2003 and without Landsat 7 yet."""
+	from . import sensors, variable
+	if variable.kind(spec) != 'catalog' or variable.entry_of(spec).get('col') != LANDSAT or \
+			sensors.landsat7(spec.get('quality')) or not any(
+				b > sensors.LANDSAT7['slc_failure'] and a <= LANDSAT7_LAST for a, b in steps):
+		return ''
+	return ' The images of Landsat 7 may fill them (quality landsat7: "fill").'
+
+
+LANDSAT7_LAST = '2024-01-19'  # its last image
+
+
 def thin_warning(spec, found, left_out=False):
 	"""Warn of the steps FOUND (thin) of SPEC (GapWarning): LEFT_OUT of the analysis (True) or not (False), or in a map
 	of the mean of the steps ('map') or of all the images of two periods ('period'): GAP_ADVICE."""
 	from . import composite
 	if not found:
 		return None
-	steps = sorted(found)
-	named = ', '.join(f'{_step_names([s])} ({found[s]})' for s in steps[:4]) + (' and others' if len(steps) > 4 else '')
 	metric = str(spec.get('metric')).strip().lower()
 	what = _name_of(spec) if composite.is_days(metric) or composite.is_melt(metric) else f'The {metric} of {_name_of(spec)}'
+
+	def named(steps):
+		return ', '.join(f'{_step_names([s])} ({found[s]})' for s in steps[:4]) + (' and others' if len(steps) > 4 else '')
+	# without any image, so without a value to compare: none over the region, or none of the collection on those dates
+	local = sorted(s for s, t in found.items() if t == NO_IMAGES)
+	none = sorted(s for s, t in found.items() if t.startswith('0 of'))
+	steps = sorted(s for s in found if s not in local and s not in none)
+	text = None
+	if local:
+		many = len(local) > 1
+		names = ', '.join(_step_names([s]) for s in local[:MANY_STEPS]) + (
+			f' and {len(local) - MANY_STEPS} more' if len(local) > MANY_STEPS else '')
+		text = _warn(f'{_name_of(spec)} has no images over the region in {len(local)} step{"s" if many else ""}, which '
+		             f'{"have" if many else "has"} no value: {names}.{_fill_advice(spec, local)}', GapWarning)
+	if none:
+		text = _warn(f'{what} over {named(none)} has no value: the collection has no images on those dates.'
+		             f'{_fill_advice(spec, none)}', GapWarning)
+	if not steps:
+		return text
 	low = 'so it is lower than the total' if metric == 'sum' else 'so its value is that of the other days, maybe of another season'
-	if all(t.startswith('0 of') for t in found.values()):
-		return _warn(f'{what} over {named} has no value: the collection has no images on those dates.', GapWarning)
-	return _warn(f'{what} over {named} misses a part of its images: the collection has none on those dates, {low}'
+	return _warn(f'{what} over {named(steps)} misses a part of its images: the collection has none on those dates, {low}'
 	             + GAP_ADVICE[left_out], GapWarning)
 
 
@@ -810,6 +877,176 @@ def mark_partial(spec, rows, steps, left=(), left_out=False, today=None):
 	empty = {a for a, _ in gaps if not images[a]}  # no point to mark
 	return [dict(r, partial=1, **({'value': None} if left_out else {}))
 	        if id(r) in marked or str(r['date'])[:10] in left - empty else r for r in rows]
+
+
+def masks_are_data(spec, metric=None, stat=None):
+	"""Whether the pixels without data of SPEC are a result, not a gap: the snow melt-out day (no snow on them), the burned
+	area (not burned), the water of each image (the Chl-a of Sentinel-2: a reservoir that shrinks), a count, and the data given by their ID, whose mask MonitorEO does not know (e.g. the days of a
+	fire). A step with few pixels is then not left out unless min_coverage asks for it."""
+	from . import composite, variable
+	return (counts(dict(spec, metrics=None, metric=metric or spec.get('metric'))) or composite.is_melt(metric or spec.get('metric'))
+	        or str(stat).strip().lower() == 'count' or variable.kind(spec) != 'catalog'
+	        or variable.entry_of(spec)['index'] == 'BURNDATE' or bool(variable.entry_of(spec).get('water_only')))
+
+
+def check_least(min_coverage):
+	"""(the smallest coverage of a step as a fraction or None, whether it is the default) of the MIN_COVERAGE of an analysis
+	that compares steps (anomalies, trends, comparisons, recovery): None or '', MIN_COVERAGE by default; 0 or false, none."""
+	from . import timeseries
+	if min_coverage is None or (isinstance(min_coverage, str) and min_coverage.strip().lower() in ('', 'none', 'null')):
+		return MIN_COVERAGE, True
+	return timeseries.check_min_coverage(min_coverage), False
+
+
+def step_label(a, b, step=None, season=None):
+	"""The step from A to B (END excluded) in few words: '2008' (the year in which it starts, of an annual STEP), '2008-07' (a
+	month) or its first day."""
+	return a[:4] if step == 'annual' else a[:7] if step == 'monthly' and a[8:] == '01' else a
+
+
+def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None):
+	"""(ROWS, partial_steps): the steps of the ROWS of a series of SPEC ([{region, date, value, coverage, n_images}], over STEPS
+	[(first day, day after the last)] of STEP) whose value is that of a part of their region, without their value (LEFT_OUT: the
+	analyses that compare steps) or with it (the time series), and a PartialCoverageWarning that names them. MIN_COVERAGE
+	(see check_least): by default the steps with data on less than coverage.MIN_COVERAGE of the pixels that the best step of
+	the region sees, so that the sea, the water or the shadow, where no step ever has data, do not count; a number given, on
+	less than that fraction of all its pixels, as in time_series. Not left out by default when the mask is a result
+	(masks_are_data). Partial_steps: [{region, step (its first day), label, coverage, n_images, satellites (names, only of
+	Landsat and Sentinel-2), left_out}], also those without any image inside the dates of the data (coverage 0); n_images and
+	satellites of the images over each region, with REGION (the ee.FeatureCollection)."""
+	from . import variable
+	least, default = check_least(min_coverage)
+	covered = [r for r in rows if r.get('coverage') is not None]
+	if not covered or least is None or variable.is_static(spec):
+		return rows, []
+	metric = spec.get('metric')
+	if counts(dict(spec, metrics=None)) and default:
+		return rows, []
+	keep = not left_out or (default and masks_are_data(spec, metric, stat))
+	name = _names_of(rows)  # of the feature of each row
+	best = {}
+	for r in covered:
+		best[name[id(r)]] = max(best.get(name[id(r)], 0), r['coverage'])
+	end = dict(steps)
+	images = {}
+	for r in rows:
+		if r.get('n_images') is not None:
+			day = str(r['date'])[:10]
+			images[day] = max(images.get(day, 0), r['n_images'])
+	bounds = {d: (d, end.get(d) or (dt.date.fromisoformat(d) + dt.timedelta(days=1)).isoformat()) for d in {
+		str(r['date'])[:10] for r in covered}}
+	empty = {a for a, _ in thin(spec, [bounds[d] for d in bounds if images.get(d) == 0], images, today)}
+
+	def low(r):
+		return r['coverage'] < least * (best[name[id(r)]] if default else 1) - 1e-9
+	found = [r for r in covered if (low(r) and images.get(str(r['date'])[:10]) != 0) or str(r['date'])[:10] in empty]
+	some = [r for r in found if r.get('value') is not None]
+	nothing = [] if masks_are_data(spec, metric, stat) else [r for r in found if not r['coverage'] and r.get('value') is None
+	                                                         and str(r['date'])[:10] not in empty]
+	poor = sorted({n: b for n, b in best.items() if 0 < b < least}.items(), key=lambda x: x[1])
+	if poor and default:
+		_warn(f'No step of {_name_of(spec)} has data on more than {poor[0][1]:.0%} of {poor[0][0]}'
+		      + (f' (and as little in {len(poor) - 1} more region{"s" if len(poor) > 2 else ""})' if len(poor) > 1 else '')
+		      + ': its values are those of that part (the water, the clouds, the snow or the edge of the images may take the rest '
+		      'out), and the coverage of each step is compared with it.', PartialCoverageWarning)
+	if some:
+		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name), PartialCoverageWarning)
+	if nothing:
+		_warn(_no_data_text(spec, nothing, bounds, step, name), PartialCoverageWarning)
+	out = [_partial_step(r, name[id(r)], bounds[str(r['date'])[:10]], step, not keep or r.get('value') is None) for r in found]
+	_add_satellites(spec, out, bounds, region, {name[id(r)] for r in rows if name[id(r)] != r['region']})
+	if keep:
+		return rows, out
+	drop = {id(r) for r in found}
+	return [dict(r, value=None) if id(r) in drop else r for r in rows], out
+
+
+def _names_of(rows):
+	"""{id of each of ROWS (of a series): the name of its feature}, those of the same name numbered from the second one, as in
+	the analyses: 'Baza', 'Baza (2)'. The rows of the two periods of a comparison (period) are apart."""
+	seen, out = {}, {}
+	for r in rows:
+		key = (r['region'], str(r['date'])[:10], r.get('period'))
+		seen[key] = seen.get(key, 0) + 1
+		out[id(r)] = r['region'] if seen[key] == 1 else f"{r['region']} ({seen[key]})"
+	return out
+
+
+def _partial_step(row, name, bounds, step, left):
+	return {'region': name, 'step': bounds[0], 'label': step_label(*bounds, step),
+	        'coverage': round(row['coverage'], 4), 'n_images': row.get('n_images'), 'left_out': bool(left),
+	        **({'period': row['period']} if row.get('period') else {})}
+
+
+def _no_data_text(spec, found, bounds, step, name):
+	"""The text of the warning of the rows FOUND without any pixel with data over their region, in steps with images of others or
+	with images whose pixels the filters removed (seen_in_part)."""
+	of = {}
+	for r in found:
+		of.setdefault(str(r['date'])[:10], []).append(name[id(r)])
+	every = sorted(set(name.values()))
+
+	def where(names):
+		names = sorted(set(names))
+		return '' if len(every) == 1 else f" ({', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''})"
+	days = sorted(of)
+	many = len(days) > 1
+	return (f"{_name_of(spec)} has no data over {'the region' if len(every) == 1 else 'some of the regions'} in {len(days)} "
+	        f"step{'s' if many else ''}, which {'have' if many else 'has'} no value: "
+	        + ', '.join(step_label(*bounds[d], step) + where(of[d]) for d in days[:MANY_STEPS])
+	        + (f' and {len(days) - MANY_STEPS} more' if len(days) > MANY_STEPS else '')
+	        + '. There are no images of it, or the pixel filters removed all their pixels.'
+	        + _fill_advice(spec, [bounds[d] for d in days]))
+
+
+def _part_text(spec, found, covered, bounds, step, least, default, keep, left_out, name):
+	"""The text of the warning of the steps FOUND (rows) seen in part (seen_in_part)."""
+	by = {}
+	for r in found:
+		day = str(r['date'])[:10]
+		by[day] = min(by.get(day, 1), r['coverage'])
+	first = sorted(by, key=lambda d: (by[d], d))[:PART_NAMED]
+	named = ', '.join(f'{step_label(*bounds[d], step)} ({by[d]:.0%})' for d in sorted(first))
+	more = f', and {len(by) - PART_NAMED} more with a greater coverage' if len(by) > PART_NAMED else ''
+	regions = {name[id(r)] for r in covered}
+	where = 'the region' if len(regions) == 1 else 'some of the regions'
+	one = len(by) == 1
+	total = len({str(r['date'])[:10] for r in covered})
+	text = (f'{len(by)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on less than {least:.0%} of '
+	        f'{where}{" (of what its best step sees)" if default else ""}: {named}{more}. ')
+	its = 'Its value is that' if one else 'Their values are those'
+	if not keep:
+		text += (f'{its} of the pixels seen, which may be the driest or the greenest ones, so {"it is" if one else "they are"} left '
+		         'out (min_coverage: another fraction, of all the pixels, or 0 to keep them all).')
+		if 2 * len(by) > len({str(r['date'])[:10] for r in covered if r.get('value') is not None}):
+			text += MOST_LEFT_OUT
+		if step == 'monthly':  # e.g. the winter of a mountain with snow
+			left = {id(r) for r in found}
+			valued = [r for r in covered if r.get('value') is not None]
+			gone = sorted({str(r['date'])[5:7] for r in valued} - {str(r['date'])[5:7] for r in valued if id(r) not in left})
+			if gone:
+				text += f" No year is left of month{'s' if len(gone) > 1 else ''} {', '.join(gone)}."
+	elif left_out:  # an analysis that compares steps, of data whose mask may be a result
+		text += (f'{"It is" if one else "They are"} not left out, because here a pixel without data may be a result, not a gap: '
+		         'give min_coverage to leave them out.')
+	else:
+		text += f'{its} of the pixels seen, which may be the driest or the greenest ones: do not compare {"it" if one else "them"} with the others.'
+	return text + _fill_advice(spec, [bounds[d] for d in by])
+
+
+def _add_satellites(spec, items, bounds, region, numbered=()):
+	"""Into ITEMS (partial_steps) the number of the images over each region and the satellites that took them (Landsat and
+	Sentinel-2: variable.satellites), of the SATELLITES_OF with the smallest coverage. Not of the regions that share
+	their name (NUMBERED: 'Baza (2)'), whose images cannot be told apart."""
+	from . import variable
+	if not items or region is None:
+		return
+	shared = {n for n in numbered} | {n.rsplit(' (', 1)[0] for n in numbered}
+	items = [x for x in items if x['region'] not in shared]
+	asked = sorted(items, key=lambda x: x['coverage'])[:SATELLITES_OF]
+	got = variable.satellites(spec, region, [(x['region'], *bounds[x['step']]) for x in asked])
+	for x, names in zip(asked, got or []):
+		x['n_images'], x['satellites'] = sum(names.values()), sorted(names)
 
 
 def filtered_warning(spec, left_out=False):
@@ -914,11 +1151,14 @@ def _yearly(entry, wins, season):
 
 def _verdict(spec, entry=None, today=None):
 	"""(the error of the period of SPEC or None, [the texts of its warnings]): see check."""
-	from . import composite
+	from . import composite, sensors
 	if entry is not None:
 		if entry.get('static'):
 			return None, []
-		found, step = parts(entry, spec.get('quality')), step_days(entry)
+		quality = spec.get('quality')
+		if sensors.landsat7_mode(quality) == 'fill' and sensors.LANDSAT7_STEPS not in quality:
+			quality = dict(quality, landsat7=True)  # any day may take the images of Landsat 7: its steps are not known yet
+		found, step = parts(entry, quality), step_days(entry)
 	else:
 		asset = spec.get('collection')
 		rec = _records().get(asset) if asset else None
@@ -957,8 +1197,8 @@ def _verdict(spec, entry=None, today=None):
 			gap = ((dt.date.fromisoformat(before) + dt.timedelta(days=1)).isoformat(),
 			       (dt.date.fromisoformat(after) - dt.timedelta(days=1)).isoformat())
 			seven = ('' if entry is None or entry.get('col') != LANDSAT else ' Or add Landsat 7 after 2003, with the '
-			         'gaps of its scan line corrector, which has images then (quality landsat7: "gap", only from '
-			         '2011-11-18 to 2013-03-17, or true).')
+			         'gaps of its scan line corrector, which has images then (quality landsat7: "gap", only from 2011-11-18 to '
+			         '2013-03-17, "fill", only in the steps that the others see on less than 80 % of the region, or true).')
 			return (f'The images of {data} have none from {gap[0]} to {gap[1]}: the period asked for{season}, {a} to '
 			        f'{b}, has no data. Choose a period before or after those days.{seven}'), []
 		return None, []
@@ -1023,7 +1263,7 @@ def landsat7_warning(spec, entry):
 	if entry is None or entry.get('col') != LANDSAT or entry.get('static') or not spec.get('period'):
 		return None
 	mode = sensors.landsat7_mode(spec.get('quality'))
-	if mode is None:
+	if mode is None or mode == 'fill':  # its steps are not known yet (variable.filled, which warns of them)
 		return None
 	wins = composite.windows(spec['period'], spec.get('season'))
 	a, b = wins[0][1].isoformat(), (wins[-1][2] - dt.timedelta(days=1)).isoformat()
@@ -1041,6 +1281,27 @@ def landsat7_warning(spec, entry):
 	             f"{round(100 * sensors.LANDSAT7['no_data'])} % of their pixels without data, in stripes that widen "
 	             'towards the edges of the scene, so a step with few images may have no value in those stripes, or show '
 	             'them. Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, '
+	             'https://doi.org/10.1016/j.rse.2015.12.024).', Landsat7Warning)
+
+
+def filled_warning(spec, found, step=None):
+	"""The warning of the steps FOUND ({(first day, day after the last): (coverage without Landsat 7, with it), or a text of
+	thin}) of SPEC that take the images of Landsat 7 after 2003 (quality landsat7 'fill': variable.filled)."""
+	from . import sensors
+	if not found:
+		return None
+
+	def text(s):
+		c = found[s]
+		return f'{step_label(*s, step)} ({c[0]:.0%} to {c[1]:.0%})' if isinstance(c, tuple) else f'{step_label(*s, step)} ({c})'
+	steps = sorted(found)
+	named = ', '.join(text(s) for s in steps[:MANY_STEPS]) + (
+		f' and {len(steps) - MANY_STEPS} more' if len(steps) > MANY_STEPS else '')
+	return _warn(f'{_name_of(spec)} also takes the images of Landsat 7 after {sensors.LANDSAT7["slc_failure"]} (quality landsat7: '
+	             f'fill) in {len(steps)} step{"s" if len(steps) > 1 else ""}, which Landsat 5, 8 and 9 see on less than '
+	             f'{sensors.LANDSAT7_FILL:.0%} of the region (in brackets, the region seen without it and with it): {named}. About '
+	             f'{round(100 * sensors.LANDSAT7["no_data"])} % of the pixels of each of its images have no data, in stripes, and '
+	             'its reflectance is that of ETM+, not that of OLI (Roy et al. 2016, '
 	             'https://doi.org/10.1016/j.rse.2015.12.024).', Landsat7Warning)
 
 
