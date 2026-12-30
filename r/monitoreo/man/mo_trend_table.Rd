@@ -190,8 +190,10 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
-  p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
-  (p_corrected < alpha).
+  p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series), significant
+  (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
+  chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
+  homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
 }
 \description{
 For each part of the year (step \code{"monthly"}: the months; \code{"16-day"}: 23 parts of 16 days from 1

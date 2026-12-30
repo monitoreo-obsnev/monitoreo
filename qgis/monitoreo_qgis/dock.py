@@ -695,6 +695,23 @@ def admin_item(unit, level):
 	return f"{unit.get('DISP_EN') or unit[f'GAUL{level}_NAME']} (GAUL {code})", (level, code)
 
 
+def admin_region(units):
+	"""The region of the administrative UNITS ([(level, code)], of one level, one or several): {'admin3': code} or {'admin3':
+	[codes]}, whose tables and charts have a row or a line of each."""
+	codes = [code for _, code in units]
+	return {f'admin{units[0][0]}': codes[0] if len(codes) == 1 else codes}
+
+
+def admin_name(text):
+	"""The name of a unit in its entry TEXT of the list Unit (see admin_item), without its code."""
+	return re.split(r' · INE | \(GAUL |, level ', text)[0]
+
+
+def counted(n, one, many):
+	"""N with the noun ONE or, if it is not 1, MANY: '1 municipality of Spain', '3 municipalities of Spain'."""
+	return f'{n} {one if n == 1 else many}'
+
+
 # the list Water of the pixel filters: its default (as each analysis) or one of the states of sensors.water_mode
 WATER_MODES = [('As the analysis: flagged in each image (burn severity: permanent water)', True),
                ('Flagged as water in each image (its QA band)', 'qa'),
@@ -968,7 +985,7 @@ def boxes_layer(boxes):
 
 def region_kind(region):
 	"""The kind of region of the panel (see REGIONS) and its value for the region REGION of some parameters: ('layer',
-	(its FeatureCollection, the field of its names); also a box with a name, or several (boxes)), ('extent', bbox), ('wdpa', ID), ('admin', (level, code)),
+	(its FeatureCollection, the field of its names); also a box with a name, or several (boxes)), ('extent', bbox), ('wdpa', ID), ('admin', (level, code, or a list of several)),
 	('country', ISO3), ('sea', MRGID), ('ecoregion', 'island' or 'sea_point', [lon, lat]) or ('biome', {'at': [lon,
 	lat], 'within': bbox or None});
 	(None, the reason) if the panel has no region like it (see areas.region)."""
@@ -1013,18 +1030,16 @@ def region_kind(region):
 	if k == 'wdpa_id':
 		one = _one(v)
 		return ('wdpa', int(one)) if one is not None else (None, 'the panel takes one protected area')
-	if k in ('admin1', 'admin2'):
-		one = _one(v)
-		return ('admin', (int(k[-1]), int(one))) if one is not None else \
-			(None, 'the panel takes one administrative unit')
-	if k == 'admin3':  # a municipality of Spain: its code of the INE, checked in the index of the package
-		one = _one(v)
-		if one is None:
-			return None, 'the panel takes one administrative unit'
-		try:
-			return 'admin', (municipalities.LEVEL, areas.municipality_codes(one)[0])
-		except ValueError as e:
+	if k in ('admin1', 'admin2', 'admin3'):  # one unit or several
+		if isinstance(v, (list, tuple)) and not v:
+			return None, 'the list of administrative units is empty'
+		try:  # of a municipality of Spain, its code of the INE, checked in the index of the package
+			codes = areas.municipality_codes(v) if k == 'admin3' else \
+				[int(x) for x in (v if isinstance(v, (list, tuple)) else [v])]
+		except (TypeError, ValueError) as e:
 			return None, str(e)
+		codes = list(dict.fromkeys(codes))
+		return 'admin', (int(k[-1]), codes[0] if len(codes) == 1 else codes)
 	if k == 'country':
 		one = _one(v)
 		return ('country', str(one).strip().upper()) if one is not None else (None, 'the panel takes one country')
@@ -1948,8 +1963,32 @@ class MonitorEODock(QDockWidget):
 		al.addWidget(InfoButton(HELP['admin']))
 		f.addRow(self.admin_row)
 		self.admin = QComboBox()
-		f.addRow(tr('Unit'), self.admin)
-		self.admin_label = f.labelForField(self.admin)
+		self.admin_units = []  # those added, [(text, (level, code))]: the region, instead of the one chosen in the list
+		self.admin_field = QWidget()
+		ul = QVBoxLayout(self.admin_field)
+		ul.setContentsMargins(0, 0, 0, 0)
+		row = QHBoxLayout()
+		row.addWidget(self.admin, 1)
+		b = QPushButton(tr('Add'))
+		b.setToolTip(tr('Add the unit chosen to the region, to compute several at once (a row and a line of each): '
+		                'search for the next one and add it too'))
+		b.clicked.connect(lambda: self.add_admin())
+		row.addWidget(b)
+		ul.addLayout(row)
+		self.admin_added = QWidget()  # the units added and the button that empties them, only with some
+		row = QHBoxLayout(self.admin_added)
+		row.setContentsMargins(0, 0, 0, 0)
+		self.admin_names = QLabel()
+		self.admin_names.setWordWrap(True)
+		row.addWidget(self.admin_names, 1)
+		b = QPushButton(tr('Clear'))
+		b.setToolTip(tr('Take out the units added: the region is again the one chosen in the list'))
+		b.clicked.connect(lambda: self.set_admin_units([]))
+		row.addWidget(b)
+		self.admin_added.hide()
+		ul.addWidget(self.admin_added)
+		f.addRow(tr('Unit'), self.admin_field)
+		self.admin_label = f.labelForField(self.admin_field)
 		# the oceans and seas (the sea areas of the IHO, Marine Regions), searched by name in the index of the package,
 		# without Earth Engine
 		self.sea_row = QWidget()
@@ -2813,7 +2852,7 @@ class MonitorEODock(QDockWidget):
 		"""The region chosen, in a few words (the title of the folded group Region and the line above the tabs)."""
 		kind = self.region_kind.currentData()
 		name = {'layer': lambda: self.layer.currentText(), 'wdpa': lambda: self.wdpa.currentText(),
-		        'admin': lambda: self.admin.currentText(), 'sea': lambda: self.sea.currentText(),
+		        'admin': lambda: ', '.join(admin_name(text) for text, _ in self.admin_units) or self.admin.currentText(), 'sea': lambda: self.sea.currentText(),
 		        'country': lambda: self.country.text().strip(), 'effis': lambda: self.effis.currentText(),
 		        'ems': lambda: self.ems_code.text().strip().upper()}.get(kind, lambda: '')()
 		return name or self.region_kind.currentText()
@@ -3081,7 +3120,7 @@ class MonitorEODock(QDockWidget):
 		kind = self.region_kind.currentData()
 		self.layer_row.setVisible(kind == 'layer')
 		for widgets, shown in (((self.wdpa_row, self.wdpa_field, self.wdpa_label), kind == 'wdpa'),
-		                       ((self.admin_row, self.admin, self.admin_label), kind == 'admin'),
+		                       ((self.admin_row, self.admin_field, self.admin_label), kind == 'admin'),
 		                       ((self.sea_row, self.sea, self.sea_label), kind == 'sea'),
 		                       ((self.effis_row, self.effis, self.effis_label), kind == 'effis'),
 		                       ((self.ems_row, self.ems_product, self.ems_label), kind == 'ems'),
@@ -3409,9 +3448,14 @@ class MonitorEODock(QDockWidget):
 			self.add_choice(self.wdpa, v, f'WDPA {v} (from the parameters: Search gives its name)')
 		elif kind == 'admin':
 			self.admin_level.setCurrentIndex(item_index(self.admin_level, v[0]))
-			text = (f'{municipalities.label(v[1])} · INE {v[1]}' if v[0] == municipalities.LEVEL else  # its name: the index
-			        f'GAUL {v[1]}, level {v[0]} (from the parameters: Search gives its name)')
-			self.add_choice(self.admin, v, text, test=lambda d: d is not None and tuple(d) == tuple(v))
+			units = []
+			for code in v[1] if isinstance(v[1], list) else [v[1]]:
+				text = (f'{municipalities.label(code)} · INE {code}' if v[0] == municipalities.LEVEL else  # its name: the index
+				        f'GAUL {code}, level {v[0]} (from the parameters: Search gives its name)')
+				self.add_choice(self.admin, (v[0], code), text,
+				                test=lambda d, code=code: d is not None and tuple(d) == (v[0], code))
+				units.append((self.admin.currentText(), (v[0], code)))
+			self.set_admin_units(units if len(units) > 1 else [])
 		elif kind == 'country':
 			self.country.setText(v)
 		elif kind == 'sea':  # its name: the index of the package
@@ -4052,10 +4096,11 @@ class MonitorEODock(QDockWidget):
 				raise ValueError('search for a protected area and choose it in the list')
 			return {'wdpa_id': self.wdpa.currentData()}
 		if kind == 'admin':
+			if self.admin_units:
+				return admin_region([unit for _, unit in self.admin_units])
 			if self.admin.currentData() is None:
 				raise ValueError('search for an administrative unit and choose it in the list')
-			level, code = self.admin.currentData()
-			return {f'admin{level}': code}
+			return admin_region([self.admin.currentData()])
 		if kind == 'sea':
 			if self.sea.currentData() is None:
 				raise ValueError('search for a sea and choose it in the list')
@@ -4388,7 +4433,7 @@ class MonitorEODock(QDockWidget):
 			years = f"{(d.get('start') or '?')[:4]}-{(d.get('end') or 'now')[:4]}"
 			self.catalog_found.addItem(f"{d['title']} ({kind}, {years})", d['id'])
 			self.catalog_found.setItemData(self.catalog_found.count() - 1, d['id'], Qt.ItemDataRole.ToolTipRole)
-		self.catalog_found.setPlaceholderText(f'{len(found)} datasets: choose one' if found else
+		self.catalog_found.setPlaceholderText(f'{counted(len(found), "dataset", "datasets")}: choose one' if found else
 		                                      tr('none: try other words in English'))
 		self.catalog_found.setCurrentIndex(-1)
 
@@ -4913,7 +4958,7 @@ class MonitorEODock(QDockWidget):
 			for p in parks:
 				self.wdpa.addItem(f"{p['NAME']} · {p.get('DESIG', '')} · {p.get('COUNTRY') or p.get('ISO3', '')} · {p.get('REP_AREA', 0):,.0f} km² "
 				                  f"(WDPA {p['SITE_ID']})", int(p['SITE_ID']))
-			self.message(f'{len(parks)} protected areas with "{text}"', 'Info', 4)
+			self.message(f'{counted(len(parks), "protected area", "protected areas")} with "{text}"', 'Info', 4)
 
 		more = {'designation': 'ramsar'} if self.ramsar.isChecked() else {}
 		self.run_task('Search protected areas', lambda: services.find_protected_areas(text, 30, **more), done)
@@ -4945,12 +4990,17 @@ class MonitorEODock(QDockWidget):
 			self.admin.clear()
 			for u in units:
 				self.admin.addItem(*admin_item(u, level))
-			what = 'municipalities of Spain' if spain else 'administrative units'
+			what = ('municipality of Spain', 'municipalities of Spain') if spain else \
+				('administrative unit', 'administrative units')
 			if units and units[0].get('closest'):  # none contains it: the closest names, to check
-				self.message(f'No municipality of Spain has "{text}" in its name: the {len(units)} closest names, '
-				             'check the one chosen', 'Warning', 6)
+				closest = 'the closest name' if len(units) == 1 else f'the {len(units)} closest names'
+				self.message(f'No municipality of Spain has "{text}" in its name: {closest}, check the one chosen',
+				             'Warning', 6)
+			elif units and self.admin_units:  # the region stays that of the units added
+				self.message(f'{counted(len(units), *what)} with "{text}": Add puts the one chosen with those of the region',
+				             'Info', 6)
 			else:
-				self.message(f'{len(units)} {what} with "{text}"', 'Info', 4)
+				self.message(f'{counted(len(units), *what)} with "{text}"', 'Info', 4)
 
 		if spain:  # no Earth Engine: no task, and the country is Spain
 			try:
@@ -4959,6 +5009,30 @@ class MonitorEODock(QDockWidget):
 				self.message(f'Search municipalities: {e}', 'Critical', 15)
 			return
 		self.run_task('Search administrative units', lambda: services.find_admin_units(text, level, country, 30), done)
+
+	def add_admin(self):
+		"""Add the unit chosen in the list Unit to those of the region (all of one level: a region has one key)."""
+		unit = self.admin.currentData()
+		if unit is None:
+			self.message('Search for an administrative unit and choose it in the list, then add it', 'Warning')
+			return
+		unit = tuple(unit)
+		if any(tuple(u) == unit for _, u in self.admin_units):
+			self.message('That unit is already in the region', 'Info', 4)
+			return
+		if self.admin_units and self.admin_units[0][1][0] != unit[0]:
+			self.message('The units of a region are all of the same level: clear those added to begin with another level',
+			             'Warning')
+			return
+		self.set_admin_units(self.admin_units + [(self.admin.currentText(), unit)])
+
+	def set_admin_units(self, units):
+		"""The administrative UNITS added to the region ([(text, (level, code))]; [] for the one chosen in the list), with
+		their names under the list."""
+		self.admin_units = list(units)
+		self.admin_names.setText(tr('Region: ') + ', '.join(admin_name(text) for text, _ in self.admin_units))
+		self.admin_added.setVisible(bool(self.admin_units))
+		self.refresh_titles()
 
 	def search_effis(self):
 		"""The burnt areas of EFFIS that touch the map extent (that began in the year written, of at least the
@@ -4984,7 +5058,7 @@ class MonitorEODock(QDockWidget):
 			self.effis.clear()
 			for a in found:
 				self.effis.addItem(*effis_item(a))
-			self.message(f'{len(found)} burnt areas of EFFIS in the map extent' if found else
+			self.message(f'{counted(len(found), "burnt area", "burnt areas")} of EFFIS in the map extent' if found else
 			             'No burnt area of EFFIS in the map extent: move the map or change the year', 'Info', 4)
 
 		self.run_task('Search burnt areas (EFFIS)', lambda: services.find_burnt_areas(
@@ -5000,7 +5074,7 @@ class MonitorEODock(QDockWidget):
 		found = services.find_seas(text, 30)
 		for s in found:
 			self.sea.addItem(*sea_item(s))
-		self.message(f'{len(found)} seas with "{text}"' if found else
+		self.message(f'{counted(len(found), "sea", "seas")} with "{text}"' if found else
 		             f'No sea with "{text}": write its English name (e.g. Alboran, Biscay, Mediterranean)', 'Info', 4)
 
 	def other_period(self):

@@ -488,6 +488,22 @@
             <translation>ISO3</translation>
         </message>
         <message>
+            <source>Add</source>
+            <translation>Añadir</translation>
+        </message>
+        <message>
+            <source>Add the unit chosen to the region, to compute several at once (a row and a line of each): search for the next one and add it too</source>
+            <translation>Añade la unidad elegida a la región, para calcular varias a la vez (una fila y una línea de cada una): busca la siguiente y añádela también</translation>
+        </message>
+        <message>
+            <source>Clear</source>
+            <translation>Vaciar</translation>
+        </message>
+        <message>
+            <source>Take out the units added: the region is again the one chosen in the list</source>
+            <translation>Quita las unidades añadidas: la región vuelve a ser la elegida en la lista</translation>
+        </message>
+        <message>
             <source>Unit</source>
             <translation>Unidad</translation>
         </message>
@@ -1312,6 +1328,18 @@
             <translation>Autenticado en Earth Engine: elige tu proyecto</translation>
         </message>
         <message>
+            <source>Search for an administrative unit and choose it in the list, then add it</source>
+            <translation>Busca una unidad administrativa y elígela en la lista; después añádela</translation>
+        </message>
+        <message>
+            <source>That unit is already in the region</source>
+            <translation>Esa unidad ya está en la región</translation>
+        </message>
+        <message>
+            <source>The units of a region are all of the same level: clear those added to begin with another level</source>
+            <translation>Las unidades de una región son todas del mismo nivel: vacía las añadidas para empezar con otro nivel</translation>
+        </message>
+        <message>
             <source>to</source>
             <translation>a</translation>
         </message>
@@ -1378,6 +1406,10 @@
         <message>
             <source>Shared account of MonitorEO (empty project)</source>
             <translation>Cuenta compartida de MonitorEO (proyecto vacío)</translation>
+        </message>
+        <message>
+            <source>Region: </source>
+            <translation>Región: </translation>
         </message>
         <message>
             <source>No step has a z: the reference needs at least 3 years with a value of each part of the year</source>

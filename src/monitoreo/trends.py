@@ -70,6 +70,18 @@ they use it with missing years), because the months of a year, or neighbouring r
 lowers them all) and then the first test finds a common trend too often. The covariances are estimated from the years
 themselves: with few years (fewer than about 10) they are noisy, and so is p_corrected. The slope is the median of
 the slopes between the pairs of years within each series (the seasonal or regional Sen slope).
+A common trend can be significant because of one series alone (a region that rises beside another that does not), so
+each of those tests comes with the homogeneity test of van Belle & Hughes (1984), whose null hypothesis is that the
+series have the same trend: with Z_i = S_i / sqrt(var S_i) (without the correction for continuity, as they do), the
+sum of (Z_i - mean Z)^2 is a chi-square of k - 1 degrees of freedom for k series (p_homogeneity). It assumes
+independent series: between those that go together (neighbouring regions) it seldom finds a difference, as they share
+the noise that it expects between them. p_homogeneity_corrected takes their correlation R (that of the covariances
+above) into account: the quadratic form of the contrasts Z_i - Z_1 with their covariance C R C' (the generalized
+least squares form of the same statistic, equal to it when R is the identity, with the quadratic form of the
+multivariate test of Dietz & Killeen 1981). homogeneous is False when p_homogeneity_corrected < ALPHA (p_homogeneity with fewer than 2 years
+per series, when R is badly estimated, or where it cannot be inverted), with a warning. It compares the Z, that is how steady the trends are, not their slopes:
+a region with fewer years or more noise has a lower Z with the same slope. Yearly values that depend on those before
+make it, as the Mann-Kendall test, find differences too often.
 
 The comparison of periods aligns the values of a reference period and of another one by part (the same month or
 16 days, or the year): the mean of the part over the years of each period and their difference (other - reference).
@@ -93,6 +105,11 @@ References (monitoreo.references gives them, with those of the data, with each r
       Resources Research, 20(6), 727–732. https://doi.org/10.1029/WR020i006p00727
     Helsel, D. R., & Frans, L. M. (2006). Regional Kendall test for trend. Environmental Science & Technology, 40(13),
       4066–4073. https://doi.org/10.1021/es051650b
+    van Belle, G., & Hughes, J. P. (1984). Nonparametric tests for trend in water quality. Water Resources Research,
+      20(1), 127–136. https://doi.org/10.1029/WR020i001p00127
+    Dietz, E. J., & Killeen, T. J. (1981). A nonparametric multivariate test for monotone trend with pharmaceutical
+      applications. Journal of the American Statistical Association, 76(373), 169–174.
+      https://doi.org/10.1080/01621459.1981.10477624
     Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
       multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.
       https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
@@ -975,6 +992,10 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 # Seasonal and regional Kendall tests -------------------------------------------------------------------------------
 
 COMBINED_MIN = 2  # series (parts of the year or regions) with a trend to combine
+HOMOGENEITY_PIVOT = 1e-6  # series (nearly) identical in their order: no inverse
+HOMOGENEITY_YEARS = 2  # years per series that the homogeneity test needs to estimate their correlations: in simulations with
+# fewer (e.g. 12 series of 12 years, 23 of 25) it misses clear differences (2 to 15 % found, 38 to 100 % by the test of
+# independent series) and finds false ones between series with the same trend (up to 23 %)
 COMBINED_YEARS = 10  # years: with fewer, the covariances of the series, and so p_corrected, are noisy
 
 
@@ -1012,6 +1033,71 @@ def kendall_covariance(a, b, years):
 	return (k + 4 * sum(x * y for x, y in zip(ra, rb)) - n * (na + 1) * (nb + 1)) / 3
 
 
+def chi2_p(x, df):
+	"""The upper tail of the chi-square of DF (a whole number) degrees of freedom at X: its p-value."""
+	if x <= 0:
+		return 1.0
+	half = x / 2
+	if df % 2:  # erfc and the terms of half-integers
+		total, k = math.erfc(math.sqrt(half)), 0.5
+	else:
+		total, k = math.exp(-half), 1.0
+	while k < df / 2:  # Q(k + 1, x) = Q(k, x) + x^k e^-x / gamma(k + 1)
+		total += math.exp(k * math.log(half) - half - math.lgamma(k + 1))
+		k += 1
+	return min(total, 1.0)
+
+
+def _quadratic(m, y):
+	"""y' M^-1 y of the symmetric matrix M (a list of rows) by its Cholesky factor; None if M is not positive definite
+	(or nearly so: a pivot below HOMOGENEITY_PIVOT, those of these matrices are of the order of 1)."""
+	low, x = [], []
+	for i, row in enumerate(m):
+		new = []
+		for j in range(i):
+			new.append((row[j] - sum(a * b for a, b in zip(new, low[j]))) / low[j][j])
+		pivot = row[i] - sum(a * a for a in new)
+		if pivot < HOMOGENEITY_PIVOT:
+			return None
+		new.append(math.sqrt(pivot))
+		x.append((y[i] - sum(a * b for a, b in zip(new, x))) / new[i])
+		low.append(new)
+	return sum(v * v for v in x)
+
+
+def homogeneity(scores, variances, covariance, years):
+	"""The homogeneity test of van Belle & Hughes (1984) of the S of Mann-Kendall SCORES of several series, their
+	VARIANCES and COVARIANCE(i, j), over YEARS years (see the module): {chi2_homogeneity, p_homogeneity (independent series),
+	p_homogeneity_corrected (with their correlation; None with fewer than HOMOGENEITY_YEARS years per series, or if it
+	cannot be inverted)}. A series whose values are all
+	tied has no Z and is left out; the three are None with fewer than 2 series left."""
+	used = [i for i, v in enumerate(variances) if v > 0]
+	if len(used) < 2:
+		return {'chi2_homogeneity': None, 'p_homogeneity': None, 'p_homogeneity_corrected': None}
+	z = [scores[i] / math.sqrt(variances[i]) for i in used]
+	mean, df = sum(z) / len(z), len(z) - 1
+	chi2 = sum((x - mean) ** 2 for x in z)
+
+	def r(a, b):
+		i, j = used[a], used[b]
+		return 1.0 if a == b else covariance(min(i, j), max(i, j)) / math.sqrt(variances[i] * variances[j])
+	if years < HOMOGENEITY_YEARS * len(z):
+		return {'chi2_homogeneity': chi2, 'p_homogeneity': chi2_p(chi2, df), 'p_homogeneity_corrected': None}
+	contrasts = [[r(a, b) - r(a, 0) - r(0, b) + 1 for b in range(1, len(z))] for a in range(1, len(z))]
+	q = _quadratic(contrasts, [x - z[0] for x in z[1:]])
+	return {'chi2_homogeneity': chi2, 'p_homogeneity': chi2_p(chi2, df),
+	        'p_homogeneity_corrected': None if q is None else chi2_p(q, df)}
+
+
+def _judged(c, alpha):
+	"""{'significant', 'homogeneous'} of the test C (combined_kendall) at ALPHA: p_corrected < ALPHA; and False when the
+	homogeneity test finds that the series differ (p_homogeneity_corrected, or p_homogeneity without it), None without
+	either."""
+	p = c['p_homogeneity'] if c['p_homogeneity_corrected'] is None else c['p_homogeneity_corrected']
+	return {'significant': bool(c['p_corrected'] is not None and c['p_corrected'] < alpha),
+	        'homogeneous': None if p is None else bool(p >= alpha)}
+
+
 def combined_kendall(series, min_years=MIN_YEARS):
 	"""The Kendall test of a common trend of several SERIES ({name: {year: value}}): the parts of the year of one
 	region (the seasonal Kendall test, Hirsch et al. 1982) or the regions of one part (the regional Kendall test,
@@ -1021,24 +1107,26 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	covariances (kendall_covariance, Hirsch & Slack 1984); z = (S - sgn S) / sqrt(variance) (with the correction for
 	continuity of Hirsch et al. 1982). The slope is the median of the slopes between the pairs of years of each series
 	(not between series: the seasonal or regional Sen slope). {series, n (values), years, S, tau (S / its pairs), z,
-	p_independent (independent series), z_corrected, p_corrected (with the covariances), slope}; None with fewer than
+	p_independent (independent series), z_corrected, p_corrected (with the covariances), slope, chi2_homogeneity,
+	p_homogeneity, p_homogeneity_corrected (whether the series share the trend, see homogeneity)}; None with fewer than
 	COMBINED_MIN series."""
 	used = {k: {y: v for y, v in s.items() if v is not None and math.isfinite(float(v))} for k, s in series.items()}
 	used = {k: s for k, s in used.items() if len(s) >= max(min_years, 2)}
 	if len(used) < COMBINED_MIN:
 		return None
 	years = sorted({y for s in used.values() for y in s})
-	big_s, var, pairs, slopes = 0, 0.0, 0, []
+	scores, variances, pairs, slopes = [], [], 0, []
 	for s in used.values():
 		pts = sorted(s.items())
-		big_s += sum(_sgn(pts[j][1], pts[i][1]) for i in range(len(pts)) for j in range(i + 1, len(pts)))
-		var += _kendall_var([v for _, v in pts])
+		scores.append(sum(_sgn(pts[j][1], pts[i][1]) for i in range(len(pts)) for j in range(i + 1, len(pts))))
+		variances.append(_kendall_var([v for _, v in pts]))
 		pairs += len(pts) * (len(pts) - 1) // 2
 		slopes += [(pts[j][1] - pts[i][1]) / (pts[j][0] - pts[i][0])
 		           for i in range(len(pts)) for j in range(i + 1, len(pts))]
-	names = list(used)
-	cov = var + 2 * sum(kendall_covariance(used[names[i]], used[names[j]], years)
-	                    for i in range(len(names)) for j in range(i + 1, len(names)))
+	big_s, var, names = sum(scores), sum(variances), list(used)
+	covariances = {(i, j): kendall_covariance(used[names[i]], used[names[j]], years)
+	               for i in range(len(names)) for j in range(i + 1, len(names))}
+	cov = var + 2 * sum(covariances.values())
 
 	def z_of(v):
 		return None if v <= 0 else (big_s - (big_s > 0) + (big_s < 0)) / math.sqrt(v)
@@ -1047,14 +1135,16 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	        'tau': big_s / pairs if pairs else None, 'z': z,
 	        'p_independent': None if z is None else math.erfc(abs(z) / math.sqrt(2)), 'z_corrected': zc,
 	        'p_corrected': None if zc is None else math.erfc(abs(zc) / math.sqrt(2)),
-	        'slope': _median(slopes) if slopes else None}
+	        'slope': _median(slopes) if slopes else None,
+	        **homogeneity(scores, variances, lambda i, j: covariances[(i, j)], len(years))}
 
 
 def combined_rows(yearly, step, min_years=MIN_YEARS, alpha=0.05):
 	"""The seasonal Kendall test of each region over the parts of STEP (monthly or 16-day) and the regional Kendall
 	test of each part over the regions, of YEARLY ([{region, part, year, value}], those of trend_rows):
-	{'seasonal': [{region, ...combined_kendall, significant}], 'regional': [{part, key, label, ...}]}, significant if
-	p_corrected < ALPHA (the test that takes the correlation between the series into account)."""
+	{'seasonal': [{region, ...combined_kendall, significant, homogeneous}], 'regional': [{part, key, label, ...}]},
+	significant if p_corrected < ALPHA (the test that takes the correlation between the series into account), and not
+	homogeneous if the series differ at ALPHA (see homogeneity)."""
 	by = {}
 	for r in yearly:
 		by.setdefault((r['region'], r['part']), {})[r['year']] = r['value']
@@ -1065,15 +1155,13 @@ def combined_rows(yearly, step, min_years=MIN_YEARS, alpha=0.05):
 		for region in regions:
 			c = combined_kendall({p: by[(region, p)] for p in parts if (region, p) in by}, min_years)
 			if c:
-				out['seasonal'].append(dict({'region': region}, **c,
-				                            significant=bool(c['p_corrected'] is not None and c['p_corrected'] < alpha)))
+				out['seasonal'].append(dict({'region': region}, **c, **_judged(c, alpha)))
 	if len(regions) >= COMBINED_MIN:
 		for part in parts:
 			c = combined_kendall({g: by[(g, part)] for g in regions if (g, part) in by}, min_years)
 			if c:
 				out['regional'].append(dict({'part': part, 'key': part_key(step, part), 'label': part_label(step, part)},
-				                            **c, significant=bool(c['p_corrected'] is not None and
-				                                                   c['p_corrected'] < alpha)))
+				                            **c, **_judged(c, alpha)))
 	return out
 
 
@@ -1086,6 +1174,27 @@ def combined_warning(combined):
 	return (f"the {' and the '.join(tests)} Kendall test{'s have' if len(tests) > 1 else ' has'} {years} years (fewer than "
 	        f'{COMBINED_YEARS}): the covariances that p_corrected uses are unsure, and it can be too low; trust a common '
 	        'trend only if p_independent is low too, or give a longer period')
+
+
+def _list(names, most=3):
+	return ', '.join(names[:most]) + (f' and {len(names) - most} more' if len(names) > most else '')
+
+
+def homogeneity_warning(combined):
+	"""The warning of the tests COMBINED (combined_rows) whose series do not share the trend (homogeneous False), or
+	None."""
+	out = []
+	for kind, what, each in (('regional', 'regions', lambda r: r['label']),
+	                         ('seasonal', 'parts of the year', lambda r: r['region'])):
+		rows = [r for r in combined[kind] if r.get('homogeneous') is False]
+		if rows:
+			which = f' ({_list([each(r) for r in rows])}; {len(rows)} of {len(combined[kind])} tests)' \
+				if len(combined[kind]) > 1 else ''
+			out.append(f'the {what} do not share the trend that the {kind} Kendall test combines{which}')
+	if not out:
+		return None
+	return ('; '.join(out) + ': the homogeneity test of van Belle and Hughes finds that they differ, so the common trend and '
+	        'its slope do not describe all of them; read the trend of each one in its own row')
 
 
 # Comparison of periods ----------------------------------------------------------------------------------------------

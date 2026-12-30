@@ -289,6 +289,12 @@ def change_trend():
 call = roundtrip('trend_map', change_trend)
 assert call[1]['region'] == {'admin2': 1234} and call[1]['part'] == 7 and call[1]['alpha'] is None
 assert call[1]['test'] == 'tfpw' and dock.trend_test.currentData() == 'tfpw'
+# several units: the same ones after applying the parameters, and one alone empties them
+dock.set_admin_units([('El Ejido (Almería) · INE 04902', (3, '04902')), ('Tabernas (Almería) · INE 04088', (3, '04088'))])
+call = roundtrip('trend_map', lambda: (dock.set_admin_units([]), change_trend()))
+assert call[1]['region'] == {'admin3': ['04902', '04088']} and len(dock.admin_units) == 2, call[1]['region']
+dock.put_region(('admin', (2, 1234)), {}, 'region')
+assert dock.region() == {'admin2': 1234} and dock.admin_units == []
 pick(dock.trend_step, 'annual')  # the whole year: no part, as the area by class (the app takes none)
 assert dock.call_of('trend_map')[1]['part'] is None and 'part' not in parameters.make(*dock.call_of('trend_map'))[
 	'parameters']

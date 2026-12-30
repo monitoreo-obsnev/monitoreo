@@ -14,7 +14,7 @@ MO.chart = (() => {
 		'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
-		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations',
+		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations', 'observations_all',
 		'coverage', 'partial', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
@@ -36,7 +36,7 @@ MO.chart = (() => {
 		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
-		observations: 'Observaciones válidas por píxel', coverage: 'Cobertura', partial: 'Paso incompleto (1)',
+		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura', partial: 'Paso incompleto (1)',
 		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
 		S95: 'S95', minimum_effect: 'Efecto mínimo', impact: 'Impacto', impact_pct: 'Impacto (%)', impact_mad: 'Impacto (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (años)', tREF: 'tREF', RRT_years: 'RRT (años)', tEQ: 'tEQ', RET_years: 'RET (años)',
@@ -63,7 +63,7 @@ MO.chart = (() => {
 		elevation: 'Elevation (m)', variable: 'Variable', part: 'Step of the year', doy: 'Day of the year',
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
-		observations: 'Valid observations per pixel', coverage: 'Coverage', partial: 'Incomplete step (1)',
+		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage', partial: 'Incomplete step (1)',
 		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
 		S95: 'S95', minimum_effect: 'Minimum effect', impact: 'Impact', impact_pct: 'Impact (%)', impact_mad: 'Impact (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (years)', tREF: 'tREF', RRT_years: 'RRT (years)', tEQ: 'tEQ', RET_years: 'RET (years)',
@@ -75,7 +75,7 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'coverage', 'partial'];
+	const OPTIONAL = ['n_ratio', 'r1', 'observations_all', 'coverage', 'partial'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
@@ -90,7 +90,7 @@ MO.chart = (() => {
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
 		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
-		images: ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'],
+		images: ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels'],
 	};
 	// the main columns of the table of the recovery metrics (more than 30: the others behind a button)
 	const RECOVERY = ['series', 'region', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
@@ -239,6 +239,8 @@ MO.chart = (() => {
 				x: {field: 'step', type: 'ordinal', sort: steps, scale: {domain: steps}, title: null, axis: {labelOverlap: true}},
 				tooltip: [{field: 'date', title: COLUMNS.date}, {field: 'n_images', title: COLUMNS.n_images},
 					{field: 'observations', type: 'quantitative', title: COLUMNS.observations, format: '.3~f'},
+					...(rows.some((r) => Number.isFinite(r.observations_all)) ?
+						[{field: 'observations_all', type: 'quantitative', title: COLUMNS.observations_all, format: '.3~f'}] : []),
 					{field: 'coverage', type: 'quantitative', title: COLUMNS.coverage, format: '.0%'},
 					{field: 'n_pixels', title: COLUMNS.n_pixels}],
 			},

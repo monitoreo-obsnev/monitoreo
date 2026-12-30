@@ -144,6 +144,13 @@ def test_the_warnings_of_the_analyses():
 	for tests in (('seasonal',), ('regional',), ('seasonal', 'regional')):
 		combined = {k: [{'years': 8}] if k in tests else [] for k in ('seasonal', 'regional')}
 		es(trends.combined_warning(combined))
+		one = {k: [{'region': 'r', 'label': 'year', 'homogeneous': False}] if k in tests else [] for k in combined}
+		assert 'no comparten la tendencia' in es(trends.homogeneity_warning(one))
+	labels = [trends.part_label('monthly', m) for m in range(1, 13)]
+	text = es(trends.homogeneity_warning({
+		'regional': [{'label': x, 'homogeneous': i > 3} for i, x in enumerate(labels)],
+		'seasonal': [{'region': 'El Ejido', 'homogeneous': False}, {'region': 'Tabernas', 'homogeneous': True}]}))
+	assert '(enero, febrero, marzo y 1 más; 4 de 12 pruebas)' in text and '(El Ejido; 1 de 2 pruebas)' in text
 
 
 def test_the_warnings_of_the_recovery():
