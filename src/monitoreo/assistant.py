@@ -10,13 +10,13 @@ and more of the manual than the small ones of Ollama (SMALL).
 
 The model helps to choose the variable, the sensor, the region and the period of an analysis and calls the tools of
 MonitorEO, but it does not get their results: they go to the screen and to the report (monitoreo.report), and the model
-only gets a receipt. So it can advise but cannot interpret the results. The standardized anomalies and the recovery
-(TOLD) also give it their values, to answer with their episodes or times. The tools compute in Google Earth Engine with
+only gets a receipt. So it can advise but cannot interpret the results. The standardized anomalies, the recovery
+and the change maps (TOLD) also give it their values, to answer with their episodes, times or years. The tools compute in Google Earth Engine with
 the shared account of MonitorEO or, when the user gives their Google Cloud project, with their Google account (who
 signs in from the browser, as with `earthengine authenticate`) and that project, which can also export to Google
 Drive; the model gets only the text of the conversation, and that of the documents the user uploads to explain their
 questions (reports, tables, notes: monitoreo.documents reads them on this computer; 10 MB in all, in
-~/MonitorEO/documentos), never their files nor the results. Once the user has signed in, the page lists the Google
+~/MonitorEO/documentos), never their files nor the results, except those of TOLD. Once the user has signed in, the page lists the Google
 Cloud projects of their account registered in Earth Engine (services.own_projects), to choose one. It warns when Earth
 Engine has put the project in restricted mode (it has spent its noncommercial compute quota: computations are slow and
 may fail; see services.quota_warning), which the model gets too, to tell why; it does not show the EECUs spent (its

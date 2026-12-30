@@ -3744,3 +3744,13 @@ def test_the_other_tools_are_named_in_spanish_too():
 		page = f.read()
 	for _, name, what, _url in assistant.OTHER_TOOLS + assistant.ON_FILES + [assistant.LANDTRENDR]:
 		assert f"'{name}':" in page and f"'{what}':" in page, (name, what)
+
+
+def test_page_says_which_figures_the_model_gets():
+	"""The page said that the model does not see the results, but it gets the figures of those of TOLD: a tool added to
+	TOLD must be named in the sentence of the page, in English and in Spanish."""
+	assert set(assistant.TOLD) == {'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map'}
+	page = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
+	assert 'it does not see the results' not in page and 'no ve los resultados' not in page
+	assert page.count('it only gets the figures of the anomalies, the recovery and the change maps') == 2  # and its key
+	assert 'solo recibe las cifras de las anomalías, la recuperación y los mapas de cambios' in page

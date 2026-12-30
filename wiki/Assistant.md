@@ -47,7 +47,8 @@ It uses the same tools as the [MCP server](MCP-server), with the same results. T
   commercial Earth Engine project, not a non-commercial one like that of the shared account (see
   [Earth Engine account](Earth-Engine-account#non-commercial-and-commercial-use)).
 - **The language model**, by default that of MonitorEO: **Claude Sonnet 5.5**, by Anthropic, through the server of
-  MonitorEO (no account or key needed). It only receives the text of the conversation, which goes to Anthropic, which
+  MonitorEO (no account or key needed). It receives the text of the conversation (with that of
+  your documents) and the figures of the anomalies, the recovery and the change maps, all of which goes to Anthropic, which
   does not use it to train its models ([its terms](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   If the credits of MonitorEO at Anthropic run out, **Gemini 3.8 Flash**, by Google, answers; with the paid tier of its
   API, it does not use the conversation to improve its products either ([its terms](https://aistudio.google.com/docs/terms)).

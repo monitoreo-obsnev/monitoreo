@@ -472,8 +472,8 @@ const ES = {
   ': to export to Google Drive, use your account and your project.': ': para exportar a Google Drive, usa tu cuenta y tu proyecto.',
   'The language model (': 'El modelo de lenguaje (', 'that of MonitorEO': 'el de MonitorEO',
   ', in the cloud': ', en la nube', ', on this computer': ', en este ordenador',
-  ') only gets the text of the conversation and of your documents: it does not see the results nor interpret them.':
-    ') solo recibe el texto de la conversación y de tus documentos: no ve los resultados ni los interpreta.',
+  ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery and the change maps, to answer your questions about them. It does not interpret them.':
+    ') recibe el texto de la conversación y de tus documentos. De los resultados, solo recibe las cifras de las anomalías, la recuperación y los mapas de cambios, para responder a tus preguntas sobre ellas. No las interpreta.',
   'Conversation': 'Conversación', 'Results (': 'Resultados (', 'Results': 'Resultados',
   'Ask which variable or sensor suits you, or ask for a computation over a protected area or a zone. The results appear here and you can gather them in a report to print or save as PDF. To compute over your own polygons, upload your study area (GeoPackage, GeoJSON, KML or shapefile in a .zip) with the button or by dragging it here. To explain your question, upload documents: a report to replicate, a table of your plots, notes (PDF, Word, Excel, CSV, text; 10 MB in all). You can write in English or in Spanish.':
     'Pregunta qué variable o sensor te conviene, o pide un cálculo sobre un espacio protegido o una zona. Los resultados aparecen aquí y puedes reunirlos en un informe para imprimirlo o guardarlo en PDF. Para calcular sobre tus propios polígonos, sube tu zona de estudio (GeoPackage, GeoJSON, KML o shapefile en un .zip) con el botón o arrastrándola aquí. Para explicar tu pregunta, sube documentos: un informe que replicar, una tabla de tus parcelas, notas (PDF, Word, Excel, CSV, texto; 10 MB en total). Puedes escribir en español o en inglés.',
@@ -1032,7 +1032,7 @@ async function refresh() {
     ' The language model (', el('b', {text: state.active !== 'monitoreo' ? state.model_name : state.model_name === 'MonitorEO' ?
                                            'that of MonitorEO' : state.model_name + ' of MonitorEO'}),
     cloud ? ', in the cloud' : local ? ', on this computer' : ', at ' + host,
-    ') only gets the text of the conversation and of your documents: it does not see the results nor interpret them.');
+    ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery and the change maps, to answer your questions about them. It does not interpret them.');
   const ready = accountOk && ({auto: true, monitoreo: true, glm: !!glmKey}[state.provider] ??
                               !!(state.models && state.models.includes(state.model)));
   $('summary').textContent = ready ? '· all ready' : '· to be completed';
