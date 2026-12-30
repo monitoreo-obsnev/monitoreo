@@ -1804,8 +1804,8 @@ mo_anomalies <- function(region, variable = NULL, sensor = NULL, start, end, ste
 #' @param csv optional path of a CSV file with the table.
 #' @param chart optional path of a PNG chart of the observations.
 #' @return A data.frame with a row per step and region: region, date (first day of the step), n_images (images of
-#'   the step over the region), observations (valid images per pixel, the mean over the pixels with data), coverage
-#'   (fraction of the pixels of the region with at least one valid image) and n_pixels; with the attributes summary
+#'   the step over the region), observations (valid images per pixel, the mean over the pixels with data),
+#'   observations_all (their mean over all the pixels of the region, 0 in those without any), coverage (fraction of the pixels of the region with at least one valid image) and n_pixels; with the attributes summary
 #'   (by region: n_steps, n_images, steps_without_data, observations_min, observations_median and coverage_min), title,
 #'   scale, csv, chart, readme, references and credits. \code{mo_plot()} draws the observations of each step as bars and
 #'   the coverage as a line on a right axis (0 to 1).
@@ -2178,7 +2178,7 @@ plot_image_count <- function(ts, title, gg, src) {
   k <- if (is.finite(top) && top > 0) top else 1  # the coverage 1 at the top of the bars
   width <- bar_days(d$date)
   regions <- unique(d$region)
-  label <- "valid observations per pixel"
+  label <- "valid observations per pixel with data"
   if (gg) {
     p <- ggplot2::ggplot(d, ggplot2::aes(x = date)) +
       ggplot2::geom_col(ggplot2::aes(y = observations), width = width, fill = "#6baed6") +
@@ -3282,8 +3282,10 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
 #'   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
-#'   p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series) and significant
-#'   (p_corrected < alpha).
+#'   p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series), significant
+#'   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
+#'   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
+#'   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the

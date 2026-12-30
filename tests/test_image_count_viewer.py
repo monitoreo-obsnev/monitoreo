@@ -71,4 +71,4 @@ def test_the_viewer_draws_the_observations_and_the_coverage(tmp_path):
 	assert first['encoding']['x']['scale']['domain'] == ['1990', '1991', '1992']  # the year of each annual step
 	values = {r['step']: r for r in first['data']['values']}
 	assert values['1991']['observations'] is None and values['1991']['coverage'] == 0  # an empty place, not a bar
-	assert out['heads'] == ['Region', 'Date', 'Images', 'Valid observations per pixel', 'Coverage', 'Valid pixels']
+	assert out['heads'] == ['Region', 'Date', 'Images', 'Valid observations per pixel with data', 'Coverage', 'Valid pixels']

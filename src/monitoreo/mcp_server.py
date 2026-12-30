@@ -1208,7 +1208,7 @@ def image_count(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	'daily') of a period, after the pixel filters (clouds, shadows, water, snow): use it BEFORE a series, a trend or a
 	comparison when the data may be scarce (Landsat 5 in the 1990s, cloudy winters, a gap between sensors, a short
 	season) to choose the period, the step and the season. For each step and feature: n_images (images of the step over
-	the region), observations (the valid images per pixel: the mean over the pixels with data), coverage (fraction of
+	the region), observations (valid images per pixel with data), observations_all (over the whole region), coverage (fraction of
 	the region with at least one valid image) and n_pixels; summary per feature: steps, images, steps without data and
 	the smallest observations and coverage. Writes a CSV and a PNG chart. Required: region, start and end, and variable
 	and sensor (or collection and band)."""

@@ -1605,7 +1605,15 @@ def time_series_to_drive(region, variable=None, sensor=None, start=None, end=Non
 	        'folder': folder}
 
 
-IMAGE_COUNT_COLUMNS = ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels']
+IMAGE_COUNT_COLUMNS = ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels']
+
+
+def _over_all(observations, cover):
+	"""The mean of the valid observations over every pixel of the region, those without any too (0): the mean OBSERVATIONS of
+	those with data times their fraction COVER; None if it is not known."""
+	if cover is None:
+		return None
+	return 0 if not cover else None if observations is None else round(observations * cover, 6)
 
 
 @_cited
@@ -1616,12 +1624,13 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	choose a period before analysing it (e.g. the summers of Landsat 5 in the 1990s) or to tell apart the steps with few
 	clear images. For each step and feature of the region: n_images, the images of the step over the region (as in
 	the time series); observations, the mean over the pixels of the region with data of their valid observations in the
-	step (images with a value on the pixel: the metric count of the time series, with the statistic mean); coverage,
-	the fraction of the pixels of the region with at least one (those that where and exclude_landcover keep; see
+	step (images with a value on the pixel: the metric count of the time series, with the statistic mean);
+	observations_all, their mean over all the pixels of the region, 0 in those without any (observations x coverage):
+	when few pixels have data, observations alone looks like plenty; coverage, the fraction of the pixels of the region with at least one (those that where and exclude_landcover keep; see
 	timeseries); and n_pixels, those pixels. Writes the table to CSV and a chart of the observations to CHART (PNG; of
 	the coverage when no step has more than one observation per pixel, as in composites of 16 days).
-	Returns {'rows': [{region, date, n_images, observations, coverage, n_pixels}], 'summary': [{region, n_steps,
-	n_images, steps_without_data, observations_min, observations_median, coverage_min}], 'csv', 'chart', 'scale',
+	Returns {'rows': [{region, date, n_images, observations, observations_all, coverage, n_pixels}], 'summary': [{region,
+	n_steps, n_images, steps_without_data, observations_min, observations_median, coverage_min}], 'csv', 'chart', 'scale',
 	'title', 'n_steps', 'regions'}."""
 	spec = make_spec(variable, sensor, start, end, metric='count', season=season, quality=quality, **source)
 	variables.check_dates(spec, 'image count')
@@ -1629,7 +1638,8 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 	regions = areas.region(region)
 	rows, used_scale = timeseries.series(spec, regions, step, 'count', 'mean', scale, progress, coverage=True)
 	out_rows = [{'region': r['region'], 'date': r['date'], 'n_images': r.get('n_images'),
-	             'observations': r.get('value'), 'coverage': r.get('coverage'), 'n_pixels': r.get('n_pixels')}
+	             'observations': r.get('value'),
+	             'observations_all': _over_all(r.get('value'), r.get('coverage')), 'coverage': r.get('coverage'), 'n_pixels': r.get('n_pixels')}
 	            for r in rows]
 	summary = []
 	for name in sorted({r['region'] for r in out_rows}):
@@ -1654,7 +1664,7 @@ def image_count(region, variable=None, sensor=None, start=None, end=None, step='
 			# observations would be all 1, so the bars are the coverage
 			composite = all(r['observations'] is None or r['observations'] <= 1 for r in out_rows)
 			drawn = [dict(r, value=r['coverage' if composite else 'observations']) for r in out_rows]
-			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel'
+			ylabel = 'Pixels with a valid value (fraction)' if composite else 'Valid observations per pixel with data'
 			charts.time_series_png(drawn, chart, title=title, ylabel=ylabel,
 			                       source=coverage.source(), bars=True)
 			out['chart'] = chart
@@ -4199,7 +4209,8 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
 	the features of REGION (Helsel & Frans 2006) (see trends.combined_rows: whatever TEST, the Mann-Kendall test of
-	each series combined), 'csv', 'chart', 'scale', 'unit', 'title'}."""
+	each series combined; homogeneous False, with a warning, when the series do not share the trend, by the homogeneity
+	test of van Belle & Hughes 1984), 'csv', 'chart', 'scale', 'unit', 'title'}."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
@@ -4226,6 +4237,9 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	few = trends.combined_warning(out)
 	if few and app() not in ('qgis', 'assistant'):  # they do not show these tests
 		coverage._warn(few, coverage.CombinedKendallWarning)
+	differ = trends.homogeneity_warning(out)
+	if differ and app() not in ('qgis', 'assistant'):
+		coverage._warn(differ, coverage.CombinedKendallWarning)
 	out['_methods'] = [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional')) if out[k]]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',

@@ -222,9 +222,9 @@
 				'años de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
 			countStatic: 'una capa fija no tiene imágenes que contar: elige una variable con fechas',
 			countTitle: 'Imágenes y observaciones válidas de %s',
-			countAxis: 'Observaciones válidas por píxel',
+			countAxis: 'Observaciones válidas por píxel con datos', countAll: 'Observaciones válidas por píxel de la región',
 			countSummary: '%s: %s pasos, %s imágenes, %s pasos sin datos; observaciones por píxel: mínimo %s, mediana %s; cobertura mínima %s.',
-			countHelp: 'Observaciones: la media, en los píxeles de la región con datos, de sus observaciones válidas en cada paso (tras los filtros de píxeles); cobertura: la fracción de los píxeles de la región con al menos una. Para elegir un periodo antes de analizarlo o ver los pasos con pocas imágenes despejadas.',
+			countHelp: 'Observaciones: la media, en los píxeles de la región con datos, de sus observaciones válidas en cada paso (tras los filtros de píxeles); de la región: en todos sus píxeles, 0 en los que no tienen ninguna; cobertura: la fracción de los píxeles de la región con al menos una. Para elegir un periodo antes de analizarlo o ver los pasos con pocas imágenes despejadas.',
 			ringOn: 'Anillo de control alrededor de la región (área afectada)',
 			recRing: 'Anillo de control alrededor de la región', ringGap: 'Separación (m)', ringWidth: 'Anchura (m)',
 			ringHelp: 'Series del área afectada (la región), de un anillo de control desde la separación hasta la ' +
@@ -712,9 +712,9 @@
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
 			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
 			countTitle: 'Images and valid observations of %s',
-			countAxis: 'Valid observations per pixel',
+			countAxis: 'Valid observations per pixel with data', countAll: 'Valid observations per pixel of the region',
 			countSummary: '%s: %s steps, %s images, %s steps without data; observations per pixel: minimum %s, median %s; minimum coverage %s.',
-			countHelp: 'Observations: the mean, over the pixels of the region with data, of their valid observations in each step (after the pixel filters); coverage: the fraction of the pixels of the region with at least one. To choose a period before analysing it or to see the steps with few clear images.',
+			countHelp: 'Observations: the mean, over the pixels of the region with data, of their valid observations in each step (after the pixel filters); of the region: over all its pixels, 0 in those without any; coverage: the fraction of the pixels of the region with at least one. To choose a period before analysing it or to see the steps with few clear images.',
 			ringOn: 'Control ring around the region (affected area)',
 			recRing: 'Control ring around the region', ringGap: 'Gap (m)', ringWidth: 'Width (m)',
 			ringHelp: 'Series of the affected area (the region), of a control ring from the gap to the gap + width ' +
@@ -4111,9 +4111,17 @@
 		return out;
 	}
 
+	// The mean of the valid observations over every pixel of the region, 0 in those without any (services._over_all): that
+	// of the pixels with data, OBSERVATIONS, times their fraction COVER; null if it is not known
+	function overAll(observations, cover) {
+		if (cover === null || cover === undefined) return null;
+		if (!cover) return 0;
+		return observations === null || observations === undefined ? null : observations * cover;
+	}
+
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
 	// its period (and season), after the pixel filters: n_images, observations (the mean over the pixels with data of
-	// their valid observations, the metric count), coverage (the fraction of the pixels of the region with at least
+	// their valid observations, the metric count), observations_all (over all of its pixels), coverage (the fraction of the pixels of the region with at least
 	// one) and n_pixels; a bar chart of the observations, the coverage, a summary of each feature and its CSV
 	function countImages() {
 		var e = entry();
@@ -4129,6 +4137,7 @@
 			fetchSeries(s, 'count', steps, id, function (rows, scale) {
 				rows = rows.map(function (r) {
 					return {region: r.region, date: r.date, n_images: r.n_images, observations: r.value,
+						observations_all: overAll(r.value, r.coverage),
 						coverage: r.coverage === undefined ? null : r.coverage, n_pixels: r.n_pixels};
 				});
 				var w = [countChart(rows, name)];
@@ -4141,13 +4150,13 @@
 					}, 0), part.filter(function (r) { return !r.observations; }).length, num(obs[0], 3),
 						num(obs[Math.floor(obs.length / 2)], 3), num(Math.min.apply(null, covers), 3)), SMALL));
 				});
-				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('coverage'), t('validPixels')]]
+				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('countAll'), t('coverage'), t('validPixels')]]
 					.concat(rows.map(function (r) {
 						return [r.region, r.date, r.n_images, r.observations === null ? '' : num(r.observations, 3),
-							r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
+							r.observations_all === null ? '' : num(r.observations_all, 3), r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
 					})), 'Table'));
 				show(w.concat([ui.Label(t('countHelp') + ' ' + fmt(t('scaleNote'), num(scale)), SMALL),
-					csvWidget(rows, ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'], name, e)]));
+					csvWidget(rows, ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels'], name, e)]));
 			}, null, true);
 		}
 		if (state.step !== 'daily') return go(mo.seriesBins(s, state.step));

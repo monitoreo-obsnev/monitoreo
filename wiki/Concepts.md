@@ -2342,8 +2342,10 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
 - **How many images a period has** (`image_count` in Python and the MCP server, `monitoreo count` in the command line,
   `mo_image_count()` in R; the assistant asks for it by itself): for each year, month or 16 days of a period, the
   **images** of the step over the region (`n_images`), the **valid observations per pixel** after the pixel filters
-  (`observations`: the images with a value on each pixel, averaged over the pixels with at least one) and the
-  **coverage** (the fraction of the region with at least one). Use it before a series or a trend when the data may be
+  (`observations`: the images with a value on each pixel, averaged over the pixels with at least one; `observations_all`: over
+  all the pixels of the region, 0 in those without any) and the **coverage** (the fraction of the region with at least
+  one). With few pixels with data the first looks like plenty: the MODIS LST of Tabernas in the summer of 2020 had 32
+  observations on the 10 % of its pixels with data, and 3.4 on average over the municipality. Use it before a series or a trend when the data may be
   few (the summers of Landsat 5 in the 1990s, cloudy winters, a short season) to choose the period, the step and the
   season. In QGIS and the Earth Engine app, the time series with the metric **count** gives the observations. In
   composites (16 days or a month of MODIS: one image per step, so at most one observation per pixel) the chart draws
@@ -2866,6 +2868,39 @@ the tools that show these tests **warn** with fewer than 10 years, and a common 
 low. In the monthly NDVI of MODIS of two boxes
 of Sierra Nevada (2005–2020), the western one gave p = 0.0003 assuming independent months and p = 0.063 with their
 covariances.
+
+**Do the series share the trend?** A common trend can be significant because of one series alone. The summer albedo of
+Landsat, 1985–2025, rises in El Ejido (greenhouses; p < 0.001) and not in Tabernas (p = 0.82), and the regional test of
+both says p = 0.0009: a trend that Tabernas does not have. Each test therefore comes with the **homogeneity test** of
+[van Belle and Hughes (1984)](https://doi.org/10.1029/WR020i001p00127), whose null hypothesis is that the series have the
+same trend. With Zᵢ = Sᵢ / √var(Sᵢ) of each of the k series (without the continuity correction, as they do), the sum of
+(Zᵢ − mean Z)² follows a chi-square of k − 1 degrees of freedom:
+
+| Column | What it is |
+|---|---|
+| `chi2_homogeneity`, `p_homogeneity` | the test as published, which assumes independent series |
+| `p_homogeneity_corrected` | the same statistic with the correlation of the series, estimated as in `p_corrected` ([Dietz and Killeen, 1981](https://doi.org/10.1080/01621459.1981.10477624)); empty with fewer than 3 years per series |
+| `homogeneous` | `False`, with a **warning**, if the second one (or the first where it is empty) is below `alpha` |
+
+In that example p = 0.0006 and 0.001: the regions differ. When they do, read the trend of each one in its own row, not
+the common trend nor its slope.
+
+- **Why two values.** Neighbouring regions share the good and the bad years, so a difference between them is clearer than
+  the first test supposes. In simulations of 2 regions and 20 years with a correlation of 0.9, one with a trend of 2
+  standard deviations and the other without any, the published test found the difference in 20 % of the cases and the
+  corrected one in 97 %; without differences both stayed at 5 % or less.
+- **Few years.** The normal approximation needs about 10 years or more. With fewer than 3 years per series the
+  correlations are badly estimated (the corrected test missed clear differences), and the published test decides. It sees
+  little when the series go together: with 12 months of 24 years, a correlation of 0.6 and a trend of 2 standard
+  deviations in one month alone, it found the difference in 5 % of the cases (with 36 years, the corrected test in 70 %).
+  So with 12 months and fewer than 36 years, `homogeneous` = `True` says little: look at the trend of each month.
+- **Correlated years.** Like Mann-Kendall, it supposes that each year is independent of the one before. With an
+  autocorrelation of 0.3 it finds false differences in about 10 to 20 % of the cases, and with 0.6 in 25 to 50 % with 2 to 4 series
+  and about 80 % with 12 (25 to 40 years).
+- **It compares how steady the trends are (Z), not their slopes.** With the same slope, a region with fewer years or more
+  noise has a lower Z. `True` does not prove that they are alike either: with few years it may miss the difference.
+- One significant region beside another that is not does not show by itself that they differ
+  ([Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)): that is what this test is for.
 
 Checked against pyMannKendall 1.4.3 (`seasonal_test`, and the variance of `correlated_seasonal_test`, which does not
 apply the continuity correction). Each series always uses the Mann-Kendall test, whatever `test` (Hamed-Rao or TFPW

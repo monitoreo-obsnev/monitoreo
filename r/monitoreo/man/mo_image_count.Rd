@@ -121,8 +121,8 @@ Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", cla
 }
 \value{
 A data.frame with a row per step and region: region, date (first day of the step), n_images (images of
-  the step over the region), observations (valid images per pixel, the mean over the pixels with data), coverage
-  (fraction of the pixels of the region with at least one valid image) and n_pixels; with the attributes summary
+  the step over the region), observations (valid images per pixel, the mean over the pixels with data),
+  observations_all (their mean over all the pixels of the region, 0 in those without any), coverage (fraction of the pixels of the region with at least one valid image) and n_pixels; with the attributes summary
   (by region: n_steps, n_images, steps_without_data, observations_min, observations_median and coverage_min), title,
   scale, csv, chart, readme, references and credits. \code{mo_plot()} draws the observations of each step as bars and
   the coverage as a line on a right axis (0 to 1).

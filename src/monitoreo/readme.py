@@ -97,6 +97,8 @@ COLUMNS = {
 	'equilibrium': 'relative change of the yearly medians below which the series is stable (RET)',
 	'observations': 'valid observations per pixel in the step: the mean, over the pixels of the feature with at least '
 	                'one, of the images with a value on each pixel after the pixel filters (UDUNITS 1)',
+	'observations_all': 'the same over all the pixels of the feature, 0 in those without any: observations x coverage '
+	                    '(UDUNITS 1)',
 	'part': 'part of the year as a number: the month (1-12), the 16-day period from 1 January (1-23) or 0 (the year); '
 	        'the value of trend_map part and download_trend part (with the same step) that maps it',
 	'key': 'part of the year: m01-m12 (months), p01-p23 (16-day periods from 1 January) or all (the year)',
@@ -478,7 +480,7 @@ def text(tool, args, result, computed=None):
 	from . import catalog
 	if tool == 'image_count':  # counts of images, not values of the variable
 		out += _section('Units')
-		out.append(_wrap('The columns n_images, observations and n_pixels are counts and coverage a fraction (0 to 1): '
+		out.append(_wrap('The columns n_images, observations, observations_all and n_pixels are counts and coverage a fraction (0 to 1): '
 		                 'in UDUNITS (the units of the CF conventions), 1. They count the images and the valid pixels '
 		                 'of the variable, not its values.'))
 	elif len(units) > 1:  # two variables, each in its unit, on its axis

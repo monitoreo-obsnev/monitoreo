@@ -142,6 +142,10 @@ HELP = {
 		'CC BY 4.0 ign.es), found at once and without Earth Engine, by their name (in any case, with or without '
 		'accents) or by their code of the INE (5 digits, e.g. 18134, Monachil). The country is Spain. Each entry tells '
 		'the municipality, its province and its code of the INE; the results over it cite the IGN.</li></ul>'
+		'<p>For <b>several units</b> at once (e.g. to compare two municipalities), press <b>Add</b> with each one chosen, '
+		'searching again between them: the region is then those listed under <b>Unit</b>, all of one level, each with '
+		'its row in the tables and its line in the charts. <b>Clear</b> goes back to the one chosen in the list. The Earth '
+		'Engine app opens the parameters of one unit only.</p>'
 		+ manual('QGIS-plugin#2-choose-the-region'),
 	'effis':
 		'<p>Move the map to the fire, write its year if you like (and the least hectares) and press <b>Search</b> (or '
