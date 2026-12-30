@@ -540,8 +540,16 @@
             <translation>Tema</translation>
         </message>
         <message>
+            <source>write to search, e.g. NDMI or Landsat</source>
+            <translation>escribe para buscar, p. ej. NDMI o Landsat</translation>
+        </message>
+        <message>
             <source>Variable</source>
             <translation>Variable</translation>
+        </message>
+        <message>
+            <source>Whole record</source>
+            <translation>Todo el registro</translation>
         </message>
         <message>
             <source>Period</source>
@@ -1256,6 +1264,10 @@
             <translation>Abrir parámetros</translation>
         </message>
         <message>
+            <source>The dates of the images are not known, or it is a fixed layer without dates</source>
+            <translation>No se conocen las fechas de las imágenes, o es una capa fija sin fechas</translation>
+        </message>
+        <message>
             <source>choose the land covers</source>
             <translation>elige los usos del suelo</translation>
         </message>
@@ -1414,6 +1426,10 @@
         <message>
             <source>Open parameters…</source>
             <translation>Abrir parámetros…</translation>
+        </message>
+        <message>
+            <source>The period, from the first to the last image of the variable: {start} to {end}</source>
+            <translation>El periodo, desde la primera hasta la última imagen de la variable: del {start} al {end}</translation>
         </message>
         <message>
             <source>Sum</source>

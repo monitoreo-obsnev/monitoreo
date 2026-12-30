@@ -232,7 +232,8 @@ LABELS = {
 	'Standard deviation': 'Desviación típica', 'Coefficient of variation (%)': 'Coeficiente de variación (%)',
 	'Snow cover days': 'Días con nieve', 'Snow melt-out day': 'Día del deshielo', 'Region': 'Región',
 	'Variable': 'Variable', 'Sensor': 'Sensor', 'Period': 'Periodo', 'Step': 'Paso',
-	'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región', 'Data': 'Datos',
+	'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región',
+	'Classes of the land cover map': 'Clases del mapa de usos del suelo', 'Data': 'Datos',
 	'Data source': 'Fuente de los datos', 'Warnings': 'Avisos', 'Colours': 'Colores', 'Landsat 7': 'Landsat 7',
 	'Base map': 'Mapa base', 'Download': 'Descargar', 'GeoTIFF': 'GeoTIFF', 'CV (%)': 'CV (%)', 'z': 'z', 'p': 'p',
 }
@@ -306,7 +307,8 @@ _WHERE = [
 		('trees', 'árboles'), ('grassland', 'pastizal'), ('wetland', 'humedales'), ('cropland', 'cultivos'),
 		('shrubland', 'matorral'), ('built-up', 'urbano y artificial'), ('bare ground', 'suelo desnudo'),
 		('bare', 'suelo desnudo'), ('snow and ice', 'nieve y hielo'), ('water', 'agua'))],
-	(r'(?<=[a-zó]) or (?=[a-zá])', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
+	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
+	(r'(?<=[a-zó\x00]) or (?=(?!commercial units)[a-zá\x00]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
 	(r'^none \(the data keep only their own mask: the pixel filters of MonitorEO are for the variables of its catalog\)$',
 	 'ninguno (los datos conservan solo su propia máscara: los filtros de píxel de MonitorEO son para las variables de su catálogo)'),
@@ -332,6 +334,8 @@ RULES = {
 		(r'class codes \(categorical: true\): .*$', 'códigos de clase (categorical: true): vecino más próximo, nunca interpolados, y en '
 		 'píxeles más del doble de grandes que el suyo, la clase mayoritaria (moda) de sus píxeles; sin escala, desplazamiento, '
 		 'unidad, relieve ni band_reducer')],
+	'Classes of the land cover map': [(r'(^|\| )kept, of ', r'\1las que se quedan, de '),
+	                                  (r'(^|\| )left out, of ', r'\1las que se quitan, de ')],
 	'Pixels of the region': _WHERE, 'Pixels': _ONLY_SIGNIFICANT, 'Discarded pixels': _FILTERS,
 	'Discarded pixels (right axis)': _FILTERS,
 	'Step': [(r'^(daily|monthly|annual|16-day)$', lambda m: {'daily': 'diario'}.get(m[1]) or STEPS_ES[m[1]])],
@@ -634,6 +638,19 @@ def method(text):
 	return None
 
 
+def _class_names(text):
+	"""TEXT of a condition with the names of the classes of the land cover maps, which go with their code and stay as in
+	the map (80 Permanent water bodies), replaced by marks that the rules of _WHERE do not change: (text, names)."""
+	from . import landcover
+	found = sorted({f'{c} {n}' for m in landcover.maps() for c, n in m['names'].items()}, key=len, reverse=True)
+	kept = []
+
+	def mark(m):
+		kept.append(m[0])
+		return f'\x00{len(kept) - 1}\x00'
+	return re.sub('|'.join(rf'(?<![\w.]){re.escape(n)}(?!\w)' for n in found), mark, text), kept
+
+
 def fact(name, text, args=None, result=None, names=None):
 	"""The fact (NAME, TEXT) of report.item_facts, of the call ARGS and its RESULT, in Spanish: (name, text)."""
 	args, text, out = args or {}, str(text), None
@@ -663,9 +680,11 @@ def fact(name, text, args=None, result=None, names=None):
 		out = method(text)
 	if out is None:
 		kind = re.sub(r' \(.*\)$', '', name) if name.startswith('Changed') else name
-		out = text
+		out, kept = _class_names(text) if RULES.get(kind) is _WHERE else (text, [])
 		for pattern, spanish in RULES.get(kind, ()):
 			out = re.sub(pattern, spanish, out)
+		for i, words in enumerate(kept):
+			out = out.replace(f'\x00{i}\x00', words)
 		out = dates(out)
 		if kind in NAMED:  # their numbers, not those of the names of their regions
 			out = re.sub(rf'(?<![\w.,]){N}(?= ha\b| manchas\b)|(?<=≥ ){N}', lambda m: number(m[0]), out)

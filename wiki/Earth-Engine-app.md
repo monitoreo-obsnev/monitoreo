@@ -65,11 +65,14 @@ From top to bottom:
   [Limits](#limits)).
 - **Land cover mask**, in **Pixel filters**: **Leave out some land covers or keep only them** unfolds the map (ESA
   WorldCover, Dynamic World, CORINE Land Cover or MODIS MCD12Q1), its **Year of the map**, what to do (**Leave out the pixels of
-  these land covers** or **Only the pixels of these land covers**) and a box for each land cover, with the classes of the map in it (e.g. *Water (511, 512, 521, 522, 523)* in CORINE). Every map,
+  these land covers** or **Only the pixels of these land covers**) and a box for each land cover, with the classes of the map in it (e.g. *Water (511, 512, 521, 522, 523)* in CORINE). Under each one, **Show the classes of the map in each** lists
+  its classes, to check only some, such as *312 Coniferous forest* without *324 Transitional woodland-shrub*; the
+  classes checked are of that map, so another map keeps only the broad land covers checked. Every map,
   series, trend, comparison and fire uses only the pixels that remain, and their titles say which land covers were left out or
   kept
   ([Concepts](Concepts#land-cover-mask)).
-- **Variable**: variable, sensor, pixel and collection; below, its name, unit, dates and formula. The elevation and
+- **Variable**: variable, sensor, pixel and collection (the LSWI also with its other names, *LSWI (= NDMI, NDII)*, for the
+  search of the list); below, its name, unit, dates and formula. The elevation and
   the slope (sensor `Copernicus`) and the topographic wetness index (`TWI · MERIT Hydro`, 90 m, unitless: see
   [Concepts](Concepts#twi-topographic-wetness-index)) are fixed layers, without dates: the period, the filters, the
   metrics, the time series and the trends are greyed out, and only the map (and its GeoTIFF) is computed. The theme

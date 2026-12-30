@@ -168,6 +168,10 @@ CASES = {
 	                                       'spec': {'ref': 25, 'period': ['2021-06-01', '2021-08-31'], 'metric': 'mean',
 	                                                'where': [{'landcover': 'CORINE', 'year': 2018,
 	                                                           'classes': ['trees', 'shrubland']}]}},
+	# only one class of the map, by its code (the conifers of CORINE)
+	'map_s2_landcover_corine_312': {'kind': 'percentiles', 'region': GUAJARES,
+	                                'spec': {'ref': 27, 'period': ['2021-06-01', '2021-08-31'], 'metric': 'median',
+	                                         'where': [{'landcover': 'CORINE', 'year': 2018, 'classes': [312]}]}},
 	'series_modis_landcover_dynamic_world': {'kind': 'series', 'region': GUAJARES, 'step': 'monthly', 'metric': 'mean',
 	                                         'stat': 'mean',
 	                                         'spec': {'ref': 25, 'period': ['2021-05-01', '2021-07-31'],

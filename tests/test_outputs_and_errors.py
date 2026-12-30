@@ -5,12 +5,13 @@ ones, also in Spanish. Without Earth Engine."""
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 
 import pytest
 
-from monitoreo import catalog, charts, cli, parameters, publish, readme, seas
+from monitoreo import catalog, charts, cli, parameters, publish, readme, seas, services
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 ARGS = {'region': {'sea': 3324}, 'variable': 'Chl-a', 'sensor': 'Modis', 'start': '2006-01-01', 'end': '2006-12-31'}
@@ -171,3 +172,78 @@ def test_info_of_an_unknown_variable_has_no_traceback():
 	with pytest.raises(SystemExit) as error:
 		cli.main(['info', 'Clorofila'])
 	assert str(error.value).startswith('ERROR: Clorofila is not in the catalog of MonitorEO. The closest ones: Chl-a (')
+
+
+@pytest.mark.parametrize('name', ['NDMI', 'ndmi', 'NDII', 'NDMI Landsat', 'NDMI (Landsat)', 'ndmi_landsat', 'NDMI index',
+                                  'Normalized Difference Moisture Index', 'normalised difference infrared index',
+                                  'índice de humedad de diferencia normalizada', 'Indice infrarrojo de diferencia normalizada'])
+def test_another_name_of_a_variable_leads_to_it(name, capsys):
+	"""The NDMI (Wilson & Sader 2002) and the NDII (Hardisky et al. 1983) are the formula of the LSWI: not the NDWI, which
+	measures the open water, however similar its letters."""
+	near = catalog.closest(name)
+	assert len(near) == 1 and near[0].startswith('LSWI (Landsat, Sentinel-2, Modis)')
+	with pytest.raises(KeyError) as error:
+		catalog.find(name, 'Landsat')
+	text = error.value.args[0]
+	assert f'{name} with sensor Landsat is not in the catalog' in text and 'It is the LSWI of the catalog, the same formula' in text
+	assert 'NDWI' not in text and 'NDSI' not in text
+	with pytest.raises(SystemExit) as error:
+		cli.main(['info', name])
+	assert 'It is the LSWI of the catalog' in str(error.value)
+	assert {r['variable'] for r in services.list_variables(text=name)} == {'LSWI'}
+
+
+@pytest.mark.parametrize('name', ['NDWI', 'moisture', 'Landsat', 'index', 'normalized difference vegetation index', 'soil moisture', ''])
+def test_what_is_not_another_name(name):
+	assert catalog._named(name) is None
+
+
+def test_the_search_by_the_name_in_full():
+	assert {r['variable'] for r in services.list_variables(text='Normalized Difference Moisture Index')} == {'LSWI'}
+	assert {r['variable'] for r in services.list_variables(text='NDMI Landsat')} == {'LSWI'}
+
+
+@pytest.mark.parametrize('index, sensor, last', [('SPEI3', 'SPEIbase', '2024-12-31'), ('GPP', 'Modis', '2025-12-31'),
+                                                 ('PRECIP', 'TerraClimate', '2024-12-31'), ('NDVI', 'Landsat', None)])
+def test_the_last_day_of_the_whole_record(index, sensor, last, monkeypatch):
+	from monitoreo import coverage
+	entry = next(e for e in catalog.variables() if e['index'] == index and e['sensor'] == sensor and
+	             (index != 'GPP' or e['col'] == 'MODIS/061/MOD17A3HGF'))
+	ends = {'CSIC/SPEI/2_11': '2025-01-01', 'MODIS/061/MOD17A3HGF': '2025-01-01', 'IDAHO_EPSCOR/TERRACLIMATE': '2024-12-01'}
+	records = {k: dict(v, end=ends.get(k, v.get('end'))) for k, v in coverage._records().items()}
+	monkeypatch.setattr(coverage, '_records', lambda: records)
+	assert coverage.record(entry)[1] == last
+	assert coverage.record(next(e for e in catalog.variables() if e.get('static'))) is None
+
+
+def test_the_other_names_are_those_of_the_formula():
+	"""Every other name has its variable, is none of the catalog, and the LSWI is the normalized difference of the near
+	infrared and SWIR1 in its three sensors."""
+	index = {e['index'] for e in catalog.variables()}
+	assert set(catalog.OTHER_NAMES.values()) <= index and not set(catalog.OTHER_NAMES) & index
+	assert catalog.other_names('lswi') == ['NDMI', 'NDII'] and catalog.other_names('NDWI') == []
+	assert {(e['sensor'], e['f']) for e in catalog.variables() if e['index'] == 'LSWI'} == {
+		('Landsat', '(SR_B5 - SR_B6) / (SR_B5 + SR_B6)'), ('Sentinel-2', '(B8 - B11)/(B8+B11)'),
+		('Modis', '(sur_refl_b02 - sur_refl_b06) / (sur_refl_b02 + sur_refl_b06)')}
+	rows = services.list_variables()
+	assert {r['variable'] for r in rows if 'other_names' in r} == {'LSWI'}
+
+
+@pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+def test_the_other_names_in_the_app():
+	gee = os.path.join(os.path.dirname(__file__), '..', 'gee')
+	script = """
+	var fs = require('fs'), vm = require('vm'), path = require('path');
+	global.ee = {};
+	['catalog.js', 'core.js'].forEach(function (f) {
+		vm.runInThisContext(fs.readFileSync(path.join(process.argv[1], f), 'utf8'), {filename: f});
+	});
+	var mo = global.MonitorEO, error;
+	try { mo.findEntry('ndmi', 'Landsat'); } catch (e) { error = e.message; }
+	console.log(JSON.stringify({error: error, lswi: mo.otherNames('LSWI'), ndwi: mo.otherNames('NDWI')}));
+	"""
+	run = subprocess.run(['node', '-e', script, gee], capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	out = json.loads(run.stdout)
+	assert out['lswi'] == catalog.other_names('LSWI') and out['ndwi'] == []
+	assert 'It is the LSWI of the catalog, the same formula with another name' in out['error']

@@ -109,8 +109,11 @@ dock.landcover_year.setCurrentIndex(dock.landcover_year.findData(2018))
 
 # the land covers: water and built-up checked by default
 items = [dock.landcover_classes.itemData(i) for i in range(dock.landcover_classes.count())]
-assert items == [c['key'] for c in landcover.classes()], items
-assert sorted(dock.landcover_classes.checkedItemsData()) == ['built', 'water']
+assert [k for k in items if isinstance(k, str)] == [c['key'] for c in landcover.classes()], items
+assert items[items.index('trees'):items.index('grassland')] == ['trees', 311, 312, 313, 324], items  # its classes under each
+assert dock.landcover_classes.itemText(items.index(324)).strip() == '324 Transitional woodland-shrub'
+assert 'snow' == items[-1]  # of one class (335): only the broad land cover
+assert dock.landcovers_checked() == ['water', 'built'] and 511 in dock.landcover_items()
 assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}
 
 # the condition goes with those on variables, and with the data of Earth Engine by their ID
@@ -139,6 +142,37 @@ assert dock.landcover_args()['exclude'] == ['cropland']
 use = dock.landcover_use
 use.setCurrentIndex(use.findData('classes'))
 assert list(dock.landcover_classes.checkedItemsData()) == []
+
+
+def tick(k, on=True):
+	keys = [dock.landcover_classes.itemData(i) for i in range(dock.landcover_classes.count())]
+	dock.landcover_classes.setItemCheckState(keys.index(k), Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+
+
+# the classes of the map: the conifers alone, and the trees without the transitional woodland-shrub
+tick(312)
+assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': [312]}, dock.landcover_args()
+assert dock.where_args() == [dock.landcover_args()]
+tick('trees')
+assert dock.landcover_args()['classes'] == ['trees']
+assert {311, 312, 313, 324} <= set(dock.landcover_items())
+tick(324, False)
+assert dock.landcover_args()['classes'] == [311, 312, 313], dock.landcover_args()
+tick(324)  # all of them again: the broad land cover
+assert dock.landcover_args()['classes'] == ['trees']
+tick('trees', False)
+assert list(dock.landcover_classes.checkedItemsData()) == []
+tick('shrubland')
+tick(312)
+dock.save_settings()
+assert QgsSettings().value('MonitorEO/landcover_classes') == '312,shrubland'
+# another map: 312 is not one of its classes; the broad land covers stay
+dock.landcover_map.setCurrentIndex(maps.index('MODIS'))
+assert dock.landcover_args()['classes'] == ['shrubland']
+assert '324' not in ' '.join(dock.landcover_classes.itemText(i) for i in range(dock.landcover_classes.count()))
+dock.landcover_map.setCurrentIndex(maps.index('CORINE'))
+dock.landcover_year.setCurrentIndex(dock.landcover_year.findData(2018))
+tick('shrubland', False)
 dock.landcover_classes.setItemCheckState(items.index('trees'), Qt.CheckState.Checked)
 assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}
 assert dock.where_args() == [dock.landcover_args()]
@@ -158,13 +192,17 @@ s = QgsSettings()
 assert s.value('MonitorEO/landcover_on') == 'true' and s.value('MonitorEO/landcover_map') == 'CORINE'
 assert s.value('MonitorEO/landcover_exclude') == 'cropland'
 assert s.value('MonitorEO/landcover_use') == 'classes' and s.value('MonitorEO/landcover_classes') == 'trees'
+tick('trees', False)
+tick(312)
+dock.save_settings()
+assert s.value('MonitorEO/landcover_classes') == '312'
 # and a new panel starts with them: to keep the trees, and apart, the cropland to leave out
 plugin.unload()
 plugin = monitoreo_qgis.classFactory(iface)
 plugin.initGui()
 plugin.toggle(True)
 dock = plugin.dock
-assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}, dock.landcover_args()
+assert dock.landcover_args() == {'landcover': 'CORINE', 'year': 2018, 'classes': [312]}, dock.landcover_args()
 dock.landcover_use.setCurrentIndex(dock.landcover_use.findData('exclude'))
 assert dock.landcover_args()['exclude'] == ['cropland']
 for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):

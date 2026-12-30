@@ -146,6 +146,7 @@ de cada mapa en cada uso; [Conceptos](Conceptos#máscara-de-usos-del-suelo)):
 sin_agua <- list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))
 mo_time_series(sn, "NDVI", "Sentinel-2", "2018-01-01", "2024-12-31", step = "annual", where = sin_agua)
 solo_arboles <- list(list(landcover = "CORINE", year = 2018, classes = "trees"))  # los píxeles con la mitad o más
+solo_coniferas <- list(list(landcover = "CORINE", year = 2018, classes = 312))  # una clase del mapa, por su código
 ```
 
 ## 3. Serie temporal

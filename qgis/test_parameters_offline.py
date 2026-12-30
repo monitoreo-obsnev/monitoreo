@@ -610,7 +610,7 @@ assert dock.doy_other.currentData() == {'variable': 'NDSI', 'sensor': 'Sentinel-
                                        'collection': 'COPERNICUS/S2_SR_HARMONIZED'}
 assert dock.where[0]['on'].isChecked() and dock.where[0]['variable'].currentData()['variable'] == 'ELEVATION'
 assert dock.landcover_box.isChecked() and dock.landcover_map.currentData() == 'CORINE'
-assert sorted(dock.landcover_classes.checkedItemsData()) == ['built', 'water']
+assert dock.landcovers_checked() == ['water', 'built']
 # the NDWI of MODIS of Aqua on the right axis: its own item (other_collection), and back to the parameters
 reports = dock.apply_parameters({'analysis': 'time_series', 'parameters': {
 	'region': {'country': 'ESP'}, 'variable': 'ndvi', 'sensor': 'modis', 'start': '2020-01-01', 'end': '2020-12-31',

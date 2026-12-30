@@ -337,6 +337,35 @@ def dates(entry):
 	return {'start': start, 'end': end}
 
 
+# the collections whose end in the Earth Engine data catalog is that of the time that their last image covers, and not
+# the day of that image, as in the others (checked in Earth Engine on 2026-12-30: the last SPEI is that of 2024-12-01)
+END_AFTER = ('CSIC/SPEI/2_11',)
+
+
+def record(entry):
+	"""(first day, last day) of the whole record of the variable of the catalog ENTRY, YYYY-MM-DD, the last one None if
+	it goes on, or None without dates: those of dates, with the month or the year of the last image whole (the GPP of
+	2025, of 2025-01-01, until 2025-12-31)."""
+	found = dates(entry)
+	start, end = found['start'], found['end']
+	if not start:
+		return None
+	if end and entry.get('col') in END_AFTER:
+		end = _last_image(found)
+	if end and entry.get('tr') == 'yearly':
+		end = f'{end[:4]}-12-31'
+	elif end and entry.get('tr') == 'monthly':
+		first = dt.date.fromisoformat(end).replace(day=1)
+		end = ((first + dt.timedelta(days=32)).replace(day=1) - dt.timedelta(days=1)).isoformat()
+	return start, end
+
+
+def record_of_asset(asset):
+	"""record of the data of Earth Engine ASSET, given by its ID, after its record of the Earth Engine data catalog."""
+	rec = _records().get(asset) or {}
+	return (rec['start'], _last_image(rec)) if rec.get('start') else None
+
+
 def of_entry(entry, periods=()):
 	"""What the values of the variable of the catalog ENTRY come from, in PERIODS ([(first, last day)]; all its
 	collections without them): {'collections': [IDs], 'title' (their title, or None), 'start', 'end' (see dates),

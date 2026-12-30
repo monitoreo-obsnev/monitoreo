@@ -70,9 +70,12 @@ De arriba abajo:
   usos del suelo o quedarse solo con ellos** despliega el mapa (ESA WorldCover, Dynamic World, CORINE Land Cover o MODIS
   MCD12Q1), su año (**Año del mapa**), qué hacer (**Quitar los píxeles de estos usos** o **Solo los píxeles de estos usos**) y una
   casilla por cada uso, con las clases del mapa en él (p. ej.
-  *Agua (511, 512, 521, 522, 523)* en CORINE). Cada mapa, serie, tendencia, comparación e incendio usa solo los
+  *Agua (511, 512, 521, 522, 523)* en CORINE). Bajo cada uno, **Ver las clases del mapa en cada uso** lista sus clases, para
+  marcar solo algunas, como *312 Coniferous forest* sin *324 Transitional woodland-shrub*; las clases marcadas son de ese
+  mapa, así que con otro mapa solo quedan los usos generales marcados. Cada mapa, serie, tendencia, comparación e incendio usa solo los
   píxeles que quedan, y sus títulos dicen qué usos se quitaron o se conservaron ([Conceptos](Conceptos#máscara-de-usos-del-suelo)).
-- **Variable**: variable, sensor, píxel y colección; debajo, su nombre, unidad, fechas y fórmula. La elevación y la
+- **Variable**: variable, sensor, píxel y colección (el LSWI también con sus otros nombres, *LSWI (= NDMI, NDII)*, para el
+  buscador de la lista); debajo, su nombre, unidad, fechas y fórmula. La elevación y la
   pendiente (sensor `Copernicus`) y el índice topográfico de humedad (`TWI · MERIT Hydro`, 90 m, sin unidades: ver
   [Conceptos](Conceptos#twi-índice-topográfico-de-humedad)) son capas fijas, sin fechas: el periodo, los filtros, las
   métricas, las series temporales y las tendencias salen en gris, y solo se calcula el mapa (y su GeoTIFF). El tema

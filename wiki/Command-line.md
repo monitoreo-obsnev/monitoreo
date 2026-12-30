@@ -246,7 +246,8 @@ monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389011}' --start
 ```
 
 To keep only some land covers, `"classes"` instead of `"exclude"`: `'[{"landcover": "CORINE", "year": 2018, "classes":
-["trees"]}]'` keeps the pixels with half or more of trees.
+["trees"]}]'` keeps the pixels with half or more of trees. Both also take the codes of the classes of the map: the trees of
+CORINE include the transitional woodland-shrub (324), and `"classes": [312]` keeps only the coniferous forest.
 
 Only in the wet valley bottoms (the topographic wetness index, a fixed layer like the elevation, of 10 or more), and
 only in the Mediterranean biome of Spain: a condition on a categorical layer (`ECOREGION`, `BIOME`) takes no `min` or
@@ -439,7 +440,8 @@ monitoreo stats NDVI --sensor Modis --region '{"country": "ESP"}' --start 2023-0
 ```
 
 Or the broad **land covers of a land cover map** of a year (`monitoreo landcover` lists them; with `"classes"`, only
-those):
+those). The zones without pixels (outside the region, or left out by `--where` or the pixel filters) are not in the table: a
+line under it says how many and which. The bands of `breaks` without pixels are in the CSV and in `--json`:
 
 ```bash
 monitoreo stats LST --sensor Modis --region '{"bbox": [-3.75, 37.05, -3.5, 37.3]}' --start 2021-06-01 --end 2021-08-31 \
@@ -809,7 +811,8 @@ The commands that write files (`image`, `trend-map`, `compare-map`, `figure`, `r
 `--json` too: `{"files": [...]}`, each file written with what it is, its README, its parameters, its range, its
 warnings and its references; and the commands with tables add to their JSON the files they write. `anomalies --json`
 also has `episode_maps`, the arguments of the map of each episode with `compare-map --z` (and without `--json` it
-prints the whole `compare-map` command of the strongest one, that of the greatest intensity).
+prints the whole `compare-map` command of the strongest negative one and of the strongest positive one, those of the
+greatest intensity, and says if another one has a more extreme step).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'

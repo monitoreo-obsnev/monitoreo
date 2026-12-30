@@ -114,6 +114,8 @@ def test_no_fact_stays_in_english(n):
 	for name, text in facts:
 		es_name, es_text = report_es.fact(name, text, args, result)
 		assert es_name != name or name in SAME, name
+		if name == 'Classes of the land cover map':  # the names of the classes stay as in the map
+			es_text = es_text.split(':')[0]
 		assert not ENGLISH.search(re.sub('«.+?»', '', es_text)), (name, es_text)  # not the names of the bands
 		if name not in report_es.NUMBERS and name != 'Method':  # no decimal point left between digits
 			assert not re.search(r'(?<![\w/.])\d+\.\d+(?![\w/.])', es_text), (name, es_text)
@@ -233,3 +235,20 @@ def test_the_page_in_spanish(tmp_path):
 	assert not out.returncode, out.stderr
 	assert json.loads(out.stdout) == ['(con su mapa)', ' (con su mapa)', '1 abr 2025 - 30 abr 2025',
 	                                  'Claude Sonnet 5.5 de MonitorEO', 'Idioma del informe', 'Crear informe']
+
+
+def test_the_names_of_the_classes_of_the_maps_stay_whole():
+	"""A class of a land cover map goes with its code and its name in the map, and the words of that name are not
+	translated one by one («80 Permanent agua bodies»); the broad land covers are."""
+	from monitoreo import landcover
+	for m in landcover.maps():
+		year = landcover.years(m)[-1]
+		for code, name in m['names'].items():
+			if code not in m['classes']:
+				continue
+			broad, spanish = ('trees', 'árboles') if m['classes'][code] == 'water' else ('water', 'agua')
+			text = 'only where ' + landcover.text({'landcover': m['key'], 'year': year, 'classes': [int(code), broad]})
+			out = report_es.fact('Pixels of the region', text)[1]
+			assert f'{code} {name}' in out and spanish in out and 'solo donde' in out and '\x00' not in out, (text, out)
+	text = 'only where ' + landcover.text({'landcover': 'CORINE', 'year': 2018, 'classes': [312, 222]})
+	assert '312 Coniferous forest o 222 Fruit trees and berry plantations' in report_es.fact('Pixels of the region', text)[1]

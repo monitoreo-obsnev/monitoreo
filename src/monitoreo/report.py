@@ -380,8 +380,8 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 
 
 # what the section of the data and methods gathers of the facts of the results (item_facts), in this order
-METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixels of the region', 'Discarded pixels',
-                'Landsat 5 and 7 harmonized', 'Landsat 7', 'Topographic correction', 'Pixel size of the computation',
+METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixels of the region',
+                'Classes of the land cover map', 'Discarded pixels', 'Landsat 5 and 7 harmonized', 'Landsat 7', 'Topographic correction', 'Pixel size of the computation',
                 'Minimum coverage', 'Step', 'Temporal metric', 'Temporal aggregation', 'Spatial statistic', 'Method',
                 'Trend test', 'Years with data of each pixel', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
 
@@ -704,6 +704,9 @@ def item_facts(tool, args, result=None, names=None):
 	facts = [('Region', region_text(args.get('region'), names or {}))] if tool != 'transect' else []
 	if args.get('where'):
 		facts.append(('Pixels of the region', 'only where ' + where_text(args['where'])))
+		covers = landcover_classes_text(args['where'])
+		if covers:  # which classes of the map they are, e.g. that the trees of CORINE have its class 324
+			facts.append(('Classes of the land cover map', covers))
 	# with its collection or ref, in every tool: the NDWI of MODIS of Terra or of Aqua, the RdNBR of MODIS of either
 	entry = _entry(args.get('variable') or (fire_variable(args) if tool == 'burn_severity' else None), args.get('sensor') or
 	               ('Sentinel-2' if tool == 'burn_severity' else None), args.get('collection'), args.get('ref'))
@@ -1213,6 +1216,15 @@ def where_text(where):
 			float(c['min']) > float(c['max']) else ' and '
 		parts.append(f"{name} {join.join(x for x in limits if x)}" + (f' {unit}' if unit else ''))
 	return '; '.join(parts)
+
+
+def landcover_classes_text(where):
+	"""The classes of the map that the land cover conditions of WHERE keep or leave out (landcover.classes_text), with
+	their codes and names; '' without any."""
+	from . import landcover
+	found = [landcover.classes_text(c) for c in ([where] if isinstance(where, dict) else where or [])
+	         if landcover.is_landcover(c)]
+	return ' | '.join(x for x in found if x)
 
 
 def short_where(where, exclude_landcover=None, lang='en'):

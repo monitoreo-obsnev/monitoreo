@@ -190,7 +190,7 @@ WHERE_HELP = ('only the pixels of the region whose variables pass these conditio
               '\'[{"variable": "ELEVATION", "sensor": "Copernicus", "min": 1500}]\' (each its variable aggregated '
               'over the period, between min and max), or without some land covers of a land cover map of a year, e.g. '
               '\'[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]\' (or only '
-              'some, with "classes": ["trees"]; monitoreo landcover lists the maps and the land covers), or only some classes of a categorical layer (classes), or without them '
+              'some, with "classes": ["trees"], or class codes of the map, [312]; monitoreo landcover lists the maps and the land covers), or only some classes of a categorical layer (classes), or without them '
               '(exclude), e.g. \'[{"variable": "BIOME", "sensor": "RESOLVE", "classes": [12]}]\' (monitoreo classes '
               'BIOME lists them; see the wiki, Concepts)')
 
@@ -217,7 +217,7 @@ def _landcover(args, services):
 	print()
 	_table(d['classes'], ['key', 'name', 'help'], 'classes')
 	print(f"\n{d['rule']} E.g. --where '[{{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
-	      f"[\"water\", \"built\"]}}]' (or, to keep only some, \"classes\": [\"trees\"]); monitoreo landcover --map CORINE lists the classes of a map.")
+	      f"[\"water\", \"built\"]}}]' (or, to keep only some, \"classes\": [\"trees\"], or codes of the map, \"classes\": [312]); monitoreo landcover --map CORINE lists the classes of a map.")
 
 
 def _where(args):
@@ -1535,7 +1535,7 @@ def _main(argv):
 		if off:
 			areas.error(f"{', '.join(off)}: the pixel filters are for the variables, not for --landcover")
 		args.source = {}
-	if args.cmd == 'anomalies':  # for the command of the map of its strongest episode (see _anomalies)
+	if args.cmd == 'anomalies':  # for the command of the maps of its strongest episodes (see _anomalies)
 		args.map_options = _same_options(args, computes['compare-map'],
 		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution', 'step'))
 	if args.cmd == 'compare-map' and args.step:
@@ -2146,12 +2146,25 @@ def _anomalies(args, services, progress):
 	if JSON_TABLES is not None:
 		_table(maps, ['region', 'start', 'end', 'map'], 'episode_maps')
 	order = services.anomaly.strongest_first(res['episodes']) if maps else []
-	k = next((i for i in order if maps[i].get('map')), None)
-	if k is not None:  # where it was: the map of its standardized anomaly on each pixel
+	for sign in ('negative', 'positive'):  # both: the strongest of all may be a wet one, and the question a drought
+		mine = [i for i in order if res['episodes'][i]['sign'] == sign]
+		k = next((i for i in mine if maps[i].get('map')), None)
+		if k is None:
+			if mine:  # all of them across the new year, or with too few years: no map
+				e = res['episodes'][mine[0]]
+				print(f"The strongest {sign} episode by intensity ({e['region']}, {e['start']} to {e['end']}, peak "
+				      f"{e['peak']:+.2f}) has no map on each pixel", file=sys.stderr)
+			continue
+		# where it was: the map of its standardized anomaly on each pixel
 		strongest, m = res['episodes'][k], maps[k]['map']
-		which = 'the strongest episode by intensity' + ('' if k == order[0] else ' with a map')
+		which = f'the strongest {sign} episode by intensity' + ('' if k == mine[0] else ' with a map')
 		season = f" --season {' '.join(m['season'])}" if m.get('season') else ''
-		print(f"The map of {which} ({strongest['region']}, {strongest['start']} to {strongest['end']}) "
+		highest = max((res['episodes'][i] for i in mine), key=lambda e: abs(e['peak']))
+		if abs(highest['peak']) > abs(strongest['peak']):  # a longer episode of lower z: the most extreme one is another
+			print(f"The {sign} episode with the most extreme step is another one: {highest['region']}, {highest['start']} to "
+			      f"{highest['end']}, peak {highest['peak']:+.2f}", file=sys.stderr)
+		print(f"The map of {which} ({strongest['region']}, {strongest['start']} to {strongest['end']}, "
+		      f"peak {strongest['peak']:+.2f}, intensity {strongest['intensity']:+.2f}) "
 		      f"on each pixel: monitoreo compare-map {args.map_options} --start {m['start']} "
 		      f"--end {m['end']} --other-start {m['other_start']} --other-end {m['other_end']}{season} "
 		      f"--metric {m['metric']} --z", file=sys.stderr)
@@ -2306,7 +2319,19 @@ def _stats(args, services):
 	shown = list(res.get('stats') or stats or [])
 	if any('mode_label' in r for r in res['rows']):  # a categorical layer: the name of the majority class too
 		shown.insert(shown.index('mode') + 1 if 'mode' in shown else len(shown), 'mode_label')
-	_table(_fmt(res['rows']), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels'])
+	rows, empty = res['rows'], list(res.get('empty_zones') or [])
+	if args.zones and JSON_TABLES is None:  # the bands without pixels: rows of the CSV and of --json, not of the table
+		empty += [r for r in rows if not r.get('n_pixels')]
+		rows = [r for r in rows if r.get('n_pixels')]
+	_table(_fmt(rows), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels'])
+	if empty and JSON_TABLES is not None:
+		_table(empty, ['region', 'zone', 'zone_label'], 'empty_zones')
+	elif empty:
+		several = len({r['region'] for r in rows + empty}) > 1
+		names = ', '.join((f"{r['region']}: " if several else '') + r['zone_label'] for r in empty[:10])
+		why = '--where or the pixel filters leave none' if res.get('empty_zones') else \
+			'outside the region, or --where or the pixel filters leave none'  # the bands of a layer: all of them are rows
+		print(f"{len(empty)} zone{'s' if len(empty) > 1 else ''} without pixels left out ({why}): {names}" + (f' and {len(empty) - 10} more' if len(empty) > 10 else ''))
 	cv = ' | cv in %' if any(str(s).lower() == 'cv' for s in res.get('stats') or stats or []) else ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '') + cv
 	      + _documented(res))
