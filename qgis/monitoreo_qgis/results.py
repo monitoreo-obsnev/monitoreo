@@ -69,7 +69,7 @@ ZONE_COLUMNS = [('region', 'Region'), ('zone_label', 'Zone'), ('p25', 'Percentil
 STATS_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('std', 'Standard deviation'),
                  ('cv', 'Coefficient of variation (%)'), ('min', 'Minimum'), ('p5', 'Percentile 5'), ('p50', 'Median'),
                  ('p95', 'Percentile 95'), ('max', 'Maximum'), ('mode', 'Majority class'), ('mode_label', 'Majority class'),
-                 ('n_pixels', 'Pixels')]
+                 ('n_pixels', 'Pixels'), ('coverage', 'Coverage')]
 # the standardized anomalies of each step and their episodes (services.anomalies)
 ANOMALY_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('value', 'Value'), ('reference_mean', 'Reference mean'),
                    ('reference_std', 'Reference standard deviation'), ('reference_n', 'Reference values'), ('z', 'z'),

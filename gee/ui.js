@@ -3521,7 +3521,7 @@
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
 			if (!counted) {
 				noteFewPixels(rows, e, scale);
-				mo.lowCoverageOf(m.s, rows);
+				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
 			}
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {

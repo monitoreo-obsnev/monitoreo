@@ -3431,12 +3431,12 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				rows.append(row)
 	else:
 		counted = regions
-		if not codes:  # the pixels of each feature (those that where and exclude_landcover keep), apart, with the same reducer
-			kept = variables.mask(spec, regions.geometry(), scale) if variables.kind(spec) == 'catalog' or spec.get('where') or \
+		if not codes:  # the pixels of each feature (those that where and exclude_landcover keep, on the pixels of the map), apart
+			kept = variables.mask(spec, regions.geometry(), res) if variables.kind(spec) == 'catalog' or spec.get('where') or \
 				spec.get('exclude_landcover') else None
 			total = (kept if kept is not None else ee.Image(1)).rename('total')
 			counted = regions.map(lambda f: ee.Feature(f).set('total_count', total.reduceRegion(
-				red, ee.Feature(f).geometry(), **grid, maxPixels=1e13, tileScale=4).get('count')))
+				red, ee.Feature(f).geometry(), **grid, maxPixels=1e13, tileScale=4).get('total' if stats == ['count'] else 'total_count')))
 		fc = img.reduceRegions(collection=counted, reducer=red, **grid, tileScale=4)
 		for f in fc.getInfo()['features']:
 			p = f['properties']

@@ -23525,7 +23525,7 @@ var MonitorEO = (function () {
 		function name(r) { return names[rows.indexOf(r)]; }
 		names.forEach(function (n) { if (every.indexOf(n) < 0) every.push(n); });
 		covered.forEach(function (r) { best[name(r)] = Math.max(best[name(r)] || 0, r.coverage); });
-		neverWhole(s, best, least, byDefault);
+		if (!masksAreData(s, s.metric, stat)) neverWhole(s, best, least, byDefault);
 		if (least === null) return {rows: rows, partial: []};
 		steps.forEach(function (st) { ends[st[0]] = st[1]; });
 		rows.forEach(function (r) {
@@ -24529,10 +24529,10 @@ var MonitorEO = (function () {
 			.combine(ee.Reducer.min(), '', true).combine(ee.Reducer.percentile([5, 50, 95]), '', true)
 			.combine(ee.Reducer.max(), '', true);
 		if (s) {
-			var total = (whereMask(s, regions.geometry(), scale) || ee.Image(1)).rename('total');
+			var total = (whereMask(s, regions.geometry()) || ee.Image(1)).rename('total');
 			regions = regions.map(function (f) {
 				return ee.Feature(f).set('total_count', total.reduceRegion(withGrid({reducer: red, tileScale: 4, maxPixels: 1e13,
-					geometry: ee.Feature(f).geometry()}, gridArgs(entry, scale, crs, area))).get('count'));
+					geometry: ee.Feature(f).geometry()}, gridArgs(entry, scale, crs, area))).get('total_count'));
 			});
 		}
 		return ee.Image(value).rename('value').reduceRegions(withGrid({collection: regions, reducer: red, tileScale: 4},
@@ -32675,7 +32675,7 @@ var MonitorEO = (function () {
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
 			if (!counted) {
 				noteFewPixels(rows, e, scale);
-				mo.lowCoverageOf(m.s, rows);
+				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
 			}
 			show([ui.Label(name, {fontWeight: 'bold'}),
 				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {

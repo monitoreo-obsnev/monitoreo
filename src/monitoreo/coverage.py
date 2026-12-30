@@ -956,7 +956,8 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	best = {}
 	for r in covered:
 		best[name[id(r)]] = max(best.get(name[id(r)], 0), r['coverage'])
-	never_whole_warning(spec, best, least, default)
+	if not masks_are_data(spec, metric, stat):
+		never_whole_warning(spec, best, least, default)
 	if least is None:
 		return rows, []
 	end = dict(steps)

@@ -1131,7 +1131,7 @@ def item_table(tool, result, args=None):
 		named = any('mode_label' in r for r in rows)
 		cols = [('region', 'Region'), ('zone_label', 'Zone')] + [
 			('mode_label' if s == 'mode' and named else s, known.get('mode_label' if s == 'mode' and named else s)
-			 or _stat_label(s)) for s in result['stats']] + [('n_pixels', 'Pixels')]
+			 or _stat_label(s)) for s in result['stats']] + [('n_pixels', 'Pixels'), ('coverage', 'Coverage')]
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]

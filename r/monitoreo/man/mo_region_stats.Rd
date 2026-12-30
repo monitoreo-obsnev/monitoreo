@@ -188,7 +188,8 @@ majority class, the default, with mode_label: its code and name) and \code{"coun
 \value{
 A data.frame (region, with \code{zones} also zone, zone_label, zone_from and zone_to, the columns of
   \code{stats}: by default mean, std, cv, min, p5, p50, p95, max, and with \code{zones} p25 and p75 too; and
-  n_pixels) with the attributes title, unit (of the map; cv is in \%), scale, references and credits (see
+  n_pixels, and without \code{zones} coverage: the fraction of the pixels with data, with a warning under a half) with the
+  attributes title, unit (of the map; cv is in \%), scale, references and credits (see
   \code{mo_references()}) and, with the zones of classes, empty_zones (a data.frame: region, zone, zone_label).
 }
 \description{
