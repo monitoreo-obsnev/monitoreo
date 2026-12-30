@@ -76,6 +76,7 @@ test_that("boxes and points with a name", {
   expect_equal(boxes, list(boxes = list("Casa de Campo" = list(1, 2, 3, 4), Coca = list(5, 6, 7, 8))))
   expect_equal(mo_boxes(list("Casa de Campo" = c(1, 2, 3, 4), Coca = c(5, 6, 7, 8))), boxes)
   expect_error(mo_boxes(c(1, 2, 3, 4)), "with its name")
+  expect_error(mo_boxes(Coca = c(1, 2, 3, 4), Coca = c(5, 6, 7, 8)), "name of its own")
 })
 
 test_that("references", {

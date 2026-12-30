@@ -1305,7 +1305,7 @@ def _region_text(region, names):
 		return '; '.join(f'Watershed {c} of HydroBASINS{up}' for c in areas.basin_ids(region['basin_id']))
 	if 'bbox' in region:
 		return _named_text(region, _box_text(region['bbox']))
-	if 'boxes' in region:
+	if region.get('boxes') is not None:
 		return '; '.join(_named_text({'name': name}, _box_text(box)) for name, box in region['boxes'].items())
 	if 'point' in region:
 		lon, lat = region['point']

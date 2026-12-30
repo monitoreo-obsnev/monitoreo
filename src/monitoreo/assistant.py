@@ -1435,7 +1435,8 @@ def key_figures(item, lang='en'):
 
 # units whose zero is a convention (a temperature, a day of the year) or that are a percentage already: the change of a
 # value in them has no percentage of its own
-NO_PERCENT = re.compile(r'°C|°F|%|day of (the )?year|\bdoy\b|°$', re.I)
+# (those of the data of Earth Engine outside the catalog are in UDUNITS: degC, Celsius, degree)
+NO_PERCENT = re.compile(r'°C|°F|%|percent|day of (the )?year|\bdoy\b|°$|\bdeg|celsius|fahrenheit', re.I)
 
 
 def comparison_figures(item, lang='en'):
@@ -2564,6 +2565,9 @@ class Assistant:
 			args = self.with_layer(args)
 			if name in RESULTS + TOLD + TASKS and not self.cloud():
 				args = open_end(args, self.said())
+			region = args.get('region')
+			if isinstance(region, dict) and any(region.get(k) is not None for k in ('boxes',) + areas.NAMED_KEYS):
+				areas.check(region)  # rectangles badly written: the model corrects them, before their title is made
 		except ValueError as e:
 			self._tool_message(name, f'Error: {e}.')
 			return

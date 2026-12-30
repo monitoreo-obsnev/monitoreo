@@ -1101,6 +1101,7 @@ mo_boxes <- function(...) {
   if (!length(boxes) || is.null(names(boxes)) || any(!nzchar(names(boxes)))) {
     stop("give each box with its name: mo_boxes(\"Casa de Campo\" = c(west, south, east, north), Coca = c(...))")
   }
+  if (anyDuplicated(trimws(names(boxes)))) stop("each box has a name of its own: two of them have the same")
   list(boxes = lapply(boxes, function(b) as.list(as.numeric(b))))
 }
 #' @rdname regions

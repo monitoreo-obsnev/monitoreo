@@ -95,7 +95,8 @@ def test_the_key_figures_of_a_comparison():
 
 
 def test_the_percentage_only_with_a_true_zero():
-	for item in (compared(row(a=10, b=12), unit='°C'), compared(row(a=-0.2, b=0.1)), compared(row(a=0, b=0.1))):
+	for item in (compared(row(a=10, b=12), unit='°C'), compared(row(a=10, b=12), unit='degC'),
+	             compared(row(a=10, b=12), unit='Celsius'), compared(row(a=-0.2, b=0.1)), compared(row(a=0, b=0.1))):
 		text = assistant.key_figures(item)
 		assert 'difference' in text and '%' not in text, text
 	assert '(+20.0 %)' in assistant.key_figures(compared(row(a=10, b=12), unit='mm'))
@@ -165,6 +166,16 @@ def test_no_notice_with_the_same_pixel_or_another_computation(ready):
 	assert not warned(ready, 'Casa de Campo', CASA)
 	assert not warned(ready, 'Coca', COCA, scale=10)
 	assert not warned(ready, 'Coca', COCA, start='2017-06-01')  # another period: not the same computation
+
+
+@pytest.mark.parametrize('region', [{'boxes': [CASA, COCA]}, {'boxes': {'Coca': [1, 2, 3]}}, {'bbox': [1, 2, 3]}])
+def test_the_model_corrects_a_region_badly_written(ready, region):
+	events, told = run(ready, 'time_series', region=region, **SERIES)
+	assert told.startswith('Error: ') and not ready.results and not events
+
+
+def test_a_region_with_an_empty_key():
+	assert report.region_text({'point': [1, 2], 'boxes': None}).startswith('Pixel at')
 
 
 # The recovery table in Spanish --------------------------------------------------------------------------------------
