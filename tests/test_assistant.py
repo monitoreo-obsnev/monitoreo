@@ -3730,3 +3730,10 @@ def test_the_map_beside_the_totals_of_the_months_has_whole_steps(step, start, en
 	steps = timeseries.bins(services.make_spec('PRECIP', 'ERA5-Land', start, end, metric='sum'), step)
 	assert (m['start'], m['end']) == (first, last)
 	assert first in [a for a, _ in steps]
+
+
+def test_the_other_tools_are_named_in_spanish_too():
+	with open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8') as f:
+		page = f.read()
+	for _, name, what, _url in assistant.OTHER_TOOLS + assistant.ON_FILES + [assistant.LANDTRENDR]:
+		assert f"'{name}':" in page and f"'{what}':" in page, (name, what)

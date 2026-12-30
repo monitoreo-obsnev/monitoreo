@@ -264,7 +264,7 @@ LANDTRENDR = (  # only for the small models: the big ones have breaks_map
 	r'landtrendr|land trendr|(que|en que|cual) (ano|fecha)\W.{0,60}(cada (pixel|sitio|lugar|zona)|mapa)|'
 	r'(mapa|map)\W.{0,40}\b(ano|year|date|fecha)\b.{0,30}(cambi|caida|perdid|descenso|change|drop|loss|fall|decrease)|'
 	r'(when|which year|what year)\W.{0,60}each (pixel|place|site)',
-	'the command line (or the QGIS plugin, or the Python or R package)',
+	'the command line (or the QGIS plugin, the Earth Engine app, or the Python or R package)',
 	'mapping when and how much each pixel changed, with LandTrendr (monitoreo breaks-map)',
 	WIKI + 'Concepts#the-greatest-change-of-each-pixel-landtrendr')
 LABELS = {'manual': 'Looking in the manual of MonitorEO', 'read_document': 'Reading the document «{document}»',

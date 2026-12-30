@@ -860,7 +860,7 @@ contar las imágenes y las observaciones válidas (`image_count`). Ver
 
 Pide el año en que cambió cada sitio: «Mapa del año de la mayor caída del LSWI de Landsat en los bosques de la Sierra de
 Baza, veranos de 1985 a 2025». El asistente hace el mapa con LandTrendr (`breaks_map`), coloreado por el primer año del
-cambio y gris donde no hay ninguno, y dice los años con más hectáreas, los cambios bruscos (3 años como mucho: un
+cambio y sin color donde no hay ninguno, y dice los años con más hectáreas, los cambios bruscos (3 años como mucho: un
 incendio, una corta) aparte de los graduales. Pide «solo los cambios bruscos», «el último cambio» o «los de 2012 a 2020»
 para otro cambio de cada píxel. Elige un cambio mínimo y te dice cuál: sin él, el mapa muestra también el ruido. Un año
 como 2011-2013 quiere decir que no hay imágenes entre ellos. Ver

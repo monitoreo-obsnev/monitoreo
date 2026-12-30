@@ -5814,7 +5814,7 @@ var MonitorEO = (function () {
 				'recovery allowed refused every model with a vertex. With a fast recovery (a shrubland after a fire) set the recovery ' +
 				'threshold to 1; with few years, the p-value to 0.1.');
 		}
-		if (found && found.in_a_gap_ha > 0) {
+		if (found && found.in_a_gap_ha > 0 && found.in_a_gap_ha >= 0.01 * found.ha) {  // as services.breaks_map
 			var part = Math.max(1, Math.round(100 * found.in_a_gap_ha / found.ha));
 			var most = found.starts.filter(function (r) { return r.years.indexOf('-') > 0; }).sort(function (a, b) {
 				return b.ha - a.ha;

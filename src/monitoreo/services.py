@@ -2345,7 +2345,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	                                default=str)}
 	_write_bands(path, got, gt, proj, meta)
 	summary = breaks.summary(got, counts, areas.pixel_ha(grid))
-	if summary['in_a_gap']:
+	if summary['in_a_gap'] and summary['in_a_gap'] >= 0.01 * summary['pixels']:  # a few pixels: only in the summary
 		gaps = [(r['years'], r['pixels']) for r in summary['starts'] if '-' in r['years']]
 		top = ', '.join(y for y, _ in sorted(gaps, key=lambda x: -x[1])[:3])
 		coverage._warn(f"the year of the change of {summary['in_a_gap']} pixels ({100 * summary['in_a_gap'] / summary['pixels']:.0f} "
