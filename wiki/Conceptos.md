@@ -2910,7 +2910,8 @@ Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `othe
   datos) y sus años con datos (`n_reference` y `n_other`). Con `step='annual'` la gráfica dibuja el **valor de cada año**
   como un punto del color de su periodo y la media de cada periodo como una línea (un panel por región), para ver si la
   diferencia sale de lo que varían los años. Es una descripción, no una prueba: con pocos años, la desviación típica es
-  muy incierta, y los años seguidos no suelen ser independientes.
+  muy incierta, y los años seguidos no suelen ser independientes. Los polígonos con el mismo nombre se numeran desde el
+  segundo («parcela (2)»).
 - **En mapa** (`compare_map`, `download_comparison`): la variable agregada en el tiempo (como en los mapas) en
   cada periodo y su diferencia; el GeoTIFF tiene las bandas `difference`, `reference` y `other`.
 

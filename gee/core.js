@@ -5966,6 +5966,17 @@ var MonitorEO = (function () {
 		return rows;
 	}
 
+	// The ROWS of a series with the features of the same name numbered from the second one, as services.compare_series
+	function numbered(rows) {
+		var seen = {};
+		return rows.map(function (r) {
+			var k = JSON.stringify([r.region, r.date]);
+			seen[k] = (seen[k] || 0) + 1;
+			if (seen[k] > 1) r.region = r.region + ' (' + seen[k] + ')';
+			return r;
+		});
+	}
+
 	// trends.profile
 	function profile(reference, other) {
 		function means(rows) {
@@ -8433,7 +8444,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
+		sen: sen, trendRows: trendRows, withParts: withParts, numbered: numbered, profile: profile,
+		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,

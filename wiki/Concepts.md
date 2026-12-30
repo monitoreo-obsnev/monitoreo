@@ -2858,7 +2858,7 @@ A **reference period** (`start` to `end`) and **the other period** (`other_start
   `step='annual'` the chart draws the **value of each year** as a point of the colour of its period and the mean of each
   period as a line (a panel per region), to see whether the difference goes beyond the variation between years. It is a
   description, not a test: with few years the standard deviation is very unsure, and consecutive years are often not
-  independent.
+  independent. Features of the same name are numbered from the second one («plot (2)»).
 - **In map** (`compare_map`, `download_comparison`): the variable aggregated over time (as in the maps) in each period
   and their difference; the GeoTIFF has the bands `difference`, `reference` and `other`.
 - **In standardized anomalies** (`z=True` in `compare_map` and `download_comparison`; the box **In standardized

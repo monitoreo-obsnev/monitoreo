@@ -129,6 +129,14 @@ MO.chart = (() => {
 			.replace(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/, (m) => MO.MONTHS[EN_SHORT.indexOf(m)]);
 	}
 	const views = [];
+	let titleChars = 160;  // the characters of a line of the title of the chart being drawn, in the width of its card
+	// TEXT in lines of titleChars at most: Vega does not wrap the titles, which cut or widened a narrow chart
+	const inLines = (text) => String(text).split(' ').reduce((lines, w) => {
+		const last = lines.length - 1;
+		if (last >= 0 && (lines[last] + ' ' + w).length <= titleChars) lines[last] += ' ' + w;
+		else lines.push(w);
+		return lines;
+	}, []);
 	let narrow = false;  // the chart being drawn is narrow (a phone): shorter labels, one column of legend
 	const monthLabel = () => narrow ? 'upper(slice(datum.label, 0, 1))' : 'slice(datum.label, 0, 3)';
 
@@ -455,6 +463,12 @@ MO.chart = (() => {
 		const names = {reference: a, other: b};
 		const years = (result.yearly || []).filter((y) => y.region === r.region && names[y.period] && Number.isFinite(y.value))
 			.map((y) => ({...y, name: names[y.period]}));
+		// all the years of its means, or none (an answer cut to its first rows): a line over some of them would mislead
+		const whole = ['reference', 'other'].every((p) => !Number.isFinite(r[p]) ||
+			years.filter((y) => y.period === p).length === (Number.isFinite(r[`n_${p}`]) ? r[`n_${p}`] : NaN));
+		const seen = (p) => new Set(years.filter((y) => y.period === p).map((y) => y.year));
+		const first = seen('reference'), second = seen('other');  // periods that overlap: the points of a year side by side
+		for (const y of years) y.at = y.year + (first.has(y.year) && second.has(y.year) ? (y.period === 'other' ? 0.12 : -0.12) : 0);
 		const means = ['reference', 'other'].filter((p) => Number.isFinite(r[p])).map((p) => {
 			const own = years.filter((y) => y.period === p).map((y) => y.year);
 			const sd = Number.isFinite(r[`std_${p}`]) ? r[`std_${p}`] : null;
@@ -472,16 +486,18 @@ MO.chart = (() => {
 			(Number.isFinite(r.difference) && result.unit && !UNITLESS.test(String(result.unit)) ? ` ${result.unit}` : ''),
 			fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2'), offset: 10};
 		const size = {height: 280, width: 'container', title};
-		if (!years.length) {
+		if (!whole || !years.length) {
 			const x = {field: 'name', type: 'ordinal', sort: [a, b], title: null, axis: {labelAngle: 0}};
 			if (means.some((m) => m.sd !== null)) title.text += L('. Lines: ± 1 standard deviation between years',
 				'. Líneas: ± 1 desviación típica entre años');
+			title.text = inLines(title.text);
 			return {...size, data: {values: means}, layer: [
 				{transform: [{filter: 'datum.sd !== null'}], mark: {type: 'rule', strokeWidth: 2},
 					encoding: {x, y: y('low'), y2: {field: 'high'}, color, tooltip: about}},
 				{mark: {type: 'point', filled: true, size: 90, opacity: 1}, encoding: {x, y: y('mean'), color, shape, tooltip: about}},
 			]};
 		}
+		title.text = inLines(title.text);
 		const all = means.flatMap((m) => [m.from, m.to]);
 		const x = (field) => ({field, type: 'quantitative', title: null, scale: {domain: [Math.min(...all) - 0.1, Math.max(...all) + 0.1],
 			nice: false, zero: false}, axis: {format: 'd', tickMinStep: 1, labelOverlap: true}});
@@ -489,11 +505,11 @@ MO.chart = (() => {
 		return {...size, layer: [
 			{data: {values: means}, mark: {type: 'rule', strokeWidth: 2.5}, encoding: {x: x('from'), x2: {field: 'to'}, y: y('mean'),
 				color, tooltip: about}},
-			{data: {values: years}, mark: {type: 'point', filled: true, size: 80, opacity: 1}, encoding: {x: x('year'), y: y('value'),
+			{data: {values: years}, mark: {type: 'point', filled: true, size: 80, opacity: 1}, encoding: {x: x('at'), y: y('value'),
 				color, shape, tooltip: [{field: 'year', title: COLUMNS.year}, {field: 'name', title: L('Period', 'Periodo')},
 					{field: 'value', title: COLUMNS.value, format: '.4~g'}]}},
 			...(low.length ? [{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), size: 80, strokeWidth: 1.5,
-				opacity: 1}, encoding: {x: x('year'), y: y('value'), color, shape}}] : []),
+				opacity: 1}, encoding: {x: x('at'), y: y('value'), color, shape}}] : []),
 		]};
 	}
 
@@ -521,7 +537,7 @@ MO.chart = (() => {
 					{mark: {type: 'point', filled: true, size: 55, opacity: 1}, encoding: {x, y: {field: 'value', type: 'quantitative'}, color, tooltip}},
 				]},
 				{data: {values: rows}, height: 120, width: 'container',
-					title: {text: L(`Difference: ${b} minus ${a}`, `Diferencia: ${b} menos ${a}`), fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
+					title: {text: inLines(L(`Difference: ${b} minus ${a}`, `Diferencia: ${b} menos ${a}`)), fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
 					layer: [
 						{mark: {type: 'bar', width: {band: 0.6}, color: MO.css('--ink-2')},
 							encoding: {x, y: {field: 'difference', type: 'quantitative', title: result.unit || result.call?.args?.variable || null},
@@ -944,7 +960,9 @@ MO.chart = (() => {
 			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
 				kind === 'comparison' && subset.length === 1 && (result.yearly || []).some((r) => r.region === subset[0].region && hollow(r)));
 			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial));
-			narrow = (box.clientWidth || container.clientWidth) < 520;
+			const room = box.clientWidth || container.clientWidth;
+			narrow = room < 520;
+			titleChars = Math.max(20, Math.floor((room - 60) / 7));
 			const parts = new Set(subset.map((r) => r.key)).size;
 			if (kind === 'series') return embed(box, seriesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'trends' && parts > 1) return embed(box, trendsSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);

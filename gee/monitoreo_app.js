@@ -25728,6 +25728,17 @@ var MonitorEO = (function () {
 		return rows;
 	}
 
+	// The ROWS of a series with the features of the same name numbered from the second one, as services.compare_series
+	function numbered(rows) {
+		var seen = {};
+		return rows.map(function (r) {
+			var k = JSON.stringify([r.region, r.date]);
+			seen[k] = (seen[k] || 0) + 1;
+			if (seen[k] > 1) r.region = r.region + ' (' + seen[k] + ')';
+			return r;
+		});
+	}
+
 	// trends.profile
 	function profile(reference, other) {
 		function means(rows) {
@@ -28195,7 +28206,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
+		sen: sen, trendRows: trendRows, withParts: withParts, numbered: numbered, profile: profile,
+		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
@@ -32576,12 +32588,18 @@ var MonitorEO = (function () {
 			names[0] + ', ' + t('periodMean'), names[1] + ', ' + t('periodMean')].map(function (x, i) {
 			return {id: 'c' + i, label: x, type: 'number'};
 		}));
-		var data = Object.keys(years).sort().map(function (y) {
-			return {c: [{v: y}].concat(years[y].map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
+		var found = Object.keys(years).map(Number), shared = false, all = [];
+		for (var y = Math.min.apply(null, found); y <= Math.max.apply(null, found); y++) {  // those between the periods too
+			all.push(y);
+			var v = years[y] || [null, null];
+			if (v[0] !== null && v[1] !== null) shared = true;
+		}
+		var data = all.map(function (y) {
+			return {c: [{v: String(y)}].concat((years[y] || [null, null, null, null]).map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 			vAxis: {title: axisTitle(e, state.stepMetric, state.stat)}, legend: {position: 'bottom'},
-			series: {0: {color: '#1f77b4', lineWidth: 0, pointSize: 7, pointShape: 'circle'},
+			series: {0: {color: '#1f77b4', lineWidth: 0, pointSize: shared ? 12 : 7, pointShape: 'circle'},
 				1: {color: '#d62728', lineWidth: 0, pointSize: 7, pointShape: 'square'},
 				2: {color: '#1f77b4', lineWidth: 2, pointSize: 0},
 				3: {color: '#d62728', lineWidth: 2, lineDashStyle: [6, 3], pointSize: 0}}});
@@ -32599,6 +32617,8 @@ var MonitorEO = (function () {
 		var id = start();
 		seasonalSeries(a, step, state.stepMetric, id, function (ra, scale) {
 			seasonalSeries(b, step, state.stepMetric, id, function (rb) {
+				ra = mo.numbered(ra);
+				rb = mo.numbered(rb);
 				var prof = mo.profile(ra, rb);
 				prof.forEach(function (r) {
 					r.key = mo.partKey(step, r.part);
@@ -32630,8 +32650,9 @@ var MonitorEO = (function () {
 						pointShape: 'square'};
 				});
 				// a single part (the annual step) would be two lone points: the years instead, a chart per region
-				var charts = parts.length === 1 ? regions.map(function (g) {
-					return yearsChart(g, ra, rb, byKey[g + '|' + parts[0]], names, regions.length > 1 ? g + ' \u00b7 ' + name : name,
+				var own = prof.map(function (r) { return r.part; }).filter(function (p, i, ps) { return ps.indexOf(p) === i; });
+				var charts = own.length === 1 ? regions.map(function (g) {
+					return yearsChart(g, ra, rb, byKey[g + '|' + own[0]], names, regions.length > 1 ? g + ' \u00b7 ' + name : name,
 						e);
 				}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 					vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},

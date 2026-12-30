@@ -4324,6 +4324,11 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	for rows, name in ((ref_rows, 'reference'), (oth_rows, 'other')):
 		for r in rows:
 			r['period'] = name
+		seen = {}  # the features of the same name, numbered from the second one (as in anomalies): each with its years
+		for r in rows:
+			k = seen[(r['region'], r['date'])] = seen.get((r['region'], r['date']), 0) + 1
+			if k > 1:
+				r['region'] = f"{r['region']} ({k})"
 	profile = trends.profile(ref_rows, oth_rows)
 	for r in profile:
 		r['key'], r['label'] = trends.part_key(step, r['part']), trends.part_label(step, r['part'])

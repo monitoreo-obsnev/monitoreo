@@ -233,6 +233,12 @@ def comparison_png(profile, labels, path=None, title=None, ylabel=None, names=('
 	return _png(fig, path)
 
 
+def _short(name, most):
+	"""NAME in at most MOST characters: its beginning and its end, where names tell each other apart."""
+	name = str(name)
+	return name if len(name) <= most else f'{name[:most - most // 3 - 1].rstrip()}…{name[-(most // 3):].lstrip()}'
+
+
 COMPARISON_PANELS = 24  # regions drawn at most in the comparison of a single part, a panel each
 
 
@@ -258,20 +264,23 @@ def _comparison_years(profile, rows, regions, path, title, ylabel, names, width,
 			ax.set_visible(False)
 			continue
 		mean = next(r for r in profile if r['region'] == regions[i])
-		for period, color, marker, style in look:
+		used = [{r['year'] for r in rows if r['region'] == regions[i] and r['period'] == p[0] and r.get('value') is not None}
+		        for p in look]
+		both = used[0] & used[1]  # periods that overlap: the points of a year in both, one beside the other
+		for (period, color, marker, style), aside in zip(look, (-0.12, 0.12)):
 			mine = [r for r in rows if r['region'] == regions[i] and r['period'] == period and r.get('value') is not None]
 			if not mine:
 				continue
 			years = [r['year'] for r in mine]
-			ax.plot(years, [r['value'] for r in mine], color=color, linestyle='none', marker=marker, ms=6)
-			low |= _hollow(ax, mine, lambda r: r['year'], color, 6)
+			ax.plot([y + aside * (y in both) for y in years], [r['value'] for r in mine], color=color, linestyle='none', marker=marker, ms=6)
+			low |= _hollow(ax, mine, lambda r, by=aside: r['year'] + by * (r['year'] in both), color, 6)
 			if mean[period] is not None:
 				ends = (min(years) - 0.4, max(years) + 0.4)
 				ax.plot(ends, [mean[period]] * 2, style, color=color, lw=1.6, zorder=1)
 				ax.annotate(f'{mean[period]:.4g}', (ends[1], mean[period]), textcoords='offset points', xytext=(3, 3),
 				            fontsize=8, color=color, zorder=6, path_effects=[withStroke(linewidth=3, foreground='white')])
 		if len(regions) > 1:
-			ax.set_title(str(regions[i]), fontsize=9, loc='left')
+			ax.set_title(_short(regions[i], 130 // cols), fontsize=9, loc='left')
 		if ylabel and i % cols == 0:
 			ax.set_ylabel(ylabel)
 		if i + cols >= len(regions):  # the last panel of its column
@@ -584,6 +593,7 @@ def recovery_png(affected, difference, event, path=None, title=None, ylabel=None
 	given."""
 	from matplotlib.figure import Figure
 
+	names = [_short(name, 45) for name in names]  # of the legend: the title and the table have them whole
 	panels = 2 if difference else 1
 	fig = Figure(figsize=(10, 7 if panels == 2 else 5), dpi=dpi)
 	axes = fig.subplots(panels, 1, sharex=True, squeeze=False, gridspec_kw={'height_ratios': [3, 2][:panels]})[:, 0]
@@ -685,7 +695,7 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 		s = (m or {}).get('_series') or {}
 		values = s.get('deseasonalized') if s.get('deseasonalized') is not None else s.get('values')
 		if s.get('dates') and values is not None:
-			ax.plot(s['dates'], values, lw=1.1, label=label)
+			ax.plot(s['dates'], values, lw=1.1, label=_short(label, 90))
 	ax.axhline(0, color='#bbbbbb', lw=0.8)
 	ax.axvline(event, color='black', lw=1.5)
 	ax.set_ylabel(f'difference, {ylabel}' if ylabel else 'difference')

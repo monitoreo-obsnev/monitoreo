@@ -264,7 +264,7 @@ def test_the_viewer_without_the_call_draws_the_means_and_their_deviation(compare
 	assert sd['mark']['type'] == 'rule' and mean['mark']['type'] == 'point'
 	low = sd['data']['values'][0] if 'data' in sd else spec['data']['values'][0]
 	assert low['low'] == pytest.approx(0.445 - statistics.stdev([0.42, 0.47, 0.44, 0.45]), abs=1e-3)
-	assert 'standard deviation between years' in spec['title']['text']
+	assert 'standard deviation between years' in ' '.join(spec['title']['text'])
 
 
 @node
@@ -413,3 +413,77 @@ def test_the_app_draws_the_years_of_an_annual_comparison():
 	assert [r[1] for r in out['recovery']['annual']['rows']] == [r['value'] for r in years]
 	assert out['recovery']['monthly']['cols'][1:4] == ['affected', 'affected, without seasonality',
 	                                                   'affected, trend (STL)']
+
+
+# what the independent review of the change found -------------------------------------------------------------------
+
+def _answer(monkeypatch, tmp_path, regions):
+	"""The answer of compare_series of the MCP server over REGIONS regions, without Earth Engine, and its log."""
+	def series(spec, _, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kw):
+		return [{'region': f'park {i:02d}', 'date': s[0], 'value': VALUES[int(str(s[0])[:4])], 'n_pixels': 5, 'n_images': 9,
+		         'coverage': 1.0} for i in range(regions) for s in steps], scale or 60.0
+	monkeypatch.setattr(services.timeseries, 'series', series)
+	monkeypatch.setattr(mcp_server, 'OUTPUT', str(tmp_path / 'mcp'))
+	monkeypatch.setattr(mcp_server, '_ready', lambda: None)
+	return json.loads(mcp_server.compare_series(**CALL)[0])
+
+
+def test_the_mcp_server_gives_whole_regions_and_keeps_the_years_in_its_log(compared, monkeypatch, tmp_path):
+	few = _answer(monkeypatch, tmp_path, 1)
+	assert len(few['rows']) == 8 and 'note' not in few
+	# the report of its file, whose years are only in the log
+	spec = {'title': 'x', 'summary': 'y', 'region': {'name': 'z'}, 'results': [{'file': few['csv']}]}
+	folder = tmp_path / 'report'
+	folder.mkdir()
+	rep = publish.build(spec, 'report', str(tmp_path), [str(tmp_path / 'mcp')],
+	                    publish.calls_log(str(tmp_path / 'mcp')), str(folder))
+	assert len(rep['results'][0]['yearly']) == 8
+	many = _answer(monkeypatch, tmp_path, 60)  # 480 values
+	found = {}
+	for r in many['rows']:
+		found[r['region']] = found.get(r['region'], 0) + 1
+	assert set(found.values()) == {8} and len(found) == mcp_server.MAX_ROWS_SHOWN // 8
+	assert f'the first {len(found)} of 60 regions' in many['note'] and len(many['comparison']) == 60
+
+
+@node
+def test_the_viewer_never_draws_a_part_of_the_years(compared, tmp_path):
+	result, text = _published(tmp_path, CALL)
+	spec, = _viewer(dict(result, yearly=[y for y in result['yearly'] if y['year'] != 2024]), text)['specs']
+	assert 'standard deviation' in ' '.join(spec['title']['text'])  # the means and their deviation instead
+
+
+def test_the_features_of_the_same_name_are_not_years_of_each_other(monkeypatch, compared):
+	def series(spec, regions, *a, steps=None, scale=None, **kw):
+		return [{'region': 'plot', 'date': s[0], 'value': v, 'n_pixels': 5, 'n_images': 9, 'coverage': 1.0}
+		        for v in (0.2, 0.6) for s in steps], 60.0
+	monkeypatch.setattr(services.timeseries, 'series', series)
+	profile = services.compare_series(**CALL)['profile']
+	assert [(r['region'], r['reference'], r['n_reference']) for r in profile] == [
+		('plot', pytest.approx(0.2), 4), ('plot (2)', pytest.approx(0.6), 4)]
+	assert all(r['std_reference'] == pytest.approx(0) for r in profile)
+
+
+def test_the_long_names_fit_in_the_charts(figures):
+	from matplotlib.backends.backend_agg import FigureCanvasAgg
+	a, c, d, event = _recovery('annual')
+	names = ('Zona quemada del incendio de Lanjarón, ladera sur, pinar de repoblación, parcela ' + x * 12 for x in 'ab')
+	charts.recovery_png(a, d, event, names=tuple(names), control=c, annual=True)
+	fig = figures[-1]
+	box = fig.legends[0].get_window_extent(FigureCanvasAgg(fig).get_renderer())
+	assert box.x0 >= 0 and box.x1 <= fig.bbox.width
+	rows = [r for i in range(10) for r in _rows('Rodal de encinar del Parque Nacional de Sierra Nevada, vertiente sur, ' * 2 + str(i))]
+	charts.comparison_png(_profile(rows), {0: 'year'}, rows=rows)
+	fig = figures[-1]
+	renderer = FigureCanvasAgg(fig).get_renderer()
+	fig.canvas.draw()
+	top = [ax._left_title.get_window_extent(renderer) for ax in fig.axes[:3]]
+	assert top[0].x1 < top[1].x0 and top[1].x1 < top[2].x0
+	assert fig.axes[0].get_title(loc='left').endswith('0')  # what tells them apart
+
+
+def test_the_year_in_both_periods_has_its_two_points_in_sight(figures):
+	rows = [r for r in _rows() if r['value'] is not None] + [dict(_rows()[3], period='other')]
+	charts.comparison_png(_profile(rows), {0: 'year'}, rows=rows)
+	xs = [list(line.get_xdata()) for line in figures[-1].axes[0].lines if line.get_linestyle() == 'None']
+	assert xs[0][-1] == pytest.approx(2019.88) and pytest.approx(2020.12) in xs[1] and xs[0][0] == 2017

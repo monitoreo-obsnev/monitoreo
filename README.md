@@ -146,6 +146,7 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): With the page in Spanish, the dates of the maps, the line of each result and the name of the model are in Spanish.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): The comparison of two periods with an annual step draws the value of each year, a point of the colour of its period, and the mean of each period as a line, instead of two lone points.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer**: The comparison of two periods has the standard deviation between the years of each period, in its CSV and its table (`std_reference` and `std_other`).
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The comparison of two periods numbers the features of the same name, instead of averaging them as if they were one.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The legend of the chart of the recovery is under it, not over its lines.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The chart of the recovery with an annual step has one line of the affected area, the value of each year, instead of three: there is no seasonality to take out.
 - **QGIS plugin** (fix): The chart of the recovery takes the season and the direction of the change chosen, as its table did.
