@@ -23,6 +23,13 @@ set_project`, los de la CLI de Google Cloud, el `ee-<usuario>` que crea el regis
 si uno de ellos tiene activada la API Resource Manager, todos), cada uno comprobado en Earth Engine sin calcular: si no
 está el tuyo, dalo igualmente ([Cuenta de Earth Engine](Cuenta-de-Earth-Engine#3-tu-proyecto-en-monitoreo)).
 
+En una tarea programada (cron, launchd, el Programador de tareas de Windows), que no activa el entorno de conda, llama a
+su `monitoreo` por la ruta completa: encuentra solo los datos de GDAL y PROJ.
+
+```bash
+0 6 1 * * ~/miniforge3/envs/monitoreo/bin/monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389012}' --start 2026-06-01 --end 2026-06-30 --out ~/ndvi.tif
+```
+
 Las regiones se escriben como JSON entre comillas simples (ver [Conceptos](Conceptos#regiones)):
 `'{"wdpa_id": 389012}'`, `'{"bbox": [-6.6, 36.8, -6.2, 37.2]}'`, `'{"file": "zonas.gpkg", "name_field": "nombre"}'`.
 Un bioma de RESOLVE 2017 es `'{"biome_id": 12}'` (de 1 a 14, o 99, Roca y hielo; `monitoreo classes BIOME` los lista)

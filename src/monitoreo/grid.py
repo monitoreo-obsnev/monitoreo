@@ -115,26 +115,27 @@ def download(image, grid, path, tile=512, workers=8, nodata=NODATA, progress=Non
 	"""Download the first band of IMAGE (or its bands BANDS, a list of names) on GRID as a float32 GeoTIFF at PATH
 	(NoData = NODATA; the bands keep their names as descriptions), in tiles of TILE pixels computed by WORKERS
 	threads. PROGRESS(done, total) is called after each tile. The file is written as PATH.part.tif and renamed when
-	complete. Needs GDAL."""
+	complete, or removed if anything fails. Needs GDAL."""
 	from osgeo import gdal
 	gdal.UseExceptions()
 	img = ee.Image(image).select(list(bands) if bands else [0]).toFloat().unmask(nodata, False)
 	part = path + '.part.tif'
 	drv = gdal.GetDriverByName('GTiff')
-	ds = drv.Create(part, grid.width, grid.height, len(bands) if bands else 1, gdal.GDT_Float32,
-	                ['COMPRESS=DEFLATE', 'PREDICTOR=3', 'TILED=YES', 'BIGTIFF=IF_SAFER', 'INTERLEAVE=BAND'])
-	ds.SetGeoTransform(grid.geotransform)
-	ds.SetProjection(areas.srs_of(grid.crs).ExportToWkt())
-	for i in range(ds.RasterCount):
-		b = ds.GetRasterBand(i + 1)
-		b.SetNoDataValue(nodata)
-		if bands:
-			b.SetDescription(str(bands[i]))
-	if metadata:
-		ds.SetMetadata({k: str(v) for k, v in metadata.items()})
 	tiles = grid.tiles(tile)
 	pool = cf.ThreadPoolExecutor(max_workers=workers)
+	ds = b = None
 	try:
+		ds = drv.Create(part, grid.width, grid.height, len(bands) if bands else 1, gdal.GDT_Float32,
+		                ['COMPRESS=DEFLATE', 'PREDICTOR=3', 'TILED=YES', 'BIGTIFF=IF_SAFER', 'INTERLEAVE=BAND'])
+		ds.SetGeoTransform(grid.geotransform)
+		ds.SetProjection(areas.srs_of(grid.crs).ExportToWkt())
+		for i in range(ds.RasterCount):
+			b = ds.GetRasterBand(i + 1)
+			b.SetNoDataValue(nodata)
+			if bands:
+				b.SetDescription(str(bands[i]))
+		if metadata:
+			ds.SetMetadata({k: str(v) for k, v in metadata.items()})
 		futures = {pool.submit(_compute, img, grid, t): t for t in tiles}
 		for i, fut in enumerate(cf.as_completed(futures), 1):
 			c, r, _, _ = futures[fut]
@@ -149,11 +150,11 @@ def download(image, grid, path, tile=512, workers=8, nodata=NODATA, progress=Non
 			except RuntimeError:  # no valid pixels
 				pass
 		ds.FlushCache()
-		ds = None
+		ds = b = None
 		os.replace(part, path)
 	except BaseException:
 		pool.shutdown(wait=False, cancel_futures=True)
-		ds = None
+		ds = b = None  # closed before it is removed (Windows)
 		if os.path.exists(part):
 			os.remove(part)
 		raise
