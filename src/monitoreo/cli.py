@@ -970,8 +970,8 @@ def _main(argv):
 	_source_options(p)
 	p.add_argument('--region', required=True, help='JSON dictionary of the area, e.g. \'{"file": "fire.gpkg"}\'')
 	p.add_argument('--where', help=WHERE_HELP)
-	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (with --season, as '
-	                                               'many complete seasons)')
+	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (an annual step: as '
+	                                               'many whole calendar years or, with --season, complete seasons)')
 	p.add_argument('--end', required=True)
 	p.add_argument('--event', required=True, help='date of the disturbance, YYYY-MM-DD')
 	p.add_argument('--season', nargs=2, metavar=('MM-DD', 'MM-DD'), help='only these days of each year, e.g. 07-01 09-30')
@@ -1045,8 +1045,8 @@ def _main(argv):
 	p.add_argument('--region', required=True, help='JSON dictionary with the affected area and the control as two '
 	                                                'features, e.g. \'{"file": "zones.gpkg", "name_field": "region"}\'')
 	p.add_argument('--where', help=WHERE_HELP)
-	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (with --season, as '
-	                                               'many complete seasons)')
+	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (an annual step: as '
+	                                               'many whole calendar years or, with --season, complete seasons)')
 	p.add_argument('--end', required=True)
 	_season_option(p)
 	p.add_argument('--event', required=True, help='date of the disturbance, YYYY-MM-DD')

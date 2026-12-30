@@ -2097,6 +2097,18 @@ def _short_reference(years, step=None, control=False, placebo=False):
 	        + ('' if control else ', and ring to see the metrics of the pixels without the disturbance'))
 
 
+def season_used(variable, sensor, season, ref=None):
+	"""The SEASON that the series of a VARIABLE of the catalog has: the one given or, without it, that of the snow melt-out
+	day (composite.MELT_SEASON, as make_spec does), whose years are not calendar years; None for the others."""
+	if season or (variable is None and ref is None):
+		return season or None
+	try:
+		e = catalog.find(variable, sensor, ref=ref)
+	except (KeyError, ValueError):  # make_spec says it better
+		return None
+	return list(composite.MELT_SEASON) if composite.is_melt(e.get('metric')) else None
+
+
 @_cited
 def recovery_map(region, variable=None, sensor=None, start=None, end=None, event=None, metric='median', season=None,
                  quality=None, resolution=None, crs='auto', reference_years=recovery.REFERENCE_YEARS,
@@ -2134,7 +2146,8 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
 		raise ValueError(f'recovery_map takes a season inside the calendar year (one value per year), not one across the '
 		                 f'new year ({season[0]} to {season[1]}): give, e.g., the months of one side of it')
-	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium, season)
+	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium,
+	                                                     season_used(variable, sensor, season, source.get('ref')))
 	if reference_years < RECOVERY_FEW_YEARS:
 		coverage._warn(_short_reference(reference_years, control=bool(ring)), coverage.RecoveryReferenceWarning)
 	ring_info = None
@@ -2612,7 +2625,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	event, which some extreme steps (a winter with snow) can turn: a note of the metrics tells when that median
 	disagrees with the direction given."""
 	check_stat(stat)  # before Earth Engine
-	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season)
+	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season if step != 'annual' else
+	                                                        season_used(variable, sensor, season, source.get('ref')))
 	direction = recovery.check_direction(direction)
 	pairs = _check_pairs(pairs, affected, control, ring)
 	if reference_years < RECOVERY_FEW_YEARS:
