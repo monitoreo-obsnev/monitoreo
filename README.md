@@ -169,6 +169,8 @@ Earth Engine app, which gives it its version and date.
 - **Assistant, Field app** (fix): The tables that the model writes in its answers are shown as tables, not as text with bars.
 - **Assistant** (fix): The table of the recovery, in the page and in the report, is all in Spanish when the assistant is.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery with an annual step and no season asks for whole calendar years before the event: a period that began on 31 December 2018 had a 2018 of one day in its reference. The error says the start that works.
+- **Results viewer** (fix): In the maps of `breaks_map`, the pixels without a detected change are grey, with their entry in the legend, and no longer have the colour of the first year. In every map, a pixel without a value in the layer shown is not painted, also on each side of the swipe.
+- **Results viewer** (fix): The years of a map are whole numbers (1986, not «≤ 1,990»), with colours of their own from the first to the last year with a change.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
