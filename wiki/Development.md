@@ -465,6 +465,9 @@ cover masks is the section `landcover` of `catalog.json` (`src/monitoreo/landcov
 in `gee/core.js`, copied to `gee/catalog.js` by `build.py`); `tests/test_landcover.py` checks it, without Earth Engine,
 and three cases of `tests/test_gee.py`, with it.
 
+`qgis/test_period_offline.py`, the same way, checks the button **Whole record** with every variable of the catalog and the
+search of the list **Variable**.
+
 `qgis/test_perimeter_offline.py`, the same way, checks the perimeter of the burned area in the group of the burn
 severity (**Perimeter**, **Burned from** and **smallest**, the RBR without a value refused, the layer of polygons,
 **Save perimeter…** and the layer chosen as the region). The computation is `fire.perimeter` (`burnPerimeter` in

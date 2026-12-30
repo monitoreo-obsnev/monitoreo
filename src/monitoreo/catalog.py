@@ -916,6 +916,22 @@ def name_key(name):
 DEFAULT_COLLECTIONS = {('ndwi', 'modis'): 'MODIS/061/MOD09A1'}
 
 
+# other names of the variables of the catalog: the same formula under another name in the literature. The normalized
+# difference of the near infrared and SWIR1 is the LSWI (Xiao et al. 2004) here, the NDMI of Wilson & Sader (2002,
+# https://doi.org/10.1016/S0034-4257(01)00318-2) and the NDII of Hardisky et al. (1983) (core.js: the same)
+OTHER_NAMES = {'NDMI': 'LSWI', 'NDII': 'LSWI'}
+
+
+def other_names(index):
+	"""The other names of the variable INDEX in the literature: ['NDMI', 'NDII'] of the LSWI."""
+	return [name for name, i in OTHER_NAMES.items() if name_key(i) == name_key(index)]
+
+
+def _named(name):
+	"""The variable of the catalog whose other name (OTHER_NAMES) is NAME, or None."""
+	return next((i for other, i in OTHER_NAMES.items() if name_key(other) == name_key(name)), None)
+
+
 def find(index, sensor=None, collection=None, ref=None):
 	"""Entry of the catalog of a variable: by REF, or by INDEX (e.g. 'NDVI') and SENSOR ('Sentinel-2', 'Landsat',
 	'Modis') and, when several collections have them (e.g. MOD13Q1 and MYD13Q1), COLLECTION. Without COLLECTION
@@ -933,7 +949,9 @@ def find(index, sensor=None, collection=None, ref=None):
 	if not matches:
 		options = sorted({f"{e['index']} ({e['sensor']})" for e in entries if low(e['index']) == low(index)})
 		near = [] if options else closest(index, sensor)
+		same = None if options else _named(index)
 		tell = f"Options: {', '.join(options)}" if options else \
+			f'It is the {same} of the catalog, the same formula with another name: {near[0]}' if same else \
 			(f"The closest ones: {'; '.join(near)}. For the others, see" if near else 'See') + \
 			' the list of variables (list_variables; command line: monitoreo list)'
 		given = (f' with sensor {sensor}' if sensor else '') + (f' and collection {collection}' if collection else '')
@@ -955,7 +973,13 @@ def closest(name, sensor=None, limit=5):
 	"""The variables closest to NAME, which is not one of the catalog, the closest first, at most LIMIT: ['Chl-a (Modis,
 	Sentinel-2): Chlorophyll-a concentration', ...]. Those with the words of NAME in their name, in English or in
 	Spanish, with or without accents and also with a typo ('Clorofila', 'clorofla', 'surface temperature'), or with a
-	similar index ('NVDI'); those of SENSOR first. [] if none is close."""
+	similar index ('NVDI'); those of SENSOR first. [] if none is close. Another name of a variable (OTHER_NAMES) gives
+	only that variable: the NDMI is the LSWI, and not the NDWI, however similar its letters."""
+	same = _named(name)
+	if same:
+		mine = [e for e in variables() if e['index'] == same]
+		sensors = ', '.join(dict.fromkeys(e['sensor'] for e in mine))
+		return [f"{same} ({sensors}): {mine[0].get('vname_en') or mine[0].get('vname')}"]
 	wanted = _words(name)
 	wanted = [w for w in wanted if len(w) > 1] or wanted  # 'clorofila a': the a alone says nothing
 	if not wanted:

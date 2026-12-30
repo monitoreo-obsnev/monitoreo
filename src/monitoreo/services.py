@@ -777,7 +777,8 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 	categorical and n_classes for a layer of class codes, see list_classes; circular for an angle, ASPECT, whose
 	conditions of where with min greater than max go across the north), optionally of one SENSOR (compared as
 	catalog.find does: 'merit hydro' and 'MERITHydro' are 'MERIT Hydro'), of one THEME (its key or its name) or with
-	TEXT in their variable or their name (in English or in Spanish, whatever LANG is)."""
+	TEXT in their variable, their name (in English or in Spanish, whatever LANG is) or their other names (other_names:
+	the NDMI and the NDII are the LSWI)."""
 	out = []
 	wanted = _theme(theme) if theme else None
 	for e in catalog.variables():
@@ -812,7 +813,10 @@ def list_variables(sensor=None, text=None, lang='en', theme=None):
 			row['harmonize'] = True  # Landsat 5 and 7 as Landsat 8 and 9: on by default, quality {'harmonize': False} off
 		if not sensors.no_view_zenith(e):  # the daily surface reflectance of MODIS: its default largest view zenith
 			row['view_zenith'] = sensors.VIEW_ZENITH_DEFAULT  # angle, quality {'view_zenith': 30} or false (off)
-		if text and str(text).lower() not in f"{row['variable']} {e['vname']} {e.get('vname_en', '')}".lower():
+		others = catalog.other_names(e['index'])
+		if others:
+			row['other_names'] = others  # the same formula under another name (LSWI: NDMI, NDII)
+		if text and str(text).lower() not in ' '.join([row['variable'], e['vname'], e.get('vname_en', ''), *others]).lower():
 			continue
 		out.append(row)
 	return out
@@ -3251,7 +3255,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	statistic) of each zone and its percentiles 25 and 75 (or else 5 and 95, if STATS has them and not those; with
 	neither, no band; its legend says which). The zones of a categorical layer (ECOREGION, BIOME) are its classes,
 	without breaks, e.g. {'variable': 'BIOME', 'sensor': 'RESOLVE'} (optionally 'classes', the codes of those to
-	keep): the rows of the classes with pixels in each feature (zone, its code; zone_label, its code and name).
+	keep): the rows of the classes with pixels in each feature (zone, its code; zone_label, its code and name); those
+	whose pixels have no value there (e.g. left out by a condition of where) are not rows, but in 'empty_zones'.
 	Those of a land cover map (see landcover_maps), {'landcover': 'CORINE', 'year': 2018} (its last year by default;
 	optionally 'classes', the broad land covers to keep, e.g. ['trees', 'built']), are its broad land covers: on pixels
 	more than twice as big as those of the map, the most frequent one of each pixel.
@@ -3260,7 +3265,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	So is an image of class codes given by its ID with categorical true (e.g. ESA/WorldCover/v200, band Map), without
 	the names of its classes (no mode_label).
 	{'rows': [{region, mean, std, cv, min, p5, p50, p95, max, n_pixels}], 'stats', 'scale', 'unit' (of the map: that of
-	cv is %), 'title', 'csv', 'chart'}."""
+	cv is %), 'title', 'csv', 'chart'}, and with the zones of classes 'empty_zones' ([{region, zone, zone_label}])."""
 	klass = _categorical(variable, sensor, source)  # class codes: their statistic is the majority class
 	codes = bool(klass) or bool(source.get('image') and variables.truthy(source.get('categorical')))
 	stats = [stats] if isinstance(stats, str) else list(stats or (['mode'] if codes else REGION_STATS_ZONES if zones
@@ -3283,7 +3288,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 	# coarse data (the climate): on finer pixels, each of theirs with the weight of its area in the region
 	pixel = timeseries.fine_pixel(scale, areas.max_area(regions)) if timeseries.is_coarse(spec, scale) else scale
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel, 'crs': crs}
-	rows = []
+	rows, empty = [], []
 	if isinstance(zone_cuts, dict):  # the classes of a categorical layer or a land cover map: those with pixels
 		if zone_cuts.get('landcover'):
 			m, year, keys = zone_cuts['landcover']
@@ -3312,8 +3317,11 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row = {'region': str(p.get('name')), 'zone': z,
 				       'zone_label': names_of[z] if names_of else categorical.label(zentry, z), 'zone_from': None,
 				       'zone_to': None}
+				if not g.get('count'):  # its pixels have no value: left out by where or by the pixel filters
+					empty.append({k: row[k] for k in ('region', 'zone', 'zone_label')})
+					continue
 				row.update({s: composite.value_of(g, s, names) for s in stats})
-				row['n_pixels'] = g.get('count', 0)
+				row['n_pixels'] = g['count']
 				rows.append(row)
 	elif zone_cuts:
 		zspec = _zone_spec(zones, spec)
@@ -3354,6 +3362,8 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row['mode_label'] = categorical.label(klass, row['mode']) if mode is not None else None
 	title = _named(spec, metric) + (f" by {zone_name(zones)}" if zone_cuts else '')
 	out = {'rows': rows, 'stats': stats, 'scale': scale, 'unit': _unit(spec), 'title': title, 'csv': None, 'chart': None}
+	if isinstance(zone_cuts, dict):
+		out['empty_zones'] = empty
 	if zone_cuts and not codes:
 		out['ylabel'] = _ylabel(spec)
 	if csv:

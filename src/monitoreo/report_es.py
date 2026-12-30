@@ -226,7 +226,8 @@ LABELS = {
 	'Standard deviation': 'Desviación típica', 'Coefficient of variation (%)': 'Coeficiente de variación (%)',
 	'Snow cover days': 'Días con nieve', 'Snow melt-out day': 'Día del deshielo', 'Region': 'Región',
 	'Variable': 'Variable', 'Sensor': 'Sensor', 'Period': 'Periodo', 'Step': 'Paso',
-	'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región', 'Data': 'Datos',
+	'Part of the year': 'Parte del año', 'Pixels of the region': 'Píxeles de la región',
+	'Classes of the land cover map': 'Clases del mapa de usos del suelo', 'Data': 'Datos',
 	'Data source': 'Fuente de los datos', 'Warnings': 'Avisos', 'Colours': 'Colores', 'Landsat 7': 'Landsat 7',
 	'Base map': 'Mapa base', 'Download': 'Descargar', 'GeoTIFF': 'GeoTIFF', 'CV (%)': 'CV (%)', 'z': 'z', 'p': 'p',
 }
@@ -300,7 +301,8 @@ _WHERE = [
 		('trees', 'árboles'), ('grassland', 'pastizal'), ('wetland', 'humedales'), ('cropland', 'cultivos'),
 		('shrubland', 'matorral'), ('built-up', 'urbano y artificial'), ('bare ground', 'suelo desnudo'),
 		('bare', 'suelo desnudo'), ('snow and ice', 'nieve y hielo'), ('water', 'agua'))],
-	(r'(?<=[a-zó]) or (?=[a-zá])', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
+	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
+	(r'(?<=[a-zó]) or (?=(?!commercial units)[a-zá]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
 	(r'^none \(the data keep only their own mask: the pixel filters of MonitorEO are for the variables of its catalog\)$',
 	 'ninguno (los datos conservan solo su propia máscara: los filtros de píxel de MonitorEO son para las variables de su catálogo)'),
@@ -326,6 +328,8 @@ RULES = {
 		(r'class codes \(categorical: true\): .*$', 'códigos de clase (categorical: true): vecino más próximo, nunca interpolados, y en '
 		 'píxeles más del doble de grandes que el suyo, la clase mayoritaria (moda) de sus píxeles; sin escala, desplazamiento, '
 		 'unidad, relieve ni band_reducer')],
+	'Classes of the land cover map': [(r'(^|\| )kept, of ', r'\1las que se quedan, de '),
+	                                  (r'(^|\| )left out, of ', r'\1las que se quitan, de ')],
 	'Pixels of the region': _WHERE, 'Pixels': _ONLY_SIGNIFICANT, 'Discarded pixels': _FILTERS,
 	'Discarded pixels (right axis)': _FILTERS,
 	'Step': [(r'^(daily|monthly|annual|16-day)$', lambda m: {'daily': 'diario'}.get(m[1]) or STEPS_ES[m[1]])],

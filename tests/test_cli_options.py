@@ -152,7 +152,8 @@ def test_the_recovery_map_takes_the_data_of_earth_engine_by_its_id(calls):
 def test_the_map_of_the_strongest_episode_is_a_whole_command(monkeypatch, capsys):
 	"""The command that anomalies suggests has the region, the conditions and the filters given, and compare-map takes it."""
 	import shlex
-	episode = {'region': 'a', 'start': '2022-05-01', 'end': '2022-05-01', 'peak': -2.2}
+	episode = {'region': 'a', 'start': '2022-05-01', 'end': '2022-05-01', 'sign': 'negative', 'peak': -2.2,
+	           'intensity': -2.2}
 	where = {'start': '2017-04-01', 'end': '2026-11-30', 'other_start': '2022-01-01', 'other_end': '2022-12-31',
 	         'season': ['05-01', '05-31'], 'metric': 'mean'}
 	monkeypatch.setattr(services, 'init', lambda project=None, shared=False, warn=True: 'p')
@@ -162,7 +163,7 @@ def test_the_map_of_the_strongest_episode_is_a_whole_command(monkeypatch, capsys
 	monkeypatch.setattr(cli, '_table', lambda *a, **k: None)
 	cli.main(['anomalies', 'NDCI', '--sensor', 'Sentinel-2', '--start', '2017-04-01', '--end', '2026-11-30', '--region',
 	          REGION, '--no-water', '--snow-ndsi', '0.5', '--threshold', '2', '--scale', '60'])
-	line = [x for x in capsys.readouterr().err.splitlines() if 'strongest episode' in x][0]
+	line = [x for x in capsys.readouterr().err.splitlines() if 'strongest negative episode' in x][0]
 	assert '--quality' not in line and '--threshold' not in line and '--scale' not in line
 	command = shlex.split(line.split('monitoreo compare-map ')[1])
 	got = {}

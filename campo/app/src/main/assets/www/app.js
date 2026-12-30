@@ -913,12 +913,16 @@
     var extra = twins.length > 1 ? ' ' + mo.colLabel(e.col) : '';  // MODIS-Aqua/L3SMI, MODIS-Terra/L3SMI
     return e.index + ' · ' + e.sensor + extra + ' (' + e.m + ' m)';
   }
+  function otherNames(e) {  // «LSWI · Landsat (30 m) = NDMI, NDII»: the same formula with another name
+    var names = mo.otherNames(e.index);
+    return names.length ? ' = ' + names.join(', ') : '';
+  }
   $('an-theme').innerHTML = themes.filter(function (t) { return themeVars(t.key).length; }).map(function (t) {
     return '<option value="' + t.key + '">' + esc(i18n.lang === 'en' ? (t.en || t.es) : (t.es || t.en)) + '</option>';
   }).join('');
   function fillVars() {
     var vs = themeVars($('an-theme').value);
-    $('an-var').innerHTML = vs.map(function (e) { return '<option value="' + e.ref + '">' + esc(varLabel(e)) + '</option>'; }).join('');
+    $('an-var').innerHTML = vs.map(function (e) { return '<option value="' + e.ref + '">' + esc(varLabel(e) + otherNames(e)) + '</option>'; }).join('');
     if (S.lastRef && vs.some(function (e) { return e.ref === S.lastRef; })) $('an-var').value = S.lastRef;
     varInfo();
   }

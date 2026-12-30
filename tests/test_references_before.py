@@ -322,10 +322,45 @@ def test_the_strongest_episode_is_that_of_the_greatest_intensity(monkeypatch, ca
 	           '--end', '2025-12-31']
 	n = 2
 	cli.main(command)
-	assert 'the strongest episode by intensity (casa, 2022-06-01 to 2022-11-01)' in capsys.readouterr().err
+	error = capsys.readouterr().err
+	assert 'the strongest negative episode by intensity (casa, 2022-06-01 to 2022-11-01, peak -8.20, intensity -31.30)' in error
+	assert 'positive' not in error
 	n = 3  # the strongest one crosses the new year: it has no map, and the next one is not called the strongest
 	cli.main(command)
-	assert 'the strongest episode by intensity with a map (casa, 2022-06-01 to 2022-11-01)' in capsys.readouterr().err
+	assert 'the strongest negative episode by intensity with a map (casa, 2022-06-01 to 2022-11-01,' in capsys.readouterr().err
+
+
+def test_the_strongest_negative_and_the_strongest_positive(monkeypatch, capsys):
+	"""A long wet episode does not hide the drought, the most extreme year: each sign has its episode and its map."""
+	episodes = [{'region': 'baza', 'sign': s, 'start': a, 'end': b, 'steps': n, 'peak': p, 'intensity': i, 'mean_z': i / n}
+	            for s, a, b, n, p, i in (('positive', '1992-01-01', '1993-01-01', 2, 1.9, 3.5),
+	                                     ('negative', '2005-01-01', '2005-01-01', 1, -1.7, -1.7),
+	                                     ('negative', '2016-01-01', '2016-01-01', 1, -3.03, -3.03))]
+	maps = [{'region': 'baza', 'start': e['start'], 'end': e['end'], 'map': {
+		'start': '2000-01-01', 'end': '2025-12-31', 'other_start': e['start'], 'other_end': e['end'][:4] + '-12-31',
+		'season': ['07-01', '08-31'], 'z': True, 'metric': 'median'}} for e in episodes]
+	monkeypatch.setattr(services, 'init', lambda *a, **k: 'p')
+	monkeypatch.setattr(services, 'anomalies', lambda *a, **k: {
+		'episodes': episodes, 'episode_maps': maps, 'rows': [], 'summary': {}, 'threshold': 1.5, 'csv': None,
+		'episodes_csv': None, 'chart': None, 'title': 't', 'scale': 30})
+	command = ['anomalies', 'LSWI', '--sensor', 'Landsat', '--region', '{"wdpa_id": 349461}', '--start', '1985-01-01',
+	           '--end', '2026-12-31', '--step', 'annual']
+	cli.main(command)
+	lines = [x for x in capsys.readouterr().err.splitlines() if 'episode' in x]
+	assert len(lines) == 2 and 'strongest negative' in lines[0] and '--other-start 2016-01-01 ' in lines[0]
+	assert 'strongest positive' in lines[1] and '--other-start 1992-01-01 ' in lines[1]
+	assert all('monitoreo compare-map LSWI --sensor Landsat' in x and x.endswith('--z') for x in lines)
+	episodes[1].update(start='2005-01-01', end='2006-01-01', steps=2, intensity=-3.4, peak=-1.8)  # longer than 2016, not so dry
+	cli.main(command)
+	lines = [x for x in capsys.readouterr().err.splitlines() if 'episode' in x]
+	assert lines[0] == 'The negative episode with the most extreme step is another one: baza, 2016-01-01 to 2016-01-01, peak -3.03'
+	assert '--other-start 2005-01-01 ' in lines[1] and 'strongest positive' in lines[2] and len(lines) == 3
+	episodes[1].update(end='2005-01-01', steps=1, intensity=-1.7, peak=-1.7)
+	maps[0]['map'] = None  # one across the new year has no map: it says so, and the other one keeps its own
+	cli.main(command)
+	lines = [x for x in capsys.readouterr().err.splitlines() if 'episode' in x]
+	assert '--other-start 2016-01-01 ' in lines[0]
+	assert lines[1] == 'The strongest positive episode by intensity (baza, 1992-01-01 to 1993-01-01, peak +1.90) has no map on each pixel'
 
 
 # the Earth Engine app ----------------------------------------------------------------------------------------------

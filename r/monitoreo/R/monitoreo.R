@@ -305,7 +305,8 @@ percentiles_arg <- function(percentiles) {
 #'   covers), e.g. without the water bodies and the built-up areas of CORINE Land Cover 2018:
 #'   \code{list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))},
 #'   or keep only some, those that cover half of a pixel or more, with \code{classes} instead of \code{exclude}
-#'   (\code{classes = list("trees")}). A condition on a
+#'   (\code{classes = list("trees")}). Both also take the codes of the classes of the map, e.g. only the coniferous
+#'   forest of CORINE, \code{classes = 312}: its trees include the transitional woodland-shrub (324). A condition on a
 #'   categorical layer (\code{"ECOREGION"} or \code{"BIOME"}, sensor \code{"RESOLVE"}) keeps the pixels of some
 #'   classes (\code{classes}) or leaves them out (\code{exclude}), by their codes (\code{mo_classes()}), e.g. only the
 #'   Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", classes = list(12)))}.
@@ -571,7 +572,8 @@ other_theme <- function(theme) {
 #' @param sensor optional: only those of \code{"Sentinel-2"}, \code{"Landsat"}, \code{"Modis"},
 #'   \code{"Copernicus"}, \code{"MERIT Hydro"} or one of the climate (e.g. \code{"WorldClim"}); case and spaces do
 #'   not matter.
-#' @param text optional: only those with this text in their variable or their name (in English or in Spanish).
+#' @param text optional: only those with this text in their variable, their name (in English or in Spanish) or their
+#'   other names (\code{"NDMI"} and \code{"NDII"}: the LSWI, the same formula).
 #' @param lang language of the names: \code{"en"} or \code{"es"}.
 #' @param theme optional: only those of a theme, \code{"vegetation"}, \code{"water"}, \code{"snow"}, \code{"fire"},
 #'   \code{"energy"}, \code{"atmosphere"}, \code{"climate"}, \code{"terrain"} or \code{"ecosystems"} (the menus of the
@@ -584,7 +586,7 @@ other_theme <- function(theme) {
 #'   dates, two_periods: \code{TRUE} for the burn indices that compare a period before and a period after a fire,
 #'   RBR and RdNBR, computed only by \code{mo_burn_severity()}, rgb: \code{TRUE} when its images have a true
 #'   colour, see \code{mo_rgb_map()}, and categorical and n_classes for the layers of class codes, ECOREGION and BIOME,
-#'   see \code{mo_classes()}; \code{NA} for the others). The references of each variable: \code{mo_describe()}.
+#'   see \code{mo_classes()}, and other_names, those of the same formula in the literature; \code{NA} for the others). The references of each variable: \code{mo_describe()}.
 #' @seealso \code{mo_describe()}
 #' @examples
 #' \dontrun{
@@ -740,6 +742,8 @@ mo_community_themes <- function(lang = "en") {
 #' out when the land covers of \code{exclude} cover half of it or more, or kept when those of \code{classes} do; it is
 #' left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
 #' use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
+#' The conditions also take the codes of the classes of the map (e.g. \code{classes = 312}, the coniferous forest of
+#' CORINE), alone or with broad land covers.
 #' @param lang language of the names of the land covers: \code{"en"} or \code{"es"}.
 #' @return A list: \code{classes} (a data.frame: key, for \code{exclude} or \code{classes}; name, in \code{lang}; help, what it
 #'   includes), \code{maps} (a list of the maps: key, for \code{landcover}; name; resolution_m; coverage; years;
@@ -2796,7 +2800,8 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #'   of a categorical layer, without breaks, e.g. \code{list(variable = "BIOME", sensor = "RESOLVE")} (optionally
 #'   \code{classes}, the codes of those to keep: \code{mo_classes()}), or of each broad land cover of a land cover
 #'   map (\code{mo_landcover_maps()}), e.g. \code{list(landcover = "CORINE", year = 2018)} (optionally \code{classes},
-#'   those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels. A
+#'   those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels (those that \code{where} or
+#'   the pixel filters leave without any are in the attribute empty_zones). A
 #'   categorical layer as the variable (\code{"ECOREGION"}, \code{"BIOME"}) takes only \code{stats = "mode"} (the
 #'   majority class, the default, with mode_label: its code and name) and \code{"count"}.
 #' @param csv,chart optional paths of a CSV of the statistics and, with \code{zones}, of a chart (PNG) of the median
@@ -2805,7 +2810,7 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
 #' @return A data.frame (region, with \code{zones} also zone, zone_label, zone_from and zone_to, the columns of
 #'   \code{stats}: by default mean, std, cv, min, p5, p50, p95, max, and with \code{zones} p25 and p75 too; and
 #'   n_pixels) with the attributes title, unit (of the map; cv is in \%), scale, references and credits (see
-#'   \code{mo_references()}).
+#'   \code{mo_references()}) and, with the zones of classes, empty_zones (a data.frame: region, zone, zone_label).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
@@ -2858,6 +2863,7 @@ mo_region_stats <- function(region, variable = NULL, sensor = NULL, start = NULL
   attr(df, "title") <- res$title
   attr(df, "unit") <- res$unit
   attr(df, "scale") <- res$scale
+  if (!is.null(res$empty_zones)) attr(df, "empty_zones") <- rows_df(res$empty_zones)
   cited(df, res)
 }
 

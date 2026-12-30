@@ -123,7 +123,8 @@ land covers of a land cover map of a year (\code{mo_landcover_maps()} lists the 
 covers), e.g. without the water bodies and the built-up areas of CORINE Land Cover 2018:
 \code{list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))},
 or keep only some, those that cover half of a pixel or more, with \code{classes} instead of \code{exclude}
-(\code{classes = list("trees")}). A condition on a
+(\code{classes = list("trees")}). Both also take the codes of the classes of the map, e.g. only the coniferous
+forest of CORINE, \code{classes = 312}: its trees include the transitional woodland-shrub (324). A condition on a
 categorical layer (\code{"ECOREGION"} or \code{"BIOME"}, sensor \code{"RESOLVE"}) keeps the pixels of some
 classes (\code{classes}) or leaves them out (\code{exclude}), by their codes (\code{mo_classes()}), e.g. only the
 Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", classes = list(12)))}.}
@@ -174,7 +175,8 @@ is aggregated over the period of the result, or its own \code{period}, \code{c(s
 of a categorical layer, without breaks, e.g. \code{list(variable = "BIOME", sensor = "RESOLVE")} (optionally
 \code{classes}, the codes of those to keep: \code{mo_classes()}), or of each broad land cover of a land cover
 map (\code{mo_landcover_maps()}), e.g. \code{list(landcover = "CORINE", year = 2018)} (optionally \code{classes},
-those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels. A
+those to keep, e.g. \code{c("trees", "built")}); the rows of the classes with pixels (those that \code{where} or
+the pixel filters leave without any are in the attribute empty_zones). A
 categorical layer as the variable (\code{"ECOREGION"}, \code{"BIOME"}) takes only \code{stats = "mode"} (the
 majority class, the default, with mode_label: its code and name) and \code{"count"}.}
 
@@ -186,7 +188,7 @@ majority class, the default, with mode_label: its code and name) and \code{"coun
 A data.frame (region, with \code{zones} also zone, zone_label, zone_from and zone_to, the columns of
   \code{stats}: by default mean, std, cv, min, p5, p50, p95, max, and with \code{zones} p25 and p75 too; and
   n_pixels) with the attributes title, unit (of the map; cv is in \%), scale, references and credits (see
-  \code{mo_references()}).
+  \code{mo_references()}) and, with the zones of classes, empty_zones (a data.frame: region, zone, zone_label).
 }
 \description{
 The statistics of the map of \code{mo_map_layer()} with the same arguments over each feature of the region. Instead

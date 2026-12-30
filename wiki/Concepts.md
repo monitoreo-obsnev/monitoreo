@@ -399,6 +399,14 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   of the article: `collection='MODIS/061/MOD09A1'` (Terra, the first one) or `'MODIS/061/MYD09A1'` (Aqua), with the pixel
   filters of its band `StateQA`. For daily values, see [the daily NDWI and LSWI of MODIS](#daily-ndwi-and-lswi-of-modis).
 - **How to read it**: higher, more water.
+- **Other names of the same formula**: **NDMI**, Normalized Difference Moisture Index
+  ([Wilson & Sader, 2002](https://doi.org/10.1016/S0034-4257(01)00318-2)), and **NDII**, Normalized Difference Infrared
+  Index (Hardisky et al., 1983, *Photogrammetric Engineering and Remote Sensing*, 49(1), 77–83; see
+  [Sriwongsitanon et al., 2016](https://doi.org/10.5194/hess-20-3361-2016)). They are not variables
+  of the catalog: the error of `NDMI` leads to the `LSWI`, and so do the searches of the variables. Not to be confused with the NDWI of Sentinel-2 and Landsat, that of
+  [McFeeters (1996)](https://doi.org/10.1080/01431169608948714) with the green and the near infrared, which measures the
+  **open water**; the NDWI of MODIS is that of [Gao (1996)](https://doi.org/10.1016/S0034-4257(96)00067-3), of the water
+  in the vegetation, with another infrared (1.24 µm).
 - **Beware**: it adds up the signal of the leaves and that of the soil, and does not separate them.
 
 ### Daily NDWI and LSWI of MODIS
@@ -2432,7 +2440,14 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
   share is that of its part with data. For example, a pixel of 1 km with 45 % of trees, 30 % of shrubland and
   25 % of crops is not in `'classes': ['trees']`, but it is in `'classes': ['trees', 'shrubland']`.
 - `trees` is broader than "forest": it includes the transitional woodland-shrub of CORINE (324) and the woody savannas of
-  MODIS, and not the dehesas (244), which are cropland (see [the table](#the-table-of-correspondences)).
+  MODIS, and not the dehesas (244), which are cropland (see [the table](#the-table-of-correspondences)). It can be a large
+  part: in the Sierra de Baza Natural Park, 11,344 of the 32,878 ha of trees of CORINE 2000 (35 %) are of the class 324.
+- **The classes of the map, by their codes**: `classes` and `exclude` also take the codes of the classes of the map, alone
+  or with broad land covers: `'classes': [312]` is only the coniferous forest of CORINE, `'classes': [311, 312, 313]` the
+  forests without the 324, and `'exclude': ['water', 324]` leaves out the water and the 324. A code is of its map: 10 is
+  the tree cover of WorldCover and the grasslands of MODIS. The README of every result says which classes it kept or left out
+  (*Classes of the land cover map: kept, of CORINE Land Cover 2000: 312 Coniferous forest*). A finer class is not a more certain one: maps
+  confuse similar classes more than broad ones, and CORINE has no patches smaller than 25 ha.
 - With `classes`, the pixels that mix many land covers, none of them in half of it, are in none: the results of each land
   cover on its own do not add up to the whole region. And up to half of a pixel kept can be of other land covers, so its
   value is not that of trees alone. To compare land covers in one table there are the
@@ -2479,12 +2494,12 @@ CORINE Land Cover by its codes: `monitoreo landcover --map CORINE` (or `landcove
 
 | Tool | How |
 |---|---|
-| Python, MCP server | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` or, to keep only some, `'classes': ['trees']`; `landcover_maps()` lists the maps, their years and the classes of each map in each land cover |
-| Command line | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` or `"classes": ["trees"]`; `monitoreo landcover` (and `monitoreo landcover --map CORINE`) lists them |
-| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` or `classes = "trees"`; `mo_landcover_maps()` lists them |
+| Python, MCP server | `where=[{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]` or, to keep only some, `'classes': ['trees']`, or `'classes': [312]`, a class of the map; `landcover_maps()` lists the maps, their years and the classes of each map in each land cover |
+| Command line | `--where '[{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}]'` or `"classes": ["trees"]`, or `"classes": [312]`; `monitoreo landcover` (and `monitoreo landcover --map CORINE`) lists them |
+| R | `where = list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))` or `classes = "trees"`, or `classes = 312`; `mo_landcover_maps()` lists them |
 | Assistant | ask for it: *"NDVI of 2023 in the province of Granada without the water bodies and the towns"*, *"only the forests"* |
-| QGIS | the group **Land cover mask**, before **Variable**: check it and choose the **Map**, its **Year**, whether to **Leave out these land covers** or **Keep only these land covers**, and the **Land covers** (its ⓘ lists the classes of the map in each) |
-| Earth Engine app | **Land cover mask**, before the theme: **Leave out some land covers or keep only them**, then the map, its year, what to do with the land covers and which ones (with the classes of the map in each) |
+| QGIS | the group **Land cover mask**, before **Variable**: check it and choose the **Map**, its **Year**, whether to **Leave out these land covers** or **Keep only these land covers**, and the **Land covers**, each with the classes of the map in it, to check whole or class by class |
+| Earth Engine app | **Land cover mask**, before the theme: **Leave out some land covers or keep only them**, then the map, its year, what to do with the land covers and which ones, whole or class by class (**Show the classes of the map in each**) |
 
 References of the maps: Zanaga et al. (2021), [ESA WorldCover 10 m 2020 v100](https://doi.org/10.5281/zenodo.5571936);
 Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221); Brown et al. (2022),
@@ -2568,7 +2583,8 @@ as the zonal statistics by group and the transects of geemap (Wu, 2020):
   (`'classes': ['built', 'cropland']`). On pixels more than twice as big as those of the map (the 1 km of the LST of MODIS
   over the 100 m of CORINE), each pixel is of its most frequent land cover, which may cover less than half of it: a pixel
   of the edge of a city mixes several. The condition of `where` uses another rule (half of the pixel or more, to
-  leave it out with `exclude` or to keep it with `classes`), so its numbers of pixels are not the same. The maps of 10 m (WorldCover, Dynamic
+  leave it out with `exclude` or to keep it with `classes`), so its numbers of pixels are not the same. A land cover that
+  `where` or the pixel filters leave without pixels is not a row: it is listed apart (`empty_zones`; the command line says how many). The maps of 10 m (WorldCover, Dynamic
   World) are too fine for data of 1 km over large regions: with the LST of MODIS, Dynamic World already fails over a region
   0.7° wide and WorldCover over one of 6° (it works over 4°). Use CORINE or MODIS there. A difference between two land covers is not only that of the cover: compare similar elevations and aspects
   (`where`).
@@ -2980,7 +2996,8 @@ across the new year has none (its days are not those of one year: map each year)
 whole seasons of the episode and those that start within the reference: with October to May and the reference
 `2000-10-01` to `2020-09-30`, the 20 seasons from 2000-01 to 2019-20 (until 31 May 2020). If the series begins inside a season, its z counts that cut season but the map leaves it out of the reference. The map of a daily episode compares its days with the same days of
 the reference years, not with the 15 days around them as its z does: with clouds, many pixels may have no value. The command line prints the whole
-command of that of the strongest episode (the greatest intensity, which counts how long it lasted, not the highest peak), the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
+command of that of the strongest negative episode and of the strongest positive one (the greatest intensity, which counts how long it lasted, not the highest
+peak: when another episode of that sign has a more extreme step, it says which), so that a long wet episode does not hide a drought; the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
 the Earth Engine app has **Map of the episode** under the table of the episodes.
 
 ```python

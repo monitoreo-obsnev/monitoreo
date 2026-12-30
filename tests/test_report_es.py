@@ -110,6 +110,8 @@ def test_no_fact_stays_in_english(n):
 	for name, text in facts:
 		es_name, es_text = report_es.fact(name, text, args, result)
 		assert es_name != name or name in SAME, name
+		if name == 'Classes of the land cover map':  # the names of the classes stay as in the map
+			es_text = es_text.split(':')[0]
 		assert not ENGLISH.search(es_text), (name, es_text)
 		if name not in report_es.NUMBERS and name != 'Method':  # no decimal point left between digits
 			assert not re.search(r'(?<![\w/.])\d+\.\d+(?![\w/.])', es_text), (name, es_text)

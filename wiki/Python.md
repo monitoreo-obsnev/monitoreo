@@ -209,6 +209,7 @@ los mapas, sus años y las clases de cada mapa en cada uso; [Conceptos](Concepto
 sin_agua = [{'landcover': 'CORINE', 'year': 2018, 'exclude': ['water', 'built']}]
 mo.time_series(sn, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12-31', step='annual', where=sin_agua)
 solo_arboles = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]  # los píxeles con la mitad o más
+solo_coniferas = [{'landcover': 'CORINE', 'year': 2018, 'classes': [312]}]  # una clase del mapa, por su código
 ```
 
 ## 4. Serie temporal

@@ -115,7 +115,8 @@ land covers of a land cover map of a year (\code{mo_landcover_maps()} lists the 
 covers), e.g. without the water bodies and the built-up areas of CORINE Land Cover 2018:
 \code{list(list(landcover = "CORINE", year = 2018, exclude = c("water", "built")))},
 or keep only some, those that cover half of a pixel or more, with \code{classes} instead of \code{exclude}
-(\code{classes = list("trees")}). A condition on a
+(\code{classes = list("trees")}). Both also take the codes of the classes of the map, e.g. only the coniferous
+forest of CORINE, \code{classes = 312}: its trees include the transitional woodland-shrub (324). A condition on a
 categorical layer (\code{"ECOREGION"} or \code{"BIOME"}, sensor \code{"RESOLVE"}) keeps the pixels of some
 classes (\code{classes}) or leaves them out (\code{exclude}), by their codes (\code{mo_classes()}), e.g. only the
 Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", classes = list(12)))}.}
