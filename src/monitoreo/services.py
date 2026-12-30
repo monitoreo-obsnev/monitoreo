@@ -359,6 +359,7 @@ def init(project=None, shared=False, warn=True):
 	Earth Engine)."""
 	global _project, _shared
 	watch_quota()
+	given = bool(project)
 	project = None if shared else project or os.environ.get('EE_PROJECT') or os.environ.get('GOOGLE_CLOUD_PROJECT')
 	project = re.sub(r'^projects/', '', (project or '').strip()).strip('/')  # also as the Cloud console writes it
 	if not project:
@@ -370,13 +371,37 @@ def init(project=None, shared=False, warn=True):
 	try:
 		ee.Initialize(project=project)
 	except Exception as e:
-		raise RuntimeError(f'cannot connect to Earth Engine with the project {project}: {e}. Run '
+		raise RuntimeError(f'cannot connect to Earth Engine with the project {project}: {_sentence(e)}. Run '
 		                   '`earthengine authenticate` once and check that the project is registered in Earth Engine '
-		                   '(https://developers.google.com/earth-engine/guides/access)') from e
+		                   '(https://developers.google.com/earth-engine/guides/access). ' + _no_sign_in(given)) from e
 	if _shared:  # the computations of the user's own account are not tagged with their ID of the shared account
 		ee.data.resetWorkloadTag(True)
 	_project, _shared = project, False
 	return project
+
+
+def _sentence(error):
+	"""The text of ERROR in one line and without its full stop, to go on with another sentence."""
+	return ' '.join(str(error).split()).rstrip('.')
+
+
+# how the user of a tool gives no project, where it is not that of the variables of the environment (_no_sign_in)
+NO_PROJECT_IN = {'assistant': 'leave the project empty in Settings', 'qgis': 'leave the field Project empty',
+                 'mcp': 'call the tool connect with no project', 'r': 'mo_init("")'}
+
+
+def _no_sign_in(given):
+	"""How to compute with the shared account of MonitorEO instead of with a project that failed: GIVEN by the user, or
+	that of the variables of the environment."""
+	if not _app:  # the package alone
+		return ('The shared account of MonitorEO needs no sign-in: as a user of MonitorEO, init(shared=True). It is only '
+		        'for MonitorEO and its users, not for other applications built on this package: ' + TERMS)
+	how = NO_PROJECT_IN.get(_app)
+	if not how:
+		names = [k for k in ('EE_PROJECT', 'GOOGLE_CLOUD_PROJECT') if os.environ.get(k)]
+		how = ' and '.join((['give no project'] if given else []) +
+		                   ([f"unset the variable{'s' if len(names) > 1 else ''} {' and '.join(names)}"] if names else []))
+	return f'The shared account of MonitorEO needs no sign-in: to compute with it, {how}'
 
 
 class BrokerError(RuntimeError):
@@ -473,13 +498,13 @@ def _init_shared():
 		ee.data.setDefaultWorkloadTag(user_id())  # what this user computes: their research EECUs
 	except BrokerError as e:
 		if e.code in ('spent', 'project'):  # the user, or all the users, have spent the research EECUs of the month
-			raise RuntimeError(f'{e}. Meanwhile, {OWN_ACCOUNT}') from e
+			raise RuntimeError(f'{_sentence(e)}. Meanwhile, {OWN_ACCOUNT}') from e
 		if e.code in ('app', 'blocked'):  # the error says what to do: trying again later would not help
 			raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {e}') from e
-		raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {e}. Try again later '
+		raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {_sentence(e)}. Try again later '
 		                   f'or {OWN_ACCOUNT}') from e
 	except Exception as e:
-		raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {e}. Try again later '
+		raise RuntimeError(f'cannot connect to Earth Engine with the shared account of MonitorEO: {_sentence(e)}. Try again later '
 		                   f'or {OWN_ACCOUNT}') from e
 	_project, _shared = project, True
 	return project
