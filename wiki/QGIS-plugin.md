@@ -66,8 +66,8 @@ of an analysis, its tab opens and its group unfolds.
     built-up or cropland, out of every result, or to keep only some, see [Concepts](Concepts#land-cover-mask)) and **Only the pixels
     where**.
 - **Series**: **Time series** (step, metrics, the folded options of the **Chart** and the list of computed
-  **Series**) and **Trends (Mann-Kendall and Sen)** (table of the region or map per pixel, with the folded **Options
-  of the map**: significant pixels only and colour range).
+  **Series**), **Trends (Mann-Kendall and Sen)** (table of the region or map per pixel, with the folded **Options
+  of the map**: significant pixels only and colour range) and **Change map (LandTrendr)** (when each pixel changed).
 - **Maps**: **Map** (the variable summarized over time as a layer, the true colour of its images or both, with its
   folded **Colours**), **Area by class**, **Gradients (elevation bands and profiles)** and **Animation (timelapse)**.
 - **Fire**: **Burn severity of a fire (dNBR, RBR or RdNBR)**, only in the theme **Fire** (and with **All the
@@ -568,6 +568,28 @@ names of two features of the layer of the region (**Region → Layer**, in its f
 recipe; **Apply parameters** fills them from `affected` and `control`, and takes a region `{"file": ...}` as the layer
 of the project that reads that file, or adds the file as a layer. See
 [Concepts](Concepts#recovery-after-a-disturbance).
+
+### 15. Change map (LandTrendr)
+
+The group **Change map (LandTrendr)**, in the tab **Series**, maps when each pixel changed and how much: LandTrendr
+joins the values of each year with straight lines, and the map gives the first year of the change, its magnitude and the
+years that it lasts (see [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)).
+
+1. In **Data**, choose the variable, a **long period** (15 years or more; 6 at least) and a **season** inside the
+   calendar year, e.g. the Landsat NBR from 1985 to today, July and August.
+2. In the group, the **Metric of each year** (median by default), the **Direction** (decrease, a loss, or increase) and
+   the **Smallest change**, in the unit of the variable (e.g. 0.1 of NBR). Every pixel has some change, also the noise of an
+   undisturbed one: choose it by looking at an undisturbed area.
+3. For the fires and fellings, **Years that it lasts, at most** 3: otherwise a slow and greater decline of the same pixel
+   hides them. **Of several changes** takes the greatest, the fastest or the newest, and **Started from … to** only those
+   that start in some years. The folded **Options of LandTrendr** are for short series or fast recoveries.
+4. **Change map** adds the GeoTIFF, coloured by the first year of the change, with the other bands in it, and opens a
+   window with the hectares of each year, the abrupt changes (3 years at most) apart from the gradual ones, and the
+   warnings. A year such as **2011-2013** means that the images have a gap: the change started in one of those years.
+
+A change is not a disturbance, and its hectares are those of the map, without its errors: check some of them with the
+images (**True colour**) or in the field.
+
 ## Parameters of an analysis
 
 The parameters of each analysis can be saved and applied again, in the JSON that every tool of MonitorEO reads

@@ -71,6 +71,10 @@ CALLS = [
 	('recovery_metrics', {**EVENT, 'affected': 'a', 'control': 'b'}, {}),
 	('recovery_metrics', {**EVENT, 'pairs': [['a', 'b'], ['c', 'd']], 'direction': 'decrease'}, {}),
 	('recovery_map', EVENT, {'summary': {'pixels': 12345, 'recovered_share': 0.45}}),
+	('breaks_map', {**LANDSAT, 'min_magnitude': 0.05, 'max_duration': 3, 'sort': 'newest', 'change_years': [2005, 2020]},
+	 {'summary': {'pixels': 300, 'modelled': 1000, 'pixel_ha': 0.36, 'abrupt': 200, 'gradual': 100, 'in_a_gap': 20, 'starts': [
+		 {'years': '2011-2013', 'pixels': 20, 'abrupt': 10, 'gradual': 10}, {'years': '2016', 'pixels': 280, 'abrupt': 190, 'gradual': 90}]}}),
+	('breaks_map', LANDSAT, {}),
 	('timelapse', NDVI, {'min': 0, 'max': 1, 'n_frames': 18, 'fps': 2, 'frames': [{'images': 0}]}),
 	('area_by_class', {'landcover': 'WorldCover', 'region': BOX}, {}),
 	('area_by_class', {'landcover': 'CORINE', 'region': BOX}, {}),
@@ -99,7 +103,7 @@ CALLS = [
 ENGLISH = re.compile(r'\b(the|of|and|with|without|each|from|to|only|where|is|are|between|years?|pixels|month|values?|period|by|at|'
                      r'or|images?|days?|scenes?|more|less|than|its|given|decrease|patches|points)\b')
 # facts whose text is a name, the same in both languages
-SAME = {'Variable', 'Variables', 'Sensor', 'z', 'p', 'CV (%)', 'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'GeoTIFF', 'Landsat 7'}
+SAME = {'Variable', 'Variables', 'Sensor', 'z', 'p', 'CV (%)', 'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'GeoTIFF', 'Landsat 7', 'LandTrendr'}
 
 
 @pytest.mark.parametrize('n', range(len(CALLS)), ids=[f'{t}-{i}' for i, (t, _, _) in enumerate(CALLS)])
@@ -112,7 +116,7 @@ def test_no_fact_stays_in_english(n):
 		assert es_name != name or name in SAME, name
 		if name == 'Classes of the land cover map':  # the names of the classes stay as in the map
 			es_text = es_text.split(':')[0]
-		assert not ENGLISH.search(es_text), (name, es_text)
+		assert not ENGLISH.search(re.sub('«.+?»', '', es_text)), (name, es_text)  # not the names of the bands
 		if name not in report_es.NUMBERS and name != 'Method':  # no decimal point left between digits
 			assert not re.search(r'(?<![\w/.])\d+\.\d+(?![\w/.])', es_text), (name, es_text)
 

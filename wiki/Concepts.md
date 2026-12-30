@@ -3389,21 +3389,49 @@ plugin and the Earth Engine app do not have it.
 
 ### The greatest change of each pixel (LandTrendr)
 
-`breaks_map` (Python and the MCP server; `monitoreo breaks-map` in the command line; `mo_breaks_map()` in R) maps when
+`breaks_map` (Python and the MCP server; `monitoreo breaks-map` in the command line; `mo_breaks_map()` in R; **Change
+map (LandTrendr)** in the QGIS plugin and in the Earth Engine app; the assistant, with its models of the cloud) maps when
 and how much each pixel changed with LandTrendr ([Kennedy et al. 2010](https://doi.org/10.1016/j.rse.2010.07.008); in
 Earth Engine, [Kennedy et al. 2018](https://doi.org/10.3390/rs10050691)): it takes the temporal metric of each year
 (within a season, e.g. the summer; 6 years at least) and fits to the series of each pixel straight segments joined at
 vertices (at most `max_segments`, 6), removing the spikes of one year and keeping the simplest model whose fit is close
 to that of the best (the parameters of table 1 of Kennedy et al. 2018). Of the segments, that of the greatest change in
-the direction of the disturbance (`direction`: `decrease`, a loss, as the NDVI after a fire, or `increase`) gives the
-bands of the GeoTIFF:
+the direction of the disturbance (`direction`: `decrease`, a loss, as the NDVI after a fire, or `increase`), or
+[another one](#which-change-of-a-pixel-with-several), gives the bands of the GeoTIFF:
 
 - `year`: the first year of the change, the year after the vertex where it starts (the vertex is the last year
   before it), as LandTrendr's year of detection: a fire of September 2022 seen in the summers is a change of 2023;
 - `magnitude`: the fitted value at its end minus at its start (negative for a decrease), in the unit of the variable;
 - `duration_years`: the years of the segment (1: abrupt, a fire, a harvest; several: gradual, a dieback, a drought);
 - `pre_value`: the fitted value before the change; `rate`: the magnitude per year;
-- `rmse`: the root mean square error of the fit of the whole series; `n_segments`: the segments of the model.
+- `rmse`: the root mean square error of the fit of the whole series; `n_segments`: the segments of the model;
+- `year_latest`: the latest year in which the change can have started. It is `year`, except when the pixel has no value
+  in the years just before the change is seen: a pixel with values in 2010 and 2013 but not between them, whose fall is
+  seen in 2013, has `year` 2011 and `year_latest` 2013. The tools write it **2011-2013**: the images do not say in which
+  of those years it started, so do not read such a pixel as a change of 2011.
+
+#### Which change of a pixel with several
+
+The greatest change of a pixel is often a slow decline of ten or twenty years, which hides a fire or a felling of the
+same pixel. In Sierra de Baza (the woods of CORINE 2000, the LSWI of Landsat in July and August of 1985 to 2026, at
+60 m), 12,300 of the 22,000 ha with a change have a gradual one as the greatest. These options choose another segment;
+all of them apply before the choice, so that a pixel whose greatest change does not pass can still give another one:
+
+- `sort`: `greatest` (default), `fastest` (the shortest and, of those, the greatest) or `newest` (the last one), as the
+  change maps of [LT-GEE](https://emapr.github.io/LT-GEE/working-with-outputs.html);
+- `max_duration`: only the changes that last this many years at most; `3` leaves the abrupt ones;
+- `change_years`: only those that start between two years, e.g. `[2012, 2020]`;
+- `min_magnitude`: only those at least that big. Give it with the other three: without it, the change of a pixel that
+  they find is often its noise, and a warning says so.
+
+Where the images have a gap, at the start or at the end of a change, the tools give the benefit of the doubt: a change
+passes `max_duration`, and counts as abrupt in the summary, if it can have been that short, and `change_years` if one of the years in which it can have started is among them.
+
+The summary gives the hectares by the year in which the change starts, the **abrupt** ones (3 years at most) apart from
+the **gradual** ones, as the year of a slow decline (the vertex where a line of many years begins) says much less than
+that of a fall. Three years is the limit of the examples of LT-GEE: a convention, not a property of the data. The hectares are those of the pixels of the map, without a correction for its errors: for an area with its
+confidence interval, take a sample of points
+([Accuracy of a map of classes](#accuracy-of-a-map-of-classes-and-adjusted-areas)).
 
 **A model without a vertex is not a break.** LandTrendr keeps a model with vertices only if its F test has a p-value
 below `pval_threshold` (0.05), and it refuses a recovery faster than 1 / `recovery_threshold` years (0.25: 4 years at
@@ -3418,14 +3446,19 @@ years or more). `recovery_threshold` (1: a recovery of a year allowed) and `pval
 filters (`--recovery-threshold` and `--pval-threshold` in the command line); look at the band `n_segments` after a
 change of them.
 
+**A fast recovery can also give a false gradual change**, with no warning. In a series of 1985 to 2026 made up for this
+test, at 0.8 except for 0.3 in 2006 and 2007, the default `recovery_threshold` (0.25) gives a decline of 0.13 in 22 years
+from 1986, and with `max_duration` 3 the pixel has no change; with 1, the fall of 2006, of 0.5 in one year. For the fires
+of shrublands, compute the map with `recovery_threshold` 1 too and compare them.
+
 **A change is not a disturbance**: every pixel has a greatest change, also the noise of an undisturbed one.
 `min_magnitude` (positive, in the unit of the variable, e.g. 0.1 of NDVI) keeps only the changes at least that big;
 choose it from its distribution over an undisturbed area (as the control ring). **The year is that of the segment, not
 that of the event**: around Lanjarón, with the Landsat NDVI of the summers (1 July to 15 September, before the fire of
 22 September 2005) of 1999 to 2015 at 60 m and `min_magnitude` 0.1, 97 % of the pixels with a change start it in 2005
 (59 %) or 2006 (37 %): where the drought of 2005 had already lowered the NDVI, the segment starts at the vertex of 2004.
-For the same reason, only 56 % of the changes last one year. It takes a few seconds over 30 km². The QGIS plugin, the Earth
-Engine app and the assistant do not have it yet. CCDC ([Zhu and Woodcock 2014](https://doi.org/10.1016/j.rse.2014.01.011)),
+For the same reason, only 56 % of the changes last one year. It takes a few seconds over 30 km², and less than a minute
+over the 500 km² of Sierra de Baza at 60 m. CCDC ([Zhu and Woodcock 2014](https://doi.org/10.1016/j.rse.2014.01.011)),
 which fits harmonic models to every image instead of one value a year, is not here.
 
 ### The control ring

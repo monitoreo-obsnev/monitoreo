@@ -27,7 +27,8 @@ OUTPUTS = ('csv', 'path', 'folder', 'chart')
 RUNS = {'series': 'run_series', 'trend_table': 'run_trend_table', 'trend_map': 'run_trend_map', 'map': 'run_map',
         'areas': 'run_areas', 'zones': 'run_zones', 'transect': 'run_transect', 'animation': 'run_timelapse',
         'export_map': 'run_export_image', 'export_series': 'run_export_series', 'burn': 'run_burn',
-        'images': 'run_images', 'anomalies': 'run_anomalies', 'recovery': 'run_recovery'}
+        'images': 'run_images', 'anomalies': 'run_anomalies', 'recovery': 'run_recovery',
+        'changes': 'run_changes'}
 
 
 def _read(name):
@@ -84,7 +85,7 @@ def fake(monkeypatch):
 	for name in ('time_series', 'compare_series', 'trend_table', 'download_trend', 'trend_map', 'download_image',
 	             'map_layer', 'download_rgb', 'rgb_map', 'download_comparison', 'compare_map', 'area_by_class',
 	             'region_stats', 'timelapse', 'export_image', 'time_series_to_drive', 'burn_severity', 'image_count',
-	             'anomalies', 'recovery_metrics'):
+	             'anomalies', 'recovery_metrics', 'breaks_map'):
 		tool(name)
 	tool('transect', 'line')
 	# the pixels of the maps fit (issue #86), without Earth Engine; not a call of an analysis
@@ -266,6 +267,11 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.recovery_years, p.recovery_equilibrium = _Spin(1), _Spin(0.05)
 	p.recovery_direction = _Combo(d.RECOVERY_DIRECTIONS, None)  # that of the first year after the event
 	p.recovery_affected, p.recovery_control = _Text(''), _Text('')  # a control of its own: none
+	# the change map: the greatest decrease of the period, without filters, LandTrendr at its defaults
+	p.change_metric, p.change_direction = _Combo(d.METRICS, 'median'), _Combo(d.CHANGE_DIRECTIONS, 'decrease')
+	p.change_sort, p.change_min, p.change_duration = _Combo(d.CHANGE_SORTS, 'greatest'), _Text(''), _Spin(0)
+	p.change_first, p.change_last = _Text(''), _Text('')
+	p.change_segments, p.change_recovery, p.change_pval = _Spin(6), _Spin(0.25), _Spin(0.05)
 	p.compare_on, p.other_start, p.other_end = _Check(False), _Date('2024-01-01'), _Date('2024-12-31')
 	p.step, p.ts_metric, p.stat = _Combo(d.STEPS, 'monthly'), _Combo(d.METRICS, 'mean'), _Combo(d.STATS, 'mean')
 	p.doy, p.doy_interannual = _Check(False), _Combo(d.DOY_INTERANNUAL)
@@ -1220,6 +1226,34 @@ def test_the_chart_of_the_recovery_is_drawn_from_its_series(plugin, tmp_path):
 	m = recovery.of_series(rows[:96], 'monthly', ev)
 	assert m['direction'] == 'decrease'
 	assert plugin.results.recovery_chart(dict(res, affected='other'), str(tmp_path / 'x.png')) is None
+
+
+def test_the_change_map_of_the_panel(plugin, monkeypatch, tmp_path, fake):
+	"""The group Change map (LandTrendr) sends its filters to services.breaks_map, without those left empty, and takes
+	them back; what the service would refuse is refused before Earth Engine."""
+	panel = _panel(plugin, monkeypatch, tmp_path)
+	panel.start = _Date('2001-01-01')
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'changes')
+	assert analysis == 'breaks_map' and (args['metric'], args['direction'], args['sort']) == (
+		'median', 'decrease', 'greatest') and not {'min_magnitude', 'max_duration', 'change_years'} & set(args)
+	assert fields['change_min']['value'] is None and fields['change_segments']['value'] == 6
+	panel.change_min, panel.change_duration = _Text('0,05'), _Spin(3)
+	panel.change_first, panel.change_last = _Text('2005'), _Text('2020')
+	panel.change_sort, panel.change_recovery = _Combo(plugin.dock.CHANGE_SORTS, 'newest'), _Spin(1.0)
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'changes')
+	assert (args['min_magnitude'], args['max_duration'], args['change_years'], args['sort'], args['recovery_threshold']) \
+		== (0.05, 3, [2005, 2020], 'newest', 1.0)
+	assert [fields[f]['value'] for f in ('change_min', 'change_duration', 'change_years', 'change_sort')] == [
+		0.05, 3, [2005, 2020], 'newest']
+	for name, bad, says in (('change_last', _Text(''), 'both or neither'), ('change_min', _Text('some'), 'Smallest change'),
+	                        ('change_first', _Text('1990'), 'change_years'), ('start', _Date('2020-01-01'), 'at least 6')):
+		good = getattr(panel, name)
+		if name == 'change_first':
+			panel.change_last = _Text('1995')
+		setattr(panel, name, bad)
+		assert panel.call_of('changes') is None and says in panel.messages.pop()[1], name
+		setattr(panel, name, good)
+		panel.change_last = _Text('2020')
 
 
 def test_several_warnings_are_a_line_each(plugin):

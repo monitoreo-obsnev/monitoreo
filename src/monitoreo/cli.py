@@ -25,6 +25,7 @@
                                                      the recovery on each pixel: a GeoTIFF of the metrics
                                                      (or --collection ID --band B instead of VARIABLE and --sensor)
     monitoreo breaks-map VARIABLE --sensor S --region JSON --start D --end D [--season MM-DD MM-DD] [--min-magnitude X]
+                         [--sort fastest] [--max-duration 3] [--change-years 2012 2020]
                                                      the greatest change of each pixel (LandTrendr): its year,
                                                      magnitude and duration
     monitoreo ring --region JSON --out F.gpkg [--gap 150] [--width 1500] [--exclude JSON] [--within JSON]
@@ -982,9 +983,9 @@ def _main(argv):
 	_ring_options(p, help='the region is the affected area: also the metrics of the pixels of a control ring around '
 	                      'it (matched by strata of elevation and aspect), without the disturbance, as their distribution without it (null), '
 	                      'and the band beyond_null')
-	computes['breaks-map'] = p = sub.add_parser('breaks-map', help='the greatest change of each pixel with LandTrendr '
-	                                                               '(Kennedy et al. 2010, 2018): its year, magnitude '
-	                                                               'and duration')
+	computes['breaks-map'] = p = sub.add_parser('breaks-map', help='when each pixel changed, with LandTrendr '
+	                                                               '(Kennedy et al. 2010, 2018): the year, magnitude '
+	                                                               'and duration of its greatest, fastest or newest change')
 	p.add_argument('variable', nargs='?', help='a variable of the catalog (monitoreo list), with --sensor')
 	p.add_argument('--sensor', help=SENSOR_HELP)
 	_source_options(p)
@@ -999,6 +1000,15 @@ def _main(argv):
 	p.add_argument('--min-magnitude', type=float, metavar='VALUE',
 	               help='only the changes at least this big (positive, in the unit of the variable, e.g. 0.1 of NDVI): '
 	                    'every pixel has a greatest change, also its noise')
+	p.add_argument('--max-duration', type=int, metavar='YEARS',
+	               help='only the changes that last this at most (3: the abrupt ones, a fire or a felling, which a slow and '
+	                    'greater decline of the same pixel hides); in a gap of the images, the shortest they can have been')
+	p.add_argument('--change-years', nargs=2, type=int, metavar=('FIRST', 'LAST'),
+	               help='only the changes that start in these years, e.g. 2012 2020')
+	p.add_argument('--sort', choices=['greatest', 'fastest', 'newest'], default='greatest',
+	               help='the change of a pixel with several: the greatest (default), the fastest (the shortest and, of '
+	                    'those, the greatest) or the newest; with fastest and newest give --min-magnitude, or it may be '
+	                    'noise')
 	p.add_argument('--max-segments', type=int, default=6, help='the most segments of the model of a pixel (6)')
 	p.add_argument('--recovery-threshold', type=float, default=0.25, metavar='VALUE',
 	               help='LandTrendr refuses a recovery faster than 1 / VALUE years (0.25: 4 years at least; 1: a year, '
@@ -1008,8 +1018,9 @@ def _main(argv):
 	                    'years)')
 	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the bands year (the first year of the change, after its vertex), '
-	                             'magnitude, duration_years, pre_value, rate, rmse and n_segments (a pixel whose model '
-	                             'has no vertex has only rmse and n_segments 1)')
+	                             'magnitude, duration_years, pre_value, rate, rmse, n_segments (a pixel whose model '
+	                             'has no vertex has only rmse and n_segments 1) and year_latest (after year when the change '
+	                             'falls in a gap of the images: it started in one of those years)')
 	p = sub.add_parser('ring', help='the control ring of an affected area: a vector file of the '
 	                                                   'affected area and the ring, and the where that matches them')
 	p.add_argument('--region', required=True, help='JSON dictionary of the affected area, e.g. \'{"file": "fire.gpkg"}\'')
@@ -1982,21 +1993,25 @@ def _compute(args, services):
 		      + _documented(res))
 		return
 	if args.cmd == 'breaks-map':
+		from . import breaks
 		try:
 			res = services.breaks_map(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
 			                          resolution=args.resolution, direction=args.direction,
 			                          min_magnitude=args.min_magnitude, max_segments=args.max_segments,
 			                          recovery_threshold=args.recovery_threshold, pval_threshold=args.pval_threshold,
+			                          sort=args.sort, max_duration=args.max_duration, change_years=args.change_years,
 			                          path=args.out, where=_where(args), **args.source)  # VARIABLE and --sensor, or --collection
 		except ValueError as e:
 			sys.exit(f'ERROR: {e}')
 		s = res['summary']
-		years = ', '.join(f'{y}: {n:,}' for y, n in sorted(s['years'].items(), key=lambda x: -x[1])[:5])
-		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (
-			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; abrupt "
-			f"(one year) {100 * s['abrupt_share']:.0f} %" if s['pixels'] else '')
+		years = ', '.join(f'{y}: {breaks.amount(s, n)}' for y, n in breaks.main_years(s))
+		print(f"{s['pixels']:,} pixels with a {res['direction']}" + (f" ({s['ha']:,.0f} ha)" if s.get('ha') else '') + (
+			f"; the years with most (its first year): {years}; median magnitude {s['magnitude_median']:.3g}; "
+			f"{100 * s['abrupt_share']:.0f} % last one year" if s['pixels'] else '')
 		      + (f"; {s['no_vertex']:,} pixels ({100 * s['no_vertex_share']:.0f} %) without a vertex in their model"
 		         if s.get('no_vertex') else ''))
+		for line in breaks.sentences(s):
+			print('  ' + line)
 		print(f"\n{res['title']} | GeoTIFF {res['file']} (bands {', '.join(res['bands'])})" + _documented(res))
 		return
 	if args.cmd == 'ring':

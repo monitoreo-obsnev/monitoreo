@@ -569,6 +569,26 @@ const ES = {
   'Preparing the view…': 'Preparando la vista…', ' (Play has stopped)': ' (la reproducción se ha parado)',
   ', significant pixels only': ', solo píxeles significativos', 'the map on the left': 'el mapa de la izquierda', 'this map': 'este mapa',
   'and opened in the browser.': 'y abierto en el navegador.',
+  // the other tools of MonitorEO for what the assistant does not do (OTHER_TOOLS, ON_FILES and LANDTRENDR of assistant.py)
+  'For ': 'Para ', ', MonitorEO has ': ', MonitorEO tiene ',
+  'the Python package or the command line': 'el paquete de Python o la línea de comandos', 'the R package': 'el paquete de R',
+  'the QGIS plugin': 'el plugin de QGIS', 'the Earth Engine app': 'la app de Earth Engine', 'the results viewer': 'el visor de resultados',
+  'the command line (or the Python or R package)': 'la línea de comandos (o el paquete de Python o el de R)',
+  'the command line (or the QGIS plugin, the Earth Engine app, or the Python or R package)':
+    'la línea de comandos (o el plugin de QGIS, la app de Earth Engine, o el paquete de Python o el de R)',
+  'automating computations that repeat or of many regions at once': 'automatizar cálculos que se repiten o de muchas regiones a la vez',
+  'doing the computations in R': 'hacer los cálculos en R',
+  'working next to your layers in QGIS, editing them and composing print layouts':
+    'trabajar junto a tus capas en QGIS, editarlas y hacer composiciones de impresión',
+  'using MonitorEO in the browser without installing anything': 'usar MonitorEO en el navegador sin instalar nada',
+  'publishing reports for anyone to see (its administrators do it)':
+    'publicar informes que cualquiera pueda ver (lo hacen sus administradores)',
+  'assessing the accuracy of a map of classes with a stratified sample of points (monitoreo accuracy-sample) and its areas adjusted for the errors of the map (monitoreo adjusted-area)':
+    'evaluar la exactitud de un mapa de clases con una muestra estratificada de puntos (monitoreo accuracy-sample) y sus áreas ajustadas por los errores del mapa (monitoreo adjusted-area)',
+  'calibrating the thresholds of the burn severity with field plots (monitoreo calibrate-severity)':
+    'calibrar los umbrales de la severidad de un incendio con parcelas de campo (monitoreo calibrate-severity)',
+  'mapping when and how much each pixel changed, with LandTrendr (monitoreo breaks-map)':
+    'cartografiar cuándo y cuánto cambió cada píxel, con LandTrendr (monitoreo breaks-map)',
   'its manual': 'su manual', 'From the manual: ': 'Del manual: ', ' (with its map)': ' (con su mapa)',
   'Wait until what is running ends, or stop it with the button Stop.': 'Espera a que termine lo que está en marcha, o páralo con el botón Parar.',
   'Your message goes as soon as the documents are read.': 'Tu mensaje se envía en cuanto se lean los documentos.',
@@ -740,6 +760,11 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Valid observations per pixel': 'Observaciones válidas por píxel', 'Coverage': 'Cobertura',
   'Reference mean': 'Media de referencia', 'Reference std. dev.': 'Desv. típica de referencia', 'Series': 'Serie',
   'Change': 'Cambio', 'S95': 'S95', 'Minimum effect': 'Efecto mínimo', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
+  'Change of each pixel': 'Cambio de cada píxel', 'LandTrendr': 'LandTrendr', 'With a change': 'Con un cambio',
+  'Abrupt (3 years at most)': 'Bruscos (3 años como mucho)', 'Gradual (more than 3 years)': 'Graduales (más de 3 años)',
+  'Year not known': 'Año no conocido', 'First year of the change': 'Primer año del cambio',
+  'Abrupt, 3 years at most (ha)': 'Brusco, 3 años como mucho (ha)', 'Gradual, more than 3 years (ha)': 'Gradual, más de 3 años (ha)',
+  'No pixel has such a change': 'Ningún píxel tiene un cambio así',
   'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
   "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
@@ -1550,9 +1575,10 @@ function legendItems(lg) {
   if (!lg.palette) return lg.text ? [el('span', {text: lg.text}),
     ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])] : [];
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
-  return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
+  const end = v => lg.years ? String(v) : fmt(v);  // the years of the changes: 1986, not 1,986
+  return [el('span', {text: end(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
           ...(lg.middle ? [el('i', {text: fmt(lg.middle)})] : [])),  // the middle of a logarithmic scale
-          el('span', {text: fmt(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
+          el('span', {text: end(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
           ...(lg.metric ? [el('span', {class: 'muted how', text: lg.metric})] : []),  // sum of the images...
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
 }
@@ -2195,7 +2221,7 @@ function show(e) {
   else if (e.type === 'figures') $('chat').append(el('div', {class: 'notice figures', text: e.text}));  // the key figures
   // of a trend, under the answer of the model: written by the program (key_figures of assistant.py)
   else if (e.type === 'data_warning') notice('⚠ ' + e.text, true);  // days of the period without images of its data
-  else if (e.type === 'other_tool') $('chat').append(el('div', {class: 'notice'}, 'For ' + e.what + ', MonitorEO has ',
+  else if (e.type === 'other_tool') $('chat').append(el('div', {class: 'notice'}, 'For ', e.what, ', MonitorEO has ',
     el('b', {text: e.name}), ': ', el('a', {href: e.url, target: '_blank', rel: 'noopener', text: 'its manual'}), '.'));
   else if (e.type === 'sources') $('chat').append(el('div', {class: 'notice'}, 'From the manual: ',
     ...e.sources.flatMap((s, i) => [i ? ' · ' : '', el('a', {href: s.url, target: '_blank', rel: 'noopener', text: s.title})])));

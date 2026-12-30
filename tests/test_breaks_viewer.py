@@ -115,7 +115,7 @@ def test_the_ramp_and_the_range_of_the_years(tmp_path):
 	the variable, which begins in white."""
 	r, folder = _publish(tmp_path)
 	bands = {b['name']: b for b in r['bands']}
-	assert list(bands) == breaks.BANDS and r['band'] == 'year'
+	assert list(bands) == [b for b in breaks.BANDS if b != 'year_latest'] and r['band'] == 'year'
 	year = bands['year']['legend']
 	assert (year['type'], year['min'], year['max']) == ('continuous', 1986, 2026)
 	assert year['palette'] == ['#' + c for c in trends.YEARS] and year['how'] == 'from the first to the last year with a change'

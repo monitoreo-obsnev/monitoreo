@@ -1225,7 +1225,7 @@ def test_the_panel_of_the_app_computes_the_data_of_earth_engine():
 	# SCF takes only the mean again after the data of Earth Engine changed the metrics
 	scf = out['scf']
 	# the metric of the map, of the animation, of the time series and of the trends
-	assert scf['enabled'] == [True] * 4 and scf['selects'] == [['mean', True]] * 4
+	assert scf['enabled'] == [True] * 5 and scf['selects'] == [['mean', True]] * 5
 	assert scf['map']['texts'][0] == 'SCF Landsat · Map view · Mean · 2015-01-01/2025-12-31'
 	assert scf['series']['charts'][0]['title'] == 'SCF Landsat · Map view · Mean monthly · mean'
 	assert 'Trends (Mann-Kendall and Sen) · mean' in ' '.join(scf['trends']['texts'] +

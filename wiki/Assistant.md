@@ -17,9 +17,11 @@ Spanish answer). With the window in Spanish, the titles of the results and their
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
-them or draw conclusions. The standardized anomalies and the recovery after a disturbance (their episodes, S95, RRT...)
-are the exception: they are shown and go to the report like the others, and the model also gets their values, to say
-which episodes or times there are. Of a trend map, it is told which pixels the map shows and, when none is
+them or draw conclusions. The standardized anomalies, the recovery after a disturbance and the change maps (their
+episodes, S95, RRT, hectares by year...) are the exception: they are shown and go to the report like the others, and the
+model also gets their values, to say which episodes, times or years there are. Of the steps of a series that see only a
+part of the region, the model gets the number of images and the satellites, so that it can answer whether to trust a
+year without guessing them. Of a trend map, it is told which pixels the map shows and, when none is
 significant, the warning that says so. If you ask, it answers that interpretation is a job for technical staff. It does advise on
 which variable, sensor, period or tool to use, with the information of the MonitorEO catalog, answers questions about
 MonitorEO with this manual (the wiki), reads the documents you upload to understand your question (a report to
@@ -401,7 +403,9 @@ computations that repeat by themselves or of many regions at once, the [Python p
 [command line](Command-line); editing layers or composing print layouts, the [QGIS plugin](QGIS-plugin) (a map to print
 or for a report, the assistant makes it itself: see [Figures for a report](#figures-for-a-report)); working in R, the
 [R package](R-package); using it without installing anything, the [Earth Engine app](Earth-Engine-app); publishing
-reports, the [results viewer](Results-viewer).
+reports, the [results viewer](Results-viewer). Of the analyses on your own files that it does not do either, it tells you
+the command: the [accuracy of a map of classes and its adjusted areas](Concepts#accuracy-of-a-map-of-classes-and-adjusted-areas)
+and the [thresholds of the burn severity from field plots](Concepts#calibrating-the-thresholds-with-field-plots-cbi-or-geocbi).
 
 ### Protected areas
 
@@ -841,6 +845,17 @@ you ask for them, the map of the recovery on each pixel (`recovery_map`) or the 
 Before choosing a period, «how many Landsat images are there each summer of the 1990s in the park?»
 makes it count the images and the valid observations (`image_count`). See
 [Concepts](Concepts#recovery-after-a-disturbance).
+
+### When each place changed
+
+Ask for the year in which each place changed: «Map of the year of the greatest fall of the LSWI of Landsat in the woods
+of Sierra de Baza, summers of 1985 to 2025». The assistant makes the map with LandTrendr (`breaks_map`), coloured by the
+first year of the change and without colour where there is none, and says the years with most hectares, the abrupt changes (3 years
+at most: a fire, a felling) apart from the gradual ones. Ask for «only the abrupt changes», «the newest change» or «those
+of 2012 to 2020» for another change of each pixel. It chooses a smallest change and tells you which: without one, the map
+shows the noise too. A year such as 2011-2013 means that there are no images between them. See
+[Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr). A model on your computer (Ollama) cannot do it, and tells you the
+tool that does.
 
 ### Repeat an analysis
 

@@ -291,6 +291,15 @@ CASES += [
 	('anomalies', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Landsat',
 	               'start': '2000-01-01', 'end': '2020-12-31', 'step': 'annual', 'metric': 'max', 'stat': 'mean',
 	               'threshold': 1.5, 'quality': QUALITY}),
+	# the change map of LandTrendr, with every filter, and with its defaults
+	('breaks_map', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'variable': 'NBR', 'sensor': 'Landsat',
+	                'start': '1985-01-01', 'end': '2024-12-31', 'season': ['06-15', '09-15'], 'metric': 'median',
+	                'direction': 'increase', 'sort': 'fastest', 'min_magnitude': 0.1, 'max_duration': 3,
+	                'change_years': [2000, 2020], 'max_segments': 8, 'recovery_threshold': 1, 'pval_threshold': 0.1,
+	                'quality': QUALITY}),
+	('breaks_map', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'variable': 'NDVI', 'sensor': 'Modis',
+	                'start': '2001-01-01', 'end': '2024-12-31', 'metric': 'mean', 'direction': 'decrease',
+	                'sort': 'greatest', 'quality': QUALITY}),
 	# the annual step, the only one with a season, and no control
 	('recovery_metrics', {'region': {'bbox': [-5.23, 36.47, -5.1, 36.57]}, 'variable': 'NBR', 'sensor': 'Landsat',
 	                      'start': '2005-01-01', 'end': '2024-12-31', 'event': '2012-08-30', 'step': 'annual',

@@ -227,6 +227,8 @@ TABLES = {
 	                         ('lon', 'Longitude'), ('lat', 'Latitude')]),
 	'area_by_class_transitions': (('rows',), [('region', 'Region'), ('from_label', 'From'), ('to_label', 'To'),
 	                                          ('ha', 'Hectares'), ('percent', '% of the area with classes')]),
+	'breaks_map': (('starts',), [('years', 'First year of the change'), ('ha', 'Hectares'), ('pixels', 'Pixels'),
+	                             ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)')]),
 	'burn_severity': (('classes', 'stats'), [('region', 'Region'), ('label', 'Severity class'), ('dnbr_min', 'dNBR from'),
 	                                          ('dnbr_max', 'dNBR to'), ('rdnbr_min', 'RdNBR from'),
 	                                          ('rdnbr_max', 'RdNBR to'), ('mean', 'RBR mean'), ('median', 'RBR median'),
@@ -442,10 +444,12 @@ def _told_title(tool, args, lang='en'):
 	"""The title of the results without one of their own until they are computed: the anomalies, against their reference,
 	and the recovery after an event; None for the other tools."""
 	es = lang == 'es'
-	if tool not in ('anomalies', 'recovery_metrics', 'recovery_map') or not (args.get('start') and args.get('end')):
+	if tool not in ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map') or not (args.get('start') and args.get('end')):
 		return None
 	var, season = _var(args), season_text(args.get('season'), lang)
 	period = period_text(args['start'], args['end'], lang)
+	if tool == 'breaks_map':
+		return _breaks_title(args, var, period, season, lang)
 	if tool == 'anomalies':
 		step, ref = args.get('step') or 'monthly', args.get('reference')
 		against = '' if not isinstance(ref, (list, tuple)) or len(ref) != 2 else \
@@ -458,6 +462,56 @@ def _told_title(tool, args, lang='en'):
 		'Recuperación' if es else 'Recovery'
 	return (f'{what} de {var} tras el evento{event}, {period}{season}' if es else
 	        f'{what} of {var} after the event{event}, {period}{season}')
+
+
+def _breaks_facts(args, result):
+	"""The facts of a map of changes of LandTrendr (breaks_map): how it was computed, its filters and when they started."""
+	from . import breaks
+	sort, direction = args.get('sort') or 'greatest', args.get('direction') or 'decrease'
+	filters = []
+	if args.get('min_magnitude'):
+		filters.append(f"at least {float(args['min_magnitude']):g} in the unit of the variable")
+	if args.get('max_duration'):
+		filters.append(f"{int(args['max_duration'])} year{'s' if int(args['max_duration']) > 1 else ''} at most")
+	if args.get('change_years'):
+		a, b = args['change_years']
+		filters.append(f'started in {a}' if a == b else f'started from {a} to {b}')
+	lt = result.get('landtrendr') or breaks.params(args.get('max_segments') or breaks.MAX_SEGMENTS, args.get(
+		'recovery_threshold') or breaks.RECOVERY_THRESHOLD, args.get('pval_threshold') or breaks.PVAL_THRESHOLD)
+	facts = [('Method', 'LandTrendr on each pixel: straight segments fitted to the value of each year, joined at '
+	                    'vertices; a change is a segment, and starts the year after its vertex'),
+	         ('Change of each pixel', f'the {sort} {direction}' + (f": {'; '.join(filters)}" if filters else '')),
+	         ('LandTrendr', f"at most {lt['maxSegments']} segments, p-value {lt['pvalThreshold']:g} at most, recovery "
+	                        f"threshold {lt['recoveryThreshold']:g}")]
+	s = result.get('summary') or {}
+	if s.get('starts') is not None:
+		facts.append(('With a change', f"{breaks.amount(s, s['pixels'])}, {100 * s['pixels'] / (s.get('modelled') or 1):.0f} % "
+		                               'of the pixels with a model'))
+		for line in breaks.sentences(s):
+			kind, rest = line.split(': ', 1)
+			facts.append((kind[0].upper() + kind[1:], rest))
+		if s.get('in_a_gap'):
+			facts.append(('Year not known', f"{breaks.amount(s, s['in_a_gap'])} changed in a gap of the images: a year such "
+			                                'as 2011-2013 is any of them (bands year and year_latest)'))
+	return facts
+
+
+def _breaks_title(args, var, period, season, lang):
+	"""The title of a map of changes of LandTrendr before it is computed (as breaks.what, also in Spanish)."""
+	from . import breaks
+	sort, direction = args.get('sort') or 'greatest', args.get('direction') or 'decrease'
+	most, years = args.get('max_duration'), args.get('change_years')
+	if lang != 'es':
+		return f'{breaks.what(sort, direction, most, years)} of {var} on each pixel (LandTrendr), {period}{season}'
+	noun = {'decrease': 'descenso', 'increase': 'aumento'}.get(direction, direction)
+	text = {'greatest': f'Mayor {noun}', 'fastest': f'{noun.capitalize()} más rápido',
+	        'newest': f'{noun.capitalize()} más reciente'}.get(sort, noun)
+	text += f' de {var} en cada píxel (LandTrendr), {period}{season}'
+	if most:
+		text += f", de {most} año{'s' if int(most) > 1 else ''} como mucho"
+	if years:
+		text += f", empezado en {years[0] if years[0] == years[-1] else f'{years[0]}-{years[-1]}'}"
+	return text
 
 
 def item_title(tool, args, result=None):
@@ -703,7 +757,7 @@ def item_facts(tool, args, result=None, names=None):
 		part = int(args['part'])
 		facts.append(('Part of the year', MONTHS[part - 1] if args.get('step') == 'monthly' else f'16-day period {part}'))
 	metric = args.get('metric') or ('median' if tool in ('region_stats', 'map_layer', 'compare_map', 'burn_severity',
-	                                                      'recovery_map',
+	                                                      'recovery_map', 'breaks_map',
 	                                                      'download_image', 'download_comparison', 'rgb_map',
 	                                                      'download_rgb', 'timelapse', 'transect', 'map_figure') or
 	                                (tool == 'area_by_class' and not args.get('trend')) else 'mean')
@@ -747,6 +801,8 @@ def item_facts(tool, args, result=None, names=None):
 		if summary.get('pixels'):
 			facts.append(('Pixels', f"{summary['pixels']:,} with metrics; recovered (an RRT) "
 			                        f"{100 * (summary.get('recovered_share') or 0):.0f} %"))
+	if tool == 'breaks_map':
+		facts += _breaks_facts(args, result or {})
 	if tool == 'anomalies':
 		ref = (result or {}).get('reference') or args.get('reference') or [args.get('start'), args.get('end')]
 		facts.append(('Reference', f"{period_text(ref[0], ref[1])}: mean and standard deviation of each part of the "
@@ -1048,6 +1104,8 @@ def item_table(tool, result, args=None):
 		return _profile_table(result)
 	if tool not in TABLES:
 		return None
+	if tool == 'breaks_map' and isinstance(result, dict):  # the years when the changes started, of its summary
+		result = result.get('summary') if isinstance(result.get('summary'), dict) else {}
 	keys, cols = TABLES[tool]
 	rows = result if isinstance(result, list) else next((result.get(k) for k in keys if isinstance(result, dict) and
 	                                                     result.get(k)), None)
@@ -1066,7 +1124,7 @@ def item_table(tool, result, args=None):
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
-	body = [[r.get(k) if k in ('region', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
+	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
 	         for k, _ in cols] for r in rows]
 	return labels, body
@@ -1526,6 +1584,8 @@ def _pixel(lon, lat, zoom):
 
 
 NONE_SIGNIFICANT = 'No significant pixel'  # the legend of a map with only its significant pixels that has none
+NO_CHANGE = 'No pixel has such a change'  # the legend of a map of breaks_map without any
+FIRST_YEAR = 'first year of the change of each pixel (band year); without colour, no change'
 RECOVERED_PALETTE = ['d7191c', 'fdae61', 'ffffbf', 'a6d96a', '1a9641']  # 0 to 100 % of the loss recovered
 
 
@@ -1543,7 +1603,8 @@ def map_style(tool, args, result):
 	fire.map_style), and {'band': 1, 'classes'} for a categorical layer (its classes in the map, see
 	monitoreo.categorical.legend); {'band', 'min', 'max', 'palette'} for the RBR (its band rbr, with the
 	reversed diverging ramp of the Earth Engine app) and the other results with colours (their first band); the map of
-	the recovery (recovery_map), its band recovered_pct from 0 to 100 % with 'unit' and 'stretch'; {'band'
+	the recovery (recovery_map), its band recovered_pct from 0 to 100 % with 'unit' and 'stretch'; that of the changes of
+	LandTrendr (breaks_map), its band year, with 'years' true: its values are written without a comma; {'band'
 	([1, 2, 3]: red, green and blue), 'min', 'max', 'text' (its legend)} for the true colour of the images (rgb_map,
 	download_rgb: the three bands stretched together from min to max, without a palette); {'text'} for a map without
 	any significant pixel, or without values; None for those without them."""
@@ -1556,6 +1617,14 @@ def map_style(tool, args, result):
 	if tool == 'recovery_map' and 'recovered_pct' in bands:  # the share of the loss recovered, not its first band
 		return {'band': bands.index('recovered_pct') + 1, 'min': 0, 'max': 100, 'palette': RECOVERED_PALETTE,
 		        'unit': '%', 'stretch': {'text': 'share of the loss recovered on each pixel (band recovered_pct)'}}
+	if tool == 'breaks_map' and 'year' in bands:  # the first year of the change of each pixel, the oldest the lightest
+		from .trends import YEARS
+		years = sorted(int(y) for y in (result.get('summary') or {}).get('years') or {})
+		if not years:
+			return {'text': NO_CHANGE}
+		low, high = years[0], years[-1]
+		return {'band': bands.index('year') + 1, 'min': low, 'max': high if high > low else low + 1, 'palette': YEARS,
+		        'unit': '', 'years': True, 'stretch': {'text': FIRST_YEAR}}
 	if _map_classes(result):  # a categorical layer: the colour of each class, as the burn severity
 		return {'band': 1, 'classes': result['classes']}
 	if result.get('none_significant'):  # a trend or a z with only its significant pixels, of which it has none
@@ -1661,7 +1730,9 @@ def _legend(result, es=None):
 	middle = bar_middle(result)
 	unit = unit_text(result.get('unit'))
 	low, high, middle = _num(result.get('min')), _num(result.get('max')), _num(middle) if middle else ''
-	if es:
+	if result.get('years'):  # 1986, not 1,986
+		low, high = f"{result['min']:.0f}", f"{result['max']:.0f}"
+	elif es:
 		unit, low, high, middle = es.unit(unit or ''), es.number(low), es.number(high), es.number(middle)
 	high += f' {_e(unit)}' if unit else ''
 	if frames_log(result):  # the bar of each frame is in the frame: one for all of them would not be true

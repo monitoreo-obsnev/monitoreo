@@ -11,7 +11,7 @@ import subprocess
 import ee
 import pytest
 
-from monitoreo import areas, catalog, coverage, maps, services, trends
+from monitoreo import areas, catalog, coverage, maps, services, timeseries, trends
 from monitoreo import variable as variables
 
 GEE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'gee')
@@ -57,6 +57,15 @@ CASES = {
 	                    'spec': {'ref': 25, 'period': ['2010-01-01', '2021-12-31']}},
 	'trend_image_ndvi_sum': {'kind': 'trend_image', 'region': GUAJARES, 'step': 'annual', 'part': 0, 'metric': 'sum',
 	                         'spec': {'ref': 25, 'period': ['2010-01-01', '2021-12-31']}},
+	# the change map of LandTrendr: the fire of September 2021 (seen in 2022), a small part of Sierra Bermeja
+	**{f'changes_{name}': {'kind': 'changes', 'region': {'bbox': [-5.21, 36.49, -5.18, 36.51]}, 'metric': 'median',
+	                       'options': options, 'spec': {
+		'ref': catalog.find('NBR', 'Landsat')['ref'], 'period': ['2005-01-01', '2025-12-31'],
+		'season': ['06-15', '09-05']}}
+	   for name, options in (('greatest', {}), ('fastest', {'sort': 'fastest', 'min_magnitude': 0.1,
+	                                                       'recovery_threshold': 1}),
+	                         ('newest_increase', {'sort': 'newest', 'direction': 'increase', 'max_duration': 6,
+	                                              'change_years': [2008, 2023], 'min_magnitude': 0.02}))},
 	'map_et_sum_annual': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {
 		'ref': 1, 'period': ['2019-01-01', '2020-12-31'], 'metric': 'sum', 'temporal': 'annual'}},
 	'map_et_sum_period': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {
@@ -399,6 +408,32 @@ def python(c):
 	if c['kind'] == 'trend_image':
 		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], c.get('min_years'))
 		return img.reduceRegion(ee.Reducer.mean(), geom, native, bestEffort=True).getInfo()
+	if c['kind'] == 'changes':
+		from monitoreo import breaks
+		o = c['options']
+		spec = dict(spec, metric=c['metric'])
+		col, every = variables.collection(spec, geom, native), variables.unfiltered(spec, geom, native)
+		checked = breaks.check(o.get('direction'), o.get('min_magnitude'), o.get('max_segments'), 40,
+		                       o.get('recovery_threshold'), o.get('pval_threshold'))
+		img = breaks.image([(int(a[:4]), variables.step_image(spec, col, a, b, every)) for a, b in
+		                    timeseries.bins(spec, 'annual', geom)], *checked, *breaks.check_filters(
+			o.get('sort'), o.get('max_duration'), o.get('change_years')))
+		kept, args = img.select('kept').eq(1), dict(crs='EPSG:32630', scale=native, maxPixels=1e9, tileScale=4)
+		bands = ee.Image.cat([img.select(b).updateMask(kept) if b in breaks.CHANGE_BANDS else img.select(b)
+		                      for b in breaks.BANDS])
+		means = bands.reduceRegion(ee.Reducer.mean(), geom, **args).getInfo()
+		area = ee.Image.pixelArea().divide(1e4)
+		abrupt = img.select('shortest').lte(breaks.ABRUPT_YEARS)
+		groups = area.addBands([area.multiply(abrupt), img.select('year'), img.select('year_latest')]).updateMask(
+			kept).reduceRegion(ee.Reducer.sum().repeat(2).group(2, 'year').group(3, 'latest'), geom, **args).getInfo()
+		starts = sorted((g['year'], late['latest'], *g['sum']) for late in groups['groups'] for g in late['groups'])
+		one = img.select('n_segments').eq(1)
+		total = area.updateMask(img.select('kept').mask()).addBands(area.updateMask(one)).rename(['all', 'one']).reduceRegion(
+			ee.Reducer.sum(), geom, **args).getInfo()
+		return {'bands': means, 'ha': sum(s[2] for s in starts), 'no_vertex_ha': total['one'] or 0,
+		        'modelled_ha': total['all'],
+		        'starts': [{'years': breaks.years_label(a, b), 'ha': ha, 'abrupt_ha': fast, 'gradual_ha': ha - fast}
+		                   for a, b, ha, fast in starts]}
 	if c['kind'] == 'rgb_percentiles':
 		img = variables.image(spec, geom, native, rgb=True).clipToCollection(regions)
 		return img.reduceRegion(ee.Reducer.percentile(list(maps.RGB_STRETCH), ['lo', 'hi']), geom, native,
