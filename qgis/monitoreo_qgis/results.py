@@ -86,7 +86,8 @@ RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'D
 CHANGE_COLUMNS = [('years', 'First year of the change'), ('ha', 'Hectares'), ('pixels', 'Pixels'),
                   ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)')]
 IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
-                 ('observations', 'Valid observations per pixel'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
+                 ('observations', 'Valid observations per pixel with data'),
+                 ('observations_all', 'Valid observations per pixel of the region'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
 SUMMARY_COLUMNS = [('region', 'Region'), ('n_steps', 'Steps'), ('n_images', 'Images'),
                    ('steps_without_data', 'Steps without data'), ('observations_min', 'Minimum observations'),
                    ('observations_median', 'Median observations'), ('coverage_min', 'Minimum coverage')]
@@ -158,7 +159,7 @@ def images_png(res, path):
 	try:
 		from monitoreo import charts
 		drawn = [dict(r, value=r['observations']) for r in res['rows']]
-		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel',
+		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel with data',
 		                       source=res.get('data_source'), bars=True)
 		return path
 	except Exception:
@@ -648,7 +649,8 @@ class ResultDialog(QDialog):
 			text = changes_text(res)
 		elif kind == 'images':
 			text = (f"{res['title']} · pixels of {res['scale']:g} m · observations: the mean, over the pixels of the "
-			        'region with data, of their valid observations in the step; coverage: the fraction of the pixels of '
+			        'region with data, of their valid observations in the step; of the region: over all its pixels, 0 in those '
+			        'without any; coverage: the fraction of the pixels of '
 			        'the region with at least one')
 		elif kind == 'areas':
 			text = f"{res['title']} · pixels of {res['scale']:g} m · % of the area with classes"

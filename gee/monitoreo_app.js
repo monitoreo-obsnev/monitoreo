@@ -29376,9 +29376,9 @@ var MonitorEO = (function () {
 				'a\u00f1os de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
 			countStatic: 'una capa fija no tiene im\u00e1genes que contar: elige una variable con fechas',
 			countTitle: 'Im\u00e1genes y observaciones v\u00e1lidas de %s',
-			countAxis: 'Observaciones v\u00e1lidas por p\u00edxel',
+			countAxis: 'Observaciones v\u00e1lidas por p\u00edxel con datos', countAll: 'Observaciones v\u00e1lidas por p\u00edxel de la regi\u00f3n',
 			countSummary: '%s: %s pasos, %s im\u00e1genes, %s pasos sin datos; observaciones por p\u00edxel: m\u00ednimo %s, mediana %s; cobertura m\u00ednima %s.',
-			countHelp: 'Observaciones: la media, en los p\u00edxeles de la regi\u00f3n con datos, de sus observaciones v\u00e1lidas en cada paso (tras los filtros de p\u00edxeles); cobertura: la fracci\u00f3n de los p\u00edxeles de la regi\u00f3n con al menos una. Para elegir un periodo antes de analizarlo o ver los pasos con pocas im\u00e1genes despejadas.',
+			countHelp: 'Observaciones: la media, en los p\u00edxeles de la regi\u00f3n con datos, de sus observaciones v\u00e1lidas en cada paso (tras los filtros de p\u00edxeles); de la regi\u00f3n: en todos sus p\u00edxeles, 0 en los que no tienen ninguna; cobertura: la fracci\u00f3n de los p\u00edxeles de la regi\u00f3n con al menos una. Para elegir un periodo antes de analizarlo o ver los pasos con pocas im\u00e1genes despejadas.',
 			ringOn: 'Anillo de control alrededor de la regi\u00f3n (\u00e1rea afectada)',
 			recRing: 'Anillo de control alrededor de la regi\u00f3n', ringGap: 'Separaci\u00f3n (m)', ringWidth: 'Anchura (m)',
 			ringHelp: 'Series del \u00e1rea afectada (la regi\u00f3n), de un anillo de control desde la separaci\u00f3n hasta la ' +
@@ -29866,9 +29866,9 @@ var MonitorEO = (function () {
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
 			countStatic: 'a fixed layer has no images to count: choose a variable with dates',
 			countTitle: 'Images and valid observations of %s',
-			countAxis: 'Valid observations per pixel',
+			countAxis: 'Valid observations per pixel with data', countAll: 'Valid observations per pixel of the region',
 			countSummary: '%s: %s steps, %s images, %s steps without data; observations per pixel: minimum %s, median %s; minimum coverage %s.',
-			countHelp: 'Observations: the mean, over the pixels of the region with data, of their valid observations in each step (after the pixel filters); coverage: the fraction of the pixels of the region with at least one. To choose a period before analysing it or to see the steps with few clear images.',
+			countHelp: 'Observations: the mean, over the pixels of the region with data, of their valid observations in each step (after the pixel filters); of the region: over all its pixels, 0 in those without any; coverage: the fraction of the pixels of the region with at least one. To choose a period before analysing it or to see the steps with few clear images.',
 			ringOn: 'Control ring around the region (affected area)',
 			recRing: 'Control ring around the region', ringGap: 'Gap (m)', ringWidth: 'Width (m)',
 			ringHelp: 'Series of the affected area (the region), of a control ring from the gap to the gap + width ' +
@@ -33268,9 +33268,17 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// The mean of the valid observations over every pixel of the region, 0 in those without any (services._over_all): that
+	// of the pixels with data, OBSERVATIONS, times their fraction COVER; null if it is not known
+	function overAll(observations, cover) {
+		if (cover === null || cover === undefined) return null;
+		if (!cover) return 0;
+		return observations === null || observations === undefined ? null : observations * cover;
+	}
+
 	// services.image_count: the images and the valid observations of the variable over the region in each step of
 	// its period (and season), after the pixel filters: n_images, observations (the mean over the pixels with data of
-	// their valid observations, the metric count), coverage (the fraction of the pixels of the region with at least
+	// their valid observations, the metric count), observations_all (over all of its pixels), coverage (the fraction of the pixels of the region with at least
 	// one) and n_pixels; a bar chart of the observations, the coverage, a summary of each feature and its CSV
 	function countImages() {
 		var e = entry();
@@ -33286,6 +33294,7 @@ var MonitorEO = (function () {
 			fetchSeries(s, 'count', steps, id, function (rows, scale) {
 				rows = rows.map(function (r) {
 					return {region: r.region, date: r.date, n_images: r.n_images, observations: r.value,
+						observations_all: overAll(r.value, r.coverage),
 						coverage: r.coverage === undefined ? null : r.coverage, n_pixels: r.n_pixels};
 				});
 				var w = [countChart(rows, name)];
@@ -33298,13 +33307,13 @@ var MonitorEO = (function () {
 					}, 0), part.filter(function (r) { return !r.observations; }).length, num(obs[0], 3),
 						num(obs[Math.floor(obs.length / 2)], 3), num(Math.min.apply(null, covers), 3)), SMALL));
 				});
-				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('coverage'), t('validPixels')]]
+				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('countAll'), t('coverage'), t('validPixels')]]
 					.concat(rows.map(function (r) {
 						return [r.region, r.date, r.n_images, r.observations === null ? '' : num(r.observations, 3),
-							r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
+							r.observations_all === null ? '' : num(r.observations_all, 3), r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
 					})), 'Table'));
 				show(w.concat([ui.Label(t('countHelp') + ' ' + fmt(t('scaleNote'), num(scale)), SMALL),
-					csvWidget(rows, ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'], name, e)]));
+					csvWidget(rows, ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels'], name, e)]));
 			}, null, true);
 		}
 		if (state.step !== 'daily') return go(mo.seriesBins(s, state.step));

@@ -116,7 +116,7 @@ In **Region** there are these options:
 | **Layer (selected features or all)** | A polygon layer of the project: the selected features or, if there are none, all of them. **Name** is the field with the name of each polygon; each one gives its own series. |
 | **Map extent** | The rectangle you see on the map |
 | **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**; with **Ramsar only**, only the Ramsar sites |
-| **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit** |
+| **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit**. With several units (e.g. to compare two municipalities), click **Add** with each one chosen, searching again between them: the region is those listed under **Unit**, all of one level, each with its row in the tables and its line in the charts; **Clear** empties the list. The Earth Engine app opens the parameters of one unit only |
 | **Country** | The ISO3 code of a country (e.g. `ESP`): the whole country (big: use MODIS or a coarse pixel) |
 | **Ecoregion at the center of the map** | The RESOLVE 2017 ecoregion of the center of the view |
 | **Biome at the center of the map** | The RESOLVE 2017 biome (the union of its ecoregions) of the center of the view, only its part in the map view |
@@ -316,9 +316,9 @@ Steps: `Monthly`, `Annual`, `16 days` or `Daily (days with images)`. With a laye
 per polygon.
 
 **Count images and observations**, under it, counts before computing a series: the images of the variable in each step
-of the **Step** and their valid observations (after the pixel filters), as bars, and the fraction of the region with at
+of the **Step** and their valid observations (after the pixel filters) per pixel with data, as bars, and the fraction of the region with at
 least one, as a line (see [How many images a period has](Concepts#how-many-images-a-period-has)). Its window has the
-summary of each feature of the region and the table of each step, and **Save CSV…**.
+summary of each feature of the region and the table of each step (also with the observations per pixel of the whole region), and **Save CSV…**.
 
 The chlorophyll-a of MODIS (`Chl-a`) has two entries in **Variable**, **MODIS-Aqua/L3SMI** and **MODIS-Terra/L3SMI**,
 by their collection; applying parameters or changing the theme keeps the one chosen. With a profile by day of the year

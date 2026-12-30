@@ -122,8 +122,8 @@ class AnomalyReferenceWarning(DataDatesWarning):
 
 
 class CombinedKendallWarning(DataDatesWarning):
-	"""The seasonal or regional Kendall test has few years: its p corrected for the correlation is unsure (see
-	trends.combined_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+	"""The seasonal or regional Kendall test has few years, so its p corrected for the correlation is unsure (see
+	trends.combined_warning), or combines series that do not share the trend (trends.homogeneity_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
 class FewPixelsWarning(DataDatesWarning):

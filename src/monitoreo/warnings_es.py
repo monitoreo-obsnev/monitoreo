@@ -8,6 +8,11 @@ the code and fails if one of them has no rule. The names of variables, datasets,
 """
 import re
 
+# also in publish, which imports the services (and Earth Engine)
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November',
+          'December']
+MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre',
+             'diciembre']
 _UNITS = {'day': 'día', 'days': 'días', 'month': 'mes', 'months': 'meses', 'year': 'año', 'years': 'años'}
 
 
@@ -214,6 +219,23 @@ def _tests(m):
 	       f'la prueba de Kendall {tests[0]} tiene')
 	return (f"{who} {m['y']} años (menos de {m['min']}): las covarianzas que usa p_corrected son inseguras, y puede ser "
 	        'demasiado baja; fíate de una tendencia común solo si p_independent también es baja, o da un periodo más largo')
+
+
+def _differ(m):
+	out = []
+	for part in m['tests'].split('; the '):  # that of the regions, that of the parts of the year, or both
+		kind = 'regional' if 'the regional Kendall' in part else 'seasonal'
+		what, name = ('las regiones', 'regional') if kind == 'regional' else ('las partes del año', 'estacional')
+		which = re.search(r'combines \((.+); (\d+) of (\d+) tests\)$', part)
+		if which:
+			names = re.sub(r' and (\d+) more$', r' y \1 más', which[1])
+			if kind == 'regional':
+				names = re.sub(r'\bdays (\d+-\d+)', r'días \1', names)
+				names = re.sub('|'.join(MONTHS), lambda x: MONTHS_ES[MONTHS.index(x[0])], names)
+		out.append(f'{what} no comparten la tendencia que combina la prueba de Kendall {name}'
+		           + (f' ({names}; {which[2]} de {which[3]} pruebas)' if which else ''))
+	return ('; '.join(out) + ': la prueba de homogeneidad de van Belle y Hughes encuentra que son distintas, así que la '
+	        'tendencia común y su pendiente no las describen a todas; lee la tendencia de cada una en su propia fila')
 
 
 def _balance(m):
@@ -525,6 +547,8 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'year with few years cannot be anomalous)?; their p_value leaves .+', _reference),
 	(r'the (?P<tests>seasonal|regional|seasonal and the regional) Kendall tests? (?:has|have) (?P<y>\d+) years \(fewer than '
 	 r'(?P<min>\d+)\): .+', _tests),
+	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
+	 r'test .+', _differ),
 	# the control ring, the recovery and the placebos
 	(r'the pixels of the control ring differ from those of the affected area in (?P<k>.+): an \|SMD\| above (?P<lim>\S+) is an '
 	 r'imbalance .+', _balance),

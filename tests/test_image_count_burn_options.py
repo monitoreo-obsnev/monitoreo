@@ -65,13 +65,22 @@ def test_image_count(monkeypatch, tmp_path):
 	assert (got['metric'], got['stat'], got['step'], got['kw']) == ('count', 'mean', 'annual', {'coverage': True})
 	assert got['spec']['metric'] == 'count'
 	assert res['rows'][0] == {'region': 'park', 'date': '1990-06-01', 'n_images': 7, 'observations': 4.5,
-	                          'coverage': 0.9, 'n_pixels': 90}
+	                          'observations_all': 4.05, 'coverage': 0.9, 'n_pixels': 90}
+	assert res['rows'][1]['observations_all'] == 0  # no image: 0 in every pixel
 	assert res['summary'] == [{'region': 'park', 'n_steps': 2, 'n_images': 7, 'steps_without_data': 1,
 	                           'observations_min': 0, 'observations_median': 4.5, 'coverage_min': 0}]
 	with open(path, encoding='utf-8') as f:
 		header = next(csv.reader(f))
 	assert header[:len(services.IMAGE_COUNT_COLUMNS)] == services.IMAGE_COUNT_COLUMNS
 	assert 'Images and valid observations of NDVI' in res['title']
+
+
+def test_the_observations_over_the_whole_region():
+	"""The LST of MODIS in Tabernas (30 December 2026): 32 observations on the 10 % of its pixels with data look like
+	plenty, and are 3.4 over the municipality; without the coverage, not known."""
+	assert services._over_all(32.0, 0.106) == pytest.approx(3.392)
+	assert services._over_all(None, 0) == 0 and services._over_all(5.0, None) is None
+	assert services._over_all(None, 0.5) is None
 
 
 def test_image_count_is_documented():

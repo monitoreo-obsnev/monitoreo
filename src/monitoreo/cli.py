@@ -2194,7 +2194,7 @@ def _count(args, services, progress):
 	_table(_fmt(res['rows']), services.IMAGE_COUNT_COLUMNS)
 	files = (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
 	print(f"\n{res['title']} | scale {res['scale']:g} m | observations: valid images per pixel (mean over the pixels "
-	      f"with data); coverage: fraction of the region with data" + files + _documented(res))
+	      f"with data; observations_all: over the whole region); coverage: fraction of the region with data" + files + _documented(res))
 
 
 def _range_label(res, default='p1-p99'):
@@ -2447,7 +2447,8 @@ def _trend_or_compare(args, services):
 		_table(_fmt(res['rows']), ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope',
 		                           'intercept'])
 		extra = f" | slope in {res['unit']} / year" if res['unit'] else ' | slope per year'  # no unit given
-		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'slope']
+		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'slope',
+		        'p_homogeneity', 'p_homogeneity_corrected', 'homogeneous']
 		if res.get('seasonal'):
 			print('\nSeasonal Kendall test of each region over the parts of the year (Hirsch et al. 1982; corrected: with '
 			      'the covariance of the parts, Hirsch & Slack 1984; significant: p_corrected < alpha):')
@@ -2456,6 +2457,9 @@ def _trend_or_compare(args, services):
 			print('\nRegional Kendall test of each part of the year over the regions (Helsel & Frans 2006; corrected: '
 			      'with the covariance of the regions):')
 			_table(_fmt(res['regional']), ['key', 'label'] + cols, name='regional')
+		if res.get('seasonal') or res.get('regional'):
+			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
+			      'corrected: with their covariance); False: read the trend of each one, not the common one')
 	else:
 		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
 		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])
