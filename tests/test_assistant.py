@@ -1041,7 +1041,7 @@ def test_instructions_of_the_big_models():
 	a = FakeAssistant({**assistant.DEFAULTS, 'provider': 'monitoreo'})
 	assert 'How to help the user' in a.system_prompt() and a.advice_limit() == assistant.BIG_ADVICE
 	a.settings['provider'] = 'ollama'
-	assert a.system_prompt() == a.system == small and a.advice_limit() == assistant.MAX_ADVICE
+	assert a.system_prompt() == small and a.advice_limit() == assistant.MAX_ADVICE
 
 
 def test_fix_links(monkeypatch):

@@ -111,6 +111,8 @@ INTERRUPTED = ('the user stopped the answer to their previous message before it 
                'one.)')  # added to the next message of the user after a stop
 ASK_AND_WAIT = (' Ask the user which one in one sentence and stop there, without calling any tool: the application '
                 'waits for their choice.')  # added to the areas found when the user has to choose one
+ARGUMENT_ERROR = re.compile(r'(?:Error executing tool \w+: )?(?:(?:Value|Key|Type|Validation)Error: |\d+ validation errors? for )')
+# the errors of the arguments of a call, before anything is computed: those that the model can correct
 MAX_ADVICE = 8000  # characters of the answer of an advice tool that the model gets
 MAX_ROWS_SHOWN = 1000  # of the tables of the page, which shows the first 6 (and the others with a button)
 CONNECTION_CLOSED = -32000  # the code of the error of a closed connection of the MCP SDK (mcp.types, 1.x and 2.x)
@@ -294,6 +296,45 @@ LABELS = {'manual': 'Looking in the manual of MonitorEO', 'read_document': 'Read
 LABEL_KEYS = ('variable', 'text', 'asset')  # the arguments that the labels name
 
 RECEIPT_NOTE = 'The result is shown to the user and goes to their report; you only get a receipt, without the values.'
+# the names that the model gives of the buttons, boxes and tabs of the page, in Spanish as the page has them (ES of
+# ui/assistant.html; tests/test_assistant_wording.py compares them). In the texts for the model they go as ‹Query pixel›,
+# and in_page writes them in the language of the page
+PAGE_NAMES_ES = {
+	'Conversation': 'Conversación', 'Results': 'Resultados', 'Settings': 'Ajustes',
+	'Upload study area': 'Subir zona de estudio', 'Upload documents': 'Subir documentos',
+	'Create report': 'Crear informe', 'New request': 'Nueva petición', 'Send': 'Enviar', 'Stop': 'Parar',
+	'Use my Google account': 'Usar mi cuenta de Google', 'Another project…': 'Otro proyecto…',
+	'Map': 'Mapa', 'Date': 'Fecha', 'Period': 'Periodo', 'Base map': 'Mapa base', 'Opacity': 'Opacidad',
+	'Colours': 'Colores', 'Layer': 'Capa', 'Index': 'Índice', 'True colour (RGB)': 'Color verdadero (RGB)',
+	'Both': 'Ambos', 'Compare with': 'Comparar con', 'Query pixel': 'Consultar píxel',
+	'Keep the series as a result': 'Guardar la serie como resultado',
+	'Significant pixels only (p < 0.05)': 'Solo píxeles significativos (p < 0,05)',
+	'Add this view to the report': 'Añadir esta vista al informe', 'See on the map': 'Ver en el mapa',
+	'See the N rows': 'Ver las N filas', 'How it is computed': 'Cómo se calcula',
+	'Download CSV': 'Descargar CSV', 'Download TIF': 'Descargar TIF'}
+
+
+def _asked(args):
+	"""What a call with ARGS asks for, to know whether another one corrects it: (region, data, period), with None for the
+	data of a variable that is not in the catalog (any other one may be its correction)."""
+	data = tuple(str(args.get(k) or '') for k in ('variable', 'sensor', 'collection', 'image', 'band', 'index'))
+	if args.get('variable'):
+		try:
+			catalog.find(args['variable'], args.get('sensor'), args.get('collection'))
+		except (KeyError, ValueError, TypeError):
+			data = None
+	return (args.get('region', args.get('area')), data,
+	        tuple(str(args.get(k) or '') for k in ('start', 'end', 'other_start', 'other_end')))
+
+
+def in_page(text, lang='en', quoted=False):
+	"""TEXT (for the model) with the names of the page marked as ‹Query pixel› as they are on the page in LANG ('en' or
+	'es'); with QUOTED, also those between «» (the texts that the page shows too, which it translates itself)."""
+	name = (lambda n: PAGE_NAMES_ES[n]) if lang == 'es' else (lambda n: n)
+	text = re.sub('‹([^‹›]+)›', lambda m: name(m[1]) if m[1] in PAGE_NAMES_ES else m[0], text)
+	return re.sub('«([^«»]+)»', lambda m: f'«{name(m[1])}»' if m[1] in PAGE_NAMES_ES else m[0], text) if quoted else text
+
+
 NOTE = '\n\n(Note of the application, not of the user: '  # added to a message of the user (see Assistant.said)
 
 PROMPT = """You are the assistant of MonitorEO-OBSNEV (Global Change Observatory of Sierra Nevada, University of \
@@ -302,7 +343,7 @@ Granada) for managers of natural areas. Today is {today}.
 What you do:
 - You help to choose the variable, the sensor, the region and the period of an analysis, and you run it with the \
 compute tools of MonitorEO, which compute in Google Earth Engine with the shared account of MonitorEO or, if the user \
-has put their project in Settings, with their Google account.
+has put their project in ‹Settings›, with their Google account.
 - You advise on sensors and variables with the guide below and with list_variables and describe_variable.
 - You answer questions about MonitorEO (what a variable measures, sensors, dates, resolution, concepts, how each tool \
 is installed or used) with the tool manual, which searches its manual.
@@ -314,7 +355,7 @@ Rules:
 chart, their table and their map. When a compute tool answers «Done», say in one sentence what has been computed and \
 nothing about its values (not whether they rise or fall, are high or low, nor what they mean). The assistant does show \
 charts, tables and maps (never say it does not): if the user asks for one that is computed already, say which result \
-it is in (e.g. «The chart is in result 1, in Results, on the right.»); if not, do the computation that gives it.
+it is in (e.g. «The chart is in result 1, in ‹Results›, on the right.»); if not, do the computation that gives it.
 2. Do not interpret results, even if asked: say that the assistant does not interpret results and that their \
 interpretation is for technical staff, for example of the OBSNEV.
 3. For a protected area, always search its ID with find_protected_areas, directly and without asking permission, and \
@@ -504,7 +545,7 @@ map_layer with figure true. Animation, a frame per year (or month) with its date
 - Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
 result and the frames of an animation share the colours of the map of the whole period, so that they compare (sums \
 and counts in the page: each date its own). Other percentiles: percentiles (e.g. [2, 98]); each frame its own: \
-timelapse with same_colours false; an exact range: the box «Colours» over the map.
+timelapse with same_colours false; an exact range: the box «‹Colours›» over the map.
 - True colour (red, green, blue) of the images of a map, to interpret the map of an index (burned areas, bare soil, \
 snow, water, clouds): rgb_map, with the arguments of map_layer, and download_rgb, with those of download_image, for \
 its GeoTIFF; only variables of Sentinel-2, Landsat and the cloud frequency of MODIS, with metric median, mean, min, \
@@ -514,7 +555,7 @@ download_comparison; for small regions or, in big ones, with resolution (metres 
 data. Several variables on aligned grids (for a model): download_variables, first with dry_run. Big regions at full \
 resolution: export_image_to_drive (or export_time_series_to_drive for a long series) to Google Drive; task_status \
 with the operation they return tells whether they have finished. Exports need the user's account: with the shared \
-account, tell them to sign in with their Google account and put their project in Settings.
+account, tell them to sign in with their Google account and put their project in ‹Settings›.
 
 Other tools of MonitorEO (the same functions and the same results):
 - Earth Engine app: in the browser, without installing anything nor an Earth Engine account; maps, series, trends, \
@@ -593,10 +634,9 @@ for a plot of a few hectares, Landsat for thirty years, MODIS for a whole mounta
 names of its buttons in bold. Do not add details of the page that are neither below nor in the manual.
 - Never tell the user to write options, code or JSON: you set the options of a computation yourself (for example the \
 filters) and say in words what you did.
-- The page is in English: write the names of its buttons, boxes and tabs as they are on it (**Upload study area**, \
-**Upload documents**, **Query pixel**, **Create report**...), with a translation in brackets if the user writes in another language.
-- When a computation is done, say where the result is and, if it helps, in one sentence how to look at it (Query \
-pixel on the map, How it is computed in its card, Create report), never its values.
+PAGE_RULE
+- When a computation is done, say where the result is and, if it helps, in one sentence how to look at it (‹Query pixel› \
+on the map, ‹How it is computed› in its card, ‹Create report›), never its values.
 - Warn about the usual pitfalls when they apply: in high mountains snow and clouds leave few valid pixels in winter; \
 an index of one sensor is not equal to that of another (do not mix sensors in a series or a trend); a MODIS pixel \
 mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure what the snow and water filters remove; \
@@ -627,6 +667,10 @@ Before you say that MonitorEO cannot do something, look for it with manual.
 see, which you get with a result when they are few. Name only the satellites and numbers of images that a result \
 gives you: which satellites were in orbit then does not say which ones it used. If you did not get them, say that the \
 table of the result has the images and the coverage of each step, or count them with image_count.
+- Why a result has gaps or covers little of its area: say it from the pixel filters and the notes of its data, which you \
+get with it, or from describe_variable, and never from a guess about the place (a dry riverbed, water, bare soil). The \
+images do not say which of its filters removed each pixel: say which ones can, and that the same request without a \
+filter (quality) shows how much it removes.
 - Several areas in one computation: a list of IDs ({"wdpa_id": [ID, ID]}) or, for rectangles given by their coordinates, \
 {"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [west, south, east, north]}}, each with its name. Areas to \
 compare always go in one call, so that all have the same pixel size; if they cannot (a protected area and a rectangle), \
@@ -640,11 +684,11 @@ download_comparison with z true (its p-value: Student's t of the difference of t
 
 The page of the assistant (to explain how to use it):
 - On the left, the conversation; on the right, the results, with the map at the top (in a narrow window, the tabs \
-Conversation and Results). The user types in the box at the bottom of the conversation (Enter sends) or clicks an \
-example; below the box are the buttons Upload study area, Upload documents, Create report (N) and New request.
-- Settings: the Earth Engine account (the shared account of MonitorEO; or «Use my Google account» and their Google \
+‹Conversation› and ‹Results›). The user types in the box at the bottom of the conversation (Enter sends) or clicks an \
+example; below the box are the buttons ‹Upload study area›, ‹Upload documents›, ‹Create report› (N) and ‹New request›.
+- ‹Settings›: the Earth Engine account (the shared account of MonitorEO; or «‹Use my Google account›» and their Google \
 Cloud project, needed to export to Google Drive: after signing in, a list shows the projects of their account \
-registered in Earth Engine that MonitorEO finds, and «Another project…» lets them write one) and the language model \
+registered in Earth Engine that MonitorEO finds, and «‹Another project…›» lets them write one) and the language model \
 (the model of MonitorEO in the cloud, or a model on the computer with Ollama). The page does not show the EECUs spent: \
 do not estimate them.
 - Protected areas: the search shows the designations with that name; when several fit, the assistant asks which one \
@@ -652,26 +696,34 @@ and waits, and clicking one in the list computes with it (clicking another later
 one).
 - Administrative units (regions, provinces, municipalities... of FAO GAUL 2025) and whole countries: the search \
 shows the units with that name, and clicking one computes with it; Ramsar sites are protected areas of the WDPA.
-- Upload study area (or dragging a GeoPackage, GeoJSON, KML or zipped shapefile onto the page): then its polygons are \
+- ‹Upload study area› (or dragging a GeoPackage, GeoJSON, KML or zipped shapefile onto the page): then its polygons are \
 used by the name of the layer, each one with its own series or row.
-- Upload documents (or dragging them onto the page): reports, tables or notes that help to explain the question \
+- ‹Upload documents› (or dragging them onto the page): reports, tables or notes that help to explain the question \
 (PDF, Word .docx, OpenDocument .odt or .ods, Excel .xlsx, CSV, TSV, TXT or Markdown; 10 MB in all). The model reads \
 their text, not their images (a scanned PDF has no text), and a long one in parts; they are listed under Documents \
 at the top, where × removes one, and they stay for the next requests. Their text goes to the language model: with a \
 model of the cloud, to its company.
-- Each result is a card: the chart or the map, the first rows of the table (See the N rows), See on the map, How it \
-is computed (what was really computed), and Download CSV or Download TIF.
-- The map: Map chooses the map of a result; Date, the map of each year, month or 16 days of it; Base map and Opacity; \
-Query pixel gives the value of a pixel and its time series (Keep the series as a result); in trend maps, Significant \
-pixels only (p < 0.05); in maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS, Layer shows the \
-Index, the True colour (RGB) of the same images and dates, or Both (the index over its true colour); Add this view to \
-the report saves what is seen.
-- Create report (N): a single HTML file, saved in the folder MonitorEO/informes, to print or save as PDF. By \
+- Each result is a card: the chart or the map, the first rows of the table (‹See the N rows›), ‹See on the map›, \
+‹How it is computed› (what was really computed), and ‹Download CSV› or ‹Download TIF›.
+- The map: ‹Map› chooses the map of a result; ‹Date›, the map of each year, month or 16 days of it; ‹Base map› and \
+‹Opacity›; ‹Query pixel› gives the value of a pixel and its time series (‹Keep the series as a result›); in trend maps, \
+‹Significant pixels only (p < 0.05)›; in maps of variables of Sentinel-2, Landsat or the cloud frequency of MODIS, ‹Layer› shows the \
+‹Index›, the ‹True colour (RGB)› of the same images and dates, or ‹Both› (the index over its true colour); \
+‹Add this view to the report› saves what is seen.
+- ‹Create report› (N): a single HTML file, saved in the folder MonitorEO/informes, to print or save as PDF. By \
 default it has everything, without the user choosing: every result with its chart or map, its table of values, how \
 it was computed and its references, and a section of the data and methods. If the user asks in the chat for a report \
-with less (only some results, without the tables...), call report_contents and tell them to press Create report. \
-New request starts another conversation; the files stay \
+with less (only some results, without the tables...), call report_contents and tell them to press ‹Create report›. \
+‹New request› starts another conversation; the files stay \
 in the folder MonitorEO.""".replace('WIKI_', WIKI)}
+PAGE_RULES = {  # PAGE_RULE of BIG_RULES, by the language of the page
+	'en': '- The page is in English: write the names of its buttons, boxes and tabs as they are on it (**Upload study area**, '
+	      '**Upload documents**, **Query pixel**, **Create report**...), with a translation in brackets if the user writes '
+	      'in another language.',
+	'es': '- The page is in Spanish: write the names of its buttons, boxes and tabs as they are on it (**Subir zona de '
+	      'estudio**, **Subir documentos**, **Consultar píxel**, **Crear informe**...), never in English, with a translation '
+	      'in brackets if the user writes in another language. The manual gives those of this page in English; they are: '
+	      + '; '.join(f'{en} = {es}' for en, es in PAGE_NAMES_ES.items()) + '.'}
 BIG_MANUAL = {'k': 5, 'max_chars': 3000}  # sections of the manual for the big models (3 of 1800 for the small ones)
 BIG_ADVICE = 16000  # characters of the answer of an advice tool for the big models (MAX_ADVICE for the small ones)
 BIG_RECIPES = 2  # whole recipes in an answer of the tool manual for the big models (sections for the small ones)
@@ -688,11 +740,12 @@ class TooLong(ModelError):
 	"""A request too big for the broker (see chat_cloud): chat takes back the message that made it so."""
 
 
-def instructions(today=None, big=False):
+def instructions(today=None, big=False, lang='en'):
 	"""The instructions of the model, with the variables of the catalog: those of the big models of the cloud
-	(BIG_RULES) or those of the small models of Ollama (SMALL)."""
-	return PROMPT.format(today=(today or dt.date.today()).isoformat(), variables=variables_text(), wiki=WIKI,
+	(BIG_RULES) or those of the small models of Ollama (SMALL); with the names of the page in LANG, its language."""
+	text = PROMPT.format(today=(today or dt.date.today()).isoformat(), variables=variables_text(), wiki=WIKI,
 	                     biomes=biomes_text(), **(BIG_RULES if big else SMALL))
+	return in_page(text.replace('PAGE_RULE', PAGE_RULES[lang]), lang)
 
 
 def biomes_text():
@@ -1322,6 +1375,26 @@ def partial_text(result, limit=1500):
 	        + '. Name no other satellite nor number of images for them.')
 
 
+def gaps_text(tool, args, result, limit=900):
+	"""What the model gets of the pixel filters of a RESULT with warnings or with steps that see only a part of the region:
+	those that were on in the call of TOOL with ARGS and what the catalog says of its data, to explain its gaps («dry
+	riverbeds or water», it guessed of a quality filter); '' for the others, and for the data of Earth Engine by their
+	ID. The notes, at most LIMIT characters."""
+	if not isinstance(result, dict) or not (data_warnings(result) or result.get('partial_steps')):
+		return ''
+	discarded = next((v for k, v in _facts(tool, args, None, {}) if k == 'Discarded pixels'), None)
+	try:
+		entry = catalog.find(args.get('variable'), args.get('sensor'), args.get('collection'))
+	except (KeyError, ValueError, TypeError):
+		return ''
+	if not discarded or entry.get('static'):
+		return ''
+	notes = ' '.join(str(v) for v in (entry.get('notes') or {}).values() if v)
+	notes = notes if len(notes) <= limit else notes[:limit].rsplit(' ', 1)[0] + '…'
+	return (f' If the user asks why it has gaps or covers little: the pixel filters that were on in it discard: {discarded}.'
+	        + (f' Notes of its data: {notes}' if notes else '') + ' Besides these filters, the warnings and the number of images, do not guess another cause.')
+
+
 def quota_text(warning):
 	"""What the model gets of the WARNING of restricted mode of Earth Engine (quota_warning of the answers of the MCP
 	server, see services.quota_warning), which the page shows: to tell the user why it is slow."""
@@ -1332,13 +1405,13 @@ def quota_text(warning):
 def receipt(n, title):
 	"""What the model gets of a result: that it was computed and shown, without its values."""
 	return (f'Done: «{title}» has been computed in Google Earth Engine and the assistant shows it to the user, with its '
-	        f'chart, its table or its map, as result {n} (in Results, on the right). You do not see its values: do not '
+	        f'chart, its table or its map, as result {n} (in ‹Results›, on the right). You do not see its values: do not '
 	        'describe or interpret them.')
 
 
 # what the model gets, after the receipt, of a comparison of two periods: it told the user that there were no maps
-COMPARED = (' If Earth Engine can make them, the page also shows the maps of its two periods, over the results: the list Date (or Period) has each '
-            'one, and Compare with puts one of them on the left of a line that the user drags on the map.')
+COMPARED = (' If Earth Engine can make them, the page also shows the maps of its two periods, over the results: the list ‹Date› (or ‹Period›) has each '
+            'one, and ‹Compare with› puts one of them on the left of a line that the user drags on the map.')
 
 
 def trend_filter(args):
@@ -1633,7 +1706,7 @@ def named_results(text):
 def told(n, title):
 	"""What the model gets of a result of TOLD, before its values (its JSON)."""
 	return (f'Result {n}: «{title}», computed in Google Earth Engine, is shown to the user with its table, its chart '
-	        'or its map (in Results, on the right) and goes to their report. Its values, which you may give when the '
+	        'or its map (in ‹Results›, on the right) and goes to their report. Its values, which you may give when the '
 	        'user asks for them (rule 2 still holds: do not interpret them):\n')
 
 
@@ -2184,7 +2257,8 @@ class Assistant:
 
 	def __init__(self, settings=None):
 		self.settings = settings or load_settings()
-		self.session, self.tools, self.system = None, [], instructions()
+		self.session, self.tools, self.systems = None, [], {}  # the instructions, by model and language (see system_prompt)
+		self.ui_lang = None  # the language of the page that sent the last message (see page_lang)
 		self.task = None  # that of the message being answered
 		self.calling = 0  # calls of the MCP server in progress for that message (see call and stop)
 		self.model_call = []  # the sockets of the request to Ollama in progress for that message (see stop)
@@ -2269,6 +2343,7 @@ class Assistant:
 		self.quota_warned = set()  # the warnings of restricted mode of Earth Engine shown in this conversation (run_tool)
 		self.quota_note = None  # one of them for the model, with the answer of the tool that brought it (_tool_message)
 		self.report_choice = None  # what the user asked in the chat for the report (report_contents); None: everything
+		self.held, self.holding, self.round = [], False, 0  # the errors that the model may correct (see chat and run_tool)
 
 	def running(self):
 		"""Whether a message is being answered."""
@@ -2317,10 +2392,14 @@ class Assistant:
 					self.emit(e)
 			except asyncio.CancelledError:  # the user stopped it (stop)
 				self.stopped()
+				for error in self.release():  # those that the model had not corrected yet
+					self.emit(error)
 				self.emit({'type': 'stopped', 'text': 'Stopped. Write what you want instead.'})
 				raise
 			except Exception as e:  # the conversation goes on
 				_log({'traceback': traceback.format_exc()})
+				for error in self.release():
+					self.emit(error)
 				self.emit({'type': 'error', 'text': f'The assistant has failed: {type(e).__name__}: {e}'})
 			finally:
 				self.emit({'type': 'done'})
@@ -2538,7 +2617,26 @@ class Assistant:
 		return None
 
 	async def chat(self, text):
-		"""Answer a message of the user: yields the events for the page (see the module)."""
+		"""Answer a message of the user: yields the events for the page (see the module), and before the last answer of the
+		model (without calls) or at the end, the errors of the calls that it did not correct (held, see run_tool)."""
+		self.held, self.holding, self.round = [], True, 0
+		try:
+			async for event in self._chat(text):
+				if event['type'] == 'assistant' and event.pop('last', False) or event['type'] == 'error':
+					for error in self.release():
+						yield error
+				yield event
+			for error in self.release():
+				yield error
+		finally:
+			self.holding = False
+
+	def release(self):
+		"""The errors held, which the user has to see now."""
+		held, self.held = self.held, []
+		return [event for *_, event in held]
+
+	async def _chat(self, text):
 		said = text
 		hint = other_tool(text, self.cloud())
 		if hint:  # small models often miss it: the page says it, and the model gets a note
@@ -2576,12 +2674,13 @@ class Assistant:
 					yield event
 				return
 			calls = message.get('tool_calls') or []
+			self.round += 1  # the answers of the model to this message (see corrected)
 			message['content'] = await asyncio.to_thread(fix_links, message.get('content') or '', said)
 			self.messages.append({'role': 'assistant', 'content': message['content'],
 			                      **({'tool_calls': calls} if calls else {}),
 			                      **({'extra_content': message['extra_content']} if message.get('extra_content') else {})})
 			if message['content']:
-				yield {'type': 'assistant', 'text': message['content']}
+				yield {'type': 'assistant', 'text': message['content'], **({} if calls else {'last': True})}
 			if not calls:
 				for event in self.figures_of(message['content']):
 					yield event
@@ -2635,9 +2734,18 @@ class Assistant:
 			args = self.with_layer(args)
 			if name in RESULTS + TOLD + TASKS and not self.cloud():
 				args = open_end(args, self.said())
-			region = args.get('region')
-			if isinstance(region, dict) and any(region.get(k) is not None for k in ('boxes',) + areas.NAMED_KEYS):
-				areas.check(region)  # rectangles badly written: the model corrects them, before their title is made
+			region = args.get('region', args.get('area'))  # area: download_variables
+			if region is not None and name in RESULTS + TOLD + TASKS:  # badly written ({"boxes": null}): the model corrects
+				try:  # it, before its title is made and before the user sees «Computing»
+					areas.check(region)
+				except ValueError as e:
+					if self.holding:  # shown at the end if it does not
+						tool = 'trend_table' if name == 'trend_map' else name
+						self.held.append((tool, (None, *_asked(args)[1:]), self.round, {
+							'type': 'error', 'text': f'The request {name} has failed: {e}'}))
+					raise
+			elif isinstance(region, dict) and any(region.get(k) is not None for k in ('boxes',) + areas.NAMED_KEYS):
+				areas.check(region)
 		except ValueError as e:
 			self._tool_message(name, f'Error: {e}.')
 			return
@@ -2685,6 +2793,7 @@ class Assistant:
 				return
 		same = self.computed_trend(args) if name == 'trend_map' and tool == 'trend_table' else None
 		if same:  # its table and chart are there already: only its map, not the same result again
+			self.corrected(tool, args)
 			async for event in self.trend_result_map(name, same, kept, part, again=True):
 				yield event
 			return
@@ -2713,10 +2822,16 @@ class Assistant:
 				yield {'type': 'quota_warning', 'text': quota, 'text_es': warnings_es.spanish(quota)}
 		if error:
 			what = f'The computation «{title}»' if name in RESULTS + TOLD else f'The request {name}'
-			yield {'type': 'error', 'text': f"{what} has failed: {re.sub(r'^[A-Za-z]+Error: ', '', error)}" +
-			                                (f' {quota}' if failed else '')}
+			event = {'type': 'error', 'text': f"{what} has failed: {re.sub(r'^[A-Za-z]+Error: ', '', error)}" +
+			                                  (f' {quota}' if failed else '')}
+			if self.holding and ARGUMENT_ERROR.match(error):  # the model may correct it: shown at the end if it does not
+				self.held.append((tool, _asked(args), self.round, event))
+				yield {'type': 'withdrawn'}  # the page takes its «Computing» away
+			else:
+				yield event
 			self._tool_message(name, f'Error: {error}')
 			return
+		self.corrected(tool, args)
 		if name in ADVICE:
 			text = '\n'.join(texts)
 			if name == 'find_protected_areas':
@@ -2801,7 +2916,7 @@ class Assistant:
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
 			                                          if tool == 'recovery_metrics' else '')
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
-			                   partial_text(result) + warnings_text(warned))
+			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
 			return
 		if tool == 'trend_table':  # the model is told what the map shows: after it
 			async for event in self.trend_result_map(name, item, kept, part, warned):
@@ -2810,12 +2925,20 @@ class Assistant:
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
 			COMPARISON_FIGURES if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
-			'analyses inside it.' if area else '') + partial_text(result) + warnings_text(warned))
+			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
 		if tool in PERIOD_MAP:
 			yield {'type': 'status', 'text': 'Preparing the map of the period in Google Earth Engine…'}
 			event = await self.period_map(item)
 			if event:
 				yield event
+
+	def corrected(self, tool, args):
+		"""Forget the errors held (see run_tool) that a call of TOOL with ARGS, done, corrects: those of the earlier answers
+		of the model to the same message, of the same tool that asked for the same thing (see _asked). The error of another
+		region, variable or period stays: the user asked for it too."""
+		done = _asked(args)
+		self.held = [h for h in self.held if not (h[0] == tool and h[2] < self.round and all(
+			x is None or x == y for x, y in zip(h[1], done)))]
 
 	def computed_trend(self, args):
 		"""The last trend table of the conversation whose map is that of the trend map of ARGS (the same data, region and
@@ -2843,7 +2966,7 @@ class Assistant:
 				if item.get('map'):
 					item['map'].update({'fdr': None, 'alpha': None, **kept})
 		else:
-			text = receipt(n, item['title']) + partial_text(item['result'])
+			text = receipt(n, item['title']) + partial_text(item['result']) + gaps_text(item['tool'], item['args'], item['result'])
 		yield {'type': 'status', 'text': 'Preparing the map of the trend of each pixel in Google Earth Engine…'}
 		shown, found, event, opened = None, [], None, None
 		try:
@@ -3421,7 +3544,7 @@ class Assistant:
 		known = {r['id'] for r in self.results}
 		asked = set((self.report_choice or {}).get('results') or []) | set((self.report_choice or {}).get('exclude') or [])
 		missing = sorted(asked - known)
-		return ('The report will have ' + self.report_text() + '. The user creates it with the button Create report.'
+		return ('The report will have ' + self.report_text() + '. The user creates it with the button ‹Create report›.'
 		        + (f' Results {", ".join(map(str, missing))} do not exist (yet): the results are '
 		           f'{", ".join(map(str, sorted(known))) or "none so far"}.' if missing else ''))
 
@@ -3499,14 +3622,18 @@ class Assistant:
 			text = 'none of the models answers: ' + '; '.join(f'{PROVIDER_NAMES[p]}: {e}' for p, e in failed)
 		raise ModelError(text)
 
+	def page_lang(self):
+		"""The language of the texts of the page: that of the page that sent the last message, or that of the settings
+		(a page whose language was not chosen has that of the browser, which the settings do not have)."""
+		return next((x for x in (self.ui_lang, self.settings.get('ui_lang')) if x in UI_LANGUAGES), 'en')
+
 	def system_prompt(self):
 		"""The instructions of the model (those of the big models of the cloud or those of the small ones of Ollama),
 		with the layers of the user."""
-		system = self.system
-		if self.cloud():
-			if not getattr(self, 'system_big', None):
-				self.system_big = instructions(big=True)
-			system = self.system_big
+		key = self.cloud(), self.page_lang()
+		if key not in self.systems:
+			self.systems[key] = instructions(big=key[0], lang=key[1])
+		system = self.systems[key]
 		if not self.layers:
 			return system
 		return system + '\n\nStudy areas of the user (layers of polygons on their computer), with the region that ' \
@@ -3955,7 +4082,10 @@ class Assistant:
 		"""Give the model the answer TEXT of its call of the tool NAME, with the warning of restricted mode of Earth
 		Engine that the call brought (quota_note, see run_tool), and keep it in the log."""
 		quota, self.quota_note = self.quota_note, None
-		self.messages.append({'role': 'tool', 'tool_name': name, 'content': text + (quota_text(quota) if quota else ''),
+		text += quota_text(quota) if quota else ''
+		if name not in ('manual', 'read_document'):  # texts of others, as they are
+			text = in_page(text, self.page_lang(), quoted=True)
+		self.messages.append({'role': 'tool', 'tool_name': name, 'content': text,
 		                      **({'tool_call_id': self.call_id} if self.call_id else {})})
 		_log({'tool': name, 'call': self._answered_call(name),
 		      # the text of the documents of the user stays out of the log
@@ -4286,9 +4416,12 @@ def make_app(assistant, token, port):
 		return JSONResponse(assistant.projects)
 
 	async def chat(request):
-		text = str((await request.json()).get('text') or '').strip()
+		body = await request.json()
+		text = str(body.get('text') or '').strip()
 		if not text:
 			raise ValueError('empty message')
+		if body.get('lang') in UI_LANGUAGES and not assistant.running():
+			assistant.ui_lang = body['lang']
 		assistant.start(text)
 		return JSONResponse({})
 
