@@ -1137,7 +1137,7 @@ def aerosols_warning(spec, rows, steps):
 	good some covers (salt pans, greenhouses, water, shaded slopes: in El Ejido, 4 % of the municipality), so the two groups see
 	different pixels. Not of the steps with images of both groups, nor of those without images. None if not."""
 	from . import sensors, variable
-	if variable.kind(spec) != 'catalog' or counts(dict(spec, metrics=None)):
+	if variable.kind(spec) != 'catalog' or counts(dict(spec, metrics=None)) or all(r.get('coverage') is None for r in rows):
 		return None
 	entry = variable.entry_of(spec)
 	if entry.get('col') != LANDSAT or entry.get('static') or not sensors.filters(entry, spec.get('quality') or {})['aerosols']:
