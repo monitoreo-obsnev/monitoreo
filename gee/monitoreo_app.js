@@ -26440,10 +26440,12 @@ var MonitorEO = (function () {
 			throw new Error('event ' + ev + ' is not inside the period ' + s + ' to ' + e + ': the series has to cover the ' +
 				'years before and after it');
 		}
-		var seasonal = season && season.length, first = referenceStart(ev, r, season);
+		var seasonal = season && season.length, first = referenceStart(ev, r, season, step);
 		if (first < s) {
 			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' ' + (seasonal ? 'seasons (' +
-				season[0] + ' to ' + season[1] + ') before the event' : 'years before the event (' + first + ' to ' + ev + ')') +
+				season[0] + ' to ' + season[1] + ') before the event' : step === 'annual' ? 'whole years (' +
+				Number(first.slice(0, 4)) + ' to ' + (Number(first.slice(0, 4)) + r - 1) + ') before the event' : 
+					'years before the event (' + first + ' to ' + ev + ')') +
 				': start on ' + first + ' or before');
 		}
 		return [step, ev, r, q];
@@ -26552,11 +26554,12 @@ var MonitorEO = (function () {
 		return [iso(a), iso(addDays(b, 1))];
 	}
 
-	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so
-	// many years before or, with a SEASON, the first day of the first of its complete seasons (the last REFERENCE_YEARS)
-	function referenceStart(event, referenceYears, season) {
+	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs in a series
+	// of STEP: the same day so many years before or, in an annual one, the first day of the first of its whole years or
+	// complete SEASONs (the last REFERENCE_YEARS)
+	function referenceStart(event, referenceYears, season, step) {
 		var since = addYears(event, -referenceYears), starts = [];
-		if (!season || !season.length) return since;
+		if (step !== 'annual') return since;
 		for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)); y++) {
 			var w = yearWindow(y, season);
 			if (w[1] > since && w[1] <= event) starts.push(w[0]);

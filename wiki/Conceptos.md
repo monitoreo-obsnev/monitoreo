@@ -3284,8 +3284,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   del evento y parte de después (un verano del 1 de julio al 30 de septiembre y un incendio el 22 de septiembre: ese
   verano queda fuera; da una estación que acabe antes del evento, p. ej. 07-01 a 09-15, para que entre en la
   referencia).
-  Con una temporada, el periodo tiene que contener `reference_years` temporadas completas antes del evento, no años enteros:
-  para un evento de enero de 2021 y los veranos desde el 06-01, un inicio el 2017-06-01 da cuatro. Si empieza demasiado
+  En una serie anual, el periodo tiene que contener `reference_years` años naturales enteros antes del evento (para un evento
+  de enero de 2021 y 4 años, desde el 2017-01-01: un inicio en abril dejaría una parte de 2017 en la referencia) o, con una
+  temporada, otras tantas temporadas completas: con los veranos desde el 06-01, un inicio el 2017-06-01 da cuatro. Si empieza demasiado
   tarde, el error dice el inicio que sirve.
 - **Magnitud**: S95, el impacto casi máximo ([Marcos et al. 2023](https://doi.org/10.1016/j.rse.2022.113441)): el
   extremo del primer año tras el evento (el percentil 5 en una bajada, el 95 en una subida) menos la mediana de

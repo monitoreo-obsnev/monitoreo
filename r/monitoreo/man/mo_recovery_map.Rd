@@ -88,8 +88,8 @@ limit.}
 
 \item{resolution}{pixel size in metres (default: that of the data).}
 
-\item{reference_years}{years before the event of the reference (default 3); with a season, as many complete
-seasons.}
+\item{reference_years}{years before the event of the reference (default 3): in an annual series, whole calendar
+years or, with a season, complete seasons.}
 
 \item{equilibrium}{relative change of the yearly values below which it is stable (default 0.05).}
 
