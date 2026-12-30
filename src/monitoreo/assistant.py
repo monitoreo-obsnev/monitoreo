@@ -59,8 +59,8 @@ import warnings
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, about, areas, catalog, composite, countries, documents, engine, logs, manual, report
-from . import coverage, report_es, services, timeseries, warnings_es
+from . import __released__, __version__, _gdal_data, about, areas, catalog, composite, countries, documents, engine
+from . import logs, manual, report, coverage, report_es, services, timeseries, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -125,16 +125,7 @@ def server_env(environ=None, prefix=None):
 	proj.db ("PROJ: proj_create_from_database"), and the MCP SDK gives the server only the variables named here."""
 	environ, prefix = os.environ if environ is None else environ, sys.prefix if prefix is None else prefix
 	env = {k: environ[k] for k in PASSED_ENV if environ.get(k)}
-	for name, folder, marker in (('PROJ_DATA', 'proj', 'proj.db'), ('GDAL_DATA', 'gdal', 'gdalvrt.xsd')):
-		if name in env or (name == 'PROJ_DATA' and 'PROJ_LIB' in env):
-			continue
-		for share in (os.path.join(prefix, 'share', folder), os.path.join(prefix, 'Library', 'share', folder)):
-			if os.path.isfile(os.path.join(share, marker)):  # conda (Library on Windows)
-				env[name] = share
-				if name == 'PROJ_DATA':  # PROJ before 9.1 reads only PROJ_LIB
-					env['PROJ_LIB'] = share
-				break
-	return env
+	return {**env, **_gdal_data(env, prefix)}
 
 
 SWITCH_ACCOUNT = ' In the assistant: press «Use my Google account» and choose your Google Cloud project in Settings.'
