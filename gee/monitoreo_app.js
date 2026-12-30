@@ -26444,7 +26444,7 @@ var MonitorEO = (function () {
 		if (first < s) {
 			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' ' + (seasonal ? 'seasons (' +
 				season[0] + ' to ' + season[1] + ') before the event' : step === 'annual' ? 'whole years (' +
-				Number(first.slice(0, 4)) + ' to ' + (Number(first.slice(0, 4)) + r - 1) + ') before the event' : 
+				Number(first.slice(0, 4)) + ' to ' + (Number(first.slice(0, 4)) + r - 1) + ') before the event' :
 					'years before the event (' + first + ' to ' + ev + ')') +
 				': start on ' + first + ' or before');
 		}
@@ -26552,6 +26552,11 @@ var MonitorEO = (function () {
 		var a = md(year, season[0]), b = md(year, season[1]);
 		if (b < a) b = md(year + 1, season[1]);
 		return [iso(a), iso(addDays(b, 1))];
+	}
+
+	// services.season_used: the season that the series of the entry E has: SEASON or, without it, that of the snow melt-out day
+	function seasonUsed(e, season) {
+		return season && season.length ? season : isMelt((e || {}).metric) ? MELT_SEASON.slice() : null;
 	}
 
 	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs in a series
@@ -28240,7 +28245,7 @@ var MonitorEO = (function () {
 		assetSource: assetSource, assetInfo: assetInfo, fromCollection: fromCollection, communityTheme: communityTheme,
 		communityThemes: communityThemes, communityDatasets: communityDatasets, communityRecord: communityRecord,
 		staticImage: staticImage, TWI: TWI, twiImage: twiImage, iso: iso, date: date, isDate: isDate, isMonthDay: isMonthDay, windows: windows, bins: bins,
-		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt, isYearly: isYearly,
+		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, seasonUsed: seasonUsed, isMelt: isMelt, isYearly: isYearly,
 		melt: melt, checkStep: checkStep, spans: spans, reduceSpan: reduceSpan,
 		composite: composite, TEMPORAL: TEMPORAL,
 		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, measures: measures, filters: filters, fixedFilters: fixedFilters,
@@ -33982,7 +33987,8 @@ var MonitorEO = (function () {
 		}
 		if (analysis === 'recovery_metrics') {  // the event, the step and the reference of the recovery (mo.recoveryCheck)
 			var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, state.period[0], state.period[1],
-				state.recoveryRef, state.recoveryEq, state.seasonOn ? state.season : null);
+				state.recoveryRef, state.recoveryEq, state.recoveryStep === 'annual' ?
+					mo.seasonUsed(entry(), state.seasonOn ? state.season : null) : state.seasonOn ? state.season : null);
 			p.event = c[1];
 			p.step = c[0];
 			p.metric = state.stepMetric;

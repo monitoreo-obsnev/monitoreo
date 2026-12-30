@@ -393,3 +393,33 @@ def test_the_app_does_the_same():
 		assert text == recovery.control_change_warning(mine, mc, 'ring')
 		changed.append(bool(mine and mine['changed']))
 	assert changed[:4] == [True, False, True, False]
+
+
+# the season that a variable has when none is given -------------------------------------------------------------------
+
+def test_the_melt_out_day_keeps_its_own_season(monkeypatch):
+	"""The snow melt-out day is of January to August without a season: an event of October has the windows of its own year."""
+	monkeypatch.setattr(services.areas, 'need_gdal', lambda: None)
+	monkeypatch.setattr(services.areas, 'region', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no EE')))
+	assert services.season_used('SMOD', 'Modis', None) == ['01-01', '08-31']
+	assert services.season_used('SMOD', 'Modis', ['03-01', '07-31']) == ['03-01', '07-31']
+	assert services.season_used('NDVI', 'Modis', None) is None and services.season_used(None, None, None) is None
+	args = dict(end='2025-12-31', event='2021-10-01', reference_years=3)
+	for call, more in ((services.recovery_map, {}), (services.recovery_metrics, {'step': 'annual'})):
+		with pytest.raises(RuntimeError, match='no EE'):
+			call({'bbox': [0, 0, 1, 1]}, 'SMOD', 'Modis', '2018-10-01', metric='melt', **args, **more)
+		with pytest.raises(ValueError, match=r'3 seasons \(01-01 to 08-31\).*start on 2019-01-01 or before'):
+			call({'bbox': [0, 0, 1, 1]}, 'SMOD', 'Modis', '2019-02-01', metric='melt', **args, **more)
+		with pytest.raises(ValueError, match='start on 2018-01-01 or before'):
+			call({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Modis', '2018-10-01', **args, **more)
+
+
+@node
+def test_the_app_knows_the_season_of_the_melt_out_day():
+	code = APP.split('process.stdout')[0] + """process.stdout.write(JSON.stringify([mo.seasonUsed({metric: 'melt'}, null),
+	mo.seasonUsed({metric: 'melt'}, ['03-01', '07-31']), mo.seasonUsed({}, null)]));"""
+	run = subprocess.run(['node', '-e', code, GEE], input='{}', capture_output=True, text=True, encoding='utf-8')
+	assert run.returncode == 0, run.stderr[-2000:]
+	assert json.loads(run.stdout) == [['01-01', '08-31'], ['03-01', '07-31'], None]
+	with open(os.path.join(GEE, 'ui.js'), encoding='utf-8') as f:
+		assert 'mo.seasonUsed(' in f.read()
