@@ -730,6 +730,21 @@ mo.recovery_map(burned, 'NDVI', 'Landsat', '1999-01-01', '2025-12-31', event='20
 Without `ring`, the control is another polygon of the region (`affected` and `control`, their names), and several
 pairs go in `pairs`. `time_series(..., ring=True)` also gives the series of the ring and of the difference.
 
+### The change of each pixel (LandTrendr)
+
+`breaks_map` maps when each pixel changed and how much, with LandTrendr, from one value a year (see
+[Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)):
+
+```python
+r = mo.breaks_map({'file': 'wood.gpkg'}, 'LSWI', 'Landsat', '1985-01-01', '2025-12-31', season=['07-01', '08-31'],
+                  min_magnitude=0.05, max_duration=3, path='changes.tif')   # only the abrupt losses, of 3 years at most
+r['summary']['starts']      # [{'years': '2016', 'ha': ..., 'abrupt_ha': ..., 'gradual_ha': ...}, ...]; '2011-2013': a
+                            # change in a gap of the images, which started in one of those years
+```
+
+`sort='fastest'` or `'newest'` takes another change of the pixels with several, and `change_years=(2012, 2020)` only
+those that start in those years.
+
 ## 10. Read the GeoTIFF files
 
 With GDAL (it comes in the conda environment) or rasterio:
@@ -998,6 +1013,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `image_count(region, variable, sensor, start, end, step, season)` | Images and valid observations of each step of a period ([more](#how-many-images-a-period-has)) | `rows`, `summary`, `csv`, `chart` |
 | `recovery_metrics(region, variable, sensor, start, end, event, affected, control, ring, pairs, ...)` | Severity and recovery after a disturbance (Marcos et al., 2023), with a control ([more](#recovery-after-a-disturbance)) | `metrics`, `rows`, `series`, `csv`, `chart` |
 | `recovery_map(region, variable, sensor, start, end, event, season, path, ...)` | The recovery on each pixel, as a GeoTIFF | `file`, `yearly`, `bands`, `summary` |
+| `breaks_map(region, variable, sensor, start, end, season, direction, min_magnitude, sort, max_duration, change_years, path, ...)` | When and how much each pixel changed, with LandTrendr ([more](#the-change-of-each-pixel-landtrendr)) | `file`, `bands`, `years`, `summary` |
 | `control_ring(region, gap, width, exclude, within, match, path)` | The control ring around an affected area | `region`, `where`, `ha`, `file` |
 | `export_image(...)` / `time_series_to_drive(...)` | Exports to Google Drive | `operation`, `file`, `folder` |
 | `task_status(operation)` | State of an export | `state`, `progress`, `error` |

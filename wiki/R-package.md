@@ -542,6 +542,21 @@ mo_recovery_map(burned, "NDVI", "Landsat", "1999-01-01", "2025-12-31", event = "
                 season = c("07-01", "09-30"), path = "recovery.tif")
 ```
 
+### The change of each pixel (LandTrendr)
+
+`mo_breaks_map()` maps when each pixel changed and how much, with LandTrendr, from one value a year (see
+[Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)):
+
+```r
+r <- mo_breaks_map(mo_sf(sf::st_read("wood.gpkg")), "LSWI", "Landsat", "1985-01-01", "2025-12-31",
+                   season = c("07-01", "08-31"), min_magnitude = 0.05, max_duration = 3,   # only the abrupt losses
+                   path = "changes.tif")
+r$summary$starts      # the hectares by the year the change starts, the abrupt ones apart from the gradual ones
+```
+
+`sort = "fastest"` or `"newest"` takes another change of the pixels with several, and `change_years = c(2012, 2020)` only
+those that start in those years.
+
 ## 8. Exports and recipes
 
 ```r
@@ -678,6 +693,7 @@ x <- mo_run_parameters(p, csv = "ndvi_landsat.csv")
 | `mo_burn_severity()` | Burn severity (dNBR, USGS classes; the RBR with `index = "RBR"`; or the RdNBR and the classes of Miller and Thode with `index = "RdNBR"`, also with MODIS) |
 | `mo_image_count()` | Images and valid observations of each step of a period ([more](#how-many-images-a-period-has)) |
 | `mo_recovery_metrics()`, `mo_recovery_map()`, `mo_control_ring()` | Severity and recovery after a disturbance, over the region and on each pixel, and the control ring ([more](#recovery-after-a-disturbance)) |
+| `mo_breaks_map()` | When and how much each pixel changed, with LandTrendr ([more](#the-change-of-each-pixel-landtrendr)) |
 | `mo_recipes()` | The recipes of the case studies done with MonitorEO: the list, or one ([more](MCP-server#recipes-of-the-case-studies-skills)) |
 | `mo_export_image()`, `mo_export_time_series()`, `mo_task_status()` | Exports to Google Drive |
 

@@ -154,7 +154,7 @@ TERMS = 'https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#terms-of-us
 ASSISTANT = 'You are the assistant of MonitorEO'
 CAMPO = 'Eres el asistente de MonitorEO Campo'
 ASSISTANT_TOOLS = frozenset((
-	'anomalies', 'apply_parameters', 'area_by_class', 'burn_severity', 'community_datasets', 'community_themes',
+	'anomalies', 'apply_parameters', 'area_by_class', 'breaks_map', 'burn_severity', 'community_datasets', 'community_themes',
 	'compare_map', 'compare_series', 'control_ring', 'describe_asset', 'describe_variable', 'download_comparison',
 	'download_image', 'download_rgb', 'download_trend', 'download_variables', 'export_image_to_drive',
 	'export_time_series_to_drive', 'find_admin_units', 'find_burnt_areas', 'find_datasets', 'find_protected_areas',

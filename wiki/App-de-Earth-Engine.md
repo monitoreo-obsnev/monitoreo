@@ -23,7 +23,7 @@ los tres están uno al lado del otro.
 Cada grupo del panel es una **sección** plegada bajo su título: un botón **▸ Título** que la abre (**▾ Título**) y la
 cierra de nuevo. Al principio solo están abiertas **Región** y **Variable y periodo**; las demás (**Filtros de
 píxeles**, **Mapa**, **Superficie por clase**, **Gradientes**, **Animación**, **Serie temporal**, **Tendencias**,
-**Severidad de un incendio**, **Parámetros del análisis** y **Acerca de MonitorEO**) están plegadas, para que abras solo
+**Mapa de cambios**, **Severidad de un incendio**, **Parámetros del análisis** y **Acerca de MonitorEO**) están plegadas, para que abras solo
 la que quieres usar. Una sección cerrada conserva lo que pusiste en ella, y **Apply parameters** abre la sección del
 análisis que fija. En **Filtros de píxeles** están los filtros de píxeles, la máscara de usos del suelo y la condición
 **Solo los píxeles donde**.
@@ -193,6 +193,15 @@ CSV). Con
   anomalía media de los meses de ese año; un año necesita la mitad de los meses con valor), en la tabla y en cada píxel
   del mapa, para que un año con huecos en invierno o en verano no quede sesgado (`deseasonalize` en los parámetros; ver
   [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
+- **Change map (LandTrendr)** (Mapa de cambios): cuándo y cuánto cambió cada píxel, a partir de un valor por año del
+  periodo y la temporada (15 años o más; al menos 6). **Dirección** (descenso o aumento), **Cambio mínimo** (en la unidad
+  de la variable: elígelo mirando un área sin perturbar, porque todo píxel tiene algún cambio), **De varios cambios** (el
+  mayor, el más rápido o el último), **Años que dura, como mucho** (3: solo los bruscos, incendios o cortas, que un
+  descenso lento del mismo píxel tapa) y **Empezado entre los años**. **Mapa de cambios** colorea los píxeles por el
+  primer año de su cambio (**Consultar píxel** da las demás bandas) y da una tabla con las hectáreas de cada año, los
+  cambios bruscos aparte de los graduales, y su CSV; un año como 2011-2013 es un hueco de las imágenes, y el cambio
+  empezó en uno de esos años. En un área grande las hectáreas salen de píxeles mayores que los del mapa (`breaks_map` en
+  los parámetros; ver [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)).
 - **Standardized anomalies (z)** (anomalías estandarizadas): con el **Step**, la **Metric of each step** y el
   **Statistic of the region** de **Time series**, un **Reference period** (periodo de referencia; al menos
   3 años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto), **Compute the anomalies** da

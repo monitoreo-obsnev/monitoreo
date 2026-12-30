@@ -2259,27 +2259,27 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
                recovery_threshold=breaks.RECOVERY_THRESHOLD, pval_threshold=breaks.PVAL_THRESHOLD, path=None,
                max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, sort='greatest', max_duration=None, change_years=None,
                **source):
-	"""When each pixel of REGION changed, with LandTrendr (monitoreo.breaks): the METRIC of the images of each
-	year of START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in
-	Earth Engine, and one of its segments in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
-	'increase'): that of SORT, 'greatest' (the greatest change), 'fastest' (the shortest and, of those, the greatest) or
-	'newest' (the last one), among those of at least MIN_MAGNITUDE, that last MAX_DURATION years at most (3: the abrupt
-	ones, that a slow and greater decline of the same pixel hides) and start in CHANGE_YEARS ((first, last)), as a GeoTIFF
-	on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS gets bigger pixels) with the bands of breaks.BANDS: year (the first year of the change: the year after its vertex),
-	magnitude (in the unit of the variable, negative for a decrease), duration_years, pre_value, rate, rmse, n_segments
-	and year_latest (the latest year in which it can have started: after year where the pixel has no value in some years,
-	a change of 2011-2013); no value where no change passes the filters (MIN_MAGNITUDE: a positive number in the unit of
-	the variable) or the pixel has fewer than 6 years with a value, and only rmse and n_segments (1) where the model has no vertex
-	(breaks.split: its straight line is not a break). MAX_SEGMENTS: the most segments of a model (6);
-	RECOVERY_THRESHOLD (0.25: a recovery of 4 years at least) and PVAL_THRESHOLD (0.05), those of LandTrendr (see
-	monitoreo.breaks): a BreaksWarning when the period has fewer than breaks.SHORT_SERIES years, or more than
-	breaks.NO_VERTEX_SHARE of the pixels with a model have no vertex. Every pixel has a greatest change, also one
-	without a disturbance (its noise): choose MIN_MAGNITUDE from an undisturbed area; a warning says so when SORT or
-	MAX_DURATION choose among the small changes without it. A SEASON across the new year is
-	refused. Returns {'file', 'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary' (breaks.summary:
-	the pixels and hectares with a change, by the year it starts, the abrupt ones apart from the gradual ones; the
-	pixels with a model, and those without a vertex), 'landtrendr' (its parameters), 'sort', 'max_duration',
-	'change_years', 'name', 'unit', 'title'}."""
+	"""When each pixel of REGION changed, with LandTrendr (monitoreo.breaks): the METRIC of the images of each year of
+	START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in Earth
+	Engine, and one of its segments in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire; 'increase'): that of
+	SORT, 'greatest' (the greatest change), 'fastest' (the shortest and, of those, the greatest) or 'newest' (the last
+	one), among those of at least MIN_MAGNITUDE, that last MAX_DURATION years at most (3: the abrupt ones, that a slow
+	and greater decline of the same pixel hides) and start in CHANGE_YEARS ((first, last)), as a GeoTIFF on a grid of
+	RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS gets bigger pixels) with the bands of
+	breaks.BANDS: year (the first year of the change: the year after its vertex), magnitude (in the unit of the
+	variable, negative for a decrease), duration_years, pre_value, rate, rmse, n_segments and year_latest (the latest
+	year in which it can have started: after year where the pixel has no value in some years, a change of 2011-2013); no
+	value where no change passes the filters (MIN_MAGNITUDE: a positive number in the unit of the variable) or the pixel
+	has fewer than 6 years with a value, and only rmse and n_segments (1) where the model has no vertex (breaks.split:
+	its straight line is not a break). MAX_SEGMENTS: the most segments of a model (6); RECOVERY_THRESHOLD (0.25: a
+	recovery of 4 years at least) and PVAL_THRESHOLD (0.05), those of LandTrendr (see monitoreo.breaks): a BreaksWarning
+	when the period has fewer than breaks.SHORT_SERIES years, or more than breaks.NO_VERTEX_SHARE of the pixels with a
+	model have no vertex. Every pixel has a greatest change, also one without a disturbance (its noise): choose
+	MIN_MAGNITUDE from an undisturbed area; a warning says so when SORT or MAX_DURATION choose among the small changes
+	without it. A SEASON across the new year is refused. Returns {'file', 'bands', 'years', 'grid', 'resolution',
+	'native_resolution', 'summary' (breaks.summary: the pixels and hectares with a change, by the year it starts, the
+	abrupt ones apart from the gradual ones; the pixels with a model, and those without a vertex), 'landtrendr' (its
+	parameters), 'sort', 'max_duration', 'change_years', 'name', 'unit', 'title'}."""
 	areas.need_gdal()  # before Earth Engine
 	import numpy as np
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):

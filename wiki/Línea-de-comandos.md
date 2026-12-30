@@ -634,6 +634,21 @@ la región es una de ellas (`{"effis_id": 55350}`), o da sus ID: `--ring-exclude
 conoce, en lugar de la del primer año tras el evento, que un invierno con nieve puede invertir (ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación)).
 
+## El cambio de cada píxel (LandTrendr)
+
+`monitoreo breaks-map` cartografía cuándo y cuánto cambió cada píxel, con LandTrendr, a partir de un valor por año de la
+temporada que le des (ver [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)). Las pérdidas bruscas
+de contenido de agua de un bosque, de tres años como mucho:
+
+```bash
+monitoreo breaks-map LSWI --sensor Landsat --region '{"file": "bosque.gpkg"}' --start 1985-01-01 --end 2025-12-31 \
+    --season 07-01 08-31 --min-magnitude 0.05 --max-duration 3 --out cambios.tif
+```
+
+Escribe las hectáreas, los años con más (como `2011-2013` donde las imágenes tienen un hueco) y los cambios bruscos
+aparte de los graduales. `--sort fastest` (el más rápido) o `newest` (el último) toma otro cambio de los píxeles con
+varios, `--change-years 2012 2020` solo los que empiezan en esos años, y `--direction increase` las ganancias.
+
 ## Otros datos de Earth Engine, por su ID
 
 `series`, `image`, `trend` y `compare` calculan también cualquier imagen o colección de imágenes de Earth Engine por su
