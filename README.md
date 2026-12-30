@@ -96,6 +96,9 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.
+
 ### [v0.3.161](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.161) · 2026-12-31 · package 0.3.171
 - **Python package, Command line, MCP server, R package** (fix): The GeoTIFFs no longer fail with "PROJ: proj_create_from_database" when the conda environment of MonitorEO is not activated, as in scheduled tasks or in Claude Desktop, which call its `monitoreo` by its full path.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): A download that fails before its first tile no longer leaves its temporary file (`.part.tif`) in the folder.
