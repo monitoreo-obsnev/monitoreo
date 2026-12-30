@@ -39,8 +39,9 @@ METHODS = {
 	               '(cambio por año).',
 	'trend_map': 'La tendencia calculada en cada píxel: prueba de Mann-Kendall (véase Prueba de tendencia) y pendiente de '
 	             'Sen (cambio por año).',
-	'compare_series': 'Para cada parte del año, la media de sus valores en los años de cada periodo y la diferencia entre '
-	                  'ambos (otro periodo menos periodo de referencia).',
+	'compare_series': 'Para cada parte del año, la media de sus valores en los años de cada periodo, su '
+	                  'desviación típica entre esos años y la diferencia entre ambas medias (otro periodo menos periodo de '
+	                  'referencia).',
 	'compare_map': 'En cada píxel, la métrica temporal del otro periodo menos la del periodo de referencia.',
 	'anomalies': 'Para cada paso de tiempo, la métrica temporal de sus imágenes en cada píxel y, sobre la región, el '
 	             'estadístico espacial de esos valores; después, la anomalía estandarizada (z) de cada paso: su valor menos '
@@ -191,6 +192,8 @@ LABELS = {
 	'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años', "Sen's slope": 'Pendiente de Sen',
 	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
 	'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
+	'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
+	'Std. dev. between years (other)': 'Desv. típica entre años (otro)',
 	'Years (reference)': 'Años (referencia)', 'Years (other)': 'Años (otro)', 'Zone': 'Zona',
 	'Majority class': 'Clase mayoritaria', 'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica',
 	'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo', 'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase',

@@ -1890,6 +1890,9 @@ def _results(item, files, n, lang='en'):
 			                  period_text(args.get('other_start'), args.get('other_end'), lang)] \
 				if args.get('start') and args.get('other_start') else \
 				(['Periodo de referencia', 'Periodo de comparación'] if es else ['Reference period', 'Comparison period'])
+			years = [r for r in res.get('rows') or [] if isinstance(r, dict) and 'period' in r and 'year' in r]
+			if years and len({r.get('part') for r in years}) == 1:  # a single part: the chart draws each year
+				entry['yearly'] = trends.yearly_values(years)
 		if chart == 'burn_severity':
 			# the classes of its index (those of the USGS, or of Miller & Thode 2007: a CSV with rdnbr_min)
 			index = 'RdNBR' if 'rdnbr_min' in _columns(res['csv']) else res.get('index') or burn_index(args)

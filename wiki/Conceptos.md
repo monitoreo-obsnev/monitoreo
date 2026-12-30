@@ -2905,7 +2905,12 @@ overstated and overinterpreted, and what to do about it. *Bulletin of the Americ
 Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `other_end`).
 
 - **En tabla y gráfica** (`compare_series`): la media de cada parte del año (`step`: meses, 16 días o el año)
-  sobre los años de cada periodo, y su diferencia (otro − referencia).
+  sobre los años de cada periodo, y su diferencia (otro − referencia). La tabla y el CSV tienen también la **desviación
+  típica entre años** de cada periodo (`std_reference` y `std_other`: la muestral, con n − 1; vacía con un solo año con
+  datos) y sus años con datos (`n_reference` y `n_other`). Con `step='annual'` la gráfica dibuja el **valor de cada año**
+  como un punto del color de su periodo y la media de cada periodo como una línea (un panel por región), para ver si la
+  diferencia sale de lo que varían los años. Es una descripción, no una prueba: con pocos años, la desviación típica es
+  muy incierta, y los años seguidos no suelen ser independientes.
 - **En mapa** (`compare_map`, `download_comparison`): la variable agregada en el tiempo (como en los mapas) en
   cada periodo y su diferencia; el GeoTIFF tiene las bandas `difference`, `reference` y `other`.
 
@@ -3339,6 +3344,10 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   "entorno2"]]'`, `mo_recovery_metrics(pairs = list(c("vallado1", "entorno1"), ...))`): el mismo BACI de cada pareja
   en una llamada, p. ej. los vallados y el terreno alrededor de cada uno, rodales tratados y sin tratar, o lagos con y
   sin peces introducidos; la tabla tiene las tres series de cada pareja, y el gráfico la diferencia de cada una.
+- **El gráfico**: la serie del área afectada, la misma sin estacionalidad y su tendencia (STL), la del control, el
+  intervalo de referencia, el evento y los tiempos (tINF, el de DIT; tREF, el de RRT; tEQ, el de RET), con la leyenda
+  debajo. En una serie anual no hay estacionalidad que quitar: una sola línea, el valor de cada año. Sus tINF y tREF se
+  leen en la mediana móvil de 3 años, como dice la leyenda, así que pueden no coincidir con el mínimo de la línea.
 
 En el incendio de Lanjarón (Sierra Nevada, 22 de septiembre de 2005), el NDVI de Landsat del área quemada frente a su
 anillo de control, con una referencia de 10 años, da una caída del 61 % (efecto mínimo de 0,15) y un tiempo de recuperación de

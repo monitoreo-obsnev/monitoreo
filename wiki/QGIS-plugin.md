@@ -300,7 +300,8 @@ In **Time series**: **Step** `Monthly`, **Metric of each step** `Mean` (of the i
 `2023-12-31` and click **Compute the time series**.
 
 A window opens with the chart, the table (with the images and valid pixels of each value) and the buttons
-**Save CSV…** and **Save chart…**. Each computed series stays in the **Series** list: choose one and click
+**Save CSV…** and **Save chart…**. Drag the line between the chart and the table to give more room to one or the other
+(in every window of results). Each computed series stays in the **Series** list: choose one and click
 **Show** to open its window again. The snow cover days (SCD) are drawn with a bar per step; with **Step**
 `Daily (days with images)`, a bar and a row of the table per day with images: the share of its clear pixels with snow,
 from 0 to 1 day.
@@ -419,7 +420,9 @@ Check **Compare with: other period** and choose its dates. The **Period** above 
 reference `2005-01-01` – `2009-12-31` and the other period `2020-01-01` – `2024-12-31`. With the box checked:
 
 - **Compute the time series** compares the two periods: the mean of each month (or 16 days, or year, according to the
-  **Step**) in each period, the reference in blue and the other in red, with the table of values and differences.
+  **Step**) in each period, the reference in blue and the other in red, with the table of values, differences and
+  standard deviations between years. With **Step** `Annual`, the chart has the value of each year and the mean of each
+  period.
 - **Add the layer to the map** adds the difference (other − reference) of the metric of the map, with the bands
   `difference`, `reference` and `other`; with **Standardized** checked (group **Map**), the difference in standardized
   anomalies (z) of the yearly values instead (`z` in the parameters; see

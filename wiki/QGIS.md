@@ -310,7 +310,8 @@ píxel) y **Statistic of the region** `Mean` (de los píxeles de la región). Ca
 `2023-12-31` y pulsa **Compute the time series**.
 
 Se abre una ventana con la gráfica, la tabla (con las imágenes y los píxeles válidos de cada valor) y los botones
-**Save CSV…** y **Save chart…**. Cada serie calculada queda en la lista **Series**: elige una y pulsa
+**Save CSV…** y **Save chart…**. La línea entre la gráfica y la tabla se arrastra para dar más sitio a una o a otra (en
+todas las ventanas de resultados). Cada serie calculada queda en la lista **Series**: elige una y pulsa
 **Show** para abrir su ventana otra vez. Los días de nieve (SCD) se dibujan con una barra por paso; con **Step**
 `Daily (days with images)`, una barra y una fila de la tabla por día con imágenes: la parte de sus píxeles sin nubes con
 nieve, de 0 a 1 día.
@@ -430,7 +431,8 @@ Marca **Compare with: other period** y elige sus fechas. El **Period** de arriba
 referencia `2005-01-01` – `2009-12-31` y otro periodo `2020-01-01` – `2024-12-31`. Con la casilla marcada:
 
 - **Compute the time series** compara los dos periodos: la media de cada mes (o 16 días, o año, según el **Step**)
-  en cada periodo, en azul la referencia y en rojo el otro, con la tabla de valores y diferencias.
+  en cada periodo, en azul la referencia y en rojo el otro, con la tabla de valores, diferencias y desviaciones
+  típicas entre años. Con **Step** `Annual`, la gráfica tiene el valor de cada año y la media de cada periodo.
 - **Add the layer to the map** añade la diferencia (otro − referencia) de la métrica del mapa, con las bandas
   `difference`, `reference` y `other`; con **Standardized** marcada (grupo **Map**), la diferencia en anomalías
   estandarizadas (z) de los valores anuales (`z` en los parámetros; ver [Conceptos](Conceptos#anomalías-estandarizadas)).

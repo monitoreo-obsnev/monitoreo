@@ -3436,9 +3436,10 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
 #'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
 #'   production (GPP, NPP), one value per year.
-#' @return A data.frame (region, key, label, reference, other, difference, n_reference, n_other) with the attributes
-#'   rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y axis of the
-#'   chart), scale, csv, references and credits (see \code{mo_references()}).
+#' @return A data.frame (region, key, label, reference, other, difference, std_reference, std_other, n_reference,
+#'   n_other), where std_reference and std_other are the standard deviations between the years of each period, with the
+#'   attributes rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y
+#'   axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the

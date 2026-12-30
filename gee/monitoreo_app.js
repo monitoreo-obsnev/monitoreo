@@ -25739,7 +25739,9 @@ var MonitorEO = (function () {
 			});
 			var out = {};
 			for (var k in acc) {
-				out[k] = [acc[k].reduce(function (a, b) { return a + b; }, 0) / acc[k].length, acc[k].length];
+				var n = acc[k].length, mean = acc[k].reduce(function (a, b) { return a + b; }, 0) / n;
+				var squares = acc[k].reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+				out[k] = [mean, n, n > 1 ? Math.sqrt(squares / (n - 1)) : null];  // of the sample, from two years on
 			}
 			return out;
 		}
@@ -25747,9 +25749,10 @@ var MonitorEO = (function () {
 		var keys = {};
 		reference.concat(other).forEach(function (r) { keys[JSON.stringify([r.region, r.part])] = [r.region, r.part]; });
 		var out = Object.keys(keys).map(function (k) {
-			var a = ref[k] || [null, 0], b = oth[k] || [null, 0];
+			var a = ref[k] || [null, 0, null], b = oth[k] || [null, 0, null];
 			return {region: keys[k][0], part: keys[k][1], reference: a[0], other: b[0],
-				difference: a[0] === null || b[0] === null ? null : b[0] - a[0], n_reference: a[1], n_other: b[1]};
+				difference: a[0] === null || b[0] === null ? null : b[0] - a[0],
+				std_reference: a[2], std_other: b[2], n_reference: a[1], n_other: b[1]};
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -28602,7 +28605,7 @@ var MonitorEO = (function () {
 				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
 			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', value: 'Valor', reference: 'Referencia',
-			yearAxis: 'A\u00f1o', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
+			yearAxis: 'A\u00f1o', periodMean: 'media', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
 			yes: 's\u00ed', no: 'no', klass: 'Clase', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'La regi\u00f3n es demasiado grande para esta app (%s km\u00b2; m\u00e1ximo %s km\u00b2).',
 			largeOnly: 'La regi\u00f3n tiene %s km\u00b2: por encima de %s km\u00b2, esta app solo calcula datos de p\u00edxeles de %s m o ' +
@@ -29057,7 +29060,7 @@ var MonitorEO = (function () {
 				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
 			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', value: 'Value', reference: 'Reference',
-			yearAxis: 'Year', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
+			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
 			yes: 'yes', no: 'no', klass: 'Class', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'The region is too big for this app (%s km\u00b2; at most %s km\u00b2).',
 			largeOnly: 'The region has %s km\u00b2: above %s km\u00b2, this app only computes data of pixels of %s m or more ' +
@@ -32557,6 +32560,33 @@ var MonitorEO = (function () {
 		return step === 'monthly' ? label.slice(0, 3) : step === '16-day' ? mo.partKey(step, part) : label;
 	}
 
+	// The values of each year of both periods (RA and RB, the rows of seasonalSeries) of the region G as points, and the
+	// mean of each period (of its row R of mo.profile) as a line over its years: as charts.comparison_png with one part
+	function yearsChart(g, ra, rb, r, names, name, e) {
+		var years = {};
+		[ra, rb].forEach(function (rows, i) {
+			rows.forEach(function (x) {
+				if (x.region !== g) return;
+				var y = years[x.year] = years[x.year] || [null, null, null, null];
+				if (typeof x.value === 'number') y[i] = x.value;
+				y[i + 2] = i ? r.other : r.reference;
+			});
+		});
+		var cols = [{id: 'year', label: t('yearAxis'), type: 'string'}].concat([names[0], names[1],
+			names[0] + ', ' + t('periodMean'), names[1] + ', ' + t('periodMean')].map(function (x, i) {
+			return {id: 'c' + i, label: x, type: 'number'};
+		}));
+		var data = Object.keys(years).sort().map(function (y) {
+			return {c: [{v: y}].concat(years[y].map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
+		});
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+			vAxis: {title: axisTitle(e, state.stepMetric, state.stat)}, legend: {position: 'bottom'},
+			series: {0: {color: '#1f77b4', lineWidth: 0, pointSize: 7, pointShape: 'circle'},
+				1: {color: '#d62728', lineWidth: 0, pointSize: 7, pointShape: 'square'},
+				2: {color: '#1f77b4', lineWidth: 2, pointSize: 0},
+				3: {color: '#d62728', lineWidth: 2, lineDashStyle: [6, 3], pointSize: 0}}});
+	}
+
 	function compareSeries() {
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
@@ -32599,11 +32629,16 @@ var MonitorEO = (function () {
 					series[2 * i + 1] = {color: regions.length > 1 ? undefined : '#d62728', lineDashStyle: [6, 3],
 						pointShape: 'square'};
 				});
-				var chart = ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+				// a single part (the annual step) would be two lone points: the years instead, a chart per region
+				var charts = parts.length === 1 ? regions.map(function (g) {
+					return yearsChart(g, ra, rb, byKey[g + '|' + parts[0]], names, regions.length > 1 ? g + ' \u00b7 ' + name : name,
+						e);
+				}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 					vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},
-					pointSize: 4, lineWidth: 1.5, series: series});
-				show([chart, ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
-					['region', 'key', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other'], name, e)]);
+					pointSize: 4, lineWidth: 1.5, series: series})];
+				show(charts.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
+					['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
+						'n_reference', 'n_other'], name, e)]));
 			});
 		});
 	}
@@ -33036,7 +33071,7 @@ var MonitorEO = (function () {
 					function shown(warnings) {
 						try {
 							showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-								c[3], s.season, direction), e, name, scale, c[1], label, warnings.concat(short ?
+								c[3], s.season, direction), e, name, scale, c[1], c[0] === 'annual', label, warnings.concat(short ?
 								[ui.Label('\u26a0 ' + short, WARNING)] : []));
 						} catch (err) {
 							message(err.message || String(err), true);
@@ -33055,15 +33090,19 @@ var MonitorEO = (function () {
 	}
 
 	// The chart of the series S (_series of recovery.of_series) of the metrics M, with those of OTHER (the values of
-	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table)
-	function recoveryChart(m, other, label, e, name) {
+	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table);
+	// ANNUAL, a single line of the area, the value of each year
+	function recoveryChart(m, other, label, e, name, annual) {
 		var s = m._series, ref = m.reference ? m.reference.interval : [null, null];
 		var cols = [{id: 'date', label: t('date'), type: 'date'}], series = {};
-		var lines = [[s.values, label, {color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}],
+		function level(v) { return s.dates.map(function () { return v; }); }
+		// ANNUAL: no seasonality to take out: the values are the only line of the area
+		var lines = [[s.values, label, annual ? {color: '#c0504d', lineWidth: 2, pointSize: 4} :
+			{color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}]].concat(annual ? [] : [
 			[s.deseasonalized, label + ', ' + t('recDeseasonalized'), {color: '#c0504d', lineWidth: 1.5}],
-			[s.trend, label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}],
-			[null, t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
-			[null, t('recReferenceHigh'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}]];
+			[s.trend, label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}]], [
+			[level(ref[0]), t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
+			[level(ref[1]), t('recReferenceHigh'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}]]);
 		var at = {};
 		if (other && other._series) {  // a control without values has no series
 			other._series.dates.forEach(function (d, i) { at[d] = other._series.values[i]; });
@@ -33075,8 +33114,8 @@ var MonitorEO = (function () {
 			series[i] = l[2];
 		});
 		var data = s.dates.map(function (d, j) {
-			return {c: [{v: dateCell(d)}].concat(lines.map(function (l, i) {
-				var v = i === 3 ? ref[0] : i === 4 ? ref[1] : l[0] ? l[0][j] : null;
+			return {c: [{v: dateCell(d)}].concat(lines.map(function (l) {
+				var v = l[0] ? l[0][j] : null;
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
@@ -33088,9 +33127,10 @@ var MonitorEO = (function () {
 	}
 
 	// The table (the main columns of services.RECOVERY_COLUMNS, all of them in the CSV), the notes, the charts of the
-	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
+	// affected area and of the difference affected - control (ANNUAL: of a value per year), and the references of the
+	// method; RING, the label of the
 	// control ring; WARNINGS, the labels of those of the ring and of the reference
-	function showRecovery(r, e, name, scale, ev, ring, warnings) {
+	function showRecovery(r, e, name, scale, ev, annual, ring, warnings) {
 		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
 			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
@@ -33109,10 +33149,10 @@ var MonitorEO = (function () {
 		function n3(x) { return x === null || x === undefined ? '\u2013' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
 			n3(fit.difference_sd), n3(tr.sen_per_year), n3(tr.p_value)), SMALL)] : [];
-		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name)];
+		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual)];
 		if (m.difference && m.difference._series) {
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' \u00b7 ' +
-				fmt(t('recEventIs'), ev)));
+				fmt(t('recEventIs'), ev), annual));
 		}
 		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], warnings || [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),

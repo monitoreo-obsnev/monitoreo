@@ -559,7 +559,7 @@ wait()
 res = dock.series[-1]
 assert calls[-1]['tool'] == 'anomalies' and res['kind'] == 'anomalies' and res['episodes'], res.get('episodes')
 dlg = dock.series_dialogs[len(dock.series) - 1]
-assert dlg.findChild(QTableWidget).rowCount() == 48 and dlg.findChild(QTableWidget, 'episodes').rowCount() == \
+assert dlg.findChild(QTableWidget, 'rows').rowCount() == 48 and dlg.findChild(QTableWidget, 'episodes').rowCount() == \
 	len(res['episodes'])
 # the map of an episode: its standardized anomaly on each pixel (download_comparison with z), the strongest first
 from qgis.PyQt.QtWidgets import QComboBox, QPushButton  # noqa: E402

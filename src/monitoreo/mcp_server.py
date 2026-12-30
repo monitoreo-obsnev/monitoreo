@@ -1526,6 +1526,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	                              chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['comparison'] = res['profile']
+	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows
+		summary['rows'] = services.trends.yearly_values(res['rows'])[:MAX_ROWS_SHOWN]
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]
