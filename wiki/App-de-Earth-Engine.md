@@ -155,7 +155,8 @@ CSV). Con
   CSV) y **Compute the time series**. Los días de nieve (SCD) salen con una barra por paso y su tabla debajo (región,
   fecha, valor, imágenes y píxeles válidos); con **Step** diario, una barra por día con imágenes: la parte de sus
   píxeles sin nubes con nieve, de 0 a 1 día. Con
-  **Compare with another period** marcado, compara los dos periodos por mes, 16 días o año.
+  **Compare with another period** marcado, compara los dos periodos por mes, 16 días o año (con paso
+  anual, el valor de cada año y la media de cada periodo); el CSV tiene la desviación típica entre años de cada uno.
   **Count images and observations** (contar imágenes y observaciones) da, antes de calcular una serie, las imágenes de
   cada paso y sus observaciones válidas tras los filtros por píxel (barras) y la fracción de la región con al menos
   una (una línea, con una región), un resumen por región, la tabla y su CSV (`image_count`; ver

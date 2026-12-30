@@ -240,7 +240,9 @@ island at a point), {"sea": 3324} or {"sea": "Alboran Sea"} (an ocean or sea: a 
 by the MRGID or the name that find_seas gives, or a list of them), {"sea_at": [lon, lat]} (the sea at a point),
 {"basin_id": HYBAS_ID} or {"basin_at": [lon, lat], "level": 1 to 12} (a watershed of HydroBASINS, HydroSHEDS; with
 "upstream": true, all upstream; the outlet is the basin's, not the point; a basin_id only as the user or a result gives it, never made
-up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres},
+up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres} (both take a "name"), several boxes
+by their names {"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [...]}} (areas to compare in one call, with
+the same pixel; affected and control of recovery_metrics are two of those names),
 {"geojson": <GeoJSON geometry, Feature or FeatureCollection>} or {"file": "<path of a vector file>"}. Official
 perimeters are regions too, downloaded once: {"ems": "EMSR375"} (the observed event, e.g. the burnt area, of each area
 of interest of a rapid mapping activation of Copernicus EMS, from its grading or its last delineation; "aoi", "product"
@@ -423,7 +425,8 @@ def _log(name, sig, args, kwargs, out):
 		res = json.loads(text) if isinstance(text, str) else None
 		if isinstance(res, dict) and any(isinstance(res.get(k), str) for k in ('file', 'csv')):
 			call = {k: v for k, v in sig.bind_partial(*args, **kwargs).arguments.items() if v is not None}
-			publish.log_call(name, call, {k: v for k, v in res.items() if k != 'rows'}, OUTPUT)
+			publish.log_call(name, call, {k: v for k, v in res.items() if k != 'rows' or
+			                                    name == 'compare_series'}, OUTPUT)  # its years, that no file has
 	except Exception:  # the log never breaks a tool
 		pass
 
@@ -555,6 +558,21 @@ def _preview(res):
 
 # what the answer of time_series has of a seasonal profile by day of the year, besides the profile itself
 PROFILE_KEYS = ('variables', 'units', 'scales', 'interannual', 'other_ylabel', 'other_ylim')
+
+
+def _yearly_answer(summary, res):
+	"""Put in SUMMARY, the answer of compare_series with a single part of the year, the values of each year of its
+	result RES (rows): those of the first regions that fit whole in MAX_ROWS_SHOWN, with a note if there are more. A
+	region without some of its years would have a chart that does not match its means."""
+	by = {}
+	for r in services.trends.yearly_values(res['rows']):
+		by.setdefault(r['region'], []).append(r)
+	summary['rows'] = []
+	for n, rows in enumerate(by.values()):
+		if len(summary['rows']) + len(rows) > MAX_ROWS_SHOWN:
+			summary['note'] = f'the values of each year (rows) are only those of the first {n} of {len(by)} regions'
+			break
+		summary['rows'] += rows
 
 
 def _profile_answer(summary, res):
@@ -1340,7 +1358,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
 	has the affected area and, better, a control (unburned land near it, same vegetation) as two features:
-	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
+	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}), or two boxes by their names; then also the control
 	and the difference affected - control (BACI), which removes the regional climate. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).
@@ -1527,6 +1545,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	                              chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['comparison'] = res['profile']
+	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows
+		_yearly_answer(summary, res)
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]

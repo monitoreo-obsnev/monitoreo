@@ -196,24 +196,24 @@ def trends_png(yearly, trends, path=None, title=None, ylabel=None, dpi=120, sour
 
 
 def comparison_png(profile, labels, path=None, title=None, ylabel=None, names=('reference period', 'other period'),
-                   width=10, height=4.5, dpi=150, source=None):
+                   width=10, height=4.5, dpi=150, source=None, rows=None):
 	"""PNG (bytes) of the comparison of two periods (PROFILE: rows of monitoreo.trends.profile): the mean of each part
 	of the year in the reference period (blue, circles, solid) and in the other (red, squares, dashed), or a colour per
-	region if there are several. LABELS: {part: name}."""
+	region if there are several. LABELS: {part: name}. With a single part (the step annual) and ROWS (the values of each
+	year, services.compare_series), the value of each year and the mean of each period (see _comparison_years)."""
 	from matplotlib.figure import Figure
 
+	regions = list(dict.fromkeys(r['region'] for r in profile))
+	parts = sorted({r['part'] for r in profile})
+	if len(parts) == 1 and any(r.get('value') is not None for r in rows or []):
+		return _comparison_years(profile, rows, regions, path, title, ylabel, names, width, height, dpi, source)
 	fig = Figure(figsize=(width, height), dpi=dpi)
 	ax = fig.add_subplot()
-	regions = []
-	for r in profile:
-		if r['region'] not in regions:
-			regions.append(r['region'])
-	parts = sorted({r['part'] for r in profile})
 	x = list(range(len(parts)))
 	for j, region in enumerate(regions):
-		rows = {r['part']: r for r in profile if r['region'] == region}
+		mine = {r['part']: r for r in profile if r['region'] == region}
 		for k, (key, style, marker, name) in enumerate((('reference', '-', 'o', names[0]), ('other', '--', 's', names[1]))):
-			y = [rows[p][key] if p in rows and rows[p][key] is not None else float('nan') for p in parts]
+			y = [mine[p][key] if p in mine and mine[p][key] is not None else float('nan') for p in parts]
 			color = ('C0', 'C3')[k] if len(regions) == 1 else f'C{j % 10}'
 			lab = name if len(regions) == 1 else f'{region} · {name}'
 			ax.plot(x, y, style, marker=marker, ms=4 if len(parts) > 1 else 7, lw=1.4, color=color, label=lab)
@@ -231,6 +231,89 @@ def comparison_png(profile, labels, path=None, title=None, ylabel=None, names=('
 	ax.legend(fontsize=8, frameon=False)
 	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)
+
+
+def _short(name, most):
+	"""NAME in at most MOST characters: its beginning and its end, where names tell each other apart."""
+	name = str(name)
+	return name if len(name) <= most else f'{name[:most - most // 3 - 1].rstrip()}…{name[-(most // 3):].lstrip()}'
+
+
+COMPARISON_PANELS = 24  # regions drawn at most in the comparison of a single part, a panel each
+
+
+def _comparison_years(profile, rows, regions, path, title, ylabel, names, width, height, dpi, source):
+	"""PNG (bytes) of the comparison of two periods with a single part of the year (comparison_png): the value of each
+	year (ROWS), a point of the colour of its period (blue circles, red squares), and the mean of each period (PROFILE),
+	a line over its years with its value; a panel per region (at most COMPARISON_PANELS), on the same y axis. Hollow, the
+	years with data on less than half of the region (timeseries.hollow)."""
+	from matplotlib.figure import Figure
+	from matplotlib.lines import Line2D
+	from matplotlib.patheffects import withStroke
+	from matplotlib.ticker import MaxNLocator
+
+	left, regions = len(regions) - COMPARISON_PANELS, regions[:COMPARISON_PANELS]
+	cols = 1 if len(regions) < 4 else 2 if len(regions) < 9 else 3
+	lines = -(-len(regions) // cols)
+	fig = Figure(figsize=(width, height if lines == 1 else 0.9 + 2.4 * lines), dpi=dpi)
+	axes = fig.subplots(lines, cols, sharex=True, sharey=True, squeeze=False)
+	low = set()
+	look = (('reference', 'C0', 'o', '-'), ('other', 'C3', 's', '--'))
+	for i, ax in enumerate(axes.flat):
+		if i >= len(regions):
+			ax.set_visible(False)
+			continue
+		mean = next(r for r in profile if r['region'] == regions[i])
+		used = [{r['year'] for r in rows if r['region'] == regions[i] and r['period'] == p[0] and r.get('value') is not None}
+		        for p in look]
+		both = used[0] & used[1]  # periods that overlap: the points of a year in both, one beside the other
+		for (period, color, marker, style), aside in zip(look, (-0.12, 0.12)):
+			mine = [r for r in rows if r['region'] == regions[i] and r['period'] == period and r.get('value') is not None]
+			if not mine:
+				continue
+			years = [r['year'] for r in mine]
+			ax.plot([y + aside * (y in both) for y in years], [r['value'] for r in mine], color=color, linestyle='none', marker=marker, ms=6)
+			low |= _hollow(ax, mine, lambda r, by=aside: r['year'] + by * (r['year'] in both), color, 6)
+			if mean[period] is not None:
+				ends = (min(years) - 0.4, max(years) + 0.4)
+				ax.plot(ends, [mean[period]] * 2, style, color=color, lw=1.6, zorder=1)
+				ax.annotate(f'{mean[period]:.4g}', (ends[1], mean[period]), textcoords='offset points', xytext=(3, 3),
+				            fontsize=8, color=color, zorder=6, path_effects=[withStroke(linewidth=3, foreground='white')])
+		if len(regions) > 1:
+			ax.set_title(_short(regions[i], 130 // cols), fontsize=9, loc='left')
+		if ylabel and i % cols == 0:
+			ax.set_ylabel(ylabel)
+		if i + cols >= len(regions):  # the last panel of its column
+			ax.tick_params(labelbottom=True)
+		ax.margins(x=0.06, y=0.12)
+		ax.xaxis.set_major_locator(MaxNLocator(integer=True, nbins=12 if cols == 1 else 6))
+		ax.grid(alpha=0.3)
+	keys = [Line2D([], [], color=color, marker=marker, linestyle=style, ms=6, lw=1.6, label=f'{name}: years and mean')
+	        for (_, color, marker, style), name in zip(look, names)]
+	heading = textwrap.fill(title, 100) if title else ''
+	if left > 0:
+		heading += f'\n(the first {COMPARISON_PANELS} regions; {left} more in the table)'
+	if heading:
+		fig.suptitle(heading.strip(), fontsize=11 if len(regions) == 1 else 10)
+	_legend_below(fig, keys + _hollow_keys(low), source)
+	return _png(fig, path)
+
+
+def _legend_below(fig, handles, source, size=8):
+	"""Lay out FIG with the legend of HANDLES under its charts, in as many rows as its width needs, over the line of
+	its SOURCE (_with_source), never over their data."""
+	from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+	base = _with_source(fig, source)
+	renderer = FigureCanvasAgg(fig).get_renderer()
+	for ncol in range(max(1, min(len(handles), 6)), 0, -1):  # the most columns that fit in the width
+		legend = fig.legend(handles=handles, loc='lower center', bbox_to_anchor=(0.5, base), ncol=ncol, fontsize=size,
+		                    frameon=False)
+		box = legend.get_window_extent(renderer)
+		if ncol == 1 or box.width <= 0.98 * fig.bbox.width:
+			break
+		legend.remove()
+	fig.tight_layout(rect=(0, base + box.height / fig.bbox.height, 1, 1))
 
 
 def areas_png(rows, colours=None, path=None, title=None, dpi=120, max_regions=6, source=None):
@@ -501,51 +584,64 @@ def doy_profile_png(profile, path=None, title=None, ylabel=None, other_ylabel=No
 
 
 def recovery_png(affected, difference, event, path=None, title=None, ylabel=None, names=('affected', 'control'),
-                 control=None, dpi=150, source=None):
+                 control=None, dpi=150, source=None, annual=False):
 	"""PNG (bytes) of the recovery metrics (monitoreo.recovery): above, the series of the affected area (and of the
 	control, thin), its deseasonalized series and its STL trend, the reference interval (median ± MAD) and the times
-	tINF, tREF and tEQ; below, the same for the difference affected - control, if there is one. AFFECTED, CONTROL and
-	DIFFERENCE are the metrics of recovery.of_series (with their '_series'); EVENT a date. Written to PATH if given."""
+	tINF, tREF and tEQ; below, the same for the difference affected - control, if there is one, and the legend under
+	both. ANNUAL (the step annual, without seasonality nor STL): a single line, the value of each year. AFFECTED, CONTROL
+	and DIFFERENCE are the metrics of recovery.of_series (with their '_series'); EVENT a date. Written to PATH if
+	given."""
 	from matplotlib.figure import Figure
 
+	names = [_short(name, 45) for name in names]  # of the legend: the title and the table have them whole
 	panels = 2 if difference else 1
-	fig = Figure(figsize=(10, 6.5 if panels == 2 else 4.5), dpi=dpi)
+	fig = Figure(figsize=(10, 7 if panels == 2 else 5), dpi=dpi)
 	axes = fig.subplots(panels, 1, sharex=True, squeeze=False, gridspec_kw={'height_ratios': [3, 2][:panels]})[:, 0]
-	marks = (('tINF', '#e69f00'), ('tREF', '#009e73'), ('tEQ', '#56b4e9'))
+	of = ' (of the median of 3 years)' if annual else ''  # what they are read on (recovery.metrics), not the line drawn
+	marks = (('tINF', '#e69f00', f'tINF{of}'), ('tREF', '#009e73', f'tREF{of}'), ('tEQ', '#56b4e9', 'tEQ'))
 
 	def draw(ax, m, colour, label, raw=True):
 		s = m.get('_series') or {}
 		dates = s.get('dates') or []
-		if raw and s.get('values') is not None:
-			ax.plot(dates, s['values'], color=colour, lw=0.6, alpha=0.5, label=f'{label} (series)')
-		if s.get('deseasonalized') is not None and s.get('trend') is not None:
-			ax.plot(dates, s['deseasonalized'], color=colour, lw=1, label=f'{label}, without seasonality')
-			ax.plot(dates, s['trend'], color='black' if not raw else '#7f1d1d', lw=2, label=f'{label}, trend (STL)')
+		if annual:
+			if s.get('values') is not None:
+				ax.plot(dates, s['values'], color=colour, lw=1.8, marker='o', ms=4, label=label)
+		else:
+			if raw and s.get('values') is not None:
+				ax.plot(dates, s['values'], color=colour, lw=0.6, alpha=0.5, label=f'{label} (series)')
+			if s.get('deseasonalized') is not None and s.get('trend') is not None:
+				ax.plot(dates, s['deseasonalized'], color=colour, lw=1, label=f'{label}, without seasonality')
+				ax.plot(dates, s['trend'], color='black' if not raw else '#7f1d1d', lw=2, label=f'{label}, trend (STL)')
 		if m.get('reference'):
 			lo, hi = m['reference']['interval']
 			ax.axhspan(lo, hi, color='#999999', alpha=0.25, label='reference (median ± MAD)')
-		for key, c in marks:
+		for key, c, text in marks:
 			if m.get(key):
-				ax.axvline(dt.date.fromisoformat(m[key]), color=c, ls='--', lw=1.2, label=key)
-		ax.axvline(event, color='black', lw=1.5)
+				ax.axvline(dt.date.fromisoformat(m[key]), color=c, ls='--', lw=1.2, label=text)
+		ax.axvline(event, color='black', lw=1.5, label='event')
 
 	draw(axes[0], affected, '#c0504d', names[0])
 	if control and (control.get('_series') or {}).get('values') is not None:
-		axes[0].plot(control['_series']['dates'], control['_series']['values'], color='#4f81bd', lw=0.6, alpha=0.6,
-		             label=f'{names[1]} (series)')
+		axes[0].plot(control['_series']['dates'], control['_series']['values'], color='#4f81bd', lw=1.2 if annual else 0.6,
+		             alpha=0.9 if annual else 0.6, marker='o' if annual else None, ms=3,
+		             label=names[1] if annual else f'{names[1]} (series)')
 	if ylabel:
 		axes[0].set_ylabel(ylabel)
 	if title:
 		axes[0].set_title(textwrap.fill(title, 90), fontsize=11)
-	axes[0].legend(fontsize=7, ncol=3, loc='lower left', frameon=False)
 	if difference:
 		draw(axes[1], difference, '#555555', f'{names[0]} − {names[1]}', raw=False)
 		axes[1].axhline(0, color='#bbbbbb', lw=0.8)
 		axes[1].set_ylabel('difference')
-		axes[1].legend(fontsize=7, ncol=2, loc='lower left', frameon=False)
 	for ax in axes:
 		ax.grid(alpha=0.3)
-	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
+	keys = {}  # one legend for both charts: the lines of the first, those only in the second, then the marks of both
+	for ax in axes:
+		for handle, label in zip(*ax.get_legend_handles_labels()):
+			keys.setdefault(label, handle)
+	last = ['reference (median ± MAD)', 'event'] + [text for _, _, text in marks]
+	order = [k for k in keys if k not in last] + [k for k in last if k in keys]
+	_legend_below(fig, [keys[k] for k in order], source)
 	return _png(fig, path)
 
 
@@ -599,14 +695,16 @@ def recovery_pairs_png(pairs, event, path=None, title=None, ylabel=None, dpi=150
 		s = (m or {}).get('_series') or {}
 		values = s.get('deseasonalized') if s.get('deseasonalized') is not None else s.get('values')
 		if s.get('dates') and values is not None:
-			ax.plot(s['dates'], values, lw=1.1, label=label)
+			ax.plot(s['dates'], values, lw=1.1, label=_short(label, 90))
 	ax.axhline(0, color='#bbbbbb', lw=0.8)
 	ax.axvline(event, color='black', lw=1.5)
 	ax.set_ylabel(f'difference, {ylabel}' if ylabel else 'difference')
 	if title:
 		ax.set_title(textwrap.fill(title, 90), fontsize=11)
-	if len(pairs) <= 12:
-		ax.legend(fontsize=7, ncol=3, loc='lower left', frameon=False)
 	ax.grid(alpha=0.3)
-	fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
+	handles = ax.get_legend_handles_labels()[0]
+	if handles and len(pairs) <= 12:
+		_legend_below(fig, handles, source)
+	else:
+		fig.tight_layout(rect=(0, _with_source(fig, source), 1, 1))
 	return _png(fig, path)

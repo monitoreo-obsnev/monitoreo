@@ -10,7 +10,8 @@ MO.chart = (() => {
 	const {el} = MO;
 	const L = MO.L || ((en) => en);  // the text in the language of the page (common.js), English without it
 	const NUMERIC = new Set(['value', 'n_pixels', 'n_images', 'n', 'tau', 'z', 'p_value', 'slope', 'intercept', 'first_year',
-		'last_year', 'reference', 'other', 'difference', 'n_reference', 'n_other', 'class', 'dnbr_min', 'dnbr_max',
+		'last_year', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference', 'n_other',
+		'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations',
@@ -23,6 +24,7 @@ MO.chart = (() => {
 		label: 'Parte del año', n: 'Años', tau: 'τ', z: 'Z', p_value: 'Valor p', significant: 'Significativa',
 		slope: 'Pendiente', intercept: 'Valor inicial', first_year: 'Primer año', last_year: 'Último año',
 		reference: 'Referencia', other: 'Otro periodo', difference: 'Diferencia', n_reference: 'Años (ref.)',
+		std_reference: 'Desv. típica entre años (ref.)', std_other: 'Desv. típica entre años (otro)',
 		n_other: 'Años (otro)', class: 'Clase', dnbr_min: 'dNBR desde', dnbr_max: 'dNBR hasta', rdnbr_min: 'RdNBR desde',
 		rdnbr_max: 'RdNBR hasta', ha: 'Hectáreas', mean: 'Media', median: 'Mediana', std: 'Desviación típica',
 		cv: 'Coeficiente de variación (%)', p10: 'Percentil 10',
@@ -49,6 +51,7 @@ MO.chart = (() => {
 		label: 'Part of the year', n: 'Years', tau: 'τ', z: 'Z', p_value: 'p-value', significant: 'Significant',
 		slope: 'Slope', intercept: 'Initial value', first_year: 'First year', last_year: 'Last year',
 		reference: 'Reference', other: 'Other period', difference: 'Difference', n_reference: 'Years (ref.)',
+		std_reference: 'SD between years (ref.)', std_other: 'SD between years (other)',
 		n_other: 'Years (other)', class: 'Class', dnbr_min: 'dNBR from', dnbr_max: 'dNBR to', rdnbr_min: 'RdNBR from',
 		rdnbr_max: 'RdNBR to', ha: 'Hectares', mean: 'Mean', median: 'Median', std: 'Standard deviation',
 		cv: 'Coefficient of variation (%)', p10: 'Percentile 10',
@@ -79,7 +82,8 @@ MO.chart = (() => {
 		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
 			'n_ratio', 'r1'],
-		comparison: ['region', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other'],
+		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
+			'n_other'],
 		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
 		areas: ['region', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
@@ -88,6 +92,9 @@ MO.chart = (() => {
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
 		images: ['region', 'date', 'n_images', 'observations', 'coverage', 'n_pixels'],
 	};
+	// the main columns of the table of the recovery metrics (more than 30: the others behind a button)
+	const RECOVERY = ['series', 'region', 'impact', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years', 'RET_years',
+		'recovered_pct'];
 	// the values of the recovery table in Spanish (its CSV has them in English)
 	const VALUES_ES = {affected: 'afectada', control: 'control', difference: 'diferencia', decrease: 'descenso', increase: 'aumento'};
 	// the titles of the columns of a table that are not those of COLUMNS
@@ -122,6 +129,14 @@ MO.chart = (() => {
 			.replace(/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/, (m) => MO.MONTHS[EN_SHORT.indexOf(m)]);
 	}
 	const views = [];
+	let titleChars = 160;  // the characters of a line of the title of the chart being drawn, in the width of its card
+	// TEXT in lines of titleChars at most: Vega does not wrap the titles, which cut or widened a narrow chart
+	const inLines = (text) => String(text).split(' ').reduce((lines, w) => {
+		const last = lines.length - 1;
+		if (last >= 0 && (lines[last] + ' ' + w).length <= titleChars) lines[last] += ' ' + w;
+		else lines.push(w);
+		return lines;
+	}, []);
 	let narrow = false;  // the chart being drawn is narrow (a phone): shorter labels, one column of legend
 	const monthLabel = () => narrow ? 'upper(slice(datum.label, 0, 1))' : 'slice(datum.label, 0, 3)';
 
@@ -171,6 +186,7 @@ MO.chart = (() => {
 	// The chart of SPEC in BOX; DESCRIPTION: what it shows, for screen readers (the descriptions that Vega writes of each
 	// axis, legend and mark are in English: left out, the table of each chart has the values)
 	async function embed(box, spec, description) {
+		const stacked = Boolean(spec.vconcat);
 		const c = config();
 		for (const k of ['axis', 'legend', 'mark']) c[k] = Object.assign({}, c[k], {aria: false});
 		spec = Object.assign({$schema: 'https://vega.github.io/schema/vega-lite/v6.json', config: c,
@@ -180,8 +196,28 @@ MO.chart = (() => {
 			formatLocale: LOCALE, timeFormatLocale: TIME_LOCALE, tooltip: {theme: dark() ? 'dark' : 'light'},
 			i18n: {PNG_ACTION: L('Save as PNG', 'Guardar como PNG'), SVG_ACTION: L('Save as SVG', 'Guardar como SVG'),
 				CLICK_TO_VIEW_ACTIONS: L('Options of the chart', 'Opciones del gráfico')},
+			...(stacked ? {patch: roomForAxes} : {}),
 		});
+		if (stacked) {  // the room that its y axis takes, once drawn: the plots give it up
+			const svg = box.querySelector('svg'), room = res.view.signal(AXIS_ROOM) + svg.getBoundingClientRect().width -
+				svg.parentElement.clientWidth;
+			if (Number.isFinite(room)) await res.view.signal(AXIS_ROOM, Math.max(20, Math.min(160, Math.ceil(room)))).runAsync();
+		}
 		return res;
+	}
+
+	// Charts one over another (vconcat) of width 'container': Vega-Lite fits only the single charts in their container,
+	// and gives these plots its whole width, so that their axis pushes them out of the card. Their compiled spec VG with
+	// the width of the container less that of the axis (the signal AXIS_ROOM), also when the window changes.
+	const AXIS_ROOM = 'axisRoom';
+	function roomForAxes(vg) {
+		const fit = (s) => {
+			if (!JSON.stringify(s).includes('containerSize()[0]')) return s;
+			const own = (x) => typeof x === 'string' ? x.replaceAll('containerSize()[0]', `(containerSize()[0] - ${AXIS_ROOM})`) : x;
+			const on = (s.on || []).map((o) => ({...o, update: own(o.update)}));
+			return {...s, init: own(s.init), on: on.concat(on.slice(0, 1).map((o) => ({...o, events: {signal: AXIS_ROOM}})))};
+		};
+		return {...vg, signals: [{name: AXIS_ROOM, value: 60}].concat((vg.signals || []).map(fit))};
 	}
 
 	const utc = (d) => {
@@ -387,7 +423,14 @@ MO.chart = (() => {
 		const annual = result.step === 'annual';
 		const data = rows.filter((r) => Number.isFinite(r.z)).map((r) => ({...r, t: utc(r.date),
 			low: hollow(r), sign: r.z < 0 ? L('Below the usual', 'Por debajo de lo habitual') : L('Above the usual', 'Por encima de lo habitual')}));
-		const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
+		// an annual step: a band per year, those without a value empty, and bars of 80 % of it, as the PNG
+		const years = data.map((r) => Number(yearOf(r)));
+		const all = annual && years.length ? Array.from({length: Math.max(...years) - Math.min(...years) + 1},
+			(_, i) => String(Math.min(...years) + i)) : [];
+		if (annual) for (const r of data) r.year = yearOf(r);
+		const x = annual ? {field: 'year', type: 'ordinal', title: null, axis: {labelOverlap: true, labelAngle: 0},
+			scale: {domain: all, paddingInner: 0.2, paddingOuter: 0.1}} :
+			{field: 't', type: 'temporal', title: null, scale: {type: 'utc'}, axis: {labelOverlap: true}};
 		const domain = [L('Below the usual', 'Por debajo de lo habitual'), L('Above the usual', 'Por encima de lo habitual')];
 		const colours = Array.isArray(result.colours) && result.colours.length === 2 ? result.colours :
 			[MO.css('--below'), MO.css('--above')];  // brown and teal, as the PNG and the other tools (trends.SIGNS)
@@ -412,19 +455,80 @@ MO.chart = (() => {
 		};
 	}
 
+	// Comparison of two periods with a single part of the year (the step annual): the value of each year (result.yearly),
+	// a point of the colour of its period, and the mean of each period, a line over its years; without them (a CSV
+	// without its call), the mean of each period and its standard deviation between the years. Their difference, in its
+	// title.
+	function comparisonYearsSpec(r, result, a, b) {
+		const names = {reference: a, other: b};
+		const years = (result.yearly || []).filter((y) => y.region === r.region && names[y.period] && Number.isFinite(y.value))
+			.map((y) => ({...y, name: names[y.period]}));
+		// all the years of its means, or none (an answer cut to its first rows): a line over some of them would mislead
+		const whole = ['reference', 'other'].every((p) => !Number.isFinite(r[p]) ||
+			years.filter((y) => y.period === p).length === (Number.isFinite(r[`n_${p}`]) ? r[`n_${p}`] : NaN));
+		const seen = (p) => new Set(years.filter((y) => y.period === p).map((y) => y.year));
+		const first = seen('reference'), second = seen('other');  // periods that overlap: the points of a year side by side
+		for (const y of years) y.at = y.year + (first.has(y.year) && second.has(y.year) ? (y.period === 'other' ? 0.12 : -0.12) : 0);
+		const means = ['reference', 'other'].filter((p) => Number.isFinite(r[p])).map((p) => {
+			const own = years.filter((y) => y.period === p).map((y) => y.year);
+			const sd = Number.isFinite(r[`std_${p}`]) ? r[`std_${p}`] : null;
+			return {name: names[p], mean: r[p], sd, n: r[`n_${p}`], from: Math.min(...own) - 0.4, to: Math.max(...own) + 0.4,
+				low: r[p] - (sd || 0), high: r[p] + (sd || 0)};
+		});
+		const scale = {domain: [a, b], range: [MO.css('--series-1'), MO.css('--series-other')]};
+		const color = {field: 'name', type: 'nominal', title: null, scale};
+		const shape = {field: 'name', type: 'nominal', title: null, scale: {domain: [a, b], range: ['circle', 'square']}};
+		const y = (field) => ({field, type: 'quantitative', title: axisTitle(result), scale: {zero: false, padding: 14}});
+		const about = [{field: 'name', title: L('Period', 'Periodo')}, {field: 'mean', title: COLUMNS.mean, format: '.4~g'},
+			{field: 'sd', title: L('Standard deviation between years', 'Desviación típica entre años'), format: '.3~g'},
+			{field: 'n', title: L('Years with data', 'Años con datos')}];
+		const title = {text: `${L('Difference', 'Diferencia')} (${b} − ${a}): ${MO.signed(r.difference, 3)}` +
+			(Number.isFinite(r.difference) && result.unit && !UNITLESS.test(String(result.unit)) ? ` ${result.unit}` : ''),
+			fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2'), offset: 10};
+		const size = {height: 280, width: 'container', title};
+		if (!whole || !years.length) {
+			const x = {field: 'name', type: 'ordinal', sort: [a, b], title: null, axis: {labelAngle: 0}};
+			if (means.some((m) => m.sd !== null)) title.text += L('. Lines: ± 1 standard deviation between years',
+				'. Líneas: ± 1 desviación típica entre años');
+			title.text = inLines(title.text);
+			return {...size, data: {values: means}, layer: [
+				{transform: [{filter: 'datum.sd !== null'}], mark: {type: 'rule', strokeWidth: 2},
+					encoding: {x, y: y('low'), y2: {field: 'high'}, color, tooltip: about}},
+				{mark: {type: 'point', filled: true, size: 90, opacity: 1}, encoding: {x, y: y('mean'), color, shape, tooltip: about}},
+			]};
+		}
+		title.text = inLines(title.text);
+		const all = means.flatMap((m) => [m.from, m.to]);
+		const x = (field) => ({field, type: 'quantitative', title: null, scale: {domain: [Math.min(...all) - 0.1, Math.max(...all) + 0.1],
+			nice: false, zero: false}, axis: {format: 'd', tickMinStep: 1, labelOverlap: true}});
+		const low = years.filter(hollow);
+		return {...size, layer: [
+			{data: {values: means}, mark: {type: 'rule', strokeWidth: 2.5}, encoding: {x: x('from'), x2: {field: 'to'}, y: y('mean'),
+				color, tooltip: about}},
+			{data: {values: years}, mark: {type: 'point', filled: true, size: 80, opacity: 1}, encoding: {x: x('at'), y: y('value'),
+				color, shape, tooltip: [{field: 'year', title: COLUMNS.year}, {field: 'name', title: L('Period', 'Periodo')},
+					{field: 'value', title: COLUMNS.value, format: '.4~g'}]}},
+			...(low.length ? [{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), size: 80, strokeWidth: 1.5,
+				opacity: 1}, encoding: {x: x('at'), y: y('value'), color, shape}}] : []),
+		]};
+	}
+
 	// Comparison of two periods: the value of each part of the year in both, and their difference.
 	function comparisonSpec(rows, result) {
 		const [a, b] = result.names || [L('Reference period', 'Periodo de referencia'), L('Other period', 'Otro periodo')];
+		if (rows.length === 1) return comparisonYearsSpec(rows[0], result, a, b);
 		const order = [...new Map(rows.map((r) => [r.key, r.label])).values()];
 		const monthly = result.step === 'monthly';
 		const long = rows.flatMap((r) => [
-			{label: r.label, period: a, value: r.reference, years: r.n_reference, difference: r.difference},
-			{label: r.label, period: b, value: r.other, years: r.n_other, difference: r.difference}]);
+			{label: r.label, period: a, value: r.reference, years: r.n_reference, sd: r.std_reference, difference: r.difference},
+			{label: r.label, period: b, value: r.other, years: r.n_other, sd: r.std_other, difference: r.difference}]);
 		const x = {field: 'label', type: 'ordinal', sort: order, title: null,
 			axis: {labelAngle: 0, labelExpr: monthly ? monthLabel() : 'datum.label'}};
 		const color = {field: 'period', type: 'nominal', scale: {domain: [a, b], range: [MO.css('--series-1'), MO.css('--series-other')]}};
 		const tooltip = [{field: 'label', title: monthly ? L('Month', 'Mes') : COLUMNS.label}, {field: 'period', title: L('Period', 'Periodo')},
 			{field: 'value', title: COLUMNS.value, format: '.4~g'}, {field: 'years', title: L('Years with data', 'Años con datos')},
+			...(rows.some((r) => Number.isFinite(r.std_reference) || Number.isFinite(r.std_other)) ? [{field: 'sd',
+				title: L('Standard deviation between years', 'Desviación típica entre años'), format: '.3~g'}] : []),
 			{field: 'difference', title: `${COLUMNS.difference} (${b} − ${a})`, format: '+.3~g'}];
 		return {
 			vconcat: [
@@ -433,7 +537,7 @@ MO.chart = (() => {
 					{mark: {type: 'point', filled: true, size: 55, opacity: 1}, encoding: {x, y: {field: 'value', type: 'quantitative'}, color, tooltip}},
 				]},
 				{data: {values: rows}, height: 120, width: 'container',
-					title: {text: L(`Difference: ${b} minus ${a}`, `Diferencia: ${b} menos ${a}`), fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
+					title: {text: inLines(L(`Difference: ${b} minus ${a}`, `Diferencia: ${b} menos ${a}`)), fontSize: 12.5, fontWeight: 'normal', color: MO.css('--ink-2')},
 					layer: [
 						{mark: {type: 'bar', width: {band: 0.6}, color: MO.css('--ink-2')},
 							encoding: {x, y: {field: 'difference', type: 'quantitative', title: result.unit || result.call?.args?.variable || null},
@@ -787,9 +891,29 @@ MO.chart = (() => {
 				el('div', {class: 'value'}, `${MO.round(sum((r) => r.class < 0))} ha`)));
 	}
 
+	// The table of the ROWS of a chart of KIND; that of the recovery metrics, with its main columns (RECOVERY) and a
+	// button for the others
 	function table(rows, kind) {
 		const all = Object.keys(rows[0] || {});
-		const cols = (TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
+		if (kind !== 'table' || !['DIT_years', 'RRT_years', 'recovered_pct'].every((c) => all.includes(c))) return tableOf(rows, kind);
+		const box = el('div', {}, tableOf(rows, kind, RECOVERY));
+		const more = L('Show all the columns', 'Mostrar todas las columnas');
+		const fewer = L('Show only the main columns', 'Mostrar solo las columnas principales');
+		const button = el('button', {type: 'button', class: 'button small more-columns', 'aria-expanded': 'false', onclick: () => {
+			const open = button.getAttribute('aria-expanded') === 'true';
+			box.replaceChildren(tableOf(rows, kind, open ? RECOVERY : null), button);
+			button.setAttribute('aria-expanded', String(!open));
+			button.textContent = open ? more : fewer;
+			button.focus();
+		}}, more);
+		box.append(button);
+		return box;
+	}
+
+	// The table of ROWS with the columns of its KIND, or only those of ONLY
+	function tableOf(rows, kind, only = null) {
+		const all = Object.keys(rows[0] || {});
+		const cols = (only || TABLES[kind] || (RBR_BASE.every((c) => all.includes(c)) ? RBR_STATS : all))
 			.filter((c) => rows.length && c in rows[0] && (!OPTIONAL.includes(c) || rows.some((r) => r[c] != null && r[c] !== '')));
 		const cell = (c, v) => c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
 			['p_value', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
@@ -813,6 +937,7 @@ MO.chart = (() => {
 				if ('region' in r) r.region = shownName(r.region);
 				if ('zone_label' in r) r.zone_label = shownName(r.zone_label);
 			}
+			if (result.yearly) result = Object.assign({}, result, {yearly: result.yearly.map((r) => Object.assign({}, r, {region: shownName(r.region)}))});
 			if (result.sen) result = Object.assign({}, result, {sen: result.sen.map((s) => Object.assign({}, s, {region: shownName(s.region)}))});
 		}
 		// the names of the classes of its table: those of the result, in the language of the report (its CSV has them as
@@ -832,9 +957,12 @@ MO.chart = (() => {
 		const note = el('p', {class: 'hint'}, HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL);
 		const draw = async (subset) => {
 			box.replaceChildren();
-			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow));
+			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
+				kind === 'comparison' && subset.length === 1 && (result.yearly || []).some((r) => r.region === subset[0].region && hollow(r)));
 			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial));
-			narrow = (box.clientWidth || container.clientWidth) < 520;
+			const room = box.clientWidth || container.clientWidth;
+			narrow = room < 520;
+			titleChars = Math.max(20, Math.floor((room - 60) / 7));
 			const parts = new Set(subset.map((r) => r.key)).size;
 			if (kind === 'series') return embed(box, seriesSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);
 			if (kind === 'trends' && parts > 1) return embed(box, trendsSpec(subset, result), `${L('Chart', 'Gráfico')}: ${result.title}`);

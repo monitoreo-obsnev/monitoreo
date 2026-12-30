@@ -146,7 +146,8 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   **Compute the time series**. The snow cover days (SCD) come with a bar per step and their table under it (region,
   date, value, images and valid pixels); with the daily **Step**, a bar per day with images: the share of its clear
   pixels with snow, from 0 to 1 day. With
-  **Compare with another period** checked, it compares the two periods by month, 16 days or year.
+  **Compare with another period** checked, it compares the two periods by month, 16 days or year (with the annual
+  step, the value of each year and the mean of each period); the CSV has the standard deviation between the years of each.
   **Count images and observations** gives, before computing a series, the images of each step and their valid
   observations after the pixel filters (bars) and the fraction of the region with at least one (a line, with one
   region), a summary per region, the table and its CSV (`image_count`; see

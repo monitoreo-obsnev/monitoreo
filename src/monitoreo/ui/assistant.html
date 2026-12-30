@@ -114,6 +114,8 @@ main { overflow-y: auto; padding-top: 8px; padding-bottom: 8px; }
 .examples button.match { border: 2px solid var(--accent); font-weight: 600; }
 .examples button.chosen { background: var(--soft); border: 2px dashed var(--accent); }
 .msg { margin: 10px 0; max-width: 85%; padding: 8px 12px; border-radius: 10px; overflow-wrap: anywhere; }
+.msg table { font-size: .92em; margin: 8px 0 0; }
+.msg th, .msg td { white-space: normal; overflow-wrap: normal; word-break: normal; }
 .msg.user { background: var(--user); margin-left: auto; }
 .msg.assistant { background: var(--panel); border: 1px solid var(--line); }
 .notice { margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: var(--soft); font-size: .92em; }
@@ -741,6 +743,8 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
   "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
   'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
+  'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
+  'Std. dev. between years (other)': 'Desv. típica entre años (otro)',
   'Years (reference)': 'Años (referencia)', 'Years (other)': 'Años (otro)', 'Zone': 'Zona', 'Majority class': 'Clase mayoritaria',
   'Mean': 'Media', 'Median': 'Mediana', 'Std. dev.': 'Desv. típica', 'Min.': 'Mín.', 'Max.': 'Máx.', 'File': 'Archivo',
   'Discarded pixels': 'Píxeles descartados', 'Class': 'Clase', 'Biome': 'Bioma', 'Land cover': 'Cubierta del suelo',
@@ -1418,18 +1422,46 @@ function inline(text) {  // **bold**, [text](https://...) and https://... of the
   return out;
 }
 
-function message(role, text) {
+function tableCells(line) {  // the cells of a row of a Markdown table (\| is a bar inside a cell)
+  const row = line.replace(/\\\|/g, '\u0000').trim().replace(/^\|/, '').replace(/\|$/, '');
+  return row.split('|').map(c => c.replace(/\u0000/g, '|').trim());
+}
+
+function tableAt(lines, i) {  // the Markdown table that begins at the line I of LINES, {node, next: the line after it}, or null
+  const rule = lines[i + 1] || '';
+  if (!lines[i].includes('|') || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(rule)) return null;
+  const head = tableCells(lines[i]), dashes = tableCells(rule);
+  if (dashes.length !== head.length) return null;
+  const align = dashes.map(d => /^:-+:$/.test(d) ? 'center' : /-:$/.test(d) ? 'right' : 'left');
+  const row = (tag, cells) => el('tr', {}, ...head.map((_, k) =>  // as many as its header, as in Markdown
+    el(tag, {style: 'text-align: ' + align[k]}, ...inline(cells[k] || ''))));
+  const body = el('tbody');
+  let next = i + 2;
+  for (; next < lines.length && lines[next].includes('|'); next++) body.append(row('td', tableCells(lines[next])));
+  return {node: el('div', {class: 'scroll'}, el('table', {}, el('thead', {}, row('th', head)), body)), next};
+}
+
+function message(role, text) {  // a message of the user or of the model, with its little Markdown: never innerHTML
   const div = el('div', {class: 'msg ' + role});
-  text.split(/\n{2,}/).forEach((para, i) => {
-    const p = el('p', {style: 'margin:' + (i ? '8px 0 0' : '0')});
-    para.split('\n').forEach((line, j) => {
-      if (j) p.append(el('br'));
+  text.replace(/\r/g, '').split(/\n{2,}/).forEach(para => {
+    const lines = para.split('\n');
+    let p = null;
+    for (let i = 0; i < lines.length;) {
+      const found = role === 'assistant' ? tableAt(lines, i) : null;
+      if (found) {
+        div.append(found.node);
+        p = null;
+        i = found.next;
+        continue;
+      }
+      const line = lines[i++];
+      if (p) p.append(el('br'));
+      else div.append(p = el('p', {style: 'margin:' + (div.childNodes.length ? '8px 0 0' : '0')}));
       const head = line.match(/^#{1,6}\s+(.*)/), item = line.match(/^\s*[-*•]\s+(.*)/);
       if (head) p.append(el('b', {}, ...inline(head[1])));
       else if (item) p.append('• ', ...inline(item[1]));
       else p.append(...inline(line));
-    });
-    div.append(p);
+    }
   });
   $('chat').append(div);
   scroll();
@@ -1470,7 +1502,11 @@ function table(t) {
   const body = el('tbody');
   t.rows.forEach((r, i) => {
     const tr = el('tr', i >= SHORT_ROWS ? {class: 'extra'} : {});
-    r.forEach(v => tr.append(el('td', {text: v ?? '–', translate: 'no'})));
+    r.forEach((v, k) => {  // the values as they are, but the words of MonitorEO (affected, decrease...), which have their Spanish
+      const word = ((t.words_es || {})[t.labels[k]] || {})[v];
+      if (word) TITLES.set(v, word);
+      tr.append(el('td', word ? {text: v} : {text: v ?? '–', translate: 'no'}));
+    });
     body.append(tr);
   });
   const tab = el('table', {class: 'short'}, el('thead', {}, head), body);

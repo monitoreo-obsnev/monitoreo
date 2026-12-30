@@ -491,6 +491,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'que apenas tienen la variabilidad entre ellos (una sequía, un año lluvioso), así que el intervalo mediana ± MAD '
 	           'es inseguro, y con él impact_mad, RRT y la parte recuperada; da reference_years 5 o más si las imágenes lo '
 	           'permiten' + (', y placebo para comparar el impacto con los de los años sin la perturbación' if m['r'] else '')),
+	# monitoreo.assistant.pixels_warning: two areas computed with pixels of another size
+	(r'these values are of pixels of (?P<a>\S+) m, and those of the same computation over (?P<n>.+), of (?P<b>\S+) m \(the pixel '
+	 r'depends on .+',
+	 r'estos valores son de píxeles de \g<a> m, y los del mismo cálculo en \g<n>, de \g<b> m (el píxel depende del tamaño de la '
+	 'zona): para comparar las dos zonas, pídelas juntas o con el mismo tamaño de píxel'),
 	# LandTrendr and the sample of the accuracy
 	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
 	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '

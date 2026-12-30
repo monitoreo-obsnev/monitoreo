@@ -5966,6 +5966,17 @@ var MonitorEO = (function () {
 		return rows;
 	}
 
+	// The ROWS of a series with the features of the same name numbered from the second one, as services.compare_series
+	function numbered(rows) {
+		var seen = {};
+		return rows.map(function (r) {
+			var k = JSON.stringify([r.region, r.date]);
+			seen[k] = (seen[k] || 0) + 1;
+			if (seen[k] > 1) r.region = r.region + ' (' + seen[k] + ')';
+			return r;
+		});
+	}
+
 	// trends.profile
 	function profile(reference, other) {
 		function means(rows) {
@@ -5977,7 +5988,9 @@ var MonitorEO = (function () {
 			});
 			var out = {};
 			for (var k in acc) {
-				out[k] = [acc[k].reduce(function (a, b) { return a + b; }, 0) / acc[k].length, acc[k].length];
+				var n = acc[k].length, mean = acc[k].reduce(function (a, b) { return a + b; }, 0) / n;
+				var squares = acc[k].reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+				out[k] = [mean, n, n > 1 ? Math.sqrt(squares / (n - 1)) : null];  // of the sample, from two years on
 			}
 			return out;
 		}
@@ -5985,9 +5998,10 @@ var MonitorEO = (function () {
 		var keys = {};
 		reference.concat(other).forEach(function (r) { keys[JSON.stringify([r.region, r.part])] = [r.region, r.part]; });
 		var out = Object.keys(keys).map(function (k) {
-			var a = ref[k] || [null, 0], b = oth[k] || [null, 0];
+			var a = ref[k] || [null, 0, null], b = oth[k] || [null, 0, null];
 			return {region: keys[k][0], part: keys[k][1], reference: a[0], other: b[0],
-				difference: a[0] === null || b[0] === null ? null : b[0] - a[0], n_reference: a[1], n_other: b[1]};
+				difference: a[0] === null || b[0] === null ? null : b[0] - a[0],
+				std_reference: a[2], std_other: b[2], n_reference: a[1], n_other: b[1]};
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -8533,7 +8547,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
+		sen: sen, trendRows: trendRows, withParts: withParts, numbered: numbered, profile: profile,
+		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,

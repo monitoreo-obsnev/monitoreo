@@ -75,9 +75,12 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
 - **Un gráfico de las anomalías estandarizadas** (`anomalies`, el tipo de análisis Standardized anomalies): una barra
   por paso con su z, marrón por debajo de lo habitual y verde azulado por encima, como en las demás herramientas (una
   temperatura, azul y rojo; los aerosoles, morado y naranja), y líneas discontinuas en el umbral de sus
-  episodios (± 1,5 por defecto), con un selector de la región cuando hay varias. La recuperación tras una perturbación
+  episodios (± 1,5 por defecto), con un selector de la región cuando hay varias; con paso anual, una barra ancha por
+  año y los años en el eje. La recuperación tras una perturbación
   (`recovery_metrics`, `recovery_map`), el número de imágenes (`image_count`) y las estadísticas de regiones
-  (`region_stats` sin zonas) son también tipos de análisis propios, con sus tablas y mapas. El número de imágenes
+  (`region_stats` sin zonas) son también tipos de análisis propios, con sus tablas y mapas. La tabla de la recuperación
+  muestra las columnas principales (impacto, en % y en MAD, DIT, RRT, RET y parte recuperada), y el botón **Mostrar todas
+  las columnas**, las demás. El número de imágenes
   tiene su gráfico: las observaciones válidas de cada paso como barras y la fracción de la región con datos como línea
   (eje derecho, de 0 a 1), con un selector de la región cuando hay varias.
 - **Una figura por cada figura de un mapa** (`map_figure`, o `map_layer` con `figure` del servidor MCP y del
@@ -112,7 +115,8 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   el perfil: una fila por región, variable y paso del año, con los años con valor (`n_years`).
 - **Un gráfico por cada tabla**: las series temporales (con las rectas de Sen de sus tendencias y, si son largas, una
   vista general para elegir los años), las tendencias de cada mes (en color las significativas), las tendencias de
-  una sola parte del año (en cifras), la comparación de dos periodos con su diferencia, y la superficie de cada clase
+  una sola parte del año (en cifras), la comparación de dos periodos con su diferencia (con paso anual,
+  el valor de cada año y la media de cada periodo), y la superficie de cada clase
   de severidad de un incendio: las del USGS con el dNBR, o las de Miller y Thode (2007) con el RdNBR (ver
   [Conceptos](Conceptos#rdnbr-dnbr-relativo-miller-y-thode-2007)), cada una con su color, como su mapa. El RBR, que
   no tiene clases, es una tabla de sus estadísticos en cada región (media, mediana, percentiles 10 y 90, mínimo, máximo

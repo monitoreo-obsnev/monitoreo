@@ -164,9 +164,10 @@ catalog have their own, and the slope or the aspect of \code{terrain} (in the fu
 e.g. 0.5 (the others have none; the rows always have their coverage); default none.}
 }
 \value{
-A data.frame (region, key, label, reference, other, difference, n_reference, n_other) with the attributes
-  rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y axis of the
-  chart), scale, csv, references and credits (see \code{mo_references()}).
+A data.frame (region, key, label, reference, other, difference, std_reference, std_other, n_reference,
+  n_other), where std_reference and std_other are the standard deviations between the years of each period, with the
+  attributes rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y
+  axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 }
 \description{
 The mean of each part of the year over the years of a reference period (\code{start} to \code{end}) and of

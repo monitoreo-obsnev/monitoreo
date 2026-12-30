@@ -86,6 +86,7 @@ CLASS_CONDITIONS = [('is one of the classes', 'classes'), ('is none of the class
 LANDCOVER_USES = [('Leave out these land covers', 'exclude'), ('Keep only these land covers', 'classes')]
 # the biome at the center of the map: its part in the map extent (a whole biome spans continents), the region
 # {'biome_at': [lon, lat], 'within': {'bbox': the extent}}
+EXTENT_NAME = 'Map extent'  # the name of the region of the map extent
 REGIONS = [('Layer (selected features or all)', 'layer'), ('Map extent', 'extent'),
            ('Protected area (WDPA)', 'wdpa'), ('Administrative unit', 'admin'), ('Country', 'country'),
            ('Ecoregion at the center of the map', 'ecoregion'), ('Biome at the center of the map', 'biome'),
@@ -946,13 +947,20 @@ def _one(v):
 	return v
 
 
+def boxes_layer(boxes):
+	"""The BOXES of a region ({name: [west, south, east, north]}) as a GeoJSON FeatureCollection of their polygons."""
+	return {'type': 'FeatureCollection', 'features': [
+		{'type': 'Feature', 'properties': {'name': name}, 'geometry': {'type': 'Polygon', 'coordinates': [
+			[[w, s], [e, s], [e, n], [w, n], [w, s]]]}} for name, (w, s, e, n) in boxes.items()]}
+
+
 def region_kind(region):
 	"""The kind of region of the panel (see REGIONS) and its value for the region REGION of some parameters: ('layer',
-	(its FeatureCollection, the field of its names)), ('extent', bbox), ('wdpa', ID), ('admin', (level, code)),
+	(its FeatureCollection, the field of its names); also a box with a name, or several (boxes)), ('extent', bbox), ('wdpa', ID), ('admin', (level, code)),
 	('country', ISO3), ('sea', MRGID), ('ecoregion', 'island' or 'sea_point', [lon, lat]) or ('biome', {'at': [lon,
 	lat], 'within': bbox or None});
 	(None, the reason) if the panel has no region like it (see areas.region)."""
-	kinds = ('the panel takes a layer (geojson), a vector file (file), the map extent (bbox), a protected area (wdpa_id), an administrative '
+	kinds = ('the panel takes a layer (geojson, boxes), a vector file (file), the map extent (bbox), a protected area (wdpa_id), an administrative '
 	         'unit (admin1, admin2, admin3), a country, a sea (sea), the ecoregion, biome, island or sea at the '
 	         'center of the map (ecoregion_at, biome_at, island_at, sea_at), a burnt area of EFFIS (effis_id) or an '
 	         'activation of Copernicus EMS (ems)')
@@ -982,6 +990,11 @@ def region_kind(region):
 	if k == 'geojson':
 		fc = feature_collection(v)
 		return ('layer', (fc, region.get('name_field'))) if fc else (None, 'its geojson is not GeoJSON')
+	if k == 'boxes' or (k == 'bbox' and region.get('name') not in (None, '', EXTENT_NAME)):  # with their names: a layer
+		try:
+			return 'layer', (boxes_layer(areas.named_boxes(v if k == 'boxes' else {region['name']: v})), None)
+		except ValueError as e:
+			return None, str(e)
 	if k == 'bbox':
 		box = [float(x) for x in v] if isinstance(v, (list, tuple)) and len(v) == 4 else None
 		return ('extent', box) if box else (None, 'bbox is [west, south, east, north]')
@@ -3268,10 +3281,7 @@ class MonitorEODock(QDockWidget):
 			got = self.region()
 			if kind == 'extent':  # the map keeps the shape of its window: another rectangle is a temporary layer of it
 				if any(abs(a - b) > 1e-6 for a, b in zip(v, got['bbox'])):
-					w, s, e, n = v
-					ring = [[w, s], [e, s], [e, n], [w, n], [w, s]]
-					out += self.region_layer({'type': 'FeatureCollection', 'features': [
-						{'type': 'Feature', 'properties': {'name': 'bbox'}, 'geometry': {'type': 'Polygon', 'coordinates': [ring]}}]})
+					out += self.region_layer(boxes_layer({EXTENT_NAME: v}))
 					self.region_kind.setCurrentIndex(item_index(self.region_kind, 'layer'))
 				pairs = []
 			elif kind == 'biome':
@@ -3840,7 +3850,7 @@ class MonitorEODock(QDockWidget):
 			r = tr.transformBoundingBox(canvas.extent())
 			extent = {'bbox': [r.xMinimum(), r.yMinimum(), r.xMaximum(), r.yMaximum()]}
 			if kind == 'extent':
-				return extent
+				return dict(extent, name=EXTENT_NAME)  # its name in the tables and the charts
 			c = tr.transform(canvas.extent().center())
 			if kind == 'biome':  # its part in the map extent: a whole biome spans continents
 				return {'biome_at': [c.x(), c.y()], 'within': extent}
@@ -4844,8 +4854,8 @@ class MonitorEODock(QDockWidget):
 
 		def done(res):
 			from .results import recovery_chart
-			res['chart'] = recovery_chart(res, os.path.join(tmp, 'recovery.png'))  # in the main thread
 			res.update(kind='recovery', label=f"Recovery: {res['title']}", call=parameters.make(analysis, args))
+			res['chart'] = recovery_chart(res, os.path.join(tmp, 'recovery.png'))  # in the main thread, with its season
 			self.add_result(res)
 
 		self.run_task(f"Recovery of {data_name(args)}", work, done)

@@ -19,10 +19,11 @@ import math
 import os
 import shutil
 
-from qgis.PyQt.QtCore import QPointF, QRectF, Qt
+from qgis.PyQt.QtCore import QPointF, QRectF, QSize, Qt
 from qgis.PyQt.QtGui import QColor, QFont, QFontMetrics, QIcon, QMovie, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QHBoxLayout, QLabel,
-                                 QPushButton, QTableWidget, QTableWidgetItem, QTextBrowser, QVBoxLayout, QWidget)
+                                 QPushButton, QSizePolicy, QSplitter, QTableWidget, QTableWidgetItem, QTextBrowser,
+                                 QVBoxLayout, QWidget)
 
 from .i18n import tr
 
@@ -44,6 +45,7 @@ TEST_COLUMNS = [('n_ratio', 'n/n* (Hamed-Rao)'), ('r1', 'r1 (TFPW)')]
 TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
+                      ('std_reference', 'SD between years (reference)'), ('std_other', 'SD between years (other)'),
                       ('n_reference', 'Years of the reference'), ('n_other', 'Years of the other')]
 BURN_COLUMNS = [('region', 'Region'), ('label', 'Class (USGS)'), ('dnbr_min', 'dNBR from'), ('dnbr_max', 'dNBR to'),
                 ('ha', 'Hectares')]
@@ -196,7 +198,7 @@ def comparison_png(res, step, path):
 		from monitoreo import charts
 		labels = {r['part']: (r['key'] if step == '16-day' else r['label'][:3]) for r in res['profile']}
 		charts.comparison_png(res['profile'], labels, path, title=res['title'], ylabel=ylabel(res), names=res['names'],
-		                      source=res.get('data_source'))
+		                      source=res.get('data_source'), rows=res.get('rows'))
 		return path
 	except Exception:
 		return None
@@ -370,8 +372,73 @@ def references_box(res):
 	box.setObjectName('details')
 	box.setOpenExternalLinks(True)
 	box.setHtml(text)
-	box.setMaximumHeight(160)
+	box.setMinimumHeight(60)
+	box.setMaximumHeight(130)
 	return box
+
+
+ROWS_SHOWN = 5  # the rows of its table that the window of a result shows at least (all of them if it has fewer)
+
+
+class Picture(QLabel):
+	"""The chart of a result (the PNG PATH), as big as its place in the window lets it, up to WIDTH pixels wide as it
+	opens, and never deformed."""
+
+	def __init__(self, path, width):
+		super().__init__()
+		self.picture = QPixmap(path)
+		self.wanted = QSize(width, round(width * self.picture.height() / max(self.picture.width(), 1)))
+		self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+		self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+		self.setObjectName('chart')
+
+	def sizeHint(self):
+		return self.wanted
+
+	def minimumSizeHint(self):
+		return QSize(240, 150)
+
+	def resizeEvent(self, event):
+		super().resizeEvent(event)
+		if not self.picture.isNull() and self.width() > 0 and self.height() > 0:
+			ratio = self.devicePixelRatioF()
+			drawn = self.picture.scaled(self.size() * ratio, Qt.AspectRatioMode.KeepAspectRatio,
+			                            Qt.TransformationMode.SmoothTransformation)
+			drawn.setDevicePixelRatio(ratio)
+			self.setPixmap(drawn)
+
+
+def rows_height(table, rows=ROWS_SHOWN):
+	"""The height with which TABLE shows its header and ROWS of its rows (or all of them, if it has fewer)."""
+	n = max(1, min(rows, table.rowCount()))
+	shown = sum(table.rowHeight(i) for i in range(n)) if table.rowCount() else table.verticalHeader().defaultSectionSize()
+	return (table.horizontalHeader().sizeHint().height() + shown + 2 * table.frameWidth() + 2
+	        + table.horizontalScrollBar().sizeHint().height())
+
+
+def panes(chart, table):
+	"""The CHART of a result over its TABLE, with a handle between them to share the height as the user wants; the
+	table keeps at least ROWS_SHOWN rows in sight. CHART None: only the table."""
+	table.setObjectName('rows')
+	table.setMinimumHeight(rows_height(table))
+	split = QSplitter(Qt.Orientation.Vertical)
+	split.setObjectName('panes')
+	split.setChildrenCollapsible(False)
+	for widget in (chart, table):
+		if widget is not None:
+			split.addWidget(widget)
+	if chart is not None:
+		split.setStretchFactor(0, 1)
+		split.setStretchFactor(1, 1 if table.rowCount() > ROWS_SHOWN else 0)
+		split.setSizes([max(chart.sizeHint().height(), 320), rows_height(table)])
+	return split
+
+
+def open_size(dialog, width, height):
+	"""Open DIALOG with WIDTH x HEIGHT pixels, or as high as the screen lets it."""
+	screen = dialog.screen() or QApplication.primaryScreen()
+	room = screen.availableGeometry().height() - 60 if screen else height  # the title bar of the window
+	dialog.resize(width, max(480, min(height, room)))
 
 
 def parameter_buttons(dialog, row, res):
@@ -480,17 +547,18 @@ def recovery_chart(res, path):
 		step, ev = res['step'], res['event']
 		years, eq = res['reference_years'], res['equilibrium']
 		affected, control = res['affected'], res.get('control')
+		given = dict(season=((res.get('call') or {}).get('parameters') or {}).get('season'), direction=res.get('direction'))
 		if affected not in of:
 			return None
 		event = dt.date.fromisoformat(str(ev)[:10])
-		a = recovery.of_series(of[affected], step, event, years, eq)
+		a = recovery.of_series(of[affected], step, event, years, eq, **given)
 		c = d = None
 		if control and control in of:
-			c = recovery.of_series(recovery.common(of[affected], of[control], step), step, event, years, eq)
+			c = recovery.of_series(recovery.common(of[affected], of[control], step), step, event, years, eq, **given)
 			d = recovery.of_series(recovery.difference(of[affected], of[control], step), step, event, years, eq,
-			                       relative=False)
+			                       relative=False, **given)
 		charts.recovery_png(a, d, event, path, res['title'], None, (affected, control or ''), c,
-		                    source=res.get('data_source'))
+		                    source=res.get('data_source'), annual=step == 'annual')
 		return path
 	except (ImportError, ValueError):
 		return None
@@ -532,7 +600,7 @@ class ResultDialog(QDialog):
 			columns = TREND_COLUMNS + [c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
-		self.resize(980, 760)
+		open_size(self, 980, 860)
 		lay = QVBoxLayout(self)
 		if kind == 'burn':
 			text = f"{res['title']} · pixels of {res['scale']:g} m" + burn_text(res)
@@ -567,10 +635,7 @@ class ResultDialog(QDialog):
 		notes = notes_label(res)
 		if notes:
 			lay.addWidget(notes)
-		if res.get('chart'):
-			label = QLabel()
-			label.setPixmap(QPixmap(res['chart']).scaledToWidth(940, Qt.TransformationMode.SmoothTransformation))
-			lay.addWidget(label)
+		chart = Picture(res['chart'], 940) if res.get('chart') else None
 		colours = {}
 		if kind == 'areas':  # the colour of each class, as in its chart
 			colours = {c['class']: f"#{c['colour']}" for c in res.get('classes') or [] if c.get('colour')}
@@ -583,12 +648,12 @@ class ResultDialog(QDialog):
 			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
-		lay.addWidget(table_of(rows, columns, colours), 1)
+		lay.addWidget(panes(chart, table_of(rows, columns, colours)), 1)
 		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
 			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
 			episodes = table_of(res['episodes'], EPISODE_COLUMNS)
 			episodes.setObjectName('episodes')
-			episodes.setMaximumHeight(220)
+			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
 			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))
@@ -769,7 +834,7 @@ class ChartWidget(QWidget):
 				self.cut.setdefault(key, set()).add(d)
 		for v in self.series.values():
 			v.sort(key=lambda point: point[0])
-		self.setMinimumHeight(320)
+		self.setMinimumHeight(220)
 
 	def pen(self, i, name):
 		"""Pen of the line I (NAME): a colour of COLORS or, with doy, that of its year (the newest thicker) and a dash for
@@ -1020,7 +1085,7 @@ class SeriesDialog(QDialog):
 		super().__init__(parent)
 		self.res = res
 		self.setWindowTitle(f"MonitorEO: {res['title']}")
-		self.resize(900, 720)
+		open_size(self, 900, 840)
 		lay = QVBoxLayout(self)
 		info = QLabel(series_text(res))
 		info.setWordWrap(True)
@@ -1031,15 +1096,13 @@ class SeriesDialog(QDialog):
 		profile = profile_of(res)  # the seasonal profile by day of the year, a y axis for each variable
 		self.chart = None
 		if res.get('chart'):
-			label = QLabel()
-			label.setPixmap(QPixmap(res['chart']).scaledToWidth(860, Qt.TransformationMode.SmoothTransformation))
-			lay.addWidget(label)
+			chart = Picture(res['chart'], 860)
 		else:
 			self.chart = ChartWidget(res['rows'], res['title'], ylabel(res) or '', profile=profile,
 			                         other_unit=other_ylabel(res) or '', ylim=res.get('ylim'),
 			                         other_ylim=res.get('other_ylim'), source=res.get('data_source') or '',
 			                         bars=res.get('bars'))
-			lay.addWidget(self.chart, 1)
+			chart = self.chart
 		if profile is not None:  # the table of the profile (what the chart and the CSV have), with the unit of each row
 			units = res.get('units') or {}
 			table = table_of([dict(r, unit=units.get(r['variable']) or 'unit not given') for r in profile],
@@ -1057,7 +1120,7 @@ class SeriesDialog(QDialog):
 					table.setItem(i, j, QTableWidgetItem('' if v is None else
 					                                     (f'{v:.6g}' if isinstance(v, float) else str(v))))
 			table.resizeColumnsToContents()
-		lay.addWidget(table, 1)
+		lay.addWidget(panes(chart, table), 1)
 		maps = map_row(res, add_map)
 		if maps:
 			lay.addLayout(maps)

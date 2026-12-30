@@ -25728,6 +25728,17 @@ var MonitorEO = (function () {
 		return rows;
 	}
 
+	// The ROWS of a series with the features of the same name numbered from the second one, as services.compare_series
+	function numbered(rows) {
+		var seen = {};
+		return rows.map(function (r) {
+			var k = JSON.stringify([r.region, r.date]);
+			seen[k] = (seen[k] || 0) + 1;
+			if (seen[k] > 1) r.region = r.region + ' (' + seen[k] + ')';
+			return r;
+		});
+	}
+
 	// trends.profile
 	function profile(reference, other) {
 		function means(rows) {
@@ -25739,7 +25750,9 @@ var MonitorEO = (function () {
 			});
 			var out = {};
 			for (var k in acc) {
-				out[k] = [acc[k].reduce(function (a, b) { return a + b; }, 0) / acc[k].length, acc[k].length];
+				var n = acc[k].length, mean = acc[k].reduce(function (a, b) { return a + b; }, 0) / n;
+				var squares = acc[k].reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0);
+				out[k] = [mean, n, n > 1 ? Math.sqrt(squares / (n - 1)) : null];  // of the sample, from two years on
 			}
 			return out;
 		}
@@ -25747,9 +25760,10 @@ var MonitorEO = (function () {
 		var keys = {};
 		reference.concat(other).forEach(function (r) { keys[JSON.stringify([r.region, r.part])] = [r.region, r.part]; });
 		var out = Object.keys(keys).map(function (k) {
-			var a = ref[k] || [null, 0], b = oth[k] || [null, 0];
+			var a = ref[k] || [null, 0, null], b = oth[k] || [null, 0, null];
 			return {region: keys[k][0], part: keys[k][1], reference: a[0], other: b[0],
-				difference: a[0] === null || b[0] === null ? null : b[0] - a[0], n_reference: a[1], n_other: b[1]};
+				difference: a[0] === null || b[0] === null ? null : b[0] - a[0],
+				std_reference: a[2], std_other: b[2], n_reference: a[1], n_other: b[1]};
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -28295,7 +28309,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, withParts: withParts, profile: profile, comparisonImage: comparisonImage,
+		sen: sen, trendRows: trendRows, withParts: withParts, numbered: numbered, profile: profile,
+		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
 		DIVERGING: DIVERGING, diverging: diverging, signs: signs, trendClasses: trendClasses, YEARS: YEARS, SEVERITY: SEVERITY, SEVERITY_COLOURS: SEVERITY_COLOURS, BURNED: BURNED,
@@ -28705,7 +28720,7 @@ var MonitorEO = (function () {
 				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
 			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', value: 'Valor', reference: 'Referencia',
-			yearAxis: 'A\u00f1o', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
+			yearAxis: 'A\u00f1o', periodMean: 'media', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
 			yes: 's\u00ed', no: 'no', klass: 'Clase', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'La regi\u00f3n es demasiado grande para esta app (%s km\u00b2; m\u00e1ximo %s km\u00b2).',
 			largeOnly: 'La regi\u00f3n tiene %s km\u00b2: por encima de %s km\u00b2, esta app solo calcula datos de p\u00edxeles de %s m o ' +
@@ -28801,7 +28816,7 @@ var MonitorEO = (function () {
 			notOption: 'no es una opci\u00f3n de la app: %s', noWidget: 'la app no tiene esa opci\u00f3n',
 			regionFile: 'un archivo del ordenador: la app no lee archivos; dibuja el pol\u00edgono o da su GeoJSON (geojson)',
 			regionKind: 'una regi\u00f3n que la app no usa: toma wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
-				'island_at, bbox, geojson y biome_at dentro de un bbox (within)',
+				'island_at, bbox, boxes, geojson y biome_at dentro de un bbox (within)',
 			regionOne: 'la app toma una sola unidad administrativa',
 			regionPerimeter: 'un per\u00edmetro oficial (%s: EFFIS, Copernicus EMS, un WFS o un archivo de la web): la app no descarga per\u00edmetros. Calc\u00falalo en QGIS (Regi\u00f3n: \u00c1rea quemada (EFFIS) o Activaci\u00f3n de Copernicus EMS), en Python o R o con monitoreo run, o pega aqu\u00ed su GeoJSON (geojson)',
 			lineDrawn: 'la app toma la l\u00ednea dibujada en el mapa (Gradientes: Dibujar una l\u00ednea y su perfil)',
@@ -29160,7 +29175,7 @@ var MonitorEO = (function () {
 				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
 			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', value: 'Value', reference: 'Reference',
-			yearAxis: 'Year', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
+			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
 			yes: 'yes', no: 'no', klass: 'Class', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'The region is too big for this app (%s km\u00b2; at most %s km\u00b2).',
 			largeOnly: 'The region has %s km\u00b2: above %s km\u00b2, this app only computes data of pixels of %s m or more ' +
@@ -29254,7 +29269,7 @@ var MonitorEO = (function () {
 			notOption: 'not an option of the app: %s', noWidget: 'the app has no option for it',
 			regionFile: 'a file of the computer: the app reads no files; draw the polygon, or give its GeoJSON (geojson)',
 			regionKind: 'a region the app cannot use: it takes wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
-				'island_at, bbox, geojson and biome_at within a bbox (within)',
+				'island_at, bbox, boxes, geojson and biome_at within a bbox (within)',
 			regionOne: 'the app takes one administrative unit',
 			regionPerimeter: 'an official perimeter (%s: EFFIS, Copernicus EMS, a WFS or a file of the web): the app does not download perimeters. Compute it in QGIS (Region: Burnt area (EFFIS) or Copernicus EMS activation), in Python or R or with monitoreo run, or paste its GeoJSON here (geojson)',
 			lineDrawn: 'the app takes the line drawn on the map (Gradients: Draw a line and its profile)',
@@ -32665,6 +32680,39 @@ var MonitorEO = (function () {
 		return step === 'monthly' ? label.slice(0, 3) : step === '16-day' ? mo.partKey(step, part) : label;
 	}
 
+	// The values of each year of both periods (RA and RB, the rows of seasonalSeries) of the region G as points, and the
+	// mean of each period (of its row R of mo.profile) as a line over its years: as charts.comparison_png with one part
+	function yearsChart(g, ra, rb, r, names, name, e) {
+		var years = {};
+		[ra, rb].forEach(function (rows, i) {
+			rows.forEach(function (x) {
+				if (x.region !== g) return;
+				var y = years[x.year] = years[x.year] || [null, null, null, null];
+				if (typeof x.value === 'number') y[i] = x.value;
+				y[i + 2] = i ? r.other : r.reference;
+			});
+		});
+		var cols = [{id: 'year', label: t('yearAxis'), type: 'string'}].concat([names[0], names[1],
+			names[0] + ', ' + t('periodMean'), names[1] + ', ' + t('periodMean')].map(function (x, i) {
+			return {id: 'c' + i, label: x, type: 'number'};
+		}));
+		var found = Object.keys(years).map(Number), shared = false, all = [];
+		for (var y = Math.min.apply(null, found); y <= Math.max.apply(null, found); y++) {  // those between the periods too
+			all.push(y);
+			var v = years[y] || [null, null];
+			if (v[0] !== null && v[1] !== null) shared = true;
+		}
+		var data = all.map(function (y) {
+			return {c: [{v: String(y)}].concat((years[y] || [null, null, null, null]).map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
+		});
+		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+			vAxis: {title: axisTitle(e, state.stepMetric, state.stat)}, legend: {position: 'bottom'},
+			series: {0: {color: '#1f77b4', lineWidth: 0, pointSize: shared ? 12 : 7, pointShape: 'circle'},
+				1: {color: '#d62728', lineWidth: 0, pointSize: 7, pointShape: 'square'},
+				2: {color: '#1f77b4', lineWidth: 2, pointSize: 0},
+				3: {color: '#d62728', lineWidth: 2, lineDashStyle: [6, 3], pointSize: 0}}});
+	}
+
 	function compareSeries() {
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
@@ -32677,6 +32725,8 @@ var MonitorEO = (function () {
 		var id = start();
 		seasonalSeries(a, step, state.stepMetric, id, function (ra, scale) {
 			seasonalSeries(b, step, state.stepMetric, id, function (rb) {
+				ra = mo.numbered(ra);
+				rb = mo.numbered(rb);
 				var prof = mo.profile(ra, rb);
 				prof.forEach(function (r) {
 					r.key = mo.partKey(step, r.part);
@@ -32707,11 +32757,17 @@ var MonitorEO = (function () {
 					series[2 * i + 1] = {color: regions.length > 1 ? undefined : '#d62728', lineDashStyle: [6, 3],
 						pointShape: 'square'};
 				});
-				var chart = ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
+				// a single part (the annual step) would be two lone points: the years instead, a chart per region
+				var own = prof.map(function (r) { return r.part; }).filter(function (p, i, ps) { return ps.indexOf(p) === i; });
+				var charts = own.length === 1 ? regions.map(function (g) {
+					return yearsChart(g, ra, rb, byKey[g + '|' + own[0]], names, regions.length > 1 ? g + ' \u00b7 ' + name : name,
+						e);
+				}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 					vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},
-					pointSize: 4, lineWidth: 1.5, series: series});
-				show([chart, ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
-					['region', 'key', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other'], name, e)]);
+					pointSize: 4, lineWidth: 1.5, series: series})];
+				show(charts.concat([ui.Label(fmt(t('scaleNote'), num(scale)), SMALL), csvWidget(prof,
+					['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
+						'n_reference', 'n_other'], name, e)]));
 			});
 		});
 	}
@@ -33144,7 +33200,7 @@ var MonitorEO = (function () {
 					function shown(warnings) {
 						try {
 							showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-								c[3], s.season, direction), e, name, scale, c[1], label, warnings.concat(short ?
+								c[3], s.season, direction), e, name, scale, c[1], c[0] === 'annual', label, warnings.concat(short ?
 								[ui.Label('\u26a0 ' + short, WARNING)] : []));
 						} catch (err) {
 							message(err.message || String(err), true);
@@ -33163,15 +33219,19 @@ var MonitorEO = (function () {
 	}
 
 	// The chart of the series S (_series of recovery.of_series) of the metrics M, with those of OTHER (the values of
-	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table)
-	function recoveryChart(m, other, label, e, name) {
+	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table);
+	// ANNUAL, a single line of the area, the value of each year
+	function recoveryChart(m, other, label, e, name, annual) {
 		var s = m._series, ref = m.reference ? m.reference.interval : [null, null];
 		var cols = [{id: 'date', label: t('date'), type: 'date'}], series = {};
-		var lines = [[s.values, label, {color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}],
+		function level(v) { return s.dates.map(function () { return v; }); }
+		// ANNUAL: no seasonality to take out: the values are the only line of the area
+		var lines = [[s.values, label, annual ? {color: '#c0504d', lineWidth: 2, pointSize: 4} :
+			{color: '#c0504d', lineWidth: 1, lineDashStyle: [2, 2]}]].concat(annual ? [] : [
 			[s.deseasonalized, label + ', ' + t('recDeseasonalized'), {color: '#c0504d', lineWidth: 1.5}],
-			[s.trend, label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}],
-			[null, t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
-			[null, t('recReferenceHigh'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}]];
+			[s.trend, label + ', ' + t('recTrend'), {color: '#7f1d1d', lineWidth: 3}]], [
+			[level(ref[0]), t('recReferenceLow'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}],
+			[level(ref[1]), t('recReferenceHigh'), {color: '#999999', lineWidth: 1, lineDashStyle: [6, 3]}]]);
 		var at = {};
 		if (other && other._series) {  // a control without values has no series
 			other._series.dates.forEach(function (d, i) { at[d] = other._series.values[i]; });
@@ -33183,8 +33243,8 @@ var MonitorEO = (function () {
 			series[i] = l[2];
 		});
 		var data = s.dates.map(function (d, j) {
-			return {c: [{v: dateCell(d)}].concat(lines.map(function (l, i) {
-				var v = i === 3 ? ref[0] : i === 4 ? ref[1] : l[0] ? l[0][j] : null;
+			return {c: [{v: dateCell(d)}].concat(lines.map(function (l) {
+				var v = l[0] ? l[0][j] : null;
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
@@ -33196,9 +33256,10 @@ var MonitorEO = (function () {
 	}
 
 	// The table (the main columns of services.RECOVERY_COLUMNS, all of them in the CSV), the notes, the charts of the
-	// affected area and of the difference affected - control, and the references of the method; RING, the label of the
+	// affected area and of the difference affected - control (ANNUAL: of a value per year), and the references of the
+	// method; RING, the label of the
 	// control ring; WARNINGS, the labels of those of the ring and of the reference
-	function showRecovery(r, e, name, scale, ev, ring, warnings) {
+	function showRecovery(r, e, name, scale, ev, annual, ring, warnings) {
 		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
 			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
@@ -33218,10 +33279,10 @@ var MonitorEO = (function () {
 		function n3(x) { return x === null || x === undefined ? '\u2013' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
 			n3(fit.difference_sd), n3(tr.sen_per_year), n3(tr.p_value)), SMALL)] : [];
-		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name)];
+		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual)];
 		if (m.difference && m.difference._series) {
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' \u00b7 ' +
-				fmt(t('recEventIs'), ev)));
+				fmt(t('recEventIs'), ev), annual));
 		}
 		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], warnings || [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
@@ -33660,7 +33721,7 @@ var MonitorEO = (function () {
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
-		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems', 'effis_id', 'wfs',
+		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'boxes', 'point', 'ems', 'effis_id', 'wfs',
 		'url', 'basin_id', 'basin_at'];
 	// the official perimeters of areas.region (monitoreo.perimeters), downloaded from the web: not in the app
 	var PERIMETER_KEYS = ['ems', 'effis_id', 'wfs', 'url'];
@@ -34062,9 +34123,27 @@ var MonitorEO = (function () {
 		return b;
 	}
 
+	// The boxes V of a region ({name: [west, south, east, north]}: areas.named_boxes) as a GeoJSON FeatureCollection
+	function boxesOf(v) {
+		var names = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : [];
+		if (!names.length) {
+			throw new Error('boxes is a dictionary of boxes by their names, {"Casa de Campo": [west, south, east, north], ' +
+				'"Coca": [...]}; not ' + JSON.stringify(v));
+		}
+		return {type: 'FeatureCollection', features: names.map(function (name) {
+			var b = bboxOf(v[name]);
+			if (!name.trim() || names.filter(function (n) { return n.trim() === name.trim(); }).length > 1) {
+				throw new Error('boxes: each box has a name of its own, not ' + JSON.stringify(name));
+			}
+			return {type: 'Feature', properties: {name: name.trim()}, geometry: {type: 'Polygon', coordinates: [[
+				[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]]}};
+		})};
+	}
+
 	// The region R of the parameters (areas.region) as the region of the panel: a protected area (wdpa_id), an
 	// administrative unit (admin1, admin2, admin3), seas (sea, by their MRGIDs or names), the ecoregion, island, sea or
-	// biome (within a bbox: its part in the map view) at a point, a box (bbox) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
+	// biome (within a bbox: its part in the map view) at a point, a box (bbox, with its name), several boxes with their
+	// names (boxes) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
 	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...). PARTS: the parameters of a
 	// recovery with affected and control, two features of the GeoJSON by their names: the region is the affected one
 	// and the control of the panel the other (services.recovery_metrics)
@@ -34077,6 +34156,15 @@ var MonitorEO = (function () {
 		if (keys.length !== 1) {  // areas.check
 			return refuse((isObject ? 'give one region: ' : 'give the region as a dictionary with one of: ') +
 				REGION_KEYS.join(', '));
+		}
+		if (keys[0] === 'boxes') {  // as the polygons of a GeoJSON, with their names
+			try {
+				r = {geojson: boxesOf(r.boxes), within: r.within};
+			} catch (err) {
+				return refuse(err.message || String(err));
+			}
+			if (r.within === null || r.within === undefined) delete r.within;
+			keys = ['geojson'];
 		}
 		var k = keys[0], v = r[k], within = r.within === null || r.within === undefined ? null : r.within;
 		if (k === 'file') return refuse(t('regionFile'));
@@ -34147,7 +34235,8 @@ var MonitorEO = (function () {
 				setRegion(mo.withinRegion(mo.biomeAt(point[0], point[1], inside), inside), null, spec, ' \u00b7 ' + t('mapView'));
 			} else if (k === 'bbox') {
 				state.mode = 'view';
-				setRegion(mo.bboxRegion(bboxOf(v), t('mapView')), t('mapView'), spec);
+				var called = r.name === null || r.name === undefined ? t('mapView') : String(r.name);
+				setRegion(mo.bboxRegion(bboxOf(v), called), called, spec);
 			} else {  // areas._features_from_geojson: a geometry, a Feature or a FeatureCollection, each named
 				var g = typeof v === 'string' ? JSON.parse(v) : v;
 				var feats = g.type === 'FeatureCollection' ? g.features : g.type === 'Feature' ? [g] :

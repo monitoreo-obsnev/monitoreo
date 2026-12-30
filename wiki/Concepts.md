@@ -1491,7 +1491,8 @@ these keys:
 | The sea of a point | `{'sea_at': [-2.5, 36.0]}` | `mo_sea(lon = -2.5, lat = 36)` | Sea at the center of the map |
 | A watershed of [HydroBASINS](https://doi.org/10.1002/hyp.9740) (HydroSHEDS) by its HYBAS_ID; with `upstream`, the whole watershed upstream of it | `{'basin_id': 2080703400}` or a list (of one level), and `'upstream': True` | `mo_basin(2080703400, upstream = TRUE)` | – |
 | The watershed of HydroBASINS of a level (1, coarse, to 12, detailed) at a point | `{'basin_at': [-3.6, 37.1], 'level': 8}` (and `'upstream': True`) | `mo_basin(lon = -3.6, lat = 37.1, level = 8)` | – |
-| Rectangle (degrees) | `{'bbox': [-3.6, 36.9, -2.6, 37.3]}` (west, south, east, north) | `mo_bbox(-3.6, 36.9, -2.6, 37.3)` | Map extent |
+| Rectangle (degrees) | `{'bbox': [-3.6, 36.9, -2.6, 37.3]}` (west, south, east, north; and `name`) | `mo_bbox(-3.6, 36.9, -2.6, 37.3)` | Map extent |
+| Several rectangles, each with its name | `{'boxes': {'Casa de Campo': [-3.77, 40.405, -3.72, 40.435], 'Coca': [-4.55, 41.2, -4.5, 41.24]}}` | `mo_boxes("Casa de Campo" = c(-3.77, 40.405, -3.72, 40.435), Coca = c(-4.55, 41.2, -4.5, 41.24))` | A layer with the rectangles |
 | Point, with a buffer in meters | `{'point': [-3.31, 37.05], 'buffer': 500}` | `mo_point(-3.31, 37.05, 500)` | – |
 | GeoJSON (geometry, Feature or FeatureCollection) | `{'geojson': ..., 'name_field': 'name'}` | `mo_geojson(...)` | – |
 | Vector file (GeoPackage, shapefile...) | `{'file': 'zones.gpkg', 'name_field': 'name'}` (and `layer`) | `mo_sf(sf::st_read("zones.gpkg"), "name")` | Layer (selected features or all) |
@@ -1505,6 +1506,13 @@ With any of them, `within` keeps only its part inside another region
 
 - **Several polygons give several time series**: one per protected area, ecoregion, biome or feature, with its name
   (from `name_field`, or from the field `name` or `NAME`).
+- **The name of a rectangle or a point** is `bbox` or `point` in the tables, the charts and the files. Give it its own
+  with `name`: `{'bbox': [-3.77, 40.405, -3.72, 40.435], 'name': 'Casa de Campo'}` (in R, `mo_bbox(..., name = "Casa de
+  Campo")`).
+- **To compare areas, ask for them in one region** (`boxes`, a list of IDs or a layer): all of them are then computed
+  with the same pixel size. Computed one by one without `scale`, each area has the pixel that suits its size (e.g. 10 m
+  and 20 m), and part of their difference may come from the pixel. In `recovery_metrics`, an affected area and its
+  control may be two boxes: `affected='Casa de Campo', control='Coca'`.
 - **The WDPA ID** (`SITE_ID`) is looked up by name: `find_protected_areas('Doñana')` in Python and MCP,
   `mo_protected_areas("Doñana")` in R, `monitoreo parks Doñana` or the **Search** button of QGIS. The same name usually
   has several designations (national park, natural park, SAC, SPA...) with different boundaries. Some examples:
@@ -2852,7 +2860,13 @@ overstated and overinterpreted, and what to do about it. *Bulletin of the Americ
 A **reference period** (`start` to `end`) and **the other period** (`other_start` to `other_end`).
 
 - **In table and chart** (`compare_series`): the mean of each part of the year (`step`: months, 16 days or the year)
-  over the years of each period, and their difference (other − reference).
+  over the years of each period, and their difference (other − reference). The table and the CSV also have the
+  **standard deviation between the years** of each period (`std_reference` and `std_other`: that of the sample, with
+  n − 1; empty with a single year with data) and its years with data (`n_reference` and `n_other`). With
+  `step='annual'` the chart draws the **value of each year** as a point of the colour of its period and the mean of each
+  period as a line (a panel per region), to see whether the difference goes beyond the variation between years. It is a
+  description, not a test: with few years the standard deviation is very unsure, and consecutive years are often not
+  independent. Features of the same name are numbered from the second one («plot (2)»).
 - **In map** (`compare_map`, `download_comparison`): the variable aggregated over time (as in the maps) in each period
   and their difference; the GeoTIFF has the bands `difference`, `reference` and `other`.
 - **In standardized anomalies** (`z=True` in `compare_map` and `download_comparison`; the box **In standardized
@@ -3304,6 +3318,11 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   `mo_recovery_metrics(pairs = list(c("fence1", "around1"), ...))`): the same BACI of each pair in one call, e.g. the
   fenced plots and the land around each, treated and untreated stands, or lakes with and without introduced fish; the
   table has the three series of each pair, and the chart the difference of each pair.
+- **The chart**: the series of the affected area, the same without its seasonality and its trend (STL), that of the
+  control, the reference interval, the event and the times (tINF, that of DIT; tREF, that of RRT; tEQ, that of RET), with
+  the legend under it. An annual series has no seasonality to take out: a single line, the value of each year. Its tINF
+  and tREF are read on the running median of 3 years, as the legend says, so they may not match the lowest point of the
+  line.
 
 Over the fire of Lanjarón (Sierra Nevada, 22 September 2005), the NDVI of Landsat of the burned area against its
 control ring, with a reference of 10 years, gives a drop of 61 % (minimum effect 0.15) and a recovery time of 6.6 years, the same

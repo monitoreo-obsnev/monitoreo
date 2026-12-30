@@ -375,6 +375,11 @@ años)"*. La escribe MonitorEO a partir de la tabla; el modelo de lenguaje no ve
 mediana del cambio por año, y p es el de la prueba de Mann-Kendall (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)). «No
 significativa» quiere decir que la prueba no detecta una tendencia con esos años, no que no la haya.
 
+Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
+cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
+porcentaje es respecto al primer periodo, y no aparece en unidades sin un cero verdadero (°C, días del año). La línea
+describe el cambio; no es una prueba de su significación.
+
 **Fechas finales.** El asistente mantiene la fecha final que pides. Con un modelo pequeño en tu ordenador, un periodo sin
 fecha final llega hasta la última imagen de los datos, no hasta hoy.
 
@@ -429,6 +434,12 @@ aparece bajo la cabecera, en **Study areas**, con su nombre (la × la quita), y 
 Cada polígono da su propia serie o fila de la tabla. Si la capa tiene un campo con un nombre distinto para cada
 polígono (`nombre`, `name`, `id`...), se usa para etiquetarlos. Las áreas de estudio se copian a `~/MonitorEO/capas`
 y siguen ahí la próxima vez.
+
+Sin una capa, también puedes dar uno o varios rectángulos por sus coordenadas, con sus nombres: *"Compara el NDVI de
+verano de la Casa de Campo (-3.77, 40.405, -3.72, 40.435) con el de Coca (-4.55, 41.2, -4.5, 41.24)"*, o uno como zona
+afectada y otro como su control. El asistente los calcula juntos, con el mismo tamaño de píxel, y las tablas, las
+gráficas y los ficheros llevan sus nombres. Si dos zonas pedidas una a una salen con píxeles de distinto tamaño, un
+aviso en el segundo resultado lo dice.
 
 Para calcular solo en una parte de un área, dilo: *"NDVI por encima de 1.500 m en el Parque Nacional de Sierra
 Nevada"*, *"la tendencia del NDVI en pendientes de menos de 20°"*, *"donde llueve menos de 600 mm al año"*. El asistente

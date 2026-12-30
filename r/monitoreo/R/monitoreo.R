@@ -943,7 +943,8 @@ mo_recipes <- function(name = NULL) {
 #' union of their ecoregions, a feature per biome), countries (\code{mo_country()}) and their administrative units of
 #' FAO GAUL 2025 (\code{mo_admin()}), the island at a point (\code{mo_island()}), watersheds of HydroBASINS by
 #' HYBAS_ID or by a point (\code{mo_basin()}, with every basin upstream with \code{upstream = TRUE}), oceans and seas by MRGID or name, or the
-#' sea at a point (\code{mo_sea()}, the sea areas of the IHO: \code{mo_seas()}), a box (\code{mo_bbox()}), a
+#' sea at a point (\code{mo_sea()}, the sea areas of the IHO: \code{mo_seas()}), a box (\code{mo_bbox()}), several boxes with their
+#' names (\code{mo_boxes()}, e.g. an affected area and its control), a
 #' point or a circle around it (\code{mo_point()}), GeoJSON (\code{mo_geojson()}) or an sf object
 #' (\code{mo_sf()}). Several features give a result per feature. A whole biome spans continents: give it
 #' \code{within} another region (only its part inside it is kept), or use MODIS or the climate at an annual step. The
@@ -960,6 +961,8 @@ mo_recipes <- function(name = NULL) {
 #' @param lon,lat longitude and latitude (degrees).
 #' @param west,south,east,north limits of the box (degrees).
 #' @param buffer radius of the circle around the point, in metres (0: the pixel at the point).
+#' @param name the name of the box or of the point in the tables, the charts and the files (default "bbox", "point").
+#' @param ... for \code{mo_boxes()}: the boxes, each \code{c(west, south, east, north)} in degrees with its name.
 #' @param geojson a GeoJSON geometry, Feature or FeatureCollection (text or a list).
 #' @param name_field property of the GeoJSON features with their names.
 #' @param within another region (e.g. \code{mo_country("ESP")}): only the part of the biome inside it.
@@ -998,6 +1001,8 @@ mo_recipes <- function(name = NULL) {
 #' mo_sea("Alboran Sea")
 #' mo_sea(lon = -2.5, lat = 36)
 #' mo_bbox(-3.6, 36.9, -3.0, 37.2)
+#' mo_bbox(-3.77, 40.405, -3.72, 40.435, name = "Casa de Campo")
+#' mo_boxes("Casa de Campo" = c(-3.77, 40.405, -3.72, 40.435), Coca = c(-4.55, 41.2, -4.5, 41.24))
 #' mo_point(-3.4, 37.05, buffer = 1000)
 #' @name regions
 #' @export
@@ -1085,10 +1090,25 @@ mo_sea <- function(id = NULL, lon = NULL, lat = NULL) {
 }
 #' @rdname regions
 #' @export
-mo_bbox <- function(west, south, east, north) list(bbox = list(west, south, east, north))
+mo_bbox <- function(west, south, east, north, name = NULL) {
+  c(list(bbox = list(west, south, east, north)), if (!is.null(name)) list(name = as.character(name)))
+}
 #' @rdname regions
 #' @export
-mo_point <- function(lon, lat, buffer = 0) list(point = list(lon, lat), buffer = buffer)
+mo_boxes <- function(...) {
+  boxes <- list(...)
+  if (length(boxes) == 1 && is.list(boxes[[1]]) && is.null(names(boxes))) boxes <- boxes[[1]]
+  if (!length(boxes) || is.null(names(boxes)) || any(!nzchar(names(boxes)))) {
+    stop("give each box with its name: mo_boxes(\"Casa de Campo\" = c(west, south, east, north), Coca = c(...))")
+  }
+  if (anyDuplicated(trimws(names(boxes)))) stop("each box has a name of its own: two of them have the same")
+  list(boxes = lapply(boxes, function(b) as.list(as.numeric(b))))
+}
+#' @rdname regions
+#' @export
+mo_point <- function(lon, lat, buffer = 0, name = NULL) {
+  c(list(point = list(lon, lat), buffer = buffer), if (!is.null(name)) list(name = as.character(name)))
+}
 #' @rdname regions
 #' @export
 mo_geojson <- function(geojson, name_field = NULL) {
@@ -3442,9 +3462,10 @@ mo_download_trend <- function(region, variable = NULL, sensor = NULL, start, end
 #' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
 #'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
 #'   production (GPP, NPP), one value per year.
-#' @return A data.frame (region, key, label, reference, other, difference, n_reference, n_other) with the attributes
-#'   rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y axis of the
-#'   chart), scale, csv, references and credits (see \code{mo_references()}).
+#' @return A data.frame (region, key, label, reference, other, difference, std_reference, std_other, n_reference,
+#'   n_other), where std_reference and std_other are the standard deviations between the years of each period, with the
+#'   attributes rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y
+#'   axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 #' @section References: The result carries its references (with DOI): those of the formula or algorithm of the variable,
 #'   of its Earth Engine datasets (cited as their pages of the Earth Engine catalog suggest), of the pixel filters, of
 #'   the method, of the region, of Google Earth Engine and of MonitorEO, and the credits that the terms of use of the
