@@ -1360,8 +1360,8 @@ mo_time_series <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' @param event the date of the disturbance, \code{"YYYY-MM-DD"}.
 #' @param metric the temporal metric of each year (default \code{"median"}).
 #' @param resolution pixel size in metres (default: that of the data).
-#' @param reference_years years before the event of the reference (default 3); with a season, as many complete
-#'   seasons.
+#' @param reference_years years before the event of the reference (default 3): in an annual series, whole calendar
+#'   years or, with a season, complete seasons.
 #' @param equilibrium relative change of the yearly values below which it is stable (default 0.05).
 #' @param path optional path of the GeoTIFF of the metrics (the yearly values go to \code{<path>_yearly.tif}).
 #' @param ring optional \code{TRUE} (or a list of the options of \code{mo_control_ring()}: gap, width, exclude,
@@ -1606,8 +1606,8 @@ mo_calibrate_severity <- function(plots_path, index_field, cbi_field = "CBI", in
 #' @param step \code{"monthly"} (the best), \code{"16-day"} or \code{"annual"}; \code{NULL} (default):
 #'   \code{"monthly"}, or \code{"annual"} for the snow melt-out day (SMOD) and the primary
 #'   production (GPP, NPP), one value per year.
-#' @param reference_years years before the event of the reference (default 3); with a season, as many complete
-#'   seasons.
+#' @param reference_years years before the event of the reference (default 3): in an annual series, whole calendar
+#'   years or, with a season, complete seasons.
 #' @param equilibrium relative change of the yearly medians below which the series is stable (default 0.05).
 #' @param min_coverage optional minimum coverage of the steps (see \code{mo_time_series()}).
 #' @param csv optional path of a CSV file with the table of the metrics.

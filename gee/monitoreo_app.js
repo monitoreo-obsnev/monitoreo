@@ -26440,10 +26440,12 @@ var MonitorEO = (function () {
 			throw new Error('event ' + ev + ' is not inside the period ' + s + ' to ' + e + ': the series has to cover the ' +
 				'years before and after it');
 		}
-		var seasonal = season && season.length, first = referenceStart(ev, r, season);
+		var seasonal = season && season.length, first = referenceStart(ev, r, season, step);
 		if (first < s) {
 			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' ' + (seasonal ? 'seasons (' +
-				season[0] + ' to ' + season[1] + ') before the event' : 'years before the event (' + first + ' to ' + ev + ')') +
+				season[0] + ' to ' + season[1] + ') before the event' : step === 'annual' ? 'whole years (' +
+				Number(first.slice(0, 4)) + ' to ' + (Number(first.slice(0, 4)) + r - 1) + ') before the event' :
+					'years before the event (' + first + ' to ' + ev + ')') +
 				': start on ' + first + ' or before');
 		}
 		return [step, ev, r, q];
@@ -26552,11 +26554,17 @@ var MonitorEO = (function () {
 		return [iso(a), iso(addDays(b, 1))];
 	}
 
-	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so
-	// many years before or, with a SEASON, the first day of the first of its complete seasons (the last REFERENCE_YEARS)
-	function referenceStart(event, referenceYears, season) {
+	// services.season_used: the season that the series of the entry E has: SEASON or, without it, that of the snow melt-out day
+	function seasonUsed(e, season) {
+		return season && season.length ? season : isMelt((e || {}).metric) ? MELT_SEASON.slice() : null;
+	}
+
+	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs in a series
+	// of STEP: the same day so many years before or, in an annual one, the first day of the first of its whole years or
+	// complete SEASONs (the last REFERENCE_YEARS)
+	function referenceStart(event, referenceYears, season, step) {
 		var since = addYears(event, -referenceYears), starts = [];
-		if (!season || !season.length) return since;
+		if (step !== 'annual') return since;
 		for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)); y++) {
 			var w = yearWindow(y, season);
 			if (w[1] > since && w[1] <= event) starts.push(w[0]);
@@ -28237,7 +28245,7 @@ var MonitorEO = (function () {
 		assetSource: assetSource, assetInfo: assetInfo, fromCollection: fromCollection, communityTheme: communityTheme,
 		communityThemes: communityThemes, communityDatasets: communityDatasets, communityRecord: communityRecord,
 		staticImage: staticImage, TWI: TWI, twiImage: twiImage, iso: iso, date: date, isDate: isDate, isMonthDay: isMonthDay, windows: windows, bins: bins,
-		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, isMelt: isMelt, isYearly: isYearly,
+		reducer: reducer, DAYS: DAYS, isDays: isDays, days: days, MELT: MELT, MELT_SEASON: MELT_SEASON, seasonUsed: seasonUsed, isMelt: isMelt, isYearly: isYearly,
 		melt: melt, checkStep: checkStep, spans: spans, reduceSpan: reduceSpan,
 		composite: composite, TEMPORAL: TEMPORAL,
 		QUALITY: QUALITY, FILTERS: FILTERS, MEASURES: MEASURES, measures: measures, filters: filters, fixedFilters: fixedFilters,
@@ -33979,7 +33987,8 @@ var MonitorEO = (function () {
 		}
 		if (analysis === 'recovery_metrics') {  // the event, the step and the reference of the recovery (mo.recoveryCheck)
 			var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, state.period[0], state.period[1],
-				state.recoveryRef, state.recoveryEq, state.seasonOn ? state.season : null);
+				state.recoveryRef, state.recoveryEq, state.recoveryStep === 'annual' ?
+					mo.seasonUsed(entry(), state.seasonOn ? state.season : null) : state.seasonOn ? state.season : null);
 			p.event = c[1];
 			p.step = c[0];
 			p.metric = state.stepMetric;
