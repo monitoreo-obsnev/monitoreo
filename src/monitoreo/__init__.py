@@ -80,5 +80,5 @@ def _gdal_data(environ, prefix):
 if _os.path.isdir(_os.path.join(_sys.prefix, 'conda-meta')):
 	_os.environ.update(_gdal_data(_os.environ, _sys.prefix))
 
-__version__ = "0.3.170"
-__released__ = "2026-12-28"
+__version__ = "0.3.171"
+__released__ = "2026-12-31"
