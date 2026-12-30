@@ -97,6 +97,9 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, R package** (fix): The GeoTIFFs no longer fail with "PROJ: proj_create_from_database" when the conda environment of MonitorEO is not activated, as in scheduled tasks or in Claude Desktop, which call its `monitoreo` by its full path.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): A download that fails before its first tile no longer leaves its temporary file (`.part.tif`) in the folder.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: The error of a project that Earth Engine does not let in says how to compute without signing in, with the shared account of MonitorEO.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The evapotranspiration and the latent heat of MODIS (ET and LE) no longer lose the values under clouds, in any metric: they are filled already, and without them the totals were too low and the means changed. The ET of 2019 in the Picos de Europa National Park was 467 mm and is 611 mm; its annual mean of 2001 to 2025 was 10 % too high.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the ET and the LE of a month has the total of its days: each image of 8 days is shared between the months, and the 12 months add up to the year. Before, a month had the whole images that began in it (even with every image, May 2020 had 61 mm in the Picos de Europa and June 104; now 78 and 97). A sum by day is an error that says which steps to use.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The sum of the LE counts the days of each image: it was 8 times too low.

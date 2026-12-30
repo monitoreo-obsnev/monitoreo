@@ -41,7 +41,9 @@ the message you saw.
 
 **"Please authorize access to your Earth Engine account" or "credentials not found".** You have not authenticated on
 this computer: `earthengine authenticate` in the terminal of the environment, or the **Authenticate…** button of QGIS
-([Python package](Python-package#installation), [QGIS plugin](QGIS-plugin#installation)).
+([Python package](Python-package#installation), [QGIS plugin](QGIS-plugin#installation)). Without a project, MonitorEO
+computes with its shared account, which needs no sign-in: if the project comes from the environment variable
+`EE_PROJECT`, unset it (`unset EE_PROJECT`; on Windows, `set EE_PROJECT=`).
 
 **"Project ... is not registered" or "Caller does not have required permission to use project".** The project is not
 registered in Earth Engine or your account has no permission on it. Check the ID (not the display name) and register it
@@ -350,6 +352,11 @@ server (it is already in the example configuration).
 **Reading regions from files or downloading GeoTIFFs says that it needs GDAL (or "No module named 'osgeo'").** GDAL is
 missing, and MonitorEO says so before computing: use the
 conda environment (`conda install -c conda-forge gdal`).
+
+**"PROJ: proj_create_from_database: Open of .../share/proj failed" (or "Cannot find proj.db") when writing a GeoTIFF.**
+PROJ does not find its data. Up to package 0.3.170 it happened when the conda environment was not activated (its
+`monitoreo` called by its full path, as scheduled tasks do): update the package, or activate the environment. If it
+goes on, the variable `PROJ_DATA` or `PROJ_LIB` of your system points to another PROJ, and MonitorEO keeps it: unset it.
 
 **"No executable file at .../envs/monitoreo/bin/monitoreo" in Claude Desktop, or "No module named 'monitoreo.cli'" in its
 logs.** The command `monitoreo` of the environment or part of the package is missing, usually because an update was cut. If `~/miniforge3/envs/monitoreo/bin/python` exists, install

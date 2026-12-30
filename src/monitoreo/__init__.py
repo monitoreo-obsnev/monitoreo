@@ -56,5 +56,29 @@ _os.environ.setdefault('MKL_THREADING_LAYER', 'SEQUENTIAL')
 if _sys.platform == 'win32' and _os.environ.get('SYSTEMROOT'):
 	_os.environ.setdefault('WINDIR', _os.environ['SYSTEMROOT'])
 
+
+def _gdal_data(environ, prefix):
+	"""The variables with the data of PROJ and GDAL (PROJ_DATA, PROJ_LIB, GDAL_DATA) of the environment of conda at PREFIX
+	that ENVIRON has not got: conda sets them only when the environment is activated."""
+	env = {}
+	for name, folder, marker in (('PROJ_DATA', 'proj', 'proj.db'), ('GDAL_DATA', 'gdal', 'gdalvrt.xsd')):
+		if environ.get(name) or (name == 'PROJ_DATA' and environ.get('PROJ_LIB')):
+			continue
+		for share in (_os.path.join(prefix, 'share', folder), _os.path.join(prefix, 'Library', 'share', folder)):
+			if _os.path.isfile(_os.path.join(share, marker)):  # conda (Library on Windows)
+				env[name] = share
+				if name == 'PROJ_DATA':  # PROJ before 9.1 reads only PROJ_LIB
+					env['PROJ_LIB'] = share
+				break
+	return env
+
+
+# The Python of an environment of conda that is not activated (its monitoreo called by its full path, as the scheduled
+# tasks do) does not find proj.db, and every GeoTIFF failed ("PROJ: proj_create_from_database: Open of ... failed"). Set
+# here, before any module uses osgeo, and only in an environment of conda (conda-meta), as its activation would: with
+# another Python, the data of the system could be of another version than its PROJ.
+if _os.path.isdir(_os.path.join(_sys.prefix, 'conda-meta')):
+	_os.environ.update(_gdal_data(_os.environ, _sys.prefix))
+
 __version__ = "0.3.170"
 __released__ = "2026-12-28"
