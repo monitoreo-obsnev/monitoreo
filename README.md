@@ -188,6 +188,11 @@ Earth Engine app, which gives it its version and date.
 - **Command line**: `anomalies` gives the map command of the strongest negative episode and of the strongest positive one, not only of the strongest of all, and says if another one has a more extreme step.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The statistics by land cover or by class have no empty rows of the classes left without pixels by the land cover mask or the filters: they are listed apart, and the command line, QGIS and the Earth Engine app name them.
 - **QGIS plugin**: The button Whole record puts the dates of the images of the variable chosen in the period, and the list Variable has a search.
+- **Results viewer** (fix): A comparison of two periods built from its `.parameters.json` credits the data of both periods (Landsat 5, 8 and 9), not only those of the first one (Landsat 5); the anomalies, also those of an earlier reference, and the profiles, those of the right axis.
+- **Results viewer** (fix): A report with a map whose `temporal` is annual or monthly no longer fails with "give index (and sensor), collection and band, or image".
+- **Assistant** (fix): With the page in Spanish, it names the buttons as they are on it («Consultar píxel», «Comparar con»), not in English.
+- **Assistant** (fix): Asked why a result has gaps, it answers with the pixel filters that were on and the notes of the data, instead of guessing a cause.
+- **Assistant** (fix): A call that the model writes wrongly and then corrects no longer shows its internal error; one that it does not correct shows it at the end of the answer.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».

@@ -13,7 +13,7 @@ gathers the results into a report to print or save as PDF.
 The texts of the window can be in English or in Spanish: choose it in the list of language at the top right
 (**English** / **Español**), which is remembered for the next time (by default, the language of your browser). You can
 write in English or in Spanish: the assistant answers in the language of each question (a Spanish question gets a
-Spanish answer). With the window in Spanish, the titles of the results and their tables are in Spanish too. A report has its own language: see [Report](#report). The examples in this page are in English; they work the same in Spanish.
+Spanish answer). With the window in Spanish, the titles of the results and their tables are in Spanish too, and the assistant names the buttons as you see them (**Consultar píxel**, **Comparar con**, **Crear informe**: **Query pixel**, **Compare with** and **Create report** in this manual). A report has its own language: see [Report](#report). The examples in this page are in English; they work the same in Spanish.
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
@@ -21,7 +21,8 @@ them or draw conclusions. The standardized anomalies, the recovery after a distu
 episodes, S95, RRT, hectares by year...) are the exception: they are shown and go to the report like the others, and the
 model also gets their values, to say which episodes, times or years there are. Of the steps of a series that see only a
 part of the region, the model gets the number of images and the satellites, so that it can answer whether to trust a
-year without guessing them. Of a trend map, it is told which pixels the map shows and, when none is
+year without guessing them. If the result has warnings or such steps, it also gets the pixel filters that were on and the
+notes of its data, to explain the gaps with them and not with a guess about the place. Of a trend map, it is told which pixels the map shows and, when none is
 significant, the warning that says so. If you ask, it answers that interpretation is a job for technical staff. It does advise on
 which variable, sensor, period or tool to use, with the information of the MonitorEO catalog, answers questions about
 MonitorEO with this manual (the wiki), reads the documents you upload to understand your question (a report to
@@ -614,6 +615,10 @@ warning (⚠) under the result (or under the notice of an export to Google Drive
 model tells you (**Warnings** in **How it is computed**); a period that ends before the first image, falls between
 Landsat 5 and Landsat 8 or begins after today is an error with the dates of the data (see
 [Concepts](Concepts#the-dates-of-the-data)).
+
+If the model writes a computation wrongly (for example, an argument that does not exist) and corrects it in the same
+answer, you only see the right one. If it does not correct it, the error comes at the end of the answer; the errors of
+Earth Engine always come, as soon as they happen.
 
 ### Maps
 
