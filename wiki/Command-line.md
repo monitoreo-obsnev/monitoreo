@@ -781,7 +781,7 @@ The commands that print tables (`list`, `classes`, `parks`, `units`, `seas`, `bu
 `landcover`, `projects`, `series`, `count`, `trend`, `compare`, `stats`, `areas`, `transect`, `timelapse`, `anomalies`,
 `recovery`, `burn` and `run`) take `--json`: their tables go to the standard output as JSON, `{"rows": [...]}` (and the
 other tables of the command by name: `episodes` of `anomalies`, `classes` and `stats` of `burn`, `maps` and `classes`
-of `landcover`, `pre_fit`, `gaps`, `placebo` and `ring` of `recovery`), each row with the columns of the table and the values as computed (unrounded; NaN as `null`), and the
+of `landcover`, `pre_fit`, `gaps`, `placebo`, `ring` and `control_change` of `recovery`), each row with the columns of the table and the values as computed (unrounded; NaN as `null`), and the
 rest of what the command says (notes, files written, warnings) goes to the standard error. To use them in a script or
 with `jq`:
 
@@ -794,7 +794,7 @@ The commands that write files (`image`, `trend-map`, `compare-map`, `figure`, `r
 `--json` too: `{"files": [...]}`, each file written with what it is, its README, its parameters, its range, its
 warnings and its references; and the commands with tables add to their JSON the files they write. `anomalies --json`
 also has `episode_maps`, the arguments of the map of each episode with `compare-map --z` (and without `--json` it
-prints the whole `compare-map` command of the strongest one).
+prints the whole `compare-map` command of the strongest one, that of the greatest intensity).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'

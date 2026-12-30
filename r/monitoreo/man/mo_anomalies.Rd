@@ -71,8 +71,8 @@ anomalies and recovery), or the only metric of a variable that has one (\code{"m
 \item{stat}{spatial statistic over each feature of the region: \code{"mean"}, \code{"median"}, \code{"min"},
 \code{"max"}, \code{"std"}, \code{"cv"} (coefficient of variation, in \%) or \code{"pN"}.}
 
-\item{reference}{optional reference period, \code{c(first, last)} inside \code{start} to \code{end} (default: the
-whole period).}
+\item{reference}{optional reference period, \code{c(first, last)} (default: the whole
+period); one that begins before \code{start} makes the series start with it, with a warning.}
 
 \item{threshold}{|z| of an anomalous step (default 1.5).}
 

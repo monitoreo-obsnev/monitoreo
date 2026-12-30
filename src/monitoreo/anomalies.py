@@ -59,7 +59,8 @@ def _date(x):
 
 def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_YEARS):
 	"""(step, reference (first, last day as dates), threshold, min_years) after checking them without Earth Engine;
-	REFERENCE None is the whole period START to END. ValueError otherwise."""
+	REFERENCE None is the whole period START to END, and one that begins before START needs the series from its first
+	day (extended). ValueError otherwise."""
 	if step not in STEPS:
 		raise ValueError(f"step of the anomalies: {', '.join(STEPS)}, not {step!r}")
 	try:
@@ -77,9 +78,9 @@ def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_Y
 			raise ValueError('reference is the reference period, [first day, last day] (YYYY-MM-DD)') from None
 		if ref[0] > ref[1]:
 			raise ValueError('reference: its first day is after its last day')
-		if ref[0] < first or ref[1] > last:
-			raise ValueError(f'the reference period {ref[0]} / {ref[1]} must be inside the period {first} / {last}: '
-			                 'the series must cover it')
+		if ref[1] > last:
+			raise ValueError(f'the reference period {ref[0]} / {ref[1]} must end inside the period {first} / {last}, as the '
+			                 f'series must cover it: give an end of {ref[1]} or later')
 	try:
 		threshold = float(threshold)
 	except (TypeError, ValueError):
@@ -96,6 +97,22 @@ def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_Y
 		raise ValueError(f'the reference period {ref[0]} / {ref[1]} has fewer than {min_years} years (min_years): '
 		                 'give a longer one')
 	return step, ref, threshold, min_years
+
+
+def extended(start, reference):
+	"""The text of the note of a REFERENCE ([first, last day], of check) that begins before the START of the period: the
+	series begins with it. None otherwise."""
+	first = _date(start)
+	if reference[0] >= first:
+		return None
+	return (f'the reference starts before the period ({first}), so the series starts on {reference[0]}: its steps and '
+	        'episodes before the period are in the result too (in_reference says which steps are of the reference)')
+
+
+def strongest_first(episodes):
+	"""The positions of EPISODES (of of_series) from the strongest one: that of the greatest intensity, the sum of its z,
+	which counts how long it lasted; its peak alone puts a short episode before a long one almost as extreme."""
+	return sorted(range(len(episodes)), key=lambda i: -abs(episodes[i].get('intensity') or 0))
 
 
 def part(date, step, wins=(), season=None):

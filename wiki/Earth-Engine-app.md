@@ -184,13 +184,14 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   with gaps in winter or summer is not biased (`deseasonalize` in the parameters; see
   [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
 - **Standardized anomalies (z)**: with the **Step**, **Metric of each step** and **Statistic of the region** of **Time
-  series**, a **Reference period** inside the period (at least 3 years; empty: the whole period) and a **Threshold
+  series**, a **Reference period** (at least 3 years; empty: the whole period; one that begins before the period makes
+  the series start with it) and a **Threshold
   |z|** (1.5 by default), **Compute the anomalies** gives a bar chart of the z of each step (its value minus the mean of
   the same part of the year in the reference, divided by its standard deviation) with lines at ± the threshold, a
   summary of each region, the table of the episodes (consecutive steps beyond the threshold with the same sign: their
   start, end, steps, peak, intensity and mean z) and the CSV of the anomalies and of the episodes (`anomalies` in the
   parameters; see [Concepts](Concepts#standardized-anomalies)). Under the episodes, **Map of the episode** maps where
-  the episode chosen (the strongest first) was: the standardized anomaly of each pixel in its days against the reference
+  the episode chosen (that of the greatest intensity first) was: the standardized anomaly of each pixel in its days against the reference
   years; it sets the dates, the season and **Compare with** (in z) of the panel (put them back before another series
   or anomalies).
 - **Burn severity of a fire (dNBR, RBR or RdNBR)**: **Index**, **Sensor** and periods **Before the fire** and **After the fire**; **Compute the severity** gives the map of the USGS classes

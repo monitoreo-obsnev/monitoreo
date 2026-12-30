@@ -77,8 +77,9 @@ def check_direction(direction):
 
 def check(step, event, start, end, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, season=None):
 	"""(step, event date, reference years, equilibrium) checked, before Earth Engine: ValueError if the step is daily,
-	the event is not a date inside the period, there are not REFERENCE_YEARS before it, or a SEASON goes with a monthly
-	or 16-day step (the rest of each year would have no values, filled by interpolation)."""
+	the event is not a date inside the period, there are not REFERENCE_YEARS before it (with a SEASON, as many complete
+	seasons: reference_start), or a SEASON goes with a monthly or 16-day step (the rest of each year would have no values,
+	filled by interpolation)."""
 	if step not in STEPS_PER_YEAR:
 		raise ValueError(f'the recovery metrics need a series of step monthly (the best), 16-day or annual, not {step}')
 	if season and step != 'annual':
@@ -99,9 +100,14 @@ def check(step, event, start, end, reference_years=REFERENCE_YEARS, equilibrium=
 	if not s < ev <= e:
 		raise ValueError(f'event {ev} is not inside the period {s} to {e}: the series has to cover the years before and '
 		                 'after it')
-	if add_years(ev, -reference_years) < s:
-		raise ValueError(f'the period starts {s}: the reference needs the {reference_years} years before the event '
-		                 f'({add_years(ev, -reference_years)} to {ev})')
+	from .composite import check_season
+	season = check_season(season)
+	first = reference_start(ev, reference_years, season)
+	if first < s:
+		what = (f'seasons ({season[0]} to {season[1]}) before the event' if season else
+		        f'years before the event ({first} to {ev})')
+		raise ValueError(f'the period starts {s}: the reference needs the {reference_years} {what}: start on {first} or '
+		                 'before')
 	return step, ev, reference_years, equilibrium
 
 
@@ -127,9 +133,22 @@ def year_window(year, season=None):
 	return a, b + dt.timedelta(days=1)
 
 
+def reference_start(event, reference_years, season=None):
+	"""The first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so many years before or,
+	with a SEASON, the first day of the first of its seasons (those of annual_masks: they end on the event or before it).
+	The whole years before the event are more than its seasons need: a summer is complete with a period that begins in
+	April."""
+	since = add_years(event, -reference_years)
+	if not season:
+		return since
+	wins = (year_window(y, season) for y in range(since.year - 1, event.year + 1))
+	return [a for a, b in wins if since < b <= event][-reference_years]
+
+
 def annual_masks(dates, event, reference_years, season=None):
 	"""(pre, post, year1) of the values of an annual series of DATES (1 July of each year): pre, the years whose window
-	(year_window with SEASON) ends on the EVENT or before it and after REFERENCE_YEARS before it; post, those whose
+	(year_window with SEASON) ends on the EVENT or before it and after REFERENCE_YEARS before it (the last REFERENCE_YEARS
+	of them: from 29 February, a winter more would fit); post, those whose
 	window begins on the event or after it; year1, the first of them. The year whose window holds the event is in
 	neither: part of its images are before the event and part after it, so that it would lower the reference or hide
 	part of the impact (until v0.3.135 a value dated 1 July before the event was in the reference, one after it was
@@ -137,6 +156,7 @@ def annual_masks(dates, event, reference_years, season=None):
 	wins = [year_window(x.year, season) for x in dates]
 	since = add_years(event, -reference_years)
 	pre = np.array([b <= event and b > since for a, b in wins], dtype=bool)
+	pre[np.flatnonzero(pre)[:-reference_years]] = False
 	post = np.array([a >= event for a, b in wins], dtype=bool)
 	year1 = np.zeros(len(wins), dtype=bool)
 	if post.any():
@@ -489,6 +509,7 @@ def of_series(rows, step, event, reference_years=REFERENCE_YEARS, equilibrium=EQ
 		m['seasonal_amplitude'] = seasonal_amplitude(dates, m['_series']['seasonal'], event)
 	m.setdefault('_series', {'dates': dates, 'deseasonalized': y, 'trend': None, 'seasonal': None})
 	m['_series']['values'] = y
+	m['_series']['observed'] = ~np.isnan(_grid(rows, step)[1])  # the others are filled
 	return m
 
 
@@ -500,7 +521,7 @@ PLACEBO_MIN = 19  # fewer null events cannot give an empirical p-value of 0.05 o
 
 
 def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, relative=True,
-            season=None, direction=None):
+            season=None, direction=None, start=None):
 	"""The metrics of the series ROWS (of STEP) with null events, a placebo in time: the same day as the EVENT in each
 	year before it with REFERENCE_YEARS of series before it, each on the series that ends before the step that holds the
 	real event and at most as many whole years after the null event as the series has after the real one (at least 1),
@@ -514,10 +535,12 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	or None when no null event fits. Each null event has REFERENCE_YEARS before it and the years after it up to the
 	real event (years_after): a time (DIT, RRT, RET) is compared only with the null events with at least as many years
 	after them as its value, those without a value (not reached in their years) counted as later. DIRECTION: that of
-	the real event, given to each null event too (of_series)."""
+	the real event, given to each null event too (of_series). START: the first day of the period of an annual series: a
+	window of the reference that begins before it is cut, and its null event does not count."""
 	dates, _ = _grid(rows, step)
 	if not dates:
 		return None
+	start = dt.date.fromisoformat(str(start)[:10]) if start else None
 	ends = step_ends(dates)
 	held = [d for d, e in zip(dates, ends) if d <= event < e]
 	cut = held[0] if held else event  # the start of the step that holds the event
@@ -527,7 +550,13 @@ def placebo(rows, step, event, observed=None, reference_years=REFERENCE_YEARS, e
 	k = 1
 	while True:
 		e = add_years(event, -k)
-		if add_years(e, -reference_years) < first:
+		if step == 'annual':  # its values are of whole years or seasons, dated on 1 July on the grid
+			wins = (year_window(y, season) for y in range(e.year - reference_years - 1, first.year))
+			if any(add_years(e, -reference_years) < b <= e for _, b in wins):  # one before the first year of the series
+				break
+			if start and year_window(first.year, season)[0] < start and annual_masks([first], e, reference_years, season)[0][0]:
+				break  # the first window of its reference is cut
+		elif add_years(e, -reference_years) < first:
 			break
 		end = min(add_years(e, after), cut)
 		part = [r for r in rows if _before(r, end, event, step, season)]
@@ -657,6 +686,100 @@ def pre_fit_warning(fit, affected='affected', control='control'):
 	        'the difference affected - control after the event mixes the effect of the disturbance with that of the '
 	        'divergence (a BACI design assumes a stable difference before it); give another control or a ring with '
 	        'conditions of where')
+
+
+CONTROL_ALPHA = 0.1  # the one-sided p of the change of a control from which control_change says that it changed too
+CONTROL_SHARE = 10  # and its least impact, in % of that of the affected area: a smaller one hardly moves the difference
+
+
+def _year_means(m, step, event, reference_years, season=None):
+	"""The means of the deseasonalized series of the metrics M (of_series) in each of the REFERENCE_YEARS before the EVENT
+	and in the first year after it: ([mean of each year with half of its steps at least], mean or None). In an annual
+	series, its values (annual_masks, with SEASON). Only the steps with a value: the filled ones lie between their
+	neighbours, and as years they would shrink the variation of the reference."""
+	s = m.get('_series') or {}
+	if s.get('deseasonalized') is None or not len(s.get('dates') or []):
+		return [], None
+	d, y = np.array(s['dates']), np.asarray(s['deseasonalized'], dtype=float)
+	seen = np.asarray(s['observed'], dtype=bool) if s.get('observed') is not None else np.ones(len(y), dtype=bool)
+	if step == 'annual':
+		pre, _, year1 = annual_masks(list(d), event, reference_years, season)
+		return y[pre & seen].tolist(), float(y[year1][0]) if (year1 & seen).any() else None
+	ends, need = step_ends(list(d)), STEPS_PER_YEAR[step] / 2
+
+	def mean(mask):
+		mask = mask & seen
+		return float(y[mask].mean()) if mask.sum() >= need else None
+	before = [mean((d >= add_years(event, -k - 1)) & (ends <= event) & (d < add_years(event, -k)))
+	          for k in range(reference_years)]
+	return [v for v in before if v is not None], mean((d >= event) & (d < add_years(event, 1)))
+
+
+def control_change(affected, control, step, event, reference_years=REFERENCE_YEARS, season=None):
+	"""Whether the CONTROL changed too after the EVENT, in the direction of the AFFECTED area (the metrics of both, of
+	of_series, of a series of STEP): the mean of its first year against those of its reference years, with the one-sided
+	predictive t of anomalies.p_value (a new value against n of them, n - 1 degrees of freedom). {'changed' (p below
+	CONTROL_ALPHA and a change of at least CONTROL_SHARE % of that of the affected area), 'p_value', 'reference_years'
+	(those with a mean), 'share_of_affected' (the change of the control in % of that of the affected area, both of the same
+	means, not of S95, an extreme that the noise alone moves; None if that is 0)}, or None when it cannot be told (fewer
+	than two reference years, or no first year, with values).
+
+	The impact in MADs has no limit that serves here: with 3 reference years 20 % of the annual controls without any
+	change are more than 3 MADs below the median (13 % with 5 years: the MAD of a few values can be near 0), and the
+	impact of a monthly series is an extreme of its year. The t gives the same 10 % with any number of years. That is more
+	than the usual 5 %, as not seeing a control that the disturbance reached is worse than a caution too many; with few
+	years, moderate changes still go unseen."""
+	if affected.get('impact') is None or control.get('impact') is None:
+		return None
+	from .anomalies import p_value
+	before, after = _year_means(control, step, event, reference_years, season)
+	before_a, after_a = _year_means(affected, step, event, reference_years, season)
+	p = p_value(after, before, False) if after is not None and len(before) > 1 else None
+	if p is None or after_a is None or not before_a:
+		return None
+	down = affected['direction'] == 'decrease'
+	same = (after < np.mean(before)) == down
+	p = p / 2 if same else 1 - p / 2
+	fell = after_a - np.mean(before_a)
+	share = float(100 * (after - np.mean(before)) / fell) if fell and (fell < 0) == down else None
+	return {'changed': bool(p < CONTROL_ALPHA and share is not None and share >= CONTROL_SHARE),
+	        'p_value': round(float(p), 4), 'reference_years': len(before),
+	        'share_of_affected': None if share is None else round(share, 1)}
+
+
+def map_control_change(stack, years, affected, control, event, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM,
+                       season=None):
+	"""(control_change, the metrics of the control) of a map: the medians of each of the YEARS of the STACK (years x rows
+	x columns) on the pixels of the masks AFFECTED and CONTROL, as two annual series; None without them."""
+	def of(mask):
+		rows = []
+		for y, layer in zip(years, stack):
+			v = layer[mask]
+			v = v[np.isfinite(v)]
+			if len(v):
+				rows.append({'date': f'{y}-07-01', 'value': float(np.median(v))})
+		return of_series(rows, 'annual', event, reference_years, equilibrium, season=season)
+	b = of(control)
+	got = control_change(of(affected), b, 'annual', event, reference_years, season)
+	return None if got is None else (got, b)
+
+
+def control_change_warning(change, control, name='control', of_map=False):
+	"""The text of the warning of the CHANGE (control_change) of the control NAME, whose metrics are CONTROL, or None; OF_MAP:
+	that of recovery_map, whose null distribution is that of its pixels."""
+	if not change or not change['changed']:
+		return None
+	size = [f"{control['impact_pct']:+.1f} %"] if control.get('impact_pct') is not None else []
+	size += [f"{control['impact_mad']:+.1f} MAD"] if control.get('impact_mad') is not None else []
+	share = change['share_of_affected']
+	return (f'the control {name} changed too, in the direction of the affected area (impact '
+	        f"{', '.join(size) or format(control['impact'], '+.3g')}"
+	        f'; the mean of its first year changed {share:.0f} % as much as that of the affected area; one-sided p '
+	        f"{change['p_value']:.2f} against its {change['reference_years']} reference years): the "
+	        'disturbance, or the weather, may have reached it. If it was the disturbance (a storm, a drought, a frost), '
+	        + ('its pixels are not a distribution without it, and beyond_null leaves out affected pixels'
+	           if of_map else 'the difference affected - control underestimates the impact')
+	        + '; give a control farther away, of the same vegetation, that it did not reach')
 
 
 # The metrics of each pixel of a stack of yearly images (services.recovery_map): the bands of its GeoTIFF

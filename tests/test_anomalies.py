@@ -101,8 +101,7 @@ def test_episodes_and_missing_values():
 
 @pytest.mark.parametrize('args, message', [
 	(('weekly', '2001-01-01', '2010-12-31'), 'step of the anomalies'),
-	(('monthly', '2001-01-01', '2010-12-31', ['2020-01-01', '2021-12-31']), 'must be inside the period'),
-	(('monthly', '2005-01-01', '2010-12-31', ['2001-01-01', '2007-12-31']), 'must be inside the period'),
+	(('monthly', '2001-01-01', '2010-12-31', ['2020-01-01', '2021-12-31']), 'must end inside the period'),
 	(('monthly', '2001-01-01', '2010-12-31', ['2001-01-01', '2002-12-31']), 'fewer than 3 years'),
 	(('monthly', '2001-01-01', '2010-12-31', None, 0), 'above 0'),
 	(('monthly', '2001-01-01', '2010-12-31', None, 1.5, 1), 'at least 2'),

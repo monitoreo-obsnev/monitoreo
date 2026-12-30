@@ -783,7 +783,7 @@ Las órdenes que escriben tablas (`list`, `classes`, `parks`, `units`, `seas`, `
 `landcover`, `projects`, `series`, `count`, `trend`, `compare`, `stats`, `areas`, `transect`, `timelapse`, `anomalies`,
 `recovery`, `burn` y `run`) admiten `--json`: sus tablas salen por la salida estándar en JSON, `{"rows": [...]}` (y
 las demás tablas de la orden por su nombre: `episodes` de `anomalies`, `classes` y `stats` de `burn`, `maps` y
-`classes` de `landcover`, `pre_fit`, `gaps`, `placebo` y `ring` de `recovery`), cada fila con las columnas de la tabla y los valores tal como se calculan (sin redondear;
+`classes` de `landcover`, `pre_fit`, `gaps`, `placebo`, `ring` y `control_change` de `recovery`), cada fila con las columnas de la tabla y los valores tal como se calculan (sin redondear;
 NaN como `null`), y el resto de lo que dice la orden (notas, ficheros escritos, avisos) va a la salida de errores. Para
 usarlas en un script o con `jq`:
 
@@ -796,7 +796,7 @@ Las órdenes que escriben ficheros (`image`, `trend-map`, `compare-map`, `figure
 admiten `--json`: `{"files": [...]}`, cada fichero escrito con lo que es, su README, sus parámetros, su rango, sus
 avisos y sus referencias; y las órdenes con tablas añaden a su JSON los ficheros que escriben. `anomalies --json` tiene
 además `episode_maps`, los argumentos del mapa de cada episodio con `compare-map --z` (y sin `--json` escribe la orden
-`compare-map` completa del más fuerte).
+`compare-map` completa del más fuerte, el de mayor intensidad).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'
