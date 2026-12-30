@@ -112,7 +112,8 @@ limit.}
 
 \item{scale}{pixel size of the statistics in metres (default: automatic).}
 
-\item{reference_years}{years before the event of the reference (default 3).}
+\item{reference_years}{years before the event of the reference (default 3); with a season, as many complete
+seasons.}
 
 \item{equilibrium}{relative change of the yearly medians below which the series is stable (default 0.05).}
 
@@ -182,7 +183,9 @@ A data.frame with a row per series (affected, control, difference) and the colum
   pre_fit (with a control: r, the correlation of the anomalies of both before the event; difference_sd; and trend, the
   Mann-Kendall test of their difference before it, which a BACI design assumes stable: a warning when it is
   significant), gaps (with a control: the shares of gaps of both series and of either; the control and the
-  difference use only the steps with a value in both), placebo (with \code{placebo}), series (the time series),
+  difference use only the steps with a value in both), control_change (with a control that changed too, in the direction
+  of the affected area, with a warning: its p_value, reference_years and share_of_affected),
+  placebo (with \code{placebo}), series (the time series),
   event, unit, title, csv, chart, readme, references and credits. \code{mo_plot()} draws
   the series with the event, the reference interval and the times tINF, tREF and tEQ.
 }

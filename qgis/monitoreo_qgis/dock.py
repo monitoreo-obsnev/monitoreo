@@ -449,12 +449,13 @@ def restretch(res, percentiles=None, given=None, over='the values of the file', 
 
 def anomaly_maps(res):
 	"""The maps of the result of the anomalies RES (as res['maps'] of the series, for results.map_row): that of each
-	episode with one (services.anomalies, episode_maps), the strongest first."""
-	out = []
-	for e, m in sorted(zip(res.get('episodes') or [], res.get('episode_maps') or []),
-	                   key=lambda p: -abs(p[0].get('peak') or 0)):
+	episode with one (services.anomalies, episode_maps), the strongest (the greatest intensity) first."""
+	out, episodes, given = [], res.get('episodes') or [], res.get('episode_maps') or []
+	for i in services.anomaly.strongest_first(episodes) if given else []:
+		e, m = episodes[i], given[i]
 		if m.get('map'):
-			out.append({'label': f"z of the episode {e['start']} to {e['end']} ({e['region']}, peak {e['peak']:+.2f})",
+			out.append({'label': f"z of the episode {e['start']} to {e['end']} ({e['region']}, peak {e['peak']:+.2f}, "
+			                     f"intensity {e['intensity']:+.1f})",
 			            'anomaly': m['map'], 'start': m['map']['other_start'], 'end': m['map']['other_end'], 'key': None})
 	return out
 

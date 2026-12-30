@@ -26084,7 +26084,7 @@ var MonitorEO = (function () {
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
-	// whole period START to END
+	// whole period START to END; one that begins before START needs the series from its first day (anomalyStart)
 	function anomalyCheck(step, start, end, reference, threshold, minYears) {
 		if (ANOMALY_STEPS.indexOf(step) < 0) {
 			throw new Error('step of the anomalies: ' + ANOMALY_STEPS.join(', ') + ', not ' + step);
@@ -26099,9 +26099,9 @@ var MonitorEO = (function () {
 			}
 			ref = [String(reference[0]), String(reference[1])];
 			if (ref[0] > ref[1]) throw new Error('reference: its first day is after its last day');
-			if (ref[0] < start || ref[1] > end) {
-				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must be inside the period ' + start +
-					' / ' + end + ': the series must cover it');
+			if (ref[1] > end) {
+				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must end inside the period ' + start +
+					' / ' + end + ', as the series must cover it: give an end of ' + ref[1] + ' or later');
 			}
 		}
 		threshold = threshold === null || threshold === undefined ? ANOMALY_THRESHOLD :
@@ -26285,6 +26285,26 @@ var MonitorEO = (function () {
 				Math.min.apply(null, withZ.map(function (r) { return r.reference_n; }))), 4) : null}};
 	}
 
+	// The first day of the series of the anomalies of a period from START against REFERENCE ([first, last day]): that of
+	// the reference when it begins before
+	function anomalyStart(start, reference) {
+		return reference[0] < start ? reference[0] : start;
+	}
+
+	// anomalies.extended: the text of the note of a REFERENCE that begins before START, or null
+	function anomalyExtended(start, reference) {
+		return reference[0] >= start ? null : 'the reference starts before the period (' + start + '), so the series starts ' +
+			'on ' + reference[0] + ': its steps and episodes before the period are in the result too (in_reference says ' +
+			'which steps are of the reference)';
+	}
+
+	// anomalies.strongest_first: the EPISODES (objects with an intensity) from that of the greatest intensity
+	function strongestFirst(episodes) {
+		return episodes.map(function (e, i) { return [e, i]; }).sort(function (a, b) {
+			return Math.abs(b[0].intensity) - Math.abs(a[0].intensity) || a[1] - b[1];
+		}).map(function (p) { return p[0]; });
+	}
+
 	// anomalies.p_value: the two-sided predictive t of VALUE against the values REFERENCE (leave-one-out if INSIDE)
 	function anomalyPValue(value, reference, inside) {
 		var vals = reference.slice();
@@ -26374,7 +26394,8 @@ var MonitorEO = (function () {
 	var RECOVERY_DIRECTIONS = ['decrease', 'increase'];  // recovery.DIRECTIONS
 
 	// recovery.check: [step, event, reference years, equilibrium] checked, before Earth Engine; an Error if the step is
-	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it
+	// daily, the event is not a date inside the period START to END or there are not REFERENCE_YEARS before it (with a
+	// SEASON, as many complete seasons)
 	function recoveryCheck(step, event, start, end, referenceYears, equilibrium, season) {
 		if (!STEPS_PER_YEAR.hasOwnProperty(step)) {
 			throw new Error('the recovery metrics need a series of step monthly (the best), 16-day or annual, not ' + step);
@@ -26405,9 +26426,11 @@ var MonitorEO = (function () {
 			throw new Error('event ' + ev + ' is not inside the period ' + s + ' to ' + e + ': the series has to cover the ' +
 				'years before and after it');
 		}
-		if (addYears(ev, -r) < s) {
-			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' years before the event (' +
-				addYears(ev, -r) + ' to ' + ev + ')');
+		var seasonal = season && season.length, first = referenceStart(ev, r, season);
+		if (first < s) {
+			throw new Error('the period starts ' + s + ': the reference needs the ' + r + ' ' + (seasonal ? 'seasons (' +
+				season[0] + ' to ' + season[1] + ') before the event' : 'years before the event (' + first + ' to ' + ev + ')') +
+				': start on ' + first + ' or before');
 		}
 		return [step, ev, r, q];
 	}
@@ -26513,6 +26536,18 @@ var MonitorEO = (function () {
 		var a = md(year, season[0]), b = md(year, season[1]);
 		if (b < a) b = md(year + 1, season[1]);
 		return [iso(a), iso(addDays(b, 1))];
+	}
+
+	// recovery.reference_start: the first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so
+	// many years before or, with a SEASON, the first day of the first of its complete seasons
+	function referenceStart(event, referenceYears, season) {
+		var since = addYears(event, -referenceYears), first = null;
+		if (!season || !season.length) return since;
+		for (var y = Number(since.slice(0, 4)) - 1; y <= Number(event.slice(0, 4)) && first === null; y++) {
+			var w = yearWindow(y, season);
+			if (w[1] > since && w[1] <= event) first = w[0];
+		}
+		return first;
 	}
 
 	// recovery.annual_masks: [pre, post, year1] (arrays of booleans) of the values of an annual series of DATES: pre,
@@ -26893,6 +26928,64 @@ var MonitorEO = (function () {
 			'with conditions of where';
 	}
 
+	// recovery.CONTROL_ALPHA and CONTROL_SHARE; _year_means: the means of the deseasonalized series of the metrics M in each
+	// of the REFERENCE_YEARS before the EVENT and in the first year after it: [[means], mean or null]
+	var CONTROL_ALPHA = 0.1, CONTROL_SHARE = 10;
+
+	function yearMeans(m, step, event, referenceYears, season) {
+		var s = m._series || {}, d = s.dates || [], y = s.deseasonalized;
+		if (!y || !d.length) return [[], null];
+		if (step === 'annual') {
+			var masks = annualMasks(d, event, referenceYears, season);
+			var one = pick(y, function (j) { return masks[2][j]; });
+			return [pick(y, function (j) { return masks[0][j]; }), one.length ? one[0] : null];
+		}
+		var ends = stepEnds(d), need = STEPS_PER_YEAR[step] / 2, before = [];
+		function mean(test) {
+			var v = pick(y, test);
+			return v.length >= need ? meanOf(v) : null;
+		}
+		function year(k) {
+			var a = addYears(event, -k - 1), b = addYears(event, -k);
+			return mean(function (j) { return d[j] >= a && ends[j] <= event && d[j] < b; });
+		}
+		for (var k = 0; k < referenceYears; k++) {
+			var v = year(k);
+			if (v !== null) before.push(v);
+		}
+		var end = addYears(event, 1);
+		return [before, mean(function (j) { return d[j] >= event && d[j] < end; })];
+	}
+
+	// recovery.control_change: whether the CONTROL changed too, in the direction of the AFFECTED area (their metrics):
+	// {changed, p_value (one-sided predictive t), reference_years, share_of_affected}, or null
+	function controlChange(affected, control, step, event, referenceYears, season) {
+		if (affected.impact === undefined || control.impact === undefined) return null;
+		var v = yearMeans(control, step, event, referenceYears || REFERENCE_YEARS, season), before = v[0], after = v[1];
+		var p = after !== null && before.length > 1 ? anomalyPValue(after, before, false) : null;
+		if (p === null) return null;
+		var same = (after < meanOf(before)) === (affected.direction === 'decrease');
+		p = same ? p / 2 : 1 - p / 2;
+		var share = affected.impact ? 100 * control.impact / affected.impact : null;
+		return {changed: p < CONTROL_ALPHA && share !== null && share >= CONTROL_SHARE, p_value: pyRound(p, 4),
+			reference_years: before.length, share_of_affected: share === null ? null : pyRound(share, 1)};
+	}
+
+	// recovery.control_change_warning: the text of the warning of the CHANGE of the control NAME (its metrics: CONTROL)
+	function controlChangeWarning(change, control, name) {
+		if (!change || !change.changed) return null;
+		function signed(v, n) { return (v >= 0 ? '+' : '') + pyRound(v, n).toFixed(n); }
+		var size = [];
+		if (control.impact_pct !== null) size.push(signed(control.impact_pct, 1) + ' %');
+		if (control.impact_mad !== null) size.push(signed(control.impact_mad, 1) + ' MAD');
+		return 'the control ' + name + ' changed too, in the direction of the affected area (impact ' + (size.join(', ') ||
+			(control.impact >= 0 ? '+' : '') + pyG(control.impact, 3)) + ', ' + pyRound(change.share_of_affected, 0).toFixed(0) +
+			' % of that of the affected area; one-sided p ' + pyRound(change.p_value, 2).toFixed(2) + ' against its ' +
+			change.reference_years + ' reference years): the disturbance, or the weather, may have reached it. If it was the ' +
+			'disturbance (a storm, a drought, a frost), the difference affected - control underestimates the impact; give a ' +
+			'control farther away, of the same vegetation, that it did not reach';
+	}
+
 	// services._short_reference (CONTROL: with one already; the app has no placebo): the text of the warning of a reference of YEARS years (fewer than RECOVERY_FEW_YEARS) of
 	// the recovery with STEP, or null; RECOVERY_COVERAGE: the simulated share of the years without a change in median \u00b1 MAD
 	var RECOVERY_FEW_YEARS = 5, RECOVERY_COVERAGE = {1: 0, 2: 33, 3: 28, 4: 33};
@@ -26949,9 +27042,11 @@ var MonitorEO = (function () {
 		var region = {affected: names[0], control: names[1], difference: names[0] + ' - ' + names[1]};
 		var fit = control ? preFit(affected, control, step, event) : null;
 		var gaps = control ? recoveryGaps(affected, control, step) : null;
+		var change = control ? controlChange(m.affected, m.control, step, event, referenceYears, season) : null;
 		return {metrics: m, rows: keys.map(function (k) { return recoveryRow(k, region[k], m[k]); }), pre_fit: fit,
 			pre_fit_warning: control ? preFitWarning(fit, names[0], names[1]) : null, gaps: gaps,
-			gaps_warning: control ? gapsWarning(gaps, names[0], names[1]) : null};
+			gaps_warning: control ? gapsWarning(gaps, names[0], names[1]) : null, control_change: change,
+			control_change_warning: control ? controlChangeWarning(change, m.control, names[1]) : null};
 	}
 
 	// The control area of a disturbance (control.py): a ring from gap to gap + width metres around the affected area,
@@ -28187,7 +28282,8 @@ var MonitorEO = (function () {
 		MIN_YEARS_MAP: MIN_YEARS_MAP, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
 		regionStats: regionStats, regionStatsRows: regionStatsRows,
-		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
+		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap,
+		anomalyStart: anomalyStart, anomalyExtended: anomalyExtended, strongestFirst: strongestFirst, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
@@ -28448,7 +28544,7 @@ var MonitorEO = (function () {
 			anomalyNone: 'Ning\u00fan paso tiene z: la referencia necesita al menos 3 a\u00f1os con valor de cada parte del a\u00f1o.',
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Regi\u00f3n', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
-			anomalyRefNote: 'la app toma la referencia como dos fechas dentro del periodo',
+			anomalyRefNote: 'la app toma la referencia como dos fechas, sin pasar del final del periodo',
 			episodeMap: 'Mapa del episodio',
 			episodeMapNote: 'D\u00f3nde fue: la anomal\u00eda estandarizada de cada p\u00edxel en los d\u00edas del episodio frente a los ' +
 				'a\u00f1os de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
@@ -28904,7 +29000,7 @@ var MonitorEO = (function () {
 			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
-			anomalyRefNote: 'the app takes the reference as two dates inside the period',
+			anomalyRefNote: 'the app takes the reference as two dates, not after the end of the period',
 			episodeMap: 'Map of the episode',
 			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
@@ -32266,8 +32362,13 @@ var MonitorEO = (function () {
 		var s = specOf();
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
+		var before = mo.anomalyExtended(s.period[0], ref);
+		if (before) {  // a reference before the period: the series from its first day (services.anomalies)
+			s.period = [mo.anomalyStart(s.period[0], ref), s.period[1]];
+			mo.noteWarning(before);
+		}
 		mo.checkDates(s, 'anomalies');
-		noteDrift(e);
+		noteDrift(e, [s.period]);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -32324,16 +32425,16 @@ var MonitorEO = (function () {
 		}));
 	}
 
-	// The map of an episode of the anomalies (anomalies.episode_map): the strongest first; its button sets the dates,
+	// The map of an episode of the anomalies (anomalies.episode_map): the strongest (the greatest intensity) first; its button sets the dates,
 	// the season and Compare with (z) of the panel, with the metric of the series, and adds the map
 	function episodeMapWidgets(episodes, step, ref, season) {
-		var items = episodes.map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
-			.filter(function (p) { return p.m; })
-			.sort(function (a, b) { return Math.abs(b.x.peak) - Math.abs(a.x.peak); });
+		var items = mo.strongestFirst(episodes).map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
+			.filter(function (p) { return p.m; });
 		if (!items.length) return [];
 		var chosen = 0;
 		var choice = select(items.map(function (p, i) {
-			return {value: i, label: p.x.start + ' \u2013 ' + p.x.end + ' \u00b7 ' + p.x.region + ' \u00b7 z ' + num(p.x.peak, 2)};
+			return {value: i, label: p.x.start + ' \u2013 ' + p.x.end + ' \u00b7 ' + p.x.region + ' \u00b7 z ' + num(p.x.peak, 2) + ' \u00b7 \u03a3z ' +
+				num(p.x.intensity, 3)};
 		}), 0, function (v) { chosen = v; }, '250px');
 		return [row(choice, button(t('episodeMap'), function () {
 			var m = items[chosen].m;
@@ -33105,6 +33206,7 @@ var MonitorEO = (function () {
 		});
 		if (r.pre_fit_warning) notes.push('\u26a0 ' + r.pre_fit_warning);  // the control did not follow the affected area
 		if (r.gaps_warning) notes.push('\u26a0 ' + r.gaps_warning);  // the gaps of both areas differ
+		if (r.control_change_warning) notes.push('\u26a0 ' + r.control_change_warning);  // the control changed too
 		var fit = r.pre_fit, tr = fit && fit.trend || {};
 		function n3(x) { return x === null || x === undefined ? '\u2013' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),

@@ -88,7 +88,8 @@ limit.}
 
 \item{resolution}{pixel size in metres (default: that of the data).}
 
-\item{reference_years}{years before the event of the reference (default 3).}
+\item{reference_years}{years before the event of the reference (default 3); with a season, as many complete
+seasons.}
 
 \item{equilibrium}{relative change of the yearly values below which it is stable (default 0.05).}
 
@@ -138,7 +139,8 @@ impact of a pixel of the affected area is outside the percentiles 2.5-97.5 of th
 A list: file (the GeoTIFF of the metrics, bands reference_median, reference_mad, S95, impact, impact_pct,
   impact_mad, direction, DIT_years, RRT_years, RET_years, recovered_pct, n_years and, with ring, beyond_null),
   yearly (a band per year), years, summary (pixels, recovered_share, RRT_median, impact_pct_median,
-  recovered_pct_median and, with ring, null and beyond_null_share), ring, readme, references and credits.
+  recovered_pct_median and, with ring, null, beyond_null_share and control_change,
+  when the control changed too), ring, readme, references and credits.
 }
 \description{
 The map of \code{mo_recovery_metrics()}: the temporal \code{metric} of each year from \code{start} to \code{end}

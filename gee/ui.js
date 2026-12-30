@@ -208,7 +208,7 @@
 			anomalyNone: 'Ningún paso tiene z: la referencia necesita al menos 3 años con valor de cada parte del año.',
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Región', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
-			anomalyRefNote: 'la app toma la referencia como dos fechas dentro del periodo',
+			anomalyRefNote: 'la app toma la referencia como dos fechas, sin pasar del final del periodo',
 			episodeMap: 'Mapa del episodio',
 			episodeMapNote: 'Dónde fue: la anomalía estandarizada de cada píxel en los días del episodio frente a los ' +
 				'años de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
@@ -664,7 +664,7 @@
 			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
-			anomalyRefNote: 'the app takes the reference as two dates inside the period',
+			anomalyRefNote: 'the app takes the reference as two dates, not after the end of the period',
 			episodeMap: 'Map of the episode',
 			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
@@ -4026,8 +4026,13 @@
 		var s = specOf();
 		var a = mo.anomalyCheck(state.step, s.period[0], s.period[1], anomalyReference(), state.anomalyThreshold);
 		var step = a[0], ref = a[1], threshold = a[2], minYears = a[3];
+		var before = mo.anomalyExtended(s.period[0], ref);
+		if (before) {  // a reference before the period: the series from its first day (services.anomalies)
+			s.period = [mo.anomalyStart(s.period[0], ref), s.period[1]];
+			mo.noteWarning(before);
+		}
 		mo.checkDates(s, 'anomalies');
-		noteDrift(e);
+		noteDrift(e, [s.period]);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -4084,16 +4089,16 @@
 		}));
 	}
 
-	// The map of an episode of the anomalies (anomalies.episode_map): the strongest first; its button sets the dates,
+	// The map of an episode of the anomalies (anomalies.episode_map): the strongest (the greatest intensity) first; its button sets the dates,
 	// the season and Compare with (z) of the panel, with the metric of the series, and adds the map
 	function episodeMapWidgets(episodes, step, ref, season) {
-		var items = episodes.map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
-			.filter(function (p) { return p.m; })
-			.sort(function (a, b) { return Math.abs(b.x.peak) - Math.abs(a.x.peak); });
+		var items = mo.strongestFirst(episodes).map(function (x) { return {x: x, m: mo.episodeMap(x, step, ref, season)}; })
+			.filter(function (p) { return p.m; });
 		if (!items.length) return [];
 		var chosen = 0;
 		var choice = select(items.map(function (p, i) {
-			return {value: i, label: p.x.start + ' – ' + p.x.end + ' · ' + p.x.region + ' · z ' + num(p.x.peak, 2)};
+			return {value: i, label: p.x.start + ' – ' + p.x.end + ' · ' + p.x.region + ' · z ' + num(p.x.peak, 2) + ' · Σz ' +
+				num(p.x.intensity, 3)};
 		}), 0, function (v) { chosen = v; }, '250px');
 		return [row(choice, button(t('episodeMap'), function () {
 			var m = items[chosen].m;
@@ -4865,6 +4870,7 @@
 		});
 		if (r.pre_fit_warning) notes.push('⚠ ' + r.pre_fit_warning);  // the control did not follow the affected area
 		if (r.gaps_warning) notes.push('⚠ ' + r.gaps_warning);  // the gaps of both areas differ
+		if (r.control_change_warning) notes.push('⚠ ' + r.control_change_warning);  // the control changed too
 		var fit = r.pre_fit, tr = fit && fit.trend || {};
 		function n3(x) { return x === null || x === undefined ? '–' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),

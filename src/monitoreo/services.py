@@ -231,6 +231,8 @@ def drift_warning(tool, args):
 	entry = references._entry(var, args.get('sensor'), args.get('collection'), args.get('ref')) \
 		if var or args.get('ref') else None
 	collection, name = (entry['col'], entry['index']) if entry else (args.get('collection'), args.get('band'))
+	if tool == 'anomalies' and args.get('reference') and args.get('start'):  # the series begins with its reference
+		args = dict(args, start=min(str(args['start']), str(args['reference'][0])))
 	periods = [[str(a), str(b or dt.date.today())] for a, b in ((args.get('start'), args.get('end')),
 	           (args.get('other_start'), args.get('other_end'))) if a]
 	return coverage.drift_warning(collection, name, periods, args.get('season')) if periods else None
@@ -2099,10 +2101,12 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	ring around REGION (matched by strata of elevation and aspect; see control_ring), which had no disturbance, as their distribution without
 	it (a null distribution, 'null' in the summary: its pixels, the share with an RRT and its percentiles, and the
 	percentiles 2.5 and 97.5 of its impact), and the band beyond_null: 1 on the pixels of the affected area whose impact
-	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only."""
+	is outside the 2.5-97.5 percentiles of that of the control, 0 inside; the other bands, of the affected area only.
+	'control_change' in the summary: whether the median of its pixels changed too (recovery.map_control_change), with a
+	ControlChangeWarning."""
 	areas.need_gdal()  # before Earth Engine
 	import numpy as np
-	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium)
+	_, ev, reference_years, equilibrium = recovery.check('annual', event, start, end, reference_years, equilibrium, season)
 	if reference_years < RECOVERY_FEW_YEARS:
 		coverage._warn(_short_reference(reference_years, control=bool(ring)), coverage.RecoveryReferenceWarning)
 	ring_info = None
@@ -2180,8 +2184,14 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 			if os.path.exists(part):
 				os.remove(part)
 	got = recovery.pixel_metrics(stack, years, ev, reference_years, equilibrium, progress, spec.get('season'))
-	null = None
+	null = change = None
 	if zone is not None:
+		change = recovery.map_control_change(stack, years, zone == 1, zone == 2, ev, reference_years, equilibrium,
+		                                     spec.get('season'))
+		if change:
+			text = recovery.control_change_warning(*change, 'ring', True)
+			if text:
+				coverage._warn(text, coverage.ControlChangeWarning)
 		got, null = recovery.null_of_control(got, zone == 1, zone == 2)
 		n = _data_count((null or {}).get('pixels') or 0, res, native)
 		if n < control.MIN_PIXELS:  # percentiles 2.5 and 97.5 of a few values are their extremes: everything is beyond
@@ -2204,6 +2214,7 @@ def recovery_map(region, variable=None, sensor=None, start=None, end=None, event
 	           'recovered_pct_median': median('recovered_pct')}
 	if null is not None:
 		summary['null'] = null
+		summary['control_change'] = change and change[0]
 		beyond = got['beyond_null'][have & np.isfinite(got['beyond_null'])]
 		summary['beyond_null_share'] = float(beyond.mean()) if len(beyond) else None
 	extra = {'ring': dict(ring_info, where=source['where'])} if ring_info else {}
@@ -2551,7 +2562,9 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	pair, 'metrics' is {'affected | control': {...}} and 'pairs' [{affected, control, metrics, pre_fit, gaps}], and the
 	chart has the difference of each pair. With a control, 'gaps' has the shares of gaps of both series and of either
 	(recovery.gaps): the control and the difference use only the steps with a value in both, and a ControlFitWarning
-	tells gaps that differ by more than 10 points. PLACEBO: the same metrics with null events, the same day of each year
+	tells gaps that differ by more than 10 points; and 'control_change' (recovery.control_change), whether the control
+	changed too in the direction of the affected area, with a ControlChangeWarning: the disturbance may have reached it, and
+	the difference then underestimates the impact. PLACEBO: the same metrics with null events, the same day of each year
 	before the event (recovery.placebo, a placebo in time): 'placebo' {series: {'events', 'years_after', 'n', 'metrics':
 	{metric: {'observed', 'null', 'percentile', 'p_value'}}}}, and a PlaceboWarning when the impact of the difference (of
 	the affected area without a control) is within those of the null events, or there are fewer than 19 of them.
@@ -2623,13 +2636,18 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	text = recovery.gaps_warning(gaps, affected, control)
 	if text:
 		coverage._warn(text, coverage.ControlFitWarning)
+	change = recovery.control_change(out_metrics['affected'], out_metrics['control'], step, ev, reference_years,
+	                                 spec.get('season')) if control else None
+	text = recovery.control_change_warning(change, out_metrics.get('control'), control)
+	if text:
+		coverage._warn(text, coverage.ControlChangeWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_filtered(spec)} after {ev} | {step} {metric}, spatial {stat}, reference of "
 	         f"{reference_years} years" + (f', direction given: {direction}' if direction else ''))
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'direction': direction, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       'pre_fit': fit, 'gaps': gaps, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if placebo:
 		out['placebo'] = _placebos(series, out_metrics, step, ev, reference_years, equilibrium, spec.get('season'),
 		                           f'{affected} - {control}' if control else affected, direction)
@@ -2677,7 +2695,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	"""Standardized anomalies (z) of the time series of the variable over each feature of REGION, from START to END (as
 	time_series: STEP 'daily', 'monthly', '16-day' or 'annual' (daily: against the days within 7 days of the same date,
 	see anomalies.DAY_WINDOW); METRIC, STAT, SEASON, QUALITY, SCALE, MIN_COVERAGE), against the
-	REFERENCE period ([first day, last day] inside START to END; default the whole period): the z of each step is its
+	REFERENCE period ([first day, last day], by the end of the period; default the whole period; one that begins before
+	START extends the series to its first day, with a warning): the z of each step is its
 	value minus the mean of the same part of the year (month, 16 days; the year) in the reference years, divided by
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
@@ -2687,11 +2706,15 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
 	reference (see monitoreo.anomalies). Returns {'rows': [{region, date, value, reference_mean, reference_std,
 	reference_n, z, p_value, in_reference, coverage}], 'episodes': [{region, sign, start, end, steps, peak, intensity, mean_z}],
-	'summary': {region: {...}}, 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
+	'summary': {region: {...}}, 'start' (the first day of the series), 'reference', 'threshold', 'min_years', 'step', 'csv', 'episodes_csv', 'chart', 'scale',
 	'unit', 'title', 'colours': [below 0, above 0] ('rrggbb') of the bars, 'episode_maps': [{region, start, end, 'map': the arguments of compare_map (z) for the map of the
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
 	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
+	text = anomaly.extended(start, ref)
+	if text:  # a reference before the period: the series from its first day
+		coverage._warn(text, coverage.AnomalyReferenceWarning)
+		start = ref[0].isoformat()
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'anomalies')
@@ -2721,7 +2744,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	colours = list(trends.signs(diverging(spec)))  # of the bars below 0 and above
 	out = {'rows': [{k: r.get(k) for k in ANOMALY_COLUMNS} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
-	       'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
+	       'start': str(start)[:10], 'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
 	       'title': title, 'colours': colours}
 	# where each episode was: the map of its standardized anomaly on each pixel (compare_map, z), with the same metric
@@ -2787,7 +2810,7 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		raise ValueError(f"pairs: the region has several features named {', '.join(shared)}: give each feature its "
 		                 'own name (name_field)')
 	of = {name: [r for r in rows if r['region'] == name] for name in names}
-	table, metrics, raw, fits, gaps, nulls = [], {}, [], {}, {}, {}
+	table, metrics, raw, fits, gaps, nulls, changes = [], {}, [], {}, {}, {}, {}
 	for a, c in pairs:
 		season = spec.get('season')
 		series = {'affected': of[a], 'control': recovery.common(of[a], of[c], step),
@@ -2809,11 +2832,17 @@ def _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilib
 		text = recovery.gaps_warning(gaps[f'{a} | {c}'], a, c)
 		if text:
 			coverage._warn(text, coverage.ControlFitWarning)
+		change = changes[f'{a} | {c}'] = recovery.control_change(m['affected'], m['control'], step, ev, reference_years,
+		                                                         season)
+		text = recovery.control_change_warning(change, m['control'], c)
+		if text:
+			coverage._warn(text, coverage.ControlChangeWarning)
 	unit = _unit(spec, stat)
 	title = (f"Recovery of {_filtered(spec)} after {ev}, {len(pairs)} pairs | {step} {metric}, spatial {stat}, "
 	         f"reference of {reference_years} years" + (f', direction given: {direction}' if direction else ''))
 	out = {'metrics': metrics, 'pairs': [{'affected': a, 'control': c, 'metrics': metrics[f'{a} | {c}'],
 	                                      'pre_fit': fits[f'{a} | {c}'], 'gaps': gaps[f'{a} | {c}'],
+	                                      'control_change': changes[f'{a} | {c}'],
 	                                      **({'placebo': nulls[f'{a} | {c}']} if placebo else {})} for a, c in pairs],
 	       'rows': table, 'series': rows, 'event': str(ev), 'step': step, 'affected': [a for a, _ in pairs],
 	       'control': [c for _, c in pairs], 'reference_years': reference_years, 'equilibrium': equilibrium,

@@ -620,7 +620,8 @@ HELP = {
 		'of the same part of the year (that month, those 16 days; the year, in an annual series) in the years of this '
 		'<b>reference period</b>, divided by their standard deviation: how many usual deviations between years it is '
 		'above (z &gt; 0) or below (z &lt; 0) the usual value of that time of the year. Each part of the year needs at '
-		'least 3 years with a value in the reference. Empty: the whole period. The reference must be inside the period.'
+		'least 3 years with a value in the reference. Empty: the whole period. A reference that begins before the period '
+		'makes the series start with it; it cannot end after the period.'
 		'</p>' + manual('Concepts#standardized-anomalies'),
 	'anomaly_threshold':
 		'<p>An <b>episode</b> is a run of consecutive steps with z at or beyond this threshold of the same sign (at '
@@ -629,7 +630,8 @@ HELP = {
 		'its mean z. 1.5 by default; 2 for rarer events.</p>' + manual('Concepts#standardized-anomalies'),
 	'recovery_event':
 		'<p>The date of the disturbance (a fire, a frost, an avalanche...), inside the period, with at least the years '
-		'of the reference before it. The time series of the region (the metric and statistic of <b>Time series</b>) '
+		'of the reference before it (with a season, as many complete seasons). The time series of the region (the '
+		'metric and statistic of <b>Time series</b>) '
 		'gives the metrics of Marcos et al. (2023): the reference (median ± MAD of the years before), the impact, and '
 		'the years to the inflection point (DIT), back to the reference interval (RRT) and to the equilibrium (RET: '
 		'the relative change of the yearly medians below <b>Equilibrium</b>). With <b>Control ring</b> (Time series), '

@@ -155,6 +155,15 @@ def test_the_warnings_of_the_recovery():
 	assert 'p de Mann-Kendall 0,01' in text and '(r -0,20)' in text
 
 
+def test_the_warnings_of_a_control_that_changed_too_and_of_an_early_reference():
+	change = {'changed': True, 'p_value': 0.044, 'reference_years': 4, 'share_of_affected': 51.7}
+	metrics = {'impact': -0.0416, 'impact_pct': -8.7, 'impact_mad': -3.9}
+	text = es(recovery.control_change_warning(change, metrics, 'ring'))
+	assert '(impacto -8,7 %, -3,9 MAD, un 52 % del' in text and 'subestima el impacto' in text
+	assert 'beyond_null deja fuera' in es(recovery.control_change_warning(change, metrics, 'ring', True))
+	assert 'empieza el 2017-01-01' in es(anomalies.extended('2021-01-01', (dt.date(2017, 1, 1), dt.date(2020, 12, 31))))
+
+
 def test_the_restricted_mode():
 	for k, text in services._QUOTA_TEXT.items():
 		es(text.format(project='my-project'))

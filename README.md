@@ -144,6 +144,10 @@ Earth Engine app, which gives it its version and date.
 - **Assistant**: The key figures of a trend (Sen's slope, p-value, whether it is significant) under the answer, written by MonitorEO from the table, not by the language model.
 - **Assistant**: The printable report in Spanish or in English, with the language in the dialog Create report.
 - **Assistant** (fix): With the page in Spanish, the dates of the maps, the line of each result and the name of the model are in Spanish.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The recovery after a disturbance with a season counts the complete seasons of its reference, not whole calendar years: a period from April 2017 has the four summers before January 2021. If it starts too late, the error says the start that works.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when the control changed too after the disturbance, in the same direction as the affected area: a storm, a drought or a frost may have reached it, and the difference then underestimates the impact.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The standardized anomalies take a reference before the period (2021 to 2025 against 2017 to 2020): the series starts with it, and a warning says so, instead of an error.
+- **Command line, QGIS plugin, Earth Engine app** (fix): The strongest episode of the anomalies, whose map is offered first, is that of the greatest intensity, not that of the highest peak.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».

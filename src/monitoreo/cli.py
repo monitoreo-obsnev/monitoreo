@@ -968,7 +968,8 @@ def _main(argv):
 	_source_options(p)
 	p.add_argument('--region', required=True, help='JSON dictionary of the area, e.g. \'{"file": "fire.gpkg"}\'')
 	p.add_argument('--where', help=WHERE_HELP)
-	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event')
+	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (with --season, as '
+	                                               'many complete seasons)')
 	p.add_argument('--end', required=True)
 	p.add_argument('--event', required=True, help='date of the disturbance, YYYY-MM-DD')
 	p.add_argument('--season', nargs=2, metavar=('MM-DD', 'MM-DD'), help='only these days of each year, e.g. 07-01 09-30')
@@ -1032,7 +1033,8 @@ def _main(argv):
 	p.add_argument('--region', required=True, help='JSON dictionary with the affected area and the control as two '
 	                                                'features, e.g. \'{"file": "zones.gpkg", "name_field": "region"}\'')
 	p.add_argument('--where', help=WHERE_HELP)
-	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event')
+	p.add_argument('--start', required=True, help='first day: at least --reference-years before the event (with --season, as '
+	                                               'many complete seasons)')
 	p.add_argument('--end', required=True)
 	_season_option(p)
 	p.add_argument('--event', required=True, help='date of the disturbance, YYYY-MM-DD')
@@ -1069,7 +1071,7 @@ def _main(argv):
 	p.add_argument('--start', required=True)
 	p.add_argument('--end', required=True)
 	p.add_argument('--reference', nargs=2, metavar=('FIRST', 'LAST'),
-	               help='reference period inside --start/--end (default: the whole period)')
+	               help='reference period (default: the whole period); one that begins before --start makes the series start with it')
 	p.add_argument('--threshold', type=float, default=1.5, help='|z| of an anomalous step (default 1.5)')
 	_season_option(p)
 	p.add_argument('--min-years', type=int, default=3, help='reference years that a part of the year needs (default 3)')
@@ -2063,7 +2065,7 @@ def _recovery(args, services, progress):
 		sys.exit(_error(e, args))
 	if JSON_TABLES is not None:  # --json: every column of the table (those of the CSV), and the checks of the control
 		_table(res['rows'], services.RECOVERY_COLUMNS)
-		for k in ('pre_fit', 'gaps', 'placebo'):
+		for k in ('pre_fit', 'gaps', 'control_change', 'placebo'):
 			got = {f"{p['affected']} | {p['control']}": p[k] for p in res['pairs'] if p.get(k)} if res.get('pairs') \
 			      else res.get(k)
 			if got:
@@ -2127,12 +2129,13 @@ def _anomalies(args, services, progress):
 	maps = res.get('episode_maps') or []
 	if JSON_TABLES is not None:
 		_table(maps, ['region', 'start', 'end', 'map'], 'episode_maps')
-	strongest = max((e for e, m in zip(res['episodes'], maps) if m.get('map')), key=lambda e: abs(e['peak'] or 0),
-	                default=None)
-	if strongest:  # where it was: the map of its standardized anomaly on each pixel
-		m = maps[res['episodes'].index(strongest)]['map']
+	order = services.anomaly.strongest_first(res['episodes']) if maps else []
+	k = next((i for i in order if maps[i].get('map')), None)
+	if k is not None:  # where it was: the map of its standardized anomaly on each pixel
+		strongest, m = res['episodes'][k], maps[k]['map']
+		which = 'the strongest episode by intensity' + ('' if k == order[0] else ' with a map')
 		season = f" --season {' '.join(m['season'])}" if m.get('season') else ''
-		print(f"The map of the strongest episode ({strongest['region']}, {strongest['start']} to {strongest['end']}) "
+		print(f"The map of {which} ({strongest['region']}, {strongest['start']} to {strongest['end']}) "
 		      f"on each pixel: monitoreo compare-map {args.map_options} --start {m['start']} "
 		      f"--end {m['end']} --other-start {m['other_start']} --other-end {m['other_end']}{season} "
 		      f"--metric {m['metric']} --z", file=sys.stderr)

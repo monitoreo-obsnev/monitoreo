@@ -534,13 +534,13 @@ TWI, WorldClim, ecoregions and biomes) have no animation. See [Concepts](Concept
 ### 13. Standardized anomalies (z)
 
 Was the summer of a year unusually dry? The group **Standardized anomalies (z)**, with the **Step**, **Metric of each
-step** and **Statistic of the region** of **Time series**: a **Reference period** inside the period (at least 3 years;
-empty: the whole period) and a **Threshold |z|** (1.5 by default). The line **Metric: ... (from Time series)** says which
+step** and **Statistic of the region** of **Time series**: a **Reference period** (at least 3 years; empty: the
+whole period; one that begins before the period makes the series start with it) and a **Threshold |z|** (1.5 by default). The line **Metric: ... (from Time series)** says which
 metric it takes (also in the recovery). **Compute the anomalies** opens a window with a bar
 chart of the z of each step (its value minus the mean of the same part of the year in the reference, divided by its
 standard deviation) with lines at ± the threshold, the table of the anomalies and the table of the episodes
 (consecutive steps beyond the threshold with the same sign: start, end, steps, peak, intensity and mean z), with
-**Save CSV…** and **Save episodes…**. **Map of** lists the episodes (the strongest first): **Add to the map** adds
+**Save CSV…** and **Save episodes…**. **Map of** lists the episodes (that of the greatest intensity first): **Add to the map** adds
 where the episode chosen was, the standardized anomaly of each pixel in its days against the reference years (a
 GeoTIFF, as a comparison of periods in z). See [Concepts](Concepts#standardized-anomalies).
 

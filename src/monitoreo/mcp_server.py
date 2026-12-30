@@ -1357,10 +1357,11 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	                                where=where, ring=ring, pairs=pairs, placebo=placebo, direction=direction, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
-	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'placebo', 'direction') if k in res}
+	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'control_change', 'placebo',
+	                                    'direction') if k in res}
 	if pairs:  # many pairs: the table has them all; the metrics of each, in the CSV and the rows
 		summary.pop('metrics', None)
-		for k in ('pre_fit', 'gaps', 'placebo'):
+		for k in ('pre_fit', 'gaps', 'control_change', 'placebo'):
 			summary[k] = {f"{p['affected']} | {p['control']}": p.get(k) for p in res['pairs']}
 	_notes(summary, res)
 	out = [_text(summary)]
@@ -1378,7 +1379,7 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
               collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
               where: Optional[list] = None):
 	"""Standardized anomalies (z) of the time series of a variable: each step against the same part of the year in the
-	years of reference ([first, last day] inside start-end; default all), and the episodes of consecutive steps with
+	years of reference ([first, last day], before start too; default all), and the episodes of consecutive steps with
 	|z| >= threshold of the same sign (start, end, steps, peak, intensity). CSV and PNG. Required: region, start, end."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'anomalies', start=start, end=end)

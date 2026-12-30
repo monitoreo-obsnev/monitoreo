@@ -547,13 +547,13 @@ fotogramas. Las capas fijas (elevación, pendiente, TWI, WorldClim, ecorregiones
 ### 13. Anomalías estandarizadas (z)
 
 ¿Fue el verano de un año anormalmente seco? El grupo **Standardized anomalies (z)**, con el **Step**, la **Metric of
-each step** y el **Statistic of the region** de **Time series**: un **Reference period** (periodo de referencia) dentro
-del periodo (al menos 3 años; vacío: todo el periodo) y un **Threshold |z|** (umbral, 1,5 por defecto). La línea
+each step** y el **Statistic of the region** de **Time series**: un **Reference period** (periodo de referencia; al menos
+3 años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto). La línea
 **Metric: ... (from Time series)** dice qué métrica toma (también en la recuperación). **Compute the
 anomalies** abre una ventana con un gráfico de barras de la z de cada paso (su valor menos la media de la misma parte
 del año en la referencia, dividido por su desviación típica) con líneas en ± el umbral, la tabla de las anomalías y la
 de los episodios (pasos seguidos más allá del umbral con el mismo signo: inicio, fin, pasos, pico, intensidad y z
-media), con **Save CSV…** y **Save episodes…**. **Map of** lista los episodios (el más fuerte primero): **Add to the
+media), con **Save CSV…** y **Save episodes…**. **Map of** lista los episodios (el de mayor intensidad primero): **Add to the
 map** añade dónde fue el episodio elegido, la anomalía estandarizada de cada píxel en sus días frente a los años de
 referencia (un GeoTIFF, como una comparación de periodos en z). Ver [Conceptos](Conceptos#anomalías-estandarizadas).
 

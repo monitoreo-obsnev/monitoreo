@@ -2973,8 +2973,9 @@ vez prueban, así que está desactivado por defecto y conviene leerlo junto al m
 
 `anomalies` (`monitoreo anomalies`, `mo_anomalies()`, el servidor MCP y el asistente) da la **z de cada paso** de una
 serie temporal (`step` diario, mensual, de 16 días o anual): su valor menos la media de la misma parte del año (ese mes, esos
-16 días; el año) en los años del periodo de referencia (`reference`, dentro de `start` a `end`; por defecto todo el
-periodo), dividido por su desviación típica (muestral). Una parte del año necesita al menos `min_years` (3) valores en
+16 días; el año) en los años del periodo de referencia (`reference`, por defecto todo el periodo; una que
+empieza antes de `start`, como el estudio de 2021 a 2025 frente a 2017 a 2020, hace que la serie empiece con ella, y un aviso
+lo dice; no puede acabar después de `end`), dividido por su desviación típica (muestral). Una parte del año necesita al menos `min_years` (3) valores en
 la referencia; con menos, o sin variación entre ellos, no tiene z. Un paso diario (p. ej., una ola de calor) se compara
 con los días de los años de referencia a menos de 7 días de la misma fecha, porque un día al año es poco y a menudo
 está nublado.
@@ -3021,7 +3022,8 @@ necesita). En una serie anual con una temporada que cruza el año nuevo (p. ej.,
 temporadas enteras del episodio y las que empiezan dentro de la referencia: con octubre a mayo y la referencia
 `2000-10-01` a `2020-09-30`, las 20 temporadas de 2000-01 a 2019-20 (hasta el 31 de mayo de 2020). Si la serie empieza dentro de una temporada, su z cuenta esa temporada cortada, pero el mapa la deja fuera de la referencia. El mapa de un episodio diario compara sus días con esos mismos días
 de los años de referencia, no con los 15 días de alrededor como su z: con nubes, muchos píxeles pueden quedar sin
-valor. La línea de comandos escribe la orden completa del más fuerte, el
+valor. La línea de comandos escribe la orden completa del más fuerte (el de mayor intensidad, que cuenta
+cuánto duró, no el de mayor pico), el
 complemento de QGIS añade al mapa el del episodio elegido en la ventana de las anomalías (**Map of**) y la app de Earth
 Engine tiene **Map of the episode** bajo la tabla de los episodios.
 
@@ -3268,6 +3270,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   del evento y parte de después (un verano del 1 de julio al 30 de septiembre y un incendio el 22 de septiembre: ese
   verano queda fuera; da una estación que acabe antes del evento, p. ej. 07-01 a 09-15, para que entre en la
   referencia).
+  Con una temporada, el periodo tiene que contener `reference_years` temporadas completas antes del evento, no años enteros:
+  para un evento de enero de 2021 y los veranos desde el 06-01, un inicio el 2017-06-01 da cuatro. Si empieza demasiado
+  tarde, el error dice el inicio que sirve.
 - **Magnitud**: S95, el impacto casi máximo ([Marcos et al. 2023](https://doi.org/10.1016/j.rse.2022.113441)): el
   extremo del primer año tras el evento (el percentil 5 en una bajada, el 95 en una subida) menos la mediana de
   referencia, así que negativo es un descenso. `impact` es el mismo valor; `impact_pct` e `impact_mad`, en % de la
@@ -3315,6 +3320,22 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
   19 % de huecos en el área afectada y ninguno en el control), que movían S95 y la MAD. `gaps` en la respuesta tiene la
   parte de huecos de cada serie y de alguna de ellas (los pasos que rellena la diferencia), con un aviso cuando los de
   las dos áreas difieren en más de 10 puntos.
+- **¿Cambió también el control?** Un control solo lo es si la perturbación no le llegó. Un incendio tiene borde, y un
+  anillo alrededor es terreno que no ardió; **un temporal, una sequía, una helada o una plaga son regionales**, y un anillo
+  a unos cientos de metros también los sufre: la diferencia afectada − control quita entonces una parte del impacto. Tras
+  el temporal Filomena (8 de enero de 2021), el NDVI de verano del arbolado de la Casa de Campo (Madrid) bajó un 18 % y el
+  del arbolado de su anillo de control un 9 %, así que la diferencia es la mitad del impacto. Las herramientas **avisan**
+  cuando el control cambió en la dirección de la zona afectada: la media de su primer año frente a las de sus años de
+  referencia, con una t predictiva de una cola (p < 0,10), y un impacto de al menos el 10 % del de la zona afectada.
+  `control_change` en la respuesta tiene la p, los años de referencia y esa parte (en `recovery_map`, en el resumen, con
+  la mediana de los píxeles del anillo). Un límite fijo en MAD no sirve: con 3 años de referencia, el 21 % de los controles
+  sin ningún cambio quedan a más de 3 MAD por debajo de su mediana (el 13 % con 5), frente al 10 % con esta t para
+  cualquier número de años (simulado, valores normales independientes). **Que no avise no prueba que el control sea
+  bueno**: con 3 años de referencia, la t ve el 53 % de las bajadas de 2 desviaciones
+  típicas entre años y el 91 % de las de 4 (el 64 % y el 97 % con 5 años). Y **que avise no prueba que sea malo**: un año seco baja las dos zonas, y quitar
+  eso es para lo que sirve el control. Para una perturbación regional, da un control de la misma vegetación más lejano,
+  donde no llegara, como otro polígono de la región, y mejor varios
+  ([Underwood 1994](https://doi.org/10.2307/1942110)); cuanto más lejos, más puede diferir su clima: mira `pre_fit`.
 - **¿Se distingue el impacto de un año sin el evento?** (`placebo`: `placebo=True` en Python, `--placebo` en la línea
   de comandos, `placebo: true` en el servidor MCP, `placebo = TRUE` en R): las mismas métricas con **eventos nulos**,
   el mismo día de cada año antes del evento que tiene `reference_years` de serie antes de él, cada uno sobre la serie

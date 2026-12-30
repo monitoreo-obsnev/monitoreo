@@ -193,14 +193,13 @@ CSV). Con
   del mapa, para que un año con huecos en invierno o en verano no quede sesgado (`deseasonalize` en los parámetros; ver
   [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
 - **Standardized anomalies (z)** (anomalías estandarizadas): con el **Step**, la **Metric of each step** y el
-  **Statistic of the region** de **Time series**, un **Reference period** (periodo de referencia) dentro del periodo (al
-  menos 3 años; vacío: todo el periodo) y un **Threshold |z|** (umbral, 1,5 por defecto), **Compute the anomalies** da
+  **Statistic of the region** de **Time series**, un **Reference period** (periodo de referencia; al menos
+  3 años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto), **Compute the anomalies** da
   un gráfico de barras de la z de cada paso (su valor menos la media de la misma parte del año en la referencia,
   dividido por su desviación típica) con líneas en ± el umbral, un resumen de cada región, la tabla de los episodios
   (pasos seguidos más allá del umbral con el mismo signo: su inicio, fin, pasos, pico, intensidad y z media) y el CSV de
   las anomalías y de los episodios (`anomalies` en los parámetros; ver [Conceptos](Conceptos#anomalías-estandarizadas)).
-  Bajo los episodios, **Map of the episode** (mapa del episodio) muestra dónde fue el episodio elegido (el más fuerte
-  primero): la anomalía estandarizada de cada píxel en sus días frente a los años de referencia; pone las fechas, la
+  Bajo los episodios, **Map of the episode** (mapa del episodio) muestra dónde fue el episodio elegido (el de mayor intensidad primero): la anomalía estandarizada de cada píxel en sus días frente a los años de referencia; pone las fechas, la
   temporada y **Compare with** (en z) del panel (vuelve a ponerlos antes de otra serie o de otras anomalías).
 - **Burn severity of a fire (dNBR, RBR or RdNBR)**: **Index**, **Sensor** y periodos **Before the fire** y **After the fire**; con **Compute the severity** da el mapa de las clases del USGS
   y la superficie de cada una con el dNBR, el mapa continuo del RBR y sus estadísticas (ver

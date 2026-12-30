@@ -2918,8 +2918,9 @@ rarely prove, so it is off by default and is best read next to the map of z with
 
 `anomalies` (`monitoreo anomalies`, `mo_anomalies()`, the MCP server and the assistant) gives the **z of each step**
 of a time series (`step` daily, monthly, 16-day or annual): its value minus the mean of the same part of the year (that month,
-those 16 days; the year) in the years of the reference period (`reference`, inside `start` to `end`; by default the
-whole period), divided by their standard deviation (sample). A part of the year needs at least `min_years` (3) values in
+those 16 days; the year) in the years of the reference period (`reference`, by default the whole
+period; one that begins before `start`, as the study of 2021 to 2025 against 2017 to 2020, makes the series start with it, and a
+warning says so; it cannot end after `end`), divided by their standard deviation (sample). A part of the year needs at least `min_years` (3) values in
 the reference; with fewer, or without variation between them, it has no z. A daily step (e.g. a heat wave) is compared
 with the days of the reference years within 7 days of the same date, as one day a year is too few and often cloudy.
 
@@ -2965,7 +2966,7 @@ across the new year has none (its days are not those of one year: map each year)
 whole seasons of the episode and those that start within the reference: with October to May and the reference
 `2000-10-01` to `2020-09-30`, the 20 seasons from 2000-01 to 2019-20 (until 31 May 2020). If the series begins inside a season, its z counts that cut season but the map leaves it out of the reference. The map of a daily episode compares its days with the same days of
 the reference years, not with the 15 days around them as its z does: with clouds, many pixels may have no value. The command line prints the whole
-command of that of the strongest episode, the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
+command of that of the strongest episode (the greatest intensity, which counts how long it lasted, not the highest peak), the QGIS plugin adds the map of the episode chosen in the window of the anomalies (**Map of**), and
 the Earth Engine app has **Map of the episode** under the table of the episodes.
 
 ```python
@@ -3213,7 +3214,9 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   and after it, so it is neither in the reference nor in the first year after the event. In an annual series, the years are their windows (the calendar year, or the season): the year whose
   window holds the event is neither in the reference nor the first year after it, as part of its images are before
   the event and part after it (a summer from 1 July to 30 September and a fire on 22 September: that summer is out;
-  give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference).
+  give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference). With a season, the period has
+  to hold `reference_years` complete seasons before the event, not whole years: for an event of January 2021 and the summers
+  from 06-01, a start on 2017-06-01 gives four. If it starts too late, the error says the start that works.
 - **Magnitude**: S95, the near-maximum impact ([Marcos et al. 2023](https://doi.org/10.1016/j.rse.2022.113441)): the
   extreme of the first year after the event (the percentile 5 in a drop, the 95 in a rise) minus the reference median,
   so that negative is a decrease. `impact` is the same value; `impact_pct` and `impact_mad`, in % of the median and in
@@ -3260,6 +3263,22 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   the affected area and none in the control), which moved S95 and the MAD. `gaps` in the answer has the share of
   gaps of each series and of either (the steps the difference fills), with a warning when those of both areas differ
   by more than 10 points.
+- **Did the control change too?** A control is only a control if the disturbance did not reach it. A fire has an edge, and
+  a ring around it is land that did not burn; **a storm, a drought, a frost or a pest are regional**, and a ring a few
+  hundred metres away has them too: the difference affected − control then takes away a part of the impact. After the
+  storm Filomena (8 January 2021), the summer NDVI of the trees of the Casa de Campo (Madrid) fell 18 % and that of the
+  trees of its control ring 9 %, so that the difference is half of the impact. The tools **warn** when the control changed
+  in the direction of the affected area: the mean of its first year against those of its reference years, with a one-sided
+  predictive t (p < 0.10), and an impact of at least 10 % of that of the affected area. `control_change` in the answer has
+  the p, the reference years and that share (in `recovery_map`, in the summary, with the median of the pixels of the ring).
+  A fixed limit in MADs does not serve: with 3 reference years, 21 % of the controls without any change are more than 3
+  MADs below their median (13 % with 5), against 10 % with this t for any number of years (simulated, independent normal
+  values). **No warning does not prove a good control**: with 3 reference years, the t sees 53 % of the falls of 2 standard
+  deviations between years and 91 % of those of 4 (64 % and 97 % with 5 years). And **a warning does not prove a bad
+  one**: a dry year lowers both areas, and taking that away is what the control is for. For a regional disturbance, give a
+  control of the same vegetation farther away, where it did not arrive, as another feature of the region, and better
+  several ([Underwood 1994](https://doi.org/10.2307/1942110)); the farther it is, the more its climate can differ: look
+  at `pre_fit`.
 - **Is the impact told apart from a year without the event?** (`placebo`: `placebo=True` in Python, `--placebo` in the
   command line, `placebo: true` in the MCP server, `placebo = TRUE` in R): the same metrics with **null events**, the
   same day of each year before the event that has `reference_years` of series before it, each on the series up to the

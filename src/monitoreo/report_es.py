@@ -352,6 +352,8 @@ RULES = {
 		 r'años anteriores al evento), el impacto del año siguiente, la tendencia como mediana móvil de 3 años, DIT, RRT, RET y la '
 		 r'parte recuperada')],
 	'Reference': [
+		(r': mean and standard deviation of each part of the year in its years \(at least (\S+)\); the series starts with it, on (\S+)$',
+		 r': media y desviación típica de cada parte del año en sus años (al menos \1); la serie empieza con ella, el \2'),
 		(r': mean and standard deviation of each part of the year in its years \(at least (\S+)\)$',
 		 r': media y desviación típica de cada parte del año en sus años (al menos \1)'),
 		(r'^median ± MAD of the deseasonalized series in the (\S+) years before the event$',

@@ -273,6 +273,15 @@ def _sample(m):
 	        'con otra vecina, déjala fuera del mapa o da más puntos')
 
 
+def _changed(m):
+	what = ('sus píxeles no son una distribución sin ella, y beyond_null deja fuera píxeles afectados' if m['b'] else
+	        'la diferencia afectada - control subestima el impacto')
+	return (f"el control {m['c']} también cambió, en la dirección de la zona afectada (impacto {m['i']}, un {m['s']} % del de la "
+	        f"zona afectada; p de una cola {m['p']} frente a sus {m['n']} años de referencia): puede que lo alcanzara la "
+	        f'perturbación, o la meteorología. Si fue la perturbación (un temporal, una sequía, una helada), {what}; da un '
+	        'control más lejano, de la misma vegetación, al que no llegara')
+
+
 _Q = r"(?P<q>\{'\w+': false\})"  # the quality that turns a filter off
 _OFF = rf"(?:(?P<cond>give the condition quality )|quality ){_Q}(?: \(command line: (?P<cli>[^;)]+); [^)]+\))?"
 _DAY = r'\d{4}-\d{2}-\d{2}'
@@ -460,6 +469,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'la serie de \g<a> tiene un \g<x> % de huecos y la de su control \g<c> un \g<y> %: su diferencia usa solo los pasos con valor '
 	 r'en las dos, y rellena el resto (\g<u> %) por interpolación; unos huecos tan distintos (nieve, nubes, un min_coverage al que '
 	 'una zona no llega) hacen del control una referencia débil de las mismas fechas'),
+	(r'the control (?P<c>.+?) changed too, in the direction of the affected area \(impact (?P<i>.+?), (?P<s>\d+) % of that of the '
+	 r'affected area; one-sided p (?P<p>\S+) against its (?P<n>\d+) reference years\): .+?(?P<b>and beyond_null .+)?', _changed),
+	(rf'the reference starts before the period \((?P<a>{_DAY})\), so the series starts on (?P<b>{_DAY}): .+',
+	 r'la referencia empieza antes que el periodo (\g<a>), así que la serie empieza el \g<b>: sus pasos y episodios anteriores al '
+	 'periodo también están en el resultado (in_reference dice qué pasos son de la referencia)'),
 	(r'only (?P<n>\d+) null events in (?P<s>.+): the p-value of its impact \((?P<i>\S+) MAD\) among them is (?P<p>\S+), and cannot '
 	 r'go below (?P<min>\S+); .+',
 	 r'solo \g<n> eventos nulos en \g<s>: el valor p de su impacto (\g<i> MAD) entre ellos es \g<p>, y no puede bajar de \g<min>; '
