@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, areas, assets, catalog, fire, maps, perimeters, references, sensors, services
+from . import __version__, areas, assets, catalog, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
@@ -311,6 +311,8 @@ def _words(es):
 PRINT_HINT = ('To save it as a PDF, with no printer: <b>Print or save as PDF</b> and, as the destination, <b>Save as PDF</b> '
               '(<b>Save to PDF</b> in Firefox; in Safari, the menu <b>PDF</b> at the bottom of the dialog). Turn off '
               '“Headers and footers” in the options of the print dialog.')
+# the analyses that leave out the steps that see only part of their region (coverage.seen_in_part)
+COVERED = ('anomalies', 'trend_table', 'compare_series', 'recovery_metrics')
 NO_INTERPRETATION = ('This report gathers the results of the computations and how they were obtained, without interpreting '
                      'them. Their interpretation is up to technical staff.')
 FROM_DATA = ('from the data named below. Each result below repeats how it was computed, with its references (at the end) and '
@@ -382,7 +384,7 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 # what the section of the data and methods gathers of the facts of the results (item_facts), in this order
 METHOD_FACTS = ('Variable', 'Variables', 'Sensor', 'Data', 'Data source', 'Pixels of the region',
                 'Classes of the land cover map', 'Discarded pixels', 'Landsat 5 and 7 harmonized', 'Landsat 7', 'Topographic correction', 'Pixel size of the computation',
-                'Minimum coverage', 'Step', 'Temporal metric', 'Temporal aggregation', 'Spatial statistic', 'Method',
+                'Minimum coverage', 'Common pixels', 'Step', 'Temporal metric', 'Temporal aggregation', 'Spatial statistic', 'Method',
                 'Trend test', 'Years with data of each pixel', 'Significant if', 'Standardized anomaly', 'Offset of the dNBR', 'Control ring')
 
 
@@ -865,6 +867,14 @@ def item_facts(tool, args, result=None, names=None):
 	if args.get('min_coverage'):
 		facts.append(('Minimum coverage', f"steps without value where the valid pixels are less than "
 		                                  f"{float(args['min_coverage']):g} of the pixels of the region"))
+	elif tool in COVERED and not static:  # the default of the analyses that compare steps (coverage.check_least)
+		facts.append(('Minimum coverage', 'every step kept, whatever the part of the region that it sees'
+		              if coverage.check_least(args.get('min_coverage'))[0] is None else
+		              f'steps left out where the valid pixels are less than {coverage.MIN_COVERAGE:g} of those of the best '
+		              'step of the region'))
+	if tool in COVERED and variables.truthy(args.get('common_pixels')):
+		facts.append(('Common pixels', 'each pixel minus its own mean of the reference (of all the years, in the trends) before '
+		                               'averaging the region, plus the mean of the region'))
 	other = _entry(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'),
 	               args.get('other_collection')) \
 		if tool == 'time_series' and is_profile(args) and not static else None

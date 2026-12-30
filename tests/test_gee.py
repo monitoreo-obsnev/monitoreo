@@ -26,6 +26,7 @@ TWO = {'geojson': {'type': 'FeatureCollection', 'features': [
 	{'type': 'Feature', 'properties': {'name': 'east'}, 'geometry': {'type': 'Polygon', 'coordinates': [[[-3.56, 36.86], [-3.50, 36.86], [-3.50, 36.93], [-3.56, 36.93], [-3.56, 36.86]]]}},
 ]}}
 SIERRA_BERMEJA = {'bbox': [-5.23, 36.47, -5.10, 36.57]}  # fire of September 2021
+BAZA = {'bbox': [-2.95, 37.28, -2.75, 37.40]}  # Sierra de Baza: a single image of Landsat 5 in the summer of 2008, none in 2011
 LAGUNAS = {'bbox': [-3.40, 37.03, -3.33, 37.07]}  # the glacial lakes of Sierra Nevada, below the Mulhacén
 
 ABOVE_800 = {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'ref': 106, 'min': 800}  # where: the app takes the ref
@@ -39,6 +40,7 @@ COAST = {'bbox': [-4.6, 36.2, -4.0, 36.75]}  # the coast of Málaga, in the sea 
 CHLA = {'ref': 17, 'period': ['2003-01-01', '2025-12-31'], 'season': ['02-01', '04-30']}
 
 NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
+LSWI = {'ref': 3, 'period': ['2005-01-01', '2013-12-31'], 'season': ['07-01', '08-31'], 'metric': 'median'}
 CASES = {
 	# what measures water, without quality: its filter of water is off, and the Chl-a of Sentinel-2 has data only on water
 	'series_chla_s2_bay_of_malaga': {'kind': 'series', 'region': {'bbox': [-4.45, 36.66, -4.35, 36.74]}, 'step': 'monthly',
@@ -252,6 +254,21 @@ CASES = {
 	                      'spec': dict(CHLA, period=['2021-01-01', '2022-12-31'], season=None)},
 	'trends_chla_gap': {'kind': 'trends', 'region': COAST, 'step': 'annual', 'metric': 'mean', 'stat': 'mean',
 	                    'spec': dict(CHLA, period=['2018-01-01', '2024-12-31'], season=None)},
+	# the steps that see a part of the region (coverage.seen_in_part), the images of Landsat 7 only in them (quality landsat7
+	# 'fill': variable.filled) and the comparison on common pixels (timeseries.common_reference)
+	'seen_in_part': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median', 'spec': LSWI},
+	'seen_in_part_kept_common': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median', 'spec': LSWI, 'common': True,
+	                             'min_coverage': 0},
+	'seen_in_part_filled': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median',
+	                        'spec': dict(LSWI, quality={'landsat7': 'fill'})},
+	# the Julys, not the whole years: 2008 and 2012; and a region without data in a step
+	'trend_map_july_filled': {'kind': 'trend_image', 'region': BAZA, 'step': 'monthly', 'part': 7, 'metric': 'median',
+	                          'spec': dict(LSWI, quality={'landsat7': 'fill'}, season=None)},
+	'gaps_landsat': {'kind': 'gaps', 'region': BAZA, 'step': 'annual', 'metric': 'median', 'spec': LSWI},
+	'trends_common': {'kind': 'trends', 'region': BAZA, 'step': 'annual', 'metric': 'median', 'stat': 'mean', 'common': True,
+	                  'spec': LSWI},
+	'compare_common': {'kind': 'compare', 'region': BAZA, 'step': 'annual', 'metric': 'median', 'stat': 'mean', 'common': True,
+	                   'other': ['2013-01-01', '2015-12-31'], 'spec': LSWI},
 	'burn_severity': {'kind': 'burn', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	                  'spec': {'ref': 102, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
 	'burn_rbr': {'kind': 'burn_rbr', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
@@ -359,13 +376,21 @@ def python(c):
 		out = services.time_series(region, start=start, end=end, step=c['step'], stat=c['stat'],
 		                           **dict(_spec_args(s), metric=c['metric']))
 		return {'rows': out['rows'], 'scale': out['scale']}
+	if c['kind'] == 'seen_in_part':
+		out = services.anomalies(region, start=start, end=end, step='annual', min_coverage=c.get('min_coverage'),
+		                         common_pixels=c.get('common', False), **dict(_spec_args(s), metric=c['metric']))
+		reference = 'the steps inside the reference', 'the reference has'  # the app writes them in its panel
+		return {'rows': out['rows'], 'partial_steps': out.get('partial_steps', []),
+		        'warnings': [w for w in out['warnings'] if not w.startswith(reference)]}
 	if c['kind'] == 'trends':
 		out = services.trend_table(region, start=start, end=end, step=c['step'], stat=c['stat'],
+		                           common_pixels=c.get('common', False),
 		                           **dict(_spec_args(s), metric=c['metric']))
 		return {'rows': out['rows'], 'yearly': out['yearly']}
 	if c['kind'] == 'compare':
 		out = services.compare_series(region, start=start, end=end, other_start=c['other'][0],
 		                              other_end=c['other'][1], step=c['step'], stat=c['stat'],
+		                              common_pixels=c.get('common', False),
 		                              **dict(_spec_args(s), metric=c['metric']))
 		return {'profile': out['profile']}
 	if c['kind'] == 'burn':
@@ -406,6 +431,7 @@ def python(c):
 			found = services._gaps(spec, geom, services.timeseries.bins(spec, c['step']), c['metric'])
 		return {'steps': sorted(found), 'warnings': list(notes.warnings)}
 	if c['kind'] == 'trend_image':
+		variables.filled(spec, geom, [(a, b) for p, _, a, b in trends.seasonal_bins(spec, c['step']) if p == c['part']])  # _gaps
 		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], c.get('min_years'))
 		return img.reduceRegion(ee.Reducer.mean(), geom, native, bestEffort=True).getInfo()
 	if c['kind'] == 'changes':

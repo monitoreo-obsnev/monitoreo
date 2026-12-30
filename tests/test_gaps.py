@@ -223,9 +223,14 @@ def test_the_z_star_is_without_the_years_left_out():
 
 def test_the_gaps_of_a_map_are_counted_only_with_a_calendar(monkeypatch):
 	monkeypatch.setattr(services.variables, 'step_counts', lambda *a: pytest.fail('asked Earth Engine'))
+	assert services._gaps(_spec(metric='count'), None, [_year(2019)], 'count') == set()  # a count is no gap
+	# without a calendar (Landsat, Sentinel-2), the images over the region: a year may have none (issue 485)
+	monkeypatch.setattr(services.variables, 'step_counts', lambda spec, region, steps: {a: 0 if a[:4] == '2011' else 20 for a, _ in steps})
 	spec = _spec('NDVI', 'Landsat', ('2011-01-01', '2014-12-31'))
-	with pytest.warns(coverage.GapWarning, match='of its 366 days'):
-		assert '2012-01-01' in services._gaps(spec, None, [_year(y) for y in range(2011, 2015)], 'mean')
+	with pytest.warns(coverage.GapWarning) as found:
+		assert {'2011-01-01', '2012-01-01'} <= services._gaps(spec, None, [_year(y) for y in range(2011, 2015)], 'mean')
+	text = ' '.join(str(w.message) for w in found)
+	assert 'of its 366 days' in text and 'no images over the region in 1 step, which has no value: 2011-01-01' in text
 	assert services._gaps(_spec('NDVI', 'Sentinel-2', ('2019-01-01', '2020-12-31')), None, [_year(2019)], 'mean') == set()
 
 

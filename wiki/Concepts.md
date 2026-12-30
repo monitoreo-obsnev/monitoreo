@@ -2147,6 +2147,7 @@ quality={'water': 'permanent'}                # the permanent water of the JRC, 
 quality={'water': 'qa'}                       # the water flagged in each image (the default of most variables; also in the burn severity)
 quality={'harmonize': False}                  # Landsat 5 and 7 as they are, not as Landsat 8 and 9 (see below)
 quality={'landsat7': True}                    # Landsat 7 after 2003 too, with its stripes (see below)
+quality={'landsat7': 'fill'}                  # only in the steps that the others see on less than 80 % of the region
 ```
 
 - Sentinel-2 clouds are removed with [Cloud Score+](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_CLOUD_SCORE_PLUS_V1_S2_HARMONIZED)
@@ -2226,20 +2227,61 @@ quality={'landsat7': True}                    # Landsat 7 after 2003 too, with i
   With `{'landsat7': 'gap'}` (command line `--landsat7-gap`; in QGIS and the Earth Engine app, also the check box
   **Only in the gap between Landsat 5 and 8**), only its images of 2011-11-18 to 2013-03-17, when Landsat 5 had
   stopped its regular acquisitions and Landsat 8 had not begun: the series of the other years keep Landsat 5, 8 and 9
-  alone. Every result with images of Landsat 7 after 2003-05-31 warns of their stripes and of their days, and cites
+  alone. With `{'landsat7': 'fill'}` (`--landsat7-fill`; in QGIS, the check box **Only in the steps with few images**),
+  only in the steps (years, seasons, months) that Landsat 5, 8 and 9 see on less than 80 % of what the best step of the
+  region sees, whatever the year, and as long as Landsat 7 sees more (in a map of a single step, on less than 80 % of the whole region): the real gap of Landsat is not only that of 2012,
+  as Landsat 5 took few images in some summers. In the pine woods of the Sierra de Baza (July and August) it fills 2008
+  (from 49 to 100 %), 2012 (from 0 to 100 %) and 2011 (from 0 to 18 %, then left out for its coverage), and the other
+  years do not change. The result says which steps it filled and by how much. It costs one more request to Earth Engine,
+  for the coverage of each step, and the steps chosen depend on the region: `gap` gives the same images in all of them.
+  Every result with images of Landsat 7 after 2003-05-31 warns of their stripes and of their days, and cites
   [Roy et al. (2016)](https://doi.org/10.1016/j.rse.2015.12.024), who compared the reflectance and the NDVI of ETM+
   (Landsat 7) and OLI (Landsat 8): they are not the same, so harmonize them where it applies (on by default).
-- **Minimum coverage** of the time series, their comparison, the trend table and the export of the series
-  (`min_coverage`, a fraction, e.g. 0.5): a step (a month, a year) whose valid pixels, after the pixel filters, are
-  less than that fraction of the pixels of the region has no value. The rows (and the CSV) always have the coverage of
-  each step (`coverage`, from 0 to 1), and the charts of the series, the days of the year, the trends and the anomalies
-  draw **hollow** the points (or the bars) with data on less than half of the region; it is a convention to look at
-  those steps with care, not a statistical test, and in a region with sea or other pixels that never have a value all of
-  them may be hollow. A month with clouds, shadow or snow over most of the region gives the value of the few pixels left, which can
-  be far from that of the region. In the command line, `--min-coverage 0.5`; in QGIS and the Earth Engine app, the
-  check box of 50 %. The pixels of the region are those that the conditions of **where** and the land cover mask
-  keep: pixels that never have a value (a lake with the water filter) lower the coverage of every step, so leave them
-  out with a condition, or lower the fraction. A condition of where on Landsat in 2012-2013 needs its own `landsat7`.
+- **Steps that see only part of the region** (since package 0.3.171). A year with a single image, or a month with clouds
+  or snow, has the value of the pixels seen, and those pixels are not a random sample: they may be the driest or the
+  greenest ones. In the pine woods of the Sierra de Baza, July and August 2008 have a single image of Landsat 5, which
+  sees 49 % of the pines, the wetter half: the LSWI of the region came out as 0.081 (z = +0.68), a wet year; with the
+  whole region seen by Landsat 7 it is 0.047 (z = −1.2), a dry one. So:
+  - `anomalies`, `trend_table`, `compare_series` and `recovery_metrics` **leave out** the steps with data on less than
+    80 % of what the **best step** of each region sees, with a warning that names them and their coverage. They are
+    compared with the best step, not with all the pixels, so that the sea, the water or the shadow, which never have
+    data, do not count.
+  - `time_series` keeps them and **only warns**: do not compare their value with the others.
+  - `partial_steps`, in the answer, has the list: region, step, coverage, images, satellites and whether it was left out.
+  - A step **without any image over the region** is always named, also in the maps of the trend and of the comparison,
+    even if the collection has images of other places on those days. With several regions, the warning says which one has
+    no data in each step. Two regions of the same name are numbered: `Baza`, `Baza (2)`.
+  - Where a pixel without data may be a result and not a gap (the snow melt-out day, SMOD; the burn date, BURNDATE; the
+    water of each image, the Chl-a of Sentinel-2, which shrinks with the reservoir in a dry year; the
+    statistic `count`; the data by their ID), nothing is left out: only the warning.
+
+  `min_coverage` changes the threshold: a number is a fraction of **all** the pixels of the region (e.g. 0.5), and 0 keeps
+  every step. In the command line, `--min-coverage`; in QGIS and the Earth Engine app, **Minimum coverage**; the field app
+  takes the default. In the time series and their export, with a number, the steps below it have no value. The pixels of
+  the region are those that the conditions of **where** and the land cover mask keep. A condition of where on Landsat in
+  2012-2013 needs its own `landsat7`.
+
+  **The 80 % is a convention of MonitorEO, not a statistical test**, and it is demanding with short steps in mountains. In
+  a test with the monthly mean NDVI (30 December 2026) it left out 64 % of the months with a value of Landsat in the
+  high Sierra Nevada, 88 % in Picos de Europa and 22 % in Doñana (2003-2024), and with Sentinel-2 (2018-2024) 33, 26 and
+  5 %; with one value a year of Landsat, 5, 33 and 0 %. When it takes more than half of the steps, the warning says so:
+  use a longer step (one value a year, with a season), a smaller coverage or the common pixels. The results of these
+  analyses change from those of earlier versions, which `min_coverage=0` repeats (except those of an annual
+  recovery with years without a value: see Recovery).
+- **Common pixels** (`common_pixels`, off; `--common-pixels`, **Compare common pixels**): another way to compare steps that
+  see different parts, in the same four analyses. From each pixel **its own mean** is subtracted, that of the steps of
+  the reference of the same part of the year (in the trends, of all the years), the region is averaged, and the regional
+  mean of those means is added back. So a step that sees only the wet part of the woods is compared with that part. It is
+  the anomaly method of the temperature series with gaps ([Jones, 1994](https://doi.org/10.1175/1520-0442(1994)007%3C1794:HSATVA%3E2.0.CO;2)). A
+  pixel needs a value in half of the steps of the reference. Only with the mean of the region (`stat='mean'`) and steps
+  of 16 days, a month or a year. It does not turn off the filter of coverage: to keep the steps in part, give
+  `min_coverage=0`. **It corrects which pixels are seen, not what is not seen**: in Baza, 2008 goes from 0.081 to 0.064
+  (z = −0.23), in the right direction but far from the 0.047 of the whole region, because the half that was not seen dried
+  more. If there are images, filling (`fill`) is better than correcting.
+- **Hollow points**: the rows (and the CSV) always have the coverage of each step (`coverage`, from 0 to 1), and the
+  charts of the series, the days of the year, the trends and the anomalies draw **hollow** the points (or the bars) with
+  data on less than half of the region; it is a convention to look at those steps with care, and in a region with sea or
+  other pixels that never have a value all of them may be hollow.
 - **How many images a period has** (`image_count` in Python and the MCP server, `monitoreo count` in the command line,
   `mo_image_count()` in R; the assistant asks for it by itself): for each year, month or 16 days of a period, the
   **images** of the step over the region (`n_images`), the **valid observations per pixel** after the pixel filters
@@ -3233,7 +3275,9 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
 
 - **The series**: the time series of the variable over the **affected area** from a few years before the event to
   today (monthly is the best; 16 days or annual), its steps without value filled by linear interpolation (`gaps` says
-  their share), decomposed with a robust **STL** (Cleveland et al. 1990; MonitorEO computes it with its own code, the
+  their share; a filled year is not an observation: in an annual series, and in the maps of the recovery, it is neither
+  in the reference nor the first year after the event, and without that first year **there is no impact**, instead of one
+  invented between the year before and the next one), decomposed with a robust **STL** (Cleveland et al. 1990; MonitorEO computes it with its own code, the
   same as statsmodels) into seasonality, trend and remainder. **STL is fitted apart before the event and after it**
   (from the step that holds it): a single fit smooths the trend over a window of 13 months, so that a sudden fall
   spreads over it and the trend begins to fall some months before the fire (in a fire of September 2022 in the south

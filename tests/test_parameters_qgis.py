@@ -253,11 +253,11 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.topographic = _Check(False)  # the topographic correction: off by default
 	p.snow_ndsi = _Check(False)  # the snow by its NDSI: off by default
 	# Landsat 5 and 7 as 8 and 9: on by default (sensors.OPTIONS); Landsat 7 after 2003: off
-	p.harmonize, p.landsat7, p.landsat7_gap = _Check(True), _Check(False), _Check(False)
+	p.harmonize, p.landsat7, p.landsat7_gap, p.landsat7_fill = _Check(True), _Check(False), _Check(False), _Check(False)
 	# the view zenith angle of the daily NDWI and LSWI of MODIS: checked, 40 degrees, greyed out for the others
 	p.view_zenith, p.view_zenith_degrees = _Check(True), _Spin(float(sensors.VIEW_ZENITH_DEFAULT))
 	p.view_zenith.enabled = False
-	p.min_coverage = _Check(False)  # the minimum coverage of the steps of the series: off
+	p.min_coverage, p.common_pixels = _Combo(d.MIN_COVERAGE), _Check(False)  # as each analysis, not on common pixels
 	# the control ring of the series and the recovery: off, 150 m off the region, 1500 m wide
 	p.ring_on, p.ring_gap, p.ring_width = _Check(False), _Spin(150.0), _Spin(1500.0)
 	p.ring_exclude = _Text('')  # and nothing left out of it
@@ -1131,14 +1131,29 @@ def test_the_landsat_options_and_the_minimum_coverage(plugin, monkeypatch, tmp_p
 	panel.landsat7_gap.setChecked(False)
 	assert panel.put_quality(gap, True, 'quality') == [] and panel.landsat7.isChecked() and panel.landsat7_gap.isChecked()
 	assert panel.put_quality(quality, True, 'quality') == [] and not panel.landsat7_gap.isChecked()
+	panel.landsat7_fill.setChecked(True)  # only the steps with few images (issue 485)
+	assert panel.quality_args()['landsat7'] == 'fill'
+	_, fields, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'landsat7': 'fill'}))
+	assert fields['quality']['value']['filters']['landsat7'] == 'fill' and not reports
+	panel.landsat7_fill.setChecked(False)
+	assert panel.put_quality(fields['quality']['value'], True, 'quality') == [] and panel.landsat7_fill.isChecked()
+	assert not panel.landsat7_gap.isChecked()
+	assert panel.put_quality(quality, True, 'quality') == [] and not panel.landsat7_fill.isChecked()
 	_, _, reports = plugin.dock.panel_fields('map_layer', dict(args, quality={'landsat7': 'gaps'}))
 	assert [r['name'] for r in reports] == ['quality.landsat7']
-	panel.min_coverage.setChecked(True)
-	assert panel.coverage_args() == {'min_coverage': plugin.dock.MIN_COVERAGE == 0.5 and 0.5}
-	for analysis in ('time_series', 'compare_series', 'trend_table', 'time_series_to_drive'):
-		extra = {'other_start': '2021-01-01', 'other_end': '2021-12-31'} if analysis == 'compare_series' else {}
-		_, fields, reports = plugin.dock.panel_fields(analysis, dict(args, min_coverage=0.5, **extra))
-		assert fields['min_coverage']['value'] is True and not [r for r in reports if 'coverage' in r['name']], analysis
+	assert panel.coverage_args() == panel.coverage_args(common=True) == {}  # the default of each analysis
+	panel.common_pixels.setChecked(True)
+	assert panel.coverage_args() == {} and panel.coverage_args(common=True) == {'common_pixels': True}
+	for given in (0.5, 0.8, 0, None):
+		panel.put_min_coverage(given, True, 'min_coverage')
+		assert panel.coverage_args() == ({} if given is None else {'min_coverage': given})
+		for analysis in ('time_series', 'compare_series', 'trend_table', 'time_series_to_drive', 'anomalies'):
+			extra = {'other_start': '2021-01-01', 'other_end': '2021-12-31'} if analysis == 'compare_series' else {}
+			_, fields, reports = plugin.dock.panel_fields(analysis, dict(args, min_coverage=given, **extra))
+			assert fields['min_coverage']['value'] == given and not [r for r in reports if 'coverage' in r['name']], analysis
+	_, fields, reports = plugin.dock.panel_fields('trend_table', dict(args, common_pixels=True))
+	assert fields['common_pixels']['value'] is True and not reports
+	assert 'common_pixels' not in plugin.dock.panel_fields('time_series', args)[1]
 	_, _, reports = plugin.dock.panel_fields('time_series', dict(args, min_coverage=0.3))
 	assert [r['name'] for r in reports if 'coverage' in r['name']] == ['min_coverage']
 	# not given: the default (checked), without a report for a variable that cannot have it (Sentinel-2)

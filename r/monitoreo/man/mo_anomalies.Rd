@@ -24,7 +24,8 @@ mo_anomalies(
   chart = NULL,
   collection = NULL,
   band = NULL,
-  where = NULL
+  where = NULL,
+  common_pixels = FALSE
 )
 }
 \arguments{
@@ -99,7 +100,8 @@ and snow);
 \code{list(harmonize = FALSE)} turns it off (a result with values of Landsat 5 or 7 and of Landsat 8 or 9 not
 harmonized, turned off or of a variable that cannot have it, gives a warning); \code{list(landsat7 = TRUE)}: Landsat 7 also after 2003-05-31, with the stripes of the
 failure of its scan line corrector, which fills 2012-05-05 to 2013-03-18; \code{list(landsat7 = "gap")} only its
-images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8; off by default, for Landsat.
+images of 2011-11-18 to 2013-03-17, the gap between Landsat 5 and 8, and \code{list(landsat7 = "fill")} only those
+of the steps that Landsat 5, 8 and 9 see on less than 80 \% of the region; off by default, for Landsat.
 \code{list(view_zenith = 40)}: the daily surface reflectance of MODIS (the NDWI and LSWI with
 \code{collection = "MODIS/061/MOD09GA"} or \code{"MODIS/061/MYD09GA"}, the RdNBR and the cloud frequency CF of
 MODIS) keeps only the pixels seen at that view zenith angle (degrees) or less; 40 by default, \code{FALSE} for no
@@ -107,7 +109,9 @@ limit.}
 
 \item{scale}{pixel size of the statistics in metres (default: automatic).}
 
-\item{min_coverage}{optional minimum coverage of the steps (see \code{mo_time_series()}).}
+\item{min_coverage}{the smallest coverage of a step, as a fraction of the pixels of the region. By default
+(\code{NULL}), the steps that see less than 80 \% of what the best step sees are left out, with a warning that names
+them (attribute partial_steps); 0 keeps every step.}
 
 \item{csv}{optional path of a CSV file of the steps (the episodes go to \code{<csv>_episodes.csv}).}
 
@@ -144,6 +148,11 @@ forest of CORINE, \code{classes = 312}: its trees include the transitional woodl
 categorical layer (\code{"ECOREGION"} or \code{"BIOME"}, sensor \code{"RESOLVE"}) keeps the pixels of some
 classes (\code{classes}) or leaves them out (\code{exclude}), by their codes (\code{mo_classes()}), e.g. only the
 Mediterranean biome: \code{list(list(variable = "BIOME", sensor = "RESOLVE", classes = list(12)))}.}
+
+\item{common_pixels}{\code{TRUE} to compare common pixels: from each pixel its own mean of the reference (in the
+trends, of all the years) is subtracted before the region is averaged, and the mean of the region is added back, so
+that a step that sees only part of the region is compared with that same part. Only with \code{stat = "mean"}, not
+with daily steps.}
 }
 \value{
 A data.frame with a row per step and feature (region, date, value, reference_mean, reference_std,

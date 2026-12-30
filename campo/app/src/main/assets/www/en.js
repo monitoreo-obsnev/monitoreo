@@ -278,6 +278,7 @@ window.CAMPO_EN = {
  "Armonizar Landsat 5 y 7 con Landsat 8 y 9": "Harmonize Landsat 5 and 7 with Landsat 8 and 9",
  "Landsat 7 después de 2003": "Landsat 7 after 2003",
  "solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)": "only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)",
+ "solo en los pasos con pocas imágenes (las demás ven menos del 80 % de la región)": "only in the steps with few images (the others see less than 80 % of the region)",
  "sí (con franjas sin datos)": "yes (with stripes without data)",
  "capa fija": "fixed layer",
  "{0} solo tiene la métrica {1}: se calcula con ella, no con {2}": "{0} has only the metric {1}: it is computed with it, not with {2}",

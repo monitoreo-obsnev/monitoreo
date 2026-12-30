@@ -251,7 +251,7 @@ def check_min_coverage(min_coverage):
 
 
 def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, steps=None, crs=None, tile_scale=4,
-          min_coverage=None, coverage=False, pixel=None):
+          min_coverage=None, coverage=False, pixel=None, common=None):
 	"""ee.FeatureCollection with a row (region, date, value, n_pixels, n_images) per step of STEPS (default: all
 	the steps of the period) and region of REGIONS (an ee.FeatureCollection with a 'name' property), computed on
 	pixels of SCALE metres in CRS (default: that of region_crs, the UTM zone of the regions). The steps are reduced
@@ -261,7 +261,8 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	it without a minimum (image_count). Coarse data at their resolution are reduced on pixels of PIXEL metres (default:
 	that of fine_pixel for the regions), and n_pixels is about their area in pixels of the data (data_pixels). The rows of
 	a sum whose pixel filters take images out (variable.filtered_sum) also have observed: the fraction of the images of
-	each pixel that it adds, their mean over the region (see coverage.mark_partial)."""
+	each pixel that it adds, their mean over the region (see coverage.mark_partial). COMMON (see common_reference): each pixel
+	minus its own mean of the reference, plus the mean of those of the region."""
 	min_coverage = check_min_coverage(min_coverage)
 	coverage = bool(coverage) or min_coverage is not None
 	if variable.kind(spec) == 'image':
@@ -275,6 +276,7 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 		pixel = pixel or fine_pixel(scale, areas.max_area(regions))
 	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {'scale': pixel if fine else scale, 'crs': crs}
 	spec = variable.with_metric(spec, metric)
+	variable.filled(spec, regions, steps, step)
 	col = variable.collection(spec, geom, scale)
 	composite.check_metric(metric)
 	variable.check_step(spec, step, metric)  # the snow melt-out day, the GPP: one per year
@@ -284,8 +286,16 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	out = _stat_name(stat)
 	steps = steps if steps is not None else bins(spec, step, geom)
 	bands = [f's{i}' for i in range(len(steps))]
-	img = ee.Image.cat([variable.step_image(spec, col, a, b).rename(band)
-	                    for band, (a, b) in zip(bands, steps)])
+	images = [variable.step_image(spec, col, a, b) for a, b in steps]
+	if common:
+		used = list(dict.fromkeys(common['part_of'][a] for a, _ in steps))
+		own = {p: _own_mean(common, p, regions, geom, scale) for p in used}
+		images = [i.subtract(own[common['part_of'][a]]) for i, (a, _) in zip(images, steps)]
+		# their mean over the region, a property of each feature, on all the pixels that have one
+		regions = ee.Image.cat([own[p].rename(f'own{k}') for k, p in enumerate(used)] + [
+			ee.Image(1).rename('own')]).reduceRegions(collection=regions, reducer=ee.Reducer.mean(), **grid,
+		                                          tileScale=tile_scale)
+	img = ee.Image.cat([i.rename(band) for i, band in zip(images, bands)])
 	days = variable.sum_days(spec)  # images of several days: those with some of them in the step
 	n_images = ee.List([(composite.sharing(col, a, b, days) if days else col.filterDate(a, b)).size() for a, b in steps])
 	every = variable.unfiltered(spec, geom, scale)
@@ -323,6 +333,10 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	def row(f, i, p, a):
 		n = pixels_of(f.get(counted[i]))
 		value = n if only_count else composite.ee_value_of(f, stat, out, p)
+		if common:  # back to the unit and the level of the variable
+			level = f.get(f"own{used.index(common['part_of'][a])}")
+			value = ee.Algorithms.If(ee.Algorithms.IsEqual(value, None), None, ee.Algorithms.If(
+				ee.Algorithms.IsEqual(level, None), None, ee.Number(value).add(level)))
 		if fine and str(stat).strip().lower() == 'sum':  # over the pixels of the data, not over the finer ones
 			value = ee.Algorithms.If(value, ee.Number(value).multiply((pixel / scale) ** 2), value)
 		props = {'region': f.get('name'), 'date': a, 'value': value, 'n_pixels': n,
@@ -345,20 +359,63 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	return stats.map(rows).flatten()
 
 
+def common_reference(spec, steps, reference, part_of):
+	"""What table and series need to compare the steps on common pixels (common): each pixel minus its own mean of the
+	METRIC of the steps of the REFERENCE ([(first day, day after the last)], of the period of SPEC) of the same part of
+	the year, before the mean of the region, plus the mean over the region of those means. So a step that sees only the
+	wettest part of a forest is compared with that part, not with the whole forest: the anomaly method of the climate
+	series with gaps (Jones 1994, https://doi.org/10.1175/1520-0442(1994)007<1794:HSATVA>2.0.CO;2). STEPS: all those of the
+	series; PART_OF: {first day of a step: its part of the year}. A pixel needs a value in half of the steps of the reference
+	(rounded up) of its part. ValueError if a part of the year of the series has none in the reference."""
+	by = {}
+	for a, b in reference:
+		by.setdefault(part_of[a], []).append((a, b))
+	missing = sorted({a for a, _ in steps if part_of[a] not in by})
+	if missing:
+		raise ValueError(f'common_pixels: the reference has no step of the part of the year of {missing[0]}, so its pixels '
+		                 'have no mean to compare with: give a longer reference')
+	return {'spec': spec, 'reference': by, 'part_of': part_of}
+
+
+def check_common(common_pixels, stat, metric=None, step=None):
+	"""Whether COMMON_PIXELS is asked, after checking that the statistics allow it (without Earth Engine)."""
+	if not variable.truthy(common_pixels, 'common_pixels'):
+		return False
+	if str(stat).strip().lower() != 'mean':
+		raise ValueError(f'common_pixels compares the mean of the region (stat mean), not its {stat}: the {stat} of the '
+		                 'differences of the pixels is not a difference of the values of the region')
+	if step == 'daily':
+		raise ValueError('common_pixels needs steps of 16 days, a month or a year: the mean of each pixel on each calendar day '
+		                 'has too few images')
+	return True
+
+
+def _own_mean(common, part, regions, geom, scale):
+	"""The mean on each pixel of the steps of the reference of COMMON (common_reference) of PART of the year."""
+	spec, spans = common['spec'], common['reference'][part]
+	col = variable.collection(spec, geom, scale)
+	every = variable.unfiltered(spec, geom, scale)
+	means = ee.ImageCollection([variable.step_image(spec, col, a, b, every, gaps=True) for a, b in spans])
+	return means.mean().updateMask(means.count().gte(math.ceil(len(spans) / 2)))
+
+
 def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None,
-           min_coverage=None, coverage=False):
+           min_coverage=None, coverage=False, common=None):
 	"""Rows [{region, date, value, n_pixels, n_images}] of the time series, sorted by region and date, and the scale
 	used. STEPS: [(first day, day after the last)] instead of the steps of STEP. The steps are requested in blocks of
 	at most MAX_ROWS rows; PROGRESS(done, total) is called after each. With MIN_COVERAGE, also coverage in each row, and
 	no value in the steps below it (see table); with COVERAGE, coverage without a minimum. A region of few pixels of
 	coarse data gives a warning (few_pixels), and so do the steps without data of the aerosols of MODIS (dust_warning,
-	which needs the coverage)."""
+	which needs the coverage). COMMON: see common_reference."""
 	min_coverage = check_min_coverage(min_coverage)
 	coverage = bool(coverage) or is_aerosols(spec)
 	geom = regions.geometry()
 	scale = scale or auto_scale(spec, regions)
 	crs = region_crs(regions)
 	steps = steps if steps is not None else bins(spec, step, geom)
+	variable.filled(spec, regions, steps, step)  # with all the steps, before their blocks
+	if common:
+		common['spec'] = variable.with_metric(common['spec'], metric)
 	n_regions = max(regions.size().getInfo(), 1)
 	block = max(1, min(MAX_ROWS // n_regions, MAX_STEPS))
 	# the pixel of coarse data, once for all the requests (it asks Earth Engine for the area of the regions)
@@ -366,7 +423,7 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 	rows = []
 	for i in range(0, len(steps), block):
 		rows += _fetch(spec, regions, step, metric, stat, scale, steps[i:i + block], crs, min_coverage=min_coverage,
-		               coverage=coverage, **fine)
+		               coverage=coverage, **fine, **({'common': common} if common else {}))
 		if progress:
 			progress(min(i + block, len(steps)), len(steps))
 	for r in rows:
@@ -382,7 +439,7 @@ def series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None
 
 
 def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_coverage=None, coverage=False,
-           pixel=None):
+           pixel=None, common=None):
 	"""Rows of the STEPS: the request is split in two when Earth Engine has too many aggregations at the same time
 	or runs out of memory or time, and repeated (after 5, 10, 20 s) when it is busy."""
 	for attempt in range(retries):
@@ -390,7 +447,8 @@ def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_
 			covered = coverage or min_coverage is not None
 			fc = table(spec, regions, step, metric, stat, scale, steps, crs,
 			           **({'min_coverage': min_coverage} if min_coverage is not None else {}),
-			           **({'coverage': True} if coverage else {}), **({'pixel': pixel} if pixel else {}))
+			           **({'coverage': True} if coverage else {}), **({'pixel': pixel} if pixel else {}),
+			           **({'common': common} if common else {}))
 			# Earth Engine leaves out the null properties: a step without images (e.g. Landsat in 2012) has no value
 			blank = {'value': None, 'n_pixels': 0, **({'coverage': 0} if covered else {})}
 			return [{**blank, **f['properties']} for f in fc.getInfo()['features']]
@@ -399,9 +457,9 @@ def _fetch(spec, regions, step, metric, stat, scale, steps, crs, retries=4, min_
 			if any(s in msg for s in SPLIT_ERRORS) and len(steps) > 1:
 				half = len(steps) // 2
 				return (_fetch(spec, regions, step, metric, stat, scale, steps[:half], crs, retries, min_coverage, coverage,
-				               pixel)
+				               pixel, common)
 				        + _fetch(spec, regions, step, metric, stat, scale, steps[half:], crs, retries, min_coverage,
-				                 coverage, pixel))
+				                 coverage, pixel, common))
 			if attempt == retries - 1 or not any(s in msg for s in SPLIT_ERRORS + RETRY_ERRORS):
 				raise
 		time.sleep(2 ** attempt * 5)

@@ -384,6 +384,25 @@ assert dock.trend_deseasonalize.isEnabled()
 dock.trend_deseasonalize.setChecked(True)
 call = roundtrip('trend_table', lambda: dock.trend_deseasonalize.setChecked(False))
 assert call[1]['deseasonalize'] is True
+# the smallest coverage of the steps, the common pixels, and Landsat 7 only in the steps with few images or in the gap
+i = [v for _, v in sys.modules[type(dock).__module__].MIN_COVERAGE].index(0)
+dock.min_coverage.setCurrentIndex(i)
+dock.common_pixels.setChecked(True)
+call = roundtrip('trend_table', lambda: (dock.min_coverage.setCurrentIndex(0), dock.common_pixels.setChecked(False)))
+assert call[1]['min_coverage'] == 0 and call[1]['common_pixels'] is True
+dock.min_coverage.setCurrentIndex(0)
+dock.common_pixels.setChecked(False)
+assert not {'min_coverage', 'common_pixels'} & set(dock.call_of('trend_table')[1])
+seen = dock.landsat7.isEnabled()
+for box in (dock.landsat7, dock.landsat7_gap, dock.landsat7_fill):
+	box.setEnabled(True)
+	box.setChecked(True)
+assert dock.landsat7_fill.isChecked() and not dock.landsat7_gap.isChecked()  # one or the other
+dock.landsat7_gap.setChecked(True)
+assert not dock.landsat7_fill.isChecked()
+for box in (dock.landsat7_gap, dock.landsat7_fill, dock.landsat7):
+	box.setChecked(False)
+	box.setEnabled(seen and box is dock.landsat7)
 pick(dock.trend_step, 'monthly')
 assert not dock.trend_deseasonalize.isEnabled() and 'deseasonalize' not in dock.call_of('trend_table')[1]
 dock.trend_deseasonalize.setChecked(False)

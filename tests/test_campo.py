@@ -745,7 +745,7 @@ def test_burndate_its_metric_its_years_and_dates_and_the_options_of_landsat():
 	assert re.search(r"var BURNDATE_YEARS = '([^']*)'", app).group(1) in en
 	ai = read(WWW, 'ai.js')
 	assert "metric: a.metrica," in ai and ai.count('armonizar: P_ARM, landsat7: P_L7') == 4
-	assert "landsat7: a.landsat7 === 'all' ? true : a.landsat7 === 'gap' ? 'gap' : false" in ai
+	assert "a.landsat7 === 'gap' || a.landsat7 === 'fill' ? a.landsat7 : false" in ai
 	assert '10. Incendios: BURNDATE' in ai and 'FireCCI51 termina el 2020-12-31' in ai and '11. Landsat' in ai
 
 

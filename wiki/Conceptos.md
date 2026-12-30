@@ -2188,6 +2188,7 @@ quality={'water': 'permanent'}                # el agua permanente del JRC, no l
 quality={'water': 'qa'}                       # el agua marcada en cada imagen (por defecto en casi todas las variables; también en la severidad)
 quality={'harmonize': False}                  # Landsat 5 y 7 tal cual, no como Landsat 8 y 9 (ver abajo)
 quality={'landsat7': True}                    # también Landsat 7 después de 2003, con sus franjas (ver abajo)
+quality={'landsat7': 'fill'}                  # solo en los pasos que los demás ven en menos del 80 % de la región
 ```
 
 - Las nubes de Sentinel-2 se quitan con [Cloud Score+](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_CLOUD_SCORE_PLUS_V1_S2_HARMONIZED)
@@ -2268,22 +2269,60 @@ quality={'landsat7': True}                    # también Landsat 7 después de 2
   de cada paso: úsala con la cobertura mínima. Con `{'landsat7': 'gap'}` (en la línea de órdenes, `--landsat7-gap`; en
   QGIS y en la app de Earth Engine, también la casilla **Only in the gap between Landsat 5 and 8**), solo sus imágenes
   del 2011-11-18 al 2013-03-17, cuando Landsat 5 ya había dejado sus adquisiciones regulares y Landsat 8 no había
-  empezado: las series de los demás años siguen con Landsat 5, 8 y 9 solos. Todo resultado con imágenes de Landsat 7
+  empezado: las series de los demás años siguen con Landsat 5, 8 y 9 solos. Con `{'landsat7': 'fill'}`
+  (`--landsat7-fill`; en QGIS, la casilla **Only in the steps with few images**), solo en los pasos (años, temporadas,
+  meses) que Landsat 5, 8 y 9 ven en menos del 80 % de lo que ve el mejor paso de la región, sea cual sea el año, y
+  siempre que Landsat 7 vea más (en un mapa de un solo paso, en menos del 80 % de la región entera): el hueco real de Landsat no es solo el de 2012, porque Landsat 5 tomó pocas imágenes
+  algunos veranos. En los pinares de la Sierra de Baza (julio y agosto) rellena 2008 (del 49 al 100 %), 2012 (del 0 al
+  100 %) y 2011 (del 0 al 18 %, que después queda fuera por su cobertura), y los demás años no cambian. El resultado
+  dice qué pasos ha rellenado y cuánto. Cuesta una consulta más a Earth Engine, la de la cobertura de cada paso, y los
+  pasos elegidos dependen de la región: `gap` da las mismas imágenes en todas. Todo resultado con imágenes de Landsat 7
   posteriores al 2003-05-31 avisa de sus franjas y de sus días, y cita a
   [Roy et al. (2016)](https://doi.org/10.1016/j.rse.2015.12.024), que compararon la reflectancia y el NDVI de ETM+
   (Landsat 7) y OLI (Landsat 8): no son iguales, así que armonízalas donde se pueda (activado por defecto).
-- **Cobertura mínima** de las series temporales, su comparación, la tabla de tendencias y la exportación de las series
-  (`min_coverage`, una fracción, p. ej. 0,5): un paso (un mes, un año) cuyos píxeles válidos, tras los filtros, son
-  menos que esa fracción de los píxeles de la región se queda sin valor. Las filas (y el CSV) dan siempre la
-  cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de las series, los días del año, las tendencias y las
-  anomalías pintan **huecos** los puntos (o las barras) con datos en menos de la mitad de la región; es un convenio para
-  mirar esos pasos con cuidado, no una prueba estadística, y en una región con mar o con otros píxeles que nunca tienen
-  dato pueden salir huecos todos. Un mes con nubes, sombra o nieve en casi toda la región da el valor de los pocos píxeles que quedan, que
-  puede estar lejos del de la región. En la línea de órdenes, `--min-coverage 0.5`; en QGIS y en la app de Earth
-  Engine, la casilla del 50 %. Los píxeles de la región son los que dejan las condiciones de **where** y la máscara de
-  cubiertas: los píxeles que nunca tienen valor (un lago con el filtro de agua) bajan la cobertura de todos los pasos,
-  así que déjalos fuera con una condición o baja la fracción. Una condición de where sobre Landsat en 2012-2013 necesita
-  su propio `landsat7`.
+- **Pasos que ven solo parte de la región** (desde el paquete 0.3.171). Un año con una sola imagen, o un mes con nubes o
+  nieve, da el valor de los píxeles que se ven, y esos píxeles no son una muestra al azar: pueden ser los más secos o
+  los más verdes. En los pinares de la Sierra de Baza, julio y agosto de 2008 tienen una sola imagen de Landsat 5, que ve
+  el 49 % de los pinos, la mitad más húmeda: el LSWI de la región salía 0,081 (z = +0,68), un año húmedo; con toda la
+  región vista por Landsat 7 es 0,047 (z = −1,2), uno seco. Por eso:
+  - `anomalies`, `trend_table`, `compare_series` y `recovery_metrics` **dejan fuera** los pasos con datos en menos del
+    80 % de lo que ve el **mejor paso** de cada región, con un aviso que los nombra y su cobertura. Se compara con el
+    mejor paso, no con todos los píxeles, para que el mar, el agua o la sombra, que nunca tienen dato, no cuenten.
+  - `time_series` los conserva y **solo avisa**: no compares su valor con el de los demás.
+  - `partial_steps`, en la respuesta, tiene la lista: región, paso, cobertura, imágenes, satélites y si se dejó fuera.
+  - Un paso **sin ninguna imagen sobre la región** se nombra siempre, también en los mapas de tendencia y de
+    comparación, aunque la colección tenga imágenes de otros sitios en esos días. Con varias regiones, el aviso dice
+    cuál se queda sin datos en cada paso. Dos regiones con el mismo nombre se numeran: `Baza`, `Baza (2)`.
+  - Donde un píxel sin dato puede ser un resultado y no un hueco (el día de fusión de la nieve, SMOD; la fecha de
+    incendio, BURNDATE; el agua de cada imagen, la Chl-a de Sentinel-2, que encoge con el embalse en un año seco; el estadístico `count`; los datos por su ID), no se deja nada fuera: solo se avisa.
+
+  `min_coverage` cambia el umbral: un número es una fracción de **todos** los píxeles de la región (p. ej. 0,5), y 0 los
+  conserva todos. En la línea de órdenes, `--min-coverage`; en QGIS y en la app de Earth Engine, **Minimum coverage**; la
+  app de campo usa el valor por defecto. En las series temporales y su exportación, con un número, los pasos por debajo
+  se quedan sin valor. Los píxeles de la región son los que dejan las condiciones de **where** y la máscara de
+  cubiertas. Una condición de where sobre Landsat en 2012-2013 necesita su propio `landsat7`.
+
+  **El 80 % es un convenio de MonitorEO, no una prueba estadística**, y es exigente con los pasos cortos en montaña. En
+  una prueba con el NDVI medio mensual (30 de diciembre de 2026) dejaba fuera el 64 % de los meses con valor de Landsat en
+  la alta Sierra Nevada, el 88 % en Picos de Europa y el 22 % en Doñana (2003-2024), y con Sentinel-2 (2018-2024), el 33,
+  el 26 y el 5 %; con un valor por año de Landsat, el 5, el 33 y el 0 %. Cuando quita más de la mitad de los pasos, el
+  aviso lo dice: usa un paso más largo (un valor por año, con una temporada), una cobertura menor o los píxeles comunes.
+  Los resultados de estos análisis cambian respecto a los de versiones anteriores, que se repiten con `min_coverage=0`
+  (salvo los de una recuperación anual con años sin valor: ver Recuperación).
+- **Píxeles comunes** (`common_pixels`, desactivado; `--common-pixels`, **Compare common pixels**): otra forma de comparar
+  pasos que ven partes distintas, en los mismos cuatro análisis. A cada píxel se le resta **su propia media** en los
+  pasos de la referencia de la misma parte del año (en las tendencias, en todos los años), se promedia la región y se le
+  suma la media regional de esas medias. Así un paso que solo ve la parte húmeda del pinar se compara con esa parte. Es
+  el método de las anomalías de las series de temperatura con huecos
+  ([Jones, 1994](https://doi.org/10.1175/1520-0442(1994)007%3C1794:HSATVA%3E2.0.CO;2)). Un píxel necesita valor en la mitad de los pasos de la referencia.
+  Solo con la media de la región (`stat='mean'`) y pasos de 16 días, mes o año. No quita el filtro de cobertura: para
+  conservar los pasos parciales, dale `min_coverage=0`. **Corrige qué píxeles se ven, no lo que no se ve**: en Baza, 2008
+  pasa de 0,081 a 0,064 (z = −0,23), en la dirección buena pero lejos del 0,047 de la región entera, porque la mitad que
+  no se veía se secó más. Si hay imágenes, rellenar (`fill`) es mejor que corregir.
+- **Puntos huecos**: las filas (y el CSV) dan siempre la cobertura de cada paso (`coverage`, de 0 a 1), y las gráficas de
+  las series, los días del año, las tendencias y las anomalías pintan **huecos** los puntos (o las barras) con datos en
+  menos de la mitad de la región; es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
+  píxeles que nunca tienen dato pueden salir huecos todos.
 - **Cuántas imágenes tiene un periodo** (`image_count` en Python y en el servidor MCP, `monitoreo count` en la línea
   de órdenes, `mo_image_count()` en R; el asistente lo pide por su cuenta): para cada año, mes o 16 días de un periodo,
   las **imágenes** del paso sobre la región (`n_images`), las **observaciones válidas por píxel** tras los filtros
@@ -3287,7 +3326,9 @@ métricas de las trayectorias posincendio de [Marcos et al. (2023)](https://doi.
 
 - **La serie**: la serie temporal de la variable en el **área afectada** desde unos años antes del evento hasta hoy
   (mensual es lo mejor; 16 días o anual), con los pasos sin valor rellenados por interpolación lineal (`gaps` dice qué
-  parte), descompuesta con un **STL** robusto (Cleveland et al. 1990; MonitorEO lo calcula con código propio, igual que
+  parte; un año rellenado no es una observación: en una serie anual, y en los mapas de recuperación, no entra en la
+  referencia ni como primer año tras el evento, y sin ese primer año **no hay impacto**, en vez de uno inventado entre el
+  año anterior y el siguiente), descompuesta con un **STL** robusto (Cleveland et al. 1990; MonitorEO lo calcula con código propio, igual que
   statsmodels) en estacionalidad, tendencia y resto. **El STL se ajusta por separado antes y después del evento**
   (desde el paso que lo contiene): un ajuste único suaviza la tendencia en una ventana de 13 meses, así que una caída
   brusca se reparte en ella y la tendencia empieza a bajar unos meses antes del incendio (en un incendio de septiembre

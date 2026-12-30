@@ -135,12 +135,13 @@ Landsat 7 after 2003: quality {"landsat7": true} also uses the images of Landsat
 corrector (2003-05-31), each with stripes without data (about 22 % of the scene): more images in cloudy places, and
 images from 2012-05-05 to 2013-03-18, between Landsat 5 and Landsat 8 (a period there is an error without it); a
 condition of where on Landsat in those days needs its own quality {"landsat7": true}. "gap": only 2011-11-18 to
-2013-03-17.
-min_coverage of time_series, compare_series, trend_table and export_time_series_to_drive (a fraction, e.g. 0.5): the
-steps whose valid pixels are less than that fraction of the pixels of the region (clouds, shadow, snow, the stripes of
-Landsat 7) have no value; the rows say their coverage. The pixels of the region are those that where and
-exclude_landcover keep: pixels that never have a value (permanent water with the water filter) lower every coverage. Use it when a month of a few clear pixels would give a value far
-from that of the region (mountains with snow or clouds). image_count says, before them, how many images and valid
+2013-03-17. "fill": only in the steps that Landsat 5, 8 and 9 see on less than 80 % of the region.
+Steps that see only part of the region (clouds, few images): anomalies, trend_table, compare_series and
+recovery_metrics leave out those under 80 % of the coverage of the best step, with a warning and partial_steps: tell
+the user; time_series only warns. min_coverage (also export_time_series_to_drive): another fraction, of all the pixels
+that where and exclude_landcover keep; 0 keeps every step. common_pixels true: each pixel minus its own mean of the
+reference before averaging the region, to compare such steps with the same part of the region.
+image_count says, before them, how many images and valid
 observations per pixel each step has (e.g. the summers of Landsat 5 in the 1990s), to choose the period and the step.
 Metrics (of the images of each pixel,
 metric; between the years, interannual) and statistics (over the region: stat of the series, trends and comparisons,
@@ -538,13 +539,21 @@ def _text(obj):
 	return json.dumps(obj, ensure_ascii=False, indent=1, default=str)
 
 
+PARTIAL_LIMIT = 40  # of partial_steps in an answer
+
+
 def _notes(summary, res):
 	"""Put in SUMMARY, the answer of a tool that summarizes its result RES, the data its values come from (data_source)
-	and the warnings of its period (warnings: e.g. it begins before the first image of the data), when RES has
-	them: what the services answer."""
-	for k in ('data_source', 'warnings'):
+	and the warnings of its period (warnings: e.g. it begins before the first image of the data; partial_steps: the
+	steps that see only part of the region), when RES has them: what the services answer."""
+	for k in ('data_source', 'warnings', 'partial_steps'):
 		if res.get(k):
 			summary[k] = res[k]
+	part = summary.get('partial_steps') or []
+	if len(part) > PARTIAL_LIMIT:  # the lowest coverages, in their order
+		low = {id(p) for p in sorted(part, key=lambda p: p['coverage'])[:PARTIAL_LIMIT]}
+		summary['partial_steps'] = [p for p in part if id(p) in low]
+		summary['partial_steps_total'] = len(part)
 
 
 def _preview(res):
@@ -793,9 +802,8 @@ def time_series(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 other_collection: Optional[str] = None):
 	"""Time series of a variable over a region: one value per step ('daily', '16-day', 'monthly', 'annual') and
 	feature of the region, reduced in time with METRIC (mean, median, min, max, std, cv, pN) and over the region with
-	STAT (mean, median, min, max, std, cv, pN; cv: coefficient of variation, 100 * std / mean, in %), with the number
-	of images and of valid pixels of each value. Writes a CSV
-	table and a PNG chart (paths in the answer) and returns the chart. Required: region, start and end, and variable
+	STAT (the same), with the number
+	of images and of valid pixels of each value. CSV and PNG chart. Required: region, start and end, and variable
 	and sensor or collection and band. quality: pixel filters, e.g. {"snow": false} or {"cloud_score": null} (SCL
 	clouds), or {"water": "permanent"} (the permanent water of the JRC instead of that flagged in each image, which takes
 	burned land for water: for a burned area); scale: pixel size of the statistics in metres. doy: a line per year over the days of the year (not with
@@ -1352,6 +1360,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
                      step: str = 'monthly', metric: str = 'mean', stat: str = 'mean',
                      season: Optional[List[str]] = None, quality: Optional[dict] = None, scale: Optional[float] = None,
                      reference_years: int = 3, equilibrium: float = 0.05, min_coverage: Optional[float] = None,
+                     common_pixels: Optional[bool] = None,
                      collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
                      where: Optional[list] = None, ring: Optional[Union[bool, dict]] = None,
                      pairs: Optional[List[List[str]]] = None, placebo: bool = False,
@@ -1376,8 +1385,8 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	res = services.recovery_metrics(region, variable, sensor, start, end, event, step, metric, stat, season=season,
 	                                quality=quality, scale=scale, affected=affected, control=control,
 	                                reference_years=reference_years, equilibrium=equilibrium,
-	                                min_coverage=min_coverage, csv=_out(stem, 'csv'), chart=_out(stem, 'png'),
-	                                where=where, ring=ring, pairs=pairs, placebo=placebo, direction=direction, **source)
+	                                min_coverage=min_coverage, common_pixels=common_pixels,
+	                                csv=_out(stem, 'csv'), chart=_out(stem, 'png'), where=where, ring=ring, pairs=pairs, placebo=placebo, direction=direction, **source)
 	summary = {k: res.get(k) for k in ('title', 'event', 'affected', 'control', 'reference_years', 'equilibrium', 'unit',
 	                                    'scale', 'rows', 'metrics', 'csv', 'chart', 'readme', 'parameters', 'references',
 	                                    'credits', 'manual', 'ring', 'pre_fit', 'gaps', 'control_change', 'placebo',
@@ -1399,6 +1408,7 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
               step: str = 'monthly', metric: str = 'mean', stat: str = 'mean', reference: Optional[List[str]] = None,
               threshold: float = 1.5, min_years: int = 3, season: Optional[List[str]] = None,
               quality: Optional[dict] = None, scale: Optional[float] = None, min_coverage: Optional[float] = None,
+              common_pixels: Optional[bool] = None,
               collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
               where: Optional[list] = None):
 	"""Standardized anomalies (z) of the time series of a variable: each step against the same part of the year in the
@@ -1410,8 +1420,8 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
 	stem = _stem('anomalies', _data(variable, sensor, source), step, start, end)
 	res = services.anomalies(region, variable, sensor, start, end, step, metric, stat, reference=reference,
 	                         threshold=threshold, min_years=min_years, season=season, quality=quality, scale=scale,
-	                         min_coverage=min_coverage, csv=_out(stem, 'csv'), chart=_out(stem, 'png'), where=where,
-	                         **source)
+	                         min_coverage=min_coverage, common_pixels=common_pixels, csv=_out(stem, 'csv'),
+	                         chart=_out(stem, 'png'), where=where, **source)
 	rows = res['rows']
 	summary = {k: res.get(k) for k in ('title', 'reference', 'threshold', 'min_years', 'step', 'unit', 'scale',
 	                                    'episodes', 'summary', 'csv', 'episodes_csv', 'chart', 'readme', 'parameters',
@@ -1436,7 +1446,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 test: str = 'mk', collection: Optional[str] = None, image: Optional[str] = None,
                 band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                 band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-                where: Optional[list] = None, min_coverage: Optional[float] = None, deseasonalize: bool = False):
+                where: Optional[list] = None, min_coverage: Optional[float] = None,
+                common_pixels: Optional[bool] = None, deseasonalize: bool = False):
 	"""Seasonal trends of a variable over each feature of a region:
 	for each part of the year (step 'monthly', '16-day' or 'annual'), the spatial STAT of the METRIC of its images in
 	each year, and their trend: Mann-Kendall tau, Z and p-value (significant if p < alpha) and Sen's slope (per year).
@@ -1451,7 +1462,7 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
 	             'deseasonalized' if deseasonalize else None)
 	res = services.trend_table(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, alpha=alpha, test=test, csv=_out(stem, 'csv'),
-	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage,
+	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, common_pixels=common_pixels,
 	                           deseasonalize=deseasonalize, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
@@ -1533,11 +1544,11 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
                    collection: Optional[str] = None, image: Optional[str] = None,
                    band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                    band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
-                   where: Optional[list] = None, min_coverage: Optional[float] = None):
+                   where: Optional[list] = None, min_coverage: Optional[float] = None,
+                   common_pixels: Optional[bool] = None):
 	"""Compare a reference period (start to end) with another (other_start to other_end) over each feature of a
 	region: the mean of each part of the year (step 'monthly', '16-day' or 'annual') over the years of each period
-	and the difference (other - reference). Writes a CSV and a chart of both
-	periods by part of the year, and returns the chart. Required: region, start, end, other_start and other_end, and
+	and the difference (other - reference). CSV and chart. Required: region, start, end, other_start and other_end, and
 	variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
@@ -1547,7 +1558,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	stem = _stem('comparison', _data(variable, sensor, source), start, end, other_start, other_end)
 	res = services.compare_series(region, variable, sensor, start, end, other_start, other_end, step, metric, stat,
 	                              season=season, quality=quality, scale=scale, csv=_out(stem, 'csv'),
-	                              chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, **source)
+	                              chart=_out(stem, 'png'), where=where, min_coverage=min_coverage,
+	                              common_pixels=common_pixels, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['comparison'] = res['profile']
 	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows

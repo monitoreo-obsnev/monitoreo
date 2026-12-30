@@ -124,7 +124,8 @@ In **Settings → Earth Engine account**:
   water) or none. Not for the variables that measure water, which keep it. For the variables of Landsat,
   **Armonizar Landsat 5 y 7 con Landsat 8 y 9** (Harmonize Landsat 5 and 7 with Landsat 8 and 9, checked by default)
   and **Landsat 7 después de 2003** (Landsat 7 after 2003): no, only in the gap between Landsat 5 and 8 (2011-11-18 to
-  2013-03-17), or all its images, with the stripes without data of its scan line corrector (see
+  2013-03-17), only in the steps with few images (those that the others see on less than 80 % of the region), or all its
+  images, with the stripes without data of its scan line corrector (see
   [Per-pixel filters](Concepts#per-pixel-filters)).
 - **Offline maps**: ⤓ on the map. Frame the area, choose the highest detail and the base map (satellite and/or
   topographic). Before downloading it says the size of the area, the tiles and the approximate MB. The areas downloaded

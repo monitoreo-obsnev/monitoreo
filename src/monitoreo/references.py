@@ -117,6 +117,8 @@ def datasets(collection, period=None, quality=None):
 	if collection != LANDSAT:
 		return [collection]
 	out = []
+	if sensors.landsat7_mode(quality) == 'fill':  # any step after 2003 may take its images (variable.filled)
+		quality = {'landsat7': True}
 	for col, _, first, last in sensors.landsat_parts(quality):
 		end = last or dates.get(col, {}).get('end')
 		if col == sensors.LANDSAT7['collection'] and not last:  # with landsat7: until its last image
@@ -446,6 +448,8 @@ def cite(tool, args=None, date=None, datasets=()):
 		ids += _methods('trends_fdr')
 	if tool in ('compare_map', 'download_comparison') and args.get('z') and args.get('detrend'):  # the prediction of a line
 		ids += _methods('z_detrend')
+	if str(args.get('common_pixels') or '').strip().lower() in ('true', 'yes', 'on', '1'):
+		ids += _methods('common_pixels')
 	if tool == 'timelapse':
 		ids += _methods('timelapse')
 	for name in args.get('_methods') or []:  # the methods that the result of the call used (see services._cited)

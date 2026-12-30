@@ -42,7 +42,8 @@ COLUMNS = {
 	'n_images': 'images of the step',
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
 	            'the step (0 to 1); the charts draw hollow the points under 0.5, and with min_coverage the steps '
-	            'below it have no value',
+	            'below it have no value; by default the anomalies, trends, comparisons and recovery leave out the steps '
+	            'under 0.8 of the best step of the feature',
 	'partial': '1 in the incomplete steps: those whose total (a sum, or the snow cover days) has data in only a part of their days '
 	           '(also a year that the period cuts), or whose pixel filters leave less than 95 % of the images of each pixel, '
 	           'which is lower than that of the whole step; or any metric of a step with a gap of the collection (less than '

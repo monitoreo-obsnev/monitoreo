@@ -1339,15 +1339,34 @@ def _without(rows, left, spec, step):
 
 def _gaps(spec, region, steps, metric, left_out=True):
 	"""The first days of STEPS ([(first day, day after the last)]) of METRIC of SPEC with a gap of the collection
-	(coverage.thin), with their warning (LEFT_OUT: see coverage.thin_warning), for a map, which has no rows with their
-	images: a request to Earth Engine for the number of images of each one, only for the data whose calendar is known."""
+	(coverage.thin) or without any image over REGION, with their warning (LEFT_OUT: see coverage.thin_warning), for a map,
+	which has no rows with their images: a request to Earth Engine for the number of images of each one, for the variables
+	of the catalog and the data by their ID whose calendar is known."""
 	spec = variables.with_metric(spec, metric)
+	variables.filled(spec, region, steps)  # quality landsat7 'fill': before the days with images of each step
 	counts = None
-	if any(coverage.least_images(spec, a, b) for a, b in steps):
+	if not coverage.counts(spec) and not variables.is_static(spec) and variables.kind(spec) == 'catalog' or any(
+			coverage.least_images(spec, a, b) for a, b in steps):
 		counts = variables.step_counts(spec, region, steps)
 	found = coverage.thin(spec, steps, counts)
 	coverage.thin_warning(spec, found, left_out)
 	return {a for a, _ in found}
+
+
+def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None):
+	"""(ROWS of a series of SPEC, partial_steps) without the value of the steps that see less than MIN_COVERAGE of their region
+	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series)."""
+	return coverage.seen_in_part(spec, rows, _steps_of(spec, step) if steps is None else steps, step, min_coverage, stat,
+	                             left_out, regions)
+
+
+def _common(spec, steps, reference, part_of):
+	"""{'common': timeseries.common_reference} of the STEPS against those of the REFERENCE, without its steps of a part of
+	their days (coverage.partial_sums), whose warning the analysis gives."""
+	with coverage.collect(), warnings.catch_warnings():
+		warnings.simplefilter('ignore')
+		left = {a for a, _ in coverage.partial_sums(spec, reference, spec['metric'], left_out=True)}
+	return {'common': timeseries.common_reference(spec, steps, [s for s in reference if s[0] not in left], part_of)}
 
 
 def _steps_of(spec, step):
@@ -1381,7 +1400,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	1, e.g. 0.5): the steps whose valid pixels are less than that fraction of the pixels of the region have no value
 	(clouds, shadow or snow over most of it). The rows (and the CSV) have the coverage of each step, that fraction (see
 	timeseries); the chart draws hollow the points of those under half (timeseries.hollow), and as hollow diamonds those
-	of the incomplete totals (partial).
+	of the incomplete totals (partial). A warning names the steps with data on less than 0.8 of what the best step of
+	their region sees, and those without any image over it, not with MIN_COVERAGE 0; the answer has them in partial_steps:
+	[{region, step (first day), label, coverage, n_images, satellites (of Landsat and Sentinel-2), left_out}].
 	Returns {'rows': [{region, date, value, n_pixels, n_images, coverage}] (with partial, 1, in those whose sum or snow
 	cover days are incomplete: coverage.mark_partial), 'csv', 'chart', 'scale', 'unit', 'ylabel', 'title',
 	'n_steps', 'regions'}; with DOY also 'ylim' (YLIM, or None: from the data), and the rows have year and doy; with
@@ -1457,6 +1478,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 		first_total[0] = total
 		progress(done, 2 * total)
 
+	# the steps with a value of a part of the region: a warning (coverage.seen_in_part), not with min_coverage 0
+	warned = 0 if coverage.check_least(min_coverage)[0] is None else None
 	min_coverage = timeseries.check_min_coverage(min_coverage)
 	# the coverage of each step, also without a minimum: the points of those with data on less than half of the region
 	# are hollow (timeseries.hollow)
@@ -1472,6 +1495,10 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
 	if other:
 		other_rows = coverage.mark_partial(other, other_rows, _steps_of(other, step), other_part)
+	_, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False)
+	if other:
+		more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False)[1]
+		partial_steps = [dict(p, variable=names[0]) for p in partial_steps] + [dict(p, variable=names[1]) for p in more]
 	if ring_info:  # the difference affected - control, a series more
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
 		rows = rows + control.difference_rows(rows)
@@ -1490,6 +1517,8 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	       'n_steps': len({r['date'] for r in rows}), 'regions': sorted({r['region'] for r in rows}),
 	       # the snow cover days (metric days) are drawn with a bar per step, by date (not by day of the year)
 	       'bars': not doy and not profiled and composite.is_days(spec.get('metric'))}
+	if partial_steps:
+		out['partial_steps'] = partial_steps
 	if doy:
 		out['ylim'] = ylim
 	if ring_info:
@@ -2599,10 +2628,10 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
                      metric='mean', stat='mean', season=None, quality=None, scale=None, affected=None, control=None,
                      reference_years=recovery.REFERENCE_YEARS, equilibrium=recovery.EQUILIBRIUM, min_coverage=None,
                      csv=None, chart=None, progress=None, ring=None, pairs=None, placebo=False, direction=None,
-                     **source):
+                     common_pixels=False, **source):
 	"""Severity and recovery after a disturbance on the date EVENT (a fire, a frost, an avalanche...): the time series
 	of the variable over REGION from START to END (as time_series: STEP monthly, the best, 16-day or annual; METRIC,
-	STAT, SEASON, QUALITY, SCALE, MIN_COVERAGE), and the metrics of the post-fire trajectories of Marcos et al. (2023)
+	STAT, SEASON, QUALITY, SCALE), and the metrics of the post-fire trajectories of Marcos et al. (2023)
 	of the feature AFFECTED of the region (its name; the only one if the region has one) and, with CONTROL (the name of
 	another feature: unburned land near it, of the same vegetation), of the control and of the difference affected -
 	control (BACI), which separates the effect of the disturbance from the climate of the region: see monitoreo.recovery.
@@ -2631,11 +2660,19 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	DIRECTION: 'decrease' or 'increase', the direction of the change when it is known (a drop of the NDVI after a fire
 	or a frost), for every series and null event; by default (None) that of the median of the first year after the
 	event, which some extreme steps (a winter with snow) can turn: a note of the metrics tells when that median
-	disagrees with the direction given."""
+	disagrees with the direction given.
+	MIN_COVERAGE: without the values of the steps with data on less than that fraction of the region; by default those
+	under 0.8 of what its best step sees (coverage.seen_in_part), 0 to keep them all, with a warning that names them,
+	also in partial_steps ([{region, step, label, coverage, n_images, satellites, left_out}]). COMMON_PIXELS: each
+	pixel minus its own mean of the reference (the REFERENCE_YEARS before the event) before the mean of the region
+	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
+	values keep the unit and the level of the variable."""
 	check_stat(stat)  # before Earth Engine
 	step, ev, reference_years, equilibrium = recovery.check(step, event, start, end, reference_years, equilibrium, season if step != 'annual' else
 	                                                        season_used(variable, sensor, season, source.get('ref')))
 	direction = recovery.check_direction(direction)
+	coverage.check_least(min_coverage)
+	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	pairs = _check_pairs(pairs, affected, control, ring)
 	if reference_years < RECOVERY_FEW_YEARS:
 		coverage._warn(_short_reference(reference_years, step, bool(ring or pairs or control is not None),
@@ -2657,17 +2694,25 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'recovery metrics')
 	regions = areas.region(region)
-	min_coverage = timeseries.check_min_coverage(min_coverage)
 	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
-	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                                     **({'min_coverage': min_coverage} if min_coverage is not None else {}))
+	common = {}
+	if common_pixels:
+		steps = timeseries.bins(spec, step)
+		wins = composite.windows(spec['period'], spec.get('season')) if step == '16-day' else []
+		before = [s for s in steps if s[1] <= ev.isoformat()]
+		first = recovery.reference_start(ev, reference_years, spec.get('season')).isoformat()
+		common = _common(spec, steps, before[-reference_years:] if step == 'annual' else [
+			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps})
+	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	rows = _without(rows, left, spec, step)
+	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions)
 	names = sorted({r['region'] for r in rows})
 	if ring_info:
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
 	if pairs:
-		return _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable,
-		                       sensor, metric, stat, source, csv, chart, placebo, direction)
+		out = _recovery_pairs(rows, names, pairs, spec, step, ev, reference_years, equilibrium, used_scale, variable,
+		                      sensor, metric, stat, source, csv, chart, placebo, direction)
+		return dict(out, partial_steps=partial_steps) if partial_steps else out
 	if affected is None and len(names) == 1:
 		affected = names[0]
 	if affected is None or str(affected) not in names:
@@ -2708,7 +2753,8 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 	out = {'metrics': {k: recovery.clean(m) for k, m in out_metrics.items()}, 'rows': table, 'series': rows,
 	       'event': str(ev), 'step': step, 'affected': affected, 'control': control, 'reference_years': reference_years,
 	       'equilibrium': equilibrium, 'direction': direction, 'csv': None, 'chart': None, 'scale': used_scale, 'unit': unit, 'title': title,
-	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
+	       'pre_fit': fit, 'gaps': gaps, 'control_change': change, **({'partial_steps': partial_steps} if partial_steps else {}),
+	       **({'ring': dict(ring_info, where=source['where'])} if ring_info else {})}
 	if placebo:
 		out['placebo'] = _placebos(series, out_metrics, step, ev, reference_years, equilibrium, spec.get('season'),
 		                           f'{affected} - {control}' if control else affected, direction, start)
@@ -2753,16 +2799,22 @@ EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity
 @_cited
 def anomalies(region, variable=None, sensor=None, start=None, end=None, step='monthly', metric='mean', stat='mean',
               reference=None, threshold=anomaly.THRESHOLD, min_years=anomaly.MIN_YEARS, season=None, quality=None,
-              scale=None, min_coverage=None, csv=None, chart=None, progress=None, **source):
+              scale=None, min_coverage=None, csv=None, chart=None, progress=None, common_pixels=False, **source):
 	"""Standardized anomalies (z) of the time series of the variable over each feature of REGION, from START to END (as
 	time_series: STEP 'daily', 'monthly', '16-day' or 'annual' (daily: against the days within 7 days of the same date,
-	see anomalies.DAY_WINDOW); METRIC, STAT, SEASON, QUALITY, SCALE, MIN_COVERAGE), against the
+	see anomalies.DAY_WINDOW); METRIC, STAT, SEASON, QUALITY, SCALE), against the
 	REFERENCE period ([first day, last day], by the end of the period; default the whole period; one that begins before
 	START extends the series to its first day, with a warning): the z of each step is its
 	value minus the mean of the same part of the year (month, 16 days; the year) in the reference years, divided by
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at
 	or beyond THRESHOLD of the same sign, with their duration (steps), peak, intensity (sum of z) and mean z. See
-	monitoreo.anomalies. Writes the table of the steps to CSV (and that of the episodes next to it, CSV with
+	monitoreo.anomalies. MIN_COVERAGE: without the values of the steps with data on less than that fraction of the
+	region; by default those under 0.8 of what its best step sees (coverage.seen_in_part), 0 to keep them all, with a
+	warning that names them, also in partial_steps ([{region, step, label, coverage, n_images, satellites,
+	left_out}]). COMMON_PIXELS: each pixel minus its own mean of the reference years before the mean of the region
+	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
+	values keep the unit and the level of the variable (not with daily). Writes the table of the steps to CSV (and
+	that of the episodes next to it, CSV with
 	_episodes) and the chart of the z to CHART (PNG). Each step also has p_value (the probability of a value so far
 	from the reference mean without any change: the predictive t of the reference years, leaving out a step inside
 	the reference) and in_reference; the answer warns of a reference of fewer than 10 years and of a z bounded by the
@@ -2773,6 +2825,8 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	standardized anomaly of the episode on each pixel, or None (see anomalies.episode_map)}]}."""
 	check_stat(stat)  # before Earth Engine
 	step, ref, threshold, min_years = anomaly.check(step, start, end, reference, threshold, min_years)
+	coverage.check_least(min_coverage)
+	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	text = anomaly.extended(start, ref)
 	if text:  # a reference before the period: the series from its first day
 		coverage._warn(text, coverage.AnomalyReferenceWarning)
@@ -2781,18 +2835,22 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	variables.check_step(spec, step, metric)
 	variables.check_dates(spec, 'anomalies')
 	regions = areas.region(region)
-	min_coverage = timeseries.check_min_coverage(min_coverage)
 	left = _left_out(spec, step, metric)  # a sum, or snow cover days, of a part of its days would be a false change
-	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                                       min_coverage=min_coverage, coverage=True)
+	wins = composite.windows(spec['period'], spec.get('season')) if step == '16-day' else []
+	common = {}
+	if common_pixels:
+		steps = timeseries.bins(spec, step)
+		part_of = {a: anomaly.part(dt.date.fromisoformat(a), step, wins, spec.get('season')) for a, _ in steps}
+		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of)
+	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	series = _without(series, left, spec, step)
+	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
 		date, region = str(r['date'])[:10], str(r['region'])
 		k = seen[(region, date)] = seen.get((region, date), 0) + 1
 		named.setdefault(region if k == 1 else f'{region} ({k})', []).append(r)
-	wins = composite.windows(spec['period'], spec.get('season')) if step == '16-day' else []
 	for name in sorted(named, key=str):
 		a = anomaly.of_series(named[name], step, ref, threshold, min_years, wins, spec.get('season'))
 		rows += [dict(r, region=name) for r in a['rows']]
@@ -2801,14 +2859,14 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	for text in anomaly.warnings_of(summary, step, threshold, ref):
 		coverage._warn(text, coverage.AnomalyReferenceWarning)
 	unit = _unit(spec, stat)
-	title = (f"Standardized anomalies of {_filtered(spec)}{_season_text(spec)} | {step} {metric}, spatial {stat}, reference "
+	title = (f"Standardized anomalies of {_filtered(spec)}{_season_text(spec)} | {step} {metric}, spatial {stat}{' on common pixels' if common_pixels else ''}, reference "
 	         f"{ref[0]} / {ref[1]}, |z|\u00a0≥\u00a0{threshold:g}")  # the threshold in one line
 	colours = list(trends.signs(diverging(spec)))  # of the bars below 0 and above
 	out = {'rows': [{k: r.get(k) for k in ANOMALY_COLUMNS} for r in rows],
 	       'episodes': [{k: e[k] for k in EPISODE_COLUMNS} for e in episodes], 'summary': summary,
 	       'start': str(start)[:10], 'reference': [ref[0].isoformat(), ref[1].isoformat()], 'threshold': threshold, 'min_years': min_years,
 	       'step': step, 'csv': None, 'episodes_csv': None, 'chart': None, 'scale': used_scale, 'unit': unit,
-	       'title': title, 'colours': colours}
+	       'title': title, 'colours': colours, **({'partial_steps': partial_steps} if partial_steps else {})}
 	# where each episode was: the map of its standardized anomaly on each pixel (compare_map, z), with the same metric
 	out['episode_maps'] = [{'region': e['region'], 'start': e['start'], 'end': e['end'],
 	                        'map': (lambda m: m and dict(m, metric=metric))(
@@ -3197,6 +3255,7 @@ def timelapse(region, variable=None, sensor=None, start=None, end=None, step='an
 		animation.check(step, len(steps))
 	res = variables.native_scale(spec)
 	bounds = _bounds(regions)
+	variables.filled(spec, regions, steps, step)
 	col, days = variables.collection(spec, geom, res), variables.sum_days(spec)
 	coverage.filtered_warning(spec)
 	entry = ramp_entry(spec)
@@ -4071,13 +4130,16 @@ def download_variables(recipe, area, folder, layer=None, buffer=None, only=None,
 
 # Seasonal trends and comparison of periods ---------------------------------------------------------------------------
 
-def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_coverage=None):
+def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, common=None):
 	"""Regional values of each part of the year of STEP in each year: ([{region, part, year, date, value, n_pixels,
-	n_images}], scale); with MIN_COVERAGE, no value where the valid pixels are less than that fraction of the region."""
+	n_images, coverage}], scale), without the total of a part of its days or images. The steps that see a part of the region
+	are left out apart (_seen_in_part). With COMMON, on common pixels: against the steps of each part of COMMON, the spec of
+	the reference (SPEC itself in a trend)."""
 	bins = trends.seasonal_bins(spec, step)
 	part_year = {a: (p, y) for p, y, a, _ in bins}
 	rows, used = timeseries.series(spec, regions, step, metric, stat, scale, progress,
-	                               steps=[(a, b) for _, _, a, b in bins], min_coverage=min_coverage, coverage=True)
+	                               steps=[(a, b) for _, _, a, b in bins], coverage=True,
+	                               **(_common_parts(spec, common, step) if common else {}))
 	left = {a for a, _ in coverage.partial_sums(spec, [(a, b) for _, _, a, b in bins], metric, left_out=True,
 	                                           step=step)}
 	# the total of a part of its days, or of its images, is not that of a year
@@ -4085,6 +4147,13 @@ def _seasonal_rows(spec, regions, step, metric, stat, scale, progress, min_cover
 	for r in rows:
 		r['part'], r['year'] = part_year[r['date']]
 	return rows, used
+
+
+def _common_parts(spec, reference, step):
+	"""_common of the steps of STEP of SPEC (trends.seasonal_bins) against those of the spec REFERENCE."""
+	bins, of = trends.seasonal_bins(spec, step), trends.seasonal_bins(reference, step)
+	return _common(reference, [(a, b) for _, _, a, b in bins], [(a, b) for _, _, a, b in of],
+	               {a: p for p, _, a, _ in bins + of})
 
 
 def _part(step, part):
@@ -4105,12 +4174,17 @@ COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'differenc
 @_cited
 def trend_table(region, variable=None, sensor=None, start=None, end=None, step='annual', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, alpha=0.05, test='mk', csv=None, chart=None, progress=None,
-                min_coverage=None, deseasonalize=False, **source):
+                min_coverage=None, deseasonalize=False, common_pixels=False, **source):
 	"""Seasonal trends of a variable over each feature of REGION (see monitoreo.trends): the spatial STAT of the
 	METRIC of each part of the year of STEP ('monthly': 12 months, '16-day': 23 parts of 16 days, 'annual': the
 	year) in each year, and the trend of each part over the years (Mann-Kendall tau, Z and p-value, Sen's slope per
-	year); with MIN_COVERAGE, without the values of the steps whose valid pixels are less than that fraction of the
-	region (see time_series). TEST: 'mk' (the Mann-Kendall test), 'hamed-rao' (its variance corrected for the autocorrelation of the
+	year). MIN_COVERAGE: without the values of the steps with data on less than that fraction of the region; by
+	default those under 0.8 of what its best step sees (coverage.seen_in_part), 0 to keep them all, with a warning
+	that names them, also in partial_steps ([{region, step, label, coverage, n_images, satellites, left_out}]).
+	COMMON_PIXELS: each pixel minus its own mean of the years of the period before the mean of the region
+	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
+	values keep the unit and the level of the variable. TEST: 'mk' (the Mann-Kendall test), 'hamed-rao' (its variance
+	corrected for the autocorrelation of the
 	yearly values, Hamed & Rao 1998) or 'tfpw' (on the yearly values pre-whitened without their trend, Yue et al.
 	2002): see monitoreo.trends. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
 	values as anomalies of each month (see trends.deseasonalized_years), not that of all its images, which weighs more
@@ -4126,21 +4200,25 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
+	coverage.check_least(min_coverage)
+	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the melt-out day: one per year, as the GPP
 	variables.check_dates(spec, 'trends')
 	regions = areas.region(region)
-	yearly, used = _seasonal_rows(spec, regions, 'monthly' if deseasonalize else step, metric, stat, scale, progress,
-	                              timeseries.check_min_coverage(min_coverage))
+	unit_step = 'monthly' if deseasonalize else step
+	yearly, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
+	yearly, partial_steps = _seen_in_part(spec, yearly, unit_step, min_coverage, stat, regions,
+	                                      steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
 	if deseasonalize:
 		yearly = trends.deseasonalized_years(yearly)
 	first = composite.windows(spec['period'], spec['season'])[0][0]
 	rows = trends.trend_rows(yearly, step, first, alpha=alpha, test=test)
 	unit = _unit(spec, stat)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
-	         f'spatial {stat}{trends.test_note(test)}')
+	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}")
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
-	       'ylabel': _ylabel(spec, stat), 'title': title}
+	       'ylabel': _ylabel(spec, stat), 'title': title, **({'partial_steps': partial_steps} if partial_steps else {})}
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
 	few = trends.combined_warning(out)
 	if few and app() not in ('qgis', 'assistant'):  # they do not show these tests
@@ -4392,12 +4470,16 @@ def download_trend(region, variable=None, sensor=None, start=None, end=None, ste
 @_cited
 def compare_series(region, variable=None, sensor=None, start=None, end=None, other_start=None, other_end=None,
                    step='monthly', metric='mean', stat='mean', season=None, quality=None, scale=None, csv=None,
-                   chart=None, progress=None, min_coverage=None, **source):
+                   chart=None, progress=None, min_coverage=None, common_pixels=False, **source):
 	"""Comparison of a reference period (START to END) with another (OTHER_START to OTHER_END) over each feature of
 	REGION: the spatial STAT of the METRIC of each part of the year of STEP ('monthly', '16-day' or 'annual') in each
-	year of both periods, and the mean of each part in each period and their difference (other - reference); with
-	MIN_COVERAGE, without the values of the steps whose valid pixels are less than that fraction of the region (see
-	time_series). Writes
+	year of both periods, and the mean of each part in each period and their difference (other - reference).
+	MIN_COVERAGE: without the values of the steps with data on less than that fraction of the region; by default those
+	under 0.8 of what its best step sees (coverage.seen_in_part), 0 to keep them all, with a warning that names them,
+	also in partial_steps ([{region, step, label, coverage, n_images, satellites, left_out, period}]). COMMON_PIXELS:
+	each pixel minus its own mean of the years of the reference before the mean of the region
+	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
+	values keep the unit and the level of the variable. Writes
 	the comparison to CSV and the chart of both periods by part of the year to CHART if given (with a single part, as
 	the step 'annual': the value of each year and the mean of each period).
 	Returns {'profile': [{region, part, key, label, reference, other, difference, std_reference, std_other (the standard
@@ -4413,14 +4495,23 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	                **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
 	variables.check_step(ref, step, metric)  # one value per year (SMOD, GPP, NPP), before Earth Engine
+	coverage.check_least(min_coverage)
+	common_pixels = timeseries.check_common(common_pixels, stat, metric, step)
 	regions = areas.region(region)
 	scale = scale or timeseries.auto_scale(ref, regions)
-	min_coverage = timeseries.check_min_coverage(min_coverage)
-	ref_rows, _ = _seasonal_rows(ref, regions, step, metric, stat, scale, progress, min_coverage)
-	oth_rows, _ = _seasonal_rows(oth, regions, step, metric, stat, scale, progress, min_coverage)
+	common = ref if common_pixels else None
+	ref_rows, _ = _seasonal_rows(ref, regions, step, metric, stat, scale, progress, common)
+	oth_rows, _ = _seasonal_rows(oth, regions, step, metric, stat, scale, progress, common)
 	for rows, name in ((ref_rows, 'reference'), (oth_rows, 'other')):
 		for r in rows:
 			r['period'] = name
+	# both periods at once: the best step of the region may be of the other one
+	taken = [tuple(x) for s in (ref, oth) for x in s['quality'].get(sensors.LANDSAT7_STEPS) or []] if ref.get('quality') else []
+	either = dict(ref, quality=dict(ref['quality'], **{sensors.LANDSAT7_STEPS: taken})) if taken else ref
+	both, partial_steps = _seen_in_part(either, ref_rows + oth_rows, step, min_coverage, stat, regions, steps=[
+		(a, b) for s in (ref, oth) for _, _, a, b in trends.seasonal_bins(s, step)])
+	ref_rows, oth_rows = both[:len(ref_rows)], both[len(ref_rows):]
+	for rows in (ref_rows, oth_rows):
 		seen = {}  # the features of the same name, numbered from the second one (as in anomalies): each with its years
 		for r in rows:
 			k = seen[(r['region'], r['date'])] = seen.get((r['region'], r['date']), 0) + 1
@@ -4431,11 +4522,11 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 		r['key'], r['label'] = trends.part_key(step, r['part']), trends.part_label(step, r['part'])
 	unit = _unit(ref, stat)
 	title = (f"{_title(dict(ref, period=None))} | {ref['period'][0]} / {ref['period'][1]} vs "
-	         f"{oth['period'][0]} / {oth['period'][1]}{_season_text(ref)} | {step} {metric}, spatial {stat}")
+	         f"{oth['period'][0]} / {oth['period'][1]}{_season_text(ref)} | {step} {metric}, spatial {stat}{' on common pixels' if common_pixels else ''}")
 	names = tuple(a[:4] if a[:4] == b[:4] else f'{a[:4]}-{b[:4]}' for a, b in (ref['period'], oth['period']))
 	out = {'profile': profile, 'rows': ref_rows + oth_rows, 'csv': None, 'chart': None, 'scale': scale, 'unit': unit,
 	       'ylabel': _ylabel(ref, stat), 'title': title, 'periods': {'reference': ref['period'], 'other': oth['period']},
-	       'names': names}
+	       'names': names, **({'partial_steps': partial_steps} if partial_steps else {})}
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'reference_period': '/'.join(ref['period']), 'other_period': '/'.join(oth['period']), 'step': step,

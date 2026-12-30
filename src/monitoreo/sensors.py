@@ -8,8 +8,8 @@
   - band names of the formulas are matched without case (LST_day_1km is the band LST_Day_1km);
   - flag values of the MODIS products (e.g. 250 = cloud in NDSI_Snow_Cover) are masked;
   - Landsat 7 is only used until 2003-05-31, as the catalog says (failure of its scan line corrector), unless asked
-    (quality landsat7: its images with the gaps of the failure, see LANDSAT7; 'gap': only those of the gap between
-    Landsat 5 and Landsat 8, 2011-11-18 to 2013-03-17);
+    (quality landsat7: its images with the gaps of the failure, see LANDSAT7; 'fill': only in the steps that the others
+    see in part; 'gap': only those of the gap between Landsat 5 and Landsat 8, 2011-11-18 to 2013-03-17);
   - the surface reflectance of Landsat 5 and 7 can be harmonized with that of Landsat 8 and 9 (quality harmonize, see
     HARMONIZE: functions fitted by MonitorEO on Collection 2 with the method of Roy et al. 2016 and the reduced major
     axis of Warton et al. 2006);
@@ -101,8 +101,8 @@ FILTERS = ('clouds', 'water', 'snow', 'aerosols')
 # NDMI. Not for the variables that measure water (open water has a high NDSI too: see snow_ndsi_of).
 # 'harmonize': the surface reflectance of Landsat 5 and 7 as that of Landsat 8 and 9 (see HARMONIZE), on by default where
 # it applies, so that the series of Landsat that cross 2013 have no step of sensor. 'landsat7': the
-# images of Landsat 7 after 2003-05-31 too (true), or only those of the gap between Landsat 5 and 8 ('gap'; see
-# LANDSAT7 and landsat7_mode). 'view_zenith': the largest view zenith angle (degrees) of the pixels of the daily
+# images of Landsat 7 after 2003-05-31 too (true), only those of the steps that the others see in part ('fill'), or only
+# those of the gap between Landsat 5 and 8 ('gap'; see LANDSAT7, LANDSAT7_FILL and landsat7_mode). 'view_zenith': the largest view zenith angle (degrees) of the pixels of the daily
 # surface reflectance of MODIS (see VIEW_ZENITH), VIEW_ZENITH_DEFAULT where it applies unless given (false: off).
 OPTIONS = {'topographic': False, 'snow_ndsi': None, 'harmonize': True, 'landsat7': False, 'view_zenith': None}
 # The view zenith angle of the daily surface reflectance of MODIS (MOD09GA, MYD09GA, Collection 6.1): its band
@@ -329,7 +329,13 @@ LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of 
 # stripes (Landsat7Warning, see coverage.landsat7_warning).
 LANDSAT7 = {'collection': 'LANDSAT/LE07/C02/T1_L2', 'slc_failure': '2003-05-31', 'gap': ('2011-11-18', '2013-03-17'),
             'no_data': 0.22}
-LANDSAT7_MODES = ('all', 'gap')  # the values of quality landsat7 (also true and false), see landsat7_mode
+LANDSAT7_MODES = ('all', 'gap', 'fill')  # the values of quality landsat7 (also true and false), see landsat7_mode
+# With quality {'landsat7': 'fill'}, only its images of the steps (years, months...) that Landsat 5, 8 and 9 see on less
+# than LANDSAT7_FILL of the region, or that have images on less than that fraction of their days (between Landsat 5 and 8):
+# which ones they are needs Earth Engine (variable.filled), and they are then in the quality, under LANDSAT7_STEPS, as
+# [[first day, day after the last]]
+LANDSAT7_FILL = 0.8
+LANDSAT7_STEPS = 'landsat7_steps'
 
 
 def snow_ndsi(quality):
@@ -444,7 +450,8 @@ def harmonize_args(quality):
 
 def landsat7_mode(quality):
 	"""Which images of Landsat 7 after the failure of its scan line corrector QUALITY asks for (see LANDSAT7): 'all'
-	(true, 'all', 'yes'...), 'gap' (only those of the gap between Landsat 5 and Landsat 8), or None (false, missing).
+	(true, 'all', 'yes'...), 'gap' (only those of the gap between Landsat 5 and Landsat 8), 'fill' (only those of the
+	steps that the other Landsat see in part: LANDSAT7_FILL), or None (false, missing).
 	ValueError for another text."""
 	v = (quality or {}).get('landsat7') if isinstance(quality, dict) else None
 	if isinstance(v, str):
@@ -457,7 +464,8 @@ def landsat7_mode(quality):
 			return None
 		raise ValueError(f'quality landsat7: true (Landsat 7 after 2003-05-31, with the stripes of the failure of its '
 		                 f'scan line corrector), "gap" (only from {LANDSAT7["gap"][0]} to {LANDSAT7["gap"][1]}, between '
-		                 f'Landsat 5 and Landsat 8) or false, not {v!r}')
+		                 f'Landsat 5 and Landsat 8), "fill" (only in the steps that Landsat 5, 8 and 9 see on less than '
+		                 f'{LANDSAT7_FILL:.0%} of the region) or false, not {v!r}')
 	return 'all' if v else None
 
 
@@ -506,7 +514,8 @@ def _next_day(day):
 def landsat_parts(quality=None):
 	"""The Landsat collections that MonitorEO reads with QUALITY, as filterDate takes their dates: [(collection, bands,
 	first date or None, date after the last or None)], as LANDSAT; Landsat 7 without its last date with quality
-	landsat7 true, and also from the first to the last day of the gap with landsat7 'gap' (two parts of Landsat 7)."""
+	landsat7 true, and also from the first to the last day of the gap with landsat7 'gap' (two parts of Landsat 7), or in
+	the steps of LANDSAT7_STEPS with 'fill' (a part each; without them, not known yet, none)."""
 	mode = landsat7_mode(quality)
 	out = []
 	for c, b, last in LANDSAT:
@@ -516,7 +525,20 @@ def landsat_parts(quality=None):
 			out.append((c, b, None, last))
 		if c == LANDSAT7['collection'] and mode == 'gap':
 			out.append((c, b, LANDSAT7['gap'][0], _next_day(LANDSAT7['gap'][1])))
+		if c == LANDSAT7['collection'] and mode == 'fill':
+			out += [(c, b, a, z) for a, z in filled_spans(quality.get(LANDSAT7_STEPS), last)]
 	return out
+
+
+def filled_spans(steps, since):
+	"""STEPS ([[first day, day after the last]]) from SINCE on, in order and with those that touch each other joined."""
+	out = []
+	for a, z in sorted((max(str(a), since), str(z)) for a, z in steps or [] if str(z) > since):
+		if out and a <= out[-1][1]:
+			out[-1][1] = max(out[-1][1], z)
+		else:
+			out.append([a, z])
+	return [tuple(x) for x in out]
 
 
 def _harmonized(col, sensor):
@@ -1164,12 +1186,22 @@ def raw_collection(entry, region, start, end, quality):
 		scf = is_scf(entry)
 		harm = harmonize(quality) and not no_harmonize(entry)
 		cols = []
-		for col_id, aliases, first, last in landsat_parts(quality):
+		parts = landsat_parts(quality)
+		spans = []
+		if landsat7_mode(quality) == 'fill':  # its steps, maybe many: one collection with a filter of dates, not a merge of each
+			fill = [p for p in parts if p[0] == LANDSAT7['collection'] and p[2]]
+			parts = [p for p in parts if p not in fill]
+			spans = [(max(start, a), min(end, z)) for _, _, a, z in fill if max(start, a) < min(end, z)]
+			if spans:
+				parts.append((fill[0][0], fill[0][1], spans[0][0], spans[-1][1]))
+		for i, (col_id, aliases, first, last) in enumerate(parts):
 			end_l = min(end, last) if last else end
 			start_l = max(start, first) if first else start
 			if end_l <= start_l:
 				continue
 			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start_l, end_l))
+			if len(spans) > 1 and i == len(parts) - 1:
+				c = c.filter(ee.Filter.Or(*[ee.Filter.date(a, z) for a, z in spans]))
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
 			c = c.select(list(aliases), list(aliases.values()))

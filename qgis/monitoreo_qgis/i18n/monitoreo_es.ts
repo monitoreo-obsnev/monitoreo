@@ -184,6 +184,22 @@
             <translation>Coeficiente de variación (%)</translation>
         </message>
         <message>
+            <source>As each analysis: 80% of the best step</source>
+            <translation>Según el análisis: 80 % del mejor paso</translation>
+        </message>
+        <message>
+            <source>50% of the region</source>
+            <translation>50 % de la región</translation>
+        </message>
+        <message>
+            <source>80% of the region</source>
+            <translation>80 % de la región</translation>
+        </message>
+        <message>
+            <source>Keep every step</source>
+            <translation>Conservar todos los pasos</translation>
+        </message>
+        <message>
             <source>Chart</source>
             <translation>Gráfico</translation>
         </message>
@@ -612,6 +628,14 @@
             <translation>Solo en el hueco entre Landsat 5 y 8 (2011-11-18 a 2013-03-17)</translation>
         </message>
         <message>
+            <source>Only in the steps with few images</source>
+            <translation>Solo en los pasos con pocas imágenes</translation>
+        </message>
+        <message>
+            <source>Only in the steps that Landsat 5, 8 and 9 see on less than 80% of the region</source>
+            <translation>Solo en los pasos que Landsat 5, 8 y 9 ven en menos del 80 % de la región</translation>
+        </message>
+        <message>
             <source>View zenith angle of at most (degrees)</source>
             <translation>Ángulo cenital de visión máximo (grados)</translation>
         </message>
@@ -632,16 +656,16 @@
             <translation>Estadístico de la región</translation>
         </message>
         <message>
-            <source>only steps with 50% valid pixels or more</source>
-            <translation>solo pasos con ≥ 50 % de píxeles válidos</translation>
-        </message>
-        <message>
-            <source>No value in the steps with valid pixels in less than half of the region (also the trend table and the export of the series)</source>
-            <translation>Sin valor en los pasos con píxeles válidos en menos de la mitad de la región (también la tabla de tendencias y la exportación de la serie)</translation>
-        </message>
-        <message>
             <source>Minimum coverage</source>
             <translation>Cobertura mínima</translation>
+        </message>
+        <message>
+            <source>Compare common pixels</source>
+            <translation>Comparar píxeles comunes</translation>
+        </message>
+        <message>
+            <source>Anomalies, trend table, comparison of periods and recovery: each pixel minus its own mean of the reference, before averaging the region</source>
+            <translation>Anomalías, tabla de tendencias, comparación de periodos y recuperación: a cada píxel se le resta su propia media de la referencia antes de promediar la región</translation>
         </message>
         <message>
             <source>with a gap of</source>

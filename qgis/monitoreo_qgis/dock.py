@@ -157,7 +157,12 @@ NO_HARMONIZE = ('The harmonization of Landsat 5 and 7 with Landsat 8 and 9 is fo
 NO_LANDSAT7 = 'Landsat 7 after 2003 is for the variables of Landsat of the catalog'
 NO_VIEW_ZENITH = ('The view zenith angle is for the daily surface reflectance of MODIS (MODIS/061/MOD09GA and MYD09GA) '
                   'of the catalog: its NDWI, LSWI and cloud frequency (CF)')
-MIN_COVERAGE = 0.5  # the fraction of the check box of the minimum coverage of the steps of the series
+# the minimum coverage of the steps of the series (min_coverage); by default, None: 80 % of what the best step sees, left out
+# in the anomalies, trends, comparisons and recovery and only a warning in the series (coverage.check_least)
+MIN_COVERAGE = [('As each analysis: 80% of the best step', None), ('50% of the region', 0.5), ('80% of the region', 0.8),
+                ('Keep every step', 0)]
+# the analyses that compare steps, which can compare common pixels (common_pixels)
+COMMON_PIXELS = ('anomalies', 'trend_table', 'compare_series', 'recovery_metrics')
 READ_HINT = ('Write the ID of an image or a collection of images of Earth Engine (e.g. IDAHO_EPSCOR/TERRACLIMATE) and '
              'press Read: its bands, units, licence and how to cite it')
 ZONE_STATS = ['p25', 'p50', 'p75', 'mean']  # the statistics of each band of Gradients (of a categorical layer, mode)
@@ -206,7 +211,7 @@ DATA = ('variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reduce
 # (the pixel filters after the right axis of the chart by day of the year: the view zenith angle is enabled by the
 # variable of either axis, so it is applied or reported with those of the parameters, not with those of the panel)
 FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 'step', 'ts_metric', 'stat',
-          'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
+          'min_coverage', 'common_pixels', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_direction',
           'recovery_affected',
           'recovery_control', 'change_metric', 'change_direction', 'change_sort', 'change_min', 'change_duration',
@@ -1068,7 +1073,8 @@ def quality_fields(quality, burn=False):
 		elif k == 'scene_clouds' and v is None:
 			continue
 		elif k == 'landsat7' and isinstance(v, str) and v.strip().lower() in sensors.LANDSAT7_MODES:
-			q[k] = 'gap' if sensors.landsat7_mode({k: v}) == 'gap' else True  # only in the gap, or all after 2003
+			mode = sensors.landsat7_mode({k: v})  # only in the gap, only in the steps with few images, or all after 2003
+			q[k] = True if mode == 'all' else mode
 		elif k in ('topographic', 'harmonize', 'landsat7') and (v in (True, False, None) or (
 				isinstance(v, str) and v.strip().lower() in ('true', 'yes', 'on', '1', 'false', 'no', 'off', '0', ''))):
 			q[k] = sensors._yes({k: v}, k)  # also as text, 'no' or 'off', as variable.specs reads them
@@ -1094,13 +1100,13 @@ def quality_fields(quality, burn=False):
 		else:
 			reports.append(missing(f'quality.{k}', v, 'the panel has no such pixel filter (clouds, water, snow and '
 			                       'aerosols: true, false or "auto"; cloud_score; topographic, harmonize, landsat7: true '
-			                       f'or false, landsat7 also "gap"; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null; '
+			                       f'or false, landsat7 also "gap" or "fill"; snow_ndsi: {sensors.SNOW_NDSI_DEFAULT:g} or null; '
 			                       'view_zenith: degrees or false)'))
 	return dict({f: q[f] for f in sensors.FILTERS}, water_mode=q.get('water_mode', True),
 	            cloud_score=q['cloud_score'] is not None,
 	            topographic=bool(q.get('topographic')), snow_ndsi=bool(q.get('snow_ndsi')),
 	            harmonize=None if 'harmonize' not in q else bool(q['harmonize']),  # None: not given (on by default)
-	            landsat7='gap' if q.get('landsat7') == 'gap' else bool(q.get('landsat7')),
+	            landsat7=q['landsat7'] if q.get('landsat7') in ('gap', 'fill') else bool(q.get('landsat7')),
 	            **({'view_zenith': q['view_zenith']} if 'view_zenith' in q else {})), reports  # not given: the default
 
 
@@ -1265,17 +1271,20 @@ def panel_fields(analysis, params):
 	if analysis in ('time_series', 'compare_series', 'time_series_to_drive', 'trend_table', 'anomalies',
 	                'recovery_metrics'):
 		used.add('min_coverage')
+		m, bad, choices = p.get('min_coverage'), None, [v for _, v in MIN_COVERAGE]
 		try:
-			m = timeseries.check_min_coverage(p.get('min_coverage'))
+			least, default = coverage.check_least(m)
+			m = None if default else least or 0
 		except ValueError as e:
 			m, bad = None, str(e)
-		else:
-			bad = None if m in (None, MIN_COVERAGE) else (f'the panel leaves without value the steps with valid pixels in '
-			                                              f'less than {MIN_COVERAGE:g} of the region (checked) or none '
-			                                              '(unchecked)')
-		if bad:  # unchecked: not another threshold than that of the panel
+		if m not in choices:
+			m, bad = None, f"the panel has the coverages {', '.join(f'{v:g}' for v in choices if v is not None)}, or the default"
+		if bad:  # the default: not another threshold than those of the panel
 			reports.append(missing('min_coverage', p.get('min_coverage'), bad))
-		field('min_coverage', m == MIN_COVERAGE, 'min_coverage' in p)
+		field('min_coverage', m, 'min_coverage' in p)
+	if analysis in COMMON_PIXELS:
+		used.add('common_pixels')
+		field('common_pixels', bool(variables.truthy(p.get('common_pixels'))), 'common_pixels' in p)
 	metrics = METRICS + (SUM_METRICS if has_sum(row) else [])
 	if analysis in ('time_series', 'compare_series', 'time_series_to_drive'):
 		take('step', choices=STEPS)
@@ -2133,8 +2142,17 @@ class MonitorEODock(QDockWidget):
 			tr('Only in the gap between Landsat 5 and 8 (2011-11-18 to 2013-03-17)'))
 		self.landsat7_gap.setChecked(False)
 		self.landsat7_gap.setEnabled(False)
-		self.landsat7.toggled.connect(lambda on: self.landsat7_gap.setEnabled(on and self.landsat7.isEnabled()))
 		f.addRow('', self.landsat7_gap)
+		# or only in the steps that Landsat 5, 8 and 9 see on less than 80 % of the region (quality landsat7 'fill')
+		self.landsat7_fill = short_check(
+			tr('Only in the steps with few images'),
+			tr('Only in the steps that Landsat 5, 8 and 9 see on less than 80% of the region'))
+		self.landsat7_fill.setChecked(False)
+		self.landsat7_fill.setEnabled(False)
+		for box, other in ((self.landsat7_gap, self.landsat7_fill), (self.landsat7_fill, self.landsat7_gap)):
+			self.landsat7.toggled.connect(lambda on, box=box: box.setEnabled(on and self.landsat7.isEnabled()))
+			box.toggled.connect(lambda on, other=other: other.setChecked(False) if on else None)  # one or the other
+		f.addRow('', self.landsat7_fill)
 		# the daily surface reflectance of MODIS: only the pixels seen at a view zenith angle of at most so many degrees
 		# (quality view_zenith, sensors.VIEW_ZENITH: by default 40), unchecked for no limit
 		self.view_zenith = short_check(
@@ -2199,11 +2217,14 @@ class MonitorEODock(QDockWidget):
 		f.addRow(tr('Step'), info(self.step, HELP['step']))
 		f.addRow(tr('Metric of each step'), info(self.ts_metric, HELP['ts_metric']))
 		f.addRow(tr('Statistic of the region'), info(self.stat, HELP['stat']))
-		self.min_coverage = QCheckBox(tr('only steps with 50% valid pixels or more'))  # MIN_COVERAGE
-		self.min_coverage.setToolTip(tr('No value in the steps with valid pixels in less than half of the region (also '
-		                                'the trend table and the export of the series)'))
-		self.min_coverage.setChecked(False)  # off: also for the trend table and the export (the same statistic)
+		self.min_coverage = combo(MIN_COVERAGE)  # also of the anomalies, trend table, recovery and export
 		f.addRow(tr('Minimum coverage'), info(self.min_coverage, HELP['min_coverage']))
+		self.common_pixels = short_check(
+			tr('Compare common pixels'),
+			tr('Anomalies, trend table, comparison of periods and recovery: each pixel minus its own mean of the reference, '
+			   'before averaging the region'))
+		self.common_pixels.setChecked(False)
+		f.addRow('', info(self.common_pixels, HELP['common_pixels']))
 		# the control ring around the region (services.time_series and recovery_metrics with ring): its series, that of
 		# the region and their difference, with the pixels of the ring matched by strata of elevation and aspect
 		self.ring_on = short_check(tr('with a gap of'), tr('and its control ring: gap'))
@@ -2756,7 +2777,7 @@ class MonitorEODock(QDockWidget):
 		for d in (self.start, self.end, self.other_start, self.other_end):
 			d.dateChanged.connect(refresh)
 		checks = [self.compare_on, self.season_on, self.cloud_score, self.snow_ndsi, self.topographic, self.harmonize,
-		          self.landsat7, self.landsat7_gap, self.view_zenith, self.min_coverage, self.doy,
+		          self.landsat7, self.landsat7_gap, self.landsat7_fill, self.view_zenith, self.common_pixels, self.doy,
 		          self.trend_alpha, self.trend_fdr, self.map_z, self.map_detrend, self.map_fdr, self.landcover_box] + list(self.filters.values()) + \
 			[c['on'] for c in self.where]
 		for c in checks:
@@ -2828,7 +2849,7 @@ class MonitorEODock(QDockWidget):
 			parts.append('Landsat 5 and 7 not harmonized')
 		if self.landsat7.isEnabled() and self.landsat7.isChecked():
 			parts.append('Landsat 7 of 2011-11-18 to 2013-03-17' if self.landsat7_gap.isChecked() else
-			             'Landsat 7 after 2003')
+			             'Landsat 7 in the steps with few images' if self.landsat7_fill.isChecked() else 'Landsat 7 after 2003')
 		if self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when not the default
 			if not self.view_zenith.isChecked():
 				parts.append('any view zenith angle')
@@ -3690,6 +3711,7 @@ class MonitorEODock(QDockWidget):
 			if given and q.get(k) and not own and not box.isEnabled():
 				out.append(missing(f'quality.{k}', q.get(k), why))
 		self.landsat7_gap.setChecked(q.get('landsat7') == 'gap')  # only in the gap between Landsat 5 and 8
+		self.landsat7_fill.setChecked(q.get('landsat7') == 'fill')  # or only in the steps with few images
 		zenith = q.get('view_zenith')  # None: the default (40), False: no limit, or degrees
 		self.view_zenith.setChecked(zenith is not False)
 		self.view_zenith_degrees.setValue(sensors.VIEW_ZENITH_DEFAULT if zenith in (None, False) else zenith)
@@ -3699,7 +3721,11 @@ class MonitorEODock(QDockWidget):
 		return out
 
 	def put_min_coverage(self, value, given, name):
-		self.min_coverage.setChecked(bool(value))
+		self.min_coverage.setCurrentIndex([v for _, v in MIN_COVERAGE].index(value))
+		return []
+
+	def put_common_pixels(self, value, given, name):
+		self.common_pixels.setChecked(bool(value))
 		return []
 
 	def put_doy(self, value, given, name):
@@ -4434,7 +4460,8 @@ class MonitorEODock(QDockWidget):
 		if not self.harmonize.isChecked() and (own or self.harmonize.isEnabled()):
 			quality['harmonize'] = False
 		if self.landsat7.isChecked() and (own or self.landsat7.isEnabled()):  # Landsat 7 after 2003: when asked
-			quality['landsat7'] = 'gap' if self.landsat7_gap.isChecked() else True  # all, or only in the gap
+			quality['landsat7'] = 'gap' if self.landsat7_gap.isChecked() else \
+				'fill' if self.landsat7_fill.isChecked() else True  # only in the gap, only in the steps with few images, or all
 		zenith = getattr(self, 'zenith_left', self.view_zenith.isEnabled()) or (right and getattr(self, 'zenith_right', False))
 		if zenith and self.view_zenith.isEnabled():  # the daily surface reflectance of MODIS: when not the default (40)
 			if not self.view_zenith.isChecked():
@@ -4443,10 +4470,13 @@ class MonitorEODock(QDockWidget):
 				quality['view_zenith'] = self.view_zenith_degrees.value()
 		return quality
 
-	def coverage_args(self):
-		"""{'min_coverage': MIN_COVERAGE} when its check box is checked (the series, their comparison, the trend table
-		and the export of the series), else {}."""
-		return {'min_coverage': MIN_COVERAGE} if self.min_coverage.isChecked() else {}
+	def coverage_args(self, common=False):
+		"""{'min_coverage': the smallest coverage chosen} when it is not the default (the series, their comparison, the
+		anomalies, the trend table, the recovery and the export of the series), and {'common_pixels': True} when its check
+		box is checked and the analysis compares steps (COMMON)."""
+		least = MIN_COVERAGE[self.min_coverage.currentIndex()][1]
+		return dict({} if least is None else {'min_coverage': least},
+		            **({'common_pixels': True} if common and self.common_pixels.isChecked() else {}))
 
 	def snow_ndsi_enabled(self, v=None):
 		"""The check box of the snow by its NDSI, enabled for the variables of the catalog of Sentinel-2 and Landsat with
@@ -5000,7 +5030,7 @@ class MonitorEODock(QDockWidget):
 			if step not in trends.STEPS:
 				raise ValueError('To compare periods, choose the step Monthly, 16 days or Annual')
 			return 'compare_series', dict(region=region, **var, other_start=other[0], other_end=other[1], step=step,
-			                              metric=metric, stat=stat, **self.coverage_args())
+			                              metric=metric, stat=stat, **self.coverage_args(common=True))
 		doy = self.doy.isChecked() and step != 'annual'  # a line per year: not with a value per year
 		if doy and self.ring_on.isChecked():
 			raise ValueError('The control ring is for the series by date, not the chart by day of the year: uncheck '
@@ -5070,7 +5100,7 @@ class MonitorEODock(QDockWidget):
 			raise ValueError('Give both days of the reference period (YYYY-MM-DD), or neither for the whole period')
 		args = dict(region=region, **var, step=self.step.currentData(), metric=self.ts_metric.currentData(),
 		            stat=self.stat.currentData(), reference=ref if all(ref) else None,
-		            threshold=round(self.anomaly_threshold.value(), 2), **self.coverage_args())
+		            threshold=round(self.anomaly_threshold.value(), 2), **self.coverage_args(common=True))
 		services.anomaly.check(args['step'], args.get('start'), args.get('end'), args['reference'], args['threshold'])
 		return 'anomalies', args
 
@@ -5082,7 +5112,7 @@ class MonitorEODock(QDockWidget):
 		args = dict(region=region, **var, event=self.recovery_event.text().strip(),
 		            step=self.recovery_step.currentData(), metric=self.ts_metric.currentData(),
 		            stat=self.stat.currentData(), reference_years=self.recovery_years.value(),
-		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(), **self.ring_args(),
+		            equilibrium=round(self.recovery_equilibrium.value(), 3), **self.coverage_args(common=True), **self.ring_args(),
 		            **self.control_args(region))
 		if self.recovery_direction.currentData():  # by default, that of the first year after the event
 			args['direction'] = self.recovery_direction.currentData()
@@ -5343,7 +5373,8 @@ class MonitorEODock(QDockWidget):
 		seven = v.get('sensor') == 'Landsat' and not v.get('custom')
 		self.landsat7.setEnabled(seven)
 		self.landsat7.setToolTip('' if seven else NO_LANDSAT7)
-		self.landsat7_gap.setEnabled(seven and self.landsat7.isChecked())
+		for box in (self.landsat7_gap, self.landsat7_fill):
+			box.setEnabled(seven and self.landsat7.isChecked())
 		self.zenith_enabled(v)
 		measured = set() if fixed is not None else \
 			{f for f in sensors.FILTERS if sensors.measures(f, dict(v, index=v.get('variable')))}
@@ -5398,7 +5429,7 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		return 'trend_table', dict(region=region, **var, step=self.trend_step.currentData(),
 		                           metric=self.trend_metric.currentData(), test=self.trend_test.currentData(),
-		                           stat=self.stat.currentData(), **self.coverage_args(), **self.deseasonalize_args())
+		                           stat=self.stat.currentData(), **self.coverage_args(common=True), **self.deseasonalize_args())
 
 	def deseasonalize_args(self):
 		"""{'deseasonalize': True} for the annual step with Deseasonalize checked (each year from its months), else {}."""
