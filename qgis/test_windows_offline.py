@@ -4,7 +4,7 @@ Python of QGIS (offscreen, seconds):
     PYTHONNOUSERSITE=1 PYTHONPATH=src <python of QGIS> qgis/test_windows_offline.py
 
 (QGIS_APP for another QGIS than /Applications/QGIS-final-4_0_3.app). The windows of a time series and of the other
-results (comparison, recovery, anomalies) show at least 5 rows of their table, or all of them if they have fewer, with
+results (comparison, recovery, anomalies, change map) show at least 5 rows of their table, or all of them if they have fewer, with
 a chart, warnings and references, also in a window as low as it can be; the user shares the height between the chart and
 the table with the handle between them, and the chart keeps its proportions. The chart of the recovery is that of its
 call: annual (one line), in its season and in the direction given.
@@ -112,5 +112,23 @@ for direction in (None, 'increase'):
 assert [k['annual'] for _, k in drawn] == [True, True], drawn
 assert [m['direction'] for m, _ in drawn] == ['decrease', 'increase'], [m['direction'] for m, _ in drawn]
 assert all(isinstance(d, dt.date) for d in drawn[0][0]['_series']['dates'])
+
+# the window of a change map (LandTrendr): the hectares of each year, a gap as 2011-2013, and what its summary says
+from monitoreo import breaks  # noqa: E402
+import numpy as np  # noqa: E402
+bands = {'year': [1994, 2011, 2011, 2016, np.nan], 'year_latest': [1994, 2013, 2013, 2016, np.nan],
+         'duration_years': [12, 3, 5, 1, np.nan], 'magnitude': [-.1, -.2, -.2, -.3, np.nan]}
+found = breaks.summary({k: np.array(v, dtype=float) for k, v in bands.items()}, {'modelled': 5, 'no_vertex': 1}, 9.0)
+res = dict(common, kind='changes', title='Greatest decrease of LSWI', resolution=300.0, native_resolution=30.0,
+           rows=found['starts'], summary=found, chart=None)
+dialog = results.ResultDialog(res)
+check(dialog, 'change map')
+table = dialog.findChild(QTableWidget, 'rows')
+assert [table.item(i, 0).text() for i in range(3)] == ['1994', '2011-2013', '2016'], table.item(1, 0).text()
+assert [table.item(1, j).text() for j in range(1, 5)] == ['18', '2', '18', '0'], found['starts']
+said = dialog.findChild(QLabel).text()
+for text in ('those of the data, of 30 m, are too many', 'with a change: 36 ha', 'abrupt (3 years at most): 27 ha',
+             'gradual (more than 3 years)', 'without a vertex', 'any of them'):
+	assert text in said, (text, said)
 print('OK', flush=True)
 os._exit(0)  # QGIS may crash as it closes

@@ -2257,24 +2257,29 @@ BREAKS_MAP_PIXELS = RECOVERY_MAP_PIXELS  # pixels of the grid of breaks_map at m
 def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric='median', season=None, quality=None,
                resolution=None, crs='auto', direction='decrease', min_magnitude=None, max_segments=breaks.MAX_SEGMENTS,
                recovery_threshold=breaks.RECOVERY_THRESHOLD, pval_threshold=breaks.PVAL_THRESHOLD, path=None,
-               max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, **source):
-	"""The greatest change of each pixel of REGION with LandTrendr (monitoreo.breaks): the METRIC of the images of each
+               max_pixels=BREAKS_MAP_PIXELS, tile=256, workers=8, sort='greatest', max_duration=None, change_years=None,
+               **source):
+	"""When each pixel of REGION changed, with LandTrendr (monitoreo.breaks): the METRIC of the images of each
 	year of START to END (within SEASON, e.g. the summer: one value per year), segmented on each pixel by LandTrendr in
-	Earth Engine, and the segment of the greatest change in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
-	'increase'), as a GeoTIFF on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS
-	gets bigger pixels) with the bands of breaks.BANDS: year (the first year of the change: the year after its vertex),
-	magnitude (in the unit of the variable, negative for a decrease), duration_years, pre_value, rate, rmse and
-	n_segments; no value where the change is smaller than MIN_MAGNITUDE (a positive number in the unit of the variable)
-	or the pixel has fewer than 6 years with a value, and only rmse and n_segments (1) where the model has no vertex
+	Earth Engine, and one of its segments in DIRECTION ('decrease', a loss, e.g. the NDVI after a fire;
+	'increase'): that of SORT, 'greatest' (the greatest change), 'fastest' (the shortest and, of those, the greatest) or
+	'newest' (the last one), among those of at least MIN_MAGNITUDE, that last MAX_DURATION years at most (3: the abrupt
+	ones, that a slow and greater decline of the same pixel hides) and start in CHANGE_YEARS ((first, last)), as a GeoTIFF
+	on a grid of RESOLUTION metres in CRS (as download_image; a grid of more than MAX_PIXELS gets bigger pixels) with the bands of breaks.BANDS: year (the first year of the change: the year after its vertex),
+	magnitude (in the unit of the variable, negative for a decrease), duration_years, pre_value, rate, rmse, n_segments
+	and year_latest (the latest year in which it can have started: after year where the pixel has no value in some years,
+	a change of 2011-2013); no value where no change passes the filters (MIN_MAGNITUDE: a positive number in the unit of
+	the variable) or the pixel has fewer than 6 years with a value, and only rmse and n_segments (1) where the model has no vertex
 	(breaks.split: its straight line is not a break). MAX_SEGMENTS: the most segments of a model (6);
 	RECOVERY_THRESHOLD (0.25: a recovery of 4 years at least) and PVAL_THRESHOLD (0.05), those of LandTrendr (see
 	monitoreo.breaks): a BreaksWarning when the period has fewer than breaks.SHORT_SERIES years, or more than
 	breaks.NO_VERTEX_SHARE of the pixels with a model have no vertex. Every pixel has a greatest change, also one
-	without a disturbance (its noise): choose MIN_MAGNITUDE from an undisturbed area. A SEASON across the new year is
-	refused. Returns {'file', 'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary': {pixels (with a
-	change), years: {year: the pixels whose change starts that year}, magnitude_median, abrupt_share (the share of
-	changes of one year), modelled (the pixels with a model), no_vertex (those without a vertex), no_vertex_share},
-	'landtrendr' (its parameters), 'name', 'unit', 'title'}."""
+	without a disturbance (its noise): choose MIN_MAGNITUDE from an undisturbed area; a warning says so when SORT or
+	MAX_DURATION choose among the small changes without it. A SEASON across the new year is
+	refused. Returns {'file', 'bands', 'years', 'grid', 'resolution', 'native_resolution', 'summary' (breaks.summary:
+	the pixels and hectares with a change, by the year it starts, the abrupt ones apart from the gradual ones; the
+	pixels with a model, and those without a vertex), 'landtrendr' (its parameters), 'sort', 'max_duration',
+	'change_years', 'name', 'unit', 'title'}."""
 	areas.need_gdal()  # before Earth Engine
 	import numpy as np
 	if season and len(season) == 2 and str(season[0]) > str(season[1]):
@@ -2286,6 +2291,7 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 		raise ValueError('start and end: the dates of the period, YYYY-MM-DD') from None
 	direction, min_magnitude, max_segments, recovery_threshold, pval_threshold = breaks.check(
 		direction, min_magnitude, max_segments, last - first + 1, recovery_threshold, pval_threshold)
+	sort, max_duration, change_years = breaks.check_filters(sort, max_duration, change_years, first, last)
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_dates(spec, 'breaks map')
 	regions = areas.region(region)
@@ -2306,8 +2312,13 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 		               f'fewer than {breaks.SHORT_SERIES} its F test refuses many models with a vertex (pixels with no '
 		               'vertex have no change); give a longer period if the images allow it, or a pval_threshold of 0.1',
 		               coverage.BreaksWarning)
+	if not min_magnitude and (sort != 'greatest' or max_duration):
+		chosen = f'sort {sort}' if sort != 'greatest' else f'max_duration {max_duration}'
+		coverage._warn(f'{chosen} without min_magnitude: '
+		               'the change of a pixel may be a small one, of its noise, instead of the one that matters; give the '
+		               'smallest change to keep (positive, in the unit of the variable)', coverage.BreaksWarning)
 	img = breaks.image([(int(a[:4]), variables.step_image(spec, col, a, b, every)) for a, b in steps], direction,
-	                   min_magnitude, max_segments, recovery_threshold, pval_threshold)
+	                   min_magnitude, max_segments, recovery_threshold, pval_threshold, sort, max_duration, change_years)
 	path = path or _slug(_file_stem(variable, sensor, metric, start, end, source) + f'_breaks_{direction}') + '.tif'
 	part = f'{path}.part.tif'
 	try:
@@ -2329,23 +2340,26 @@ def breaks_map(region, variable=None, sensor=None, start=None, end=None, metric=
 	desc = variables.describe(spec)
 	meta = {'source': 'Google Earth Engine (ee.Algorithms.TemporalSegmentation.LandTrendr) and MonitorEO',
 	        'monitoreo': json.dumps(dict(desc, years=years, direction=direction, min_magnitude=min_magnitude,
+	                                     sort=sort, max_duration=max_duration, change_years=change_years,
 	                                     landtrendr=lt_params, method='LandTrendr, Kennedy et al. 2010, 2018'),
 	                                default=str)}
 	_write_bands(path, got, gt, proj, meta)
-	have = np.isfinite(got['year'])
-	n = int(have.sum())
-	starts = got['year'][have].astype(int)
-	summary = {'pixels': n, 'years': {int(y): int((starts == y).sum()) for y in sorted(set(starts.tolist()))},
-	           'magnitude_median': float(np.median(got['magnitude'][have])) if n else None,
-	           'abrupt_share': float((got['duration_years'][have] == 1).mean()) if n else None,
-	           'modelled': counts['modelled'], 'no_vertex': counts['no_vertex'],
-	           'no_vertex_share': round(no_vertex_share, 4) if no_vertex_share is not None else None}
+	summary = breaks.summary(got, counts, areas.pixel_ha(grid))
+	if summary['in_a_gap']:
+		gaps = [(r['years'], r['pixels']) for r in summary['starts'] if '-' in r['years']]
+		top = ', '.join(y for y, _ in sorted(gaps, key=lambda x: -x[1])[:3])
+		coverage._warn(f"the year of the change of {summary['in_a_gap']} pixels ({100 * summary['in_a_gap'] / summary['pixels']:.0f} "
+		               f'%) is not known: they have no value in some years before it is seen (most: {top}); their change '
+		               'started in one of those years (from the band year to the band year_latest)', coverage.BreaksWarning)
 	return {'file': path, 'bands': list(breaks.BANDS), 'years': years, 'grid': grid.describe(), 'resolution': res,
 	        'native_resolution': native, 'summary': summary, 'direction': direction, 'min_magnitude': min_magnitude,
+	        'sort': sort, 'max_duration': max_duration, 'change_years': change_years,
 	        'landtrendr': lt_params,
 	        'name': _named(spec, metric), 'unit': _unit(spec),
-	        'title': f"Greatest {direction} of {_filtered(spec)} on each pixel (LandTrendr) | {years[0]}-{years[-1]}, "
-	                 f"{metric} of each year"}
+	        'title': f"{breaks.what(sort, direction, max_duration, change_years)} of {_filtered(spec)} on each pixel "
+	                 f"(LandTrendr) | {years[0]}-{years[-1]}{_season_text(spec)}, {metric} of each year"}
+
+
 # The accuracy of a map of classes and its adjusted areas (Olofsson et al. 2014), and the calibration of the thresholds
 # of the severity of a fire with field plots (monitoreo.accuracy): on local files, without Earth Engine ----------------
 

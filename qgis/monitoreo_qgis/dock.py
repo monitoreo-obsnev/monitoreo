@@ -35,7 +35,7 @@ from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, 
 from . import deps
 
 deps.setup_path()
-from monitoreo import (areas, assets, catalog, categorical, classes, fire, landcover, maps,  # noqa: E402
+from monitoreo import (areas, assets, breaks, catalog, categorical, classes, fire, landcover, maps,  # noqa: E402
                        municipalities, parameters, perimeters, seas, sensors, services, steps, timeseries, trends)
 from monitoreo import control as ring_control  # noqa: E402
 from monitoreo import variable as variables  # noqa: E402
@@ -165,6 +165,9 @@ REGION_STATS = list(catalog.REGION_STATS)  # and of the whole region, without ba
 RECOVERY_STEPS = [('Monthly', 'monthly'), ('16 days', '16-day'), ('Annual', 'annual')]  # recovery.check
 # the direction of the change after the event (recovery.DIRECTIONS): by default that of the first year after it
 RECOVERY_DIRECTIONS = [('That of the first year', None), ('Decrease', 'decrease'), ('Increase', 'increase')]
+# the change map of LandTrendr (services.breaks_map): the direction of the change and, of several, which one (breaks.SORTS)
+CHANGE_DIRECTIONS = [('Decrease', 'decrease'), ('Increase', 'increase')]
+CHANGE_SORTS = [('The greatest', 'greatest'), ('The fastest', 'fastest'), ('The newest', 'newest')]
 # the analyses of the panel: the method that gives its parameters (its function of monitoreo.services and its
 # arguments, without its outputs: see monitoreo.parameters), what it is and its button
 PANEL = {
@@ -183,6 +186,7 @@ PANEL = {
 	'images': ('images_call', 'the count of images and observations', 'Count images and observations'),
 	'anomalies': ('anomalies_call', 'the standardized anomalies of the series', 'Compute the anomalies'),
 	'recovery': ('recovery_call', 'the recovery after a disturbance', 'Compute the recovery'),
+	'changes': ('changes_call', 'the change map (LandTrendr)', 'Change map'),
 }
 # the analysis of the panel of each analysis of monitoreo.parameters (the tiles of a map and its figure: its map)
 GROUPS = {'time_series': 'series', 'compare_series': 'series', 'trend_table': 'trend_table', 'trend_map': 'trend_map',
@@ -190,7 +194,7 @@ GROUPS = {'time_series': 'series', 'compare_series': 'series', 'trend_table': 't
           'rgb_map': 'map', 'download_rgb': 'map', 'compare_map': 'map', 'download_comparison': 'map',
           'area_by_class': 'areas', 'region_stats': 'zones', 'transect': 'transect', 'timelapse': 'animation',
           'export_image': 'export_map', 'time_series_to_drive': 'export_series', 'burn_severity': 'burn',
-          'image_count': 'images', 'anomalies': 'anomalies', 'recovery_metrics': 'recovery'}
+          'image_count': 'images', 'anomalies': 'anomalies', 'recovery_metrics': 'recovery', 'breaks_map': 'changes'}
 # the analyses with Compare with: on for the comparisons of two periods, off for the others
 COMPARED = ('time_series', 'compare_series', 'map_layer', 'download_image', 'map_figure', 'rgb_map', 'download_rgb',
             'compare_map', 'download_comparison')
@@ -205,13 +209,15 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'min_coverage', 'doy', 'doy_interannual', 'doy_other', 'ring', 'anomaly_reference', 'anomaly_threshold',
           'recovery_event', 'recovery_step', 'recovery_years', 'recovery_equilibrium', 'recovery_direction',
           'recovery_affected',
-          'recovery_control', 'quality', 'trend_step',
+          'recovery_control', 'change_metric', 'change_direction', 'change_sort', 'change_min', 'change_duration',
+          'change_years', 'change_segments', 'change_recovery', 'change_pval', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize', 'trend_min_years',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
-COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'recovery_direction', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
+COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'recovery_direction', 'change_metric',
+          'change_direction', 'change_sort', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'map_metric',
           'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
 REGION_LAYER = 'Region of the parameters'  # the temporary layers of a region or a line of some parameters
@@ -225,13 +231,14 @@ def level(name):
 	return getattr(enum, name) if enum is not None and hasattr(enum, name) else getattr(Qgis, name)
 
 
-def pseudocolor(layer, vmin, vmax, palette, band=1):
-	"""Colour the band BAND of LAYER (default: the first) with the colours PALETTE (hex) spread from VMIN to VMAX."""
+def pseudocolor(layer, vmin, vmax, palette, band=1, years=False):
+	"""Colour the band BAND of LAYER (default: the first) with the colours PALETTE (hex) spread from VMIN to VMAX; with
+	YEARS, its values are years: the legend has them whole."""
 	if vmax <= vmin:
 		vmax = vmin + 1e-6
 	n = len(palette)
 	items = [QgsColorRampShader.ColorRampItem(vmin + (vmax - vmin) * i / max(n - 1, 1), QColor('#' + c.lstrip('#')),
-	                                          f'{vmin + (vmax - vmin) * i / max(n - 1, 1):.4g}')
+	                                          f'{vmin + (vmax - vmin) * i / max(n - 1, 1):{".0f" if years else ".4g"}}')
 	         for i, c in enumerate(palette)]
 	ramp = QgsColorRampShader(vmin, vmax)
 	ramp.setColorRampItemList(items)
@@ -840,11 +847,11 @@ def exclude_of(text):
 	return value
 
 
-def breaks_text(breaks):
+def breaks_text(values):
 	"""The breaks of some parameters (a list of numbers, or their text) as the panel writes them: '1500, 2000'."""
-	if isinstance(breaks, (list, tuple)):
-		return ', '.join(number(b) for b in breaks)
-	return str(breaks)
+	if isinstance(values, (list, tuple)):
+		return ', '.join(number(b) for b in values)
+	return str(values)
 
 
 def service_defaults(analysis):
@@ -1314,6 +1321,14 @@ def panel_fields(analysis, params):
 		if p.get('pairs') is not None:
 			reports.append(missing('pairs', p['pairs'], 'the panel takes one affected feature and its control (Affected '
 			                       'and Control), or the ring (Control ring)'))
+	elif analysis == 'breaks_map':  # when each pixel changed (LandTrendr)
+		take('change_metric', 'metric', metrics)
+		take('change_direction', 'direction', CHANGE_DIRECTIONS)
+		take('change_sort', 'sort', CHANGE_SORTS)
+		for name, param in (('change_min', 'min_magnitude'), ('change_duration', 'max_duration'),
+		                    ('change_years', 'change_years'), ('change_segments', 'max_segments'),
+		                    ('change_recovery', 'recovery_threshold'), ('change_pval', 'pval_threshold')):
+			take(name, param)
 	elif analysis == 'image_count':  # the images and the valid observations of each step (in the group Time series)
 		take('step', choices=STEPS)
 	elif analysis == 'trend_table':
@@ -2341,6 +2356,59 @@ class MonitorEODock(QDockWidget):
 		f.addRow(self.with_parameters(b, 'trend_map'))
 		page.addWidget(box)
 
+		box = Section('Change map (LandTrendr)')
+		self.changes_box = self.group_boxes['changes'] = box
+		box.setToolTip(tr('When each pixel changed: the first year of its change, how much and in how many years, with '
+		                  'straight segments fitted to the value of each year (LandTrendr, Kennedy et al. 2010). Better '
+		                  'with 20 years or more'))
+		f = QFormLayout(box.content)
+		self.change_metric = combo(METRICS, 'median')
+		f.addRow(tr('Metric of each year'), info(self.change_metric, HELP['change_metric']))
+		self.change_direction = combo(CHANGE_DIRECTIONS, 'decrease')
+		f.addRow(tr('Direction'), info(self.change_direction, HELP['change_direction']))
+		self.change_min = QLineEdit()  # in the unit of the variable, so without a value of its own
+		self.change_min.setPlaceholderText(tr('in the unit of the variable; empty: any'))
+		f.addRow(tr('Smallest change'), info(self.change_min, HELP['change_min']))
+		self.change_sort = combo(CHANGE_SORTS, 'greatest')
+		f.addRow(tr('Of several changes'), info(self.change_sort, HELP['change_sort']))
+		self.change_duration = QSpinBox()  # its lowest value: any duration
+		self.change_duration.setRange(0, 60)
+		self.change_duration.setSpecialValueText(tr('any'))
+		f.addRow(tr('Years that it lasts, at most'), info(self.change_duration, HELP['change_duration']))
+		self.change_first, self.change_last = QLineEdit(), QLineEdit()
+		row = QHBoxLayout()
+		for w in (self.change_first, self.change_last):
+			w.setMaximumWidth(80)
+			row.addWidget(w)
+		self.change_first.setPlaceholderText(tr('first year'))
+		self.change_last.setPlaceholderText(tr('last year'))
+		row.addStretch(1)
+		f.addRow(tr('Started from … to'), info(row, HELP['change_years']))
+		options = Section('Options of LandTrendr', summary=self.landtrendr_summary)
+		f.addRow(options)
+		change_form, f = f, QFormLayout(options.content)
+		self.change_segments = QSpinBox()
+		self.change_segments.setRange(1, 10)  # as breaks.check
+		self.change_segments.setValue(breaks.MAX_SEGMENTS)
+		f.addRow(tr('Segments at most'), info(self.change_segments, HELP['change_segments']))
+		self.change_recovery, self.change_pval = QDoubleSpinBox(), QDoubleSpinBox()
+		for w, value in ((self.change_recovery, breaks.RECOVERY_THRESHOLD),
+		                 (self.change_pval, breaks.PVAL_THRESHOLD)):
+			w.setRange(0.0001, 1)
+			w.setDecimals(4)
+			w.setSingleStep(0.05)
+			w.setValue(value)
+		f.addRow(tr('Recovery threshold'), info(self.change_recovery, HELP['change_recovery']))
+		f.addRow(tr('p-value at most'), info(self.change_pval, HELP['change_pval']))
+		f = change_form
+		b = QPushButton(tr('Change map'))
+		b.setToolTip(tr('Temporary GeoTIFF with the first year of the change of each pixel, its magnitude, the years that '
+		                'it lasts, the value before it and its rate (queryable with the Identify Features tool), and a '
+		                'table with the hectares that changed each year'))
+		b.clicked.connect(self.run_changes)
+		f.addRow(self.with_parameters(b, 'changes'))
+		page.addWidget(box)
+
 		page = self.tab('Maps')
 		box = Section('Map', open=True)
 		self.group_boxes['map'] = box
@@ -2630,6 +2698,8 @@ class MonitorEODock(QDockWidget):
 			c.toggled.connect(refresh)
 		self.trend_fdr_q.valueChanged.connect(refresh)
 		self.trend_min_years.valueChanged.connect(refresh)
+		for w in (self.change_segments, self.change_recovery, self.change_pval):
+			w.valueChanged.connect(refresh)
 		self.map_fdr_q.valueChanged.connect(refresh)
 		self.view_zenith_degrees.valueChanged.connect(refresh)
 		for c in self.where:
@@ -3701,6 +3771,37 @@ class MonitorEODock(QDockWidget):
 			                + (f' with {decimals} decimals at most' if decimals else ', whole numbers'))]
 		box.setValue(v if decimals else int(v))
 		return []
+
+	def put_change_min(self, value, given, name):
+		self.change_min.setText('' if value is None else f'{float(value):.10g}')
+		return []
+
+	def put_change_duration(self, value, given, name):
+		"""The most years that the change lasts (None: any, the lowest value of the box)."""
+		if value is None:
+			self.change_duration.setValue(self.change_duration.minimum())
+			return []
+		if float(value) < 1:
+			return [missing(name, value, 'a change lasts 1 year or more')]
+		return self.put_number(self.change_duration, value, name)
+
+	def put_change_years(self, value, given, name):
+		"""The first and the last year when the change can start (None: any of the period)."""
+		if value is not None and (not isinstance(value, (list, tuple)) or len(value) != 2):
+			return [missing(name, value, 'the years are [first, last]')]
+		first, last = value or ('', '')
+		self.change_first.setText(str(first))
+		self.change_last.setText(str(last))
+		return []
+
+	def put_change_segments(self, value, given, name):
+		return self.put_number(self.change_segments, value, name)
+
+	def put_change_recovery(self, value, given, name):
+		return self.put_number(self.change_recovery, value, name)
+
+	def put_change_pval(self, value, given, name):
+		return self.put_number(self.change_pval, value, name)
 
 	def put_trend_deseasonalize(self, value, given, name):
 		"""Each year from its months: only with the annual step."""
@@ -5012,7 +5113,7 @@ class MonitorEODock(QDockWidget):
 		only = v.get('metric')
 		static = bool(v.get('static'))
 		for w, default in ((self.ts_metric, 'mean'), (self.trend_metric, 'mean'), (self.map_metric, 'median'),
-		                   (self.anim_metric, 'median')):
+		                   (self.anim_metric, 'median'), (self.change_metric, 'median')):
 			for label, m in ONLY_METRICS + SUM_METRICS:  # offered only to the variable whose only metric it is, or with a total
 				i = w.findData(m)
 				offered = has_sum(v) if m == 'sum' else only == m
@@ -5037,7 +5138,8 @@ class MonitorEODock(QDockWidget):
 		enable_items(self.temporal, lambda t: temporal_ok(t, yearly))
 		self.temporal.setToolTip(f"{v['variable']} has one value per year: the whole period or each year" if yearly else '')
 		for w in (self.compare_on, self.season_on, self.season_start, self.season_end,
-		          self.temporal, self.interannual, self.series_box, self.trends_box, self.animation_box,
+		          self.temporal, self.interannual, self.series_box, self.trends_box, self.changes_box,
+		          self.animation_box,
 		          self.export_series_button):
 			w.setEnabled(not static)
 		dated = any(c['on'].isChecked() and not (c['variable'].currentData() or {}).get('static')
@@ -5180,6 +5282,80 @@ class MonitorEODock(QDockWidget):
 			                 pct)
 
 		self.run_task(f"Trend map of {data_name(args)}", work, self.add_maps)
+
+	def landtrendr_summary(self):
+		"""What the title of Options of LandTrendr says when it is folded: those changed from their defaults."""
+		given = ((self.change_segments, breaks.MAX_SEGMENTS, '{:g} segments'),
+		         (self.change_recovery, breaks.RECOVERY_THRESHOLD, 'recovery {:g}'),
+		         (self.change_pval, breaks.PVAL_THRESHOLD, 'p ≤ {:g}'))
+		return ', '.join(text.format(w.value()) for w, default, text in given if round(w.value(), 4) != default)
+
+	def changes_call(self):
+		"""The change map of LandTrendr ('breaks_map', its arguments: the filters left empty, not given); ValueError if
+		the fields are not valid."""
+		var = self.variable_args()
+		args = dict(region=self.region(), **var, metric=self.change_metric.currentData(),
+		            direction=self.change_direction.currentData(), sort=self.change_sort.currentData(),
+		            max_segments=self.change_segments.value(), recovery_threshold=round(self.change_recovery.value(), 4),
+		            pval_threshold=round(self.change_pval.value(), 4))
+		low = self.change_min.text().strip().replace(',', '.')
+		if low:
+			try:
+				args['min_magnitude'] = float(low)
+			except ValueError:
+				raise ValueError(f'Smallest change: a positive number in the unit of the variable, not {low}') from None
+		if self.change_duration.value():
+			args['max_duration'] = self.change_duration.value()
+		years = [self.change_first.text().strip(), self.change_last.text().strip()]
+		if any(years):
+			if not all(y.isdigit() for y in years):
+				raise ValueError('Started from … to: the first and the last year (YYYY), both or neither')
+			args['change_years'] = [int(y) for y in years]
+		# the checks of services.breaks_map that need no Earth Engine, before its task
+		first, last = int(var['start'][:4]), int(var['end'][:4])
+		breaks.check(args['direction'], args.get('min_magnitude'), args['max_segments'], last - first + 1,
+		                      args['recovery_threshold'], args['pval_threshold'])
+		breaks.check_filters(args['sort'], args.get('max_duration'), args.get('change_years'), first, last)
+		return 'breaks_map', args
+
+	def run_changes(self):
+		"""The change map of LandTrendr (services.breaks_map, see changes_call): its GeoTIFF, coloured by the first year
+		of the change, and the window with the hectares that changed each year."""
+		call = self.call_of('changes')
+		if not call:
+			return
+		analysis, args = call
+		folder = tempfile.mkdtemp(prefix='monitoreo_')
+
+		def work():
+			return services.breaks_map(path=os.path.join(folder, 'changes.tif'), **args)
+
+		def done(res):
+			res.update(kind='changes', label=f"Changes: {res['title']}", call=parameters.make(analysis, args),
+			           args=args, rows=res['summary']['starts'])
+			if not res['summary']['pixels']:
+				self.message(f"{res['title']}: no pixel has such a change (of {res['summary']['modelled']:,} pixels with a "
+				             'model)', 'Warning', 15)
+				return
+			self.add_changes_layer(res)
+			self.add_result(res)
+
+		self.run_task(f'Change map of {data_name(args)}', work, done)
+
+	def add_changes_layer(self, res):
+		"""Add the GeoTIFF of the change map RES coloured by its band year (report.map_style, as the assistant)."""
+		from monitoreo import report
+		style = report.map_style('breaks_map', res['args'], res)
+		layer = QgsRasterLayer(res['file'], res['title'])
+		if not layer.isValid():
+			raise RuntimeError(f"QGIS could not open {res['file']}")
+		pseudocolor(layer, style['min'], style['max'], style['palette'], band=style['band'], years=True)
+		layer.setAbstract(f"MonitorEO: {res['title']}, pixels of {res['resolution']:g} m, bands {', '.join(res['bands'])}. "
+		                  f"Colours: {style['stretch']['text']}. Temporary GeoTIFF: {res['file']}" + references_text(res))
+		add_layer(layer)
+		self.zoom_to(layer.extent(), layer.crs())
+		self.message(f"Layer added: {res['title']}, pixels of {res['resolution']:g} m, coloured by the first year of the "
+		             'change. Query its bands with the Identify Features tool', 'Success', 10)
 
 	def fill_area_years(self):
 		"""The years of the land cover map of Area by class, its last one chosen (for Dynamic World, the last whole

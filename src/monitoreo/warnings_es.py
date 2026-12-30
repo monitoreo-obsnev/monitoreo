@@ -507,6 +507,12 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'así que no tienen cambio: su prueba F (pval_threshold \g<v>) o la recuperación más lenta permitida (recovery_threshold \g<r>: '
 	 r'\g<y> años al menos) rechazaron todos los modelos con un vértice; con una recuperación rápida (un matorral después de un '
 	 'incendio) da recovery_threshold 1, con pocos años pval_threshold 0.1, y mira la banda n_segments'),
+	(r'(?P<a>\S+(?: \S+)?) without min_magnitude: the change of a pixel may be a small one, .+',
+	 r'\g<a> sin min_magnitude: el cambio de un píxel puede ser uno pequeño, de su ruido, en lugar del que importa; da el '
+	 'menor cambio que quieres conservar (positivo, en la unidad de la variable)'),
+	(r'the year of the change of (?P<n>\d+) pixels \((?P<p>\d+) %\) is not known: .+ \(most: (?P<y>.+?)\); .+',
+	 r'no se sabe el año del cambio de \g<n> píxeles (\g<p> %): no tienen ningún valor en algunos años antes de que se vea (la '
+	 r'mayoría: \g<y>); su cambio empezó en uno de esos años (de la banda year a la banda year_latest)'),
 	(r'the classes (?P<k>.+) have fewer than (?P<n>\S+) points \(Olofsson et al\. 2014, section 5\.1\.2\): .+', _sample),
 	# monitoreo.services.quota_warning
 	(r'The shared account of MonitorEO has spent the noncommercial compute quota .+ use your own Google Cloud project registered '

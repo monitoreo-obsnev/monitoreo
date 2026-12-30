@@ -1,0 +1,141 @@
+"""The change map of LandTrendr (monitoreo.breaks) in the Earth Engine app (gee/core.js and gee/ui.js), without Earth
+Engine: its options are checked and its summary made as in the package, and its panel in both languages. The values in
+Earth Engine: tests/test_gee.py (cases changes_)."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+
+import numpy as np
+import pytest
+
+from monitoreo import breaks, catalog, services, trends
+
+GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
+node = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
+
+CORE = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8'));
+function nothing() { return new Proxy(function () {}, {get: function () { return nothing(); }, apply: nothing}); }
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) {
+	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
+});
+var mo = MonitorEO;
+var found = mo.changeSummary([{properties: {groups: input.groups}}]);
+process.stdout.write(JSON.stringify({checks: input.checks.map(function (c) {
+	try { return mo.checkChanges(c, 2000, 2020); } catch (e) { return e.message; }
+}), short: (function () { try { mo.checkChanges({}, 2020, 2023); } catch (e) { return e.message; } })(),
+	found: found, main: mo.mainYears(found, 'abrupt_ha', 2), params: mo.LANDTRENDR, bands: mo.CHANGE_BANDS,
+	sorts: mo.CHANGE_SORTS, directions: mo.CHANGE_DIRECTIONS, abrupt: mo.ABRUPT_YEARS, pixels: mo.CHANGE_PIXELS, years: mo.YEARS,
+	warnings: ['en', 'es'].map(function (l) {
+		return mo.changeWarnings({sort: 'newest', max_duration: null, min_magnitude: null}, 10, found, l);
+	}), quiet: mo.changeWarnings({sort: 'greatest', max_duration: null, min_magnitude: null}, 30, null, 'en')}));
+"""
+
+
+def _node(script, data):
+	run = subprocess.run(['node', '-e', script, GEE], input=json.dumps(data), capture_output=True, text=True,
+	                     timeout=120)
+	assert run.returncode == 0, run.stderr
+	return json.loads(run.stdout.strip().splitlines()[-1])
+
+
+# the classes of mo.changeCodes: no change that passes (0), no vertex (1), or the year, its gap and whether it is abrupt
+GROUPS = [{'class': 0, 'sum': 100.0}, {'class': 1, 'sum': 80.0}, {'class': 1994000, 'sum': 27.0},
+          {'class': 2011021, 'sum': 9.0}, {'class': 2011020, 'sum': 9.0}, {'class': 2016001, 'sum': 18.0}]
+
+
+@node
+def test_the_app_checks_and_sums_the_changes_as_the_package():
+	checks = [{}, {'direction': 'Increase', 'sort': 'Newest', 'min_magnitude': '0,05', 'max_duration': '3',
+	               'change_years': ['2005', '2010'], 'max_segments': 8, 'recovery_threshold': 1, 'pval_threshold': '0.1'},
+	          {'direction': 'down'}, {'sort': 'slowest'}, {'min_magnitude': 'x'}, {'min_magnitude': -1}, {'max_segments': 11},
+	          {'recovery_threshold': 0}, {'pval_threshold': 2}, {'max_duration': 0}, {'max_duration': 2.5},
+	          {'change_years': [2010]}, {'change_years': [2010, 2005]}, {'change_years': [1980, 1990]},
+	          {'change_years': [2020, 2030]}, {'change_years': [2021, 2030]}, {'change_years': [1990, 2000]}]
+	out = _node(CORE, {'checks': checks, 'groups': GROUPS})
+
+	def python(c, first=2000, last=2020):
+		c = {k: v.replace(',', '.') if isinstance(v, str) else v for k, v in c.items()}
+		try:
+			names = ('direction', 'min_magnitude', 'max_segments', 'recovery_threshold', 'pval_threshold', 'sort',
+			         'max_duration', 'change_years')
+			return dict(zip(names, breaks.check(
+				c.get('direction'), c.get('min_magnitude'), c.get('max_segments'), last - first + 1,
+				c.get('recovery_threshold'), c.get('pval_threshold')) + breaks.check_filters(
+				c.get('sort'), c.get('max_duration'), c.get('change_years'), first, last)))
+		except ValueError as e:
+			return str(e)
+	for c, got in zip(checks, out['checks']):
+		assert got == python(c), c
+	assert out['short'] == python({}, 2020, 2023)
+	assert out['params'] == breaks.PARAMS and out['bands'] == breaks.BANDS and out['sorts'] == list(breaks.SORTS)
+	assert out['directions'] == list(breaks.DIRECTIONS) and out['abrupt'] == breaks.ABRUPT_YEARS
+	assert out['pixels'] == services.BREAKS_MAP_PIXELS and out['years'] == trends.YEARS
+	# the summary, against that of the package of pixels of 9 ha with the same changes
+	pixels = {'year': [1994] * 3 + [2011, 2011, 2016, 2016], 'year_latest': [1994] * 3 + [2013, 2013, 2016, 2016],
+	          'duration_years': [12] * 3 + [5, 6, 1, 3], 'magnitude': [-1] * 7}
+	want = breaks.summary({k: np.array(v, dtype=float) for k, v in pixels.items()}, {'modelled': 28, 'no_vertex': 9}, 9.0)
+	rows = [{k: r[k] for k in ('years', 'ha', 'abrupt_ha', 'gradual_ha')} for r in want['starts']]
+	assert out['found']['starts'] == rows and out['found']['ha'] == want['ha']
+	assert out['found']['modelled_ha'] == 243 and out['found']['no_vertex_share'] == 80 / 243
+	assert (out['found']['first'], out['found']['last'], out['found']['in_a_gap_ha']) == (1994, 2016, 18)
+	assert [r['years'] for r in out['main']] == ['2016', '2011-2013']
+	for texts, words in zip(out['warnings'], ((r'10 years.+fewer than 15', 'noise', '33 % .+no vertex', '29 % .+2011-2013'),
+	                                          (r'10 años.+menos de 15', 'ruido', '33 % .+vértice', '29 % .+2011-2013'))):
+		assert len(texts) == 4 and all(re.search(w, t) for w, t in zip(words, texts)), texts
+	assert out['quiet'] == []
+
+
+STEPS = r"""
+function rowWith(label) {
+	return find(controls, 'Panel', function (w) {
+		return w.children[0] && w.children[0].kind === 'Label' && w.children[0].opts.value === label;
+	})[0];
+}
+var out = {};
+answer = {info: {area: 8e7, centroid: [-3.56, 36.9], total: 8e7, boundsArea: 9e7}, n: 1};
+selectWith('view').opts.onChange('view');
+button('Use the map view').opts.onClick();
+out.early = (button('Change map').opts.onClick(), last());
+textbox(function (w) { return w.opts.value === '2025-01-01'; }).opts.onChange('2017-04-01');
+textbox(function (w) { return w.opts.value === '2025-12-31'; }).opts.onChange('2025-12-31');
+rowWith('Started between the years').children[1].opts.onChange('2020');
+out.half = (button('Change map').opts.onClick(), last());
+rowWith('Started between the years').children[1].opts.onChange('');
+answer = {features: [{properties: {groups: input.groups}}]};
+out.result = (button('Change map').opts.onClick(), last());
+out.table = find(results, 'Chart', function (c) { return c.opts.type === 'Table'; })[0].opts.table;
+answer = {features: [{properties: {groups: input.groups.slice(0, 2)}}]};
+out.nothing = (button('Change map').opts.onClick(), last());
+button('Español').opts.onClick();
+answer = {features: [{properties: {groups: input.groups}}]};
+out.spanish = (button('Mapa de cambios').opts.onClick(), last());
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@node
+def test_the_panel_has_the_change_map_in_both_languages():
+	from test_themes import PANEL, _build
+	build = _build()
+	data = {'community': build.community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': {}, 'groups': GROUPS}
+	out = _node(PANEL[:PANEL.index('var out = {};')] + STEPS, data)
+	assert out['early']['texts'][0].startswith('LandTrendr needs at least 6 years')
+	assert out['half']['texts'][0].startswith('Started between the years: write the first and the last one')
+	texts = '\n'.join(out['result']['texts'])
+	for text in ('With a change: 63 ha, 26 % of the area with a model. Without a vertex (a straight line, no change): 80 ha.',
+	             'Abrupt (3 years at most): 27 ha, most from 2016 (18 ha), 2011-2013 (9 ha).',
+	             'Gradual (more than 3 years): 36 ha, most from 1994 (27 ha), 2011-2013 (9 ha).',
+	             '10.1016/j.rse.2010.07.008', '10.3390/rs10050691', 'LandTrendr on 9 years'):
+		assert text in texts, (text, texts)
+	assert out['table'][0] == ['First year of the change', 'ha', 'Abrupt, 3 years at most (ha)',
+	                           'Gradual, more than 3 years (ha)']
+	assert [r[0] for r in out['table'][1:]] == ['1994', '2011-2013', '2016']
+	assert any('No pixel has such a change' in t for t in out['nothing']['texts'])
+	assert any('Bruscos (3 años como mucho): 27 ha' in t for t in out['spanish']['texts'])
+	assert any(t.startswith('⚠') and 'vértice' in t for t in out['spanish']['texts']), out['spanish']['texts']

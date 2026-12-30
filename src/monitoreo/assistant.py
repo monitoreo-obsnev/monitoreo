@@ -140,13 +140,15 @@ RESULTS = ('time_series', 'region_stats', 'map_layer', 'rgb_map', 'trend_table',
            'download_variables', 'timelapse', 'area_by_class', 'transect')  # their answers go only to the user and the report
 # results whose values the model needs to answer (the S95 and RRT of a recovery, the episodes of the anomalies): their
 # card and their entry in the report, as RESULTS, and their JSON (cut to advice_limit) to the model, as ADVICE
-TOLD = ('anomalies', 'recovery_metrics', 'recovery_map')
+TOLD = ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map')
 TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status')  # answers without values: to both
 # tools of the MCP server that the model of the assistant does not get (model_tools keeps only those of ADVICE, RESULTS
 # and TASKS): the recipes of the case studies (their text is long, for the clients that run a case step by step; the
 # assistant answers from the manual)
-NOT_FOR_MODEL = ('recipes', 'breaks_map', 'accuracy_sample', 'adjusted_area',
-                 'calibrate_severity')  # LandTrendr and the three on local files: not yet in the help of the assistant
+NOT_FOR_MODEL = ('recipes', 'accuracy_sample', 'adjusted_area', 'calibrate_severity')  # the three on local files
+# only for the big models of the cloud: with the tools of the small ones of Ollama it does not fit their context (see
+# test_assistant); they are told that the command line does it (OTHER_TOOLS_SMALL)
+BIG_ONLY = ('breaks_map',)
 # arguments the model does not see (it sees collection: the ID of a collection of Earth Engine, see describe_asset)
 HIDDEN = ('scale', 'vmin', 'vmax', 'crs', 'lang', 'limit', 'quick', 'preview')
 # and those it does not see in some tools (the trend test of area_by_class: rarely asked)
@@ -245,6 +247,26 @@ OTHER_TOOLS = [  # what the assistant does not do, by the words of the request (
 	 r'(for|so that) (anyone|everyone|everybody) (can )?(to )?see', 'the results viewer',
 	 'publishing reports for anyone to see (its administrators do it)', WIKI + 'Results-viewer'),
 ]
+ON_FILES = [  # analyses of MonitorEO on files of the user, which the assistant does not have: who does them
+	(r'(muestra|puntos|sample|points)\W.{0,40}(exactitud|precision|accuracy|validar|validate|validation)|'
+	 r'(exactitud|precision|accuracy|validar|validacion|validate|validation)\W.{0,40}\b(mapa|clasificacion|map|classification)\b|'
+	 r'matriz de confusion|confusion matrix|error matrix|olofsson|adjusted area|(superficie|area)s? ajustada',
+	 'the command line (or the Python or R package)',
+	 'assessing the accuracy of a map of classes with a stratified sample of points (monitoreo accuracy-sample) and '
+	 'its areas adjusted for the errors of the map (monitoreo adjusted-area)',
+	 WIKI + 'Concepts#accuracy-of-a-map-of-classes-and-adjusted-areas'),
+	(r'(calibr)\w*\W.{0,60}(severidad|severity|\bcbi\b|dnbr|rbr)|(severidad|severity|\bcbi\b|dnbr|rbr)\W.{0,60}calibr',
+	 'the command line (or the Python or R package)',
+	 'calibrating the thresholds of the burn severity with field plots (monitoreo calibrate-severity)',
+	 WIKI + 'Concepts#calibrating-the-thresholds-with-field-plots-cbi-or-geocbi'),
+]
+LANDTRENDR = (  # only for the small models: the big ones have breaks_map
+	r'landtrendr|land trendr|(que|en que|cual) (ano|fecha)\W.{0,60}(cada (pixel|sitio|lugar|zona)|mapa)|'
+	r'(mapa|map)\W.{0,40}\b(ano|year|date|fecha)\b.{0,30}(cambi|caida|perdid|descenso|change|drop|loss|fall|decrease)|'
+	r'(when|which year|what year)\W.{0,60}each (pixel|place|site)',
+	'the command line (or the QGIS plugin, or the Python or R package)',
+	'mapping when and how much each pixel changed, with LandTrendr (monitoreo breaks-map)',
+	WIKI + 'Concepts#the-greatest-change-of-each-pixel-landtrendr')
 LABELS = {'manual': 'Looking in the manual of MonitorEO', 'read_document': 'Reading the document «{document}»',
           'report_contents': 'Choosing the contents of the report',
           'list_variables': 'Looking at the variables of the catalog',
@@ -264,7 +286,8 @@ LABELS = {'manual': 'Looking in the manual of MonitorEO', 'read_document': 'Read
           'recovery_metrics': 'Computing the recovery of {variable} after the disturbance',
           'anomalies': 'Computing the standardized anomalies of {variable}',
           'control_ring': 'Drawing the control ring around the affected area',
-          'recovery_map': 'Mapping the recovery of {variable} on each pixel'}
+          'recovery_map': 'Mapping the recovery of {variable} on each pixel',
+          'breaks_map': 'Mapping when {variable} changed on each pixel'}
 LABEL_KEYS = ('variable', 'text', 'asset')  # the arguments that the labels name
 
 RECEIPT_NOTE = 'The result is shown to the user and goes to their report; you only get a receipt, without the values.'
@@ -580,6 +603,26 @@ the snow cover days of Landsat are uncertain in seasons with few images.
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
 the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
 comparison of two periods of its series: the page writes the mean of each period and their difference.
+- When did each place change («the year of the greatest fall», «when was each stand felled or burned», «a map of the \
+year of the change»): breaks_map (LandTrendr), with the metric of each year in a season (e.g. the summer), over 15 \
+years or more (Landsat; 6 at least) and a region of at most some hundreds of km². It is not a map of the trend, nor of \
+the difference of two periods. By default the greatest change of each pixel, often a slow decline of many years that \
+hides a fire or a felling: for abrupt changes give max_duration 3; for the last one, sort "newest"; for those of some \
+years, change_years. Always give min_magnitude with them (positive, in the unit of the variable; e.g. 0.1 of NDVI, NBR \
+or LSWI) and say which you chose: without it a pixel shows its noise. You get its summary: say the years with most \
+area, the abrupt changes apart from the gradual ones, and a year such as 2011-2013 as it is: those pixels had no image \
+between them, and nobody knows which. The first year of a change in autumn, seen in the summers, is the next one. A \
+change is not a cause: do not say that it was a fire, a drought or a felling.
+- Three analyses of MonitorEO on files of the user are not in the assistant, but they exist: never say that MonitorEO \
+does not have them, nor send the user to other programs. They are in the command line and the Python and R packages: \
+the accuracy of a map of classes with a sample of points (monitoreo accuracy-sample) and its adjusted areas (monitoreo \
+adjusted-area), in WIKI_Concepts#accuracy-of-a-map-of-classes-and-adjusted-areas, and the thresholds of the burn \
+severity from field plots (monitoreo calibrate-severity), in WIKI_Concepts#calibrating-the-thresholds-with-field-plots-cbi-or-geocbi. \
+Before you say that MonitorEO cannot do something, look for it with manual.
+- How far to trust a year or a month: from its number of images, its satellites and the part of the region that they \
+see, which you get with a result when they are few. Name only the satellites and numbers of images that a result \
+gives you: which satellites were in orbit then does not say which ones it used. If you did not get them, say that the \
+table of the result has the images and the coverage of each step, or count them with image_count.
 - Several areas in one computation: a list of IDs ({"wdpa_id": [ID, ID]}) or, for rectangles given by their coordinates, \
 {"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [west, south, east, north]}}, each with its name. Areas to \
 compare always go in one call, so that all have the same pixel size; if they cannot (a protected area and a rectangle), \
@@ -624,7 +667,7 @@ default it has everything, without the user choosing: every result with its char
 it was computed and its references, and a section of the data and methods. If the user asks in the chat for a report \
 with less (only some results, without the tables...), call report_contents and tell them to press Create report. \
 New request starts another conversation; the files stay \
-in the folder MonitorEO."""}
+in the folder MonitorEO.""".replace('WIKI_', WIKI)}
 BIG_MANUAL = {'k': 5, 'max_chars': 3000}  # sections of the manual for the big models (3 of 1800 for the small ones)
 BIG_ADVICE = 16000  # characters of the answer of an advice tool for the big models (MAX_ADVICE for the small ones)
 BIG_RECIPES = 2  # whole recipes in an answer of the tool manual for the big models (sections for the small ones)
@@ -693,7 +736,7 @@ def model_tools(tools, big=False):
 	hidden = tuple(k for k in HIDDEN if k not in BIG_SHOWN) if big else HIDDEN
 	out = []
 	for t in tools:
-		if t['name'] not in ADVICE + RESULTS + TOLD + TASKS:
+		if t['name'] not in ADVICE + RESULTS + TOLD + TASKS or (t['name'] in BIG_ONLY and not big):
 			continue
 		schema = _compact(t.get('inputSchema') or {'type': 'object', 'properties': {}})
 		props = schema.setdefault('properties', {})
@@ -1148,14 +1191,16 @@ def place_in(text):
 	return max(runs)[2] if runs else None
 
 
-def other_tool(text):
-	"""(name, what for, link) of the other tool of MonitorEO for a request that the assistant does not do, or None. To
+def other_tool(text, big=True):
+	"""(name, what for, link) of the other tool of MonitorEO for a request that the assistant does not do (with the BIG
+	models of the cloud, or with the small ones, which do not have breaks_map), or None. To
 	repeat an analysis from its parameters (a JSON of monitoreo.parameters, or the path of its file) is not one: the
 	assistant does it (apply_parameters)."""
 	t = manual._ascii(str(text).lower())
 	if '"analysis"' in t or '.parameters.json' in t:
 		return None
-	return next(((name, what, url) for pattern, name, what, url in OTHER_TOOLS if re.search(pattern, t)), None)
+	known = OTHER_TOOLS + ON_FILES + ([] if big else [LANDTRENDR])
+	return next(((name, what, url) for pattern, name, what, url in known if re.search(pattern, t)), None)
 
 
 def asks(text):
@@ -1241,6 +1286,34 @@ def warnings_text(warned):
 		return ''
 	return (' The page also shows these warnings of its data, which you must tell the user in your answer (they are of '
 	        'this result only: do not apply them to another one): ' + report.warnings_line(warned))
+
+
+def partial_text(result, limit=1500):
+	"""What the model gets of the steps of RESULT that see only a part of the region (its partial_steps: see
+	monitoreo.coverage), with their images and satellites, to answer whether a year can be trusted without guessing which
+	satellites it had; '' without them. At most LIMIT characters."""
+	steps = result.get('partial_steps') if isinstance(result, dict) else None
+	steps = [s for s in steps if isinstance(s, dict)] if isinstance(steps, list) else []
+	if not steps:
+		return ''
+	several = len({s.get('region') for s in steps}) > 1
+	lines = []
+	for s in steps:
+		seen, n = s.get('coverage'), s.get('n_images')
+		said = [f'{100 * seen:.0f} % of the region' if isinstance(seen, (int, float)) and math.isfinite(seen) else None,
+		        f"{n:g} image{'' if n == 1 else 's'}" if isinstance(n, (int, float)) and math.isfinite(n) else None,
+		        ' and '.join(map(str, s['satellites'])) if s.get('satellites') else None,
+		        'left out of the computation' if s.get('left_out') else None]
+		lines.append(f"{str(s['region']) + ', ' if several and s.get('region') else ''}{s.get('label') or s.get('step')}: "
+		             + ', '.join(x for x in said if x))
+	text, shown = '', 0
+	for line in lines:
+		if len(text) + len(line) > limit:
+			break
+		text, shown = text + ('; ' if text else '') + line, shown + 1
+	return (f" Steps that see only a part of the region, with their images and satellites: {text}"
+	        + (f'; and {len(lines) - shown} more, in the table' if shown < len(lines) else '')
+	        + '. Name no other satellite nor number of images for them.')
 
 
 def quota_text(warning):
@@ -2461,13 +2534,13 @@ class Assistant:
 	async def chat(self, text):
 		"""Answer a message of the user: yields the events for the page (see the module)."""
 		said = text
-		hint = other_tool(text)
+		hint = other_tool(text, self.cloud())
 		if hint:  # small models often miss it: the page says it, and the model gets a note
 			name, what, url = hint
 			yield {'type': 'other_tool', 'name': name, 'what': what, 'url': url}
 			text += (f'{NOTE}the assistant does not do this; it is done with {name} of MonitorEO, for {what}: {url}. '
 			         "Say it in one or two sentences with the link, in the language of the user's words above, without "
-			         'code or names of tools.)')
+			         'code or names of tools, except the command given in brackets, if there is one.)')
 		interrupted, self.interrupted = self.interrupted, False
 		if interrupted:  # the model knows that the previous answer was stopped (and its calls, see stopped)
 			text += NOTE + INTERRUPTED
@@ -2722,7 +2795,7 @@ class Assistant:
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
 			                                          if tool == 'recovery_metrics' else '')
 			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
-			                   warnings_text(warned))
+			                   partial_text(result) + warnings_text(warned))
 			return
 		if tool == 'trend_table':  # the model is told what the map shows: after it
 			async for event in self.trend_result_map(name, item, kept, part, warned):
@@ -2731,7 +2804,7 @@ class Assistant:
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
 			COMPARISON_FIGURES if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
-			'analyses inside it.' if area else '') + warnings_text(warned))
+			'analyses inside it.' if area else '') + partial_text(result) + warnings_text(warned))
 		if tool in PERIOD_MAP:
 			yield {'type': 'status', 'text': 'Preparing the map of the period in Google Earth Engine…'}
 			event = await self.period_map(item)
@@ -2764,7 +2837,7 @@ class Assistant:
 				if item.get('map'):
 					item['map'].update({'fdr': None, 'alpha': None, **kept})
 		else:
-			text = receipt(n, item['title'])
+			text = receipt(n, item['title']) + partial_text(item['result'])
 		yield {'type': 'status', 'text': 'Preparing the map of the trend of each pixel in Google Earth Engine…'}
 		shown, found, event, opened = None, [], None, None
 		try:
@@ -3074,7 +3147,9 @@ class Assistant:
 				drawn = {**style, 'stretch': style.get('stretch') or result.get('stretch')}
 				card['legend'] = {'min': style.get('min'), 'max': style.get('max'), 'palette': report.bar_colours(drawn),
 				                  'middle': report.bar_middle(drawn)}
-				card['legend']['unit'] = report.unit_text(style.get('unit') or result.get('unit'))
+				card['legend']['unit'] = report.unit_text(style.get('unit') if 'unit' in style else result.get('unit'))
+				if style.get('years'):
+					card['legend']['years'] = True
 				if report.frames_log(drawn):  # the bar of each frame is in the animation
 					card['legend'].update(palette=None, text=f"{report._num(style.get('min'))} – {report._num(style.get('max'))} "
 					                                         f"{card['legend']['unit'] or ''}".rstrip())
@@ -3981,7 +4056,7 @@ def stretch_text(result, lang='en'):
 	('en' or 'es'); None without it."""
 	st = result.get('stretch') if isinstance(result, dict) else None
 	if lang == 'es':
-		return stretch_text_es(st) or None
+		return (isinstance(st, dict) and report_es.TEXTS.get(st.get('text'))) or stretch_text_es(st) or None
 	return st.get('text') or None if isinstance(st, dict) else None
 
 

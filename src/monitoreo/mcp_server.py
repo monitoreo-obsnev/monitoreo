@@ -1251,17 +1251,22 @@ def recovery_map(region: dict, variable: Optional[str] = None, sensor: Optional[
 def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
                season: Optional[List[str]] = None, metric: str = 'median', direction: str = 'decrease',
                min_magnitude: Optional[float] = None, max_segments: int = 6, recovery_threshold: float = 0.25,
-               pval_threshold: float = 0.05, quality: Optional[dict] = None,
+               pval_threshold: float = 0.05, sort: str = 'greatest', max_duration: Optional[int] = None,
+               change_years: Optional[List[int]] = None, quality: Optional[dict] = None,
                resolution: Optional[float] = None, crs: str = 'auto', collection: Optional[str] = None,
                band: Optional[Union[str, List[str]]] = None, where: Optional[list] = None) -> str:
-	"""The greatest change of each pixel with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
-	to end (season: the same time each year; 6 years at least, 15 or more advised), segmented on each pixel, and the
-	segment of the greatest change in direction ("decrease", a loss such as the NDVI after a fire, or "increase").
+	"""When each pixel changed, with LandTrendr (Kennedy et al. 2010, 2018): the metric of each year from start
+	to end (season: the same time each year; 6 years at least, 15 or more advised), segmented on each pixel, and one of
+	its segments in direction ("decrease", a loss such as the NDVI after a fire, or "increase"): the one of sort,
+	"greatest", "fastest" (the shortest) or "newest", among those of max_duration years at most (3: the abrupt ones, a
+	fire or a felling, which a slow and greater decline of the same pixel hides) that start in change_years [first, last].
 	Writes a GeoTIFF of the bands year (the first year of the change, the year after its vertex: a fire of September
-	seen in the summers is a change of the next year), magnitude, duration_years (1: abrupt), pre_value, rate, rmse and
-	n_segments; returns its path and a summary (pixels, pixels per year, median magnitude, share abrupt, and the pixels
-	whose model has no vertex, no_vertex: a straight line, no change, only rmse and n_segments 1). Every pixel has a
-	greatest change, also its noise: min_magnitude (positive, in the unit of the variable) keeps only the bigger ones.
+	seen in the summers is a change of the next year), magnitude, duration_years, pre_value, rate, rmse, n_segments and
+	year_latest (after year when the change falls in a gap of the images: 2011-2013, nobody knows which); returns its
+	path and a summary (pixels and ha; starts: by the year of the start, the abrupt ones, of 3 years at most, apart from
+	the gradual ones; and the pixels whose model has no vertex, no_vertex: a straight line, no change, only rmse and
+	n_segments 1). Every pixel has a greatest change, also its noise: min_magnitude (positive, in the unit of the
+	variable) keeps only the bigger ones; give it with fastest, newest or max_duration.
 	recovery_threshold: LandTrendr refuses a recovery faster than 1/recovery_threshold years (0.25: 4 years; give 1 for
 	a fast recovery, a shrubland after a fire); pval_threshold: it refuses the models whose F test has a greater p-value
 	(0.05; e.g. 0.1 with few years). A warning says when many pixels have no vertex."""
@@ -1271,7 +1276,8 @@ def breaks_map(region: dict, variable: Optional[str] = None, sensor: Optional[st
 	path = _out(_stem('breaks_map', _data(variable, sensor, source), direction, start, end), 'tif')
 	res = services.breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs=crs,
 	                          direction=direction, min_magnitude=min_magnitude, max_segments=max_segments,
-	                          recovery_threshold=recovery_threshold, pval_threshold=pval_threshold, path=path,
+	                          recovery_threshold=recovery_threshold, pval_threshold=pval_threshold, sort=sort,
+	                          max_duration=max_duration, change_years=change_years, path=path,
 	                          where=where, **source)
 	return _text({k: res.get(k) for k in ('title', 'summary', 'file', 'bands', 'years', 'resolution', 'landtrendr',
 	                                       'warnings', 'readme', 'references', 'credits', 'manual')})

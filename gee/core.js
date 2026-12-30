@@ -5600,6 +5600,234 @@ var MonitorEO = (function () {
 		return out.updateMask(n.gte(minYears || defaultMinYears(trendYears(s, step, part))));
 	}
 
+	// When each pixel changed, with LandTrendr (monitoreo.breaks) ---------------------------------------------------
+
+	var CHANGE_DIRECTIONS = ['decrease', 'increase'], CHANGE_SORTS = ['greatest', 'fastest', 'newest'];
+	var CHANGE_BANDS = ['year', 'magnitude', 'duration_years', 'pre_value', 'rate', 'rmse', 'n_segments', 'year_latest'];
+	// the parameters of LandTrendr, as Kennedy et al. (2018), table 1 (breaks.PARAMS)
+	var LANDTRENDR = {maxSegments: 6, spikeThreshold: 0.9, vertexCountOvershoot: 3, preventOneYearRecovery: true,
+		recoveryThreshold: 0.25, pvalThreshold: 0.05, bestModelProportion: 0.75, minObservationsNeeded: 6};
+	var SHORT_SERIES = 15, NO_VERTEX_SHARE = 0.2, ABRUPT_YEARS = 3;  // breaks.SHORT_SERIES, NO_VERTEX_SHARE, ABRUPT_YEARS
+	var CHANGE_PIXELS = 1e6;  // services.BREAKS_MAP_PIXELS: the pixels of the summary at most, bigger ones beyond
+
+	function isGiven(v) { return v !== null && v !== undefined && String(v).trim() !== ''; }
+	// X as a number, also with a decimal comma as the panel writes it (NaN if it is not one)
+	function writtenNumber(x) { return typeof x === 'boolean' ? NaN : Number(String(x).trim().replace(',', '.')); }
+
+	// breaks.check and breaks.check_filters: the options O of a change map (their names, those of services.breaks_map; those
+	// not given or empty, the defaults) in a period of FIRST to LAST (years)
+	function checkChanges(o, first, last) {
+		var out = {direction: String(isGiven(o.direction) ? o.direction : 'decrease').toLowerCase(),
+			sort: String(isGiven(o.sort) ? o.sort : 'greatest').toLowerCase(), min_magnitude: null, max_duration: null,
+			change_years: null, max_segments: LANDTRENDR.maxSegments}, years = last - first + 1;
+		if (CHANGE_DIRECTIONS.indexOf(out.direction) < 0) {
+			throw new Error("direction: 'decrease' (the disturbance lowers the variable, e.g. the NDVI) or 'increase', not '" +
+				out.direction + "'");
+		}
+		if (isGiven(o.min_magnitude)) {
+			out.min_magnitude = writtenNumber(o.min_magnitude);
+			if (!isFinite(out.min_magnitude)) {
+				throw new Error('min_magnitude: the smallest change to keep, a positive number in the unit of the variable');
+			}
+			if (out.min_magnitude < 0) {
+				throw new Error('min_magnitude: the smallest change to keep, as a positive number (its direction is that of ' +
+					'direction)');
+			}
+		}
+		if (isGiven(o.max_segments)) out.max_segments = Math.floor(writtenNumber(o.max_segments));
+		if (!(out.max_segments >= 1 && out.max_segments <= 10)) throw new Error('max_segments: a whole number from 1 to 10');
+		if (years < LANDTRENDR.minObservationsNeeded) {
+			throw new Error('LandTrendr needs at least ' + LANDTRENDR.minObservationsNeeded + ' years with a value on each ' +
+				'pixel: the period has ' + years + '; give a longer one');
+		}
+		function fraction(name, normal, text) {
+			var v = isGiven(o[name]) ? writtenNumber(o[name]) : normal;
+			if (!(v > 0 && v <= 1)) throw new Error(name + ': ' + text);
+			out[name] = v;
+		}
+		fraction('recovery_threshold', LANDTRENDR.recoveryThreshold, 'a number above 0 and at most 1: a recovery faster than ' +
+			'1 / recovery_threshold years is refused (0.25: 4 years at least; 1: a year)');
+		fraction('pval_threshold', LANDTRENDR.pvalThreshold, 'a p-value above 0 and at most 1: the models whose F test has a ' +
+			'greater p-value are refused (0.05; e.g. 0.1 with few years)');
+		if (CHANGE_SORTS.indexOf(out.sort) < 0) {
+			throw new Error("sort: the change of each pixel, 'greatest' (its magnitude; default), 'fastest' (the shortest, and " +
+				"of those the greatest) or 'newest' (the last one), not '" + out.sort + "'");
+		}
+		if (isGiven(o.max_duration)) {
+			out.max_duration = writtenNumber(o.max_duration);
+			if (!(out.max_duration >= 1 && isFinite(out.max_duration) && out.max_duration === Math.floor(out.max_duration))) {
+				throw new Error('max_duration: the most years that the change lasts, a whole number from 1 (e.g. 3, the abrupt ' +
+					'changes)');
+			}
+		}
+		if (o.change_years !== null && o.change_years !== undefined) {
+			var words = 'change_years: the first and the last year in which the change starts, e.g. [2012, 2020]';
+			var y = Array.isArray(o.change_years) && o.change_years.length === 2 ? o.change_years.map(function (x) {
+				return /^\s*\d+\s*$/.test(String(x)) ? Number(x) : NaN;
+			}) : [NaN, NaN];
+			if (!isFinite(y[0]) || !isFinite(y[1])) throw new Error(words);
+			if (y[0] > y[1]) throw new Error(words + ': ' + y[0] + ' is after ' + y[1]);
+			if (y[1] <= first || y[0] > last) {
+				throw new Error(words + ': no change can start in ' + y[0] + '-' + y[1] + ' in a series of ' + first + ' to ' + last +
+					' (its first year is the one before the first change: ' + (first + 1) + ' to ' + last + ')');
+			}
+			out.change_years = y;
+		}
+		return out;
+	}
+
+	// breaks.image: the CHANGE_BANDS and 'kept' of the change of each pixel of YEARLY ([[year, image of one band]]) with
+	// the options O of checkChanges; masked where LandTrendr has no model
+	function changeImage(yearly, o) {
+		var sign = o.direction === 'decrease' ? -1 : 1;  // LandTrendr takes a disturbance as a rise of its first band
+		var col = ee.ImageCollection.fromImages(yearly.map(function (y) {
+			return ee.Image(y[1]).multiply(sign).rename('value').toFloat().set('system:time_start',
+				ee.Date.fromYMD(y[0], 7, 1).millis());
+		}));
+		var args = {timeSeries: col};
+		Object.keys(LANDTRENDR).forEach(function (k) { args[k] = LANDTRENDR[k]; });
+		args.maxSegments = o.max_segments;
+		args.recoveryThreshold = o.recovery_threshold;
+		args.pvalThreshold = o.pval_threshold;
+		var lt = ee.Algorithms.TemporalSegmentation.LandTrendr(args);
+		var arr = lt.select('LandTrendr');  // rows: year, value, fitted value, is a vertex; a column per year with a value
+		arr = arr.updateMask(arr.arrayLength(1).gte(2));
+		var observed = arr.arraySlice(0, 0, 1);
+		var following = observed.arraySlice(1, 1, null).arrayCat(observed.arraySlice(1, -1, null), 1);
+		var vertices = arr.arrayCat(following, 0).arrayMask(arr.arraySlice(0, 3, 4));
+		vertices = vertices.updateMask(vertices.arrayLength(1).gte(2));
+		var left = vertices.arraySlice(1, 0, -1), right = vertices.arraySlice(1, 1, null);
+		var startYear = left.arraySlice(0, 0, 1), endYear = right.arraySlice(0, 0, 1);
+		var startValue = left.arraySlice(0, 2, 3), endValue = right.arraySlice(0, 2, 3), latest = left.arraySlice(0, 4, 5);
+		var change = endValue.subtract(startValue);  // positive: the disturbance (in the flipped series)
+		var duration = endYear.subtract(startYear);
+		var least = endYear.subtract(latest).add(1);  // the shortest it can have been: without the gap at its start
+		var passes = change.gt(0);
+		if (o.min_magnitude) passes = passes.and(change.gte(o.min_magnitude));
+		if (o.max_duration) passes = passes.and(least.lte(o.max_duration));
+		if (o.change_years) {
+			passes = passes.and(latest.gte(o.change_years[0])).and(startYear.add(1).lte(o.change_years[1]));
+		}
+		var key;
+		if (o.sort === 'fastest') {  // of the same duration, the greatest: its share of the greatest one, below 1 year
+			var top = change.abs().arrayReduce(ee.Reducer.max(), [1]).arrayGet([0, 0]).max(1e-30);
+			key = least.toDouble().subtract(change.toDouble().divide(top).multiply(0.5));
+		} else if (o.sort === 'newest') key = startYear.toDouble().multiply(-1);
+		else key = change.toDouble().multiply(-1);
+		// the first column by whether it passes, then by the key (breaks._first)
+		var failed = passes.not();
+		var inside = failed.eq(0).or(failed.arrayReduce(ee.Reducer.min(), [1]).arrayGet([0, 0]).neq(0));
+		var ranked = startYear.arrayCat(change, 0).arrayCat(duration, 0).arrayCat(startValue, 0).arrayCat(latest, 0)
+			.arrayCat(passes, 0).arrayMask(inside).arraySort(key.arrayMask(inside)).arraySlice(1, 0, 1);
+		var flat = ranked.arrayProject([0]).arrayFlatten([['start', 'change', 'duration', 'pre', 'latest', 'passes']]);
+		var magnitude = flat.select('change').multiply(sign), years = flat.select('duration');
+		var out = ee.Image.cat([flat.select('start').add(1).rename('year'), magnitude.rename('magnitude'),
+			years.rename('duration_years'), flat.select('pre').multiply(sign).rename('pre_value'),
+			magnitude.divide(years).rename('rate'), lt.select('rmse').rename('rmse'),
+			vertices.arrayLength(1).subtract(1).rename('n_segments'), flat.select('latest').rename('year_latest')]).toFloat();
+		// a vertex inside: two segments at least
+		var keep = flat.select('passes').eq(1).and(vertices.arrayLength(1).gte(3));
+		return out.addBands(keep.rename('kept').toFloat());
+	}
+
+	// breaks.split on the image IMG of changeImage: its CHANGE_BANDS, rmse and n_segments on every pixel with a model, the
+	// others only where the pixel has a change that passes the filters
+	function changeBands(img) {
+		var kept = img.select('kept').eq(1);
+		return ee.Image.cat(CHANGE_BANDS.map(function (b) {
+			var band = img.select(b);
+			return b === 'rmse' || b === 'n_segments' ? band : band.updateMask(kept);
+		}));
+	}
+
+	// A class of each pixel of the image IMG of changeImage for the hectares of its summary (classHectares): 1 without a
+	// vertex, 0 without a change that passes, else the year of its change, those of its gap and whether it is abrupt
+	function changeCodes(img) {
+		var gap = img.select('year_latest').subtract(img.select('year'));
+		var abrupt = img.select('duration_years').subtract(gap).lte(ABRUPT_YEARS);
+		var code = img.select('year').toDouble().multiply(1000).add(gap.multiply(10)).add(abrupt);
+		return code.where(img.select('kept').neq(1), 0).where(img.select('n_segments').eq(1), 1).round().rename('class');
+	}
+
+	// breaks.summary in hectares, from the evaluated FEATURES of classHectares of changeCodes: {ha (with a change),
+	// modelled_ha, no_vertex_ha, no_vertex_share, in_a_gap_ha, abrupt_ha, gradual_ha, first and last (years), starts:
+	// [{years (2011-2013 in a gap), ha, abrupt_ha, gradual_ha}]}
+	function changeSummary(features) {
+		var out = {ha: 0, modelled_ha: 0, no_vertex_ha: 0, in_a_gap_ha: 0, abrupt_ha: 0, gradual_ha: 0, first: null,
+			last: null, starts: []}, of = {};
+		features.forEach(function (f) {
+			(f.properties.groups || []).forEach(function (g) {
+				var code = Math.round(g['class']), ha = g.sum;
+				out.modelled_ha += ha;
+				if (code === 1) out.no_vertex_ha += ha;
+				if (code < 1000) return;
+				var year = Math.floor(code / 1000), gap = Math.floor(code % 1000 / 10), kind = code % 10 ? 'abrupt_ha' : 'gradual_ha';
+				var key = year * 100 + gap;
+				of[key] = of[key] || {years: gap ? year + '-' + (year + gap) : String(year), ha: 0, abrupt_ha: 0, gradual_ha: 0};
+				[of[key], out].forEach(function (x) {
+					x.ha += ha;
+					x[kind] += ha;
+				});
+				if (gap) out.in_a_gap_ha += ha;
+				out.first = out.first === null ? year : Math.min(out.first, year);
+				out.last = out.last === null ? year : Math.max(out.last, year);
+			});
+		});
+		out.starts = Object.keys(of).map(Number).sort(function (a, b) { return a - b; }).map(function (k) { return of[k]; });
+		out.no_vertex_share = out.modelled_ha ? out.no_vertex_ha / out.modelled_ha : null;
+		return out;
+	}
+
+	// breaks.main_years: the years with most hectares of KIND ('abrupt_ha' or 'gradual_ha') of the summary FOUND
+	function mainYears(found, kind, most) {
+		return found.starts.filter(function (r) { return r[kind] > 0; }).sort(function (a, b) {
+			return b[kind] - a[kind] || (a.years < b.years ? -1 : 1);
+		}).slice(0, most);
+	}
+
+	// The warnings of services.breaks_map (in Spanish, as monitoreo.warnings_es): before Earth Engine, that of a series of
+	// YEARS years and that of the filters of O without min_magnitude; and with the summary FOUND, those of its pixels
+	// without a vertex and in a gap of the images
+	function changeWarnings(o, years, found, lang) {
+		var es = lang === 'es', out = [];
+		if (years < SHORT_SERIES) {
+			out.push(es ? 'LandTrendr con ' + years + ' años: se diseñó y se probó con series de 20 años o más, y con menos de ' +
+				SHORT_SERIES + ' su prueba F rechaza muchos modelos con un vértice (los píxeles sin vértice no tienen cambio); da un ' +
+				'periodo más largo si las imágenes lo permiten, o un valor p de 0,1.' : 'LandTrendr on ' + years + ' years: it was ' +
+				'built and tested on series of 20 years or more, and with fewer than ' + SHORT_SERIES + ' its F test refuses many ' +
+				'models with a vertex (pixels with no vertex have no change); give a longer period if the images allow it, or a ' +
+				'p-value of 0.1.');
+		}
+		if (!o.min_magnitude && (o.sort !== 'greatest' || o.max_duration)) {
+			out.push(es ? 'Sin un cambio mínimo, el cambio de un píxel puede ser uno pequeño, de su ruido, en lugar del que importa: ' +
+				'escribe el menor cambio que quieres conservar (positivo, en la unidad de la variable).' : 'Without a smallest ' +
+				'change, the change of a pixel may be a small one, of its noise, instead of the one that matters: write the smallest ' +
+				'change to keep (positive, in the unit of the variable).');
+		}
+		if (found && found.no_vertex_share > NO_VERTEX_SHARE) {
+			var share = Math.round(100 * found.no_vertex_share);
+			out.push(es ? 'El ' + share + ' % del área no tiene ningún vértice en el modelo de LandTrendr (una recta en todo el ' +
+				'periodo, no una ruptura), así que no tiene cambio: su prueba F o la recuperación más lenta permitida rechazaron todos ' +
+				'los modelos con un vértice. Con una recuperación rápida (un matorral después de un incendio) pon el umbral de ' +
+				'recuperación en 1; con pocos años, el valor p en 0,1.' : share + ' % of the area has no vertex in the model of ' +
+				'LandTrendr (a straight line over the whole period, not a break), so it has no change: its F test or its slowest ' +
+				'recovery allowed refused every model with a vertex. With a fast recovery (a shrubland after a fire) set the recovery ' +
+				'threshold to 1; with few years, the p-value to 0.1.');
+		}
+		if (found && found.in_a_gap_ha > 0) {
+			var part = Math.max(1, Math.round(100 * found.in_a_gap_ha / found.ha));
+			var most = found.starts.filter(function (r) { return r.years.indexOf('-') > 0; }).sort(function (a, b) {
+				return b.ha - a.ha;
+			}).slice(0, 3).map(function (r) { return r.years; }).join(', ');
+			out.push(es ? 'No se sabe el año del cambio en el ' + part + ' % del área con cambio: no tiene ningún valor en algunos ' +
+				'años antes de que se vea (la mayoría: ' + most + '); empezó en uno de esos años (de la banda year a la banda ' +
+				'year_latest).' : 'The year of the change of ' + part + ' % of the area with a change is not known: it has no value in ' +
+				'some years before it is seen (most: ' + most + '); it started in one of those years (from the band year to the band ' +
+				'year_latest).');
+		}
+		return out;
+	}
+
 	// trends.check_fdr, fdr_edges, bh_threshold, fdr_histogram, fdr_counts and fdr_mask: the pixels significant at
 	// the false discovery rate Q of Benjamini & Hochberg (1995) over the region, from a histogram of log10 p (of every
 	// pixel of the data, or of those under FDR_POINTS random points in a bigger region, as trends.FDR_PIXELS)
@@ -8536,6 +8764,10 @@ var MonitorEO = (function () {
 		MONTH_STARTS: MONTH_STARTS, withDoy: withDoy, checkInterannual: checkInterannual, overYears: overYears,
 		dayLabel: dayLabel, doyProfile: doyProfile, UDUNITS: UDUNITS, udunits: udunits,
 		TREND_STEPS: TREND_STEPS, TREND_TESTS: TREND_TESTS, checkTest: checkTest, trendTest: trendTest, OUTPUTS: OUTPUTS, parts: parts, partKey: partKey, partLabel: partLabel,
+		CHANGE_DIRECTIONS: CHANGE_DIRECTIONS, CHANGE_SORTS: CHANGE_SORTS, CHANGE_BANDS: CHANGE_BANDS, LANDTRENDR: LANDTRENDR,
+		ABRUPT_YEARS: ABRUPT_YEARS, CHANGE_PIXELS: CHANGE_PIXELS, checkChanges: checkChanges, changeImage: changeImage, changeBands: changeBands,
+		changeCodes: changeCodes, changeSummary: changeSummary, mainYears: mainYears, changeWarnings: changeWarnings,
+		yearlyImages: yearlyImages,
 		seasonalBins: seasonalBins, trendImage: trendImage, trendYears: trendYears, defaultMinYears: defaultMinYears,
 		checkMinYears: checkMinYears, fewYears: fewYears, fewYearsInfo: fewYearsInfo, fewYearsText: fewYearsText, shortTrendText: shortTrendText,
 		MIN_YEARS_MAP: MIN_YEARS_MAP, deseasonalizedImages: deseasonalizedImages,

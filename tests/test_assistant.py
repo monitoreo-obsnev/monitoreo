@@ -1058,6 +1058,73 @@ def test_fix_links(monkeypatch):
 		f'{assistant.WIKI}Conceptos.')
 
 
+def test_the_analyses_on_files_and_landtrendr_are_known():
+	"""Asked for a map of the year of the greatest fall, the assistant said that MonitorEO has no LandTrendr and sent the
+	user to other programs (daily check of 2026-12-30): the big models have breaks_map, the small ones are told who does
+	it, and both, who does the three analyses on files."""
+	for text in ('Un mapa del año de la mayor caída del LSWI en la Sierra de Baza', 'Hazme un LandTrendr del NBR',
+	             '¿En qué año cambió más cada píxel?', 'A map of the year of the greatest drop of the NDVI',
+	             'When did each pixel change?'):
+		assert assistant.other_tool(text) is None, text
+		assert 'breaks-map' in assistant.other_tool(text, big=False)[1], text
+	for text in ('Mapa del NDVI del año 2020', 'Serie del LSWI de cada año', 'Map of the NDVI in the year 2020',
+	             '¿Cuándo hay imágenes de Landsat?', 'Un mapa de la severidad del incendio', 'Trend map of the NDVI'):
+		assert assistant.other_tool(text, big=False) is None, text
+	for text, command in (('Quiero validar el mapa de severidad con puntos', 'accuracy-sample'),
+	                      ('Accuracy of my land cover map with a confusion matrix', 'adjusted-area'),
+	                      ('Calibrar los umbrales de severidad con mis parcelas CBI', 'calibrate-severity')):
+		name, what, url = assistant.other_tool(text)
+		assert 'command line' in name and command in what and '#' in url, text
+	big = assistant.instructions(big=True)
+	assert 'breaks_map (LandTrendr)' in big and 'WIKI_' not in big
+	for command in ('accuracy-sample', 'adjusted-area', 'calibrate-severity'):
+		assert f'monitoreo {command}' in ' '.join(big.split()), command
+	wiki = open(os.path.join(os.path.dirname(__file__), '..', 'wiki', 'Concepts.md'), encoding='utf-8').read()
+	anchors = {re.sub(r'[^\w -]', '', h.lower()).replace(' ', '-') for h in re.findall(r'^#+ (.+)$', wiki, re.M)}
+	links = set(re.findall(r'wiki/Concepts#([\w-]+)', big)) | {x[3].split('#')[1] for x in assistant.ON_FILES + [assistant.LANDTRENDR]}
+	assert links and links <= anchors, links - anchors
+
+
+def test_the_model_gets_the_images_and_the_satellites_of_the_partial_years():
+	"""Asked whether 2008 could be trusted, the model said that it has Landsat 5 and 7, when the result used one image of
+	Landsat 5 (daily check of 2026-12-30)."""
+	steps = [{'region': 'a', 'step': '2008-07-01', 'label': '2008', 'coverage': 0.49, 'n_images': 1,
+	          'satellites': ['Landsat 5'], 'left_out': True},
+	         {'region': 'a', 'step': '2011-07-01', 'label': '2011', 'coverage': 0, 'n_images': 0, 'satellites': [],
+	          'left_out': False}]
+	text = assistant.partial_text({'partial_steps': steps})
+	assert '2008: 49 % of the region, 1 image, Landsat 5, left out of the computation; 2011: 0 % of the region, 0 images' in text
+	assert 'Name no other satellite' in text
+	assert assistant.partial_text({}) == '' == assistant.partial_text([]) == assistant.partial_text({'partial_steps': None})
+	many = assistant.partial_text({'partial_steps': steps * 200})
+	assert len(many) < 1800 and 'more, in the table' in many
+	assert 'a, 2008' in assistant.partial_text({'partial_steps': steps + [dict(steps[0], region='b')]})
+
+
+def test_the_map_of_the_changes_shows_their_year():
+	"""The card of breaks_map: the band year, written without a comma, and the table of the years of the changes, the
+	abrupt ones apart from the gradual ones; the title in both languages."""
+	from monitoreo import breaks, report, report_es, trends
+	result = {'bands': list(breaks.BANDS), 'unit': '[unitless]', 'file': '/x/b.tif', 'summary': {
+		'pixels': 30, 'modelled': 100, 'years': {'1994': 20, '2011': 10}, 'pixel_ha': 0.36, 'starts': [
+			{'years': '1994', 'pixels': 20, 'abrupt': 5, 'gradual': 15, 'ha': 7.2, 'abrupt_ha': 1.8, 'gradual_ha': 5.4},
+			{'years': '2011-2013', 'pixels': 10, 'abrupt': 10, 'gradual': 0, 'ha': 3.6, 'abrupt_ha': 3.6, 'gradual_ha': 0}],
+		'abrupt': 15, 'gradual': 15, 'in_a_gap': 10}}
+	args = {**ARGS, 'max_duration': 3, 'change_years': [1990, 2015]}
+	style = report.map_style('breaks_map', args, result)
+	assert (style['band'], style['min'], style['max'], style['palette']) == (1, 1994, 2011, trends.YEARS)
+	card = assistant.Assistant({**assistant.DEFAULTS}).card({'id': 1, 'tool': 'breaks_map', 'args': args, 'title': 't',
+	                                                         'image': None, 'result': result})
+	assert card['legend']['years'] and not card['legend']['unit'] and 'band year' in card['legend']['stretch']
+	assert card['legend']['stretch_es'].startswith('primer año')
+	assert card['table']['rows'][1][:2] == ['2011-2013', '3.6']
+	assert '<span>1994</span>' in report._legend(style) and '<span>1994</span>' in report._legend(style, report_es)
+	assert report.item_title('breaks_map', args).startswith('Greatest decrease of 3 years at most, started in 1990-2015, of NDVI')
+	assert report.item_title_es('breaks_map', args).startswith('Mayor descenso de NDVI')
+	none = dict(result, summary=dict(result['summary'], years={}, starts=[], pixels=0))
+	assert report.map_style('breaks_map', args, none) == {'text': report.NO_CHANGE}
+
+
 def test_other_tool():
 	python = ('the Python package or the command line', 'automating computations that repeat or of many regions at '
 	          'once', assistant.WIKI + 'Python-package')
@@ -1831,7 +1898,8 @@ def test_tools_of_the_mcp_server():
 	from monitoreo import mcp_server as mcp
 	tools = assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())])
 	names = [t['function']['name'] for t in tools]
-	assert sorted(names) == sorted(assistant.ADVICE + assistant.RESULTS + assistant.TOLD + assistant.TASKS)
+	offered = assistant.ADVICE + assistant.RESULTS + assistant.TOLD + assistant.TASKS
+	assert sorted(names) == sorted(set(offered) - set(assistant.BIG_ONLY))  # breaks_map, only for the big models
 	every = [t.name for t in asyncio.run(mcp.server.list_tools())]
 	assert set(assistant.NOT_FOR_MODEL) <= set(every) and not set(assistant.NOT_FOR_MODEL) & set(names)
 	text = json.dumps(tools)
@@ -1839,6 +1907,7 @@ def test_tools_of_the_mcp_server():
 	assert len(text) + len(assistant.instructions()) < 90000  # with the instructions of the models of Ollama
 	big = json.dumps(assistant.model_tools([assistant._json(t) for t in asyncio.run(mcp.server.list_tools())], big=True))
 	assert len(big) + len(assistant.instructions(big=True)) < 180000  # with those of the big models of the cloud
+	assert sorted(t['function']['name'] for t in json.loads(big)) == sorted(offered)
 	assert '"vmin"' in big and '"crs"' in big and '"lang"' not in big and '"vmin"' not in text
 
 	assert '"title"' not in text and '{"type": "null"}' not in text and '"default": null' not in text

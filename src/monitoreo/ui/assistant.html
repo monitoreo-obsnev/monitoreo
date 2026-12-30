@@ -739,6 +739,11 @@ Object.assign(ES, {  // the headers of the tables of the results (report.TABLES)
   'Valid observations per pixel': 'Observaciones válidas por píxel', 'Coverage': 'Cobertura',
   'Reference mean': 'Media de referencia', 'Reference std. dev.': 'Desv. típica de referencia', 'Series': 'Serie',
   'Change': 'Cambio', 'S95': 'S95', 'Minimum effect': 'Efecto mínimo', 'Impact (%)': 'Impacto (%)', 'Impact (MAD)': 'Impacto (MAD)',
+  'Change of each pixel': 'Cambio de cada píxel', 'LandTrendr': 'LandTrendr', 'With a change': 'Con un cambio',
+  'Abrupt (3 years at most)': 'Bruscos (3 años como mucho)', 'Gradual (more than 3 years)': 'Graduales (más de 3 años)',
+  'Year not known': 'Año no conocido', 'First year of the change': 'Primer año del cambio',
+  'Abrupt, 3 years at most (ha)': 'Brusco, 3 años como mucho (ha)', 'Gradual, more than 3 years (ha)': 'Gradual, más de 3 años (ha)',
+  'No pixel has such a change': 'Ningún píxel tiene un cambio así',
   'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)', 'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)',
   'Step of the year': 'Paso del año', 'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años',
   "Sen's slope": 'Pendiente de Sen', "Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
@@ -1549,9 +1554,10 @@ function legendItems(lg) {
   if (!lg.palette) return lg.text ? [el('span', {text: lg.text}),
     ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])] : [];
   const colours = lg.palette.map(c => '#' + c.replace('#', '')).join(', ');
-  return [el('span', {text: fmt(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
+  const end = v => lg.years ? String(v) : fmt(v);  // the years of the changes: 1986, not 1,986
+  return [el('span', {text: end(lg.min)}), el('span', {class: 'bar', style: `background: linear-gradient(to right, ${colours})`},
           ...(lg.middle ? [el('i', {text: fmt(lg.middle)})] : [])),  // the middle of a logarithmic scale
-          el('span', {text: fmt(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
+          el('span', {text: end(lg.max) + (lg.unit ? ' ' + lg.unit : '')}),
           ...(lg.metric ? [el('span', {class: 'muted how', text: lg.metric})] : []),  // sum of the images...
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
 }

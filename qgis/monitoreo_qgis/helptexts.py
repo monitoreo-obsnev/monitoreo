@@ -651,6 +651,43 @@ HELP = {
 		'metrics of both and of their difference affected − control (BACI) are computed, as in the other tools with '
 		'<code>affected</code> and <code>control</code>. Empty both for the region as one area.</p>'
 		+ manual('Concepts#recovery-after-a-disturbance'),
+	'change_metric':
+		'<p>The value of each year: this metric of its images (within <b>Season</b> of the tab Data, e.g. 1 July '
+		'to 31 August, which avoids comparing springs with autumns). LandTrendr fits straight segments to those '
+		'values on each pixel; a <b>change</b> is one segment, and starts the year after its first vertex. It '
+		'needs 6 years with a value at least, and better 20 or more.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_direction':
+		'<p><b>Decrease</b>: a loss of the variable, as the NDVI after a fire, a felling or a dieback. '
+		'<b>Increase</b>: a gain, as the regrowth or an encroachment (or the disturbances of a variable that rises '
+		'with them, as the land surface temperature).</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_min':
+		'<p>The smallest change to keep, a positive number in the unit of the variable (e.g. 0.1 of NDVI). Every '
+		'pixel has a change, also an undisturbed one (its noise): choose it from an area without disturbances. It '
+		'matters most with <b>The fastest</b>, <b>The newest</b> or a limit of years, which without it may choose '
+		'that noise.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_sort':
+		'<p>Of the changes of a pixel that pass the filters: <b>The greatest</b>; <b>The fastest</b>, the shortest '
+		'and, of those, the greatest; or <b>The newest</b>, the last one. A slow and long decline can be greater '
+		'than an abrupt fall of the same pixel and hide it: then use <b>The fastest</b>, or a limit of years.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_duration':
+		'<p>Only the changes that last at most these years. 3 keeps the abrupt ones (a fire, a felling, a '
+		'windthrow) and leaves out the gradual ones (a dieback, a drought of several years). A change that starts '
+		'in a gap of the images counts with the shortest duration that it can have.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_years':
+		'<p>Only the changes that start in these years, both included, e.g. 2012 and 2016 for a drought or a pest '
+		'known to be of those years. Empty: any year of the period. LandTrendr is fitted to the whole period all '
+		'the same. A pixel without images in some years can have started its change in any of them (2011-2013): it '
+		'is kept if one of them is in these years.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_segments':
+		'<p>The most straight segments that the model of a pixel can have (6, as Kennedy et al. 2018). More '
+		'segments follow more changes, and also more noise.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_recovery':
+		'<p>LandTrendr refuses a model with a recovery faster than 1 / this number of years: 0.25, 4 years at '
+		'least. Where the vegetation comes back sooner (a shrubland after a fire), 1 accepts a recovery of one '
+		'year; otherwise the pixel keeps a straight line, without a change.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
+	'change_pval':
+		'<p>A model with vertices is kept if the p-value of its F test is this one at most (0.05). With few years, '
+		'0.1 keeps more changes, and more false ones.</p>' + manual('Concepts#the-greatest-change-of-each-pixel-landtrendr'),
 	'trend_deseasonalize':
 		'<p>Only with the parts of the year <b>Year</b>. Checked, the value of each year is not that of all its images '
 		'together but the mean of the months of the climatology plus the mean anomaly of its months: every month '

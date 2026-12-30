@@ -1400,16 +1400,22 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
                                  collection = collection, band = band, crs = crs, ring = ring))
 }
 
-#' The greatest change of each pixel (LandTrendr)
+#' When each pixel changed (LandTrendr)
 #'
 #' The \code{metric} of each year from \code{start} to \code{end} (within \code{season}: the same time each year; 6
-#' years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and the segment
-#' of its greatest change in \code{direction}. Every pixel has a greatest change, also one without a disturbance (its
+#' years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and one of its
+#' segments in \code{direction}: that of \code{sort}, among those that pass \code{min_magnitude}, \code{max_duration} and
+#' \code{change_years}. Every pixel has a greatest change, also one without a disturbance (its
 #' noise): \code{min_magnitude} keeps only the bigger ones; choose it from an undisturbed area.
 #' @inheritParams mo_params
 #' @param metric the temporal metric of each year (default \code{"median"}).
 #' @param direction \code{"decrease"} (a loss, e.g. the NDVI after a fire; default) or \code{"increase"}.
 #' @param min_magnitude optional smallest change to keep, a positive number in the unit of the variable.
+#' @param sort the change of a pixel with several: \code{"greatest"} (default), \code{"fastest"} (the shortest and, of
+#'   those, the greatest) or \code{"newest"}; give \code{min_magnitude} with the last two, or it may be noise.
+#' @param max_duration optional most years that the change lasts (3: the abrupt ones, a fire or a felling, which a slow
+#'   and greater decline of the same pixel hides); in a gap of the images, the shortest it can have been.
+#' @param change_years optional first and last year in which the change starts, e.g. \code{c(2012, 2020)}.
 #' @param max_segments the most segments of the model of a pixel (default 6).
 #' @param recovery_threshold LandTrendr refuses a recovery faster than \code{1 / recovery_threshold} years (default
 #'   0.25: 4 years at least; 1 for a fast recovery, e.g. a shrubland after a fire).
@@ -1418,9 +1424,12 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 #' @param resolution pixel size in metres (default: that of the data).
 #' @param path optional path of the GeoTIFF.
 #' @return A list: file (the GeoTIFF, bands year (the first year of the change: the year after its vertex), magnitude
-#'   (negative for a decrease), duration_years (1: abrupt), pre_value, rate, rmse and n_segments; a pixel whose model
-#'   has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels,
-#'   years: the pixels per first year, magnitude_median, abrupt_share, modelled, no_vertex, no_vertex_share),
+#'   (negative for a decrease), duration_years, pre_value, rate, rmse, n_segments and year_latest (after year when the
+#'   change falls in a gap of the images: it started in one of those years); a pixel whose model
+#'   has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels, ha,
+#'   years: the pixels per first year, starts: the same with the years in a gap as 2011-2013 and the abrupt changes, of 3
+#'   years at most, apart from the gradual ones, magnitude_median, abrupt_share: those of one year, modelled, no_vertex,
+#'   no_vertex_share),
 #'   landtrendr (its parameters), warnings (a short series, many pixels without a vertex), readme, references and
 #'   credits.
 #' @references Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery
@@ -1441,12 +1450,15 @@ mo_recovery_map <- function(region, variable = NULL, sensor = NULL, start, end, 
 mo_breaks_map <- function(region, variable = NULL, sensor = NULL, start, end, metric = NULL, season = NULL,
                           quality = NULL, resolution = NULL, direction = "decrease", min_magnitude = NULL,
                           max_segments = 6, recovery_threshold = 0.25, pval_threshold = 0.05, path = NULL,
-                          where = NULL, collection = NULL, band = NULL, crs = "auto") {
+                          where = NULL, collection = NULL, band = NULL, crs = "auto", sort = "greatest",
+                          max_duration = NULL, change_years = NULL) {
   check_data(variable, sensor, collection, NULL, band, NULL, NULL, NULL)
   answer(services()$breaks_map(region, variable, sensor, start, end, metric, season, quality, resolution, crs = crs,
                                direction = direction, min_magnitude = min_magnitude,
                                max_segments = as.integer(max_segments), recovery_threshold = recovery_threshold,
-                               pval_threshold = pval_threshold,
+                               pval_threshold = pval_threshold, sort = sort,
+                               max_duration = if (is.null(max_duration)) NULL else as.integer(max_duration),
+                               change_years = if (is.null(change_years)) NULL else as.list(as.integer(change_years)),
                                path = if (is.null(path)) NULL else path.expand(path), where = where,
                                collection = collection, band = band))
 }

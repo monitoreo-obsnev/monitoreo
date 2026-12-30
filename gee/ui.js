@@ -294,6 +294,32 @@
 			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelación de los valores ' +
 				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de más.',
 			trendMap: 'Mapa de tendencia', seeChart: 'Valores de cada año de',
+			changes: 'Mapa de cambios (LandTrendr)', changeMap: 'Mapa de cambios',
+			changesHelp: 'Cuándo cambió cada píxel, cuánto y en cuántos años (Kennedy et al. 2010, 2018): LandTrendr ajusta ' +
+				'segmentos rectos al valor de cada año; un cambio es un segmento, y empieza el año después de su vértice. ' +
+				'Necesita 6 años con valor, y mejor 20 o más. Elige una temporada (p. ej. 07-01 a 08-31).',
+			changeDirection: 'Dirección', changeDir_decrease: 'descenso (pérdida)', changeDir_increase: 'aumento',
+			changeMin: 'Cambio mínimo (en la unidad de la variable)',
+			changeMinNote: 'Todo píxel tiene algún cambio, también el de su ruido: elige el mínimo mirando una zona sin ' +
+				'perturbar (p. ej. 0,1 de NDVI). Vacío: cualquiera.',
+			changeSort: 'De varios cambios', changeSort_greatest: 'el mayor', changeSort_fastest: 'el más rápido',
+			changeSort_newest: 'el más reciente',
+			changeDuration: 'Años que dura, como mucho', changeDurationNote: '3: solo los bruscos (incendios, talas), que un ' +
+				'declive lento y mayor del mismo píxel puede ocultar. Vacío: cualquiera.',
+			changeStart: 'Empezado entre los años', changeBoth: 'Empezado entre los años: escribe el primero y el último (AAAA), ' +
+				'o ninguno',
+			changeSegments: 'Segmentos como mucho', changeRecovery: 'Umbral de recuperación', changePval: 'Valor p como mucho',
+			changeOptionsNote: 'Opciones de LandTrendr. Umbral de recuperación 0,25: rechaza una recuperación en menos de 4 años ' +
+				'(1: la acepta en uno, como la de un matorral). Valor p 0,05: con pocos años, 0,1 conserva más cambios, y más falsos.',
+			changeSeason: 'El mapa de cambios necesita una temporada dentro del año natural (un valor por año)',
+			changeYear: 'Primer año del cambio', changeAbrupt: 'Brusco, 3 años como mucho (ha)', changeGradual: 'Gradual, más de ' +
+				'3 años (ha)', changeLegend: 'primer año del cambio de cada píxel; sin color, sin cambio',
+			changeWith: 'Con cambio: %s ha, el %s % del área con modelo. Sin vértice (una recta, sin cambio): %s ha.',
+			changeWhen_abrupt_ha: 'Bruscos (3 años como mucho): %s ha, sobre todo de %s.',
+			changeWhen_gradual_ha: 'Graduales (más de 3 años): %s ha, sobre todo de %s.',
+			changeNone: 'Ningún píxel tiene un cambio así',
+			changeNote: 'Un cambio no es una perturbación: puede ser ruido o el clima. Un año como 2011-2013: las imágenes tienen ' +
+				'un hueco y empezó en cualquiera de ellos. Consultar píxel da la magnitud, la duración y las demás bandas.',
 			fire: 'Severidad de un incendio (dNBR, RBR o RdNBR)', sensor: 'Sensor', before: 'Antes del incendio',
 			index: 'Índice', idx_dNBR: 'dNBR (clases del USGS)', idx_RBR: 'RBR (continuo, sin clases)',
 			idx_RdNBR: 'RdNBR (clases de Miller y Thode 2007)',
@@ -750,6 +776,33 @@
 			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
 				'yearly values, which makes Mann-Kendall find significant trends too often.',
 			trendMap: 'Trend map', seeChart: 'Values of each year of',
+			changes: 'Change map (LandTrendr)', changeMap: 'Change map',
+			changesHelp: 'When each pixel changed, how much and in how many years (Kennedy et al. 2010, 2018): LandTrendr fits ' +
+				'straight segments to the value of each year; a change is a segment, and starts the year after its vertex. It ' +
+				'needs 6 years with a value, and better 20 or more. Choose a season (e.g. 07-01 to 08-31).',
+			changeDirection: 'Direction', changeDir_decrease: 'decrease (a loss)', changeDir_increase: 'increase',
+			changeMin: 'Smallest change (in the unit of the variable)',
+			changeMinNote: 'Every pixel has some change, also that of its noise: choose the smallest one from an undisturbed ' +
+				'area (e.g. 0.1 of NDVI). Empty: any.',
+			changeSort: 'Of several changes', changeSort_greatest: 'the greatest', changeSort_fastest: 'the fastest',
+			changeSort_newest: 'the newest',
+			changeDuration: 'Years that it lasts, at most', changeDurationNote: '3: only the abrupt ones (fires, fellings), ' +
+				'which a slow and greater decline of the same pixel can hide. Empty: any.',
+			changeStart: 'Started between the years', changeBoth: 'Started between the years: write the first and the last one ' +
+				'(YYYY), or neither',
+			changeSegments: 'Segments at most', changeRecovery: 'Recovery threshold', changePval: 'p-value at most',
+			changeOptionsNote: 'Options of LandTrendr. Recovery threshold 0.25: it refuses a recovery in fewer than 4 years (1: ' +
+				'it accepts one of a year, as that of a shrubland). p-value 0.05: with few years, 0.1 keeps more changes, and ' +
+				'more false ones.',
+			changeSeason: 'The change map needs a season inside the calendar year (one value per year)',
+			changeYear: 'First year of the change', changeAbrupt: 'Abrupt, 3 years at most (ha)', changeGradual: 'Gradual, more ' +
+				'than 3 years (ha)', changeLegend: 'first year of the change of each pixel; without colour, no change',
+			changeWith: 'With a change: %s ha, %s % of the area with a model. Without a vertex (a straight line, no change): %s ha.',
+			changeWhen_abrupt_ha: 'Abrupt (3 years at most): %s ha, most from %s.',
+			changeWhen_gradual_ha: 'Gradual (more than 3 years): %s ha, most from %s.',
+			changeNone: 'No pixel has such a change',
+			changeNote: 'A change is not a disturbance: it can be noise or the weather. A year such as 2011-2013: the images have a ' +
+				'gap, and it started in any of them. Query pixel gives the magnitude, the duration and the other bands.',
 			fire: 'Burn severity of a fire (dNBR, RBR or RdNBR)', sensor: 'Sensor', before: 'Before the fire',
 			after: 'After the fire',
 			fireMetric: 'Metric of the images of each period', fireSeason: 'Only this season of each year, in both periods (MM-DD)',
@@ -1000,6 +1053,9 @@
 		recoveryName: null,
 		// the direction of the change (services.recovery_metrics direction): auto, that of the first year after the event
 		recoveryDirection: 'auto',
+		// the change map (services.breaks_map): its options as written (mo.checkChanges)
+		changeMetric: 'median', changeDirection: 'decrease', changeSort: 'greatest', changeMin: '', changeDuration: '',
+		changeFirst: '', changeLast: '', changeSegments: '6', changeRecovery: '0.25', changePval: '0.05',
 		// the control ring (services.time_series and recovery_metrics with ring) of the series and of the recovery, and
 		// its gap and width as written (both sections)
 		anomalyStart: '', anomalyEnd: '', anomalyThreshold: '1.5',  // services.anomalies: reference, threshold
@@ -4765,6 +4821,125 @@
 		return entry().static ? disable(w) : w;  // a fixed layer without dates: no trends
 	}
 
+	// The references of LandTrendr shown with the change map, as catalog.json cites them (methods of breaks_map)
+	var LANDTRENDR_REFERENCES = [
+		['Kennedy, R. E., Yang, Z., & Cohen, W. B. (2010). Detecting trends in forest disturbance and recovery using yearly ' +
+			'Landsat time series: 1. LandTrendr — Temporal segmentation algorithms. Remote Sensing of Environment, 114(12), ' +
+			'2897–2910.', '10.1016/j.rse.2010.07.008'],
+		['Kennedy, R. E., Yang, Z., Gorelick, N., Braaten, J., Cavalcante, L., Cohen, W. B., & Healey, S. (2018). ' +
+			'Implementation of the LandTrendr algorithm on Google Earth Engine. Remote Sensing, 10(5), 691.', '10.3390/rs10050691']
+	];
+
+	// The change map of LandTrendr (services.breaks_map) ----------------------------------------------------------------
+
+	function changeWidgets() {
+		var w = [ui.Label(t('changesHelp'), SMALL)];
+		function options(names, key) {
+			return names.map(function (x) { return {value: x, label: t(key + x)}; });
+		}
+		function written(key, width) {
+			return box(state[key], function (v) { state[key] = v.trim(); }, width || '50px');
+		}
+		w.push(row(ui.Label(t('yearMetric')), metricSelect(state.changeMetric, function (v) { state.changeMetric = v; })));
+		w.push(row(ui.Label(t('changeDirection')), select(options(mo.CHANGE_DIRECTIONS, 'changeDir_'), state.changeDirection,
+			function (v) { state.changeDirection = v; })));
+		w.push(row(ui.Label(t('changeMin')), written('changeMin')));
+		w.push(ui.Label(t('changeMinNote'), SMALL));
+		w.push(row(ui.Label(t('changeSort')), select(options(mo.CHANGE_SORTS, 'changeSort_'), state.changeSort,
+			function (v) { state.changeSort = v; })));
+		w.push(row(ui.Label(t('changeDuration')), written('changeDuration')));
+		w.push(ui.Label(t('changeDurationNote'), SMALL));
+		w.push(row(ui.Label(t('changeStart')), written('changeFirst'), written('changeLast')));
+		w.push(row(ui.Label(t('changeSegments')), written('changeSegments', '40px')));
+		w.push(row(ui.Label(t('changeRecovery')), written('changeRecovery'), ui.Label(t('changePval')), written('changePval')));
+		w.push(ui.Label(t('changeOptionsNote'), SMALL));
+		w.push(button(t('changeMap'), guarded(changeMap)));
+		return entry().static ? disable(w) : w;  // a fixed layer without dates: no changes
+	}
+
+	// The options written in the section, checked (mo.checkChanges) in a period of the years FIRST to LAST
+	function changeOptions(first, last) {
+		var years = [state.changeFirst, state.changeLast];
+		if (Boolean(years[0]) !== Boolean(years[1])) throw new Error(t('changeBoth'));
+		return mo.checkChanges({direction: state.changeDirection, sort: state.changeSort, min_magnitude: state.changeMin,
+			max_duration: state.changeDuration, change_years: years[0] ? years : null, max_segments: state.changeSegments,
+			recovery_threshold: state.changeRecovery, pval_threshold: state.changePval}, first, last);
+	}
+	function periodYears(period) {
+		return period.map(function (d) { return Number(String(d).slice(0, 4)); });
+	}
+
+	function changeMap() {
+		var e = entry();
+		computed('breaks_map');
+		if (!ready(e)) return;
+		var s = specOf(), span = periodYears(s.period);
+		if (s.season && s.season[0] > s.season[1]) throw new Error(t('changeSeason'));
+		var o = changeOptions(span[0], span[1]);  // its errors before Earth Engine
+		mo.checkDates(s, 'breaks map');
+		noteDrift(e);
+		var geom = state.region.geometry(), red = mo.withMetric(s, state.changeMetric);
+		var yearly = mo.yearlyImages(s, geom, 'annual', 0, state.changeMetric);  // its errors and warnings
+		var starts = mo.seasonalBins(red, 'annual').filter(function (b) {
+			return yearly.some(function (y) { return y[0] === b[1]; });
+		});
+		var id = start();
+		// the years with a gap of the collection, left out (services._gaps)
+		mo.gapsOf(red, geom, starts.map(function (b) { return [b[2], b[3]]; }), true, guardedAsync(id, function (gaps) {
+			var out = gaps.map(function (st) { return st[0]; });
+			var kept = starts.filter(function (b) { return out.indexOf(b[2]) < 0; }).map(function (b) { return b[1]; });
+			if (kept.length < mo.LANDTRENDR.minObservationsNeeded) changeOptions(1, kept.length);  // its error
+			var img = mo.changeImage(yearly.filter(function (y) { return kept.indexOf(y[0]) >= 0; }), o)
+				.clipToCollection(state.region);
+			var scale = mo.defaultScale(Number(e.m), state.info.area, mo.CHANGE_PIXELS);
+			mo.classHectares(mo.changeCodes(img), ee.FeatureCollection([ee.Feature(geom)]), scale, state.info.crs)
+				.evaluate(guardedAsync(id, function (fc) {
+					showChanges(img, mo.changeSummary(fc.features), o, kept, e, scale);
+				}));
+		}));
+	}
+
+	// The map of the first year of the change of the image IMG (mo.changeImage), and its summary FOUND: when the abrupt and
+	// the gradual changes started, and the hectares of each year
+	function showChanges(img, found, o, years, e, scale) {
+		mo.withNotes(runNotes, function () {
+			mo.changeWarnings(o, years.length, found, state.lang).forEach(function (text) { mo.noteWarning(text); });
+		});
+		if (!found.modelled_ha) return noData();
+		var what = [t('changeSort_' + o.sort), t('changeDir_' + o.direction).split(' (')[0]].join(', ');
+		var name = title(e, [t('changeMap'), what].concat(o.max_duration ? ['≤ ' + o.max_duration + ' ' +
+			(state.lang === 'es' ? 'años' : 'years')] : [], o.min_magnitude ? ['≥ ' + num(o.min_magnitude)] : [],
+			o.change_years ? [o.change_years.join('-')] : [], [years[0] + '-' + years[years.length - 1]]));
+		if (!found.starts.length) {
+			legend.clear();
+			return show([ui.Label(name, {fontWeight: 'bold'}), ui.Label('⚠ ' + t('changeNone'), WARNING)]);
+		}
+		var bands = mo.changeBands(img);
+		var vis = {bands: ['year'], min: found.first, max: Math.max(found.last, found.first + 1), palette: mo.YEARS};
+		map.addLayer(bands, vis, name);
+		colourBar(vis, name, t('changeLegend'));
+		function hectares(x) { return x >= 10 ? bigNum(x) : num(x, 2); }
+		var said = [fmt(t('changeWith'), hectares(found.ha), Math.round(100 * found.ha / found.modelled_ha),
+			hectares(found.no_vertex_ha))];
+		['abrupt_ha', 'gradual_ha'].forEach(function (kind) {
+			if (!found[kind]) return;
+			said.push(fmt(t('changeWhen_' + kind), hectares(found[kind]), mo.mainYears(found, kind, 3).map(function (r) {
+				return r.years + ' (' + hectares(r[kind]) + ' ha)';
+			}).join(', ')));
+		});
+		var table = [[t('changeYear'), t('hectares'), t('changeAbrupt'), t('changeGradual')]].concat(
+			found.starts.map(function (r) {
+				return [r.years].concat([r.ha, r.abrupt_ha, r.gradual_ha].map(function (x) { return num(x, 4); }));
+			}));
+		show([ui.Label(name, {fontWeight: 'bold'})].concat(said.map(function (x) { return ui.Label(x); }), [
+			ui.Chart(table, 'Table'), ui.Label(t('changeNote'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)), SMALL),
+			ui.Label(t('references'), {fontSize: '12px', fontWeight: 'bold'})].concat(LANDTRENDR_REFERENCES.map(function (r) {
+				return ui.Label(r[0] + ' https://doi.org/' + r[1], SMALL, 'https://doi.org/' + r[1]);
+			}), [
+			csvWidget(found.starts, ['years', 'ha', 'abrupt_ha', 'gradual_ha'], name, e),
+			downloadWidget(bands, e, mo.CHANGE_BANDS, name)])));
+	}
+
 	// Recovery after a disturbance (services.recovery_metrics) ---------------------------------------------------------
 
 	function recoveryWidgets() {
@@ -5345,6 +5520,10 @@
 			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize', 'min_years'].concat(SOURCE,
 				PIXELS, RANGE),
 			defaults: {step: 'annual', output: 'slope', metric: 'mean', test: 'mk'}},
+		breaks_map: {group: 'changes', button: 'changeMap',
+			takes: ['region', 'metric', 'direction', 'sort', 'min_magnitude', 'max_duration', 'change_years', 'max_segments',
+				'recovery_threshold', 'pval_threshold'].concat(SOURCE, PIXELS),
+			defaults: {metric: 'median', direction: 'decrease', sort: 'greatest'}},
 		burn_severity: {group: 'fire', button: 'burn',
 			takes: ['region', 'sensor', 'collection', 'start', 'end', 'other_start', 'other_end', 'index', 'metric',
 				'season', 'quality', 'where', 'perimeter', 'burned_min', 'min_ha', 'offset_region', 'seed', 'largest'],
@@ -5358,7 +5537,8 @@
 	var PARAMETER_ORDER = ['region', 'line', 'variable', 'sensor', 'collection', 'ref', 'image', 'band', 'band_reducer',
 		'band_scale', 'band_offset', 'unit', 'start', 'end', 'other_start', 'other_end', 'landcover', 'year', 'other_year',
 		'breaks', 'trend', 'zones', 'index', 'step', 'part', 'output', 'metric', 'temporal', 'interannual', 'stat',
-		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'direction', 'alpha', 'fdr',
+		'reference', 'threshold', 'event', 'reference_years', 'equilibrium', 'direction', 'sort', 'min_magnitude', 'max_duration', 'change_years',
+		'max_segments', 'recovery_threshold', 'pval_threshold', 'alpha', 'fdr',
 		'test', 'deseasonalize', 'min_years', 'doy', 'other_variable', 'other_sensor', 'other_collection', 'season', 'quality', 'where', 'vmin', 'vmax', 'percentiles',
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
@@ -5649,6 +5829,17 @@
 				state.anomalyThreshold);
 			if (anomalyReference()) p.reference = an[1];
 			p.threshold = an[2];
+		}
+		if (analysis === 'breaks_map') {
+			var ys = periodYears(state.period), ch = changeOptions(ys[0], ys[1]);
+			p.metric = state.changeMetric;
+			['direction', 'sort', 'min_magnitude', 'max_duration', 'change_years'].forEach(function (k) {
+				if (ch[k] !== null) p[k] = ch[k];
+			});
+			[['max_segments', 'maxSegments'], ['recovery_threshold', 'recoveryThreshold'], ['pval_threshold',
+				'pvalThreshold']].forEach(function (k) {
+				if (ch[k[0]] !== mo.LANDTRENDR[k[1]]) p[k[0]] = ch[k[0]];
+			});
 		}
 		if (analysis === 'image_count') p.step = state.step;
 		if (analysis === 'time_series' && state.doy && state.step !== 'annual') {  // a line per year, or the profile
@@ -6406,6 +6597,35 @@
 				if (o[k] !== undefined && o[k] !== null && !(own && k !== 'pairs')) skip(k, t('recControlApply'));
 			});
 		}
+		if (analysis === 'breaks_map') {  // the filters of the changes and the options of LandTrendr
+			metric('metric', function (m) { state.changeMetric = m; });
+			choose('direction', options.direction, mo.CHANGE_DIRECTIONS, function (v) { state.changeDirection = v; }, skip);
+			choose('sort', options.sort, mo.CHANGE_SORTS, function (v) { state.changeSort = v; }, skip);
+			var span = periodYears(state.period), whole = {max_segments: mo.LANDTRENDR.maxSegments,
+				recovery_threshold: mo.LANDTRENDR.recoveryThreshold, pval_threshold: mo.LANDTRENDR.pvalThreshold};
+			[['min_magnitude', 'changeMin'], ['max_duration', 'changeDuration'], ['max_segments', 'changeSegments'],
+				['recovery_threshold', 'changeRecovery'], ['pval_threshold', 'changePval']].forEach(function (k) {
+				var name = k[0], one = {};
+				state[k[1]] = whole[name] === undefined ? '' : String(whole[name]);
+				if (o[name] === undefined || o[name] === null) return;
+				one[name] = o[name];
+				try {
+					state[k[1]] = String(mo.checkChanges(one, 1, 99)[name]);
+				} catch (err) {
+					skip(name, err.message || String(err));
+				}
+			});
+			state.changeFirst = state.changeLast = '';
+			if (o.change_years !== undefined && o.change_years !== null) {
+				try {
+					var years = mo.checkChanges({change_years: o.change_years}, Math.min(span[0], span[1] - 5), span[1]).change_years;
+					state.changeFirst = String(years[0]);
+					state.changeLast = String(years[1]);
+				} catch (err) {
+					skip('change_years', err.message || String(err));
+				}
+			}
+		}
 		if (analysis === 'anomalies') {  // its reference period and threshold (services.anomalies)
 			var ref = o.reference;
 			state.anomalyStart = state.anomalyEnd = '';
@@ -6729,14 +6949,15 @@
 	// it: the panel itself is never cleared, so that a click does not take the page back to its top
 	var top = ui.Panel([], ui.Panel.Layout.flow('vertical'), {padding: '0', margin: '0'});
 	var SECTIONS = ['region', 'variable', 'pixels', 'map', 'areas', 'gradients', 'animation', 'series', 'trends',
-		'recovery', 'fire', 'params', 'about'];
+		'changes', 'recovery', 'fire', 'params', 'about'];
 	var built = false;
 
 	// The metrics chosen that the variable has not: those of the snow days and of the snow melt-out day ('days', 'melt'),
 	// left by such a variable (setVariable), and the sum of a variable with a total, go back to the first ones (Earth Engine stops at a list without its value)
 	function resetMetrics() {
 		if (entry().metric) return;
-		var first = {mapMetric: 'median', stepMetric: 'mean', trendMetric: 'mean', animMetric: 'median'};
+		var first = {mapMetric: 'median', stepMetric: 'mean', trendMetric: 'mean', animMetric: 'median',
+			changeMetric: 'median'};
 		Object.keys(first).forEach(function (k) {
 			if (metricsOf(entry()).indexOf(state[k]) < 0) state[k] = first[k];
 		});
@@ -6787,6 +7008,7 @@
 		fillSection('animation', t('animation'), animationWidgets());
 		fillSection('series', t('series'), seriesWidgets());
 		fillSection('trends', t('trends'), trendWidgets());
+		fillSection('changes', t('changes'), changeWidgets());
 		fillSection('recovery', t('recovery'), recoveryWidgets());
 		fillSection('fire', t('fire'), fireWidgets());  // in every theme, folded unless opened (a fire is any place)
 		fillSection('params', t('params'), parametersWidgets());
