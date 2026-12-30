@@ -389,3 +389,5 @@ def test_the_swipe_of_the_viewer_draws_its_line_on_the_map():
 	assert '.swipe-line[hidden] { display: none; }' in css and 'pointer-events: none' in css
 	# the line is where the scissor of the layer on the left ends: the same fraction of the width of the map
 	assert 'Math.round((topRight[0] - bottomLeft[0]) * Number(swipe.value) / 100)' in js
+	# and where that of the other layer begins: a pixel without a value on one side does not show the layer of the other
+	assert "[[compared, 'left'], [layer, 'right']]" in js and "side === 'left' ? cut : width - cut" in js

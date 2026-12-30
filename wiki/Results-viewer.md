@@ -57,6 +57,12 @@ the PNOA orthophoto.
   the event minus the median), are red below 0, and the direction of the change is two classes, decrease
   (red) and increase (green), or blue and red for a temperature (`LST`, `LST_NIGHT`, `TMEAN`, `TMIN`, `TMAX`); under the colour bar, the legend says how (*Colours: stretched between the percentiles 1 and 99 of ...*; see
   [Concepts](Concepts#map-colours)).
+- **The map of the greatest change of each pixel** (`breaks_map`, see
+  [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)): the years are whole numbers, coloured from the
+  first (light) to the last one with a change (dark), and the pixels with a model but without a change are grey, **No
+  change detected** in the legend and in the click (with `min_magnitude`, *No change of at least 0.1 detected*: the
+  smaller ones have no value either). In any map, a pixel without a value in the layer shown is not painted, e.g. the
+  recovery time of a pixel that has not recovered.
 - **One bar chart per area by class** (`area_by_class`): the hectares of each class with its colour and its %, and a
   legend with the colour of each class (the burn severity too, that of its classes); of a region
   with several features, one at a time, chosen in **Region** (those with the same name numbered: “Sierra Nevada (2)”);
