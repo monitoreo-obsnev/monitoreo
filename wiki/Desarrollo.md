@@ -469,6 +469,9 @@ suelo es la sección `landcover` de `catalog.json` (`src/monitoreo/landcover.py`
 `gee/core.js`, copiada a `gee/catalog.js` por `build.py`); `tests/test_landcover.py` la comprueba, sin Earth Engine, y
 tres casos de `tests/test_gee.py`, con él.
 
+`qgis/test_period_offline.py`, igual, comprueba el botón **Whole record** con todas las variables del catálogo y la búsqueda
+de la lista **Variable**.
+
 `qgis/test_perimeter_offline.py`, igual, comprueba el perímetro de la superficie quemada en el grupo de la severidad
 (**Perimeter**, **Burned from** y **smallest**, el RBR sin valor rechazado, la capa de polígonos, **Save perimeter…** y
 la capa elegida como región). El cálculo es `fire.perimeter` (`burnPerimeter` en `gee/core.js`):

@@ -247,7 +247,9 @@ monitoreo series NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389011}' --start
 ```
 
 Para quedarse solo con algunos usos, `"classes"` en lugar de `"exclude"`: `'[{"landcover": "CORINE", "year": 2018,
-"classes": ["trees"]}]'` conserva los píxeles con la mitad o más de árboles.
+"classes": ["trees"]}]'` conserva los píxeles con la mitad o más de árboles. Los dos admiten también los códigos de las
+clases del mapa: los árboles de CORINE incluyen el matorral boscoso de transición (324), y `"classes": [312]` conserva solo
+el bosque de coníferas.
 
 Solo en los fondos de valle húmedos (el índice topográfico de humedad, una capa fija como la elevación, de 10 o más), y
 solo en el bioma mediterráneo de España: una condición sobre una capa categórica (`ECOREGION`, `BIOME`) no lleva `min`
@@ -439,7 +441,8 @@ monitoreo stats NDVI --sensor Modis --region '{"country": "ESP"}' --start 2023-0
 ```
 
 O los **usos generales de un mapa de usos del suelo** de un año (`monitoreo landcover` los lista; con
-`"classes"`, solo esos):
+`"classes"`, solo esos). Las zonas sin píxeles (fuera de la región, o quitadas por `--where` o por los filtros de píxeles) no
+están en la tabla: una línea debajo dice cuántas y cuáles. Las franjas de `breaks` sin píxeles sí están en el CSV y en `--json`:
 
 ```bash
 monitoreo stats LST --sensor Modis --region '{"bbox": [-3.75, 37.05, -3.5, 37.3]}' --start 2021-06-01 --end 2021-08-31 \
@@ -796,7 +799,8 @@ Las órdenes que escriben ficheros (`image`, `trend-map`, `compare-map`, `figure
 admiten `--json`: `{"files": [...]}`, cada fichero escrito con lo que es, su README, sus parámetros, su rango, sus
 avisos y sus referencias; y las órdenes con tablas añaden a su JSON los ficheros que escriben. `anomalies --json` tiene
 además `episode_maps`, los argumentos del mapa de cada episodio con `compare-map --z` (y sin `--json` escribe la orden
-`compare-map` completa del más fuerte, el de mayor intensidad).
+`compare-map` completa del negativo más fuerte y la del positivo más fuerte, los de mayor intensidad, y avisa si otro tiene
+un paso más extremo).
 
 ```bash
 monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 555513}' --start 2023-06-01 --end 2023-08-31 --out ndvi.tif --json | jq -r '.files[0].readme'

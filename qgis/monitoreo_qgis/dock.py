@@ -27,7 +27,7 @@ from qgis.core import (Qgis, QgsApplication, QgsColorRampShader, QgsContrastEnha
 from qgis.gui import QgsCheckableComboBox, QgsCollapsibleGroupBox, QgsFieldComboBox, QgsMapLayerComboBox
 from qgis.PyQt.QtCore import QDate, QDateTime, QEvent, QObject, QPoint, Qt, QTime, QTimer, QUrl
 from qgis.PyQt.QtGui import QColor, QDesktopServices, QPalette, QPixmap
-from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QDateEdit, QDockWidget, QDoubleSpinBox,
+from qgis.PyQt.QtWidgets import (QApplication, QCheckBox, QComboBox, QCompleter, QDateEdit, QDockWidget, QDoubleSpinBox,
                                  QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit,
                                  QPushButton, QScrollArea, QInputDialog, QMenu, QSpinBox, QTabWidget, QTextBrowser,
                                  QToolButton, QVBoxLayout, QWhatsThis, QWidget)
@@ -1712,6 +1712,66 @@ def short_check(text, full):
 	return box
 
 
+def variable_name(v):
+	"""The variable of the entry V of services.list_variables in the lists of the panel, with its other names: «LSWI
+	(= NDMI, NDII)»."""
+	return v['variable'] + (f" (= {', '.join(v['other_names'])})" if v.get('other_names') else '')
+
+
+FAR = 6  # the closeness of an item without the text sought
+
+
+def closeness(text, item):
+	"""How close TEXT, written in a search, is to ITEM of a list («LSWI (= NDMI, NDII) · Landsat · 30 m · LANDSAT»): 0, the
+	item itself; 1, its variable or another name of it (ET is the ET, not the CANOPY_HEIGHT); 2, its beginning; 3, a part of
+	it; 4, all its words («NDMI Landsat»); 5, another name of its variable in full (catalog.closest); FAR if none."""
+	low, sought = item.lower(), text.strip().lower()
+	name = low.split(' · ')[0]
+	if sought == low:
+		return 0
+	if sought in re.split(r' \(= |, |\)', name):
+		return 1
+	if low.startswith(sought):
+		return 2
+	if sought in low:
+		return 3
+	if all(w in low for w in sought.split()):
+		return 4
+	same = catalog._named(text)
+	return 5 if same and name.split(' (')[0] == same.lower() else FAR
+
+
+def searchable(box, elsewhere=None):
+	"""The QComboBox BOX with a search: what is written in it opens the list of the items with that text anywhere (their
+	other names too: NDMI finds the LSWI), and Enter takes the closest one (see closeness), unless ELSEWHERE(text, its
+	closeness) chooses a closer one. Anything else written is not a value: the item chosen comes back when the box loses
+	the focus."""
+	box.setEditable(True)
+	box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+	search = box.completer()
+	search.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+	search.setFilterMode(Qt.MatchFlag.MatchContains)
+	search.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
+	edit = box.lineEdit()
+
+	def back():
+		if edit.text() != box.itemText(box.currentIndex()):
+			edit.setText(box.itemText(box.currentIndex()))
+		edit.setCursorPosition(0)  # the variable, not the end of its collection
+
+	def enter():
+		text = edit.text().strip()
+		if text and text != box.itemText(box.currentIndex()):
+			found = [closeness(text, box.itemText(i)) for i in range(box.count())]
+			best = min(found, default=FAR)
+			if not (elsewhere and elsewhere(text, best)) and best < FAR:
+				box.setCurrentIndex(found.index(best))
+		back()
+	edit.returnPressed.connect(enter)
+	edit.editingFinished.connect(back)
+	box.currentIndexChanged.connect(lambda i: edit.setCursorPosition(0))
+
+
 class WideList(QObject):
 	"""The list of a QComboBox as wide as its longest item when it opens, whatever the width of the box (see narrow)."""
 
@@ -1967,6 +2027,8 @@ class MonitorEODock(QDockWidget):
 		self.all_variables = [v for v in services.list_variables(lang='en') if not v.get('two_periods')]
 		self.catalog_choice = None  # the variable chosen before a theme of other data, chosen again when back
 		self.variable = QComboBox()
+		searchable(self.variable, self.search_themes)
+		self.variable.lineEdit().setPlaceholderText(tr('write to search, e.g. NDMI or Landsat'))
 		self.variable_field = QWidget()  # the list and its ⓘ, hidden in the themes of other data
 		row = info(self.variable, lambda: variable_help(self.variable.currentData(), self.described()))
 		row.setContentsMargins(0, 0, 0, 0)
@@ -1984,6 +2046,9 @@ class MonitorEODock(QDockWidget):
 		row.addWidget(self.start)
 		row.addWidget(QLabel(tr('to')))
 		row.addWidget(self.end)
+		self.whole_record = QPushButton(tr('Whole record'))
+		self.whole_record.clicked.connect(lambda: self.put_whole_record())
+		row.addWidget(self.whole_record)
 		f.addRow(tr('Period'), info(row, HELP['period']))
 		self.compare_on = QCheckBox(tr('other period:'))
 		self.compare_on.setToolTip(tr('Compares the reference period (the one above) with this one: the time series gives '
@@ -2103,7 +2168,7 @@ class MonitorEODock(QDockWidget):
 			pick.setToolTip(tr('Choose a class of the layer from its list (code and name): its code is added to the codes'))
 			for v in services.list_variables(lang='en'):
 				if not v.get('two_periods'):
-					var.addItem(f"{v['variable']} · {v['sensor']}", v)
+					var.addItem(f"{variable_name(v)} · {v['sensor']}", v)
 					var.setItemData(var.count() - 1, f"{v['name']} ({v['unit']}), {v['dates']}",
 					                Qt.ItemDataRole.ToolTipRole)
 			var.setCurrentIndex(max(0, var.findText(default, Qt.MatchFlag.MatchStartsWith)))
@@ -2686,7 +2751,7 @@ class MonitorEODock(QDockWidget):
 	def variable_summary(self):
 		"""The variable and its period (or the ID of the data of Earth Engine), in a few words."""
 		v = self.variable.currentData() or {}
-		name = self.variable.currentText() if self.variable_field.isVisibleTo(self.variable_box.content) or \
+		name = self.variable.itemText(self.variable.currentIndex()) if self.variable_field.isVisibleTo(self.variable_box.content) or \
 			not self.asset_id.text().strip() else self.asset_id.text().strip()
 		if v.get('static'):
 			return name
@@ -2707,7 +2772,7 @@ class MonitorEODock(QDockWidget):
 			parts.append('land cover mask')
 		for c in self.where:
 			if c['on'].isChecked():
-				parts.append('where ' + c['variable'].currentText().split(' · ')[0])
+				parts.append('where ' + (c['variable'].currentData() or {}).get('variable', ''))
 		if self.topographic.isEnabled() and self.topographic.isChecked():
 			parts.append('topographic correction')
 		if self.harmonize.isEnabled() and not self.harmonize.isChecked():  # on by default: only when off
@@ -3487,15 +3552,15 @@ class MonitorEODock(QDockWidget):
 				out.append(missing('where.year', cover['year'], 'not a year of the land cover map in the panel'))
 			use = 'classes' if landcover.keeps(cover) else 'exclude'
 			self.landcover_use.setCurrentIndex(item_index(self.landcover_use, use))
-			names = cover.get(use) or []
-			names = [names] if isinstance(names, str) else list(names)
-			low = [str(x).strip().lower() for x in names]  # in any case, as landcover.check
-			keys = [self.landcover_classes.itemData(i) for i in range(self.landcover_classes.count())]
-			for i, k in enumerate(keys):
-				self.landcover_classes.setItemCheckState(i, Qt.CheckState.Checked if k in low else
-				                                         Qt.CheckState.Unchecked)
-			out += [missing(f'where.{use}', x, f"not a land cover of the mask: {', '.join(keys)}")
-			        for x, k in zip(names, low) if k not in keys]
+			names = cover.get(use)
+			names = [] if names is None else [names] if isinstance(names, (str, int, float)) else list(names)
+			m, chosen = landcover.find(self.landcover_map.currentData()), []
+			for x in names:
+				try:
+					chosen += landcover.check({'landcover': m['key'], 'exclude': [x]})[2]  # in any case, or a code of the map
+				except ValueError as e:
+					out.append(missing(f'where.{use}', x, str(e)))
+			self.check_landcovers(chosen)
 		self.where_changed()
 		return out
 
@@ -3862,9 +3927,9 @@ class MonitorEODock(QDockWidget):
 		s.setValue(SETTINGS + 'landcover_map', self.landcover_map.currentData())
 		s.setValue(SETTINGS + 'landcover_year', str(self.landcover_year.currentData() or ''))
 		s.setValue(SETTINGS + 'landcover_use', self.landcover_use.currentData())
-		self.landcover_chosen[self.landcover_use.currentData()] = list(self.landcover_classes.checkedItemsData())
+		self.landcover_chosen[self.landcover_use.currentData()] = self.landcovers_checked()
 		for use, keys in self.landcover_chosen.items():
-			s.setValue(SETTINGS + 'landcover_' + use, ','.join(keys))
+			s.setValue(SETTINGS + 'landcover_' + use, ','.join(map(str, keys)))
 
 	def region(self):
 		"""Region of the services from the widgets (read in the main thread)."""
@@ -4334,6 +4399,26 @@ class MonitorEODock(QDockWidget):
 			                  v.get('collection') == current.get('collection'))
 		return self.variable.findText(current or '', Qt.MatchFlag.MatchStartsWith)
 
+	def variable_text(self, v):
+		"""The entry V of services.list_variables in the list Variable: «LSWI (= NDMI, NDII) · Landsat · 30 m · LANDSAT»."""
+		return (f"{variable_name(v)} · {v['sensor']} · {v['resolution_m']} m · "
+		        f"{collection_label(v['collection'], {x['collection'] for x in self.all_variables})}")
+
+	def search_themes(self, text, best):
+		"""TEXT written in the list Variable: the theme and the variable of the catalog closest to it, if it is closer than
+		BEST, the closeness of those of the theme chosen (the LSWI is of the water, and NDMI may be sought in the
+		vegetation). True if there is one."""
+		found = [closeness(text, self.variable_text(v)) for v in self.all_variables]
+		if min(found, default=FAR) >= best:
+			return False
+		v = self.all_variables[found.index(min(found))]
+		i = item_index(self.theme, (catalog.theme_of(v['variable']) or {}).get('key'))
+		if i < 0:
+			return False
+		self.theme.setCurrentIndex(i)
+		self.variable.setCurrentIndex(max(0, self.variable_index(v)))
+		return True
+
 	def fill_variables(self, choose=None):
 		"""The variables of the theme chosen (all of them with «All the variables»), keeping the one chosen if it is
 		there; else CHOOSE (the start of its text) or the first one. In the themes of the data of Earth Engine outside
@@ -4352,12 +4437,10 @@ class MonitorEODock(QDockWidget):
 			if hasattr(self, 'where'):  # built: the options of the data
 				self.variable_changed()
 			return
-		collections = {v['collection'] for v in self.all_variables}
 		for v in self.all_variables:
 			if key is not None and (catalog.theme_of(v['variable']) or {}).get('key') != key:
 				continue
-			self.variable.addItem(f"{v['variable']} · {v['sensor']} · {v['resolution_m']} m · "
-			                      f"{collection_label(v['collection'], collections)}", v)
+			self.variable.addItem(self.variable_text(v), v)
 			self.variable.setItemData(self.variable.count() - 1, f"{v['name']} ({v['unit']}), {v['dates']}",
 			                          Qt.ItemDataRole.ToolTipRole)
 		self.variable.setCurrentIndex(max(0, self.variable_index(current)))
@@ -4366,9 +4449,45 @@ class MonitorEODock(QDockWidget):
 		if hasattr(self, 'where'):  # built: the options of the variable chosen
 			self.variable_changed()
 
+	def record_dates(self):
+		"""(first, last day) of the images of the variable chosen, YYYY-MM-DD, after the catalog (monitoreo.coverage: the
+		copy of the Earth Engine data catalog): until today if they go on; None for a fixed layer without dates and for
+		data whose dates are not known."""
+		v = self.variable.currentData() or {}
+		if v.get('static'):
+			return None
+		if v.get('custom'):
+			found = coverage.record_of_asset(assets.normalize(v.get('asset') or ''))
+		elif v.get('ref') is not None:
+			found = coverage.record(catalog.find(None, ref=v['ref']))
+		else:
+			return None
+		if not found:
+			return None
+		today = QDate.currentDate().toString('yyyy-MM-dd')
+		return found[0], min(found[1] or today, today)
+
+	def put_whole_record(self):
+		"""The button «Whole record»: the period, from the first to the last image of the variable chosen."""
+		found = self.record_dates()
+		if not found:
+			self.message('The dates of the images are not known, or it is a fixed layer without dates', 'Warning')
+			return
+		self.start.setDate(QDate.fromString(found[0], 'yyyy-MM-dd'))
+		self.end.setDate(QDate.fromString(found[1], 'yyyy-MM-dd'))
+
+	def whole_record_enabled(self):
+		"""The button «Whole record», with the dates of the variable chosen in its tooltip; greyed out without them."""
+		found = self.record_dates()
+		self.whole_record.setEnabled(bool(found))
+		self.whole_record.setToolTip(tr('The period, from the first to the last image of the variable: {start} to {end}').format(
+			start=found[0], end=found[1]) if found else
+			tr('The dates of the images are not known, or it is a fixed layer without dates'))
+
 	def landcover_group(self, s, main):
 		"""The land cover mask (monitoreo.landcover), before the variable: a group that unfolds when checked, with the
-		land cover map, its year and the broad land covers to leave out of every result, or the only ones to keep (a condition of where)."""
+		land cover map, its year and the broad land covers, each with the classes of the map in it, to leave out of every
+		result, or the only ones to keep (a condition of where)."""
 		box = QgsCollapsibleGroupBox('Land cover mask')
 		box.setCheckable(True)
 		box.setChecked(str(s.value(SETTINGS + 'landcover_on', 'false')).lower() == 'true')
@@ -4389,30 +4508,91 @@ class MonitorEODock(QDockWidget):
 		self.landcover_use = combo(LANDCOVER_USES)
 		self.landcover_use.setCurrentIndex(max(0, self.landcover_use.findData(s.value(SETTINGS + 'landcover_use', 'exclude'))))
 		# the land covers checked to leave out and to keep, apart: those left out are not to be kept when the use changes
-		self.landcover_chosen = {use: [k for k in str(s.value(SETTINGS + 'landcover_' + use, default) or '').split(',') if k]
+		self.landcover_chosen = {use: [int(k) if k.isdigit() else k  # a class of the map (its code), or a broad land cover
+		                               for k in str(s.value(SETTINGS + 'landcover_' + use, default) or '').split(',') if k]
 		                         for use, default in (('exclude', 'water,built'), ('classes', ''))}
 		self.landcover_shown = self.landcover_use.currentData()
-		chosen = self.landcover_chosen[self.landcover_shown]
-		for c in landcover.classes():
-			self.landcover_classes.addItemWithCheckState(
-				c[lang()], Qt.CheckState.Checked if c['key'] in chosen else Qt.CheckState.Unchecked, c['key'])
-			self.landcover_classes.setItemData(self.landcover_classes.count() - 1, c['help'],
-			                                   Qt.ItemDataRole.ToolTipRole)
+		self.landcover_checked = set()  # the items checked, as they were (see landcover_toggled)
+		self.landcover_syncing = False
+		self.fill_landcover_classes()
+		# of the model: checkedItemsChanged of the box is only of the clicks
+		self.landcover_classes.model().itemCheckStateChanged.connect(lambda *index: self.landcover_toggled())
 		self.landcover_use.currentIndexChanged.connect(self.landcover_use_changed)
 		f.addRow(tr('Pixels'), self.landcover_use)
 		f.addRow(tr('Land covers'), info(self.landcover_classes, self.landcover_help))
 		self.fill_landcover_years(s.value(SETTINGS + 'landcover_year', ''))
-		self.landcover_map.currentIndexChanged.connect(lambda i: self.fill_landcover_years())
+		self.landcover_map.currentIndexChanged.connect(self.landcover_map_changed)
 		main.addWidget(box)
 
 	def landcover_use_changed(self, i=None):
 		"""The land covers checked for the use chosen (to leave out or to keep), keeping those of the other one."""
 		use = self.landcover_use.currentData()
-		self.landcover_chosen[self.landcover_shown] = list(self.landcover_classes.checkedItemsData())
+		self.landcover_chosen[self.landcover_shown] = self.landcovers_checked()
 		self.landcover_shown = use
-		for j in range(self.landcover_classes.count()):
-			on = self.landcover_classes.itemData(j) in self.landcover_chosen[use]
-			self.landcover_classes.setItemCheckState(j, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+		self.check_landcovers(self.landcover_chosen[use])
+
+	def landcover_map_changed(self, i=None):
+		"""Another land cover map: its years and its classes. The codes checked were classes of the map before (10 is
+		another class in another map), so only the broad land covers stay."""
+		self.landcover_chosen[self.landcover_shown] = self.landcover_items()  # still those of the map before
+		self.landcover_chosen = {use: [k for k in chosen if isinstance(k, str)] for use, chosen in self.landcover_chosen.items()}
+		self.fill_landcover_classes()
+		self.fill_landcover_years()
+
+	def fill_landcover_classes(self):
+		"""The list «Land covers»: the broad land covers and, under each one with several classes of the map chosen, those
+		classes (the codes of the map, e.g. 324 Transitional woodland-shrub), with those chosen checked."""
+		m, box = landcover.find(self.landcover_map.currentData()), self.landcover_classes
+		self.landcover_syncing = True
+		box.clear()
+		for c in landcover.classes():
+			codes = landcover.codes(m, [c['key']])
+			box.addItemWithCheckState(c[lang()], Qt.CheckState.Unchecked, c['key'])
+			box.setItemData(box.count() - 1, c['help'], Qt.ItemDataRole.ToolTipRole)
+			for code in codes if len(codes) > 1 else ():
+				box.addItemWithCheckState(f"  {code} {m['names'][str(code)]}", Qt.CheckState.Unchecked, code)
+		self.landcover_syncing = False
+		self.check_landcovers(self.landcover_chosen[self.landcover_shown])
+
+	def check_landcovers(self, chosen):
+		"""Check in the list the land covers CHOSEN (broad ones, with all their classes, and codes of the map)."""
+		m, box = landcover.find(self.landcover_map.currentData()), self.landcover_classes
+		inside = set(landcover.codes(m, chosen))
+		self.landcover_syncing = True
+		for j in range(box.count()):
+			k = box.itemData(j)
+			codes = {k} if isinstance(k, int) else set(landcover.codes(m, [k]))
+			on = k in chosen or bool(codes) and codes <= inside  # a broad land cover with all its classes checked is checked
+			box.setItemCheckState(j, Qt.CheckState.Checked if on else Qt.CheckState.Unchecked)
+		self.landcover_syncing = False
+		self.landcover_checked = set(self.landcover_items())
+
+	def landcover_toggled(self):
+		"""An item of the list checked or unchecked: a broad land cover, with all its classes; a class unchecked leaves
+		its broad land cover with the others."""
+		if self.landcover_syncing:
+			return
+		m = landcover.find(self.landcover_map.currentData())
+		now, was = set(self.landcover_items()), self.landcover_checked
+		for k in now ^ was:
+			key = m['classes'][str(k)] if isinstance(k, int) else k
+			if isinstance(k, str):  # its classes as it
+				codes = set(landcover.codes(m, [k]))
+				now = now | codes if k in now else now - codes
+			elif k not in now:
+				now = now - {key}
+		self.check_landcovers(now)
+
+	def landcover_items(self):
+		"""The items checked in the list: keys, and codes as numbers (checkedItemsData gives texts)."""
+		box = self.landcover_classes
+		return [box.itemData(j) for j in range(box.count()) if box.itemCheckState(j) == Qt.CheckState.Checked]
+
+	def landcovers_checked(self):
+		"""The land covers checked in the list: the broad ones, and the codes of the classes of the others."""
+		m = landcover.find(self.landcover_map.currentData())
+		checked = self.landcover_items()
+		return [k for k in checked if isinstance(k, str) or m['classes'][str(k)] not in checked]
 
 	def fill_landcover_years(self, year=None):
 		"""The years of the land cover map chosen, keeping YEAR (or the year chosen) if the map has it; otherwise its
@@ -4442,7 +4622,7 @@ class MonitorEODock(QDockWidget):
 		off."""
 		if not self.landcover_box.isChecked():
 			return None
-		keys = list(self.landcover_classes.checkedItemsData())
+		keys = self.landcovers_checked()
 		if not keys:
 			raise ValueError('Land cover mask: check the land covers to leave out or to keep (or uncheck the mask)')
 		return {'landcover': self.landcover_map.currentData(), 'year': self.landcover_year.currentData(),
@@ -5077,6 +5257,7 @@ class MonitorEODock(QDockWidget):
 		            for c in getattr(self, 'where', []))  # the period of a condition with dates
 		for w in (self.start, self.end):
 			w.setEnabled(not static or dated)
+		self.whole_record_enabled()
 		for w in (self.other_start, self.other_end):
 			w.setEnabled(not static and self.compare_on.isChecked())
 		fixed = v.get('fixed_filters')

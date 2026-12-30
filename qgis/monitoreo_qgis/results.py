@@ -608,6 +608,11 @@ class ResultDialog(QDialog):
 			text = f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m" + (
 				f" · segments of {res['spacing']:.4g} m"
 				+ (', elevation in m' if any('elevation' in r for r in rows) else '') if kind == 'transect' else '')
+			empty = res.get('empty_zones') or []  # the land covers or classes that the mask or the filters leave without pixels
+			if empty:
+				several = len({r['region'] for r in rows + empty}) > 1
+				text += ' · without pixels (the mask, the conditions or the filters leave none): ' + ', '.join(
+					(f"{r['region']}: " if several else '') + r['zone_label'] for r in empty)
 		elif kind == 'stats':
 			text = f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m · cv: 100 × std / mean"
 		elif kind == 'anomalies':

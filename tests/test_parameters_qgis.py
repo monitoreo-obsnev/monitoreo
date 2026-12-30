@@ -171,6 +171,9 @@ class _Checkable(_Combo):
 	def setItemCheckState(self, i, state):
 		(self.checked.add if state == 'checked' else self.checked.discard)(self.items[i][1])
 
+	def itemCheckState(self, i):
+		return 'checked' if self.items[i][1] in self.checked else 'unchecked'
+
 
 class _Layer:
 	"""A QgsMapLayerComboBox: the layer chosen (None: none)."""
@@ -902,7 +905,7 @@ def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch
 	panel.where, panel.where_changed, panel.fill_landcover_years = [row], lambda: None, lambda year=None: None
 	panel.landcover_map = _Combo([('ESA WorldCover', 'WorldCover'), ('CORINE Land Cover', 'CORINE')])
 	panel.landcover_year = _Combo([('2018', 2018)])
-	panel.landcover_classes = _Checkable([(k, k) for k in ('water', 'trees', 'built')])
+	panel.landcover_classes = _Checkable([(k, k) for k in ('water', 'trees', 311, 312, 313, 324, 'built')])
 	panel.landcover_use = _Combo(dock.LANDCOVER_USES)
 	rows, cover, reports, _ = dock.where_fields([{'variable': 'elevation', 'sensor': 'copernicus', 'min': 1500},
 	                                             {'landcover': 'corine', 'year': 2018, 'exclude': ['Water', ' BUILT ']}])
@@ -916,7 +919,15 @@ def test_names_in_any_case_as_check_the_services_and_the_app(plugin, monkeypatch
 	assert panel.landcover_use.currentData() == 'exclude'
 	only = {'landcover': 'CORINE', 'year': 2018, 'classes': ['Trees']}  # those to keep
 	assert panel.put_where({'conditions': [], 'landcover': only}, True, 'where') == []
-	assert panel.landcover_use.currentData() == 'classes' and panel.landcover_classes.checked == {'trees'}
+	assert panel.landcover_use.currentData() == 'classes' and panel.landcovers_checked() == ['trees']
+	for given in ([312], ['312'], 312, [312.0]):  # a class of the map, by its code
+		assert panel.put_where({'conditions': [], 'landcover': dict(only, classes=given)}, True, 'where') == []
+		assert panel.landcovers_checked() == [312] and panel.landcover_classes.checked == {312}
+	reports = panel.put_where({'conditions': [], 'landcover': dict(only, classes=[311, 999])}, True, 'where')
+	assert [r['value'] for r in reports] == [999] and 'has no class 999' in reports[0]['reason']
+	assert panel.landcovers_checked() == [311]
+	assert panel.put_where({'conditions': [], 'landcover': dict(only, classes=[311, 312, 313, 324])}, True, 'where') == []
+	assert panel.landcovers_checked() == ['trees']  # all its classes
 	reports = panel.put_where({'conditions': [], 'landcover': dict(only, exclude=['water'])}, True, 'where')
 	assert [r['name'] for r in reports] == ['where'] and 'not both' in reports[0]['reason']
 	assert not panel.landcover_box.isChecked()  # the condition is refused whole, as in the Earth Engine app

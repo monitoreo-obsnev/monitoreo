@@ -11,7 +11,8 @@ mo_variables(sensor = NULL, text = NULL, lang = "en", theme = NULL)
 \code{"Copernicus"}, \code{"MERIT Hydro"} or one of the climate (e.g. \code{"WorldClim"}); case and spaces do
 not matter.}
 
-\item{text}{optional: only those with this text in their variable or their name (in English or in Spanish).}
+\item{text}{optional: only those with this text in their variable, their name (in English or in Spanish) or their
+other names (\code{"NDMI"} and \code{"NDII"}: the LSWI, the same formula).}
 
 \item{lang}{language of the names: \code{"en"} or \code{"es"}.}
 
@@ -28,7 +29,7 @@ A data.frame (ref, variable, sensor, collection, name, theme, group, resolution_
   dates, two_periods: \code{TRUE} for the burn indices that compare a period before and a period after a fire,
   RBR and RdNBR, computed only by \code{mo_burn_severity()}, rgb: \code{TRUE} when its images have a true
   colour, see \code{mo_rgb_map()}, and categorical and n_classes for the layers of class codes, ECOREGION and BIOME,
-  see \code{mo_classes()}; \code{NA} for the others). The references of each variable: \code{mo_describe()}.
+  see \code{mo_classes()}, and other_names, those of the same formula in the literature; \code{NA} for the others). The references of each variable: \code{mo_describe()}.
 }
 \description{
 Variables of the catalog of MonitorEO

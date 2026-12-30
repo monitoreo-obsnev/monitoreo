@@ -444,12 +444,12 @@ where, a list of conditions that the pixels must all pass, each a variable betwe
 "ELEVATION", "sensor": "Copernicus", "min": 1500}}, {{"variable": "PRECIP", "sensor": "TerraClimate", "metric": \
 "sum", "temporal": "annual", "max": 600}}]. A variable with dates is aggregated over the period of the result \
 (metric "mean" by default); every tool with a region takes it, and the results say which pixels they kept.
-- Without some land covers («NDVI without the towns», «only the natural areas»): a condition of where that leaves \
-them out after a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}}, or \
-keeps only some («only the forests»): "classes": ["trees"] instead of "exclude". The land covers are water, trees, \
-grassland, wetland, cropland, shrubland, built, bare and snow; the maps, ESA WorldCover (2020, 2021), Dynamic World \
-(since 2016), CORINE Land Cover (Europe, 1990 to 2018) and MODIS MCD12Q1 (since 2001): landcover_maps lists their \
-years and classes. Choose the year closest to the result (before the fire, if any), and say which map and year.
+- Without some land covers («NDVI without the towns», «only the natural areas»): a condition of where on \
+a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}}, or \
+keeps only some («only the forests»): "classes": ["trees"] instead of "exclude"; both also take class codes of \
+the map («only conifers»: [312] of CORINE; its trees have 324, woodland-shrub, too). The land covers are water, trees, \
+grassland, wetland, cropland, shrubland, built, bare and snow; the maps, WorldCover (2020, 2021), DynamicWorld \
+(since 2016), CORINE (Europe, 1990 to 2018) and MODIS (since 2001): landcover_maps lists their years and classes. Choose the year closest to the result (before the fire, if any), and say which map and year.
 - Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes; also of a \
 band, by collection and band, e.g. Night_view_time of MOD11A1, its hour); to \
 compare the years (phenology, snow seasons), doy true: a line per year over the days of the year. The seasonal \
@@ -681,7 +681,9 @@ def variables_text():
 		if var.get('categorical'):  # class codes, without dates: not the years of the data
 			sensors = '; '.join(f"{name} {s['m']:g} m" for name, s in var['sensors'].items())
 			only = ' A fixed layer of class codes (categorical): list_classes gives its classes.'
-		lines.append(f"- {code}: {var['name'].strip().rstrip('.')}; theme {var['theme']}. {sensors}.{only}")
+		others = catalog.other_names(code)  # LSWI: the NDMI and the NDII, the same formula
+		also = f" (= {', '.join(others)})" if others else ''
+		lines.append(f"- {code}{also}: {var['name'].strip().rstrip('.')}; theme {var['theme']}. {sensors}.{only}")
 	return '\n'.join(lines)
 
 

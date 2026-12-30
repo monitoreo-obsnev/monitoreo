@@ -330,6 +330,47 @@ def test_a_map_too_fine_for_the_zones():
 	assert landcover.zone_error('Asset not found', fine, 1000) is None
 
 
+def test_the_zones_without_pixels(monkeypatch, tmp_path, capsys):
+	"""A land cover of the region that the mask of where leaves without pixels is no row, but one of empty_zones: the
+	command line says how many. The bands of a layer stay in the answer, but not in the table of the command line."""
+	from monitoreo import cli
+	zones = {'landcover': 'CORINE', 'year': 2018}
+	keys = [c['key'] for c in landcover.classes()]
+	built, trees, crops = (keys.index(k) + 1 for k in ('built', 'trees', 'cropland'))
+	monkeypatch.setattr(landcover, 'zone', lambda m, year, ks, region, res: 'zone')
+	_services(monkeypatch, {'features': [{'properties': {'name': 'A', 'groups': [
+		{'zone': built, 'p50': None, 'count': 0}, {'zone': trees, 'p50': 33.0, 'count': 12}, {'zone': crops, 'count': 0}]}}]}, [])
+	only = [{'landcover': 'CORINE', 'year': 2018, 'classes': ['trees']}]
+	path = tmp_path / 'zones.csv'
+	res = services.region_stats(REGION, 'NDVI', 'Modis', '2021-06-01', '2021-08-31', stats=['p50'], zones=zones, where=only,
+	                            csv=str(path))
+	assert [(r['zone_label'], r['p50'], r['n_pixels']) for r in res['rows']] == [('Trees', 33.0, 12)]
+	assert res['empty_zones'] == [{'region': 'A', 'zone': z, 'zone_label': keys_name} for z, keys_name in sorted(
+		((built, 'Built-up'), (crops, 'Cropland')))]
+	assert 'Built-up' not in path.read_text(encoding='utf-8')
+	monkeypatch.setattr(services, 'init', lambda *a, **k: 'p')
+	command = ['stats', 'NDVI', '--sensor', 'Modis', '--region', json.dumps(REGION), '--start', '2021-06-01', '--end',
+	           '2021-08-31', '--stats', 'p50', '--zones', json.dumps(zones), '--where', json.dumps(only)]
+	cli.main(command)
+	out = capsys.readouterr().out
+	table, note = out.split('2 zones without pixels left out', 1)
+	assert 'Trees' in table and 'None' not in table and 'Built-up' not in table
+	assert 'Built-up' in note.splitlines()[0] and 'Cropland' in note.splitlines()[0]
+	assert 'outside the region' not in note
+	cli.main(command + ['--json'])
+	assert {z['zone_label'] for z in json.loads(capsys.readouterr().out)['empty_zones']} == {'Built-up', 'Cropland'}
+	bands = {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [1000]}
+	rows = [{'region': 'A', 'zone': 1, 'zone_label': 'below 1000 m', 'p50': None, 'n_pixels': 0},
+	        {'region': 'A', 'zone': 2, 'zone_label': '1000 m or more', 'p50': 0.4, 'n_pixels': 9}]
+	monkeypatch.setattr(services, 'region_stats', lambda *a, **k: dict(res, rows=rows, empty_zones=[]))
+	command[command.index('--zones') + 1] = json.dumps(bands)
+	cli.main(command)
+	out = capsys.readouterr().out
+	assert '1 zone without pixels left out (outside the region' in out and 'None' not in out
+	cli.main(command + ['--json'])
+	assert len(json.loads(capsys.readouterr().out)['rows']) == 2  # with --json, whole
+
+
 def test_zones_by_land_cover(monkeypatch, tmp_path):
 	"""The zones of a land cover map: its broad land covers with pixels, with the citation of the map and its README."""
 	zones = {'landcover': 'corine', 'year': 2018}
@@ -637,6 +678,7 @@ var legend = mo.classAreaLegend(eco, input.features, 'en');
 out.areas = {legend: legend, rows: mo.areaRows(input.features, legend, {}),
 	groups: mo.classGroupRows(input.features, legend, mo.categoryGroupEntry(eco), 'en')};
 out.zoneRows = mo.classZoneRows(input.zoneFeatures, bio, 'en');
+out.emptyZones = mo.emptyZones([{properties: {name: 'A', groups: [{zone: 1, count: 0}, {zone: 2, count: 5}]}}], null, 'en');
 out.udunits = mo.UDUNITS;
 out.classLabel = mo.classLabel(mo.categoryLegend(bio, [12], 'en')[0], 'en');  // fire.class_label: without dNBR
 process.stdout.write(JSON.stringify(out));
@@ -645,7 +687,8 @@ FEATURES = [{'properties': {'name': 'park', 'groups': [{'class': 805.0, 'sum': 3
                                                          {'class': 1.0, 'sum': 0.0}]}},
             {'properties': {'name': 'other', 'groups': [{'class': 805.0, 'sum': 50.0}]}}]
 ZONE_FEATURES = [{'properties': {'name': 'park', 'groups': [{'zone': 13.0, 'p50': 0.2, 'count': 10},
-                                                              {'zone': 12.0, 'p50': 0.4, 'p25': 0.1, 'count': 50}]}}]
+                                                              {'zone': 12.0, 'p50': 0.4, 'p25': 0.1, 'count': 50},
+                                                              {'zone': 4.0, 'count': 0}]}}]  # no pixels: no row
 IMAGES = [(149, 1000), (149, 1500), (150, 2000.5), (150, 30000)]
 KEEPS = [(150, [12], True, 5000), (149, [793, 805], False, 1000), (150, [4, 5], True, None)]
 CONDITIONS = [MEDITERRANEAN, NOT_793, dict(MEDITERRANEAN, min=3), {'variable': 'ELEVATION', 'sensor': 'Copernicus',
@@ -743,6 +786,7 @@ def test_the_app_gives_the_same_areas_and_zones(app):
 	assert [tuple(x) for x in app['areas']['legend']] == legend
 	assert app['areas']['rows'] == classes.rows(ha, legend)
 	assert app['areas']['groups'] == classes.by_group(ha, legend, BIO)
+	assert app['emptyZones'] == [landcover.classes()[0]['en']]
 	rows = app['zoneRows']
 	assert [(r['zone'], r['zone_label'], r['p50'], r['p25'], r['n_pixels']) for r in rows] == [
 		(12, '12 Mediterranean Forests, Woodlands & Scrub', 0.4, 0.1, 50), (13, '13 Deserts & Xeric Shrublands', 0.2, None,
