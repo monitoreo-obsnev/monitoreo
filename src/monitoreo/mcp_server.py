@@ -1353,11 +1353,11 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
                      direction: Optional[str] = None):
 	"""Severity and recovery after a disturbance (fire, frost, pest) on the date event: the
 	metrics of Marcos et al. (2023): the time series over the region from
-	start to end (step "monthly" is best; start at least reference_years, or complete seasons, before the event), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
+	start to end (step "monthly" is best; start at least reference_years, or whole seasons, before the event), robust STL, and for the affected area: the reference (median ± MAD before), S95 = impact
 	(year 1 extreme − median), minimum_effect (its mildest), DIT (years to the trend's inflection), RRT (years back to the reference; empty if
 	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
-	has the affected area and, better, a control (unburned land near it, same vegetation) as two features:
+	has the affected area and, better, a control (unaffected land, same vegetation) as two features:
 	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}), or two boxes by their names; then also the control
 	and the difference affected - control (BACI), which removes the regional climate. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
