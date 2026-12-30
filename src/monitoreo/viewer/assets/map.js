@@ -11,6 +11,10 @@ MO.map = (() => {
 	const images = new Map();
 	const maps = [];  // the maps of the page (to inspect them from the console)
 	const NOT_SIGNIFICANT = '#c9c8c2';
+	// breaks_map (LandTrendr): its bands of years, and those without a value where the model of the pixel (its band
+	// n_segments) has no change (YEAR_BANDS and CHANGE_BANDS of publish.py)
+	const YEAR_BANDS = ['year', 'year_latest'];
+	const CHANGE_BANDS = [...YEAR_BANDS, 'magnitude', 'duration_years', 'pre_value', 'rate'];
 	const BASEMAPS = [
 		['osm', L('Map (OpenStreetMap)', 'Mapa (OpenStreetMap)'), () => new ol.source.OSM()],
 		['pnoa', L('PNOA orthophoto (Spain)', 'Ortofoto PNOA (España)'), () => new ol.source.XYZ({
@@ -25,6 +29,17 @@ MO.map = (() => {
 	const bandTitle = (b) => !b.unit ? b.label :
 		`${b.label} (${['per year', 'por año'].includes(b.unit) ? T('change per year', 'cambio por año') : b.unit})`;
 	const rgba = (hex, a = 1) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(a);
+
+	// The index (from 0) of the band that says where a pixel without a value in BAND has a model without a change, or -1.
+	const modelBand = (result, band) => CHANGE_BANDS.includes(band.name) ? result.bands.findIndex((b) => b.name === 'n_segments') : -1;
+
+	// 'No change detected', with the smallest change asked for (min_magnitude) if the map has one: the smaller ones have
+	// no value either.
+	function noChange(result) {
+		const least = result.call && result.call.args && Number(result.call.args.min_magnitude);
+		return least ? T(`No change of at least ${MO.num(least)} detected`, `Sin cambio de al menos ${MO.num(least)} detectado`) :
+			T('No change detected', 'Sin cambio detectado');
+	}
 
 	// Colour expression of OpenLayers of a band (its index, from 1) with its legend.
 	function colour(band, index) {
@@ -54,8 +69,13 @@ MO.map = (() => {
 		let c = colour(band, names.indexOf(band.name) + 1);
 		const sig = result.significance;
 		if (dim && sig) c = ['case', ['>=', ['band', names.indexOf(sig.band) + 1], sig.alpha], rgba(NOT_SIGNIFICANT), c];
-		// the source adds an alpha band after the bands of the file: 0 where they are NoData
-		return {color: ['case', ['==', ['band', names.length + 1], 0], [0, 0, 0, 0], c]};
+		// a pixel without a value in this band is not painted, or is grey where its model has no change
+		const model = modelBand(result, band);
+		const none = model < 0 ? [0, 0, 0, 0] :
+			['case', ['==', ['band', model + 1], result.nodata], [0, 0, 0, 0], rgba(NOT_SIGNIFICANT)];
+		// the source adds an alpha band after the bands of the file: 0 outside the image
+		return {color: ['case', ['==', ['band', names.length + 1], 0], [0, 0, 0, 0],
+			['==', ['band', names.indexOf(band.name) + 1], result.nodata], none, c]};
 	}
 
 	function legend(box, result, band, dim, side) {
@@ -72,7 +92,9 @@ MO.map = (() => {
 			if (L.log) ticks.splice(1, 0, Math.sqrt(L.min * L.max));  // the middle of a logarithmic axis
 			// the values beyond the ends of the ramp have the colours of the ends (but τ goes from -1 to 1)
 			const label = (v, i) => {
-				const s = MO.num(v, 3);
+				const s = number(band, v);
+				// the years go from the first to the last one, but in the reports with their percentiles 1 and 99
+				if (YEAR_BANDS.includes(band.name) && band.stats && (i === 0 ? band.stats.min >= v : band.stats.max <= v)) return s;
 				if (band.name === 'tau' || i === 1 && ticks.length === 3) return s;
 				return i === 0 ? `≤ ${s}` : `≥ ${s}`;
 			};
@@ -82,6 +104,9 @@ MO.map = (() => {
 			// how the range of the colours was computed (percentiles 1 and 99 of the values, or given by the user)
 			if (L.how) items.push(el('div', {class: 'legend-how'}, `${T('Colours', 'Colores')}: ${L.how}`));
 		}
+		if (modelBand(result, band) >= 0) {
+			items.push(el('span', {class: 'legend-item'}, el('span', {class: 'swatch', style: `background:${NOT_SIGNIFICANT}`}), noChange(result)));
+		}
 		if (dim && result.significance) {
 			items.push(el('span', {class: 'legend-item'}, el('span', {class: 'swatch', style: `background:${NOT_SIGNIFICANT}`}),
 				T(`No significant trend (p ≥ ${MO.num(result.significance.alpha)})`,
@@ -90,20 +115,36 @@ MO.map = (() => {
 		box.replaceChildren(...items);
 	}
 
+	// A value of BAND with 3 significant digits; a year, as a whole number without a separator (1994).
+	const number = (band, v) => YEAR_BANDS.includes(band.name) ? String(Math.round(v)) : MO.num(v, 3);
+
+	// The text of BAND in the pixel with VALUES (of every band; null: NoData), for the click.
+	function cell(result, band, values) {
+		const at = (name) => { const i = result.bands.findIndex((b) => b.name === name); return i < 0 ? null : values[i]; };
+		const v = at(band.name), model = modelBand(result, band);
+		if (v === null && model >= 0 && values[model] !== null) {
+			const s = noChange(result);
+			return s[0].toLowerCase() + s.slice(1);
+		}
+		// a change inside a gap of the images: the years in which it can have started
+		const latest = band.name === 'year' && v !== null ? at('year_latest') : null;
+		return latest !== null && latest > v ? `${format(band, v)}-${number(band, latest)}` : format(band, v);
+	}
+
 	function format(band, v) {
 		if (v === null || v === undefined || Number.isNaN(v)) return L('no data', 'sin datos');
 		if (band.legend.type === 'categories') {
 			const c = band.legend.classes.find((x) => x.value === Math.round(v));
-			return c ? c.label : MO.num(v);
+			return c ? c.label : number(band, v);
 		}
 		if (band.legend.type === 'breaks') {  // its value and its class
 			const i = band.legend.breaks.filter((b) => v >= b).length;
-			return `${MO.num(v, 3)} (${band.legend.classes[i].label})`;
+			return `${number(band, v)} (${band.legend.classes[i].label})`;
 		}
 		if (band.name === 'p_value') return MO.pValue(v);
 		if (band.name === 'n') return MO.num(v);
 		// 'per year' and 'por año': a unit that is not one
-		return MO.num(v, 3) + (band.unit && !['per year', 'por año'].includes(band.unit) ? ` ${band.unit}` : '');
+		return number(band, v) + (band.unit && !['per year', 'por año'].includes(band.unit) ? ` ${band.unit}` : '');
 	}
 
 	// Values of every band of the pixel of the COG at COORD (web Mercator), or null outside it.
@@ -134,8 +175,10 @@ MO.map = (() => {
 		}
 		let band = result.bands.find((b) => b.name === result.band) || result.bands[0];
 		let dim = Boolean(result.significance);
+		// nodata NaN, not that of the file: OpenLayers gives 0 to a band without a value where another band has one, which
+		// has the colour of a true 0 (or the first one of the ramp); so the style gets the NoData of each band as it is
 		const source = new ol.source.GeoTIFF({
-			sources: [{url, nodata: result.nodata}], normalize: false, interpolate: false, projection: result.crs,
+			sources: [{url, nodata: NaN}], normalize: false, interpolate: false, projection: result.crs,
 			sourceOptions: {allowFullFile: true}});
 		const layer = new ol.layer.WebGLTile({source, style: style(result, band, dim), opacity: 0.9});
 		// the base map that the report chose for this map (basemap of publish: osm, pnoa or none), or OpenStreetMap
@@ -169,15 +212,27 @@ MO.map = (() => {
 			oninput: () => { placeLine(); map && map.render(); }});
 		target.append(line);
 		const compared = new ol.layer.WebGLTile({source, style: style(result, band, false), opacity: 0.9, visible: false});
-		compared.on('prerender', (e) => {
+		// each layer only on its side of the line: a pixel without a value in one does not show the other
+		const clip = (side) => (e) => {
+			if (!left) return;
 			const gl = e.context, size = map.getSize();
 			const bottomLeft = ol.render.getRenderPixel(e, [0, size[1]]);
 			const topRight = ol.render.getRenderPixel(e, [size[0], 0]);
+			const width = topRight[0] - bottomLeft[0];
+			const cut = Math.round((topRight[0] - bottomLeft[0]) * Number(swipe.value) / 100);
+			if (side === 'right') {  // the first layer of the canvas: OpenLayers clears it inside the scissor only
+				gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+				gl.clearColor(0, 0, 0, 0);
+				gl.clear(gl.COLOR_BUFFER_BIT);
+			}
 			gl.enable(gl.SCISSOR_TEST);
-			gl.scissor(bottomLeft[0], bottomLeft[1], Math.round((topRight[0] - bottomLeft[0]) * Number(swipe.value) / 100),
+			gl.scissor(bottomLeft[0] + (side === 'left' ? 0 : cut), bottomLeft[1], side === 'left' ? cut : width - cut,
 				topRight[1] - bottomLeft[1]);
-		});
-		compared.on('postrender', (e) => e.context.disable(e.context.SCISSOR_TEST));
+		};
+		for (const [l, side] of [[compared, 'left'], [layer, 'right']]) {
+			l.on('prerender', clip(side));
+			l.on('postrender', (e) => e.context.disable(e.context.SCISSOR_TEST));
+		}
 		if (result.bands.length > 1) {
 			controls.append(el('div', {class: 'field grow'}, el('label', {for: `${id}-band`}, L('Layer', 'Capa')),
 				el('select', {id: `${id}-band`, onchange: (e) => {
@@ -288,8 +343,8 @@ MO.map = (() => {
 			const [lon, lat] = ol.proj.toLonLat(e.coordinate);
 			popup.replaceChildren(
 				el('button', {class: 'close', 'aria-label': L('Close', 'Cerrar'), onclick: close}, '×'),
-				el('table', {}, result.bands.map((b, i) => el('tr', {class: b.name === band.name ? 'current' : null},
-					el('td', {}, b.label), el('td', {}, format(b, values[i]))))),
+				el('table', {}, result.bands.map((b) => el('tr', {class: b.name === band.name ? 'current' : null},
+					el('td', {}, b.label), el('td', {}, cell(result, b, values))))),
 				// latitude and longitude (in Spanish with decimal commas, separated by a semicolon)
 				el('div', {class: 'where'}, `${MO.coord(lat)}${L(', ', '; ')}${MO.coord(lon)}`));
 			overlay.setPosition(e.coordinate);
@@ -301,5 +356,5 @@ MO.map = (() => {
 		return map;
 	}
 
-	return {render, query, maps};
+	return {render, query, maps, style, legend, cell};
 })();
