@@ -374,12 +374,34 @@ def _filled(m):
 	        'la del OLI (Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).')
 
 
+def _low_names(text):
+	"""coverage._low_names in Spanish: '11 % de Tabernas, 40 % de Baza y 2 regiones más'."""
+	text = re.sub(r' and (\d+) more regions?$', lambda m: f" y {m[1]} {'región' if m[1] == '1' else 'regiones'} más", text)
+	return re.sub(r'(^|, )(\d+)% of ', r'\1\2 % de ', text)
+
+
+def _why_no_data(on):
+	"""coverage._why_no_data in Spanish, ON the pixel filters that are on, or None."""
+	if not on:
+		return 'Los demás no tienen datos en las imágenes (p. ej. el agua, o el borde de las imágenes).'
+	many = ',' in on
+	names = ', '.join(_FILTER_NAMES.get(f, f) for f in on.split(', '))
+	return (f"{'Los filtros' if many else 'El filtro'} de píxeles ({names}) {'pueden' if many else 'puede'} haber quitado los "
+	        'demás, también con cielo despejado si su indicador de calidad no es lo bastante bueno, o no tienen datos en las imágenes '
+	        '(p. ej. el agua, o su borde): compáralo con el resultado sin los filtros.')
+
+
 def _never_whole(m):
-	more = f" (ni de {m['k']} {'región' if m['k'] == '1' else 'regiones'} más)" if m['k'] else ''
-	return (f"Ningún paso de {m['v']} tiene datos en más del {m['p']} % de {m['r']}{more}: sus valores son los de esa parte (el agua, "
-	        'las nubes, la nieve o el borde de las imágenes pueden quitar el resto), y la cobertura de cada paso se compara con ella.')
+	return (f"Ningún paso de {m['v']} tiene datos en más del {_low_names(m['low'])}: los valores son los de esa parte, y pueden no ser "
+	        f"los de toda la región{', y la cobertura de cada paso se compara con ella' if m['default'] else ''}. {_why_no_data(m['on'])}")
 
 
+def _low_stats(m):
+	return (f"{m['v']} solo tiene datos en el {_low_names(m['low'])}: los estadísticos son los de esa parte, y pueden no ser los de "
+	        f"toda la región. {_why_no_data(m['on'])}")
+
+
+_WHY = r'(?:The pixel filters? \((?P<on>.+?)\) may have removed the others.+|The others have no data in the images.+)'
 _ADVICE = r' Use the mean, or turn the filters off if the images are good without them\.'
 _ADVICE_ES = ' Usa la media, o quita los filtros si las imágenes son buenas sin ellos.'
 _FILTER_NAMES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles',
@@ -420,8 +442,10 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '
 	 r'Landsat 5, 8 and 9 see on less than (?P<p>\d+)% of the region \(in brackets, .+?\): (?P<steps>.+)\. About (?P<q>\d+) % of the '
 	 r'pixels .+', _filled),
-	(r'No step of (?P<v>.+?) has data on more than (?P<p>\d+)% of (?P<r>.+?)(?: \(and as little in (?P<k>\d+) more regions?\))?: its '
-	 r'values are those of that part .+', _never_whole),
+	(r'No step of (?P<v>.+?) has data on more than (?P<low>.+?): the values are those of that part, and may not be those of the '
+	 rf'whole region(?P<default>, and the coverage .+?)?\. {_WHY}', _never_whole),
+	(rf'(?P<v>.+?) has data only on (?P<low>.+?): the statistics are those of that part, and may not be those of the whole '
+	 rf'region\. {_WHY}', _low_stats),
 	(r'(?:(?P<n>\d+) of the (?P<m>\d+) pixels with data(?P<sampled> under random points of the region)? \((?P<p>less than 0\.1|[\d.]+) '
 	 r'%\) have a value in fewer than (?P<k>\d+) of the (?P<y>\d+) years with data and are left out|The pixels with a value in fewer '
 	 r'than (?P<k2>\d+) of the (?P<y2>\d+) years with data, if any, are left out \(not counted\)): the slope of few years is mostly '

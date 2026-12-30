@@ -462,8 +462,8 @@ mo.region_stats(sn, 'LST', 'Modis', '2023-06-01', '2023-08-31', metric='mean')
 ```
 
 ```python
-{'rows': [{'region': 'Sierra Nevada', 'mean': 32.21, 'std': 1.98, 'cv': 6.14, 'min': 27.27, 'p5': 29.41,
-           'p50': 32.09, 'p95': 34.90, 'max': 40.86, 'n_pixels': 1051}],
+{'rows': [{'region': 'Sierra Nevada', 'mean': 32.26, 'std': 2.09, 'cv': 6.49, 'min': 26.91, 'p5': 29.32,
+           'p50': 32.23, 'p95': 34.99, 'max': 41.31, 'n_pixels': 1223, 'coverage': 1.0}],
  'stats': ['mean', 'std', 'cv', 'min', 'p5', 'p50', 'p95', 'max'],
  'scale': 1000.0, 'unit': '[ºC]', 'title': 'LST Modis | 2023-06-01 / 2023-08-31 (mean)'}
 ```
@@ -636,14 +636,16 @@ El NDVI de cada mes en 2020-2024 frente a 2005-2009:
 c = mo.compare_series(sn, 'NDVI', 'Modis', '2005-01-01', '2009-12-31',     # periodo de referencia
                       '2020-01-01', '2024-12-31',                          # el otro periodo
                       step='monthly', csv='comparacion_ndvi.csv', chart='comparacion_ndvi.png')
-c['profile'][:2]
+c['profile'][6:8]  # julio y agosto
 ```
 
 ```python
-[{'region': 'Sierra Nevada', 'part': 1, 'key': 'm01', 'label': 'January', 'reference': 0.4967, 'other': 0.4965,
-  'difference': -0.0002, 'std_reference': 0.0168, 'std_other': 0.0185, 'n_reference': 5, 'n_other': 5},
- {'region': 'Sierra Nevada', 'part': 2, 'key': 'm02', 'label': 'February', 'reference': 0.4684, 'other': 0.4831,
-  'difference': 0.0147, 'std_reference': 0.0184, 'std_other': 0.0158, 'n_reference': 5, 'n_other': 5}]
+[{'region': 'Sierra Nevada', 'part': 7, 'key': 'm07', 'label': 'July', 'reference': 0.3914, 'other': 0.4204,
+  'difference': 0.029, 'std_reference': 0.0214, 'std_other': 0.0172, 'n_reference': 5, 'n_other': 5,
+  'coverage_reference': 0.878, 'coverage_other': 0.8763},
+ {'region': 'Sierra Nevada', 'part': 8, 'key': 'm08', 'label': 'August', 'reference': 0.3782, 'other': 0.41,
+  'difference': 0.0318, 'std_reference': 0.0084, 'std_other': 0.0084, 'n_reference': 5, 'n_other': 5,
+  'coverage_reference': 0.8723, 'coverage_other': 0.8777}]
 ```
 
 ![NDVI mensual medio de MODIS en 2005-2009 y en 2020-2024 en el Parque Nacional de Sierra Nevada](images/comparacion_ndvi.png)

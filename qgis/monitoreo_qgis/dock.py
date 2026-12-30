@@ -919,7 +919,7 @@ def variable_row(data):
 			ref = catalog.find(rows[0]['variable'], rows[0]['sensor'], data.get('collection') or None)['ref']
 		except (KeyError, ValueError, TypeError):
 			ref = None
-	return next((v for v in rows if v.get('ref') == ref), rows[0] if rows else None)
+	return next((v for v in rows if ref is not None and v.get('ref') == catalog.ref_of(ref)), rows[0] if rows else None)
 
 
 def feature_collection(geojson):
@@ -1221,7 +1221,7 @@ def panel_fields(analysis, params):
 			else:
 				field('variable', row)
 				first = variable_row({k: v for k, v in data.items() if k != 'ref'})
-				if data.get('ref') is not None and first and data['ref'] != first.get('ref'):
+				if data.get('ref') is not None and first and catalog.ref_of(data['ref']) != first.get('ref'):
 					reports.append(missing('ref', data['ref'], f"the panel computes the first {data['variable']} of "
 					                       f"{first['sensor']} of the catalog (ref {first.get('ref')})"))
 			reports += [missing(k, data[k], 'only for the data of Earth Engine by their ID') for k in extra]

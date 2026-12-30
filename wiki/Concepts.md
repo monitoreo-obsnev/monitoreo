@@ -677,6 +677,23 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
     at 30 m but measured with thermal pixels of 60 to 120 m depending on the satellite.
 - **Beware**: there are data only under clear skies, so the series have gaps and lean towards the days without clouds.
   The time of the pass, the slope and the aspect (sunny or shady slopes) change it a lot.
+- **Which MODIS pixels are kept** (`clouds` filter, day and night, Terra and Aqua): those whose quality flag (`QC_Day`,
+  `QC_Night`) says that the error of the temperature is 1 °C or less: bits 0-1 = 0 (good quality), or bits 0-1 = 1 (other
+  quality) with bits 6-7 = 0. The others have no data, **also under a clear sky**.
+  - Until package 0.3.170 only the first ones were kept. Over dry, bare land the emissivity is less certain, so the flag is
+    almost never 0 even when the temperature is good: in a box around Tabernas (Almería), the summers from 2003 to 2024 had
+    data on 7 % of the area (36.6 °C, Terra by day), and now on all of it (40.5 °C). In El Ejido the coverage goes from 39 to 87 %.
+    In Ordesa and Picos de Europa nothing changes, and in Sierra Nevada the mean rises 0.5 °C. **Do not mix values computed
+    before and after this change.**
+  - The new pixels were compared with the good ones on the same day, against Landsat 8 and 9 (same pixel, 7 areas of Spain,
+    2014-2024: +0.2 ± 0.1 °C) and against the air temperature of 86 stations (0 to +0.3 °C, by day and at night).
+  - The pixels with a stated error of up to 2 °C stay out. They would fill more days, but they more often have clouds and are
+    colder: in summer, against Landsat, 1.4 °C in Ordesa and 0.8 °C in Picos de Europa.
+  - **Limits**: the 7 areas were chosen, and they differ a lot; Landsat can only check the morning pass of Terra; in the
+    driest places almost no pixel is of good quality, so there the comparison rests on a few of them; and nothing here shows
+    that the trends are better. In winter, over greenhouses and mountains, there are still few days: look at the coverage.
+  - `quality: {"clouds": false}` keeps every value of the product, with its worst ones. The errors of the product are described
+    by [Wan (2014)](https://doi.org/10.1016/j.rse.2013.08.027) and [Duan et al. (2019)](https://doi.org/10.1016/j.rse.2019.02.020).
 - **Snow**: the LST of MODIS (day and night) leaves out the pixels with snow that day by default, as that of Landsat:
   those where the daily snow product of the same satellite (MOD10A1 of Terra, MYD10A1 of Aqua) has an NDSI_Snow_Cover
   of 35 or more. `quality: {"snow": false}` keeps them (to study the snow itself).
@@ -730,7 +747,7 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   and hollows (inversions) and the cold refuges of the mountains:
   - sensor `Modis`: MOD11A1 (Terra, about 22:00 local solar time until 2021) and MYD11A1 (Aqua, about 2:00 until
     2022; then other hours: see **The hour of the MODIS images**, above), band `LST_Night_1km`, 1 km, since
-    2000, only the pixels of good quality of the night (`QC_Night` bits 0-1 = 0);
+    2000, with the quality filter of **Which MODIS pixels are kept**, above (its band `QC_Night`);
   - sensor `ECOSTRESS`: ECO_L2T_LSTE v002 (`NASA/ECOSTRESS/L2T_LSTE/V2`, [Hook & Hulley, 2022](https://doi.org/10.5067/ECOSTRESS/ECO_L2T_LSTE.002);
     [Hulley et al., 2022](https://doi.org/10.1109/TGRS.2021.3079879)), 70 m, since 2018-07-09, from the International
     Space Station, which passes over a place at a different hour each time: only its images between 22 h and 4 h of
@@ -2339,6 +2356,12 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   charts of the series, the days of the year, the trends and the anomalies draw **hollow** the points (or the bars) with
   data on less than half of the region; it is a convention to look at those steps with care, and in a region with sea or
   other pixels that never have a value all of them may be hollow.
+- **Results of a small part of the region**: when no step sees more than 80 % of the region, or more than half of it if you
+  give a `min_coverage` or 0, the series, trends, comparisons, anomalies and recovery warn with the coverage of the best step,
+  and say which pixel filters may be the cause, also under a clear sky. The statistics of a map (`region_stats`) without zones
+  have the column `coverage`, with a warning below half. The table of `compare_series` has the mean coverage of each period
+  (`coverage_reference`, `coverage_other`): if they differ, part of the difference may come from the pixels seen. The
+  statistics by zones and the maps do not have this warning yet.
 - **How many images a period has** (`image_count` in Python and the MCP server, `monitoreo count` in the command line,
   `mo_image_count()` in R; the assistant asks for it by itself): for each year, month or 16 days of a period, the
   **images** of the step over the region (`n_images`), the **valid observations per pixel** after the pixel filters
@@ -3012,7 +3035,8 @@ A **reference period** (`start` to `end`) and **the other period** (`other_start
 - **In table and chart** (`compare_series`): the mean of each part of the year (`step`: months, 16 days or the year)
   over the years of each period, and their difference (other − reference). The table and the CSV also have the
   **standard deviation between the years** of each period (`std_reference` and `std_other`: that of the sample, with
-  n − 1; empty with a single year with data) and its years with data (`n_reference` and `n_other`). With
+  n − 1; empty with a single year with data) its years with data (`n_reference` and `n_other`) and the mean
+  coverage of those years (`coverage_reference` and `coverage_other`, from 0 to 1). With
   `step='annual'` the chart draws the **value of each year** as a point of the colour of its period and the mean of each
   period as a line (a panel per region), to see whether the difference goes beyond the variation between years. It is a
   description, not a test: with few years the standard deviation is very unsure, and consecutive years are often not

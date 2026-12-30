@@ -198,7 +198,7 @@ def test_the_right_axis_of_qgis_has_each_collection(plugin):  # noqa: F811
 	assert [v['several'] for v in items if (v['variable'], v['sensor']) == ('NDVI', 'Sentinel-2')] == [False]
 	assert not any(v.get('static') for v in items)
 	keys = [(v['variable'], v['sensor'], v['collection']) for v in items]
-	assert len(keys) == len(set(keys))  # once each collection: the two LST of MOD11A1, the first one (as catalog.find)
+	assert len(keys) == len(set(keys))  # once each collection
 	terra, aqua = ({'variable': 'NDWI', 'sensor': 'Modis', 'collection': c} for c in (TERRA, AQUA))
 	assert dock.right_axis_ok(aqua, 'mean', terra) and not dock.right_axis_ok(terra, 'mean', terra)
 	assert not dock.right_axis_ok({'variable': 'NDWI', 'sensor': 'Modis'}, 'mean', terra)  # no collection: Terra

@@ -177,7 +177,8 @@ with daily steps.}
 }
 \value{
 A data.frame (region, key, label, reference, other, difference, std_reference, std_other, n_reference,
-  n_other), where std_reference and std_other are the standard deviations between the years of each period, with the
+  n_other, coverage_reference, coverage_other), where std_reference and std_other are the standard deviations between the
+  years of each period, and coverage_reference and coverage_other the mean fraction of the region with data in them, with the
   attributes rows (the yearly values of both periods), chart and the attributes title, unit, ylabel (title of the y
   axis of the chart), scale, csv, references and credits (see \code{mo_references()}).
 }

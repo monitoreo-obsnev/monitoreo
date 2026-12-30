@@ -2286,7 +2286,7 @@
    "type_de": "Sensible Heat",
    "large_areas": true,
    "notes": {
-    "ft": "Daytime land surface temperature of MODIS Terra (MOD11A1 v6.1, band LST_Day_1km, about 10:30 to 11:00 local solar time), 1 km, in °C; only the pixels of good quality (QC_Day bits 0-1 = 0). The images are earlier every year since 2022 (about 9:15 in 2026), as Terra left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
+    "ft": "Daytime land surface temperature of MODIS Terra (MOD11A1 v6.1, band LST_Day_1km, about 10:30 to 11:00 local solar time), 1 km, in °C; only the pixels and days whose quality flag states an error of 1 °C or less (QC_Day bits 0-1 = 0, or bits 0-1 = 1 with bits 6-7 = 0): the others have no data, also under a clear sky, most often in winter. The images are earlier every year since 2022 (about 9:15 in 2026), as Terra left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
    }
   },
   {
@@ -2354,7 +2354,7 @@
    "type_de": "Sensible Heat",
    "large_areas": true,
    "notes": {
-    "ft": "Daytime land surface temperature of MODIS Aqua (MYD11A1 v6.1, band LST_Day_1km, about 13:00 to 13:30 local solar time), 1 km, in °C; only the pixels of good quality (QC_Day bits 0-1 = 0). The images are later every year since 2023 (about 15:05 in 2026), as Aqua left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
+    "ft": "Daytime land surface temperature of MODIS Aqua (MYD11A1 v6.1, band LST_Day_1km, about 13:00 to 13:30 local solar time), 1 km, in °C; only the pixels and days whose quality flag states an error of 1 °C or less (QC_Day bits 0-1 = 0, or bits 0-1 = 1 with bits 6-7 = 0): the others have no data, also under a clear sky, most often in winter. The images are later every year since 2023 (about 15:05 in 2026), as Aqua left its orbit: the change of hour is not a change of climate. For the night, LST_NIGHT."
    }
   },
   {
@@ -3342,74 +3342,6 @@
    "large_areas": true,
    "notes": {
     "dr": "The daily NDWI of MODIS of Earth Engine ends on 2023-02-17, so it is computed only when its collection, MODIS/MOD09GA_006_NDWI, is given: the NDWI of MODIS without collection is that of the 8-day surface reflectance of Terra, with the same bands (2 and 5), MODIS/061/MOD09A1 (since 2000-02-18; Aqua: MODIS/061/MYD09A1, since 2002-07-04)."
-   }
-  },
-  {
-   "ref": 30,
-   "type": "Calor Sensible",
-   "index": "LST",
-   "m": 1000,
-   "sensor": "Modis",
-   "col": "MODIS/061/MOD11A1",
-   "tr": "daily",
-   "dr": "24/02/2000-now",
-   "ds": "24/02/00",
-   "de": "now",
-   "vname": "Temperatura Superficial",
-   "ft": "LST_Day_1km",
-   "f": "LST_Day_1km",
-   "fe": 0,
-   "QA": "#",
-   "unit": "[°C]",
-   "references": [
-    "wan1996",
-    "wan2014"
-   ],
-   "clouds": 0,
-   "clouds_bandQA": "#",
-   "water": 0,
-   "water_bandQA": "#",
-   "snow": 0,
-   "snow_bandQA": "#",
-   "aerosols": 0,
-   "aerosols_bandQA": "#",
-   "pclouds": 100,
-   "pwater": 100,
-   "psnow": 100,
-   "paerosols": 100,
-   "min": -60,
-   "max": 60,
-   "minp": -90,
-   "maxp": 90,
-   "scale": 0.02,
-   "offset": -273.15,
-   "scalet": 1,
-   "offsett": -273.15,
-   "pg": "#0000FF",
-   "pm": [
-    "053061",
-    "2166AC",
-    "4393C3",
-    "92C5DE",
-    "D1E5F0",
-    "F7F7F7",
-    "FDDBC7",
-    "F4A582",
-    "D6604D",
-    "B2182B",
-    "67001F"
-   ],
-   "enlace": "pag2.obsnev.es",
-   "aux": 1,
-   "vname_en": "Land Surface Temperature",
-   "type_en": "Sensible Heat",
-   "vname_fr": "Land Surface Temperature",
-   "type_fr": "Sensible Heat",
-   "vname_de": "Land Surface Temperature",
-   "type_de": "Sensible Heat",
-   "large_areas": true,
-   "notes": {
-    "ft": "The same band of the same collection as the first LST of MODIS Terra (ref 15), without its quality band: it keeps the pixels of any quality. Use ref 15, which LST of Modis gives; this one is kept for the results that already cite it."
    }
   },
   {

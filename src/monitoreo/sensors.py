@@ -754,6 +754,18 @@ def _modis_snow_of_day(snow_col, qa):
 	return keep
 
 
+def _modis_lst_quality(qa):
+	"""Quality filter of the LST of MOD11A1 and MYD11A1 from their band QA (QC_Day, QC_Night): keeps the pixels of good
+	quality (bits 0-1 = 0) and those of other quality (1) whose stated mean error of the LST is 1 K or less (bits 6-7 =
+	0). These have a more uncertain emissivity (bits 4-5), as most dry and bare land: without them Tabernas has
+	data on 7 % of its area in summer. Against Landsat (same pixel and day) and air temperature stations they are as good
+	as the first ones; those of an error up to 2 K are colder in the mountains and more often have clouds: left out."""
+	def keep(i):
+		q = i.select(qa)
+		return bits(q, 0, 1).eq(0).Or(bits(q, 0, 1).eq(1).And(bits(q, 6, 7).eq(0)))
+	return keep
+
+
 # MODIS (and other) products: the valid raw values of their bands (flags outside them) and the mask of each pixel
 # filter {collection: {'valid': (band, max raw value[, min raw value]) or a list of them, filter: f(img) -> 1 = keep}}
 PRODUCTS = {
@@ -763,11 +775,11 @@ PRODUCTS = {
 		'snow': lambda i: i.select('SummaryQA').neq(2).And(bits(i.select('DetailedQA'), 14).eq(0)),
 		'aerosols': lambda i: bits(i.select('DetailedQA'), 6, 7).neq(3),
 	},
-	# LST of good quality; snow: that of the daily snow product of the same satellite and day (MOD11A1 has no flag)
-	'MODIS/061/MOD11A1': {'clouds': lambda i: bits(i.select('QC_Day'), 0, 1).eq(0),
+	# LST of an error of 1 K or less (_modis_lst_quality); snow: that of the daily snow product of the same satellite and day (MOD11A1 has no flag)
+	'MODIS/061/MOD11A1': {'clouds': _modis_lst_quality('QC_Day'),
 	                      'snow': _modis_snow_of_day('MODIS/061/MOD10A1', 'QC_Day')},
 	# the night LST of the same images (LST_NIGHT: the entry names this product, its field product), its own QC_Night
-	'MODIS/061/MOD11A1#night': {'clouds': lambda i: bits(i.select('QC_Night'), 0, 1).eq(0),
+	'MODIS/061/MOD11A1#night': {'clouds': _modis_lst_quality('QC_Night'),
 	                            'snow': _modis_snow_of_day('MODIS/061/MOD10A1', 'QC_Night')},
 	# ECOSTRESS LST of 70 m (Hook & Hulley 2022): its bands cloud (1 cloud) and water (1 water); LST out of 150-400 K
 	# (no surface of the Earth has it) has no value

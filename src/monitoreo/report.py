@@ -214,11 +214,13 @@ TABLES = {
 	                                               ('std_reference', 'Std. dev. between years (reference)'),
 	                                               ('std_other', 'Std. dev. between years (other)'),
 	                                               ('n_reference', 'Years (reference)'),
-	                                               ('n_other', 'Years (other)')]),
+	                                               ('n_other', 'Years (other)'),
+	                                               ('coverage_reference', 'Coverage (reference)'),
+	                                               ('coverage_other', 'Coverage (other)')]),
 	'region_stats': (('rows',), [('region', 'Region'), ('mean', 'Mean{u}'), ('median', 'Median'), ('std', 'Std. dev.'),
 	                           ('cv', 'CV (%)'), ('min', 'Min.'), ('p5', 'P5'), ('p10', 'P10'), ('p25', 'P25'),
 	                           ('p50', 'Median'), ('p75', 'P75'), ('p90', 'P90'), ('p95', 'P95'), ('max', 'Max.'),
-	                           ('n_pixels', 'Pixels')]),
+	                           ('n_pixels', 'Pixels'), ('coverage', 'Coverage')]),
 	'download_variables': (('files',), [('file', 'File'), ('images', 'Images'), ('pixel_filters', 'Discarded pixels')]),
 	'area_by_class': (('rows',), [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome'),
 	                              ('landcover', 'Land cover'),
@@ -1130,7 +1132,7 @@ def item_table(tool, result, args=None):
 		named = any('mode_label' in r for r in rows)
 		cols = [('region', 'Region'), ('zone_label', 'Zone')] + [
 			('mode_label' if s == 'mode' and named else s, known.get('mode_label' if s == 'mode' and named else s)
-			 or _stat_label(s)) for s in result['stats']] + [('n_pixels', 'Pixels')]
+			 or _stat_label(s)) for s in result['stats']] + [('n_pixels', 'Pixels'), ('coverage', 'Coverage')]
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]

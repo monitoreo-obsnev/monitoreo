@@ -688,6 +688,23 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
     servida a 30 m pero medida con píxeles térmicos de 60 a 120 m según el satélite.
 - **Cuidado**: solo hay dato con cielo despejado, así que las series tienen huecos y se inclinan hacia los días sin
   nubes. La hora de paso, la pendiente y la orientación (laderas al sol o a la sombra) la cambian mucho.
+- **Qué píxeles de MODIS se conservan** (filtro `clouds`, de día y de noche, Terra y Aqua): aquellos cuyo indicador de
+  calidad (`QC_Day`, `QC_Night`) dice que el error de la temperatura es de 1 °C o menos: bits 0-1 = 0 (buena calidad), o bits
+  0-1 = 1 (otra calidad) con bits 6-7 = 0. Los demás no tienen dato, **también con cielo despejado**.
+  - Hasta el paquete 0.3.170 solo se conservaban los primeros. En terreno seco y desnudo la emisividad es menos segura, así que
+    el indicador casi nunca es 0 aunque la temperatura sea buena: en un rectángulo alrededor de Tabernas (Almería), los veranos
+    de 2003 a 2024 tenían datos en el 7 % del área (36,6 °C, Terra de día), y ahora en toda (40,5 °C). En El Ejido la cobertura
+    pasa del 39 al 87 %. En Ordesa y Picos de Europa no cambia nada, y en Sierra Nevada la media sube 0,5 °C. **No mezcles
+    valores calculados antes y después de este cambio.**
+  - Los píxeles nuevos se compararon con los buenos del mismo día, frente a Landsat 8 y 9 (mismo píxel, 7 zonas de España,
+    2014-2024: +0,2 ± 0,1 °C) y frente a la temperatura del aire de 86 estaciones (de 0 a +0,3 °C, de día y de noche).
+  - Los píxeles con un error declarado de hasta 2 °C siguen fuera. Llenarían más días, pero tienen nubes más a menudo y son más
+    fríos: en verano, frente a Landsat, 1,4 °C en Ordesa y 0,8 °C en Picos de Europa.
+  - **Límites**: las 7 zonas son elegidas y muy distintas; Landsat solo puede comprobar la pasada matinal de Terra; en los sitios
+    más secos casi ningún píxel es de buena calidad, así que allí la comparación descansa en unos pocos; y nada de esto demuestra
+    que las tendencias sean mejores. En invierno, sobre invernaderos y montañas, sigue habiendo pocos días: mira la cobertura.
+  - `quality: {"clouds": false}` conserva todos los valores del producto, también los peores. Los errores del producto los
+    describen [Wan (2014)](https://doi.org/10.1016/j.rse.2013.08.027) y [Duan et al. (2019)](https://doi.org/10.1016/j.rse.2019.02.020).
 - **Nieve**: la LST de MODIS (de día y de noche) deja fuera por defecto los píxeles con nieve ese día, como la de
   Landsat: aquellos en que el producto diario de nieve del mismo satélite (MOD10A1 de Terra, MYD10A1 de Aqua) tiene un
   NDSI_Snow_Cover de 35 o más. `quality: {"snow": false}` los conserva (para estudiar la propia nieve).
@@ -742,7 +759,7 @@ mo.map_layer({'wdpa_id': 389011}, 'SMOD', 'Sentinel-2', '2017-01-01', '2025-12-3
   valles y hondonadas (inversiones) y los refugios fríos de la montaña:
   - sensor `Modis`: MOD11A1 (Terra, hacia las 22:00 de hora solar local hasta 2021) y MYD11A1 (Aqua, hacia las
     2:00 hasta 2022; después, otras horas: ver **La hora de las imágenes de MODIS**, arriba), banda `LST_Night_1km`, 1 km,
-    desde 2000, solo los píxeles de buena calidad de la noche (`QC_Night` bits 0-1 = 0);
+    desde 2000, con el filtro de calidad de **Qué píxeles de MODIS se conservan**, arriba (su banda `QC_Night`);
   - sensor `ECOSTRESS`: ECO_L2T_LSTE v002 (`NASA/ECOSTRESS/L2T_LSTE/V2`, [Hook y Hulley, 2022](https://doi.org/10.5067/ECOSTRESS/ECO_L2T_LSTE.002);
     [Hulley et al., 2022](https://doi.org/10.1109/TGRS.2021.3079879)), 70 m, desde el 2018-07-09, desde la Estación
     Espacial Internacional, que pasa por un lugar a una hora distinta cada vez: solo sus imágenes de entre las 22 h y
@@ -2382,6 +2399,12 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   las series, los días del año, las tendencias y las anomalías pintan **huecos** los puntos (o las barras) con datos en
   menos de la mitad de la región; es un convenio para mirar esos pasos con cuidado, y en una región con mar o con otros
   píxeles que nunca tienen dato pueden salir huecos todos.
+- **Resultados de una parte pequeña de la región**: cuando ningún paso ve más del 80 % de la región, o más de la mitad si das un
+  `min_coverage` o 0, las series, tendencias, comparaciones, anomalías y la recuperación avisan con la cobertura del mejor paso,
+  y dicen qué filtros de píxeles pueden ser la causa, también con cielo despejado. Los estadísticos de un mapa (`region_stats`)
+  sin zonas tienen la columna `coverage`, con un aviso por debajo de la mitad. La tabla de `compare_series` tiene la cobertura
+  media de cada periodo (`coverage_reference`, `coverage_other`): si son distintas, parte de la diferencia puede venir de los
+  píxeles que se ven. Los estadísticos por zonas y los mapas todavía no tienen este aviso.
 - **Cuántas imágenes tiene un periodo** (`image_count` en Python y en el servidor MCP, `monitoreo count` en la línea
   de órdenes, `mo_image_count()` en R; el asistente lo pide por su cuenta): para cada año, mes o 16 días de un periodo,
   las **imágenes** del paso sobre la región (`n_images`), las **observaciones válidas por píxel** tras los filtros
@@ -3064,7 +3087,8 @@ Un **periodo de referencia** (`start` a `end`) y **otro** (`other_start` a `othe
 - **En tabla y gráfica** (`compare_series`): la media de cada parte del año (`step`: meses, 16 días o el año)
   sobre los años de cada periodo, y su diferencia (otro − referencia). La tabla y el CSV tienen también la **desviación
   típica entre años** de cada periodo (`std_reference` y `std_other`: la muestral, con n − 1; vacía con un solo año con
-  datos) y sus años con datos (`n_reference` y `n_other`). Con `step='annual'` la gráfica dibuja el **valor de cada año**
+  datos) sus años con datos (`n_reference` y `n_other`) y la cobertura media de esos años (`coverage_reference` y
+  `coverage_other`, de 0 a 1). Con `step='annual'` la gráfica dibuja el **valor de cada año**
   como un punto del color de su periodo y la media de cada periodo como una línea (un panel por región), para ver si la
   diferencia sale de lo que varían los años. Es una descripción, no una prueba: con pocos años, la desviación típica es
   muy incierta, y los años seguidos no suelen ser independientes. Los polígonos con el mismo nombre se numeran desde el

@@ -2336,7 +2336,8 @@ def _stats(args, services):
 	if args.zones and JSON_TABLES is None:  # the bands without pixels: rows of the CSV and of --json, not of the table
 		empty += [r for r in rows if not r.get('n_pixels')]
 		rows = [r for r in rows if r.get('n_pixels')]
-	_table(_fmt(rows), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels'])
+	_table(_fmt(rows), ['region'] + (['zone_label'] if args.zones else []) + shown + ['n_pixels']
+	       + (['coverage'] if any('coverage' in r for r in rows) else []))
 	if empty and JSON_TABLES is not None:
 		_table(empty, ['region', 'zone', 'zone_label'], 'empty_zones')
 	elif empty:
@@ -2461,7 +2462,7 @@ def _trend_or_compare(args, services):
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')
 	else:
 		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
-		                              'std_other', 'n_reference', 'n_other'])
+		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])
 		extra = ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m{extra}"
 	      + (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
