@@ -252,6 +252,10 @@ REVERSED_BANDS = ('dnbr', 'rbr', 'rdnbr')
 # the categorical bands: their codes and labels (direction of a recovery_map: a decrease in red, or in blue for a
 # temperature: the ends of trends.diverging)
 CATEGORY_BANDS = {'direction': [(-1, 'Decrease', 'Descenso'), (1, 'Increase', 'Aumento')]}
+# breaks_map: the bands of years (year_latest, the last year in which the change can have started where the images have a
+# gap: only in the files that have it), and all the bands without a value where the model (n_segments) has no change
+YEAR_BANDS = ('year', 'year_latest')
+CHANGE_BANDS = YEAR_BANDS + ('magnitude', 'duration_years', 'pre_value', 'rate')
 MAIN_BANDS = ('slope', 'difference', 'severity', 'rbr', 'rdnbr', 'recovered_pct')  # shown first when a GeoTIFF has them
 
 # Languages ----------------------------------------------------------------------------------------------------------
@@ -1238,6 +1242,8 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 	months = f', {months}' if months else ''
 	pair =[s for n, s in stats.items() if n in ('reference', 'other', 'nbr_before', 'nbr_after') and s]
 	pair_range = (min(s['p_low'] for s in pair), max(s['p_high'] for s in pair)) if pair else (None, None)
+	dated = [s for n, s in stats.items() if n in YEAR_BANDS and s]  # the bands of years, with the same colours
+	years = (min(s['min'] for s in dated), max(s['max'] for s in dated)) if dated else (None, None)
 	out = []
 	for name, st in stats.items():
 		detrend = bool(args.get('z') and args.get('detrend'))  # the line of the reference years, not their mean
@@ -1272,6 +1278,10 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 			legend = _continuous(0.0, 0.1, trends.P_VALUE)
 		elif name == 'n':
 			legend = _continuous(st['min'] if st else 0, st['max'] if st else 10, trends.YEARS)
+		elif name in YEAR_BANDS and st:  # all the years, not their percentiles: from the oldest (light) to the newest (dark)
+			first, last = (int(round(y)) for y in years)
+			legend = _continuous(first, last, trends.YEARS) if first < last else {
+				'type': 'categories', 'classes': [{'value': first, 'label': str(first), 'color': '#' + trends.YEARS[-1]}]}
 		elif name in DIVERGING_BANDS:
 			# the range of the result as it is (the service made it symmetric, unless the user gave its ends), or that
 			# of the band, symmetric around 0
@@ -1298,7 +1308,9 @@ def _bands(tool, args, result, arrays, palette, unit, lang='en'):
 				else 'Ningún píxel con valor: la capa está vacía' if es else 'No pixel with a value: the layer is empty'}]}
 		if legend.get('type') == 'continuous' and name not in ('tau', 'p_value', 'n'):  # how its range was computed
 			lo_p, hi_p = _numtext(pct[0], lang), _numtext(pct[1], lang)
-			if main and result.get('min') is not None and result.get('max') is not None:  # that of the result
+			if name in YEAR_BANDS:
+				how = 'del primer al último año con un cambio' if es else 'from the first to the last year with a change'
+			elif main and result.get('min') is not None and result.get('max') is not None:  # that of the result
 				said = dict(chosen, log=bool(legend.get('log')))  # the scale is that of the colours drawn
 				how = stretch_text_es(said) if es else stretch_text_en(said) or chosen.get('text')
 			elif es:
@@ -1514,6 +1526,8 @@ def _thumbnail_of_map(cog, entry, dst, width=THUMBNAIL_WIDTH):
 	band = next(b for b in entry['bands'] if b['name'] == entry['band'])
 	values = read(band['name'])
 	rgba = _colours(values, band['legend'])
+	if band['name'] in CHANGE_BANDS and 'n_segments' in names:  # a model without a change: grey, as in the viewer
+		rgba[np.isnan(values) & np.isfinite(read('n_segments'))] = [int(NOT_SIGNIFICANT[i:i + 2], 16) for i in (1, 3, 5)] + [255]
 	sig = entry.get('significance')
 	if sig:
 		p = read(sig['band'])
