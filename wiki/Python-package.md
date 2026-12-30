@@ -634,10 +634,10 @@ c['profile'][:2]
 ```
 
 ```python
-[{'region': 'Sierra Nevada', 'part': 1, 'key': 'm01', 'label': 'January', 'reference': 0.4954, 'other': 0.4953,
-  'difference': -0.0002, 'n_reference': 5, 'n_other': 5},
- {'region': 'Sierra Nevada', 'part': 2, 'key': 'm02', 'label': 'February', 'reference': 0.4681, 'other': 0.4829,
-  'difference': 0.0149, 'n_reference': 5, 'n_other': 5}]
+[{'region': 'Sierra Nevada', 'part': 1, 'key': 'm01', 'label': 'January', 'reference': 0.4967, 'other': 0.4965,
+  'difference': -0.0002, 'std_reference': 0.0168, 'std_other': 0.0185, 'n_reference': 5, 'n_other': 5},
+ {'region': 'Sierra Nevada', 'part': 2, 'key': 'm02', 'label': 'February', 'reference': 0.4684, 'other': 0.4831,
+  'difference': 0.0147, 'std_reference': 0.0184, 'std_other': 0.0158, 'n_reference': 5, 'n_other': 5}]
 ```
 
 ![Mean monthly MODIS NDVI in 2005-2009 and in 2020-2024 in the Sierra Nevada National Park](images/comparacion_ndvi.png)

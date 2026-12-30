@@ -147,6 +147,16 @@ Earth Engine app, which gives it its version and date.
 - **Assistant**: The key figures of a trend (Sen's slope, p-value, whether it is significant) under the answer, written by MonitorEO from the table, not by the language model.
 - **Assistant**: The printable report in Spanish or in English, with the language in the dialog Create report.
 - **Assistant** (fix): With the page in Spanish, the dates of the maps, the line of each result and the name of the model are in Spanish.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer** (fix): The comparison of two periods with an annual step draws the value of each year, a point of the colour of its period, and the mean of each period as a line, instead of two lone points.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer**: The comparison of two periods has the standard deviation between the years of each period, in its CSV and its table (`std_reference` and `std_other`).
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The comparison of two periods numbers the features of the same name, instead of averaging them as if they were one.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The legend of the chart of the recovery is under it, not over its lines.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The chart of the recovery with an annual step has one line of the affected area, the value of each year, instead of three: there is no seasonality to take out.
+- **QGIS plugin** (fix): The chart of the recovery takes the season and the direction of the change chosen, as its table did.
+- **QGIS plugin** (fix): The windows of the results show at least 5 rows of their table, and the line between the chart and the table can be dragged.
+- **Results viewer** (fix): The comparisons of two periods and the long time series no longer run past the right edge of their card.
+- **Results viewer** (fix): The standardized anomalies with an annual step have wide bars and only years on the axis, as in the PNG.
+- **Results viewer**: The table of the recovery shows its main columns, with a button for the others.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A region of several rectangles with their names, `{"boxes": {"Casa de Campo": [w, s, e, n], "Coca": [w, s, e, n]}}` (`mo_boxes()` in R), e.g. an affected area and its control.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A rectangle takes a `name`, and a point too in the package: the tables, the charts and the files say it instead of `bbox`.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The READMEs write the coordinates of the region to 5 decimals: 40.405 was written 40.41, about 500 m away.

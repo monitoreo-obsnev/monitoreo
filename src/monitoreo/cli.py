@@ -2400,8 +2400,8 @@ def _trend_or_compare(args, services):
 			      'with the covariance of the regions):')
 			_table(_fmt(res['regional']), ['key', 'label'] + cols, name='regional')
 	else:
-		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'n_reference',
-		                              'n_other'])
+		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
+		                              'std_other', 'n_reference', 'n_other'])
 		extra = ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m{extra}"
 	      + (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')

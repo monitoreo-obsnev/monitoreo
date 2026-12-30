@@ -4853,8 +4853,8 @@ class MonitorEODock(QDockWidget):
 
 		def done(res):
 			from .results import recovery_chart
-			res['chart'] = recovery_chart(res, os.path.join(tmp, 'recovery.png'))  # in the main thread
 			res.update(kind='recovery', label=f"Recovery: {res['title']}", call=parameters.make(analysis, args))
+			res['chart'] = recovery_chart(res, os.path.join(tmp, 'recovery.png'))  # in the main thread, with its season
 			self.add_result(res)
 
 		self.run_task(f"Recovery of {data_name(args)}", work, done)

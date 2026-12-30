@@ -92,7 +92,9 @@ def test_the_table_of_the_recovery_is_rounded_and_named(tmp_path, lang):
 var fs = require('fs'), vm = require('vm');
 function el(tag, attrs) {
 	var node = {tag: tag, kids: [].concat.apply([], [].slice.call(arguments, 2)), clientWidth: 800, append: function () {
-		node.kids = node.kids.concat([].slice.call(arguments)); }, replaceChildren: function () { node.kids = []; }};
+		node.kids = node.kids.concat([].slice.call(arguments)); }, replaceChildren: function () { node.kids = [].slice.call(arguments); },
+		attrs: attrs || {}, getAttribute: function (k) { return node.attrs[k]; }, setAttribute: function (k, v) { node.attrs[k] = v; },
+		focus: function () {}};
 	return node;
 }
 global.window = {matchMedia: function () { return {matches: false, addEventListener: function () {}}; }};
@@ -109,7 +111,9 @@ global.vega = {read: function (text) {
 vm.runInThisContext(fs.readFileSync(process.argv[1], 'utf8'));
 var box = el('div');
 MO.chart.render(box, {id: 'r', chart: 'table', csv: 'rec.csv', title: 'x'}, '').then(function () {
-	var rows = [];
+	var rows = [], buttons = [];
+	(function walk(n) { if (!n || !n.kids) return; if (/more-columns/.test(n.attrs.class)) buttons.push(n); n.kids.forEach(walk); })(box);
+	buttons[0].attrs.onclick();  // all the columns, not only the main ones
 	(function walk(n) { if (!n || !n.kids) return; if (n.tag === 'tr') rows.push(n.kids.map(function (c) { return c.kids[0]; })); n.kids.forEach(walk); })(box);
 	console.log(JSON.stringify(rows));
 });"""

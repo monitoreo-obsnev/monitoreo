@@ -2667,7 +2667,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		try:
 			charts.recovery_png(out_metrics['affected'], out_metrics.get('difference'), ev, chart, title,
 			                    _ylabel(spec, stat) or None, (affected, control or ''), out_metrics.get('control'),
-			                    source=coverage.source())
+			                    source=coverage.source(), annual=step == 'annual')
 			out['chart'] = chart
 		except ImportError:  # no matplotlib: the table and the CSV are still there
 			pass
@@ -4026,7 +4026,8 @@ def _part(step, part):
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
                  'first_year', 'last_year', 'n_ratio', 'r1']
-COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'n_reference', 'n_other']
+COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
+                      'n_reference', 'n_other']
 
 
 @_cited
@@ -4325,8 +4326,10 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	year of both periods, and the mean of each part in each period and their difference (other - reference); with
 	MIN_COVERAGE, without the values of the steps whose valid pixels are less than that fraction of the region (see
 	time_series). Writes
-	the comparison to CSV and the chart of both periods by part of the year to CHART if given.
-	Returns {'profile': [{region, part, key, label, reference, other, difference, n_reference, n_other}], 'rows':
+	the comparison to CSV and the chart of both periods by part of the year to CHART if given (with a single part, as
+	the step 'annual': the value of each year and the mean of each period).
+	Returns {'profile': [{region, part, key, label, reference, other, difference, std_reference, std_other (the standard
+	deviation between the years of each period), n_reference, n_other}], 'rows':
 	[{period ('reference' or 'other'), region, part, year, date, value, n_pixels, n_images}], 'csv', 'chart',
 	'scale', 'unit', 'title', 'periods': {'reference': [first, last day], 'other': [...]}, 'names' (short names
 	of both periods, e.g. 2018-2021)}."""
@@ -4346,6 +4349,11 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	for rows, name in ((ref_rows, 'reference'), (oth_rows, 'other')):
 		for r in rows:
 			r['period'] = name
+		seen = {}  # the features of the same name, numbered from the second one (as in anomalies): each with its years
+		for r in rows:
+			k = seen[(r['region'], r['date'])] = seen.get((r['region'], r['date']), 0) + 1
+			if k > 1:
+				r['region'] = f"{r['region']} ({k})"
 	profile = trends.profile(ref_rows, oth_rows)
 	for r in profile:
 		r['key'], r['label'] = trends.part_key(step, r['part']), trends.part_label(step, r['part'])
@@ -4366,7 +4374,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 			labels = {r['part']: r['key'] if step == '16-day' else r['label'][:3] if step == 'monthly' else r['label']
 			          for r in profile}
 			charts.comparison_png(profile, labels, chart, title=title, ylabel=out['ylabel'] or None, names=names,
-			                      source=coverage.source())
+			                      source=coverage.source(), rows=out['rows'])
 			out['chart'] = chart
 		except ImportError:  # no matplotlib
 			pass

@@ -118,6 +118,10 @@ COLUMNS = {
 	'reference': 'mean of the part of the year over the years of the reference period{u}',
 	'other': 'mean of the part of the year over the years of the other period{u}',
 	'difference': 'other - reference{u}',
+	'std_reference': 'standard deviation (sample, n - 1) of the part of the year between the years of the reference '
+	                 'period{u}; empty with fewer than two years',
+	'std_other': 'standard deviation (sample, n - 1) of the part of the year between the years of the other period{u}; '
+	             'empty with fewer than two years',
 	'n_reference': 'years with data in the reference period',
 	'n_other': 'years with data in the other period',
 	'class': 'severity class of the USGS (-2 enhanced regrowth, high; -1 enhanced regrowth, low; 0 unburned; 1 low; '

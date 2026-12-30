@@ -207,5 +207,5 @@ def test_the_anomalies_have_one_pair_of_colours():
 	assert css.count('--below:') == css.count('--above:') == css.count('--series-other:') == 3  # and both dark themes
 	with open(os.path.join(VIEWER, 'charts.js'), encoding='utf-8') as f:
 		js = f.read()
-	spec = js[js.index('function anomaliesSpec'):js.index('function comparisonSpec')]
+	spec = js[js.index('function anomaliesSpec'):js.index('function comparisonYearsSpec')]
 	assert "[MO.css('--below'), MO.css('--above')]" in spec and '--series' not in spec

@@ -73,9 +73,12 @@ the PNOA orthophoto.
 - **One chart of the standardized anomalies** (`anomalies`, the type of analysis Standardized anomalies): a bar per
   step with its z, brown below the usual and teal above it as in the other tools (a temperature, blue and red; the
   aerosols, purple and orange), and dashed lines at the threshold of its episodes (± 1.5 by
-  default), with a selector of the region when there are several. The recovery after a disturbance
+  default), with a selector of the region when there are several; with an annual step, a wide bar per year and the years
+  on the axis. The recovery after a disturbance
   (`recovery_metrics`, `recovery_map`), the number of images (`image_count`) and the statistics of regions
-  (`region_stats` without zones) are types of analysis of their own too, with their tables and maps. The number of
+  (`region_stats` without zones) are types of analysis of their own too, with their tables and maps. The table of the
+  recovery shows its main columns (impact, in % and in MADs, DIT, RRT, RET and share recovered), and the button **Show all
+  the columns** the others. The number of
   images has its chart: the valid observations of each step as bars and the fraction of the region with data as a line
   (right axis, 0 to 1), with a selector of the region when there are several.
 - **One figure per figure of a map** (`map_figure`, or `map_layer` with `figure` of the MCP server and the assistant),
@@ -110,7 +113,8 @@ the PNOA orthophoto.
   region, variable and step of the year, with the years with a value (`n_years`).
 - **One chart per table**: the time series (with the Sen lines of their trends and, if they are long, an overview to
   choose the years), the trends of each month (the significant ones in color), the trends of a single part of the year
-  (in figures), the comparison of two periods with its difference, and the area of each burn severity class of a fire:
+  (in figures), the comparison of two periods with its difference (with an annual step, the value of each year
+  and the mean of each period), and the area of each burn severity class of a fire:
   those of the USGS with the dNBR, or those of Miller and Thode (2007) with the RdNBR (see
   [Concepts](Concepts#rdnbr-relative-dnbr-miller-and-thode-2007)), each with its colour, as on its map. The RBR,
   which has no classes, is a table of its statistics in each region (mean, median, percentiles 10 and 90, minimum,

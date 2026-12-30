@@ -425,7 +425,8 @@ def _log(name, sig, args, kwargs, out):
 		res = json.loads(text) if isinstance(text, str) else None
 		if isinstance(res, dict) and any(isinstance(res.get(k), str) for k in ('file', 'csv')):
 			call = {k: v for k, v in sig.bind_partial(*args, **kwargs).arguments.items() if v is not None}
-			publish.log_call(name, call, {k: v for k, v in res.items() if k != 'rows'}, OUTPUT)
+			publish.log_call(name, call, {k: v for k, v in res.items() if k != 'rows' or
+			                                    name == 'compare_series'}, OUTPUT)  # its years, that no file has
 	except Exception:  # the log never breaks a tool
 		pass
 
@@ -557,6 +558,21 @@ def _preview(res):
 
 # what the answer of time_series has of a seasonal profile by day of the year, besides the profile itself
 PROFILE_KEYS = ('variables', 'units', 'scales', 'interannual', 'other_ylabel', 'other_ylim')
+
+
+def _yearly_answer(summary, res):
+	"""Put in SUMMARY, the answer of compare_series with a single part of the year, the values of each year of its
+	result RES (rows): those of the first regions that fit whole in MAX_ROWS_SHOWN, with a note if there are more. A
+	region without some of its years would have a chart that does not match its means."""
+	by = {}
+	for r in services.trends.yearly_values(res['rows']):
+		by.setdefault(r['region'], []).append(r)
+	summary['rows'] = []
+	for n, rows in enumerate(by.values()):
+		if len(summary['rows']) + len(rows) > MAX_ROWS_SHOWN:
+			summary['note'] = f'the values of each year (rows) are only those of the first {n} of {len(by)} regions'
+			break
+		summary['rows'] += rows
 
 
 def _profile_answer(summary, res):
@@ -1528,6 +1544,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	                              chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['comparison'] = res['profile']
+	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows
+		_yearly_answer(summary, res)
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]

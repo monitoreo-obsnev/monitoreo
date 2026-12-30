@@ -69,8 +69,9 @@ METHODS = {
 	               'year).',
 	'trend_map': "The trend computed on each pixel: Mann-Kendall test (see Trend test) and Sen's slope (change per "
 	             'year).',
-	'compare_series': 'For each part of the year, the mean of its values in the years of each period and the '
-	                  'difference between both (other period minus reference period).',
+	'compare_series': 'For each part of the year, the mean of its values in the years of each period, their standard '
+	                  'deviation between those years and the difference between both means (other period minus reference '
+	                  'period).',
 	'compare_map': 'On each pixel, the temporal metric of the other period minus that of the reference period.',
 	'anomalies': 'For each time step, the temporal metric of its images on each pixel and, over the region, the spatial '
 	             'statistic of those values; then the standardized anomaly (z) of each step: its value minus the mean of '
@@ -208,7 +209,10 @@ TABLES = {
 	                                     ('p_value', 'p-value'), ('significant', 'Significant')]),
 	'compare_series': (('comparison', 'profile'), [('region', 'Region'), ('label', 'Part of the year'),
 	                                               ('reference', 'Reference period{u}'), ('other', 'Other period{u}'),
-	                                               ('difference', 'Difference{u}'), ('n_reference', 'Years (reference)'),
+	                                               ('difference', 'Difference{u}'),
+	                                               ('std_reference', 'Std. dev. between years (reference)'),
+	                                               ('std_other', 'Std. dev. between years (other)'),
+	                                               ('n_reference', 'Years (reference)'),
 	                                               ('n_other', 'Years (other)')]),
 	'region_stats': (('rows',), [('region', 'Region'), ('mean', 'Mean{u}'), ('median', 'Median'), ('std', 'Std. dev.'),
 	                           ('cv', 'CV (%)'), ('min', 'Min.'), ('p5', 'P5'), ('p10', 'P10'), ('p25', 'P25'),
