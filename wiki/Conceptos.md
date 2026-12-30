@@ -3484,14 +3484,15 @@ unos 7 s y menos de 1 GB de memoria (100 000 píxeles a la vez). El plugin de QG
 
 ### El mayor cambio de cada píxel (LandTrendr)
 
-`breaks_map` (Python y el servidor MCP; `monitoreo breaks-map` en la línea de comandos; `mo_breaks_map()` en R)
+`breaks_map` (Python y el servidor MCP; `monitoreo breaks-map` en la línea de comandos; `mo_breaks_map()` en R; **Mapa
+de cambios (LandTrendr)** en la app de Earth Engine y en el plugin de QGIS, y el asistente, con sus modelos de la nube)
 cartografía cuándo y cuánto cambió cada píxel con LandTrendr ([Kennedy et al. 2010](https://doi.org/10.1016/j.rse.2010.07.008);
 en Earth Engine, [Kennedy et al. 2018](https://doi.org/10.3390/rs10050691)): toma la métrica temporal de cada año (dentro
 de una estación, p. ej. el verano; al menos 6 años) y ajusta a la serie de cada píxel unos segmentos rectos unidos en
 vértices (como mucho `max_segments`, 6), quitando los picos de un año y quedándose con el modelo más sencillo cuyo
 ajuste se acerca al del mejor (los parámetros de la tabla 1 de Kennedy et al. 2018). De los segmentos, el de mayor
 cambio en la dirección de la perturbación (`direction`: `decrease`, una pérdida, como el NDVI tras un incendio, o
-`increase`) da las bandas del GeoTIFF:
+`increase`), u [otro](#qué-cambio-de-un-píxel-con-varios), da las bandas del GeoTIFF:
 
 - `year`: el primer año del cambio, el siguiente al vértice donde empieza (el vértice es el último año antes de él),
   como el año de detección de LandTrendr: un incendio de septiembre de 2022 visto en los veranos es un cambio de 2023;
@@ -3499,7 +3500,35 @@ cambio en la dirección de la perturbación (`direction`: `decrease`, una pérdi
 - `duration_years`: los años del segmento (1: brusco, un incendio, una corta; varios: gradual, un decaimiento, una
   sequía);
 - `pre_value`: el valor ajustado antes del cambio; `rate`: la magnitud por año;
-- `rmse`: la raíz del error cuadrático medio del ajuste de toda la serie; `n_segments`: los segmentos del modelo.
+- `rmse`: la raíz del error cuadrático medio del ajuste de toda la serie; `n_segments`: los segmentos del modelo;
+- `year_latest`: el último año en que pudo empezar el cambio. Es `year`, salvo cuando el píxel no tiene valor en los años
+  justo antes de que se vea el cambio: un píxel con valor en 2010 y en 2013 pero no entre ellos, cuya caída se ve en
+  2013, tiene `year` 2011 y `year_latest` 2013. Las herramientas lo escriben **2011-2013**: las imágenes no dicen en cuál
+  de esos años empezó, así que no leas ese píxel como un cambio de 2011.
+
+#### Qué cambio de un píxel con varios
+
+El mayor cambio de un píxel es a menudo un descenso lento de diez o veinte años, que tapa un incendio o una corta del
+mismo píxel. En la Sierra de Baza (los bosques de CORINE 2000, el LSWI de Landsat en julio y agosto de 1985 a 2026, a
+60 m), el mayor cambio de 12.300 de las 22.000 ha con cambio es gradual. Estas opciones eligen otro segmento; todas se
+aplican antes de elegir, de modo que un píxel cuyo mayor cambio no pasa puede dar otro:
+
+- `sort`: `greatest` (el mayor, por defecto), `fastest` (el más corto y, de esos, el mayor) o `newest` (el último), como
+  los mapas de cambio de [LT-GEE](https://emapr.github.io/LT-GEE/working-with-outputs.html);
+- `max_duration`: solo los cambios que duran como mucho esos años; `3` deja los bruscos;
+- `change_years`: solo los que empiezan entre dos años, p. ej. `[2012, 2020]`;
+- `min_magnitude`: solo los de al menos ese tamaño. Dalo con los otros tres: sin él, el cambio de un píxel que
+  encuentran es a menudo su ruido, y un aviso lo dice.
+
+Donde las imágenes tienen un hueco, al principio o al final de un cambio, las herramientas conceden el beneficio de la
+duda: un cambio pasa `max_duration`, y cuenta como brusco en el resumen, si pudo ser así de corto, y `change_years` si alguno de los años en que pudo empezar está entre ellos.
+
+El resumen da las hectáreas por el año en que empieza el cambio, los **bruscos** (3 años como mucho) aparte de los
+**graduales**, porque el año de un descenso lento (el vértice donde empieza una recta de muchos años) dice mucho menos
+que el de una caída. Tres años es el límite de los ejemplos de LT-GEE: una convención, no una propiedad
+de los datos. Las hectáreas son las de los píxeles del mapa, sin corregir por sus errores: para una superficie
+con su intervalo de confianza, toma una muestra de puntos
+([Exactitud de un mapa de clases y áreas ajustadas](#exactitud-de-un-mapa-de-clases-y-áreas-ajustadas)).
 
 **Un modelo sin vértice no es una ruptura.** LandTrendr solo se queda con un modelo con vértices si su prueba F tiene un
 p-valor menor que `pval_threshold` (0,05), y rechaza una recuperación más rápida que 1 / `recovery_threshold` años
@@ -3514,6 +3543,11 @@ píxeles quemados no tenía vértice, y su «mayor cambio» era una recta lenta 
 los dos filtros (`--recovery-threshold` y `--pval-threshold` en la línea de comandos); mira la banda `n_segments` al
 cambiarlos.
 
+**Una recuperación rápida puede dar también un falso cambio gradual**, sin ningún aviso. En una serie de 1985 a 2026
+inventada para esta prueba, en 0,8 salvo 0,3 en 2006 y 2007, el `recovery_threshold` por defecto (0,25) da un descenso de
+0,13 en 22 años desde 1986, y con `max_duration` 3 el píxel no tiene cambio; con 1, la caída de 2006, de 0,5 en un año.
+Para los incendios de matorrales, calcula también el mapa con `recovery_threshold` 1 y compáralos.
+
 **Un cambio no es una perturbación**: todo píxel tiene un mayor cambio, también el ruido de uno sin perturbar.
 `min_magnitude` (positivo, en la unidad de la variable, p. ej. 0,1 de NDVI) deja solo los cambios de al menos ese
 tamaño; elígelo mirando su distribución en un área sin perturbar (como el anillo de control). **El año es el del
@@ -3521,7 +3555,7 @@ segmento, no el del evento**: alrededor de Lanjarón, con el NDVI de Landsat de 
 septiembre, antes del incendio del 22 de septiembre de 2005) de 1999 a 2015 a 60 m y `min_magnitude` 0,1, el 97 % de
 los píxeles con cambio lo empiezan en 2005 (59 %) o 2006 (37 %): donde la sequía de 2005 ya había bajado el NDVI, el
 segmento empieza en el vértice de 2004. Por la misma razón, solo el 56 % de los cambios es de un año. Tarda unos segundos
-en un área de 30 km². El plugin de QGIS, la app de Earth Engine y el asistente aún no lo tienen. CCDC
+en un área de 30 km², y menos de un minuto en los 500 km² de la Sierra de Baza a 60 m. CCDC
 ([Zhu y Woodcock 2014](https://doi.org/10.1016/j.rse.2014.01.011)), que ajusta modelos armónicos a todas las imágenes en
 vez de a un valor por año, no está.
 

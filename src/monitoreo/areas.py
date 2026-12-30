@@ -177,6 +177,18 @@ def srs_of(crs):
 	return srs
 
 
+def pixel_ha(grid):
+	"""The hectares of a pixel of GRID (grid.Grid), of the one at its centre: its corners in an equal-area projection
+	(EPSG:6933), so that a CRS that does not keep the areas (Mercator, degrees) does not change them."""
+	osr = _osr()
+	to = osr.CoordinateTransformation(srs_of(grid.crs), srs_of('EPSG:6933'))
+	x, y = grid.xmin + (grid.width // 2) * grid.res, grid.ymax - (grid.height // 2) * grid.res
+	pts = [to.TransformPoint(a, b)[:2] for a, b in ((x, y), (x + grid.res, y), (x + grid.res, y - grid.res),
+	                                                (x, y - grid.res))]
+	twice = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
+	return abs(twice) / 2 / 1e4
+
+
 def crs_code(srs):
 	"""The code ('EPSG:6933') of the OSR spatial reference SRS: its own or, for a CRS given by its WKT without one
 	(GLOBAL_CRS), that of the CRS that GDAL identifies as the same one (a full match); else None."""

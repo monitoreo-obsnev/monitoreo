@@ -59,7 +59,7 @@ def test_the_panel_folds_its_groups_under_their_titles():
 	titles = [s[0][2:].split(' · ')[0] for s in out['first']]
 	assert titles == ['Region', 'Variable and period', 'Pixel filters', 'Map', 'Area by class',
 	                  'Gradients (elevation bands and profiles)', 'Animation (timelapse)', 'Time series',
-	                  'Trends (Mann-Kendall and Sen)', 'Recovery after a disturbance',
+	                  'Trends (Mann-Kendall and Sen)', 'Change map (LandTrendr)', 'Recovery after a disturbance',
 	                  'Burn severity of a fire (dNBR, RBR or RdNBR)', 'Parameters of the analysis (JSON)',
 	                  'About MonitorEO']
 	shown = {s[0][2:].split(' · ')[0]: s[1] for s in out['first']}

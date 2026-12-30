@@ -175,6 +175,8 @@ TEXTS = {  # the fixed texts of the report
 	'Table of {} episodes: in the annex (table {}, episodes).': 'Tabla de {} episodios: en el anexo (tabla {}, episodios).',
 	'Table {}, episodes.': 'Tabla {}, episodios.', 'Table {}.': 'Tabla {}.',
 	'Table of {} rows: in the annex (table {}).': 'Tabla de {} filas: en el anexo (tabla {}).',
+	report.NO_CHANGE: 'Ningún píxel tiene un cambio así',
+	report.FIRST_YEAR: 'primer año del cambio de cada píxel (banda year); sin color, sin cambio',
 	'share of the loss recovered on each pixel (band recovered_pct)':
 		'parte de la pérdida recuperada en cada píxel (banda recovered_pct)',
 }
@@ -210,6 +212,10 @@ LABELS = {
 	'Standardized anomaly': 'Anomalía estandarizada', 'Event': 'Evento', 'Areas': 'Zonas', 'Equilibrium': 'Equilibrio',
 	'Direction': 'Dirección', 'Method': 'Método', 'Bands': 'Bandas', 'Between the years': 'Entre los años',
 	'Chart': 'Gráfica', 'Classes': 'Clases', 'Zones': 'Zonas de análisis', 'Compared with': 'Comparado con',
+	'Change of each pixel': 'Cambio de cada píxel', 'LandTrendr': 'LandTrendr', 'With a change': 'Con un cambio',
+	'Abrupt (3 years at most)': 'Bruscos (3 años como mucho)', 'Gradual (more than 3 years)': 'Graduales (más de 3 años)',
+	'Year not known': 'Año no conocido', 'First year of the change': 'Primer año del cambio',
+	'Abrupt, 3 years at most (ha)': 'Brusco, 3 años como mucho (ha)', 'Gradual, more than 3 years (ha)': 'Gradual, más de 3 años (ha)',
 	'Control ring': 'Anillo de control', 'Other variable (right axis)': 'Otra variable (eje derecho)',
 	'Discarded pixels (right axis)': 'Píxeles descartados (eje derecho)', 'Folders': 'Carpetas', 'Frames': 'Fotogramas',
 	'Land cover map': 'Mapa de cubierta del suelo', 'Landsat 5 and 7 harmonized': 'Landsat 5 y 7 armonizados',
@@ -358,7 +364,24 @@ RULES = {
 		 r'en cada píxel, la serie anual (la métrica temporal de cada año, dentro de la estación), con sus años sin datos rellenados '
 		 r'por interpolación lineal, y las métricas de Marcos et al. (2023) de una serie anual: la referencia (mediana ± MAD de los \1 '
 		 r'años anteriores al evento), el impacto del año siguiente, la tendencia como mediana móvil de 3 años, DIT, RRT, RET y la '
-		 r'parte recuperada')],
+		 r'parte recuperada'),
+		(r'^LandTrendr on each pixel: straight segments .*$', 'LandTrendr en cada píxel: segmentos rectos ajustados al valor de cada '
+		 'año, unidos en vértices; un cambio es un segmento, y empieza el año siguiente a su vértice')],
+	'Change of each pixel': [
+		(r'^the greatest decrease', 'el mayor descenso'), (r'^the greatest increase', 'el mayor aumento'),
+		(r'^the fastest decrease', 'el descenso más rápido'), (r'^the fastest increase', 'el aumento más rápido'),
+		(r'^the newest decrease', 'el descenso más reciente'), (r'^the newest increase', 'el aumento más reciente'),
+		(r'at least (\S+) in the unit of the variable', r'al menos \1 en la unidad de la variable'),
+		(r'(\d+) years at most', r'\1 años como mucho'), (r'(\d+) year at most', r'\1 año como mucho'),
+		(r'started from (\d+) to (\d+)', r'empezado de \1 a \2'), (r'started in (\d+)', r'empezado en \1')],
+	'LandTrendr': [(r'^at most (\d+) segments, p-value (\S+) at most, recovery threshold (\S+)$',
+	                r'\1 segmentos como mucho, valor p de \2 como mucho, umbral de recuperación \3')],
+	'With a change': [(r' of the pixels with a model$', ' de los píxeles con modelo'), (r'(\d) pixels', r'\1 píxeles')],
+	'Abrupt (3 years at most)': [(r', most from ', '; la mayoría, de '), (r'(\d) pixels', r'\1 píxeles')],
+	'Gradual (more than 3 years)': [(r', most from ', '; la mayoría, de '), (r'(\d) pixels', r'\1 píxeles')],
+	'Year not known': [(r' changed in a gap of the images: a year such as (\S+) is any of them \(bands year and year_latest\)$',
+	                    r' cambiaron en un hueco de las imágenes: un año como \1 es cualquiera de ellos (bandas «year» y «year_latest»)'),
+	                   (r'(\d) pixels', r'\1 píxeles')],
 	'Reference': [
 		(r': mean and standard deviation of each part of the year in its years \(at least (\S+)\); the series starts with it, on (\S+)$',
 		 r': media y desviación típica de cada parte del año en sus años (al menos \1); la serie empieza con ella, el \2'),

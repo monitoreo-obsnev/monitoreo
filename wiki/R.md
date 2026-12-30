@@ -547,6 +547,21 @@ mo_recovery_map(quemado, "NDVI", "Landsat", "1999-01-01", "2025-12-31", event = 
                 season = c("07-01", "09-30"), path = "recuperacion.tif")
 ```
 
+### El cambio de cada píxel (LandTrendr)
+
+`mo_breaks_map()` cartografía cuándo y cuánto cambió cada píxel, con LandTrendr, a partir de un valor por año (ver
+[Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)):
+
+```r
+r <- mo_breaks_map(mo_sf(sf::st_read("bosque.gpkg")), "LSWI", "Landsat", "1985-01-01", "2025-12-31",
+                   season = c("07-01", "08-31"), min_magnitude = 0.05, max_duration = 3,   # solo las pérdidas bruscas
+                   path = "cambios.tif")
+r$summary$starts      # las hectáreas por el año en que empieza el cambio, los bruscos aparte de los graduales
+```
+
+`sort = "fastest"` (el más rápido) o `"newest"` (el último) toma otro cambio de los píxeles con varios, y
+`change_years = c(2012, 2020)` solo los que empiezan en esos años.
+
 ## 8. Exportaciones y recetas
 
 ```r
@@ -684,6 +699,7 @@ x <- mo_run_parameters(p, csv = "ndvi_landsat.csv")
 | `mo_burn_severity()` | Severidad de un incendio (dNBR, clases del USGS; el RBR con `index = "RBR"`; o el RdNBR y las clases de Miller y Thode con `index = "RdNBR"`, también con MODIS) |
 | `mo_image_count()` | Imágenes y observaciones válidas de cada paso de un periodo ([más](#cuántas-imágenes-tiene-un-periodo)) |
 | `mo_recovery_metrics()`, `mo_recovery_map()`, `mo_control_ring()` | Severidad y recuperación tras una perturbación, en la región y en cada píxel, y el anillo de control ([más](#recuperación-tras-una-perturbación)) |
+| `mo_breaks_map()` | Cuándo y cuánto cambió cada píxel, con LandTrendr ([más](#el-cambio-de-cada-píxel-landtrendr)) |
 | `mo_recipes()` | Las recetas de los casos de estudio hechos con MonitorEO: la lista, o una ([más](MCP#recetas-de-los-casos-de-estudio-skills)) |
 | `mo_export_image()`, `mo_export_time_series()`, `mo_task_status()` | Exportaciones a Google Drive |
 

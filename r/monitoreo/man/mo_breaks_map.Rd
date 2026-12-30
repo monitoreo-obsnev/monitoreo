@@ -2,7 +2,7 @@
 % Please edit documentation in R/monitoreo.R
 \name{mo_breaks_map}
 \alias{mo_breaks_map}
-\title{The greatest change of each pixel (LandTrendr)}
+\title{When each pixel changed (LandTrendr)}
 \usage{
 mo_breaks_map(
   region,
@@ -23,7 +23,10 @@ mo_breaks_map(
   where = NULL,
   collection = NULL,
   band = NULL,
-  crs = "auto"
+  crs = "auto",
+  sort = "greatest",
+  max_duration = NULL,
+  change_years = NULL
 )
 }
 \arguments{
@@ -136,19 +139,31 @@ a text with commas, \code{"aet, def"}.}
 
 \item{crs}{\code{"auto"} (UTM zone of the region; EPSG:6933, equal area, for a region wider than 40 degrees of
 longitude) or a code such as \code{"EPSG:25830"}.}
+
+\item{sort}{the change of a pixel with several: \code{"greatest"} (default), \code{"fastest"} (the shortest and, of
+those, the greatest) or \code{"newest"}; give \code{min_magnitude} with the last two, or it may be noise.}
+
+\item{max_duration}{optional most years that the change lasts (3: the abrupt ones, a fire or a felling, which a slow
+and greater decline of the same pixel hides); in a gap of the images, the shortest it can have been.}
+
+\item{change_years}{optional first and last year in which the change starts, e.g. \code{c(2012, 2020)}.}
 }
 \value{
 A list: file (the GeoTIFF, bands year (the first year of the change: the year after its vertex), magnitude
-  (negative for a decrease), duration_years (1: abrupt), pre_value, rate, rmse and n_segments; a pixel whose model
-  has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels,
-  years: the pixels per first year, magnitude_median, abrupt_share, modelled, no_vertex, no_vertex_share),
+  (negative for a decrease), duration_years, pre_value, rate, rmse, n_segments and year_latest (after year when the
+  change falls in a gap of the images: it started in one of those years); a pixel whose model
+  has no vertex, a straight line over the whole period, has only rmse and n_segments 1), years, summary (pixels, ha,
+  years: the pixels per first year, starts: the same with the years in a gap as 2011-2013 and the abrupt changes, of 3
+  years at most, apart from the gradual ones, magnitude_median, abrupt_share: those of one year, modelled, no_vertex,
+  no_vertex_share),
   landtrendr (its parameters), warnings (a short series, many pixels without a vertex), readme, references and
   credits.
 }
 \description{
 The \code{metric} of each year from \code{start} to \code{end} (within \code{season}: the same time each year; 6
-years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and the segment
-of its greatest change in \code{direction}. Every pixel has a greatest change, also one without a disturbance (its
+years at least), segmented on each pixel by LandTrendr (Kennedy et al. 2010, 2018) in Earth Engine, and one of its
+segments in \code{direction}: that of \code{sort}, among those that pass \code{min_magnitude}, \code{max_duration} and
+\code{change_years}. Every pixel has a greatest change, also one without a disturbance (its
 noise): \code{min_magnitude} keeps only the bigger ones; choose it from an undisturbed area.
 }
 \examples{

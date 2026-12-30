@@ -295,6 +295,31 @@ assert dock.call_of('trend_map')[1]['part'] is None and 'part' not in parameters
 pick(dock.trend_step, 'monthly')
 roundtrip('trend_table', lambda: pick(dock.trend_metric, 'mean'))
 
+# the change map of LandTrendr with its filters, and with none
+dock.start.setDate(QDate(2001, 1, 1))
+pick(dock.change_sort, 'fastest')
+dock.change_min.setText('0.05')
+dock.change_duration.setValue(3)
+dock.change_first.setText('2005')
+dock.change_last.setText('2020')
+dock.change_recovery.setValue(1)
+
+
+def change_changes():
+	pick(dock.change_sort, 'greatest')
+	for w in (dock.change_min, dock.change_first, dock.change_last):
+		w.setText('')
+	dock.change_duration.setValue(0)
+	dock.change_recovery.setValue(0.25)
+
+
+call = roundtrip('changes', change_changes)
+assert (call[1]['sort'], call[1]['min_magnitude'], call[1]['max_duration'], call[1]['change_years'],
+        call[1]['recovery_threshold']) == ('fastest', 0.05, 3, [2005, 2020], 1), call
+change_changes()
+assert not {'min_magnitude', 'max_duration', 'change_years'} & set(roundtrip(
+	'changes', lambda: dock.change_duration.setValue(4))[1])
+
 # the area by class of a land cover map and its changes, the bands, the animation and the exports
 pick(dock.region_kind, 'layer')
 pick(dock.area_kind, 'landcover')

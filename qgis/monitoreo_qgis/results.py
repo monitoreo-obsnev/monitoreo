@@ -81,6 +81,9 @@ RECOVERY_COLUMNS = [('series', 'Series'), ('region', 'Region'), ('direction', 'D
                     ('minimum_effect', 'Minimum effect'),
                     ('impact_pct', 'Impact (%)'), ('impact_mad', 'Impact (MAD)'), ('DIT_years', 'DIT (years)'), ('RRT_years', 'RRT (years)'),
                     ('RET_years', 'RET (years)'), ('recovered_pct', 'Recovered (%)')]
+# when the changes of a change map started (services.breaks_map, breaks.summary)
+CHANGE_COLUMNS = [('years', 'First year of the change'), ('ha', 'Hectares'), ('pixels', 'Pixels'),
+                  ('abrupt_ha', 'Abrupt, 3 years at most (ha)'), ('gradual_ha', 'Gradual, more than 3 years (ha)')]
 IMAGE_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('n_images', 'Images'),
                  ('observations', 'Valid observations per pixel'), ('coverage', 'Coverage'), ('n_pixels', 'Pixels')]
 SUMMARY_COLUMNS = [('region', 'Region'), ('n_steps', 'Steps'), ('n_images', 'Images'),
@@ -564,6 +567,23 @@ def recovery_chart(res, path):
 		return None
 
 
+def changes_text(res):
+	"""What the window of the change map RES (services.breaks_map) says over its table: the area that changed, the abrupt
+	and the gradual changes with their main years, and the pixels without a vertex and those of a gap."""
+	from monitoreo import breaks
+	s = res['summary']
+	native = res.get('native_resolution') or res['resolution']
+	text = [f"{res['title']} · pixels of {res['resolution']:g} m"
+	        + (f' (those of the data, of {native:g} m, are too many in this region)' if res['resolution'] > native else ''),
+	        f"with a change: {breaks.amount(s, s['pixels'])}, {100 * s['pixels'] / (s['modelled'] or 1):.0f} % of the pixels "
+	        'with a model'] + breaks.sentences(s)
+	if s.get('no_vertex'):
+		text.append(f"no change in {breaks.amount(s, s['no_vertex'])} without a vertex (a straight line)")
+	if s.get('in_a_gap'):
+		text.append('a year such as 2011-2013: the images have a gap, and the change started in any of them')
+	return ' · '.join(text)
+
+
 class ResultDialog(QDialog):
 	"""Window of the trends, of the comparison of periods or of the burn severity: chart (PNG), table and buttons to
 	save them."""
@@ -592,6 +612,8 @@ class ResultDialog(QDialog):
 			rows, columns = res['rows'], ANOMALY_COLUMNS
 		elif kind == 'recovery':
 			rows, columns = res['rows'], RECOVERY_COLUMNS
+		elif kind == 'changes':  # the hectares that changed each year (services.breaks_map)
+			rows, columns = res['rows'], CHANGE_COLUMNS
 		elif kind in ('zones', 'transect'):  # the bands of the elevation, or a profile along a line
 			rows = res['rows']
 			columns = [c for c in (ZONE_COLUMNS if kind == 'zones' else TRANSECT_COLUMNS) if any(c[0] in r for r in rows)]
@@ -621,6 +643,8 @@ class ResultDialog(QDialog):
 		elif kind == 'recovery':
 			text = (f"{res['title']} · {unit_label(res)} · pixels of {res['scale']:g} m · Marcos et al. (2023): "
 			        'DIT, the years to the inflection point; RRT, to the reference interval; RET, to the equilibrium')
+		elif kind == 'changes':
+			text = changes_text(res)
 		elif kind == 'images':
 			text = (f"{res['title']} · pixels of {res['scale']:g} m · observations: the mean, over the pixels of the "
 			        'region with data, of their valid observations in the step; coverage: the fraction of the pixels of '

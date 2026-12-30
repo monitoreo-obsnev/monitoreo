@@ -70,8 +70,9 @@ plegados. Al aplicar los parámetros de un análisis, se abre su pestaña y se d
     márcala para quitar algunos usos del suelo, como agua, urbano o cultivos, de todos los resultados, o para quedarte solo con algunos, ver
     [Conceptos](Conceptos#máscara-de-usos-del-suelo)) y **Only the pixels where**.
 - **Series**: **Time series** (paso, métricas, las opciones plegadas del gráfico, **Chart**, y la lista de **Series**
-  calculadas) y **Trends (Mann-Kendall and Sen)** (tabla de la región o mapa por píxel, con las opciones plegadas del
-  mapa, **Options of the map**: solo los píxeles significativos y rango de colores).
+  calculadas), **Trends (Mann-Kendall and Sen)** (tabla de la región o mapa por píxel, con las opciones plegadas del
+  mapa, **Options of the map**: solo los píxeles significativos y rango de colores) y **Change map (LandTrendr)** (cuándo
+  cambió cada píxel).
 - **Maps** (mapas): **Map** (la variable resumida en el tiempo como capa, el color verdadero de sus imágenes o ambos,
   con sus colores plegados, **Colours**), **Area by class**, **Gradients (elevation bands and profiles)** y
   **Animation (timelapse)**.
@@ -582,6 +583,28 @@ propio: **Affected** y **Control** (afectada y control), los nombres de dos enti
 (**Region → Layer**, en su campo de nombres), p. ej. las zonas de una receta; **Apply parameters** los rellena desde
 `affected` y `control`, y toma una región `{"file": ...}` como la capa del proyecto que lee ese fichero, o añade el
 fichero como capa. Ver [Conceptos](Conceptos#recuperación-tras-una-perturbación).
+
+### 15. Mapa de cambios (LandTrendr)
+
+El grupo **Change map (LandTrendr)**, en la pestaña **Series**, cartografía cuándo y cuánto cambió cada píxel: LandTrendr
+une los valores de cada año con rectas, y el mapa da el primer año del cambio, su magnitud y los años que dura (ver
+[Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)).
+
+1. En **Data**, elige la variable, un **periodo largo** (15 años o más; al menos 6) y una **temporada** dentro del año
+   natural, p. ej. el NBR de Landsat de 1985 a hoy, julio y agosto.
+2. En el grupo, **Metric of each year** (la métrica de cada año, la mediana por defecto), **Direction** (la dirección:
+   descenso, una pérdida, o aumento) y **Smallest change** (el cambio mínimo, en la unidad de la variable, p. ej. 0,1 de
+   NBR). Todo píxel tiene algún cambio, también el ruido de uno sin perturbar: elígelo mirando un área sin perturbar.
+3. Para los incendios y las cortas, **Years that it lasts, at most** (años que dura, como mucho) 3: si no, los tapa un
+   descenso lento y mayor del mismo píxel. **Of several changes** toma el mayor, el más rápido o el último, y **Started
+   from … to** solo los que empiezan en unos años. Las opciones plegadas (**Options of LandTrendr**) son para series
+   cortas o recuperaciones rápidas.
+4. **Change map** añade el GeoTIFF, coloreado por el primer año del cambio y con las demás bandas dentro, y abre una
+   ventana con las hectáreas de cada año, los cambios bruscos (3 años como mucho) aparte de los graduales, y los avisos.
+   Un año como **2011-2013** quiere decir que las imágenes tienen un hueco: el cambio empezó en uno de esos años.
+
+Un cambio no es una perturbación, y sus hectáreas son las del mapa, sin sus errores: comprueba algunos con las imágenes
+(**True colour**) o en el campo.
 
 ## Parámetros de un análisis
 

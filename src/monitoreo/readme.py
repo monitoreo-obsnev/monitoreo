@@ -281,7 +281,8 @@ BAND_UDUNITS = {'value': '{u}', 'slope': '{u} year-1', 'intercept': '{u}', 'diff
                 'other': '{u}', 'reference_median': '{u}', 'reference_mad': '{u}', 'S95': '{u}', 'impact': '{u}', 'impact_pct': '%',
                 'DIT_years': 'year', 'RRT_years': 'year', 'RET_years': 'year', 'recovered_pct': '%', 'n_years': '1', 'beyond_null': '1',
                 'reference_std': '{u}', 'z': '1', 'p_value': '1', 'year': '1', 'magnitude': '{u}', 'duration_years': 'year',
-                'pre_value': '{u}', 'rate': '{u} year-1', 'rmse': '{u}', 'n_segments': '1'}
+                'pre_value': '{u}', 'rate': '{u} year-1', 'rmse': '{u}', 'n_segments': '1',
+                'year_latest': '1'}
 
 
 def _now():

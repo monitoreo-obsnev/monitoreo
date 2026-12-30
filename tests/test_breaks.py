@@ -73,7 +73,8 @@ def test_a_model_without_a_vertex_has_no_change():
 	got = {'year': np.array([2010., 2023., 2015., nan]), 'magnitude': np.array([-0.3, -0.3, 0.1, nan]),
 	       'duration_years': np.array([12., 1., 2., nan]), 'pre_value': np.array([0.5, 0.48, 0.4, nan]),
 	       'rate': np.array([-0.025, -0.3, 0.05, nan]), 'rmse': np.array([0.089, 0.012, 0.02, nan]),
-	       'n_segments': np.array([1., 3., 2., nan]), 'kept': np.array([0., 1., 0., nan])}
+	       'n_segments': np.array([1., 3., 2., nan]),
+	       'year_latest': np.array([2010., 2024., 2015., nan]), 'kept': np.array([0., 1., 0., nan])}
 	out, counts = breaks.split(got)
 	assert counts == {'modelled': 3, 'no_vertex': 1}
 	assert list(out) == breaks.BANDS
@@ -81,6 +82,81 @@ def test_a_model_without_a_vertex_has_no_change():
 		assert np.isnan(out[b][0]) and np.isfinite(out[b][1]) and np.isnan(out[b][2]) and np.isnan(out[b][3])
 	assert out['n_segments'][0] == 1 and out['rmse'][0] == pytest.approx(0.089) and np.isnan(out['rmse'][3])
 	assert breaks.params(4, 1, 0.1) == dict(breaks.PARAMS, maxSegments=4, recoveryThreshold=1.0, pvalThreshold=0.1)
+
+
+def test_the_filters_are_checked_before_earth_engine():
+	assert breaks.check_filters() == ('greatest', None, None)
+	assert breaks.check_filters('Newest', '3', ('2012', 2020), 1985, 2026) == ('newest', 3, [2012, 2020])
+	for args, words in ((('biggest',), "sort: the change of each pixel"), ((None, 0), 'max_duration'), ((None, 2.5), 'max_duration'),
+	                    ((None, 'x'), 'max_duration'), ((None, None, 2012), 'change_years'), ((None, None, [2012]), 'change_years'),
+	                    ((None, None, [2020, 2012]), '2020 is after 2012'), ((None, None, [1980, 1985], 1985, 2026), 'no change can start'),
+	                    ((None, None, [2027, 2030], 1985, 2026), 'no change can start')):
+		with pytest.raises(ValueError, match=words):
+			breaks.check_filters(*args)
+	with pytest.raises(ValueError, match='sort: the change'):
+		services.breaks_map({'wdpa_id': 1}, 'NDVI', 'Landsat', '2000-01-01', '2020-12-31', sort='biggest')
+
+
+def test_the_summary_tells_the_abrupt_changes_from_the_gradual_ones_and_the_years_in_a_gap():
+	"""A decline of 15 years from 1994, a fall of 1 year in 2016, and one seen in 2010 and not again until 2014 (4 years
+	between them, but it can have been abrupt): the year of the last one is 2011-2014."""
+	nan = np.nan
+	out = {'year': np.array([1994, 1994, 2016, 2011, nan]), 'year_latest': np.array([1994, 1994, 2016, 2014, nan]),
+	       'duration_years': np.array([15, 12, 1, 4, nan]), 'magnitude': np.array([-.3, -.2, -.1, -.1, nan])}
+	s = breaks.summary(out, {'modelled': 5, 'no_vertex': 1}, 0.36)
+	assert s['pixels'] == 4 and s['years'] == {1994: 2, 2011: 1, 2016: 1} and s['ha'] == 1.44
+	assert (s['abrupt'], s['gradual'], s['in_a_gap'], s['abrupt_share']) == (2, 2, 1, 0.25)
+	assert s['starts'][1] == {'years': '2011-2014', 'pixels': 1, 'abrupt': 1, 'gradual': 0, 'ha': 0.36, 'abrupt_ha': 0.36, 'gradual_ha': 0.0}
+	assert breaks.main_years(s, 'gradual') == [('1994', 2)] and breaks.main_years(s, 'abrupt') == [('2011-2014', 1), ('2016', 1)]
+	text = breaks.sentences(s)
+	assert text[0].startswith('abrupt (3 years at most): 0.72 ha, most from 2011-2014') and text[1].startswith('gradual')
+	empty = breaks.summary({k: v[4:] for k, v in out.items()}, {'modelled': 0, 'no_vertex': 0})
+	assert empty['pixels'] == 0 and empty['starts'] == [] and 'ha' not in empty and breaks.sentences(empty) == []
+
+
+@pytest.mark.ee
+@pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
+def test_a_slow_decline_does_not_hide_a_fall_and_a_gap_gives_two_years():
+	"""A decline of 0.32 in 16 years, and a fall of 0.2 in 2016: the greatest change is the decline; the filters and the
+	other orders find the fall. Without values in 2016 and 2017 its year is 2016-2018, and it still passes a duration of 1."""
+	import ee
+	services.init()
+	values = {y: 0.8 if y <= 1990 else 0.8 - 0.02 * (y - 1990) if y <= 2006 else 0.48 if y <= 2015 else 0.28
+	          for y in range(1985, 2027)}
+
+	def change(missing=(), **kw):
+		yearly = [(y, ee.Image.constant(v + 0.004 * ((y * 7) % 3 - 1)).updateMask(0 if y in missing else 1))
+		          for y, v in values.items()]
+		return breaks.image(yearly, **kw).reduceRegion(ee.Reducer.first(), ee.Geometry.Point([-3.5, 37.0]), 30).getInfo()
+	slow = change()
+	assert slow['duration_years'] >= 10 and slow['year'] < 1995 and slow['year_latest'] == slow['year']
+	for kw in ({'max_duration': 3}, {'sort': 'fastest', 'min_magnitude': 0.1}, {'sort': 'newest', 'min_magnitude': 0.1},
+	           {'change_years': [2012, 2020]}):
+		got = change(**kw)
+		assert (got['kept'], got['year'], got['duration_years']) == (1, 2016, 1), kw
+	gap = change((2016, 2017), max_duration=1, min_magnitude=0.1)
+	assert (gap['kept'], gap['year'], gap['year_latest'], gap['duration_years']) == (1, 2016, 2018, 3)
+	assert change((2016, 2017), change_years=[2018, 2020])['kept'] == 1
+	assert change(min_magnitude=0.9)['kept'] == 0
+
+	def pixel(values, **kw):
+		return breaks.image([(y, ee.Image.constant(v if v is not None else 0).updateMask(0 if v is None else 1))
+		                     for y, v in values.items()], **kw).reduceRegion(
+			ee.Reducer.first(), ee.Geometry.Point([-3.5, 37.0]), 30).getInfo()
+	# with fewer than 6 years with a value, no model (Earth Engine gives one, even with a change, to 3 years)
+	for seen in ((1985, 1987, 1988), (1998, 1999, 2005), (1990, 1995, 2000, 2005, 2010)):
+		few = {y: None if y not in seen else 0.8 if y < seen[-1] else 0.3 for y in range(1985, 2015)}
+		assert set(pixel(few).values()) == {None}, seen
+	# a fall that begins in 2011 and is not seen again until 2016: it can have ended in 2012, in 2 years
+	end = pixel({y: 0.8 if y <= 2010 else 0.72 if y == 2011 else None if y < 2016 else 0.32 for y in range(1985, 2027)},
+	            max_duration=3, min_magnitude=0.1)
+	assert (end['kept'], end['year'], end['year_latest'], end['duration_years'], end['shortest']) == (1, 2011, 2011, 6, 2)
+	# a fire whose shrubland is back in 2 years: with the default recovery_threshold, a false decline of decades
+	fire = {y: 0.3 if y in (2006, 2007) else 0.8 for y in range(1985, 2027)}
+	slow = pixel(fire, min_magnitude=0.1)
+	assert slow['duration_years'] > 15 and slow['magnitude'] > -0.2
+	fast = pixel(fire, min_magnitude=0.1, recovery_threshold=1)
+	assert (fast['year'], fast['duration_years']) == (2006, 1) and fast['magnitude'] < -0.45
 
 
 @pytest.mark.ee

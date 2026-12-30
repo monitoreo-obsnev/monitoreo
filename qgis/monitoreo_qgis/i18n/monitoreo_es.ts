@@ -256,6 +256,26 @@
             <translation>Opciones del mapa</translation>
         </message>
         <message>
+            <source>Change map (LandTrendr)</source>
+            <translation>Mapa de cambios (LandTrendr)</translation>
+        </message>
+        <message>
+            <source>The greatest</source>
+            <translation>El mayor</translation>
+        </message>
+        <message>
+            <source>The fastest</source>
+            <translation>El más rápido</translation>
+        </message>
+        <message>
+            <source>The newest</source>
+            <translation>El más reciente</translation>
+        </message>
+        <message>
+            <source>Options of LandTrendr</source>
+            <translation>Opciones de LandTrendr</translation>
+        </message>
+        <message>
             <source>Maps</source>
             <translation>Mapas</translation>
         </message>
@@ -858,6 +878,62 @@
         <message>
             <source>Temporary GeoTIFF with Sen's slope, τ, Z, p-value, intercept and number of years of each pixel (queryable with the Identify Features tool)</source>
             <translation>GeoTIFF temporal con la pendiente de Sen, τ, Z, p-valor, valor inicial y número de años de cada píxel (consultable con la herramienta Identificar objetos)</translation>
+        </message>
+        <message>
+            <source>When each pixel changed: the first year of its change, how much and in how many years, with straight segments fitted to the value of each year (LandTrendr, Kennedy et al. 2010). Better with 20 years or more</source>
+            <translation>Cuándo cambió cada píxel: el primer año de su cambio, cuánto y en cuántos años, con segmentos rectos ajustados al valor de cada año (LandTrendr, Kennedy et al. 2010). Mejor con 20 años o más</translation>
+        </message>
+        <message>
+            <source>in the unit of the variable; empty: any</source>
+            <translation>en la unidad de la variable; vacío: cualquiera</translation>
+        </message>
+        <message>
+            <source>Smallest change</source>
+            <translation>Cambio mínimo</translation>
+        </message>
+        <message>
+            <source>Of several changes</source>
+            <translation>De varios cambios</translation>
+        </message>
+        <message>
+            <source>any</source>
+            <translation>cualquiera</translation>
+        </message>
+        <message>
+            <source>Years that it lasts, at most</source>
+            <translation>Años que dura, como mucho</translation>
+        </message>
+        <message>
+            <source>first year</source>
+            <translation>primer año</translation>
+        </message>
+        <message>
+            <source>last year</source>
+            <translation>último año</translation>
+        </message>
+        <message>
+            <source>Started from … to</source>
+            <translation>Empezado de … a</translation>
+        </message>
+        <message>
+            <source>Segments at most</source>
+            <translation>Segmentos como mucho</translation>
+        </message>
+        <message>
+            <source>Recovery threshold</source>
+            <translation>Umbral de recuperación</translation>
+        </message>
+        <message>
+            <source>p-value at most</source>
+            <translation>p-valor como mucho</translation>
+        </message>
+        <message>
+            <source>Change map</source>
+            <translation>Mapa de cambios</translation>
+        </message>
+        <message>
+            <source>Temporary GeoTIFF with the first year of the change of each pixel, its magnitude, the years that it lasts, the value before it and its rate (queryable with the Identify Features tool), and a table with the hectares that changed each year</source>
+            <translation>GeoTIFF temporal con el primer año del cambio de cada píxel, su magnitud, los años que dura, el valor anterior y su ritmo (consultable con la herramienta Identificar objetos), y una tabla con las hectáreas que cambiaron cada año</translation>
         </message>
         <message>
             <source>Temporal aggregation</source>

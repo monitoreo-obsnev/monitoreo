@@ -22,7 +22,7 @@ In a wider window all three are side by side.
 
 Each group of the panel is a **section** folded under its title: a button **▸ Title** that opens it (**▾ Title**)
 and closes it again. At first only **Region** and **Variable and period** are open; the others (**Pixel filters**,
-**Map**, **Area by class**, **Gradients**, **Animation**, **Time series**, **Trends**, **Burn severity of a fire**,
+**Map**, **Area by class**, **Gradients**, **Animation**, **Time series**, **Trends**, **Change map**, **Burn severity of a fire**,
 **Parameters of the analysis** and **About MonitorEO**) are folded, so that you open only the one you want to use. A
 section closed keeps what you set in it, and **Apply parameters** opens the section of the analysis it sets. In
 **Pixel filters** are the filters of the pixels, the land cover mask and the condition **Only the pixels where**.
@@ -186,6 +186,15 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   that year; a year needs half of the months with values), in the table and on each pixel of the map, so that a year
   with gaps in winter or summer is not biased (`deseasonalize` in the parameters; see
   [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
+- **Change map (LandTrendr)**: when each pixel changed and how much, from one value a year of the period and the season
+  (15 years or more; 6 at least). **Direction** (a decrease or an increase), **Smallest change** (in the unit of the
+  variable: choose it from an undisturbed area, as every pixel has some change), **Of several changes** (the greatest, the
+  fastest or the newest), **Years that it lasts, at most** (3: only the abrupt ones, fires or fellings, which a slow
+  decline of the same pixel hides) and **Started between the years**. **Change map** colours the pixels by the first year
+  of their change (**Query pixel** gives the other bands) and gives a table of the hectares of each year, the abrupt
+  changes apart from the gradual ones, and its CSV; a year such as 2011-2013 means a gap of the images, and the change
+  started in one of those years. Over a large area the hectares come from bigger pixels than those of the map (`breaks_map`
+  in the parameters; see [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)).
 - **Standardized anomalies (z)**: with the **Step**, **Metric of each step** and **Statistic of the region** of **Time
   series**, a **Reference period** (at least 3 years; empty: the whole period; one that begins before the period makes
   the series start with it) and a **Threshold

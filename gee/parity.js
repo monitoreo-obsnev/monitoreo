@@ -203,6 +203,23 @@ var CASES = {
 		mo.trendImage(s, geom, c.step, c.part, c.metric, c.min_years).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom,
 			scale: Number(mo.entryOf(s).m), bestEffort: true}).evaluate(function (st, error) { done(error, st); });
 	},
+	// the change map of LandTrendr (services.breaks_map): the mean of its bands, and the hectares of its summary
+	changes: function (c, regions, done) {
+		var s = mo.spec(c.spec), geom = regions.geometry(), m = Number(mo.entryOf(s).m);
+		var span = s.period.map(function (d) { return Number(d.slice(0, 4)); });
+		var img = mo.changeImage(mo.yearlyImages(s, geom, 'annual', 0, c.metric), mo.checkChanges(c.options, span[0], span[1]));
+		mo.changeBands(img).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom, scale: m, crs: 'EPSG:32630',
+			maxPixels: 1e9, tileScale: 4}).evaluate(function (st, error) {
+			if (error) return done(error);
+			mo.classHectares(mo.changeCodes(img), ee.FeatureCollection([ee.Feature(geom)]), m, 'EPSG:32630')
+				.evaluate(function (fc, err) {
+					if (err) return done(err);
+					var f = mo.changeSummary(fc.features);
+					done(null, {bands: st, ha: f.ha, no_vertex_ha: f.no_vertex_ha, modelled_ha: f.modelled_ha,
+						starts: f.starts});
+				});
+		});
+	},
 	// the pixels that the map of a trend leaves out for their few years (services._few_years)
 	few_years: function (c, regions, done) {
 		var s = mo.spec(c.spec), m = Number(mo.entryOf(s).m), least = mo.checkMinYears(c.min_years, mo.trendYears(s, c.step, c.part));

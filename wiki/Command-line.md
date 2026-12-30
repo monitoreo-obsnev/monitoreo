@@ -632,6 +632,21 @@ Engine by its ID (`--collection`, `--band`..., see below). `--direction decrease
 the change when it is known, instead of that of the first year after the event, which a winter with snow can turn
 (see [Concepts](Concepts#recovery-after-a-disturbance)).
 
+## The change of each pixel (LandTrendr)
+
+`monitoreo breaks-map` maps when each pixel changed and how much, with LandTrendr, from one value a year of the season
+given (see [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)). The abrupt losses of water
+content of a wood, of three years at most:
+
+```bash
+monitoreo breaks-map LSWI --sensor Landsat --region '{"file": "wood.gpkg"}' --start 1985-01-01 --end 2025-12-31 \
+    --season 07-01 08-31 --min-magnitude 0.05 --max-duration 3 --out changes.tif
+```
+
+It prints the hectares, the years with most of them (such as `2011-2013` where the images have a gap) and the abrupt
+changes apart from the gradual ones. `--sort fastest` or `newest` takes another change of the pixels with several,
+`--change-years 2012 2020` only those that start in those years, and `--direction increase` the gains.
+
 ## Other Earth Engine data, by its ID
 
 `series`, `image`, `trend` and `compare` also compute any image or collection of images of Earth Engine by its ID,

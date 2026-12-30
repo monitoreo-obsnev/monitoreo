@@ -12,9 +12,11 @@ informe para imprimir o guardar en PDF.
 
 **El asistente no interpreta los resultados.** Las cifras, gráficas y mapas van directamente a tu pantalla y al
 informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
-describirlos ni sacar conclusiones. Las anomalías estandarizadas y la recuperación tras una perturbación (sus episodios,
-S95, RRT...) son la excepción: se muestran y van al informe como los demás, y al modelo le llegan también sus valores,
-para decir qué episodios o tiempos hay. De un mapa de tendencia se le dice qué píxeles
+describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperación tras una perturbación y los mapas de
+cambios (sus episodios, S95, RRT, hectáreas por año...) son la excepción: se muestran y van al informe como los demás, y
+al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay. De los pasos de una serie que solo
+ven una parte de la región, al modelo le llegan el número de imágenes y los satélites, para que responda si un año es
+fiable sin adivinarlos. De un mapa de tendencia se le dice qué píxeles
 muestra y, si ninguno es significativo, el aviso que lo dice. Si se lo pides, responde que la interpretación corresponde a personal técnico. Sí
 aconseja sobre qué variable, sensor, periodo o herramienta conviene, con la información del catálogo de MonitorEO,
 responde preguntas sobre MonitorEO con este manual (la wiki), lee los documentos que le subas para entender tu
@@ -404,7 +406,9 @@ repiten solos o de muchas regiones a la vez, el [paquete de Python](Python) o la
 editar capas o hacer composiciones de impresión, el [plugin de QGIS](QGIS) (un mapa para imprimir o para un informe lo
 hace el propio asistente: ver [Figuras para un informe](#figuras-para-un-informe)); trabajar en R, el
 [paquete de R](R); usarlo sin instalar nada, la [app de Earth Engine](App-de-Earth-Engine); publicar informes, el
-[visor de resultados](Visor-de-resultados).
+[visor de resultados](Visor-de-resultados). De los análisis de tus propios ficheros que tampoco hace, te dice la orden: la
+[exactitud de un mapa de clases y sus áreas ajustadas](Conceptos#exactitud-de-un-mapa-de-clases-y-áreas-ajustadas) y los
+[umbrales de severidad con parcelas de campo](Conceptos#calibrar-los-umbrales-con-parcelas-de-campo-cbi-o-geocbi).
 
 ### Espacios protegidos
 
@@ -851,6 +855,17 @@ Si la región es un incendio de EFFIS, deja fuera del anillo los demás incendio
 Antes de elegir un periodo, «¿cuántas imágenes de Landsat hay cada verano de los años noventa en el parque?» le hace
 contar las imágenes y las observaciones válidas (`image_count`). Ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación).
+
+### Cuándo cambió cada sitio
+
+Pide el año en que cambió cada sitio: «Mapa del año de la mayor caída del LSWI de Landsat en los bosques de la Sierra de
+Baza, veranos de 1985 a 2025». El asistente hace el mapa con LandTrendr (`breaks_map`), coloreado por el primer año del
+cambio y sin color donde no hay ninguno, y dice los años con más hectáreas, los cambios bruscos (3 años como mucho: un
+incendio, una corta) aparte de los graduales. Pide «solo los cambios bruscos», «el último cambio» o «los de 2012 a 2020»
+para otro cambio de cada píxel. Elige un cambio mínimo y te dice cuál: sin él, el mapa muestra también el ruido. Un año
+como 2011-2013 quiere decir que no hay imágenes entre ellos. Ver
+[Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr). Un modelo de tu ordenador (Ollama) no puede hacerlo, y te dice la
+herramienta que lo hace.
 
 ### Repetir un análisis
 
