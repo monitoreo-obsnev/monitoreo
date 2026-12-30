@@ -4985,8 +4985,11 @@ class MonitorEODock(QDockWidget):
 		            **self.control_args(region))
 		if self.recovery_direction.currentData():  # by default, that of the first year after the event
 			args['direction'] = self.recovery_direction.currentData()
+		season = args.get('season')
+		if args['step'] == 'annual':  # that of the snow melt-out day, when none is given
+			season = services.season_used(args.get('variable'), args.get('sensor'), season)
 		services.recovery.check(args['step'], args['event'], args.get('start'), args.get('end'),
-		                        args['reference_years'], args['equilibrium'], args.get('season'))
+		                        args['reference_years'], args['equilibrium'], season)
 		return 'recovery_metrics', args
 
 	def run_anomalies(self):

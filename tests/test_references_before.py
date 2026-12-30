@@ -41,7 +41,13 @@ CHECKS = [('annual', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, SUMMER),  # 
           ('annual', FILOMENA, '2017-11-02', '2025-12-31', 3, 0.05, ['11-01', '03-31']),
           ('annual', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, None),
           ('annual', '2020-02-29', '2017-12-01', '2025-12-31', 3, 0.05, ['12-01', '02-28']),  # three whole winters
-          ('monthly', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, None)]
+          ('monthly', FILOMENA, '2017-04-01', '2025-12-31', 4, 0.05, None),
+          ('annual', '2021-12-31', '2018-12-31', '2025-12-31', 3, 0.05, None),  # the 2018 of the reference would be one day
+          ('annual', '2021-12-31', '2018-01-01', '2025-12-31', 3, 0.05, None),
+          ('annual', FILOMENA, '2017-01-08', '2025-12-31', 4, 0.05, None),  # 2017 without its first week
+          ('annual', FILOMENA, '2017-01-01', '2025-12-31', 4, 0.05, []),
+          ('annual', '2021-01-01', '2018-01-01', '2025-12-31', 3, 0.05, None),
+          ('monthly', FILOMENA, '2017-01-08', '2025-12-31', 4, 0.05, None)]
 
 
 def _checked(args):
@@ -53,12 +59,16 @@ def _checked(args):
 
 def test_the_reference_counts_the_complete_seasons():
 	got = [_checked(c) for c in CHECKS]
-	assert [isinstance(x, list) for x in got] == [True, True, False, False, False, True, True, False, False, True, False]
+	assert [isinstance(x, list) for x in got] == [True, True, False, False, False, True, True, False, False, True, False,
+	                                               False, True, False, True, True, True]
 	assert 'the 4 seasons (06-01 to 09-15) before the event' in got[2] and got[2].endswith('start on 2017-06-01 or before')
 	assert got[3].endswith('start on 2016-06-01 or before') and got[4].endswith('start on 2018-06-01 or before')
 	assert got[7].endswith('start on 2017-11-01 or before')
-	assert 'the 4 years before the event (2017-01-08 to 2021-01-08)' in got[8]
-	assert got[8].endswith('start on 2017-01-08 or before')  # the start that works, also without a season
+	assert 'the 4 whole years (2017 to 2020) before the event' in got[8]  # the values of an annual series: calendar years
+	assert got[8].endswith('start on 2017-01-01 or before')
+	assert 'the 4 years before the event (2017-01-08 to 2021-01-08)' in got[10]  # a monthly one: to the day
+	assert got[10].endswith('start on 2017-01-08 or before')
+	assert '(2018 to 2020)' in got[11] and got[11].endswith('start on 2018-01-01 or before')
 
 
 def test_the_start_of_the_error_works():
@@ -71,10 +81,10 @@ def test_the_start_of_the_error_works():
 
 def test_the_seasons_checked_are_those_of_the_reference():
 	"""With the first start that works, the reference has as many whole seasons as years asked."""
-	for season in (SUMMER, ['01-01', '03-31'], ['11-01', '03-31'], ['10-01', '12-31'], ['12-01', '02-28']):
+	for season in (None, SUMMER, ['01-01', '03-31'], ['11-01', '03-31'], ['10-01', '12-31'], ['12-01', '02-28']):
 		for event in (FILOMENA, '2020-02-29', '2021-08-01', '2021-12-31'):
 			ev = dt.date.fromisoformat(event)
-			first = recovery.reference_start(ev, 3, season)
+			first = recovery.reference_start(ev, 3, season, 'annual')
 			dates = [dt.date(y, 7, 1) for y in range(2010, 2024)]
 			pre, _, _ = recovery.annual_masks(dates, ev, 3, season)
 			assert pre.sum() == 3
@@ -418,3 +428,33 @@ def test_the_app_does_the_same():
 		assert text == recovery.control_change_warning(mine, mc, 'ring')
 		changed.append(bool(mine and mine['changed']))
 	assert changed[:4] == [True, False, True, False]
+
+
+# the season that a variable has when none is given -------------------------------------------------------------------
+
+def test_the_melt_out_day_keeps_its_own_season(monkeypatch):
+	"""The snow melt-out day is of January to August without a season: an event of October has the windows of its own year."""
+	monkeypatch.setattr(services.areas, 'need_gdal', lambda: None)
+	monkeypatch.setattr(services.areas, 'region', lambda *a, **k: (_ for _ in ()).throw(RuntimeError('no EE')))
+	assert services.season_used('SMOD', 'Modis', None) == ['01-01', '08-31']
+	assert services.season_used('SMOD', 'Modis', ['03-01', '07-31']) == ['03-01', '07-31']
+	assert services.season_used('NDVI', 'Modis', None) is None and services.season_used(None, None, None) is None
+	args = dict(end='2025-12-31', event='2021-10-01', reference_years=3)
+	for call, more in ((services.recovery_map, {}), (services.recovery_metrics, {'step': 'annual'})):
+		with pytest.raises(RuntimeError, match='no EE'):
+			call({'bbox': [0, 0, 1, 1]}, 'SMOD', 'Modis', '2018-10-01', metric='melt', **args, **more)
+		with pytest.raises(ValueError, match=r'3 seasons \(01-01 to 08-31\).*start on 2019-01-01 or before'):
+			call({'bbox': [0, 0, 1, 1]}, 'SMOD', 'Modis', '2019-02-01', metric='melt', **args, **more)
+		with pytest.raises(ValueError, match='start on 2018-01-01 or before'):
+			call({'bbox': [0, 0, 1, 1]}, 'NDVI', 'Modis', '2018-10-01', **args, **more)
+
+
+@node
+def test_the_app_knows_the_season_of_the_melt_out_day():
+	code = APP.split('process.stdout')[0] + """process.stdout.write(JSON.stringify([mo.seasonUsed({metric: 'melt'}, null),
+	mo.seasonUsed({metric: 'melt'}, ['03-01', '07-31']), mo.seasonUsed({}, null)]));"""
+	run = subprocess.run(['node', '-e', code, GEE], input='{}', capture_output=True, text=True, encoding='utf-8')
+	assert run.returncode == 0, run.stderr[-2000:]
+	assert json.loads(run.stdout) == [['01-01', '08-31'], ['03-01', '07-31'], None]
+	with open(os.path.join(GEE, 'ui.js'), encoding='utf-8') as f:
+		assert 'mo.seasonUsed(' in f.read()

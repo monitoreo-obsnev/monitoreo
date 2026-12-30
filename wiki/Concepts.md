@@ -3245,9 +3245,10 @@ metrics of the post-fire trajectories of [Marcos et al. (2023)](https://doi.org/
   and after it, so it is neither in the reference nor in the first year after the event. In an annual series, the years are their windows (the calendar year, or the season): the year whose
   window holds the event is neither in the reference nor the first year after it, as part of its images are before
   the event and part after it (a summer from 1 July to 30 September and a fire on 22 September: that summer is out;
-  give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference). With a season, the period has
-  to hold `reference_years` complete seasons before the event, not whole years: for an event of January 2021 and the summers
-  from 06-01, a start on 2017-06-01 gives four. If it starts too late, the error says the start that works.
+  give a season that ends before the event, e.g. 07-01 to 09-15, to keep it in the reference). In an annual series, the
+  period has to hold `reference_years` whole calendar years before the event (for an event of January 2021 and 4 years, from
+  2017-01-01: a start in April would leave a part of 2017 in the reference) or, with a season, as many complete seasons: with
+  the summers from 06-01, a start on 2017-06-01 gives four. If it starts too late, the error says the start that works.
 - **Magnitude**: S95, the near-maximum impact ([Marcos et al. 2023](https://doi.org/10.1016/j.rse.2022.113441)): the
   extreme of the first year after the event (the percentile 5 in a drop, the 95 in a rise) minus the reference median,
   so that negative is a decrease. `impact` is the same value; `impact_pct` and `impact_mad`, in % of the median and in

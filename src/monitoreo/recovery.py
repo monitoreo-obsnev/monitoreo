@@ -77,9 +77,9 @@ def check_direction(direction):
 
 def check(step, event, start, end, reference_years=REFERENCE_YEARS, equilibrium=EQUILIBRIUM, season=None):
 	"""(step, event date, reference years, equilibrium) checked, before Earth Engine: ValueError if the step is daily,
-	the event is not a date inside the period, there are not REFERENCE_YEARS before it (with a SEASON, as many complete
-	seasons: reference_start), or a SEASON goes with a monthly or 16-day step (the rest of each year would have no values,
-	filled by interpolation)."""
+	the event is not a date inside the period, there are not REFERENCE_YEARS before it (in an annual series, as many whole
+	calendar years or, with a SEASON, complete seasons: reference_start), or a SEASON goes with a monthly or 16-day step
+	(the rest of each year would have no values, filled by interpolation)."""
 	if step not in STEPS_PER_YEAR:
 		raise ValueError(f'the recovery metrics need a series of step monthly (the best), 16-day or annual, not {step}')
 	if season and step != 'annual':
@@ -102,9 +102,10 @@ def check(step, event, start, end, reference_years=REFERENCE_YEARS, equilibrium=
 		                 'after it')
 	from .composite import check_season
 	season = check_season(season)
-	first = reference_start(ev, reference_years, season)
+	first = reference_start(ev, reference_years, season, step)
 	if first < s:
 		what = (f'seasons ({season[0]} to {season[1]}) before the event' if season else
+		        f'whole years ({first.year} to {first.year + reference_years - 1}) before the event' if step == 'annual' else
 		        f'years before the event ({first} to {ev})')
 		raise ValueError(f'the period starts {s}: the reference needs the {reference_years} {what}: start on {first} or '
 		                 'before')
@@ -133,13 +134,14 @@ def year_window(year, season=None):
 	return a, b + dt.timedelta(days=1)
 
 
-def reference_start(event, reference_years, season=None):
-	"""The first day that the reference of REFERENCE_YEARS before the EVENT needs: the same day so many years before or,
-	with a SEASON, the first day of the first of its seasons (those of annual_masks: they end on the event or before it).
-	The whole years before the event are more than its seasons need: a summer is complete with a period that begins in
-	April."""
+def reference_start(event, reference_years, season=None, step='annual'):
+	"""The first day that the reference of REFERENCE_YEARS before the EVENT needs in a series of STEP: the same day so many
+	years before or, in an annual one, the first day of the first of its years or SEASONs (those of annual_masks: they end
+	on the event or before it). The same day would leave a part of the first calendar year, as a value of its own (one day
+	of 2018 for an event of 31 December 2021), and it is more than the seasons need: a summer is complete with a period
+	that begins in April."""
 	since = add_years(event, -reference_years)
-	if not season:
+	if step != 'annual':
 		return since
 	wins = (year_window(y, season) for y in range(since.year - 1, event.year + 1))
 	return [a for a, b in wins if since < b <= event][-reference_years]

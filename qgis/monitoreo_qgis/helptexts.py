@@ -638,7 +638,7 @@ HELP = {
 		'its mean z. 1.5 by default; 2 for rarer events.</p>' + manual('Concepts#standardized-anomalies'),
 	'recovery_event':
 		'<p>The date of the disturbance (a fire, a frost, an avalanche...), inside the period, with at least the years '
-		'of the reference before it (with a season, as many complete seasons). The time series of the region (the '
+		'of the reference before it (with an annual step, as many whole calendar years or, with a season, complete seasons). The time series of the region (the '
 		'metric and statistic of <b>Time series</b>) '
 		'gives the metrics of Marcos et al. (2023): the reference (median ± MAD of the years before), the impact, and '
 		'the years to the inflection point (DIT), back to the reference interval (RRT) and to the equilibrium (RET: '

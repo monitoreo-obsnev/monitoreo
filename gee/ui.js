@@ -5665,7 +5665,8 @@
 		}
 		if (analysis === 'recovery_metrics') {  // the event, the step and the reference of the recovery (mo.recoveryCheck)
 			var c = mo.recoveryCheck(state.recoveryStep, state.recoveryEvent, state.period[0], state.period[1],
-				state.recoveryRef, state.recoveryEq, state.seasonOn ? state.season : null);
+				state.recoveryRef, state.recoveryEq, state.recoveryStep === 'annual' ?
+					mo.seasonUsed(entry(), state.seasonOn ? state.season : null) : state.seasonOn ? state.season : null);
 			p.event = c[1];
 			p.step = c[0];
 			p.metric = state.stepMetric;
