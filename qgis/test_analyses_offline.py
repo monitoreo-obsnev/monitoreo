@@ -406,7 +406,7 @@ extent = dock.region()
 dock.region_kind.setCurrentIndex(kinds.index('biome'))
 biome = dock.region()
 (w, s, e, n), (lon, lat) = extent['bbox'], biome['biome_at']
-assert biome['within'] == extent and abs(lon - (w + e) / 2) < 1e-9 and abs(lat - (s + n) / 2) < 1e-9, biome
+assert biome['within'] == {'bbox': extent['bbox']} and abs(lon - (w + e) / 2) < 1e-9 and abs(lat - (s + n) / 2) < 1e-9, biome
 assert dock.region_kind.currentText() == 'Biome at the center of the map'
 dock.region_kind.setCurrentIndex(kinds.index('extent'))
 print('region: the biome at the center of the map, within the extent', biome)
