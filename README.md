@@ -192,6 +192,11 @@ Earth Engine app, which gives it its version and date.
 - **QGIS plugin**: The region can have several administrative units, e.g. two municipalities to compare: **Add** puts each one found in the region.
 - **QGIS plugin** (fix): The counts of the searches have their singular ("1 municipality of Spain").
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Results viewer**: The count of images gives the valid observations per pixel over the whole region (`observations_all`) beside those of the pixels with data, which looked like plenty when few pixels had any.
+- **Results viewer** (fix): A comparison of two periods built from its `.parameters.json` credits the data of both periods (Landsat 5, 8 and 9), not only those of the first one (Landsat 5); the anomalies, also those of an earlier reference, and the profiles, those of the right axis.
+- **Results viewer** (fix): A report with a map whose `temporal` is annual or monthly no longer fails with "give index (and sensor), collection and band, or image".
+- **Assistant** (fix): With the page in Spanish, it names the buttons as they are on it («Consultar píxel», «Comparar con»), not in English.
+- **Assistant** (fix): Asked why a result has gaps, it answers with the pixel filters that were on and the notes of the data, instead of guessing a cause.
+- **Assistant** (fix): A call that the model writes wrongly and then corrects no longer shows its internal error; one that it does not correct shows it at the end of the answer.
 
 ### [v0.3.160](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.160) · 2026-12-28 · package 0.3.170
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): Two computations at once with the same burnt area of EFFIS (`effis_id`) no longer fail with «Unterminated object» or «cannot read ... as a vector file».
