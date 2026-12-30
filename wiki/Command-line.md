@@ -25,6 +25,13 @@ of BigQuery and, when one of them has the Resource Manager API enabled, all of t
 without computing: if yours is missing, give it anyway
 ([Earth Engine account](Earth-Engine-account#3-your-project-in-monitoreo)).
 
+In a scheduled task (cron, launchd, the Task Scheduler of Windows), which does not activate the conda environment, call
+its `monitoreo` by its full path: it finds the data of GDAL and PROJ by itself.
+
+```bash
+0 6 1 * * ~/miniforge3/envs/monitoreo/bin/monitoreo image NDVI --sensor Sentinel-2 --region '{"wdpa_id": 389012}' --start 2026-06-01 --end 2026-06-30 --out ~/ndvi.tif
+```
+
 Regions are written as JSON between single quotes (see [Concepts](Concepts#regions)):
 `'{"wdpa_id": 389012}'`, `'{"bbox": [-6.6, 36.8, -6.2, 37.2]}'`, `'{"file": "zonas.gpkg", "name_field": "nombre"}'`.
 A biome of RESOLVE 2017 is `'{"biome_id": 12}'` (from 1 to 14, or 99, Rock and Ice; `monitoreo classes BIOME` lists
