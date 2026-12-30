@@ -125,6 +125,8 @@ COLUMNS = {
 	             'empty with fewer than two years',
 	'n_reference': 'years with data in the reference period',
 	'n_other': 'years with data in the other period',
+	'coverage_reference': 'mean fraction of the pixels of the region with data in the years of the reference period, 0 to 1',
+	'coverage_other': 'mean fraction of the pixels of the region with data in the years of the other period, 0 to 1',
 	'class': 'severity class of the USGS (-2 enhanced regrowth, high; -1 enhanced regrowth, low; 0 unburned; 1 low; '
 	         '2 moderate-low; 3 moderate-high; 4 high)',
 	'dnbr_min': 'lowest dNBR of the class',

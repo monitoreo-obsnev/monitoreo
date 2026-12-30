@@ -46,7 +46,8 @@ TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  #
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
                       ('std_reference', 'SD between years (reference)'), ('std_other', 'SD between years (other)'),
-                      ('n_reference', 'Years of the reference'), ('n_other', 'Years of the other')]
+                      ('n_reference', 'Years of the reference'), ('n_other', 'Years of the other'),
+                      ('coverage_reference', 'Coverage (reference)'), ('coverage_other', 'Coverage (other)')]
 BURN_COLUMNS = [('region', 'Region'), ('label', 'Class (USGS)'), ('dnbr_min', 'dNBR from'), ('dnbr_max', 'dNBR to'),
                 ('ha', 'Hectares')]
 RBR_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('median', 'Median'), ('std', 'Standard deviation'),

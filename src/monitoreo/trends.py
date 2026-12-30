@@ -1093,10 +1093,18 @@ def combined_warning(combined):
 def profile(reference, other):
 	"""Mean of each region and part over the years of the REFERENCE and OTHER periods ([{region, part, year,
 	value}] each), and their standard deviation between the years (sample, n - 1; None with fewer than two):
-	[{region, part, reference, other, difference, std_reference, std_other, n_reference, n_other}]."""
+	[{region, part, reference, other, difference, std_reference, std_other, n_reference, n_other}] and, when the rows
+	have their coverage, coverage_reference and coverage_other: its mean over the years with a value of each period."""
 	def sd(v):
 		m = sum(v) / len(v)
 		return (sum((x - m) ** 2 for x in v) / (len(v) - 1)) ** 0.5 if len(v) > 1 else None
+
+	def covers(rows):
+		acc = {}
+		for r in rows:
+			if r['value'] is not None and r.get('coverage') is not None:
+				acc.setdefault((r['region'], r['part']), []).append(r['coverage'])
+		return {k: sum(v) / len(v) for k, v in acc.items()}
 
 	def means(rows):
 		acc = {}
@@ -1106,6 +1114,7 @@ def profile(reference, other):
 		return {k: (sum(v) / len(v), len(v), sd(v)) for k, v in acc.items()}
 
 	ref, oth = means(reference), means(other)
+	seen = [covers(rows) for rows in (reference, other)] if any('coverage' in r for r in reference + other) else None
 	keys = sorted(set(ref) | set(oth) | {(r['region'], r['part']) for r in reference + other})
 	out = []
 	for region, part in keys:
@@ -1113,7 +1122,8 @@ def profile(reference, other):
 		b, nb, sb = oth.get((region, part), (None, 0, None))
 		out.append({'region': region, 'part': part, 'reference': a, 'other': b,
 		            'difference': None if a is None or b is None else b - a, 'std_reference': sa, 'std_other': sb,
-		            'n_reference': na, 'n_other': nb})
+		            'n_reference': na, 'n_other': nb, **({} if seen is None else {
+			            'coverage_reference': seen[0].get((region, part)), 'coverage_other': seen[1].get((region, part))})})
 	return out
 
 

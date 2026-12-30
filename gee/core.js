@@ -18,10 +18,13 @@ var MonitorEO = (function () {
 		return CATALOG.variables;
 	}
 
+	// catalog.SAME_REFS: the refs of entries that left the catalog because they computed the same as another one
+	var SAME_REFS = {30: 15};
+
 	function byRef(ref) {
-		var entries = variables();
+		var entries = variables(), wanted = SAME_REFS[ref] || Number(ref);
 		for (var i = 0; i < entries.length; i++) {
-			if (entries[i].ref === Number(ref)) return entries[i];
+			if (entries[i].ref === wanted) return entries[i];
 		}
 		throw new Error('no entry with ref ' + ref + ' in the catalog of MonitorEO');
 	}
@@ -1057,8 +1060,12 @@ var MonitorEO = (function () {
 			return snow.not();
 		};
 	}
+	// sensors._modis_lst_quality: the good quality (bits 0-1 = 0), or other quality (1) with an error up to 1 K (bits 6-7 = 0)
 	function lstOf(qc, snowCol) {
-		return {clouds: function (i) { return bits(i.select(qc), 0, 1).eq(0); }, snow: modisSnowOfDay(snowCol, qc)};
+		return {clouds: function (i) {
+			var q = i.select(qc);
+			return bits(q, 0, 1).eq(0).or(bits(q, 0, 1).eq(1).and(bits(q, 6, 7).eq(0)));
+		}, snow: modisSnowOfDay(snowCol, qc)};
 	}
 	var LST = lstOf('QC_Day', 'MODIS/061/MOD10A1');
 	var LST_AQUA = lstOf('QC_Day', 'MODIS/061/MYD10A1');
@@ -3759,6 +3766,41 @@ var MonitorEO = (function () {
 			fillAdvice(s, days.map(function (d) { return bounds[d]; }));
 	}
 
+	// coverage._why_no_data, _low_names, never_whole_warning and low_coverage_warning
+	function whyNoData(s) {
+		var e = entryOf(s), of = e.custom ? {} : filters(e, s.quality);
+		var on = FILTERS.filter(function (f) { return of[f]; });
+		return !on.length ? 'The others have no data in the images (e.g. water, or the edge of the images).' :
+			'The pixel filter' + (on.length > 1 ? 's' : '') + ' (' + on.join(', ') + ') may have removed the others, also under a ' +
+			'clear sky if their quality flag is not good enough, or they have no data in the images (e.g. water, or their edge): ' +
+			'compare with the result without the filters.';
+	}
+	function lowNames(low) {
+		var more = low.length - PART_NAMED;
+		low.sort(function (a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); });
+		return low.slice(0, PART_NAMED).map(function (x) { return pyRound(100 * x[1], 0) + '% of ' + x[0]; }).join(', ') +
+			(more > 0 ? ' and ' + more + ' more region' + (more > 1 ? 's' : '') : '');
+	}
+	function neverWhole(s, best, least, byDefault) {
+		var low = Object.keys(best).map(function (n) { return [n, best[n]]; }).filter(function (x) {
+			return x[1] > 0 && x[1] < (byDefault ? least : LOW_COVERAGE) && (byDefault || x[1] >= (least || 0));
+		});
+		if (low.length) {
+			noteWarning('No step of ' + dataName(entryOf(s)) + ' has data on more than ' + lowNames(low) + ': the values are those ' +
+				'of that part, and may not be those of the whole region' + (byDefault ? ', and the coverage of each step is compared ' +
+				'with it' : '') + '. ' + whyNoData(s));
+		}
+	}
+	function lowCoverageOf(s, rows) {
+		var low = rows.filter(function (r) { return r.coverage > 0 && r.coverage < LOW_COVERAGE; }).map(function (r) {
+			return [r.region, r.coverage];
+		});
+		if (low.length && !isStatic(s) && !masksAreData(s)) {
+			noteWarning(dataName(entryOf(s)) + ' has data only on ' + lowNames(low) + ': the statistics are those of that part, and ' +
+				'may not be those of the whole region. ' + whyNoData(s));
+		}
+	}
+
 	// coverage.seen_in_part: {rows, partial}: the steps of the ROWS of a series of the spec S (with coverage) over STEPS of
 	// STEP whose value is that of a part of their region, without their value (LEFT_OUT: the analyses that compare steps)
 	// or with it, and the warning that names them. partial: [{region, step, label, coverage, n_images, left_out}]
@@ -3767,13 +3809,15 @@ var MonitorEO = (function () {
 		function day(r) { return String(r.date).slice(0, 10); }
 		function none(v) { return v === null || v === undefined; }
 		var covered = rows.filter(function (r) { return !none(r.coverage); });
-		if (!covered.length || least === null || isStatic(s) || (countsOnly(s) && byDefault)) return {rows: rows, partial: []};
+		if (!covered.length || isStatic(s) || (countsOnly(s) && (byDefault || least === null))) return {rows: rows, partial: []};
 		var keep = !leftOut || (byDefault && masksAreData(s, s.metric, stat));
 		var best = {}, ends = {}, images = {}, bounds = {}, empty = {};
 		var names = namesOf(rows), every = [];
 		function name(r) { return names[rows.indexOf(r)]; }
 		names.forEach(function (n) { if (every.indexOf(n) < 0) every.push(n); });
 		covered.forEach(function (r) { best[name(r)] = Math.max(best[name(r)] || 0, r.coverage); });
+		neverWhole(s, best, least, byDefault);
+		if (least === null) return {rows: rows, partial: []};
 		steps.forEach(function (st) { ends[st[0]] = st[1]; });
 		rows.forEach(function (r) {
 			if (!none(r.n_images)) images[day(r)] = Math.max(images[day(r)] || 0, r.n_images);
@@ -3785,14 +3829,6 @@ var MonitorEO = (function () {
 			return empty[day(r)] || (images[day(r)] !== 0 && r.coverage < least * (byDefault ? best[name(r)] : 1) - 1e-9);
 		});
 		var some = found.filter(function (r) { return !none(r.value); });
-		var poor = Object.keys(best).sort().filter(function (n) { return best[n] > 0 && best[n] < least; });
-		poor.sort(function (a, b) { return best[a] - best[b]; });
-		if (poor.length && byDefault) {
-			noteWarning('No step of ' + dataName(entryOf(s)) + ' has data on more than ' + pyRound(100 * best[poor[0]], 0) + '% of ' +
-				poor[0] + (poor.length > 1 ? ' (and as little in ' + (poor.length - 1) + ' more region' + (poor.length > 2 ? 's' : '') +
-				')' : '') + ': its values are those of that part (the water, the clouds, the snow or the edge of the images may take ' +
-				'the rest out), and the coverage of each step is compared with it.');
-		}
 		if (some.length) noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name));
 		var nothing = masksAreData(s, s.metric, stat) ? [] : found.filter(function (r) {
 			return !r.coverage && none(r.value) && !empty[day(r)];
@@ -4778,10 +4814,18 @@ var MonitorEO = (function () {
 
 	// services.region_stats without zones: REGION_STATS (mean, std, cv, min, p5, p50, p95, max) and the number of
 	// pixels of the image VALUE over each feature of REGIONS
-	function regionStats(value, regions, scale, crs, entry, area) {
+	// With the spec S of the map, also total_count, the pixels of each feature that its conditions keep (its coverage)
+	function regionStats(value, regions, scale, crs, entry, area, s) {
 		var red = ee.Reducer.count().combine(ee.Reducer.mean(), '', true).combine(ee.Reducer.stdDev(), '', true)
 			.combine(ee.Reducer.min(), '', true).combine(ee.Reducer.percentile([5, 50, 95]), '', true)
 			.combine(ee.Reducer.max(), '', true);
+		if (s) {
+			var total = (whereMask(s, regions.geometry(), scale) || ee.Image(1)).rename('total');
+			regions = regions.map(function (f) {
+				return ee.Feature(f).set('total_count', total.reduceRegion(withGrid({reducer: red, tileScale: 4, maxPixels: 1e13,
+					geometry: ee.Feature(f).geometry()}, gridArgs(entry, scale, crs, area))).get('count'));
+			});
+		}
 		return ee.Image(value).rename('value').reduceRegions(withGrid({collection: regions, reducer: red, tileScale: 4},
 			gridArgs(entry, scale, crs, area)));
 	}
@@ -4792,9 +4836,11 @@ var MonitorEO = (function () {
 		return features.map(function (f) {
 			var p = f.properties, v = function (k) { return p[k] === undefined ? null : p[k]; };
 			var mean = v('mean'), sd = v('stdDev');
-			return {region: String(p.name), mean: mean, std: sd,
+			var row = {region: String(p.name), mean: mean, std: sd,
 				cv: mean === null || sd === null || mean === 0 ? null : 100 * sd / mean, min: v('min'), p5: v('p5'),
 				p50: v('p50'), p95: v('p95'), max: v('max'), n_pixels: v('count')};  // (as region_stats: none without a count)
+			if (v('total_count') && v('count') !== null) row.coverage = Math.min(v('count') / v('total_count'), 1);
+			return row;
 		});
 	}
 
@@ -6737,6 +6783,19 @@ var MonitorEO = (function () {
 
 	// trends.profile
 	function profile(reference, other) {
+		function none(v) { return v === null || v === undefined; }
+		function covers(rows) {
+			var acc = {};
+			rows.forEach(function (r) {
+				var k = JSON.stringify([r.region, r.part]);
+				if (!none(r.value) && !none(r.coverage)) (acc[k] = acc[k] || []).push(r.coverage);
+			});
+			return function (k) {
+				return acc[k] ? acc[k].reduce(function (a, b) { return a + b; }, 0) / acc[k].length : null;
+			};
+		}
+		var seen = reference.concat(other).some(function (r) { return r.coverage !== undefined; }) ? [covers(reference),
+			covers(other)] : null;
 		function means(rows) {
 			var acc = {};
 			rows.forEach(function (r) {
@@ -6757,9 +6816,14 @@ var MonitorEO = (function () {
 		reference.concat(other).forEach(function (r) { keys[JSON.stringify([r.region, r.part])] = [r.region, r.part]; });
 		var out = Object.keys(keys).map(function (k) {
 			var a = ref[k] || [null, 0, null], b = oth[k] || [null, 0, null];
-			return {region: keys[k][0], part: keys[k][1], reference: a[0], other: b[0],
+			var row = {region: keys[k][0], part: keys[k][1], reference: a[0], other: b[0],
 				difference: a[0] === null || b[0] === null ? null : b[0] - a[0],
 				std_reference: a[2], std_other: b[2], n_reference: a[1], n_other: b[1]};
+			if (seen) {
+				row.coverage_reference = seen[0](k);
+				row.coverage_other = seen[1](k);
+			}
+			return row;
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -9325,7 +9389,7 @@ var MonitorEO = (function () {
 		checkMinYears: checkMinYears, fewYears: fewYears, fewYearsInfo: fewYearsInfo, fewYearsText: fewYearsText, shortTrendText: shortTrendText,
 		MIN_YEARS_MAP: MIN_YEARS_MAP, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
-		regionStats: regionStats, regionStatsRows: regionStatsRows,
+		regionStats: regionStats, regionStatsRows: regionStatsRows, lowCoverageOf: lowCoverageOf,
 		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap,
 		anomalyStart: anomalyStart, anomalyExtended: anomalyExtended, strongestFirst: strongestFirst, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,

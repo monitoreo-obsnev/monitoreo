@@ -946,16 +946,19 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	from . import variable
 	least, default = check_least(min_coverage)
 	covered = [r for r in rows if r.get('coverage') is not None]
-	if not covered or least is None or variable.is_static(spec):
+	if not covered or variable.is_static(spec):
 		return rows, []
 	metric = spec.get('metric')
-	if counts(dict(spec, metrics=None)) and default:
+	if counts(dict(spec, metrics=None)) and (default or least is None):
 		return rows, []
 	keep = not left_out or (default and masks_are_data(spec, metric, stat))
 	name = _names_of(rows)  # of the feature of each row
 	best = {}
 	for r in covered:
 		best[name[id(r)]] = max(best.get(name[id(r)], 0), r['coverage'])
+	never_whole_warning(spec, best, least, default)
+	if least is None:
+		return rows, []
 	end = dict(steps)
 	images = {}
 	for r in rows:
@@ -972,12 +975,6 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	some = [r for r in found if r.get('value') is not None]
 	nothing = [] if masks_are_data(spec, metric, stat) else [r for r in found if not r['coverage'] and r.get('value') is None
 	                                                         and str(r['date'])[:10] not in empty]
-	poor = sorted({n: b for n, b in best.items() if 0 < b < least}.items(), key=lambda x: x[1])
-	if poor and default:
-		_warn(f'No step of {_name_of(spec)} has data on more than {poor[0][1]:.0%} of {poor[0][0]}'
-		      + (f' (and as little in {len(poor) - 1} more region{"s" if len(poor) > 2 else ""})' if len(poor) > 1 else '')
-		      + ': its values are those of that part (the water, the clouds, the snow or the edge of the images may take the rest '
-		      'out), and the coverage of each step is compared with it.', PartialCoverageWarning)
 	if some:
 		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name), PartialCoverageWarning)
 	if nothing:
@@ -988,6 +985,49 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 		return rows, out
 	drop = {id(r) for r in found}
 	return [dict(r, value=None) if id(r) in drop else r for r in rows], out
+
+
+def _why_no_data(spec):
+	"""Why the other pixels of a region may have no data, for the warnings of a small coverage: the pixel filters of SPEC that are
+	on, which also remove pixels under a clear sky (the quality flag of the LST of MODIS), and the water or the edge of the
+	images."""
+	from . import sensors, variable
+	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
+	on = [f for f, yes in sensors.filters(entry, spec.get('quality')).items() if yes] if entry else []
+	if not on:
+		return 'The others have no data in the images (e.g. water, or the edge of the images).'
+	return (f"The pixel filter{'s' if len(on) > 1 else ''} ({', '.join(on)}) may have removed the others, also under a clear sky if "
+	        'their quality flag is not good enough, or they have no data in the images (e.g. water, or their edge): compare with '
+	        'the result without the filters.')
+
+
+def _low_names(low):
+	"""The regions of LOW ([(name, fraction with data)]) in a warning: '11% of Tabernas, 40% of Baza and 2 more regions'."""
+	more = len(low) - PART_NAMED
+	return ', '.join(f'{c:.0%} of {n}' for n, c in low[:PART_NAMED]) + (f" and {more} more region{'s' if more > 1 else ''}" if more > 0 else '')
+
+
+def never_whole_warning(spec, best, least, default):
+	"""Warn of the regions of BEST ({name: the coverage of its best step}) that no step sees whole: under LEAST (DEFAULT: see
+	check_least); with a coverage given, or none, under timeseries.LOW_COVERAGE, unless LEAST leaves all their steps out, which has
+	its own warning."""
+	from . import timeseries
+	top = least if default else timeseries.LOW_COVERAGE
+	low = sorted(((n, c) for n, c in best.items() if 0 < c < top and (default or c >= (least or 0))), key=lambda x: (x[1], x[0]))
+	if low:
+		_warn(f'No step of {_name_of(spec)} has data on more than {_low_names(low)}: the values are those of that part, and may '
+		      f"not be those of the whole region{', and the coverage of each step is compared with it' if default else ''}. "
+		      + _why_no_data(spec), PartialCoverageWarning)
+
+
+def low_coverage_warning(spec, cover):
+	"""Warn of the regions of COVER ([(name, fraction of its pixels with data)]) whose statistics (region_stats) are those of less
+	than timeseries.LOW_COVERAGE of them; not when the mask of the variable is a result (masks_are_data)."""
+	from . import timeseries, variable
+	low = sorted(((n, c) for n, c in cover if c is not None and 0 < c < timeseries.LOW_COVERAGE), key=lambda x: (x[1], x[0]))
+	if low and not variable.is_static(spec) and not masks_are_data(spec):
+		_warn(f'{_name_of(spec)} has data only on {_low_names(low)}: the statistics are those of that part, and may not be those '
+		      f'of the whole region. {_why_no_data(spec)}', PartialCoverageWarning)
 
 
 def _names_of(rows):
