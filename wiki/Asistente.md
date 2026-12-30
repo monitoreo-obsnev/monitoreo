@@ -43,7 +43,8 @@ pensado:
   proyecto comercial de Earth Engine, no uno de uso no comercial como el de la cuenta compartida (ver
   [Cuenta de Earth Engine](Cuenta-de-Earth-Engine#uso-no-comercial-y-uso-comercial)).
 - **El modelo de lenguaje**, por defecto el de MonitorEO: **Claude Sonnet 5.5**, de Anthropic, a través del servidor
-  de MonitorEO (no hace falta cuenta ni clave). Solo recibe el texto de la conversación, que va a Anthropic, que no lo
+  de MonitorEO (no hace falta cuenta ni clave). Recibe el texto de la conversación (con el de
+  tus documentos) y las cifras de las anomalías, la recuperación y los mapas de cambios, y todo ello va a Anthropic, que no lo
   usa para entrenar sus modelos ([sus condiciones](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   Si se acaban los créditos de MonitorEO en Anthropic, responde **Gemini 3.8 Flash**, de Google, que con el nivel de
   pago de su API tampoco usa la conversación para mejorar sus productos ([sus condiciones](https://aistudio.google.com/docs/terms)).
