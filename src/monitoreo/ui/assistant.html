@@ -2244,6 +2244,8 @@ function show(e) {
     addMap(e);
     const card = $('results').querySelector(`article[data-result="${e.id}"]`);
     if (card && !card.querySelector('.tomap')) card.querySelector('details').before(mapButton(e.id));
+  } else if (e.type === 'withdrawn') {  // a call that the model corrects: its error comes at the end if it does not
+    if (running) { running.remove(); running = null; }
   } else if (e.type === 'error') {
     if (running) { running.classList.add('failed'); running.querySelector('.spinner')?.remove(); running = null; }
     notice(e.text, true, true);
@@ -2279,7 +2281,7 @@ async function send(text) {
     return notice('Your message goes as soon as the documents are read.');
   }
   try {
-    await api('/api/chat', {text});  // the events of the answer come by follow
+    await api('/api/chat', {text, lang: uiLang});  // the events of the answer come by follow
     $('text').value = '';
   } catch (e) { notice(e.message, true); }
   $('text').focus();

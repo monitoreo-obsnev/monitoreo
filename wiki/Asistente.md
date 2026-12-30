@@ -6,7 +6,7 @@ El asistente es una forma más sencilla de usar el [servidor MCP](MCP): un chat 
 ordenador, con el modelo de lenguaje de MonitorEO, **Claude Sonnet 5.5** de Anthropic, que funciona en la nube a
 través de MonitorEO, sin instalar nada ni tener cuenta ni clave; o, si lo prefieres, con un modelo abierto que funciona
 en tu propio ordenador (con [Ollama](https://ollama.com)), que responde peor (ver [Qué modelo](#qué-modelo)). Le pides en lenguaje natural lo que quieres calcular, por ejemplo *"Serie mensual del NDVI en el
-Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Con la ventana en español, los títulos de los resultados y sus tablas también están en español. El informe tiene su propio idioma: ver [Informe](#informe). El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
+Parque Nacional de Doñana en 2024"*. Los textos de la ventana pueden estar en español o en inglés: elígelo en la lista de idioma de arriba a la derecha (**English** / **Español**), que se recuerda para la próxima vez (por defecto, el idioma de tu navegador). Puedes escribir en español o en inglés: el asistente responde en el idioma de cada pregunta. Con la ventana en español, los títulos de los resultados y sus tablas también están en español, y el asistente nombra los botones como los ves (**Consultar píxel**, **Comparar con**, **Crear informe**); este manual los nombra en inglés (**Query pixel**, **Compare with**, **Create report**). El informe tiene su propio idioma: ver [Informe](#informe). El asistente busca el área, elige la variable y el sensor, lanza el cálculo,
 muestra los mapas de Earth Engine (pinchando en un píxel, su valor y su serie temporal) y reúne los resultados en un
 informe para imprimir o guardar en PDF.
 
@@ -16,7 +16,8 @@ describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperaci
 cambios (sus episodios, S95, RRT, hectáreas por año...) son la excepción: se muestran y van al informe como los demás, y
 al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay. De los pasos de una serie que solo
 ven una parte de la región, al modelo le llegan el número de imágenes y los satélites, para que responda si un año es
-fiable sin adivinarlos. De un mapa de tendencia se le dice qué píxeles
+fiable sin adivinarlos. Si el resultado tiene avisos o pasos así, le llegan también los filtros de píxel que se aplicaron
+y las notas de sus datos, para que explique los huecos con ellos y no con una suposición sobre el lugar. De un mapa de tendencia se le dice qué píxeles
 muestra y, si ninguno es significativo, el aviso que lo dice. Si se lo pides, responde que la interpretación corresponde a personal técnico. Sí
 aconseja sobre qué variable, sensor, periodo o herramienta conviene, con la información del catálogo de MonitorEO,
 responde preguntas sobre MonitorEO con este manual (la wiki), lee los documentos que le subas para entender tu
@@ -619,6 +620,10 @@ terminaron, un aviso (⚠) bajo el resultado (o bajo el aviso de una exportació
 datos, y el modelo te lo cuenta (**Warnings** en **How it is computed**); un periodo que termina antes de la primera
 imagen, cae entre Landsat 5 y Landsat 8 o empieza después de hoy es un error con las fechas de los datos (ver
 [Conceptos](Conceptos#las-fechas-de-los-datos)).
+
+Si el modelo escribe mal un cálculo (por ejemplo, un argumento que no existe) y lo corrige en la misma respuesta, solo ves
+el cálculo bueno. Si no lo corrige, el error sale al final de la respuesta; los errores de Earth Engine salen siempre, en
+cuanto ocurren.
 
 ### Mapas
 

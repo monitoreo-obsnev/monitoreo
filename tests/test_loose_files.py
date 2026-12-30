@@ -151,3 +151,40 @@ def test_a_photo_with_its_title_has_no_parameters_to_warn_of(tmp_path):
 	with warnings.catch_warnings():
 		warnings.simplefilter('error')
 		list(publish._items({'results': [{'file': str(photo), 'title': 'The slope in 2022'}]}, str(tmp_path), [], None))
+
+
+ALBEDO = {'region': REGION, 'variable': 'ALBEDO', 'sensor': 'Landsat', 'start': '1985-06-15', 'end': '1994-09-15',
+          'other_start': '2015-06-15', 'other_end': '2024-09-15', 'season': ['06-15', '09-15'], 'metric': 'mean'}
+
+
+@pytest.mark.parametrize('tool', ['download_comparison', 'compare_series'])
+def test_a_comparison_credits_the_data_of_both_periods(tool):
+	"""The map of 1985-1994 and 2015-2024 credited only Landsat 5 (daily check of 2026-12-30)."""
+	said = publish._result_of(tool, ALBEDO, 'x.tif')['data_source']
+	assert all(f'LANDSAT/{c}/C02/T1_L2' in said for c in ('LT05', 'LC08', 'LC09')) and 'LE07' not in said, said
+	one = publish._result_of(tool, dict(ALBEDO, other_start='1995-06-15', other_end='1998-09-15'), 'x.tif')['data_source']
+	assert 'LT05' in one and 'LC08' not in one  # the same satellite: once
+	# the conditions of the pixels are those of the reference period
+	where = [{'variable': 'NDVI', 'sensor': 'Landsat', 'min': 0.2}]
+	both = publish._result_of(tool, dict(ALBEDO, where=where), 'x.tif')['data_source']
+	assert 'LT05' in both and 'LC09' in both
+
+
+def test_the_other_data_of_a_series_are_credited_too():
+	args = {'region': REGION, 'variable': 'NDVI', 'sensor': 'Landsat', 'start': '2015-01-01', 'end': '2024-12-31'}
+	said = publish._result_of('anomalies', dict(args, reference=['1990-01-01', '2010-12-31']), 'x.tif')['data_source']
+	assert 'LT05' in said and 'LC08' in said
+	assert 'LT05' not in publish._result_of('anomalies', args, 'x.tif')['data_source']
+	right = dict(args, doy=True, other_variable='SCF', other_sensor='Modis')
+	said = publish._result_of('time_series', right, 'x.tif')['data_source']
+	assert 'LC08' in said and 'MODIS/061/MOD10A1' in said
+
+
+def test_the_ramp_of_a_map_of_the_years():
+	"""«variable {...}: give index (and sensor)...»: a report failed with any map whose temporal is annual."""
+	entry = publish._entry('ALBEDO', 'Landsat')
+	assert publish._ramped(0.1, 0.4, entry, dict(ALBEDO, temporal='annual'))['type'] == 'continuous'
+	chl = publish._entry('Chl-a', 'Modis')
+	args = {'variable': 'Chl-a', 'sensor': 'Modis', 'metric': 'mean', 'temporal': 'annual'}
+	assert publish._ramped(0.05, 20, chl, args).get('log')  # and its spread between the years, on a linear scale
+	assert not publish._ramped(0.05, 20, chl, dict(args, interannual='std')).get('log')

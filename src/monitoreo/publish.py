@@ -535,10 +535,35 @@ def _result_of(tool, args, path):
 				out['unit'] = unit
 			if tool in ('time_series', 'transect') and not is_profile(tool, args):
 				out['ylabel'] = services._ylabel(spec, stat)
+			_note_more_data(args, given, own)
 			out['data_source'] = notes.source()
 	except (ValueError, KeyError, TypeError) as e:
 		warnings.warn(NoParametersWarning(f'{os.path.basename(path)}: its unit and its data are not said: {e}'), stacklevel=2)
 	return out
+
+
+def _note_more_data(args, given, own):
+	"""Note (coverage.used) the other data of the values of a call with ARGS, besides those of GIVEN (the arguments of
+	make_spec: its variable between start and end), as its service does: the other period of a comparison, whose satellites
+	may not be those of the reference (Landsat 5; 8 and 9), the reference of the anomalies that begins before the series,
+	and the variable of the right axis. OWN: the parameters of its tool."""
+	from . import services
+	from .variable import pin_where
+
+	def note(**period):
+		services.make_spec(**{k: v for k, v in dict(given, **period).items() if v is not None})
+	if 'other_start' in own and args.get('other_start') and args.get('other_end'):
+		note(start=args['other_start'], end=args['other_end'],  # its conditions, those of the reference period
+		     where=pin_where(given.get('where'), given.get('start'), given.get('end')))
+	first = (_list(args.get('reference')) or [None])[0] if 'reference' in own else None
+	if first and given.get('start') and str(first) < str(given['start']):
+		note(start=str(first))
+	name = args.get('other_variable') if 'other_variable' in own else None
+	if name:
+		sensor, collection = args.get('other_sensor') or given.get('sensor'), args.get('other_collection')
+		services._other_spec(name, sensor, given.get('start'), given.get('end'), args.get('other_metric') or
+		                     services.only_metric(name, sensor, collection) or 'mean', given.get('season'),
+		                     given.get('quality'), given, collection)
 
 
 def _items(spec, base, folders, log):
@@ -1063,7 +1088,8 @@ def _ramped(lo, hi, entry, args=None):
 	('log') in a wide range of a variable that has it (maps.is_log); not the spread of its values (ARGS)."""
 	from . import services
 	legend = _continuous(lo, hi, maps.ramp(entry))
-	if services.spread(args or {}):
+	# the arguments of a tool name the variable, and a spec its index
+	if services.spread(dict(args or {}, **({'index': entry['index'], 'sensor': entry['sensor']} if entry else {}))):
 		return legend
 	colours, log = maps.ramp_between(entry, legend['min'], legend['max'])
 	return dict(legend, palette=_hex(colours), log=True) if log else legend
