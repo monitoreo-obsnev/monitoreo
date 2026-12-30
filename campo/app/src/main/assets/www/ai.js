@@ -568,7 +568,27 @@
   var running = null; // {stopped} of the answer that runs
   var charts = [], urls = [];
 
-  function md(text) {  // the little markdown of the answers: bold, italics, lists, line breaks
+  function mdCells(line) {  // the cells of a row of a Markdown table (\| is a bar inside a cell)
+    return line.replace(/\\\|/g, '\u0000').trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(function (c) {
+      return c.replace(/\u0000/g, '|').trim();
+    });
+  }
+  function mdTable(lines, i) {  // the table that begins at the line I of LINES (escaped already): {html, next}, or null
+    var rule = lines[i + 1] || '';
+    if (lines[i].indexOf('|') < 0 || !/^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(rule)) return null;
+    var head = mdCells(lines[i]), dashes = mdCells(rule), next = i + 2, body = '';
+    if (dashes.length !== head.length) return null;
+    function row(tag, cells) {
+      return '<tr>' + head.map(function (_, k) {
+        var a = /^:-+:$/.test(dashes[k]) ? 'center' : /-:$/.test(dashes[k]) ? 'right' : 'left';
+        return '<' + tag + ' style="text-align:' + a + '">' + (cells[k] || '') + '</' + tag + '>';
+      }).join('') + '</tr>';
+    }
+    for (; next < lines.length && lines[next].indexOf('|') >= 0; next++) body += row('td', mdCells(lines[next]));
+    return {html: '<div class="md-table"><table><thead>' + row('th', head) + '</thead><tbody>' + body +
+      '</tbody></table></div>', next: next};
+  }
+  function md(text) {  // the little markdown of the answers: bold, italics, lists, tables, line breaks
     var h = esc(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])\*([^*\n]+)\*/g, '$1<i>$2</i>')
       .replace(/`([^`]+)`/g, '<code>$1</code>');
     return h.split(/\n{2,}/).map(function (para) {
@@ -576,7 +596,14 @@
       if (lines.every(function (l) { return /^\s*([-*•]|\d+[.)])\s+/.test(l); })) {
         return '<ul>' + lines.map(function (l) { return '<li>' + l.replace(/^\s*([-*•]|\d+[.)])\s+/, '') + '</li>'; }).join('') + '</ul>';
       }
-      return '<p>' + lines.join('<br>') + '</p>';
+      var out = '', loose = [];
+      function flush() { if (loose.length) out += '<p>' + loose.join('<br>') + '</p>'; loose = []; }
+      for (var i = 0; i < lines.length;) {
+        var found = mdTable(lines, i);
+        if (found) { flush(); out += found.html; i = found.next; } else loose.push(lines[i++]);
+      }
+      flush();
+      return out;
     }).join('');
   }
   function add(cls, html) {

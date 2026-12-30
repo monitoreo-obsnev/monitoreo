@@ -1243,6 +1243,18 @@ def _sea_text(code, names):
 	return f'{name} (IHO sea area, Marine Regions)' if name else f'Sea {code} (IHO sea area, Marine Regions)'
 
 
+def _named_text(region, text):
+	"""TEXT, the outline of a box or a point, after the name of its REGION, if it has one: «Casa de Campo: rectangle of
+	longitude...»."""
+	name = region.get('name')
+	return f'{str(name).strip()}: {text[0].lower()}{text[1:]}' if name not in (None, '') else text
+
+
+def _box_text(box):
+	w, s, e, n = (_coord(x) for x in box)
+	return f'Rectangle of longitude {w} to {e} and latitude {s} to {n}'
+
+
 def _region_text(region, names):
 	if 'wdpa_id' in region:
 		ids = region['wdpa_id'] if isinstance(region['wdpa_id'], list) else [region['wdpa_id']]
@@ -1256,14 +1268,14 @@ def _region_text(region, names):
 		                 for i in _codes(region['ecoregion_id']))
 	if 'ecoregion_at' in region:
 		lon, lat = region['ecoregion_at']
-		return f'Ecoregion of the point {_num(lat)}, {_num(lon)} (lat., lon.)'
+		return f'Ecoregion of the point {_coord(lat)}, {_coord(lon)} (lat., lon.)'
 	if 'biome_id' in region:
 		return '; '.join(f'{areas.biome_name(c)} (biome {c} of RESOLVE Ecoregions 2017)'
 		                 if areas.biome_name(c) else f'Biome {c} of RESOLVE Ecoregions 2017'
 		                 for c in _codes(region['biome_id']))
 	if 'biome_at' in region:
 		lon, lat = region['biome_at']
-		return f'Biome of the point {_num(lat)}, {_num(lon)} (lat., lon.)'
+		return f'Biome of the point {_coord(lat)}, {_coord(lon)} (lat., lon.)'
 	if 'country' in region:
 		codes = region['country'] if isinstance(region['country'], list) else [region['country']]
 		return '; '.join(f"{names.get(f'country:{str(c).upper()}', str(c).upper())} (country, FAO GAUL 2025)"
@@ -1278,28 +1290,29 @@ def _region_text(region, names):
 		return '; '.join(_municipality_text(str(c).strip().zfill(5), names) for c in _codes(region['admin3']))
 	if 'island_at' in region:
 		lon, lat = region['island_at']
-		return f'Island at the point {_num(lat)}, {_num(lon)} (lat., lon.)'
+		return f'Island at the point {_coord(lat)}, {_coord(lon)} (lat., lon.)'
 	if 'sea' in region:
 		return '; '.join(_sea_text(c, names) for c in _sea_codes(region['sea']))
 	if 'sea_at' in region:
 		lon, lat = region['sea_at']
-		return f'Sea at the point {_num(lat)}, {_num(lon)} (lat., lon.; IHO sea areas, Marine Regions)'
+		return f'Sea at the point {_coord(lat)}, {_coord(lon)} (lat., lon.; IHO sea areas, Marine Regions)'
 	if 'basin_id' in region or 'basin_at' in region:
 		up = ', with every basin upstream' if region.get('upstream') else ''
 		if 'basin_at' in region:
 			lon, lat = region['basin_at']
-			return (f"Watershed of level {areas.basin_level(region.get('level'))} of HydroBASINS at the point {_num(lat)}, {_num(lon)} "
+			return (f"Watershed of level {areas.basin_level(region.get('level'))} of HydroBASINS at the point {_coord(lat)}, {_coord(lon)} "
 			        f'(lat., lon.){up}')
 		return '; '.join(f'Watershed {c} of HydroBASINS{up}' for c in areas.basin_ids(region['basin_id']))
 	if 'bbox' in region:
-		w, s, e, n = region['bbox']
-		return f'Rectangle of longitude {_num(w)} to {_num(e)} and latitude {_num(s)} to {_num(n)}'
+		return _named_text(region, _box_text(region['bbox']))
+	if region.get('boxes') is not None:
+		return '; '.join(_named_text({'name': name}, _box_text(box)) for name, box in region['boxes'].items())
 	if 'point' in region:
 		lon, lat = region['point']
 		where = f"{lat:.5f}, {lon:.5f}"
 		if not region.get('buffer'):
-			return f'Pixel at {where} (lat., lon.)'
-		return f"Circle of {_num(region['buffer'])} m radius at {where} (lat., lon.)"
+			return _named_text(region, f'Pixel at {where} (lat., lon.)')
+		return _named_text(region, f"Circle of {_num(region['buffer'])} m radius at {where} (lat., lon.)")
 	if any(region.get(k) is not None for k in perimeters.KEYS):  # official perimeters (EMS, EFFIS, WFS, the web)
 		return perimeters.text(region)
 	if 'file' in region:
@@ -1617,7 +1630,7 @@ def view_facts(item):
 	if not view:
 		return []
 	w, s, e, n = view['bounds']
-	return [('Map view', f'longitude {_num(w)} to {_num(e)}, latitude {_num(s)} to {_num(n)}'),
+	return [('Map view', f'longitude {_coord(w)} to {_coord(e)}, latitude {_coord(s)} to {_coord(n)}'),
 	        ('Base map', (BASEMAPS.get(view.get('base')) or BASEMAPS['osm'])['name'])]
 
 
@@ -1743,6 +1756,11 @@ def _num(v, digits=4):
 	if isinstance(v, float):
 		return '0' if v == 0 else f'{v:.{digits}g}'
 	return str(v)
+
+
+def _coord(v):
+	"""A longitude or a latitude in degrees to 5 decimals (about 1 m), without the zeros at its end: 40.405, -3."""
+	return f'{round(float(v), 5) + 0:.5f}'.rstrip('0').rstrip('.')
 
 
 def _numeric(s):

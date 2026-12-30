@@ -11,6 +11,7 @@
 \alias{mo_basin}
 \alias{mo_sea}
 \alias{mo_bbox}
+\alias{mo_boxes}
 \alias{mo_point}
 \alias{mo_geojson}
 \title{Regions of MonitorEO}
@@ -31,9 +32,11 @@ mo_basin(id = NULL, lon = NULL, lat = NULL, level = NULL, upstream = FALSE)
 
 mo_sea(id = NULL, lon = NULL, lat = NULL)
 
-mo_bbox(west, south, east, north)
+mo_bbox(west, south, east, north, name = NULL)
 
-mo_point(lon, lat, buffer = 0)
+mo_boxes(...)
+
+mo_point(lon, lat, buffer = 0, name = NULL)
 
 mo_geojson(geojson, name_field = NULL)
 }
@@ -60,6 +63,10 @@ watershed delineated on a DEM (HydroBASINS comes from a DEM of about 450 m).}
 
 \item{west, south, east, north}{limits of the box (degrees).}
 
+\item{name}{the name of the box or of the point in the tables, the charts and the files (default "bbox", "point").}
+
+\item{...}{for \code{mo_boxes()}: the boxes, each \code{c(west, south, east, north)} in degrees with its name.}
+
 \item{buffer}{radius of the circle around the point, in metres (0: the pixel at the point).}
 
 \item{geojson}{a GeoJSON geometry, Feature or FeatureCollection (text or a list).}
@@ -75,7 +82,8 @@ by ID or by a point (\code{mo_ecoregion()}), biomes of RESOLVE 2017 by code or b
 union of their ecoregions, a feature per biome), countries (\code{mo_country()}) and their administrative units of
 FAO GAUL 2025 (\code{mo_admin()}), the island at a point (\code{mo_island()}), watersheds of HydroBASINS by
 HYBAS_ID or by a point (\code{mo_basin()}, with every basin upstream with \code{upstream = TRUE}), oceans and seas by MRGID or name, or the
-sea at a point (\code{mo_sea()}, the sea areas of the IHO: \code{mo_seas()}), a box (\code{mo_bbox()}), a
+sea at a point (\code{mo_sea()}, the sea areas of the IHO: \code{mo_seas()}), a box (\code{mo_bbox()}), several boxes with their
+names (\code{mo_boxes()}, e.g. an affected area and its control), a
 point or a circle around it (\code{mo_point()}), GeoJSON (\code{mo_geojson()}) or an sf object
 (\code{mo_sf()}). Several features give a result per feature. A whole biome spans continents: give it
 \code{within} another region (only its part inside it is kept), or use MODIS or the climate at an annual step. The
@@ -94,6 +102,8 @@ mo_sea(3324)               # the Alboran Sea: mo_seas("alboran")
 mo_sea("Alboran Sea")
 mo_sea(lon = -2.5, lat = 36)
 mo_bbox(-3.6, 36.9, -3.0, 37.2)
+mo_bbox(-3.77, 40.405, -3.72, 40.435, name = "Casa de Campo")
+mo_boxes("Casa de Campo" = c(-3.77, 40.405, -3.72, 40.435), Coca = c(-4.55, 41.2, -4.5, 41.24))
 mo_point(-3.4, 37.05, buffer = 1000)
 }
 \references{

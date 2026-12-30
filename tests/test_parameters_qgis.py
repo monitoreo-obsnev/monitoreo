@@ -721,6 +721,14 @@ def test_the_regions_of_the_panel(plugin):
 	assert kind({'geojson': fc}) == ('layer', (fc, None))
 	assert kind({'geojson': json.dumps(fc['features'][0]['geometry']), 'name_field': 'NAME'})[0] == 'layer'
 	assert kind({'bbox': [1, 2, 3, 4]}) == ('extent', [1.0, 2.0, 3.0, 4.0])
+	# with a name of its own, or several boxes with theirs (issue 476): a layer, whose features have those names
+	assert kind({'bbox': [1, 2, 3, 4], 'name': plugin.dock.EXTENT_NAME}) == ('extent', [1.0, 2.0, 3.0, 4.0])
+	for region, names in (({'bbox': [1, 2, 3, 4], 'name': 'Coca'}, ['Coca']),
+	                      ({'boxes': {'Casa de Campo': [1, 2, 3, 4], 'Coca': [5, 6, 7, 8]}}, ['Casa de Campo', 'Coca'])):
+		what, (layer, field) = kind(region)
+		assert what == 'layer' and field is None and [f['properties']['name'] for f in layer['features']] == names
+		assert layer['features'][0]['geometry']['coordinates'] == [[[1, 2], [3, 2], [3, 4], [1, 4], [1, 2]]]
+	assert kind({'boxes': {'Coca': [1, 2]}})[0] is None and 'Coca' in kind({'boxes': {'Coca': [1, 2]}})[1]
 	assert kind({'wdpa_id': 555588816}) == kind({'wdpa_id': [555588816]}) == ('wdpa', 555588816)
 	assert kind({'admin2': 141938}) == ('admin', (2, 141938)) and kind({'country': 'esp'}) == ('country', 'ESP')
 	# a municipality of Spain (level 3): its code of the INE, with its zeros, checked in the index of the package

@@ -1491,7 +1491,8 @@ these keys:
 | The sea of a point | `{'sea_at': [-2.5, 36.0]}` | `mo_sea(lon = -2.5, lat = 36)` | Sea at the center of the map |
 | A watershed of [HydroBASINS](https://doi.org/10.1002/hyp.9740) (HydroSHEDS) by its HYBAS_ID; with `upstream`, the whole watershed upstream of it | `{'basin_id': 2080703400}` or a list (of one level), and `'upstream': True` | `mo_basin(2080703400, upstream = TRUE)` | – |
 | The watershed of HydroBASINS of a level (1, coarse, to 12, detailed) at a point | `{'basin_at': [-3.6, 37.1], 'level': 8}` (and `'upstream': True`) | `mo_basin(lon = -3.6, lat = 37.1, level = 8)` | – |
-| Rectangle (degrees) | `{'bbox': [-3.6, 36.9, -2.6, 37.3]}` (west, south, east, north) | `mo_bbox(-3.6, 36.9, -2.6, 37.3)` | Map extent |
+| Rectangle (degrees) | `{'bbox': [-3.6, 36.9, -2.6, 37.3]}` (west, south, east, north; and `name`) | `mo_bbox(-3.6, 36.9, -2.6, 37.3)` | Map extent |
+| Several rectangles, each with its name | `{'boxes': {'Casa de Campo': [-3.77, 40.405, -3.72, 40.435], 'Coca': [-4.55, 41.2, -4.5, 41.24]}}` | `mo_boxes("Casa de Campo" = c(-3.77, 40.405, -3.72, 40.435), Coca = c(-4.55, 41.2, -4.5, 41.24))` | A layer with the rectangles |
 | Point, with a buffer in meters | `{'point': [-3.31, 37.05], 'buffer': 500}` | `mo_point(-3.31, 37.05, 500)` | – |
 | GeoJSON (geometry, Feature or FeatureCollection) | `{'geojson': ..., 'name_field': 'name'}` | `mo_geojson(...)` | – |
 | Vector file (GeoPackage, shapefile...) | `{'file': 'zones.gpkg', 'name_field': 'name'}` (and `layer`) | `mo_sf(sf::st_read("zones.gpkg"), "name")` | Layer (selected features or all) |
@@ -1505,6 +1506,13 @@ With any of them, `within` keeps only its part inside another region
 
 - **Several polygons give several time series**: one per protected area, ecoregion, biome or feature, with its name
   (from `name_field`, or from the field `name` or `NAME`).
+- **The name of a rectangle or a point** is `bbox` or `point` in the tables, the charts and the files. Give it its own
+  with `name`: `{'bbox': [-3.77, 40.405, -3.72, 40.435], 'name': 'Casa de Campo'}` (in R, `mo_bbox(..., name = "Casa de
+  Campo")`).
+- **To compare areas, ask for them in one region** (`boxes`, a list of IDs or a layer): all of them are then computed
+  with the same pixel size. Computed one by one without `scale`, each area has the pixel that suits its size (e.g. 10 m
+  and 20 m), and part of their difference may come from the pixel. In `recovery_metrics`, an affected area and its
+  control may be two boxes: `affected='Casa de Campo', control='Coca'`.
 - **The WDPA ID** (`SITE_ID`) is looked up by name: `find_protected_areas('Doñana')` in Python and MCP,
   `mo_protected_areas("Doñana")` in R, `monitoreo parks Doñana` or the **Search** button of QGIS. The same name usually
   has several designations (national park, natural park, SAC, SPA...) with different boundaries. Some examples:

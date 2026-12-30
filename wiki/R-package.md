@@ -103,7 +103,9 @@ sn <- mo_wdpa(389011)                          # one or several protected areas:
 mo_ecoregion(793)                              # ecoregion by ID, or mo_ecoregion(lon = -3.3, lat = 37.1)
 mo_biome(12)                                   # RESOLVE biome by its code, or mo_biome(lon = -3.3, lat = 37.1)
 mo_biome(12, within = mo_country("ESP"))       # only its part within another region
-mo_bbox(-3.6, 36.9, -2.6, 37.3)                # west, south, east, north
+mo_bbox(-3.6, 36.9, -2.6, 37.3)                # west, south, east, north (and name = "...", its name)
+mo_boxes("Casa de Campo" = c(-3.77, 40.405, -3.72, 40.435),   # several rectangles, each with its name
+         Coca = c(-4.55, 41.2, -4.5, 41.24))
 mo_seas("alboran")                             # oceans and seas by English name, without Earth Engine (MRGID 3324)
 alboran <- mo_sea(3324)                        # an ocean or sea by its MRGID, or mo_sea("Alboran Sea")
 mo_sea(lon = -2.5, lat = 36)                   # the sea at a point
@@ -660,7 +662,7 @@ x <- mo_run_parameters(p, csv = "ndvi_landsat.csv")
 | `mo_seas()` | Search oceans and seas (the sea areas of the IHO, Marine Regions) by their English name, with their MRGID, without Earth Engine ([more](Concepts#oceans-and-seas)) |
 | `mo_burnt_areas()` | Burnt areas of EFFIS in a region (from 2016) or a country (from 2000), the largest first ([official perimeters](Concepts#official-perimeters)) |
 | `mo_ems()`, `mo_effis()`, `mo_wfs()`, `mo_url()` | Official perimeters as regions: an activation of Copernicus EMS, burnt areas of EFFIS, a layer of a WFS, a vector file on the web |
-| `mo_wdpa()`, `mo_ecoregion()`, `mo_biome()`, `mo_country()`, `mo_admin()`, `mo_island()`, `mo_basin()`, `mo_sea()`, `mo_bbox()`, `mo_point()`, `mo_geojson()`, `mo_sf()` | Regions (a biome, also only within another region: `mo_biome(12, within = mo_country("ESP"))`; an ocean or sea by its MRGID or name, or the sea at a point: `mo_sea(3324)`, `mo_sea(lon = -2.5, lat = 36)`) |
+| `mo_wdpa()`, `mo_ecoregion()`, `mo_biome()`, `mo_country()`, `mo_admin()`, `mo_island()`, `mo_basin()`, `mo_sea()`, `mo_bbox()`, `mo_boxes()`, `mo_point()`, `mo_geojson()`, `mo_sf()` | Regions (a biome, also only within another region: `mo_biome(12, within = mo_country("ESP"))`; an ocean or sea by its MRGID or name, or the sea at a point: `mo_sea(3324)`, `mo_sea(lon = -2.5, lat = 36)`) |
 | `mo_time_series()`, `mo_plot()` | Time series and its chart (with `doy`, a line per year, or the seasonal profile of one or two variables on two y axes) |
 | `mo_map_layer()`, `mo_leaflet()`, `mo_image()` | Maps: tiles, leaflet (one or several maps) and rgee (with `rgb = TRUE`, the true colour) |
 | `mo_rgb_map()`, `mo_download_rgb()` | True colour of the images of a map: tiles and GeoTIFF ([more](Concepts#true-colour-rgb-of-the-images)) |

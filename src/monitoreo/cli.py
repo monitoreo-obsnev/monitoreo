@@ -139,7 +139,8 @@ MRGID: monitoreo seas finds them), '{"sea_at": [-2.5, 36]}' (the sea at a point)
 biome of RESOLVE Ecoregions 2017 at a point; by its code, 1 to 14 or 99, '{"biome_id": 12}': monitoreo classes BIOME
 lists them), '{"basin_id": 2080703400, "upstream": true}' or '{"basin_at": [-3.6, 37.1], "level": 8}' (a watershed of
 HydroBASINS, with every basin upstream of it with "upstream": true; its outlet is that of the basin, not the point:
-for the watershed of a gauge use level 12; borders of a DEM of about 450 m), '{"bbox": [-3.5, 37, -3, 37.2]}' or an official perimeter, downloaded once: '{"ems": "EMSR375"}' (the
+for the watershed of a gauge use level 12; borders of a DEM of about 450 m), '{"bbox": [-3.77, 40.405, -3.72, 40.435], "name": "Casa de Campo"}' (a box, its name optional), '{"boxes": {"Casa de Campo":
+[-3.77, 40.405, -3.72, 40.435], "Coca": [-4.55, 41.2, -4.5, 41.24]}}' (several boxes, each with its name) or an official perimeter, downloaded once: '{"ems": "EMSR375"}' (the
 observed event of an activation of Copernicus EMS), '{"effis_id": 17545}' (a burnt area of EFFIS: monitoreo burnt
 finds them), '{"wfs": URL, "layer": "BDG:ardida_2022"}' (a layer of a WFS) or '{"url": URL}' (a vector file on the
 web); any region takes "within", another region, to keep only its part

@@ -5,7 +5,7 @@ computes exactly the same. A variable is given by its name in the catalog of Mon
 sensor='Sentinel-2'; see list_variables) or by an Earth Engine source (collection= and band=, or image= and band=;
 several bands, band=['aet', 'def'], are combined on each pixel with band_reducer='sum' or 'mean': see make_spec).
 A region is a dictionary (see areas.region): {'wdpa_id': 555513}, {'ecoregion_id': 793}, {'biome_id': 12} (a biome of
-RESOLVE Ecoregions 2017), {'bbox': [w, s, e, n]}, {'point': [lon, lat], 'buffer': 1000}, {'geojson': ...} or {'file':
+RESOLVE Ecoregions 2017), {'bbox': [w, s, e, n], 'name': 'Casa de Campo'} (or several, {'boxes': {name: [w, s, e, n]}}), {'point': [lon, lat], 'buffer': 1000}, {'geojson': ...} or {'file':
 'area.gpkg'}; with within, only its part inside another region: {'biome_at': [lon, lat], 'within': {'country': 'ESP'}}.
 
 Besides time series, maps and statistics, the variables are downloaded as GeoTIFFs: one map (download_image, or

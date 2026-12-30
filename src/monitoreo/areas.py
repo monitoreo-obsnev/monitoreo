@@ -79,8 +79,9 @@ BASIN_HELP = ('the outlet of a watershed is that of its basin of HydroBASINS, no
               'arc-seconds (about 450 m), so its borders differ from those of a finer DEM; COAST basins group small '
               'coastal catchments and ENDO ones drain to no sea')
 REGION_KEYS = ('geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
-               'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems',
+               'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'boxes', 'point', 'ems',
                'effis_id', 'wfs', 'url', 'basin_id', 'basin_at')
+NAMED_KEYS = ('bbox', 'point')  # the regions that take a name (the others have their own)
 WDPA_MAX_ERROR = 10  # metres: simplification of the protected areas fetched from WDPA (one pixel of Sentinel-2)
 # A biome is the union of its ecoregions (those of the table of classes of BIOME, catalog.ecoregions_of_biome, so that
 # Rock and Ice, 99, is one too), dissolved with a tolerance of BIOME_MAX_ERROR metres, as a country
@@ -459,8 +460,11 @@ def region(spec):
 	                 for basin_id: with it, the whole basin of the point and every basin upstream of it. Its outlet
 	                 is that of the basin, not the point: for the watershed of a gauge use level 12, or a watershed
 	                 delineated on a DEM (BASIN_HELP)
-	  bbox           [west, south, east, north] in degrees
-	  point          [lon, lat], with buffer (metres, default 0)
+	  bbox           [west, south, east, north] in degrees; name (default 'bbox') optional, e.g. {'bbox': [-3.77, 40.405,
+	                 -3.72, 40.435], 'name': 'Casa de Campo'}
+	  boxes          several boxes with their names, a feature each: {'Casa de Campo': [west, south, east, north],
+	                 'Coca': [...]}, e.g. an affected area and its control (affected and control are those names)
+	  point          [lon, lat], with buffer (metres, default 0); name (default 'point') optional
 	  ems            code of a rapid mapping activation of Copernicus EMS (e.g. 'EMSR375'): the observed event (burnt
 	                 area...) of each of its AOIs, from its grading product or its last delineation; aoi, product
 	                 ('delineation' or 'grading') and monitoring (its number) optional (see monitoreo.perimeters)
@@ -498,6 +502,10 @@ def check(spec, what='region'):
 	k = keys[0]
 	if k == 'bbox':
 		_bbox(spec[k])
+	if k == 'boxes':
+		named_boxes(spec[k])
+	if k in NAMED_KEYS:
+		name_of(spec, k)
 	if what == 'within' and k == 'point' and not spec.get('buffer'):
 		raise ValueError('within takes a region with an area: give the point a buffer (metres)')
 	if k == 'biome_id':
@@ -536,6 +544,43 @@ def _bbox(v):
 		raise ValueError(f'bbox is [west, south, east, north] in degrees, four numbers, not {v!r}') from None
 	if not s < n:  # (not its range: a box beyond the world, as the extent of a map zoomed out, is cut by Earth Engine)
 		raise ValueError(f'bbox is [west, south, east, north] in degrees, the south below the north, not {v!r}')
+
+
+def named_boxes(v):
+	"""V, the boxes of the region boxes ({name: [west, south, east, north]}), as {name: [w, s, e, n]} with the names as
+	texts without spaces around them; ValueError, without Earth Engine, if it is not that."""
+	if not isinstance(v, dict) or not v:
+		raise ValueError('boxes is a dictionary of boxes by their names, {"Casa de Campo": [west, south, east, north], '
+		                 f'"Coca": [...]}}, not {v!r}')
+	out = {}
+	for name, box in v.items():
+		text = str(name).strip()
+		if not text or text in out:
+			raise ValueError(f'boxes: each box has a name of its own, not {name!r}')
+		try:
+			_bbox(box)
+		except ValueError as e:
+			raise ValueError(f'the box {text!r} of boxes: {e}') from None
+		out[text] = [float(x) for x in box]
+	return out
+
+
+def name_of(spec, key):
+	"""The name of the feature of the region SPEC of the KEY bbox or point: its name or, without it, KEY."""
+	name = spec.get('name')
+	if name is None:
+		return key
+	if not isinstance(name, (str, int, float)) or isinstance(name, bool) or not str(name).strip():
+		raise ValueError(f'name is the name of the {key}, a text, not {name!r}')
+	return str(name).strip()
+
+
+def given_names(spec):
+	"""The names that the region SPEC gives to its boxes or to its box or point: [] for any other region, or without them."""
+	if isinstance(spec.get('boxes'), dict):
+		return [str(name).strip() for name in spec['boxes']]
+	key = next((k for k in NAMED_KEYS if spec.get(k) is not None), None)
+	return [str(spec['name']).strip()] if key and spec.get('name') not in (None, '') else []
 
 
 def municipality_codes(v):
@@ -661,12 +706,14 @@ def _of(k, v, spec, inside):
 		                             for f in perimeters.features(k, spec)])
 	if k in ('basin_id', 'basin_at'):
 		return _basins(k, v, spec)
-	if k == 'bbox':
-		return ee.FeatureCollection([ee.Feature(ee.Geometry.Rectangle(list(v), None, False), {'name': 'bbox'})])
+	if k in ('bbox', 'boxes'):
+		boxes = named_boxes(v) if k == 'boxes' else {name_of(spec, k): list(v)}
+		return ee.FeatureCollection([ee.Feature(ee.Geometry.Rectangle(box, None, False), {'name': name})
+		                             for name, box in boxes.items()])
 	geom = ee.Geometry.Point(list(v))
 	if spec.get('buffer'):
 		geom = geom.buffer(float(spec['buffer']))
-	return ee.FeatureCollection([ee.Feature(geom, {'name': 'point'})])
+	return ee.FeatureCollection([ee.Feature(geom, {'name': name_of(spec, k)})])
 
 
 def basin_level(level):

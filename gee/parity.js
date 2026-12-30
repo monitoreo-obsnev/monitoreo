@@ -25,7 +25,7 @@ function regionOf(r, done, inside) {
 	}
 	if (r.biome_id !== undefined) return done(null, mo.biomeRegion(r.biome_id, inside));
 	if (r.biome_at) return done(null, mo.biomeAt(r.biome_at[0], r.biome_at[1], inside));
-	if (r.bbox) return done(null, mo.bboxRegion(r.bbox));
+	if (r.bbox) return done(null, mo.bboxRegion(r.bbox, r.name));
 	if (r.geojson) {
 		return done(null, ee.FeatureCollection(r.geojson.features.map(function (f) {
 			return ee.Feature(ee.Geometry(f.geometry), {name: f.properties.name});
