@@ -59,6 +59,12 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   la barra de colores, la leyenda
   dice cómo (*Colours: stretched between the percentiles 1 and 99 of ...*; ver
   [Conceptos](Conceptos#colores-de-los-mapas)).
+- **El mapa del mayor cambio de cada píxel** (`breaks_map`, ver
+  [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)): los años son números enteros, con colores del primero
+  (claro) al último con un cambio (oscuro), y los píxeles con modelo pero sin cambio están en gris, **Sin cambio
+  detectado** en la leyenda y al pulsarlos (con `min_magnitude`, *Sin cambio de al menos 0,1 detectado*: los menores
+  tampoco tienen valor). En cualquier mapa, un píxel sin valor en la capa que se ve no se pinta, p. ej. el tiempo de
+  recuperación de un píxel que no se ha recuperado.
 - **Un gráfico de barras por cada superficie por clase** (`area_by_class`): las hectáreas de cada clase con su color y
   su %, y una leyenda con el color de cada clase (y la de la severidad de un incendio, la de sus clases); de una región con varios polígonos, uno cada vez, elegido en **Region** (los del mismo nombre numerados:
   «Sierra Nevada (2)»); para los cambios de un mapa de usos del suelo, un gráfico de cada región (una barra por
