@@ -575,6 +575,11 @@
    "julien2021",
    "wilson2023"
   ],
+  "landsat_hour": [
+   "gok2024",
+   "zhang2016",
+   "qiu2021"
+  ],
   "control_ring": [
    "austin2009",
    "stuart2010"
@@ -718,6 +723,18 @@
   "julien2021": {
    "citation": "Julien, Y., & Sobrino, J. A. (2021). NOAA-AVHRR orbital drift correction: Validating methods using MSG-SEVIRI data as a benchmark dataset. Remote Sensing, 13(5), 925.",
    "doi": "10.3390/rs13050925"
+  },
+  "gok2024": {
+   "citation": "Gök, D. T., Scherler, D., & Wulf, H. (2024). Land surface temperature trends derived from Landsat imagery in the Swiss Alps. The Cryosphere, 18, 5259–5276.",
+   "doi": "10.5194/tc-18-5259-2024"
+  },
+  "zhang2016": {
+   "citation": "Zhang, H. K., & Roy, D. P. (2016). Landsat 5 Thematic Mapper reflectance and NDVI 27-year time series inconsistencies due to satellite orbit change. Remote Sensing of Environment, 186, 217–233.",
+   "doi": "10.1016/j.rse.2016.08.022"
+  },
+  "qiu2021": {
+   "citation": "Qiu, S., Zhu, Z., Shang, R., & Crawford, C. J. (2021). Can Landsat 7 preserve its science capability with a drifting orbit? Science of Remote Sensing, 4, 100026.",
+   "doi": "10.1016/j.srs.2021.100026"
   },
   "wilson2023": {
    "citation": "Wilson, T., Angal, A., & Xiong, X. (2023). Impacts of orbital drift on the MODIS lunar calibration (p. 43). SPIE.",

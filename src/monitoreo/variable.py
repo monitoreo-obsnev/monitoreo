@@ -936,7 +936,8 @@ def filled(spec, region, steps=None, step=None):
 	5, 8 and 9 see, after the pixel filters and on the pixels of where, on less than sensors.LANDSAT7_FILL of what the best
 	step sees (a single step: of the whole) of REGION (an ee.FeatureCollection: of any of its features; or an ee.Geometry), or with images on less than
 	that fraction of their days (between Landsat 5 and 8), and of which Landsat 7 sees more. It asks Earth Engine for the
-	coverage of the steps after 2003 without Landsat 7, and with it only of those that lack some."""
+	coverage of the steps after 2003 without Landsat 7, and with it only of those that lack some. For the LST, only the steps until
+	2019 (coverage.fillable): Landsat 7 passes earlier since then."""
 	quality = spec.get('quality') or {}
 	if sensors.landsat7_mode(quality) != 'fill' or kind(spec) != 'catalog' or is_static(spec):
 		return None
@@ -948,8 +949,7 @@ def filled(spec, region, steps=None, step=None):
 		step = spec.get('temporal') if spec.get('temporal') in ('annual', 'monthly', '16-day') else 'annual'
 		steps = timeseries.bins(spec, step)
 	alone = len(steps) == 1  # nothing to compare it with: the whole region
-	since = sensors.LANDSAT7['slc_failure']
-	steps = [(a, b) for a, b in steps if b > since and a <= coverage.LANDSAT7_LAST]
+	steps = coverage.fillable(entry, steps)
 	regions = region if isinstance(region, ee.FeatureCollection) else ee.FeatureCollection(
 		[ee.Feature(ee.Geometry(region), {'name': 'region'})])
 	bare = dict(spec, metric='count', quality={k: v for k, v in quality.items() if k != 'landsat7'})

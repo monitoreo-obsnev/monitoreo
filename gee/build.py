@@ -257,11 +257,17 @@ def catalog_modules(data, limit=LIMIT):
 	return out
 
 
+def without_comments(text):
+	"""The JavaScript TEXT without its lines that are only a comment (//), a quarter of core.js: they do not fit in a file of
+	the repository of the app (LIMIT) with the rest. The comments after code stay."""
+	return re.sub(r'^[ \t]*//.*\n', '', text, flags=re.M)
+
+
 def modules(repo=REPO, limit=LIMIT):
 	"""The files of the git repository REPO of the app in Earth Engine, {name: text}, from the catalog.js, core.js and
 	ui.js there are (without Earth Engine): app, the script published (ui.js, with the MonitorEO of the module core);
-	core, the module of core.js (the catalog filled from the modules of the catalog, then core.js, which it exports as
-	MonitorEO); and catalog_1, catalog_2..., the modules of the catalog (catalog_modules). Earth Engine refuses any file
+	core, the module of core.js (the catalog filled from the modules of the catalog, then core.js without the lines that are
+	only a comment, which it exports as MonitorEO); and catalog_1, catalog_2..., the modules of the catalog (catalog_modules). Earth Engine refuses any file
 	over 512 KiB (MAX_FILE), so each is in ASCII (with the \\u escapes of monitoreo_app.js) and of at most LIMIT bytes.
 	Each file requires the modules by their literal paths (REPO:core, REPO:catalog_1), as Earth Engine needs to bundle
 	them when it publishes the app. ValueError if a file does not fit in LIMIT."""
@@ -273,7 +279,7 @@ def modules(repo=REPO, limit=LIMIT):
 	source = ('// Written by gee/build.py from catalog.js, core.js and ui.js of\n'
 	          '// https://github.com/monitoreo-obsnev/monitoreo: do not edit. Earth Engine refuses any file of a\n'
 	          '// repository over 512 KiB: the app (ui.js) requires the module core (core.js), which requires the\n'
-	          '// modules of the catalog catalog_1, catalog_2...\n\n')
+	          '// modules of the catalog catalog_1, catalog_2... The comments of core.js are in the repository of GitHub.\n\n')
 	app = (f'// MonitorEO for Earth Engine Apps: the script app of the repository {repo}, published\n'
 	       f'// with Apps > the pencil of MonitorEO > Overwrite from repository script path {repo}:app.\n' + source +
 	       f"var MonitorEO = require('{repo}:core').MonitorEO;\n\n")
@@ -284,7 +290,7 @@ def modules(repo=REPO, limit=LIMIT):
 	        '\tfor (var key in m.part) CATALOG[key] = m.part[key];\n'
 	        '});\n\n')
 	files = {'app': app + ascii_js(_read('ui.js')),
-	         'core': core + ascii_js(_read('core.js')) + '\nexports.MonitorEO = MonitorEO;\n'}
+	         'core': core + without_comments(ascii_js(_read('core.js'))) + '\nexports.MonitorEO = MonitorEO;\n'}
 	files.update(zip(names, parts))
 	for name, text in files.items():
 		if len(text.encode('ascii')) > limit:

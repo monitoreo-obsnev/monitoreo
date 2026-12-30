@@ -336,6 +336,9 @@ LANDSAT7_MODES = ('all', 'gap', 'fill')  # the values of quality landsat7 (also 
 # [[first day, day after the last]]
 LANDSAT7_FILL = 0.8
 LANDSAT7_STEPS = 'landsat7_steps'
+# and for the LST only until this day: Landsat 7 passes 29 minutes earlier than Landsat 8 in 2020 and 129 in 2023, when the
+# surface has warmed less (coverage.LANDSAT_HOUR)
+LANDSAT7_LST = '2019-12-31'
 
 
 def snow_ndsi(quality):

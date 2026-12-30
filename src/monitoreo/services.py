@@ -201,8 +201,9 @@ def _cited(fn):
 			drift = drift_warning(fn.__name__, a)
 			if drift and drift not in (out.get('warnings') or []):
 				out['warnings'] = list(out.get('warnings') or []) + [drift]
-				warnings.warn(drift, coverage.OrbitDriftWarning, stacklevel=2)
-				a['_methods'] = (a['_methods'] or []) + ['orbit_drift']
+				landsat = 'Landsat' in drift
+				warnings.warn(drift, coverage.LandsatHourWarning if landsat else coverage.OrbitDriftWarning, stacklevel=2)
+				a['_methods'] = (a['_methods'] or []) + ['landsat_hour' if landsat else 'orbit_drift']
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -222,9 +223,9 @@ def _cited(fn):
 
 
 def drift_warning(tool, args):
-	"""The warning of the drift of the hour of MODIS (coverage.drift_warning) for the call of TOOL with the arguments
+	"""The warning of the change of the hour of MODIS or of Landsat (coverage.drift_warning) for the call of TOOL with the arguments
 	ARGS, if its result is a change between years (coverage.CHANGES, and area_by_class of a trend) of a land surface
-	temperature of MODIS, of the catalog or by its ID (collection and band); else None."""
+	temperature of them, of the catalog or by its ID (collection and band); else None."""
 	if tool not in coverage.CHANGES and not (tool == 'area_by_class' and args.get('trend')):
 		return None
 	var = args.get('variable')
@@ -235,7 +236,7 @@ def drift_warning(tool, args):
 		args = dict(args, start=min(str(args['start']), str(args['reference'][0])))
 	periods = [[str(a), str(b or dt.date.today())] for a, b in ((args.get('start'), args.get('end')),
 	           (args.get('other_start'), args.get('other_end'))) if a]
-	return coverage.drift_warning(collection, name, periods, args.get('season')) if periods else None
+	return coverage.drift_warning(collection, name, periods, args.get('season'), args.get('quality')) if periods else None
 
 
 def sea_warning(args):
@@ -1355,9 +1356,11 @@ def _gaps(spec, region, steps, metric, left_out=True):
 
 def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None):
 	"""(ROWS of a series of SPEC, partial_steps) without the value of the steps that see less than MIN_COVERAGE of their region
-	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series)."""
-	return coverage.seen_in_part(spec, rows, _steps_of(spec, step) if steps is None else steps, step, min_coverage, stat,
-	                             left_out, regions)
+	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series). It also warns of the aerosols
+	filter that only Landsat 8 and 9 have (coverage.aerosols_warning)."""
+	steps = _steps_of(spec, step) if steps is None else steps
+	coverage.aerosols_warning(spec, rows, steps)  # before it takes any step out
+	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions)
 
 
 def _common(spec, steps, reference, part_of):
