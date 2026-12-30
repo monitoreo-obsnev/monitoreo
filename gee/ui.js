@@ -458,7 +458,7 @@
 			notOption: 'no es una opción de la app: %s', noWidget: 'la app no tiene esa opción',
 			regionFile: 'un archivo del ordenador: la app no lee archivos; dibuja el polígono o da su GeoJSON (geojson)',
 			regionKind: 'una región que la app no usa: toma wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
-				'island_at, bbox, geojson y biome_at dentro de un bbox (within)',
+				'island_at, bbox, boxes, geojson y biome_at dentro de un bbox (within)',
 			regionOne: 'la app toma una sola unidad administrativa',
 			regionPerimeter: 'un perímetro oficial (%s: EFFIS, Copernicus EMS, un WFS o un archivo de la web): la app no descarga perímetros. Calcúlalo en QGIS (Región: Área quemada (EFFIS) o Activación de Copernicus EMS), en Python o R o con monitoreo run, o pega aquí su GeoJSON (geojson)',
 			lineDrawn: 'la app toma la línea dibujada en el mapa (Gradientes: Dibujar una línea y su perfil)',
@@ -911,7 +911,7 @@
 			notOption: 'not an option of the app: %s', noWidget: 'the app has no option for it',
 			regionFile: 'a file of the computer: the app reads no files; draw the polygon, or give its GeoJSON (geojson)',
 			regionKind: 'a region the app cannot use: it takes wdpa_id, admin1, admin2, admin3, sea, sea_at, ecoregion_at, ' +
-				'island_at, bbox, geojson and biome_at within a bbox (within)',
+				'island_at, bbox, boxes, geojson and biome_at within a bbox (within)',
 			regionOne: 'the app takes one administrative unit',
 			regionPerimeter: 'an official perimeter (%s: EFFIS, Copernicus EMS, a WFS or a file of the web): the app does not download perimeters. Compute it in QGIS (Region: Burnt area (EFFIS) or Copernicus EMS activation), in Python or R or with monitoreo run, or paste its GeoJSON here (geojson)',
 			lineDrawn: 'the app takes the line drawn on the map (Gradients: Draw a line and its profile)',
@@ -5357,7 +5357,7 @@
 		'z', 'same_colours', 'min_coverage', 'ring'];
 	// areas.REGION_KEYS: the kinds of region of the services; the app takes some of them (applyRegion)
 	var REGION_KEYS = ['geojson', 'file', 'wdpa_id', 'wdpa_name', 'ecoregion_id', 'ecoregion_at', 'biome_id', 'biome_at',
-		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'point', 'ems', 'effis_id', 'wfs',
+		'country', 'admin1', 'admin2', 'admin3', 'island_at', 'sea', 'sea_at', 'bbox', 'boxes', 'point', 'ems', 'effis_id', 'wfs',
 		'url', 'basin_id', 'basin_at'];
 	// the official perimeters of areas.region (monitoreo.perimeters), downloaded from the web: not in the app
 	var PERIMETER_KEYS = ['ems', 'effis_id', 'wfs', 'url'];
@@ -5759,9 +5759,27 @@
 		return b;
 	}
 
+	// The boxes V of a region ({name: [west, south, east, north]}: areas.named_boxes) as a GeoJSON FeatureCollection
+	function boxesOf(v) {
+		var names = v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v) : [];
+		if (!names.length) {
+			throw new Error('boxes is a dictionary of boxes by their names, {"Casa de Campo": [west, south, east, north], ' +
+				'"Coca": [...]}; not ' + JSON.stringify(v));
+		}
+		return {type: 'FeatureCollection', features: names.map(function (name) {
+			var b = bboxOf(v[name]);
+			if (!name.trim() || names.filter(function (n) { return n.trim() === name.trim(); }).length > 1) {
+				throw new Error('boxes: each box has a name of its own, not ' + JSON.stringify(name));
+			}
+			return {type: 'Feature', properties: {name: name.trim()}, geometry: {type: 'Polygon', coordinates: [[
+				[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]], [b[0], b[1]]]]}};
+		})};
+	}
+
 	// The region R of the parameters (areas.region) as the region of the panel: a protected area (wdpa_id), an
 	// administrative unit (admin1, admin2, admin3), seas (sea, by their MRGIDs or names), the ecoregion, island, sea or
-	// biome (within a bbox: its part in the map view) at a point, a box (bbox) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
+	// biome (within a bbox: its part in the map view) at a point, a box (bbox, with its name), several boxes with their
+	// names (boxes) or polygons (geojson). Earth Engine is asked for the region (its names, its area), not
 	// for the analysis. SKIP lists the regions the app cannot use (a file, a country...). PARTS: the parameters of a
 	// recovery with affected and control, two features of the GeoJSON by their names: the region is the affected one
 	// and the control of the panel the other (services.recovery_metrics)
@@ -5774,6 +5792,15 @@
 		if (keys.length !== 1) {  // areas.check
 			return refuse((isObject ? 'give one region: ' : 'give the region as a dictionary with one of: ') +
 				REGION_KEYS.join(', '));
+		}
+		if (keys[0] === 'boxes') {  // as the polygons of a GeoJSON, with their names
+			try {
+				r = {geojson: boxesOf(r.boxes), within: r.within};
+			} catch (err) {
+				return refuse(err.message || String(err));
+			}
+			if (r.within === null || r.within === undefined) delete r.within;
+			keys = ['geojson'];
 		}
 		var k = keys[0], v = r[k], within = r.within === null || r.within === undefined ? null : r.within;
 		if (k === 'file') return refuse(t('regionFile'));
@@ -5844,7 +5871,8 @@
 				setRegion(mo.withinRegion(mo.biomeAt(point[0], point[1], inside), inside), null, spec, ' · ' + t('mapView'));
 			} else if (k === 'bbox') {
 				state.mode = 'view';
-				setRegion(mo.bboxRegion(bboxOf(v), t('mapView')), t('mapView'), spec);
+				var called = r.name === null || r.name === undefined ? t('mapView') : String(r.name);
+				setRegion(mo.bboxRegion(bboxOf(v), called), called, spec);
 			} else {  // areas._features_from_geojson: a geometry, a Feature or a FeatureCollection, each named
 				var g = typeof v === 'string' ? JSON.parse(v) : v;
 				var feats = g.type === 'FeatureCollection' ? g.features : g.type === 'Feature' ? [g] :

@@ -235,6 +235,7 @@ CELLS = {'year': 'año', **dict(zip(MONTHS, MONTHS_ES)), **SEVERITY_CLASSES_ES, 
          'difference': 'diferencia', 'significant decrease': 'descenso significativo',
          'significant increase': 'aumento significativo', 'no significant trend': 'sin tendencia significativa',
          'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles'}  # those that are only this text
+RING_NAMES = {'affected': 'afectada', 'affected - control': 'afectada - control'}  # the regions of a control ring
 CELLS.update({c['en']: c['es'] for c in landcover.classes()})
 STATS = {'mean': 'media', 'median': 'mediana', 'minimum': 'mínimo', 'maximum': 'máximo',
          'standard deviation': 'desviación típica', 'coefficient of variation (%)': 'coeficiente de variación (%)',
@@ -368,6 +369,7 @@ RULES = {
 		 'referencia) / su desviación típica entre años (muestral); sin valor donde es 0')],
 	'Areas': [
 		(r'^(\d+) pairs, affected and control \(and their difference\): ', r'\1 pares, afectada y control (y su diferencia): '),
+		(r'^affected affected(?=, control |$)', 'afectada'), (r'^afectada, control control(?= |$)', 'afectada y control'),  # of a ring
 		(r'^affected ', 'afectada '), (r' \(and their difference\)$', ' (y su diferencia)')],
 	'Equilibrium': [(r'^yearly medians that change less than (\S+)% \(less than 1 MAD in the difference\)$',
 	                 r'medianas anuales que cambian menos del \1 % (menos de 1 MAD en la diferencia)')],
@@ -478,7 +480,10 @@ NUMBERS = ('Region', 'Variables', 'Other variable (right axis)', 'Study area', '
 # stay as they are)
 REGION_ES = [(re.compile(a), b) for a, b in (
 	(r'^Rectangle of longitude (\S+) to (\S+) and latitude (\S+) to (\S+)$', r'Rectángulo de longitud \1 a \2 y latitud \3 a \4'),
+	# a box, or several, after their names: «Casa de Campo: rectangle of...»
+	(r': rectangle of longitude (\S+) to (\S+) and latitude (\S+) to ([-\d.]+)(?=; |$)', r': rectángulo de longitud \1 a \2 y latitud \3 a \4'),
 	(r'^Pixel at (.+)$', r'Píxel en \1'), (r'^Circle of (\S+) m radius at (.+)$', r'Círculo de \1 m de radio en \2'),
+	(r': pixel at (?=[-\d.]+, [-\d.]+ \(lat\.)', ': píxel en '), (r': circle of (\S+) m radius at ', r': círculo de \1 m de radio en '),
 	(r'^Island at the point ', 'Isla del punto '), (r'^Sea at the point ', 'Mar del punto '),
 	(r'^Ecoregion of the point ', 'Ecorregión del punto '), (r'^Biome of the point ', 'Bioma del punto '),
 	(r'^Protected area “', 'Espacio protegido “'), (r'\(country, FAO GAUL', '(país, FAO GAUL'),
@@ -688,6 +693,19 @@ def episodes(text):
 
 def table(found):
 	"""A table of report.item_table, (columns, rows), in Spanish; None without it."""
-	names = {'Region', 'File'}  # their values are names, as given: a region «18087» or «May»
-	return found and ([label(x) for x in found[0]], [[v if v is None or name in names else cell(v) for name, v in
-	                                                  zip(found[0], row)] for row in found[1]])
+	names = {'Region', 'File'}  # their values are names, as given: a region «18087» or «May», but those of a control ring
+	return found and ([label(x) for x in found[0]], [
+		[v if v is None else RING_NAMES.get(v, v) if name in names else cell(v) for name, v in zip(found[0], row)]
+		for row in found[1]])
+
+
+def words(found):
+	"""The words of MonitorEO among the values of a table of report.item_table (columns, rows) in Spanish, {column: {English:
+	Spanish}}, for the page of the assistant: not its numbers nor its dates, which it shows as they are, nor its names."""
+	out = {}
+	for name, *values in zip(found[0], *found[1]):
+		table = RING_NAMES if name in ('Region', 'File') else CELLS
+		known = {v: table[v] for v in values if isinstance(v, str) and table.get(v, v) != v}
+		if known:
+			out[name] = known
+	return out

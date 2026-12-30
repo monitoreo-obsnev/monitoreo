@@ -240,7 +240,9 @@ island at a point), {"sea": 3324} or {"sea": "Alboran Sea"} (an ocean or sea: a 
 by the MRGID or the name that find_seas gives, or a list of them), {"sea_at": [lon, lat]} (the sea at a point),
 {"basin_id": HYBAS_ID} or {"basin_at": [lon, lat], "level": 1 to 12} (a watershed of HydroBASINS, HydroSHEDS; with
 "upstream": true, all upstream; the outlet is the basin's, not the point; a basin_id only as the user or a result gives it, never made
-up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres},
+up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres} (both take a "name"), several boxes
+by their names {"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [...]}} (areas to compare in one call, with
+the same pixel; affected and control of recovery_metrics are two of those names),
 {"geojson": <GeoJSON geometry, Feature or FeatureCollection>} or {"file": "<path of a vector file>"}. Official
 perimeters are regions too, downloaded once: {"ems": "EMSR375"} (the observed event, e.g. the burnt area, of each area
 of interest of a rapid mapping activation of Copernicus EMS, from its grading or its last delineation; "aoi", "product"
@@ -1356,7 +1358,7 @@ def recovery_metrics(region: dict, variable: Optional[str] = None, sensor: Optio
 	not), RET (years to a new equilibrium), share of loss recovered, anomalies after the event, yearly trends.
 	The region
 	has the affected area and, better, a control (unburned land near it, same vegetation) as two features:
-	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}); then also the control
+	affected and control are their names as written in the layer, never translated (e.g. {"file": "zones.gpkg", "name_field": "region"}), or two boxes by their names; then also the control
 	and the difference affected - control (BACI), which removes the regional climate. Or ring true (or its options,
 	see control_ring) with the affected area alone as the region: the control is then a ring around it, its pixels
 	matched by elevation and aspect. pairs: several [affected, control], a BACI each (fenced plots).

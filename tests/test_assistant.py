@@ -3593,7 +3593,9 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	                        'Landsat 7', 'S95 (mm)'}, missing
 	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
-	assert "el('dd', {text: v, translate: 'no'})" in page and "el('td', {text: v ?? '–', translate: 'no'})" in page
+	# (but the words of MonitorEO among them, words_es: tests/test_named_regions.py)
+	assert "el('dd', {text: v, translate: 'no'})" in page
+	assert "el('td', word ? {text: v} : {text: v ?? '–', translate: 'no'})" in page
 	assert "text: o.textContent" not in page
 
 

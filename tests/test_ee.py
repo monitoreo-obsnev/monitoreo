@@ -36,6 +36,16 @@ def test_two_regions_and_landsat():
 	assert all(20 < r['value'] < 70 for r in res['rows'])  # degrees Celsius
 
 
+def test_boxes_with_their_names(tmp_path):
+	"""Two boxes in one region (issue 476): a series each with its name, at the same scale, and affected and control."""
+	region = {'boxes': {'Casa de Campo': [-3.77, 40.405, -3.72, 40.435], 'Coca': [-4.55, 41.2, -4.5, 41.24]}}
+	res = services.time_series(region, 'NDVI', 'Modis', '2020-06-01', '2021-09-15', step='annual', season=['06-01', '09-15'])
+	assert res['regions'] == ['Casa de Campo', 'Coca'] and len(res['rows']) == 4
+	rec = services.recovery_metrics(region, 'NDVI', 'Modis', '2015-01-01', '2024-12-31', '2021-01-08', step='annual',
+	                                season=['06-01', '09-15'], affected='Casa de Campo', control='Coca')
+	assert [r['region'] for r in rec['rows']] == ['Casa de Campo', 'Coca', 'Casa de Campo - Coca']
+
+
 def test_map_layer_and_thumbnail(tmp_path):
 	m = services.map_layer(GUAJARES, 'NDVI', 'Sentinel-2', '2021-01-01', '2021-12-31', metric='median',
 	                       thumbnail=str(tmp_path / 'map.png'))

@@ -372,6 +372,11 @@ table; the language model does not see those figures. Sen's slope is the median 
 Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
 those years, not that there is none.
 
+A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
+*"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
+the first period, and is left out in units without a true zero (°C, days of the year). The line describes the change; it
+is not a test of its significance.
+
 **End dates.** The assistant keeps the end date that you ask for. With a small model on your computer, a period without
 an end date goes up to the last image of the data, not up to today.
 
@@ -426,6 +431,12 @@ assistant checks the layer and tells you how many polygons it has and their area
 Each polygon gives its own series or table row. If the layer has a field with a different name for each polygon
 (`nombre`, `name`, `id`...), it is used to label them. The study areas are copied to `~/MonitorEO/capas`
 and are still there next time.
+
+Without a layer, you can also give one or several rectangles by their coordinates, with their names: *"Compare the summer
+NDVI of Casa de Campo (-3.77, 40.405, -3.72, 40.435) with that of Coca (-4.55, 41.2, -4.5, 41.24)"*, or one as the
+affected area and the other as its control. The assistant computes them together, with the same pixel size, and the
+tables, the charts and the files have their names. If two areas asked for one by one come out with pixels of another size,
+a notice in the second result says so.
 
 To compute only on part of an area, say so: *"NDVI above 1,500 m in Sierra Nevada National Park"*, *"the
 trend of the NDVI on slopes under 20°"*, *"where it rains less than 600 mm a year"*. The assistant passes those
