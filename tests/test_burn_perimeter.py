@@ -207,14 +207,13 @@ def test_the_assistant_shows_the_perimeter_and_tells_the_model(tmp_path, monkeyp
 		'region': {'type': 'object', 'additionalProperties': True}, 'start': string, 'end': string,
 		'other_start': string, 'other_end': string, 'perimeter': boolean}}}]
 
-	async def run():
-		a = Fake({**assistant.DEFAULTS, 'project': 'p'})
-		a.tools = assistant.model_tools(tools)
-		events = [e async for e in a.run_tool({'name': 'burn_severity', 'arguments': dict(
+	async def run(a):
+		return [e async for e in a.run_tool({'name': 'burn_severity', 'arguments': dict(
 			region=REGION, perimeter=True, **PERIODS)})]
-		return a, events
 
-	a, events = asyncio.run(run())
+	a = Fake({**assistant.DEFAULTS, 'project': 'p'})
+	a.tools = assistant.model_tools(tools)
+	events = asyncio.run(run(a))
 	assert a.called[1]['perimeter'] is True
 	card = next(e for e in events if e['type'] == 'result')
 	assert os.path.basename(path) in [f['name'] for f in card['files']]
@@ -232,7 +231,19 @@ def test_the_assistant_shows_the_perimeter_and_tells_the_model(tmp_path, monkeyp
 	       'the user did not upload it' in told
 	assert 'Region {"layer": "burned_area_1"} for the analyses inside it' in told
 	assert 'not uploaded by the user: MonitorEO made it from «Burn severity' in a.system_prompt()
-	assert len(told) <= a.advice_limit()
+	assert len(told) <= a.advice_limit() and 'answer with these hectares' in told and 'offset' not in told
+	# the same perimeter in another conversation: its study area was there
+	a.reset()
+	asyncio.run(run(a))
+	assert list(a.layers) == ['burned_area_1'] and 'it was there already' in a.messages[-1]['content']
+	# the RBR without a perimeter has only the hectares with data: they are not the burned area
+	answer.clear()
+	answer.update(index='RBR', title='RBR', scale=10.0, offset=0.031, stats=[{'region': 'west', 'mean': 0.21, 'ha': 18990.0}])
+	asyncio.run(run(a))
+	told = a.messages[-1]['content']
+	assert 'not the burned area' in told and 'answer with these hectares' not in told and 'only for a fire' in told
+	assert 'an offset of 0.031' in told
+	assert 'the area that changed' in assistant.burn_asked({'index': 'RdNBR', 'burned_ha': {'west': 1.0}})
 
 
 @pytest.mark.parametrize('n', [1, 400])

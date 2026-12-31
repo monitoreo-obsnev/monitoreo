@@ -685,7 +685,8 @@ more to the last complete one, and quality {"water": "permanent"} (the filter of
 water). The break decides the hectares: 0.2 for dry or open vegetation, 0.3 or 0.4 for a dense one; compute a second one too (two \
 calls) and give both. Compare with each of the years before, not only the last: a dry year has fewer hectares. The hectares of the \
 perimeter are what the event covered; those that fall under the break, the vegetation lost. (3) recovery_metrics of the \
-NDVI in it, with the date of the event, the same quality and direction "decrease" (say that you gave it); ring true for a \
+NDVI in it, with the date of the event, the same quality and direction "decrease" (the event removed the vegetation, so give it here although \
+the user does not state it, and say that you gave it); ring true for a \
 control, but not when the event also reached the land around it (the ash of an eruption).
 - How many hectares of water, snow or dense vegetation there were each year, how much was lost between two years or \
 whether it came back: one call of area_by_class with breaks and step "annual" (or "monthly"), the same season of every \
@@ -2090,7 +2091,9 @@ def told_burn(result, limit):
 		add(region, f"perimeter ({index} of {result.get('burned_min')} or more, without patches under {result.get('min_ha')} ha"
 		            + (f", only {result['perimeter_kept']}" if result.get('perimeter_kept') else '')
 		            + f") {number(ha)} ha in {patches.get(region, '–')} patches")
-	text, note = 'Hectares, over the whole of each region but for the perimeter:\n', 'The rest does not fit here: it is in the table of the result.'
+	text = 'Hectares, over the whole of each region but for the perimeter' + (
+		f", after subtracting an offset of {result['offset']:.3g} from the dNBR" if isinstance(result.get('offset'), (int, float)) else '') + ':\n'
+	note = 'The rest does not fit here: it is in the table of the result.'
 	for region, values in lines.items():
 		line = f"{region}: {'; '.join(values)}\n"
 		if len(text) + len(line) + len(note) > limit:
@@ -2228,10 +2231,24 @@ AREAS_ASKED = (' Under your answer, the page writes the hectares of the first st
                'much was lost, when and whether it came back with these hectares (rule 2 does not forbid it: they are figures, '
                'not an interpretation), say the break used, and do not say what caused it.')
 # and after those of a burn severity: that of the lava of La Palma came out as 120 «burned» ha of a field of some 1,200
-BURN_ASKED = (' If the user asks how much burned, answer with these hectares (rule 2 does not forbid it: they are figures, not an '
-              'interpretation) and say the index and its threshold. They are only for a fire: if the event was another one (lava, a '
+BURNED = (' If the user asks how much burned, answer with these hectares (rule 2 does not forbid it: they are figures, not an '
+          'interpretation) and say the index and its threshold.')
+CHANGED = ' Those of the RdNBR are the area that changed: say so, as the unchanged one is not unburned.'
+NOT_BURNED = (' These are the hectares with data, not the burned area: the RBR has no classes. If the user asks how much burned, offer the '
+              'dNBR, or the perimeter with the least RBR that they take for burned.')
+BURN_ASKED = (' They are only for a fire: if the event was another one (lava, a '
               'landslide, a flood, a storm, clearing), tell the user that they are not the area that it affected, and compute it with '
               'the areas by class of the NDVI by years in its perimeter.')
+
+
+def burn_asked(result):
+	"""What the model gets after the hectares of the burn severity RESULT: how to answer with them, by its index (the RBR
+	without a perimeter has only the hectares with data, not those burned)."""
+	if not result.get('burned_ha') and not result.get('perimeter_ha'):
+		return NOT_BURNED + BURN_ASKED
+	return BURNED + (CHANGED if result.get('index') == 'RdNBR' else '') + BURN_ASKED
+
+
 YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a heat wave) affected, or whether it recovered, '
                'write in your answer the value and the z of each of those years and of each later one, one by one: they are '
                'figures that you have, not an interpretation; do not only say that they are in the table.')
@@ -3555,7 +3572,7 @@ class Assistant:
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
 			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else \
 				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else \
-				BURN_ASKED + (made_text(area, self.layers[area], area not in before) if area else '') if tool == 'burn_severity' else ''
+				burn_asked(result) + (made_text(area, self.layers[area], area not in before) if area else '') if tool == 'burn_severity' else ''
 			mapped = bool(episodes) or tool == 'area_by_class'  # (the card of the anomalies without an episode says it has none)
 			last += MAP_COMING if mapped else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
