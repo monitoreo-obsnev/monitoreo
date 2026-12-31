@@ -22420,27 +22420,41 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.partial_sums: the STEPS ([[first day, day after the last]], ISO) of the total METRIC (isTotal) of the spec
-	// S with data in only a part of their days (the images start or end inside the step, or it is not over yet): a sum is
+	// S with data in only a part of their days (the images start or end inside the step, it is not over yet, or the period
+	// cuts its season, month or 16 days: wholeStart, wholeEnd): a sum is
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
 	// names them, noted for the results panel (LEFT_OUT: they are left out of the anomalies, the recovery, the trends and
-	// the comparisons). The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
+	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
 	// the first and the last year that the period cuts (cutYears), which are not in the answer. Nothing for the data by
 	// their ID, whose dates it does not have
 	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
 	function partialSums(s, steps, metric, leftOut, today, step, named) {
-		var e = entryOf(s), total = isTotal(metric), days = isDays(metric);
-		if (!total && !(e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean')) return [];
+		var e = entryOf(s), total = isTotal(metric), days = isDays(metric), melt = isMelt(metric);
+		if (!total && !melt && !(e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean')) return [];
 		var data = daysWithData(s, today), found = data[0], first = data[1], stop = data[2];
 		if (!first) return [];
 		var name = e.index + ' (' + e.sensor + ')';
 		var lastDay = function (st) { return iso(addDays(date(st[1]), -1)); };
-		var whole = function (st) { return [st[0], wholeEnd(s, steps, step, st)]; };
+		var yearly = isYearly(e);  // the GPP and the NPP: the value of 1 January is that of the whole year
+		var whole = function (st) {
+			return [yearly || melt ? st[0] : wholeStart(s, steps, step, st), wholeEnd(s, steps, step, st)];
+		};
 		var names = stepNames;
 		var seen = steps.filter(function (st) { return st[0] <= stop && st[1] > first; });
-		var out = seen.filter(function (st) { return st[0] < first || lastDay(whole(st)) > stop; });
-		if (out.length) {
-			var what = names(out.map(whole)) + ' has only a part of its days with data of ' + partsText(found);
-			if (!total) {
+		var short = seen.filter(function (st) { return (whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop; });  // by the data
+		var monthly = String(e.tr || '').trim().toLowerCase() === 'monthly';  // the image of a month, of its day 1
+		var ofPeriod = function (st) { return monthly ? withItsMonths(st, whole(st)) : whole(st); };
+		var parts = yearly ? [] : seen.filter(function (st) {  // by the period: the first or the last one
+			var w = ofPeriod(st);
+			return short.indexOf(st) < 0 && (w[0] !== st[0] || w[1] !== st[1]);
+		});
+		var out = seen.filter(function (st) { return short.indexOf(st) >= 0 || parts.indexOf(st) >= 0; });
+		if (short.length) {
+			var what = names(short.map(whole)) + ' has only a part of its days with data of ' + partsText(found);
+			if (melt) {
+				noteWarning(name + ' over ' + what + ', and its snow melt-out day is that of the snow seen until then' +
+					(leftOut ? ': it is left out.' : ': do not read it as a change.'));
+			} else if (!total) {
 				noteWarning(name + ' over ' + what + ', and the snow changes along the year: do not compare its mean with ' +
 					'that of a whole step.');
 			} else if (!days) {
@@ -22451,15 +22465,60 @@ var MonitorEO = (function () {
 					(leftOut ? ': it is left out.' : ': do not read it as a change.'));
 			}
 		}
-		// the GPP and the NPP: the value of 1 January is that of the whole year
-		var cut = (isYearly(e) ? [] : cutYears(s, steps, step)).filter(function (st) { return seen.indexOf(st) >= 0 && out.indexOf(st) < 0; });
+		if (parts.length) noteWarning(cutText(name, total, metric, parts, ofPeriod, leftOut));
+		var cut = (yearly ? [] : cutYears(s, steps, step)).filter(function (st) { return seen.indexOf(st) >= 0 && out.indexOf(st) < 0; });
 		if (cut.length) {
 			noteWarning('The period cuts the first or the last year of ' + (total && !days ? 'the sum of ' : '') + name +
 				' (' + names(cut) + '): do not compare its value with those of whole years' +
 				(leftOut ? ' (it is not left out)' : '') + '. Choose a period of whole years, or a season.');
 		}
 		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
-		return total ? out : [];
+		return total || melt ? out : [];
+	}
+
+	// coverage._with_its_months: WHOLE of the step ST of data with an image a month, of its day 1 and with the value of the
+	// whole month, or that of ST on the side where the period leaves no day 1 out: until 15 May, May is whole
+	function withItsMonths(st, whole) {
+		function months(a, b) {
+			for (var d = date(a); iso(d) < b; d = addDays(d, 1)) if (d.getUTCDate() === 1) return true;
+			return false;
+		}
+		return [months(whole[0], st[0]) ? whole[0] : st[0], months(st[1], whole[1]) ? whole[1] : st[1]];
+	}
+
+	// coverage._cut_text: the warning of the STEPS (one or two: the first and the last) of the variable NAME that the period
+	// cuts, WHOLE (a function) of each one, with the period that has them whole
+	function cutText(name, total, metric, steps, whole, leftOut) {
+		var names = [], advice = [];
+		function before(day) { return iso(addDays(date(day), -1)); }
+		steps.forEach(function (st) {
+			var w = whole(st), seen = [];
+			if (w[0] < st[0]) {
+				seen.push('from ' + st[0]);
+				advice.push('start the period on ' + w[0]);
+			}
+			if (w[1] > st[1]) {
+				seen.push('until ' + before(st[1]));
+				advice.push('end the period on ' + before(w[1]));
+			}
+			names.push(w[0] + ' to ' + before(w[1]) + ' (only ' + seen.join(' ') + ')');
+		});
+		var many = steps.length > 1, it = many ? 'they are' : 'it is', them = many ? 'them' : 'it', end;
+		if (isMelt(metric)) {
+			end = 'so the snow melt-out day of ' + name + ' is that of the snow seen until then: ' +
+				(leftOut ? it + ' left out' : 'do not read ' + them + ' as a change');
+		} else if (!total) {
+			end = 'and the snow changes along the year: do not compare the mean of ' + name + ' over ' + them +
+				' with that of a whole step';
+		} else if (isDays(metric)) {
+			end = 'so the snow cover days of ' + name + ' come only from that part: ' +
+				(leftOut ? it + ' left out' : 'do not read ' + them + ' as a change');
+		} else {
+			end = 'so the sum of ' + name + ' is lower than that of the whole step: ' +
+				(leftOut ? it + ' left out' : 'do not read ' + them + ' as a decrease');
+		}
+		return 'The period has only a part of ' + names.join(' and of ') + ', ' + end + '. To have ' + them + ' whole, ' +
+			advice.join(' and ') + '.';
 	}
 
 	// coverage._days_with_data: [the data of the spec S, their first day, their last day until TODAY]
@@ -22480,9 +22539,41 @@ var MonitorEO = (function () {
 		var season = s.season && s.season.length ? s.season : null;
 		if (!step || st[1] !== iso(addDays(date(s.period[1]), 1)) ||
 			(!season && (step === 'annual' || steps.length < 2))) return st[1];
+		if (step === '16-day' && fromJanuary(s, steps)) {
+			var last = partOf16(st[0], season)[1];
+			return last > st[1] ? last : st[1];
+		}
 		var win = windows([st[0], iso(addDays(date(st[0]), 366))], season)[0];
 		var end = iso(step === 'annual' ? win[2] : bins(win, step)[0][2]);
 		return end > st[1] ? end : st[1];
+	}
+
+	// coverage._from_january: whether the 16 days of STEPS count from 1 January (seasonalBins), and not from the first day of
+	// the period, or of the season of each year (seriesBins)
+	function fromJanuary(s, steps) {
+		var has = {};
+		seasonalBins(s, '16-day').forEach(function (b) { has[b[2] + ',' + b[3]] = true; });
+		return steps.every(function (st) { return has[st[0] + ',' + st[1]]; });
+	}
+
+	// coverage._part_of_16: the 16 days of the year (seasonalBins) with DAY, within its year and SEASON
+	function partOf16(day, season) {
+		var d = date(day), before = windows([iso(addDays(d, -366)), day], season), y = d.getUTCFullYear();
+		var end = windows([day, iso(addDays(d, 366))], season)[0][2];
+		var sp = partSpan('16-day', Math.floor(Math.round((d - ymd(y, 1, 1)) / 86400000) / 16) + 1, y);
+		return [iso(maxDate(sp[0], before[before.length - 1][1])), iso(minDate(sp[1], end))];
+	}
+
+	// coverage.whole_start: the first day of the whole step ST of STEPS, when the period of the spec S starts inside it: that
+	// of its season, its month or, in the trends (16 days from 1 January), its 16 days
+	function wholeStart(s, steps, step, st) {
+		var season = s.season && s.season.length ? s.season : null, a = st[0];
+		if (!step || !s.period || a !== String(s.period[0]).slice(0, 10) ||
+			(!season && (step === 'annual' || steps.length < 2))) return a;
+		if (step === '16-day') return fromJanuary(s, steps) ? partOf16(a, season)[0] : a;
+		var wins = windows([iso(addDays(date(a), -366)), a], season), begin = iso(wins[wins.length - 1][1]);
+		var other = step === 'monthly' ? a.slice(0, 8) + '01' : begin;
+		return other > begin ? other : begin;
 	}
 
 	// services._whole and coverage.whole_period: the spec S of a period of a comparison in the aggregation TEMPORAL,
@@ -22498,7 +22589,7 @@ var MonitorEO = (function () {
 		var season = s.season && s.season.length ? s.season : null, step = temporal, steps;
 		if (temporal === 'period') {
 			step = season ? 'annual' : null;
-			if (!isDays(s.metric)) {
+			if (!isDays(s.metric) && !isMelt(s.metric)) {
 				partialSums(s, windows(s.period, season).map(function (w) { return [iso(w[1]), iso(w[2])]; }), s.metric,
 					false, today, step);
 				return s;
@@ -22513,9 +22604,12 @@ var MonitorEO = (function () {
 			return left.indexOf(st) < 0 && st[0] <= data[2] && st[1] > data[1];
 		});
 		if (!kept.length) {
-			var e = entryOf(s);
+			var e = entryOf(s), cut = season && left.some(function (st) {
+				return wholeStart(s, steps, step, st) !== st[0] || wholeEnd(s, steps, step, st) !== st[1];
+			});
 			throw new Error('the period ' + s.period[0] + ' to ' + s.period[1] + ' of ' + e.index + ' (' + e.sensor +
-				') has no ' + (season ? 'season' : step === 'annual' ? 'year' : 'step') + ' with data in all its days');
+				') has no ' + (season ? 'season' : step === 'annual' ? 'year' : 'step') + ' with data in all its days' + (cut ?
+				' (' + season.join(' to ') + '): choose a period of whole seasons, or a season with only the days that you want to compare' : ''));
 		}
 		var out = {};
 		for (var k in s) out[k] = s[k];
@@ -23910,8 +24004,8 @@ var MonitorEO = (function () {
 		return {spec: s, reference: by, partOf: partOfStep};
 	}
 	// services._common: commonReference without the steps of the reference with a part of their days (partialSums)
-	function commonOf(s, steps, reference, partOfStep) {
-		var left = withNotes(noNotes(), function () { return partialSums(s, reference, s.metric, true); })
+	function commonOf(s, steps, reference, partOfStep, step) {
+		var left = withNotes(noNotes(), function () { return partialSums(s, reference, s.metric, true, null, step); })
 			.map(function (st) { return st[0]; });
 		return commonReference(s, steps, reference.filter(function (st) { return left.indexOf(st[0]) < 0; }), partOfStep);
 	}
@@ -23920,7 +24014,7 @@ var MonitorEO = (function () {
 		var bins = seasonalBins(s, step), of = seasonalBins(reference, step), partOfStep = {};
 		function span(b) { return [b[2], b[3]]; }
 		bins.concat(of).forEach(function (b) { partOfStep[b[2]] = b[0]; });
-		return commonOf(reference, bins.map(span), of.map(span), partOfStep);
+		return commonOf(reference, bins.map(span), of.map(span), partOfStep, step);
 	}
 	// timeseries.check_common
 	function checkCommon(commonPixels, stat, step) {
@@ -27178,9 +27272,16 @@ var MonitorEO = (function () {
 	function zComparisonImage(ref, other, region, detrend) {
 		checkZ(ref, detrend, other.period);
 		checkDates(ref, 'comparisons of periods');
+		var asked = ref.period;
 		ref = wholePeriod(ref, 'annual');  // without the incomplete totals
+		var least = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		other = wholePeriod(other, 'annual');
 		var years = windows(ref.period, ref.season);
+		if (years.length < least) {  // without the seasons cut: the map would have no pixel
+			throw new Error('z needs a reference period of at least ' + least + ' whole ' +
+				(ref.season && ref.season.length ? 'seasons' : 'years') + ', and ' + asked[0] + ' to ' + asked[1] + ' has ' +
+				years.length + ': choose a longer one');
+		}
 		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
 			return detrendedZ(yearlyCollection(ref, region, 'annual', 0, ref.metric),
 				yearlyCollection(other, region, 'annual', 0, ref.metric), years[0][0], years.length - 2).rename(Z_BANDS);
@@ -34102,7 +34203,7 @@ var MonitorEO = (function () {
 				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], step, wins, s.season); });
 				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, steps.filter(function (st) {
 					return st[0] >= ref[0] && st[0] <= ref[1];
-				}), partOf);
+				}), partOf, step);
 			}
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
 				series = markedRows(s, series, steps, left, true);  // the incomplete totals, without a value
@@ -35154,7 +35255,7 @@ var MonitorEO = (function () {
 				var before = steps.filter(function (st) { return st[1] <= c[1]; }), first = mo.referenceStart(c[1], c[2], s.season);
 				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], c[0], wins); });
 				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, c[0] === 'annual' ? before.slice(-c[2]) :
-					before.filter(function (st) { return st[0] >= first; }), partOf);
+					before.filter(function (st) { return st[0] >= first; }), partOf, c[0]);
 			}
 			mo.series(s, regions, ring || control ? 2 : 1, state.stepMetric, state.stat, scale, state.info.crs, steps,
 				function (error, rows) {
