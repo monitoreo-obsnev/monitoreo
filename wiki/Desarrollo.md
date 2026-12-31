@@ -294,8 +294,8 @@ cada banda) y `assistant.stretch_text` en las de la página del asistente. `maps
 percentiles)` da el rango `(lo, hi)` de cada fotograma o paso en una sola petición (`getInfo`), `(None, None)` si no
 tiene valores, y `maps.frame_stretch(ranges, percentiles, vmin_given, vmax_given)` dice cómo se estiraron (`per_frame`;
 `catalog` si falta en todos, o los que no tienen valores en `catalog_frames`, desde 1): lo usan `services.timelapse`
-con `same_colours=False` (por defecto, una sola rampa para todos los fotogramas, la del mapa de todo el periodo o, con
-la suma y el recuento, la de la mediana de los fotogramas: `animation.range_image`; y siempre con `vmin` y `vmax`;
+con `same_colours=False` (por defecto, una sola rampa para todos los fotogramas, del menor al mayor de esos rangos:
+`maps.union`, o, si Earth Engine no puede calcularlos, la del mapa de `animation.range_image`; y siempre con `vmin` y `vmax`;
 `frames[i]` lleva su `min` y su `max`, y `animation.frames` y el GIF, una rampa por fotograma) y
 `notebook.time_slider`. `trend_map` y `compare_map` hacen simétricas la pendiente, la z y la
 diferencia; la tau, el p_value, las clases, la severidad y el RBR (`fire.RBR_RANGE`) tienen rangos fijos. En el

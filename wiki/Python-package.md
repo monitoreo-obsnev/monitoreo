@@ -335,8 +335,8 @@ layer['stretch']['text']   # how the ramp was stretched: 'stretched between the 
 
 ![Median of the Sentinel-2 NDVI of summer 2023 in the Sierra Nevada National Park](images/ndvi_verano_2023.png)
 
-The colour ramp is the one of MonitorEO for the NDVI: from blue (water, rock or snow, NDVI close to 0) to dark green
-(dense vegetation).
+The colour ramp is the one of MonitorEO for the NDVI: from brown (bare soil or rock, NDVI close to 0) to
+dark green (dense vegetation), with blue only below 0 (water or snow, almost always).
 
 The elevation, the slope, the topographic wetness index and the variables of WorldClim are fixed layers, without
 dates: they go without period or metric, e.g. `mo.map_layer(sn, 'SLOPE', 'Copernicus')` or
@@ -425,8 +425,8 @@ variable is highest or lowest on each pixel); the others are refused with a `Val
 
 ### Animation (timelapse)
 
-A frame per year (or month, 16 days or day with images) with its date, the same colours in every frame (those of the
-map of the whole period, between its percentiles 1 and 99, or from `vmin` to `vmax`), to compare the frames, and the
+A frame per year (or month, 16 days or day with images) with its date, the same colours in every frame (from the
+lowest of the percentiles 1 to the highest of the percentiles 99 of the frames, or from `vmin` to `vmax`), to compare the frames, and the
 pixels without data in light grey (see [Concepts](Concepts#animations-timelapses)). With `same_colours=False`, each
 frame with its own colours (between the percentiles 1 and 99 of its own values, with its range written on it):
 
@@ -967,7 +967,7 @@ m  # the map, with its colour bar, the outline of the park and the credits
 m2, cite2 = notebook.compare({'wdpa_id': 389011}, 'NDVI', 'Modis', '2005-06-01', '2005-08-31', '2023-06-01', '2023-08-31')
 m2
 
-# the map of each year with a time slider: all of them with the colours of the map of the period and its colour bar
+# the map of each year with a time slider: all of them with the same colours and their colour bar
 # or, with same_colours=False, each one with its own colours (its range in its label)
 m3 = notebook.Map()
 notebook.time_slider(m3, {'wdpa_id': 389011}, 'NDVI', 'Modis', '2019-01-01', '2023-12-31', step='annual')

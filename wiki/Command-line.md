@@ -342,8 +342,8 @@ anything is computed (see [Troubleshooting](Troubleshooting#data)).
 ## Animation (timelapse)
 
 A GIF (or, with ffmpeg, an MP4; without it, the GIF) of a frame per second (`--fps`) with a frame per year, month, 16 days or day with images (`--step`), each with its
-date, the same colours in every frame (those of the map of the period, between its percentiles 1 and 99,
-`--percentiles`; with `--metric sum` or `count`, of the median of the frames; with `--vmin` and `--vmax`, that range)
+date, the same colours in every frame (from the lowest of the percentiles 1 to the highest of the
+percentiles 99 of the frames, `--percentiles`; with `--vmin` and `--vmax`, that range)
 and its README (see [Concepts](Concepts#animations-timelapses)). With `--own-colours`, each frame with its own colours
 (between the percentiles of its own values; its range, in the column `colours` of the table of frames):
 
@@ -369,7 +369,7 @@ Earth Engine takes from a few seconds to some minutes to draw the map: a line sa
 ## The colours of the maps
 
 The colour ramp of `image`, `figure` and `timelapse` is stretched between the percentiles 1 and 99 of the values of the
-map over the region (in an animation, of the map of the whole period, one ramp for every frame; see
+map over the region (in an animation, from the lowest to the highest of those of all the frames, one ramp; see
 [Concepts](Concepts#map-colours)), and the line printed says the range and how it was computed. `--percentiles LOW
 HIGH` gives others, and `--vmin` and `--vmax`, the values of the first and of the last colour (with only one of them,
 the other end comes from its percentile); `--own-colours`, each frame of `timelapse` with its own ramp:

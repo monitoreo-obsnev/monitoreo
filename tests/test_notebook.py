@@ -135,9 +135,10 @@ def test_a_time_slider(geemap):
 	assert slider[1][0] == ('collection', 5) and slider[2]['labels'][:2] == ['2019 (0.2 to 0.6)', '2020 (0.1 to 0.8)']
 	assert out['labels'] == slider[2]['labels'] and out['ranges'][0] == [0.2, 0.6]
 	assert out['stretch']['percentiles'] == [1, 99] and 'add_colorbar' not in [c[0] for c in m.calls]
-	m = notebook.Map()  # by default, the same colours for every map: the colour bar of the map of the whole period
+	m = notebook.Map()  # by default, the same colours for every map: from the lowest to the highest of their percentiles
 	out = notebook.time_slider(m, REGION, 'NDVI', 'Modis', '2019-01-01', '2023-12-31')
-	assert out['labels'] == ['2019', '2020', '2021', '2022', '2023'] and out['ranges'] == [[0.1, 0.8]] * 5
+	assert out['labels'] == ['2019', '2020', '2021', '2022', '2023'] and out['ranges'] == [[0.2, 0.6]] * 5
+	assert 'of the maps, over the region: the same colours for every map' in out['stretch']['text']
 	assert 'add_colorbar' in [c[0] for c in m.calls]
 	with pytest.raises(ValueError, match='unknown step'):
 		notebook.time_slider(m, REGION, 'NDVI', 'Modis', '2019-01-01', '2023-12-31', step='daily')

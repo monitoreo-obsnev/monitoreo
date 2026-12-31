@@ -101,7 +101,8 @@ def frames(col, regions, steps, metric, vis, res=None, bounds=None, dimensions=D
 
 
 def range_image(col, steps, metric, whole, days=None):
-	"""The map whose percentiles colour every frame when they have the same colours (see services.timelapse): WHOLE, that of the whole period or, for a METRIC of TOTALS
+	"""The map whose percentiles colour every frame when they have the same colours and Earth Engine cannot compute those of
+	each frame (maps.union; see services.timelapse): WHOLE, that of the whole period or, for a METRIC of TOTALS
 	(sum, count), which grows with the images, the median of the frames of STEPS (the METRIC of the images of COL of
 	each step): that of the whole period would be that of all the steps, as many times bigger as they are."""
 	if str(metric).strip().lower() not in TOTALS:

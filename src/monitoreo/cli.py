@@ -218,6 +218,7 @@ def _landcover(args, services):
 		      f"{m['default_year']}): {m['how']}")
 		for c in d['classes']:
 			print(f"  {c['key']:<10} {c['name']}: {'; '.join(m['classes'][c['key']]) or '-'}")
+		print(f"\n{d['caution']}")
 		return
 	_table([{'key': m['key'], 'map': m['name'], 'resolution_m': m['resolution_m'], 'coverage': m['coverage'],
 	         'years': m['years'], 'default_year': m['default_year']} for m in d['maps']],
@@ -225,7 +226,7 @@ def _landcover(args, services):
 	print()
 	_table(d['classes'], ['key', 'name', 'help'], 'classes')
 	print(f"\n{d['rule']} E.g. --where '[{{\"landcover\": \"CORINE\", \"year\": 2018, \"exclude\": "
-	      f"[\"water\", \"built\"]}}]' (or, to keep only some, \"classes\": [\"trees\"], or codes of the map, \"classes\": [312]); monitoreo landcover --map CORINE lists the classes of a map.")
+	      f"[\"water\", \"built\"]}}]' (or, to keep only some, \"classes\": [\"trees\"], or codes of the map, \"classes\": [312]); monitoreo landcover --map CORINE lists the classes of a map.\n{d['caution']}")
 
 
 def _where(args):
@@ -1452,8 +1453,8 @@ def _main(argv):
 	               help=PERCENTILES_HELP)
 	p.add_argument('--own-colours', action='store_false', dest='same_colours',
 	               help='each frame with its own colour ramp (the percentiles of its own values), instead of one ramp '
-	                    'for every frame, from the percentiles of the map of the whole period (with --metric sum or '
-	                    'count, of the median of the frames), the default')
+	                    'for every frame, from the lowest of the low percentiles of the frames to the highest of '
+	                    'their high ones, the default')
 	p.add_argument('--same-colours', action='store_true', help=argparse.SUPPRESS)  # the default: kept for scripts
 	p.add_argument('--fps', type=float, default=1, help='frames per second (default: 1)')
 	p.add_argument('--dimensions', type=int, default=600, help='width or height of the map in pixels (default: 600)')

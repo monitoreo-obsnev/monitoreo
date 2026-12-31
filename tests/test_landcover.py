@@ -287,6 +287,8 @@ def test_landcover_maps():
 	assert corine['classes']['water'][0] == '511 Water courses'
 	assert d['maps'][1]['years'].startswith('2016-')
 	assert 'half' in d['rule']
+	assert 'NDVI' in d['caution'] and 'lava' in d['caution']  # bare dark surfaces taken for water or trees
+	assert services.landcover_maps('es')['caution'].startswith('Los mapas de usos del suelo')
 	ids = [r['id'] for r in d['references']]
 	assert {'venter2022', 'bise2023', 'brown2022', 'friedl2022', 'zanaga2021', 'zanaga2022', 'clc1990'} <= set(ids)
 	assert len(ids) == len(set(ids)) and d['credits']

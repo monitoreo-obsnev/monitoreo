@@ -289,8 +289,8 @@ reports, `publish` in those of the viewer (`legend['how']`, with the percentiles
 gives the range `(lo, hi)` of each frame or step in a single request (`getInfo`), `(None, None)` if it has no values,
 and `maps.frame_stretch(ranges, percentiles, vmin_given, vmax_given)` says how they were stretched (`per_frame`;
 `catalog` if it fails in all of them, or those without values in `catalog_frames`, from 1): `services.timelapse` uses it
-with `same_colours=False` (by default, one ramp for every frame, that of the map of the whole period or, for the sum
-and the count, of the median of the frames: `animation.range_image`; and always with `vmin` and `vmax`; `frames[i]` has
+with `same_colours=False` (by default, one ramp for every frame, from the lowest to the highest of those ranges: `maps.union`, or, if Earth
+Engine cannot compute them, that of the map of `animation.range_image`; and always with `vmin` and `vmax`; `frames[i]` has
 its `min` and `max`, and `animation.frames` and the GIF, a ramp per frame), and so does `notebook.time_slider`. `trend_map` and `compare_map` make the slope, the z and
 the difference symmetric; the tau, the p_value, the classes, the burn severity and the RBR (`fire.RBR_RANGE`) have fixed
 ranges. In the assistant, the box *Colours* asks `/api/map/range` (`Assistant.set_range`), which makes the map of the

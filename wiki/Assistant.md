@@ -829,8 +829,8 @@ the years with a value of each step of the year) and its CSV.
 ### Animations
 
 Ask for an animation of a variable («an animation of the NDVI of the park, a frame per year since 2001») and the
-assistant makes a GIF with a frame per year (or month) with its date, the same colours in every frame (those of the map
-of the whole period; if you ask for «each frame with its own colours», each one its own range, written on it) and the
+assistant makes a GIF with a frame per year (or month) with its date, the same colours in every frame (from the
+lowest to the highest of all of them; if you ask for «each frame with its own colours», each one its own range, written on it) and the
 credits of the data (`timelapse`; see
 [Concepts](Concepts#animations-timelapses)). The result plays it, with its README, and so does the HTML report (a GIF of
 more than 10 MB goes into the report as its last frame).

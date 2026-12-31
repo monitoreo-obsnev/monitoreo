@@ -337,8 +337,8 @@ capa['stretch']['text']   # cómo se estiró la rampa: 'stretched between the pe
 
 ![Mediana del NDVI de Sentinel-2 del verano de 2023 en el Parque Nacional de Sierra Nevada](images/ndvi_verano_2023.png)
 
-La rampa de colores es la de MonitorEO para el NDVI: del azul (agua, roca o nieve, NDVI cercano a 0) al verde oscuro
-(vegetación densa).
+La rampa de colores es la de MonitorEO para el NDVI: del marrón (suelo desnudo o roca, NDVI cercano a 0) al
+verde oscuro (vegetación densa), con azul solo por debajo de 0 (agua o nieve, casi siempre).
 
 La elevación, la pendiente, el índice topográfico de humedad y las variables de WorldClim son capas fijas, sin fechas:
 van sin periodo ni métrica, p. ej. `mo.map_layer(sn, 'SLOPE', 'Copernicus')` o `mo.map_layer(sn, 'TWI', 'MERIT Hydro')`
@@ -428,8 +428,8 @@ nada.
 
 ### Animación (timelapse)
 
-Un fotograma por año (o mes, 16 días o día con imágenes) con su fecha, los mismos colores en todos (los del mapa de
-todo el periodo, entre sus percentiles 1 y 99, o de `vmin` a `vmax`), para comparar los fotogramas, y los píxeles sin
+Un fotograma por año (o mes, 16 días o día con imágenes) con su fecha, los mismos colores en todos (del menor de los
+percentiles 1 al mayor de los percentiles 99 de los fotogramas, o de `vmin` a `vmax`), para comparar los fotogramas, y los píxeles sin
 datos en gris claro (ver [Conceptos](Conceptos#animaciones-timelapses)). Con `same_colours=False`, cada fotograma con
 sus propios colores (entre los percentiles 1 y 99 de sus propios valores, con su rango escrito en él):
 
@@ -975,7 +975,7 @@ m  # el mapa, con su barra de colores, el contorno del parque y los créditos
 m2, cite2 = notebook.compare({'wdpa_id': 389011}, 'NDVI', 'Modis', '2005-06-01', '2005-08-31', '2023-06-01', '2023-08-31')
 m2
 
-# el mapa de cada año con un deslizador de tiempo: todos con los colores del mapa del periodo y su barra de colores
+# el mapa de cada año con un deslizador de tiempo: todos con los mismos colores y su barra de colores
 # o, con same_colours=False, cada uno con los suyos (su rango en la etiqueta)
 m3 = notebook.Map()
 notebook.time_slider(m3, {'wdpa_id': 389011}, 'NDVI', 'Modis', '2019-01-01', '2023-12-31', step='annual')

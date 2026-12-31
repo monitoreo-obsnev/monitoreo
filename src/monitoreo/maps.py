@@ -9,7 +9,7 @@ region (rgb_vis): one range for the three, so that the colours keep their balanc
 them).
 
 The colour ramp of every other map (vis_params) is stretched between the percentiles 1 and 99 of its values over the
-region (STRETCH), each map with its own: the map of each step of a series and each frame of an animation too
+region (STRETCH), each map with its own. The frames of an animation share theirs (union), or have each its own
 (frame_ranges). The user can give other percentiles, or the minimum and the maximum (vmin, vmax). The maps of classes
 (land cover, ecoregions, burn severity) keep the colour of each class.
 
@@ -17,6 +17,10 @@ The variables of the catalog that spread over several orders of magnitude (log_r
 colour, log-normal in the sea: Campbell 1995, doi 10.1029/95JC00458) have their colours on a logarithmic scale when the
 range of the map is wide (is_log): the values of the pixels do not change, only the colours, which log_colours spreads
 so that any tool that paints a palette evenly between two values (Earth Engine, QGIS, a web map) shows them so.
+
+The ramp of the greenness indices (NDVI, EVI, MSAVI2, LAI, CLre and CLreB7) begins with the blue of the water, whose
+values are below 0 (it reflects more red than near infrared). That blue is only for the values below 0 (blue_below in
+the catalog, blue_colours): the lowest values of a map without water, as a lava field, are the brown of the bare ground.
 
 The PNG previews (thumbnail) are computed by Earth Engine in a single request, which has to end in some minutes. Data
 coarser than the pixels of the preview are computed on their own grid (coarse): the mean of 25 years of daily MODIS
@@ -40,6 +44,8 @@ RGB_STRETCH = (2, 98)  # percentiles of the reflectance of the true colour betwe
 RGB_RANGE = (0.0, 0.3)  # the reflectance of the true colour when it is not computed (quick) or cannot be
 LOG_RATIO = 10  # a map of a variable with log_ramp has a logarithmic ramp when its maximum is this many times its minimum
 LOG_COLOURS = (50, 256)  # colours of the palette of a logarithmic ramp, at least and at most (see log_size)
+WATER = ['0000ff', '6baed6']  # the values below blue_below, from the lowest one to that value (see blue_colours)
+BLUE_COLOURS = 101  # colours of a ramp with values below blue_below: the blue ends in the last 2 % of the range below that value
 PREVIEW_PIXELS = 768  # width or height of the PNG previews
 PREVIEW_TIMEOUT = 300  # seconds that Earth Engine has to make a PNG preview
 
@@ -87,10 +93,49 @@ def legend_colours(palette, vmin, vmax, n=LOG_COLOURS[0]):
 	return [_colour_at(palette, (vmin * ratio ** (i / (n - 1)) - vmin) / (vmax - vmin)) for i in range(n)]
 
 
+def blue_colours(palette, vmin, vmax, value=0):
+	"""Colours evenly spaced from VMIN to VMAX (as Earth Engine, QGIS or a web map paint a palette) of a PALETTE whose first
+	colour is the blue of the water: WATER for the values below VALUE, and the rest of PALETTE from VALUE (or VMIN, if it is
+	higher) to VMAX. Without values below VALUE (or less than a step of BLUE_COLOURS), that rest as it is, without blue."""
+	above = palette[1:]
+	if vmin >= value:
+		return above
+	if vmax <= value:
+		return list(WATER)
+	n = BLUE_COLOURS
+	first = int(math.floor((value - vmin) / (vmax - vmin) * (n - 1) + 1e-9))  # the first colour that is not blue
+	if first == 0:
+		return above
+	return ([_colour_at(WATER, i / (first - 1) if first > 1 else 0) for i in range(first)]
+	        + [_colour_at(above, (i - first) / (n - 1 - first) if first < n - 1 else 1) for i in range(first, n)])
+
+
+def other_ends(palette, ends, new, value=0):
+	"""The colours of a map from the two values NEW with the ramp of PALETTE, which blue_colours made for those of ENDS (the
+	maps of QGIS whose range the user changes); PALETTE as it is if all of it was water."""
+	(vmin, vmax), n = ends, len(palette)
+	if vmax <= value:
+		return palette
+	first = int(math.floor((value - vmin) / (vmax - vmin) * (n - 1) + 1e-9)) if vmin < value and n == BLUE_COLOURS else 0
+	return blue_colours([WATER[0]] + list(palette[first:]), *new, value)
+
+
+def neutral(entry):
+	"""The catalog ENTRY for the colours of values that are not those of its variable (its spread, a count of images): on a
+	linear scale and without the colours with a meaning (class_colours, the blue of the water of blue_below)."""
+	if entry is None:
+		return None
+	out = dict(entry, log_ramp=False, class_colours=None, blue_below=None)
+	return dict(out, pm=ramp(entry)[1:]) if entry.get('blue_below') is not None else out
+
+
 def ramp_between(entry, vmin, vmax, palette=None):
 	"""(the colours of a map of the catalog ENTRY from VMIN to VMAX, or PALETTE; whether they are on a logarithmic
-	scale: see is_log)."""
+	scale: see is_log). Those of an entry with blue_below, with the blue only below that value (blue_colours)."""
 	colours, log = ramp(entry, palette), is_log(entry, vmin, vmax, palette)
+	blue = (entry or {}).get('blue_below')
+	if blue is not None and not palette:
+		return blue_colours(colours, vmin, vmax, blue), False
 	return (log_colours(colours, vmin, vmax) if log else colours), log
 
 
@@ -117,11 +162,13 @@ def _reducer(lo_p, hi_p):
 	return ee.Reducer.percentile([lo_p, hi_p], ['lo', 'hi'])
 
 
-def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, symmetric=False, log=False):
+def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, symmetric=False, log=False,
+               union=None):
 	"""How a colour ramp was stretched, for the legend and the README: {'method' ('percentiles', 'given', 'catalog' or
 	'mixed': one end given), 'percentiles' ([lo, hi], when they were used), 'given' ('min' or 'max', when mixed),
 	'catalog' (mixed: the other end from the range of the catalog), 'symmetric' (around 0, up to the largest of the
-	percentiles in absolute value: trends and differences), 'log' (LOG: on a logarithmic scale, see is_log), 'over' (COMPUTED: what the percentiles are of), 'text'}
+	percentiles in absolute value: trends and differences), 'union' (UNION, 'frame' or 'map': from the lowest of the first
+	percentiles to the highest of the second ones of all of them, see union), 'log' (LOG: on a logarithmic scale, see is_log), 'over' (COMPUTED: what the percentiles are of), 'text'}
 	(see stretch_text)."""
 	lo_p, hi_p = percentiles
 	if vmin_given and vmax_given:
@@ -138,6 +185,8 @@ def stretch_of(computed, percentiles, vmin_given, vmax_given, catalog=False, sym
 		out = {'method': 'percentiles', 'percentiles': [lo_p, hi_p]}
 	if symmetric and out.get('percentiles'):
 		out['symmetric'] = True
+	if union and out.get('percentiles'):
+		out['union'] = union
 	if log:
 		out['log'] = True
 	if computed is not None:
@@ -151,6 +200,9 @@ CATALOG_TEXT = ('the range of the variable in the catalog of MonitorEO (the perc
 
 
 LOG_TEXT = ', on a logarithmic scale'
+
+
+SAME = ', over the region: the same colours for every {}'  # those of union
 
 
 def stretch_text(stretch):
@@ -178,8 +230,15 @@ def _range_text(stretch):
 			return f'{end} given by the user, the other end from {CATALOG_TEXT}'
 		if symmetric:
 			return f'{end} given by the user, the other end {symmetric}'
+		if stretch.get('union'):
+			which = f'highest of the percentiles {hi:g}' if stretch.get('given') == 'min' else \
+				f'lowest of the percentiles {lo:g}'
+			return f"{end} given by the user, the other end the {which} of the {stretch['union']}s" + SAME.format(stretch['union'])
 		other = f'percentile {hi:g}' if stretch.get('given') == 'min' else f'percentile {lo:g}'
 		return f'{end} given by the user, the other end the {other} of {over}'
+	if m == 'percentiles' and lo is not None and stretch.get('union'):
+		return (f"stretched from the lowest of the percentiles {lo:g} to the highest of the percentiles {hi:g} of the "
+		        f"{stretch['union']}s" + SAME.format(stretch['union']))
 	if m == 'percentiles' and lo is not None:
 		return symmetric or f'stretched between the percentiles {lo:g} and {hi:g} of {over}'
 	return ''
@@ -249,6 +308,26 @@ def frame_ranges(images, region_geom, scale=None, percentiles=None):
 	except ee.EEException:
 		return [(None, None)] * len(images)
 	return [((d or {}).get('value_lo'), (d or {}).get('value_hi')) for d in got]
+
+
+def union(images, region_geom, entry=None, scale=None, vmin=None, vmax=None, palette=None, percentiles=None,
+          what='frame'):
+	"""(the colour ramp of all the maps of IMAGES, the frames of an animation or, with WHAT 'map', the dates of a time
+	slider; how it was stretched), as vis_params with DESCRIBE: from the lowest of their first PERCENTILES to the highest of
+	their second ones (frame_ranges), so that no map is left out of the colours. The map of the whole period hid a
+	disturbance: with 2 years before a lava flow and 3 after it, its median was the lava, and the vegetation before it had
+	the last colour. None if Earth Engine cannot compute them, or without values."""
+	pct = check_percentiles(percentiles)
+	if vmin is not None and vmax is not None:
+		return vis_params(None, None, entry, scale, vmin, vmax, palette, percentiles=pct, describe=True)
+	found = [(lo, hi) for lo, hi in frame_ranges(images, region_geom, scale, pct) if lo is not None and hi is not None]
+	if not found:
+		return None
+	given = (vmin is not None, vmax is not None)
+	lo, hi = ordered(vmin if given[0] else min(lo for lo, _ in found), vmax if given[1] else max(hi for _, hi in found),
+	                 given, f'the {what}s')
+	colours, log = ramp_between(entry, lo, hi, palette)
+	return {'min': float(lo), 'max': float(hi), 'palette': colours}, stretch_of(None, pct, *given, log=log, union=what)
 
 
 def frame_stretch(ranges, percentiles, vmin_given, vmax_given, what='frame', log=False):

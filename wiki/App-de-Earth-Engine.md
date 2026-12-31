@@ -149,8 +149,8 @@ CSV). Con
 
 - **Animation (timelapse)**: **A frame per** (**Year**, **Month** o **16 days**), **Metric of each frame** y **Make the
   animation**: reproduce los fotogramas en el panel de resultados, con **Same colours in every frame** (los mismos
-  colores en todos los fotogramas, marcada por defecto) con los mismos en todos (los del mapa del periodo o, con la
-  métrica **Count**, los de la mediana de los fotogramas, en la leyenda) o, sin marcar, cada uno con sus propios colores
+  colores en todos los fotogramas, marcada por defecto) con los mismos en todos (del menor al mayor de los
+  percentiles de todos los fotogramas, en la leyenda) o, sin marcar, cada uno con sus propios colores
   (los percentiles de **Colour range** de sus valores; su rango, junto al deslizador y en la lista de sus fechas), y la
   lista de sus fechas, y **Download the
   GIF** prepara un enlace para descargarlo (sin las fechas escritas: el GIF de las demás herramientas las lleva). Ver

@@ -192,12 +192,16 @@ button('Make the animation').opts.onClick();
 out.frames = {reducers: reducers.length, texts: texts(results_()), legend: texts(legend)};
 inResults('Slider')[0].opts.onChange(2);
 out.frames.slid = {legend: texts(legend), texts: texts(results_())};
-// Same colours in every frame: the percentiles of the map of the whole period
+// Same colours in every frame: from the lowest to the highest of the percentiles of the frames
 check('Same colours in every frame').opts.onChange(true);
+reducers = [];
+button('Make the animation').opts.onClick();
+out.same = {reducers: reducers.length, texts: texts(results_()), legend: texts(legend)};
+// if Earth Engine cannot compute them (here, no list), those of the map of the whole period
 reducers = [];
 answer = {value_lo: 0.1, value_hi: 0.9};
 button('Make the animation').opts.onClick();
-out.same = {reducers: reducers.length, texts: texts(results_()), legend: texts(legend)};
+out.whole = {reducers: reducers.length, texts: texts(results_())};
 console.log(JSON.stringify(out));
 """
 
@@ -236,8 +240,13 @@ def test_the_colour_range_of_the_app():
 	# the slider: the colour bar and the range of the frame on the map
 	assert frames['slid']['legend'][1:3] == ['0.2000', '1.200'] and 'March 2025' in frames['slid']['legend'][0]
 	assert '0.2000 – 1.200' in frames['slid']['texts']
-	# Same colours: one ramp, from the percentiles of the map of the whole period
+	# Same colours: one ramp, from the lowest to the highest of the percentiles of the frames
 	same = out['same']
-	assert same['reducers'] == 1
-	assert any(t.startswith('12 frames, with the same colours (from 0.1000 to 0.9000)') for t in same['texts'])
-	assert 'Colours: p1–p99 of the map of the whole period (the same colours in every frame).' in same['texts']
+	assert same['reducers'] == 12
+	assert any(t.startswith('12 frames, with the same colours (from 0 to 2.100)') for t in same['texts'])
+	assert ('Colours: from the lowest of the percentiles 1 to the highest of the percentiles 99 of the frames over the region '
+	        '(the same colours in every frame).') in same['texts']
+	whole = out['whole']
+	assert whole['reducers'] == 13  # those of the frames, and that of the map
+	assert any(t.startswith('12 frames, with the same colours (from 0.1000 to 0.9000)') for t in whole['texts'])
+	assert 'Colours: p1–p99 of the map of the whole period (the same colours in every frame).' in whole['texts']
