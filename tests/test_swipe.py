@@ -195,8 +195,10 @@ class Elem {
   constructor(tag, attrs = {}) {
     this.tag = tag; this.children = []; this.style = {}; this.attrs = {}; this.hidden = false; this.disabled = false;
     this.textContent = attrs.text || ''; this._value = attrs.value === undefined ? '' : String(attrs.value);
-    this.id = attrs.id; this.selectedIndex = -1; this.classList = {toggle() {}};
+    this.id = attrs.id; this.selectedIndex = -1; this.classList = {toggle() {}, remove() {}};
   }
+  get textContent() { return this._text; }
+  set textContent(t) { this._text = t; this.children = []; }
   get select() { return ['mapsel', 'mapstep', 'swipesel'].includes(this.id); }
   get options() { return this.children; }
   get value() { return this.select ? (this.children[this.selectedIndex] || {_value: ''})._value : this._value; }
@@ -205,7 +207,7 @@ class Elem {
   }
   get selectedOptions() { return this.children[this.selectedIndex] ? [this.children[this.selectedIndex]] : []; }
   setAttribute(k, v) { this.attrs[k] = v; }
-  replaceChildren(...c) { this.children = c; this.selectedIndex = c.length ? 0 : -1; }
+  replaceChildren(...c) { this._text = ''; this.children = c; this.selectedIndex = c.length ? 0 : -1; }
   insertBefore(c, before) { const i = this.children.indexOf(before); this.children.splice(i < 0 ? this.children.length : i, 0, c); }
   append(...c) { this.children.push(...c); c.forEach(x => { if (x.id) dom[x.id] = x; }); }
   remove() { if (dom[this.id] === this) delete dom[this.id]; }
@@ -216,20 +218,23 @@ class Elem {
 }
 const dom = {};
 ['mapsel', 'mapstep', 'steplabel', 'steptitle', 'layerlabel', 'layer', 'maptitle', 'mapbox', 'pixel', 'siglabel',
- 'significant', 'maplegend', 'maphint', 'query', 'map', 'stepslider', 'play', 'swipebar', 'swipesel', 'swipe',
+ 'significant', 'maplegend', 'maphint', 'mapload', 'query', 'map', 'stepslider', 'play', 'swipebar', 'swipesel', 'swipe',
  'swipenote', 'basemap', 'opacity', 'snapshot', 'rangelabel', 'plo', 'phi', 'cmin', 'cmax', 'applyrange']
   .forEach(id => { dom[id] = new Elem('x', {id}); });
 dom.basemap.value = 'osm'; dom.opacity.value = '0.8'; dom.swipe.value = '50';
 const $ = id => dom[id] || null;
+const window = {addEventListener() {}};
 function el(tag, attrs = {}, ...children) { const e = new Elem(tag, attrs); e.append(...children.filter(c => c != null)); return e; }
 function text(n) { return typeof n === 'string' ? n : n.textContent + n.children.map(text).join(''); }
 class Layer {
   constructor(url, options) { this.url = url; this.options = options; this.opacity = options.opacity; this.handlers = {}; }
-  on(ev, f) { (this.handlers[ev] = this.handlers[ev] || []).push(f); return this; }
+  on(evs, f) { evs.split(' ').forEach(ev => (this.handlers[ev] = this.handlers[ev] || []).push(f)); return this; }
   addTo() { return this; }
   remove() { this.removed = true; }
   setUrl(u) { this.url = u; }
   setOpacity(o) { this.opacity = o; }
+  isLoading() { return this.busy !== undefined; }  // as Leaflet after a zoom that aborts its tiles: true without any waiting
+  get _tiles() { return {a: {loaded: 1}, ...(this.busy ? {b: {}} : {})}; }
   bringToBack() {}
   fire(ev) { (this.handlers[ev] || []).forEach(f => f()); }
 }
@@ -272,10 +277,17 @@ PAGE_STEPS = r"""
   compared.fire('tileerror');
   await wait(10);
   out.refresh = [calls.filter(c => c[0] === '/api/map/refresh').map(c => c[1]), compared.url];
+  // a note over the map while Earth Engine computes a tile of the map shown or of the map compared, until the last one
+  const noted = [], tile = (layer, busy) => { layer.busy = busy; layer.fire(busy ? 'loading' : 'load'); noted.push(!$('mapload').hidden); };
+  tile(overlay, true); tile(compared, true); tile(overlay, false); tile(compared, false);
+  tile(compared, true); unswipe(); noted.push(!$('mapload').hidden);  // the map compared taken away while it loads
+  out.noted = noted;
+  $('swipesel').value = 'r1';
+  await $('swipesel').onchange();
   // Opacity: both maps
   $('opacity').value = '0.3';
   $('opacity').oninput();
-  out.opacity = [overlay.opacity, compared.opacity];
+  out.opacity = [overlay.opacity, swiped.layer.opacity];
   // Query pixel on each side of the line (at 400 of the 800 pixels of the map)
   await pixelAt({lat: 37, lng: -3.55, x: 100, y: 10});
   out.left = [calls[calls.length - 1][1], text($('pixel'))];
@@ -339,6 +351,9 @@ def test_the_swipe_and_play_of_the_assistant():
 	out = json.loads(run.stdout.strip().splitlines()[-1])
 	# the map compared asks for its tiles again when they expire, as the map shown, and takes them
 	assert out['refresh'] == [[{'id': 1, 'key': ''}], 'fresh-1-']
+	busy = 'Computing the map in Google Earth Engine…'
+	assert out['noted'] == [True, True, True, False, True, False] and f'</span>{busy}</div></div>' in page
+	assert f"'{busy}': 'Calculando el mapa en Google Earth Engine…'" in page
 	assert out['opacity'] == [0.3, 0.3]  # Opacity changes both maps, as in the viewer
 	# Query pixel on the left of the line: the map compared (result 1), said so; on the right, the map shown
 	assert out['left'][0] == {'id': 1, 'key': '', 'lon': -3.55, 'lat': 37}

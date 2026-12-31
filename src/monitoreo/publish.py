@@ -833,8 +833,9 @@ def _title_es(tool, args):
 def significant_text(args, lang='en'):
 	"""The pixels that a trend map of the call ARGS has, if only the significant ones (its alpha or its fdr), for its
 	title in LANG ('en' or 'es'), e.g. ', significant pixels only (p < 0.05)'; '' with all of them."""
-	what = f"p < {float(args['alpha']):g}" if args.get('alpha') else \
-		f"FDR q = {float(args['fdr']):g}, Benjamini-Hochberg" if args.get('fdr') else ''
+	level = f"{float(args.get('alpha') or args.get('fdr') or 0):g}"
+	level = level.replace('.', ',') if _es(lang) else level
+	what = f'p < {level}' if args.get('alpha') else f'FDR q = {level}, Benjamini-Hochberg' if args.get('fdr') else ''
 	return f", {'solo píxeles significativos' if _es(lang) else 'significant pixels only'} ({what})" if what else ''
 
 
