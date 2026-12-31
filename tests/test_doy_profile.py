@@ -513,7 +513,7 @@ def test_the_discarded_pixels_of_each_variable_of_a_profile():
 	assert auto['Chart'].startswith('a line per variable over the days of the year (each month at the median day')
 	scf = dict(report.item_facts('time_series', dict(TWO, region=REGION, variable='SCF', sensor='Landsat'), {}))
 	assert scf['Discarded pixels'] == 'clouds, water'
-	assert scf['Discarded pixels (right axis)'] == 'clouds, water, snow, aerosols'
+	assert scf['Discarded pixels (right axis)'] == 'clouds, water, snow, aerosols, saturated pixels (QA_RADSAT)'
 	off = dict(report.item_facts('time_series', dict(TWO, region=REGION, quality={'snow': False}), {}))
 	assert off['Discarded pixels'] == off['Discarded pixels (right axis)'] == 'clouds, water'
 	daily = dict(report.item_facts('time_series', dict(TWO, region=REGION, step='daily'), {}))

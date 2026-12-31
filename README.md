@@ -97,6 +97,8 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The variables of Landsat no longer use the scenes of Landsat 5 of 21 August to 18 October 2001 and of 29 January to 30 April 2002, when its shutter was in the images of the whole world and spoiled its temperature and its cloud mask, nor the pixels with a saturated band of the formula. **It changes results**: the NDVI of the spring of 2002 in Monfragüe was 0.415, the strongest negative anomaly (z = -2.8), and is 0.53 (z = -1.0). As the reference changes too, so do the z of the other years. The NDSI, the SCF, the SCD, the SMOD and the albedo keep the saturated pixels, which are the snow itself, and only leave out the scenes flagged by USGS and those of 5 April 2002.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The time series, the trends and the animations of the snow cover days (SCD) no longer fail with "'NoneType' object is not callable".
 - **Assistant** (fix): A question about a drought, a heat wave or a recovery between named years is answered with the anomalies of each year, not with the mean of those years, which can hide a year above the usual and one below it.
 - **Assistant** (fix): The model gets the latest years and months of the anomalies first, so that it can answer about the years after a drought. If a long series does not fit, the oldest steps are left out and it says so.
 - **Assistant**: The key line of a comparison whose second period has 5 years or fewer also gives the value of each of its years and the standard deviation between the years of the reference.
@@ -110,6 +112,7 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The reference period of the standardized anomalies may be two years (`--reference 2001 2020`), from the first day of the first one to the last day of the last one, and its error shows what was given.
 - **Command line**: A time series that goes on after the end of its data says it in one line of its table, instead of a row «None» for each step; the CSV and `--json` keep them.
 - **Python package, Command line, MCP server, R package**: The error of a variable without its sensor lists its sensors, and that of an unknown land cover suggests the closest one: «grass», grassland.
+- **Field app**: Version 0.5.18, with the changes above.
 
 ### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.
