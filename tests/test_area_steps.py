@@ -411,6 +411,21 @@ def test_the_bars_of_many_classes_have_room():
 	with open(f'{GEE}/ui.js', encoding='utf-8') as f:
 		ui = f.read()
 	code = ui[ui.index('	function barRows('):]
-	code = code[:code.index('\n	}\n') + 4] + 'process.stdout.write(JSON.stringify([barRows(4, {}), barRows(88, {})]));'
-	few, many = json.loads(subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60).stdout)
+	code = code[:code.index('\n	}\n') + 4] + 'process.stdout.write(JSON.stringify([barRows(4, 60, {}), barRows(88, 20, {}), barRows(28, 55, {})]));'
+	few, many, long = json.loads(subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60).stdout)
 	assert few == {} and many['height'] >= 88 * 16 and "'BarChart', barRows(" in ui
+	# the names in a single line, or room for their lines: Google Charts leaves out every other name that it folds
+	assert many['chartArea']['left'] >= 20 * 6 and long['chartArea']['left'] <= 190 and long['height'] >= 28 * 30
+
+
+@node
+def test_a_white_bar_has_an_edge():
+	"""The class of the highest elevations is white in the ramp of the elevation: its bar was not seen on the white chart."""
+	from monitoreo import catalog
+	with open(f'{GEE}/ui.js', encoding='utf-8') as f:
+		ui = f.read()
+	assert 'ffffff' in classes.break_colours([500, 1000, 2000, 3000, 4000], catalog.find('ELEVATION', 'Copernicus'))
+	code = ui[ui.index('	function barStyle('):]
+	code = code[:code.index('\n	}\n') + 4] + "process.stdout.write(barStyle('#ffffff'));"
+	style = subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60).stdout
+	assert style.startswith('color: #ffffff; ') and 'stroke-color: #555555' in style and 'barStyle(colour[r.label])' in ui
