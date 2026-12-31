@@ -1694,7 +1694,8 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
                   burned_min: Optional[float] = None, min_ha: Optional[float] = None,
                   offset_region: Optional[dict] = None, seed: Optional[List[float]] = None,
                   largest: bool = False) -> str:
-	"""Burn severity of a fire with the dNBR and the official classes of the USGS (Key & Benson 2006): dNBR = NBR of
+	"""Burn severity of a fire (not lava, landslides, floods or clearing: area_by_class of the NDVI by year in their
+	perimeter) with the dNBR and the classes of the USGS (Key & Benson 2006): dNBR = NBR of
 	a period before the fire (start to end) minus NBR of a period after it (other_start to other_end), with
 	Sentinel-2 (20 m, since 2017; NBR of B8A and B12) or
 	Landsat (30 m, since 1984). Returns the hectares of each class over each feature

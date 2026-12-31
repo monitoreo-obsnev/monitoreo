@@ -43,6 +43,24 @@ def test_the_season_of_a_month_is_its_name():
 	assert '(septiembre)' in title and 'septiembre a' not in title
 
 
+@needs_node
+def test_the_label_of_a_study_area_is_in_spanish():
+	"""«1 polygon, 120.1 ha, names in the field region», in the page in Spanish (daily check of 2026-12-31)."""
+	one = assistant.layer_text({'features': 1, 'area_ha': 120.1, 'name_field': 'region'})
+	many = assistant.layer_text({'features': 12, 'area_ha': 12345.6})
+	page = open(UI, encoding='utf-8').read()
+	code = page[page.index('const ES = {'):page.index('const ATTRS =')] + """
+	uiLang = 'es';
+	console.log(JSON.stringify(JSON.parse(require('fs').readFileSync(0, 'utf8')).map(tr)));"""
+	texts = [one, ' · ' + one, many, f' uploaded: {one} (EPSG:32628). You can ask for computations over it now, for example: '
+	         '«Annual series of NDVI in the study area lava since 2018».']
+	run = subprocess.run(['node', '-e', code], input=json.dumps(texts), capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	label = '1 polígono, 120,1 ha, nombres en el campo region'
+	assert json.loads(run.stdout) == [label, ' · ' + label, '12 polígonos, 12\u202f346 ha', f' subida: {label} (EPSG:32628). Ya '
+	                                  'puedes pedir cálculos sobre ella, por ejemplo: «Serie anual del NDVI en la zona de estudio lava desde 2018».']
+
+
 def test_the_discarded_pixels_have_no_english_words():
 	"""«nubes, nieve (not the agua, which NDWI measures)»: for every variable of the catalog and each filter."""
 	english = re.compile(r'\b(not|the|which|measures|of|or|and|with|land|has|no data|pixels|by|more|over|least|water|snow|clouds)\b')
