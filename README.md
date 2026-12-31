@@ -104,7 +104,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.165](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.165) · 2026-12-31 · package 0.3.175
 - **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**, and the map is still shown if it comes later; Stop and New request stop it too.
 - **Assistant** (fix): For a crop («the hectares of rice»), the assistant with a cloud model looks first for its class in the land cover maps (CORINE: rice fields, olive groves, vineyards...) and for the months when it is green, and says that the result is the green crop in those fields, not a crop census.
 - **Assistant** (fix): The texts of a computation in progress, of a stop and of some errors were in English in the page in Spanish.
@@ -115,7 +115,7 @@ Earth Engine app, which gives it its version and date.
 - **R package** (fix): A computation without `mo_init()` says to run it first, instead of «Earth Engine client library not initialized».
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The first and the last season that the period cuts, or the one that is not over, are left out of the trends, the anomalies, the recovery, LandTrendr and the comparisons by years also in the means (NDVI, temperature, SCF), with a warning that says which day to start or end the period on, when 5 or more of their days are missing. Before, they were left out only of the sums, the snow cover days and the melt-out day: e.g. the NDVI of May alone counted as that of May to September. The time series keep them, marked, and a single season does not change.
 - **Assistant**: The hectares of each class have the map of their classes, with the breaks in its legend, in the card and in the report, to check that they are those of the reservoir. Its true colour is in Layer.
-- **Assistant** (fix): «How many hectares of water were lost between two years, and has it recovered?» is answered with one result that has every year between, its table, its chart and the maps of the first year, the lowest and the last. It gave a card per year, and left out the lowest.
+- **Assistant** (fix): The question «How many hectares of water were lost between two years, and has it recovered?» is answered with one result that has every year between, its table, its chart and the maps of the first year, the lowest and the last. It gave a card per year, and left out the lowest.
 - **Assistant**: A key line under the answer has the hectares of the first year, the lowest and the last, and their differences in ha and in %, written by the program from the table. The model gets the hectares too, so that it no longer says that it cannot see them.
 - **Assistant** (fix): In Spanish, the page writes the numbers as in Spanish (9160 ha, not 9,160, which reads as 9.16), and so are the classes of an area («menos de 0», «0 o más»). The report no longer mixes both languages in the pixels discarded.
 - **Assistant, Python package** (fix): The season of one month is «(September)», not «(September to September)».
