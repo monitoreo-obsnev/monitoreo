@@ -392,11 +392,13 @@ Ask about an event of some years with those years, the season and the years to c
 assistant computes the [standardized anomalies](Concepts#standardized-anomalies) (z) of each year up to today, not the mean of the
 drought years, and answers with the value and the z of each of those years and of each later one. The z is how many standard
 deviations of the reference years a year is above or below their mean. A year with a low z is not proof of a drought, nor
-that the drought caused it: ask also for the SPEI or the precipitation of those years.
+that the drought caused it: ask also for the SPEI or the precipitation of those years. If the last year, or its season, is not
+over, a warning says so: its z compares its first months with whole years, and says nothing of a recovery.
 
 Over the results, the page shows the map of the z of each pixel in the **strongest episode** (a run of years or months at or
-beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about: its dates are in the list **Episode**,
-which also has the other episodes, with the same colours. A year that does not reach the threshold is not an episode: ask for its map (*"the map of the z of
+beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about, and it may be of values above the usual: its
+dates are in the title of the map. The list **Episode** has the others, with the same colours; an episode of months across the new year
+has no map. A year that does not reach the threshold is not an episode: ask for its map (*"the map of the z of
 2023"*). If there is no episode, the card says that the result has no map.
 
 **End dates.** The assistant keeps the end date that you ask for. With a small model on your computer, a period without

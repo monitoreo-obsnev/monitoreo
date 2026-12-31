@@ -395,11 +395,13 @@ Pregunta por un evento de unos años con esos años, la estación y los años co
 asistente calcula las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) (z) de cada año hasta hoy, no la media de los años
 de la sequía, y responde con el valor y la z de cada uno de esos años y de cada año posterior. La z es cuántas desviaciones
 típicas de los años de referencia está un año por encima o por debajo de su media. Un año con una z baja no prueba que hubiera
-sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años.
+sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Si el último año, o su
+estación, no ha terminado, un aviso lo dice: su z compara sus primeros meses con años completos, y no dice nada de una recuperación.
 
 Sobre los resultados, la página muestra el mapa de la z de cada píxel en el **episodio más fuerte** (una racha de años o meses
-que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas: sus fechas están en la lista
-**Episode** (**Episodio**), que tiene también los demás episodios, con los mismos colores. Un año que no llega al umbral no es un episodio: pide su mapa (*"el mapa de la z
+que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas, y puede ser de valores por
+encima de lo habitual: sus fechas están en el título del mapa. La lista **Episode** (**Episodio**) tiene los demás, con los mismos
+colores; un episodio de meses que cruza el año nuevo no tiene mapa. Un año que no llega al umbral no es un episodio: pide su mapa (*"el mapa de la z
 de 2023"*). Si no hay ningún episodio, la tarjeta dice que el resultado no tiene mapa.
 
 **Fechas finales.** El asistente mantiene la fecha final que pides. Con un modelo pequeño en tu ordenador, un periodo sin

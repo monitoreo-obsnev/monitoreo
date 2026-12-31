@@ -99,8 +99,9 @@ Earth Engine app, which gives it its version and date.
 ### Unreleased
 - **Assistant** (fix): A question about a drought, a heat wave or a recovery between named years is answered with the anomalies of each year, not with the mean of those years, which can hide a year above the usual and one below it.
 - **Assistant** (fix): The model gets the latest years and months of the anomalies first, so that it can answer about the years after a drought. If a long series does not fit, the oldest steps are left out and it says so.
-- **Assistant**: The key line of a comparison with a period of 5 years or fewer also gives the value of each of its years and the standard deviation between the years of the reference.
+- **Assistant**: The key line of a comparison whose second period has 5 years or fewer also gives the value of each of its years and the standard deviation between the years of the reference.
 - **Assistant**: The map of the anomalies: the z of each pixel in the strongest episode, with the other episodes in the list Episode. A result of the anomalies without a map says so in its card.
+- **Assistant**: The anomalies by years warn when the last year, or its season, is not over: its z compares its first months with whole years.
 - **MCP server**: The comparison of two periods by months or 16 days also gives the value of each year of a period of 5 years or fewer.
 - **Earth Engine app** (fix): A protected area, administrative unit or sea chosen before can be chosen again in its list after another kind of region, or after its loading failed: the list kept it chosen and nothing happened.
 

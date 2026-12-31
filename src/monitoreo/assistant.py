@@ -1505,7 +1505,7 @@ FIGURES = (" Under your answer, the page writes the key figures of this trend (S
            'number of the result; do not write figures yourself.')
 # the same of a comparison of two periods (compare_series)
 COMPARISON_FIGURES = (' Under your answer, the page writes the key figures of this comparison (the mean of each period, their '
-                      'difference, the years of each and, of a period of few years, the value of each one): if the user asks how much it changed, refer them to those figures '
+                      'difference and the years of each{}): if the user asks how much it changed, refer them to those figures '
                       'and to the number of the result; do not write figures yourself.')
 # and of one whose compared period is short: the mean of an event of some years (a drought) hides them
 FEW_YEARS = 5  # years of a period of a comparison whose values are written one by one, with the deviation of the reference
@@ -1594,12 +1594,25 @@ def key_figures(item, lang='en'):
 NO_PERCENT = re.compile(r'°C|°F|%|percent|day of (the )?year|\bdoy\b|°$|\bdeg|celsius|fahrenheit', re.I)
 
 
-def short_period(args, first, last):
-	"""Whether the period of ARGS from its argument FIRST to LAST has FEW_YEARS years or fewer."""
+def short_period(row, args, period):
+	"""Whether the PERIOD ('reference' or 'other') of a ROW of a comparison of ARGS has FEW_YEARS years or fewer: its years
+	(or seasons) with a value or, without their number, those of its dates."""
+	if row.get(f'n_{period}'):
+		return row[f'n_{period}'] <= FEW_YEARS
+	first, last = ('start', 'end') if period == 'reference' else ('other_start', 'other_end')
 	try:
 		return int(str(args[last])[:4]) - int(str(args[first])[:4]) < FEW_YEARS
 	except (KeyError, ValueError):
 		return False
+
+
+def comparison_text(item):
+	"""What the model gets of the comparison of periods ITEM, after its receipt: what the page writes under its answer
+	(comparison_figures) and, when the compared period is the mean of FEW_YEARS years or fewer, what it can hide."""
+	rows = [r for r in item['result'].get('comparison') or item['result'].get('profile') or [] if isinstance(r, dict)]
+	few = [r for r in rows if short_period(r, item['args'], 'other')]
+	return COMPARISON_FIGURES.format(', and the value of each year of a period of few of them' if few and len(rows) <= MAX_FIGURES
+	                                 else '') + (SHORT_PERIOD if any((r.get('n_other') or 0) > 1 for r in few) else '')
 
 
 def comparison_figures(item, lang='en'):
@@ -1637,7 +1650,6 @@ def comparison_figures(item, lang='en'):
 	def decimals_of(r):  # three figures of the values and two of their difference
 		big, change = max(abs(r['reference']), abs(r['other'])), abs(r['difference'])
 		return min(6, max([0, *(n - 1 - math.floor(math.log10(v)) for v, n in ((big, 3), (change, 2)) if v > 0)]))
-	few = {k: short_period(args, a, b) for k, a, b in (('reference', 'start', 'end'), ('other', 'other_start', 'other_end'))}
 	each = [r for k in ('rows', 'each_year') for r in (result.get(k) or []) if isinstance(r, dict)]
 
 	def values(r, period, decimals):  # those of each year of a short period, if there are several
@@ -1648,7 +1660,7 @@ def comparison_figures(item, lang='en'):
 
 	def deviation(r, decimals):  # of the values of the years of the reference, with two figures at least
 		sd = r.get('std_reference')
-		if not few['other'] or not isinstance(sd, (int, float)) or not math.isfinite(sd) or sd <= 0 or \
+		if not short_period(r, args, 'other') or not isinstance(sd, (int, float)) or not math.isfinite(sd) or sd <= 0 or \
 				(r.get('n_reference') or 0) < anomalies.MIN_YEARS:
 			return ''
 		text = number(sd, min(6, max(decimals, 1 - math.floor(math.log10(sd)))))
@@ -1663,8 +1675,10 @@ def comparison_figures(item, lang='en'):
 			count = r.get(k)
 			word = ('año' if es else 'year') + ('' if count == 1 else 's')
 			return f', {count} {word}' if count else ''
-		first = n('n_reference') + deviation(r, decimals) + (values(r, 'reference', decimals) if few['other'] and few['reference'] else '')
-		second = n('n_other') + (values(r, 'other', decimals) if few['other'] else '')
+		short = short_period(r, args, 'other')
+		first = n('n_reference') + deviation(r, decimals) + (
+			values(r, 'reference', decimals) if short and short_period(r, args, 'reference') else '')
+		second = n('n_other') + (values(r, 'other', decimals) if short else '')
 		text = (f"{a} ({spans[0]}{first}) {'a' if es else 'to'} {b} ({spans[1]}{second}), "
 		        f"{'diferencia' if es else 'difference'} {number(r['difference'], decimals, '+')}{' ' + unit if unit else ''}")
 		if percent and r['reference'] > 0:
@@ -1789,14 +1803,17 @@ def told_values(tool, result, limit):
 	if isinstance(rest.get('episodes'), list):
 		rest['episodes'] = report.latest_first(rest['episodes'], 'start')
 	end = '\nThe rest of the result: '
-	for key in ('summary', 'reference_values', 'episodes'):  # many regions or episodes: they leave room for the steps
-		if len(dump(rest)) > limit // 3 and rest.get(key):
-			kept = list(rest[key]) if key == 'episodes' else []
-			while kept and len(dump({**rest, key: kept})) > limit // 3:
-				kept = kept[:len(kept) // 2]
-			rest[key] = kept or 'too long: in the table of the result'
-			if kept:
-				rest['episodes_note'] = f'the latest {len(kept)} of {len(result[key])}: the others, in the table'
+	sized = ['summary', 'reference_values', 'episodes']
+	while sized and len(dump(rest)) > limit // 3:  # many regions or episodes: they leave room for the steps, the longest first
+		key = max(sized, key=lambda k: len(dump(rest.get(k))))
+		if key == 'episodes' and len(rest[key]) > 1:  # the latest ones
+			rest[key] = rest[key][:len(rest[key]) * 3 // 4]
+			rest['episodes_note'] = f'the latest {len(rest[key])} of {len(result[key])}: the others, in the table of the result'
+			continue
+		sized.remove(key)
+		rest.pop(key, None)
+		if key == 'episodes':
+			rest['episodes_note'] = 'too long: they are in the table of the result'
 	tail = end + dump(rest)
 	head = f"Its steps, the latest first ({', '.join(columns)}):\n"
 	lines = [dump([str(r[k])[:10] if k == 'date' else _rounded(r.get(k), 4) for k in columns]) for r in report.latest_first(rows)]
@@ -1838,14 +1855,36 @@ YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a 
                'figures that you have, not an interpretation; do not only say that they are in the table.')
 
 
-def episodes_text(steps):
-	"""What the model gets of the maps of the episodes STEPS (episode_steps) of the anomalies, that the page makes after
-	them."""
+def unfinished(result, args, today=None):
+	"""The warning of the last year of the anomalies RESULT of ARGS, by years, when it (or its season) had not ended at the end
+	of the period or TODAY: its value is the mean of its first months, against whole years (at the end of August, a usual
+	year of Monfragüe came out at z = -2.1), and says nothing of a recovery. None without one."""
+	rows = [r for r in result.get('rows') or [] if isinstance(r, dict) and r.get('date')] if isinstance(result, dict) else []
+	if (args.get('step') or 'monthly') != 'annual' or not rows or not args.get('end'):
+		return None
+	start = max(str(r['date'])[:10] for r in rows)
+	if not any(r.get('z') is not None for r in rows if str(r['date'])[:10] == start):
+		return None
+	season = args.get('season') or ['01-01', '12-31']
+	year = int(start[:4]) + (season[1] < season[0] and start[5:] >= season[0])
+	last = min(str(args['end'])[:10], (today or dt.date.today()).isoformat())
+	if last >= f'{year}-{season[1]}':
+		return None
+	return (f"the last year, from {start}, is not whole: it has data up to {last} at most and is compared with whole "
+	        f"{'seasons' if args.get('season') else 'years'}, so its z may be only that of its first months: do not take it for a "
+	        'recovery or a new fall')
+
+
+def episodes_text(steps, result):
+	"""What the model gets of the maps of the episodes STEPS (episode_steps) of the anomalies RESULT, that the page makes
+	after them."""
+	without = len(result.get('episodes') or []) - len(steps) if isinstance(result, dict) else 0
 	if not steps:
 		return ' The page has no map of this result.'
-	return (f" If Earth Engine can make it, the page also shows the map of the z of each pixel in its strongest episode, "
+	return (f" If Earth Engine can make it, the page also shows the map of the z of each pixel in the strongest episode with a map, "
 	        f"«{steps[0]['label']}», over the results, which may not be of the years the user asks for"
-	        + ('; the list ‹Episode› has those of the others' if len(steps) > 1 else '') + '.')
+	        + ('; the list ‹Episode› has those of the others' if len(steps) > 1 else '')
+	        + (f'. {without} more episodes have no map (e.g. those across the new year)' if without else '') + '.')
 
 
 def no_episode_map(result):
@@ -3036,8 +3075,9 @@ class Assistant:
 		        'image': images[0] if images else None, 'title': title, 'title_es': self.titled_es(tool, args),
 		        **(kept or limit)}
 		text = pixels_warning(item, self.results, self.region_name)
-		if text and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
-			result['warnings'] = [*(result.get('warnings') or []), text]
+		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None) if t]
+		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
+			result['warnings'] = [*(result.get('warnings') or []), *more]
 		self.results.append(item)
 		if tool == 'compare_series':
 			self.figures.append(item['id'])
@@ -3062,7 +3102,7 @@ class Assistant:
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
 			                                          if tool == 'recovery_metrics' else '')
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
-			last = YEARS_ASKED + episodes_text(episodes) if tool == 'anomalies' else ''
+			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
 			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
 			if episodes:  # else its card says that it has no map
@@ -3075,9 +3115,7 @@ class Assistant:
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
-			COMPARISON_FIGURES + (SHORT_PERIOD if short_period(args, 'other_start', 'other_end') and
-			                      str(args['other_start'])[:4] != str(args['other_end'])[:4] else '')
-			if key_figures(item) else '') + (
+			comparison_text(item) if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
 		if tool in PERIOD_MAP:
@@ -3432,12 +3470,12 @@ class Assistant:
 				card['episodes'] = {'caption': caption, 'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN],
 				                    'more': max(0, len(rows) - MAX_ROWS_SHOWN)}
 			table = report.item_table(tool, {**result, 'rows': report.latest_first(result.get('rows') or [])}, args)
+			if not episode_steps(result, args):
+				card['no_map'] = no_episode_map(result)
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),
 			                 'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN]))}
-			if tool == 'anomalies' and isinstance(result, dict) and not episode_steps(result, args):
-				card['no_map'] = no_episode_map(result)
 			if tool == 'anomalies':
 				note = result.get('rows_note') if isinstance(result, dict) else None  # those that the answer has not
 				card['table']['caption'] = 'Steps, the latest first' + (f' ({note})' if note else '')

@@ -134,15 +134,25 @@ def test_a_comparison_of_a_few_years_says_each_one(monkeypatch):
 
 
 def test_only_the_short_periods_have_their_years():
-	item = {'tool': 'compare_series', 'result': comparison()}
-	long = assistant.key_figures({**item, 'args': {**COMPARED, 'other_start': '2015-01-01'}})
+	item, nine = {'tool': 'compare_series', 'result': comparison()}, comparison()
+	nine['comparison'][0]['n_other'] = 9
+	long = assistant.key_figures({'tool': 'compare_series', 'result': nine, 'args': {**COMPARED, 'other_start': '2015-01-01'}})
 	assert '2023 0.5' not in long and 'deviation' not in long
 	assert '2001 0.5' not in assistant.key_figures({**item, 'args': COMPARED})
 	few = comparison()
 	few['comparison'][0].update(n_reference=2)
 	assert 'deviation' not in assistant.key_figures({'tool': 'compare_series', 'args': COMPARED, 'result': few})
-	assert assistant.short_period({'a': '2021-01-01', 'b': '2025-12-31'}, 'a', 'b') and not assistant.short_period(
-		{'a': '2020-01-01', 'b': '2025-12-31'}, 'a', 'b') and not assistant.short_period({}, 'a', 'b')
+	short = assistant.short_period
+	winters = {**COMPARED, 'other_start': '2018-11-01', 'other_end': '2023-03-31'}  # five winters in six calendar years
+	assert short({'n_other': 5}, winters, 'other') and not short({'n_other': 6}, winters, 'other')
+	assert short({}, COMPARED, 'other') and not short({}, winters, 'other') and not short({}, {}, 'other')
+	one = comparison()
+	one['comparison'][0]['n_other'] = 1
+	assert 'mean of a few years' not in assistant.comparison_text({'args': COMPARED, 'result': one})
+	many = comparison(comparison=comparison()['comparison'] * 12)
+	text = assistant.comparison_text({'args': COMPARED, 'result': many})
+	assert 'the value of each year' not in text and 'mean of a few years' in text and '{' not in text
+
 
 
 def test_the_years_of_each_month_of_a_short_period():
@@ -197,3 +207,37 @@ def test_the_episodes_of_months_and_of_several_regions():
 
 def test_the_page_shows_and_translates_them():
 	assert 'if (e.no_map)' in PAGE and "'Episode': 'Episodio'" in PAGE and 'Este resultado no tiene mapa' in PAGE
+
+
+def test_a_last_year_that_is_not_over_is_warned(monkeypatch):
+	"""The mean of the first months of a year against whole years gave a false fall after the drought."""
+	from monitoreo import warnings_es
+	day, answer = anomalies._date, result()
+	for args, today, cut in (({}, '2026-04-20', True), ({}, '2026-05-31', False), ({'end': '2026-04-30'}, '2026-12-31', True),
+	                         ({'season': None}, '2026-08-31', True), ({'season': None}, '2026-12-31', False),
+	                         ({'step': 'monthly'}, '2026-04-20', False)):
+		text = assistant.unfinished(answer, {**ARGS, **args}, day(today))
+		assert bool(text) == cut, (args, today)
+		assert not text or 'no está completo' in warnings_es.spanish(text)
+	winter = {'rows': [{'date': '2025-12-01', 'z': 1.0}]}
+	args = {**ARGS, 'season': ['12-01', '02-28'], 'end': '2026-12-31'}
+	assert assistant.unfinished(winter, args, day('2026-01-31')) and not assistant.unfinished(winter, args, day('2026-03-01'))
+	assert assistant.unfinished({'rows': []}, ARGS) is None and assistant.unfinished({'text': 'odd'}, ARGS) is None
+	a, events, _ = ask(monkeypatch, 'anomalies', {**ARGS, 'end': '2026-04-30'}, answer)
+	assert 'is not whole' in told(a) and 'no está completo' in next(e for e in events if e['type'] == 'result')['warnings_es']
+
+
+def test_an_episode_without_a_map_is_counted_and_the_summary_stays():
+	answer = result(step='monthly', dips=(2005, 2012, 2023))
+	answer['episode_maps'][0]['map'] = None
+	steps = assistant.episode_steps(answer, {'step': 'monthly'})
+	text = assistant.episodes_text(steps, answer)
+	assert 'strongest episode with a map' in text and '1 more episodes have no map' in text
+	answer['episodes'] = answer['episodes'] * 30  # many episodes: the short summary is not what goes
+	told_of = assistant.told_values('anomalies', answer, 16000)
+	assert '"summary"' in told_of and '"episodes_note":"the latest' in told_of and len(told_of) <= 16000
+
+
+def test_an_empty_result_says_that_it_has_no_map(monkeypatch):
+	_, events, _ = ask(monkeypatch, 'anomalies', ARGS, {'rows': [], 'episodes': [], 'episode_maps': [], 'summary': {}, 'threshold': 1.5})
+	assert 'no_map' in next(e for e in events if e['type'] == 'result')
