@@ -105,6 +105,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**, and the map is still shown if it comes later; Stop and New request stop it too.
+- **Assistant** (fix): For a crop («the hectares of rice»), the assistant with a cloud model looks first for its class in the land cover maps (CORINE: rice fields, olive groves, vineyards...) and for the months when it is green, and says that the result is the green crop in those fields, not a crop census.
+- **Assistant** (fix): The texts of a computation in progress, of a stop and of some errors were in English in the page in Spanish.
+- **Assistant** (fix): If the connection is cut while a page of the manual is downloaded, the assistant keeps the old page and goes on with the others.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): A search of an administrative unit at level 1 or 2 that finds nothing says when a municipality of Spain has the name, and where: «use level 3 (Isla Mayor, 41902)». It only said to try another spelling, or gave an empty list. In Python, `services.level_hint`.
 - **Command line**: `--scale` and `--resolution`, the size of the pixels in metres, are the same option: every command that had one of them takes both (`compare-map --scale 100`).
 - **Command line**: `figure` says that Earth Engine is drawing the map, which takes from a few seconds to some minutes; it printed nothing until the end.

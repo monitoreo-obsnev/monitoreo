@@ -9,6 +9,8 @@ import pytest
 
 pytest.importorskip('mcp')
 
+from conftest import with_maps  # noqa: E402
+
 from monitoreo import anomalies, assistant, mcp_server  # noqa: E402
 
 PAGE = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
@@ -64,7 +66,7 @@ def ask(monkeypatch, tool, args, answer, tiles=True, question=QUESTION):
 		a.names['4820'] = 'Monfragüe'
 		a.tools = assistant.model_tools([{'name': tool, 'description': 'x', 'inputSchema': {'type': 'object', 'properties': {
 			k: {} for k in args}}}])
-		return a, [e async for e in a.chat(question)]
+		return a, await with_maps(a, a.chat(question))
 	a, events = asyncio.run(run())
 	return a, events, calls
 
@@ -195,7 +197,7 @@ def test_a_result_without_a_map_says_so(monkeypatch):
 	assert not any(e['type'] == 'map' for e in events)
 	_, events, _ = ask(monkeypatch, 'anomalies', ARGS, result(), tiles=False)
 	assert 'no_map' not in next(e for e in events if e['type'] == 'result')
-	assert any(e.get('text') == 'The map of result 1 could not be prepared.' for e in events if e['type'] == 'notice')
+	assert any(e.get('text') == 'The map of result 1 could not be prepared.' for e in events if e['type'] == 'map_failed')
 
 
 def test_the_episodes_of_months_and_of_several_regions():

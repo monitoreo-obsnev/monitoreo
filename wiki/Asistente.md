@@ -662,7 +662,11 @@ cuanto ocurren.
 Los mapas que sirve Earth Engine se ven en grande arriba de los resultados, con zoom y desplazamiento: el de un mapa que
 hayas pedido (de una variable, de tendencia o de la comparación de dos periodos) y, con cada serie, estadística o
 comparación sobre una región, el de la variable en su periodo (su **mediana**, o la métrica de la serie: ver más abajo), que el asistente pide a Earth Engine al
-terminar el resultado (tarda unos segundos). Mientras un aviso sobre el mapa diga **Calculando el mapa en Google Earth Engine…**, le faltan
+terminar el resultado. **La respuesta no espera a ese mapa**: se prepara aparte (de unos segundos a un par de minutos, según la
+zona, el periodo y la ocupación de Earth Engine), una línea en la tarjeta del resultado lo dice y el mapa aparece solo cuando está listo. Si a los
+3 minutos no lo está, la tarjeta y el chat lo dicen, con un botón, **Try again** (**Reintentar**, con la página en español). Los
+valores del resultado están igualmente, y si el mapa llega más tarde, aparece. Hay una excepción: la respuesta espera (3 minutos como
+máximo) al mapa de una tendencia pedido solo con sus píxeles significativos, o de un mes, porque tiene que decir lo que muestra. Mientras un aviso sobre el mapa diga **Calculando el mapa en Google Earth Engine…**, le faltan
 partes; al acercar o alejar el mapa se piden otras. Si el periodo es de más de un año, este mapa es el de su **último año** (la
 mediana de varios años de imágenes tarda minutos en dibujarse), con sus colores entre los percentiles 1 y 99 de sus
 valores en la región (o el rango de la variable en el catálogo, si Earth Engine no puede calcularlos: ver [Los colores
@@ -789,6 +793,22 @@ resultado tiene una tabla, un gráfico y los mapas del primer año, del mínimo 
 escribe la línea clave, que calcula MonitorEO a partir de la tabla y no el modelo: las hectáreas de esos tres años y sus
 diferencias, en hectáreas y en %. Un año con pocos datos, o incompleto, no se usa en esa línea, que dice cuántos hay.
 
+**Un cultivo.** Pregunta por él con el sitio y los años: *"¿Cuántas hectáreas de arroz verde ha habido cada año desde 2021 en Isla
+Mayor?"*. El asistente busca primero la clase del cultivo en los mapas de cobertura del suelo y mide solo dentro de ella. En
+Europa, CORINE distingue el secano (211), el regadío (212), los arrozales (213), los viñedos (221), los frutales (222) y los
+olivares (223); los demás mapas solo tienen los cultivos en conjunto. Para un cultivo denso (arroz, cereal, maíz), busca
+después los meses en que está verde, con
+las hectáreas de cada mes de un año reciente que superan un NDVI de 0,5, y compara los años en esos meses. El arroz de Isla Mayor
+está verde de julio a septiembre, así que una media de junio a agosto lo mezcla con el campo inundado y sin plantas de junio.
+
+En los olivares, los viñedos y los frutales jóvenes, el píxel mezcla las copas con el suelo o la hierba de las calles, y un corte de
+0,5 no los separa: pide las hectáreas de la clase y su NDVI. Los modelos en la nube tienen estas instrucciones; a los de tu
+ordenador, que son más pequeños, diles la clase y los meses (*"solo en los arrozales de CORINE 2018, clase 213, en agosto"*).
+
+El resultado es el **cultivo verde en los campos de esa clase**, no un censo de cultivos: en esos campos puede haber otro cultivo,
+no cuentan los campos de fuera de la clase, CORINE 2018 no recoge los cambios posteriores ni las manchas de menos de 25 ha, y las
+hectáreas cambian con el corte del NDVI. Para una superficie oficial, usa las declaraciones de la PAC o las estadísticas agrarias.
+
 Las hectáreas dependen del corte. Para el agua abierta de un embalse o un lago, con el NDWI, es 0 (no para los cultivos
 inundados: mira [la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)); pide lo mismo con 0,1 y con -0,1
 para ver cuánto cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
@@ -887,6 +907,7 @@ momento (con un modelo de tu ordenador, Ollama deja de generarla) y, si estaba c
 Earth Engine, para que pidas otra cosa en su lugar (por
 ejemplo, otra variable o un periodo más corto) sin esperar. El modelo sabe que lo paraste y no lo repite si no se lo
 vuelves a pedir. **New request** también lo para, si lo confirmas. Los resultados que ya habían llegado se quedan.
+Los mapas que aún se estén preparando se paran también, y la línea de cada uno tiene su botón para volver a pedirlo.
 
 Un mapa cuya vista previa (la imagen PNG de su tarjeta) Earth Engine no consigue hacer en 5 minutos llega sin ella,
 con un aviso que dice por qué: el mapa está igualmente en el panel de los mapas, y **Add this view to the report** lo

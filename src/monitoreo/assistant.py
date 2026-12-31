@@ -26,7 +26,9 @@ model, ui_lang: the language of the texts of the page, English or Spanish, chose
 cloud_model, if there, asks the broker for one of its models (to compare them).
 
 While an answer runs, the button Send of the page is Stop (Assistant.stop): the answer ends at once and, if a tool was
-computing, the MCP server starts again, so that Earth Engine stops and the next request does not wait for it. A map
+computing, the MCP server starts again, so that Earth Engine stops and the next request does not wait for it. The map
+of a result (that of its period, of its strongest episode or of its classes) is prepared while the model goes on with its
+answer, and the page shows it when it is ready (Assistant.prepare_map); Stop and New request stop it too. A map
 whose PNG preview Earth Engine cannot make in some minutes comes with its tiles alone (thumbnail_error). The warnings
 of the period of a result (days without images of its data, see monitoreo.coverage) are shown on the page and told to
 the model, which tells the user.
@@ -38,6 +40,7 @@ the address that the assistant opens (other pages of the browser cannot use it).
 import asyncio
 import base64
 import contextlib
+import contextvars
 import datetime as dt
 import http.client
 import json
@@ -103,6 +106,9 @@ RECOMMENDED = [  # the models of Ollama of the list of the page, the first one b
 	{'name': 'gpt-oss:20b', 'gb': 14, 'note': 'for computers with 16 GB of memory or more'},
 ]
 MODEL_GB = {m['name']: m['gb'] for m in RECOMMENDED}
+MAP_LIMIT = 180  # seconds that the map of a result is waited for; then a notice, with a button to try again
+OURS = contextvars.ContextVar('monitoreo_ours', default=False)  # whether a call is of the answer in progress or of the
+# map of a result, which Stop stops with the MCP server, and not one that the page asks for (see Assistant.call)
 MAX_STEPS = 8  # answers of the model to a message of the user
 WAITING = ('Not done: the user has been asked to choose or answer something; wait for their answer and do it '
            'then.')  # the answer of a call that the assistant does not run while the user has to answer
@@ -516,7 +522,7 @@ where, a list of conditions that the pixels must all pass, each a variable betwe
 - Without some land covers («NDVI without the towns», «only the natural areas»): a condition of where on \
 a land cover map of a year, {{"landcover": "CORINE", "year": 2018, "exclude": ["water", "built"]}}, or \
 keeps only some («only the forests»): "classes": ["trees"] instead of "exclude"; both also take class codes of \
-the map («only conifers»: [312] of CORINE; its trees have 324, woodland-shrub, too). The land covers are water, trees, \
+the map («only conifers»: [312] of CORINE; its trees have 324, woodland-shrub, too; rice is [213]). The land covers are water, trees, \
 grassland, wetland, cropland, shrubland, built, bare and snow; the maps, WorldCover (2020, 2021), DynamicWorld \
 (since 2016), CORINE (Europe, 1990 to 2018) and MODIS (since 2001): landcover_maps lists their years and classes. Choose the year closest to the result (before the fire, if any), and say which map and year.
 - Change over time: time_series (step "monthly" or "annual"; long series over big regions take minutes; also of a \
@@ -684,6 +690,18 @@ area, the abrupt changes apart from the gradual ones, and a year such as 2011-20
 between them, and nobody knows which. The first year of a change in autumn, seen in the summers, is the next one. In a shrubland that comes back in 2 or 3 \
 years a fire can be lost, or look like a slow decline of decades: for fires there give recovery_threshold 1. A \
 change is not a cause: do not say that it was a fire, a drought or a felling.
+- A crop («the hectares of rice», «the NDVI of the olive groves»): look first for its class in the land cover maps \
+(landcover_maps, list_classes). In Europe, CORINE has 211 arable land without irrigation, 212 irrigated land, 213 rice \
+fields, 221 vineyards, 222 fruit trees and 223 olive groves (241 to 244, mosaics); the other maps have only cropland as \
+a whole: say so. Pass the class in where ({"landcover": "CORINE", "year": 2018, "classes": [213]}): never the NDVI of the \
+whole municipality, nor cropland as a whole for a crop that has its class. If they ask for its NDVI: time_series in that \
+where. If they ask for the hectares of a dense crop (rice, cereals, maize), its season is that of the crop, not June to August \
+by default: first the green hectares of each month of a recent year, area_by_class of the NDVI in that where with breaks [0.5] \
+and step "monthly", which you get (rice sown in May is green from July to September); then those of each year, step "annual" with \
+the month or months when it is greenest. Not for olive groves, vineyards or young fruit trees: their pixels mix the crowns with the \
+soil or the grass between the rows, and 0.5 does not tell them apart: give the hectares of the class and its NDVI. Say the class, the year of the map and the break, and that the hectares are \
+the green crop in the fields of that class, not a crop census: another crop can be growing there, fields outside the class \
+are not counted, and CORINE does not map patches under 25 ha.
 - Three analyses of MonitorEO on files of the user are not in the assistant, but they exist: never say that MonitorEO \
 does not have them, nor send the user to other programs. They are in the command line and the Python and R packages: \
 the accuracy of a map of classes with a sample of points (monitoreo accuracy-sample) and its adjusted areas (monitoreo \
@@ -1543,6 +1561,16 @@ COMPARED = (' If Earth Engine can make them, the page also shows the maps of its
             'one, and ‹Compare with› puts one of them on the left of a line that the user drags on the map.')
 
 
+# what the model gets of a result whose map is prepared while it answers (see Assistant.prepare_map)
+MAP_COMING = (' Its map is still being prepared: the page shows it by itself when it is ready. Do not wait for it nor compute this '
+              'result again: go on with the next computation that the request needs, if any, or with your answer.')
+# what it gets with the next message of the user of a map that did not come, by the keys of MAP_FAILED
+MAP_NOTES = {'failed': 'the map of result {n} could not be prepared', 'stopped': 'the map of result {n} was stopped before it was ready',
+             'late': 'the map of result {n} is taking longer than expected, and may still come',
+             'pictures': 'the pictures of the maps of result {n} could not be prepared'}
+MAP_NOTE = '{what}. The page says it, and has the button ‹Try again› for a map that did not come. Do not repeat it if the user does not ask)'
+
+
 def trend_filter(args):
 	"""The pixels that a trend map of the call ARGS leaves: {'fdr': q} or {'alpha': p}, or {} for all of them. With both
 	(small models fill every argument), the FDR. ValueError if they are not between 0 and 1."""
@@ -1601,8 +1629,8 @@ def same_trend(a, b):
 
 def trend_text(shown, kept=None):
 	"""What the model gets of the map of the trend beside a trend table: which pixels it shows, SHOWN ('all', 'some':
-	only the significant ones, 'none': no pixel is, 'failed': they could not be computed, so it has all of them, or None:
-	there is no map), with KEPT, the threshold that the call asked for (trend_filter). Without it, the model said that a
+	only the significant ones, 'none': no pixel is, 'failed': they could not be computed, so it has all of them, 'soon': all
+	of them, when it is ready, or None: there is no map), with KEPT, the threshold that the call asked for (trend_filter). Without it, the model said that a
 	map of every pixel left only the significant ones (check of 2026-12-29)."""
 	if shown is None:
 		return (' Earth Engine could not make the map of the trend of each pixel: the result has only its table and its '
@@ -1616,7 +1644,7 @@ def trend_text(shown, kept=None):
 		return what + (f'It opens with the box {box} on, and it is empty: NO pixel has a significant trend with that '
 		               'threshold. Tell the user; without the box, the map shows the slope of all the pixels, significant '
 		               'or not.')
-	return what + (('Its significant pixels could not be computed: it' if shown == 'failed' else 'It') +
+	return what + (MAP_COMING[1:] + ' ' if shown == 'soon' else '') + (('Its significant pixels could not be computed: it' if shown == 'failed' else 'It') +
 	               ' shows ALL the pixels, also those whose trend is not significant: never say that it leaves only the '
 	               f'significant ones. The box {box} over the map does it.')
 
@@ -2161,6 +2189,33 @@ YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a 
                'figures that you have, not an interpretation; do not only say that they are in the table.')
 
 
+# the line of the card of a result while its map is prepared, by its tool ('pictures': those of the maps of its classes)
+MAP_STATUS = {
+	'': 'Preparing the map of the period in Google Earth Engine…',
+	'anomalies': 'Preparing the map of the strongest episode in Google Earth Engine…',
+	'area_by_class': 'Preparing the map of the classes in Google Earth Engine…',
+	'pictures': 'Preparing the pictures of the maps in Google Earth Engine…',
+	'trend_table': 'Preparing the map of the trend of each pixel in Google Earth Engine…'}
+# why there is no map, in English and in Spanish (the page adds the button Try again)
+MAP_FAILED = {
+	'failed': ('The map of result {n} could not be prepared.', 'No se ha podido preparar el mapa del resultado {n}.'),
+	'late': ('The map of result {n} was not ready in {minutes} minutes: its values are there. Google Earth Engine may be busy, '
+	         'or the area or the period may be big.',
+	         'El mapa del resultado {n} no estaba listo en {minutes} minutos: sus valores sí están. Puede que Google Earth Engine '
+	         'esté ocupado, o que la zona o el periodo sean grandes.'),
+	'stopped': ('The map of result {n} was stopped before it was ready.', 'El mapa del resultado {n} se paró antes de estar listo.'),
+	'pictures': ('The pictures of the maps of result {n} could not be prepared: they are in the panel of the maps, and «Add this '
+	             'view to the report» puts them in the report.',
+	             'No se han podido preparar las imágenes de los mapas del resultado {n}: están en el panel de los mapas, y «Añadir '
+	             'esta vista al informe» los pone en el informe.')}
+
+
+def map_warning(n, w):
+	"""The event of the warning W of the map of the trend of the result N, which its table does not have."""
+	es = warnings_es.spanish(w)
+	return {'type': 'data_warning', 'text': f'Result {n}, map: {w}', 'text_es': es and f'Resultado {n}, mapa: {es}'}
+
+
 def unfinished(result, args, today=None):
 	"""The warning of the last year of the anomalies RESULT of ARGS, by years, when it (or its season) had not ended at the end
 	of the period or TODAY: its value is the mean of its first months, against whole years (at the end of August, a usual
@@ -2327,7 +2382,7 @@ def ollama(base, path, payload=None, timeout=600, abort=None):
 		except ValueError:
 			pass
 		raise ModelError(body) from e
-	except (urllib.error.URLError, OSError) as e:
+	except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
 		raise ModelError(f'no connection with Ollama at {base}: open it or install it from https://ollama.com '
 		                 f'({e})') from e
 
@@ -2367,7 +2422,7 @@ def glm(key, payload, timeout=240, abort=None):
 		except (ValueError, AttributeError):
 			pass
 		raise GlmError(f'HTTP {e.code}: {body}', e.code) from e
-	except (urllib.error.URLError, OSError) as e:
+	except (urllib.error.URLError, OSError, http.client.HTTPException) as e:
 		raise GlmError(f'no connection with GLM ({e})') from e
 
 
@@ -2752,12 +2807,15 @@ class Assistant:
 		self.session, self.tools, self.systems = None, [], {}  # the instructions, by model and language (see system_prompt)
 		self.ui_lang = None  # the language of the page that sent the last message (see page_lang)
 		self.task = None  # that of the message being answered
-		self.calling = 0  # calls of the MCP server in progress for that message (see call and stop)
+		self.calling = 0  # calls of the MCP server in progress for that message or for the map of a result (see call and stop)
 		self.model_call = []  # the sockets of the request to Ollama in progress for that message (see stop)
 		self.server_task, self.server_stop = None, None  # those of the MCP server (see start_server)
 		self.server_ready = asyncio.Event()  # set while the MCP server can be called
 		self.session_closed = None  # an event set when the session of the MCP server in use closes (see call)
 		self.restart_task = None  # the restart of the MCP server in progress (see restart_mcp)
+		self.map_tasks = {}  # {id of a result: the task that prepares its map} (see prepare_map)
+		self.loose = set()  # the tasks of _limited that go on after their time
+		self.stopping = False  # whether stop is ending what was in progress: no message starts meanwhile
 		self.answered = None  # the last call that the MCP server running has answered: {name, arguments, time}
 		self.events, self.offset, self.changed = [], 0, asyncio.Event()  # those of the conversation, from seq offset
 		self.loop, self.closing = None, False  # that of the web server; closing: the pages stop following
@@ -2823,6 +2881,11 @@ class Assistant:
 		return {**self.settings, 'ollama': self.base()}
 
 	def reset(self):
+		for task in [*self.map_tasks.values(), *self.loose]:  # its result is not there any more: it says nothing (see _tell_map)
+			task.cancel()
+		self.map_tasks = {}
+		self.map_open, self.map_held = set(), set()  # the results with map_pending and without its end; see trend_result_map
+		self.map_notes = {}  # {id of a result: what the model gets of its map with the next message}
 		self.messages, self.results, self.names, self.question, self.pixels = [], [], {}, None, []
 		self.rgb_locks = {}  # one true colour at a time for each result (see step_map)
 		self.call_id = None  # the id of the call of the model being run (cloud), for the answer of its tool
@@ -2875,10 +2938,11 @@ class Assistant:
 
 	def start(self, text):
 		"""Answer a message of the user in a task of its own."""
-		if self.running():
+		if self.running() or self.stopping:
 			raise ValueError('wait until the previous request ends')
 
 		async def answer():
+			OURS.set(True)
 			self.emit({'type': 'user', 'text': text})
 			try:
 				async for e in self.chat(text):
@@ -2887,7 +2951,8 @@ class Assistant:
 				self.stopped()
 				for error in self.release():  # those that the model had not corrected yet
 					self.emit(error)
-				self.emit({'type': 'stopped', 'text': 'Stopped. Write what you want instead.'})
+				self.emit({'type': 'stopped', 'text': 'Stopped. Write what you want instead.',
+				           'text_es': 'Parado. Escribe lo que quieras en su lugar.'})
 				raise
 			except Exception as e:  # the conversation goes on
 				_log({'traceback': traceback.format_exc()})
@@ -2896,25 +2961,32 @@ class Assistant:
 				self.emit({'type': 'error', 'text': f'The assistant has failed: {type(e).__name__}: {e}'})
 			finally:
 				self.emit({'type': 'done'})
-		self.calling = 0
 		self.task = asyncio.create_task(answer())
 
 	async def stop(self, reset=False):
 		"""Stop the answer in progress (button Stop of the page): the model is not waited for (a request to Ollama is
 		cut, so that Ollama stops generating it), and a computation of the MCP server in progress stops with the server,
 		which starts again (a call cannot be stopped in it: Earth Engine would go on computing, and what is asked next
-		would wait for it). With RESET, the conversation is forgotten too (New request), before the restart, so that
+		would wait for it); so do the maps of the results still in preparation (prepare_map). With RESET, the conversation is forgotten too (New request), before the restart, so that
 		a message sent meanwhile goes to the new one. Whether there was an answer to stop."""
-		if not self.running():
+		tasks = [t for t in [*([self.task] if self.task else []), *self.map_tasks.values(), *self.loose] if not t.done()]
+		if not tasks:
 			if reset:
 				self.new_conversation()
 			return False
-		computing, task = self.calling > 0, self.task
-		task.cancel()
+		computing = self.calling > 0
+		for task in tasks:
+			task.cancel()
 		for sock in list(self.model_call):  # the thread of the model gets an error, and its answer is not kept
 			with contextlib.suppress(OSError):
 				sock.shutdown(socket.SHUT_RDWR)
-		await asyncio.wait([task])  # its events end with done; not the cancellation of this request
+		self.stopping = True
+		try:
+			await asyncio.wait(tasks)  # the events of the answer end with done; not the cancellation of this request
+		finally:
+			self.stopping = False
+		for item in [r for r in self.results if r['id'] in self.map_open]:  # a task cancelled before it began says nothing
+			self._tell_map(item, 'map_failed', 'stopped', quiet=True)
 		if reset:
 			self.new_conversation()
 		if computing:
@@ -3041,7 +3113,7 @@ class Assistant:
 		session, closed = self.session, self.session_closed
 		if not session:
 			raise RuntimeError('the MCP server of MonitorEO is not running: close the assistant and open it again')
-		mine = asyncio.current_task() is self.task  # a call of the answer in progress (see stop)
+		mine = OURS.get()  # a call of the answer in progress, or of the map of a result (see stop)
 		self.calling += mine
 		try:
 			res = _json(await self._until_closed(session, closed, name, args))
@@ -3141,6 +3213,9 @@ class Assistant:
 		interrupted, self.interrupted = self.interrupted, False
 		if interrupted:  # the model knows that the previous answer was stopped (and its calls, see stopped)
 			text += NOTE + INTERRUPTED
+		map_notes, self.map_notes = self.map_notes, {}
+		if map_notes:
+			text += NOTE + MAP_NOTE.format(what='; '.join(map_notes.values()))
 		mark, before = len(self.messages), (dict(self.shown), self.inline_used, list(self.dropped))
 		note = self.document_message()
 		if note:  # before the words of the user, in a message of its own (see said), never edited afterwards
@@ -3160,6 +3235,7 @@ class Assistant:
 				if isinstance(e, TooLong) and len(self.messages) == mark + 1 + bool(note):  # nothing answered yet:
 					del self.messages[mark:]  # the conversation as it was (the documents of the note go again later)
 					self.interrupted = self.interrupted or interrupted  # and the note of a stop, with the next message
+					self.map_notes = {**map_notes, **self.map_notes}
 					self.shown, self.inline_used, self.dropped = before[0], before[1], before[2] + [
 						k for k in self.dropped if k not in before[2]]
 				yield {'type': 'error', 'text': f'Language model: {e}'}
@@ -3294,6 +3370,7 @@ class Assistant:
 			return
 		if name in RESULTS + TOLD:
 			yield {'type': 'running', 'text': f'Computing in Google Earth Engine: {title}…',
+			       'text_es': f'Calculando en Google Earth Engine: {self.titled_es(tool, args) or title}…',
 			       'facts': _facts(tool, args, None, self.all_names())}
 		elif name in TASKS:
 			yield {'type': 'status', 'text': ('Checking the export' if name == 'task_status' else
@@ -3419,37 +3496,137 @@ class Assistant:
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
 			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else \
 				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else ''
+			mapped = bool(episodes) or tool == 'area_by_class'  # (the card of the anomalies without an episode says it has none)
+			last += MAP_COMING if mapped else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
 			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
-			if episodes:  # else its card says that it has no map
-				yield {'type': 'status', 'text': 'Preparing the map of the strongest episode in Google Earth Engine…'}
-				event = await self.period_map(item)
-				yield event or {'type': 'notice', 'text': f"The map of result {item['id']} could not be prepared."}
-			if tool == 'area_by_class':  # its hectares are there: if the user stops it, only its maps are missing
+			if tool == 'area_by_class':
 				self.figures.append(item['id'])
-				yield {'type': 'status', 'text': 'Preparing the map of the classes in Google Earth Engine…'}
-				event = await self.period_map(item)
-				yield event or {'type': 'notice', 'text': f"The map of result {item['id']} could not be prepared."}
-				pictures = event and await self.class_pictures(item)
-				if pictures:
-					yield pictures
-				elif event:
-					yield {'type': 'notice', 'text': f"The pictures of the maps of result {item['id']} could not be prepared: they are "
-					                                 'in the panel of the maps, and «Add this view to the report» puts them in the report.'}
+			if mapped:
+				self.prepare_map(item)
 			return
-		if tool == 'trend_table':  # the model is told what the map shows: after it
+		if tool == 'trend_table':  # the model is told what its map shows
 			async for event in self.trend_result_map(name, item, kept, part, warned):
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
 			comparison_text(item) if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
-			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
+			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
+			MAP_COMING if tool in PERIOD_MAP else ''))
 		if tool in PERIOD_MAP:
-			yield {'type': 'status', 'text': 'Preparing the map of the period in Google Earth Engine…'}
-			event = await self.period_map(item)
-			if event:
-				yield event
+			self.prepare_map(item)
+
+	def prepare_map(self, item, asked=False):
+		"""Prepare the map of the result ITEM (period_map) in a task of its own, so that the answer of the model does not wait
+		for it: with 115 km² of Sentinel-2 the values were ready in 29 s and the map 67 s later (daily check of 2026-12-31).
+		The page gets map_pending now, and map (and class_maps) when it is ready, or map_failed, with its button to try
+		again: ASKED, by the user."""
+		n, late = item['id'], self.map_tasks.get(item['id'])
+		if late and late.done():
+			late = None
+		if late and not (asked and item.get('map_late')):
+			return
+		self._tell_map(item, 'map_pending', MAP_STATUS.get(item['tool'], MAP_STATUS['']))
+		self.map_tasks[n] = asyncio.create_task(self._prepare_map(item, asked, late))
+
+	async def _prepare_map(self, item, asked, late=None):
+		"""The task of prepare_map: the map of ITEM and, of an area by class, the pictures of its maps; what is ready is not
+		made again. After MAP_LIMIT seconds the page gets the notice with its button, but the computation goes on: its map is
+		shown if it comes in the end, and Stop and New request still stop it. LATE: that task, which Try again replaces."""
+		OURS.set(True)
+		pictures = False  # whether they are what is being prepared
+		item['map_late'] = False
+		had = item['tool'] == 'area_by_class' and item.get('map')  # shown before: only its pictures were missing
+		try:
+			if late:
+				computing = self.calling
+				late.cancel()
+				await asyncio.wait({late})
+				if computing and not self.calling:  # else the server would compute it twice (see stop)
+					await asyncio.shield(self.restart_mcp())
+			if not item.get('map'):
+				work = asyncio.ensure_future(self.period_map(item))
+				try:
+					if not (await asyncio.wait({work}, timeout=MAP_LIMIT))[0]:
+						_log({'error': f"the map of the result {item['id']} was not ready in {MAP_LIMIT} s"})
+						item['map_late'] = True
+						self._tell_map(item, 'map_failed', 'late')
+					event = await work
+				finally:
+					work.cancel()
+			else:
+				event = self.map_event(item)
+			if not event:
+				return self._tell_map(item, 'map_failed', 'failed')
+			if item['tool'] == 'trend_table':  # with every pixel, whatever the box of the page says of another one
+				event['open'] = {'key': '', 'significant': False}
+			if asked:  # the page shows it, also when that of a newer result is there
+				event['asked'] = True
+			if not had and item['id'] not in self.map_held:
+				self._tell_map(item, **event)
+				if item['tool'] == 'trend_table':
+					new = [w for w in dict.fromkeys(data_warnings(item['map']['result'])) if w not in data_warnings(item['result'])]
+					for w in new:
+						self._tell_map(item, **map_warning(item['id'], w))
+					if new:
+						self.map_notes[item['id']] = f"the map of result {item['id']} came with these warnings: {' '.join(new)}"
+			if item['tool'] == 'area_by_class':
+				pictures = True
+				self._tell_map(item, 'map_pending', MAP_STATUS['pictures'])
+				event = await self.class_pictures(item)
+				self._tell_map(item, **event) if event else self._tell_map(item, 'map_failed', 'pictures')
+		except asyncio.CancelledError:  # the user stopped it (stop), who knows it: only its card says it
+			if self.map_tasks.get(item['id']) is asyncio.current_task():  # not one that Try again replaces
+				self._tell_map(item, 'map_failed', 'stopped', quiet=True)
+			raise
+		except Exception:  # the result is there anyway
+			_log({'traceback': traceback.format_exc()})
+			self._tell_map(item, 'map_failed', 'pictures' if pictures else 'failed')
+
+	def _tell_map(self, item, type, text=None, **more):
+		"""Emit an event of the map of ITEM, but not after its conversation was forgotten; TEXT: one of MAP_FAILED, or that
+		of map_pending."""
+		if not any(r is item for r in self.results):
+			return
+		if type == 'map_pending':
+			self.map_open.add(item['id'])
+		elif type in ('map', 'class_maps', 'map_failed'):
+			self.map_open.discard(item['id'])
+			self.map_notes.pop(item['id'], None)
+		if type == 'map_failed':
+			self.map_notes[item['id']] = MAP_NOTES[text].format(n=item['id'])
+			more.update({k: v.format(n=item['id'], minutes=round(MAP_LIMIT / 60)) for k, v in zip(('text', 'text_es'), MAP_FAILED[text])})
+		elif text:
+			more['text'] = text
+		self.emit({'type': type, 'id': item['id'], **more})
+
+	def maps_missing(self):
+		"""The results whose pictures of maps, which the report has (those of an area by class), are still in preparation."""
+		return [r['id'] for r in self.results if r['tool'] == 'area_by_class' and not r.get('class_maps') and
+		        r['id'] in self.map_tasks and not self.map_tasks[r['id']].done()]
+
+	def retry_map(self, rid):
+		"""Prepare again the map of the result RID (the button Try again of the page)."""
+		item = next((r for r in self.results if r['id'] == rid), None)
+		if not item or item['tool'] not in PERIOD_MAP + ('anomalies',):
+			raise ValueError('that result has no map')
+		self.prepare_map(item, asked=True)
+
+	async def _limited(self, work, seconds=None):
+		"""The answer of WORK, a coroutine that makes a map that something else waits for, in SECONDS at most (MAP_LIMIT by
+		default), else RuntimeError. It goes on after its time (its call cannot be stopped in the MCP server), and stop ends it."""
+		task = asyncio.ensure_future(work)
+		self.loose.add(task)
+		task.add_done_callback(lambda t: (self.loose.discard(t), t.cancelled() or t.exception()))
+		try:
+			done, _ = await asyncio.wait({task}, timeout=MAP_LIMIT if seconds is None else seconds)
+		except asyncio.CancelledError:
+			task.cancel()
+			raise
+		if not done:
+			raise RuntimeError(f'it was not ready in {round(MAP_LIMIT / 60)} minutes')
+		return task.result()
 
 	def corrected(self, tool, args):
 		"""Forget the errors held (see run_tool) that a call of TOOL with ARGS, done, corrects: those of the earlier answers
@@ -3469,7 +3646,8 @@ class Assistant:
 		return None
 
 	async def trend_result_map(self, name, item, kept, part=None, warned=(), again=False):
-		"""The map of the trend of each pixel of the trend table ITEM, for the call of the tool NAME: with the
+		"""The map of the trend of each pixel of the trend table ITEM, for the call of the tool NAME. That of every pixel is
+		prepared while the model answers (prepare_map). The answer waits for the others, since it has to say what they show: with the
 		significant pixels KEPT (trend_filter) if it asked for them, and that of its PART of the year ('part:7'). It
 		yields the events for the page (its map, and its warnings that are not among those of the table, WARNED: e.g. that no pixel is
 		significant) and then tells the model what the page shows. With AGAIN, the table was computed before: only its
@@ -3486,20 +3664,32 @@ class Assistant:
 					item['map'].update({'fdr': None, 'alpha': None, **kept})
 		else:
 			text = receipt(n, item['title']) + partial_text(item['result']) + gaps_text(item['tool'], item['args'], item['result'])
-		yield {'type': 'status', 'text': 'Preparing the map of the trend of each pixel in Google Earth Engine…'}
+		if not kept and not part and not item.get('map'):
+			self.figures.append(n)
+			self._tool_message(name, text + trend_text('soon', trend_filter(item)) + FIGURES + (
+				ZONE_FIGURES if item['args'].get('zones') else '') + warnings_text(warned))
+			self.prepare_map(item)
+			return
+		yield {'type': 'status', 'text': MAP_STATUS['trend_table']}
 		shown, found, event, opened = None, [], None, None
+		until = time.monotonic() + MAP_LIMIT  # for both maps
 		try:
-			event = None if again and item.get('map') else await self.period_map(item)
+			if not item.get('map'):  # that of every pixel, maybe on its way with its table; the page gets it from here
+				self.map_held.add(n)
+				self.prepare_map(item)
+				await asyncio.wait({self.map_tasks[n]}, timeout=MAP_LIMIT)
+				if not item.get('map') and not self.map_tasks[n].done():
+					shown = 'soon'
 			if item.get('map'):
 				shown = 'all'
-				event = event or self.map_event(item)
+				event = self.map_event(item)
 				found += data_warnings(item['map']['result'])
 				key = part if part and any(s['key'] == part for s in item.get('steps') or []) else ''
 				if key or kept:
 					if kept:
 						yield {'type': 'status', 'text': 'Preparing the map of the significant pixels in Google Earth Engine…'}
 					try:
-						opened = await self.step_map(n, key, bool(kept))
+						opened = await self._limited(self.step_map(n, key, bool(kept)), max(1, until - time.monotonic()))
 						result = item['maps'][opened['key']]['result']
 						found += data_warnings(result)
 						if kept:
@@ -3514,6 +3704,8 @@ class Assistant:
 		except asyncio.CancelledError:  # stopped while its map was made: the table is there, and the model knows it
 			self._tool_message(name, text + ' The user stopped it before its map was shown.' + warnings_text(warned))
 			raise
+		finally:
+			self.map_held.discard(n)
 		if event:
 			yield event
 		if again and item.get('map') and n in self.figures:
@@ -3522,12 +3714,9 @@ class Assistant:
 			yield {'type': 'notice', 'text': f'This trend is already in result {n}: its map is shown'
 			                                 + (f', with only its significant pixels ({filter_text(kept)}).' if shown in
 			                                    ('some', 'none') else '.')}
-		elif again:
-			yield {'type': 'notice', 'text': f'The map of result {n} could not be prepared.'}
 		new = [w for w in dict.fromkeys(found) if w not in (data_warnings(item['result']) if not warned else warned)]
 		for w in new:
-			es = warnings_es.spanish(w)
-			yield {'type': 'data_warning', 'text': f'Result {n}, map: {w}', 'text_es': es and f'Resultado {n}, mapa: {es}'}
+			yield map_warning(n, w)
 		self.figures.append(n)
 		self._tool_message(name, text + trend_text(shown, kept or trend_filter(item)) + (
 			f' It opens at the trend of its part of the year ({part.split(":")[1]}).' if (event or {}).get('open', {}).get('key')
@@ -3637,7 +3826,7 @@ class Assistant:
 		for key in keys:
 			if key not in found:
 				try:
-					await self.step_map(item['id'], key)
+					await self._limited(self.step_map(item['id'], key))
 					found[key] = item['maps'][key]
 				except Exception as e:
 					_log({'tool': 'class_map', 'call': key, 'answer': f'(map of the result {item["id"]}) {e}'})
@@ -5034,6 +5223,10 @@ def make_app(assistant, token, port):
 		return JSONResponse(await assistant.step_map(int(body['id']), str(body.get('key') or ''),
 		                                             bool(body.get('significant')), bool(body.get('rgb'))))
 
+	async def retry_map(request):
+		assistant.retry_map(int((await request.json())['id']))
+		return JSONResponse({})
+
 	async def snapshot(request):
 		body = await request.json()
 		return JSONResponse({'id': await assistant.snapshot(int(body['id']), body)})
@@ -5169,7 +5362,7 @@ def make_app(assistant, token, port):
 	async def reset(request):
 		"""New request: with stop, the answer in progress stops first (see Assistant.stop), in the same request."""
 		body = await request.json()
-		if body.get('stop'):
+		if body.get('stop') or not assistant.running():  # (also the maps still in preparation)
 			await assistant.stop(reset=True)
 		else:
 			assistant.new_conversation()
@@ -5191,11 +5384,12 @@ def make_app(assistant, token, port):
 
 	async def make_report(request):
 		body = await request.json()
-		tables = body.get('tables')
-		path = await asyncio.to_thread(assistant.write_report, body.get('title'), body.get('ids'),
+		tables, ids = body.get('tables'), body.get('ids')
+		missing = [n for n in assistant.maps_missing() if ids is None or n in ids]
+		path = await asyncio.to_thread(assistant.write_report, body.get('title'), ids,
 		                               None if tables is None else set(tables), body.get('methods'), body.get('lang') or 'en')
 		webbrowser.open(pathlib.Path(path).resolve().as_uri())
-		return JSONResponse({'path': path, 'url': _file_url(path)})
+		return JSONResponse({'path': path, 'url': _file_url(path), 'missing': missing})
 
 	async def add_layer(request):
 		if int(request.headers.get('content-length') or 0) > MAX_LAYER:
@@ -5262,6 +5456,7 @@ def make_app(assistant, token, port):
 		Route('/api/pixel/keep', guarded(keep_pixel), methods=['POST']),
 		Route('/api/map/refresh', guarded(refresh_map), methods=['POST']),
 		Route('/api/map/step', guarded(step_map), methods=['POST']),
+		Route('/api/map/retry', guarded(retry_map), methods=['POST']),
 		Route('/api/map/range', guarded(map_range), methods=['POST']),
 		Route('/api/map/snapshot', guarded(snapshot), methods=['POST']),
 		Route('/api/state', guarded(state)),
