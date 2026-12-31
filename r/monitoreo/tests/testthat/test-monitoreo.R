@@ -242,7 +242,10 @@ test_that("data of Earth Engine by its ID: the arguments reach the services by n
   expect_error(mo_time_series(region, start = "2020-01-01", end = "2020-12-31"),
                "give variable and sensor (a variable of the catalog: mo_variables()), or collection or image and band",
                fixed = TRUE)
-  expect_error(mo_time_series(region, "NDVI", start = "2020-01-01", end = "2020-12-31"), "give the sensor of NDVI")
+  expect_error(mo_time_series(region, "NDVI", start = "2020-01-01", end = "2020-12-31"), "give the sensor of NDVI: .*Landsat")
+  expect_message(not_contained(list(), "teyde", "protected area"), "No protected area has .teyde. in its name, nor")
+  expect_message(not_contained(list(list(closest = TRUE)), "teyde", "x"), "the closest names")
+  expect_silent(not_contained(list(list(NAME = "El Teide")), "teide", "x"))
   # an ID of Earth Engine given as the variable (no variable of the catalog has a '/'), with a sensor or without:
   # neither its sensor asked for nor called a variable of the catalog
   not_variable <- paste("IDAHO_EPSCOR/TERRACLIMATE is not a variable of the catalog (mo_variables()): give an ID of",

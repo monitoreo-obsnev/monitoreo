@@ -208,4 +208,5 @@ assert dock.landcover_args()['exclude'] == ['cropland']
 for key in ('landcover_on', 'landcover_map', 'landcover_year', 'landcover_exclude', 'landcover_use', 'landcover_classes'):
 	s.remove('MonitorEO/' + key)
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

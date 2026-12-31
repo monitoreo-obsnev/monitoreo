@@ -124,8 +124,9 @@ monitoreo parks "Doñana" --ramsar
 monitoreo units Granada --level 2 --country ESP
 ```
 
-En el nivel 3 (los municipios de España), cuando ningún nombre contiene el texto (una errata: `monitoreo units
-Monachill --level 3`), lista los nombres más parecidos y avisa de que son sugerencias. Un sensor Terra o Aqua para una
+`parks` y `units` buscan en mayúsculas o minúsculas y con o sin tildes (`monitoreo parks donana`). Cuando ningún nombre
+contiene el texto (una errata: `monitoreo units Monachill --level 3`), listan los nombres más parecidos y avisan de que son
+sugerencias; si tampoco los hay, lo dicen. Un sensor Terra o Aqua para una
 variable de MODIS es un error que dice que los dos son el sensor `Modis` y da la colección de Aqua
 (`--collection MODIS/061/MYD13Q1`).
 

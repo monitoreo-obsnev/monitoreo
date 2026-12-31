@@ -463,6 +463,10 @@ GeoTIFF) con los servicios de mapas simulados, sin pantalla, en unos segundos (`
 PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python qgis/test_rgb_offline.py
 ```
 
+En Linux también funcionan con el QGIS 4 de conda-forge: `QGIS_APP` es una carpeta con `Contents/MacOS` (un enlace al
+entorno), `Contents/Resources/python` y `Contents/Resources/proj` (enlaces a sus `share/qgis/python` y `share/proj`). Acaban
+con `os._exit(0)` tras `OK`, porque allí QGIS puede fallar mientras Python desmonta sus ventanas.
+
 `qgis/test_landcover_offline.py`, igual, comprueba el grupo **Land cover mask** (antes de **Variable**, los años de cada
 mapa, los usos que se quitan o se conservan y la condición de `where` que manda cada cálculo). La tabla de las máscaras de usos del
 suelo es la sección `landcover` de `catalog.json` (`src/monitoreo/landcover.py`, `landcoverKeep` y las demás en

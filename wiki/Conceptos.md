@@ -1594,7 +1594,11 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   pueden ser dos rectángulos: `affected='Casa de Campo', control='Coca'`.
 - **El ID de WDPA** (`SITE_ID`) se busca por nombre: `find_protected_areas('Doñana')` en Python y MCP,
   `mo_protected_areas("Doñana")` en R, `monitoreo parks Doñana` o el botón **Search** de QGIS. Un mismo nombre suele
-  tener varias figuras (parque nacional, parque natural, ZEC, ZEPA...) con límites distintos. Algunos ejemplos:
+  tener varias figuras (parque nacional, parque natural, ZEC, ZEPA...) con límites distintos. No importan las
+  mayúsculas ni las tildes (`monfrague` encuentra *Monfragüe*; `donana`, *Doñana*): la palabra más larga del texto puede
+  tener en el nombre como mucho una tilde (de las vocales, la ñ o la ç) que no se haya escrito, o las dos de «-ção». Si ningún nombre tiene
+  el texto, salen los más parecidos (`monfrage` da *Monfragüe*), marcados como sugerencias (`closest`): comprueba cuál es
+  antes de usarlo. La app de Earth Engine no da los parecidos. Algunos ejemplos:
 
   | Área protegida | ID de WDPA |
   |---|---|
@@ -1609,7 +1613,8 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   Los que WDPA solo tiene como puntos (unos 300 de los ~2400) no sirven como región.
 - **El código de una unidad administrativa** se busca por nombre: `find_admin_units('Granada', level=2,
   country='ESP')` en Python y MCP, `mo_admin_units("Granada", level = 2, country = "ESP")` en R, `monitoreo units
-  Granada --level 2 --country ESP`, el botón **Search** de QGIS o la app, o pidiéndoselo al asistente. Las unidades
+  Granada --level 2 --country ESP`, el botón **Search** de QGIS o la app, o pidiéndoselo al asistente, con o sin
+  tildes y con los nombres más parecidos si ninguno tiene el texto, como las áreas protegidas. Las unidades
   son las de [FAO GAUL 2025](https://data.apps.fao.org) (licencia CC BY 4.0): nivel 1 (comunidades autónomas,
   regiones, estados...) y nivel 2 (provincias, distritos, municipios..., según el país). Cada una se llama por su
   nombre completo (*Granada, Andalucía, Spain*), porque los nombres se repiten de un país a otro. Un país es la unión
@@ -3176,6 +3181,8 @@ z termina un episodio. Se escriben en un CSV de los pasos y otro de los episodio
 mo.anomalies({'wdpa_id': 555700945}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31', step='annual',
              season=['06-01', '09-30'], reference=['2001-01-01', '2015-12-31'], csv='anomalias.csv')
 ```
+
+La referencia también se puede dar en años: `reference=[2001, 2015]` va del 1 de enero de 2001 al 31 de diciembre de 2015.
 
 La z dice lo inusual que es un paso frente a la variación de los años de referencia, no si el cambio es duradero (para
 eso, las [tendencias](#tendencias-estacionales-mann-kendall-y-sen) o la [recuperación](#recuperación-tras-una-perturbación)).
