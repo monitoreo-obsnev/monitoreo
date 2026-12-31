@@ -2867,9 +2867,10 @@ its CSV with the README.
 
 With **breaks** and a **step** (each year, month or 16 days), the hectares of each class in **each step** instead of those of
 the whole period: a row per region, step and class, a chart over time (a panel per class, with its own axis from 0) and
-the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them, in %. From a base close to zero
-(less than 1 % of the area of the region) or over 1,000 %, the texts give the change in hectares: from 16.1 to 9,324.8 ha is
-«+9,308.7 ha», not «+57,818 %». The `percent` stays in the answer (empty from 0 ha, where there is none).
+the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them, always in hectares and in %:
+«-50.0 ha (-50.0%)». **Read both together**: from a few hectares the % may be huge and say little (from 16.1 to 9,324.8 ha,
+«+9,308.7 ha (+57,818.0%)»), and a few misclassified pixels may give a large % without a real change. From 0 ha there is no %,
+only the hectares (`percent` is empty in the answer).
 Each step is the temporal metric of its own images (the median by default) cut at the breaks, only of the days of the
 **season**, if given; the temporal aggregation and the metric between years are those of a single map, so they do not go with a
 step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say

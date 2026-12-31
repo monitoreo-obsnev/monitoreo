@@ -1942,7 +1942,7 @@ def area_figures(item, lang='en'):
 
 	def change(c):
 		text = f"{number(c['ha'], '+,.1f')} ha"
-		if isinstance(c.get('percent'), (int, float)) and math.isfinite(c['percent']) and not c.get('small_base'):
+		if isinstance(c.get('percent'), (int, float)) and math.isfinite(c['percent']):
 			text += f" ({number(c['percent'], '+,.1f')} %)"
 		return text + ('' if not c.get('unsure') else ', dudoso por los píxeles sin datos' if es else ', unsure for the pixels without data')
 

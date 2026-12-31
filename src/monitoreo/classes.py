@@ -317,29 +317,22 @@ def step_rows(steps, by_step, classes, images=None):
 	return sorted(out, key=lambda r: (order[r['region']], r['date']))  # (stable: the classes in their order)
 
 
-SMALL_BASE = 0.01  # of the area of the region: a % of fewer hectares says nothing (0.1 ha to 9,000 ha: +9,000,000 %), a convention
-MAX_PERCENT = 1000  # nor does a bigger change in %
-
-
 def change(a, b):
 	"""The change of the hectares of a class from the step A to B (rows): {ha, percent (of those of A; None if they are 0),
-	unsure, small_base}. Small_base: the hectares of A are less than SMALL_BASE of the area of the region (with data or without),
-	or the change is over MAX_PERCENT, so the texts give it in hectares (change_text); percent is there all the same. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
+	unsure}. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
 	never have data (the sea in a variable of the land) count too, since the hectares do not tell them from the clouds: the region
 	should leave them out."""
 	d = b['ha'] - a['ha']
 	hidden = {k: r.get('no_data_ha') or 0.0 for k, r in (('a', a), ('b', b))}
 	unsure = hidden['a'] >= d if d > 0 else hidden['b'] >= -d if d < 0 else max(hidden.values()) > 0
 	percent = 100 * d / a['ha'] if a['ha'] else None
-	# the area of the region: the hectares with data (those of the class are PERCENT of them) and those without
-	area = 100 * a['ha'] / a['percent'] + hidden['a'] if a['ha'] and a.get('percent') else None
-	small = percent is None or abs(percent) > MAX_PERCENT or (area is not None and a['ha'] < SMALL_BASE * area)
-	return {'ha': d, 'percent': percent, 'unsure': bool(unsure), 'small_base': bool(small)}
+	return {'ha': d, 'percent': percent, 'unsure': bool(unsure)}
 
 
 def change_text(c):
-	"""The size of the change C (change) in words: «-59.0%», or in hectares from a base close to zero («+9,308.6 ha»)."""
-	return f"{c['ha']:+,.1f} ha" if c['percent'] is None or c.get('small_base') else f"{c['percent']:+.1f}%"
+	"""The size of the change C (change) in words, always the hectares and the % («-50.0 ha (-50.0%)»): the % of a few hectares may
+	be huge or come from a few pixels, and the hectares show it. From 0 ha there is no %."""
+	return f"{c['ha']:+,.1f} ha" + ('' if c['percent'] is None else f" ({c['percent']:+,.1f}%)")
 
 
 def empty_steps(rows, step=None, season=None, fillable=(), scene=False):
@@ -413,7 +406,7 @@ def summary(rows, step=None, season=None):
 
 def summary_text(item):
 	"""A line with the key figures of a region and class (ITEM of summary): the first, lowest, highest and last step with their
-	hectares, and the changes in % (in hectares from a base close to zero: change_text), those that the pixels without data could turn round said so."""
+	hectares, and the changes in hectares and in % (change_text), those that the pixels without data could turn round said so."""
 	if not item['first']:
 		return f"{item['region']}, {item['label']}: no step with enough data"
 	of = lambda k: f"{item[k]['ha']:,.1f} ha ({item[k]['name']})"  # noqa: E731
