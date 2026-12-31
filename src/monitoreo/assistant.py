@@ -10,8 +10,8 @@ and more of the manual than the small ones of Ollama (SMALL).
 
 The model helps to choose the variable, the sensor, the region and the period of an analysis and calls the tools of
 MonitorEO, but it does not get their results: they go to the screen and to the report (monitoreo.report), and the model
-only gets a receipt. So it can advise but cannot interpret the results. The standardized anomalies, the recovery
-and the change maps (TOLD) also give it their values, to answer with their episodes, times or years. The tools compute in Google Earth Engine with
+only gets a receipt. So it can advise but cannot interpret the results. The standardized anomalies, the recovery,
+the change maps, the areas by class and the burn severity (TOLD) also give it their values, to answer with their episodes, times or years. The tools compute in Google Earth Engine with
 the shared account of MonitorEO or, when the user gives their Google Cloud project, with their Google account (who
 signs in from the browser, as with `earthengine authenticate`) and that project, which can also export to Google
 Drive; the model gets only the text of the conversation, and that of the documents the user uploads to explain their
@@ -63,7 +63,7 @@ import warnings
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine
+from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine, fire
 from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
@@ -145,12 +145,12 @@ ADVICE = ('list_variables', 'describe_variable', 'find_protected_areas',
           'apply_parameters', 'image_count', 'control_ring', 'find_burnt_areas')  # their answers go to the model
 # (apply_parameters: to repeat an analysis from its JSON; image_count: how many images a period has, to choose it)
 RESULTS = ('time_series', 'region_stats', 'map_layer', 'rgb_map', 'trend_table', 'trend_map', 'compare_series',
-           'compare_map', 'burn_severity', 'download_image', 'download_rgb', 'download_trend', 'download_comparison',
+           'compare_map', 'download_image', 'download_rgb', 'download_trend', 'download_comparison',
            'download_variables', 'timelapse', 'transect')  # their answers go only to the user and the report
 # results whose values the model needs to answer (the S95 and RRT of a recovery, the episodes of the anomalies, the
-# hectares of an area by class: «I cannot see the hectares, so I cannot say how much it lost», it answered): their
+# hectares of an area by class or of a burn severity: «I cannot see the hectares, so I cannot say how much it lost»): their
 # card and their entry in the report, as RESULTS, and their JSON (cut to advice_limit) to the model, as ADVICE
-TOLD = ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map', 'area_by_class')
+TOLD = ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map', 'area_by_class', 'burn_severity')
 TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status')  # answers without values: to both
 # tools of the MCP server that the model of the assistant does not get (model_tools keeps only those of ADVICE, RESULTS
 # and TASKS): the recipes of the case studies (their text is long, for the clients that run a case step by step; the
@@ -551,7 +551,7 @@ transect (a profile along a line with the elevation). Whether a trend depends on
 trend_table with zones, never several trends compared: one significant and another not is no evidence \
 of a difference. A figure of a map for a report (grid, scale bar, north arrow): \
 map_layer with figure true. Animation, a frame per year (or month) with its date: timelapse (step "annual" or \
-"monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
+"monthly", at most 120 frames; it takes some minutes).
 - Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
 result share the range of the map of the period (sums and counts in the page: each its own), and the frames of an \
 animation, that of all of them. Other percentiles: percentiles (e.g. [2, 98]); each frame its own: \
@@ -588,7 +588,7 @@ the variables that only MODIS gives (evapotranspiration, LAI, aerosols).
 to 11 km (55 km the SPEI), for the climate of a region, not of a plot; no clouds or filters.
 - MonitorEO discards the pixels with clouds, water, snow or aerosols, depending on the variable. In high mountains \
 snow leaves few valid pixels in winter for the vegetation indices.
-- Burn severity of a fire: burn_severity with Sentinel-2 or Landsat; period before, the 3 months before the fire; \
+- Burn severity, only of fires: burn_severity with Sentinel-2 or Landsat; period before, the 3 months before the fire; \
 period after, the 2-3 months after it ends. It gives the dNBR and its classes of the USGS. Only if the user asks for \
 them, the other indices: the RBR (Relativized Burn Ratio), index "RBR", a continuous index without classes; or the \
 RdNBR (relative dNBR, Miller & Thode 2007), index "RdNBR", the dNBR divided by the square root of the NBR before the \
@@ -674,6 +674,21 @@ the usual, and hides the event. Answer with the value and the z of each year nam
 average them, nor say that the event caused them. A |z| under the threshold is within the usual variation between years. \
 Whether those years were dry, and when, is another computation: offer the SPEI or the precipitation. After a fire, a frost \
 or an avalanche, with its date: recovery_metrics.
+- How much vegetation a lava flow, a landslide, a flood, a storm or clearing destroyed, and whether it came back: never \
+burn_severity, whose classes and burned area are only for fires, nor its perimeter. (1) The region is the perimeter of the \
+event: a study area of the user, a file that they upload, or its activation of Copernicus EMS ({"ems": "EMSR375"}). If you \
+have none, ask for it, and compute nothing yet; if you think that you know the code, say it and ask the user to confirm it: another code \
+is another event. If they have no perimeter, offer a rectangle around it. Of a rectangle, also one that the user gives, always say in the answer, next to its figures, that its \
+hectares have every other change inside, and that its recovery is mostly that of the land around, not that of what the event covered, \
+which may not have recovered at all. \
+(2) area_by_class of the NDVI in it, with breaks, step "annual", a season without the days of the event, from 3 years before it or \
+more to the last complete one, and quality {"water": "permanent"} (the filter of each image takes dark lava, mud and shadows for \
+water). The break decides the hectares: 0.2 for dry or open vegetation, 0.3 or 0.4 for a dense one; compute a second one too (two \
+calls) and give both. Compare with each of the years before, not only the last: a dry year has fewer hectares. The hectares of the \
+perimeter are what the event covered; those that fall under the break, the vegetation lost. (3) recovery_metrics of the \
+NDVI in it, with the date of the event, the same quality and direction "decrease" (the event removed the vegetation, so give it here although \
+the user does not state it, and say that you gave it); ring true for a \
+control, but not when the event also reached the land around it (the ash of an eruption).
 - How many hectares of water, snow or dense vegetation there were each year, how much was lost between two years or \
 whether it came back: one call of area_by_class with breaks and step "annual" (or "monthly"), the same season of every \
 year, from the first year named to the last complete one. Every year between goes in it, also when the user names only \
@@ -2058,6 +2073,36 @@ def _rounded(x, digits=6):
 	return x
 
 
+def told_burn(result, limit):
+	"""The hectares of the burn severity RESULT for the model, in LIMIT characters: a line per region with those of each class
+	(or, of the RBR, which has none, its statistics), its burned area and that of its perimeter; the regions that do not fit
+	are left out, and it says so."""
+	number = lambda v: '–' if not isinstance(v, (int, float)) or not math.isfinite(v) else f'{v:.1f}'  # noqa: E731
+	index, lines = result.get('index') or 'dNBR', {}
+	add = lambda region, text: lines.setdefault(str(region), []).append(text)  # noqa: E731
+	for r in result.get('classes') or []:
+		add(r.get('region'), f"{fire.class_label(r)} {number(r.get('ha'))} ha")
+	for region, ha in (result.get('burned_ha') or {}).items():
+		add(region, f"{'changed area' if index == 'RdNBR' else 'burned area'}, all the classes from low severity up, {number(ha)} ha")
+	for r in result.get('stats') or []:
+		values = ', '.join(f'{k} {r[k]:.3g}' for k in ('mean', 'median', 'p10', 'p90') if isinstance(r.get(k), (int, float)))
+		add(r.get('region'), f"{index} of its {number(r.get('ha'))} ha with data: {values}")
+	patches = result.get('perimeter_patches') or {}
+	for region, ha in (result.get('perimeter_ha') or {}).items():
+		add(region, f"perimeter ({index} of {result.get('burned_min')} or more, without patches under {result.get('min_ha')} ha"
+		            + (f", only {result['perimeter_kept']}" if result.get('perimeter_kept') else '')
+		            + f") {number(ha)} ha in {patches.get(region, '–')} patches")
+	text = 'Hectares, over the whole of each region but for the perimeter' + (
+		f", after subtracting an offset of {result['offset']:.3g} from the dNBR" if isinstance(result.get('offset'), (int, float)) else '') + ':\n'
+	note = 'The rest does not fit here: it is in the table of the result.'
+	for region, values in lines.items():
+		line = f"{region}: {'; '.join(values)}\n"
+		if len(text) + len(line) + len(note) > limit:
+			return text + note
+		text += line
+	return text
+
+
 def told_values(tool, result, limit):
 	"""The values of a RESULT of TOLD for the model, in LIMIT characters: without what it does not need (NOT_TOLD), whose
 	3,000 characters of references came before the rows and left the last years of the anomalies out («the table was
@@ -2066,6 +2111,8 @@ def told_values(tool, result, limit):
 	dump = lambda x: json.dumps(_rounded(x), ensure_ascii=False, separators=(',', ':'), default=str)  # noqa: E731
 	if tool == 'area_by_class':
 		return told_areas(result, limit)
+	if tool == 'burn_severity':
+		return told_burn(result, limit)
 	rest = {k: v for k, v in result.items() if k not in NOT_TOLD and v is not None}
 	rows = rest.get('rows')
 	if tool != 'anomalies' or not isinstance(rows, list) or not all(isinstance(r, dict) and r.get('date') for r in rows):
@@ -2184,6 +2231,25 @@ def episode_steps(result, args):
 AREAS_ASKED = (' Under your answer, the page writes the hectares of the first step, the lowest and the last, and their differences. Answer how '
                'much was lost, when and whether it came back with these hectares (rule 2 does not forbid it: they are figures, '
                'not an interpretation), say the break used, and do not say what caused it.')
+# and after those of a burn severity: that of the lava of La Palma came out as 120 «burned» ha of a field of some 1,200
+BURNED = (' If the user asks how much burned, answer with these hectares (rule 2 does not forbid it: they are figures, not an '
+          'interpretation) and say the index and its threshold.')
+CHANGED = ' Those of the RdNBR are the area that changed: say so, as the unchanged one is not unburned.'
+NOT_BURNED = (' These are the hectares with data, not the burned area: the RBR has no classes. If the user asks how much burned, offer the '
+              'dNBR, or the perimeter with the least RBR that they take for burned.')
+BURN_ASKED = (' They are only for a fire: if the event was another one (lava, a '
+              'landslide, a flood, a storm, clearing), tell the user that they are not the area that it affected, and compute it with '
+              'the areas by class of the NDVI by years in its perimeter.')
+
+
+def burn_asked(result):
+	"""What the model gets after the hectares of the burn severity RESULT: how to answer with them, by its index (the RBR
+	without a perimeter has only the hectares with data, not those burned)."""
+	if not result.get('burned_ha') and not result.get('perimeter_ha'):
+		return NOT_BURNED + BURN_ASKED
+	return BURNED + (CHANGED if result.get('index') == 'RdNBR' else '') + BURN_ASKED
+
+
 YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a heat wave) affected, or whether it recovered, '
                'write in your answer the value and the z of each of those years and of each later one, one by one: they are '
                'figures that you have, not an interpretation; do not only say that they are in the table.')
@@ -2748,6 +2814,16 @@ def _shares(lengths, budget):
 			budget -= n
 			del left[k]
 	return shares
+
+
+def made_text(area, layer, new=True):
+	"""What the model gets of the study area AREA (its LAYER) that the perimeter of a burn severity has just made (NEW), or
+	that was there with the same perimeter: it told a user without layers that burned_area_1 «was already the name of one of
+	your layers» (daily check of 2026-12-31)."""
+	return (f" The perimeter of its burned area, {report._num(layer['area_ha'])} ha, is the study area «{area}»: "
+	        + ('this result has just made it; the user did not upload it, and it was not there before. ' if new else
+	           'it was there already, with the same perimeter. ')
+	        + f'Region {{"layer": "{area}"}} for the analyses inside it; its GeoPackage is in the card of the result, to download.')
 
 
 def layer_text(layer):
@@ -3484,6 +3560,7 @@ class Assistant:
 			es = warnings_es.spanish(text)
 			yield {'type': 'data_warning', 'text': f"Result {item['id']}: {text}",
 			       'text_es': es and f"Resultado {item['id']}: {es}"}
+		before = set(self.layers)
 		area = self.perimeter_area(item) if tool == 'burn_severity' else None
 		if area:  # the perimeter of the burned area: a study area for the next analyses
 			yield {'type': 'layers', 'layers': [{'name': k, 'text': layer_text(v)} for k, v in self.layers.items()]}
@@ -3495,7 +3572,8 @@ class Assistant:
 			                                          if tool == 'recovery_metrics' else '')
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
 			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else \
-				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else ''
+				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else \
+				burn_asked(result) + (made_text(area, self.layers[area], area not in before) if area else '') if tool == 'burn_severity' else ''
 			mapped = bool(episodes) or tool == 'area_by_class'  # (the card of the anomalies without an episode says it has none)
 			last += MAP_COMING if mapped else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
@@ -3510,9 +3588,7 @@ class Assistant:
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
-			comparison_text(item) if key_figures(item) else '') + (
-			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
-			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
+			comparison_text(item) if key_figures(item) else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + (
 			MAP_COMING if tool in PERIOD_MAP else ''))
 		if tool in PERIOD_MAP:
 			self.prepare_map(item)
@@ -4467,7 +4543,9 @@ class Assistant:
 			return system
 		return system + '\n\nStudy areas of the user (layers of polygons on their computer), with the region that ' \
 		                     'uses them; each polygon gives its own series or row:\n' + \
-		       '\n'.join(f'- {k} ({layer_text(v)}): region {{"layer": "{k}"}}' for k, v in self.layers.items())
+		       '\n'.join(f'- {k} ({layer_text(v)}): region {{"layer": "{k}"}}' + (
+			       f"; not uploaded by the user: MonitorEO made it from «{v['made_by']}»" if v.get('made_by') else '')
+		                 for k, v in self.layers.items())
 
 	def all_names(self):
 		"""The names of the regions for the user: protected areas (by WDPA ID) and layers (by file)."""
@@ -4669,8 +4747,9 @@ class Assistant:
 		                      **({'name_field': layer['name_field']} if layer.get('name_field') else {}),
 		                      **({'within': within} if within is not None else {})}}
 
-	def add_layer(self, filename, data):
-		"""Keep a vector file (its name and content) in LAYERS as a layer that the model can use as a region."""
+	def add_layer(self, filename, data, made_by=None):
+		"""Keep a vector file (its name and content) in LAYERS as a layer that the model can use as a region. MADE_BY: the
+		title of the result that made it, if the user did not upload it."""
 		stem, ext = os.path.splitext(os.path.basename(filename))
 		if ext.lower() not in LAYER_TYPES:
 			raise ValueError('format not supported: use a GeoPackage (.gpkg), a GeoJSON, a KML or a shapefile '
@@ -4700,7 +4779,8 @@ class Assistant:
 			os.remove(path)
 			raise ValueError(f'{filename} cannot be read as a layer of polygons: {e}') from e
 		self.layers[name] = {'file': src, 'path': path, 'original': os.path.basename(filename),
-		                     **{k: info[k] for k in ('features', 'area_ha', 'crs', 'name_field', 'bounds')}}
+		                     **{k: info[k] for k in ('features', 'area_ha', 'crs', 'name_field', 'bounds')},
+		                     **({'made_by': made_by} if made_by else {})}
 		save_layers(self.layers)
 		return {'name': name, **self.layers[name], 'text': layer_text(self.layers[name])}
 
@@ -4714,7 +4794,8 @@ class Assistant:
 			return None
 		try:
 			with open(path, 'rb') as f:
-				return self.add_layer(f"burned_area_{item['id']}{os.path.splitext(path)[1]}", f.read())['name']
+				return self.add_layer(f"burned_area_{item['id']}{os.path.splitext(path)[1]}", f.read(),
+				                      item.get('title') or 'the perimeter of a burned area')['name']
 		except (OSError, ValueError):  # the result is there anyway, with its file
 			return None
 

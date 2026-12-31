@@ -17,8 +17,8 @@ Spanish answer). With the window in Spanish, the titles of the results and their
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
-them or draw conclusions. The standardized anomalies, the recovery after a disturbance, the change maps and the area by
-class (their episodes, S95, RRT, hectares of each class and year...) are the exception: they are shown and go to the report like the others, and the
+them or draw conclusions. The standardized anomalies, the recovery after a disturbance, the change maps, the area by
+class and the burn severity (their episodes, S95, RRT, hectares of each class and year...) are the exception: they are shown and go to the report like the others, and the
 model also gets their values, to say which episodes, times or years there are (of the anomalies, the latest steps first: if a
 long series does not fit, the oldest ones are left out and the model knows it). Of the steps of a series that see only a
 part of the region, the model gets the number of images and the satellites, so that it can answer whether to trust a
@@ -49,7 +49,7 @@ It uses the same tools as the [MCP server](MCP-server), with the same results. T
   [Earth Engine account](Earth-Engine-account#non-commercial-and-commercial-use)).
 - **The language model**, by default that of MonitorEO: **Claude Sonnet 5.5**, by Anthropic, through the server of
   MonitorEO (no account or key needed). It receives the text of the conversation (with that of
-  your documents) and the figures of the anomalies, the recovery, the change maps and the areas by class, all of which goes to Anthropic, which
+  your documents) and the figures of the anomalies, the recovery, the change maps, the areas by class and the burn severity, all of which goes to Anthropic, which
   does not use it to train its models ([its terms](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   If the credits of MonitorEO at Anthropic run out, **Gemini 3.8 Flash**, by Google, answers; with the paid tier of its
   API, it does not use the conversation to improve its products either ([its terms](https://aistudio.google.com/docs/terms)).
@@ -920,6 +920,31 @@ you ask for them, the map of the recovery on each pixel (`recovery_map`) or the 
 Before choosing a period, «how many Landsat images are there each summer of the 1990s in the park?»
 makes it count the images and the valid observations (`image_count`). See
 [Concepts](Concepts#recovery-after-a-disturbance).
+
+### Lava, a landslide, a flood or a clearing
+
+The **burn severity is only for fires**: its classes, and the burned area that it draws, were set for burned vegetation. For the
+vegetation that a lava flow, a landslide, a flood, a storm or a clearing destroyed, the assistant with a cloud model does this:
+
+1. It asks for the **perimeter** of the event: a file (**Upload study area**) or the code of its activation of
+   [Copernicus EMS](Concepts#official-perimeters). If it proposes a code, check it before you say yes: another code is another event.
+2. It measures the **hectares of the NDVI over a break, each year**, inside the perimeter ([Area by class](#area-by-class)), from three
+   years before or more. The hectares of the perimeter are what the event covered; those that fall under the break are the vegetation lost.
+3. It computes the [recovery](#recovery-after-a-disturbance) from the date of the event.
+
+**The break and the year decide the hectares.** On the lava of La Palma of 2021 (a test polygon of about 1,410 ha drawn from the
+images, not an official perimeter; Sentinel-2, median of June to August), 1,021 ha had an NDVI of 0.2 or more the summer before the
+eruption, and 538 ha one of 0.3 or more. With 0.2 they had been between 721 and 1,093 ha in the summers of 2018 to 2020, and were 11 ha
+in 2022 and 68 ha in 2026. So give the break, and compare with several years, not only with the last one.
+
+**A rectangle is not the perimeter.** Without a perimeter the assistant offers a rectangle, but its recovery is mostly that of the land
+around: in the monthly NDVI to 2026, a rectangle around that lava had recovered 88.7 % of the loss, and the polygon of the lava, 16 %.
+
+**The water filter.** The filter of each image takes dark lava, mud and shadows for water: with Landsat, on that polygon, it left data
+on 35 % of it in 2022. The assistant asks for the permanent water instead (96 %; [the water filter](Concepts#per-pixel-filters)).
+
+With the models on your computer, which are smaller, say it yourself: *"area by class of the NDVI in my study area lava, each summer from
+2018 to 2026, with the break 0.2 and only the permanent water left out"*.
 
 ### When each place changed
 

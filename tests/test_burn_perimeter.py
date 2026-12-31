@@ -207,14 +207,13 @@ def test_the_assistant_shows_the_perimeter_and_tells_the_model(tmp_path, monkeyp
 		'region': {'type': 'object', 'additionalProperties': True}, 'start': string, 'end': string,
 		'other_start': string, 'other_end': string, 'perimeter': boolean}}}]
 
-	async def run():
-		a = Fake({**assistant.DEFAULTS, 'project': 'p'})
-		a.tools = assistant.model_tools(tools)
-		events = [e async for e in a.run_tool({'name': 'burn_severity', 'arguments': dict(
+	async def run(a):
+		return [e async for e in a.run_tool({'name': 'burn_severity', 'arguments': dict(
 			region=REGION, perimeter=True, **PERIODS)})]
-		return a, events
 
-	a, events = asyncio.run(run())
+	a = Fake({**assistant.DEFAULTS, 'project': 'p'})
+	a.tools = assistant.model_tools(tools)
+	events = asyncio.run(run(a))
 	assert a.called[1]['perimeter'] is True
 	card = next(e for e in events if e['type'] == 'result')
 	assert os.path.basename(path) in [f['name'] for f in card['files']]
@@ -223,8 +222,64 @@ def test_the_assistant_shows_the_perimeter_and_tells_the_model(tmp_path, monkeyp
 	assert [x['name'] for x in shown['layers']] == ['burned_area_1']
 	assert any('study area «burned_area_1»' in e.get('text', '') for e in events if e['type'] == 'notice')
 	told = a.messages[-1]['content']
-	assert 'The perimeter of its burned area is the study area «burned_area_1»: region {"layer": "burned_area_1"}' \
-	       in told
+	assert told.startswith('Result 1: «')  # its hectares too: it said that it could not see them
+	assert 'west: ' in told and 'Low severity (dNBR 0.1 to 0.27) 3.0 ha' in told and 'from low severity up, 3.0 ha' in told
+	assert 'perimeter (dNBR of 0.1 or more, without patches under 1.0 ha) 3.5 ha in 2 patches' in told
+	assert 'only for a fire' in told and 'lava' in told
+	area = assistant.report._num(a.layers['burned_area_1']['area_ha'])
+	assert f'The perimeter of its burned area, {area} ha, is the study area «burned_area_1»: this result has just made it; ' \
+	       'the user did not upload it' in told
+	assert 'Region {"layer": "burned_area_1"} for the analyses inside it' in told
+	assert 'not uploaded by the user: MonitorEO made it from «Burn severity' in a.system_prompt()
+	assert len(told) <= a.advice_limit() and 'answer with these hectares' in told and 'offset' not in told
+	# the same perimeter in another conversation: its study area was there
+	a.reset()
+	asyncio.run(run(a))
+	assert list(a.layers) == ['burned_area_1'] and 'it was there already' in a.messages[-1]['content']
+	# the RBR without a perimeter has only the hectares with data: they are not the burned area
+	answer.clear()
+	answer.update(index='RBR', title='RBR', scale=10.0, offset=0.031, stats=[{'region': 'west', 'mean': 0.21, 'ha': 18990.0}])
+	asyncio.run(run(a))
+	told = a.messages[-1]['content']
+	assert 'not the burned area' in told and 'answer with these hectares' not in told and 'only for a fire' in told
+	assert 'an offset of 0.031' in told
+	assert 'the area that changed' in assistant.burn_asked({'index': 'RdNBR', 'burned_ha': {'west': 1.0}})
+
+
+@pytest.mark.parametrize('n', [1, 400])
+def test_the_model_gets_the_hectares_of_every_index(n):
+	"""The classes of the RdNBR with its statistics, and the RBR, which has none; many regions are cut, and it says so."""
+	from monitoreo import assistant
+	stats = [{'region': f'r{i}', 'mean': 0.31, 'median': 0.3, 'p10': float('nan'), 'p90': None, 'ha': 12.0} for i in range(n)]
+	text = assistant.told_values('burn_severity', {'index': 'RBR', 'stats': stats}, 3000)
+	assert 'r0: RBR of its 12.0 ha with data: mean 0.31, median 0.3' in text and len(text) <= 3000
+	assert ('does not fit here' in text) == (n > 1)
+	rows = fire.table([{'class': 3, 'sum': 7.25}], 'west', 'RdNBR')
+	text = assistant.told_values('burn_severity', {'index': 'RdNBR', 'classes': rows, 'burned_ha': {'west': 7.25}, 'stats': []}, 3000)
+	assert 'High severity (RdNBR ≥ 0.641) 7.2 ha' in text and 'changed area' in text and 'burned area' not in text
+
+
+def test_a_perimeter_that_was_there_is_not_new():
+	from monitoreo import assistant
+	layer = {'area_ha': 120.1}
+	assert '120.1 ha' in assistant.made_text('burned_area_1', layer) and 'just made it' in assistant.made_text('burned_area_1', layer)
+	old = assistant.made_text('burned_area_1', layer, new=False)
+	assert 'just made' not in old and 'there already' in old
+
+
+def test_the_burn_severity_is_only_for_fires():
+	"""Asked how much the lava of La Palma destroyed, the assistant ran burn_severity: 120 ha of a field of some 1,200 (daily
+	check of 2026-12-31). The cloud models get the whole path; those of Ollama and the MCP clients, that it is not theirs."""
+	from monitoreo import assistant, mcp_server
+	big = ' '.join(assistant.instructions(big=True).split())
+	rule = big[big.index('- How much vegetation a lava flow'):]
+	rule = rule[:rule.index(' - How many hectares') if ' - How many hectares' in rule else None]
+	for said in ('never burn_severity', 'Copernicus EMS', 'ask the user to confirm', 'step "annual"', '{"water": "permanent"}',
+	             'direction "decrease"', 'a second one too'):
+		assert said in rule, said
+	for text in (big, ' '.join(assistant.instructions().split())):
+		assert '- Burn severity, only of fires: burn_severity' in text
+	assert 'not lava, landslides, floods or clearing' in ' '.join(mcp_server.burn_severity.__doc__.split())
 
 
 def test_the_perimeter_rows_repair_the_polygons_joined_by_a_corner():

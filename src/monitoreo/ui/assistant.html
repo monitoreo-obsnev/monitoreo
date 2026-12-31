@@ -485,8 +485,8 @@ const ES = {
   ': to export to Google Drive, use your account and your project.': ': para exportar a Google Drive, usa tu cuenta y tu proyecto.',
   'The language model (': 'El modelo de lenguaje (', 'that of MonitorEO': 'el de MonitorEO',
   ', in the cloud': ', en la nube', ', on this computer': ', en este ordenador',
-  ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps and the areas by class, to answer your questions about them. It does not interpret them.':
-    ') recibe el texto de la conversación y de tus documentos. De los resultados, solo recibe las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase, para responder a tus preguntas sobre ellas. No las interpreta.',
+  ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps, the areas by class and the burn severity, to answer your questions about them. It does not interpret them.':
+    ') recibe el texto de la conversación y de tus documentos. De los resultados, solo recibe las cifras de las anomalías, la recuperación, los mapas de cambios, las superficies por clase y la severidad de los incendios, para responder a tus preguntas sobre ellas. No las interpreta.',
   'Conversation': 'Conversación', 'Results (': 'Resultados (', 'Results': 'Resultados',
   'Ask which variable or sensor suits you, or ask for a computation over a protected area or a zone. The results appear here and you can gather them in a report to print or save as PDF. To compute over your own polygons, upload your study area (GeoPackage, GeoJSON, KML or shapefile in a .zip) with the button or by dragging it here. To explain your question, upload documents: a report to replicate, a table of your plots, notes (PDF, Word, Excel, CSV, text; 10 MB in all). You can write in English or in Spanish.':
     'Pregunta qué variable o sensor te conviene, o pide un cálculo sobre un espacio protegido o una zona. Los resultados aparecen aquí y puedes reunirlos en un informe para imprimirlo o guardarlo en PDF. Para calcular sobre tus propios polígonos, sube tu zona de estudio (GeoPackage, GeoJSON, KML o shapefile en un .zip) con el botón o arrastrándola aquí. Para explicar tu pregunta, sube documentos: un informe que replicar, una tabla de tus parcelas, notas (PDF, Word, Excel, CSV, texto; 10 MB en total). Puedes escribir en español o en inglés.',
@@ -710,6 +710,10 @@ const PATTERNS = [
    'El resultado $1 no tiene imagen de vista previa ($2): su mapa está en el panel de los mapas, y «Añadir esta vista al informe» lo pone en el informe.'],
   [/^The perimeter of the burned area of result (\d+) is now the study area «(.+)»: ask for another analysis inside it \(e\.g\. the NDVI after the fire\), or download it from the result\.$/,
    'El perímetro de la zona quemada del resultado $1 es ahora la zona de estudio «$2»: pide otro análisis dentro de ella (p. ej., el NDVI después del incendio) o descárgalo del resultado.'],
+  [/^(· )?([\d,]+) polygons?, (\S+) ha(?:, names in the field (.+))?$/, (m, dot, n, ha, field) =>  // a study area (layer_text)
+    `${dot || ''}${numberEs(n)} ${n === '1' ? 'polígono' : 'polígonos'}, ${numberEs(ha)} ha` + (field ? `, nombres en el campo ${field}` : '')],
+  [/^uploaded: (.+ ha.*) \((.+)\)\. You can ask for computations over it now, for example: «Annual series of NDVI in the study area (.+) since 2018»\.$/,
+   (m, layer, crs, name) => `subida: ${tr(layer)} (${crs}). Ya puedes pedir cálculos sobre ella, por ejemplo: «Serie anual del NDVI en la zona de estudio ${name} desde 2018».`],
   [/^The computation «(.+?)» has failed: (.*)$/, (m, title, why) => `El cálculo «${TITLES.get(title) || title}» ha fallado: ${why}`],
   [/^The request (\S+) has failed: (.*)$/, 'La petición $1 ha fallado: $2'],
   [/^⚠ (.+) does not answer \((.*)\): (.+) answers instead\.$/, '⚠ $1 no responde ($2): responde $3 en su lugar.'],
@@ -1104,7 +1108,7 @@ async function refresh() {
     ' The language model (', el('b', {text: state.active !== 'monitoreo' ? state.model_name : state.model_name === 'MonitorEO' ?
                                            'that of MonitorEO' : state.model_name + ' of MonitorEO'}),
     cloud ? ', in the cloud' : local ? ', on this computer' : ', at ' + host,
-    ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps and the areas by class, to answer your questions about them. It does not interpret them.');
+    ') gets the text of the conversation and of your documents. Of the results, it only gets the figures of the anomalies, the recovery, the change maps, the areas by class and the burn severity, to answer your questions about them. It does not interpret them.');
   const ready = accountOk && ({auto: true, monitoreo: true, glm: !!glmKey}[state.provider] ??
                               !!(state.models && state.models.includes(state.model)));
   $('summary').textContent = ready ? '· all ready' : '· to be completed';
