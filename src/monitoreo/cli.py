@@ -58,7 +58,9 @@
     monitoreo anomalies VARIABLE --sensor S --region JSON --start D --end D [--reference D D] [--threshold Z]
                                                      standardized anomalies (z) and their episodes
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
-                                                     a reference period against another, by part of the year
+                                                     a reference period against another, by part of the year (also as
+                                                     --reference D D --other D D, two dates or two years, here and in
+                                                     compare-map)
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
                         [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--min-years N] [--out F.tif]
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
@@ -841,20 +843,64 @@ SAME_OPTIONS = (('--scale', '--resolution', '--res', '--pixel', '--pixel-size'),
                 ('--vmin', '--min'), ('--vmax', '--max'))
 
 
-def _reference_error(command, given):
-	"""The error of the reference period GIVEN (the values of --reference) to the parser COMMAND of the anomalies."""
-	command.error('--reference takes two dates (YYYY-MM-DD) or two years, not ' + (
+# the options of a period as two dates or two years, by command
+TWO_DATES = {'anomalies': ('--reference',), 'compare': ('--reference', '--other'), 'compare-map': ('--reference', '--other')}
+
+
+def _reference_error(command, given, option='--reference'):
+	"""The error of the period GIVEN (the values of OPTION, --reference or --other) to the parser COMMAND."""
+	command.error(f'{option} takes two dates (YYYY-MM-DD) or two years, not ' + (
 		', '.join(f'"{x}"' for x in given) or 'none'))
 
 
-def _one_reference(given, command):
-	"""The error of a --reference with fewer than two values in the arguments GIVEN of the anomalies (its parser,
-	COMMAND), which argparse would only say to expect two."""
-	if 'anomalies' in given and '--reference' in given:
-		values = given[given.index('--reference') + 1:][:2]
-		values = values[:next((i for i, v in enumerate(values) if v.startswith('--')), 2)]
-		if len(values) < 2:
-			_reference_error(command, values)
+def _two_values(given, commands):
+	"""The error of a --reference (or --other) with fewer than two values in the arguments GIVEN of a command of TWO_DATES
+	(COMMANDS: the parser of each one), which argparse would only say to expect two."""
+	name = next((g for g in given if g in commands), None)
+	for option in TWO_DATES.get(name, ()):
+		if option in given:
+			values = given[given.index(option) + 1:][:2]
+			values = values[:next((i for i, v in enumerate(values) if v.startswith('--')), 2)]
+			if len(values) < 2:
+				_reference_error(commands[name], values, option)
+
+
+def _periods_options(p):
+	"""The options of the two periods of compare and compare-map in their parser P, besides --start and --end: those of the other
+	one, and both as the anomalies take their reference (see _periods)."""
+	p.add_argument('--other-start', help='first day of the other period')
+	p.add_argument('--other-end')
+	p.add_argument('--reference', nargs=2, metavar=('FIRST', 'LAST'),
+	               help='the reference period in one option, instead of --start and --end: two dates (YYYY-MM-DD) or two '
+	                    'years, e.g. 2001 2020')
+	p.add_argument('--other', nargs=2, metavar=('FIRST', 'LAST'),
+	               help='the other period in one option, instead of --other-start and --other-end: two dates or two years, e.g. '
+	                    '2024 2024')
+
+
+def _periods(args, parser):
+	"""The --reference and the --other of ARGS (compare, compare-map) as their --start and --end, --other-start and --other-end; the
+	error of PARSER if a period is missing, or given in both ways."""
+	from . import anomalies
+	missing = []
+	for option, first, last in (('reference', 'start', 'end'), ('other', 'other_start', 'other_end')):
+		given = getattr(args, option)
+		names = [f"--{x.replace('_', '-')}" for x in (first, last)]
+		if given:
+			twice = [n for n, x in zip(names, (first, last)) if getattr(args, x) is not None]
+			if twice:
+				parser.error(f"--{option} is {' and '.join(names)}: give it without {' or '.join(twice)}")
+			try:
+				days = anomalies.reference_days(given)
+			except ValueError:
+				_reference_error(parser, given, f'--{option}')
+			setattr(args, first, days[0].isoformat())
+			setattr(args, last, days[1].isoformat())
+		lacks = [n for n, x in zip(names, (first, last)) if getattr(args, x) is None]
+		if lacks:
+			missing.append(' and '.join(lacks) + (f' (or --{option} FIRST LAST)' if len(lacks) == 2 else ''))
+	if missing:
+		parser.error(f"the following arguments are required: {', '.join(missing)}")
 
 
 def _unknown_options(unknown, command):
@@ -1234,12 +1280,11 @@ def _main(argv):
 		_source_options(p)
 		p.add_argument('--region', required=True, help='JSON dictionary, e.g. \'{"wdpa_id": 555513}\'')
 		p.add_argument('--where', help=WHERE_HELP)
-		p.add_argument('--start', required=True, help='first day (of the reference period, for compare)')
-		p.add_argument('--end', required=True)
+		p.add_argument('--start', required=name != 'compare', help='first day (of the reference period, for compare)')
+		p.add_argument('--end', required=name != 'compare')
 		_season_option(p)
 		if name == 'compare':
-			p.add_argument('--other-start', required=True, help='first day of the other period')
-			p.add_argument('--other-end', required=True)
+			_periods_options(p)
 		p.add_argument('--step', default='annual' if name == 'trend' else None, choices=('monthly', '16-day', 'annual'),
 		               help='default annual' if name == 'trend' else STEP_HELP)
 		p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
@@ -1267,8 +1312,8 @@ def _main(argv):
 		_source_options(p)
 		p.add_argument('--region', required=True, help='JSON dictionary, e.g. \'{"wdpa_id": 555513}\'')
 		p.add_argument('--where', help=WHERE_HELP)
-		p.add_argument('--start', required=True, help='first day (of the reference period, for compare-map)')
-		p.add_argument('--end', required=True)
+		p.add_argument('--start', required=name != 'compare-map', help='first day (of the reference period, for compare-map)')
+		p.add_argument('--end', required=name != 'compare-map')
 		_season_option(p)
 		if name == 'trend-map':
 			p.add_argument('--step', default='annual', choices=('monthly', '16-day', 'annual'))
@@ -1285,8 +1330,7 @@ def _main(argv):
 			                    'Benjamini-Hochberg over all the pixels of the region, e.g. 0.1 (Wilks 2016: Q = 2 alpha; '
 			                    'Earth Engine computes the threshold p* first, from a histogram of the p-values)')
 		else:
-			p.add_argument('--other-start', required=True, help='first day of the other period')
-			p.add_argument('--other-end', required=True)
+			_periods_options(p)
 			p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 			p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 			p.add_argument('--step', choices=('annual', 'monthly', '16-day'),
@@ -1549,10 +1593,12 @@ def _main(argv):
 		wrong = [a for a in typed if re.match('--[a-z]', a) and not any(o.startswith(a.partition('=')[0]) for o in options)]
 		if wrong:
 			sub.choices[given[0]].error(_unknown_options(wrong, sub.choices[given[0]]))
-	_one_reference(given, computes['anomalies'])
+	_two_values(given, computes)
 	args, unknown = parser.parse_known_args(given)
 	if unknown:  # with the usage of the subcommand, not that of the whole program
 		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
+	if args.cmd in ('compare', 'compare-map'):
+		_periods(args, computes[args.cmd])
 	_check_json(args)  # before Earth Engine
 	if getattr(args, 'json', False):  # the tables to the standard output, as JSON; the rest to the standard error
 		JSON_TABLES = {}
@@ -1584,7 +1630,8 @@ def _main(argv):
 			_reference_error(computes['anomalies'], args.reference)
 	if args.cmd == 'anomalies':  # for the command of the maps of its strongest episodes (see _anomalies)
 		args.map_options = _same_options(args, computes['compare-map'],
-		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution', 'step'))
+		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution', 'step',
+		                                  'reference'))
 	if args.cmd == 'compare-map' and args.step:
 		_step_of_a_map(args, computes['compare-map'])
 	if getattr(args, 'season', None) and args.cmd in computes:  # each service of a command with dates takes it

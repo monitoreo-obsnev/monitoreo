@@ -378,6 +378,25 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   of the water pixels of a date; with it, the hectares flooded each spring differed from those of Sentinel-2 by 149 ha on
   average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn it off
   themselves; the other tools warn.
+- **The mean NDWI of a region is not the surface of its water**. If a fraction *f* of the region is water, its mean is
+  *f* · W + (1 − *f*) · L, with W the mean NDWI of the water and L that of the land. It changes with *f*, but also with the
+  turbidity or the depth of the water (W) and with the vegetation and the soil around it (L), which are most of the
+  pixels when the region is much bigger than the water. For how much water there is, use [Area by class](#area-by-class) with
+  the break 0, which gives the hectares of water (0 or more) of each period. The series, the trends, the comparisons of
+  periods, the anomalies and the recovery warn of it when the statistic of the region is the mean or the median of this
+  NDWI (not of that of MODIS, which is of the vegetation). The maps are of each pixel, and do not have this problem.
+  - **An example**: a rectangle of 80 km² with the reservoir of La Viñuela (Málaga), Sentinel-2, Septembers of 2022 to 2025,
+    computed with MonitorEO. The least water was that of 2023, but the lowest mean was that of 2024, because the NDWI of
+    the land went down; and from 2022 to 2023 the mean went up while the water went down:
+
+    | September | Water (NDWI of 0 or more) | Mean of the region | Mean of the water (W) | Mean of the land (L) |
+    |---|---|---|---|---|
+    | 2022 | 150 ha | −0.382 | 0.76 | −0.403 |
+    | 2023 | 128 ha | −0.373 | 0.82 | −0.393 |
+    | 2024 | 180 ha | −0.410 | 0.90 | −0.440 |
+    | 2025 | 338 ha | −0.369 | 0.77 | −0.419 |
+
+    The hectares depend on the threshold too: check them with other breaks (e.g. −0.1 and 0.1) before comparing years.
 - **Reflectance below 0**: the atmospheric correction leaves the near infrared of clear water slightly below 0. In
   Sentinel-2 and Landsat it counts as 0 (an NDWI of 1, water), instead of leaving the pixel without data.
 - **Checked on 14 water bodies** (springs and summers of 2018, 2021 and 2024, the area with an NDWI above 0 of Landsat against
