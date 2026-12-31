@@ -269,6 +269,29 @@ var MonitorEO = (function () {
 		return ymd(year, month, Math.min(Number(p[1]), daysInMonth(year, month)));
 	}
 
+	// The names of the steps in every chart, table and text (the CSV keep the date), those of composite.crosses_year, season_of,
+	// year_name, step_name and years_name: a season that crosses the new year, from October 2022 to June 2023, is '2022-23'
+	function crossesYear(season) { return Boolean(season && season.length === 2 && season[1] < season[0]); }
+	function seasonOf(step, season) { return step === 'annual' && crossesYear(season) ? season : null; }
+	function yearName(year, season) {
+		return crossesYear(season) ? year + '-' + ('0' + (Number(year) + 1) % 100).slice(-2) : String(year);
+	}
+	function stepName(day, step, season) {
+		day = String(day).slice(0, 10);
+		if (step === 'annual') {
+			var year = Number(day.slice(0, 4));
+			return yearName(crossesYear(season) && day.slice(5) < season[0] ? year - 1 : year, season);
+		}
+		return step === 'monthly' && day.slice(8) === '01' ? day.slice(0, 7) : day;
+	}
+	// TO: the word between the first and the last season (' to ')
+	function yearsName(period, season, to) {
+		var years = crossesYear(season) ? windows(period, season).map(function (w) { return w[0]; }) :
+			period.map(function (d) { return String(d).slice(0, 4); });
+		var first = yearName(years[0], season), last = yearName(years[years.length - 1], season);
+		return first === last ? first : first + (crossesYear(season) ? to || ' to ' : '-') + last;
+	}
+
 	// composite.windows: [year, first day, day after the last] of each year of PERIOD, or of each season of each year
 	function windows(period, season) {
 		[period[0], period[1]].forEach(function (d) {
@@ -3773,7 +3796,7 @@ var MonitorEO = (function () {
 			' (quality landsat7: fill) in ' + found.length + ' step' + (found.length > 1 ? 's' : '') + ', which Landsat 5, 8 and 9 ' +
 			'see on less than ' + percent(LANDSAT7_FILL) + ' of the region (in brackets, the region seen without it and with it): ' +
 			found.slice(0, MANY_STEPS).map(function (x) {
-				return stepLabel(x[0], x[1], step) + ' (' + (typeof x[2] === 'string' ? x[2] : percent(x[2][0]) + ' to ' +
+				return stepLabel(x[0], x[1], step, s.season) + ' (' + (typeof x[2] === 'string' ? x[2] : shareText(x[2][0], LANDSAT7_FILL) + ' to ' +
 					percent(x[2][1])) + ')';
 			}).join(', ') + (found.length > MANY_STEPS ? ' and ' + (found.length - MANY_STEPS) + ' more' : '') + '. About ' +
 			Math.round(100 * LANDSAT7.no_data) + ' % of the pixels of each of its images have no data, in stripes, and its ' +
@@ -3811,10 +3834,18 @@ var MonitorEO = (function () {
 		return [checkMinCoverage(minCoverage), false];
 	}
 
-	// coverage.step_label
-	function stepLabel(a, b, step) {
-		return step === 'annual' ? a.slice(0, 4) : step === 'monthly' && a.slice(8) === '01' ? a.slice(0, 7) : a;
+	// coverage.share_text: the SHARE of a region, under LEAST: '64%', or with a decimal where the whole number would be that of
+	// LEAST ('less than 80%: 2017 (79.7%)', not (80%))
+	function shareText(share, least) {
+		for (var digits = 0; digits < 2; digits++) {
+			var text = pyRound(100 * share, digits).toFixed(digits);
+			if (share >= least || Number(text) < 100 * least - 1e-9) return text + '%';
+		}
+		return (Math.ceil(1000 * least - 1e-6) / 10 - 0.1).toFixed(1) + '%';
 	}
+
+	// coverage.step_label
+	function stepLabel(a, b, step, season) { return stepName(a, step, season); }
 
 	// coverage._names_of: the name of the feature of each of ROWS, those of the same name numbered from the second one
 	function namesOf(rows) {
@@ -3839,7 +3870,7 @@ var MonitorEO = (function () {
 			' step' + (many ? 's' : '') + ', which ' + (many ? 'have' : 'has') + ' no value: ' + days.slice(0, MANY_STEPS).map(
 			function (d) {
 				var names = of[d].sort();
-				return stepLabel(bounds[d][0], bounds[d][1], step) + (one ? '' : ' (' + names.slice(0, 3).join(', ') +
+				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + (one ? '' : ' (' + names.slice(0, 3).join(', ') +
 					(names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') + ')');
 			}).join(', ') + (days.length > MANY_STEPS ? ' and ' + (days.length - MANY_STEPS) + ' more' : '') +
 			'. There are no images of it, or the pixel filters removed all their pixels.' +
@@ -4023,7 +4054,7 @@ var MonitorEO = (function () {
 				return o;
 			}),
 			partial: found.map(function (r) {
-				var b = bounds[day(r)], p = {region: name(r), step: b[0], label: stepLabel(b[0], b[1], step),
+				var b = bounds[day(r)], p = {region: name(r), step: b[0], label: stepLabel(b[0], b[1], step, s.season),
 					coverage: pyRound(r.coverage, 4), n_images: none(r.n_images) ? null : r.n_images, left_out: !keep || none(r.value)};
 				if (r.period) p.period = r.period;
 				return p;
@@ -4077,10 +4108,10 @@ var MonitorEO = (function () {
 		var first = days.sort(function (a, b) { return by[a] - by[b] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
 		var its = one ? 'Its value is that' : 'Their values are those';
 		var text = days.length + ' of the ' + Object.keys(all).length + ' steps of ' + dataName(entryOf(s)) + ' ' +
-			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 0) + '% of ' +
+			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 1) + '% of ' +
 			(Object.keys(regions).length === 1 ? 'the region' : 'some of the regions') +
 			(byDefault ? ' (of what its best step sees)' : '') + ': ' + first.map(function (d) {
-				return stepLabel(bounds[d][0], bounds[d][1], step) + ' (' + pyRound(100 * by[d], 0) + '%)';
+				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + ' (' + shareText(by[d], least) + ')';
 			}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with a greater coverage' : '') +
 			'. ';
 		if (!keep) {
@@ -4928,10 +4959,12 @@ var MonitorEO = (function () {
 	var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
 		'noviembre', 'diciembre'];
 
-	// animation.label: the date of a frame of STEP from FIRST to the day before AFTER
-	function frameLabel(step, first, after, lang) {
+	// animation.label: the date of a frame of STEP from FIRST to the day before AFTER (in a SEASON that crosses the new year,
+	// '2022-23')
+	function frameLabel(step, first, after, lang, season) {
 		var a = date(first), last = addDays(date(after), -1);
 		if (step === 'annual') {
+			if (crossesYear(season)) return stepName(first, step, season);
 			return a.getUTCFullYear() === last.getUTCFullYear() ? String(a.getUTCFullYear()) :
 				a.getUTCFullYear() + '-' + last.getUTCFullYear();
 		}
@@ -9740,6 +9773,7 @@ var MonitorEO = (function () {
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows, flatAtSeaLevel: flatAtSeaLevel,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
+		crossesYear: crossesYear, seasonOf: seasonOf, yearName: yearName, stepName: stepName, yearsName: yearsName, shareText: shareText,
 		animationSteps: animationSteps, animationFrames: animationFrames, TOTALS: TOTALS,
 		animationRange: animationRange,
 		STEPS: STEPS, seriesBins: seriesBins, dailyDays: dailyDays, dailyBins: dailyBins, regionInfo: regionInfo,

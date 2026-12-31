@@ -130,5 +130,14 @@ said = dialog.findChild(QLabel).text()
 for text in ('those of the data, of 30 m, are too many', 'with a change: 36 ha', 'abrupt (3 years at most): 27 ha',
              'gradual (more than 3 years)', 'without a vertex', 'any of them'):
 	assert text in said, (text, said)
+# the steps of a season that crosses the new year are its two years in the tables ('2022-23'), and dates in the CSV
+snow = dict(common, kind='series', step='annual', season=['10-01', '06-30'])
+rows, columns = results.named_steps(snow, [{'date': '2022-10-01', 'value': 132.0}], [('date', 'Date'), ('value', 'Value')])
+assert rows[0]['date'] == '2022-23' and columns[0] == ('date', 'Season'), (rows, columns)
+rows, columns = results.named_steps(snow, [{'first_year': 2000, 'last_year': 2024}], [('first_year', 'From'), ('last_year', 'To')])
+assert (rows[0]['first_year'], rows[0]['last_year']) == ('2000-01', '2024-25'), rows
+plain = [{'date': '2022-06-01', 'value': 1.0}]
+assert results.named_steps(dict(snow, season=['06-01', '09-15']), plain, [('date', 'Date')]) == (plain, [('date', 'Date')])
+print('names of the seasons that cross the new year: OK', flush=True)
 print('OK', flush=True)
 os._exit(0)  # QGIS may crash as it closes

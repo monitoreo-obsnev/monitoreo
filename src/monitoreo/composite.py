@@ -265,6 +265,51 @@ def windows(period, season=None):
 	return out
 
 
+def crosses_year(season):
+	"""Whether SEASON (check_season, or None) crosses the new year: its last day comes before the first one ('10-01', '06-30')."""
+	if not season or len(season) != 2:
+		return False
+	first, last = (tuple(int(x) for x in str(d).split('-')) for d in season)
+	return last < first
+
+
+def season_of(step, season):
+	"""SEASON if the steps of STEP are named by it (step_name): an annual step of a season that crosses the new year; else
+	None."""
+	return season if step == 'annual' and crosses_year(season) else None
+
+
+def year_name(year, season=None):
+	"""The name of the YEAR in which a season starts: '2022-23' if SEASON crosses the new year (from October 2022 to June
+	2023), whose snow is that of the winter of 2023, else '2022'."""
+	return f'{int(year)}-{(int(year) + 1) % 100:02d}' if crosses_year(season) else str(int(year))
+
+
+def step_name(day, step, season=None):
+	"""The label of the step of STEP that starts on DAY (a date or 'YYYY-MM-DD') in every chart, table and text (the CSV keep
+	the date): '2022', or '2022-23' in a SEASON that crosses the new year (year_name), of an annual step; '2022-10' of a
+	month; the date of the others. A season that the period cuts (from 1 January 2000) has the name of the whole one
+	('1999-00')."""
+	day = str(day)[:10]
+	if step == 'annual':
+		year = int(day[:4])
+		if crosses_year(season) and tuple(map(int, day[5:].split('-'))) < tuple(map(int, str(season[0]).split('-'))):
+			year -= 1  # its months after the new year
+		return year_name(year, season)
+	return day[:7] if step == 'monthly' and day[8:] == '01' else day
+
+
+def years_name(period, season=None, to=' to '):
+	"""The years of PERIOD in a few words: '2001-2020', '2023' or, by its seasons, '2000-01 to 2024-25' (with the word TO) in
+	a SEASON that crosses the new year."""
+	if not crosses_year(season):
+		first, last = str(period[0])[:4], str(period[1])[:4]
+		return first if first == last else f'{first}-{last}'
+	years = [y for y, _, _ in windows([str(d)[:10] for d in period], season)]
+	first, last = year_name(years[0], season), year_name(years[-1], season)
+	return first if first == last else f'{first}{to}{last}'
+
+
 def bins(win, temporal):
 	"""(month, first day, day after the last) of the months or 16 days periods of a window."""
 	_, ws, we = win

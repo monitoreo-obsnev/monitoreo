@@ -76,7 +76,8 @@ def map_steps(tool, args):
 	steps = []
 	for first, after in parts[-MAX_MAP_STEPS:]:
 		last = after - dt.timedelta(days=1)
-		label = str(first.year) if unit == 'annual' and first.year == last.year else \
+		label = composite.step_name(first, unit, args.get('season')) if unit == 'annual' and (
+			first.year == last.year or composite.crosses_year(args.get('season'))) else \
 		        f'{MONTHS[first.month - 1][:3]} {first.year}' if unit == 'monthly' else \
 		        period_text(first.isoformat(), last.isoformat())
 		steps.append({'key': f'{first.isoformat()}/{last.isoformat()}', 'label': label, 'start': first.isoformat(),

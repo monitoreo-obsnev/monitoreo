@@ -131,6 +131,29 @@ def other_ylabel(res):
 	return res.get('other_ylabel') or ((res.get('units') or {}).get(names[1]) if len(names) > 1 else None) or None
 
 
+def season_of(res):
+	"""The season of the annual steps of RES when it crosses the new year (from October to June), whose steps are named
+	'2022-23' (monitoreo.composite.season_of), or None: the others are named by their date."""
+	from monitoreo import composite
+	args = res.get('args') or {}
+	return composite.season_of(res.get('step') or args.get('step'), res.get('season') or args.get('season'))
+
+
+def named_steps(res, rows, columns):
+	"""The ROWS and the COLUMNS of a table of RES with the names of its steps ('2022-23', see season_of) instead of their
+	dates or of the year in which they start; as they are, without such a season. The CSV keeps the dates."""
+	from monitoreo import composite
+	season = res.get('season') or (res.get('args') or {}).get('season')
+	years = ('first_year', 'last_year') if composite.crosses_year(season) else ()  # of the trends, of any step
+	days = ('date', 'start', 'end') if season_of(res) else ()
+	if not years and not days:
+		return rows, columns
+	rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in days if r.get(k)},
+	         **{k: composite.year_name(r[k], season) for k in years if r.get(k) is not None}} for r in rows]
+	titles = {**({'date': 'Season'} if days else {}), 'first_year': 'First season', 'last_year': 'Last season'}
+	return rows, [(k, titles.get(k, title)) for k, title in columns]
+
+
 def chart_png(res, path):
 	"""PNG of the chart of the time series RES made by monitoreo with matplotlib (a line per year over the days of the
 	year, or its seasonal profile with a y axis for each variable; the snow cover days with a bar per step, RES['bars']),
@@ -147,7 +170,7 @@ def chart_png(res, path):
 			               source=source)
 		else:
 			charts.time_series_png(res['rows'], path, title=res['title'], ylabel=ylabel(res), source=source,
-			                       bars=bool(res.get('bars')))
+			                       bars=bool(res.get('bars')), season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -160,7 +183,7 @@ def images_png(res, path):
 		from monitoreo import charts
 		drawn = [dict(r, value=r['observations']) for r in res['rows']]
 		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel with data',
-		                       source=res.get('data_source'), bars=True)
+		                       source=res.get('data_source'), bars=True, season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -191,7 +214,7 @@ def trends_png(res, path):
 	try:
 		from monitoreo import charts
 		charts.trends_png(res['yearly'], res['rows'], path, title=res['title'], ylabel=ylabel(res),
-		                  source=res.get('data_source'))
+		                  source=res.get('data_source'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -203,7 +226,7 @@ def comparison_png(res, step, path):
 		from monitoreo import charts
 		labels = {r['part']: (r['key'] if step == '16-day' else r['label'][:3]) for r in res['profile']}
 		charts.comparison_png(res['profile'], labels, path, title=res['title'], ylabel=ylabel(res), names=res['names'],
-		                      source=res.get('data_source'), rows=res.get('rows'))
+		                      source=res.get('data_source'), rows=res.get('rows'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -544,7 +567,7 @@ def recovery_chart(res, path):
 	"""The chart of the recovery RES (services.recovery_metrics, without its chart: drawn here, in the main thread of
 	QGIS) at PATH, from the rows of its series: the metrics of the affected area and, with a control, of the control and
 	of their difference (as services.recovery_metrics); None without matplotlib or without values."""
-	from monitoreo import charts, recovery
+	from monitoreo import charts, composite, recovery
 	try:
 		of = {}
 		for r in res.get('series') or []:
@@ -563,7 +586,8 @@ def recovery_chart(res, path):
 			d = recovery.of_series(recovery.difference(of[affected], of[control], step), step, event, years, eq,
 			                       relative=False, **given)
 		charts.recovery_png(a, d, event, path, res['title'], None, (affected, control or ''), c,
-		                    source=res.get('data_source'), annual=step == 'annual')
+		                    source=res.get('data_source'), annual=step == 'annual',
+		                    season=composite.season_of(step, given['season']))
 		return path
 	except (ImportError, ValueError):
 		return None
@@ -680,10 +704,10 @@ class ResultDialog(QDialog):
 			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
-		lay.addWidget(panes(chart, table_of(rows, columns, colours)), 1)
+		lay.addWidget(panes(chart, table_of(*named_steps(res, rows, columns), colours)), 1)
 		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
 			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
-			episodes = table_of(res['episodes'], EPISODE_COLUMNS)
+			episodes = table_of(*named_steps(res, res['episodes'], EPISODE_COLUMNS))
 			episodes.setObjectName('episodes')
 			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
@@ -1144,9 +1168,10 @@ class SeriesDialog(QDialog):
 			columns = COLUMNS + ([('coverage', 'Coverage')] if any('coverage' in r for r in res['rows']) else [])
 			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
 				columns = columns + [('partial', 'Incomplete step')]
-			table = QTableWidget(len(res['rows']), len(columns))
+			rows, columns = named_steps(res, res['rows'], columns)
+			table = QTableWidget(len(rows), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])
-			for i, r in enumerate(res['rows']):
+			for i, r in enumerate(rows):
 				for j, (key, _) in enumerate(columns):
 					v = r.get(key)
 					table.setItem(i, j, QTableWidgetItem('' if v is None else

@@ -183,7 +183,7 @@ TEXTS = {  # the fixed texts of the report
 
 # the names of the facts (report.item_facts) and the headers of the tables (report.TABLES): as in the page
 LABELS = {
-	'Date': 'Fecha', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
+	'Date': 'Fecha', 'Season': 'Temporada', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
 	'Start': 'Inicio', 'End': 'Fin', 'Steps': 'Pasos', 'Peak (z)': 'Pico (z)',
 	'Intensity (sum of z)': 'Intensidad (suma de z)', 'Mean z': 'z media',
 	'Valid observations per pixel with data': 'Observaciones válidas por píxel con datos',
