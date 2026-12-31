@@ -7,7 +7,8 @@ Python of QGIS (offscreen, seconds):
 results (comparison, recovery, anomalies, change map) show at least 5 rows of their table, or all of them if they have fewer, with
 a chart, warnings and references, also in a window as low as it can be; the user shares the height between the chart and
 the table with the handle between them, and the chart keeps its proportions. The chart of the recovery is that of its
-call: annual (one line), in its season and in the direction given.
+call: annual (one line), in its season and in the direction given. Without matplotlib, the charts drawn with Qt have dates
+that do not overlap, the anomalies have theirs, and the windows of the others say why they have none.
 """
 
 import datetime as dt
@@ -26,10 +27,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from qgis.core import QgsApplication  # noqa: E402
 from qgis.PyQt.QtGui import QColor, QImage  # noqa: E402
-from qgis.PyQt.QtWidgets import QLabel, QSplitter, QTableWidget  # noqa: E402
+from qgis.PyQt.QtWidgets import QLabel, QPushButton, QSplitter, QTableWidget  # noqa: E402
+
+from qgis_prefix import set_prefix  # noqa: E402
 
 app = QgsApplication([], True)
-QgsApplication.setPrefixPath(os.path.join(APP, 'Contents', 'MacOS'), True)
+set_prefix(QgsApplication, APP)
 app.initQgis()
 
 from monitoreo import charts, parameters  # noqa: E402
@@ -130,5 +133,88 @@ said = dialog.findChild(QLabel).text()
 for text in ('those of the data, of 30 m, are too many', 'with a change: 36 ha', 'abrupt (3 years at most): 27 ha',
              'gradual (more than 3 years)', 'without a vertex', 'any of them'):
 	assert text in said, (text, said)
+
+# the dates of the charts drawn with Qt: a year for each step of an annual series, only those that fit
+years = [dt.date(2001 + i, 10, 1) for i in range(26)]
+assert results.date_ticks(years)[:2] == [(dt.date(2001, 10, 1), '2001'), (dt.date(2002, 10, 1), '2002')]
+assert len(results.date_ticks(years[:3] + years[5:])) == 26  # also the years without a value
+months = [dt.date(2020 + i // 12, i % 12 + 1, 1) for i in range(30)]
+assert [label for _, label in results.date_ticks(months)][:3] == ['2020-01', '2020-04', '2020-07']
+assert [label for _, label in results.date_ticks([dt.date(2015 + i // 12, i % 12 + 1, 1) for i in range(72)])] == \
+	[f'{y}-01' for y in range(2015, 2021)]
+cut = results.date_ticks([dt.date(2000, 2, 24)] + [dt.date(y, 1, 1) for y in range(2001, 2027)])  # the first year, cut
+assert cut[:2] == [(dt.date(2000, 2, 24), '2000'), (dt.date(2001, 1, 1), '2001')] and len(cut) == 27, cut[:3]
+cut = results.date_ticks([dt.date(2000, 2, 24)] + [dt.date(y, 10, 1) for y in range(2000, 2026)])  # and its season
+assert cut[0] == (dt.date(2000, 10, 1), '2000') and len(cut) == 26, cut[:3]
+short = [dt.date(2024, 2, 1), dt.date(2024, 3, 1)]  # without the first day of a quarter
+assert [label for _, label in results.date_ticks(short)] == ['2024-02-01', '2024-03-01']
+assert [label for _, label in results.date_ticks([dt.date(2020, 12, 1), dt.date(2021, 1, 1)])] == ['2021-01']
+assert results.date_ticks(short[:1]) == [(short[0], '2024-02-01')]  # a single step
+assert results.fitting([0, 30, 60, 90], [28] * 4) == [0, 2] and results.fitting([0, 40, 80], [28] * 3) == [0, 1, 2]
+assert results.fitting([0, 1, 2], [50] * 3) == [0] and results.fitting([], []) == []
+written = []  # the x of the labels of the dates that draw_dates writes
+plain = results.fitting
+
+
+def fitting(marks, widths, gap=8):
+	kept = plain(marks, widths, gap)
+	written.append([(marks[i] - widths[i] / 2, marks[i] + widths[i] / 2) for i in kept])
+	return kept
+
+
+results.fitting = fitting
+snow = [{'region': 'park', 'date': f'{d}', 'value': 150 - i, 'n_pixels': 756, 'n_images': 300} for i, d in enumerate(years)]
+for bars in (False, True):
+	for width in (300, 820, 1600):
+		written.clear()
+		chart = results.ChartWidget(snow, 'SCD', 'days', bars=bars, source='MODIS')
+		chart.resize(width, 320)
+		chart.grab()
+		labels = written[-1]
+		assert len(labels) > 3 and all(a[1] < b[0] for a, b in zip(labels, labels[1:])), (width, labels)
+		if os.environ.get('TEST_OUT') and width == 820:
+			chart.grab().save(os.path.join(os.environ['TEST_OUT'], f"annual_{'bars' if bars else 'line'}.png"))
+print('dates of the charts of Qt:', len(labels), 'of 26 years at 1600 px')
+
+# the anomalies without matplotlib: a panel per region, brown below 0 and green above, and Save chart
+zs = [(-1) ** i * (0.3 + i % 5 / 2) for i in range(26)]
+rows = [{'region': g, 'date': f'{d}', 'value': 150.0, 'reference_mean': 150.0, 'reference_std': 5.0, 'reference_n': 20,
+         'z': None if i == 4 else z, 'coverage': 0.3 if i == 9 else 1.0} for g in ('park', 'buffer')
+        for i, (d, z) in enumerate(zip(years, zs))]
+res = dict(common, kind='anomalies', rows=rows, episodes=[], threshold=1.5, colours=['8c510a', '01665e'], chart=None,
+           title='Anomalies of the snow cover days', data_source='MODIS/061/MOD10A1')
+dialog = results.ResultDialog(res)
+check(dialog, 'anomalies without matplotlib')
+assert isinstance(dialog.chart, results.AnomaliesWidget) and list(dialog.chart.panels) == ['park', 'buffer']
+assert len(dialog.chart.panels['park']) == 25 and sum(low for _, _, low in dialog.chart.panels['park']) == 1
+assert dialog.findChild(QLabel, 'no_chart') is None
+dialog.chart.resize(820, 420)
+image = dialog.chart.grab().toImage()
+seen = {QColor(image.pixel(x, y)).name() for x in range(0, image.width(), 2) for y in range(image.height())}
+assert {'#8c510a', '#01665e'} <= seen, seen
+saved = os.path.join(os.environ.get('TEST_OUT') or folder, 'anomalies.png')
+results.QFileDialog.getSaveFileName = staticmethod(lambda *a: (saved, ''))
+next(b for b in dialog.findChildren(QPushButton) if b.text() == 'Save chart…').click()
+assert os.path.getsize(saved) > 1000
+for more in ([], [dict(rows[0], z=None)], [dict(rows[1], region=f'r{i}') for i in range(6)]):  # no values, many regions
+	chart = results.AnomaliesWidget(more, 1.5)
+	chart.resize(300, 220)
+	chart.grab()
+assert chart.left_out == 2 and len(chart.panels) == 4
+with_png = results.ResultDialog(dict(res, chart=PNG))
+assert with_png.chart is None and with_png.findChild(QLabel, 'chart') is not None
+
+# the other windows say that their chart needs matplotlib, only if QGIS has not got it
+spec = results.importlib.util.find_spec
+for there in (False, True):
+	results.importlib.util.find_spec = lambda name, *a: (object() if there else None) if name == 'matplotlib' else spec(name, *a)
+	dialog = results.ResultDialog(dict(common, kind='comparison', profile=PROFILE, chart=None))
+	why = dialog.findChild(QLabel, 'no_chart')
+	assert (why is None) == there and (there or 'needs matplotlib' in why.text())
+	assert results.without_chart(dict(kind='comparison', chart=PNG)) is None
+	assert results.without_chart(dict(kind='trends', chart=None, rows=[])) is None
+	assert results.without_chart(dict(kind='stats', chart=None)) is None  # a table, with matplotlib too
+	assert results.without_chart(dict(kind='zones', chart=None, rows=[{'mode': 3}])) is None
+results.importlib.util.find_spec = spec
 print('OK', flush=True)
 os._exit(0)  # QGIS may crash as it closes

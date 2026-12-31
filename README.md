@@ -96,6 +96,11 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **QGIS plugin** (fix): In a QGIS without matplotlib (that of conda-forge), the dates under the chart of a time series no longer overlap: an annual series has only its years, each under its value, and the labels that do not fit are left out.
+- **QGIS plugin**: In a QGIS without matplotlib, the anomalies have their chart too, with **Save chart…**, and the windows of the other results (trends, comparison, recovery, areas...) say that their chart needs matplotlib.
+- **Python package, Command line, MCP server, Assistant** (fix): The GeoTIFFs no longer fail with "PROJ: proj_create_from_database" in a virtual environment (venv) made from the Python of conda with `--system-site-packages`.
+
 ### [v0.3.163](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.163) · 2026-12-31 · package 0.3.173
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The results of the **NDVI, EVI, LSWI, RdNBR and LAI of MODIS change**: their water filter no longer removes dry land. The product calls shoreline or shallow water half of Monfragüe and Doñana and two thirds of El Teide; now a pixel is removed if Landsat saw water in 50 % or more of its observations (10 % where the product says shallow water; JRC Global Surface Water), or if it is deep water or ocean. In 14 protected areas of Spain it keeps 99 % of the land (66 % before), and also 21 % of the pixels that are mostly water (8 % before). In spring 2023 the mean NDVI goes from 0.20 to 0.16 in El Teide, from 0.39 to 0.37 in Doñana and from 0.53 to 0.54 in Monfragüe. Compute old series again: do not mix them with the new ones.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The permanent water (`--water permanent`) of the variables of MODIS is that of the whole pixel. Pixels with a narrow river or a channel, mostly land, were removed: 12 % of Monfragüe instead of 4 %.

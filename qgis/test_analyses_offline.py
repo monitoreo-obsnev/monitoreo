@@ -36,8 +36,10 @@ from qgis.PyQt.QtCore import QDate, Qt  # noqa: E402
 from qgis.PyQt.QtGui import QColor  # noqa: E402
 from qgis.PyQt.QtWidgets import QMainWindow, QPushButton, QTableWidget  # noqa: E402
 
+from qgis_prefix import set_prefix  # noqa: E402
+
 app = QgsApplication([], True)
-QgsApplication.setPrefixPath(os.path.join(APP, 'Contents', 'MacOS'), True)
+set_prefix(QgsApplication, APP)
 app.initQgis()
 TMP = tempfile.mkdtemp(prefix='monitoreo_test_')
 

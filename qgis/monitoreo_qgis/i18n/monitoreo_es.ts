@@ -1496,8 +1496,16 @@
             <translation>solo significativos</translation>
         </message>
         <message>
+            <source>The chart of this result needs matplotlib, which this QGIS does not have. Its values are in the table.</source>
+            <translation>La gráfica de este resultado necesita matplotlib, que este QGIS no tiene. Sus valores están en la tabla.</translation>
+        </message>
+        <message>
             <source>Add to the map</source>
             <translation>Añadir al mapa</translation>
+        </message>
+        <message>
+            <source>Save</source>
+            <translation>Guardar</translation>
         </message>
         <message>
             <source>Copy parameters</source>
@@ -1526,10 +1534,6 @@
         <message>
             <source>Close</source>
             <translation>Cerrar</translation>
-        </message>
-        <message>
-            <source>Save</source>
-            <translation>Guardar</translation>
         </message>
         <message>
             <source>Save chart…</source>

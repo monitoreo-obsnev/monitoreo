@@ -319,7 +319,9 @@ píxel) y **Statistic of the region** `Mean` (de los píxeles de la región). Ca
 
 Se abre una ventana con la gráfica, la tabla (con las imágenes y los píxeles válidos de cada valor) y los botones
 **Save CSV…** y **Save chart…**. La línea entre la gráfica y la tabla se arrastra para dar más sitio a una o a otra (en
-todas las ventanas de resultados). Cada serie calculada queda en la lista **Series**: elige una y pulsa
+todas las ventanas de resultados). En un QGIS sin matplotlib (el de conda-forge), el complemento dibuja él mismo las
+gráficas de las series y de las anomalías, y las demás ventanas dicen que la suya lo necesita
+(ver [Problemas frecuentes](Problemas-frecuentes#qgis)). Cada serie calculada queda en la lista **Series**: elige una y pulsa
 **Show** para abrir su ventana otra vez. Los días de nieve (SCD) se dibujan con una barra por paso; con **Step**
 `Daily (days with images)`, una barra y una fila de la tabla por día con imágenes: la parte de sus píxeles sin nubes con
 nieve, de 0 a 1 día.
