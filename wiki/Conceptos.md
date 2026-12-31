@@ -386,6 +386,25 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   hasta el 96 % de los píxeles de agua de una fecha; con él, las hectáreas inundadas cada primavera se separaban de las de
   Sentinel-2 149 ha de media (2018 a 2026), y 18 ha sin él. El complemento de QGIS, la app de Earth Engine y la app de campo
   lo desactivan solos; las demás herramientas avisan.
+- **El NDWI medio de una región no es la superficie de su agua**. Si una fracción *f* de la región es agua, su media es
+  *f* · W + (1 − *f*) · L, con W la media del NDWI del agua y L la de la tierra. Cambia con *f*, pero también con la turbidez o
+  la profundidad del agua (W) y con la vegetación y el suelo que la rodean (L), que son la mayoría de los píxeles cuando la
+  región es mucho mayor que el agua. Para saber cuánta agua hay, usa la [superficie por clase](#superficie-por-clase) con el
+  corte 0, que da las hectáreas de agua (0 o más) de cada periodo. Las series, las tendencias, las comparaciones de periodos,
+  las anomalías y la recuperación lo avisan cuando el estadístico de la región es la media o la mediana de este NDWI (no del
+  de MODIS, que es de la vegetación). Los mapas son de cada píxel y no tienen este problema.
+  - **Un ejemplo**: un rectángulo de 80 km² con el embalse de La Viñuela (Málaga), Sentinel-2, septiembres de 2022 a 2025,
+    calculado con MonitorEO. El año con menos agua fue 2023, pero la media más baja fue la de 2024, porque bajó el NDWI de la
+    tierra; y de 2022 a 2023 la media subió mientras el agua bajaba:
+
+    | Septiembre | Agua (NDWI de 0 o más) | Media de la región | Media del agua (W) | Media de la tierra (L) |
+    |---|---|---|---|---|
+    | 2022 | 150 ha | −0,382 | 0,76 | −0,403 |
+    | 2023 | 128 ha | −0,373 | 0,82 | −0,393 |
+    | 2024 | 180 ha | −0,410 | 0,90 | −0,440 |
+    | 2025 | 338 ha | −0,369 | 0,77 | −0,419 |
+
+    Las hectáreas también dependen del umbral: compruébalas con otros cortes (p. ej. −0,1 y 0,1) antes de comparar años.
 - **Reflectancia por debajo de 0**: la corrección atmosférica deja el infrarrojo cercano del agua clara algo por debajo
   de 0. En Sentinel-2 y Landsat cuenta como 0 (un NDWI de 1, agua), en vez de dejar el píxel sin dato.
 - **Comprobado en 14 masas de agua** (primaveras y veranos de 2018, 2021 y 2024, la superficie con un NDWI mayor que 0 de
@@ -2837,19 +2856,23 @@ Las hectáreas de agua del embalse de La Viñuela (Málaga) cada septiembre, cer
 [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada) de agua libre de Sentinel-2 (McFeeters, 1996), corte `0`, paso *cada
 año*, temporada del 09-01 al 09-30.
 
-1. **La región**: un rectángulo alrededor del embalse, mayor que él cuando está lleno y sin otra agua dentro.
-2. **La temporada**: las mismas semanas cada año, para no mezclar meses húmedos y secos; un mes tiene varias imágenes y su
-   mediana quita casi todas las nubes y los reflejos del sol que una sola imagen conserva.
+1. **La región**: un rectángulo alrededor del embalse, mayor que él cuando está lleno y casi sin otra agua dentro. Es el del
+   ejemplo del [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada), con la misma métrica, así que los dos dan las mismas
+   hectáreas.
+2. **La temporada**: las mismas semanas cada año, para no mezclar meses húmedos y secos; un mes tiene varias imágenes, y
+   su media depende menos que una sola de las nubes y los reflejos del sol que queden. Con la mediana (la de por defecto), a la
+   que una imagen mala cambia menos, estas hectáreas difieren en 2 como mucho.
 3. **El corte**: 0 es el umbral de McFeeters (1996). Es una convención: el mejor cambia con la imagen y con lo que se mezcla en
    los píxeles de la orilla (Ji et al., 2009).
 4. **Compruébalo con 0,1 y -0,1**: si la conclusión cambia con ellos, no es un resultado.
 
 ```python
 import monitoreo.services as mo
-caja = {'bbox': [-4.21, 36.845, -4.13, 36.915]}
+caja = {'bbox': [-4.23, 36.84, -4.14, 36.93]}
 for corte in (0, 0.1, -0.1):
-    w = mo.area_by_class(caja, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', season=['09-01', '09-30'],
-                         breaks=[corte], step='annual', csv=f'agua_{corte}.csv', chart=f'agua_{corte}.png')
+    w = mo.area_by_class(caja, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', metric='mean',
+                         season=['09-01', '09-30'], breaks=[corte], step='annual',
+                         csv=f'agua_{corte}.csv', chart=f'agua_{corte}.png')
     print(w['summary'][1])   # la clase por encima del corte
 ```
 
@@ -2857,19 +2880,19 @@ Hectáreas por encima de cada corte (calculadas el 31 de diciembre de 2026; cobe
 
 | Septiembre | 0,1 | **0** | -0,1 |
 |---|---|---|---|
-| 2018 | 303,3 | 309,2 | 329,9 |
-| 2019 | 285,7 | 291,3 | 312,7 |
-| 2020 | 263,9 | 269,3 | 284,2 |
-| 2021 | 222,6 | 227,7 | 248,9 |
-| 2022 | 145,1 | 149,1 | 163,1 |
-| 2023 | 123,3 | 126,6 | 145,7 |
-| 2024 | 175,7 | 179,7 | 197,1 |
-| 2025 | 330,9 | 336,1 | 352,0 |
-| 2026 | 525,1 | 531,5 | 549,3 |
+| 2018 | 305,1 | 311,7 | 334,9 |
+| 2019 | 287,7 | 294,2 | 319,1 |
+| 2020 | 266,3 | 272,2 | 288,1 |
+| 2021 | 223,5 | 230,0 | 256,5 |
+| 2022 | 146,1 | 150,4 | 165,9 |
+| 2023 | 123,8 | 127,7 | 150,1 |
+| 2024 | 175,9 | 180,4 | 201,1 |
+| 2025 | 332,5 | 337,8 | 356,6 |
+| 2026 | 525,5 | 532,6 | 552,7 |
 
 - **Lo que se mantiene**: con los tres cortes, el año menor es 2023 y el mayor 2026, y la bajada de 2018 a 2023 es del -59,4 %,
-  -59,1 % y -55,8 %.
-- **Lo que no**: las hectáreas en sí. Con -0,1 son entre un 3 y un 15 % más que con 0, sobre todo en 2023, cuando la orilla de
+  -59,0 % y -55,2 %.
+- **Lo que no**: las hectáreas en sí. Con -0,1 son entre un 4 y un 18 % más que con 0, sobre todo en 2023, cuando la orilla de
   agua somera y barro húmedo es una parte mayor del embalse. Da el intervalo, no solo un número.
 - **Es una superficie, no un volumen**: las hectáreas y el agua embalsada no son proporcionales (depende de la forma del
   vaso). Tampoco es una tendencia: son nueve valores que bajan y vuelven a subir; para eso, ver

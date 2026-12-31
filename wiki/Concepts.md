@@ -378,6 +378,25 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   of the water pixels of a date; with it, the hectares flooded each spring differed from those of Sentinel-2 by 149 ha on
   average (2018 to 2026), and by 18 ha without it. The QGIS plugin, the Earth Engine app and the field app turn it off
   themselves; the other tools warn.
+- **The mean NDWI of a region is not the surface of its water**. If a fraction *f* of the region is water, its mean is
+  *f* · W + (1 − *f*) · L, with W the mean NDWI of the water and L that of the land. It changes with *f*, but also with the
+  turbidity or the depth of the water (W) and with the vegetation and the soil around it (L), which are most of the
+  pixels when the region is much bigger than the water. For how much water there is, use [Area by class](#area-by-class) with
+  the break 0, which gives the hectares of water (0 or more) of each period. The series, the trends, the comparisons of
+  periods, the anomalies and the recovery warn of it when the statistic of the region is the mean or the median of this
+  NDWI (not of that of MODIS, which is of the vegetation). The maps are of each pixel, and do not have this problem.
+  - **An example**: a rectangle of 80 km² with the reservoir of La Viñuela (Málaga), Sentinel-2, Septembers of 2022 to 2025,
+    computed with MonitorEO. The least water was that of 2023, but the lowest mean was that of 2024, because the NDWI of
+    the land went down; and from 2022 to 2023 the mean went up while the water went down:
+
+    | September | Water (NDWI of 0 or more) | Mean of the region | Mean of the water (W) | Mean of the land (L) |
+    |---|---|---|---|---|
+    | 2022 | 150 ha | −0.382 | 0.76 | −0.403 |
+    | 2023 | 128 ha | −0.373 | 0.82 | −0.393 |
+    | 2024 | 180 ha | −0.410 | 0.90 | −0.440 |
+    | 2025 | 338 ha | −0.369 | 0.77 | −0.419 |
+
+    The hectares depend on the threshold too: check them with other breaks (e.g. −0.1 and 0.1) before comparing years.
 - **Reflectance below 0**: the atmospheric correction leaves the near infrared of clear water slightly below 0. In
   Sentinel-2 and Landsat it counts as 0 (an NDWI of 1, water), instead of leaving the pixel without data.
 - **Checked on 14 water bodies** (springs and summers of 2018, 2021 and 2024, the area with an NDWI above 0 of Landsat against
@@ -2787,19 +2806,22 @@ The hectares of water of the reservoir of La Viñuela (Málaga, Spain) each Sept
 [NDWI](#ndwi-normalized-difference-water-index) of Sentinel-2 (McFeeters, 1996), break `0`, step *each year*, season from
 09-01 to 09-30.
 
-1. **The region**: a box around the reservoir, wider than it when full, without other water in it.
-2. **The season**: the same weeks each year, so that the wet and dry months do not mix; a month has several images and their
-   median leaves out most of the clouds and of the sun glint that a single image keeps.
+1. **The region**: a box around the reservoir, wider than it when full, with hardly any other water in it. It is that of the
+   example of the [NDWI](#ndwi-normalized-difference-water-index), with the same metric, so both give the same hectares.
+2. **The season**: the same weeks each year, so that the wet and dry months do not mix; a month has several images, and their
+   mean depends less than a single one on the clouds and the sun glint left. With the median (the default), which a bad image
+   changes less, these hectares differ by 2 at most.
 3. **The break**: 0 is the threshold of McFeeters (1996). It is a convention: the best one changes with the image and with
    what is mixed in the pixels of the shore (Ji et al., 2009).
 4. **Check it with 0.1 and -0.1**: if the conclusion changes with them, it is not a result.
 
 ```python
 import monitoreo.services as mo
-box = {'bbox': [-4.21, 36.845, -4.13, 36.915]}
+box = {'bbox': [-4.23, 36.84, -4.14, 36.93]}
 for cut in (0, 0.1, -0.1):
-    w = mo.area_by_class(box, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', season=['09-01', '09-30'],
-                         breaks=[cut], step='annual', csv=f'water_{cut}.csv', chart=f'water_{cut}.png')
+    w = mo.area_by_class(box, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', metric='mean',
+                         season=['09-01', '09-30'], breaks=[cut], step='annual',
+                         csv=f'water_{cut}.csv', chart=f'water_{cut}.png')
     print(w['summary'][1])   # the class above the break
 ```
 
@@ -2807,19 +2829,19 @@ Hectares above each break (computed on 31 December 2026; coverage 1 and 6 to 9 i
 
 | September | 0.1 | **0** | -0.1 |
 |---|---|---|---|
-| 2018 | 303.3 | 309.2 | 329.9 |
-| 2019 | 285.7 | 291.3 | 312.7 |
-| 2020 | 263.9 | 269.3 | 284.2 |
-| 2021 | 222.6 | 227.7 | 248.9 |
-| 2022 | 145.1 | 149.1 | 163.1 |
-| 2023 | 123.3 | 126.6 | 145.7 |
-| 2024 | 175.7 | 179.7 | 197.1 |
-| 2025 | 330.9 | 336.1 | 352.0 |
-| 2026 | 525.1 | 531.5 | 549.3 |
+| 2018 | 305.1 | 311.7 | 334.9 |
+| 2019 | 287.7 | 294.2 | 319.1 |
+| 2020 | 266.3 | 272.2 | 288.1 |
+| 2021 | 223.5 | 230.0 | 256.5 |
+| 2022 | 146.1 | 150.4 | 165.9 |
+| 2023 | 123.8 | 127.7 | 150.1 |
+| 2024 | 175.9 | 180.4 | 201.1 |
+| 2025 | 332.5 | 337.8 | 356.6 |
+| 2026 | 525.5 | 532.6 | 552.7 |
 
 - **What holds**: with the three breaks, the lowest year is 2023 and the highest 2026, and the fall from 2018 to 2023 is
-  -59.4 %, -59.1 % and -55.8 %.
-- **What does not**: the hectares themselves. With -0.1 they are 3 to 15 % more than with 0, most in 2023, when the shore of
+  -59.4 %, -59.0 % and -55.2 %.
+- **What does not**: the hectares themselves. With -0.1 they are 4 to 18 % more than with 0, most in 2023, when the shore of
   shallow water and wet mud is a bigger share of the lake. Give the range, not only one number.
 - **It is a surface, not a volume**: the hectares and the stored water are not proportional (it depends on the shape of the
   basin). It is not a trend either: nine values that fall and rise again; for one, see

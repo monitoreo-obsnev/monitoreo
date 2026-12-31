@@ -410,7 +410,7 @@ monitoreo areas --region '{"wdpa_id": 389011}' --landcover CORINE --year 2006 --
 monitoreo areas ELEVATION --sensor Copernicus --region '{"wdpa_id": 389011}' --breaks 1500,2000,2500,3000
 monitoreo areas NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 --trend
 monitoreo areas ECOREGION --sensor RESOLVE --region '{"wdpa_id": 389011}' --csv ecoregions.csv --png ecoregions.png
-monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.21, 36.845, -4.13, 36.915]}' --start 2018-01-01 \
+monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14, 36.93]}' --start 2018-01-01 \
   --end 2026-12-31 --season 09-01 09-30 --breaks 0 --step annual --csv water.csv --png water.png
 ```
 
@@ -526,6 +526,10 @@ monitoreo compare-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start
 monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2016-01-01 --end 2020-12-31 \
     --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_difference.tif
 ```
+
+`compare` and `compare-map` also take each period in one option, as `anomalies` takes its reference: `--reference` (instead
+of `--start` and `--end`) and `--other` (instead of `--other-start` and `--other-end`), with two dates or two years:
+`--reference 2005 2009 --other 2020 2024`, and `--other 2024 2024` for a single year.
 
 `compare-map` takes `--step annual` as `compare` does: the metric of each year and then the mean of the years (the same
 as `--temporal annual`). The steps `monthly` and `16-day` give a row for each part of the year in `compare`, which one

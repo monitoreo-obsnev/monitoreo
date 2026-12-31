@@ -498,9 +498,9 @@ mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31
 e = mo.area_by_class({'wdpa_id': 389011}, 'ECOREGION', 'RESOLVE', csv='ecoregions.csv', chart='ecoregions.png')
 e['by_group']       # the hectares of each biome in each feature
 # through time (breaks and step): the water of a reservoir each September, a row per step and class, and its key figures
-w = mo.area_by_class({'bbox': [-4.21, 36.845, -4.13, 36.915]}, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31',
+w = mo.area_by_class({'bbox': [-4.23, 36.84, -4.14, 36.93]}, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31',
                      season=['09-01', '09-30'], breaks=[0], step='annual', csv='water.csv', chart='water.png')
-w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 126.6, ...}
+w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 127.6, ...}
 ```
 
 Without `step`, the classes with `breaks` are those of the whole period. See [Concepts](Concepts#area-by-class-through-time) for

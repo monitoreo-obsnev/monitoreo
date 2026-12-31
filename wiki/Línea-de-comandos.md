@@ -412,7 +412,7 @@ monitoreo areas --region '{"wdpa_id": 389011}' --landcover CORINE --year 2006 --
 monitoreo areas ELEVATION --sensor Copernicus --region '{"wdpa_id": 389011}' --breaks 1500,2000,2500,3000
 monitoreo areas NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 --trend
 monitoreo areas ECOREGION --sensor RESOLVE --region '{"wdpa_id": 389011}' --csv ecorregiones.csv --png ecorregiones.png
-monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.21, 36.845, -4.13, 36.915]}' --start 2018-01-01 \
+monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14, 36.93]}' --start 2018-01-01 \
   --end 2026-12-31 --season 09-01 09-30 --breaks 0 --step annual --csv agua.csv --png agua.png
 ```
 
@@ -528,6 +528,10 @@ monitoreo compare-map NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start
 monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2016-01-01 --end 2020-12-31 \
     --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_diferencia.tif
 ```
+
+`compare` y `compare-map` admiten también cada periodo en una sola opción, como la referencia de `anomalies`:
+`--reference` (en vez de `--start` y `--end`) y `--other` (en vez de `--other-start` y `--other-end`), con dos fechas o dos
+años: `--reference 2005 2009 --other 2020 2024`, y `--other 2024 2024` para un solo año.
 
 `compare-map` admite `--step annual` como `compare`: la métrica de cada año y después la media de los años (lo mismo que
 `--temporal annual`). Los pasos `monthly` y `16-day` dan en `compare` una fila por cada parte del año, que un solo mapa no

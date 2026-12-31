@@ -4847,6 +4847,16 @@ var MonitorEO = (function () {
 			'(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use ' + marine.join(', ') + '.';
 	}
 
+	// coverage.open_water_warning: the warning that the statistic STAT of the pixels of a region (the mean or the median) of
+	// the open-water NDWI (darkWater), with METRIC in each step, is not the surface of its water, or null
+	function openWaterWarning(entry, stat, metric) {
+		stat = {mean: 'mean', median: 'median', p50: 'median'}[String(stat || 'mean').trim().toLowerCase()];
+		if (!entry || !darkWater(entry) || !stat || ['std', 'cv', 'count'].indexOf(String(metric)) >= 0) return null;
+		return 'Over a region with water and land, the ' + stat + ' NDWI depends on both: it also changes with the land around the ' +
+			'water, so it does not say how much water there is. For the hectares of water of each period, use Area by class ' +
+			'(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).';
+	}
+
 	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
 	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
 	function validAreaWarning(entry, inside) {
@@ -10278,7 +10288,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
