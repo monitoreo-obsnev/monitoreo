@@ -2427,6 +2427,7 @@ var MonitorEO = (function () {
 
 	// coverage.WHOLE_IMAGES: another metric with a smaller fraction of the images of its step has a gap (thin)
 	var WHOLE_IMAGES = 0.8;
+	var CUT_DAYS = 5;  // the days that a period takes from a year to leave its mean out (coverage.CUT_DAYS)
 	var ALL_IMAGES = 1e9;  // coverage.ALL_IMAGES: more images than a step has
 	// coverage.IRREGULAR: the sensors, and the collection of swaths, whose number of images changes with the satellites in
 	// orbit, the latitude and the clouds
@@ -2716,12 +2717,13 @@ var MonitorEO = (function () {
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
 	// names them, noted for the results panel (LEFT_OUT: they are left out of the anomalies, the recovery, the trends and
 	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
-	// the first and the last year that the period cuts (cutYears), which are not in the answer. Nothing for the data by
+	// the years that the period cuts or that are not over (cutYears), in the answer in every metric. Nothing for the data by
 	// their ID, whose dates it does not have
 	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
 	function partialSums(s, steps, metric, leftOut, today, step, named) {
 		var e = entryOf(s), total = isTotal(metric), days = isDays(metric), melt = isMelt(metric);
-		if (!total && !melt && !(e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean')) return [];
+		var seasonal = total || melt || (e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean');
+		if (!seasonal && (step !== 'annual' || (s.season && s.season.length))) return [];
 		var data = daysWithData(s, today), found = data[0], first = data[1], stop = data[2];
 		if (!first) return [];
 		var name = e.index + ' (' + e.sensor + ')';
@@ -2732,10 +2734,15 @@ var MonitorEO = (function () {
 		};
 		var names = stepNames;
 		var seen = steps.filter(function (st) { return st[0] <= stop && st[1] > first; });
-		var short = seen.filter(function (st) { return (whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop; });  // by the data
+		var cut = yearly || steps.length < 2 ? [] : cutYears(s, seen, step, metric, first, stop, today);
+		var short = seen.filter(function (st) {  // by the data
+			return seasonal && (total || melt || cut.indexOf(st) < 0) &&
+				((whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop);
+		});
+		cut = cut.filter(function (st) { return short.indexOf(st) < 0; });
 		var monthly = String(e.tr || '').trim().toLowerCase() === 'monthly';  // the image of a month, of its day 1
 		var ofPeriod = function (st) { return monthly ? withItsMonths(st, whole(st)) : whole(st); };
-		var parts = yearly ? [] : seen.filter(function (st) {  // by the period: the first or the last one
+		var parts = yearly || !seasonal ? [] : seen.filter(function (st) {  // by the period: the first or the last one
 			var w = ofPeriod(st);
 			return short.indexOf(st) < 0 && (w[0] !== st[0] || w[1] !== st[1]);
 		});
@@ -2757,14 +2764,19 @@ var MonitorEO = (function () {
 			}
 		}
 		if (parts.length) noteWarning(cutText(name, total, metric, parts, ofPeriod, leftOut));
-		var cut = (yearly ? [] : cutYears(s, steps, step)).filter(function (st) { return seen.indexOf(st) >= 0 && out.indexOf(st) < 0; });
 		if (cut.length) {
-			noteWarning('The period cuts the first or the last year of ' + (total && !days ? 'the sum of ' : '') + name +
-				' (' + names(cut) + '): do not compare its value with those of whole years' +
-				(leftOut ? ' (it is not left out)' : '') + '. Choose a period of whole years, or a season.');
+			var many = cut.length > 1, next = iso(addDays(date(stop), 1));
+			noteWarning('The period has only a part of ' + (many ? 'some years' : 'a year') + ' of ' +
+				(total && !days ? 'the sum of ' : '') + name + ' (' +
+				names(cut.map(function (st) { return [st[0], st[1] < next ? st[1] : next]; })) + '): ' +
+				(leftOut ? (many ? 'they are' : 'it is') + ' left out' :
+					'do not compare ' + (many ? 'their values' : 'its value') + ' with those of whole years') +
+				'. Choose a period of whole years, or a season with the same months of every year.');
 		}
 		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
-		return total || melt ? out : [];
+		return seen.filter(function (st) {
+			return cut.indexOf(st) >= 0 || (out.indexOf(st) >= 0 && (total || melt));
+		});
 	}
 
 	// coverage._with_its_months: WHOLE of the step ST of data with an image a month, of its day 1 and with the value of the
@@ -2900,7 +2912,8 @@ var MonitorEO = (function () {
 			});
 			throw new Error('the period ' + s.period[0] + ' to ' + s.period[1] + ' of ' + e.index + ' (' + e.sensor +
 				') has no ' + (season ? 'season' : step === 'annual' ? 'year' : 'step') + ' with data in all its days' + (cut ?
-				' (' + season.join(' to ') + '): choose a period of whole seasons, or a season with only the days that you want to compare' : ''));
+				' (' + season.join(' to ') + '): choose a period of whole seasons, or a season with only the days that you want to compare' :
+				step === 'annual' && !season ? ': choose a period of whole years, or a season with the same months of every year' : ''));
 		}
 		var out = {};
 		for (var k in s) out[k] = s[k];
@@ -2909,10 +2922,37 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// coverage.cut_years: the first and the last of the annual STEPS of the spec S without a season that its period cuts
-	function cutYears(s, steps, step) {
-		if (step !== 'annual' || (s.season && s.season.length) || steps.length < 2) return [];
-		return steps.filter(function (st) { return st[0].slice(5) !== '01-01' || st[1].slice(5) !== '01-01'; });
+	// coverage.cut_years: the annual STEPS of the spec S without a season that are only a part of a year, as its period cuts
+	// it or as it is not over yet: any day less in the metrics that add up or look for the end of the snow, CUT_DAYS in the
+	// others. The days without data (before FIRST, after STOP) only count for a mean when the period cuts the year too
+	function cutYears(s, steps, step, metric, first, stop, today) {
+		if (step !== 'annual' || (s.season && s.season.length)) return [];
+		today = today || iso(new Date());
+		var total = isTotal(metric), melt = isMelt(metric);
+		var monthly = String(entryOf(s).tr || '').trim().toLowerCase() === 'monthly';
+		function next(day) { return iso(addDays(date(day), 1)); }
+		function between(a, b) { return Math.round((date(b) - date(a)) / 86400000); }
+		function low(a, b) { return a < b ? a : b; }
+		function high(a, b) { return a > b ? a : b; }
+		return steps.filter(function (st) {
+			var y = +st[0].slice(0, 4), year = [y + '-01-01', (y + 1) + '-01-01'];
+			var whole = year, over = low(st[1], next(today));
+			if (monthly) {  // an image a month, of its day 1 and of the whole month: any of them less, or a December not over
+				var lostMonth = false, months = 0;
+				for (var m = 1; m <= 12; m++) {
+					var d = y + '-' + (m < 10 ? '0' : '') + m + '-01', has = st[0] <= d && d < over;
+					if (!has && (total || (first <= d && (stop >= today || d <= stop)))) lostMonth = true;
+					if (has && first <= d && d <= stop) months++;
+				}
+				return lostMonth || (year[1] > next(today) && stop >= today) ||
+					(!total && (st[0] !== year[0] || st[1] !== year[1]) && months / 12 < WHOLE_IMAGES);
+			}
+			if (total || melt) return (melt ? 0 : between(whole[0], st[0])) + between(over, whole[1]) > 0;
+			var last = stop >= today ? whole[1] : low(whole[1], next(stop));  // of the data
+			var lost = Math.max(0, between(high(whole[0], first), st[0])) + Math.max(0, between(over, last));
+			var share = between(high(st[0], first), low(last, over)) / between(whole[0], whole[1]);
+			return lost >= CUT_DAYS || ((st[0] !== year[0] || st[1] !== year[1]) && share < WHOLE_IMAGES);
+		});
 	}
 
 	// coverage._yearly: the period of a variable with one image per year (isYearly), dated on its 1 January: an Error if
