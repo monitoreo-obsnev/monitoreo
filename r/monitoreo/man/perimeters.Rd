@@ -42,7 +42,7 @@ mo_url(url, layer = NULL, filter = NULL, name_field = NULL, dissolve = FALSE)
 
 \item{filter}{condition on the fields of the features (OGR SQL), applied after downloading them.}
 
-\item{name_field}{the field that names the features.}
+\item{name_field}{the field that names the features (default: their field \code{name}, or \code{NAME}).}
 
 \item{dissolve}{all the features as one.}
 }

@@ -995,6 +995,12 @@ def _one(v):
 	return v
 
 
+def feature_name(feature, field):
+	"""The name of FEATURE of a layer: the value of its field FIELD or, without a field or a value in it, its number."""
+	name = feature[field] if field else None
+	return str(feature.id()) if name is None or str(name) in ('', 'NULL') else str(name)  # NULL: that of QGIS
+
+
 def boxes_layer(boxes):
 	"""The BOXES of a region ({name: [west, south, east, north]}) as a GeoJSON FeatureCollection of their polygons."""
 	return {'type': 'FeatureCollection', 'features': [
@@ -3148,9 +3154,13 @@ class MonitorEODock(QDockWidget):
 		return self.data_row
 
 	def sync_fields(self):
+		"""The fields of the layer chosen in the list Name, with its field name chosen, if it has one (as the files of the
+		other tools: areas.names_field)."""
 		layer = self.layer.currentLayer()
 		if self.name_field.layer() is not layer:
 			self.name_field.setLayer(layer)
+			names = [f.name() for f in layer.fields()] if layer is not None else []
+			self.name_field.setField(areas.names_field(names) or '')
 
 	def region_changed(self):
 		kind = self.region_kind.currentData()
@@ -3585,7 +3595,7 @@ class MonitorEODock(QDockWidget):
 			return prefer if prefer in fields else ''
 		feats = [f for f in (list(layer.getSelectedFeatures()) or list(layer.getFeatures())) if f.hasGeometry()]
 		for field in dict.fromkeys([prefer] + fields):
-			if field in fields and [str(f[field]) for f in feats] == [str(n) for n in names]:
+			if field in fields and [feature_name(f, field) for f in feats] == [str(n) for n in names]:
 				return field
 		return '' if [str(f.id()) for f in feats] == [str(n) for n in names] else None
 
@@ -3627,8 +3637,8 @@ class MonitorEODock(QDockWidget):
 		layer.removeSelection()  # the whole file, as the other tools read it
 		self.sync_fields()
 		names = [f.name() for f in layer.fields()]
-		# without name_field, the other tools number the features 1, 2...: no field here (QGIS gives their ids)
-		field = name_field if name_field in names else ''
+		# without name_field, the field name, as the other tools; without it, they number the features 1, 2... (QGIS: ids)
+		field = (name_field if name_field in names else '') if name_field else areas.names_field(names) or ''
 		self.name_field.setField(field)
 		return [] if field or not name_field else [missing('region.name_field', name_field, 'not a field of the layer')]
 
@@ -4192,8 +4202,8 @@ class MonitorEODock(QDockWidget):
 			g.transform(tr)
 			if vertices > MAX_VERTICES:
 				g = g.simplify(tol)
-			name = f[field] if field else f.id()
-			out.append({'type': 'Feature', 'properties': {'name': str(name)}, 'geometry': json.loads(g.asJson())})
+			out.append({'type': 'Feature', 'properties': {'name': feature_name(f, field)},
+			            'geometry': json.loads(g.asJson())})
 		return {'geojson': {'type': 'FeatureCollection', 'features': out}}
 
 	def variable_args(self):

@@ -106,6 +106,9 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The key figures of the area by class give every change in hectares and in %, «-50.0 ha (-50.0%) from the first», for losses and increases. Before, a class of less than 1 % of the region, or a change over 1,000 %, had only its hectares. From 0 ha there is no percent.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The polygons of a vector file (`file`, `url`, `wfs`, a layer of QGIS or an sf object of R) take the names of their field `name` (or `NAME`), as those of a GeoJSON already did: the same polygon was «Lava 2021», «1» or «0» depending on the tool. Another field is still chosen with `name_field`, or in the list **Name** of QGIS. An analysis that asked for a feature by its number in a file with that field needs its name now.
+- **Command line**: `--region lava.geojson`, the path of a vector file, does the same as `--region '{"file": "lava.geojson"}'`; also in the other options that take a region. If there is no such file, the error says so and how to write it.
+- **Command line**: `serve` takes the folder of the site with `--site` too, as `publish` does.
 
 ### [v0.3.165](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.165) · 2026-12-31 · package 0.3.175
 - **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**, and the map is still shown if it comes later; Stop and New request stop it too.
