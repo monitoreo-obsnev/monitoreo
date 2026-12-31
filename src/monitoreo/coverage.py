@@ -549,8 +549,10 @@ def open_water_warning(entry, stat='mean', metric=None):
 	if not entry or not sensors.dark_water(entry) or not stat or str(metric).strip().lower() in NOT_VALUES:
 		return None
 	return (f'Over a region with water and land, the {stat} NDWI depends on both: it also changes with the land around the water, so '
-	        'it does not say how much water there is. For the hectares of water of each period, use Area by class '
-	        '(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).')
+	        'it does not say how much water there is. For the hectares of the open water of a reservoir or a lake in each period, use '
+	        'Area by class (area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more). Turbid or very shallow '
+	        'water and flooded crops can stay below 0: for the paddies, use the LSWI in the weeks of the flooding, without the water '
+	        'filter, together with the NDVI, since green vegetation also has a high LSWI.')
 
 
 # The hour of the satellites of MODIS --------------------------------------------------------------------------------
@@ -1015,11 +1017,16 @@ MANY_STEPS = 8  # the steps without images that a warning names
 
 def _fill_advice(spec, steps):
 	"""What to try for the STEPS of Landsat that its images see in part or not at all, after 2003 and without Landsat 7 yet."""
+	return ' The images of Landsat 7 may fill them (quality landsat7: "fill").' if not_filled(spec, steps) else ''
+
+
+def not_filled(spec, steps):
+	"""Those of STEPS of SPEC that quality landsat7 'fill' may fill (fillable), when it is a variable of Landsat without the images
+	of Landsat 7 after 2003 yet; else []."""
 	from . import sensors, variable
-	if variable.kind(spec) != 'catalog' or variable.entry_of(spec).get('col') != LANDSAT or \
-			sensors.landsat7(spec.get('quality')) or not fillable(variable.entry_of(spec), steps):
-		return ''
-	return ' The images of Landsat 7 may fill them (quality landsat7: "fill").'
+	if variable.kind(spec) != 'catalog' or variable.entry_of(spec).get('col') != LANDSAT or sensors.landsat7(spec.get('quality')):
+		return []
+	return fillable(variable.entry_of(spec), steps)
 
 
 LANDSAT7_LAST = '2024-01-19'  # its last image

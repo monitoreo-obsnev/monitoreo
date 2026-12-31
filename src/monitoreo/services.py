@@ -3876,6 +3876,9 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	       'n_steps': len(steps), 'classes': [{'class': c, 'label': label, 'colour': colours[label]} for c, label, _ in legend]}
 	if partial_steps:
 		out['partial_steps'] = partial_steps
+	empty = classes.empty_steps(rows, step, spec.get('season'), {a for a, _ in coverage.not_filled(spec, steps)})
+	if empty:
+		out['empty_steps'] = empty
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '', 'step': step, 'metric': metric, 'scale_m': res,
 		        'period': '/'.join(spec['period'])}

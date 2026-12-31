@@ -417,7 +417,11 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 The last one is through time: with `--breaks` and `--step` (`annual`, `monthly` or `16-day`), the hectares of each class in
 each step, here the water of a reservoir each September, and its first, lowest, highest and last step (see
 [Concepts](Concepts#area-by-class-through-time)). Without `--step`, those of the whole period. `--step` with a land cover map or
-a categorical layer is an error.
+a categorical layer is an error. A line under the table says why a step has no hectares («2012: no images in the season;
+--landsat7-fill may fill it»).
+
+The break 0 of the NDWI is for open water. For flooded crops, use the LSWI in the weeks of the flooding (see
+[the flooding of the paddies](Concepts#the-flooding-of-the-paddies)).
 
 With a categorical layer (`ECOREGION` or `BIOME`, sensor `RESOLVE`) and without `--breaks` or `--trend`, its own
 classes with area in the region, each with its colour in the chart: the ecoregions with their biome (`group_label` in

@@ -789,8 +789,9 @@ resultado tiene una tabla, un gráfico y los mapas del primer año, del mínimo 
 escribe la línea clave, que calcula MonitorEO a partir de la tabla y no el modelo: las hectáreas de esos tres años y sus
 diferencias, en hectáreas y en %. Un año con pocos datos, o incompleto, no se usa en esa línea, que dice cuántos hay.
 
-Las hectáreas dependen del corte. Para el agua libre del NDWI es 0; pide lo mismo con 0,1 y con -0,1 para ver cuánto
-cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
+Las hectáreas dependen del corte. Para el agua abierta de un embalse o un lago, con el NDWI, es 0 (no para los cultivos
+inundados: mira [la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)); pide lo mismo con 0,1 y con -0,1
+para ver cuánto cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
 
 ### Gradientes
 

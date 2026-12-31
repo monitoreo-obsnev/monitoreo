@@ -419,7 +419,11 @@ monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14
 La última es en el tiempo: con `--breaks` y `--step` (`annual`, `monthly` o `16-day`), las hectáreas de cada clase en cada
 paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, el mayor y el último (ver
 [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)). Sin `--step`, las de todo el periodo. `--step` con un mapa de usos del
-suelo o una capa categórica es un error.
+suelo o una capa categórica es un error. Una línea bajo la tabla dice por
+qué un paso no tiene hectáreas («2012: no images in the season; --landsat7-fill may fill it»).
+
+El corte 0 del NDWI es para agua abierta. Para los cultivos inundados, usa el LSWI en las semanas de la inundación (mira
+[la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)).
 
 Con una capa categórica (`ECOREGION` o `BIOME`, sensor `RESOLVE`) y sin `--breaks` ni `--trend`, sus propias clases con
 superficie en la región, cada una con su color en el gráfico: las ecorregiones con su bioma (`group_label` en la tabla;

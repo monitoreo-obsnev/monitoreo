@@ -714,6 +714,13 @@ class ResultDialog(QDialog):
 			key.setWordWrap(True)
 			key.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 			lay.addWidget(key)
+		if kind == 'areas' and res.get('empty_steps'):  # why some rows are empty
+			from monitoreo import classes
+			empty = QLabel('\n'.join(classes.empty_text(res['empty_steps'], len({r['region'] for r in res['rows']}), res.get('season'),
+			                                            'the pixel filter «Also Landsat 7 after 2003», only in the steps with few images,')))
+			empty.setObjectName('areas_empty')
+			empty.setWordWrap(True)
+			lay.addWidget(empty)
 		notes = notes_label(res)
 		if notes:
 			lay.addWidget(notes)

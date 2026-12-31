@@ -2509,13 +2509,18 @@ def _area_steps(res):
 	_table([{**{k: (f'{v:.{digits[k]}f}' if named and k in digits and v is not None else '' if named and v is None else v)
 	            for k, v in r.items()}, 'step': composite.step_name(r['date'], res['step'], res.get('season'))} for r in res['rows']],
 	       ['region', 'step' if named else 'date', 'class', 'label', 'ha', 'percent', 'coverage', 'no_data_ha'] + marks)
+	empty = res.get('empty_steps') or []  # why their rows are empty: the warning goes before the table, far from them
 	if named:
+		for line in classes.empty_text(empty, len({r['region'] for r in res['rows']}), res.get('season'), '--landsat7-fill'):
+			print(line)
 		print()
 		for item in res['summary']:
 			print(classes.summary_text(item))
 	else:
 		_table(res['summary'], ['region', 'class', 'label', 'first', 'lowest', 'highest', 'last', 'changes', 'n_steps', 'left_out'],
 		       name='summary')
+		if empty:
+			_table(empty, ['region', 'date', 'name', 'n_images', 'fill'], name='empty_steps')
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
 	      + _documented(res))

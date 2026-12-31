@@ -176,7 +176,11 @@
 			areaMap: 'Mapa y año', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
 			areaStep: 'Una tabla de', ac_none: 'Todo el periodo', ac_annual: 'Cada año (o estación)', ac_monthly: 'Cada mes',
 			'ac_16-day': 'Cada 16 días', areaStepNote: 'Las hectáreas de cada clase en cada paso del periodo (y de la estación), con la ' +
-				'métrica de Mapa en cada paso; p. ej. el agua de un embalse cada septiembre: NDWI, corte 0.',
+				'métrica de Mapa en cada paso; p. ej. el agua abierta de un embalse cada septiembre: NDWI, corte 0. En los cultivos ' +
+				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI.',
+			areaEmpty: '%s: sin imágenes', areaEmptySeason: '%s: sin imágenes en la temporada',
+			areaEmptyPixels: '%s: ningún píxel válido en sus imágenes (nubes, filtros de píxeles o máscara)', areaEmptyMore: ' y %s más',
+			areaEmptyFill: '; la opción de Landsat 7 de los filtros de píxeles puede rellenarlo',
 			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el más bajo', areaUnsure: 'inseguro: los píxeles sin datos podrían darle la vuelta',
 			areaHollow: 'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.',
@@ -685,7 +689,11 @@
 			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
 			areaStep: 'A table of', ac_none: 'The whole period', ac_annual: 'Each year (or season)', ac_monthly: 'Each month',
 			'ac_16-day': 'Each 16 days', areaStepNote: 'The hectares of each class in each step of the period (and season), with the metric ' +
-				'of Map in each step; e.g. the water of a reservoir each September: NDWI, break 0.',
+				'of Map in each step; e.g. the open water of a reservoir each September: NDWI, break 0. In flooded crops it ' +
+				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
+			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
+			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
+			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
 			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
@@ -3472,6 +3480,7 @@
 
 	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of
 	// each class through time (a chart per class, with its own axis from 0), their key figures, a table and the CSV
+	var AREA_NAMED = 6;  // the steps that a line of the empty ones names (classes.MAX_NAMED)
 	var AREA_CHARTS = 8;  // the classes with a chart, the first ones (charts.area_steps_png)
 	function areasByStep(e) {
 		var step = state.areaStep, metric = state.mapMetric, regions = state.region, geom = regions.geometry();
@@ -3515,12 +3524,18 @@
 				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
 				var by = function (c, key) {
 					if (!k.changes || !k.changes[c].ha) return '';
-					var ch = k.changes[c], v = ch.percent === null ? ch.ha : ch.percent;
-					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, 3) + (ch.percent === null ? ' ha' : ' %')) +
+					var ch = k.changes[c], v = ch.small_base ? ch.ha : ch.percent;  // in hectares from a base close to zero
+					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, ch.small_base ? 4 : 3) + (ch.small_base ? ' ha' : ' %')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
 					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+			});
+			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
+				var more = g.names.length - AREA_NAMED;
+				return ui.Label(fmt(t(!g.none ? 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
+					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});
 			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
 				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
@@ -3530,7 +3545,7 @@
 					.concat(rows.map(function (r) {
 					return [mo.stepName(r.date, step, s.season), named(r), r.ha === null ? '' : num(r.ha, 4), r.percent === null ? '' :
 						num(r.percent, 3), r.coverage === null ? '' : num(r.coverage, 3), num(r.no_data_ha, 4)];
-				})), 'Table'),
+				})), 'Table')], empty, [
 				ui.Label(fmt(t('areaNote'), num(scale)), SMALL), csvWidget(rows, cols, name, e)]));
 		}
 	}

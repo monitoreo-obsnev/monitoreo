@@ -362,8 +362,9 @@ There are two indices with this name, and MonitorEO uses one or the other depend
 
 - **Sentinel-2 and Landsat: the open-water NDWI** ([McFeeters, 1996](https://doi.org/10.1080/01431169608948714)),
   (green − NIR) / (green + NIR), with B3 and B8 in Sentinel-2. Water gives positive values and vegetation and soil,
-  negative ones: it serves to outline water bodies (ponds, reservoirs, flooded areas). The threshold that separates
-  water changes from one site to another: 0 is only a starting point.
+  negative ones: it serves to outline **open water** (reservoirs, lakes, ponds). The threshold that separates
+  water changes from one site to another: 0 is only a starting point. **Turbid or very shallow water, and water with plants
+  in it, can stay below 0**: for flooded crops, see [the flooding of the paddies](#the-flooding-of-the-paddies).
 - **MODIS: the NDWI of the water in vegetation**
   ([Gao, 1996](https://doi.org/10.1016/S0034-4257(96)00067-3)), with the NIR (band 2) and an infrared of ~1.24 µm (band
   5): it rises with the water in the leaves. **It is not comparable** with that of Sentinel-2 and Landsat. Without
@@ -382,7 +383,7 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   *f* · W + (1 − *f*) · L, with W the mean NDWI of the water and L that of the land. It changes with *f*, but also with the
   turbidity or the depth of the water (W) and with the vegetation and the soil around it (L), which are most of the
   pixels when the region is much bigger than the water. For how much water there is, use [Area by class](#area-by-class) with
-  the break 0, which gives the hectares of water (0 or more) of each period. The series, the trends, the comparisons of
+  the break 0, which gives the hectares of open water (0 or more) of each period. The series, the trends, the comparisons of
   periods, the anomalies and the recovery warn of it when the statistic of the region is the mean or the median of this
   NDWI (not of that of MODIS, which is of the vegetation). The maps are of each pixel, and do not have this problem.
   - **An example**: a rectangle of 80 km² with the reservoir of La Viñuela (Málaga), Sentinel-2, Septembers of 2022 to 2025,
@@ -427,6 +428,78 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   **open water**; the NDWI of MODIS is that of [Gao (1996)](https://doi.org/10.1016/S0034-4257(96)00067-3), of the water
   in the vegetation, with another infrared (1.24 µm).
 - **Beware**: it adds up the signal of the leaves and that of the soil, and does not separate them.
+
+#### The flooding of the paddies
+
+How many hectares of rice fields are flooded? The NDWI with the break 0 does not say it: their water is a few centimetres deep
+and turbid, so the soil under it and the sediment raise the near infrared, and soon the seedlings do too. The shortwave infrared
+of the LSWI is absorbed by a thin layer of water, also a turbid one.
+
+- **The basis**: in the weeks of the flooding and the transplanting the LSWI comes close to the NDVI or goes above it, which
+  does not happen with the crop grown. [Xiao et al. (2005)](https://doi.org/10.1016/j.rse.2004.12.009) map the paddies of
+  southern China with it, and [Xiao et al. (2006)](https://doi.org/10.1016/j.rse.2005.10.004) those of South and Southeast Asia,
+  with 8-day images of MODIS; their rule is LSWI + 0.05 ≥ NDVI or EVI (as described by
+  [Teluguntla et al., 2015](https://doi.org/10.3390/rs70708858)). In the marshes and paddies of Doñana,
+  [Kordelas et al. (2018)](https://doi.org/10.3390/rs10060910) also use the shortwave infrared of Sentinel-2, and in the
+  Albufera of Valencia [Cavallo et al. (2021)](https://doi.org/10.3390/rs13173525) keep the NDWI for the open water and add
+  other indices for the shallow one.
+- **In MonitorEO**: [Area by class](#area-by-class) of the LSWI with a break, only in the weeks of the flooding (**Season**), and
+  the NDVI of the same weeks, to see that the crop is not green yet: **a green crop also has a high LSWI**. It is not the rule
+  of Xiao et al., which compares both indices in each pixel, but a simpler version of it. **Turn the water filter off**
+  (`{'water': False}`): it is on by default in the LSWI and the NDVI, and it removes the fields that the image flags as water.
+- **An example**: Isla Mayor (Seville, 11,472 ha, most of them rice fields), Sentinel-2, medians of each June, when they are
+  flooded, and of each August, when the rice is green. Hectares computed with MonitorEO on 31 December 2026:
+
+  | Year | June: NDWI of 0 or more | June: LSWI of 0.1 or more | August: NDVI of 0.5 or more |
+  |---|---|---|---|
+  | 2018 | 3,195 | 10,051 | 9,420 |
+  | 2019 | 154 | 9,720 | 8,947 |
+  | 2020 | 3,260 | 9,641 | 9,048 |
+  | 2021 | 360 | 4,820 | 4,565 |
+  | 2022 | 62 | 2,437 | 2,234 |
+  | 2023 | 19 | 83 | 49 |
+  | 2024 | 569 | 6,755 | 6,506 |
+  | 2025 | 201 | 9,758 | 9,273 |
+
+  The LSWI of June follows the green crop of August in the eight years, also in the drought of 2021 to 2023; the NDWI does not:
+  it saw 154 ha of water in 2019 and 201 in 2025, with some 9,000 ha of crop after them. In June the NDVI is below 0.3 in 95 % of the
+  municipality or more, but in 2019 (75 %). In August the LSWI is 0.1 or more in about as many hectares (9,915 in 2025): by then it
+  is the crop, not the flooding. With the default water filter, June of 2024 lost 915 ha of
+  LSWI of 0.1 or more.
+- **The limits**: it is one place, and the comparison is between two indices of the same satellite, not with field data nor with
+  the declared crop. The break 0.1 was chosen here with 2024 and 2025: check yours with others (0 and 0.2) and with the true
+  colour. Rain on bare soil and other irrigation also raise the LSWI. The weeks of the flooding change with the place and the
+  year: look at the monthly LSWI and NDVI first.
+
+```python
+import monitoreo.services as mo
+paddies, june, keep = {'admin3': '41902'}, ['06-01', '06-30'], {'water': False}
+f = mo.area_by_class(paddies, 'LSWI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=june, breaks=[0.1],
+                     step='annual', quality=keep)
+v = mo.area_by_class(paddies, 'NDVI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=june, breaks=[0.3],
+                     step='annual', quality=keep)          # is the crop still not green in those weeks?
+# of a single year, only the pixels that are not green yet
+bare = [{'variable': 'NDVI', 'sensor': 'Sentinel-2', 'metric': 'median', 'max': 0.3, 'quality': keep}]
+o = mo.area_by_class(paddies, 'LSWI', 'Sentinel-2', '2025-06-01', '2025-06-30', breaks=[0.1], quality=keep, where=bare)
+```
+
+With a step, the condition (`where`) would take the NDVI of the whole period, not that of each year: so it is for a single
+year.
+
+Cavallo, C., Papa, M. N., Gargiulo, M., et al. (2021). Continuous monitoring of the flooding dynamics in the Albufera Wetland
+(Spain) by Landsat-8 and Sentinel-2 datasets. *Remote Sensing*, 13(17), 3525. https://doi.org/10.3390/rs13173525
+
+Kordelas, G. A., Manakos, I., Aragonés, D., et al. (2018). Fast and automatic data-driven thresholding for inundation mapping
+with Sentinel-2 data. *Remote Sensing*, 10(6), 910. https://doi.org/10.3390/rs10060910
+
+Teluguntla, P. G., Ryu, D., George, B., et al. (2015). Mapping flooded rice paddies using time series of MODIS imagery in the
+Krishna River Basin, India. *Remote Sensing*, 7(7), 8858-8882. https://doi.org/10.3390/rs70708858
+
+Xiao, X., Boles, S., Liu, J., et al. (2005). Mapping paddy rice agriculture in southern China using multi-temporal MODIS
+images. *Remote Sensing of Environment*, 95(4), 480-492. https://doi.org/10.1016/j.rse.2004.12.009
+
+Xiao, X., Boles, S., Frolking, S., et al. (2006). Mapping paddy rice agriculture in South and Southeast Asia using
+multi-temporal MODIS images. *Remote Sensing of Environment*, 100(1), 95-113. https://doi.org/10.1016/j.rse.2005.10.004
 
 ### Daily NDWI and LSWI of MODIS
 
@@ -2779,7 +2852,9 @@ its CSV with the README.
 
 With **breaks** and a **step** (each year, month or 16 days), the hectares of each class in **each step** instead of those of
 the whole period: a row per region, step and class, a chart over time (a panel per class, with its own axis from 0) and
-the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them.
+the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them, in %. From a base close to zero
+(less than 1 % of the area of the region) or over 1,000 %, the texts give the change in hectares: from 16.1 to 9,324.8 ha is
+«+9,308.7 ha», not «+57,818 %». The `percent` of the answer is always there.
 Each step is the temporal metric of its own images (the median by default) cut at the breaks, only of the days of the
 **season**, if given; the temporal aggregation and the metric between years are those of a single map, so they do not go with a
 step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say
@@ -2794,10 +2869,13 @@ What to look at before comparing two steps:
 - **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees. Its hectares are
   too low; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
-- A step without any data has no hectares, not 0.
+- A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
+  pixels is valid (clouds, the pixel filters or the mask). With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
-The colours of the classes are those of the map of the variable at those values: the ends of the colour ramp for the first and
-last classes, which are open, and the middle of each interval for the others (evenly spaced if two would look the same). The
+The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
+one, which are open, reach the ends of the range of the variable (evenly spaced if two would look the same). So an NDVI below 0.3
+is orange, not the blue of the end of the ramp, which is that of the water. The
 open-water NDWI of Sentinel-2 and Landsat has colours with a meaning: blue from 0 up, the water, and a neutral tone below.
 
 #### Example: the water surface of a reservoir, year by year

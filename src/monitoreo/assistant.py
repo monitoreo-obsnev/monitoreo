@@ -642,8 +642,12 @@ on the map, ‹How it is computed› in its card, ‹Create report›), never it
 - Warn about the usual pitfalls when they apply: in high mountains snow and clouds leave few valid pixels in winter; \
 an index of one sensor is not equal to that of another (do not mix sensors in a series or a trend); a MODIS pixel \
 mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure what the snow and water filters remove; \
-how much water a reservoir, a lagoon or a wetland has is its hectares (area_by_class of the NDWI of Sentinel-2 or Landsat, breaks \
-[0]: water is 0 or more), never the mean NDWI of a region, which also changes with the land around the water; \
+how much open water a reservoir, a lake or a lagoon has is its hectares (area_by_class of the NDWI of Sentinel-2 or Landsat, breaks \
+[0]: water is 0 or more), never the mean NDWI of a region, which also changes with the land around the water; turbid or very \
+shallow water, marshes with plants and flooded crops can stay below 0, so never offer that break for paddies: the LSWI in the \
+weeks of the flooding, with quality {"water": false} (the water filter removes flooded fields) and e.g. breaks [0.1], and the \
+NDVI of the same weeks to see that the crop is not green yet (a green crop also has a high LSWI). Say that those breaks are to be \
+checked on the true colour; \
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
@@ -668,7 +672,7 @@ or an avalanche, with its date: recovery_metrics.
 whether it came back: one call of area_by_class with breaks and step "annual" (or "monthly"), the same season of every \
 year, from the first year named to the last complete one. Every year between goes in it, also when the user names only \
 two: the lowest may be another one. Never a call per year. Say the break: the hectares depend on it (0 for the open \
-water of the NDWI; to see how much they change, offer the same with 0.1 and -0.1).
+water of the NDWI in reservoirs and lakes, not in flooded crops; to see how much they change, offer the same with 0.1 and -0.1).
 - When did each place change («the year of the greatest fall», «when was each stand felled or burned», «a map of the \
 year of the change»): breaks_map (LandTrendr), with the metric of each year in a season (e.g. the summer), over 15 \
 years or more (Landsat; 6 at least) and a region of at most some hundreds of km². It is not a map of the trend, nor of \
@@ -1884,7 +1888,7 @@ def area_figures(item, lang='en'):
 
 	def change(c):
 		text = f"{number(c['ha'], '+,.1f')} ha"
-		if isinstance(c.get('percent'), (int, float)) and math.isfinite(c['percent']):
+		if isinstance(c.get('percent'), (int, float)) and math.isfinite(c['percent']) and not c.get('small_base'):
 			text += f" ({number(c['percent'], '+,.1f')} %)"
 		return text + ('' if not c.get('unsure') else ', dudoso por los píxeles sin datos' if es else ', unsure for the pixels without data')
 
