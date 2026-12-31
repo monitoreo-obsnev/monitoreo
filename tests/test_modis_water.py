@@ -70,8 +70,10 @@ function pixel(v, band) { return {
 	remap: function (a, b, other) { var i = a.indexOf(v); return i < 0 ? other : b[i]; }}; }
 var seen;
 ee.Reducer = {mean: function () { return 'mean'; }};
-ee.Image = function () { return {select: function () { return this; }, unmask: function () { return this; },
-	reduceResolution: function (o) { if (o.reducer !== 'mean') throw new Error(o.reducer); return {lt: function (n) { return seen < n; }}; }}; };
+['ImageCollection', 'Image'].forEach(function (k) { ee[k] = function () { var o = {};
+	['select', 'unmask', 'mosaic', 'eq', 'updateMask', 'where'].forEach(function (f) { o[f] = function () { return o; }; });
+	o.reduceResolution = function (a) { if (a.reducer !== 'mean') throw new Error(a.reducer); return {lt: function (n) { return seen < n; }}; };
+	return o; }; });
 '''
 
 
@@ -121,7 +123,7 @@ def _warned(monkeypatch, spec, lost, rows=None, cover=None):
 		asked.append((regions, steps, scale))
 		if isinstance(lost, Exception):
 			raise lost
-		return {'Monfragüe': lost}
+		return {'Monfragüe': lost, 'Monfragüe (2)': LOST['clouds']}
 	monkeypatch.setattr(timeseries, 'filter_losses', losses)
 	with coverage.collect() as notes, warnings.catch_warnings():
 		warnings.simplefilter('ignore')
@@ -129,7 +131,7 @@ def _warned(monkeypatch, spec, lost, rows=None, cover=None):
 			coverage.low_coverage_warning(spec, cover, 'fc', 250)
 		else:
 			coverage.seen_in_part(spec, rows, [('2023-03-01', '2023-04-01'), ('2023-04-01', '2023-05-01')], 'monthly', 0,
-			                      region='fc', today=dt.date(2026, 12, 31))
+			                      region='fc', today=dt.date(2026, 12, 31), scale=500)
 	return notes.warnings, asked
 
 
@@ -139,7 +141,7 @@ def _rows(*covers):
 
 def test_the_warning_names_the_filter_and_its_option(monkeypatch):
 	(text,), asked = _warned(monkeypatch, _spec(), LOST['main'], _rows(.2, .4))
-	assert asked == [('fc', [('2023-04-01', '2023-05-01')], None)]  # the best step
+	assert asked == [('fc', [('2023-04-01', '2023-05-01')], 500)]  # the best step
 	assert 'The water filter removes 40% of Monfragüe, the most of its filters: without it, 100% has data.' in text
 	assert "quality {'water': false} (command line: --no-water; QGIS plugin and Earth Engine app: uncheck 'water' in 'Remove " \
 	       "pixels with')" in text and '--water permanent' in text
@@ -185,13 +187,51 @@ def test_the_app_says_the_same(monkeypatch):
 		(a,), _ = _warned(monkeypatch, spec, LOST[name], _rows(.4, .3))
 		(b,), _ = _warned(monkeypatch, spec, LOST[name], cover=[('Monfragüe', .4)])
 		want.append([a, b])
-		given.append({'ref': variable.entry_of(spec)['ref'], 'quality': spec['quality'], 'lost': {'Monfragüe': LOST[name]}})
+		given.append({'ref': variable.entry_of(spec)['ref'], 'quality': spec['quality'], 'lost': {'Monfragüe': dict(LOST[name], seen=.4)}})
 	got = _node('given.map(function (g) { var s = mo.spec({ref: g.ref, period: ["2023-03-01", "2023-05-31"], metric: "mean", quality: '
 	            'g.quality}); s.lost = g.lost; mo.resetNotes(); mo.seenInPart(s, [0.4, 0.3].map(function (c, i) { return {region: '
 	            '"Monfragüe", date: "2023-0" + (3 + i) + "-01", value: 0.5, coverage: c, n_images: 2}; }), [["2023-03-01", '
 	            '"2023-04-01"], ["2023-04-01", "2023-05-01"]], "monthly", 0, "mean", true, "2026-12-31"); '
 	            'mo.lowCoverageOf(s, [{region: "Monfragüe", coverage: 0.4}]); return mo.notes().warnings; })', given)
 	assert got == want
+
+
+def test_regions_of_the_same_name_have_their_own_filter(monkeypatch):
+	(text,), _ = _warned(monkeypatch, _spec(), LOST['main'], cover=[('Monfragüe', .48), ('Monfragüe', .4)])
+	assert 'data only on 40% of Monfragüe (2), 48% of Monfragüe' in text and 'The clouds filter removes 51% of Monfragüe (2)' in text
+
+
+def test_a_long_period_is_not_counted_again(monkeypatch):
+	spec = services.make_spec('NDVI', 'Modis', '2001-01-01', '2020-12-31')
+	(text,), asked = _warned(monkeypatch, spec, LOST['main'], cover=[('Monfragüe', .4)])
+	assert not asked and 'compare with the result without the filters' in text
+
+
+def test_a_strange_name_does_not_stop_the_spanish():
+	for name in ('a\nb', 'a, (b) 5%', 'without it, 3% has data'):
+		for case, spec in CASES:
+			text = coverage.lost_text(spec, name, LOST[case])
+			assert name in warnings_es._why(text) and 'filtro' in warnings_es._why(text), text
+
+
+@node
+def test_a_comparison_takes_the_filter_of_the_period_that_sees_more():
+	lost = [{'A': dict(LOST['main'], seen=.2)}, {'A': dict(LOST['clouds'], seen=.4)}]
+	code = ('given.map(function (g) { var s = [0, 1].map(function (i) { var x = mo.spec({ref: 9999, period: ["2023-03-01", "2023-05-31"], '
+	        'metric: "mean"}); x.lost = g[i]; return x; }); mo.resetNotes(); mo.lowCoverageOf(mo.bothPeriods(s[0], s[1]), '
+	        '[{region: "A", coverage: 0.4}]); return mo.notes().warnings[0]; })').replace('9999', str(variable.entry_of(_spec())['ref']))
+	texts = _node(code, [lost, lost[::-1], [lost[0], None]])
+	assert 'The clouds filter' in texts[0] and texts[0] == texts[1]
+	assert 'compare with the result without the filters' in texts[2]  # those of another step
+
+
+def test_the_sea_that_the_jrc_does_not_see_is_cited():
+	from monitoreo import references
+	def ids(sensor, quality):
+		return set(references.of_variable(catalog.find('NDVI', sensor), quality, ['2023-01-01', '2023-12-31'])[0])
+	assert {'pekel2016', 'esa_copernicus_dem'} <= ids('Modis', {}) and {'pekel2016', 'esa_copernicus_dem'} <= ids('Modis', {'water': 'permanent'})
+	assert not {'pekel2016', 'esa_copernicus_dem'} & ids('Modis', {'water': False})
+	assert 'esa_copernicus_dem' not in ids('Landsat', {'water': 'permanent'})
 
 
 def test_the_limits_are_those_of_the_products():
@@ -209,5 +249,7 @@ def test_monfrague_is_seen_almost_whole():
 	region = {'bbox': [-6.1, 39.8, -5.9, 39.9], 'name': 'Monfragüe'}
 	out = services.time_series(region, 'NDVI', 'Modis', '2023-04-01', '2023-04-30')
 	assert out['rows'][0]['coverage'] > .9
+	sea = services.time_series({'bbox': [-78.6, 24.0, -78.3, 24.3]}, 'LSWI', 'Modis', '2023-06-01', '2023-06-30')
+	assert not sea['rows'][0].get('coverage')  # the Great Bahama Bank: class 0, and the JRC gives 0 % of water
 	losses = timeseries.filter_losses(_spec(), services.areas.region(region), [('2023-04-01', '2023-05-01')])['Monfragüe']
 	assert losses['none'] == 1 and losses['now'] == pytest.approx(out['rows'][0]['coverage'], abs=.02)

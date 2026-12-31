@@ -2256,7 +2256,7 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
 - **The water of MODIS** (NDVI, EVI, LSWI, RdNBR and LAI): these products do not say where each image saw water, but a class of
   land and water from a coarse map, and it calls *shoreline* or *shallow water* a lot of dry land: in the spring of 2023, 54 %
   of Monfragüe, 57 % of Doñana and 66 % of El Teide, a volcano without lakes ([MOD13 guide](https://lpdaac.usgs.gov/documents/621/MOD13_User_Guide_V61.pdf)).
-  So the filter also reads how often Landsat saw water in each pixel of MODIS (the mean occurrence of the JRC Global Surface Water):
+  So the filter also reads how often Landsat saw water in each pixel of MODIS (the mean occurrence of the JRC Global Surface Water, and 100 % in the ocean of the water mask of the Copernicus DEM, since the JRC gives 0 % to shallow seas such as the Great Bahama Bank):
 
   | Class of the product | Removed when the JRC saw water in |
   |---|---|
@@ -2265,10 +2265,10 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   | Deep inland water, moderate or deep ocean (in the LAI, ocean) | always |
 
   In 14 protected areas of Spain (spring of 2023), against the land of [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221) it
-  keeps over 99 % of the pixels of land, and 21 % of those with half or more of water. Before (up to package 0.3.172) only the class of land was kept:
+  keeps 99 % of the pixels of land, and 20 % of those with half or more of water (more water stays in than before). Before (up to package 0.3.172) only the class of land was kept:
   66 % of the land and 8 % of the water. The mean NDVI changes most where the land removed was different: from 0.20 to 0.16 in
   El Teide, from 0.39 to 0.37 in Doñana and from 0.53 to 0.54 in Monfragüe. **Do not mix values of both versions in one series.**
-  Limits: the 10 % is our choice (from 1 to 25 % the results are almost the same); the occurrence is that of 1984 to 2021,
+  Limits: the 10 % is our choice (from 1 to 25 % the results are almost the same); in the Atlantic Islands of Galicia it still loses 24 % of the land, narrow against the pixel; the occurrence is that of 1984 to 2021,
   not that of each date, so the marsh of Doñana stays in also when it is flooded, and its NDVI is then that of plants and water together. The snow cover of MODIS (SCF)
   has a mask of water of its own, already in the product, which cannot be corrected here.
 - **Landsat 5 and 7 harmonized** (`{'harmonize': True}`, on by default): the sensors of Landsat 5 (TM) and 7 (ETM+)
@@ -2378,7 +2378,7 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   give a `min_coverage` or 0, the series, trends, comparisons, anomalies and recovery warn with the coverage of the best step,
   and say which pixel filter removes most of the region of the lowest coverage, how much of it would have data without that filter, and how to turn it
   off (e.g. `--no-water`), or that the filters are not the cause. They count the pixels of the best step again without each filter, with one more
-  request to Earth Engine; if it fails, the warning only names the filters that are on. Turning off the filter of clouds or snow brings back bad
+  request to Earth Engine; if it fails, or over more than 5 years, the warning only names the filters that are on. Turning off the filter of clouds or snow brings back bad
   pixels: a longer step or another season is better. The statistics of a map (`region_stats`) without zones
   have the column `coverage`, with a warning below half. The table of `compare_series` has the mean coverage of each period
   (`coverage_reference`, `coverage_other`): if they differ, part of the difference may come from the pixels seen. The

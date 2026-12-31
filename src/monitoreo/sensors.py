@@ -729,7 +729,7 @@ def image_days(entry):
 # the class only says how much water a pixel needs to be removed, as seen by Landsat (the occurrence of the JRC Global Surface
 # Water, PERMANENT_WATER, mean of the pixel): {class: the occurrence (%) from which it is water}. The classes not named (deep
 # water) are always removed. In 14 protected areas of Spain, against the ESA WorldCover (10 m), it keeps over 99 % of the pixels of
-# land (66 % with the class land alone) and 21 % of those with half or more of water, the ones of the shore that the JRC does not see so often
+# land (66 % with the class land alone) and 20 % of those with half or more of water, the ones of the shore that the JRC does not see so often
 WATER_SEEN = PERMANENT_WATER['min']  # land and shorelines: half or more of the observations, as the filter permanent
 WATER_DOUBTFUL = 10  # shallow or ephemeral water: from 1 to 25 % the results are almost the same (our choice)
 LAND_WATER = {0: WATER_DOUBTFUL, 1: WATER_SEEN, 2: WATER_SEEN, 3: WATER_DOUBTFUL, 4: WATER_DOUBTFUL}  # shallow ocean, land,
@@ -936,18 +936,25 @@ def flagged_water_of(entry, quality):
 	return product_of(entry) in WATER_FLAGGED and filters(entry, quality)['water'] and not water_permanent(quality)
 
 
+# the ocean of the water body mask of the Copernicus DEM (no tile: open ocean)
+OCEAN = {'image': 'COPERNICUS/DEM/GLO30_2024_1', 'band': 'WBM', 'value': 1}
 COARSE = 100  # m: from this pixel on, the water of the JRC (30 m) is its mean over the pixel (water_occurrence)
 
 
 def water_occurrence(coarse=False):
 	"""Image of the occurrence of water of the JRC Global Surface Water (PERMANENT_WATER): the % of its observations with water, 0
-	where it was never seen. COARSE, for the pixels of MODIS: its mean over all the pixel. The reduced versions of the image that
-	Earth Engine keeps leave out the land without water, so a pixel with a narrow river had the occurrence of the river: in the
-	delta of the Ebro 73 % of the pixels of 250 m had 50 % or more, not 44 %. The mean is over the pixel of the result: on a map
-	drawn finer than the data (a big zoom), over a smaller one, so its edges of water are finer than in the statistics."""
+	where it was never seen. COARSE, for the pixels of MODIS: its mean over all the pixel, with the ocean of OCEAN as 100, since the
+	JRC gives 0 to the shallow sea far from the coast. The reduced versions of the image that Earth Engine keeps leave out the land
+	without water, so a pixel with a narrow river had the occurrence of the river. updateMask(1): some pixels of the JRC have a mask of
+	1/255, their weight in the mean. The mean is over the pixel of the result: on a map drawn finer than the data, over a smaller one."""
 	w = PERMANENT_WATER
 	img = ee.Image(w['image']).select(w['band']).unmask(0)
-	return img.reduceResolution(ee.Reducer.mean(), bestEffort=True, maxPixels=1024) if coarse else img
+	if not coarse:
+		return img
+	ocean = ee.ImageCollection(OCEAN['image']).select(OCEAN['band']).mosaic().unmask(OCEAN['value']).eq(OCEAN['value'])
+	# 128: all the pixels of 30 m of one of 250 m; bigger ones, from a reduced version (up to 1.7 points of a region at 500 m),
+	# as with more the maps of a country take 10 times longer
+	return img.updateMask(ee.Image(1)).where(ocean, 100).reduceResolution(ee.Reducer.mean(), bestEffort=True, maxPixels=128)
 
 
 def permanent_land(coarse=False):

@@ -609,10 +609,15 @@ var MonitorEO = (function () {
 		return v === false || v === null || v === 0 || ['off', 'false', 'no', '0', ''].indexOf(String(v).toLowerCase()) >= 0;
 	}
 
-	// sensors.water_occurrence: the % of the observations of the JRC with water; COARSE (MODIS), its mean over the pixel
+	// sensors.water_occurrence and OCEAN: the % of the observations of the JRC with water; COARSE (MODIS), its mean over the pixel
+	// with the ocean as 100
+	var OCEAN = {image: 'COPERNICUS/DEM/GLO30_2024_1', band: 'WBM', value: 1};
 	function waterOccurrence(coarse) {
 		var img = ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0);
-		return coarse ? img.reduceResolution({reducer: ee.Reducer.mean(), bestEffort: true, maxPixels: 1024}) : img;
+		if (!coarse) return img;
+		var ocean = ee.ImageCollection(OCEAN.image).select(OCEAN.band).mosaic().unmask(OCEAN.value).eq(OCEAN.value);
+		return img.updateMask(ee.Image(1)).where(ocean, 100).reduceResolution({reducer: ee.Reducer.mean(), bestEffort: true,
+			maxPixels: 128});
 	}
 	// sensors._modis_land: LAND_WATER, LAND_WATER_LAI: [classes, the occurrence from which each one is water]; not the others
 	var LAND_WATER = [[0, 1, 2, 3, 4], [10, 50, 50, 10, 10]];
@@ -3811,7 +3816,7 @@ var MonitorEO = (function () {
 	}
 	// coverage.FILTER_LOSS, FILTER_OFF, removable, lost_text and _lost_text. The losses of the regions of S (filterLosses) come
 	// before, with a request to Earth Engine (withLosses), in s.lost: {name: {now, none, each filter}}
-	var FILTER_LOSS = 0.05;
+	var FILTER_LOSS = 0.05, LOSS_DAYS = 5 * 366;
 	function removable(s) {
 		var e = entryOf(s);
 		if (e.custom || fixedFilters(e)) return [];
@@ -3843,9 +3848,10 @@ var MonitorEO = (function () {
 			'pixels that it flags as bad: a longer step or another season is safer.' : waterPermanent(s.quality) ? '' :
 			" Or remove only the permanent water: quality {'water': 'permanent'} (command line: --water permanent).");
 	}
-	function whyLow(s, low) {
-		var name = low.slice().sort(byCoverage)[0][0], lost = (s.lost || {})[name];
-		return lost && lost.now !== undefined && lost.none !== undefined && removable(s).length ? lostText(s, name, lost) : whyNoData(s);
+	function whyLow(s, low) {  // (seen: the coverage of the region in the step of its losses)
+		var x = low.slice().sort(byCoverage)[0], lost = (s.lost || {})[x[0]];
+		return lost && lost.now !== undefined && lost.none !== undefined && Math.abs(lost.seen - x[1]) < 1e-9 && removable(s).length ?
+			lostText(s, x[0], lost) : whyNoData(s);
 	}
 	// timeseries.filter_losses: a feature per region with the fraction of its pixels with data in the images of STEPS, as one:
 	// 'now', without any of the filters that can be turned off ('none') and without each one
@@ -3878,7 +3884,8 @@ var MonitorEO = (function () {
 	function withLosses(s, covers, least, regions, scale, crs, area, done) {
 		var low = covers.filter(function (x) { return x[1] > 0 && x[1] < least; }).sort(byCoverage)[0];
 		s.lost = null;
-		if (!low || isStatic(s) || masksAreData(s, s.metric) || !removable(s).length) return done();
+		var days = low ? low[2].reduce(function (n, st) { return n + (date(st[1]) - date(st[0])) / 864e5; }, 0) : 0;
+		if (!days || days > LOSS_DAYS || isStatic(s) || masksAreData(s, s.metric) || !removable(s).length) return done();
 		var losses;
 		try {
 			losses = withNotes(noNotes(), function () { return filterLosses(s, regions, low[2], scale, crs, area); });  // its warnings are already given
@@ -3889,7 +3896,11 @@ var MonitorEO = (function () {
 			if (!error && fc) {
 				var names = namesOf(fc.features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
 				s.lost = {};
-				fc.features.forEach(function (f, i) { s.lost[names[i]] = f.properties; });
+				fc.features.forEach(function (f, i) {
+					if (names[i] !== low[0]) return;  // the step is that of this region
+					s.lost[low[0]] = f.properties;
+					s.lost[low[0]].seen = low[1];
+				});
 			}
 			done();
 		});
@@ -3897,7 +3908,8 @@ var MonitorEO = (function () {
 	// withLosses for the ROWS of regionStats of S: the images of its whole period
 	function statsLosses(s, rows, regions, scale, crs, area, done) {
 		var days = s.period ? windows(s.period, s.season).map(function (w) { return [iso(w[1]), iso(w[2])]; }) : [];
-		withLosses(s, rows.map(function (r) { return [r.region, r.coverage, days]; }), days.length ? LOW_COVERAGE : 0, regions, scale, crs, area, done);
+		var names = namesOf(rows);
+		withLosses(s, rows.map(function (r, i) { return [names[i], r.coverage, days]; }), days.length ? LOW_COVERAGE : 0, regions, scale, crs, area, done);
 	}
 	function byCoverage(a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); }
 	function lowNames(low) {
@@ -3917,8 +3929,9 @@ var MonitorEO = (function () {
 		}
 	}
 	function lowCoverageOf(s, rows) {
-		var low = rows.filter(function (r) { return r.coverage > 0 && r.coverage < LOW_COVERAGE; }).map(function (r) {
-			return [r.region, r.coverage];
+		var names = namesOf(rows);
+		var low = rows.map(function (r, i) { return [names[i], r.coverage]; }).filter(function (x) {
+			return x[1] > 0 && x[1] < LOW_COVERAGE;
 		});
 		if (low.length && !isStatic(s) && !masksAreData(s)) {
 			noteWarning(dataName(entryOf(s)) + ' has data only on ' + lowNames(low) + ': the statistics are those of that part, and ' +
@@ -4059,9 +4072,14 @@ var MonitorEO = (function () {
 	// seenInPart on the rows of both at once: the best step of the region may be of either (services.compare_series)
 	function bothPeriods(ref, oth) {
 		var steps = [ref, oth].reduce(function (a, s) { return a.concat((s.quality || {}).landsat7_steps || []); }, []);
-		if (!steps.length) return ref;
+		if (!steps.length && !oth.lost) return ref;
 		var out = {}, q = {}, k;
 		for (k in ref) out[k] = ref[k];
+		out.lost = {};  // of each region, those of the period whose best step sees more of it (whyLow)
+		[ref.lost, oth.lost].forEach(function (lost) {
+			for (var n in lost || {}) if (!out.lost[n] || lost[n].seen > out.lost[n].seen) out.lost[n] = lost[n];
+		});
+		if (!steps.length) return out;
 		for (k in ref.quality) q[k] = ref.quality[k];
 		q.landsat7_steps = steps;
 		out.quality = q;

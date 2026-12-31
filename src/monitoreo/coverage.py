@@ -1063,7 +1063,7 @@ def step_label(a, b, step=None, season=None):
 	return a[:4] if step == 'annual' else a[:7] if step == 'monthly' and a[8:] == '01' else a
 
 
-def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None):
+def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None, scale=None):
 	"""(ROWS, partial_steps): the steps of the ROWS of a series of SPEC ([{region, date, value, coverage, n_images}], over STEPS
 	[(first day, day after the last)] of STEP) whose value is that of a part of their region, without their value (LEFT_OUT: the
 	analyses that compare steps) or with it (the time series), and a PartialCoverageWarning that names them. MIN_COVERAGE
@@ -1073,7 +1073,8 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 	(masks_are_data). Partial_steps: [{region, step (its first day), label, coverage, n_images, satellites (names, only of
 	Landsat and Sentinel-2), left_out}], also those without any image inside the dates of the data (coverage 0); n_images and
 	satellites of the images over each region, with REGION (the ee.FeatureCollection), which also lets the warning of a region that
-	no step sees whole name the pixel filter that removes most of it (in Earth Engine: timeseries.filter_losses)."""
+	no step sees whole name the pixel filter that removes most of it (in Earth Engine, on pixels
+	of SCALE metres: timeseries.filter_losses)."""
 	from . import variable
 	least, default = check_least(min_coverage)
 	covered = [r for r in rows if r.get('coverage') is not None]
@@ -1095,7 +1096,7 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 			best_step[n] = dates(str(r['date'])[:10])
 		best[n] = max(best.get(n, 0), r['coverage'])
 	if not masks_are_data(spec, metric, stat):
-		never_whole_warning(spec, best, least, default, region, best_step)
+		never_whole_warning(spec, best, least, default, region, best_step, scale)
 	if least is None:
 		return rows, []
 	images = {}
@@ -1189,6 +1190,7 @@ def _why_no_data(spec):
 	        'the result without the filters.')
 
 
+LOSS_DAYS = 5 * 366  # over more days than these the filters are not counted: too many images for a warning (_lost_text)
 FILTER_LOSS = 0.05  # the fraction of a region from which the pixels that a filter removes are named (lost_text)
 # filter: (its option in Python, that of the command line, how to turn it off in the QGIS plugin and the Earth Engine app)
 FILTER_OFF = {**{f: (f"{{'{f}': false}}", f'--no-{f}', f"uncheck '{f}' in 'Remove pixels with'")
@@ -1241,7 +1243,8 @@ def _lost_text(spec, low, region, steps, scale=None):
 	computed: a warning never stops the result."""
 	from . import timeseries
 	name = low[0][0]
-	if region is not None and steps.get(name) and removable(spec):
+	days = sum((dt.date.fromisoformat(b) - dt.date.fromisoformat(a)).days for a, b in steps.get(name) or [])
+	if region is not None and 0 < days <= LOSS_DAYS and removable(spec):
 		apart = _notes.set(Notes())  # the images again: their own warnings are already given
 		try:
 			with warnings.catch_warnings():
@@ -1262,7 +1265,7 @@ def _low_names(low):
 	return ', '.join(f'{c:.0%} of {n}' for n, c in low[:PART_NAMED]) + (f" and {more} more region{'s' if more > 1 else ''}" if more > 0 else '')
 
 
-def never_whole_warning(spec, best, least, default, region=None, steps=None):
+def never_whole_warning(spec, best, least, default, region=None, steps=None, scale=None):
 	"""Warn of the regions of BEST ({name: the coverage of its best step}) that no step sees whole: under LEAST (DEFAULT: see
 	check_least); with a coverage given, or none, under timeseries.LOW_COVERAGE, unless LEAST leaves all their steps out, which has
 	its own warning. With REGION (the ee.FeatureCollection) and STEPS ({name: its best step, (first day, day after the last)}), it
@@ -1273,7 +1276,7 @@ def never_whole_warning(spec, best, least, default, region=None, steps=None):
 	if low:
 		_warn(f'No step of {_name_of(spec)} has data on more than {_low_names(low)}: the values are those of that part, and may '
 		      f"not be those of the whole region{', and the coverage of each step is compared with it' if default else ''}. "
-		      + _lost_text(spec, low, region, {n: [s] for n, s in (steps or {}).items()}), PartialCoverageWarning)
+		      + _lost_text(spec, low, region, {n: [s] for n, s in (steps or {}).items()}, scale), PartialCoverageWarning)
 
 
 def low_coverage_warning(spec, cover, region=None, scale=None):
@@ -1281,7 +1284,11 @@ def low_coverage_warning(spec, cover, region=None, scale=None):
 	than timeseries.LOW_COVERAGE of them; not when the mask of the variable is a result (masks_are_data). With REGION (the
 	ee.FeatureCollection), it names the pixel filter that removes most (lost_text), on pixels of SCALE metres."""
 	from . import composite, timeseries, variable
-	low = sorted(((n, c) for n, c in cover if c is not None and 0 < c < timeseries.LOW_COVERAGE), key=lambda x: (x[1], x[0]))
+	seen, numbered = {}, []  # the regions of the same name, as in _names_of
+	for n, c in cover:
+		seen[n] = seen.get(n, 0) + 1
+		numbered.append((n if seen[n] == 1 else f'{n} ({seen[n]})', c))
+	low = sorted(((n, c) for n, c in numbered if c is not None and 0 < c < timeseries.LOW_COVERAGE), key=lambda x: (x[1], x[0]))
 	if low and not variable.is_static(spec) and not masks_are_data(spec):
 		days = [(a.isoformat(), b.isoformat()) for _, a, b in composite.windows(spec['period'], spec.get('season'))] if spec.get('period') else []
 		_warn(f'{_name_of(spec)} has data only on {_low_names(low)}: the statistics are those of that part, and may not be those '

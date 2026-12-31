@@ -421,7 +421,7 @@ def _main_filter(m):
 
 def _why(text):
 	"""Why a region has data only on a part (coverage._why_no_data or lost_text), in Spanish."""
-	return next(es(m) for m, es in ((re.fullmatch(en, text), es) for en, es in _LOST) if m)
+	return next((es(m) for m, es in ((re.fullmatch(en, text, re.S), es) for en, es in _LOST) if m), text)
 
 
 def _never_whole(m):

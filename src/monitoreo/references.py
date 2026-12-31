@@ -224,6 +224,8 @@ def of_variable(entry, quality=None, period=None, formula=True):
 		ids += _methods('snow_ndsi')
 	if sensors.permanent_water_of(entry, q) or sensors.flagged_water_of(entry, q):  # the water of the JRC Global Surface Water
 		cols.append(sensors.PERMANENT_WATER['image'])
+		if sensors.number(entry.get('m'), 0) >= sensors.COARSE:  # and its ocean (sensors.water_occurrence)
+			cols.append(sensors.OCEAN['image'])
 	snow_of_day = sensors.SNOW_OF_DAY.get(sensors.product_of(entry))
 	if snow_of_day and on['snow']:  # the snow of the LST of MODIS: the daily snow product of the same satellite
 		cols.append(snow_of_day)
