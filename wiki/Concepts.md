@@ -2911,6 +2911,7 @@ Read them together:
 | < 0.05 | < 0.05 | the trend resists the correction |
 | < 0.05 | ≥ 0.05 | **do not take it as shown**: similar years in a row can imitate it. A **warning** says which ones they are |
 | ≥ 0.05 | ≥ 0.05 | the data show no trend, which does not prove that there is none |
+| ≥ 0.05 | < 0.05 | it does not happen with Mann-Kendall; with TFPW or Hamed-Rao, the two tests disagree and the trend is doubtful |
 
 `significant` is still that of `p_value`. The option `test` (`--test` in the command line, **Test** in the QGIS plugin and the
 Earth Engine app) chooses the test of every trend (table, map, GeoTIFF and areas by trend class). In the maps the correction is
@@ -2930,7 +2931,7 @@ optional: it is applied only with `test='mk-ar1'`.
   before (an autoregressive process of order 1, AR(1)), the autocorrelation of the ranks at k years is (6/π)·asin(φᵏ/2)
   ([Hamed and Rao, 1998](https://doi.org/10.1016/S0022-1694(97)00125-X)), and
   n/n\* = 1 + 2 / (n(n−1)(n−2)) · Σ (n−k)(n−k−1)(n−k−2) · (6/π)·asin(φᵏ/2). Z is that of Mann-Kendall divided by √(n/n\*): the
-  trend never comes out more significant than with Mann-Kendall. It needs 5 years with data.
+  trend never comes out more significant than with Mann-Kendall. It needs 8 years with data: with fewer, φ cannot be estimated.
 - **Hamed-Rao**: the values without their trend (value − Sen's slope × year) are ranked, and the autocorrelation r_k of
   those ranks is computed for each lag of k years; only the significant ones (|r_k| > 1.96/√n) count, for lags 1 to
   n − 3:
@@ -2950,7 +2951,7 @@ optional: it is applied only with `test='mk-ar1'`.
   Σ (a(t) − m)(a(t+k) − m) / Σ (a(t) − m)². The lags are calendar years: a year without data does not join the years
   before and after it. With every year, the results are those of pyMannKendall and of the R package modifiedmk, except
   that Z is computed as above (without the corrections for continuity and ties).
-- A correction needs at least 3 years with data (5 that of MK-AR1), and with few years the autocorrelation is poorly
+- A correction needs at least 3 years with data (8 that of MK-AR1), and with few years the autocorrelation is poorly
   estimated: better 10 years or more. The maps with a correction take longer: MK-AR1, 4 to 8 times as long as Mann-Kendall, and
   Hamed-Rao, which compares every pair of years on each pixel, may not finish over large areas.
 
@@ -2960,9 +2961,9 @@ if you choose them. Share of simulated series of 26 years **without** a trend th
 
 | Dependence between years (φ) | Mann-Kendall | Hamed-Rao | TFPW | MK-AR1 |
 |---|---|---|---|---|
-| 0 | 5 % | 9 % | 5 % | 4 % |
+| 0 | 5 % | 8 % | 5 % | 4 % |
 | 0.3 | 13 % | 16 % | 14 % | 6 % |
-| 0.6 | 29 % | 27 % | 35 % | 9 % |
+| 0.6 | 29 % | 26 % | 35 % | 9 % |
 
 **Limits of MK-AR1**, before you trust its p-value:
 
@@ -2972,10 +2973,12 @@ if you choose them. Share of simulated series of 26 years **without** a trend th
 - **It sees fewer real trends.** With 26 years, φ = 0.15 and a total change of 2 standard deviations, it finds 63 % and
   Mann-Kendall 78 %. A high p_ar1 does not prove that there is no trend.
 - **It is not for abrupt changes** (a fire, a felling, a dam). A step towards the end of the series looks like dependence between
-  years: with one of 5 standard deviations it finds 12 % and Mann-Kendall 82 %. Look at the chart and use
+  years: with one of 5 standard deviations in the last 6 of 26 years it finds 12 % and Mann-Kendall 82 %. Look at the chart and use
   [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
-- **With φ over 0.6 it is not enough either**: it leaves about 9 % of false ones, and more if the dependence lasts several years
-  (up to 18 % in the simulations). The warning says it.
+- **With much dependence it is not enough either**: it leaves 9 % of false ones with a real φ of 0.6 and 12 % with 0.8. If each year
+  also depends on that of two years before, 17 % (autoregressive of order 2 with coefficients 0.3 and 0.3) or 28 % (0.4 and 0.4). A
+  warning says which trends have an estimated φ over 0.6, but with few years φ is badly estimated and nearly always comes out lower:
+  **no warning does not rule it out**.
 - **It does not correct** the [homogeneity test](#a-common-trend-of-several-series-seasonal-and-regional-kendall) of the series, nor
   the spatial autocorrelation of the pixels.
 

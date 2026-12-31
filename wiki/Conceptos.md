@@ -2961,6 +2961,7 @@ juntos:
 | < 0,05 | < 0,05 | la tendencia resiste la corrección |
 | < 0,05 | ≥ 0,05 | **no la des por demostrada**: años parecidos seguidos pueden imitarla. Un **aviso** dice cuáles son |
 | ≥ 0,05 | ≥ 0,05 | los datos no muestran una tendencia, lo que no prueba que no la haya |
+| ≥ 0,05 | < 0,05 | con Mann-Kendall no ocurre; con TFPW o Hamed-Rao, los dos tests no coinciden y la tendencia es dudosa |
 
 `significant` sigue siendo el de `p_value`. La opción `test` (`--test` en la línea de comandos, **Test** en el
 complemento de QGIS y la app de Earth Engine) elige el test de todas las tendencias (tabla, mapa, GeoTIFF y áreas por
@@ -2980,7 +2981,7 @@ clase de tendencia). En los mapas la corrección es opcional: solo se aplica con
   anterior (un proceso autorregresivo de orden 1, AR(1)), la autocorrelación de los rangos a k años es (6/π)·asen(φᵏ/2)
   ([Hamed y Rao, 1998](https://doi.org/10.1016/S0022-1694(97)00125-X)), y
   n/n\* = 1 + 2 / (n(n−1)(n−2)) · Σ (n−k)(n−k−1)(n−k−2) · (6/π)·asen(φᵏ/2). Z es el de Mann-Kendall dividido por √(n/n\*):
-  la tendencia nunca sale más significativa que con Mann-Kendall. Necesita 5 años con datos.
+  la tendencia nunca sale más significativa que con Mann-Kendall. Necesita 8 años con datos: con menos, φ no se puede estimar.
 - **Hamed-Rao**: se ordenan los valores sin su tendencia (valor − pendiente de Sen × año) y se calcula la
   autocorrelación r_k de esos rangos para cada retardo de k años; solo cuentan los significativos (|r_k| > 1,96/√n),
   de los retardos 1 a n − 3:
@@ -3000,7 +3001,7 @@ clase de tendencia). En los mapas la corrección es opcional: solo se aplica con
   Σ (a(t) − m)(a(t+k) − m) / Σ (a(t) − m)². Los retardos son años del calendario: un año sin datos no une los años de
   antes y de después. Con todos los años, los resultados son los de pyMannKendall y del paquete de R modifiedmk, salvo
   que Z se calcula como arriba (sin las correcciones de continuidad y de empates).
-- Una corrección necesita al menos 3 años con datos (5 la de MK-AR1), y con pocos años la autocorrelación se estima mal: mejor
+- Una corrección necesita al menos 3 años con datos (8 la de MK-AR1), y con pocos años la autocorrelación se estima mal: mejor
   10 años o más. Los mapas con una corrección tardan más: MK-AR1, de 4 a 8 veces lo que Mann-Kendall, y Hamed-Rao, que
   compara cada par de años en cada píxel, puede no terminar en áreas grandes.
 
@@ -3011,9 +3012,9 @@ si los eliges. Porcentaje de series simuladas de 26 años **sin** tendencia que 
 
 | Dependencia entre años (φ) | Mann-Kendall | Hamed-Rao | TFPW | MK-AR1 |
 |---|---|---|---|---|
-| 0 | 5 % | 9 % | 5 % | 4 % |
+| 0 | 5 % | 8 % | 5 % | 4 % |
 | 0,3 | 13 % | 16 % | 14 % | 6 % |
-| 0,6 | 29 % | 27 % | 35 % | 9 % |
+| 0,6 | 29 % | 26 % | 35 % | 9 % |
 
 **Límites de MK-AR1**, antes de fiarte de su p:
 
@@ -3023,10 +3024,12 @@ si los eliges. Porcentaje de series simuladas de 26 años **sin** tendencia que 
 - **Ve menos tendencias verdaderas.** Con 26 años, φ = 0,15 y un cambio total de 2 desviaciones típicas, encuentra el 63 % y
   Mann-Kendall el 78 %. Una p_ar1 alta no prueba que no haya tendencia.
 - **No sirve para cambios bruscos** (un incendio, una tala, una presa). Un escalón hacia el final de la serie parece
-  dependencia entre años: con uno de 5 desviaciones típicas encuentra el 12 % y Mann-Kendall el 82 %. Mira la gráfica y usa
+  dependencia entre años: con uno de 5 desviaciones típicas en los últimos 6 de 26 años encuentra el 12 % y Mann-Kendall el 82 %. Mira la gráfica y usa
   [el mayor cambio de cada píxel](#el-mayor-cambio-de-cada-píxel-landtrendr).
-- **Con φ mayor de 0,6 tampoco basta**: deja en torno a un 9 % de falsas, y más si la dependencia dura varios años (hasta un
-  18 % en las simulaciones). El aviso lo dice.
+- **Con mucha dependencia tampoco basta**: deja un 9 % de falsas con un φ real de 0,6 y un 12 % con 0,8. Si cada año depende
+  también del de dos años antes, un 17 % (autorregresivo de orden 2 con coeficientes 0,3 y 0,3) o un 28 % (0,4 y 0,4). Un aviso
+  dice qué tendencias tienen un φ estimado de más de 0,6, pero con pocos años φ se estima mal y sale casi siempre menor: **que no
+  avise no lo descarta**.
 - **No corrige** la [prueba de homogeneidad](#tendencia-común-de-varias-series-kendall-estacional-y-regional) de las series, ni la
   autocorrelación espacial de los píxeles.
 

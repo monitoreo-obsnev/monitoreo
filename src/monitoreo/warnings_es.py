@@ -241,28 +241,30 @@ def _differ(m):
 def _names(text):
 	"""The parts of the year and regions NAMES of a warning, in Spanish."""
 	text = re.sub(r' and (\d+) more$', r' y \1 más', re.sub(r'\bdays (\d+-\d+)', r'días \1', text))
-	return re.sub(r'\b(?:' + '|'.join(MONTHS) + r')\b', lambda x: MONTHS_ES[MONTHS.index(x[0])], text)
+	return re.sub(r'\b(?:' + '|'.join(MONTHS) + r')(?=, | y \d+ más$|$)', lambda x: MONTHS_ES[MONTHS.index(x[0])], text)
 
 
 def _depend(m):
 	out = []
-	if m['k']:
-		one = m['k'] == '1'
-		names = f" ({_names(m['names'])})" if m['names'] else ''
-		out.append(f"{m['k']} de las {m['n']} tendencias significativas{names} no lo {'es' if one else 'son'} con MK-AR1 (p_ar1 >= {_comma(m['a'])}), que "
+	if m['k'] or m['only']:
+		one = m['only'] or m['k'] == '1'
+		found = m['names'] or m['name']
+		names = f" ({_names(found)})" if found else ''
+		who = f'la única tendencia significativa{names}' if m['only'] else f"{m['k']} de las {m['n']} tendencias significativas{names}"
+		out.append(f"{who} no lo {'es' if one else 'son'} con MK-AR1 (p_ar1 >= {_comma(m['a'])}), que "
 		           f"tiene en cuenta que cada año depende del anterior: {m['t']} puede ver una tendencia en unos pocos años buenos o malos "
-		           'seguidos. Un cambio brusco (un incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada año, o cuándo '
-		           'cambió cada píxel (breaks_map)')
+		           'seguidos. Un cambio brusco (un incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada año '
+		           'antes de descartarla')
 	if m['h']:
 		names = f" ({_names(m['high'])})" if m['high'] else ''
 		out.append(f"los años de {m['h']} tendencia{' significativa' if m['h'] == '1' else 's significativas'}{names} dependen mucho del anterior (phi por encima de "
-		           f"{_comma(m['f'])}): ahí MK-AR1 también encuentra demasiadas tendencias falsas (alrededor del 9 % en vez del 5 %)")
+		           f"{_comma(m['f'])}, estimada con pocos años): si de verdad es así, MK-AR1 también encuentra demasiadas tendencias falsas (en simulaciones de 26 años, el 9 % con phi 0,6 y el 12 % con 0,8, en vez del 5 %)")
 	return '; '.join(out)
 
 
 def _depend_common(m):
 	out = []
-	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\)(?= and the| is| are))?', m['tests']):
+	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\))?(?= and the common trend of the | (?:is|are)$)', m['tests']):
 		out.append(f"la tendencia común de la prueba de Kendall {'estacional' if kind == 'seasonal' else 'regional'}"
 		           + (f' ({_names(names)})' if names else ''))
 	many = len(out) > 1
@@ -638,9 +640,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<min>\d+)\): .+', _tests),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
-	(r'(?:(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))? (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
-	 r'.+?: (?P<t>\S+) may see .+? \(breaks_map\))?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
-	 r'before \(phi above (?P<f>[^)]+)\): .+)?', _depend),
+	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
+	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
+	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),
 	(r'(?P<tests>the common trend of the (?:seasonal|regional) Kendall test.*? (?:is|are)) not significant when each year .+?\(p_ar1 >= (?P<a>[^)]+)\): .+',
 	 _depend_common),
 	(r'(?P<t>Hamed-Rao|TFPW) finds more false trends than Mann-Kendall .+ of (?P<y>\d+) years .+ \(phi (?P<f>\S+)\), (?P<p>\d+) % instead of 5 % '

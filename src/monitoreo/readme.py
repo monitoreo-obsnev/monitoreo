@@ -120,9 +120,9 @@ COLUMNS = {
 	           'the yearly values without their trend (1: not corrected; empty with the other tests)',
 	'p_ar1': 'two-sided p-value of the Mann-Kendall test corrected for years that depend on the one before (test mk-ar1), '
 	         'whatever the test chosen: a trend with p_value below alpha and p_ar1 above it rests on taking the years as '
-	         'independent, or is an abrupt change; empty with fewer than 5 years',
+	         'independent, or is an abrupt change; empty with fewer than 8 years',
 	'phi': 'how much each year depends on the one before (0: nothing; 0.99: the most it can be): the lag-1 autocorrelation of the yearly '
-	       'values without their trend, corrected for its bias, of p_ar1; above 0.6, p_ar1 is too low too',
+	       'values without their trend, corrected for its bias, of p_ar1. With few years it is a rough estimate; if the real one is 0.6 or more, p_ar1 is too low too',
 	'r1': 'test tfpw: lag-1 autocorrelation of the yearly values without their trend, removed before the test (empty '
 	      'with the other tests)',
 	'test': 'trend test: mk (Mann-Kendall), mk-ar1 (Mann-Kendall corrected for the first-order autocorrelation of the years), hamed-rao (Mann-Kendall modified by Hamed and Rao, 1998) or tfpw '

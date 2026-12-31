@@ -3339,9 +3339,9 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #' @param test the trend test: \code{"mk"} (Mann-Kendall), \code{"mk-ar1"} (corrected for years that depend on the
 #'   one before), \code{"hamed-rao"} (its variance corrected for the autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
 #'   2002). Yearly values that depend on those of the years before make the Mann-Kendall test find significant trends
-#'   too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. Whatever
-#'   the test, the result has the p-value of mk-ar1 (p_ar1) and phi, how much a year depends on the one before, with a
-#'   warning when a significant trend is not so with it. On a map, mk-ar1 takes 4 to 8 times as long as mk.
+#'   too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. \code{"mk-ar1"}
+#'   needs 8 years. The table of \code{mo_trend_table()} has its p-value (p_ar1) and phi, how much a year depends on the one
+#'   before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
 #'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of

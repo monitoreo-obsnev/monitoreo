@@ -951,7 +951,7 @@ MO.chart = (() => {
 		const cell = (c, v) => season && c === 'date' && v ? stepName(v, result) :
 			named && ['year', 'first_year', 'last_year'].includes(c) && Number.isFinite(v) ? yearName(v, named) :
 			c === 'significant' ? (v ? L('yes', 'sí') : 'no') :
-			['p_value', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
+			['p_value', 'p_ar1', 'p_before', 'p_after'].includes(c) ? MO.pValue(v) :
 			MO.es && ['series', 'direction', 'direction_given'].includes(c) ? (VALUES_ES[v] || v || '–') :
 			typeof v === 'number' ? (['n', 'n_images', 'n_pixels', 'first_year', 'last_year', 'class', 'n_reference', 'n_other',
 				'doy', 'n_years'].includes(c) ? String(v) : MO.num(v)) : (v ?? '–');

@@ -46,9 +46,9 @@ def expected(years, values):
 def test_phi_and_p_also_with_missing_years():
 	rng = random.Random(3)
 	for case in range(60):
-		n = rng.randint(6, 40)
+		n = rng.randint(8, 40)
 		values = ar1(n, rng.choice([0, 0.3, 0.7]), rng, 0.03)
-		keep = sorted(rng.sample(range(n), max(5, int(n * rng.choice([1, 0.8, 0.6])))))
+		keep = sorted(rng.sample(range(n), max(8, int(n * rng.choice([1, 0.8, 0.6])))))
 		years, values = [2000 + i for i in keep], [values[i] for i in keep]
 		phi, p = expected(years, values)
 		got, mk = trends.trend_test(years, values, 'mk-ar1'), trends.trend_test(years, values)
@@ -59,10 +59,11 @@ def test_phi_and_p_also_with_missing_years():
 
 
 def test_few_years_a_line_and_equal_values():
-	"""Under 5 years there is no phi (n - 4); values on a line, or all equal, have no autocorrelation of their own: that of
+	"""Under 8 years phi cannot be estimated (2 / (n - 4) with r = 0); values on a line, or all equal, have no autocorrelation of their own: that of
 	the rounding is not taken."""
-	four = trends.trend_test([2001, 2002, 2003, 2004], [1.0, 2.0, 3.0, 4.0], 'mk-ar1')
-	assert four['n'] == 4 and four['tau'] is four['z'] is four['p_value'] is None
+	few = trends.trend_test(range(2001, 2008), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], 'mk-ar1')
+	assert few['n'] == 7 and few['tau'] is few['z'] is few['p_value'] is None
+	assert trends.ar1_test(range(8), range(8))['p_value'] < 0.05  # a perfect line of 8 years resists it
 	for values in ([0.1 * i for i in range(20)], [1e6 + 0.1 * i for i in range(20)], [7.0] * 20):
 		assert trends.ar1_test(range(2000, 2020), values)['phi'] == pytest.approx(2 / 16)
 	# years that never follow one another: no pair, r = 0
@@ -104,7 +105,11 @@ def test_the_warning_names_the_trends_that_do_not_resist():
 	assert es.startswith('2 de las 4 tendencias significativas (A enero, B julio) no lo son con MK-AR1 (p_ar1 >= 0,05)')
 	assert trends.ar1_warning([r for r in rows if r['region'] == 'A' and r['part'] == 7]) is None
 	one = trends.ar1_warning(trends.trend_rows(rows_of(s={('A', 0): weak}), 'annual'))
-	assert one.startswith('1 of the 1 significant trends is not') and warnings_es.spanish(one).startswith('1 de las 1 ')
+	assert one.startswith('the only significant trend is not significant with MK-AR1')
+	assert warnings_es.spanish(one).startswith('la única tendencia significativa no lo es con MK-AR1 (p_ar1 >= 0,05)')
+	# regions whose name is a number, or has that of a month
+	named = trends.ar1_warning([dict(r, region={'A': 7, 'B': 'May Creek'}[r['region']], label='July') for r in rows])
+	assert '(7 July, May Creek July)' in named and '(7 julio, May Creek julio)' in warnings_es.spanish(named)
 	high = [dict(rows[0], p_ar1=0.01, phi=0.8), dict(rows[1], p_ar1=0.2)]
 	both = trends.ar1_warning(high, test='tfpw')
 	assert 'TFPW may see' in both and 'the years of 1 significant trend (January) depend much' in both
@@ -133,7 +138,17 @@ def test_the_common_trend():
 	assert text.startswith('the common trend of the seasonal Kendall test and the common trend of the regional Kendall test (July) are')
 	assert warnings_es.spanish(text).startswith('la tendencia común de la prueba de Kendall estacional y la tendencia común de la '
 	                                              'prueba de Kendall regional (julio) no son significativas')
+	assert text.endswith('they rest on taking the years as independent')
+	two = trends.combined_ar1_warning({'seasonal': [dict(c, region=r, significant=True, p_ar1=0.2) for r in (3, 'P (n) and the rest', 'Q')],
+	                                   'regional': []})
+	assert '(3, P (n) and the rest, Q) is not' in two and '(3, P (n) and the rest, Q) no es' in warnings_es.spanish(two)
 	assert trends.combined_ar1_warning({'seasonal': [], 'regional': []}) is None
+
+
+def test_a_map_of_a_short_period_is_refused():
+	spec = services.make_spec('NDVI', 'Modis', '2015-01-01', '2021-12-31', metric='mean')
+	with pytest.raises(ValueError, match='needs 8 years with data, and the period has 7'):
+		trends.trend_image(spec, None, 250, test='mk-ar1')
 
 
 def test_the_table_warns_and_describes_itself(monkeypatch, tmp_path):
@@ -185,7 +200,8 @@ global.ee = nothing();
 var mo = MonitorEO, out = {};
 ['en', 'es'].forEach(function (lang) {
 	var rows = mo.trendRows(input, 'monthly', 2001, lang), high = rows.map(function (r) { return Object.assign({}, r, {p_ar1: 0.01, phi: 0.8}); });
-	out[lang] = [mo.ar1Warning(rows, null, 'mk', lang), mo.ar1Warning(high, 0.05, 'tfpw', lang), mo.testWarning('tfpw', lang),
+	var one = mo.trendRows(input.filter(function (r) { return r.region === 'A' && r.part === 1; }), 'monthly', 2001, lang);
+	out[lang] = [mo.ar1Warning(one, null, 'mk', lang), mo.ar1Warning(rows, null, 'mk', lang), mo.ar1Warning(high, 0.05, 'tfpw', lang), mo.testWarning('tfpw', lang),
 		mo.testWarning('hamed-rao', lang), mo.testWarning('mk-ar1', lang)];
 });
 process.stdout.write(JSON.stringify(out));
@@ -194,7 +210,7 @@ process.stdout.write(JSON.stringify(out));
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
 	rows = trends.trend_rows(yearly, 'monthly')
-	want = [trends.ar1_warning(rows), trends.ar1_warning([dict(r, p_ar1=0.01, phi=0.8) for r in rows], test='tfpw'),
+	want = [trends.ar1_warning([r for r in rows if r['region'] == 'A' and r['part'] == 1]), trends.ar1_warning(rows), trends.ar1_warning([dict(r, p_ar1=0.01, phi=0.8) for r in rows], test='tfpw'),
 	        trends.test_warning('tfpw'), trends.test_warning('hamed-rao'), None]
 	assert out['en'] == want
 	assert out['es'] == [w and warnings_es.spanish(w) for w in want]

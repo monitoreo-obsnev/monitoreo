@@ -25823,7 +25823,7 @@ var MonitorEO = (function () {
 	var MIN_YEARS = 2;
 	var MIN_YEARS_MAP = 8;  // trends.MIN_YEARS_MAP: those of each pixel of a map (defaultMinYears)
 	var TREND_TESTS = ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'];  // trends.TESTS
-	var AR1_YEARS = 5, AR1_MAX = 0.99, AR1_HIGH = 0.6;  // trends.AR1_YEARS, AR1_MAX, AR1_HIGH (mk-ar1)
+	var AR1_YEARS = 8, AR1_MAX = 0.99, AR1_HIGH = 0.6;  // trends.AR1_YEARS, AR1_MAX, AR1_HIGH (mk-ar1)
 	var TEST_SHORT = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};  // trends.TEST_SHORT
 	var LIBERAL = {mk: 13, 'mk-ar1': 6, 'hamed-rao': 16, tfpw: 14};  // trends.LIBERAL
 	var Z_LAG = 1.96, TIE = 1e-6;
@@ -26257,6 +26257,11 @@ var MonitorEO = (function () {
 	function trendImage(s, region, step, part, metric, minYears, test, deseasonalize) {
 		test = checkTest(test);
 		checkDeseasonalize(deseasonalize, step);
+		var years = trendYears(s, step, part, null, deseasonalize);
+		if (test === 'mk-ar1' && years < AR1_YEARS) {
+			throw new Error('the test mk-ar1 needs ' + AR1_YEARS + ' years with data, and the period has ' + years +
+				': use the test mk or a longer period');
+		}
 		var images = deseasonalize ? deseasonalizedImages(s, region, metric) :
 			yearlyImages(s, region, step, part, metric);
 		var col = withYears(images);
@@ -26839,21 +26844,23 @@ var MonitorEO = (function () {
 		var lost = yes.filter(function (r) { return r.p_ar1 >= alpha; });
 		var high = yes.filter(function (r) { return r.p_ar1 < alpha && r.phi > AR1_HIGH; });
 		if (lost.length) {
-			out.push(es ? lost.length + ' de las ' + all.length + ' tendencias significativas' + names(lost) + ' no lo ' +
+			out.push(es ? (all.length === 1 ? 'la \u00fanica tendencia significativa' : lost.length + ' de las ' + all.length + ' tendencias significativas') +
+				names(lost) + ' no lo ' +
 				(lost.length === 1 ? 'es' : 'son') + ' con MK-AR1 (p_ar1 >= ' + dec(alpha) + '), que tiene en cuenta que cada a\u00f1o depende del ' +
 				'anterior: ' + name + ' puede ver una tendencia en unos pocos a\u00f1os buenos o malos seguidos. Un cambio brusco (un ' +
-				'incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada a\u00f1o, o cu\u00e1ndo cambi\u00f3 cada p\u00edxel (breaks_map)' :
-				lost.length + ' of the ' + all.length + ' significant trends' + names(lost) + ' ' + (lost.length === 1 ? 'is' : 'are') +
+				'incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada a\u00f1o antes de descartarla' :
+				(all.length === 1 ? 'the only significant trend' : lost.length + ' of the ' + all.length + ' significant trends') + names(lost) + ' ' + (lost.length === 1 ? 'is' : 'are') +
 				' not significant with MK-AR1 (p_ar1 >= ' + alpha + '), which takes into account that each year depends on the one before: ' +
 				name + ' may see a trend in a few good or bad years in a row. An abrupt change (a fire, a felling) looks the same to ' +
-				'MK-AR1: see the yearly values, or when each pixel changed (breaks_map)');
+				'MK-AR1: see the yearly values before ruling it out');
 		}
 		if (high.length) {
 			out.push(es ? 'los a\u00f1os de ' + high.length + ' tendencia' + (high.length === 1 ? ' significativa' : 's significativas') +
-				names(high) + ' dependen mucho del anterior (phi por encima de ' + dec(AR1_HIGH) + '): ah\u00ed MK-AR1 tambi\u00e9n encuentra ' +
-				'demasiadas tendencias falsas (alrededor del 9 % en vez del 5 %)' :
+				names(high) + ' dependen mucho del anterior (phi por encima de ' + dec(AR1_HIGH) + ', estimada con pocos a\u00f1os): si de verdad es as\u00ed, ' +
+				'MK-AR1 tambi\u00e9n encuentra demasiadas tendencias falsas (en simulaciones de 26 a\u00f1os, el 9 % con phi 0,6 y el 12 % con 0,8, en vez del 5 %)' :
 				'the years of ' + high.length + ' significant trend' + (high.length === 1 ? '' : 's') + names(high) + ' depend much on the ' +
-				'one before (phi above ' + AR1_HIGH + '): MK-AR1 also finds false trends too often there (about 9 % instead of 5 %)');
+				'one before (phi above ' + AR1_HIGH + ', estimated from few years): if it is really so, MK-AR1 finds false trends too often too ' +
+				'(in simulations of 26 years, 9 % with phi 0.6 and 12 % with 0.8, instead of 5 %)');
 		}
 		return out.length ? out.join('; ') : null;
 	}

@@ -50,7 +50,7 @@ make the Mann-Kendall test find significant trends too often. TEST chooses the t
                n/n* as above over every lag, with r_k = (6 / pi) asin(phi^k / 2), the autocorrelation of the ranks of a
                Gaussian AR(1) (Hamed & Rao 1998)
              z is that of mk divided by sqrt(n/n*), tau is that of mk, n_ratio is n/n*. phi is never negative, so that
-             p is never below that of mk. It needs 5 years with data (AR1_YEARS), and better 10 or more. The parts are
+             p is never below that of mk. It needs 8 years with data (AR1_YEARS), and better 10 or more. The parts are
              published, their combination is of MonitorEO.
   tfpw       trend-free pre-whitening of Yue et al. (2002): the values without their Sen trend,
              X' = value - slope * year; their lag-1 autocorrelation r1; the pre-whitened values Y' = X'(year) - r1 X'(year - 1); the blended
@@ -63,7 +63,7 @@ and the intercept are always Sen's, of the values. A correction needs 3 years wi
 Every row of a trend table gives, whatever TEST, the p-value of mk-ar1 (p_ar1) and phi, and a warning (ar1_warning) names
 the trends significant with TEST that are not with mk-ar1: they rest on taking the years as independent. In simulated AR(1)
 series of 26 years without a trend, the share significant at 0.05 is, with phi 0 / 0.3 / 0.6: mk 5 / 13 / 29 %, hamed-rao
-9 / 16 / 27 %, tfpw 5 / 14 / 35 %, mk-ar1 4 / 6 / 9 %. So hamed-rao and tfpw do not mend mk with the few years of the
+8 / 16 / 26 %, tfpw 5 / 14 / 35 %, mk-ar1 4 / 6 / 9 %. So hamed-rao and tfpw do not mend mk with the few years of the
 satellites (test_warning says it). mk-ar1 pays for it with power (a trend of 2 standard deviations in 26 years with phi
 0.15 is found in 63 % of the series instead of 78 %), it takes an abrupt step, whose residuals follow one another, for
 autocorrelation (a late step of 5 standard deviations: 12 % instead of 82 %), and with many tied values it is conservative.
@@ -163,10 +163,12 @@ TEST_NAMES = {'mk': 'Mann-Kendall', 'mk-ar1': 'Mann-Kendall corrected for the fi
               'tfpw': 'Mann-Kendall with trend-free pre-whitening (Yue et al. 2002)'}
 TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}
 Z_LAG = 1.96  # the bound of a significant autocorrelation of the ranks (Hamed-Rao): 1.96 / sqrt(n), 5 %
-AR1_YEARS = 5  # years with data that mk-ar1 needs: its phi divides by n - 4
+AR1_YEARS = 8  # years with data that mk-ar1 needs: with r = 0, phi is 2 / (n - 4), 0.99 with 5 or 6 years and 0.5 with 8
 AR1_MAX = 0.99  # the highest phi of mk-ar1
 LIBERAL = {'mk': 13, 'mk-ar1': 6, 'hamed-rao': 16, 'tfpw': 14}  # % of false trends at 0.05, 26 years of an AR(1) with phi 0.3 (test_warning)
-AR1_HIGH = 0.6  # phi from which mk-ar1 finds too many trends too (in simulations with 10 to 41 years, 7 to 10 % at 0.6, 10 to 15 % at 0.8)
+AR1_HIGH = 0.6  # estimated phi over which ar1_warning says that mk-ar1 falls short too if the real one is as high (in simulations of
+# 26 years, 9 % of false trends at a real phi of 0.6, 12 % at 0.8). A low estimate does not rule it out: with a real phi of 0.6, few
+# of the false trends have an estimated one over it
 TIE = 1e-6  # values without their trend that differ by less than TIE (relative) are tied (rounding of the slope and
 # the float32 values of Earth Engine)
 FDR_BINS = 1200  # bins of log10 p for the threshold of Benjamini-Hochberg: 100 per decade, 2.3 % of p wide each
@@ -528,6 +530,9 @@ def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_yea
 	_deseasonalized_images), as trend_table with deseasonalize."""
 	test = check_test(test)
 	check_deseasonalize(deseasonalize, step)
+	years = years_of(spec, step, part, deseasonalize=deseasonalize)
+	if test == 'mk-ar1' and years < AR1_YEARS:
+		raise ValueError(f'the test mk-ar1 needs {AR1_YEARS} years with data, and the period has {years}: use the test mk or a longer period')
 	images = (_deseasonalized_images(spec, region, res, metric) if deseasonalize else
 	          _yearly_images(spec, region, res, step, part, metric))
 	col = _with_years(images)
@@ -1090,19 +1095,21 @@ def ar1_warning(rows, alpha=0.05, test='mk'):
 	several = len({r['region'] for r in rows}) > 1
 
 	def names(found):
-		each = [' '.join(([r['region']] if several else []) + ([r['label']] if r['part'] else [])) for r in found]
+		each = [' '.join(([str(r['region'])] if several else []) + ([r['label']] if r['part'] else [])) for r in found]
 		return f' ({_list(each)})' if any(each) else ''
 	yes = [r for r in rows if r['significant'] and r['p_ar1'] is not None]
 	lost = [r for r in yes if r['p_ar1'] >= alpha]
 	if lost:
-		out.append(f"{len(lost)} of the {sum(r['significant'] for r in rows)} significant trends{names(lost)} "
+		every = sum(r['significant'] for r in rows)
+		out.append((f'the only significant trend{names(lost)} ' if every == 1 else f'{len(lost)} of the {every} significant trends{names(lost)} ') +
 		           f"{'is' if len(lost) == 1 else 'are'} not significant with MK-AR1 (p_ar1 >= {alpha:g}), which takes into account that each "
 		           f'year depends on the one before: {TEST_SHORT[test]} may see a trend in a few good or bad years in a row. An abrupt change '
-		           '(a fire, a felling) looks the same to MK-AR1: see the yearly values, or when each pixel changed (breaks_map)')
+		           '(a fire, a felling) looks the same to MK-AR1: see the yearly values before ruling it out')
 	high = [r for r in yes if r['p_ar1'] < alpha and r['phi'] > AR1_HIGH]
 	if high:
 		out.append(f"the years of {len(high)} significant trend{'' if len(high) == 1 else 's'}{names(high)} depend much on the one before "
-		           f'(phi above {AR1_HIGH:g}): MK-AR1 also finds false trends too often there (about 9 % instead of 5 %)')
+		           f'(phi above {AR1_HIGH:g}, estimated from few years): if it is really so, MK-AR1 finds false trends too often too (in simulations of 26 '
+		           'years, 9 % with phi 0.6 and 12 % with 0.8, instead of 5 %)')
 	return '; '.join(out) or None
 
 
@@ -1335,7 +1342,7 @@ def combined_ar1_warning(combined, alpha=0.05):
 	"""The warning of the tests COMBINED (combined_rows) significant at ALPHA with p_corrected and not with p_ar1, or
 	None."""
 	out = []
-	for kind, each in (('seasonal', lambda r: r['region']), ('regional', lambda r: r['label'])):
+	for kind, each in (('seasonal', lambda r: str(r['region'])), ('regional', lambda r: r['label'])):
 		rows = [r for r in combined[kind] if r['significant'] and r['p_ar1'] is not None and r['p_ar1'] >= alpha]
 		if rows:
 			which = f' ({_list([each(r) for r in rows])})' if len(combined[kind]) > 1 else ''
@@ -1343,7 +1350,7 @@ def combined_ar1_warning(combined, alpha=0.05):
 	if not out:
 		return None
 	return (' and '.join(out) + f' {"is" if len(out) == 1 else "are"} not significant when each year depends on the one before '
-	        f'(p_ar1 >= {alpha:g}): it rests on taking the years as independent')
+	        f'(p_ar1 >= {alpha:g}): {"it rests" if len(out) == 1 else "they rest"} on taking the years as independent')
 
 
 # Comparison of periods ----------------------------------------------------------------------------------------------

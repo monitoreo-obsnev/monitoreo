@@ -577,7 +577,7 @@ HELP = {
 		'the table), after removing their trend and adding it back; one year less.</li></ul>'
 		'<p>With the few years of the satellites, Hamed-Rao and TFPW find more false trends than Mann-Kendall: in simulated '
 		'series of 26 years with φ 0.3, 16 and 14 % instead of 5 % (Mann-Kendall 13 %, MK-AR1 6 %).</p>'
-		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data (MK-AR1, 5), and with few '
+		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data (MK-AR1, 8), and with few '
 		'years the autocorrelation is poorly estimated: better 10 years or more.</p>'
 		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw'))
 		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
