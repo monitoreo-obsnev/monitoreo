@@ -1436,6 +1436,16 @@ def units_text(units):
 	        + '\n'.join(lines))
 
 
+def units_note(text):
+	"""The note of an answer TEXT of find_admin_units without the name searched ({'units', 'note'}: there is a
+	municipality of Spain with it, at level 3), or None."""
+	try:
+		found = json.loads(text)
+	except ValueError:
+		return None
+	return found.get('note') if isinstance(found, dict) else None
+
+
 def units_must_choose(units, text, last=''):
 	"""Whether the user has to choose among the administrative UNITS found for TEXT: the closest names when none
 	contains TEXT (closest), or several, not exactly one with that very name (GAUL1_NAME or GAUL2_NAME; NAME, a
@@ -3408,7 +3418,10 @@ class Assistant:
 						self.waiting = True
 						text += ASK_AND_WAIT
 			if name == 'find_admin_units':
-				found = self._remember_units(text)
+				note = units_note(text)
+				found = None if note else self._remember_units(text)  # with a note, the model searches again, at level 3
+				if note:
+					text = f'No administrative unit of that level contains that name. {note}: call find_admin_units again.'
 				if found is not None:
 					yield {'type': 'units', 'query': args.get('text', ''), 'units': found}
 					text = units_text(found)

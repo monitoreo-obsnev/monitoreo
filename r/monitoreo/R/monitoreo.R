@@ -481,8 +481,36 @@ services <- function() {
   }
   quota_check(.mo$services)
   do.call(on.exit, list(quote(quota_check(.mo$services)), add = TRUE), envir = parent.frame())
-  .mo$services
+  structure(list(module = .mo$services), class = "mo_services")
 }
+
+# The value of EXPR; its error when Earth Engine is not connected (that of its Python library) as what to do in R
+with_init <- function(expr) {
+  withCallingHandlers(expr, error = function(e) {
+    if (grepl("client library not initialized", conditionMessage(e), fixed = TRUE)) {
+      stop("Earth Engine is not connected: run mo_init() first (the shared account of MonitorEO) or ",
+           "mo_init(\"<your project>\")", call. = FALSE)
+    }
+  })
+}
+
+# The functions of the services (services()$name, services()[[name]]) with the error of with_init
+service <- function(x, name) {
+  f <- do.call("$", list(python_module(x), name))
+  if (!is.function(f)) return(f)
+  function(...) with_init(f(...))
+}
+
+#' @export
+#' @noRd
+`$.mo_services` <- function(x, name) service(x, name)
+
+#' @export
+#' @noRd
+`[[.mo_services` <- function(x, i, ...) service(x, i)
+
+# The Python module of the services S, to give its functions to Python as they are
+python_module <- function(s) if (inherits(s, "mo_services")) unclass(s)$module else s
 
 # An R warning when the version of this package (DESCRIPTION) is not that of the Python package monitoreo PY (its
 # __version__), released together: R may then call functions or arguments that the Python package does not have yet,
@@ -550,7 +578,7 @@ mo_install <- function(source = "monitoreo[plot] @ https://github.com/monitoreo-
 mo_init <- function(project = Sys.getenv("EE_PROJECT"), python = NULL) {
   if (!is.null(python)) reticulate::use_python(python, required = TRUE)
   own <- !is.null(project) && nzchar(project)
-  s <- services()
+  s <- python_module(services())
   # a tool of MonitorEO, for the broker of its shared account (the package of Python, if older, has no set_app)
   if (reticulate::py_has_attr(s, "set_app")) s$set_app("r")
   p <- s$init(if (own) project else NULL, shared = !own, warn = FALSE)
@@ -912,11 +940,12 @@ sensors_text <- function(variable) {
 }
 
 # Tell that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are only the closest names (a
-# typo) or none
-not_contained <- function(rows, text, what) {
+# typo) or none; with HINT, where the name is (services.level_hint), instead of another spelling
+not_contained <- function(rows, text, what, hint = NULL) {
   if (length(rows) > 0 && !isTRUE(rows[[1]]$closest)) return(invisible())
   message("No ", what, " has \"", text, "\" in its name",
-          if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling")
+          if (!is.null(hint)) paste0(". ", hint, if (length(rows) > 0) ". The closest names of this level:") else
+            if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling")
 }
 
 #' Protected areas of the World Database on Protected Areas (WDPA)
@@ -952,7 +981,8 @@ mo_protected_areas <- function(text, limit = 20, designation = NULL) {
 #' @param limit maximum number of units.
 #' @return A data.frame of the units whose name contains \code{text}, with their code (GAUL1_CODE or GAUL2_CODE, or
 #'   ADMIN3_CODE, the code of the INE of a municipality, for \code{mo_admin()}), names, country (ISO3_CODE) and full
-#'   name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest.
+#'   name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest; the
+#'   message also says when a municipality of Spain, at level 3, has that name.
 #' @references FAO (2025). Global Administrative Unit Layers (GAUL) [Data set]. Food and Agriculture Organization of
 #'   the United Nations. Licence: CC BY 4.0. \url{https://data.apps.fao.org}
 #' @examples
@@ -964,7 +994,7 @@ mo_protected_areas <- function(text, limit = 20, designation = NULL) {
 mo_admin_units <- function(text, level = 1, country = NULL, limit = 20) {
   rows <- services()$find_admin_units(text, as.integer(level), country, as.integer(limit))
   not_contained(rows, text, if (as.integer(level) == 3L) "municipality of Spain" else
-    paste("administrative unit of level", as.integer(level)))
+    paste("administrative unit of level", as.integer(level)), services()$level_hint(rows, text, as.integer(level), country))
   rows_df(rows)
 }
 
@@ -2905,7 +2935,7 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
   check_data(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
              band_reducer = band_reducer, categorical = categorical)
   percentiles <- percentiles_arg(percentiles)
-  s <- services()
+  s <- python_module(services())  # its functions go to Python (noted): with_init around those of Earth Engine
   if (is.null(metric) && is.null(image)) {  # the median, or the only metric of the variable (SCF mean, SCD days...)
     metric <- s$only_metric(variable, sensor, collection)
     if (is.null(metric)) metric <- "median"
@@ -2918,19 +2948,19 @@ mo_image <- function(region, variable = NULL, sensor = NULL, start = NULL, end =
                categorical = categorical)
   # the spec, and the days of its period (and of those of the conditions of where) without images of its data, as R
   # warnings: composite_image has no answer to carry them
-  made <- do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
-                  c(list(s$make_spec, variable, sensor, start, end, metric = metric, temporal = temporal,
-                         interannual = interannual, season = season, quality = quality), data))
+  made <- with_init(do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
+                            c(list(s$make_spec, variable, sensor, start, end, metric = metric, temporal = temporal,
+                                   interannual = interannual, season = season, quality = quality), data)))
   spec <- made[[1]]
   data_warnings(list(warnings = made[[2]]))
   # with rgb, the true colour, as services.rgb_map: refused before Earth Engine when the variable has none (the data
   # of Earth Engine by its ID have none: native_scale would read them in Earth Engine first)
   if (isTRUE(rgb)) variables$check_rgb(spec)
   # the percentiles on the pixels of the data (without a scale, Earth Engine would take pixels of 1 degree)
-  res <- variables$native_scale(spec)
-  got <- do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
-                 c(list(s$composite_image, region, variable, sensor, start, end, metric, temporal, interannual, season,
-                        quality, clip, rgb = isTRUE(rgb)), data))
+  res <- with_init(variables$native_scale(spec))
+  got <- with_init(do.call(reticulate::import("monitoreo.coverage", convert = TRUE)$noted,
+                           c(list(s$composite_image, region, variable, sensor, start, end, metric, temporal, interannual,
+                                  season, quality, clip, rgb = isTRUE(rgb)), data)))
   out <- got[[1]]
   data_warnings(list(warnings = setdiff(unlist(got[[2]]), unlist(made[[2]]))))  # those of its place (services)
   stretch <- NULL

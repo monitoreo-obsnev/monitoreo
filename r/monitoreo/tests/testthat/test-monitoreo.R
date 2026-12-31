@@ -1064,6 +1064,48 @@ test_that("Earth Engine in restricted mode: a computation that fails says why wi
                                  "Too many concurrent aggregations"))
 })
 
+test_that("a computation without mo_init() says to run it, and the other errors stay as they are", {
+  mo <- getFromNamespace(".mo", "monitoreo")
+  before <- mo$services
+  on.exit(mo$services <- before, add = TRUE)
+  raw <- "ee.ee_exception.EEException: Earth Engine client library not initialized. See http://goo.gle/ee-auth."
+  failing <- function(text) list(quota_warning = function(once = FALSE) NULL, shared = function() TRUE,
+                                 time_series = function(...) stop(text, call. = FALSE))
+  region <- mo_bbox(-3.45, 37.02, -3.30, 37.12)
+  mo$services <- failing(raw)
+  e <- expect_error(mo_time_series(region, "NDVI", "Sentinel-2", "2020-01-01", "2020-12-31"), "run mo_init() first",
+                    fixed = TRUE)
+  expect_no_match(conditionMessage(e), "client library")
+  mo$services <- failing("another error")
+  expect_error(mo_time_series(region, "NDVI", "Sentinel-2", "2020-01-01", "2020-12-31"), "^another error$")
+})
+
+test_that("a computation without mo_init(), with the services of Python", {
+  skip_if_no_python()
+  skip_if(reticulate::import("ee")$data$is_initialized(), "Earth Engine is connected")
+  region <- mo_bbox(-3.45, 37.02, -3.30, 37.12)
+  period <- c("2020-01-01", "2020-12-31")
+  for (f in list(mo_time_series, mo_region_stats, mo_map_layer, mo_image)) {
+    expect_error(f(region, "NDVI", "Sentinel-2", period[1], period[2]), "run mo_init() first", fixed = TRUE)
+  }
+  p <- list(analysis = "region_stats", parameters = list(region = region, variable = "NDVI", sensor = "Sentinel-2",
+                                                         start = period[1], end = period[2]))
+  expect_error(mo_run_parameters(p), "run mo_init() first", fixed = TRUE)
+})
+
+test_that("a unit not found at level 1: the message says that a municipality of Spain has the name", {
+  skip_if_no_python()
+  real <- reticulate::import("monitoreo.services", convert = TRUE)
+  near <- list(list(GAUL1_CODE = 1L, GAUL1_NAME = "Isla", closest = TRUE))
+  for (rows in list(list(), near)) {
+    local_mocked_bindings(services = function() list(find_admin_units = function(...) rows,
+                                                     level_hint = real$level_hint), .package = "monitoreo")
+    expect_message(mo_admin_units("Isla Mayor"),
+                   "There is a municipality of Spain with that name: use level 3 (Isla Mayor, 41902)", fixed = TRUE)
+  }
+  expect_message(mo_admin_units("zzzz", country = "PRT"), "closest names")
+})
+
 test_that("the dates of the data from Python, without Earth Engine: a period without images is an error", {
   skip_if_no_python()
   d <- mo_describe("NDVI", "Sentinel-2")
