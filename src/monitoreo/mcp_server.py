@@ -896,6 +896,33 @@ def map_layer(region: dict, variable: Optional[str] = None, sensor: Optional[str
 
 
 @tool
+def class_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None,
+              start: Optional[str] = None, end: Optional[str] = None, landcover: Optional[str] = None,
+              year: Optional[int] = None, breaks: Optional[List[float]] = None, trend: bool = False,
+              metric: Optional[str] = None, temporal: str = 'period', interannual: str = 'mean', step: Optional[str] = None,
+              part: Optional[int] = None, alpha: float = 0.05, test: str = 'mk', season: Optional[List[str]] = None,
+              quality: Optional[dict] = None, scale: Optional[float] = None, collection: Optional[str] = None,
+              image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
+              band_reducer: Optional[str] = None, band_scale: Optional[float] = None, band_offset: Optional[float] = None,
+              unit: Optional[str] = None, terrain: Optional[str] = None, categorical: bool = False,
+              min_years: Optional[int] = None, where: Optional[list] = None, preview: bool = True):
+	"""Map of the classes whose hectares area_by_class gives, with the same arguments and colours (one period: not by
+	steps): its Earth Engine tiles (XYZ, valid for some hours), the legend of its classes and a PNG preview with the
+	outline of the region. To check that the hectares are those of what they should be (the water of a reservoir, not
+	the shadows of its hills) and whether the breaks are good."""
+	_ready()
+	source = {} if landcover else _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
+	                                      band_reducer=band_reducer, categorical=categorical)
+	if trend:
+		_dates(variable, sensor, source, 'trends', start=start, end=end)
+	what = f"landcover_{landcover}_{year or ''}" if landcover else _data(variable, sensor, source)
+	png = _out(_stem('classes', what, 'trend' if trend else 'breaks' if breaks else '', start, end), 'png') if preview else None
+	res = services.class_map(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover,
+	                         year, breaks, trend, step, part, alpha, test, scale, min_years, thumbnail=png, where=where, **source)
+	return [_text(res)] + _preview(res)
+
+
+@tool
 def timelapse(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
               step: str = 'annual', metric: str = 'median', season: Optional[List[str]] = None,
               quality: Optional[dict] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,

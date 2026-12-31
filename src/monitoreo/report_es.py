@@ -7,6 +7,7 @@ label). A text without a translation stays in English: a report never fails, nor
 tests/test_report_es.py checks that nothing is left in English in the facts that the code writes.
 """
 
+import os
 import re
 
 from . import landcover, publish, report, warnings_es, wiki
@@ -282,6 +283,7 @@ def dates(text):
 	long, short = '|'.join(MONTHS), '|'.join(MONTHS_SHORT['en'])
 	text = re.sub(rf'\((\d+) ({long}) to (\d+) ({long})\)', lambda m: f'({m[1]} de {CELLS[m[2]]} a {m[3]} de {CELLS[m[4]]})', text)
 	text = re.sub(rf'\(({long}) to ({long})\)', lambda m: f'({CELLS[m[1]]} a {CELLS[m[2]]})', text)
+	text = re.sub(rf'\(({long})\)', lambda m: f'({CELLS[m[1]]})', text)  # the season of a whole month
 	return re.sub(rf'\b(\d+) ({short}) (\d{{4}})\b',
 	              lambda m: f"{m[1]} {MONTHS_SHORT['es'][MONTHS_SHORT['en'].index(m[2])]} {m[3]}", text)
 
@@ -330,6 +332,9 @@ _WHERE = [
 	# (not the or of the name of a class of a map: 121 Industrial or commercial units)
 	(r'(?<=[a-zó\x00]) or (?=(?!commercial units)[a-zá\x00]|\d+ )', ' o '), (r'\) is not ', ') no es '), (r'\) is ', ') es ')]
 _FILTERS = [
+	(r' \(not the water, which (.+?) measures\)',
+	 lambda m: f" (sin quitar el agua, que es lo que mide {'la' if m[1].startswith('Chl') else 'el'} {m[1]})"),
+	(r'; the land \(an NDWI of 0 or less\) has no data', '; la tierra (un NDWI de 0 o menos) no tiene datos'),
 	(r'^none \(the data keep only their own mask: the pixel filters of MonitorEO are for the variables of its catalog\)$',
 	 'ninguno (los datos conservan solo su propia máscara: los filtros de píxel de MonitorEO son para las variables de su catálogo)'),
 	(r'^none$', 'ninguno'), (r'\bsnow by its NDSI \(green, SWIR1\) of (\S+) or more', r'nieve por su NDSI (verde, SWIR1) de \1 o más'),
@@ -643,7 +648,7 @@ def cell(text):
 	text = str(text)
 	if text in CELLS:
 		return CELLS[text]
-	if re.fullmatch(r'[-−+]?[\d,]+(\.\d+)?(e[-+]?\d+)?', text):
+	if re.fullmatch(r'[-−+]?(\d{1,3}(,\d{3})*|\d+(?=\.))(\.\d+)?(e[-+]?\d+)?', text):
 		return number(text)
 	words = text.split(', ')
 	if all(w in report.FILTERS for w in words):  # the pixel filters of each file
@@ -751,8 +756,50 @@ def class_label(text):
 	"""The label of a class of the burn severity in a legend (fire.class_label) in Spanish; another one, as it is."""
 	name, bracket, values = text.partition(' (')
 	if name not in SEVERITY_CLASSES_ES:
-		return CELLS.get(text, text)
+		return cell(text)  # also a class between breaks (below 0)
 	return SEVERITY_CLASSES_ES[name] + (bracket + warnings_es._comma(values.replace(' to ', ' a ')) if bracket else '')
+
+
+def area_rows(result):
+	"""Every row of the area by class RESULT: those of its CSV, if the answer of the MCP server has only the first ones (note)."""
+	rows = result.get('rows') or []
+	if not (result.get('note') and result.get('csv') and os.path.isfile(result['csv'])):
+		return rows
+	names = ('class', 'ha', 'percent', 'coverage', 'no_data_ha', 'n_images', 'partial', 'low_coverage')
+	return [{**r, **{k: None if r[k] in (None, '') else float(r[k]) for k in names if k in r and k != 'class' or k == 'class' and
+	                 re.fullmatch(r'-?[\d.]+', r.get(k) or '')}} for r in publish._read_csv(result['csv'])]
+
+
+def areas_chart(result, args, title):
+	"""The chart of the area by class RESULT (the answer of area_by_class to the call ARGS) in Spanish, a PNG (bytes) as that of
+	services.area_by_class, with TITLE; None without matplotlib or rows. Its rows are those of its CSV, if the answer has only
+	the first ones. The names of the classes of a land cover map stay as the map gives them."""
+	from . import charts
+	from .classes import LANDCOVER_COLOURS
+	rows, mode = area_rows(result), result.get('mode')
+	if not rows:
+		return None
+	if mode == 'transitions':  # the broad land covers
+		found = [{'label': c['en'], 'colour': LANDCOVER_COLOURS.get(c['key'])} for c in landcover.classes()]
+	else:  # the answer of the MCP server has no colours
+		found = result.get('classes') or (publish._area_classes(args, result['csv']) if result.get('csv') and os.path.isfile(
+			result['csv']) else [])
+	colours = {cell(c['label']): c['colour'] for c in found if c.get('colour')}
+	source = result.get('data_source')
+	source = source and fact('Data source', source, args, result)[1]
+	try:
+		with charts.language('es'):
+			if mode == 'transitions':  # of the first region, as in English
+				first = [r for r in result.get('by_landcover') or [] if r['region'] == rows[0]['region']]
+				return charts.sankey_png([(cell(r['from_label']), cell(r['to_label']), r['ha']) for r in first], colours, None,
+				                         title + (f" ({rows[0]['region']})" if len({r['region'] for r in rows}) > 1 else ''),
+				                         (str(args.get('year') or ''), str(args.get('other_year') or '')), source=source)
+			rows = [{**r, 'label': cell(r['label'])} for r in rows]
+			if result.get('step'):
+				return charts.area_steps_png(rows, colours, None, title, source=source, step=result['step'], season=result.get('season'))
+			return charts.areas_png(rows, colours, None, title, source=source)
+	except ImportError:  # no matplotlib
+		return None
 
 
 def episodes(text):
@@ -776,13 +823,13 @@ def table(found):
 
 
 def words(found):
-	"""The words of MonitorEO among the values of a table of report.item_table (columns, rows) in Spanish, {column: {English:
-	Spanish}}, for the page of the assistant: not its numbers nor its dates, which it shows as they are, nor its names."""
+	"""The values of a table of report.item_table (columns, rows) that are written otherwise in Spanish, {column: {English:
+	Spanish}}, for the page of the assistant: the words of MonitorEO, the classes between breaks (below 0: menos de 0), the
+	numbers (9,160: 9160) and the dates, as the report writes them (see table); not the names."""
 	out = {}
 	for name, *values in zip(found[0], *found[1]):
-		table = {v: cell(v) for v in values if isinstance(v, str)} if name in ('Zone', 'Other zone') else \
-			RING_NAMES if name in ('Region', 'File') else CELLS  # a zone, also cut at breaks: «2000 to 2400 m»
-		known = {v: table[v] for v in values if isinstance(v, str) and table.get(v, v) != v}
+		spanish = (lambda v: RING_NAMES.get(v, v)) if name in ('Region', 'File') else cell
+		known = {v: spanish(v) for v in values if isinstance(v, str) and spanish(v) != v}
 		if known:
 			out[name] = known
 	return out

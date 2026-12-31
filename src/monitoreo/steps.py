@@ -7,7 +7,7 @@ import datetime as dt
 from . import composite
 from .publish import MONTHS, period_text
 
-PERIOD_MAP = ('time_series', 'region_stats', 'compare_series', 'trend_table')  # with the map of their period
+PERIOD_MAP = ('time_series', 'region_stats', 'compare_series', 'trend_table', 'area_by_class')  # with the map of their period
 VARIABLE_MAPS = ('map_layer', 'rgb_map')  # maps of a variable: of its values, or of the true colour of its images
 COMPARISONS = ('compare_series', 'compare_map')  # of two periods: with the map of each one (see period_steps)
 MAX_MAP_STEPS = 400  # maps of the steps of a result that are offered (the last ones)
@@ -56,6 +56,11 @@ def map_steps(tool, args):
 		n = {'monthly': 12, '16-day': 23}.get(args.get('step'), 0)
 		return [{'key': f'part:{p}', 'label': f'Trend of {MONTHS[p - 1]}' if n == 12 else
 		         f'Trend of 16-day period {p}', 'part': p} for p in range(1, n + 1)]
+	if tool == 'area_by_class':  # the map of its classes: of each step, or of each year of the changes of a land cover map
+		if args.get('landcover') and args.get('other_year') not in (None, ''):
+			return [{'key': f'year:{y}', 'label': str(y), 'year': int(y)} for y in (args.get('year'), args['other_year']) if y]
+		if not args.get('breaks') or not args.get('step'):
+			return []
 	if tool not in PERIOD_MAP + VARIABLE_MAPS or not args.get('start') or not args.get('end'):
 		return []
 	unit = args.get('temporal') if tool in VARIABLE_MAPS + ('region_stats',) else args.get('step')

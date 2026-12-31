@@ -36,6 +36,7 @@ the address that the assistant opens (other pages of the browser cannot use it).
 """
 
 import asyncio
+import base64
 import contextlib
 import datetime as dt
 import http.client
@@ -59,7 +60,7 @@ import warnings
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, composite, countries, documents, engine
+from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, classes, composite, countries, documents, engine
 from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
@@ -139,10 +140,11 @@ ADVICE = ('list_variables', 'describe_variable', 'find_protected_areas',
 # (apply_parameters: to repeat an analysis from its JSON; image_count: how many images a period has, to choose it)
 RESULTS = ('time_series', 'region_stats', 'map_layer', 'rgb_map', 'trend_table', 'trend_map', 'compare_series',
            'compare_map', 'burn_severity', 'download_image', 'download_rgb', 'download_trend', 'download_comparison',
-           'download_variables', 'timelapse', 'area_by_class', 'transect')  # their answers go only to the user and the report
-# results whose values the model needs to answer (the S95 and RRT of a recovery, the episodes of the anomalies): their
+           'download_variables', 'timelapse', 'transect')  # their answers go only to the user and the report
+# results whose values the model needs to answer (the S95 and RRT of a recovery, the episodes of the anomalies, the
+# hectares of an area by class: «I cannot see the hectares, so I cannot say how much it lost», it answered): their
 # card and their entry in the report, as RESULTS, and their JSON (cut to advice_limit) to the model, as ADVICE
-TOLD = ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map')
+TOLD = ('anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map', 'area_by_class')
 TASKS = ('export_image_to_drive', 'export_time_series_to_drive', 'task_status')  # answers without values: to both
 # tools of the MCP server that the model of the assistant does not get (model_tools keeps only those of ADVICE, RESULTS
 # and TASKS): the recipes of the case studies (their text is long, for the clients that run a case step by step; the
@@ -537,7 +539,7 @@ deseasonalize true (annual): each year from its monthly anomalies, every month w
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
 Hectares of each class: area_by_class, of a land cover map (landcover, year), of a variable cut at some values \
-(breaks, e.g. elevation bands) or of its trend (trend true); the changes of a land cover map between two years (year \
+(breaks, e.g. elevation bands; of each year or month: step, all in one call) or of its trend (trend true); the changes of a land cover map between two years (year \
 and other_year). Gradients of altitude: region_stats with zones and \
 transect (a profile along a line with the elevation). Whether a trend depends on the elevation or the land cover: one \
 trend_table with zones, never several trends compared: one significant and another not is no evidence \
@@ -662,6 +664,11 @@ the usual, and hides the event. Answer with the value and the z of each year nam
 average them, nor say that the event caused them. A |z| under the threshold is within the usual variation between years. \
 Whether those years were dry, and when, is another computation: offer the SPEI or the precipitation. After a fire, a frost \
 or an avalanche, with its date: recovery_metrics.
+- How many hectares of water, snow or dense vegetation there were each year, how much was lost between two years or \
+whether it came back: one call of area_by_class with breaks and step "annual" (or "monthly"), the same season of every \
+year, from the first year named to the last complete one. Every year between goes in it, also when the user names only \
+two: the lowest may be another one. Never a call per year. Say the break: the hectares depend on it (0 for the open \
+water of the NDWI; to see how much they change, offer the same with 0.1 and -0.1).
 - When did each place change («the year of the greatest fall», «when was each stand felled or burned», «a map of the \
 year of the change»): breaks_map (LandTrendr), with the metric of each year in a season (e.g. the summer), over 15 \
 years or more (Landsat; 6 at least) and a region of at most some hundreds of km². It is not a map of the trend, nor of \
@@ -986,8 +993,8 @@ def true_colour(m):
 	frequency of MODIS (see services.has_rgb), with a metric that gives colours; not the fixed layers, the climate, the
 	other products of MODIS, the trends nor the comparisons. Checked as rgb_map does, without Earth Engine."""
 	a = m['args']
-	if m['tool'] != 'map_layer' or not dated(a) or not a.get('variable'):
-		return False
+	if m['tool'] not in ('map_layer', 'class_map') or not dated(a) or not a.get('variable') or a.get('trend'):
+		return False  # (the classes between breaks too: whether they are the water of the images)
 	try:
 		check_rgb(services.make_spec(**{k: a[k] for k in RGB_SPEC if a.get(k) is not None},
 		                             metric=metric_of(a, 'median')))
@@ -1599,6 +1606,7 @@ FEW_YEARS = 5  # years of a period of a comparison whose values are written one 
 SHORT_PERIOD = (' It is the mean of a few years: if the user asked about a drought, a heat wave, another event or a '
                 'recovery, it can hide a year above the usual and one below it: compute the anomalies of each year too '
                 '(anomalies, step "annual", the same season and reference, up to today) and answer with them.')
+TOLD_SUMMARY = 20  # rows of the summary of an area by class by steps (regions, classes) that the model gets
 # and of a trend by zones: whether the zones differ is not read from the trend of each one
 ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference): '
                 'refer the user to that for «does it depend on the zone?», never to a zone being significant and another not.')
@@ -1642,6 +1650,8 @@ def key_figures(item, lang='en'):
 	result, args = item.get('result'), item.get('args') or {}
 	if item.get('tool') == 'compare_series':
 		return comparison_figures(item, lang)
+	if item.get('tool') == 'area_by_class':
+		return area_figures(item, lang)
 	if item.get('tool') != 'trend_table' or not isinstance(result, dict):
 		return None
 	rows = [r for r in result.get('trends') or result.get('rows') or [] if isinstance(r, dict)
@@ -1850,6 +1860,77 @@ def comparison_figures(item, lang='en'):
 	return text[0].upper() + text[1:] + '.'
 
 
+def area_figures(item, lang='en'):
+	"""The key line of the area by class ITEM by steps, written by the program from its summary, in LANG ('en' or 'es'): «0 or
+	more: 250.1 ha (2018), lowest 128.3 ha (2023) and last 337.0 ha (2026). From the first to the last, +86.9 ha (+34.7 %);
+	from the first to the lowest, -121.8 ha (-48.7 %); from the lowest to the last, +208.7 ha (+162.7 %).» With one break,
+	of the upper class only (the other is the rest); the steps with little data are left out, and it says how many. None
+	without steps or values."""
+	result, es = item.get('result'), lang == 'es'
+	rows = [s for s in (result.get('summary') if isinstance(result, dict) and result.get('step') else None) or []
+	        if isinstance(s, dict)]
+	if not rows:
+		return None
+	regions, codes = list(dict.fromkeys(s.get('region') for s in rows)), sorted({s.get('class') for s in rows}, reverse=True)
+	rows = [s for s in rows if len(codes) != 2 or s.get('class') == codes[0]]
+	rows.sort(key=lambda s: (regions.index(s.get('region')), -s.get('class')))
+
+	def number(v, spec=',.1f'):
+		text = f'{v:{spec}}'
+		if not float(text.replace(',', '')):  # not «-0.0»
+			text = text.lstrip('+-')
+		return report_es.number(text) if es else text
+
+	def at(step):
+		return f"{number(step['ha'])} ha ({step.get('name') or step.get('date')})"
+
+	def change(c):
+		text = f"{number(c['ha'], '+,.1f')} ha"
+		if isinstance(c.get('percent'), (int, float)) and math.isfinite(c['percent']):
+			text += f" ({number(c['percent'], '+,.1f')} %)"
+		return text + ('' if not c.get('unsure') else ', dudoso por los píxeles sin datos' if es else ', unsure for the pixels without data')
+
+	season = composite.crosses_year(result.get('season'))
+	unit = {('annual', True): ('año', 'años'), ('annual', False): ('year', 'years'), ('monthly', True): ('mes', 'meses'),
+	        ('monthly', False): ('month', 'months')}.get((result['step'], es), ('periodo', 'periodos') if es else ('period', 'periods'))
+	if season and result['step'] == 'annual':  # 2022-23
+		unit = ('temporada', 'temporadas') if es else ('season', 'seasons')
+
+	def one(s):
+		label = report_es.cell(s['label']) if es else str(s['label'])
+		name = f"{s['region']}, {label}" if len(regions) > 1 else label
+		first, low, last = (s.get(k) for k in ('first', 'lowest', 'last'))
+		left = len(s.get('left_out') or [])
+		few = f"pocos datos o incompleto{'' if left == 1 else 's'}" if es else 'few data or incomplete'
+		out = f" {left} {unit[left > 1]} {'sin usar' if es else 'not used'} ({few})." if left else ''
+		if not all(isinstance(x, dict) and isinstance(x.get('ha'), (int, float)) for x in (first, low, last)):
+			none = f"{'ninguna' if unit[0] == 'temporada' else 'ningún'} {unit[0]} con datos suficientes" if es else \
+				f'no {unit[0]} with enough data'
+			return f'{name}: {none}.{out}'
+		if first['date'] == last['date']:
+			return f"{name}: {at(first)}.{out}"
+		c = s.get('changes') or {}
+		inner = low['date'] not in (first['date'], last['date'])  # else it is one of the two
+		text = f"{name}: {at(first)}{', ' if inner else ' '}"
+		if inner:
+			text += f"{'mínimo' if es else 'lowest'} {at(low)} {'y último' if es else 'and last'} {at(last)}."
+		else:
+			which = low['date'] == first['date']
+			text += (f"{'el mínimo, y último' if es else 'the lowest, and last'} {at(last)}." if which else
+			         f"{'y último' if es else 'and last'} {at(last)}, {'el mínimo' if es else 'the lowest'}.")
+		parts = [(k, en, sp) for k, en, sp in (
+			('first_last', 'from the first to the last', 'del primero al último'),
+			('first_lowest', 'from the first to the lowest', 'del primero al mínimo'),
+			('lowest_last', 'from the lowest to the last', 'del mínimo al último')) if c.get(k) and (inner or k == 'first_last')]
+		said = '; '.join(f'{sp if es else en}, {change(c[k])}' for k, en, sp in parts)
+		return text + (f' {said[0].upper()}{said[1:]}.' if said else '') + out
+
+	text = ' '.join(one(s) for s in rows[:MAX_FIGURES])
+	if len(rows) > MAX_FIGURES:
+		text += f" {'Y' if es else 'And'} {len(rows) - MAX_FIGURES} {'más, en la tabla.' if es else 'more, in the table.'}"
+	return text[0].upper() + text[1:]
+
+
 # the tools whose results are compared between areas, and the arguments that do not tell two of them apart: the area
 # itself, its pixel and how it is drawn
 AREA_SERIES = ('time_series', 'region_stats', 'trend_table', 'compare_series', 'anomalies', 'recovery_metrics', 'image_count')
@@ -1927,6 +2008,8 @@ def told_values(tool, result, limit):
 	cut», daily check of 2026-12-31). Of the anomalies, first their steps, from the latest one, a line each with
 	TOLD_COLUMNS; if they do not fit, the oldest are left out, and it says so."""
 	dump = lambda x: json.dumps(_rounded(x), ensure_ascii=False, separators=(',', ':'), default=str)  # noqa: E731
+	if tool == 'area_by_class':
+		return told_areas(result, limit)
 	rest = {k: v for k, v in result.items() if k not in NOT_TOLD and v is not None}
 	rows = rest.get('rows')
 	if tool != 'anomalies' or not isinstance(rows, list) or not all(isinstance(r, dict) and r.get('date') for r in rows):
@@ -1969,6 +2052,54 @@ def told_values(tool, result, limit):
 		note.format(len(missing), name(missing[0]['date'])) if missing else '') + tail
 
 
+def told_areas(result, limit):
+	"""The hectares of the area by class RESULT for the model, in LIMIT characters: a line per region and class, by steps
+	with the hectares of each one («2023 128.3») and, of those that see only a part of the region, its coverage; those that
+	do not fit are left out, and it says so. The upper classes go first (the water, over the break), with the key figures of
+	the steps before the hectares of each one, and the rows are those of the CSV if the answer has only the first ones."""
+	rows = [r for r in report_es.area_rows(result) if isinstance(r, dict)]
+	if result.get('mode') == 'breaks':  # the regions in their order
+		rows.sort(key=lambda r: -float(r.get('class') or 0))
+	several = len({r.get('region') for r in rows}) > 1
+	number = lambda v: '–' if not isinstance(v, (int, float)) or not math.isfinite(v) else f'{v:.1f}'  # noqa: E731
+	lines = {}
+	for r in rows:
+		label = f"{r.get('from_label')} -> {r.get('to_label')}" if r.get('from_label') else str(r.get('label'))
+		key = (f"{r.get('region')}, " if several else '') + label
+		seen = r.get('coverage')
+		part = f' (data in {100 * seen:.0f} % of the region)' if isinstance(seen, (int, float)) and (
+			seen < classes.MIN_COVERAGE or r.get('low_coverage')) else ''
+		if result.get('step'):
+			name = composite.step_name(r['date'], result['step'], result.get('season'))
+			value = f"{name} {number(r.get('ha'))}{part}{' (incomplete)' if r.get('partial') else ''}"
+		else:
+			value = f"{number(r.get('ha'))} ha ({number(r.get('percent'))} %){part}"
+		lines.setdefault(key, []).append(value)
+	head = 'Hectares of each class' + (' in each step (– without data)' if result.get('step') else '') + ':\n'
+	text, note = head, 'The rest does not fit here: it is in the table of the result.'
+	if result.get('step'):
+		found = sorted((s for s in result.get('summary') or [] if s.get('first')), key=lambda s: -float(s.get('class') or 0))
+		for s in found[:TOLD_SUMMARY]:
+			line = (f"{s['region']}, " if several else '') + f"{s['label']}: " + ', '.join(
+				f"{k} {number(s[k]['ha'])} ({s[k]['name']})" for k in ('first', 'lowest', 'highest', 'last')) + '\n'
+			if len(text) + len(line) + len(note) <= limit // 2:
+				text += line
+		text += 'Each step:\n'
+	for key, values in lines.items():
+		line = f"{key}: {'; '.join(values)}\n"
+		if len(text) + len(line) + len(note) > limit:
+			if result.get('step'):  # its last steps, those that fit
+				room, kept = limit - len(text) - len(note) - len(key) - 40, []
+				while values and room >= len(values[-1]) + 2:
+					room -= len(values[-1]) + 2
+					kept.insert(0, values.pop())
+				if kept:
+					text += f"{key} (the earlier ones do not fit): {'; '.join(kept)}\n"
+			return text + note
+		text += line
+	return text
+
+
 def episode_steps(result, args):
 	"""The maps of the episodes of the anomalies RESULT of ARGS, the strongest first (anomalies.strongest_first), for the
 	page: [{'key', 'label', 'episode': the arguments of compare_map (z)}]; [] without an episode that has one."""
@@ -1993,6 +2124,10 @@ def episode_steps(result, args):
 
 
 # what the model gets with the values of the anomalies: it said only that the years of the drought were in the table
+# after the hectares of an area by class by steps
+AREAS_ASKED = (' Under your answer, the page writes the hectares of the first step, the lowest and the last, and their differences. Answer how '
+               'much was lost, when and whether it came back with these hectares (rule 2 does not forbid it: they are figures, '
+               'not an interpretation), say the break used, and do not say what caused it.')
 YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a heat wave) affected, or whether it recovered, '
                'write in your answer the value and the z of each of those years and of each later one, one by one: they are '
                'figures that you have, not an interpretation; do not only say that they are in the table.')
@@ -3225,6 +3360,8 @@ class Assistant:
 		more = [t for t in (text, unfinished(result, args) if tool == 'anomalies' else None) if t]
 		if more and isinstance(result.get('warnings') or [], list):  # in its card, the report and what the model gets
 			result['warnings'] = [*(result.get('warnings') or []), *more]
+		if tool == 'area_by_class' and item['image'] and item['title_es']:  # its chart in Spanish, for the page and the report
+			item['image_es'] = await asyncio.to_thread(areas_chart_es, item)
 		self.results.append(item)
 		if tool == 'compare_series':
 			self.figures.append(item['id'])
@@ -3249,13 +3386,25 @@ class Assistant:
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
 			                                          if tool == 'recovery_metrics' else '')
 			episodes = episode_steps(result, args) if tool == 'anomalies' else []
-			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else ''
+			last = YEARS_ASKED + episodes_text(episodes, result) if tool == 'anomalies' else \
+				AREAS_ASKED if tool == 'area_by_class' and any(s.get('changes') for s in result.get('summary') or []) else ''
 			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
 			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
 			if episodes:  # else its card says that it has no map
 				yield {'type': 'status', 'text': 'Preparing the map of the strongest episode in Google Earth Engine…'}
 				event = await self.period_map(item)
 				yield event or {'type': 'notice', 'text': f"The map of result {item['id']} could not be prepared."}
+			if tool == 'area_by_class':  # its hectares are there: if the user stops it, only its maps are missing
+				self.figures.append(item['id'])
+				yield {'type': 'status', 'text': 'Preparing the map of the classes in Google Earth Engine…'}
+				event = await self.period_map(item)
+				yield event or {'type': 'notice', 'text': f"The map of result {item['id']} could not be prepared."}
+				pictures = event and await self.class_pictures(item)
+				if pictures:
+					yield pictures
+				elif event:
+					yield {'type': 'notice', 'text': f"The pictures of the maps of result {item['id']} could not be prepared: they are "
+					                                 'in the panel of the maps, and «Add this view to the report» puts them in the report.'}
 			return
 		if tool == 'trend_table':  # the model is told what the map shows: after it
 			async for event in self.trend_result_map(name, item, kept, part, warned):
@@ -3386,6 +3535,8 @@ class Assistant:
 		range of the catalog. The event for the page, or None if Earth Engine cannot make it (the result is there
 		anyway)."""
 		a = item['args']
+		if item['tool'] == 'area_by_class':
+			return await self.class_map(item)
 		args = {k: a[k] for k in ('region', 'variable', 'sensor', 'start', 'end', 'season', 'quality') + SOURCE
 		        if a.get(k) is not None}
 		if a.get('where'):  # the pixels of the result, whatever the period of the map
@@ -3418,6 +3569,70 @@ class Assistant:
 		               **{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}}  # «Significant pixels only» with it
 		return self.map_event(item)
 
+	async def class_map(self, item):
+		"""The map of the classes of the area by class ITEM, with its legend, for the page and the report: where the hectares
+		are, to see whether they are those of the reservoir and whether the breaks are good. By steps, that of the last step
+		with enough data, and the others in the list of the page; of the changes of a land cover map, that of the
+		other year. The event for the page, or None if Earth Engine cannot make it."""
+		steps = map_steps('area_by_class', item['args'])
+		keys = list(area_keys(item, steps))
+		tried = [s for k in reversed(keys) for s in steps if s['key'] == k] or steps[-1:] or [None]
+		for main in tried:  # that of an earlier one if Earth Engine cannot make the last
+			item['steps'], item['main_step'] = [s for s in steps if s is not main], main
+			args = self.class_args(item, main)
+			try:
+				error, texts, images = await self.call('class_map', args)
+				result = json.loads(texts[0]) if not error and texts else {}
+			except Exception as e:
+				error, result, images = str(e), {}, []
+			if isinstance(result, dict) and result.get('url'):
+				break
+			_log({'tool': 'class_map', 'call': args, 'answer': f'(map of the result {item["id"]}) {error}'})
+		else:
+			return None
+		item['map'] = {'tool': 'class_map' if 'mode' in result else 'map_layer', 'args': args, 'result': legend_with_area(result, item),
+		               'title': self.titled('class_map', args), 'title_es': self.titled_es('class_map', args),
+		               'image': images[0] if images else None}
+		return self.map_event(item)
+
+	async def class_pictures(self, item):
+		"""The event for the page with the pictures of the maps of the classes of the area by class ITEM, which its card and
+		the report show: by steps, those of the first step, that with the least area and the last one (area_keys); None
+		without any. A step whose map Earth Engine cannot make is left out."""
+		found = {(item.get('main_step') or {}).get('key', ''): item.get('map')}
+		keys = area_keys(item, [*item.get('steps', []), *([item['main_step']] if item.get('main_step') else [])]) or list(found)
+		if (item['args'].get('landcover') and item['args'].get('other_year')):  # both years
+			keys = [*(s['key'] for s in item['steps']), *found]
+		for key in keys:
+			if key not in found:
+				try:
+					await self.step_map(item['id'], key)
+					found[key] = item['maps'][key]
+				except Exception as e:
+					_log({'tool': 'class_map', 'call': key, 'answer': f'(map of the result {item["id"]}) {e}'})
+		roles = area_keys(item, [*item.get('steps', []), *([item['main_step']] if item.get('main_step') else [])])
+		title = lambda k, name, es: found[k][name] and found[k][name] + (  # noqa: E731
+			f" ({', '.join(role_text(*r, es) for r in roles[k])})" if roles.get(k) else '')
+		item['class_maps'] = [{'image': found[k]['image'], 'title': title(k, 'title', False), 'title_es': title(k, 'title_es', True),
+		                       'classes': found[k]['result']['classes']} for k in keys if (found.get(k) or {}).get('image')]
+		return {'type': 'class_maps', 'id': item['id'], 'maps': class_cards(item)} if item['class_maps'] else None
+
+	@staticmethod
+	def class_args(item, step=None, preview=True):
+		"""The arguments of class_map for the map of the classes of the area by class ITEM, in the STEP of map_steps if any."""
+		a = item['args']
+		args = {k: a[k] for k in CLASS_ARGS + SOURCE if a.get(k) is not None}
+		if a.get('where'):
+			args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
+		if step and step.get('year'):  # of the changes of a land cover map
+			args['year'] = step['year']
+		elif step:  # its dates are those of its season
+			args = {k: v for k, v in args.items() if k not in ('season', 'step')}
+			args.update(start=step['start'], end=step['end'])
+		elif a.get('landcover'):
+			args = {k: v for k, v in args.items() if k in ('region', 'landcover', 'year', 'scale')}
+		return {**args, **({} if preview else {'preview': False})}
+
 	@staticmethod
 	def episode_args(item, step):
 		"""The arguments of compare_map for the map of the z of the episode STEP (see episode_steps) of the anomalies
@@ -3438,6 +3653,13 @@ class Assistant:
 		if item['tool'] == 'anomalies':  # its episodes: the first one is the map of the result
 			first, *others = item['steps']
 			return {'main': first['label'], 'steps': [{k: s[k] for k in ('key', 'label')} for s in others], 'steps_label': 'Episode'}
+		if item['tool'] == 'area_by_class':
+			return {'main': (item.get('main_step') or {}).get('label') or (
+				str(m['args'].get('year') or 'Land cover map') if m['args'].get('landcover') else main_label(m, item['args'])),
+			        'steps': [{k: s[k] for k in ('key', 'label')} for s in item['steps']], 'steps_label': 'Date',
+			        # its place among them, so that Play goes on by date: it is not always the first, as in the others
+			        'main_at': sum(step_day(s) < step_day(item['main_step']) for s in item['steps']) if item.get('main_step') else (
+				        len(item['steps']))}
 		return {'main': main_label(m, item['args']), 'steps': [{k: s[k] for k in ('key', 'label')} for s in item['steps']],
 		        'steps_label': 'Part of the year' if m['tool'] == 'trend_map' else
 		                       'Period' if item['tool'] == 'compare_map' else 'Date',
@@ -3473,6 +3695,8 @@ class Assistant:
 				difference = bool(key) and main['tool'] == 'compare_map' and 'episode' not in step  # its two periods: not the colours of the difference
 				if not key:  # the map of the result
 					tool, args = main['tool'], dict(main['args'])
+				elif item['tool'] == 'area_by_class':
+					tool, args = 'class_map', self.class_args(item, step)
 				elif 'episode' in step:  # the z of another episode of the anomalies
 					tool, args = 'compare_map', self.episode_args(item, step)
 				elif 'part' in step:  # the trend of a part of the year
@@ -3497,7 +3721,7 @@ class Assistant:
 					args = {k: v for k, v in args.items() if k not in ('alpha', 'fdr')}
 					args.update(kept or {'alpha': ALPHA})
 				if rgb:  # the same images in true colour, stretched between the percentiles of their own reflectance
-					tool = 'rgb_map'
+					tool, args = 'rgb_map', {k: v for k, v in args.items() if main['tool'] != 'class_map' or k not in ONLY_CLASSES}
 				call = self.map_call(tool, args, None if rgb or difference else item)
 				whole = bool(step and step.get('whole'))
 				if difference:  # the compared period with the colours of the reference one
@@ -3508,16 +3732,18 @@ class Assistant:
 					ends = [main['result'].get(k) for k in ('min', 'max')]
 					common = ends if None not in ends else None
 				else:
-					common = None if rgb or not key or 'part' in step else common_range(main, args.get('metric'), whole)
+					common = None if rgb or not key or 'part' in step or tool == 'class_map' else common_range(main, args.get('metric'), whole)
 				if common:  # every date with the colours of the map of the result
 					call = {k: v for k, v in call.items() if k not in RANGE}
 					call.update(vmin=common[0], vmax=common[1])
 					args = {k: v for k, v in args.items() if k not in RANGE}
 					args.update(vmin=common[0], vmax=common[1])
-				error, texts, _ = await self.call(tool, call)
+				error, texts, images = await self.call(tool, call)
 				if error:
 					raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))
-				maps[name] = {'tool': tool, 'args': args, 'result': json.loads(texts[0]), 'title': self.titled(tool, args),
+				made = json.loads(texts[0])
+				maps[name] = {'tool': tool, 'args': args, 'result': legend_with_area(made, item) if tool == 'class_map' else made,
+				              'image': images[0] if images else None, 'title': self.titled(tool, args),
 				              'title_es': self.titled_es(tool, args)}
 		card = self.map_card({**{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}, **maps[name]})  # its threshold
 		if main['tool'] == 'compare_map' and key:  # the box «Colours» is that of the difference
@@ -3604,6 +3830,7 @@ class Assistant:
 		tool, args, result = item['tool'], item['args'], item['result']
 		table = report.item_table(tool, result, args)
 		card = {'id': item['id'], 'title': item['title'], 'title_es': item.get('title_es'), 'image': item['image'],
+		        **({'image_es': item['image_es']} if item.get('image_es') else {}),
 		        'facts': _facts(tool, args, result, self.all_names()) + report.view_facts(item), 'table': None,
 		        'files': [], 'legend': None, 'references': [], 'credits': [], 'manual': self.manual_links(item)}
 		warned = [str(w) for w in data_warnings(result) if w]
@@ -3639,12 +3866,13 @@ class Assistant:
 			if tool == 'anomalies':
 				note = result.get('rows_note') if isinstance(result, dict) else None  # those that the answer has not
 				card['table']['caption'] = 'Steps, the latest first' + (f' ({note})' if note else '')
+		if item.get('class_maps'):
+			card['class_maps'] = class_cards(item)
 		if isinstance(result, dict):
 			style = report.map_style(tool, args, result)
 			# the burn severity (the classes of the USGS or of Miller & Thode 2007) and a categorical layer (its classes)
 			if style and style.get('classes'):
-				card['legend'] = {'classes': [{'label': report.class_label(c), 'color': c['color']}
-				                              for c in style['classes']]}
+				card['legend'] = {'classes': legend_classes(style['classes'])}
 			elif style and style.get('text'):  # the true colour of the images: the range of its reflectance
 				card['legend'] = {'text': style['text']}
 			elif style:
@@ -3728,7 +3956,9 @@ class Assistant:
 		out = {'title': m['title'], 'title_es': m.get('title_es'), 'heading': heading, 'heading_es': heading_es,
 		       'legend': None,
 		       'map': {'url': result['url'], 'bounds': result['bounds'],
-		               'pixel': m['tool'] in ('map_layer', 'trend_map'),  # with the value of the pixel
+		               # with the value of the pixel (of the classes between breaks, that of the variable)
+		               'pixel': m['tool'] in ('map_layer', 'trend_map') or bool(m['tool'] == 'class_map' and m['args'].get('breaks')),
+		               **({'query': False} if m['tool'] == 'class_map' and m['args'].get('landcover') else {}),  # without a variable
 		               'trend': m['tool'] == 'trend_map',  # with «Significant pixels only»: p < ALPHA, or this p or FDR
 		               **{k: float(v) for k, v in kept.items() if v}},
 		       'rgb': true_colour(m),
@@ -3739,7 +3969,7 @@ class Assistant:
 		if not dated(m['args']):  # a fixed layer (elevation, slope): the value of a pixel, without its time series
 			out['map']['series'] = False
 		if report._map_classes(result):  # a categorical layer: the colour of each class in the region
-			out['legend'] = {'classes': [{'label': report.class_label(c), 'color': c['color']} for c in result['classes']]}
+			out['legend'] = {'classes': legend_classes(result['classes'])}
 		elif result.get('none_significant'):
 			out['legend'] = {'text': report.NONE_SIGNIFICANT}
 		elif result.get('palette'):
@@ -3805,7 +4035,7 @@ class Assistant:
 			few = (m['result'].get('few_years') or {}).get('min_years') or 0
 			row = {} if (row.get('n') or 0) < few else row
 			out.update(value=row.get('slope'), p_value=row.get('p_value'), label="Sen's slope")
-		elif m['tool'] == 'map_layer':
+		elif m['tool'] == 'map_layer' or m['tool'] == 'class_map' and m['args'].get('breaks'):
 			ma = m['args']
 			error, texts, _ = await self.call('region_stats', {  # the value of the map at the pixel: also between years
 				**base, 'region': point, 'start': ma['start'], 'end': ma['end'], 'metric': metric_of({**a, **ma}, 'median'),
@@ -3820,8 +4050,8 @@ class Assistant:
 		# the metric of the map shown (that of its date, or of the result), so that the series and the value at the pixel
 		# agree: given, the only one of its variable (SCD days, SMOD melt), or the default of its tool (the median of a
 		# map, the mean of a trend or a series)
-		metric = metric_of({**a, **(m.get('args') or {})}, 'median' if m['tool'] in ('map_layer', 'rgb_map',
-		                                                                    'compare_map') else None)
+		metric = metric_of({**a, **(m.get('args') or {})}, 'median' if m['tool'] in (
+			'map_layer', 'rgb_map', 'compare_map') or m['args'].get('breaks') else None)
 		metric = metric if isinstance(metric, str) else None  # several (percentiles): that of the series, the mean
 		if composite.is_melt(metric) or services.is_yearly(a.get('variable'), a.get('sensor'), a.get('collection')):
 			step = 'annual'  # the snow melt-out day, the GPP and the NPP: one value per year
@@ -3883,6 +4113,8 @@ class Assistant:
 			args = {**args, 'vmin': result.get('min'), 'vmax': result.get('max'), 'quick': True}
 		elif m['tool'] == 'compare_map':  # the same colours (also those chosen in the page)
 			args = {**args, 'vmin': result.get('min'), 'vmax': result.get('max')}
+		elif m['tool'] == 'class_map':
+			args = {**args, 'preview': False}
 		error, texts, _ = await self.call(m['tool'], args)
 		if error:
 			raise RuntimeError(re.sub(r'^[A-Za-z]+Error: ', '', error))
@@ -4566,6 +4798,81 @@ def _title(name, args):
 
 ANOMALY_FILES = {'csv': 'steps', 'episodes_csv': 'episodes'}  # the two CSV of the anomalies, in the buttons of the page
 ZONE_FILES = {'csv': 'zones', 'differences_csv': 'differences'}  # and those of a trend by zones
+
+
+# the arguments of an area by class that its map takes, and those that only its classes have (not its true colour)
+CLASS_ARGS = ('region', 'variable', 'sensor', 'start', 'end', 'season', 'quality', 'metric', 'temporal', 'interannual',
+              'landcover', 'year', 'breaks', 'trend', 'step', 'part', 'alpha', 'test', 'min_years', 'scale')
+ONLY_CLASSES = ('breaks', 'trend', 'step', 'part', 'alpha', 'test', 'min_years', 'scale', 'preview')
+
+
+def areas_chart_es(item):
+	"""The chart of the area by class ITEM in Spanish, as the URL of its data, or None: the page and the report have the
+	English one then."""
+	try:
+		png = report_es.areas_chart(item['result'], item['args'], item['title_es'])
+	except Exception:  # a chart never takes the result away
+		_log({'tool': 'area_by_class', 'answer': f'(chart in Spanish of the result {item["id"]}) {traceback.format_exc(limit=3)}'})
+		return None
+	return png and 'data:image/png;base64,' + base64.b64encode(png).decode()
+
+
+def step_day(step):
+	"""The first day, or the year, of a STEP of map_steps, to order them."""
+	return str(step.get('start') or step.get('year') or '')
+
+
+def area_keys(item, steps):
+	"""The keys of the STEPS (map_steps) of the area by class ITEM that tell its change, in the order of their dates: the
+	first and the last with enough data and, of two classes (one break: the water and the rest), that with the least area
+	of the upper one, in each region (the first MAX_FIGURES, those of the key line), with what they are: {key: [(role,
+	region or None if there is only one)]}; {} without steps."""
+	summary = (item['result'] or {}).get('summary') if isinstance(item['result'], dict) else None
+	rows = [s for s in summary or [] if isinstance(s, dict)]
+	if not rows or not steps:
+		return {}
+	names = ('first', 'lowest', 'last') if len({s.get('class') for s in rows}) == 2 else ('first', 'last')
+	regions, days = list(dict.fromkeys(s.get('region') for s in rows)), {}
+	for region in regions[:MAX_FIGURES]:
+		upper = max((s for s in rows if s.get('region') == region), key=lambda s: s.get('class') or 0)
+		for k in names:
+			if upper.get(k):
+				days.setdefault(str(upper[k]['date'])[:10], []).append((k, region if len(regions) > 1 else None))
+	return {s['key']: days[s['start']] for s in sorted(steps, key=lambda s: s.get('start') or '') if s.get('start') in days}
+
+
+def role_text(role, region=None, es=False):
+	"""What a step is in the key line (area_keys), for the title of its map: «lowest of La Viñuela»."""
+	name = {'first': 'primero', 'lowest': 'mínimo', 'last': 'último'}[role] if es else role
+	return name + (f" {'de' if es else 'of'} {region}" if region else '')
+
+
+def legend_with_area(result, item):
+	"""The map RESULT of class_map with only the classes of a land cover map that have area in the area by class ITEM, in its
+	legend: CORINE has 44."""
+	rows = item['result'].get('rows') if isinstance(item['result'], dict) else None
+	if not item['args'].get('landcover') or not rows or not isinstance(result.get('classes'), list) or item['result'].get('note'):
+		return result
+	there = {r.get(k) for r in rows if r.get('ha') for k in ('class', 'from_class', 'to_class')}
+	kept = [c for c in result['classes'] if c['value'] in there]
+	return {**result, 'classes': kept or result['classes']}
+
+
+def class_cards(item):
+	"""The pictures of the maps of the classes of ITEM for its card."""
+	return [{**{k: m[k] for k in ('image', 'title', 'title_es')}, 'legend': {'classes': legend_classes(m['classes'])}}
+	        for m in item['class_maps']]
+
+
+def legend_classes(classes):
+	"""The classes of the legend of a map ([{'value', 'label', 'color'}]) for the page: [{'label', 'color'}], with label_es
+	where its Spanish is another."""
+	out = []
+	for c in classes:
+		label = report.class_label(c)
+		es = report_es.class_label(label)
+		out.append({'label': label, 'color': c['color'], **({'label_es': es} if es != label else {})})
+	return out
 
 
 def stretch_text(result, lang='en'):
