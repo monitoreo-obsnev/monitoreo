@@ -407,7 +407,7 @@ asistente calcula las [anomalías estandarizadas](Conceptos#anomalías-estandari
 de la sequía, y responde con el valor y la z de cada uno de esos años y de cada año posterior. La z es cuántas desviaciones
 típicas de los años de referencia está un año por encima o por debajo de su media. Un año con una z baja no prueba que hubiera
 sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Un último año que no ha
-terminado se deja fuera, con un aviso. La media de una estación que no ha terminado se queda, con un aviso: su z compara sus primeros meses con estaciones completas, y no dice nada de una recuperación.
+terminado se deja fuera, con un aviso. Tampoco entra una estación que no ha terminado: sus primeros meses, frente a estaciones completas, no dicen nada de una recuperación.
 
 Sobre los resultados, la página muestra el mapa de la z de cada píxel en el **episodio más fuerte** (una racha de años o meses
 que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas, y puede ser de valores por

@@ -533,9 +533,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   - The SRTM covers from 60° N to 56° S: outside, there is no shadow and no data.
   - **A season that is not over**: its SCF is the mean of the images there are, and those of autumn have less snow than
     the whole season. In the Sierra Nevada National Park, on 27 December 2026, the season 2026-27 had an SCF of 0.7 %
-    (z = -3.47), with only its first 3 months. It **is not left out** of the anomalies, the recovery, the trends nor the
-    comparisons: a warning names it. End the period in the last whole season. The same with a past season that the period
-    cuts.
+    (z = -3.47), with only its first 3 months. It **is left out** of the anomalies, the recovery, the trends and the
+    comparisons, with a warning, and so is a past season that the period cuts: see [Incomplete seasons](#incomplete-seasons).
   - Like the other Landsat variables, a series of decades mixes Landsat 5 and 7 with 8 and 9, and between May 2012 and
     March 2013 there are no images.
 
@@ -1134,6 +1133,11 @@ region, not of a plot. They have no pixel filters.
   the steps). E.g.
   the annual total of the evapotranspiration of the current year, which looks like a fall because its last months are
   missing.
+- <a id="incomplete-seasons"></a>**Incomplete seasons**: the same for the first and the last season when the period cuts them, or when the season is not
+  over: with a season from May to September, a period that ends on 31 May has only the May of that year, whose NDVI or temperature is
+  not that of the season. It is left out **in every metric**, with a warning that says which day to start or end the period on. A mean
+  keeps a season without fewer than 5 of its days, if it has 80 % of them or more, and with an image a month (ERA5-Land, TerraClimate) it needs those of all its months; a sum, the snow cover days and the [melt-out day](#smod-snow-melt-out-day)
+  have their own rule, above. A single season does not change. The months and the 16 days of a mean do not have this rule.
 - **Sums with pixel filters**: the sum of a variable with [pixel filters](#per-pixel-filters) (e.g. the NDVI of MODIS)
   adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
   pixels keep on average less than 95 % of their images has a warning, a hollow diamond in the charts and `partial` 1 in its row and in the CSV; the

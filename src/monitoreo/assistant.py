@@ -923,7 +923,7 @@ def last_image(args):
 
 
 # the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period, a summer
-# against another, nor the anomalies, which go up to today and leave out a last year that is not over, or warn of it: see unfinished)
+# against another, nor the anomalies, which go up to today and leave out a last year or season that is not over: coverage.partial_sums)
 OPEN_SERIES = ('time_series', 'trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map',
                'export_time_series_to_drive')
 YEARLY = ('trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map')  # those by years without a step
@@ -1048,6 +1048,20 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	if not whole or len(whole) == len(composite.windows((start, end), season)):  # none complete, or none cut
 		return first, last
 	return max(whole[0][0], start).isoformat(), min(whole[-1][1], end).isoformat()
+
+
+def whole_years(args, first, last, metric):
+	"""(FIRST, LAST) day of a period of ARGS without the years or seasons that its result leaves out by years in METRIC
+	(coverage.whole_period), so that its map has the same as its table: also the images by month and the short seasons;
+	complete_years if the variable has no known dates."""
+	try:
+		spec = services.make_spec(**{k: args[k] for k in ('variable', 'sensor', 'season', 'quality') + SOURCE
+		                             if args.get(k) is not None}, start=first, end=last, metric=metric)
+		with coverage.collect(), warnings.catch_warnings():  # its warnings are already those of the result
+			warnings.simplefilter('ignore')
+			return tuple(coverage.whole_period(spec, timeseries.bins(spec, 'annual'), 'annual'))
+	except (ValueError, KeyError, TypeError):
+		return complete_years(first, last, args.get('season'), metric)
 
 
 def _year_before(last):
@@ -3736,7 +3750,7 @@ class Assistant:
 			tool, args = 'trend_map', trend_map_args(a)
 		elif item['tool'] == 'compare_series' and period_steps(a):
 			args.update(period_statistic('compare_series', a))
-			first, last = complete_years(a['other_start'], a['other_end'], a.get('season'), args['metric'])
+			first, last = whole_years(a, a['other_start'], a['other_end'], args['metric'])
 			args.update(start=first, end=last)
 		elif item['tool'] == 'anomalies':  # the z of its strongest episode on each pixel; the others, in the list of its steps
 			item['steps'] = episode_steps(item['result'], a)
@@ -3897,7 +3911,7 @@ class Assistant:
 					if step.get('whole'):  # a period of a comparison, with the season of the result, as its map
 						args.update(period_statistic(item['tool'], a), **({'season': a['season']} if a.get('season') else {}))
 						if item['tool'] == 'compare_series':
-							first, last = complete_years(step['start'], step['end'], a.get('season'), args['metric'])
+							first, last = whole_years(a, step['start'], step['end'], args['metric'])
 							args.update(start=first, end=last)
 					elif item['tool'] in ('compare_series', 'time_series'):  # the default metric of those tools
 						args.update(metric=metric_of(a, 'mean'))

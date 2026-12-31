@@ -121,7 +121,11 @@ def _cut_season(m):
 	               (' until ', ' hasta el ')):
 		steps = steps.replace(en, es)
 	two = m['them'] == 'them'
-	if m['mean']:
+	if m.groupdict().get('value'):
+		what = (f"así que el valor de {m['value']} sale solo de esa parte: "
+		        + (('se dejan fuera' if two else 'se deja fuera') if m['out'] else
+		           f"no {'los' if two else 'lo'} compares con una temporada completa"))
+	elif m['mean']:
 		what = (f"y la nieve cambia a lo largo del año: no compares {'su' if not two else 'la'} media de {m['mean']} "
 		        f"{'en ellos ' if two else ''}con la de un paso completo")
 	else:
@@ -590,6 +594,13 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'days come only from that part|(?P<melt>its snow melt-out day is that of the snow seen until then))'
 	 r'(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',
 	 _snow_part),
+	(rf'(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), '
+	 r'and its value comes only from that part: (?:(?P<out>it is left out)|do not compare it with that of a whole season)\.',
+	 lambda m: (f"{m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, y su valor sale solo de "
+	            f"esa parte: {'se deja fuera' if m['out'] else 'no lo compares con el de una temporada completa'}.")),
+	(rf'The period has only a part of (?P<steps>{_DAY} to .+?\)), so the value of (?P<value>.+) comes only from that part: '
+	 r'(?:(?P<out>(?:it is|they are) left out)|do not compare (?:it|them) with a whole season)\. '
+	 r'To have (?P<them>them|it) whole, (?P<advice>.+)\.', _cut_season),
 	(rf'The period has only a part of (?P<steps>{_DAY} to .+?\)), (?:and the snow changes along the year: do not compare the mean '
 	 r'of (?P<mean>.+) over (?:them|it) with that of a whole step|so (?:the snow cover days of (?P<days>.+) come only from that '
 	 r'part|the snow melt-out day of (?P<melt>.+) is that of the snow seen until then|'

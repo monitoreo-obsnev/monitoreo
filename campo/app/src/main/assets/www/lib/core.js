@@ -2716,14 +2716,14 @@ var MonitorEO = (function () {
 	// cuts its season, month or 16 days: wholeStart, wholeEnd): a sum is
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
 	// names them, noted for the results panel (LEFT_OUT: they are left out of the anomalies, the recovery, the trends and
-	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
-	// the years that the period cuts or that are not over (cutYears), in the answer in every metric. Nothing for the data by
+	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF of a month or 16 days has only the warning. With STEP 'annual',
+	// the years or seasons that the period cuts or that are not over (cutYears) are in the answer in every metric. Nothing for the data by
 	// their ID, whose dates it does not have
 	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
 	function partialSums(s, steps, metric, leftOut, today, step, named) {
 		var e = entryOf(s), total = isTotal(metric), days = isDays(metric), melt = isMelt(metric);
 		var seasonal = total || melt || (e.index === 'SCF' && !e.custom && String(metric).trim().toLowerCase() === 'mean');
-		if (!seasonal && (step !== 'annual' || (s.season && s.season.length))) return [];
+		if (!seasonal && step !== 'annual') return [];
 		var data = daysWithData(s, today), found = data[0], first = data[1], stop = data[2];
 		if (!first) return [];
 		var name = e.index + ' (' + e.sensor + ')';
@@ -2735,10 +2735,17 @@ var MonitorEO = (function () {
 		var names = stepNames;
 		var seen = steps.filter(function (st) { return st[0] <= stop && st[1] > first; });
 		var cut = yearly || steps.length < 2 ? [] : cutYears(s, seen, step, metric, first, stop, today);
-		var short = seen.filter(function (st) {  // by the data
-			return seasonal && (total || melt || cut.indexOf(st) < 0) &&
-				((whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop);
+		var means = [];  // the seasons cut, whose mean is that of another season
+		if (s.season && s.season.length) {
+			means = cut;
+			cut = [];
+		}
+		var byData = seen.filter(function (st) { return (whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop; });
+		var short = byData.filter(function (st) {
+			return seasonal && (total || melt || (cut.indexOf(st) < 0 && means.indexOf(st) < 0));
 		});
+		var meansShort = means.filter(function (st) { return byData.indexOf(st) >= 0; });
+		var meansCut = means.filter(function (st) { return byData.indexOf(st) < 0; });
 		cut = cut.filter(function (st) { return short.indexOf(st) < 0; });
 		var monthly = String(e.tr || '').trim().toLowerCase() === 'monthly';  // the image of a month, of its day 1
 		var ofPeriod = function (st) { return monthly ? withItsMonths(st, whole(st)) : whole(st); };
@@ -2746,6 +2753,7 @@ var MonitorEO = (function () {
 			var w = ofPeriod(st);
 			return short.indexOf(st) < 0 && (w[0] !== st[0] || w[1] !== st[1]);
 		});
+		if (step === 'annual' && !total && !melt && steps.length > 1) parts = [];  // of the SCF, nothing for a few days less
 		var out = seen.filter(function (st) { return short.indexOf(st) >= 0 || parts.indexOf(st) >= 0; });
 		if (short.length) {
 			var what = names(short.map(whole)) + ' has only a part of its days with data of ' + partsText(found);
@@ -2764,6 +2772,12 @@ var MonitorEO = (function () {
 			}
 		}
 		if (parts.length) noteWarning(cutText(name, total, metric, parts, ofPeriod, leftOut));
+		if (meansShort.length) {
+			noteWarning(name + ' over ' + names(meansShort.map(whole)) + ' has only a part of its days with data of ' +
+				partsText(found) + ', and its value comes only from that part: ' +
+				(leftOut ? 'it is left out.' : 'do not compare it with that of a whole season.'));
+		}
+		if (meansCut.length) noteWarning(cutText(name, total, metric, meansCut, ofPeriod, leftOut, true));
 		if (cut.length) {
 			var many = cut.length > 1, next = iso(addDays(date(stop), 1));
 			noteWarning('The period has only a part of ' + (many ? 'some years' : 'a year') + ' of ' +
@@ -2773,9 +2787,9 @@ var MonitorEO = (function () {
 					'do not compare ' + (many ? 'their values' : 'its value') + ' with those of whole years') +
 				'. Choose a period of whole years, or a season with the same months of every year.');
 		}
-		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
+		if (named) out.concat(cut, means).forEach(function (st) { named.push(st); });
 		return seen.filter(function (st) {
-			return cut.indexOf(st) >= 0 || (out.indexOf(st) >= 0 && (total || melt));
+			return cut.indexOf(st) >= 0 || means.indexOf(st) >= 0 || (out.indexOf(st) >= 0 && (total || melt));
 		});
 	}
 
@@ -2791,7 +2805,7 @@ var MonitorEO = (function () {
 
 	// coverage._cut_text: the warning of the STEPS (one or two: the first and the last) of the variable NAME that the period
 	// cuts, WHOLE (a function) of each one, with the period that has them whole
-	function cutText(name, total, metric, steps, whole, leftOut) {
+	function cutText(name, total, metric, steps, whole, leftOut, season) {
 		var names = [], advice = [];
 		function before(day) { return iso(addDays(date(day), -1)); }
 		steps.forEach(function (st) {
@@ -2810,6 +2824,9 @@ var MonitorEO = (function () {
 		if (isMelt(metric)) {
 			end = 'so the snow melt-out day of ' + name + ' is that of the snow seen until then: ' +
 				(leftOut ? it + ' left out' : 'do not read ' + them + ' as a change');
+		} else if (season) {
+			end = 'so the value of ' + name + ' comes only from that part: ' +
+				(leftOut ? it + ' left out' : 'do not compare ' + them + ' with a whole season');
 		} else if (!total) {
 			end = 'and the snow changes along the year: do not compare the mean of ' + name + ' over ' + them +
 				' with that of a whole step';
@@ -2893,6 +2910,7 @@ var MonitorEO = (function () {
 		if (temporal === 'period') {
 			step = season ? 'annual' : null;
 			if (!isDays(s.metric) && !isMelt(s.metric)) {
+				if (!isTotal(s.metric) && entryOf(s).index !== 'SCF') return s;  // the other means only by years or seasons
 				partialSums(s, windows(s.period, season).map(function (w) { return [iso(w[1]), iso(w[2])]; }), s.metric,
 					false, today, step);
 				return s;
@@ -2922,30 +2940,35 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// coverage.cut_years: the annual STEPS of the spec S without a season that are only a part of a year, as its period cuts
+	// coverage.cut_years: the annual STEPS of the spec S that are only a part of a year, or of its season, as its period cuts
 	// it or as it is not over yet: any day less in the metrics that add up or look for the end of the snow, CUT_DAYS in the
 	// others. The days without data (before FIRST, after STOP) only count for a mean when the period cuts the year too
 	function cutYears(s, steps, step, metric, first, stop, today) {
-		if (step !== 'annual' || (s.season && s.season.length)) return [];
+		var total = isTotal(metric), melt = isMelt(metric), season = s.season && s.season.length;
+		if (step !== 'annual' || (season && (total || melt))) return [];
 		today = today || iso(new Date());
-		var total = isTotal(metric), melt = isMelt(metric);
 		var monthly = String(entryOf(s).tr || '').trim().toLowerCase() === 'monthly';
 		function next(day) { return iso(addDays(date(day), 1)); }
 		function between(a, b) { return Math.round((date(b) - date(a)) / 86400000); }
 		function low(a, b) { return a < b ? a : b; }
 		function high(a, b) { return a > b ? a : b; }
 		return steps.filter(function (st) {
-			var y = +st[0].slice(0, 4), year = [y + '-01-01', (y + 1) + '-01-01'];
+			var y = +st[0].slice(0, 4), year = season ?
+				[wholeStart(s, steps, step, st), wholeEnd(s, steps, step, st)] : [y + '-01-01', (y + 1) + '-01-01'];
 			var whole = year, over = low(st[1], next(today));
 			if (monthly) {  // an image a month, of its day 1 and of the whole month: any of them less, or a December not over
-				var lostMonth = false, months = 0;
-				for (var m = 1; m <= 12; m++) {
-					var d = y + '-' + (m < 10 ? '0' : '') + m + '-01', has = st[0] <= d && d < over;
+				var lostMonth = false, months = 0, all = 0, y0 = +year[0].slice(0, 4);
+				for (var m = 0; m < 24; m++) {
+					var n = m % 12 + 1, d = (y0 + Math.floor(m / 12)) + '-' + (n < 10 ? '0' : '') + n + '-01';
+					if (d < year[0] || d >= year[1]) continue;
+					all++;
+					var has = st[0] <= d && d < over;
 					if (!has && (total || (first <= d && (stop >= today || d <= stop)))) lostMonth = true;
 					if (has && first <= d && d <= stop) months++;
 				}
+				if (!all) return false;  // a season of some days without a day 1: no image at all
 				return lostMonth || (year[1] > next(today) && stop >= today) ||
-					(!total && (st[0] !== year[0] || st[1] !== year[1]) && months / 12 < WHOLE_IMAGES);
+					(!total && (st[0] !== year[0] || st[1] !== year[1]) && months / all < WHOLE_IMAGES);
 			}
 			if (total || melt) return (melt ? 0 : between(whole[0], st[0])) + between(over, whole[1]) > 0;
 			var last = stop >= today ? whole[1] : low(whole[1], next(stop));  // of the data

@@ -1605,6 +1605,19 @@ def test_the_maps_of_a_period_have_only_its_complete_seasons():
 	assert years('2024-07-01', '2024-07-31', ['06-01', '08-31'], 'mean', today) == ('2024-07-01', '2024-07-31')
 
 
+@pytest.mark.parametrize('variable, sensor, season, first, last, whole', [
+	('TMEAN', 'ERA5-Land', ['10-01', '05-31'], '2001-10-02', '2024-05-31', ('2002-10-01', '2024-05-31')),  # without the image of October
+	('TMEAN', 'ERA5-Land', ['10-01', '05-31'], '2001-10-01', '2025-05-15', ('2001-10-01', '2025-05-15')),  # with that of May
+	('NDVI', 'Modis', ['05-10', '05-20'], '2018-05-13', '2022-05-20', ('2019-05-10', '2022-05-20')),  # 8 of its 11 days
+	('NDVI', 'Modis', ['05-01', '09-30'], '2001-05-04', '2024-05-31', ('2001-05-04', '2023-09-30')),
+	('NDVI', 'Modis', None, '2001-01-01', '2024-03-31', ('2001-01-01', '2023-12-31'))])
+def test_the_map_beside_a_comparison_has_the_seasons_of_its_table(variable, sensor, season, first, last, whole):
+	args = {'variable': variable, 'sensor': sensor, 'season': season}
+	assert assistant.whole_years(args, first, last, 'mean') == whole
+	spec = services.make_spec(variable, sensor, first, last, season=season, metric='mean')
+	assert tuple(services._whole(spec, 'annual')['period']) == whole
+
+
 def test_fixed_layers():
 	"""The maps of a fixed layer without dates (elevation, slope): their card and its name in the page, the map of
 	their statistics, and on a pixel its value without a time series (the arguments have no start nor end)."""
