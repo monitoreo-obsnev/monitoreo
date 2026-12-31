@@ -759,7 +759,9 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	"ESP"}. With closest: true, no name contains TEXT: ask which one."""
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
-	return _text(services.find_admin_units(text, level, country, limit))
+	units = services.find_admin_units(text, level, country, limit)
+	hint = services.level_hint(units, text, level, country)  # a municipality of Spain, searched at level 1 or 2
+	return _text({'units': units, 'note': hint} if hint else units)
 
 
 @tool

@@ -49,7 +49,8 @@ p <- mo_projects()               # your Google Cloud projects registered in Eart
 With the shared account you have your **research EECUs** (100 EECU-h per month, for research only): when they run out,
 the shared account does not compute until the next month, and the error says so
 ([Concepts](Concepts#eecus-and-research-eecus)). MonitorEO does not show the EECUs spent. When Earth Engine puts the
-project in restricted mode, `mo_init()` and the functions that compute give a `warning()`.
+project in restricted mode, `mo_init()` and the functions that compute give a `warning()`. Without
+`mo_init()`, a function that computes stops and says to run it first.
 
 `mo_projects(project = NULL)` gives a data.frame of your Google Cloud projects registered in Earth Engine (`project`,
 `name`, `registration`: `"noncommercial"` or `"commercial"`), with the attributes `account` (your account) and

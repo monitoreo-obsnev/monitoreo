@@ -716,9 +716,12 @@ def counted(n, one, many):
 	return f'{n} {one if n == 1 else many}'
 
 
-def found_text(rows, text, one, many, add=''):
+def found_text(rows, text, one, many, add='', hint=None):
 	"""The message (text, level, seconds) of a search of the name TEXT that found ROWS, areas or units (ONE, MANY), with
-	ADD at its end: how many, that they are only the closest names (closest: a typo?), or that there is none."""
+	ADD at its end: how many, that they are only the closest names (closest: a typo?), or that there is none; with HINT,
+	where the name is (services.level_hint), instead of these two."""
+	if hint:
+		return f'No {one} of this level has "{text}" in its name. {hint}', 'Warning', 12
 	if not rows:
 		return f'No {one} with "{text}"; try another spelling', 'Warning', 8
 	if rows[0].get('closest'):
@@ -5039,7 +5042,8 @@ class MonitorEODock(QDockWidget):
 			if self.admin_units:  # the region stays that of the units added, all of one level
 				add = ': Add puts the one chosen with those of the region' if self.admin_units[0][1][0] == level else \
 					': the region is still that of the units added, of another level; press Clear to change it'
-			self.message(*found_text(units, text, *what, add if units else ''))
+			self.message(*found_text(units, text, *what, add if units else '',
+			                         services.level_hint(units, text, level, country)))
 
 		if spain:  # no Earth Engine: no task, and the country is Spain
 			try:

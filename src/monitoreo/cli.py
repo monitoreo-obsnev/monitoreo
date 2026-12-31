@@ -1014,7 +1014,7 @@ def _main(argv):
 	p.add_argument('--step', help=STEP_HELP, choices=('daily', '16-day', 'monthly', 'annual'))
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: mean, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
-	p.add_argument('--scale', type=float)
+	p.add_argument('--scale', '--resolution', type=float)
 	p.add_argument('--csv')
 	p.add_argument('--png')
 	p.add_argument('--doy', action='store_true', help='the chart with a line per year over the days of the year, to '
@@ -1057,7 +1057,7 @@ def _main(argv):
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--reference-years', type=int, default=3, help='years before the event of the reference (default 3)')
 	p.add_argument('--equilibrium', type=float, default=0.05, help='relative change of a stable year (default 0.05)')
-	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
+	p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the metrics (the yearly values go to <out>_yearly.tif)')
 	_ring_options(p, help='the region is the affected area: also the metrics of the pixels of a control ring around '
 	                      'it (matched by strata of elevation and aspect), without the disturbance, as their distribution without it (null), '
@@ -1095,7 +1095,7 @@ def _main(argv):
 	p.add_argument('--pval-threshold', type=float, default=0.05, metavar='P',
 	               help='LandTrendr refuses the models whose F test has a greater p-value (0.05; e.g. 0.1 with few '
 	                    'years)')
-	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
+	p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data)')
 	p.add_argument('--out', help='GeoTIFF of the bands year (the first year of the change, after its vertex), '
 	                             'magnitude, duration_years, pre_value, rate, rmse, n_segments (a pixel whose model '
 	                             'has no vertex has only rmse and n_segments 1) and year_latest (after year when the change '
@@ -1149,7 +1149,7 @@ def _main(argv):
 	                    'time): the p-value of the impact and the percentile of each metric among them')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
 	p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
-	p.add_argument('--scale', type=float)
+	p.add_argument('--scale', '--resolution', type=float)
 	p.add_argument('--csv')
 	p.add_argument('--png')
 	computes['anomalies'] = p = sub.add_parser('anomalies', help='standardized anomalies (z) of each step against the '
@@ -1173,7 +1173,7 @@ def _main(argv):
 	p.add_argument('--stat', default='mean', help=STAT_HELP + ' (default: mean)')
 	p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
 	p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
-	p.add_argument('--scale', type=float)
+	p.add_argument('--scale', '--resolution', type=float)
 	p.add_argument('--csv', help='CSV of the steps (the episodes go to <csv>_episodes.csv)')
 	p.add_argument('--png')
 	computes['count'] = p = sub.add_parser('count', help='images and valid observations of a variable per step over a '
@@ -1189,7 +1189,7 @@ def _main(argv):
 	_season_option(p)
 	p.add_argument('--step', default='annual', choices=('daily', '16-day', 'monthly', 'annual'),
 	               help='a row per year (default), month, 16 days or day with images')
-	p.add_argument('--scale', type=float)
+	p.add_argument('--scale', '--resolution', type=float)
 	p.add_argument('--csv')
 	p.add_argument('--png')
 	computes['image'] = image = p = sub.add_parser('image', help='GeoTIFF of the map of a variable over a region, '
@@ -1208,7 +1208,7 @@ def _main(argv):
 	p.add_argument('--metric', help=METRIC_HELP + ' (default: median, ' + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
-	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
+	p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
 	                                                'more than 100,000 km²)')
 	p.add_argument('--out', help='GeoTIFF file of the variable')
 	p.add_argument('--vmin', type=float, help='value of the first colour of its preview, README and QGIS style '
@@ -1244,7 +1244,7 @@ def _main(argv):
 	                               f"(default: {','.join(REGION_STATS)}; with --zones, {','.join(REGION_STATS_ZONES)}); "
 	                               'of a categorical layer (ECOREGION, BIOME), mode (the majority class, the default) '
 	                               'and count')
-	p.add_argument('--scale', type=float, help='pixel size of the statistics in metres (default: that of the data, or '
+	p.add_argument('--scale', '--resolution', type=float, help='pixel size of the statistics in metres (default: that of the data, or '
 	                                           'bigger over big regions: 1 to 10 km over more than 100,000 km²)')
 	p.add_argument('--zones', help='the statistics of each band of another variable instead, a JSON dictionary, e.g. '
 	                               '\'{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [1500, 2000, 2500]}\', '
@@ -1271,7 +1271,7 @@ def _main(argv):
 	p.add_argument('--spacing', type=float, help='length of the segments in metres (default: the line / --points, at '
 	                                             'least a pixel of the data)')
 	p.add_argument('--points', type=int, default=100, help='segments of the line (default 100)')
-	p.add_argument('--scale', type=float, help='pixel size of the values in metres (default: that of the data)')
+	p.add_argument('--scale', '--resolution', type=float, help='pixel size of the values in metres (default: that of the data)')
 	p.add_argument('--csv')
 	p.add_argument('--png')
 	for name, help_ in (('trend', 'seasonal trends (Mann-Kendall and Sen) of a variable over a region'),
@@ -1301,7 +1301,7 @@ def _main(argv):
 			                               'pair of zones: the test of whether the trend depends on the zone')
 		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
 		p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
-		p.add_argument('--scale', type=float)
+		p.add_argument('--scale', '--resolution', type=float)
 		p.add_argument('--csv')
 		p.add_argument('--png')
 	for name, help_ in (('trend-map', 'GeoTIFF of the trend (Mann-Kendall and Sen) of a part of the year on each pixel: '
@@ -1351,7 +1351,7 @@ def _main(argv):
 			p.add_argument('--fdr', type=float, metavar='Q',
 			               help='with --z: only the pixels whose other period differs from the reference years at the '
 			                    'false discovery rate Q of Benjamini-Hochberg over all the pixels of the grid, e.g. 0.1')
-		p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data)')
+		p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data)')
 		p.add_argument('--out', help='GeoTIFF file (default: a name from the variable and the dates)')
 		p.add_argument('--vmin', type=float, help='value of the first colour of its preview and QGIS style')
 		p.add_argument('--vmax', type=float, help='value of the last colour')
@@ -1393,7 +1393,7 @@ def _main(argv):
 	p.add_argument('--alpha', type=float, default=0.05, help='with --trend: significant if p < alpha (default 0.05)')
 	p.add_argument('--test', default='mk', choices=TREND_TESTS, help='with --trend: ' + TEST_HELP)
 	p.add_argument('--min-years', type=int, metavar='N', help='with --trend: ' + MIN_YEARS_HELP)
-	p.add_argument('--scale', type=float, help='pixel size in metres (default: that of the data, bigger in big regions: '
+	p.add_argument('--scale', '--resolution', type=float, help='pixel size in metres (default: that of the data, bigger in big regions: '
 	                                           '1 to 10 km over more than 100,000 km²)')
 	p.add_argument('--csv')
 	p.add_argument('--png')
@@ -1477,7 +1477,7 @@ def _main(argv):
 	                    'default) or MODIS/061/MYD09GA (Aqua, since 2002-07-04)')
 	p.add_argument('--metric', default='median', help='metric of the images of each period: mean, median, min, max or pN '
 	                                                  '(default: median)')
-	p.add_argument('--resolution', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
+	p.add_argument('--resolution', '--scale', type=float, help='pixel size in metres (default: that of the data; 1 to 10 km over '
 	                                                'more than 100,000 km²)')
 	p.add_argument('--csv', help='CSV file of the hectares of each class (dNBR, RdNBR) or of the statistics (RBR)')
 	p.add_argument('--out', help='GeoTIFF file, with the bands dnbr, severity, nbr_before and nbr_after (RBR: rbr, '
@@ -1979,14 +1979,15 @@ def _accuracy(args, services):
 		print(f'NOTE: {n}')
 
 
-def _not_contained(rows, text, what):
+def _not_contained(rows, text, what, hint=None):
 	"""Say, on the standard error, that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are
-	only the closest names (a typo?) or none."""
+	only the closest names (a typo?) or none; with HINT, where it is (services.level_hint), instead of another spelling."""
 	if rows and not rows[0].get('closest'):
 		return
 	sys.stdout.flush()
-	print(f'No {what} has {text!r} in its name' + (': the closest names' if rows else
-	                                              ', nor a similar one: try another spelling'), file=sys.stderr)
+	print(f'No {what} has {text!r} in its name' + (f'. {hint}' if hint else '') + (
+		': the closest names' if rows and not hint else '. The closest names of this level:' if rows else
+		'' if hint else ', nor a similar one: try another spelling'), file=sys.stderr)
 
 
 def _compute(args, services):
@@ -2007,7 +2008,8 @@ def _compute(args, services):
 		except ValueError as e:  # level 3 of a country that is not Spain
 			sys.exit(f'ERROR: {e}')
 		_not_contained(units, args.text, 'municipality of Spain' if args.level == 3 else
-		               f'administrative unit of level {args.level}' + (f' of {args.country.upper()}' if args.country else ''))
+		               f'administrative unit of level {args.level}' + (f' of {args.country.upper()}' if args.country else ''),
+		               services.level_hint(units, args.text, args.level, args.country))
 		_table(_fmt(units), [code, 'DISP_EN', 'ISO3_CODE'])
 		return
 	if args.cmd == 'burnt':
@@ -2047,6 +2049,7 @@ def _compute(args, services):
 		_transect(args, services)
 		return
 	if args.cmd == 'figure':
+		print('  Earth Engine is drawing the map: from a few seconds to some minutes', file=sys.stderr, flush=True)
 		try:
 			res = services.map_figure(json.loads(args.region), start=args.start, end=args.end, metric=args.metric,
 			                          temporal=args.temporal, interannual=args.interannual, vmin=args.vmin,

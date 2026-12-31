@@ -96,6 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): A search of an administrative unit at level 1 or 2 that finds nothing says when a municipality of Spain has the name, and where: «use level 3 (Isla Mayor, 41902)». It only said to try another spelling, or gave an empty list. In Python, `services.level_hint`.
+- **Command line**: `--scale` and `--resolution`, the size of the pixels in metres, are the same option: every command that had one of them takes both (`compare-map --scale 100`).
+- **Command line**: `figure` says that Earth Engine is drawing the map, which takes from a few seconds to some minutes; it printed nothing until the end.
+- **R package** (fix): A computation without `mo_init()` says to run it first, instead of «Earth Engine client library not initialized».
+
 ### [v0.3.164](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.164) · 2026-12-31 · package 0.3.174
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The area of each class of the **breaks through time** (`area_by_class` with `breaks` and `step`: each year, month or 16 days, with a season): e.g. the hectares of water of a reservoir each September. A row per region, step and class, a chart over time and the first, lowest, highest and last step with their changes; the steps that see less of the region, or that are not whole, are marked and left out of the key figures. In QGIS and in the Earth Engine app, the field **A table of**. The results viewer draws them too.
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app** (fix): `step` with `breaks` was ignored without saying so; now it gives a table of each step, and with a land cover map or a categorical layer it is an error. The parameters saved by an older version, which kept `step: annual` in every area by class, still give the whole period, and the tool says so.

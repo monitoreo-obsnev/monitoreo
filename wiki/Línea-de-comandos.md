@@ -51,7 +51,8 @@ lo que queda de ellos fuera de sus mares, y el Mediterráneo entero son varias �
 solo tiene datos la clorofila a de MODIS (`Chl-a`, sensor `Modis`); las demás variables son de tierra, y sus resultados
 sobre un mar llevan un aviso. Una región de más de 100 000 km² (un país, un bioma, la mayoría de los mares) es un
 [área grande](Conceptos#áreas-grandes): se calcula por defecto en píxeles de 1 a 10 km, nunca más finos que los de los
-datos; un `--scale` o `--resolution` dado se usa tal cual.
+datos; un `--scale` o `--resolution` dado se usa tal cual. Son dos nombres de la misma opción, el tamaño de los
+píxeles en metros: toda orden que la tiene acepta los dos.
 
 Una cuenca de [HydroBASINS](Conceptos#regiones) (HydroSHEDS) es `'{"basin_at": [-3.6, 37.1], "level": 8}'` (la cuenca de ese nivel, de 1, gruesa, a 12, detallada, en un punto) o `'{"basin_id": 2080703400}'` (su HYBAS_ID, o una lista de un nivel); con `"upstream": true`, la cuenca entera aguas arriba de ella (la cuenca y todas las que drenan a ella).
 
@@ -361,6 +362,8 @@ Para un informe o un artículo (PNG, PDF o SVG; ver [Conceptos](Conceptos#figura
 ```bash
 monitoreo figure NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2023-06-01 --end 2023-08-31 --out ndvi.pdf
 ```
+
+Earth Engine tarda entre unos segundos y varios minutos en dibujar el mapa: una línea dice que lo está haciendo.
 
 ## Los colores de los mapas
 

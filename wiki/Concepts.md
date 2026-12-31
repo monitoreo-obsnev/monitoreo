@@ -1634,7 +1634,8 @@ With any of them, `within` keeps only its part inside another region
   40 m), simplified to about 10 m (their areas change by 0.01 % in the median), in a public table of Earth Engine, the same for every tool, the Earth Engine app too. Each one is given by
   its code of the INE, 5 digits (`'18134'`, Monachil), and found by name without Earth Engine, in any case and with
   or without accents: `find_admin_units('monachil', level=3)`, `mo_admin_units("monachil", level = 3)`,
-  `monitoreo units monachil --level 3`, level 3 in QGIS and the app, or the assistant. Names repeat (Castejón,
+  `monitoreo units monachil --level 3`, level 3 in QGIS and the app, or the assistant. A search at level 1 or 2 that
+  finds nothing says when a municipality of Spain has the name (*use level 3 (Isla Mayor, 41902)*). Names repeat (Castejón,
   Torrent...): each one comes with its province. The shared lands (mancomunidades, facerías) are not municipalities,
   so they are not there. Every result of a municipality credits the IGN, and every municipality of the table carries
   the properties `source`, `citation`, `license`, `license_url` and `modifications`, which stay with the geometries

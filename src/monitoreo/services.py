@@ -1061,6 +1061,16 @@ def find_admin_units(text, level=1, country=None, limit=20):
 	return areas.find_admin_units(text, level, country, limit)
 
 
+def level_hint(rows, text, level=1, country=None):
+	"""What to add to a search of find_admin_units (TEXT, LEVEL, COUNTRY) whose answer, ROWS, has no unit with TEXT in its
+	name (none, or only the closest names): that there is a municipality of Spain with it, at level 3, with its code; None
+	if there is none, or if ROWS have TEXT. Without Earth Engine (see monitoreo.municipalities.level_hint)."""
+	if rows and not rows[0].get('closest'):
+		return None
+	from . import municipalities
+	return municipalities.level_hint(text, level, country)
+
+
 def find_burnt_areas(region=None, country=None, start=None, end=None, min_area_ha=None, limit=50):
 	"""The burnt areas of the European Forest Fire Information System (EFFIS) that touch REGION (any region, see
 	areas.region: its bounding box is asked to EFFIS, then the burnt areas that touch it are kept; from 2016, the first

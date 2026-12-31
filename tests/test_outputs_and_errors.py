@@ -118,9 +118,9 @@ def test_a_closed_pipe_is_not_an_error(command):
 
 
 @pytest.mark.parametrize('command, unknown, said', [
-	('image', ['--scale', '100'], '--resolution instead of --scale'),
+	('image', ['--pixel', '100'], '--scale instead of --pixel'),
 	('image', ['--sensr', 'Modis'], '--sensor instead of --sensr'),
-	('transect', ['--resolution=100'], '--scale instead of --resolution'),
+	('transect', ['--pixel=100'], '--scale instead of --pixel'),
 	('image', ['--regoin', '1', '--sensr', 'Modis'], '--region instead of --regoin, --sensor instead of --sensr'),
 ])
 def test_an_unknown_option_shows_the_usage_of_its_command(command, unknown, said, capsys):
