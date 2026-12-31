@@ -71,3 +71,15 @@ def no_earth_engine(request, monkeypatch):
 	monkeypatch.setattr(ee.data, '_execute_cloud_call', blocked)
 	monkeypatch.setattr(ee, 'Initialize', blocked)
 	monkeypatch.setattr(ee.data, 'initialize', blocked)
+
+
+async def with_maps(a, events):
+	"""The EVENTS (an asynchronous generator) of the assistant A, and those of the maps of its results, which are prepared
+	apart from the answer (Assistant.prepare_map)."""
+	import asyncio
+	before = len(a.events)
+	out = [e async for e in events]
+	tasks = [t for t in a.map_tasks.values() if not t.done()]
+	if tasks:
+		await asyncio.wait(tasks)
+	return out + a.events[before:]

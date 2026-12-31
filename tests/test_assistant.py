@@ -10,6 +10,7 @@ import subprocess
 import threading
 
 import pytest
+from conftest import with_maps
 
 from monitoreo import assistant, maps, report, services, timeseries
 from monitoreo.steps import MAX_MAP_STEPS, UNITS, map_steps
@@ -119,10 +120,10 @@ def test_the_model_does_not_get_the_results(monkeypatch):
 	async def run():
 		a = FakeAssistant({**assistant.DEFAULTS, 'project': 'p', 'ollama': 'http://127.0.0.1:1'})
 		a.tools = assistant.model_tools(TOOLS)
-		return a, [e async for e in a.chat('NDVI de Sierra Nevada en 2021')]
+		return a, await with_maps(a, a.chat('NDVI de Sierra Nevada en 2021'))
 
 	a, events = asyncio.run(run())
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map', 'assistant']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'map_pending', 'map']
 	assert next(e for e in events if e['type'] == 'areas')['areas'] == [
 		{'SITE_ID': 389011, 'NAME': 'Sierra Nevada', 'DESIG': 'Parque Nacional', 'match': False}]
 	result = next(e for e in events if e['type'] == 'result')
@@ -154,10 +155,10 @@ def test_trend_map_of_an_area(monkeypatch):
 	a.messages.append({'role': 'user', 'content': 'Monthly trend of each pixel of the WDPA 389011 since 2018'})
 
 	async def run():
-		return [e async for e in a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'step': 'monthly'}})]
+		return await with_maps(a, a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'step': 'monthly'}}))
 	events = asyncio.run(run())
 	assert a.called[0] == 'trend_table' and a.called[1]['step'] == 'monthly' and 'part' not in a.called[1]
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['running', 'result', 'map']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['running', 'result', 'map_pending', 'map']
 	assert a.results[0]['tool'] == 'trend_table'
 	assert a.results[0]['title'] == report.item_title('trend_table', a.called[1]) + ' · Sierra Nevada (Parque Nacional)'
 	shown = events[-1]
@@ -291,11 +292,11 @@ def test_unknown_protected_area(monkeypatch):
 	async def run(user, args=ARGS):
 		a.reset()
 		a.messages.append({'role': 'user', 'content': user})
-		return [e async for e in a.run_tool({'name': 'time_series', 'arguments': args})]
+		return await with_maps(a, a.run_tool({'name': 'time_series', 'arguments': args}))
 
 	# 389011, made up or copied: the assistant searches the place named and takes the one of the designation asked for
 	events = asyncio.run(run('Serie del NDVI en el Parque Nacional de Doñana'))
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map_pending', 'map']
 	assert a.called[1]['region'] == {'wdpa_id': 389012}
 	# without the designation, two areas: the model gets them, the user sees them, nothing is computed
 	events = asyncio.run(run('Serie del NDVI de Doñana'))
@@ -303,7 +304,7 @@ def test_unknown_protected_area(monkeypatch):
 	assert 'SITE_ID 389012' in a.messages[-1]['content'] and 'ask the user which one' in a.messages[-1]['content']
 	# the same in English: the designation after the name, as in WDPA (DESIG_ENG)
 	events = asyncio.run(run('NDVI series in the Doñana National Park'))
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map_pending', 'map']
 	assert a.called[1]['region'] == {'wdpa_id': 389012}
 	assert [e['type'] for e in asyncio.run(run('NDVI series of Doñana')) if e['type'] != 'status'] == ['areas']
 	# no place in the message: the model has to search it, without asking the user
@@ -2287,10 +2288,10 @@ def test_the_assistant_with_the_model_of_monitoreo(monkeypatch):
 		a = FakeAssistant({**assistant.DEFAULTS, 'project': 'p', 'provider': 'monitoreo', 'ollama': 'http://127.0.0.1:1'})
 		a.engine.url = None  # no Ollama
 		a.tools = assistant.model_tools(TOOLS)
-		return a, [e async for e in a.chat('NDVI de Sierra Nevada en 2021')]
+		return a, await with_maps(a, a.chat('NDVI de Sierra Nevada en 2021'))
 
 	a, events = asyncio.run(run())
-	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'map', 'assistant']
+	assert [e['type'] for e in events if e['type'] != 'status'] == ['areas', 'running', 'result', 'assistant', 'map_pending', 'map']
 	assert events[0]['text'] == 'The model (MonitorEO) is thinking…'
 	second, third = bodies[1]['messages'], bodies[2]['messages']
 	assert second[2]['tool_calls'][0]['extra_content'] == {'google': {'thought_signature': 's1'}}

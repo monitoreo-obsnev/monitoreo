@@ -12,6 +12,7 @@ that have no English one yet.
 """
 
 import functools
+import http.client
 import math
 import os
 import re
@@ -98,15 +99,15 @@ def update(folder=None, timeout=10):
 
 
 def _download(name, folder, timeout):
-	"""Download the page NAME of the wiki to FOLDER if it is missing or older than MAX_AGE (without connection, or if
-	it is not in the wiki, the one downloaded before stays, if any)."""
+	"""Download the page NAME of the wiki to FOLDER if it is missing or older than MAX_AGE (without connection, with one
+	cut in the middle of the page, or if it is not in the wiki, the one downloaded before stays, if any)."""
 	path = os.path.join(folder, name + '.md')
 	if os.path.exists(path) and time.time() - os.path.getmtime(path) < MAX_AGE:
 		return
 	try:
 		with urllib.request.urlopen(RAW + urllib.parse.quote(name) + '.md', timeout=timeout) as r:
 			text = r.read().decode('utf-8')
-	except (urllib.error.URLError, OSError, UnicodeDecodeError):
+	except (urllib.error.URLError, OSError, http.client.HTTPException, UnicodeDecodeError):  # IncompleteRead: a connection cut
 		return
 	with open(path + '.part', 'w', encoding='utf-8') as f:
 		f.write(text)

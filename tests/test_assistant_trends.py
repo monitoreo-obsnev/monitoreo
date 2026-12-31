@@ -7,6 +7,7 @@ import datetime as dt
 import json
 
 import pytest
+from conftest import with_maps
 
 from monitoreo import assistant, coverage, trends
 
@@ -57,7 +58,7 @@ def ready(monkeypatch):
 
 def run(a, name, **more):
 	async def go():
-		return [e async for e in a.run_tool({'name': name, 'arguments': {**ARGS, **more}})]
+		return await with_maps(a, a.run_tool({'name': name, 'arguments': {**ARGS, **more}}))
 	events = asyncio.run(go())
 	return events, a.messages[-1]['content']
 
@@ -284,14 +285,14 @@ def test_a_stop_while_the_map_is_made(ready):
 
 	async def go():
 		a.messages.append({'role': 'assistant', 'content': '', 'tool_calls': [
-			{'id': 'x', 'function': {'name': 'trend_table', 'arguments': ARGS}}]})
+			{'id': 'x', 'function': {'name': 'trend_map', 'arguments': ARGS}}]})
 		a.call_id = 'x'
 
 		async def stopped(item):
 			raise asyncio.CancelledError
 		a.period_map = stopped
 		with pytest.raises(asyncio.CancelledError):
-			async for _ in a.run_tool({'name': 'trend_table', 'arguments': ARGS}):
+			async for _ in a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'fdr': 0.1}}):
 				pass
 		a.stopped()
 	asyncio.run(go())

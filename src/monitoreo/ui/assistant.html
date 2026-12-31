@@ -153,6 +153,7 @@ ol.refs li { margin: 2px 0; overflow-wrap: anywhere; }
 .legend .bar { height: 12px; width: 200px; max-width: 50vw; border: 1px solid var(--line); display: flex; }
 .legend .bar i { margin: auto; padding: 0 3px; background: #fff; color: #222; font: 9px/11px sans-serif; }
 .legend.classes { flex-wrap: wrap; gap: 4px 14px; }
+.mapwait button.logs { margin-left: 8px; padding: 1px 8px; font-size: .9em; }
 .classmap { margin: 10px 0 0; }
 .classmap img { max-height: 340px; width: auto; }
 .classmap figcaption { font-size: .85em; }
@@ -575,6 +576,8 @@ const ES = {
   'Preparing the true colour of the images in Google Earth Engine…': 'Preparando el color verdadero de las imágenes en Google Earth Engine…',
   'Preparing the map with those colours in Google Earth Engine…': 'Preparando el mapa con esos colores en Google Earth Engine…',
   'Preparing the map of the period in Google Earth Engine…': 'Preparando el mapa del periodo en Google Earth Engine…',
+  'Preparing the pictures of the maps in Google Earth Engine…': 'Preparando las imágenes de los mapas en Google Earth Engine…',
+  'Try again': 'Reintentar',
   'Preparing the map of the classes in Google Earth Engine…': 'Preparando el mapa de las clases en Google Earth Engine…',
   'Preparing the map of the strongest episode in Google Earth Engine…': 'Preparando el mapa del episodio más fuerte en Google Earth Engine…',
   'Preparing the map of the trend of each pixel in Google Earth Engine…': 'Preparando el mapa de la tendencia de cada píxel en Google Earth Engine…',
@@ -621,6 +624,8 @@ const ES = {
   'Looking at the datasets of the GEE Community Catalog…': 'Mirando los conjuntos de datos del GEE Community Catalog…',
   'Looking at the land cover maps of the land cover masks…': 'Mirando los mapas de cubierta del suelo de las máscaras de cubierta…',
   'Reading the parameters of an analysis…': 'Leyendo los parámetros de un análisis…',
+  'Before computing with your project, sign in with your Google account (button «Use my Google account») or leave the project empty to compute with the shared account of MonitorEO.':
+    'Antes de calcular con tu proyecto, inicia sesión con tu cuenta de Google (botón «Usar mi cuenta de Google») o deja el proyecto vacío para calcular con la cuenta compartida de MonitorEO.',
   'Checking the export…': 'Comprobando la exportación…', 'Starting the export to Google Drive…': 'Empezando la exportación a Google Drive…',
   // the questions of confirm()
   'A request is running: stop it and clear the conversation and its results from this page (their files stay in the folder MonitorEO)?':
@@ -724,6 +729,18 @@ const PATTERNS = [
   [/^Searching for oceans and seas named «(.+)»…$/, 'Buscando océanos y mares llamados «$1»…'],
   [/^Searching the Earth Engine data catalog for «(.+)»…$/, 'Buscando «$1» en el catálogo de datos de Earth Engine…'],
   [/^Reading the document «(.+)»…$/, 'Leyendo el documento «$1»…'],
+  [/^Choosing the contents of the report…$/, 'Eligiendo el contenido del informe…'],
+  [/^Searching for burnt areas of EFFIS…$/, 'Buscando áreas quemadas de EFFIS…'],
+  [/^Counting the images of (.+) over the region…$/, 'Contando las imágenes de $1 sobre la región…'],
+  [/^Computing the recovery of (.+) after the disturbance…$/, 'Calculando la recuperación de $1 tras la perturbación…'],
+  [/^Computing the standardized anomalies of (.+)…$/, 'Calculando las anomalías estandarizadas de $1…'],
+  [/^Drawing the control ring around the affected area…$/, 'Dibujando el anillo de control alrededor de la zona afectada…'],
+  [/^Mapping the recovery of (.+) on each pixel…$/, 'Cartografiando la recuperación de $1 en cada píxel…'],
+  [/^Mapping when (.+) changed on each pixel…$/, 'Cartografiando cuándo cambió $1 en cada píxel…'],
+  [/^Language model: (.*)$/s, 'Modelo de lenguaje: $1'],
+  [/^The assistant has failed: (.*)$/s, 'El asistente ha fallado: $1'],
+  [/^The MCP server of MonitorEO could not start again \((.*)\): close the assistant and open it again\.$/s,
+   'El servidor MCP de MonitorEO no ha podido arrancar de nuevo ($1): cierra el asistente y ábrelo otra vez.'],
   [/^Protected areas named «(.+)»$/, 'Espacios protegidos llamados «$1»'],
   [/^Administrative units named «(.+)»$/, 'Unidades administrativas llamadas «$1»'],
   [/^Oceans and seas named «(.+)»$/, 'Océanos y mares llamados «$1»'],
@@ -745,6 +762,8 @@ const PATTERNS = [
     'Este resultado no tiene mapa: no tiene ningún episodio' + (z ? ` (ningún paso con |z| ≥ ${z.replace('.', ',')}).` : '.')],
   [/^This result has no map: that of an episode needs 3 reference years, and an episode within one year\.$/,
    'Este resultado no tiene mapa: el de un episodio necesita 3 años de referencia, y un episodio dentro de un mismo año.'],
+  [/^The maps of the results (.+) were still being prepared and are not in it: create it again when they are ready\.$/,
+   'Los mapas de los resultados $1 aún se estaban preparando y no están en él: créalo de nuevo cuando estén listos.'],
   [/^The map of result (\d+) could not be prepared\.$/, 'No se ha podido preparar el mapa del resultado $1.'],
   [/^No episode: no step with \|z\| ≥ (\S+)$/, 'Ningún episodio: ningún paso con |z| ≥ $1'],
   [/^Steps, the latest first( \(the latest (\d+) of (\d+) steps: all of them in the CSV\))?$/, (m, some, k, n) =>
@@ -1629,6 +1648,27 @@ function legendItems(lg) {
           ...(lg.stretch ? [el('span', {class: 'muted how', text: 'Colours ' + lg.stretch})] : [])];  // how: p1-p99...
 }
 
+// The map of a result is prepared while the assistant answers: until then, and if it could not be prepared (with the
+// button to try again), a line in its card; and a notice in the chat, but when the user stopped it (quiet)
+function clearMapWait(id) { document.querySelectorAll(`[data-mapwait="${id}"]`).forEach(x => x.remove()); }
+function retryButton(id) {
+  const b = el('button', {type: 'button', class: 'logs', text: 'Try again'});
+  b.onclick = async () => {
+    b.disabled = true;
+    try { await api('/api/map/retry', {id}); }  // the event map_pending takes the button away
+    catch (e) { b.disabled = false; notice('That map could not be prepared: ' + e.message, true); }
+  };
+  return b;
+}
+function mapWait(e) {
+  clearMapWait(e.id);
+  const failed = e.type === 'map_failed', card = $('results').querySelector(`article[data-result="${e.id}"]`);
+  const line = (tag, cls) => el(tag, {class: cls, 'data-mapwait': e.id}, failed ? null : el('span', {class: 'spinner', 'aria-hidden': 'true'}),
+                                el('span', {text: e.text}), failed ? retryButton(e.id) : null);
+  if (card) card.querySelector('details').before(line('p', 'muted mapwait'));
+  if (failed && !e.quiet) $('chat').append(line('div', 'notice error mapwait'));
+}
+
 function classMaps(maps) {  // the pictures of the maps of the classes of an area by class: where its hectares are
   return maps.map(m => el('figure', {class: 'classmap'}, el('figcaption', {text: m.title}), el('img', {src: m.image, alt: m.title}),
                           el('div', {class: 'legend classes'}, ...legendItems(m.legend))));
@@ -1819,6 +1859,8 @@ function addMap(e) {  // the newest maps first, as the results
     $('mapsel').insertBefore(el('option', {value: e.id, text: `${e.id}. ${e.title}`}), older || null);
   }
   maps[e.id] = e;
+  // a map that comes after that of a newer result stays in the list, unless the user asked for it (Try again)
+  if (current && e.id < current.id && !e.asked) { swipeOptions(); return; }
   $('mapbox').hidden = false;
   $('mapsel').value = e.id;
   showMap(e.id);
@@ -2321,11 +2363,14 @@ function show(e) {
     running = null;
     $('nres').textContent = $('nres2').textContent = e.id;
     if (e.map) addMap(e);
-  } else if (e.type === 'map') {  // the map of the period of a result over regions
+  } else if (e.type === 'map_pending' || e.type === 'map_failed') mapWait(e);
+  else if (e.type === 'map') {  // the map of the period of a result over regions
+    clearMapWait(e.id);
     addMap(e);
     const card = $('results').querySelector(`article[data-result="${e.id}"]`);
     if (card && !card.querySelector('.tomap')) card.querySelector('details').before(mapButton(e.id));
   } else if (e.type === 'class_maps') {
+    clearMapWait(e.id);
     const card = $('results').querySelector(`article[data-result="${e.id}"]`);
     if (card) {
       card.querySelectorAll('.classmap').forEach(f => f.remove());
@@ -2343,14 +2388,17 @@ function show(e) {
   }
 }
 
+const MAP_EVENTS = new Set(['map', 'map_pending', 'map_failed', 'class_maps']);
 async function follow() {  // the events from nextEvent on, again after a cut (the assistant restarted, the network)
   for (;;) {
     try {
       await stream('/api/events?since=' + nextEvent, null, e => {
         if (e.type === 'ping') return;
         nextEvent = e.seq + 1;
+        // those of the maps, which may come while the user reads the answer, do not move the chat (if it is not at its end)
+        const box = $('chat'), stay = MAP_EVENTS.has(e.type) && box.scrollHeight - box.scrollTop - box.clientHeight > 40;
         show(e);
-        scroll();
+        if (!stay) scroll();
       }, 'GET');
     } catch (e) { /* the assistant is not there: try again */ }
     if (refresh.stale) return;
@@ -2420,6 +2468,8 @@ $('reportDialog').onclose = async () => {
     const div = el('div', {class: 'notice'}, 'Report saved in ', el('code', {text: r.path}),
                    ' and opened in the browser. ');
     if (r.url) div.append(el('a', {href: fileUrl(r.url), target: '_blank', rel: 'noopener', text: 'Open it again'}));
+    if (r.missing && r.missing.length) div.append(el('div', {
+      text: `The maps of the results ${r.missing.join(', ')} were still being prepared and are not in it: create it again when they are ready.`}));
     $('chat').append(div);
     scroll();
   } catch (e) { notice('Report: ' + e.message, true); }

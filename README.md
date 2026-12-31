@@ -97,6 +97,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**; Stop and New request stop it too.
+- **Assistant** (fix): For a crop («the hectares of rice»), the assistant looks first for its class in the land cover maps (CORINE: rice fields, olive groves, vineyards...) and for the months when it is green, and says that the result is the green crop in those fields, not a crop census.
+- **Assistant** (fix): The texts of a computation in progress, of a stop and of some errors were in English in the page in Spanish.
+- **Assistant** (fix): If the connection is cut while a page of the manual is downloaded, the assistant keeps the old page and goes on with the others.
 - **Assistant**: The hectares of each class have the map of their classes, with the breaks in its legend, in the card and in the report, to check that they are those of the reservoir. Its true colour is in Layer.
 - **Assistant** (fix): «How many hectares of water were lost between two years, and has it recovered?» is answered with one result that has every year between, its table, its chart and the maps of the first year, the lowest and the last. It gave a card per year, and left out the lowest.
 - **Assistant**: A key line under the answer has the hectares of the first year, the lowest and the last, and their differences in ha and in %, written by the program from the table. The model gets the hectares too, so that it no longer says that it cannot see them.
