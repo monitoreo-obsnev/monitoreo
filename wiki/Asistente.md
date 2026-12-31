@@ -13,7 +13,7 @@ informe para imprimir o guardar en PDF.
 **El asistente no interpreta los resultados.** Las cifras, gráficas y mapas van directamente a tu pantalla y al
 informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
 describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperación tras una perturbación, los mapas de
-cambios y la superficie por clase (sus episodios, S95, RRT, hectáreas de cada clase y año...) son la excepción: se muestran y van al informe como los demás, y
+cambios, la superficie por clase y la severidad de los incendios (sus episodios, S95, RRT, hectáreas de cada clase y año...) son la excepción: se muestran y van al informe como los demás, y
 al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay (de las anomalías, primero los pasos más
 recientes: si una serie larga no cabe, se quedan fuera los más antiguos y el modelo lo sabe). De los pasos de una serie que solo
 ven una parte de la región, al modelo le llegan el número de imágenes y los satélites, para que responda si un año es
@@ -45,7 +45,7 @@ pensado:
   [Cuenta de Earth Engine](Cuenta-de-Earth-Engine#uso-no-comercial-y-uso-comercial)).
 - **El modelo de lenguaje**, por defecto el de MonitorEO: **Claude Sonnet 5.5**, de Anthropic, a través del servidor
   de MonitorEO (no hace falta cuenta ni clave). Recibe el texto de la conversación (con el de
-  tus documentos) y las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase, y todo ello va a Anthropic, que no lo
+  tus documentos) y las cifras de las anomalías, la recuperación, los mapas de cambios, las superficies por clase y la severidad de los incendios, y todo ello va a Anthropic, que no lo
   usa para entrenar sus modelos ([sus condiciones](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   Si se acaban los créditos de MonitorEO en Anthropic, responde **Gemini 3.8 Flash**, de Google, que con el nivel de
   pago de su API tampoco usa la conversación para mejorar sus productos ([sus condiciones](https://aistudio.google.com/docs/terms)).
@@ -930,6 +930,34 @@ Si la región es un incendio de EFFIS, deja fuera del anillo los demás incendio
 Antes de elegir un periodo, «¿cuántas imágenes de Landsat hay cada verano de los años noventa en el parque?» le hace
 contar las imágenes y las observaciones válidas (`image_count`). Ver
 [Conceptos](Conceptos#recuperación-tras-una-perturbación).
+
+### Lava, un deslizamiento, una inundación o una tala
+
+La **severidad es solo para incendios**: sus clases, y la zona quemada que dibuja, se fijaron para vegetación quemada. Para la
+vegetación que destruyó una colada de lava, un deslizamiento, una inundación, un temporal o una tala, el asistente con un modelo en la
+nube hace esto:
+
+1. Pide el **perímetro** del evento: un archivo (**Subir zona de estudio**) o el código de su activación de
+   [Copernicus EMS](Conceptos#perímetros-oficiales). Si te propone un código, compruébalo antes de decir que sí: otro código es otro evento.
+2. Mide las **hectáreas con un NDVI por encima de un corte, cada año**, dentro del perímetro
+   ([Superficie por clase](#superficie-por-clase)), desde tres años antes o más. Las hectáreas del perímetro son lo que cubrió el evento;
+   las que bajan del corte son la vegetación perdida.
+3. Calcula la [recuperación](#recuperación-tras-una-perturbación) desde la fecha del evento.
+
+**El corte y el año deciden las hectáreas.** En la lava de La Palma de 2021 (un polígono de prueba de unas 1410 ha dibujado a partir de
+las imágenes, no un perímetro oficial; Sentinel-2, mediana de junio a agosto), 1021 ha tenían un NDVI de 0,2 o más el verano anterior a la
+erupción, y 538 ha uno de 0,3 o más. Con 0,2 habían sido entre 721 y 1093 ha en los veranos de 2018 a 2020, y fueron 11 ha en 2022 y
+68 ha en 2026. Por eso, da el corte y compara con varios años, no solo con el último.
+
+**Un rectángulo no es el perímetro.** Sin perímetro, el asistente ofrece un rectángulo, pero su recuperación es sobre todo la del terreno
+de alrededor: en el NDVI mensual hasta 2026, un rectángulo alrededor de esa lava había recuperado el 88,7 % de lo perdido, y el polígono
+de la lava, el 16 %.
+
+**El filtro de agua.** El de cada imagen toma por agua la lava oscura, el barro y las sombras: con Landsat, en ese polígono, dejó datos en
+el 35 % en 2022. El asistente pide en su lugar el agua permanente (96 %; [el filtro de agua](Conceptos#filtros-por-píxel)).
+
+Con los modelos de tu ordenador, que son más pequeños, dilo tú: *"superficie por clase del NDVI en mi zona de estudio lava, cada verano de
+2018 a 2026, con el corte 0,2 y quitando solo el agua permanente"*.
 
 ### Cuándo cambió cada sitio
 
