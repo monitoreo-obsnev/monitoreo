@@ -110,8 +110,29 @@ def _few_years(m):
 def _snow_part(m):
 	return (f"{m['v']} de {_steps(m)} solo tiene una parte de sus días con datos de {_data(m['data'])}, y "
 	        + ('la nieve cambia a lo largo del año: no compares su media con la de un paso completo.' if m['mean'] else
-	           'sus días de nieve salen solo de esa parte'
+	           ('su día de deshielo es el de la nieve vista hasta entonces' if m['melt'] else
+	            'sus días de nieve salen solo de esa parte')
 	           + (': se deja fuera.' if m['out'] else ': no lo leas como un cambio.')))
+
+
+def _cut_season(m):
+	steps = re.sub(rf'({_DAY}) to ({_DAY})', r'\1 a \2', m['steps'])
+	for en, es in ((' and of ', ' y de '), ('(only from ', '(solo desde el '), ('(only until ', '(solo hasta el '),
+	               (' until ', ' hasta el ')):
+		steps = steps.replace(en, es)
+	two = m['them'] == 'them'
+	if m['mean']:
+		what = (f"y la nieve cambia a lo largo del año: no compares {'su' if not two else 'la'} media de {m['mean']} "
+		        f"{'en ellos ' if two else ''}con la de un paso completo")
+	else:
+		what = (f"así que los días de nieve de {m['days']} salen solo de esa parte: " if m['days'] else
+		        f"así que el día de deshielo de {m['melt']} es el de la nieve vista hasta entonces: " if m['melt'] else
+		        f"así que la suma de {m['sum']} es menor que la del paso completo: ") + (
+			('se dejan fuera' if two else 'se deja fuera') if m['out'] else
+			f"no {'los' if two else 'lo'} leas como un {'descenso' if m['sum'] else 'cambio'}")
+	advice = m['advice'].replace('start the period on ', 'empieza el periodo el ').replace(
+		'end the period on ', 'termina el periodo el ').replace(' and ', ' y ')
+	return f"El periodo solo tiene una parte de {steps}, {what}. Para tener{'los completos' if two else 'lo completo'}, {advice}."
 
 
 def _cut(m):
@@ -529,9 +550,15 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           f"dejan las nubes, y los anteriores de {m['old']}, con ellos rellenos, que se hace una vez al año. Su valor "
 	           f"anual puede cambiar alrededor de un {m['p']} %, y el de un mes, más: no leas ahí un cambio pequeño como real."),
 	(rf'(?P<v>.+?) over (?P<steps>{_DAY} to .+?)(?P<more> and others)? has only a part of its days with data of (?P<data>.+), '
-	 r'and (?:(?P<mean>the snow changes along the year: do not compare its mean with that of a whole step\.)|its snow cover '
-	 r'days come only from that part(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',
+	 r'and (?:(?P<mean>the snow changes along the year: do not compare its mean with that of a whole step\.)|(?:its snow cover '
+	 r'days come only from that part|(?P<melt>its snow melt-out day is that of the snow seen until then))'
+	 r'(?:(?P<out>: it is left out\.)|: do not read it as a change\.))',
 	 _snow_part),
+	(rf'The period has only a part of (?P<steps>{_DAY} to .+?\)), (?:and the snow changes along the year: do not compare the mean '
+	 r'of (?P<mean>.+) over (?:them|it) with that of a whole step|so (?:the snow cover days of (?P<days>.+) come only from that '
+	 r'part|the snow melt-out day of (?P<melt>.+) is that of the snow seen until then|'
+	 r'the sum of (?P<sum>.+) is lower than that of the whole step): (?:(?P<out>(?:it is|they are) left out)|do not read '
+	 r'(?:them|it) as a (?:change|decrease)))\. To have (?P<them>them|it) whole, (?P<advice>.+)\.', _cut_season),
 	(rf'The period cuts the first or the last year of (?P<sum>the sum of )?(?P<v>.+) \((?P<steps>{_DAY} to .+?)'
 	 r'(?P<more> and others)?\): do not compare its value with those of whole years(?P<in> \(it is not left out\))?\. Choose '
 	 r'a period of whole years, or a season\.', _cut),

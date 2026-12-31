@@ -529,7 +529,7 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
     que la temporada completa. En el Parque Nacional de Sierra Nevada, el 27 de diciembre de 2026, la temporada 2026-27
     tenía una SCF del 0,7 % (z = -3,47), con solo sus 3 primeros meses. **No se deja fuera** de las anomalías, la
     recuperación, las tendencias ni las comparaciones: un aviso la nombra. Acaba el periodo en la última temporada
-    completa.
+    completa. Lo mismo con una temporada pasada que corta el periodo.
   - Como las demás variables de Landsat, una serie de décadas mezcla Landsat 5 y 7 con 8 y 9, y entre mayo de 2012 y
     marzo de 2013 no hay imágenes.
 
@@ -580,6 +580,15 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     recuperación, las tendencias y las comparaciones de periodos (series y mapas) **la dejan fuera**. En el Parque
     Nacional de Sierra Nevada (MODIS Terra, temporadas de octubre a mayo desde 2000-01), el 27 de diciembre de 2026, la
     temporada 2026-27 daba 2,5 días y convertía una tendencia de -1,36 días por año en una de -1,60.
+  - **Una temporada que corta el periodo**, aunque ya haya terminado: un periodo de 2000-10-01 a 2024-12-31 solo tiene los
+    3 primeros meses de la temporada 2024-25. Se deja fuera del mismo modo, con un aviso que dice en qué día acabar (o
+    empezar) el periodo. En el Parque Nacional de Aigüestortes i Estany de Sant Maurici (MODIS Terra, de octubre a mayo) esos
+    meses tienen 33 días de nieve, frente a los 156 de la temporada completa, y contados como una temporada daban una
+    tendencia de -1,37 días por año en vez de -1,16 sin ellos (-1,22 con el periodo hasta 2025-05-31, que tiene la temporada
+    completa). Al principio, un periodo desde 2001-01-01 solo tiene 5 de los 8 meses
+    de 2000-01, y su tendencia era de -0,83 (p = 0,20) en vez de -1,10 (p = 0,05) sin esa temporada. Si el periodo no
+    tiene ninguna temporada completa, el mapa de una comparación lo dice: para comparar solo unos meses, da una temporada
+    con esos meses.
   - **El primer y el último año cortados por el periodo**: sin temporada, una serie anual de 2000-10-01 a 2025-05-31
     tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Un aviso nombra esos años,
     también con la SCF y las sumas, pero no se dejan fuera: elige años completos, o una temporada.
@@ -627,6 +636,10 @@ mo.time_series({'wdpa_id': 389011}, 'SCD', 'Modis', '2022-02-01', '2022-02-28', 
   cruza el año (`['10-01', '07-31']`) cuenta los días desde el 1 de enero de su primavera (los de antes, 0 o negativos)
   y pertenece al año en que empieza.
 - **Cuidado**:
+  - Una temporada sin su final (no ha terminado, o la corta el final del periodo) tiene el día de la nieve vista hasta
+    entonces: con la temporada de octubre a agosto, el periodo hasta 2024-12-31 daba a 2024-25 el día 364 en Aigüestortes, y
+    2023-24 tuvo el día 145. Se deja fuera de las tendencias, las anomalías, la recuperación y las comparaciones, con un
+    aviso.
   - Es el día de una imagen: puede llegar hasta los días que hay entre dos imágenes sin nubes después del deshielo real
     (Sentinel-2, 5; Landsat, 8 a 16; más con nubes). MODIS, con una imagen al día, lo sigue mejor, pero con píxeles de
     500 m.
@@ -1105,7 +1118,9 @@ no de una parcela. No tienen filtros por píxel.
 - **Sumas incompletas**: cuando los datos empiezan o acaban dentro de un año (o temporada, o mes), o este no ha terminado,
   su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias, las
   comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
-  mayo de 2025 tiene 3 de sus 8 meses. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
+  mayo de 2025 tiene 3 de sus 8 meses. Lo mismo con la primera y la última temporada, mes o 16 días cuando el periodo
+  empieza o acaba dentro (no con una imagen por año, ni si solo falta el final del mes de una imagen mensual: su valor está
+  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
   último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
   temporada.
   En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
