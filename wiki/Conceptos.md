@@ -1749,7 +1749,8 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
   uno se indica por su código del INE, 5 cifras (`'18134'`, Monachil), y se busca por nombre sin Earth Engine, en
   mayúsculas o minúsculas y con o sin tildes: `find_admin_units('monachil', level=3)`,
   `mo_admin_units("monachil", level = 3)`, `monitoreo units monachil --level 3`, el nivel 3 en QGIS y la app, o el
-  asistente. Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
+  asistente. Una búsqueda en el nivel 1 o 2 que no encuentra nada avisa si algún municipio de España tiene ese nombre
+  (*use level 3 (Isla Mayor, 41902)*). Los nombres se repiten (Castejón, Torrent...): cada uno va con su provincia. Las mancomunidades y
   facerías no son municipios, así que no están. Todo resultado de un municipio cita al IGN, y cada municipio de la
   tabla tiene las propiedades `source`, `citation`, `license`, `license_url` y `modifications`, que acompañan a las
   geometrías exportadas desde Earth Engine (el asset también las tiene, con una `description`).

@@ -217,6 +217,30 @@ def closest(text, province=None, limit=5, cutoff=0.75):
 	        for n in near for code, name, pname, region in names[n]][:min(int(limit), 5)]
 
 
+def level_hint(text, level, country=None):
+	"""For a search of TEXT among the administrative units of LEVEL (1 or 2, FAO GAUL), of COUNTRY (ISO3) if given, that
+	found none with it: where the municipalities of Spain that have it are, 'There is a municipality of Spain with that
+	name: use level 3 (Isla Mayor, 41902)', from the index of the package (without Earth Engine); those of that very
+	name or, if none, those that contain it (or the one of that code of the INE). None if there are none, at level 3 or
+	in another country."""
+	if int(level) == LEVEL or (country and str(country).strip().upper() != COUNTRY):
+		return None
+	t = _plain(text)
+	if not t or (t.isdigit() and len(t) != 5):
+		return None
+	rows = [(r, _plain(r[1])) for r in load()['rows']]
+	same = [r for r, name in rows if t in (name, r[0])]
+	found = same or [r for start in (True, False) for r, name in rows if t in name and name.startswith(t) is start]
+	if not found:
+		return None
+	what = 'code' if t.isdigit() else 'name' if same else 'text in its name' if len(found) == 1 else 'text in their names'
+	if len(found) == 1:
+		return f'There is a municipality of Spain with that {what}: use level {LEVEL} ({found[0][1]}, {found[0][0]})'
+	shown = '; '.join(f'{r[1]} ({r[2]}), {r[0]}' for r in found[:3])
+	return (f'There are {len(found)} municipalities of Spain with that {what}: use level {LEVEL} ({shown}'
+	        + ('...)' if len(found) > 3 else ')'))
+
+
 def name_of(code):
 	"""The name of the municipality of the INE code CODE, or None."""
 	return next((r[1] for r in load()['rows'] if r[0] == str(code)), None)

@@ -105,6 +105,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): A search of an administrative unit at level 1 or 2 that finds nothing says when a municipality of Spain has the name, and where: «use level 3 (Isla Mayor, 41902)». It only said to try another spelling, or gave an empty list. In Python, `services.level_hint`.
+- **Command line**: `--scale` and `--resolution`, the size of the pixels in metres, are the same option: every command that had one of them takes both (`compare-map --scale 100`).
+- **Command line**: `figure` says that Earth Engine is drawing the map, which takes from a few seconds to some minutes; it printed nothing until the end.
+- **R package** (fix): A computation without `mo_init()` says to run it first, instead of «Earth Engine client library not initialized».
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The first and the last season that the period cuts, or the one that is not over, are left out of the trends, the anomalies, the recovery, LandTrendr and the comparisons by years also in the means (NDVI, temperature, SCF), with a warning that says which day to start or end the period on, when 5 or more of their days are missing. Before, they were left out only of the sums, the snow cover days and the melt-out day: e.g. the NDVI of May alone counted as that of May to September. The time series keep them, marked, and a single season does not change.
 - **Assistant**: The hectares of each class have the map of their classes, with the breaks in its legend, in the card and in the report, to check that they are those of the reservoir. Its true colour is in Layer.
 - **Assistant** (fix): «How many hectares of water were lost between two years, and has it recovered?» is answered with one result that has every year between, its table, its chart and the maps of the first year, the lowest and the last. It gave a card per year, and left out the lowest.

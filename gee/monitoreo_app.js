@@ -30523,6 +30523,7 @@ var MonitorEO = (function () {
 				'INSPIRE, CC BY 4.0 ign.es). Busca por el nombre, sin importar may\u00fasculas ni tildes, o por el c\u00f3digo del ' +
 				'INE (5 d\u00edgitos, p. ej. 18134).',
 			countryHint: 'Pa\u00eds (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con el otro nivel.',
+			unitAtLevel3: 'Ninguna unidad de este nivel tiene ese texto en su nombre, pero s\u00ed lo tiene en Espa\u00f1a alg\u00fan municipio: usa el nivel 3 (%s).',
 			islandHelp: 'Pulsa en el mapa sobre la isla (de m\u00e1s de 1 km\u00b2).', ramsar: 'Solo sitios Ramsar',
 			mode_sea: 'Mar u oc\u00e9ano (IHO)', seaHint: 'Nombre en ingl\u00e9s, p. ej. Alboran', chooseSea: 'Elige el mar',
 			noSea: 'Ning\u00fan mar con ese nombre: escr\u00edbelo en ingl\u00e9s (Alboran, Biscay, Mediterranean...).',
@@ -31040,6 +31041,7 @@ var MonitorEO = (function () {
 				'units, CC BY 4.0 ign.es). Search by name, whatever the case and accents, or by the code of the INE (5 ' +
 				'digits, e.g. 18134).',
 			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit has that text in its name (accents do not matter): try another spelling or the other level.',
+			unitAtLevel3: 'No unit of this level has that text in its name, but a municipality of Spain has it: use level 3 (%s).',
 			islandHelp: 'Click on the map over the island (of more than 1 km\u00b2).', ramsar: 'Ramsar sites only',
 			mode_sea: 'Sea or ocean (IHO)', seaHint: 'Name in English, e.g. Alboran', chooseSea: 'Choose the sea',
 			noSea: 'No sea with that name: write it in English (Alboran, Biscay, Mediterranean...).',
@@ -32398,8 +32400,27 @@ var MonitorEO = (function () {
 				state.adminNames[code] = p.DISP_EN;
 				return {value: code, label: p.DISP_EN + ' (GAUL ' + code + ')'};
 			});
-			if (!state.adminItems.length) return regionNotice(t('noUnit'), true);
+			if (!state.adminItems.length) return municipal ? regionNotice(t('noUnit'), true) : unitAtLevel3(level);
 			render();
+		});
+	}
+
+	// No unit of LEVEL (1 or 2) has the text searched: the notice says if a municipality of Spain has it
+	// (municipalities.level_hint), at level 3, unless the country given is another one: those of that very name or, if
+	// none, those that contain it (or the one of that code of the INE)
+	function unitAtLevel3(level) {
+		var country = String(state.adminCountry || '').trim().toUpperCase(), text = state.adminText;
+		if ((country && country !== 'ESP') || /^\s*([0-9]{0,4}|[0-9]{6,})\s*$/.test(text)) return regionNotice(t('noUnit'), true);
+		mo.findMunicipalities(text, 4).evaluate(function (fc, error) {
+			if (state.mode !== 'admin' || Number(state.adminLevel) !== Number(level) || state.adminText !== text) return;
+			state.regionNotice = null;
+			var found = error ? [] : fc.features.map(function (f) { return f.properties; });
+			var same = found.filter(function (p) { return String(p.order).charAt(0) === '0'; });  // see findMunicipalities
+			if (same.length) found = same;
+			if (!found.length) return regionNotice(t('noUnit'), true);
+			regionNotice(fmt(t('unitAtLevel3'), found.slice(0, 3).map(function (p) {
+				return p.name + (found.length > 1 ? ' (' + p.province + ')' : '') + ', ' + p.code;
+			}).join('; ') + (found.length > 3 ? '...' : '')), true);
 		});
 	}
 

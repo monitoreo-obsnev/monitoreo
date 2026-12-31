@@ -19,7 +19,8 @@ mo_admin_units(text, level = 1, country = NULL, limit = 20)
 \value{
 A data.frame of the units whose name contains \code{text}, with their code (GAUL1_CODE or GAUL2_CODE, or
   ADMIN3_CODE, the code of the INE of a municipality, for \code{mo_admin()}), names, country (ISO3_CODE) and full
-  name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest.
+  name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest; the
+  message also says when a municipality of Spain, at level 3, has that name.
 }
 \description{
 Administrative units of FAO GAUL 2025, and the municipalities of Spain

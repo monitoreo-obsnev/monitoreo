@@ -51,7 +51,8 @@ by name (below). The oceans are what is left of them out of their seas, and the 
 (a list). Over the open sea only the chlorophyll-a of MODIS (`Chl-a`, sensor `Modis`) has data; the other variables are
 of the land, and their results over a sea carry a warning. A region of more than 100,000 km² (a country, a biome, most
 seas) is a [large area](Concepts#large-areas): it is computed by default on pixels of 1 to 10 km, never finer than those
-of the data; a `--scale` or `--resolution` given is used as given.
+of the data; a `--scale` or `--resolution` given is used as given. They are two names of the same option, the size of the pixels in
+metres: every command that has it takes both.
 
 A watershed of [HydroBASINS](Concepts#regions) (HydroSHEDS) is `'{"basin_at": [-3.6, 37.1], "level": 8}'` (the watershed of that level, 1 coarse to 12 detailed, at a point) or `'{"basin_id": 2080703400}'` (its HYBAS_ID, or a list of one level); with `"upstream": true`, the whole watershed upstream of it (the basin and every basin that drains into it).
 
@@ -359,6 +360,8 @@ For a report or a paper (PNG, PDF or SVG; see [Concepts](Concepts#figures-of-the
 ```bash
 monitoreo figure NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2023-06-01 --end 2023-08-31 --out ndvi.pdf
 ```
+
+Earth Engine takes from a few seconds to some minutes to draw the map: a line says that it is doing it.
 
 ## The colours of the maps
 
