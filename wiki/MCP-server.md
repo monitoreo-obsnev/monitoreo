@@ -459,6 +459,8 @@ has risen. It can go on: *"And by month?"* (monthly `step`) or *"Make me the map
 - *"Hectares of each ecoregion of Sierra Nevada National Park."* (`area_by_class` with `variable: "ECOREGION"`,
   `sensor: "RESOLVE"`, without `breaks` or `trend`: each ecoregion with its biome, and in `by_group` the hectares of
   each biome)
+- *"Hectares of water of the reservoir of La Viñuela each September since 2018."* (`area_by_class` with `variable: "NDWI"`,
+  `sensor: "Sentinel-2"`, `breaks: [0]`, `step: "annual"` and `season: ["09-01", "09-30"]`: [Concepts](Concepts#area-by-class-through-time))
 - *"NDVI of each biome of Spain with MODIS in summer 2023."* (`region_stats` with `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`, without `breaks`)
 - *"Summer LST of 2021 in Granada and in the cropland around it."* (`region_stats` with `zones`

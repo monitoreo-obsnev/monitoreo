@@ -29,7 +29,7 @@ import urllib.request
 from . import __version__, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
-	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
+	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text, used_args
 from .publish import catalog_entry as publish_entry
 
 FOLDER = os.path.join(os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO'), 'informes')
@@ -145,6 +145,12 @@ METHODS = {
 	'area_by_class_breaks': 'The map of the variable (the temporal metric of the images of the period on each pixel) cut '
 	                        'at the breaks (a value equal to a break goes to the class above it), and the true area of '
 	                        'each pixel summed by class over each feature; % of the area with values.',
+	'area_by_class_steps': 'The map of the variable in each step (the temporal metric of the images of each year, season, month or '
+	                       '16 days on each pixel) cut at the breaks, the same in every step (a value equal to a break goes to the '
+	                       'class above it), and the true area of each pixel summed by class over each feature; % of the area with '
+	                       'values in the step. The pixels without data are of no class, so the hectares of a step with many of them '
+	                       'are too low: the steps that see less than 0.8 of what the best one sees, and the incomplete ones, are '
+	                       'marked and left out of the first, lowest, highest and last ones.',
 	'area_by_class_trend': "The trend on each pixel (Mann-Kendall test, see Trend test, and Sen's slope of the yearly "
 	                       'values) in three classes: significant decrease (p-value below alpha, slope below 0), no significant trend, '
 	                       'and significant increase; the true area of each pixel summed by class over each feature; % '
@@ -238,10 +244,11 @@ TABLES = {
 	                           ('p50', 'Median'), ('p75', 'P75'), ('p90', 'P90'), ('p95', 'P95'), ('max', 'Max.'),
 	                           ('n_pixels', 'Pixels'), ('coverage', 'Coverage')]),
 	'download_variables': (('files',), [('file', 'File'), ('images', 'Images'), ('pixel_filters', 'Discarded pixels')]),
-	'area_by_class': (('rows',), [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome'),
+	'area_by_class': (('rows',), [('region', 'Region'), ('date', 'Date'), ('label', 'Class'), ('group_label', 'Biome'),
 	                              ('landcover', 'Land cover'),
 	                              ('value_from', 'From{u}'), ('value_to', 'To{u}'), ('ha', 'Hectares'),
-	                              ('percent', '% of the area with classes'), ('coverage', 'Coverage')]),
+	                              ('percent', '% of the area with classes'), ('coverage', 'Coverage'),
+	                              ('no_data_ha', 'Hectares without data')]),
 	'transect': (('rows',), [('distance_m', 'Distance (m)'), ('value', 'Value{u}'), ('elevation', 'Elevation (m)'),
 	                         ('lon', 'Longitude'), ('lat', 'Latitude')]),
 	'area_by_class_transitions': (('rows',), [('region', 'Region'), ('from_label', 'From'), ('to_label', 'To'),
@@ -537,6 +544,7 @@ def _breaks_title(args, var, period, season, lang):
 
 def item_title(tool, args, result=None):
 	"""The title in English of the result of a call, with its conditions (publish.filtered)."""
+	args = used_args(tool, args, result)
 	title = _item_title(tool, args, result)
 	if title == tool or (result or {}).get('title') == title:  # that of the services has them
 		return title
@@ -720,6 +728,7 @@ def warnings_line(warned, translate=None):
 def item_facts(tool, args, result=None, names=None):
 	"""How a result was computed: [(label, text)] in English."""
 	result = result if isinstance(result, dict) else {}
+	args = used_args(tool, args, result)
 	if tool == 'download_variables':
 		return _recipe_facts(args, result, names)
 	facts = [('Region', region_text(args.get('region'), names or {}))] if tool != 'transect' else []
@@ -769,7 +778,8 @@ def item_facts(tool, args, result=None, names=None):
 	if any(warned):  # days of the period without images of its data (monitoreo.coverage)
 		facts.append(('Warnings', warnings_line(warned)))
 	if tool in ('time_series', 'trend_table', 'compare_series', 'trend_map', 'download_trend', 'timelapse',
-	            'image_count', 'recovery_metrics', 'anomalies') or (tool == 'area_by_class' and args.get('trend')):
+	            'image_count', 'recovery_metrics', 'anomalies') or (tool == 'area_by_class' and (
+			args.get('trend') or args.get('breaks') is not None and args.get('step'))):
 		step = args.get('step') or ('annual' if 'trend' in tool or tool in ('timelapse', 'area_by_class', 'image_count')
 		                            else 'monthly')
 		facts.append(('Step', STEPS.get(step, step)))
@@ -1031,7 +1041,8 @@ def item_facts(tool, args, result=None, names=None):
 		              else method))
 	elif tool == 'area_by_class':
 		kind = ('transitions' if args.get('other_year') else 'landcover') if args.get('landcover') else \
-			'trend' if args.get('trend') else 'classes' if categorical else 'breaks'
+			'trend' if args.get('trend') else 'classes' if categorical and args.get('breaks') is None else \
+			'steps' if args.get('step') else 'breaks'
 		if kind == 'transitions' and isinstance(result.get('changed_ha'), dict):
 			for region, ha in result['changed_ha'].items():
 				label = 'Changed' + (f' ({region})' if len(result['changed_ha']) > 1 else '')
@@ -1166,7 +1177,8 @@ def item_table(tool, result, args=None):
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
-	season = named_season(result, args) if tool in ('time_series', 'image_count', 'anomalies', 'anomalies_episodes') else None
+	season = named_season(result, args) if tool in (
+		'time_series', 'image_count', 'anomalies', 'anomalies_episodes', 'area_by_class') else None
 	if season:  # «2022-23», not the day it starts
 		cols = [(k, 'Season' if k == 'date' else label) for k, label in cols]
 		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]

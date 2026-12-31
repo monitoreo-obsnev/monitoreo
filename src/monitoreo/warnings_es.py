@@ -213,6 +213,12 @@ def _coverage(m):
 	        'de comandos, dice cuántas imágenes hay).')
 
 
+def _cut_areas(m):
+	return (f"Las superficies por clase de {m['steps'].replace(' and others', ' y otros')} son las de una parte del paso solo (el "
+	        'periodo lo corta, o aún no ha terminado): se dejan fuera de las cifras clave. No las compares con las de los pasos '
+	        'completos; un periodo de años completos, o una estación, lo evita.')
+
+
 def _few(m):
 	named = re.sub(r'\(about (\d+)\)', r'(unos \1)', m['named'])
 	named = re.sub(r'; and (\d+) more$', r'; y \1 más', named)
@@ -745,6 +751,8 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'por demasiadas peticiones (HTTP 429). Para calcular sin esperas, usa tu propio proyecto de Google Cloud registrado '
 	           f"en Earth Engine ({m['u']})." + (' En el asistente: pulsa «Usar mi cuenta de Google» y elige tu proyecto de '
 	                                            'Google Cloud en Ajustes.' if m['switch'] else '')),
+	# monitoreo.classes.cut_text: the classes of the steps that are not whole
+	(r'The areas by class of (?P<steps>.+?) are those of a part of the step only .+', _cut_areas),
 	# monitoreo.trends.nothing_text: a map without any significant pixel
 	(r'No pixel has a significant (?P<w>trend|difference) \((?P<asked>.+?)\), of (?P<m>\d+) pixels with a p-value'
 	 r'(?P<s> under random points of the region)?: the map is empty(?P<n>, or nearly)?\. (?:The smallest p-value is about '

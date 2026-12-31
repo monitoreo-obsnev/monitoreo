@@ -15,7 +15,7 @@ MO.chart = (() => {
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
 		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations', 'observations_all',
-		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
+		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage', 'no_data_ha', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
 		'amplitude_after', 'gaps', 'equilibrium']);  // those of the recovery (services.RECOVERY_COLUMNS)
@@ -38,6 +38,7 @@ MO.chart = (() => {
 		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
+		no_data_ha: 'Hectáreas sin datos', low_coverage: 'Ve menos región que los demás pasos (1)',
 		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
 		S95: 'S95', minimum_effect: 'Efecto mínimo', impact: 'Impacto', impact_pct: 'Impacto (%)', impact_mad: 'Impacto (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (años)', tREF: 'tREF', RRT_years: 'RRT (años)', tEQ: 'tEQ', RET_years: 'RET (años)',
@@ -66,6 +67,7 @@ MO.chart = (() => {
 		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
+		no_data_ha: 'Hectares without data', low_coverage: 'Sees less of the region than the other steps (1)',
 		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
 		S95: 'S95', minimum_effect: 'Minimum effect', impact: 'Impact', impact_pct: 'Impact (%)', impact_mad: 'Impact (MAD)',
 		tINF: 'tINF', DIT_years: 'DIT (years)', tREF: 'tREF', RRT_years: 'RRT (years)', tEQ: 'tEQ', RET_years: 'RET (years)',
@@ -77,7 +79,7 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial'];
+	const OPTIONAL = ['n_ratio', 'r1', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial', 'low_coverage'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
@@ -87,7 +89,8 @@ MO.chart = (() => {
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],
 		burn_severity: ['region', 'label', 'class', 'dnbr_min', 'dnbr_max', 'rdnbr_min', 'rdnbr_max', 'ha'],
-		areas: ['region', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
+		areas: ['region', 'date', 'label', 'group_label', 'landcover', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
+			'n_images', 'partial', 'low_coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
 		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
@@ -619,6 +622,7 @@ MO.chart = (() => {
 	// The hectares of each class of a land cover map, of the classes of a variable or of a trend (area_by_class), with
 	// the colours of its chart of Python
 	function areasSpec(rows, result) {
+		if (rows.some((r) => r.date)) return areaStepsSpec(rows, result);
 		const classes = result.classes || [];
 		const labels = classes.map((c) => c.label);
 		// the names of the classes are those of the result (class_labels of the report, e.g. 'Dry' for 'below 0.05')
@@ -646,6 +650,45 @@ MO.chart = (() => {
 						text: {field: 'text', type: 'nominal'}}},
 			],
 		};
+	}
+
+	// The hectares of each class of a variable through time (area_by_class with breaks and a step) of one region, as the chart
+	// of Python: a panel per class (the first 8), each with its own axis from 0, so that a small class (the water of a
+	// reservoir) is seen beside a big one, a dark line over the colour of the class (which may be almost white); hollow points in the steps that see less of the region than the others
+	// (low_coverage) and hollow diamonds in the incomplete ones (partial)
+	const LOW_AREA = L('Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
+		'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.');
+	const MORE_CLASSES = L('The chart shows the first 8 classes; the table has them all.',
+		'El gráfico muestra las 8 primeras clases; la tabla las tiene todas.');
+	function areaStepsSpec(rows, result) {
+		const season = annualSeason(result), annual = result.step === 'annual';
+		const at = (r) => season ? utc(`${seasonYear(r.date, season)}-${season[0]}`) : utc(r.date);
+		const data = rows.map((r) => ({...r, t: at(r), step: stepName(r.date, result)}));
+		const starts = [...new Set(data.map((d) => d.t))].sort((a, b) => a - b);
+		const every = Math.ceil(starts.length / (narrow ? 6 : 14));
+		const ticks = annual ? {values: starts.filter((t, i) => i % every === 0),
+			labelExpr: season ? nameExpr('utcyear(datum.value)') : "utcFormat(datum.value, '%Y')"} : {};
+		const panels = (result.classes || []).slice(0, 8).map((c, i, all) => {
+			const own = data.filter((r) => String(r.class) === String(c.class));
+			const x = {field: 't', type: 'temporal', title: null, scale: {type: 'utc', domain: [starts[0], starts[starts.length - 1]]},
+				axis: Object.assign({labelOverlap: true, labels: i === all.length - 1}, ticks)};
+			const y = {field: 'ha', type: 'quantitative', title: COLUMNS.ha, scale: {zero: true}};
+			const colour = MO.css('--ink-2');
+			const low = own.filter((r) => Number.isFinite(r.ha) && (r.partial || r.low_coverage));
+			return {data: {values: own}, height: 130, width: 'container', title: {text: c.label, fontSize: 12.5, fontWeight: 'normal'},
+				layer: [
+					{mark: {type: 'area', color: `#${c.colour || '6baed6'}`, opacity: 0.75, invalid: 'break-paths-show-domains'}, encoding: {x, y}},
+					{mark: {type: 'line', color: colour, invalid: 'break-paths-show-domains'}, encoding: {x, y}},
+					{mark: {type: 'point', filled: true, size: 40, opacity: 1, color: colour}, encoding: {x, y, tooltip: [
+						{field: 'step', title: season ? SEASON : COLUMNS.date}, {field: 'label', title: COLUMNS.class},
+						{field: 'ha', title: COLUMNS.ha, format: ',.1f'}, {field: 'percent', title: COLUMNS.percent, format: '.1f'},
+						{field: 'coverage', title: COLUMNS.coverage, format: '.0%'},
+						{field: 'no_data_ha', title: COLUMNS.no_data_ha, format: ',.1f'}]}},
+					...(low.length ? [{data: {values: low}, mark: {type: 'point', filled: false, fill: HOLLOW_FILL(), stroke: colour, size: 60,
+						strokeWidth: 1.5, opacity: 1, tooltip: null}, encoding: {x, y, shape: MARK_SHAPE}}] : []),
+				]};
+		});
+		return {vconcat: panels, spacing: 12};
 	}
 
 	// The changes of the broad land covers of one region from a year to another (area_by_class with other_year, its
@@ -885,6 +928,7 @@ MO.chart = (() => {
 	// The feature of each row of an area by class (a function of the row), as the panels of its chart of Python: a new
 	// one where the region changes or a class comes again; those with the same name numbered ('Sierra Nevada (2)')
 	function features(rows) {
+		if (rows.some((r) => r.date)) return (r) => r.region;  // in each step: their names are already numbered
 		const of = new Map(), seen = new Map();
 		let name, labels;
 		rows.forEach((r, i) => {
@@ -989,14 +1033,18 @@ MO.chart = (() => {
 		const allYears = kind === 'doy' ? [...new Set(rows.map(yearOf))].sort() : null;
 		let shownYears = allYears && allYears.length > 1 ? new Set(allYears) : null;
 		// what the hollow points of the chart are, under it, if it has any
-		const note = el('p', {class: 'hint'}, HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL),
+		const inSteps = kind === 'areas' && rows.some((r) => r.date);  // the hectares of each class through time
+		const lowArea = (r) => Number.isFinite(r.ha) && r.low_coverage && !r.partial;
+		const note = el('p', {class: 'hint'}, inSteps ? LOW_AREA : HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL),
 			// by zones: whether their trends differ is not read from the test of each one
-			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] : [];
+			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] :
+				inSteps && (result.classes || []).length > 8 ? [el('p', {class: 'hint'}, MORE_CLASSES)] : [];
 		const draw = async (subset) => {
 			box.replaceChildren();
-			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
+			note.hidden = !(inSteps && subset.some(lowArea) || ['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
 				kind === 'comparison' && subset.length === 1 && (result.yearly || []).some((r) => r.region === subset[0].region && hollow(r)));
-			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial));
+			partialNote.hidden = !(['series', 'doy'].includes(kind) && subset.some(partial) ||
+				inSteps && subset.some((r) => Number.isFinite(r.ha) && r.partial));
 			const room = box.clientWidth || container.clientWidth;
 			narrow = room < 520;
 			titleChars = Math.max(20, Math.floor((room - 60) / 7));

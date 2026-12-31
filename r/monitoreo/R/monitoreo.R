@@ -1931,7 +1931,8 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' observations of each step as bars and the fraction of the region with data (coverage) as a red line on a right axis
 #' from 0 to 1, a panel per region; \code{mo_area_by_class()} the hectares of each class as horizontal bars with the
 #' colour of the class (its attribute classes) and its percent, a panel per region (with \code{other_year}, the 15
-#' largest changes of each region, from one class to another, in the colour of the class they go to);
+#' largest changes of each region, from one class to another, in the colour of the class they go to; with \code{breaks} and
+#' \code{step}, the hectares of each class over time, a panel per class);
 #' \code{mo_burn_severity()} the hectares of each class with the colours of its legend, a panel per region, or, for
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
@@ -2327,12 +2328,85 @@ area_features <- function(region, label) {
   names[n]
 }
 
+# What the hollow circles of the area of each class through time are (charts.LOW_AREA_LABEL of Python)
+low_area_label <- "Hollow: less of the region seen than in the other steps: too few hectares, do not compare"
+
+# The chart of the area of each class through time TS (mo_area_by_class with breaks and step): the hectares of each step, a
+# panel per class with its own axis from 0, a line per region (with one region, a dark line over the colour of the class);
+# hollow circles in the steps that see less of the region, hollow diamonds in the incomplete ones, a gap where a step has no
+# data (area_steps_png of Python).
+plot_area_steps <- function(ts, title, gg, src) {
+  d <- as.data.frame(ts)
+  d$date <- as.Date(d$date)
+  cl <- attr(ts, "classes")
+  season <- attr(ts, "season")
+  marked <- function(k) if (k %in% names(d)) !is.na(d$ha) & !is.na(d[[k]]) & d[[k]] != 0 else rep(FALSE, nrow(d))
+  cut <- marked("partial")
+  low <- marked("low_coverage") & !cut
+  note <- c(if (any(low)) low_area_label, if (any(cut)) partial_label)
+  labels <- unique(as.character(d$label))
+  regions <- unique(as.character(d$region))
+  one <- length(regions) == 1
+  fill <- stats::setNames(rep("#6baed6", length(labels)), labels)
+  if (!is.null(cl) && "colour" %in% names(cl)) {
+    known <- hex_colour(cl$colour[match(labels, as.character(cl$label))])
+    fill[!is.na(known)] <- known[!is.na(known)]
+  }
+  ink <- if (one) "#404040" else rep_len(grDevices::palette()[-1], length(regions))
+  d$label <- factor(as.character(d$label), levels = labels)
+  d$region <- factor(as.character(d$region), levels = regions)
+  d <- d[order(d$region, d$label, d$date), ]
+  cut <- marked("partial")
+  low <- marked("low_coverage") & !cut
+  if (gg) {
+    # a line and an area for each run of steps with data: none across a gap
+    d$run <- interaction(d$region, d$label, cumsum(is.na(d$ha)), drop = TRUE)
+    v <- d[!is.na(d$ha), ]
+    p <- ggplot2::ggplot(v, ggplot2::aes(x = date, y = ha, group = run))
+    if (one) {
+      p <- p + ggplot2::geom_area(ggplot2::aes(fill = label), position = "identity", alpha = 0.6) +
+        ggplot2::scale_fill_manual(values = fill, guide = "none")
+    }
+    p <- p + ggplot2::geom_line(ggplot2::aes(colour = region)) + ggplot2::geom_point(ggplot2::aes(colour = region), size = 1.4) +
+      ggplot2::geom_point(data = d[low, ], ggplot2::aes(colour = region), shape = 21, fill = "white", size = 2.2) +
+      ggplot2::geom_point(data = d[cut, ], ggplot2::aes(colour = region), shape = 23, fill = "white", size = 2.4) +
+      ggplot2::scale_colour_manual(values = stats::setNames(ink, regions), guide = if (one) "none" else "legend") +
+      ggplot2::scale_y_continuous(limits = c(0, NA)) + season_scale(d$date, season) +
+      ggplot2::facet_wrap(~label, ncol = 1, scales = "free_y") +
+      ggplot2::labs(title = title, x = NULL, y = "ha", colour = NULL, caption = wrapped(c(note, src))) +
+      ggplot2::theme_minimal()
+    return(p)
+  }
+  old <- base_panels(labels)
+  on.exit(par(old), add = TRUE)
+  for (l in labels) {
+    r <- d[d$label == l, ]
+    top <- suppressWarnings(max(r$ha, na.rm = TRUE))
+    plot(r$date, r$ha, type = "n", ylim = c(0, if (is.finite(top) && top > 0) top else 1), xlab = "", ylab = "ha",
+         main = if (length(labels) > 1) l else title, xaxt = season_xaxt(season))
+    season_axis(r$date, season)
+    for (k in seq_along(regions)) {
+      here <- as.character(r$region) == regions[k]
+      hollow <- (low | cut)[d$label == l][here]
+      shape <- ifelse(cut[d$label == l][here], 23, 21)
+      colour <- if (one) "#404040" else ink[k]
+      lines(r$date[here], r$ha[here], col = colour)
+      points(r$date[here], r$ha[here], pch = shape, col = colour, bg = ifelse(hollow, "white", if (one) fill[[l]] else colour))
+    }
+    if (!one) legend("topleft", legend = regions, col = ink, lty = 1, bty = "n")
+  }
+  base_title(title, labels)
+  base_source(src, note)
+  invisible(ts)
+}
+
 # The chart of the area of each class TS (mo_area_by_class): the hectares of each class with its colour (the attribute
 # classes: by its class, its label or, for a land cover map, its broad land cover) and its percent (areas_png of Python);
 # with other_year, the 15 largest changes of each region from one class to another, in the colour of the class they
 # go to.
 plot_areas <- function(ts, title, gg, src) {
   d <- as.data.frame(ts)
+  if ("date" %in% names(d)) return(plot_area_steps(ts, title, gg, src))
   cl <- attr(ts, "classes")
   # the colours of the rows of D, by the first of the columns COLS (e.g. class, label, landcover) whose values are
   # the classes or the labels of the attribute classes: the codes of the classes of a map, the broad land covers of
@@ -3012,6 +3086,26 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
   cited(df, res)
 }
 
+# The key figures ITEMS of the area of each class through time (classes.summary of Python) as a data.frame: a row per
+# region and class.
+area_summary <- function(items) {
+  one <- function(x) if (is.null(x)) NA else unlist(x)
+  do.call(rbind, lapply(items, function(i) {
+    out <- data.frame(region = i$region, class = one(i$class), label = i$label, stringsAsFactors = FALSE)
+    for (k in c("first", "lowest", "highest", "last")) {
+      out[[paste0(k, "_date")]] <- as.Date(if (is.null(i[[k]])) NA_character_ else i[[k]]$date)
+      out[[paste0(k, "_step")]] <- as.character(one(i[[k]]$name))
+      out[[paste0(k, "_ha")]] <- as.numeric(one(i[[k]]$ha))
+    }
+    for (k in c("first_last", "first_lowest", "lowest_last")) {
+      out[[paste0(k, "_percent")]] <- as.numeric(one(i$changes[[k]]$percent))
+      out[[paste0(k, "_unsure")]] <- as.logical(one(i$changes[[k]]$unsure))
+    }
+    out$n_steps <- as.integer(i$n_steps)
+    out
+  }))
+}
+
 #' Hectares and percent of each class over each feature of a region
 #'
 #' The area of each class of one of: a land cover map of a year (\code{landcover}, see \code{mo_landcover_maps()}),
@@ -3033,8 +3127,12 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #'   several).
 #' @param breaks the values where to cut the map of the variable, e.g. \code{c(0.2, 0.4, 0.6)}.
 #' @param trend \code{TRUE}: the classes of the trend of the variable on each pixel.
-#' @param step,part,alpha with \code{trend}: the parts of the year (\code{"annual"}, \code{"monthly"} or
-#'   \code{"16-day"}), the part (month 1-12 or 16 days 1-23) and the p-value below which a trend is significant.
+#' @param step with \code{breaks}, the classes through time instead of those of the whole period: \code{"annual"},
+#'   \code{"monthly"} or \code{"16-day"}, a row per region, step and class (with \code{season}, only its dates, e.g. each
+#'   September); \code{temporal} and \code{interannual} cannot be given with it. With \code{trend}, the parts of the year of the
+#'   trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.
+#' @param part,alpha with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a
+#'   trend is significant.
 #' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 #'   \code{mo_trend_table()}).
 #' @param min_years with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).
@@ -3044,7 +3142,14 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #'   warning below 0.9 and no ha without data) with the attributes title, mode, unit, scale, by_landcover (the hectares of
 #'   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
 #'   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
-#'   with its colour (with \code{other_year}, the largest changes).
+#'   with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
+#'   date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
+#'   class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
+#'   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
+#'   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
+#'   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
+#'   ..., \code{TRUE} if the pixels without data could turn the change round, and n_steps, without the steps marked);
+#'   \code{mo_plot()} then draws the hectares over time, a panel per class.
 #' @section References: The result carries its references (with DOI): those of the land cover map and of its table of
 #'   correspondences, or of the formula or algorithm of the variable, of its Earth Engine datasets, of the method
 #'   (Mann-Kendall and Sen for the trend), of the region, of Google Earth Engine and of MonitorEO, and the credits that
@@ -3064,6 +3169,11 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #' attr(x, "changed_ha")
 #' # elevation bands
 #' mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 2000, 2500, 3000))
+#' # the water surface of a reservoir each September (NDWI above 0), and its lowest and highest years
+#' x <- mo_area_by_class(mo_bbox(-4.21, 36.845, -4.13, 36.915), "NDWI", "Sentinel-2", "2018-01-01", "2024-12-31",
+#'                       breaks = 0, step = "annual", season = c("09-01", "09-30"))
+#' attr(x, "summary")
+#' mo_plot(x)
 #' # where the NDVI goes up or down
 #' mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
 #' # the ecoregions of a protected area, and the hectares of each biome
@@ -3073,7 +3183,7 @@ mo_transect <- function(line, variable = NULL, sensor = NULL, start = NULL, end 
 #' @export
 mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NULL, end = NULL, landcover = NULL,
                              year = NULL, breaks = NULL, trend = FALSE, metric = NULL, temporal = "period",
-                             interannual = "mean", step = "annual", part = NULL, alpha = 0.05, test = "mk", season = NULL,
+                             interannual = "mean", step = NULL, part = NULL, alpha = 0.05, test = "mk", season = NULL,
                              quality = NULL, scale = NULL, csv = NULL, chart = NULL, collection = NULL, where = NULL,
                              image = NULL, band = NULL, band_reducer = NULL, band_scale = NULL, band_offset = NULL,
                              unit = NULL, terrain = NULL, categorical = NULL, other_year = NULL, min_years = NULL) {
@@ -3097,6 +3207,11 @@ mo_area_by_class <- function(region, variable = NULL, sensor = NULL, start = NUL
   for (k in c("changed_ha", "unchanged_ha")) if (!is.null(res[[k]])) attr(df, k) <- unlist(res[[k]])
   # the classes with their colours (class, label, colour), the palette of mo_plot() and of the maps
   if (!is.null(res$classes)) attr(df, "classes") <- rows_df(res$classes)
+  if ("date" %in% names(df)) {  # the classes through time (breaks and step)
+    attr(df, "step") <- res$step
+    attr(df, "season") <- named_season(res)  # the season that names its steps, "2022-23"
+    attr(df, "summary") <- area_summary(res$summary)
+  }
   attr(df, "analysis") <- "area_by_class"  # for mo_plot()
   cited(df, res)
 }

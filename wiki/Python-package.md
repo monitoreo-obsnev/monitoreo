@@ -497,7 +497,14 @@ mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31
 # the ecoregions of the park (without breaks or trend): mode 'classes', each with its biome (group, group_label)
 e = mo.area_by_class({'wdpa_id': 389011}, 'ECOREGION', 'RESOLVE', csv='ecoregions.csv', chart='ecoregions.png')
 e['by_group']       # the hectares of each biome in each feature
+# through time (breaks and step): the water of a reservoir each September, a row per step and class, and its key figures
+w = mo.area_by_class({'bbox': [-4.23, 36.84, -4.14, 36.93]}, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31',
+                     season=['09-01', '09-30'], breaks=[0], step='annual', csv='water.csv', chart='water.png')
+w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 127.6, ...}
 ```
+
+Without `step`, the classes with `breaks` are those of the whole period. See [Concepts](Concepts#area-by-class-through-time) for
+the columns `no_data_ha`, `low_coverage` and `partial`, and for an example with its checks.
 
 The classes of a categorical layer are its own, those with area in the region, with their colours; `breaks` and
 `trend` do not go with it.
