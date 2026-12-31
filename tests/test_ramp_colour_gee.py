@@ -60,8 +60,20 @@ def test_the_colours_of_breaks_out_of_the_range_or_without_it():
 	assert classes._ramp_places([0.3], {}) == [0.25, 0.75] and classes._ramp_places([0.3], None) == [0.25, 0.75]
 	unit = {'minp': 0, 'maxp': 1}
 	assert classes._ramp_places([0], unit) == [0, 0.5]  # below the range: its lower end, the water of the NDVI
-	assert classes._ramp_places([0.5, 1.5], unit) == [1 / 6, 0.5, 5 / 6]  # two at the upper end: evenly
-	assert classes._ramp_places([10, 20, 30], {'minp': -90, 'maxp': 90}) == [0.125, 0.375, 0.625, 0.875]
+	assert classes._ramp_places([0.5, 1.5], unit) == pytest.approx([0.25, 0.9, 1])  # two at the upper end: apart
+	assert classes._ramp_places([10, 20, 30], {'minp': -90, 'maxp': 90}) == pytest.approx(
+		[0.2778, 0.5611, 0.6611, 0.8333], abs=1e-4)  # only those of 15 and 25 °C, too near, move, half each
+	assert classes._ramp_places(list(range(10)), {'minp': 0, 'maxp': 9}) == pytest.approx([i / 10 for i in range(11)])
+	many = classes._ramp_places([i / 20 for i in range(1, 20)], unit)
+	assert many == [(i + 0.5) / 20 for i in range(20)]  # they do not fit
+
+
+def test_breaks_near_each_other_keep_the_colours_of_their_values():
+	"""The breaks of water, soil and vegetation gave an orange water and a green soil."""
+	ndvi = catalog.find('NDVI', 'Sentinel-2')
+	water, soil, green = classes.break_colours([-0.1, 0.1], ndvi)
+	rgb = lambda c: [int(c[i:i + 2], 16) for i in (0, 2, 4)]  # noqa: E731
+	assert water == '0000ff' and rgb(soil)[0] > 200 and rgb(green)[1] > max(rgb(green)[0], rgb(green)[2])
 
 
 @pytest.mark.parametrize('sensor', ['Sentinel-2', 'Landsat'])

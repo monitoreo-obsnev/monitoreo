@@ -463,12 +463,14 @@ of the LSWI is absorbed by a thin layer of water, also a turbid one.
 
   The LSWI of June follows the green crop of August in the eight years, also in the drought of 2021 to 2023; the NDWI does not:
   it saw 154 ha of water in 2019 and 201 in 2025, with some 9,000 ha of crop after them. In June the NDVI is below 0.3 in 95 % of the
-  municipality or more, but in 2019 (75 %). In August the LSWI is 0.1 or more in about as many hectares (9,915 in 2025): by then it
-  is the crop, not the flooding. With the default water filter, June of 2024 lost 915 ha of
+  municipality or more, but in 2019 (75 %). In August the LSWI is 0.1 or more in about as many hectares (9,915 in 2025): by then
+  the green crop alone gives a high LSWI, so it no longer says whether there is water under it (there may be). With the default water filter, June of 2024 lost 915 ha of
   LSWI of 0.1 or more.
 - **The limits**: it is one place, and the comparison is between two indices of the same satellite, not with field data nor with
   the declared crop. The break 0.1 was chosen here with 2024 and 2025: check yours with others (0 and 0.2) and with the true
-  colour. Rain on bare soil and other irrigation also raise the LSWI. The weeks of the flooding change with the place and the
+  colour. **The hectares are of flooded or saturated soil**: a wet soil and one under a few centimetres of water
+  reflect a similar shortwave infrared, and it cannot tell them apart (Cavallo et al., 2021, in the winter flooding of the
+  Albufera), so rain on bare soil and other irrigation count too. The weeks of the flooding change with the place and the
   year: look at the monthly LSWI and NDVI first.
 
 ```python
@@ -2854,7 +2856,7 @@ With **breaks** and a **step** (each year, month or 16 days), the hectares of ea
 the whole period: a row per region, step and class, a chart over time (a panel per class, with its own axis from 0) and
 the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them, in %. From a base close to zero
 (less than 1 % of the area of the region) or over 1,000 %, the texts give the change in hectares: from 16.1 to 9,324.8 ha is
-«+9,308.7 ha», not «+57,818 %». The `percent` of the answer is always there.
+«+9,308.7 ha», not «+57,818 %». The `percent` stays in the answer (empty from 0 ha, where there is none).
 Each step is the temporal metric of its own images (the median by default) cut at the breaks, only of the days of the
 **season**, if given; the temporal aggregation and the metric between years are those of a single map, so they do not go with a
 step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say
@@ -2870,12 +2872,13 @@ What to look at before comparing two steps:
   too low; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
 - A step without any data has no hectares, not 0. A line under the table says why: there are no images in it, or none of their
-  pixels is valid (clouds, the pixel filters or the mask). With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
+  pixels is valid (clouds, the pixel filters or the mask); with several regions it cannot tell these two causes apart, since the
+  images are counted over all of them together. With Landsat it also says when Landsat 7 may fill it: e.g. the summer of 2012, between Landsat 5
   and Landsat 8 (`--landsat7-fill`, or `{'landsat7': 'fill'}`).
 
 The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
-one, which are open, reach the ends of the range of the variable (evenly spaced if two would look the same). So an NDVI below 0.3
-is orange, not the blue of the end of the ramp, which is that of the water. The
+one, which are open, reach the ends of the range of the variable (two that would look the same are moved a little apart). So an NDVI
+below 0.3 is orange, not the blue of the end of the ramp, which is that of the water. The
 open-water NDWI of Sentinel-2 and Landsat has colours with a meaning: blue from 0 up, the water, and a neutral tone below.
 
 #### Example: the water surface of a reservoir, year by year

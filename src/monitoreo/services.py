@@ -3876,7 +3876,8 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	       'n_steps': len(steps), 'classes': [{'class': c, 'label': label, 'colour': colours[label]} for c, label, _ in legend]}
 	if partial_steps:
 		out['partial_steps'] = partial_steps
-	empty = classes.empty_steps(rows, step, spec.get('season'), {a for a, _ in coverage.not_filled(spec, steps)})
+	empty = classes.empty_steps(rows, step, spec.get('season'), {a for a, _ in coverage.not_filled(spec, steps)},
+	                            (spec.get('quality') or {}).get('scene_clouds') is not None)
 	if empty:
 		out['empty_steps'] = empty
 	if csv:
@@ -3917,14 +3918,15 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	'changed_ha' and 'unchanged_ha' of each region, and a Sankey diagram of the broad land covers in CHART (of the
 	first feature of the region, named in its title, when it has several); features with the same name are numbered
 	('Sierra Nevada (2)').
-	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of water of a
+	With BREAKS and a STEP ('annual', 'monthly' or '16-day'), the classes through time, e.g. the hectares of the open water of a
 	reservoir each September (NDWI, BREAKS [0], STEP 'annual', SEASON ['09-01', '09-30']): the METRIC of the images of each
 	step of the period (and SEASON) on each pixel, cut at the breaks. The rows have also date (the first day of the step),
 	no_data_ha (the hectares of the region without data in it) and n_images, and partial (1) in those of an incomplete step
 	and low_coverage (1) in those of a step that sees less than 0.8 of what the best step of their region sees;
 	the features with the same name are numbered. The answer has also 'step', 'season', 'summary' (the first, lowest, highest
 	and last step of each class and the changes between them: monitoreo.classes.summary) and 'partial_steps' (those of
-	low_coverage or without data, as in time_series); the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
+	low_coverage or without data, as in time_series) and 'empty_steps' (why those without hectares have none:
+	monitoreo.classes.empty_steps); a change of the summary with small_base starts from almost no hectares: give it in ha, not in %; the summary leaves out the partial and the low_coverage ones; CHART is a line of the hectares per class. PROGRESS(done, total): the steps computed. Without a STEP, a
 	single table of the whole period.
 	With BREAKS or TREND, each row also has coverage: the fraction of the area of the feature (what where and
 	exclude_landcover keep) that has data. Below classes.MIN_COVERAGE a warning says so, since the hectares are only those

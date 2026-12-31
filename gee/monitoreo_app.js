@@ -25159,8 +25159,8 @@ var MonitorEO = (function () {
 	}
 
 	// classes._ramp_places: the place (0 to 1) of each class of BREAKS on the ramp of the entry E: the middle of its values
-	// between minp and maxp, which close the open classes; where two would be almost the same colour (AREA_CONTRAST), or without
-	// a range, the middles of as many equal parts of the ramp
+	// between minp and maxp, which close the open classes; those with almost the same colour are moved apart to AREA_CONTRAST
+	// (apart); without a range, or with too many classes, the middles of as many equal parts of the ramp
 	function rampPlaces(breaks, e) {
 		var n = breaks.length + 1, even = [], lo = (e || {}).minp, hi = (e || {}).maxp;
 		for (var i = 0; i < n; i++) even.push((i + 0.5) / n);
@@ -25169,7 +25169,23 @@ var MonitorEO = (function () {
 		var places = ends.slice(1).map(function (b, j) {
 			return Math.max(0, Math.min(1, ((ends[j] + b) / 2 - lo) / (hi - lo)));
 		});
-		return places.slice(1).every(function (p, j) { return p - places[j] >= AREA_CONTRAST - 1e-9; }) ? places : even;
+		return (n - 1) * AREA_CONTRAST > 1 ? even : apart(places, AREA_CONTRAST);
+	}
+	// classes._apart: the increasing PLACES, each at least GAP over the one before, moved as little as possible (isotonic regression)
+	function apart(places, gap) {
+		var blocks = [], flat = [], top = 1 - (places.length - 1) * gap;
+		places.forEach(function (p, i) {
+			blocks.push([p - i * gap, 1]);
+			for (var k = blocks.length - 1; k > 0 && blocks[k - 1][0] / blocks[k - 1][1] > blocks[k][0] / blocks[k][1]; k--) {
+				var last = blocks.pop();
+				blocks[k - 1][0] += last[0];
+				blocks[k - 1][1] += last[1];
+			}
+		});
+		blocks.forEach(function (b) {
+			for (var j = 0; j < b[1]; j++) flat.push(Math.max(0, Math.min(top, b[0] / b[1])));
+		});
+		return flat.map(function (f, i) { return f + i * gap; });
 	}
 
 	// classes.break_colours: the colour (hex, without #) of each class of BREAKS of the entry E (rampEntry), as its map has them,
@@ -25352,7 +25368,8 @@ var MonitorEO = (function () {
 	}
 
 	// classes.empty_steps and empty_text: why some STEPS of the spec S have no hectares in ROWS (stepAreaRows), those of the same
-	// cause and regions together: [{regions (null: all of them), names, none (no images), fill (Landsat 7 may fill them)}]
+	// cause and regions together: [{regions (null: all of them), names, none (no images), fill (Landsat 7 may fill them),
+	// several (regions: the images are counted over all of them together), scene (counted after the filter of clouds of the scene)}]
 	function emptySteps(rows, steps, step, s) {
 		var e = entryOf(s), may = {}, where = {}, dates = [], all = [], groups = {}, order = [];
 		if (!e.custom && e.col === 'LANDSAT' && !landsat7(s.quality)) fillable(e, steps).forEach(function (st) { may[st[0]] = true; });
@@ -25371,7 +25388,12 @@ var MonitorEO = (function () {
 			if (!groups[k]) order.push(k);
 			(groups[k] = groups[k] || {regions: regions, names: [], none: w.none, fill: !!may[d]}).names.push(stepName(d, step, s.season));
 		});
-		return order.map(function (k) { return groups[k]; });
+		var scene = !e.custom && (s.quality || {}).scene_clouds;
+		return order.map(function (k) {
+			groups[k].several = all.length > 1;
+			groups[k].scene = scene !== undefined && scene !== null && scene !== false;
+			return groups[k];
+		});
 	}
 
 	// classes.rows: [{region, class, label, ..., ha, percent}] of the evaluated FEATURES of classHectares, for CLASSES
@@ -30448,6 +30470,8 @@ var MonitorEO = (function () {
 				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundaci\u00f3n, sin el filtro de agua, junto con el NDVI.',
 			areaEmpty: '%s: sin im\u00e1genes', areaEmptySeason: '%s: sin im\u00e1genes en la temporada',
 			areaEmptyPixels: '%s: ning\u00fan p\u00edxel v\u00e1lido en sus im\u00e1genes (nubes, filtros de p\u00edxeles o m\u00e1scara)', areaEmptyMore: ' y %s m\u00e1s',
+			areaEmptyAny: '%s: ninguna imagen sobre la regi\u00f3n, o ning\u00fan p\u00edxel v\u00e1lido en ellas (nubes, filtros de p\u00edxeles o m\u00e1scara)',
+			areaEmptyScene: ' que pasen el filtro de nubes de la escena',
 			areaEmptyFill: '; la opci\u00f3n de Landsat 7 de los filtros de p\u00edxeles puede rellenarlo',
 			areaKey: '%s: primero %s, m\u00e1s bajo %s, m\u00e1s alto %s, \u00faltimo %s', areaKeyNone: '%s: ning\u00fan paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el m\u00e1s bajo', areaUnsure: 'inseguro: los p\u00edxeles sin datos podr\u00edan darle la vuelta',
@@ -30961,6 +30985,8 @@ var MonitorEO = (function () {
 				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
 			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
 			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
+			areaEmptyAny: '%s: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',
+			areaEmptyScene: ' that pass the filter of the clouds of the scene',
 			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
@@ -33801,9 +33827,9 @@ var MonitorEO = (function () {
 			});
 			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
 				var more = g.names.length - AREA_NAMED;
-				return ui.Label(fmt(t(!g.none ? 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+				return ui.Label(fmt(t(!g.none ? g.several ? 'areaEmptyAny' : 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
 					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
-					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.fill ? t('areaEmptyFill') : ''), SMALL);
+					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.none && g.scene ? t('areaEmptyScene') : '') + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});
 			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
 				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));

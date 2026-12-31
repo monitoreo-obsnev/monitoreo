@@ -120,9 +120,9 @@ MIN_CONTRAST = 0.1  # of the ramp, between two neighbouring classes placed by th
 def _ramp_places(breaks, entry=None):
 	"""The place (0 to 1) of each class of BREAKS on the colour ramp of the catalog ENTRY: the middle of its values between the
 	lowest and the highest of the variable (minp and maxp), which close the open classes (below the first break, from the last
-	one). Not the ends of the ramp for these: an NDVI below 0.3 was the blue of the water, and it is mostly bare soil. Where that
-	would leave two classes with almost the same colour (MIN_CONTRAST), as for a range much wider than the breaks (the LST, -90
-	to 90 °C), or without a range, the middles of as many equal parts of the ramp."""
+	one). Not the ends of the ramp for these: an NDVI below 0.3 was the blue of the water, and it is mostly bare soil. Two classes
+	that would have almost the same colour are moved apart to MIN_CONTRAST, all as little as possible (_apart), so that the others
+	keep the colour of their values. Without a range, or with too many classes for it, the middles of as many equal parts."""
 	n = len(breaks) + 1
 	even = [(i + 0.5) / n for i in range(n)]
 	lo, hi = ((entry or {}).get(k) for k in ('minp', 'maxp'))
@@ -130,7 +130,22 @@ def _ramp_places(breaks, entry=None):
 		return even
 	ends = [min(lo, breaks[0]), *breaks, max(hi, breaks[-1])]
 	places = [max(0.0, min(1.0, ((a + b) / 2 - lo) / (hi - lo))) for a, b in zip(ends, ends[1:])]
-	return places if all(b - a >= MIN_CONTRAST - 1e-9 for a, b in zip(places, places[1:])) else even
+	return even if (n - 1) * MIN_CONTRAST > 1 else _apart(places)
+
+
+def _apart(places, gap=MIN_CONTRAST):
+	"""The increasing PLACES (0 to 1), each at least GAP over the one before, with the least sum of squares of the moves: an
+	isotonic regression of place - i * GAP (pool adjacent violators), kept from 0 to 1."""
+	blocks = []  # [sum, number] of the classes that move together
+	for i, p in enumerate(places):
+		blocks.append([p - i * gap, 1])
+		while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+			total, k = blocks.pop()
+			blocks[-1][0] += total
+			blocks[-1][1] += k
+	top = 1 - (len(places) - 1) * gap
+	flat = [max(0.0, min(top, total / k)) for total, k in blocks for _ in range(k)]
+	return [f + i * gap for i, f in enumerate(flat)]
 
 
 def break_colours(breaks, entry=None, palette=None):
@@ -327,15 +342,16 @@ def change_text(c):
 	return f"{c['ha']:+,.1f} ha" if c['percent'] is None or c.get('small_base') else f"{c['percent']:+.1f}%"
 
 
-def empty_steps(rows, step=None, season=None, fillable=()):
+def empty_steps(rows, step=None, season=None, fillable=(), scene=False):
 	"""The steps of ROWS (step_rows) without any data: [{region, date, name (composite.step_name), n_images, fill}]. Fill: one of
-	FILLABLE (first days), those that the images of Landsat 7 may fill (coverage.fillable)."""
+	FILLABLE (first days), those that the images of Landsat 7 may fill (coverage.fillable). SCENE: the images are counted after a
+	filter of the clouds of the scene (quality scene_clouds), and the steps say it (scene_clouds: True)."""
 	out = {}
 	for r in rows:
 		if r['ha'] is None:
 			out.setdefault((r['region'], r['date']), {
 				'region': r['region'], 'date': r['date'], 'name': composite.step_name(r['date'], step, season),
-				'n_images': r.get('n_images'), 'fill': r['date'] in fillable})
+				'n_images': r.get('n_images'), 'fill': r['date'] in fillable, **({'scene_clouds': True} if scene else {})})
 	return list(out.values())
 
 
@@ -345,17 +361,20 @@ MAX_NAMED = 6  # the steps that a line of empty_text names
 def empty_text(items, n_regions=1, season=None, fill='quality landsat7 "fill"'):
 	"""Why the steps ITEMS (empty_steps) have no hectares, for the lines under the table: [«2012: no images in the season;
 	--landsat7-fill may fill it»], a line for the steps of the same cause and region (without its name if they are N_REGIONS, all
-	of them). FILL: how the tool names the option of Landsat 7."""
+	of them). FILL: how the tool names the option of Landsat 7. The images are counted over all the regions together, so with
+	several it does not say that one of them has images."""
 	where = {}
 	for i in items:
 		where.setdefault((i['date'], i['name'], not i['n_images'], i['fill']), []).append(i['region'])
+	scene = ' that pass the filter of the clouds of the scene' if any(i.get('scene_clouds') for i in items) else ''
 	groups = {}
 	for (_, name, none, may), regions in sorted(where.items()):
 		groups.setdefault((None if len(regions) >= n_regions else ', '.join(regions), none, may), []).append(name)
 	out = []
 	for (regions, none, may), names in groups.items():
 		more = len(names) - MAX_NAMED
-		why = f"no images{' in the season' if season else ''}" if none else \
+		why = f"no images{' in the season' if season else ''}{scene}" if none else \
+			'no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)' if n_regions > 1 else \
 			'no valid pixel in its images (clouds, the pixel filters or the mask)' if len(names) == 1 else \
 			'no valid pixel in their images (clouds, the pixel filters or the mask)'
 		out.append((f'{regions}, ' if regions else '') + ', '.join(names[:MAX_NAMED]) + (f' and {more} more' if more > 0 else '')

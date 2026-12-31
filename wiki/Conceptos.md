@@ -473,11 +473,13 @@ corta del LSWI lo absorbe una lámina fina de agua, aunque sea turbia.
 
   El LSWI de junio sigue al cultivo verde de agosto en los ocho años, también en la sequía de 2021 a 2023; el NDWI no: vio 154 ha
   de agua en 2019 y 201 en 2025, con unas 9000 ha de cultivo después. En junio el NDVI es menor de 0,3 en el 95 % del municipio o
-  más, salvo en 2019 (75 %). En agosto el LSWI es de 0,1 o más en casi las mismas hectáreas (9915 en 2025): entonces es el cultivo,
-  no la inundación. Con el filtro de agua por defecto, junio de 2024 perdía 915 ha de LSWI de 0,1 o más.
+  más, salvo en 2019 (75 %). En agosto el LSWI es de 0,1 o más en casi las mismas hectáreas (9915 en 2025): entonces
+  el cultivo verde basta para dar un LSWI alto, así que ya no dice si hay agua debajo (puede haberla). Con el filtro de agua por defecto, junio de 2024 perdía 915 ha de LSWI de 0,1 o más.
 - **Los límites**: es un solo sitio, y la comparación es entre dos índices del mismo satélite, no con datos de campo ni con el
-  cultivo declarado. El corte 0,1 se eligió aquí con 2024 y 2025: comprueba el tuyo con otros (0 y 0,2) y con el color real. La
-  lluvia sobre el suelo desnudo y otros riegos también suben el LSWI. Las semanas de la inundación cambian con el sitio y el año:
+  cultivo declarado. El corte 0,1 se eligió aquí con 2024 y 2025: comprueba el tuyo con otros (0 y 0,2) y con el color real. **Las
+  hectáreas son de suelo inundado o saturado**: un suelo mojado y otro bajo unos centímetros de agua reflejan un infrarrojo de
+  onda corta parecido, y no los distingue (Cavallo et al., 2021, en la inundación invernal de la Albufera), así que también
+  cuentan la lluvia sobre el suelo desnudo y otros riegos. Las semanas de la inundación cambian con el sitio y el año:
   mira antes el LSWI y el NDVI mensuales.
 
 ```python
@@ -2903,7 +2905,7 @@ Con **cortes** y un **paso** (cada año, mes o 16 días), las hectáreas de cada
 periodo: una fila por región, paso y clase, un gráfico en el tiempo (un panel por clase, con su propio eje desde 0) y las
 **cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos, en %. Desde
 una base casi cero (menos del 1 % de la superficie de la región) o si pasa del 1000 %, los textos dan el cambio en hectáreas: de
-16,1 a 9324,8 ha es «+9308,7 ha», no «+57.818 %». El `percent` de la respuesta está siempre. Cada
+16,1 a 9324,8 ha es «+9308,7 ha», no «+57.818 %». El `percent` sigue en la respuesta (vacío desde 0 ha, donde no lo hay). Cada
 paso es la métrica temporal de sus propias imágenes (por defecto, la mediana) cortada en esos valores, solo de los días de la
 **temporada**, si se da; la agregación temporal y la métrica entre años son las de un solo mapa, así que no van con un paso. En
 la tendencia, el paso es el de la tendencia; un mapa de usos del suelo o una capa categórica no tienen pasos, y las
@@ -2919,11 +2921,12 @@ Qué mirar antes de comparar dos pasos:
   demasiado bajas; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
 - Un paso sin ningún dato no tiene hectáreas, no 0. Una línea bajo la tabla dice por qué: no hay imágenes en él, o ninguno de
-  sus píxeles es válido (nubes, filtros de píxeles o máscara). Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
+  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones no distingue estas dos causas, porque las imágenes se
+  cuentan sobre todas juntas. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
   Landsat 5 y Landsat 8 (`--landsat7-fill`, o `{'landsat7': 'fill'}`).
 
 Los colores de las clases son los del mapa de la variable en el centro de cada clase; la primera y la última, que son
-abiertas, llegan hasta los extremos del rango de la variable (repartidos por igual si dos se vieran iguales). Así, un NDVI menor de
+abiertas, llegan hasta los extremos del rango de la variable (si dos se vieran iguales, se separan un poco). Así, un NDVI menor de
 0,3 es naranja, no el azul del extremo de la escala, que es el del agua. El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
 por debajo.
 

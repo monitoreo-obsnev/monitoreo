@@ -182,10 +182,14 @@ def test_why_a_step_is_empty():
 	assert [(i['region'], i['name'], i['n_images'], i['fill']) for i in items] == [
 		('a', '2012', 0, True), ('b', '2011', 5, False), ('b', '2012', 0, True)]
 	assert classes.empty_text(items, 2, season, '--landsat7-fill') == [
-		'b, 2011: no valid pixel in its images (clouds, the pixel filters or the mask)',
+		'b, 2011: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',  # counted over a and b
 		'2012: no images in the season; --landsat7-fill may fill it']
 	many = [dict(items[0], date=f'{y}-07-15', name=str(y), fill=False) for y in range(1990, 1998)]
 	assert classes.empty_text(many) == ['1990, 1991, 1992, 1993, 1994, 1995 and 2 more: no images']
+	assert classes.empty_text([dict(items[1], region='a')]) == [
+		'2011: no valid pixel in its images (clouds, the pixel filters or the mask)']
+	scene = classes.empty_steps(rows, 'annual', season, (), True)
+	assert classes.empty_text(scene, 2, season)[-1] == '2012: no images in the season that pass the filter of the clouds of the scene'
 	assert classes.empty_steps(rows[:2], 'annual') == [] and classes.empty_text([]) == []
 
 
@@ -383,7 +387,8 @@ def test_the_app_has_the_same_rows_and_key_figures():
 	assert _same([classes.summary(c['marked'], 'annual', SNOW) for c in cases], out['summary'])
 	for c, got in zip(cases, out['empty']):
 		items = classes.empty_steps(c['marked'], 'annual', SNOW)
-		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill']}]
+		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'],
+		                'several': False, 'scene': False}]
 	assert out['old'][1] and not out['old'][2] and not out['old'][3]
 
 

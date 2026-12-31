@@ -180,6 +180,8 @@
 				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI.',
 			areaEmpty: '%s: sin imágenes', areaEmptySeason: '%s: sin imágenes en la temporada',
 			areaEmptyPixels: '%s: ningún píxel válido en sus imágenes (nubes, filtros de píxeles o máscara)', areaEmptyMore: ' y %s más',
+			areaEmptyAny: '%s: ninguna imagen sobre la región, o ningún píxel válido en ellas (nubes, filtros de píxeles o máscara)',
+			areaEmptyScene: ' que pasen el filtro de nubes de la escena',
 			areaEmptyFill: '; la opción de Landsat 7 de los filtros de píxeles puede rellenarlo',
 			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el más bajo', areaUnsure: 'inseguro: los píxeles sin datos podrían darle la vuelta',
@@ -693,6 +695,8 @@
 				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
 			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
 			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
+			areaEmptyAny: '%s: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',
+			areaEmptyScene: ' that pass the filter of the clouds of the scene',
 			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
@@ -3533,9 +3537,9 @@
 			});
 			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
 				var more = g.names.length - AREA_NAMED;
-				return ui.Label(fmt(t(!g.none ? 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+				return ui.Label(fmt(t(!g.none ? g.several ? 'areaEmptyAny' : 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
 					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
-					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.fill ? t('areaEmptyFill') : ''), SMALL);
+					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.none && g.scene ? t('areaEmptyScene') : '') + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});
 			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
 				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
