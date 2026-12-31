@@ -1149,6 +1149,11 @@ no de una parcela. No tienen filtros por píxel.
   año al que le falta un mes tampoco se calcula, 4.3.3). El primer año de los datos (MODIS empieza en febrero de 2000) sigue la regla de [los
   huecos](#los-huecos-dentro-de-una-colección): una media lo conserva si tiene al menos el 80 % de sus días. Un solo año no cambia: sus
   días se eligen a propósito. Para usar los meses que ya hay de este año, da una temporada con esos meses, que compara los mismos de cada año.
+- <a id="temporadas-incompletas"></a>**Temporadas incompletas**: lo mismo con la primera y la última temporada cuando el periodo las corta, o cuando la
+  temporada no ha terminado: con una temporada de mayo a septiembre, un periodo que acaba el 31 de mayo solo tiene el mayo de ese año, cuyo NDVI o
+  temperatura no es el de la temporada. Se deja fuera **en todas las métricas**, con un aviso que dice en qué día empezar o acabar el periodo.
+  Una media conserva la temporada si le faltan menos de 5 días y tiene al menos el 80 % de ellos; una suma, los días de nieve y el [día de
+  deshielo](#smod-día-de-deshielo) tienen su propia regla, más arriba. Una sola temporada no cambia. Los meses y los 16 días de una media no tienen esta regla.
   En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
   hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
   algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan

@@ -1360,7 +1360,7 @@ def _sensor_of(spec, sensor=None):
 
 def _warn_partial_sums(spec, step, metric):
 	"""Warn of the steps of STEP whose total (METRIC: a sum, or the snow cover days), or mean SCF, has data in only a part
-	of their days, and of the years cut by the period (coverage.partial_sums). The first days of the steps that the
+	of their days, and of the years or seasons cut by the period (coverage.partial_sums). The first days of the steps that the
 	warnings name, whose points the charts draw as hollow diamonds (coverage.mark_partial)."""
 	named = []
 	if step != 'daily':  # (the days with images need Earth Engine)
@@ -1370,7 +1370,7 @@ def _warn_partial_sums(spec, step, metric):
 
 def _left_out(spec, step, metric):
 	"""The first days of the steps of STEP whose total (METRIC: a sum, or the snow cover days) has data in only a part of
-	their days, and of the years without a season that are not whole, in any METRIC, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
+	their days, and of the years or seasons that are not whole, in any METRIC, with the warning that they are left out, and the other warnings of coverage.partial_sums."""
 	if step == 'daily':  # (the days with images need Earth Engine)
 		return set()
 	return {a for a, _ in coverage.partial_sums(spec, timeseries.bins(spec, step), metric, left_out=True, step=step)}
@@ -4927,7 +4927,8 @@ def _whole(spec, temporal):
 	else:
 		step = 'annual' if season else None
 		if not composite.is_days(metric) and not composite.is_melt(metric):
-			coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
+			if coverage.is_sum(metric) or coverage._is_scf(spec, metric):  # the other means only by years or seasons
+				coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
 			return spec
 		steps = [(a.isoformat(), b.isoformat()) for a, b in composite.spans(spec['period'], season)]
 	period = coverage.whole_period(dict(spec, metric=metric), steps, step)

@@ -898,7 +898,7 @@ def last_image(args):
 
 
 # the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period, a summer
-# against another, nor the anomalies, which go up to today and leave out a last year that is not over, or warn of it: see unfinished)
+# against another, nor the anomalies, which go up to today and leave out a last year or season that is not over: coverage.partial_sums)
 OPEN_SERIES = ('time_series', 'trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map',
                'export_time_series_to_drive')
 YEARLY = ('trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map')  # those by years without a step
@@ -1011,10 +1011,10 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	"""(FIRST, LAST) day of a period without the seasons that it cuts, for the mean of its years (period_statistic): from
 	2018 to 2022, the winter (December to February) of 2017-18 has only January and February, and that of 2022-23 only
 	December, and each would weigh as a whole winter (or add less in a sum). Without a SEASON, the years cut are left
-	out too, as in the results (coverage.cut_years); a METRIC that does not add up (animation.TOTALS) keeps a year without fewer
+	out too, as in the results (coverage.cut_years); a METRIC that does not add up (animation.TOTALS) keeps a year, or a season, without fewer
 	than coverage.CUT_DAYS days. The years that have not ended are cut too. The period as it is, if it has no complete one."""
 	from . import animation
-	few = dt.timedelta(days=0 if season or str(metric).strip().lower() in animation.TOTALS else coverage.CUT_DAYS - 1)
+	few = dt.timedelta(days=0 if composite.is_melt(metric) or str(metric).strip().lower() in animation.TOTALS else coverage.CUT_DAYS - 1)
 	today = today or dt.date.today()
 	start, end = dt.date.fromisoformat(first[:10]), dt.date.fromisoformat(last[:10])
 	wide = (dt.date(start.year - 1, 1, 1), dt.date(end.year + 1, 12, 31))

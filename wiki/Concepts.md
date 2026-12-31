@@ -1129,6 +1129,11 @@ region, not of a plot. They have no pixel filters.
   without one of its months has no value either, 4.3.3). The first year of the data (MODIS starts in February 2000) has the rule of [the
   gaps](#the-gaps-inside-a-collection): a mean keeps it with 80 % of its days or more. A single year does not change: its days are
   chosen on purpose. To use the months of this year that there are, give a season with those months, which compares the same ones of each year.
+- <a id="incomplete-seasons"></a>**Incomplete seasons**: the same for the first and the last season when the period cuts them, or when the season is not
+  over: with a season from May to September, a period that ends on 31 May has only the May of that year, whose NDVI or temperature is
+  not that of the season. It is left out **in every metric**, with a warning that says which day to start or end the period on. A mean
+  keeps a season without fewer than 5 of its days, if it has 80 % of them or more; a sum, the snow cover days and the [melt-out day](#smod-snow-melt-out-day)
+  have their own rule, above. A single season does not change. The months and the 16 days of a mean do not have this rule.
   In a **time series** the value stays, marked: the charts draw it as a **hollow diamond** (or a hollow bar) with a note
   that says not to compare it, and its row of the CSV has `partial` 1 (the column is there only if a step has it; the CSV exported to Google Drive does not have it: its warning names
   the steps). E.g.
