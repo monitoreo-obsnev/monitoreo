@@ -26,9 +26,10 @@ CASES = [('NDVI', 'Landsat', ['1984-01-01', '2024-12-31'], None, f'{FIRST} and {
          ('NDVI', 'Landsat', ['1990-01-01', '2020-12-31'], ['06-01', '08-15'], None),  # no summer has those days
          ('NDVI', 'Landsat', ['1990-01-01', '2020-12-31'], ['06-01', '09-30'], FIRST),
          ('NDVI', 'Landsat', ['1990-10-01', '2020-04-30'], ['12-01', '02-28'], SECOND),  # across the new year
-         ('NDSI', 'Landsat', ['2001-01-01', '2001-12-31'], None, None),  # the snow only leaves out some of 2002
-         ('NDSI', 'Landsat', ['1984-01-01', '2024-12-31'], None, '2002-03-01 to 2002-05-16'),
-         ('ALBEDO', 'Landsat', ['2002-01-01', '2002-12-31'], None, '2002-03-01 to 2002-05-16'),
+         ('NDSI', 'Landsat', ['2001-01-01', '2001-12-31'], None, FIRST),  # the snow keeps them, maybe with the stripes
+         ('NDSI', 'Landsat', ['2001-12-01', '2002-02-28'], None, SECOND),  # before the first flag of USGS
+         ('ALBEDO', 'Landsat', ['1984-01-01', '2024-12-31'], None, f'{FIRST} and {SECOND}'),
+         ('SCD', 'Landsat', ['2002-05-01', '2003-12-31'], None, None),
          ('NDVI', 'Modis', ['2001-01-01', '2002-12-31'], None, None),
          ('NDVI', 'Sentinel-2', ['2018-01-01', '2020-12-31'], None, None)]
 
@@ -46,10 +47,10 @@ def test_the_days_left_out(index, sensor, period, season, days):
 		assert text is None
 		return
 	some = index in sensors.KEEP_SATURATED
-	assert text.startswith(f"{'Some' if some else 'Many'} images of Landsat 5 of {days} are faulty")
-	assert ('they are all left out' in text) != some
+	assert text.startswith(f"{'Some' if some else 'All the'} images of Landsat 5 of {days} {'may have' if some else 'are left out'}")
+	assert ('take the values of those days with care' in text) == some
 	es = warnings_es.spanish(text)
-	assert days.replace(' to ', ' a ').replace(' and ', ' y ') in es and ' left out' not in es
+	assert days.replace(' to ', ' a ').replace(' and ', ' y ') in es and 'left out' not in es
 
 
 def test_the_check_of_the_period_gives_it_once():
@@ -58,13 +59,13 @@ def test_the_check_of_the_period_gives_it_once():
 	with coverage.collect() as notes, pytest.warns(coverage.FaultyScenesWarning):
 		for _ in range(2):
 			coverage.check(spec, catalog.find('NDVI', 'Landsat'))
-	assert len([w for w in notes.warnings if 'are faulty' in w]) == 1
+	assert len([w for w in notes.warnings if ' images of Landsat 5 of ' in w]) == 1
 
 
 def test_a_condition_says_whose_it_is():
 	with coverage.collect() as notes, coverage.labelled('where, the condition on NDVI (Landsat): '):
 		_warned(*CASES[0][:4])
-	assert warnings_es.spanish(notes.warnings[0]).startswith('where, la condición sobre NDVI (Landsat): Muchas imágenes')
+	assert warnings_es.spanish(notes.warnings[0]).startswith('where, la condición sobre NDVI (Landsat): Todas las imágenes')
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
@@ -82,7 +83,7 @@ process.stdout.write(JSON.stringify(input.map(function (c) {
 	var s = {ref: c[0], period: c[1], season: c[2], quality: {}};
 	MonitorEO.resetNotes();
 	MonitorEO.checkPeriod(s, '2026-12-31');
-	var found = MonitorEO.notes().warnings.filter(function (w) { return / are faulty, /.test(w); });
+	var found = MonitorEO.notes().warnings.filter(function (w) { return / images of Landsat 5 of /.test(w); });
 	return found.length > 1 ? found : found[0] || null;
 })));"""
 	given = [[catalog.find(i, s)['ref'], p, season] for i, s, p, season, _ in CASES]

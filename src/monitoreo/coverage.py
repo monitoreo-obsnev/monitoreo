@@ -1644,27 +1644,27 @@ def landsat7_warning(spec, entry):
 
 
 def faulty_warning(spec, entry):
-	"""The warning that the period of SPEC (with its season) of the variable of Landsat ENTRY has days whose scenes of
-	Landsat 5 are left out, as its shutter is in the images (sensors.FAULTY; of the snow and the albedo, only some of them:
-	sensors.FAULTY_SNOW and those that USGS flags): noted for the answer of the call and given as a Python warning
+	"""The warning that the period of SPEC (with its season) of the variable of Landsat ENTRY has days of sensors.FAULTY,
+	whose scenes of Landsat 5 are left out, as its shutter is in the images; the snow and the albedo keep most of them
+	(all but those of sensors.FAULTY_SNOW and those that USGS flags), and their warning says so: noted for the answer of the call and given as a Python warning
 	(FaultyScenesWarning), once in a call; None if it has none of them."""
 	from . import composite, sensors
 	if entry is None or entry.get('col') != LANDSAT or entry.get('static') or not spec.get('period'):
 		return None
-	some = entry['index'] in sensors.KEEP_SATURATED
-	(days,) = ([sensors.FAULTY_FLAGGED] if some else sensors.FAULTY.values())
+	(days,) = sensors.FAULTY.values()
 	wins = composite.windows(spec['period'], spec.get('season'))
 	days = [d for d in days if any(a.isoformat() < d[1] and b.isoformat() > d[0] for _, a, b in wins)]
 	if not days:
 		return None
 	named = join([f'{a} to {(dt.date.fromisoformat(z) - dt.timedelta(days=1)).isoformat()}' for a, z in days])
-	left = ('those that USGS flags and those of 2002-04-05 are left out. Others of that spring, and of August to October 2001, '
-	        'may still have the stripes: take those months with care.' if some else
-	        'they are all left out. Those days only have the images of Landsat 7, so a step with them has fewer images and may '
-	        'have less data: look at its number of images and its coverage.')
-	return _warn(f"{'Some' if some else 'Many'} images of Landsat 5 of {named} are faulty, with the shutter of its calibration in "
-	             'them as two bands of dark stripes (https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies): '
-	             f'{left}', FaultyScenesWarning)
+	stripes = ('the shutter of its calibration in them, as two bands of dark stripes '
+	           '(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)')
+	return _warn(f'Some images of Landsat 5 of {named} may have {stripes}. The variables of the snow and the albedo need every '
+	             'date, so they only leave out those that USGS flags (March to May 2002) and those of 2002-04-05: take the values '
+	             'of those days with care.' if entry['index'] in sensors.KEEP_SATURATED else
+	             f'All the images of Landsat 5 of {named} are left out, also the good ones (not in the variables of the snow nor in '
+	             f'the albedo): many of them have {stripes}. Those days only have the images of Landsat 7, so a step with them has '
+	             'fewer images and may have less data: look at its number of images and its coverage.', FaultyScenesWarning)
 
 
 def filled_warning(spec, found, step=None):

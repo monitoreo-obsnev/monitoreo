@@ -593,7 +593,6 @@ var MonitorEO = (function () {
 	var FAULTY = {'LANDSAT/LT05/C02/T1_L2': [['2001-08-21', '2001-10-19'], ['2002-01-29', '2002-05-01']]};
 	var FAULTY_SNOW = {'LANDSAT/LT05/C02/T1_L2': [['2002-04-05', '2002-04-06']]};
 	var FAULTY_FLAG = ['SENSOR_ANOMALIES', 'SHUTTER_INTRUSION'];
-	var FAULTY_FLAGGED = [['2002-03-01', '2002-05-17']];  // the days of the scenes with the flag, for faultyWarning
 	var KEEP_SATURATED = ['NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'];
 	var LANDSAT = [  // collection, bands, last date
 		['LANDSAT/LT05/C02/T1_L2', LANDSAT_57, null],
@@ -2303,23 +2302,23 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.faulty_warning: the warning that the period of the spec S of a variable of Landsat has days whose scenes of
-	// Landsat 5 are left out, as its shutter is in the images (FAULTY; of the snow and the albedo, only some); or null
+	// Landsat 5 are left out, as its shutter is in the images (FAULTY; the snow and the albedo keep most of them); or null
 	function faultyWarning(s) {
 		var e = entryOf(s);
 		if (e.custom || e.col !== 'LANDSAT' || e.static || !s.period) return null;
-		var some = KEEP_SATURATED.indexOf(e.index) >= 0, wins = windows(s.period, s.season);
-		var days = (some ? FAULTY_FLAGGED : FAULTY['LANDSAT/LT05/C02/T1_L2']).filter(function (d) {
+		var wins = windows(s.period, s.season), days = FAULTY['LANDSAT/LT05/C02/T1_L2'].filter(function (d) {
 			return wins.some(function (w) { return iso(w[1]) < d[1] && iso(w[2]) > d[0]; });
 		});
 		if (!days.length) return null;
-		return noteWarning((some ? 'Some' : 'Many') + ' images of Landsat 5 of ' + days.map(function (d) {
-			return d[0] + ' to ' + iso(addDays(date(d[1]), -1));
-		}).join(' and ') + ' are faulty, with the shutter of its calibration in them as two bands of dark stripes ' +
-			'(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies): ' + (some ?
-			'those that USGS flags and those of 2002-04-05 are left out. Others of that spring, and of August to October 2001, ' +
-			'may still have the stripes: take those months with care.' :
-			'they are all left out. Those days only have the images of Landsat 7, so a step with them has fewer images and may ' +
-			'have less data: look at its number of images and its coverage.'));
+		var named = days.map(function (d) { return d[0] + ' to ' + iso(addDays(date(d[1]), -1)); }).join(' and ');
+		var stripes = 'the shutter of its calibration in them, as two bands of dark stripes ' +
+			'(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)';
+		return noteWarning(KEEP_SATURATED.indexOf(e.index) >= 0 ? 'Some images of Landsat 5 of ' + named + ' may have ' + stripes +
+			'. The variables of the snow and the albedo need every date, so they only leave out those that USGS flags (March to ' +
+			'May 2002) and those of 2002-04-05: take the values of those days with care.' :
+			'All the images of Landsat 5 of ' + named + ' are left out, also the good ones (not in the variables of the snow nor in ' +
+			'the albedo): many of them have ' + stripes + '. Those days only have the images of Landsat 7, so a step with them has ' +
+			'fewer images and may have less data: look at its number of images and its coverage.');
 	}
 
 	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
