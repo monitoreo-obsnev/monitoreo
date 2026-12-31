@@ -482,6 +482,20 @@ class NoParametersWarning(UserWarning):
 	to it, so that the report cannot say its variable, its unit nor its data."""
 
 
+def used_args(tool, args, result=None):
+	"""ARGS of a call of TOOL without the step that the older versions saved with an area by class of breaks and did not use
+	(theirs is of the whole period, monitoreo.parameters.AREA_STEPS): when its RESULT (its rows, or its CSV) has no dates."""
+	if tool != 'area_by_class' or not args or args.get('trend') or not args.get('step'):
+		return args
+	result = result if isinstance(result, dict) else {}
+	rows, path = result.get('rows'), result.get('csv')
+	if isinstance(rows, list) and rows and isinstance(rows[0], dict):
+		columns = set(rows[0])
+	else:
+		columns = _columns(os.path.expanduser(path)) if isinstance(path, str) and os.path.isfile(os.path.expanduser(path)) else set()
+	return {k: v for k, v in args.items() if k != 'step'} if columns and 'date' not in columns else args
+
+
 def _saved_call(path):
 	"""The call of the file PATH by the parameters that its tool saved next to it (<file>.parameters.json, see
 	monitoreo.parameters), as _logged_call: {tool, args, result}, with what of the result the parameters give (unit,
@@ -503,6 +517,8 @@ def _saved_call(path):
 		warnings.warn(NoParametersWarning(f'{name}: {os.path.basename(saved)} is not used: {e}'), stacklevel=2)
 		return None
 	tool, args = p['analysis'], p['parameters']
+	if tool == 'area_by_class' and not args.get('trend') and parameters._before(p.get('monitoreo'), parameters.AREA_STEPS):
+		args = {k: v for k, v in args.items() if k != 'step'}  # saved but not used (used_args), also if PATH is its chart
 	return {'tool': tool, 'args': args, 'result': _result_of(tool, args, path)}
 
 
@@ -635,6 +651,7 @@ def _items(spec, base, folders, log):
 			item['png_given'] = True
 		item['result'] = res
 		item['tool'], item['args'] = services_call(item.get('tool'), dict(item.get('args') or {}))
+		item['args'] = used_args(item['tool'], item['args'], res)
 		yield item
 
 

@@ -658,6 +658,8 @@ MO.chart = (() => {
 	// (low_coverage) and hollow diamonds in the incomplete ones (partial)
 	const LOW_AREA = L('Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
 		'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.');
+	const MORE_CLASSES = L('The chart shows the first 8 classes; the table has them all.',
+		'El gráfico muestra las 8 primeras clases; la tabla las tiene todas.');
 	function areaStepsSpec(rows, result) {
 		const season = annualSeason(result), annual = result.step === 'annual';
 		const at = (r) => season ? utc(`${seasonYear(r.date, season)}-${season[0]}`) : utc(r.date);
@@ -1035,7 +1037,8 @@ MO.chart = (() => {
 		const lowArea = (r) => Number.isFinite(r.ha) && r.low_coverage && !r.partial;
 		const note = el('p', {class: 'hint'}, inSteps ? LOW_AREA : HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL),
 			// by zones: whether their trends differ is not read from the test of each one
-			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] : [];
+			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] :
+				inSteps && (result.classes || []).length > 8 ? [el('p', {class: 'hint'}, MORE_CLASSES)] : [];
 		const draw = async (subset) => {
 			box.replaceChildren();
 			note.hidden = !(inSteps && subset.some(lowArea) || ['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||

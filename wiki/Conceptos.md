@@ -2803,7 +2803,9 @@ herramientas lo dicen.
 Qué mirar antes de comparar dos pasos:
 
 - **Hectáreas sin datos** (`no_data_ha`): las nubes, sombras y bandas quitadas en ese paso. Pueden ser de cualquier clase. Un
-  cambio al que podrían dar la vuelta, si todas fueran de esa clase, se marca como *no seguro*.
+  cambio al que podrían dar la vuelta, si todas fueran de esa clase, se marca como *no seguro*. También cuentan los
+  píxeles que nunca tienen datos (el mar, en una variable de tierra), porque la tabla no los distingue de las nubes: dibuja la
+  región sin ellos o todos los cambios podrán salir como *no seguros*.
 - **Cobertura baja** (`low_coverage`: 1): el paso ve menos del 80 % de lo que ve el mejor paso de la región. Sus hectáreas son
   demasiado bajas; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.

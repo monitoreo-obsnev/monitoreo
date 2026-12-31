@@ -29,7 +29,7 @@ import urllib.request
 from . import __version__, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
-	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
+	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text, used_args
 from .publish import catalog_entry as publish_entry
 
 FOLDER = os.path.join(os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO'), 'informes')
@@ -544,6 +544,7 @@ def _breaks_title(args, var, period, season, lang):
 
 def item_title(tool, args, result=None):
 	"""The title in English of the result of a call, with its conditions (publish.filtered)."""
+	args = used_args(tool, args, result)
 	title = _item_title(tool, args, result)
 	if title == tool or (result or {}).get('title') == title:  # that of the services has them
 		return title
@@ -727,6 +728,7 @@ def warnings_line(warned, translate=None):
 def item_facts(tool, args, result=None, names=None):
 	"""How a result was computed: [(label, text)] in English."""
 	result = result if isinstance(result, dict) else {}
+	args = used_args(tool, args, result)
 	if tool == 'download_variables':
 		return _recipe_facts(args, result, names)
 	facts = [('Region', region_text(args.get('region'), names or {}))] if tool != 'transect' else []

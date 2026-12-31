@@ -127,7 +127,7 @@ def with_defaults(sig, args, kwargs, defaults=None):
 	"""ARGS and KWARGS of a call to a function of signature SIG (with variable and metric) with the metric and the step
 	not given, or given as None, chosen: those of a variable with an only metric (only_metric: SCF mean, SCD days, SMOD
 	melt...) and, for the snow melt-out day and the variables with one image per year (is_yearly: GPP, NPP), the step
-	annual; else, where given as None, DEFAULTS (a
+	annual (not that of area_by_class without trend, whose step None is the whole period); else, where given as None, DEFAULTS (a
 	dictionary, default those of SIG). So the default metric and step of a tool never refuse such a variable."""
 	params = sig.parameters
 	if 'metric' not in params or 'variable' not in params:
@@ -142,6 +142,8 @@ def with_defaults(sig, args, kwargs, defaults=None):
 	only = only_metric(a.get('variable'), a.get('sensor'), a.get('collection') or source.get('collection'))
 	if a.get('metric') is None and (only or 'metric' in a):
 		a['metric'] = only or defaults.get('metric')
+	if 'breaks' in params and not a.get('trend'):  # area_by_class: without a step, the classes of the whole period
+		step = False
 	yearly = step and (composite.is_melt(a.get('metric')) or is_yearly(
 		a.get('variable'), a.get('sensor'), a.get('collection') or source.get('collection')))
 	if yearly or step and 'step' in a:
@@ -3709,9 +3711,9 @@ def unit_text_of(unit):
 STEPS_OF_AREAS = ('annual', 'monthly', '16-day')
 
 
-def _check_area_step(mode, step, temporal):
+def _check_area_step(mode, step, temporal, interannual=None):
 	"""ValueError (before Earth Engine) if the classes of MODE (classes.mode_of, not a trend) do not take STEP, or not with the
-	aggregation TEMPORAL of the map."""
+	aggregation TEMPORAL of the map or its metric between the years, INTERANNUAL."""
 	if not step:
 		return
 	if mode == 'landcover':
@@ -3724,6 +3726,9 @@ def _check_area_step(mode, step, temporal):
 	if temporal not in (None, '', 'period'):
 		raise ValueError(f"temporal '{temporal}' gives one map of all the years, and step '{step}' a map of each step: give one of "
 		                 'them (with step, metric is that of the images of each step)')
+	if interannual not in (None, '', 'mean'):
+		raise ValueError(f"interannual '{interannual}' is the metric between the years of a single map, and step '{step}' gives a map of "
+		                 'each step: leave it out')
 
 
 def _class_image(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period', interannual='mean',
@@ -3817,9 +3822,11 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	rows = classes.step_rows(steps, by_step, legend, variables.step_counts(spec, geom, steps))
 	# as the steps of a time series: a row per region and step, with its hectares with data as the value
 	n = len(legend)
-	series = [{'region': g[0]['region'], 'date': g[0]['date'], 'coverage': g[0]['coverage'] or 0, 'n_images': g[0]['n_images'],
+	names = [name for name, _ in by_step[0]] if by_step else []  # those of the region, also repeated: 'name' has them numbered
+	series = [{'region': names[i // (n * len(steps))], 'name': g[0]['region'], 'date': g[0]['date'],
+	           'coverage': g[0]['coverage'] or 0, 'n_images': g[0]['n_images'],
 	           'value': None if g[0]['ha'] is None else sum(r['ha'] for r in g)}
-	          for g in (rows[i:i + n] for i in range(0, len(rows), n))]
+	          for i, g in ((i, rows[i:i + n]) for i in range(0, len(rows), n))]
 	marked = coverage.mark_partial(spec, series, steps, partial)
 	_, partial_steps = _seen_in_part(spec, marked, step, None, None, regions, left_out=False, steps=steps, scale=res)
 	cut = [s for s in classes.cut_steps(steps, step, spec['period'], spec.get('season')) if s[0] not in partial]
@@ -3827,12 +3834,12 @@ def _areas_by_step(region, variable, sensor, start, end, metric, season, quality
 	                        spec.get('season'))
 	if text:
 		coverage._warn(text)
-	not_whole = {(r['region'], r['date']) for r in marked if r.get('partial')} | {
-		(r['region'], r['date']) for r in series if r['date'] in {a for a, _ in cut} and r['value'] is not None}
-	seen_less = {(p['region'], p['step']) for p in partial_steps} - {(r['region'], r['date']) for r in series if r['value'] is None}
+	not_whole = {(r['name'], r['date']) for r in marked if r.get('partial')} | {
+		(r['name'], r['date']) for r in series if r['date'] in {a for a, _ in cut} and r['value'] is not None}
+	seen_less = {(p['region'], p['step']) for p in partial_steps} - {(r['name'], r['date']) for r in series if r['value'] is None}
 	for r in rows:
 		r.update({k: 1 for k, those in (('partial', not_whole), ('low_coverage', seen_less)) if (r['region'], r['date']) in those})
-	_few_pixels([{'region': r['region'], 'date': r['date'], 'n_pixels': (r['value'] or 0) * 1e4 / res ** 2} for r in series], spec,
+	_few_pixels([{'region': r['name'], 'date': r['date'], 'n_pixels': (r['value'] or 0) * 1e4 / res ** 2} for r in series], spec,
 	            res)
 	title = f'Area of each class of {_title(spec)} | {step} {metric}'
 	out = {'rows': rows, 'mode': 'breaks', 'step': step, **_own_season(spec), 'scale': res, 'unit': unit, 'title': title,
@@ -3897,11 +3904,14 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	mode = classes.mode_of(landcover, breaks, trend, klass)
 	step = step or None
 	if mode != 'trend':  # an option that the classes do not take is an error, never ignored
-		_check_area_step(mode, step, temporal)
-		given = [k for k, v in (('part', part), ('min_years', min_years)) if v not in (None, '')]
+		_check_area_step(mode, step, temporal, interannual)
+		given = [k for k, v in (('part', part), ('min_years', min_years)) if v not in (None, '')] + [
+			k for k, v, usual in (('alpha', alpha, 0.05), ('test', test, 'mk')) if v not in (None, '', usual)]
 		if given:
 			raise ValueError(f"{' and '.join(given)}: only for the classes of the trend (trend)"
 			                 + ('; for a part of the year, give a season' if 'part' in given and mode == 'breaks' else ''))
+	if mode != 'landcover' and year not in (None, ''):
+		raise ValueError('year is for the classes of a land cover map (landcover): for a variable, give start and end')
 	if mode == 'landcover' and (variable or sensor or source.get('collection') or source.get('image')):
 		raise ValueError('a land cover map has its own classes: give landcover and year, without a variable nor sensor')
 	if other_year not in (None, ''):

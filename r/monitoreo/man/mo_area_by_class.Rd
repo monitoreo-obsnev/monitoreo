@@ -88,7 +88,7 @@ Engine may have added images since), gives an R warning, as those days may have 
 
 \item{step}{with \code{breaks}, the classes through time instead of those of the whole period: \code{"annual"},
 \code{"monthly"} or \code{"16-day"}, a row per region, step and class (with \code{season}, only its dates, e.g. each
-September); \code{temporal} and \code{interannual} are then not used. With \code{trend}, the parts of the year of the
+September); \code{temporal} and \code{interannual} cannot be given with it. With \code{trend}, the parts of the year of the
 trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.}
 
 \item{part, alpha}{with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a

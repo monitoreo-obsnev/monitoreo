@@ -2755,7 +2755,9 @@ so.
 What to look at before comparing two steps:
 
 - **Hectares without data** (`no_data_ha`): the clouds, shadows and stripes left out in that step. They may be of any class. A
-  change that they could turn round, if all of them were of that class, is marked as *not sure*.
+  change that they could turn round, if all of them were of that class, is marked as *not sure*. The
+  pixels that never have data count too (the sea, in a variable of the land), as the table cannot tell them from the clouds:
+  draw the region without them, or every change may be *not sure*.
 - **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees. Its hectares are
   too low; it is drawn hollow and left out of the key figures.
 - **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.

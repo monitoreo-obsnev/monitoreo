@@ -300,12 +300,13 @@ def step_rows(steps, by_step, classes, images=None):
 	return sorted(out, key=lambda r: (order[r['region']], r['date']))  # (stable: the classes in their order)
 
 
-def change(a, b, least=0.0):
+def change(a, b):
 	"""The change of the hectares of a class from the step A to B (rows): {ha, percent (of those of A; None if they are 0),
-	unsure}. Unsure: the pixels without data in one of them, beyond the LEAST that every step has (the sea, a permanent mask),
-	could turn its sign round if they were all of that class."""
+	unsure}. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
+	never have data (the sea in a variable of the land) count too, since the hectares do not tell them from the clouds: the region
+	should leave them out."""
 	d = b['ha'] - a['ha']
-	hidden = {k: max(0.0, (r.get('no_data_ha') or 0.0) - least) for k, r in (('a', a), ('b', b))}
+	hidden = {k: r.get('no_data_ha') or 0.0 for k, r in (('a', a), ('b', b))}
 	unsure = hidden['a'] >= d if d > 0 else hidden['b'] >= -d if d < 0 else max(hidden.values()) > 0
 	return {'ha': d, 'percent': 100 * d / a['ha'] if a['ha'] else None, 'unsure': bool(unsure)}
 
@@ -333,9 +334,8 @@ def summary(rows, step=None, season=None):
 			low, high = min(used, key=lambda r: r['ha']), max(used, key=lambda r: r['ha'])
 			item.update(first=one(first), lowest=one(low), highest=one(high), last=one(last))
 			if len(used) > 1:
-				least = min(r['no_data_ha'] or 0.0 for r in used)
-				item['changes'] = {'first_last': change(first, last, least), 'first_lowest': change(first, low, least),
-				                   'lowest_last': change(low, last, least)}
+				item['changes'] = {'first_last': change(first, last), 'first_lowest': change(first, low),
+				                   'lowest_last': change(low, last)}
 		out.append(item)
 	return out
 

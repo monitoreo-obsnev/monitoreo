@@ -3129,7 +3129,7 @@ area_summary <- function(items) {
 #' @param trend \code{TRUE}: the classes of the trend of the variable on each pixel.
 #' @param step with \code{breaks}, the classes through time instead of those of the whole period: \code{"annual"},
 #'   \code{"monthly"} or \code{"16-day"}, a row per region, step and class (with \code{season}, only its dates, e.g. each
-#'   September); \code{temporal} and \code{interannual} are then not used. With \code{trend}, the parts of the year of the
+#'   September); \code{temporal} and \code{interannual} cannot be given with it. With \code{trend}, the parts of the year of the
 #'   trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.
 #' @param part,alpha with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a
 #'   trend is significant.

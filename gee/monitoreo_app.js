@@ -25202,8 +25202,8 @@ var MonitorEO = (function () {
 
 	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
 	// changes between them, without those marked partial or low_coverage
-	function areaChange(a, b, least) {
-		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return Math.max(0, (r.no_data_ha || 0) - (least || 0)); });
+	function areaChange(a, b) {
+		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return r.no_data_ha || 0; });
 		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
 			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
 	}
@@ -25232,9 +25232,8 @@ var MonitorEO = (function () {
 			item.highest = one(high);
 			item.last = one(last);
 			if (used.length > 1) {
-				var least = Math.min.apply(null, used.map(function (r) { return r.no_data_ha || 0; }));
-				item.changes = {first_last: areaChange(first, last, least), first_lowest: areaChange(first, low, least),
-					lowest_last: areaChange(low, last, least)};
+				item.changes = {first_last: areaChange(first, last), first_lowest: areaChange(first, low),
+					lowest_last: areaChange(low, last)};
 			}
 			return item;
 		});
@@ -32463,8 +32462,10 @@ var MonitorEO = (function () {
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
 		if (e.metric) state.mapMetric = state.stepMetric = state.trendMetric = state.animMetric = e.metric;
+		if (e.static) state.areaStep = 'none';  // a fixed layer: a table of the whole period, without its select
 		if (oneAYear(e)) {  // the snow melt-out day, the GPP and the NPP: one value per year (composite.check_step)
 			state.step = state.trendStep = state.animStep = state.recoveryStep = 'annual';
+			if (state.areaStep !== 'none') state.areaStep = 'annual';
 			if (state.temporal !== 'period' && state.temporal !== 'annual') state.temporal = 'period';
 		}
 		render();
@@ -33482,7 +33483,7 @@ var MonitorEO = (function () {
 					return message('the classes of ' + e.index + ' (' + e.sensor + ') are its own (a categorical layer, ' +
 						'of class codes): give no breaks', true);
 				}
-				if (state.areaStep !== 'none') return areasByStep(e);
+				if (state.areaStep !== 'none' && !e.static) return areasByStep(e);
 				var cuts = mo.checkBreaks(state.areaBreaks);
 				var s = specOf(null, state.mapMetric);
 				s.temporal = state.temporal;

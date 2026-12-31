@@ -89,11 +89,27 @@ def test_the_water_of_each_september(reservoir, tmp_path):
 	({'variable': 'ECOREGION', 'sensor': 'RESOLVE'}, 'categorical layer'),
 	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'step': 'weekly'}, 'unknown step weekly'),
 	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'temporal': 'annual'}, "temporal 'annual' gives one map"),
+	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'interannual': 'max'}, "interannual 'max'"),
+	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'alpha': 0.01}, 'alpha: only for the classes of the trend'),
+	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'test': 'tfpw'}, 'test: only for the classes of the trend'),
+	({'variable': 'NDWI', 'sensor': 'Sentinel-2', 'breaks': [0], 'year': 2020}, 'year is for the classes of a land cover map'),
 	({'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [1000]}, 'area by class in steps')])
 def test_a_step_is_used_or_refused(kw, words):
 	"""Never ignored, as it was with breaks (the same table of the whole period, in silence)."""
 	with pytest.raises(ValueError, match=words):
 		services.area_by_class(REGION, start='2018-01-01', end='2023-12-31', **{'step': 'annual', **kw})
+
+
+@pytest.mark.parametrize('variable, sensor, metric', [('NPP', 'Modis', None), ('GPP', 'Modis', None), ('SMOD', 'Modis', 'melt')])
+def test_a_yearly_variable_without_step_is_the_whole_period(variable, sensor, metric):
+	"""The step annual of the variables with a value per year (with_defaults) is not that of their classes without a step."""
+	import inspect
+	sig = inspect.signature(services.area_by_class)
+	base = {'region': REGION, 'variable': variable, 'sensor': sensor, 'breaks': [100]}
+	call = sig.bind(*(got := services.with_defaults(sig, (), base))[0], **got[1]).arguments
+	assert call.get('step') is None and call.get('metric') == metric
+	call = sig.bind(*(got := services.with_defaults(sig, (), dict(base, trend=True)))[0], **got[1]).arguments
+	assert call['step'] == 'annual'
 
 
 def test_the_step_of_the_trend_is_annual_and_that_of_the_breaks_none(monkeypatch):
@@ -134,7 +150,7 @@ def test_a_change_that_the_clouds_could_turn_round():
 	row = lambda ha, hidden: {'ha': ha, 'no_data_ha': hidden}  # noqa: E731
 	assert classes.change(row(300, 0), row(200, 20)) == {'ha': -100, 'percent': pytest.approx(-100 / 3), 'unsure': False}
 	assert classes.change(row(300, 0), row(200, 150))['unsure']  # the 150 ha not seen could all be water
-	assert not classes.change(row(300, 160), row(200, 150), least=145)['unsure']  # the sea, without data in every step
+	assert classes.change(row(300, 160), row(200, 150))['unsure']  # also where every step lacks the same: it may be the clouds
 	assert classes.change(row(200, 150), row(300, 0))['unsure'] and not classes.change(row(200, 0), row(300, 150))['unsure']
 	assert classes.change(row(0, 0), row(5, 0))['percent'] is None  # from 0: the hectares, not a percent
 
@@ -202,6 +218,37 @@ def test_its_readme_and_its_report(reservoir, tmp_path):
 	assert 'Date' in labels and 'Hectares without data' in labels and len(body) == 12
 	facts = dict(report.item_facts('area_by_class', CALL, res))
 	assert facts['Method'] == report.METHODS['area_by_class_steps'] and 'Step' in facts
+
+
+def test_the_step_that_an_older_version_did_not_use_is_not_in_its_report(reservoir, tmp_path):
+	table = tmp_path / 'old.csv'
+	table.write_text('region,class,label,value_from,value_to,ha,percent\nextent,1,below 0,,0,700,70\n', encoding='utf-8')
+	for result in ({'csv': str(table)}, {'rows': [{'region': 'extent', 'class': 1, 'label': 'below 0', 'ha': 700.0}]}):
+		assert 'step' not in publish.used_args('area_by_class', CALL, result)
+		facts = dict(report.item_facts('area_by_class', CALL, result))
+		assert facts['Method'] == report.METHODS['area_by_class_breaks'] and 'Step' not in facts
+		assert 'each year' not in report.item_title('area_by_class', CALL, result)
+	res = services.area_by_class(csv=str(tmp_path / 'w.csv'), **CALL)
+	assert publish.used_args('area_by_class', CALL, res) == publish.used_args('area_by_class', CALL, {'csv': res['csv']}) == CALL
+	for version, kept in (('0.3.172', False), (__version__, True)):  # the parameters next to it, also of its chart
+		png = tmp_path / f'{version}.png'
+		png.write_bytes(b'')
+		parameters_file = parameters.path_of(str(png))
+		with open(parameters_file, 'w', encoding='utf-8') as f:
+			json.dump({'monitoreo': version, 'analysis': 'area_by_class', 'parameters': CALL}, f)
+		assert ('step' in publish._saved_call(str(png))['args']) is kept
+
+
+def test_two_features_with_the_same_name_do_not_share_their_images(reservoir, monkeypatch):
+	one = classes.hectares_steps
+	monkeypatch.setattr(classes, 'hectares_steps', lambda *a, **k: [[('Baza', by) for _, by in s * 2] for s in one(*a, **k)])
+	asked = []
+	monkeypatch.setattr(services.variables, 'satellites', lambda spec, region, items: asked.extend(items))
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore')
+		res = services.area_by_class(**CALL)
+	assert {p['region'] for p in res['partial_steps']} == {'Baza', 'Baza (2)'} and asked == []
+	assert {r['region'] for r in res['rows'] if r.get('low_coverage')} == {'Baza', 'Baza (2)'}
 
 
 @node
@@ -294,7 +341,15 @@ textbox(function (w) { return w.opts.value === '08-31'; }).opts.onChange('09-30'
 selectWith('breaks').opts.onChange('breaks');
 var steps = selectWith('none');
 out.steps = steps.opts.items.map(function (i) { return i.value; });
-steps.opts.onChange('annual');
+steps.opts.onChange('monthly');  // then a variable with a value per year and a fixed layer, and back
+function variable(ref) {
+	selectWith('all').opts.onChange('all');
+	selectWith(ref).opts.onChange(ref);
+	var w = selectWith('none');
+	return w ? w.opts.value : null;
+}
+out.after = [variable(input.yearly), variable(input.fixed), variable(input.ref)];
+selectWith('none').opts.onChange('annual');
 field(input.placeholder).opts.onChange('0');
 var asked = 0;
 answer = function () {  // first the images of each step, then the hectares of its classes
@@ -331,11 +386,13 @@ def test_the_panel_of_the_app():
 	script = PANEL[:PANEL.index('var out = {};')].replace("} : answer;\n", "} : typeof answer === 'function' ? answer() : answer;\n") \
 		+ PANEL_STEPS
 	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': {}, 'ref': ref,
+	        'yearly': catalog.find('NPP', 'Modis')['ref'], 'fixed': catalog.find('ELEVATION', 'Copernicus')['ref'],
 	        'water': list(WATER.values()), 'placeholder': 'e.g. 1500, 2000 or 0,1; 0,2', 'season': _season()}
 	run = subprocess.run(['node', '-e', script, FOLDER], input=json.dumps(data), capture_output=True, text=True, timeout=120)
 	assert run.returncode == 0, run.stderr[-3000:]
 	out = json.loads(run.stdout)
 	assert out['steps'] == ['none', 'annual', 'monthly', '16-day']
+	assert out['after'] == ['annual', None, 'none']  # never a step that the variable has not
 	charted = [c for c in out['charts'] if c['type'] == 'AreaChart']
 	assert [(c['options']['title'], c['rows'], c['options']['vAxis']['viewWindow']['min']) for c in charted] == [
 		('below 0', 6, 0), ('0 or more', 6, 0)]  # a chart per class, every step, from 0
