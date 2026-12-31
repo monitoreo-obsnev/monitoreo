@@ -3573,10 +3573,29 @@ var MonitorEO = (function () {
 		return out;
 	}
 
+	// The letters with accents, after the one that each has without them (its NFKD, without the marks), for unaccented
+	var ACCENTED = ('AÀÁÂÃÄÅĀĂĄǍǞǠǺȀȂȦḀẠẢẤẦẨẪẬẮẰẲẴẶ BḂḄḆ CÇĆĈĊČḈ DĎḊḌḎḐḒ EÈÉÊËĒĔĖĘĚȄȆȨḔḖḘḚḜẸẺẼẾỀỂỄỆ FḞ GĜĞĠĢǦǴḠ HĤȞḢḤḦḨḪ ' +
+		'IÌÍÎÏĨĪĬĮİǏȈȊḬḮỈỊ JĴ KĶǨḰḲḴ LĹĻĽĿḶḸḺḼ MḾṀṂ NÑŃŅŇǸṄṆṈṊ OÒÓÔÕÖŌŎŐƠǑǪǬȌȎȪȬȮȰṌṎṐṒỌỎỐỒỔỖỘỚỜỞỠỢ PṔṖ RŔŖŘȐȒṘṚṜṞ ' +
+		'SŚŜŞŠȘṠṢṤṦṨ TŢŤȚṪṬṮṰ UÙÚÛÜŨŪŬŮŰŲƯǓǕǗǙǛȔȖṲṴṶṸṺỤỦỨỪỬỮỰ VṼṾ WŴẀẂẄẆẈ XẊẌ YÝŶŸȲẎỲỴỶỸ ZŹŻŽẐẒẔ ' +
+		'aªàáâãäåāăąǎǟǡǻȁȃȧḁạảấầẩẫậắằẳẵặ bḃḅḇ cçćĉċčḉ dďḋḍḏḑḓ eèéêëēĕėęěȅȇȩḕḗḙḛḝẹẻẽếềểễệ fḟ gĝğġģǧǵḡ hĥȟḣḥḧḩḫẖ ' +
+		'iìíîïĩīĭįǐȉȋḭḯỉị jĵǰ kķǩḱḳḵ lĺļľŀḷḹḻḽ mḿṁṃ nñńņňǹṅṇṉṋ oºòóôõöōŏőơǒǫǭȍȏȫȭȯȱṍṏṑṓọỏốồổỗộớờởỡợ pṕṗ rŕŗřȑȓṙṛṝṟ ' +
+		'sśŝşšſșṡṣṥṧṩẛ tţťțṫṭṯṱẗ uùúûüũūŭůűųưǔǖǘǚǜȕȗṳṵṷṹṻụủứừửữự vṽṿ wŵẁẃẅẇẉẘ xẋẍ yýÿŷȳẏẙỳỵỷỹ zźżžẑẓẕ').split(' ');
+
+	// TEXT (string) with its accents apart, as marks to take out (its NFKD). The scripts of the Code Editor have no
+	// String.normalize, though the published app has it: there, the letters of ACCENTED without their accents
+	function unaccented(text) {
+		if (text.normalize) return text.normalize('NFKD');
+		return text.replace(/[^\x00-\x7f]/g, function (c) {
+			if (/\s/.test(c)) return ' ';  // e.g. the space that does not break, of a text pasted
+			var of = ACCENTED.filter(function (letters) { return letters.indexOf(c) > 0; })[0];
+			return of ? of.charAt(0) : c;
+		});
+	}
+
 	// categorical._plain: TEXT in lower case without accents, to search the names
 	function plainText(text) {
 		var s = String(text).toLowerCase();
-		return s.normalize ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : s;
+		return (s.normalize ? s.normalize('NFD') : unaccented(s)).replace(/[\u0300-\u036f]/g, '');
 	}
 
 	// categorical.find: the classes of E (layerClasses) with every word of TEXT at the start of a word of their code,
@@ -4613,8 +4632,8 @@ var MonitorEO = (function () {
 	// space: the property search of the table of the municipalities (MUNICIPALITIES), so that they are found on the
 	// server whatever the case and accents
 	function municipalityPlain(text) {
-		var s = String(text === null || text === undefined ? '' : text).replace(/[\u2019\u2018\u02bc\u00b4]/g, "'")
-			.normalize('NFKD').replace(/[^\x00-\x7f]/g, '');
+		var s = unaccented(String(text === null || text === undefined ? '' : text).replace(/[\u2019\u2018\u02bc\u00b4]/g, "'"))
+			.replace(/[^\x00-\x7f]/g, '');
 		return s.toLowerCase().replace(/[\/\-]/g, ' ').split(/[\s\x1c-\x1f]+/).filter(Boolean).join(' ');
 	}
 
@@ -4673,8 +4692,8 @@ var MonitorEO = (function () {
 	// other sign that is not a letter, a digit or "'" as a space, its words separated by one space ('Balearic (Iberian
 	// Sea)' is 'balearic iberian sea'): the property search of the table of the seas (SEAS)
 	function seaPlain(text) {
-		var s = String(text === null || text === undefined ? '' : text).replace(/[\u2019\u2018\u02bc\u00b4]/g, "'")
-			.normalize('NFKD').replace(/[^\x00-\x7f]/g, '');
+		var s = unaccented(String(text === null || text === undefined ? '' : text).replace(/[\u2019\u2018\u02bc\u00b4]/g, "'"))
+			.replace(/[^\x00-\x7f]/g, '');
 		return s.toLowerCase().replace(/[^a-z0-9']+/g, ' ').split(' ').filter(Boolean).join(' ');
 	}
 
@@ -5914,7 +5933,7 @@ var MonitorEO = (function () {
 	// each) or the keywords (1), those with most words first; the collections of images with data in the years FIRST
 	// to LAST (the images, fixed layers without dates, whatever their dates); at most LIMIT
 	function catalogLow(text) {
-		return String(text || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+		return unaccented(String(text || '')).replace(/[\u0300-\u036f]/g, '').toLowerCase()
 			.replace(/[^a-z0-9.\-_/]+/g, ' ').trim();
 	}
 

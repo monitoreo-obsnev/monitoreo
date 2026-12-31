@@ -85,6 +85,15 @@ function attempt(f) {
 function chain(f) { log = []; f(); return log.slice(); }
 var out = {};
 out.plain = input.names.map(mo.municipalityPlain);
+// in the Code Editor, whose strings have no normalize: these searches never ended there
+var normalize = String.prototype.normalize;
+delete String.prototype.normalize;
+out.editor = input.names.map(mo.municipalityPlain);
+out.seas = input.seas.map(mo.seaPlain);
+out.searched = ['Índice de vegetación', 'évapotranspiration'].map(function (t) {
+	return attempt(function () { return mo.searchCatalog(t, null, null, 5).length; });
+});
+String.prototype.normalize = normalize;
 out.codes = input.codes.map(function (v) { return attempt(function () { return mo.municipalityCodes(v); }); });
 out.regions = input.specs.map(function (v) { return chain(function () { mo.municipalityRegion(v); }); });
 out.admin = [chain(function () { mo.adminRegion(3, '18134'); }), chain(function () { mo.adminRegion('3', 18134); })];
@@ -102,10 +111,11 @@ def app():
 	if not shutil.which('node'):
 		pytest.skip('no Node')
 	data = {'names': [str(n) if not isinstance(n, str) else n for n in NAMES], 'codes': CODES, 'specs': SPECS}
+	data['seas'] = ['Balearic (Iberian Sea)', 'Mar de Alborán', 'Golfe du Lion', 'Skagerrak', "Gulf of 'Āqaba", 'Océano Atlántico']
 	data['names'] += sorted({r[1] for r in municipalities.load()['rows']})  # every name of the index
 	run = subprocess.run(['node', '-e', NODE, GEE], input=json.dumps(data), capture_output=True, text=True, timeout=120)
 	assert run.returncode == 0, run.stderr
-	return dict(json.loads(run.stdout), names=data['names'])
+	return dict(json.loads(run.stdout), names=data['names'], sea_names=data['seas'])
 
 
 def test_the_app_writes_the_names_as_the_table(app):
@@ -121,6 +131,16 @@ def test_the_app_writes_the_names_as_the_table(app):
 	assert plain['  Múltiples   espacios\tY\nlíneas  '] == 'multiples espacios y lineas' and plain['Straße'] == 'strae'
 	assert plain['L\u2019Hospitalet'] == plain['L\u00b4Hospitalet'] == "l'hospitalet"  # it was lhospitalet: not found
 	assert plain['Sant Joan d\u2018Alacant'] == "sant joan d'alacant" and plain['l\u02bcAlfàs del Pi'] == "l'alfas del pi"
+
+
+def test_the_searches_without_normalize(app):
+	"""The strings of the Code Editor have no normalize: the search of «Isla Mayor» stayed in «Searching...». Without it the names
+	are plain too, those of every municipality, as those of the seas; only signs that are not Latin letters with accents
+	(ligatures, superscripts, roman numerals, full width) are left out there."""
+	other = {'ﬁnca', 'km²', 'Ⅳ', 'ＡＢＣ', 'Ǆemal'}
+	assert {n for n, js in zip(app['names'], app['editor']) if js != municipalities._plain(n)} == other
+	assert app['seas'] == [seas.plain(n) for n in app['sea_names']]
+	assert all(isinstance(r.get('value'), int) for r in app['searched']), app['searched']
 
 
 def test_the_app_builds_the_region_of_a_municipality_as_the_package(app, monkeypatch):
