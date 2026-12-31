@@ -387,7 +387,15 @@ mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 20
 mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
 e <- mo_area_by_class(mo_wdpa(389011), "ECOREGION", "RESOLVE")   # las ecorregiones del parque, con su bioma
 attr(e, "by_group")                                               # las hectáreas de cada bioma
+w <- mo_area_by_class(mo_bbox(-4.21, 36.845, -4.13, 36.915), "NDWI", "Sentinel-2", "2018-01-01", "2026-12-31",
+                      breaks = 0, step = "annual", season = c("09-01", "09-30"))
+attr(w, "summary")
+mo_plot(w)
 ```
+
+Con `breaks` y `step` (`"annual"`, `"monthly"` o `"16-day"`), las hectáreas de cada clase en el tiempo, una fila por región,
+paso y clase, con el atributo `summary` (el primer paso, el menor, el mayor y el último de cada clase y sus cambios);
+`mo_plot()` los dibuja. Ver [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo).
 
 Un data.frame con las hectáreas y el % de cada clase (ver [Conceptos](Conceptos#superficie-por-clase)); con un mapa de
 usos del suelo, el atributo `by_landcover` tiene las de cada uso del suelo general. Con una capa categórica

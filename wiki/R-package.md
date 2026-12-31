@@ -385,7 +385,15 @@ mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 20
 mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
 e <- mo_area_by_class(mo_wdpa(389011), "ECOREGION", "RESOLVE")   # the ecoregions of the park, with their biome
 attr(e, "by_group")                                               # the hectares of each biome
+w <- mo_area_by_class(mo_bbox(-4.21, 36.845, -4.13, 36.915), "NDWI", "Sentinel-2", "2018-01-01", "2026-12-31",
+                      breaks = 0, step = "annual", season = c("09-01", "09-30"))
+attr(w, "summary")
+mo_plot(w)
 ```
+
+With `breaks` and `step` (`"annual"`, `"monthly"` or `"16-day"`), the hectares of each class through time, a row per region, step
+and class, with the attribute `summary` (the first, lowest, highest and last step of each class and their changes); `mo_plot()`
+draws them. See [Concepts](Concepts#area-by-class-through-time).
 
 A data.frame with the hectares and % of each class (see [Concepts](Concepts#area-by-class)); for a land cover map, the
 attribute `by_landcover` has those of each broad land cover. With a categorical layer (`"ECOREGION"`, `"BIOME"`)

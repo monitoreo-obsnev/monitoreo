@@ -65,6 +65,8 @@ sobre la ortofoto (`basemap: pnoa`) es su primer mapa sobre la ortofoto del PNOA
   detectado** en la leyenda y al pulsarlos (con `min_magnitude`, *Sin cambio de al menos 0,1 detectado*: los menores
   tampoco tienen valor). En cualquier mapa, un píxel sin valor en la capa que se ve no se pinta, p. ej. el tiempo de
   recuperación de un píxel que no se ha recuperado.
+- **Una línea por región en una superficie por clase en el tiempo** (`area_by_class` con `breaks` y `step`): las hectáreas de
+  cada clase en cada paso, un panel por clase, con puntos huecos en los pasos que no se deben comparar.
 - **Un gráfico de barras por cada superficie por clase** (`area_by_class`): las hectáreas de cada clase con su color y
   su %, y una leyenda con el color de cada clase (y la de la severidad de un incendio, la de sus clases); de una región con varios polígonos, uno cada vez, elegido en **Region** (los del mismo nombre numerados:
   «Sierra Nevada (2)»); para los cambios de un mapa de usos del suelo, un gráfico de cada región (una barra por

@@ -2742,6 +2742,83 @@ result has a bar chart (each class with its colour: those of Dynamic World for t
 the classes of a variable, red and green for the trend (blue and red for that of a temperature), those of RESOLVE for the ecoregions and biomes), the table and
 its CSV with the README.
 
+### Area by class through time
+
+With **breaks** and a **step** (each year, month or 16 days), the hectares of each class in **each step** instead of those of
+the whole period: a row per region, step and class, a chart over time (a panel per class, with its own axis from 0) and
+the **key figures** of each class: its first, lowest, highest and last step, with their dates and the changes between them.
+Each step is the temporal metric of its own images (the median by default) cut at the breaks, only of the days of the
+**season**, if given; the temporal aggregation and the metric between years are those of a single map, so they do not go with a
+step. With the trend, the step is that of the trend; a land cover map or a categorical layer have no steps, and the tools say
+so.
+
+What to look at before comparing two steps:
+
+- **Hectares without data** (`no_data_ha`): the clouds, shadows and stripes left out in that step. They may be of any class. A
+  change that they could turn round, if all of them were of that class, is marked as *not sure*.
+- **Low coverage** (`low_coverage`: 1): the step sees less than 80 % of what the best step of the region sees. Its hectares are
+  too low; it is drawn hollow and left out of the key figures.
+- **Incomplete steps** (`partial`: 1): the period cuts the year or the month, or it is not over yet; also left out.
+- A step without any data has no hectares, not 0.
+
+The colours of the classes are those of the map of the variable at those values: the ends of the colour ramp for the first and
+last classes, which are open, and the middle of each interval for the others (evenly spaced if two would look the same). The
+open-water NDWI of Sentinel-2 and Landsat has colours with a meaning: blue from 0 up, the water, and a neutral tone below.
+
+#### Example: the water surface of a reservoir, year by year
+
+The hectares of water of the reservoir of La Viñuela (Málaga, Spain) each September, near the yearly minimum: the open-water
+[NDWI](#ndwi-normalized-difference-water-index) of Sentinel-2 (McFeeters, 1996), break `0`, step *each year*, season from
+09-01 to 09-30.
+
+1. **The region**: a box around the reservoir, wider than it when full, without other water in it.
+2. **The season**: the same weeks each year, so that the wet and dry months do not mix; a month has several images and their
+   median leaves out most of the clouds and of the sun glint that a single image keeps.
+3. **The break**: 0 is the threshold of McFeeters (1996). It is a convention: the best one changes with the image and with
+   what is mixed in the pixels of the shore (Ji et al., 2009).
+4. **Check it with 0.1 and -0.1**: if the conclusion changes with them, it is not a result.
+
+```python
+import monitoreo.services as mo
+box = {'bbox': [-4.21, 36.845, -4.13, 36.915]}
+for cut in (0, 0.1, -0.1):
+    w = mo.area_by_class(box, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', season=['09-01', '09-30'],
+                         breaks=[cut], step='annual', csv=f'water_{cut}.csv', chart=f'water_{cut}.png')
+    print(w['summary'][1])   # the class above the break
+```
+
+Hectares above each break (computed on 31 December 2026; coverage 1 and 6 to 9 images each September):
+
+| September | 0.1 | **0** | -0.1 |
+|---|---|---|---|
+| 2018 | 303.3 | 309.2 | 329.9 |
+| 2019 | 285.7 | 291.3 | 312.7 |
+| 2020 | 263.9 | 269.3 | 284.2 |
+| 2021 | 222.6 | 227.7 | 248.9 |
+| 2022 | 145.1 | 149.1 | 163.1 |
+| 2023 | 123.3 | 126.6 | 145.7 |
+| 2024 | 175.7 | 179.7 | 197.1 |
+| 2025 | 330.9 | 336.1 | 352.0 |
+| 2026 | 525.1 | 531.5 | 549.3 |
+
+- **What holds**: with the three breaks, the lowest year is 2023 and the highest 2026, and the fall from 2018 to 2023 is
+  -59.4 %, -59.1 % and -55.8 %.
+- **What does not**: the hectares themselves. With -0.1 they are 3 to 15 % more than with 0, most in 2023, when the shore of
+  shallow water and wet mud is a bigger share of the lake. Give the range, not only one number.
+- **It is a surface, not a volume**: the hectares and the stored water are not proportional (it depends on the shape of the
+  basin). It is not a trend either: nine values that fall and rise again; for one, see
+  [Mann-Kendall and Sen](#seasonal-trends-mann-kendall-and-sen).
+- **Shorter steps are noisier**: in 16-day steps, that of 18 February 2019 put almost all the lake below 0.1, with few
+  images. Do not read the change of a single short step as a change of the lake.
+- These hectares have not been checked against field data or the levels of the dam. To validate them, compare them with
+  the official surface or volume of the same dates, or with an orthophoto.
+
+Ji, L., Zhang, L., & Wylie, B. (2009). Analysis of dynamic thresholds for the Normalized Difference Water Index.
+*Photogrammetric Engineering & Remote Sensing*, 75(11), 1307-1317. https://doi.org/10.14358/PERS.75.11.1307
+
+McFeeters, S. K. (1996). The use of the Normalized Difference Water Index (NDWI) in the delineation of open water features.
+*International Journal of Remote Sensing*, 17(7), 1425-1432. https://doi.org/10.1080/01431169608948714
+
 ### Changes of a land cover map
 
 With **two years** of a land cover map (e.g. CORINE Land Cover 2006 and 2018), the area of **each pair of classes**:

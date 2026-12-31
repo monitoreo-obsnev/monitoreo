@@ -501,7 +501,14 @@ mo.area_by_class({'wdpa_id': 389011}, 'NDVI', 'Modis', '2001-01-01', '2024-12-31
 # las ecorregiones del parque (sin breaks ni trend): mode 'classes', cada una con su bioma (group, group_label)
 e = mo.area_by_class({'wdpa_id': 389011}, 'ECOREGION', 'RESOLVE', csv='ecorregiones.csv', chart='ecorregiones.png')
 e['by_group']       # las hectáreas de cada bioma en cada polígono
+# en el tiempo (breaks y step): el agua de un embalse cada septiembre, una fila por paso y clase, y sus cifras clave
+w = mo.area_by_class({'bbox': [-4.21, 36.845, -4.13, 36.915]}, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31',
+                     season=['09-01', '09-30'], breaks=[0], step='annual', csv='agua.csv', chart='agua.png')
+w['summary'][1]['lowest']   # {'date': '2023-09-01', 'name': '2023', 'ha': 126.6, ...}
 ```
+
+Sin `step`, las clases con `breaks` son las de todo el periodo. Ver [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)
+para las columnas `no_data_ha`, `low_coverage` y `partial`, y un ejemplo con sus comprobaciones.
 
 Las clases de una capa categórica son las suyas, las que tienen superficie en la región, con sus colores; con ella no
 caben `breaks` ni `trend`.

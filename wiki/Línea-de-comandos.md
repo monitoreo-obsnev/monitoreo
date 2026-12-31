@@ -412,7 +412,14 @@ monitoreo areas --region '{"wdpa_id": 389011}' --landcover CORINE --year 2006 --
 monitoreo areas ELEVATION --sensor Copernicus --region '{"wdpa_id": 389011}' --breaks 1500,2000,2500,3000
 monitoreo areas NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 --trend
 monitoreo areas ECOREGION --sensor RESOLVE --region '{"wdpa_id": 389011}' --csv ecorregiones.csv --png ecorregiones.png
+monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.21, 36.845, -4.13, 36.915]}' --start 2018-01-01 \
+  --end 2026-12-31 --season 09-01 09-30 --breaks 0 --step annual --csv agua.csv --png agua.png
 ```
+
+La última es en el tiempo: con `--breaks` y `--step` (`annual`, `monthly` o `16-day`), las hectáreas de cada clase en cada
+paso, aquí el agua de un embalse cada septiembre, y su primer paso, el menor, el mayor y el último (ver
+[Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)). Sin `--step`, las de todo el periodo. `--step` con un mapa de usos del
+suelo o una capa categórica es un error.
 
 Con una capa categórica (`ECOREGION` o `BIOME`, sensor `RESOLVE`) y sin `--breaks` ni `--trend`, sus propias clases con
 superficie en la región, cada una con su color en el gráfico: las ecorregiones con su bioma (`group_label` en la tabla;
