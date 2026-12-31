@@ -136,9 +136,11 @@ def _cut_season(m):
 
 
 def _cut(m):
-	return (f"El periodo corta el primer o el último año de {'la suma de ' if m['sum'] else ''}{m['v']} ({_steps(m)}): no "
-	        'compares su valor con los de años completos' + (' (no se deja fuera)' if m['in'] else '')
-	        + '. Elige un periodo de años completos, o una estación.')
+	many = bool(m['years'])
+	return (f"El periodo solo tiene una parte de {'algunos años' if many else 'un año'} de {'la suma de ' if m['sum'] else ''}{m['v']} "
+	        f"({_steps(m)}): " + (('se dejan' if many else 'se deja') + ' fuera' if m['out'] else
+	                              f"no compares {'sus valores' if many else 'su valor'} con los de años completos")
+	        + '. Elige un periodo de años completos, o una estación con los mismos meses de cada año.')
 
 
 def _one_a_year(m):
@@ -559,9 +561,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'part|the snow melt-out day of (?P<melt>.+) is that of the snow seen until then|'
 	 r'the sum of (?P<sum>.+) is lower than that of the whole step): (?:(?P<out>(?:it is|they are) left out)|do not read '
 	 r'(?:them|it) as a (?:change|decrease)))\. To have (?P<them>them|it) whole, (?P<advice>.+)\.', _cut_season),
-	(rf'The period cuts the first or the last year of (?P<sum>the sum of )?(?P<v>.+) \((?P<steps>{_DAY} to .+?)'
-	 r'(?P<more> and others)?\): do not compare its value with those of whole years(?P<in> \(it is not left out\))?\. Choose '
-	 r'a period of whole years, or a season\.', _cut),
+	(rf'The period has only a part of (?:(?P<years>some years)|a year) of (?P<sum>the sum of )?(?P<v>.+) \((?P<steps>{_DAY} to .+?)'
+	 r'(?P<more> and others)?\): (?:(?P<out>(?:it is|they are) left out)|do not compare (?:its value|their values) with those of whole '
+	 r'years)\. Choose a period of whole years, or a season with the same months of every year\.', _cut),
 	(rf'(?P<v>.+?) has one image per year, dated on its 1 January, with the value of the whole year: (?:(?P<days>{_DAY} to .+) has '
 	 r'no 1 January, so it has no data\.|the value of each season is that of the whole year of its 1 January, not that of the '
 	 r'season\.)', _one_a_year),

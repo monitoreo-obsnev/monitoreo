@@ -138,7 +138,7 @@ def test_the_panel_has_the_change_map_in_both_languages():
 	for text in ('With a change: 63 ha, 26 % of the area with a model. Without a vertex (a straight line, no change): 80 ha.',
 	             'Abrupt (3 years at most): 27 ha, most from 2016 (18 ha), 2011-2013 (9 ha).',
 	             'Gradual (more than 3 years): 36 ha, most from 1994 (27 ha), 2011-2013 (9 ha).',
-	             '10.1016/j.rse.2010.07.008', '10.3390/rs10050691', 'LandTrendr on 9 years'):
+	             '10.1016/j.rse.2010.07.008', '10.3390/rs10050691', 'LandTrendr on 8 years'):
 		assert text in texts, (text, texts)
 	assert out['table'][0] == ['First year of the change', 'ha', 'Abrupt, 3 years at most (ha)',
 	                           'Gradual, more than 3 years (ha)']

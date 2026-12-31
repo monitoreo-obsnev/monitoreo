@@ -609,8 +609,8 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     tiene ninguna temporada completa, el mapa de una comparación lo dice: para comparar solo unos meses, da una temporada
     con esos meses.
   - **El primer y el último año cortados por el periodo**: sin temporada, una serie anual de 2000-10-01 a 2025-05-31
-    tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Un aviso nombra esos años,
-    también con la SCF y las sumas, pero no se dejan fuera: elige años completos, o una temporada.
+    tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Se dejan fuera de los
+    análisis en todas las métricas: ver [Años incompletos](#años-incompletos).
   - Los mismos avisos que la SCF de su sensor: umbrales fijados en Sierra Nevada y, en Landsat y Sentinel-2, la sombra
     con el SRTM.
 - **Referencias**: [Macander et al. (2015)](https://doi.org/10.1016/j.rse.2015.02.028), con Landsat;
@@ -1139,9 +1139,16 @@ no de una parcela. No tienen filtros por píxel.
   comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
   mayo de 2025 tiene 3 de sus 8 meses. Lo mismo con la primera y la última temporada, mes o 16 días cuando el periodo
   empieza o acaba dentro (no con una imagen por año, ni si solo falta el final del mes de una imagen mensual: su valor está
-  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
-  último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
-  temporada.
+  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla.
+- <a id="años-incompletos"></a>**Años incompletos**: sin temporada, un periodo que acaba el 31 de marzo hace un «año» de enero a marzo. Es otra
+  estación, no otro clima: en Aigüestortes la temperatura media del aire de 2025 hasta marzo es de -2,0 °C, y la del año entero de
+  5,0 °C. Ese año, y el que no ha terminado, se deja fuera de las tendencias, las anomalías, la recuperación, los cambios de LandTrendr y las
+  comparaciones por años **en todas las métricas**, también en las medias (temperatura, NDVI, SCF), con un aviso. Una suma o los días de nieve no
+  admiten ni un día menos; una media conserva el año si le faltan menos de 5 días, como en las medias mensuales de la OMM
+  ([WMO-No. 1203](https://www.ncei.noaa.gov/pub/data/normals/WMO/Guidelines%20for%20the%20Calculation%20of%20Climate%20Normals.WMO%20No1203_en.pdf), 4.4.1; el valor de un
+  año al que le falta un mes tampoco se calcula, 4.3.3). El primer año de los datos (MODIS empieza en febrero de 2000) sigue la regla de [los
+  huecos](#los-huecos-dentro-de-una-colección): una media lo conserva si tiene al menos el 80 % de sus días. Un solo año no cambia: sus
+  días se eligen a propósito. Para usar los meses que ya hay de este año, da una temporada con esos meses, que compara los mismos de cada año.
   En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
   hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
   algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan
