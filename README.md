@@ -31,6 +31,10 @@ responde en el idioma de la pregunta.
 | Visor de resultados | cualquiera, en el navegador (publican los administradores) | [Visor de resultados](https://github.com/monitoreo-obsnev/monitoreo/wiki/Visor-de-resultados) | `src/monitoreo/viewer`, `monitoreo publish` |
 | App de campo **MonitorEO Campo** para Android (APK) e iPhone (.ipa) | trabajo de campo: puntos por GPS, valor, serie y tendencia de cada variable en el punto, resultados y mapas sin cobertura, asistente | [App de campo](https://github.com/monitoreo-obsnev/monitoreo/wiki/App-de-campo) | `campo` |
 
+## Aviso
+
+Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos. Más en [Limitaciones y errores](https://github.com/monitoreo-obsnev/monitoreo/wiki/Conceptos#limitaciones-y-errores).
+
 ## Cómo citar
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -72,6 +76,10 @@ or in English and answers in the language of the question.
 | Results viewer | anyone, in the browser (administrators publish) | [Results viewer](https://github.com/monitoreo-obsnev/monitoreo/wiki/Results-viewer) | `src/monitoreo/viewer`, `monitoreo publish` |
 | Field app **MonitorEO Campo** for Android (APK) and iPhone (.ipa) | field work: points by GPS, the value, series and trend of each variable at the point, results and maps without coverage, assistant | [Field app](https://github.com/monitoreo-obsnev/monitoreo/wiki/Field-app) | `campo` |
 
+### Disclaimer
+
+The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them. More in [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
+
 ### How to cite
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -95,6 +103,9 @@ fixed. **Unreleased** is what is already in `main` but not yet in the QGIS plugi
 get it only with a release: the assistant and the MCP server update themselves from `main` when they start, and the
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
+
+### Unreleased
+- **All tools**: A **disclaimer**: the input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives and false negatives. It is in the README of the files, the reports of the assistant and its window, the results and the About of the QGIS plugin, the Earth Engine app and the field app, the footer of the results viewer, `monitoreo about`, `mo_about()` and the MCP server, with a new section of the manual, [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
 
 ### [v0.3.164](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.164) · 2026-12-31 · package 0.3.174
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The area of each class of the **breaks through time** (`area_by_class` with `breaks` and `step`: each year, month or 16 days, with a season): e.g. the hectares of water of a reservoir each September. A row per region, step and class, a chart over time and the first, lowest, highest and last step with their changes; the steps that see less of the region, or that are not whole, are marked and left out of the key figures. In QGIS and in the Earth Engine app, the field **A table of**. The results viewer draws them too.

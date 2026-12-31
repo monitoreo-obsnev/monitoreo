@@ -598,8 +598,14 @@ def text(tool, args, result, computed=None):
 	out += [_wrap(f'- {r}', '  ', '    ') for r in references.texts({'references': cited['references']})]
 	if cited.get('credits'):
 		out.append(_wrap('Credits of the data: ' + '; '.join(cited['credits']) + '.'))
+	out += disclaimer_lines()
 	out += ['', _wrap(f'Manual of MonitorEO: {about.MANUAL}/English', '', '')] + manual_lines(args, result)
 	return '\n'.join(out) + '\n'
+
+
+def disclaimer_lines():
+	"""The section of a README with the disclaimer of MonitorEO and the page of the manual that explains it."""
+	return _section(about.DISCLAIMER_TITLE['en']) + [_wrap(about.DISCLAIMER['en']), _wrap(about.LIMITATIONS['en'])]
 
 
 def manual_lines(args, result=None):
@@ -764,6 +770,7 @@ def recipe_folder(folder, result=None, record='monitoreo.json'):
 		out += [_wrap(f'- {r}', '  ', '    ') for r in references.texts({'references': result['references']})]
 		if result.get('credits'):
 			out.append(_wrap('Credits of the data: ' + '; '.join(result['credits']) + '.'))
+	out += disclaimer_lines()
 	out += ['', _wrap(f'Manual of MonitorEO: {about.MANUAL}/English', '', '')] + manual_lines({}, result)
 	path = os.path.join(folder, 'README.txt')
 	with open(path, 'w', encoding='utf-8') as fh:

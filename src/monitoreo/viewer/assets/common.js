@@ -213,7 +213,7 @@ const MO = (() => {
 		'nevadeo_feder.jpg': 'Co-funded by the European Union, Government of Spain (European Funds), Regional Government of Andalusia and University of Granada',
 		'biodiversa.png': 'Biodiversa+, European Biodiversity Partnership'};
 
-	// The footer: description, acknowledgements, citation and logos of monitoreo.about in the language of the page, and
+	// The footer: description, acknowledgements, citation, disclaimer and logos of monitoreo.about in the language of the page, and
 	// the licence of the site (in catalog.json: about_by_lang and license_by_lang; a catalogue published before the
 	// languages has them in English only).
 	function footer(catalog) {
@@ -228,6 +228,8 @@ const MO = (() => {
 			el('p', {}, about.acknowledgements),
 			about.citation && el('p', {}, el('strong', {}, L('How to cite MonitorEO: ', 'Cómo citar MonitorEO: ')),
 				doi ? [about.citation.replace(doi, ''), el('a', {href: doi}, doi)] : about.citation),
+			about.disclaimer && el('p', {class: 'disclaimer'}, el('strong', {}, L('Disclaimer: ', 'Aviso: ')), about.disclaimer, ' ',
+				/^https:\/\//.test(about.limitations || '') && el('a', {href: about.limitations}, L('More in the manual', 'Más en el manual'))),
 			lic && el('p', {}, L('The data and maps of this site are published under the ',
 				'Los datos y mapas de este sitio se publican con la licencia '), license(lic),
 			L(' licence, unless a report says otherwise', ', salvo que un informe indique otra'), lic.text ? `: ${lic.text}` : '.',

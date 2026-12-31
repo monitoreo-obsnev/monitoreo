@@ -3987,6 +3987,67 @@ NDVI of MODIS of 2001 to 2004 of the burned area and of the ring go together (r 
 the difference). It is not a pixel-to-pixel matching (Mahalanobis, propensity score) nor a synthetic control: the
 diagnostic says whether the ring serves; if it does not, the remedy is to change the control.
 
+## Limitations and errors
+
+Every tool of MonitorEO shows this disclaimer:
+
+> The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under
+> continuous revision, so the results may change from one version to another. The statistical tests can give false
+> positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results
+> with field data or other independent sources before making decisions with them.
+
+### Errors of the input data
+
+- **Clouds, shadows, snow and aerosols.** They are discarded with the masks of each product, which make mistakes: they
+  let clouds through and remove good pixels ([Foga et al., 2017](https://doi.org/10.1016/j.rse.2017.03.026), compare
+  them in Landsat). See [Pixel filters](#pixel-filters).
+- **Sensors and satellites.** Their calibration, orbit and bands change, and they can leave gaps or jumps in a series
+  that do not come from the ecosystem.
+- **Indices and models.** An index does not directly measure what one wants to know (the NDVI is not biomass), and
+  climate, primary production or evapotranspiration are models, with errors of their own and a pixel sometimes much
+  larger than the study area.
+- **Maps of classes.** Those of land cover, and those of the severity of a fire, have misclassified pixels: counting
+  pixels can give biased areas ([Olofsson et al., 2014](https://doi.org/10.1016/j.rse.2014.02.015)). See [Accuracy of a
+  map of classes and adjusted areas](#accuracy-of-a-map-of-classes-and-adjusted-areas).
+
+### Errors of the algorithms
+
+The code and the methods of MonitorEO are under continuous revision, and the providers reprocess their data. So the
+same analysis can give another result with another version. The
+[changelog](https://github.com/monitoreo-obsnev/monitoreo#changelog) says what was fixed in each one, and the README
+of the files keeps the version they were computed with: cite it. If something looks wrong, tell us with the button
+**Suggest a change or report an error** of the tools or in the
+[issues](https://github.com/monitoreo-obsnev/monitoreo/issues).
+
+### False positives and false negatives
+
+| | There is a real change | There is no real change |
+|---|---|---|
+| **The test is significant** | right | **false positive** (type I error) |
+| **The test is not significant** | **false negative** (type II error) | right |
+
+- **False positive.** With α = 0.05 and no change at all, about 5 of every 100 tests come out significant by chance.
+  There are more if many tests are done (one per pixel, zone, month or variable) and only the significant ones are
+  highlighted ([Wilks, 2016](https://doi.org/10.1175/BAMS-D-15-00267.1)), or if each year depends on the one before.
+  In maps, the [false discovery rate](#false-discovery-rate-of-the-trend-maps) limits them, it does not remove them.
+  The tests for [autocorrelated values](#autocorrelated-yearly-values-hamed-rao-and-tfpw) have limits too, above all in
+  short series.
+- **False negative.** With few years, much variation between years or a small change, the test does not see real
+  changes. **Not significant does not mean that there is no change**, but that these data do not show it.
+- **The p-value is not the probability that the change is real**, nor does it measure whether it is large or matters
+  in the ecosystem ([Wasserstein and Lazar, 2016](https://doi.org/10.1080/00031305.2016.1154108)). Look also at its
+  size (Sen's slope, the difference) and its units.
+
+### What to do before using a result
+
+- Read the warnings of the result, and how many images, years and valid pixels it has.
+- Decide the variable, the period, the region and the threshold before seeing the result, and say how many analyses
+  you tried.
+- See whether it repeats with another sensor, another index or a similar period. If they share data, they are not
+  independent evidence.
+- Check it with field data, orthophotos or other independent sources, above all if a management decision depends on
+  it.
+
 ## Files that are generated
 
 - **CSV**: one row per region and step (time series), per region and part of the year (trends and comparisons), with the

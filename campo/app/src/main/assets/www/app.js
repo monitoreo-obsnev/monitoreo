@@ -1675,6 +1675,11 @@
   }
 
   var shown = [], imgUrls = [];
+  // The disclaimer of every tool of MonitorEO (monitoreo.about.DISCLAIMER, in the catalog), in the language of the app
+  function disclaimerHtml() {
+    var a = mo.CATALOG.about || {}, l = i18n.lang === 'en' ? 'en' : 'es';
+    return a.disclaimer ? '<p class="muted small disclaimer"><b>' + t('Aviso') + ':</b> ' + esc(a.disclaimer[l]) + '</p>' : '';
+  }
   function drawResults() {
     charts.forEach(function (c) { c.destroy(); });
     charts = [];
@@ -1687,7 +1692,7 @@
       rs.sort(function (a, b) { return a.computed < b.computed ? 1 : -1; });
       shown = rs;
       $('an-results').innerHTML = rs.length ? '<div class="muted small" style="margin:0 2px 8px">' + t('Resultados guardados en el teléfono ({0})', rs.length) + '</div>' +
-        rs.map(cardHtml).join('') : '<div class="muted small">' + t('Aún no hay resultados guardados para este punto.') + '</div>';
+        rs.map(cardHtml).join('') + disclaimerHtml() : '<div class="muted small">' + t('Aún no hay resultados guardados para este punto.') + '</div>';
       rs.forEach(function (r, i) {
         var im = document.querySelector('img[data-img="' + i + '"]');
         if (im && r.image) { var u = URL.createObjectURL(r.image); imgUrls.push(u); im.src = u; }
@@ -1811,7 +1816,7 @@
     (about.version ? ' (' + t('versión {0}', esc(about.version)) + ')' : '') + '.<br>' + t('Cita:') + ' Observatorio de Cambio Global de Sierra ' +
     'Nevada (2026). MonitorEO [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894 · Gorelick et al. (2017). ' +
     'Google Earth Engine. Remote Sensing of Environment, 202, 18–27. https://doi.org/10.1016/j.rse.2017.06.031. ' +
-    t('Contiene datos modificados de Copernicus Sentinel; Landsat por cortesía del USGS.');
+    t('Contiene datos modificados de Copernicus Sentinel; Landsat por cortesía del USGS.') + disclaimerHtml();
 
   // Suggest a change or report an error, as in the other tools of MonitorEO (monitoreo.about.feedback('campo', version)):
   // an issue of GitHub or the anonymous form, both filled with the tool and the version

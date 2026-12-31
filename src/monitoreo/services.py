@@ -793,8 +793,8 @@ watch_quota()
 
 def about(lang='en'):
 	"""What MonitorEO-OBSNEV is, who funds it and how to cite it: {'name', 'description', 'acknowledgements',
-	'citation', 'doi', 'earth_engine' (the citation of Google Earth Engine, where MonitorEO computes), 'logos' (image
-	files), 'manual', 'repository'} in LANG ('en' or 'es')."""
+	'citation', 'doi', 'earth_engine' (the citation of Google Earth Engine, where MonitorEO computes), 'disclaimer',
+	'limitations' (its section of the manual), 'logos' (image files), 'manual', 'repository'} in LANG ('en' or 'es')."""
 	from . import about as about_
 	return about_.about(lang)
 

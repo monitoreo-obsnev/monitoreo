@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
+from . import __version__, about, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text, used_args
@@ -388,6 +388,9 @@ def html_report(items, title, question=None, project=None, names=None, date=None
 	if question:
 		out.append(f'<div class="question"><b>{t("Question:")}</b> {_e(question)}</div>')
 	out.append(f'<p class="note">{t(NO_INTERPRETATION)}</p>')
+	disclaimer = about.DISCLAIMER_TITLE['es' if es else 'en']
+	out.append(f'<p class="note disclaimer"><b>{disclaimer}:</b> {_e(a["disclaimer"])} '
+	           f'<a href="{_e(a["limitations"])}">{_e(a["limitations"])}</a></p>')
 	if methods:
 		out.append(methods_section(items, names or {}, project, shared, lang))
 	out += sections

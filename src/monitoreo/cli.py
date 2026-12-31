@@ -922,7 +922,8 @@ def _main(argv):
 	global JSON_TABLES
 	from . import about
 	parser = argparse.ArgumentParser(prog='monitoreo', description=about.DESCRIPTION['en'],
-	                                 epilog=f"{about.ACKNOWLEDGEMENTS['en']} How to cite: {about.CITATION}")
+	                                 epilog=f"{about.ACKNOWLEDGEMENTS['en']} How to cite: {about.CITATION} "
+	                                        f"{about.DISCLAIMER_TITLE['en']}: {about.DISCLAIMER['en']}")
 	parser.add_argument('--version', action='version', version=f'{__version__} (released {__released__})')
 	parser.add_argument('--project', help='Earth Engine project, with your account of `earthengine authenticate` '
 	                    '(default: EE_PROJECT; none: the shared account of MonitorEO)')

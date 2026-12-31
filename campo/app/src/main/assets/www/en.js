@@ -335,6 +335,7 @@ window.CAMPO_EN = {
  "Calcula en Google Earth Engine con el mismo código que la app de Earth Engine de MonitorEO": "Computes in Google Earth Engine with the same code as the MonitorEO Earth Engine app",
  "versión {0}": "version {0}",
  "Cita:": "Cite as:",
+ "Aviso": "Disclaimer",
  "Contiene datos modificados de Copernicus Sentinel; Landsat por cortesía del USGS.": "Contains modified Copernicus Sentinel data; Landsat courtesy of the USGS.",
  "Sugerir un cambio o informar de un error": "Suggest a change or report an error",
  "{0}en GitHub{1} (público, con una cuenta de GitHub) o {2}formulario anónimo{1} (sin cuenta, nombre ni correo).": "{0}on GitHub{1} (public, with a GitHub account) or {2}anonymous form{1} (no account, name or email).",

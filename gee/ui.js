@@ -405,7 +405,7 @@
 			perimeterHa: '%s ha en %s parches', noBurned: 'Ningún píxel quemado (%s ≥ %s) en parches del mínimo.',
 			perimeterLayer: 'perímetro', useRegion: 'Usar como región', burnedArea: 'Superficie quemada',
 			geojson: 'Descargar GeoJSON', kml: 'Descargar KML',
-			about: 'Acerca de MonitorEO', manual: 'Manual', repository: 'Código', cite: 'Cómo citar',
+			about: 'Acerca de MonitorEO', manual: 'Manual', repository: 'Código', cite: 'Cómo citar', disclaimer: 'Aviso',
 			computing: 'Calculando…', progress: 'Calculando… %s de %s pasos', close: 'Cerrar', csv: 'Descargar CSV',
 			query: 'Consultar píxel', queryOn: 'Consultar píxel: activo (pulsa en el mapa)',
 			queryPoint: 'Píxel en %s, %s', queryNone: 'No hay capas de resultados en el mapa.',
@@ -915,7 +915,7 @@
 			perimeterHa: '%s ha in %s patches', noBurned: 'No burned pixel (%s ≥ %s) in patches of the smallest area.',
 			perimeterLayer: 'perimeter', useRegion: 'Use as the region', burnedArea: 'Burned area',
 			geojson: 'Download GeoJSON', kml: 'Download KML',
-			about: 'About MonitorEO', manual: 'Manual', repository: 'Code', cite: 'How to cite',
+			about: 'About MonitorEO', manual: 'Manual', repository: 'Code', cite: 'How to cite', disclaimer: 'Disclaimer',
 			computing: 'Computing…', progress: 'Computing… %s of %s steps', close: 'Close', csv: 'Download CSV',
 			query: 'Query pixel', queryOn: 'Query pixel: on (click on the map)',
 			queryPoint: 'Pixel at %s, %s', queryNone: 'No layer of a result on the map.',
@@ -1414,7 +1414,7 @@
 	// swipe was shown): unless BARE (a message: computing, an error...), over it the warnings of its period (the days
 	// without images of its data, Landsat not harmonized, see mo.checkPeriod) and under it the data its values come from («Data: ...», as the
 	// charts of the package), those of the computation that is running (runNotes: a click that fails before it
-	// starts, or a newer one, does not change them)
+	// starts, or a newer one, does not change them), and the disclaimer
 	var runNotes = mo.notes();
 	function show(widgets, bare) {
 		busy = false;
@@ -1432,6 +1432,7 @@
 		if (!bare) manualLinks().forEach(function (w) { results.add(w); });  // what each variable is, in the wiki
 		var source = bare ? null : mo.sourceText(notes);
 		if (source) results.add(ui.Label(t('dataSource') + ' ' + source, SMALL));
+		if (!bare) results.add(disclaimer());
 		openResults(true);
 	}
 
@@ -7479,12 +7480,19 @@
 
 	// About ---------------------------------------------------------------------------------------------------------
 
+	// The disclaimer of every tool (monitoreo.about.DISCLAIMER), with the link to its section of the manual
+	function disclaimer() {
+		var a = mo.CATALOG.about;
+		return ui.Label(t('disclaimer') + ': ' + a.disclaimer[state.lang], SMALL, a.limitations[state.lang]);
+	}
+
 	function aboutWidgets() {
 		var a = mo.CATALOG.about;
 		var w = [];
 		w.push(ui.Label(a.description[state.lang], SMALL));
 		w.push(ui.Label(a.acknowledgements[state.lang], SMALL));
 		w.push(ui.Label(t('cite') + ': ' + a.citation, SMALL, 'https://doi.org/' + a.doi));
+		w.push(disclaimer());
 		w.push(row(ui.Label(t('manual'), {fontSize: '12px'}, a.manual + (state.lang === 'en' ? '/Earth-Engine-app' :
 			'/App-de-Earth-Engine')),
 			ui.Label(t('repository'), {fontSize: '12px'}, a.repository)));
