@@ -299,6 +299,10 @@ CASES = {
 	'burn_perimeter_rbr': {'kind': 'burn_perimeter', 'region': SIERRA_BERMEJA, 'after': ['2021-09-20', '2021-10-31'],
 	                       'index': 'RBR', 'burned_min': 0.1, 'min_ha': 2,
 	                       'spec': {'ref': 103, 'period': ['2021-07-15', '2021-08-31'], 'metric': 'median'}},
+	# the saturated pixels of Landsat (sensors.saturated) and the faulty scenes of Landsat 5 (FAULTY)
+	**{f'series_saturated_{i.lower()}': {'kind': 'series', 'region': {'bbox': [-6.0, 39.80, -5.92, 39.86]}, 'step': 'monthly',
+	                                     'metric': 'mean', 'stat': 'mean', 'spec': {
+		'ref': catalog.find(i, 'Landsat')['ref'], 'period': ['2002-03-01', '2002-05-31']}} for i in ('NDVI', 'ALBEDO', 'LST')},
 	# snow cover frequency: Landsat 8 and 9 in winter (shadow of the relief) and Landsat 5 (TOA bands B2 and B5)
 	'series_scf_winter': {'kind': 'series', 'region': LAGUNAS, 'step': 'monthly', 'metric': 'mean', 'stat': 'mean',
 	                      'spec': {'ref': 105, 'period': ['2021-11-01', '2022-03-31']}},

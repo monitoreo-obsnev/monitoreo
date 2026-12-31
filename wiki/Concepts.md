@@ -2236,6 +2236,29 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   four; in Picos, because of the pixels lost, as on the same pixels both gave 0.009. With `landsat7: true` the steps with images
   of both groups do not count for the warning, so it has fewer to compare. The maps have no such warning, as they do not compute the
   coverage of each step.
+- **Saturated pixels** (Landsat, always): over a very bright target a detector reaches its maximum and its value is no longer that of
+  the target ([Karnieli et al., 2004](https://doi.org/10.1016/j.jag.2004.04.001)). It happens above all in Landsat 5 and 7, whose
+  detectors have 8 bits, and the band `QA_RADSAT` of the product says it, band by band. MonitorEO removes, whatever the filters, the
+  pixels with a band of the formula saturated or with a reflectance above 1. Not in the NDSI, the SCF, the SCD, the SMOD and the
+  albedo, where the saturated pixels are the snow itself: over 2,000 m in Sierra Nevada it would lower the mean albedo of the winters
+  from 0.66 to 0.31. In return, the albedo of Landsat 5 and 7 over very bright surfaces (snow, gypsum, plastic) may be too high, even
+  above 1. Removing bright pixels is not neutral either: where the ground saturates often, as in gypsum dunes or greenhouses, the less
+  bright dates and pixels are left.
+- **Faulty scenes of Landsat 5** (always): from **21 August to 18 October 2001** and from **29 January to 30 April 2002**, the
+  calibration shutter of Landsat 5 was often out of step with its mirror, and it is seen in the images of the whole world: two wide
+  bands of dark stripes, in all the bands ([USGS](https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)). The
+  thermal band gives temperatures of −100 or 80 °C, and the cloud mask, which uses it
+  ([Zhu and Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028)), fails too: on 5 April 2002 a cloud covered the whole of
+  Monfragüe and `QA_PIXEL` took it for clear. So the scenes of Landsat 5 of both periods are not used, nor those that USGS flags
+  (`SENSOR_ANOMALIES` = `SHUTTER_INTRUSION`); those of Landsat 7 are left, so these months have fewer images.
+  - In the **NDSI, the SCF, the SCD, the SMOD and the albedo**, which need every date they can get, only the flagged ones and those of
+    5 April 2002 are left out: in Sierra Nevada the last day of snow of 2002 is 117 like this, and it would be 76 without both
+    periods (114 with MODIS). Some of their scenes of those months may have the stripes: take those years with care.
+  - **How they were dated**: USGS flags only scenes from March to May 2002. MonitorEO compared the temperature of up to 20 scenes a day of the
+    whole world, with less than 10 % of clouds, with that of ERA5-Land: 28 % failed in the first period and 54 % in the second, against
+    0.3 % in Landsat 7. So good scenes are lost too.
+  - **What it does not cover**: single days from May 2001 to January 2002 (the worst, 19 November), about 6 % of the scenes of July and early
+    August 2001, 3 % of those of 1992 and 6 % of those of the spring of 1984. Check the extreme values of Landsat 5 on those dates.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) is that number or more, e.g. 0.4: the patches and

@@ -560,6 +560,17 @@ var MonitorEO = (function () {
 		ST_B6: 'st', QA_PIXEL: 'QA_PIXEL'};
 	var LANDSAT_89 = {SR_B2: 'blue', SR_B3: 'green', SR_B4: 'red', SR_B5: 'nir', SR_B6: 'swir1', SR_B7: 'swir2',
 		ST_B10: 'st', QA_PIXEL: 'QA_PIXEL', SR_QA_AEROSOL: 'SR_QA_AEROSOL'};
+	// sensors.RADSAT_57 and RADSAT_89: the bit of QA_RADSAT of each band
+	var RADSAT_57 = {blue: 0, green: 1, red: 2, nir: 3, swir1: 4, st: 5, swir2: 6};
+	var RADSAT_89 = {blue: 1, green: 2, red: 3, nir: 4, swir1: 5, swir2: 6};
+	// sensors.MAX_SR and KEEP_SATURATED (see saturated), and FAULTY and FAULTY_FLAG: the scenes of Landsat 5 with the
+	// shutter in the image, and with it the thermal band and the clouds of QA_PIXEL wrong. FAULTY_SNOW: those that the variables of
+	// KEEP_SATURATED leave out instead
+	var MAX_SR = 43636;
+	var FAULTY = {'LANDSAT/LT05/C02/T1_L2': [['2001-08-21', '2001-10-19'], ['2002-01-29', '2002-05-01']]};
+	var FAULTY_SNOW = {'LANDSAT/LT05/C02/T1_L2': [['2002-04-05', '2002-04-06']]};
+	var FAULTY_FLAG = ['SENSOR_ANOMALIES', 'SHUTTER_INTRUSION'];
+	var KEEP_SATURATED = ['NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'];
 	var LANDSAT = [  // collection, bands, last date
 		['LANDSAT/LT05/C02/T1_L2', LANDSAT_57, null],
 		['LANDSAT/LE07/C02/T1_L2', LANDSAT_57, '2003-06-01'],
@@ -1252,6 +1263,7 @@ var MonitorEO = (function () {
 			});
 		} else if (entry.sensor === 'Landsat') {
 			var qa = img.select('QA_PIXEL');
+			if (readsSaturated(entry)) masks.push(img.select('saturated').eq(0));
 			if (on.clouds) masks.push(bits(qa, 1, 4).eq(0));  // dilated cloud, cirrus, cloud, cloud shadow
 			if (on.snow) masks.push(bits(qa, 5).eq(0));
 			if (on.water && !permanent) masks.push(bits(qa, 7).eq(0));
@@ -1362,6 +1374,27 @@ var MonitorEO = (function () {
 		return out === null ? col.filterDate(start, end) : out;
 	}
 
+	// sensors.saturated: IMG (of a Landsat collection, with its own band names; ALIASES, {band: name}) with the band
+	// saturated, 1 in the pixels with a band of the formula of ENTRY saturated or with a surface reflectance above 1
+	function saturated(img, aliases, entry) {
+		var bit = aliases === LANDSAT_57 ? RADSAT_57 : RADSAT_89, band = {};
+		Object.keys(aliases).forEach(function (b) { band[aliases[b]] = b; });
+		var used = (entry.fk === 'nd' ? entry.fb : Object.keys(entry.fb).map(function (k) { return entry.fb[k]; }))
+			.filter(function (b, i, a) { return a.indexOf(b) === i; }).sort();
+		var out = img.select('QA_RADSAT').bitwiseAnd(used.reduce(function (a, n) {
+			return a + (bit[n] === undefined ? 0 : Math.pow(2, bit[n]));
+		}, 0)).neq(0);
+		used.forEach(function (n) {
+			if (n !== 'st') out = out.or(img.select(band[n]).gt(MAX_SR));
+		});
+		return img.addBands(out.toUint8().rename('saturated'));
+	}
+
+	// sensors.reads_saturated: not the snow, the albedo nor the cloud frequency
+	function readsSaturated(entry) {
+		return entry.sensor === 'Landsat' && !isCf(entry) && KEEP_SATURATED.indexOf(entry.index) < 0;
+	}
+
 	function rawCollection(entry, region, start, end, quality) {
 		if (entry.col === AEROSOLS_COL) return aerosolsCollection(region, start, end);
 		var prop = SCENE_CLOUDS[entry.sensor];
@@ -1386,11 +1419,19 @@ var MonitorEO = (function () {
 				var startL = l[2] && l[2] > start ? l[2] : start;
 				if (endL <= startL) return;
 				var c = sceneFilter(ee.ImageCollection(l[0]).filterBounds(region).filterDate(startL, endL));
+				if (FAULTY[l[0]]) {
+					c = c.filter(ee.Filter.eq(FAULTY_FLAG[0], FAULTY_FLAG[1]).not());
+					(KEEP_SATURATED.indexOf(entry.index) < 0 ? FAULTY : FAULTY_SNOW)[l[0]].forEach(function (x) {
+						if (startL < x[1] && endL > x[0]) c = c.filter(ee.Filter.date(x[0], x[1]).not());
+					});
+				}
 				if (spans.length > 1 && i === parts.length - 1) {
 					c = c.filter(ee.Filter.or.apply(null, spans.map(function (x) { return ee.Filter.date(x[0], x[1]); })));
 				}
 				if (scf) c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF.scene_clouds));
-				c = c.select(Object.keys(l[1]), Object.keys(l[1]).map(function (k) { return l[1][k]; }));
+				var own = readsSaturated(entry) ? ['saturated'] : [];
+				if (own.length) c = c.map(function (i) { return saturated(ee.Image(i), l[1], entry); });
+				c = c.select(Object.keys(l[1]).concat(own), Object.keys(l[1]).map(function (k) { return l[1][k]; }).concat(own));
 				if (harm && HARMONIZE_OF[l[0]]) c = harmonized(c, HARMONIZE_OF[l[0]]);  // Landsat 5 and 7 as 8 and 9
 				if (!l[1].SR_QA_AEROSOL) {  // Landsat 5 and 7 have no aerosol QA: nothing is removed
 					c = c.map(function (i) {

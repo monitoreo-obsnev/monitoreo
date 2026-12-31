@@ -53,6 +53,11 @@ LANDSAT_57 = {'SR_B1': 'blue', 'SR_B2': 'green', 'SR_B3': 'red', 'SR_B4': 'nir',
               'ST_B6': 'st', 'QA_PIXEL': 'QA_PIXEL'}
 LANDSAT_89 = {'SR_B2': 'blue', 'SR_B3': 'green', 'SR_B4': 'red', 'SR_B5': 'nir', 'SR_B6': 'swir1', 'SR_B7': 'swir2',
               'ST_B10': 'st', 'QA_PIXEL': 'QA_PIXEL', 'SR_QA_AEROSOL': 'SR_QA_AEROSOL'}
+# The bit of QA_RADSAT of each band (1: the detector reached its maximum): Landsat 5 and 7 (the surface temperature of
+# Landsat 7 comes from the low gain of its band 6, bit 5, not from the high one, bit 8), and Landsat 8 and 9 (no bit for
+# their thermal band)
+RADSAT_57 = {'blue': 0, 'green': 1, 'red': 2, 'nir': 3, 'swir1': 4, 'st': 5, 'swir2': 6}
+RADSAT_89 = {'blue': 1, 'green': 2, 'red': 3, 'nir': 4, 'swir1': 5, 'swir2': 6}
 LANDSAT = [  # collection, bands, last date
 	('LANDSAT/LT05/C02/T1_L2', LANDSAT_57, None),
 	('LANDSAT/LE07/C02/T1_L2', LANDSAT_57, '2003-06-01'),
@@ -319,6 +324,33 @@ DUPLICATED = [('2003-04', '2003-12'), ('2004-02', '2004-02'), ('2008-01', '2008-
               ('2023-08', '2023-08')]
 POLAR_TILES = {'v00_': (80, 90), 'v17_': (-90, -80)}  # {the tiles, in the system:index: their latitudes}
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
+# The saturated pixels of Landsat (see saturated). A detector of TM and ETM+ (8 bits) that reaches its maximum over a bright
+# target gives a value that is not that of the target (Karnieli et al. 2004, https://doi.org/10.1016/j.jag.2004.04.001):
+# its bit of QA_RADSAT is 1, and QA_PIXEL does not say it. The pixels with a band of the formula saturated, or with a
+# surface reflectance above 1 (MAX_SR, raw: the end of the valid range of USGS), are removed. Not for the variables of
+# KEEP_SATURATED, the snow and the albedo: there the saturated pixels are the snow itself. Over 2,000 m in Sierra Nevada,
+# December to April of 2004 to 2009, it would lower the mean albedo from 0.66 to 0.31 and the share of snow from 80 to 76 %.
+MAX_SR = 43636
+KEEP_SATURATED = {'NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'}
+# The faulty scenes of Landsat 5. In these periods (the end, excluded) the shutter of its calibration was often out of step
+# with the scan mirror, all over the world, and it is in the images: two wide bands of dark stripes from north to south, in
+# all the bands (https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies). The thermal band, calibrated with
+# it, gives -100 or 80 °C, and QA_PIXEL, whose clouds come from that band too (Zhu & Woodcock 2012,
+# https://doi.org/10.1016/j.rse.2011.10.028), has errors: in LT05_202032_20020405 a cloud over all of Monfragüe was clear,
+# and the NDVI of that spring was 0.415. USGS flags 2,514 scenes of March to May 2002 (SENSOR_ANOMALIES), but not those of
+# before nor that one, so the variables leave out all the scenes of both periods, and the flagged ones of any date.
+# The snow and the albedo (KEEP_SATURATED) only leave out the flagged ones and those of FAULTY_SNOW, as they need the dates: in
+# Sierra Nevada, the last day of snow of 2002 is 117 like this, 76 without both periods, 108 with everything and 114
+# with MODIS. So some of their scenes of both periods still have the stripes.
+# MonitorEO found the periods on 2026-12-31 with the surface temperature of up to 20 scenes a day, of rows 22 to 90 and with
+# less than 10 % of clouds, against the skin temperature of ERA5-Land. A scene is faulty if the median of the difference is
+# over 25 °C, up or down, or its range (p10 to p90) over 40 °C: 0.3 % of those of Landsat 7, 28 % in the first period, 54 % in
+# the second, and 1.6 and 0.7 % in the month after each, so good scenes are lost too. Not covered: single days from May
+# 2001 to January 2002 (2001-11-19, the worst), about 6 % of the scenes of July and August of 2001 before the first period, 3 % of 1992, and 6 %
+# of the spring of 1984, whose clouds QA_PIXEL misses.
+FAULTY = {'LANDSAT/LT05/C02/T1_L2': [('2001-08-21', '2001-10-19'), ('2002-01-29', '2002-05-01')]}
+FAULTY_SNOW = {'LANDSAT/LT05/C02/T1_L2': [('2002-04-05', '2002-04-06')]}
+FAULTY_FLAG = ('SENSOR_ANOMALIES', 'SHUTTER_INTRUSION')
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
 # of the scene; they add images to every year from 2003 to 2024 and fill the gap between Landsat 5 (until 2012-05-05)
@@ -1088,6 +1120,8 @@ def quality_mask(img, entry, quality):
 				masks.append(scl.remap(classes, [0] * len(classes), 1))
 	elif sensor == 'Landsat':
 		qa = img.select('QA_PIXEL')
+		if reads_saturated(entry):
+			masks.append(img.select('saturated').eq(0))
 		if on['clouds']:
 			masks.append(bits(qa, 1, 4).eq(0))  # dilated cloud, cirrus, cloud, cloud shadow
 		if on['snow']:
@@ -1237,6 +1271,26 @@ def water_only_mask(entry, img):
 	return img.select(green).gt(img.select(nir))
 
 
+def saturated(img, aliases, entry):
+	"""IMG (an image of a Landsat collection, with its own band names; ALIASES, {band: name in the formulas}) with the band
+	saturated: 1 in the pixels with a band of the formula of ENTRY saturated or out of its range (see MAX_SR), 0 in the
+	others. From the values of the product, before harmonize changes them."""
+	bit = RADSAT_57 if aliases is LANDSAT_57 else RADSAT_89
+	band = {name: b for b, name in aliases.items()}
+	kind, bands = parse_formula(entry)
+	used = sorted(set(bands if kind == 'nd' else bands.values()))
+	out = img.select('QA_RADSAT').bitwiseAnd(sum(1 << bit[n] for n in used if n in bit)).neq(0)
+	for n in used:
+		if n in REFLECTANCE['Landsat']:
+			out = out.Or(img.select(band[n]).gt(MAX_SR))
+	return img.addBands(out.toUint8().rename('saturated'))
+
+
+def reads_saturated(entry):
+	"""Whether the pixels of the Landsat variable ENTRY with a saturated band are removed (see KEEP_SATURATED)."""
+	return entry['sensor'] == 'Landsat' and not is_cf(entry) and entry.get('index') not in KEEP_SATURATED
+
+
 def raw_collection(entry, region, start, end, quality):
 	"""Images of the collection of ENTRY over REGION between START and END (excluded), with the band names of the
 	formulas, filtered by the scene cloud cover if asked (and, for the SCF, with its scene filter and the TOA
@@ -1266,11 +1320,19 @@ def raw_collection(entry, region, start, end, quality):
 			if end_l <= start_l:
 				continue
 			c = scene_filter(ee.ImageCollection(col_id).filterBounds(region).filterDate(start_l, end_l))
+			if col_id in FAULTY:
+				c = c.filter(ee.Filter.eq(*FAULTY_FLAG).Not())
+				for a, z in (FAULTY_SNOW if entry['index'] in KEEP_SATURATED else FAULTY)[col_id]:
+					if start_l < z and end_l > a:
+						c = c.filter(ee.Filter.date(a, z).Not())
 			if len(spans) > 1 and i == len(parts) - 1:
 				c = c.filter(ee.Filter.Or(*[ee.Filter.date(a, z) for a, z in spans]))
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
-			c = c.select(list(aliases), list(aliases.values()))
+			own = ['saturated'] if reads_saturated(entry) else []
+			if own:
+				c = c.map(lambda i: saturated(ee.Image(i), aliases, entry))
+			c = c.select(list(aliases) + own, list(aliases.values()) + own)
 			if harm and col_id in HARMONIZE_OF:  # Landsat 5 and 7 as Landsat 8 and 9
 				c = _harmonized(c, HARMONIZE_OF[col_id])
 			if 'SR_QA_AEROSOL' not in aliases:  # Landsat 5 and 7 have no aerosol QA: nothing is removed
