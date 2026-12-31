@@ -678,8 +678,9 @@ or an avalanche, with its date: recovery_metrics.
 burn_severity, whose classes and burned area are only for fires, nor its perimeter. (1) The region is the perimeter of the \
 event: a study area of the user, a file that they upload, or its activation of Copernicus EMS ({"ems": "EMSR375"}). If you \
 have none, ask for it, and compute nothing yet; if you think that you know the code, say it and ask the user to confirm it: another code \
-is another event. If they have no perimeter, offer a rectangle around it, and say that its hectares have every other change inside and that its recovery is mostly that of the \
-land around: never that of what the event covered. \
+is another event. If they have no perimeter, offer a rectangle around it. Of a rectangle, also one that the user gives, always say in the answer, next to its figures, that its \
+hectares have every other change inside, and that its recovery is mostly that of the land around, not that of what the event covered, \
+which may not have recovered at all. \
 (2) area_by_class of the NDVI in it, with breaks, step "annual", a season without the days of the event, from 3 years before it or \
 more to the last complete one, and quality {"water": "permanent"} (the filter of each image takes dark lava, mud and shadows for \
 water). The break decides the hectares: 0.2 for dry or open vegetation, 0.3 or 0.4 for a dense one; compute a second one too (two \
