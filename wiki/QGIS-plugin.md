@@ -115,7 +115,7 @@ In **Region** there are these options:
 |---|---|
 | **Layer (selected features or all)** | A polygon layer of the project: the selected features or, if there are none, all of them. **Name** is the field with the name of each polygon; each one gives its own series. |
 | **Map extent** | The rectangle you see on the map |
-| **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**; with **Ramsar only**, only the Ramsar sites |
+| **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**, with or without accents (when no name has the text, the closest ones come, after some seconds); with **Ramsar only**, only the Ramsar sites |
 | **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit**. With several units (e.g. to compare two municipalities), click **Add** with each one chosen, searching again between them: the region is those listed under **Unit**, all of one level, each with its row in the tables and its line in the charts; **Clear** empties the list. The Earth Engine app opens the parameters of one unit only |
 | **Country** | The ISO3 code of a country (e.g. `ESP`): the whole country (big: use MODIS or a coarse pixel) |
 | **Ecoregion at the center of the map** | The RESOLVE 2017 ecoregion of the center of the view |
@@ -543,7 +543,7 @@ TWI, WorldClim, ecoregions and biomes) have no animation. See [Concepts](Concept
 ### 13. Standardized anomalies (z)
 
 Was the summer of a year unusually dry? The group **Standardized anomalies (z)**, with the **Step**, **Metric of each
-step** and **Statistic of the region** of **Time series**: a **Reference period** (at least 3 years; empty: the
+step** and **Statistic of the region** of **Time series**: a **Reference period** (at least 3 years, as two dates or two years, `2001` and `2020`; empty: the
 whole period; one that begins before the period makes the series start with it) and a **Threshold |z|** (1.5 by default). The line **Metric: ... (from Time series)** says which
 metric it takes (also in the recovery). **Compute the anomalies** opens a window with a bar
 chart of the z of each step (its value minus the mean of the same part of the year in the reference, divided by its

@@ -220,8 +220,8 @@ def test_the_errors_and_an_empty_search_of_the_municipalities(plugin, monkeypatc
 	assert panel.messages == [] and panel.tasks == [] and panel.admin.count() == 0
 	panel = _panel(dock, 'zzzz no such municipality', level=3)
 	dock.MonitorEODock.search_admin(panel)
-	assert panel.admin.count() == 0 and panel.messages == [('Info', '0 municipalities of Spain with '
-	                                                                '"zzzz no such municipality"')]
+	assert panel.admin.count() == 0 and panel.messages == [
+		('Warning', 'No municipality of Spain with "zzzz no such municipality"; try another spelling')]
 
 	def broken(*args):
 		raise ValueError('the index is broken')

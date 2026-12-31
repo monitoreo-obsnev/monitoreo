@@ -121,7 +121,7 @@ En **Region** hay estas opciones:
 |---|---|
 | **Layer (selected features or all)** | Una capa de polígonos del proyecto: las entidades seleccionadas o, si no hay, todas. **Name** es el campo con el nombre de cada polígono; cada uno da su propia serie. |
 | **Map extent** | El rectángulo que se ve en el mapa |
-| **Protected area (WDPA)** | Escribe parte del nombre, pulsa **Search** y elige el área en **Area**; con **Ramsar only**, solo los sitios Ramsar |
+| **Protected area (WDPA)** | Escribe parte del nombre, pulsa **Search** y elige el área en **Area**, con o sin tildes (si ningún nombre tiene el texto, salen los más parecidos, tras unos segundos); con **Ramsar only**, solo los sitios Ramsar |
 | **Administrative unit** | Escribe parte del nombre, elige **Level 1** (comunidades, regiones...) o **Level 2** (provincias, municipios...) de FAO GAUL 2025 y, si quieres, el país (ISO3), o **Level 3 · Municipalities (Spain)** (los [municipios de España](Conceptos#municipios-de-españa) del IGN: su nombre, con o sin tildes, o su código del INE; se encuentran al momento, sin Earth Engine), pulsa **Search** y elígela en **Unit**. Con varias unidades (p. ej. para comparar dos municipios), pulsa **Add** con cada una elegida, buscando de nuevo entre una y otra: la región son las que aparecen bajo **Unit**, todas del mismo nivel, cada una con su fila en las tablas y su línea en los gráficos; **Clear** vacía la lista. La app de Earth Engine abre los parámetros de una sola unidad |
 | **Country** | El código ISO3 de un país (p. ej. `ESP`): el país entero (es grande: usa MODIS o un píxel grueso) |
 | **Ecoregion at the center of the map** | La ecorregión de RESOLVE 2017 del centro de la vista |
@@ -559,7 +559,7 @@ fotogramas. Las capas fijas (elevación, pendiente, TWI, WorldClim, ecorregiones
 
 ¿Fue el verano de un año anormalmente seco? El grupo **Standardized anomalies (z)**, con el **Step**, la **Metric of
 each step** y el **Statistic of the region** de **Time series**: un **Reference period** (periodo de referencia; al menos
-3 años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto). La línea
+3 años, con dos fechas o dos años, `2001` y `2020`; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto). La línea
 **Metric: ... (from Time series)** dice qué métrica toma (también en la recuperación). **Compute the
 anomalies** abre una ventana con un gráfico de barras de la z de cada paso (su valor menos la media de la misma parte
 del año en la referencia, dividido por su desviación típica) con líneas en ± el umbral, la tabla de las anomalías y la

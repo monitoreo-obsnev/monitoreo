@@ -43,7 +43,7 @@ De arriba abajo:
   tiene dos entradas, **MODIS-Aqua/L3SMI** y **MODIS-Terra/L3SMI**, por su colección. Los temas **Earth Engine data (by its ID)** y **GEE Community Catalog**
   calculan, en lugar de una variable, cualquier imagen o colección de Earth Engine (ver
   [Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id)).
-- **Region**: un **Protected area (WDPA)** (escribe parte del nombre, **Search** y elígela; las grandes tardan unos
+- **Region**: un **Protected area (WDPA)** (escribe parte del nombre, con o sin tildes, **Search** y elígela; las grandes tardan unos
   segundos en cargar; **Ramsar sites only** deja solo los sitios Ramsar), una **Administrative unit** (de nivel 1 o 2 de
   FAO GAUL 2025, por su nombre y, si quieres, su país, o de nivel 3, un [municipio de España](Conceptos#municipios-de-españa)
   del IGN, por su nombre o su código del INE, con el crédito de sus datos bajo la región), la **Ecoregion** de RESOLVE 2017, el **Biome** (bioma) o la
@@ -209,7 +209,7 @@ CSV). Con
   los parámetros; ver [Conceptos](Conceptos#el-mayor-cambio-de-cada-píxel-landtrendr)).
 - **Standardized anomalies (z)** (anomalías estandarizadas): con el **Step**, la **Metric of each step** y el
   **Statistic of the region** de **Time series**, un **Reference period** (periodo de referencia; al menos
-  3 años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto), **Compute the anomalies** da
+  3 años, con dos fechas o dos años; vacío: todo el periodo; uno que empieza antes que el periodo hace que la serie empiece con él) y un **Threshold |z|** (umbral, 1,5 por defecto), **Compute the anomalies** da
   un gráfico de barras de la z de cada paso (su valor menos la media de la misma parte del año en la referencia,
   dividido por su desviación típica) con líneas en ± el umbral, un resumen de cada región, la tabla de los episodios
   (pasos seguidos más allá del umbral con el mismo signo: su inicio, fin, pasos, pico, intensidad y z media) y el CSV de

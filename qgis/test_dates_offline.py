@@ -209,5 +209,21 @@ assert any(t.split('\n')[-2:] == ['• give another control', '• the control r
 browser = next(w for w in iface.bar.findChildren(QTextBrowser) if '• the control ring' in w.toPlainText())
 assert browser.maximumHeight() >= 3 * browser.fontMetrics().height(), browser.maximumHeight()
 print('message bar: the warnings of an answer, and the error of a period without images')
+# a search that finds nothing: its empty list, which QgsTask would lose, and what to do
+messages.clear()
+done = []
+dock.run_task('Search', lambda: [], done.append)
+wait()
+assert done == [[]], (done, messages)
+for rows, said in (([], 'Warning: No protected area with "monfrage"; try another spelling'),
+                   ([{'NAME': 'Monfragüe', 'SITE_ID': 4820, 'closest': True}],
+                    'Warning: No protected area has "monfrage" in its name: the closest name, check the one chosen')):
+	services.find_protected_areas = lambda text, limit, rows=rows: rows
+	dock.wdpa_text.setText('monfrage')
+	dock.search_wdpa()
+	wait()
+	assert said in messages and dock.wdpa.count() == len(rows), messages
+print('message bar: a search that finds nothing, or only the closest names')
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

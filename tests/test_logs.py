@@ -491,6 +491,12 @@ def test_the_plugin_logs_its_tasks_and_their_errors(plugin, tmp_path, monkeypatc
 	task = tasks.added[-1]
 	task.finished(None, task.run(task))
 	assert _log(tmp_path)[-1] == {'time': _log(tmp_path)[-1]['time'], 'task': 'Map of NDVI', 'end': 'done'}
+	done = []  # QGIS calls the end of a task without its result when it is empty: a search that finds nothing
+	dock.MonitorEODock.run_task(me, 'Search', lambda: [], done.append)
+	task = tasks.added[-1]
+	result = task.run(task)
+	task.finished(None, result) if result else task.finished(None)
+	assert done == [[]] and bar.messages.pop() == 'Search…'
 	dock.MonitorEODock.message(me, 'Connected', 'Info')  # not an error: neither logged nor with the button
 	assert bar.messages == ['Time series of NDVI…', 'Map of NDVI…', 'Connected']
 	assert len(bar.items) == 1 and 'Connected' not in json.dumps(_log(tmp_path))

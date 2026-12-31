@@ -730,4 +730,5 @@ for key in [k for k in settings.allKeys() if k.startswith('MonitorEO/')]:
 	settings.remove(key)
 for key, value in STORED.items():
 	settings.setValue(key, value)
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

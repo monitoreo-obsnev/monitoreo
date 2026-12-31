@@ -112,6 +112,15 @@ def test_the_arguments_are_checked_before_earth_engine(args, message):
 		anomalies.check(*args)
 
 
+@pytest.mark.parametrize('reference', [[2001, 2005], ['2001', '2005'], (2001.0, 2005.0), ['2001-01-01', 2005]])
+def test_a_reference_of_two_years(reference):
+	"""From the first day of the first year to the last one of the last (2001.0: as R writes a number)."""
+	assert anomalies.check('monthly', '2001-01-01', '2010-12-31', reference)[1] == (dt.date(2001, 1, 1),
+	                                                                                 dt.date(2005, 12, 31))
+	with pytest.raises(ValueError, match='or two years, not "2001", "20O5"$'):
+		anomalies.check('monthly', '2001-01-01', '2010-12-31', ['2001', '20O5'])
+
+
 def test_the_service(monkeypatch, tmp_path):
 	rng = np.random.default_rng(2)
 	noise = rng.normal(0, 0.02, 12 * 12)

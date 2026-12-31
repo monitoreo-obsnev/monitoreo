@@ -197,6 +197,9 @@ def _cited(fn):
 				if text not in (out.get('warnings') or []):
 					out['warnings'] = list(out.get('warnings') or []) + [text]
 					warnings.warn(text, coverage.ValidAreaWarning, stacklevel=2)
+			for d in (given, a):  # a reference given as two years, by its days
+				if fn.__name__ == 'anomalies' and d.get('reference') and out.get('reference'):
+					d['reference'] = list(out['reference'])
 			a['_methods'] = out.pop('_methods', None)  # the methods that only the result knows (e.g. the regional test)
 			drift = drift_warning(fn.__name__, a)
 			if drift and drift not in (out.get('warnings') or []):
@@ -999,8 +1002,10 @@ def community_datasets(theme=None, text=None, kind=None, limit=None):
 
 
 def find_protected_areas(text, limit=20, designation=None):
-	"""Protected areas of WDPA whose name contains TEXT: [{SITE_ID (WDPA ID), NAME, DESIG, IUCN_CAT, ISO3, COUNTRY,
-	REP_AREA, ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of International Importance)."""
+	"""Protected areas of WDPA whose name contains TEXT, in any case and with or without accents: [{SITE_ID (WDPA ID),
+	NAME, DESIG, IUCN_CAT, ISO3, COUNTRY, REP_AREA, ...}]; with DESIGNATION 'ramsar', only the Ramsar sites (Wetlands of
+	International Importance). When no name contains TEXT, those with the closest names (a typo), each with closest:
+	true: suggestions, to check."""
 	return areas.find_protected_areas(text, limit, designation)
 
 
@@ -1014,12 +1019,12 @@ def find_seas(text, limit=20):
 
 
 def find_admin_units(text, level=1, country=None, limit=20):
-	"""Administrative units of FAO GAUL 2025 whose name contains TEXT: of LEVEL 1 (regions, states, provinces...) or 2
-	(provinces, districts, municipalities...), in COUNTRY (ISO3 code) if given: [{GAUL1_CODE or GAUL2_CODE, the names,
-	ISO3_CODE, DISP_EN, level}]; LEVEL 3, the municipalities of Spain, of the Instituto Geográfico Nacional (any case and
-	accents, or a code of the INE): [{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}]. Use the code as
-	{"admin1": ...}, {"admin2": ...} or {"admin3": "18134"}, and a country as {"country": "ESP"}. At level 3, when
-	no name contains TEXT, the closest names (a typo), each with closest: true: suggestions, to check."""
+	"""Administrative units of FAO GAUL 2025 whose name contains TEXT, in any case and with or without accents: of LEVEL 1
+	(regions, states, provinces...) or 2 (provinces, districts, municipalities...), in COUNTRY (ISO3 code) if given: [{GAUL1_CODE or GAUL2_CODE, the names,
+	ISO3_CODE, DISP_EN, level}]; LEVEL 3, the municipalities of Spain, of the Instituto Geográfico Nacional (or a code of
+	the INE): [{ADMIN3_CODE, NAME, PROVINCE, REGION, ISO3_CODE, DISP_EN, level}]. Use the code as
+	{"admin1": ...}, {"admin2": ...} or {"admin3": "18134"}, and a country as {"country": "ESP"}. When no
+	name contains TEXT, the closest names (a typo), each with closest: true: suggestions, to check."""
 	return areas.find_admin_units(text, level, country, limit)
 
 
@@ -2816,7 +2821,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	"""Standardized anomalies (z) of the time series of the variable over each feature of REGION, from START to END (as
 	time_series: STEP 'daily', 'monthly', '16-day' or 'annual' (daily: against the days within 7 days of the same date,
 	see anomalies.DAY_WINDOW); METRIC, STAT, SEASON, QUALITY, SCALE), against the
-	REFERENCE period ([first day, last day], by the end of the period; default the whole period; one that begins before
+	REFERENCE period ([first day, last day] or two years, [2001, 2020], by the end of the period; default the whole period; one that begins before
 	START extends the series to its first day, with a warning): the z of each step is its
 	value minus the mean of the same part of the year (month, 16 days; the year) in the reference years, divided by
 	their standard deviation, with at least MIN_YEARS of them; and the episodes, runs of consecutive steps with z at

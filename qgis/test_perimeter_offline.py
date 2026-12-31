@@ -213,4 +213,5 @@ assert calls[-1]['perimeter'] is None and calls[-1]['burned_min'] is None and ca
 assert len(QgsProject.instance().mapLayers()) == n + 1  # only the severity
 plugin.unload()
 QgsProject.instance().removeAllMapLayers()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

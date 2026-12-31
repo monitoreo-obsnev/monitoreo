@@ -98,6 +98,12 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 - **Earth Engine app** (fix): A protected area, administrative unit or sea chosen before can be chosen again in its list after another kind of region, or after its loading failed: the list kept it chosen and nothing happened.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The search of protected areas and administrative units finds the names with or without their accents, as that of the municipalities did: «monfrague» finds Monfragüe and «Donana», Doñana.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: When no protected area or administrative unit has the text searched, the closest names come as suggestions («monfrage» gives Monfragüe), and the command line, R and QGIS say so when there is none either.
+- **QGIS plugin** (fix): A search without results says so, instead of «'NoneType' object is not iterable».
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The reference period of the standardized anomalies may be two years (`--reference 2001 2020`), from the first day of the first one to the last day of the last one, and its error shows what was given.
+- **Command line**: A time series that goes on after the end of its data says it in one line of its table, instead of a row «None» for each step; the CSV and `--json` keep them.
+- **Python package, Command line, MCP server, R package**: The error of a variable without its sensor lists its sensors, and that of an unknown land cover suggests the closest one: «grass», grassland.
 
 ### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.

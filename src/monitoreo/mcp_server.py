@@ -38,7 +38,7 @@ except ImportError:
 	from mcp.server.fastmcp.exceptions import ToolError
 
 from . import about as about_
-from . import assets, publish, references, services
+from . import assets, catalog, publish, references, services
 from . import variable as variables
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -476,7 +476,7 @@ def _source(variable, sensor, collection=None, image=None, band=None, band_scale
 			raise ValueError(f'{variable} is not a variable of the catalog (list_variables): give an ID of Earth Engine '
 			                 'as collection or image (describe_asset says which), with band, instead of variable')
 		if not sensor:
-			raise ValueError(f'give the sensor of {variable} (list_variables gives those of each variable)')
+			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables'))
 		if custom:
 			raise ValueError(f"{', '.join(custom)}: only for the data of Earth Engine given by its ID (collection or "
 			                 f'image instead of variable and sensor); {variable} is a variable of the catalog, with its '
@@ -731,7 +731,7 @@ def find_protected_areas(text: str, limit: int = 10, designation: Optional[str] 
 	"""Protected areas of the World Database on Protected Areas (WDPA) whose name contains TEXT, with their WDPA ID
 	(SITE_ID), designation, IUCN category, country and area (km2). Use the SITE_ID as {"wdpa_id": ...}. designation
 	"ramsar": only the Ramsar sites (Wetlands of International Importance; those that WDPA has only as points are
-	not there)."""
+	not there). With closest: true, no name contains TEXT: ask which one."""
 	_ready()
 	return _text(services.find_protected_areas(text, limit, **({'designation': designation} if designation else {})))
 
@@ -741,8 +741,7 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	"""Administrative units whose name contains TEXT: of FAO GAUL 2025, level 1 (regions, states...) or 2 (provinces,
 	districts...), or level 3, the municipalities of Spain (IGN), in country (ISO3, e.g. "ESP"), with code and full name
 	(DISP_EN). Use {"admin1": GAUL1_CODE}, {"admin2": GAUL2_CODE} or {"admin3": ADMIN3_CODE}; a country, {"country":
-	"ESP"}. At level 3, when no name contains TEXT, the closest names come with closest: true (a typo?): ask the user
-	which one before using it."""
+	"ESP"}. With closest: true, no name contains TEXT: ask which one."""
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
 	return _text(services.find_admin_units(text, level, country, limit))
@@ -1412,7 +1411,7 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
               collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
               where: Optional[list] = None):
 	"""Standardized anomalies (z) of the time series of a variable: each step against the same part of the year in the
-	years of reference ([first, last day], before start too; default all), and the episodes of consecutive steps with
+	years of reference ([first, last day] or two years, before start too; default all), and the episodes of consecutive steps with
 	|z| >= threshold of the same sign (start, end, steps, peak, intensity). CSV and PNG. Required: region, start, end."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'anomalies', start=start, end=end)
