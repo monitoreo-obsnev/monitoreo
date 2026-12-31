@@ -324,6 +324,13 @@ def to_ee(geom, srs, simplify=None):
 
 # Regions -----------------------------------------------------------------------------------------------------------
 
+def names_field(fields):
+	"""The field that names the features when no name_field is given, the same for a GeoJSON, a vector file, the QGIS
+	plugin and R: name, or NAME, or the same word in another case (the Name of a KML), of FIELDS; None without one."""
+	fields = [str(f) for f in fields]
+	return next((f for f in ('name', 'NAME') if f in fields), next((f for f in fields if f.lower() == 'name'), None))
+
+
 def _features_from_geojson(gj, name_field=None):
 	if isinstance(gj, str):
 		gj = json.loads(gj)
@@ -336,9 +343,9 @@ def _features_from_geojson(gj, name_field=None):
 	out = []
 	for i, f in enumerate(feats, 1):
 		props = f.get('properties') or {}
-		name = props.get(name_field) if name_field else props.get('name', props.get('NAME'))
+		name = props.get(name_field or names_field(props))
 		geom = ee.Geometry(f['geometry'], opt_geodesic=False)
-		out.append(ee.Feature(geom, {'name': str(name if name is not None else i)}))
+		out.append(ee.Feature(geom, {'name': str(i if name in (None, '') else name)}))
 	return out
 
 
@@ -390,6 +397,8 @@ def _features_from_file(path, layer=None, name_field=None, simplify=None):
 		raise ValueError(f'{path} has no CRS')
 	src = src.Clone()
 	src.SetAxisMappingStrategy(_osr().OAMS_TRADITIONAL_GIS_ORDER)
+	defn = lyr.GetLayerDefn()
+	name_field = name_field or names_field(defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount()))
 	out = []
 	for i, feat in enumerate(lyr, 1):
 		g = feat.GetGeometryRef()
@@ -398,7 +407,8 @@ def _features_from_file(path, layer=None, name_field=None, simplify=None):
 		if simplify:
 			g = g.SimplifyPreserveTopology(simplify)
 		g = transform(g, src, wgs84())
-		name = feat.GetField(name_field) if name_field else i
+		name = feat.GetField(name_field) if name_field else None
+		name = i if name in (None, '') else name
 		out.append(ee.Feature(ee.Geometry(json.loads(g.ExportToJson()), opt_geodesic=False), {'name': str(name)}))
 	if not out:
 		raise ValueError(f'{path} has no features')
@@ -447,7 +457,9 @@ def _fetched(key, fc):
 def region(spec):
 	"""ee.FeatureCollection of a region given as a dictionary with one of:
 	  geojson        a GeoJSON geometry, Feature or FeatureCollection (dict or text); name_field: property with names
-	  file           a vector file (GDAL needed); layer, name_field and simplify (in the units of the file) optional
+	  file           a vector file (GDAL needed); layer, name_field and simplify (in the units of the file) optional.
+	                 Without name_field, here and in geojson, wfs and url, the features have the names of their field
+	                 name (or NAME), and without that field or without a value in it, their number
 	  wdpa_id        WDPA ID (SITE_ID) of a protected area, or a list of them
 	  wdpa_name      exact name of a protected area in WDPA (see find_protected_areas)
 	  ecoregion_id   ECO_ID of RESOLVE Ecoregions 2017, or a list of them

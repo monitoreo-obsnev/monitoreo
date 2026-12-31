@@ -131,7 +131,8 @@ HELP = {
 		+ manual('Concepts#regions'),
 	'name_field':
 		'<p>Field with the name of each polygon, which identifies its series in the chart, the table and the CSV. '
-		'Empty: the number of the feature in QGIS.</p>' + manual('Concepts#regions'),
+		'If the layer has a field <b>name</b>, it is chosen by itself. Empty: the number of the feature in '
+		'QGIS.</p>' + manual('Concepts#regions'),
 	'wdpa':
 		'<p>Write part of the name of a protected area and press <b>Search</b> (or Enter): the list <b>Area</b> brings '
 		'up to 30 areas of the <a href="https://www.protectedplanet.net">WDPA</a> with that text in '

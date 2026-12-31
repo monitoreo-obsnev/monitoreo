@@ -1613,3 +1613,20 @@ test_that("mo_plot knows a result by its columns, also without its attribute ana
   skip_if_not_installed("ggplot2")
   expect_equal(rlang::as_label(mo_plot(z)$mapping$y), "z")
 })
+
+test_that("mo_sf names the features by their column name, as the files of the other tools", {
+  expect_equal(names_column(c("code", "NAME", "name", "geometry")), "name")
+  expect_equal(names_column(c("code", "Name", "NAME")), "NAME")
+  expect_equal(names_column(c("Name", "geometry")), "Name")
+  expect_null(names_column(c("code", "geometry")))
+  skip_if_not_installed("sf")
+  square <- function(x) sf::st_polygon(list(rbind(c(x, 0), c(x + 1, 0), c(x + 1, 1), c(x, 1), c(x, 0))))
+  parcels <- sf::st_sf(code = c("a", "b"), name = c("Lava 2021", "Control"),
+                       geometry = sf::st_sfc(square(0), square(2), crs = 4326))
+  named <- function(region) {
+    vapply(jsonlite::fromJSON(region$geojson, simplifyVector = FALSE)$features, function(f) f$properties$name, "")
+  }
+  expect_equal(named(mo_sf(parcels)), c("Lava 2021", "Control"))
+  expect_equal(named(mo_sf(parcels, "code")), c("a", "b"))
+  expect_equal(named(mo_sf(parcels["code"])), c("1", "2"))
+})

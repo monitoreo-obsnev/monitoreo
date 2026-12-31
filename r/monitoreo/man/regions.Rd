@@ -71,7 +71,7 @@ watershed delineated on a DEM (HydroBASINS comes from a DEM of about 450 m).}
 
 \item{geojson}{a GeoJSON geometry, Feature or FeatureCollection (text or a list).}
 
-\item{name_field}{property of the GeoJSON features with their names.}
+\item{name_field}{property of the GeoJSON features with their names (default: \code{name}, or \code{NAME}).}
 }
 \value{
 A region (a list) for the other functions.

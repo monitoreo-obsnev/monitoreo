@@ -9,7 +9,8 @@ mo_sf(x, name = NULL)
 \arguments{
 \item{x}{an sf object of polygons, in any CRS.}
 
-\item{name}{the column with the names of its features (default: their numbers).}
+\item{name}{the column with the names of its features (default: their column \code{name}, or \code{NAME}; without it,
+their numbers).}
 }
 \value{
 A region (see \link{regions}).
