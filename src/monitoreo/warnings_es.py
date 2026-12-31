@@ -672,6 +672,10 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'depends on .+',
 	 r'estos valores son de píxeles de \g<a> m, y los del mismo cálculo en \g<n>, de \g<b> m (el píxel depende del tamaño de la '
 	 'zona): para comparar las dos zonas, pídelas juntas o con el mismo tamaño de píxel'),
+	# monitoreo.assistant.unfinished: the last year of the anomalies has not ended
+	(r'the last year, from (?P<a>\S+), is not whole: it has data up to (?P<b>\S+) at most and is compared with whole (?:seasons|years), .+',
+	 r'el último año, desde \g<a>, no está completo: tiene datos como mucho hasta \g<b> y se compara con años (o temporadas) completos, '
+	 'así que su z puede ser solo la de sus primeros meses: no la tomes por una recuperación ni por una nueva caída'),
 	# LandTrendr and the sample of the accuracy
 	(r'LandTrendr on (?P<n>\d+) years: .+ fewer than (?P<m>\d+) its F test .+',
 	 r'LandTrendr con \g<n> años: se diseñó y se probó con series de 20 años o más, y con menos de \g<m> su prueba F rechaza muchos '

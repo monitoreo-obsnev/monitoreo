@@ -943,6 +943,16 @@ def other_names(index):
 	return [name for name, i in OTHER_NAMES.items() if name_key(i) == name_key(index)]
 
 
+def sensors_text(index, listed):
+	"""The sensors of the variable INDEX, for the error of a call without its sensor: 'ERA5-Land, TerraClimate, CHIRPS';
+	of a variable that is not in the catalog, the closest ones, or what gives the list of variables (LISTED)."""
+	index = _named(index) or index
+	found = dict.fromkeys(e['sensor'] for e in variables() if name_key(e['index']) == name_key(index))
+	near = [] if found else closest(index)
+	return ', '.join(found) or (f"it is not in the catalog; the closest ones: {'; '.join(near)}" if near else
+	                            f'it is not in the catalog ({listed} gives its variables)')
+
+
 def _named(name):
 	"""The variable of the catalog whose other name (OTHER_NAMES) is NAME, or None: its letters or its name in full
 	(OTHER_TITLES), also with the word index or the sensor beside it ('NDMI Landsat', 'NDMI index')."""

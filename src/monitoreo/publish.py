@@ -555,7 +555,8 @@ def _note_more_data(args, given, own):
 	if 'other_start' in own and args.get('other_start') and args.get('other_end'):
 		note(start=args['other_start'], end=args['other_end'],  # its conditions, those of the reference period
 		     where=pin_where(given.get('where'), given.get('start'), given.get('end')))
-	first = (_list(args.get('reference')) or [None])[0] if 'reference' in own else None
+	first = args.get('reference') if 'reference' in own else None
+	first = anomaly.reference_days(first)[0] if first else None
 	if first and given.get('start') and str(first) < str(given['start']):
 		note(start=str(first))
 	name = args.get('other_variable') if 'other_variable' in own else None

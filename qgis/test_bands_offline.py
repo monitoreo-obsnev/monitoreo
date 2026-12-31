@@ -193,4 +193,5 @@ assert dock.chosen_bands() == ['aet', 'def'], dock.chosen_bands()
 for key in ('band_reducer', 'asset_bands', 'asset_band', 'asset'):
 	s.remove('MonitorEO/' + key)
 plugin.unload()
-print('OK')
+print('OK', flush=True)
+os._exit(0)  # QGIS on Linux may crash (exit code 139) while Python takes its windows apart, after the test

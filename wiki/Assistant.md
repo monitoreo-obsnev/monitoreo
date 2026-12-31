@@ -19,7 +19,8 @@ Spanish answer). With the window in Spanish, the titles of the results and their
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
 them or draw conclusions. The standardized anomalies, the recovery after a disturbance and the change maps (their
 episodes, S95, RRT, hectares by year...) are the exception: they are shown and go to the report like the others, and the
-model also gets their values, to say which episodes, times or years there are. Of the steps of a series that see only a
+model also gets their values, to say which episodes, times or years there are (of the anomalies, the latest steps first: if a
+long series does not fit, the oldest ones are left out and the model knows it). Of the steps of a series that see only a
 part of the region, the model gets the number of images and the satellites, so that it can answer whether to trust a
 year without guessing them. If the result has warnings or such steps, it also gets the pixel filters that were on and the
 notes of its data, to explain the gaps with them and not with a guess about the place. Of a trend map, it is told which pixels the map shows and, when none is
@@ -379,7 +380,26 @@ those years, not that there is none.
 A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
 *"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
 the first period, and is left out in units without a true zero (°C, days of the year). The line describes the change; it
-is not a test of its significance.
+is not a test of its significance. When the second period has 5 years or fewer, the line also gives the value of each of
+its years and the standard deviation between the years of the first one: *"0.5685 (2001-2020, 20 years, standard deviation
+0.0258) to 0.5659 (2022-2023, 2 years: 2022 0.5982, 2023 0.5336)"*. The mean of a few years can hide them: here one year is above the
+usual and the other below it.
+
+### A drought or a heat wave, year by year
+
+Ask about an event of some years with those years, the season and the years to compare with: *"How much did the drought of
+2022-2023 affect the vegetation of Monfragüe National Park in spring, compared with 2001-2020, and has it recovered?"*. The
+assistant computes the [standardized anomalies](Concepts#standardized-anomalies) (z) of each year up to today, not the mean of the
+drought years, and answers with the value and the z of each of those years and of each later one. The z is how many standard
+deviations of the reference years a year is above or below their mean. A year with a low z is not proof of a drought, nor
+that the drought caused it: ask also for the SPEI or the precipitation of those years. If the last year, or its season, is not
+over, a warning says so: its z compares its first months with whole years, and says nothing of a recovery.
+
+Over the results, the page shows the map of the z of each pixel in the **strongest episode** (a run of years or months at or
+beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about, and it may be of values above the usual: its
+dates are in the title of the map. The list **Episode** has the others, with the same colours; an episode of months across the new year
+has no map. A year that does not reach the threshold is not an episode: ask for its map (*"the map of the z of
+2023"*). If there is no episode, the card says that the result has no map.
 
 **End dates.** The assistant keeps the end date that you ask for. With a small model on your computer, a period without
 an end date goes up to the last image of the data, not up to today.

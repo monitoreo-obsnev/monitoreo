@@ -101,7 +101,19 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The permanent water (`--water permanent`) of the variables of MODIS is that of the whole pixel. Pixels with a narrow river or a channel, mostly land, were removed: 12 % of Monfragüe instead of 4 %.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warning of a region with data only on a part says which pixel filter removes most of it, how much would have data without it and how to turn it off, or that the filters are not the cause. The Field app only has the option of the water.
 - **Field app**: Version 0.5.18, with the changes above.
+- **Assistant** (fix): A question about a drought, a heat wave or a recovery between named years is answered with the anomalies of each year, not with the mean of those years, which can hide a year above the usual and one below it.
+- **Assistant** (fix): The model gets the latest years and months of the anomalies first, so that it can answer about the years after a drought. If a long series does not fit, the oldest steps are left out and it says so.
+- **Assistant**: The key line of a comparison whose second period has 5 years or fewer also gives the value of each of its years and the standard deviation between the years of the reference.
+- **Assistant**: The map of the anomalies: the z of each pixel in the strongest episode, with the other episodes in the list Episode. A result of the anomalies without a map says so in its card.
+- **Assistant**: The anomalies by years warn when the last year, or its season, is not over: its z compares its first months with whole years.
+- **MCP server**: The comparison of two periods by months or 16 days also gives the value of each year of a period of 5 years or fewer.
 - **Earth Engine app** (fix): A protected area, administrative unit or sea chosen before can be chosen again in its list after another kind of region, or after its loading failed: the list kept it chosen and nothing happened.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The search of protected areas and administrative units finds the names with or without their accents, as that of the municipalities did: «monfrague» finds Monfragüe and «Donana», Doñana.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin**: When no protected area or administrative unit has the text searched, the closest names come as suggestions («monfrage» gives Monfragüe), and the command line, R and QGIS say so when there is none either.
+- **QGIS plugin** (fix): A search without results says so, instead of «'NoneType' object is not iterable».
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The reference period of the standardized anomalies may be two years (`--reference 2001 2020`), from the first day of the first one to the last day of the last one, and its error shows what was given.
+- **Command line**: A time series that goes on after the end of its data says it in one line of its table, instead of a row «None» for each step; the CSV and `--json` keep them.
+- **Python package, Command line, MCP server, R package**: The error of a variable without its sensor lists its sensors, and that of an unknown land cover suggests the closest one: «grass», grassland.
 
 ### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.

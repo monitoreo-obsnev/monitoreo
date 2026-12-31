@@ -1376,8 +1376,8 @@
             <translation>Se elige en el grupo Serie temporal, como el estadístico de la región</translation>
         </message>
         <message>
-            <source>(empty: the whole period)</source>
-            <translation>(vacío: todo el periodo)</translation>
+            <source>A date (YYYY-MM-DD) or a year (empty: the whole period)</source>
+            <translation>Una fecha (AAAA-MM-DD) o un año (vacío: todo el periodo)</translation>
         </message>
         <message>
             <source>About</source>

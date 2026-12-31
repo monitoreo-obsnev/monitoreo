@@ -7,7 +7,7 @@
 mo_protected_areas(text, limit = 20, designation = NULL)
 }
 \arguments{
-\item{text}{text of their name.}
+\item{text}{text of their name, in any case and with or without accents.}
 
 \item{limit}{maximum number of areas.}
 
@@ -16,7 +16,8 @@ WDPA has only as points are not there).}
 }
 \value{
 A data.frame of the protected areas whose name contains \code{text} (SITE_ID is the WDPA ID, for
-  \code{mo_wdpa()}), with their designation, IUCN category, country and area (km2).
+  \code{mo_wdpa()}), with their designation, IUCN category, country and area (km2). When none does, those with the
+  closest names (a typo), with a message and the column closest.
 }
 \description{
 Protected areas of the World Database on Protected Areas (WDPA)

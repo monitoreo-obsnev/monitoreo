@@ -4275,24 +4275,69 @@ var MonitorEO = (function () {
 		return fc.map(function (f) { return f.set('name', ee.String(f.get(field))); });
 	}
 
-	// The case variants of a text searched (areas._variants)
-	function variantsOf(text) {
-		var t = String(text).trim();
-		var title = t.toLowerCase().replace(/(^|[^A-Za-zÀ-ÿ])([a-zà-ÿ])/g, function (m, a, b) {
-			return a + b.toUpperCase();
+	// monitoreo.placenames: the search of the names of WDPA and FAO GAUL whatever their accents and case. The letters
+	// whose accents do not matter, with those accents; the apostrophes; and what separates two words
+	var ACCENTS = {a: '\u00e1\u00e0\u00e2\u00e3\u00e4\u00e5', c: '\u00e7', e: '\u00e9\u00e8\u00ea\u00eb',
+		i: '\u00ed\u00ec\u00ee\u00ef', n: '\u00f1', o: '\u00f3\u00f2\u00f4\u00f5\u00f6\u00f8', u: '\u00fa\u00f9\u00fb\u00fc'};
+	var TWO_ACCENTS = {ca: '\u00e7\u00e3', co: '\u00e7\u00f5'};  // that go together
+	var APOSTROPHES = '\'\u2019\u2018\u02bc\u00b4';
+	var SEPARATORS = /[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf\u2019\u2018\u02bc]+/;
+
+	// placenames.fold: TEXT in lower case and without the accents of ACCENTS
+	function fold(text) {
+		return String(text).trim().toLowerCase().split('').map(function (c) {
+			return Object.keys(ACCENTS).filter(function (k) { return ACCENTS[k].indexOf(c) >= 0; })[0] || c;
+		}).join('');
+	}
+
+	// placenames.spellings: the ways a name may write WORD (in lower case): as it is, without accents, with one or with
+	// those of the Portuguese -ção and -ções, in lower case, in capitals and with its first letter in capitals
+	function spellings(word) {
+		var plain = fold(word), marked = [word, plain], out = [];
+		plain.split('').forEach(function (c, i) {
+			(ACCENTS[c] || '').split('').forEach(function (x) { marked.push(plain.slice(0, i) + x + plain.slice(i + 1)); });
+			var two = TWO_ACCENTS[plain.slice(i, i + 2)];
+			if (two) marked.push(plain.slice(0, i) + two + plain.slice(i + 2));
 		});
-		return [t, title, t.toUpperCase(), t.toLowerCase(), t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()]
-			.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+		marked.forEach(function (w) { out.push(w, w.toUpperCase(), w.charAt(0).toUpperCase() + w.slice(1)); });
+		return out.filter(function (v, i) { return out.indexOf(v) === i; }).sort();
+	}
+
+	// placenames.pattern: the regular expression (with the flag i) of the names that contain TEXT, with any accents
+	function namePattern(text) {
+		return fold(String(text).trim().replace(/\s+/g, ' ')).split('').map(function (c) {
+			if (ACCENTS[c]) return '[' + c + ACCENTS[c] + ACCENTS[c].toUpperCase() + ']';
+			if (APOSTROPHES.indexOf(c) >= 0) return '[' + APOSTROPHES + ']';
+			if (c === ' ') return '\\s+';
+			if (c < '\x80') return /[a-z0-9]/.test(c) ? c : '\\' + c;
+			return '[' + c + c.toUpperCase() + ']';
+		}).join('');
+	}
+
+	// placenames.search: the features of FC with TEXT in one of their FIELDS, in any case and with or without accents:
+	// those with the longest word of TEXT in any of its spellings (a filter), and of them those with the whole TEXT
+	function searchNames(fc, fields, text) {
+		var longest = String(text).toLowerCase().split(SEPARATORS).reduce(function (a, b) { return b.length > a.length ? b : a; }, '');
+		if (longest) {
+			var filters = [];
+			fields.forEach(function (field) {
+				spellings(longest).forEach(function (v) { filters.push(ee.Filter.stringContains(field, v)); });
+			});
+			fc = fc.filter(ee.Filter.or.apply(null, filters));
+		}
+		return fc.map(function (x) {
+			var names = ee.List(fields.map(function (k) { return ee.Algorithms.If(x.get(k), x.get(k), ''); })).join(' | ');
+			return x.set('MATCHES', ee.String(names).match(namePattern(text), 'i').size());
+		}).filter(ee.Filter.gt('MATCHES', 0));
 	}
 
 	// areas.find_admin_units: ee.FeatureCollection (without geometries) of the administrative units of FAO GAUL 2025
-	// of LEVEL (1 or 2) whose name contains TEXT, in COUNTRY (ISO3) if given
+	// of LEVEL (1 or 2) whose name contains TEXT, in any case and with or without accents, in COUNTRY (ISO3) if given
+	// (without the closest names of the package when none does)
 	function findAdminUnits(text, level, country, limit) {
-		var f = ee.Filter.or.apply(null, variantsOf(text).map(function (v) {
-			return ee.Filter.stringContains('GAUL' + level + '_NAME', v);
-		}));
-		if (country) f = ee.Filter.and(f, ee.Filter.eq('ISO3_CODE', String(country).trim().toUpperCase()));
-		return ee.FeatureCollection(GAUL[level]).filter(f).limit(limit || 20).map(function (x) {
+		var fc = ee.FeatureCollection(GAUL[level]);
+		if (country) fc = fc.filter(ee.Filter.eq('ISO3_CODE', String(country).trim().toUpperCase()));
+		return searchNames(fc, ['GAUL' + level + '_NAME'], text).limit(limit || 20).map(function (x) {
 			return ee.Feature(null, x.toDictionary(GAUL_FIELDS[level])).set('level', level);
 		});
 	}
@@ -4644,21 +4689,13 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// areas.find_protected_areas: ee.FeatureCollection (without geometries) of the protected areas whose name
-	// contains TEXT; with RAMSAR, only the Ramsar sites
+	// areas.find_protected_areas: ee.FeatureCollection (without geometries) of the protected areas whose name contains
+	// TEXT, in any case and with or without accents (without the closest names of the package when none does); with
+	// RAMSAR, only the Ramsar sites
 	function findProtectedAreas(text, limit, ramsar) {
-		var t = String(text).trim();
-		var title = t.toLowerCase().replace(/(^|[^A-Za-zÀ-ÿ])([a-zà-ÿ])/g, function (m, a, b) {
-			return a + b.toUpperCase();
-		});
-		var variants = [t, title, t.toUpperCase(), t.toLowerCase(), t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()]
-			.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
-		var f = [];
-		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME', v)); });
-		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
-		var filter = ee.Filter.or.apply(null, f);
-		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+		var fc = ee.FeatureCollection(WDPA);
+		if (ramsar) fc = fc.filter(ee.Filter.stringContains('DESIG_ENG', RAMSAR));
+		return searchNames(fc, ['NAME', 'NAME_ENG'], text).map(function (x) { return x.set('RANK', wdpaRank(x)); })
 			.sort('RANK').limit(limit || 20).map(function (x) {
 				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
 			});
@@ -7433,6 +7470,21 @@ var MonitorEO = (function () {
 		'in_reference', 'coverage'];
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
+	// anomalies.reference_days: the first and the last day (YYYY-MM-DD) of a REFERENCE period of two dates or two years
+	// (2001 and 2020: from 2001-01-01 to 2020-12-31); an Error, with what was given, if it is neither
+	function referenceDays(reference) {
+		var given = Array.isArray(reference) ? reference : [reference];
+		var days = given.map(function (x, i) {
+			x = String(x).trim();
+			return /^\d{4}$/.test(x) && Number(x) ? x + (i ? '-12-31' : '-01-01') : x;
+		});
+		if (days.length !== 2 || !days.every(isDate)) {
+			throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD) or two years, not ' +
+				given.map(function (x) { return '"' + x + '"'; }).join(', '));
+		}
+		return days;
+	}
+
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
 	// whole period START to END; one that begins before START needs the series from its first day (anomalyStart)
 	function anomalyCheck(step, start, end, reference, threshold, minYears) {
@@ -7444,10 +7496,7 @@ var MonitorEO = (function () {
 		if (reference === null || reference === undefined) {
 			ref = [start, end];
 		} else {
-			if (!Array.isArray(reference) || reference.length !== 2 || !isDate(reference[0]) || !isDate(reference[1])) {
-				throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD)');
-			}
-			ref = [String(reference[0]), String(reference[1])];
+			ref = referenceDays(reference);
 			if (ref[0] > ref[1]) throw new Error('reference: its first day is after its last day');
 			if (ref[1] > end) {
 				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must end inside the period ' + start +
@@ -9627,7 +9676,8 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, spellings: spellings, namePattern: namePattern, referenceDays: referenceDays,
+		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,

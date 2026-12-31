@@ -126,7 +126,8 @@ HELP = {
 		'Empty: the number of the feature in QGIS.</p>' + manual('Concepts#regions'),
 	'wdpa':
 		'<p>Write part of the name of a protected area and press <b>Search</b> (or Enter): the list <b>Area</b> brings '
-		'up to 30 areas of the <a href="https://www.protectedplanet.net">WDPA</a> with that text in their name. With '
+		'up to 30 areas of the <a href="https://www.protectedplanet.net">WDPA</a> with that text in '
+		'their name, with or without its accents (if none has it, those with the closest names: it takes some seconds). With '
 		'<b>Ramsar only</b>, only the Ramsar sites (Wetlands of International Importance; those that the WDPA has only '
 		'as points are not there).</p>'
 		+ manual('QGIS-plugin#2-choose-the-region'),
@@ -136,7 +137,7 @@ HELP = {
 		'name and their code.</p><ul>'
 		'<li><b>Level 1</b> (regions, states, provinces...) and <b>Level 2</b> (provinces, districts, '
 		'municipalities...): the units of <a href="https://data.apps.fao.org">FAO GAUL 2025</a>, of any country, '
-		'searched in Earth Engine.</li>'
+		'searched in Earth Engine, with or without accents.</li>'
 		'<li><b>Level 3 · Municipalities (Spain)</b>: the municipalities of Spain of the '
 		'<a href="https://www.ign.es">Instituto Geográfico Nacional</a> (its INSPIRE administrative units, licence '
 		'CC BY 4.0 ign.es), found at once and without Earth Engine, by their name (in any case, with or without '
@@ -644,7 +645,8 @@ HELP = {
 		'of the same part of the year (that month, those 16 days; the year, in an annual series) in the years of this '
 		'<b>reference period</b>, divided by their standard deviation: how many usual deviations between years it is '
 		'above (z &gt; 0) or below (z &lt; 0) the usual value of that time of the year. Each part of the year needs at '
-		'least 3 years with a value in the reference. Empty: the whole period. A reference that begins before the period '
+		'least 3 years with a value in the reference. Write two dates or two years (2001 to 2020 is from 1 January 2001 to '
+		'31 December 2020). Empty: the whole period. A reference that begins before the period '
 		'makes the series start with it; it cannot end after the period.'
 		'</p>' + manual('Concepts#standardized-anomalies'),
 	'anomaly_threshold':

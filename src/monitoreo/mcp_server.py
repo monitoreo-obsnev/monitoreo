@@ -38,7 +38,7 @@ except ImportError:
 	from mcp.server.fastmcp.exceptions import ToolError
 
 from . import about as about_
-from . import assets, publish, references, services
+from . import assets, catalog, publish, references, services
 from . import variable as variables
 
 OUTPUT = os.path.expanduser(os.environ.get('MONITOREO_OUTPUT') or '~/MonitorEO')
@@ -476,7 +476,7 @@ def _source(variable, sensor, collection=None, image=None, band=None, band_scale
 			raise ValueError(f'{variable} is not a variable of the catalog (list_variables): give an ID of Earth Engine '
 			                 'as collection or image (describe_asset says which), with band, instead of variable')
 		if not sensor:
-			raise ValueError(f'give the sensor of {variable} (list_variables gives those of each variable)')
+			raise ValueError(f'give the sensor of {variable}: ' + catalog.sensors_text(variable, 'list_variables'))
 		if custom:
 			raise ValueError(f"{', '.join(custom)}: only for the data of Earth Engine given by its ID (collection or "
 			                 f'image instead of variable and sensor); {variable} is a variable of the catalog, with its '
@@ -540,6 +540,7 @@ def _text(obj):
 
 
 PARTIAL_LIMIT = 40  # of partial_steps in an answer
+SHORT_PERIOD = 5  # years of a period of compare_series whose values are in its answer year by year
 
 
 def _notes(summary, res):
@@ -582,6 +583,18 @@ def _yearly_answer(summary, res):
 			summary['note'] = f'the values of each year (rows) are only those of the first {n} of {len(by)} regions'
 			break
 		summary['rows'] += rows
+
+
+def _short_periods(summary, res):
+	"""Put in SUMMARY, the answer of compare_series with several parts of the year, the values of each year (each_year) of
+	the periods of SHORT_PERIOD years or fewer of its result RES, if they fit in MAX_ROWS_SHOWN."""
+	years = {}
+	for r in res['rows']:
+		years.setdefault(r['period'], set()).add(r['year'])
+	rows = [{k: r.get(k) for k in ('region', 'period', 'part', 'year', 'value')} for r in res['rows']
+	        if r.get('value') is not None and len(years[r['period']]) <= SHORT_PERIOD]
+	if rows and len(rows) <= MAX_ROWS_SHOWN:
+		summary['each_year'] = rows
 
 
 def _profile_answer(summary, res):
@@ -731,7 +744,7 @@ def find_protected_areas(text: str, limit: int = 10, designation: Optional[str] 
 	"""Protected areas of the World Database on Protected Areas (WDPA) whose name contains TEXT, with their WDPA ID
 	(SITE_ID), designation, IUCN category, country and area (km2). Use the SITE_ID as {"wdpa_id": ...}. designation
 	"ramsar": only the Ramsar sites (Wetlands of International Importance; those that WDPA has only as points are
-	not there)."""
+	not there). With closest: true, no name contains TEXT: ask which one."""
 	_ready()
 	return _text(services.find_protected_areas(text, limit, **({'designation': designation} if designation else {})))
 
@@ -741,8 +754,7 @@ def find_admin_units(text: str, level: int = 1, country: Optional[str] = None, l
 	"""Administrative units whose name contains TEXT: of FAO GAUL 2025, level 1 (regions, states...) or 2 (provinces,
 	districts...), or level 3, the municipalities of Spain (IGN), in country (ISO3, e.g. "ESP"), with code and full name
 	(DISP_EN). Use {"admin1": GAUL1_CODE}, {"admin2": GAUL2_CODE} or {"admin3": ADMIN3_CODE}; a country, {"country":
-	"ESP"}. At level 3, when no name contains TEXT, the closest names come with closest: true (a typo?): ask the user
-	which one before using it."""
+	"ESP"}. With closest: true, no name contains TEXT: ask which one."""
 	if int(level) != 3:  # the municipalities of Spain are found without Earth Engine
 		_ready()
 	return _text(services.find_admin_units(text, level, country, limit))
@@ -1412,7 +1424,7 @@ def anomalies(region: dict, variable: Optional[str] = None, sensor: Optional[str
               collection: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
               where: Optional[list] = None):
 	"""Standardized anomalies (z) of the time series of a variable: each step against the same part of the year in the
-	years of reference ([first, last day], before start too; default all), and the episodes of consecutive steps with
+	years of reference ([first, last day] or two years, before start too; default all), and the episodes of consecutive steps with
 	|z| >= threshold of the same sign (start, end, steps, peak, intensity). CSV and PNG. Required: region, start, end."""
 	source = _source(variable, sensor, collection, None, band, None, None, None)
 	_dates(variable, sensor, source, 'anomalies', start=start, end=end)
@@ -1564,6 +1576,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	summary['comparison'] = res['profile']
 	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows
 		_yearly_answer(summary, res)
+	else:  # the years of a period of few of them, which its mean hides (a wet spring and a dry one)
+		_short_periods(summary, res)
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]

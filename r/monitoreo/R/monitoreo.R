@@ -362,7 +362,7 @@ check_data <- function(variable, sensor, collection = NULL, image = NULL, band =
            "image (mo_asset() says which), with band, instead of variable", call. = FALSE)
     }
     if (!has(sensor)) {
-      stop("give the sensor of ", variable, " (mo_variables() gives those of each variable)", call. = FALSE)
+      stop("give the sensor of ", variable, ": ", sensors_text(variable), call. = FALSE)
     }
     if (length(custom) > 0) {
       stop(paste(custom, collapse = ", "), ": only for the data of Earth Engine given by its ID (collection or image ",
@@ -861,14 +861,29 @@ mo_find_datasets <- function(text = NULL, start = NULL, end = NULL, bbox = NULL,
   rows_df(rows)
 }
 
+# The sensors of VARIABLE (or the closest variables), for the error of a call without its sensor (catalog.sensors_text)
+sensors_text <- function(variable) {
+  tryCatch(reticulate::import("monitoreo.catalog", convert = TRUE)$sensors_text(variable, "mo_variables()"),
+           error = function(e) "mo_variables() gives those of each variable")
+}
+
+# Tell that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are only the closest names (a
+# typo) or none
+not_contained <- function(rows, text, what) {
+  if (length(rows) > 0 && !isTRUE(rows[[1]]$closest)) return(invisible())
+  message("No ", what, " has \"", text, "\" in its name",
+          if (length(rows) > 0) ": the closest names" else ", nor a similar one: try another spelling")
+}
+
 #' Protected areas of the World Database on Protected Areas (WDPA)
 #'
-#' @param text text of their name.
+#' @param text text of their name, in any case and with or without accents.
 #' @param limit maximum number of areas.
 #' @param designation \code{"ramsar"}: only the Ramsar sites (Wetlands of International Importance; those that the
 #'   WDPA has only as points are not there).
 #' @return A data.frame of the protected areas whose name contains \code{text} (SITE_ID is the WDPA ID, for
-#'   \code{mo_wdpa()}), with their designation, IUCN category, country and area (km2).
+#'   \code{mo_wdpa()}), with their designation, IUCN category, country and area (km2). When none does, those with the
+#'   closest names (a typo), with a message and the column closest.
 #' @references UNEP-WCMC & IUCN (year). Protected Planet: The World Database on Protected Areas (WDPA) [On-line], month
 #'   and year of the version used. Cambridge, UK: UNEP-WCMC and IUCN. \url{https://www.protectedplanet.net}
 #' @examples
@@ -878,20 +893,22 @@ mo_find_datasets <- function(text = NULL, start = NULL, end = NULL, bbox = NULL,
 #' }
 #' @export
 mo_protected_areas <- function(text, limit = 20, designation = NULL) {
-  if (is.null(designation)) return(rows_df(services()$find_protected_areas(text, as.integer(limit))))
-  rows_df(services()$find_protected_areas(text, as.integer(limit), designation = designation))
+  rows <- if (is.null(designation)) services()$find_protected_areas(text, as.integer(limit)) else
+    services()$find_protected_areas(text, as.integer(limit), designation = designation)
+  not_contained(rows, text, if (is.null(designation)) "protected area" else "Ramsar site")
+  rows_df(rows)
 }
 
 #' Administrative units of FAO GAUL 2025, and the municipalities of Spain
 #'
-#' @param text text of their name (level 3: any case and accents, or a code of the INE).
+#' @param text text of their name, in any case and with or without accents (level 3: also a code of the INE).
 #' @param level 1 (regions, states, provinces...) or 2 (provinces, districts, municipalities...) of FAO GAUL 2025, or
 #'   3: the municipalities of Spain, of the Instituto Geográfico Nacional (without Earth Engine).
 #' @param country ISO3 code of their country, e.g. \code{"ESP"} (optional).
 #' @param limit maximum number of units.
 #' @return A data.frame of the units whose name contains \code{text}, with their code (GAUL1_CODE or GAUL2_CODE, or
 #'   ADMIN3_CODE, the code of the INE of a municipality, for \code{mo_admin()}), names, country (ISO3_CODE) and full
-#'   name (DISP_EN).
+#'   name (DISP_EN). When none does, those with the closest names (a typo), with a message and the column closest.
 #' @references FAO (2025). Global Administrative Unit Layers (GAUL) [Data set]. Food and Agriculture Organization of
 #'   the United Nations. Licence: CC BY 4.0. \url{https://data.apps.fao.org}
 #' @examples
@@ -901,7 +918,10 @@ mo_protected_areas <- function(text, limit = 20, designation = NULL) {
 #' }
 #' @export
 mo_admin_units <- function(text, level = 1, country = NULL, limit = 20) {
-  rows_df(services()$find_admin_units(text, as.integer(level), country, as.integer(limit)))
+  rows <- services()$find_admin_units(text, as.integer(level), country, as.integer(limit))
+  not_contained(rows, text, if (as.integer(level) == 3L) "municipality of Spain" else
+    paste("administrative unit of level", as.integer(level)))
+  rows_df(rows)
 }
 
 #' Oceans and seas
@@ -1736,7 +1756,7 @@ mo_recovery_metrics <- function(region, variable = NULL, sensor = NULL, start, e
 #' @param step \code{"monthly"}, \code{"16-day"} or \code{"annual"}; \code{NULL} (default): \code{"monthly"}, or
 #'   \code{"annual"} for the snow melt-out day (SMOD) and the primary
 #'   production (GPP, NPP), one value per year.
-#' @param reference optional reference period, \code{c(first, last)} (default: the whole
+#' @param reference optional reference period, \code{c(first, last)}, two dates or two years (default: the whole
 #'   period); one that begins before \code{start} makes the series start with it, with a warning.
 #' @param threshold |z| of an anomalous step (default 1.5).
 #' @param min_years reference years that a part of the year needs for its z (default 3).

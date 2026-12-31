@@ -513,7 +513,9 @@ def _source(args, parser):
 			parser.error(f'{args.variable} is not a variable of the catalog (monitoreo list): give an ID of Earth Engine '
 			             f'with {ids} and --band, instead of VARIABLE (monitoreo asset ID says which)')
 		if not args.sensor:
-			parser.error(f'give the sensor of {args.variable} (--sensor; monitoreo list gives those of each variable)')
+			from . import catalog
+			parser.error(f'give the sensor of {args.variable} (--sensor): '
+			             + catalog.sensors_text(args.variable, 'monitoreo list'))
 		if given:
 			parser.error(f"{', '.join(SOURCE_OPTIONS[k] for k in given)}: only for the data of Earth Engine given by "
 			             f'its ID ({ids} instead of VARIABLE and --sensor)')
@@ -837,6 +839,22 @@ SAME_OPTIONS = (('--scale', '--resolution', '--res', '--pixel', '--pixel-size'),
                 ('--vmin', '--min'), ('--vmax', '--max'))
 
 
+def _reference_error(command, given):
+	"""The error of the reference period GIVEN (the values of --reference) to the parser COMMAND of the anomalies."""
+	command.error('--reference takes two dates (YYYY-MM-DD) or two years, not ' + (
+		', '.join(f'"{x}"' for x in given) or 'none'))
+
+
+def _one_reference(given, command):
+	"""The error of a --reference with fewer than two values in the arguments GIVEN of the anomalies (its parser,
+	COMMAND), which argparse would only say to expect two."""
+	if 'anomalies' in given and '--reference' in given:
+		values = given[given.index('--reference') + 1:][:2]
+		values = values[:next((i for i, v in enumerate(values) if v.startswith('--')), 2)]
+		if len(values) < 2:
+			_reference_error(command, values)
+
+
 def _unknown_options(unknown, command):
 	"""The error of the arguments UNKNOWN to the parser COMMAND of a subcommand, with the closest of its options."""
 	options = [o for a in command._actions for o in a.option_strings if o.startswith('--')]
@@ -878,11 +896,12 @@ def _main(argv):
 	                              'e.g. Iberian')
 	p.add_argument('--limit', type=int, help='at most this number of classes (default: all)')
 	p.add_argument('--lang', default='en', choices=('en', 'es'), help='language of the names of the biomes')
-	p = sub.add_parser('parks', help='protected areas of WDPA by name')
+	p = sub.add_parser('parks', help='protected areas of WDPA by name, with or without its accents')
 	p.add_argument('text')
 	p.add_argument('--limit', type=int, default=20)
 	p.add_argument('--ramsar', action='store_true', help='only the Ramsar sites')
-	p = sub.add_parser('units', help='administrative units of FAO GAUL 2025 by name, or the municipalities of Spain')
+	p = sub.add_parser('units', help='administrative units of FAO GAUL 2025 by name, with or without its accents, or the '
+	                                 'municipalities of Spain')
 	p.add_argument('text')
 	p.add_argument('--level', type=int, default=1, choices=(1, 2, 3),
 	               help='1: regions, states...; 2: provinces, districts...; 3: the municipalities of Spain (of the '
@@ -1094,7 +1113,8 @@ def _main(argv):
 	p.add_argument('--start', required=True)
 	p.add_argument('--end', required=True)
 	p.add_argument('--reference', nargs=2, metavar=('FIRST', 'LAST'),
-	               help='reference period (default: the whole period); one that begins before --start makes the series start with it')
+	               help='reference period, two dates (YYYY-MM-DD) or two years, e.g. 2001 2020 (default: the whole period); '
+	                    'one that begins before --start makes the series start with it')
 	p.add_argument('--threshold', type=float, default=1.5, help='|z| of an anomalous step (default 1.5)')
 	_season_option(p)
 	p.add_argument('--min-years', type=int, default=3, help='reference years that a part of the year needs (default 3)')
@@ -1522,6 +1542,7 @@ def _main(argv):
 		wrong = [a for a in typed if re.match('--[a-z]', a) and not any(o.startswith(a.partition('=')[0]) for o in options)]
 		if wrong:
 			sub.choices[given[0]].error(_unknown_options(wrong, sub.choices[given[0]]))
+	_one_reference(given, computes['anomalies'])
 	args, unknown = parser.parse_known_args(given)
 	if unknown:  # with the usage of the subcommand, not that of the whole program
 		sub.choices[args.cmd].error(_unknown_options(unknown, sub.choices[args.cmd]))
@@ -1548,6 +1569,12 @@ def _main(argv):
 		if off:
 			areas.error(f"{', '.join(off)}: the pixel filters are for the variables, not for --landcover")
 		args.source = {}
+	if args.cmd == 'anomalies' and args.reference:
+		from . import anomalies
+		try:  # two years are their days
+			args.reference = [d.isoformat() for d in anomalies.reference_days(args.reference)]
+		except ValueError:
+			_reference_error(computes['anomalies'], args.reference)
 	if args.cmd == 'anomalies':  # for the command of the maps of its strongest episodes (see _anomalies)
 		args.map_options = _same_options(args, computes['compare-map'],
 		                                 ('start', 'end', 'season', 'metric', 'out', 'json', 'scale', 'resolution', 'step'))
@@ -1893,13 +1920,25 @@ def _accuracy(args, services):
 		print(f'NOTE: {n}')
 
 
+def _not_contained(rows, text, what):
+	"""Say, on the standard error, that no name of WHAT (the areas searched) contains TEXT, when ROWS, those found, are
+	only the closest names (a typo?) or none."""
+	if rows and not rows[0].get('closest'):
+		return
+	sys.stdout.flush()
+	print(f'No {what} has {text!r} in its name' + (': the closest names' if rows else
+	                                              ', nor a similar one: try another spelling'), file=sys.stderr)
+
+
 def _compute(args, services):
 	if args.cmd == 'asset':
 		_asset(args, services)
 		return
 	if args.cmd == 'parks':
 		more = {'designation': 'ramsar'} if args.ramsar else {}
-		_table(_fmt(services.find_protected_areas(args.text, args.limit, **more)),
+		areas = services.find_protected_areas(args.text, args.limit, **more)
+		_not_contained(areas, args.text, 'Ramsar site' if args.ramsar else 'protected area')
+		_table(_fmt(areas),
 		       ['SITE_ID', 'NAME', 'DESIG', 'COUNTRY', 'ISO3', 'REP_AREA'])
 		return
 	if args.cmd == 'units':
@@ -1908,9 +1947,8 @@ def _compute(args, services):
 			units = services.find_admin_units(args.text, args.level, args.country, args.limit)
 		except ValueError as e:  # level 3 of a country that is not Spain
 			sys.exit(f'ERROR: {e}')
-		if units and units[0].get('closest'):  # no name contains it: the closest names (a typo?), before them
-			sys.stdout.flush()
-			print(f'No municipality of Spain has {args.text!r} in its name: the closest names', file=sys.stderr)
+		_not_contained(units, args.text, 'municipality of Spain' if args.level == 3 else
+		               f'administrative unit of level {args.level}' + (f' of {args.country.upper()}' if args.country else ''))
 		_table(_fmt(units), [code, 'DISP_EN', 'ISO3_CODE'])
 		return
 	if args.cmd == 'burnt':
@@ -2062,10 +2100,24 @@ def _compute(args, services):
 	if args.doy and (args.interannual or args.other_variable):  # the seasonal profile: what the chart and the CSV have
 		_profile(res, services, files)
 		return
-	_table(_fmt(res['rows']), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'])
+	rows, ended = _without_the_end(res['rows'])
+	_table(_fmt(rows), ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'])
+	if ended:
+		print(f"No images from {ended[0]['date']} on: {len(ended)} rows without data left out of this table"
+		      + (' (they are in the CSV)' if res['csv'] else ''))
 	print(f"\n{res['title']} | scale {res['scale']:g} m" + (f" | unit {res['unit']}" if res['unit'] else '')  # none given
 	      + files
 	      + _documented(res))
+
+
+def _without_the_end(rows):
+	"""(the ROWS of a time series without those after the last image of its data, those left out, by date): the steps
+	at its end in which no region has any image, if they are two or more. With --json, all of them stay."""
+	last = max((str(r['date']) for r in rows if r['value'] is not None or r.get('n_images') != 0), default='')
+	left = [r for r in rows if str(r['date']) > last] if JSON_TABLES is None else []
+	if len({r['date'] for r in left}) < 2:
+		return rows, []
+	return [r for r in rows if str(r['date']) <= last], sorted(left, key=lambda r: str(r['date']))
 
 
 def _num(x):

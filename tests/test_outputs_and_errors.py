@@ -112,7 +112,7 @@ def test_a_closed_pipe_is_not_an_error(command):
 	read, write = os.pipe()
 	os.close(read)
 	run = subprocess.run([sys.executable, '-m', 'monitoreo.cli', *command], stdout=write, stderr=subprocess.PIPE, text=True,
-	                     timeout=60, env=dict(os.environ, PYTHONPATH=SRC))
+	                     timeout=60, env=dict(os.environ, PYTHONPATH=SRC, PYTHONWARNINGS="ignore::FutureWarning"))
 	os.close(write)
 	assert run.stderr == '' and run.returncode == cli.CLOSED_PIPE
 

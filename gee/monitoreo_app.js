@@ -23984,24 +23984,69 @@ var MonitorEO = (function () {
 		return fc.map(function (f) { return f.set('name', ee.String(f.get(field))); });
 	}
 
-	// The case variants of a text searched (areas._variants)
-	function variantsOf(text) {
-		var t = String(text).trim();
-		var title = t.toLowerCase().replace(/(^|[^A-Za-z\u00c0-\u00ff])([a-z\u00e0-\u00ff])/g, function (m, a, b) {
-			return a + b.toUpperCase();
+	// monitoreo.placenames: the search of the names of WDPA and FAO GAUL whatever their accents and case. The letters
+	// whose accents do not matter, with those accents; the apostrophes; and what separates two words
+	var ACCENTS = {a: '\u00e1\u00e0\u00e2\u00e3\u00e4\u00e5', c: '\u00e7', e: '\u00e9\u00e8\u00ea\u00eb',
+		i: '\u00ed\u00ec\u00ee\u00ef', n: '\u00f1', o: '\u00f3\u00f2\u00f4\u00f5\u00f6\u00f8', u: '\u00fa\u00f9\u00fb\u00fc'};
+	var TWO_ACCENTS = {ca: '\u00e7\u00e3', co: '\u00e7\u00f5'};  // that go together
+	var APOSTROPHES = '\'\u2019\u2018\u02bc\u00b4';
+	var SEPARATORS = /[\x00-\x2f\x3a-\x40\x5b-\x60\x7b-\xbf\u2019\u2018\u02bc]+/;
+
+	// placenames.fold: TEXT in lower case and without the accents of ACCENTS
+	function fold(text) {
+		return String(text).trim().toLowerCase().split('').map(function (c) {
+			return Object.keys(ACCENTS).filter(function (k) { return ACCENTS[k].indexOf(c) >= 0; })[0] || c;
+		}).join('');
+	}
+
+	// placenames.spellings: the ways a name may write WORD (in lower case): as it is, without accents, with one or with
+	// those of the Portuguese -\u00e7\u00e3o and -\u00e7\u00f5es, in lower case, in capitals and with its first letter in capitals
+	function spellings(word) {
+		var plain = fold(word), marked = [word, plain], out = [];
+		plain.split('').forEach(function (c, i) {
+			(ACCENTS[c] || '').split('').forEach(function (x) { marked.push(plain.slice(0, i) + x + plain.slice(i + 1)); });
+			var two = TWO_ACCENTS[plain.slice(i, i + 2)];
+			if (two) marked.push(plain.slice(0, i) + two + plain.slice(i + 2));
 		});
-		return [t, title, t.toUpperCase(), t.toLowerCase(), t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()]
-			.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
+		marked.forEach(function (w) { out.push(w, w.toUpperCase(), w.charAt(0).toUpperCase() + w.slice(1)); });
+		return out.filter(function (v, i) { return out.indexOf(v) === i; }).sort();
+	}
+
+	// placenames.pattern: the regular expression (with the flag i) of the names that contain TEXT, with any accents
+	function namePattern(text) {
+		return fold(String(text).trim().replace(/\s+/g, ' ')).split('').map(function (c) {
+			if (ACCENTS[c]) return '[' + c + ACCENTS[c] + ACCENTS[c].toUpperCase() + ']';
+			if (APOSTROPHES.indexOf(c) >= 0) return '[' + APOSTROPHES + ']';
+			if (c === ' ') return '\\s+';
+			if (c < '\x80') return /[a-z0-9]/.test(c) ? c : '\\' + c;
+			return '[' + c + c.toUpperCase() + ']';
+		}).join('');
+	}
+
+	// placenames.search: the features of FC with TEXT in one of their FIELDS, in any case and with or without accents:
+	// those with the longest word of TEXT in any of its spellings (a filter), and of them those with the whole TEXT
+	function searchNames(fc, fields, text) {
+		var longest = String(text).toLowerCase().split(SEPARATORS).reduce(function (a, b) { return b.length > a.length ? b : a; }, '');
+		if (longest) {
+			var filters = [];
+			fields.forEach(function (field) {
+				spellings(longest).forEach(function (v) { filters.push(ee.Filter.stringContains(field, v)); });
+			});
+			fc = fc.filter(ee.Filter.or.apply(null, filters));
+		}
+		return fc.map(function (x) {
+			var names = ee.List(fields.map(function (k) { return ee.Algorithms.If(x.get(k), x.get(k), ''); })).join(' | ');
+			return x.set('MATCHES', ee.String(names).match(namePattern(text), 'i').size());
+		}).filter(ee.Filter.gt('MATCHES', 0));
 	}
 
 	// areas.find_admin_units: ee.FeatureCollection (without geometries) of the administrative units of FAO GAUL 2025
-	// of LEVEL (1 or 2) whose name contains TEXT, in COUNTRY (ISO3) if given
+	// of LEVEL (1 or 2) whose name contains TEXT, in any case and with or without accents, in COUNTRY (ISO3) if given
+	// (without the closest names of the package when none does)
 	function findAdminUnits(text, level, country, limit) {
-		var f = ee.Filter.or.apply(null, variantsOf(text).map(function (v) {
-			return ee.Filter.stringContains('GAUL' + level + '_NAME', v);
-		}));
-		if (country) f = ee.Filter.and(f, ee.Filter.eq('ISO3_CODE', String(country).trim().toUpperCase()));
-		return ee.FeatureCollection(GAUL[level]).filter(f).limit(limit || 20).map(function (x) {
+		var fc = ee.FeatureCollection(GAUL[level]);
+		if (country) fc = fc.filter(ee.Filter.eq('ISO3_CODE', String(country).trim().toUpperCase()));
+		return searchNames(fc, ['GAUL' + level + '_NAME'], text).limit(limit || 20).map(function (x) {
 			return ee.Feature(null, x.toDictionary(GAUL_FIELDS[level])).set('level', level);
 		});
 	}
@@ -24353,21 +24398,13 @@ var MonitorEO = (function () {
 		});
 	}
 
-	// areas.find_protected_areas: ee.FeatureCollection (without geometries) of the protected areas whose name
-	// contains TEXT; with RAMSAR, only the Ramsar sites
+	// areas.find_protected_areas: ee.FeatureCollection (without geometries) of the protected areas whose name contains
+	// TEXT, in any case and with or without accents (without the closest names of the package when none does); with
+	// RAMSAR, only the Ramsar sites
 	function findProtectedAreas(text, limit, ramsar) {
-		var t = String(text).trim();
-		var title = t.toLowerCase().replace(/(^|[^A-Za-z\u00c0-\u00ff])([a-z\u00e0-\u00ff])/g, function (m, a, b) {
-			return a + b.toUpperCase();
-		});
-		var variants = [t, title, t.toUpperCase(), t.toLowerCase(), t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()]
-			.filter(function (v, i, a) { return a.indexOf(v) === i; }).sort();
-		var f = [];
-		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME', v)); });
-		variants.forEach(function (v) { f.push(ee.Filter.stringContains('NAME_ENG', v)); });
-		var filter = ee.Filter.or.apply(null, f);
-		if (ramsar) filter = ee.Filter.and(filter, ee.Filter.stringContains('DESIG_ENG', RAMSAR));
-		return ee.FeatureCollection(WDPA).filter(filter).map(function (x) { return x.set('RANK', wdpaRank(x)); })
+		var fc = ee.FeatureCollection(WDPA);
+		if (ramsar) fc = fc.filter(ee.Filter.stringContains('DESIG_ENG', RAMSAR));
+		return searchNames(fc, ['NAME', 'NAME_ENG'], text).map(function (x) { return x.set('RANK', wdpaRank(x)); })
 			.sort('RANK').limit(limit || 20).map(function (x) {
 				return ee.Feature(null, x.toDictionary(WDPA_FIELDS.concat(['GIS_AREA'])));
 			});
@@ -27142,6 +27179,21 @@ var MonitorEO = (function () {
 		'in_reference', 'coverage'];
 	var EPISODE_COLUMNS = ['region', 'sign', 'start', 'end', 'steps', 'peak', 'intensity', 'mean_z'];
 
+	// anomalies.reference_days: the first and the last day (YYYY-MM-DD) of a REFERENCE period of two dates or two years
+	// (2001 and 2020: from 2001-01-01 to 2020-12-31); an Error, with what was given, if it is neither
+	function referenceDays(reference) {
+		var given = Array.isArray(reference) ? reference : [reference];
+		var days = given.map(function (x, i) {
+			x = String(x).trim();
+			return /^\d{4}$/.test(x) && Number(x) ? x + (i ? '-12-31' : '-01-01') : x;
+		});
+		if (days.length !== 2 || !days.every(isDate)) {
+			throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD) or two years, not ' +
+				given.map(function (x) { return '"' + x + '"'; }).join(', '));
+		}
+		return days;
+	}
+
 	// anomalies.check: [step, reference [first, last] (YYYY-MM-DD), threshold, min_years]; REFERENCE null or empty: the
 	// whole period START to END; one that begins before START needs the series from its first day (anomalyStart)
 	function anomalyCheck(step, start, end, reference, threshold, minYears) {
@@ -27153,10 +27205,7 @@ var MonitorEO = (function () {
 		if (reference === null || reference === undefined) {
 			ref = [start, end];
 		} else {
-			if (!Array.isArray(reference) || reference.length !== 2 || !isDate(reference[0]) || !isDate(reference[1])) {
-				throw new Error('reference is the reference period, [first day, last day] (YYYY-MM-DD)');
-			}
-			ref = [String(reference[0]), String(reference[1])];
+			ref = referenceDays(reference);
 			if (ref[0] > ref[1]) throw new Error('reference: its first day is after its last day');
 			if (ref[1] > end) {
 				throw new Error('the reference period ' + ref[0] + ' / ' + ref[1] + ' must end inside the period ' + start +
@@ -29336,7 +29385,8 @@ var MonitorEO = (function () {
 		presentCodes: presentCodes, classCondition: classCondition, classKeep: classKeep, classText: classText,
 		checkClassStats: checkClassStats, classConditions: classConditions, classZone: classZone,
 		classZoneRows: classZoneRows, emptyZones: emptyZones, classAreaLegend: classAreaLegend, classGroupRows: classGroupRows,
-		utmOf: utmOf, findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
+		utmOf: utmOf, spellings: spellings, namePattern: namePattern, referenceDays: referenceDays,
+		findProtectedAreas: findProtectedAreas, wdpaRow: wdpaRow, wdpaGeometries: wdpaGeometries, wdpaRegion: wdpaRegion,
 		ecoregionAt: ecoregionAt, bboxRegion: bboxRegion, findAdminUnits: findAdminUnits, adminRegion: adminRegion,
 		MUNICIPALITIES: MUNICIPALITIES, ADMIN_DATASETS: ADMIN_DATASETS, municipalityPlain: municipalityPlain,
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
@@ -29464,7 +29514,7 @@ var MonitorEO = (function () {
 			level3Help: 'Los municipios de Espa\u00f1a del Instituto Geogr\u00e1fico Nacional (sus unidades administrativas ' +
 				'INSPIRE, CC BY 4.0 ign.es). Busca por el nombre, sin importar may\u00fasculas ni tildes, o por el c\u00f3digo del ' +
 				'INE (5 d\u00edgitos, p. ej. 18134).',
-			countryHint: 'Pa\u00eds (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad con ese nombre.',
+			countryHint: 'Pa\u00eds (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con el otro nivel.',
 			islandHelp: 'Pulsa en el mapa sobre la isla (de m\u00e1s de 1 km\u00b2).', ramsar: 'Solo sitios Ramsar',
 			mode_sea: 'Mar u oc\u00e9ano (IHO)', seaHint: 'Nombre en ingl\u00e9s, p. ej. Alboran', chooseSea: 'Elige el mar',
 			noSea: 'Ning\u00fan mar con ese nombre: escr\u00edbelo en ingl\u00e9s (Alboran, Biscay, Mediterranean...).',
@@ -29477,7 +29527,7 @@ var MonitorEO = (function () {
 			firstSteps: 'Primeros pasos: 1) Regi\u00f3n: busca un \u00e1rea y el\u00edgela en la lista (u otro tipo de regi\u00f3n). ' +
 				'2) Variable y periodo. 3) Abre Mapa, Serie temporal u otro an\u00e1lisis m\u00e1s abajo y pulsa su bot\u00f3n.',
 			navMap: 'Mapa', navControls: '\u2630 Opciones', navResults: 'Resultados', searchHint: 'Nombre, p. ej. Sierra Nevada',
-			chooseArea: 'Elige el \u00e1rea', none: 'Ninguna \u00e1rea protegida con ese nombre.',
+			chooseArea: 'Elige el \u00e1rea', none: 'Ning\u00fan \u00e1rea protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra graf\u00eda o con una parte del nombre.',
 			clickHelp: 'Pulsa en el mapa sobre la ecorregi\u00f3n.', useView: 'Usar la vista del mapa', mode_biome: 'Bioma',
 			biomeHelp: 'Pulsa en el mapa sobre el bioma: su parte en la vista del mapa (un bioma entero abarca ' +
 				'continentes).', noBiome: 'Ning\u00fan bioma en ese punto (\u00bfel mar?).',
@@ -29653,7 +29703,7 @@ var MonitorEO = (function () {
 			anomalyNone: 'Ning\u00fan paso tiene z: la referencia necesita al menos 3 a\u00f1os con valor de cada parte del a\u00f1o.',
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Regi\u00f3n', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
-			anomalyRefNote: 'la app toma la referencia como dos fechas, sin pasar del final del periodo',
+			anomalyRefNote: 'la app toma la referencia como dos fechas o dos a\u00f1os, sin pasar del final del periodo',
 			episodeMap: 'Mapa del episodio',
 			episodeMapNote: 'D\u00f3nde fue: la anomal\u00eda estandarizada de cada p\u00edxel en los d\u00edas del episodio frente a los ' +
 				'a\u00f1os de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
@@ -29959,7 +30009,7 @@ var MonitorEO = (function () {
 			level3Help: 'The municipalities of Spain of the Instituto Geogr\u00e1fico Nacional (its INSPIRE administrative ' +
 				'units, CC BY 4.0 ign.es). Search by name, whatever the case and accents, or by the code of the INE (5 ' +
 				'digits, e.g. 18134).',
-			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit with that name.',
+			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit has that text in its name (accents do not matter): try another spelling or the other level.',
 			islandHelp: 'Click on the map over the island (of more than 1 km\u00b2).', ramsar: 'Ramsar sites only',
 			mode_sea: 'Sea or ocean (IHO)', seaHint: 'Name in English, e.g. Alboran', chooseSea: 'Choose the sea',
 			noSea: 'No sea with that name: write it in English (Alboran, Biscay, Mediterranean...).',
@@ -29972,7 +30022,7 @@ var MonitorEO = (function () {
 			firstSteps: 'First steps: 1) Region: search an area and choose it in the list (or another kind of region). ' +
 				'2) Variable and period. 3) Open Map, Time series or another analysis below and click its button.',
 			navMap: 'Map', navControls: '\u2630 Options', navResults: 'Results', searchHint: 'Name, e.g. Sierra Nevada',
-			chooseArea: 'Choose the area', none: 'No protected area with that name.',
+			chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
 			clickHelp: 'Click on the map over the ecoregion.', useView: 'Use the map view', mode_biome: 'Biome',
 			biomeHelp: 'Click on the map over the biome: its part in the map view (a whole biome spans continents).',
 			noBiome: 'No biome at that point (the sea?).',
@@ -30149,7 +30199,7 @@ var MonitorEO = (function () {
 			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
-			anomalyRefNote: 'the app takes the reference as two dates, not after the end of the period',
+			anomalyRefNote: 'the app takes the reference as two dates or two years, not after the end of the period',
 			episodeMap: 'Map of the episode',
 			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
@@ -36310,10 +36360,11 @@ var MonitorEO = (function () {
 			var ref = o.reference;
 			state.anomalyStart = state.anomalyEnd = '';
 			if (ref !== undefined && ref !== null) {
-				if (Array.isArray(ref) && ref.length === 2 && mo.isDate(String(ref[0])) && mo.isDate(String(ref[1]))) {
-					state.anomalyStart = String(ref[0]);
-					state.anomalyEnd = String(ref[1]);
-				} else {
+				try {
+					var days = mo.referenceDays(ref);
+					state.anomalyStart = days[0];
+					state.anomalyEnd = days[1];
+				} catch (err) {
 					skip('reference', t('anomalyRefNote'));
 				}
 			}

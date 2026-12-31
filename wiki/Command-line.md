@@ -123,8 +123,9 @@ monitoreo parks "Doñana" --ramsar
 monitoreo units Granada --level 2 --country ESP
 ```
 
-At level 3 (the municipalities of Spain), when no name contains the text (a typo: `monitoreo units Monachill --level
-3`), it lists the closest names and says they are suggestions. A sensor Terra or Aqua for a variable of MODIS is an
+`parks` and `units` search in any case and with or without accents (`monitoreo parks donana`). When no name contains the
+text (a typo: `monitoreo units Monachill --level 3`), they list the closest names and say they are suggestions; without
+any, they say so. A sensor Terra or Aqua for a variable of MODIS is an
 error that says both are sensor `Modis` and gives the collection of Aqua (`--collection MODIS/061/MYD13Q1`).
 
 ```

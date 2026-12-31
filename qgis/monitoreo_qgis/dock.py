@@ -712,6 +712,17 @@ def counted(n, one, many):
 	return f'{n} {one if n == 1 else many}'
 
 
+def found_text(rows, text, one, many, add=''):
+	"""The message (text, level, seconds) of a search of the name TEXT that found ROWS, areas or units (ONE, MANY), with
+	ADD at its end: how many, that they are only the closest names (closest: a typo?), or that there is none."""
+	if not rows:
+		return f'No {one} with "{text}"; try another spelling', 'Warning', 8
+	if rows[0].get('closest'):
+		near = 'the closest name' if len(rows) == 1 else f'the {len(rows)} closest names'
+		return f'No {one} has "{text}" in its name: {near}, check the one chosen{add}', 'Warning', 8
+	return f'{counted(len(rows), one, many)} with "{text}"{add}', 'Info', 6 if add else 4
+
+
 # the list Water of the pixel filters: its default (as each analysis) or one of the states of sensors.water_mode
 WATER_MODES = [('As the analysis: flagged in each image (burn severity: permanent water)', True),
                ('Flagged as water in each image (its QA band)', 'qa'),
@@ -2353,7 +2364,7 @@ class MonitorEODock(QDockWidget):
 		self.anomaly_start, self.anomaly_end = QLineEdit(), QLineEdit()
 		for w in (self.anomaly_start, self.anomaly_end):
 			w.setPlaceholderText(tr('YYYY-MM-DD'))
-			w.setToolTip(tr('(empty: the whole period)'))
+			w.setToolTip(tr('A date (YYYY-MM-DD) or a year (empty: the whole period)'))
 			# the whole date, in the font of the computer (its height is about the frame and the margins of the field)
 			w.setFixedWidth(w.fontMetrics().horizontalAdvance('0000-00-00') + w.fontMetrics().height())
 		row = QHBoxLayout()
@@ -4851,13 +4862,15 @@ class MonitorEODock(QDockWidget):
 
 		def run(task):
 			if not ee:
-				return work()
+				return (work(),)
 			# a tool of MonitorEO, for its broker (a monitoreo older than the plugin, found first, has no set_app)
 			getattr(services, 'set_app', lambda name: None)('qgis')
 			services.init(project, shared=not project, warn=False)  # an empty field: the shared account of MonitorEO
-			return work()
+			return (work(),)
 
-		def finished(exception, result=None):
+		def finished(exception, result=(None,)):
+			# QGIS passes no result at all when it is empty (a search that finds nothing): inside a tuple, it never is
+			result, = result
 			self.tasks = [t for t in self.tasks if t is not task]
 			if isinstance(exception, services.TooManyPixels):  # nothing computed: until the user closes it
 				sendlogs.write({'task': description, 'end': 'too many pixels'})
@@ -4958,7 +4971,8 @@ class MonitorEODock(QDockWidget):
 			for p in parks:
 				self.wdpa.addItem(f"{p['NAME']} · {p.get('DESIG', '')} · {p.get('COUNTRY') or p.get('ISO3', '')} · {p.get('REP_AREA', 0):,.0f} km² "
 				                  f"(WDPA {p['SITE_ID']})", int(p['SITE_ID']))
-			self.message(f'{counted(len(parks), "protected area", "protected areas")} with "{text}"', 'Info', 4)
+			what = ('Ramsar site', 'Ramsar sites') if more else ('protected area', 'protected areas')
+			self.message(*found_text(parks, text, *what))
 
 		more = {'designation': 'ramsar'} if self.ramsar.isChecked() else {}
 		self.run_task('Search protected areas', lambda: services.find_protected_areas(text, 30, **more), done)
@@ -4996,14 +5010,7 @@ class MonitorEODock(QDockWidget):
 			if self.admin_units:  # the region stays that of the units added, all of one level
 				add = ': Add puts the one chosen with those of the region' if self.admin_units[0][1][0] == level else \
 					': the region is still that of the units added, of another level; press Clear to change it'
-			if units and units[0].get('closest'):  # none contains it: the closest names, to check
-				closest = 'the closest name' if len(units) == 1 else f'the {len(units)} closest names'
-				self.message(f'No municipality of Spain has "{text}" in its name: {closest}, check the one chosen{add}',
-				             'Warning', 6)
-			elif units and self.admin_units:
-				self.message(f'{counted(len(units), *what)} with "{text}"{add}', 'Info', 6)
-			else:
-				self.message(f'{counted(len(units), *what)} with "{text}"', 'Info', 4)
+			self.message(*found_text(units, text, *what, add if units else ''))
 
 		if spain:  # no Earth Engine: no task, and the country is Spain
 			try:
@@ -5174,11 +5181,15 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		ref = [self.anomaly_start.text().strip(), self.anomaly_end.text().strip()]
 		if any(ref) and not all(ref):
-			raise ValueError('Give both days of the reference period (YYYY-MM-DD), or neither for the whole period')
+			raise ValueError('Give both days of the reference period (YYYY-MM-DD, or two years), or neither for the '
+			                 'whole period')
 		args = dict(region=region, **var, step=self.step.currentData(), metric=self.ts_metric.currentData(),
 		            stat=self.stat.currentData(), reference=ref if all(ref) else None,
 		            threshold=round(self.anomaly_threshold.value(), 2), **self.coverage_args(common=True))
-		services.anomaly.check(args['step'], args.get('start'), args.get('end'), args['reference'], args['threshold'])
+		ref = services.anomaly.check(args['step'], args.get('start'), args.get('end'), args['reference'],
+		                             args['threshold'])[1]
+		if args['reference']:  # two years are their days
+			args['reference'] = [day.isoformat() for day in ref]
 		return 'anomalies', args
 
 	def recovery_call(self):

@@ -41,7 +41,7 @@ From top to bottom:
   two entries, **MODIS-Aqua/L3SMI** and **MODIS-Terra/L3SMI**, by their collection. The themes **Earth Engine data (by its ID)** and **GEE Community Catalog**
   compute, instead of a variable, any image or collection of Earth Engine (see
   [Earth Engine data by its ID](#earth-engine-data-by-its-id)).
-- **Region**: a **Protected area (WDPA)** (type part of the name, **Search** and choose it; large ones take a few seconds
+- **Region**: a **Protected area (WDPA)** (type part of the name, with or without accents, **Search** and choose it; large ones take a few seconds
   to load; **Ramsar sites only** keeps only the Ramsar sites), an **Administrative unit** (level 1 or 2 of FAO GAUL
   2025, by name and, optionally, country, or level 3, a [municipality of Spain](Concepts#municipalities-of-spain) of
   the IGN, by name or code of the INE, with the credit of its data under the region), the **Ecoregion** of RESOLVE 2017, the **Biome** or the **Island** where you click on
@@ -199,7 +199,7 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   started in one of those years. Over a large area the hectares come from bigger pixels than those of the map (`breaks_map`
   in the parameters; see [Concepts](Concepts#the-greatest-change-of-each-pixel-landtrendr)).
 - **Standardized anomalies (z)**: with the **Step**, **Metric of each step** and **Statistic of the region** of **Time
-  series**, a **Reference period** (at least 3 years; empty: the whole period; one that begins before the period makes
+  series**, a **Reference period** (at least 3 years, as two dates or two years; empty: the whole period; one that begins before the period makes
   the series start with it) and a **Threshold
   |z|** (1.5 by default), **Compute the anomalies** gives a bar chart of the z of each step (its value minus the mean of
   the same part of the year in the reference, divided by its standard deviation) with lines at ± the threshold, a
