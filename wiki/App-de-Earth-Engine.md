@@ -50,7 +50,9 @@ De arriba abajo:
   **Island** en la que pulses en el mapa, un **Sea or ocean (IHO)** (ver abajo), el **Map view** o un
   **Drawn polygon** (un clic por vértice y doble clic para cerrarlo). Debajo sale su superficie; mientras se busca o
   se carga la región lo dice ahí (*Searching…*, *Loading the region…*), y los resultados junto al mapa se quedan como
-  están. El mapa encuadra la región al cargarla, y otra vez cuando los resultados se abren o se cierran a su lado (el
+  están. Hasta que sale la superficie de la región elegida, los botones no calculan nada y lo dicen (*The region chosen
+  is still loading, and nothing was computed…*): púlsalos otra vez entonces. Si la
+  región cambia durante un cálculo, este se detiene y lo dice. El mapa encuadra la región al cargarla, y otra vez cuando los resultados se abren o se cierran a su lado (el
   mapa se estrecha o se ensancha), salvo que hayas movido o acercado el mapa entretanto. Un bioma entero
   abarca continentes, así que **Biome** se queda con su parte en la vista del mapa (*Click on the map over the biome:
   its part in the map view (a whole biome spans continents).*): la región se llama con el nombre del bioma seguido de

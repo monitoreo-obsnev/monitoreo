@@ -98,6 +98,7 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.
+- **Earth Engine app** (fix): It no longer computes over the region before while the one chosen is loading (a large protected area takes over 15 seconds): the buttons say that it is still loading. With two regions chosen in a row, the last one stays. A computation that is running when the region changes stops and says so, instead of mixing both, and the GeoTIFF and the burnt perimeter of a result keep its region.
 
 ### [v0.3.161](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.161) · 2026-12-31 · package 0.3.171
 - **Python package, Command line, MCP server, R package** (fix): The GeoTIFFs no longer fail with "PROJ: proj_create_from_database" when the conda environment of MonitorEO is not activated, as in scheduled tasks or in Claude Desktop, which call its `monitoreo` by its full path.

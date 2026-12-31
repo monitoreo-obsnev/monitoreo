@@ -53,6 +53,12 @@
 			drawHelp: 'Dibuja un polígono en el mapa: un clic por vértice y doble clic para cerrarlo.',
 			drawAgain: 'Dibujar otro', regionIs: 'Región: ', noRegion: 'Elige primero una región.',
 			mapView: 'Vista del mapa', polygon: 'Polígono dibujado', loadingRegion: 'Cargando la región…',
+			regionWait: 'La región elegida aún se está cargando, y no se ha calculado nada. Espera a que salgan su nombre y ' +
+				'su superficie en Región, y pulsa el botón otra vez.',
+			regionChanged: 'La región cambió antes de llegar el resultado, y ese cálculo se ha detenido. Pulsa el botón ' +
+				'otra vez para calcular sobre la región nueva.',
+			nothingHere: 'No hay nada de ese tipo en ese punto (¿el mar?): la región no cambia.',
+			noSeaHere: 'Ningún mar en ese punto: la región no cambia.',
 			sectionVariable: 'Variable y periodo', sectionPixels: 'Filtros de píxeles',
 			theme: 'Tema', allThemes: 'Todas las variables', variable: 'Variable', period: 'Periodo (AAAA-MM-DD)', to: 'a', season: 'Solo esta temporada de cada año (MM-DD)', seasonTitle: 'temporada %s a %s',
 			compare: 'Comparar con otro periodo', other: 'Otro periodo',
@@ -542,6 +548,12 @@
 			drawHelp: 'Draw a polygon on the map: a click per vertex and a double click to close it.',
 			drawAgain: 'Draw another', regionIs: 'Region: ', noRegion: 'Choose a region first.',
 			mapView: 'Map view', polygon: 'Drawn polygon', loadingRegion: 'Loading the region…',
+			regionWait: 'The region chosen is still loading, and nothing was computed. Wait until its name and its area ' +
+				'appear under Region, and press the button again.',
+			regionChanged: 'The region changed before the result came, and that computation was stopped. Press the button ' +
+				'again to compute over the new region.',
+			nothingHere: 'Nothing of this kind at that point (the sea?): the region does not change.',
+			noSeaHere: 'No sea at that point: the region does not change.',
 			sectionVariable: 'Variable and period', sectionPixels: 'Pixel filters',
 			theme: 'Theme', allThemes: 'All the variables', variable: 'Variable', period: 'Period (YYYY-MM-DD)', to: 'to', season: 'Only this season of each year (MM-DD)', seasonTitle: 'season %s to %s',
 			compare: 'Compare with another period', other: 'Other period',
@@ -1180,6 +1192,9 @@
 	ui.root.add(map);
 	ui.root.add(results);
 	var regionLayer = null;
+	var regionLoad = null, infoOf = null;  // the region chosen that is loading, and that whose area is asked (regionWaits)
+	var waitSaid = false;  // whether the results say that the region is loading
+	var busy = false;  // whether the results wait for a computation (Computing..., its progress)
 
 	// The layout of the window. Wide, the panel of controls (380 px), the map and, once there is an answer, the results
 	// (460 px) side by side. NARROW (a phone: a window under NARROW_WIDTH px, as ui.root.onResize says), one of them
@@ -1373,6 +1388,7 @@
 	// starts, or a newer one, does not change them)
 	var runNotes = mo.notes();
 	function show(widgets, bare) {
+		busy = false;
 		oneMap();
 		results.clear();
 		results.add(row(ui.Label('MonitorEO', {fontWeight: 'bold', fontSize: '16px', stretch: 'horizontal'}),
@@ -1419,6 +1435,7 @@
 	function message(text, error) {
 		if (error && narrow) view = 'results';  // an error (of a click on the map too) is seen at once
 		show([ui.Label(text, {color: error ? '#b00020' : '#333', whiteSpace: 'pre-wrap'})], true);
+		busy = !error && !state.drawingLine;
 	}
 
 	function fail(error) {
@@ -1509,6 +1526,7 @@
 	// the administrative unit it is (1 and 2: FAO GAUL 2025; 3: the municipalities of Spain of the IGN), whose credits
 	// are shown with it
 	function setRegion(fc, name, spec, suffix, admin) {
+		regionLoad = null;  // the region being loaded is this one, or is left behind by it
 		oneMap();  // its layer on the map shown
 		var named = name !== null && name !== undefined;
 		state.region = fc;
@@ -1517,6 +1535,13 @@
 		state.regionAdmin = admin || null;
 		state.regionNotice = null;
 		state.info = null;
+		infoOf = fc;
+		shownAgain();
+		waitSaid = false;
+		if (busy) {  // its answers would mix this region with the one it was started on
+			run += 1;
+			message(t('regionChanged'), true);
+		}
 		lastSeries = null;  // that of the region before
 		frame.bounds = null;
 		if (regionLayer) map.layers().remove(regionLayer);
@@ -1525,8 +1550,12 @@
 		var ask = {info: mo.regionInfo(fc), n: fc.size()};
 		if (!named) ask.names = fc.aggregate_array('name');
 		ee.Dictionary(ask).evaluate(function (d, error) {
-			if (error) return fail(error);
 			if (state.region !== fc) return;
+			infoOf = null;
+			if (error) {
+				shownAgain();
+				return fail(error);
+			}
 			state.info = d.info;
 			state.info.n = d.n;
 			state.info.crs = mo.regionCrs(d.info);  // areas.auto_crs: the UTM zone of the centre, or EPSG:6933 (its WKT) if wide
@@ -1534,6 +1563,7 @@
 				state.regionName = (d.names || []).join(', ') + (suffix || '');
 				if (regionLayer && regionLayer.setName) regionLayer.setName(state.regionName);
 			}
+			shownAgain();
 			render();
 		});
 		// apart from the others: if it fails (a region with a very complex outline), only its warning is given
@@ -1548,6 +1578,52 @@
 			frameRegion();
 		});
 		render();
+	}
+
+	// A region chosen that Earth Engine has to answer before setRegion (the outline of a protected area, the name of what
+	// is at a point): until then the panel still has the region before, and nothing is computed (regionWaits). Returns
+	// what its answer gives to regionCame
+	function loadRegion() {
+		regionLoad = {};
+		state.regionNotice = null;  // that of a search or of an error before; the panel says that it is loading
+		render();
+		return regionLoad;
+	}
+
+	// The answer of the region LOAD (loadRegion) came: true, and it no longer waits; false if another region was chosen
+	// meanwhile, whose answer or outline is the one that counts
+	function regionCame(load) {
+		if (load !== regionLoad) return false;
+		regionLoad = null;
+		shownAgain();
+		return true;
+	}
+
+	// The parameters shown while a region was loading, again now that it came (or failed); not over a JSON pasted in the
+	// box meanwhile, as computed()
+	function shownAgain() {
+		var report = state.paramsReport;
+		if (report && report.loading && state.paramsText === report.text) state.paramsReport = parametersReport(report.shown);
+	}
+
+	// Nothing of the kind chosen at the point of a click (TEXT): the region does not change; said in the results too if
+	// they were telling to wait for it
+	function nothingThere(text) {
+		var said = waitSaid;
+		waitSaid = false;
+		regionNotice(text, true);
+		if (said) message(text, true);
+	}
+
+	// Whether the region chosen is still loading: its outline or name (loadRegion) or its area (setRegion). It says so
+	// in the results, instead of computing over the region before
+	function regionWaits() {
+		if (!regionLoad && !(infoOf && infoOf === state.region)) return false;
+		var before = busy;
+		message(t('regionWait'), true);
+		busy = before;  // a computation started before goes on
+		waitSaid = true;
+		return true;
 	}
 
 	function km2(m2) {
@@ -1579,9 +1655,11 @@
 		if (querying) return queryPixel(coords);
 		if (state.mode === 'sea') {  // the sea at the point: {sea_at: [lon, lat]}
 			var sea = mo.seaAt(coords.lon, coords.lat);
+			var seaLoad = loadRegion();
 			sea.aggregate_array('name').evaluate(function (names, error) {
-				if (error) return fail(error);
-				if (!(names && names.length)) return message(t('noSea'), true);
+				if (!regionCame(seaLoad)) return;
+				if (error) return regionFailed(error);
+				if (!(names && names.length)) return nothingThere(t('noSeaHere'));
 				setRegion(sea, names[0], {sea_at: [coords.lon, coords.lat]}, undefined, 'sea');
 			});
 			return;
@@ -1596,11 +1674,11 @@
 			fc = state.mode === 'island' ? mo.islandAt(coords.lon, coords.lat) : mo.ecoregionAt(coords.lon, coords.lat);
 			spec[state.mode === 'island' ? 'island_at' : 'ecoregion_at'] = point;
 		}
-		if (biome) regionNotice(t('loadingRegion'));
+		var load = loadRegion();
 		fc.aggregate_array('name').evaluate(function (names, error) {
-			if (biome) state.regionNotice = null;
-			if (error) return biome ? regionFailed(error) : fail(error);
-			if (!(names && names.length)) return biome ? regionNotice(t('noBiome'), true) : null;
+			if (!regionCame(load)) return;
+			if (error) return regionFailed(error);
+			if (!(names && names.length)) return nothingThere(t(biome ? 'noBiome' : 'nothingHere'));
 			setRegion(fc, biome ? names[0] + ' · ' + t('mapView') : names[0], spec);
 		});
 	});
@@ -1821,8 +1899,9 @@
 	function chooseWdpa(id) {
 		state.wdpaId = id;
 		var label = state.wdpaNames[id];
-		regionNotice(t('loadingRegion'));
+		var load = loadRegion();
 		mo.wdpaGeometries([id]).evaluate(function (info, error) {
+			if (!regionCame(load)) return;
 			if (error) return regionFailed(error);
 			setRegion(mo.wdpaRegion(info), label, {wdpa_id: id});
 		});
@@ -1912,6 +1991,9 @@
 		if (state.regionNotice) {
 			w.push(ui.Label(state.regionNotice.text, {fontSize: '12px', color: state.regionNotice.error ? '#b00020' :
 				'#555', whiteSpace: 'pre-wrap'}));
+		}
+		if (regionLoad) {  // also after a search or another kind of region: it goes on loading
+			w.push(ui.Label(t('loadingRegion'), {fontSize: '12px', color: '#555'}));
 		}
 		if (state.region) {
 			var area = state.info ? ' · ' + bigNum(km2(state.info.total)) + ' km²' : '';
@@ -2661,6 +2743,7 @@
 			message(e.problem, true);
 			return false;
 		}
+		if (regionWaits()) return false;
 		if (!state.region || !state.info) {
 			message(t('noRegion'), true);
 			return false;
@@ -2755,20 +2838,20 @@
 	// button (default: Download GeoTIFF); SUFFIX: the end of the name of the file (the true colour: '_RGB', as
 	// services.download_rgb)
 	function downloadWidget(img, e, bands, name, label, suffix) {
-		var panel = ui.Panel();
+		var panel = ui.Panel(), region = state.region, info = state.info;  // those of the result, not of a region chosen later
 		suffix = suffix || '';
 		panel.add(button(label || t('download'), function () {
-			var native = Number(e.m), area = state.info.area;
+			var native = Number(e.m), area = info.area;
 			var res = mo.isLarge(area) ? mo.defaultScale(native, area, mo.TARGET_PIXELS) : native;
-			var pixels = state.info.boundsArea / (res * res);
+			var pixels = info.boundsArea / (res * res);
 			var maxPixels = LIMITS.downloadBytes / (4 * bands.length);
 			var scale = res * Math.max(1, Math.ceil(Math.sqrt(pixels / maxPixels)));
 			panel.clear();
 			panel.add(ui.Label(t('computing'), SMALL));
 			ee.Image(typeof img === 'function' ? img(scale) : img).select(bands).toFloat().unmask(-9999, false).getDownloadURL({
 				name: fileName(name, e, suffix),
-				region: state.region.geometry().bounds(1000),
-				scale: scale, crs: state.info.crs, format: 'GEO_TIFF', filePerBand: false
+				region: region.geometry().bounds(1000),
+				scale: scale, crs: info.crs, format: 'GEO_TIFF', filePerBand: false
 			}, function (url, error) {
 				panel.clear();
 				if (error) return panel.add(ui.Label(t('error') + error, {color: '#b00020'}));
@@ -3196,6 +3279,7 @@
 	function areaByClass() {
 		var kind = state.areaKind, regions = state.region, img, legend, extra = {}, name, native, colours, before;
 		computed('area_by_class');
+		if (regionWaits()) return;
 		if (!state.region || !state.info) return message(t('noRegion'), true);
 		var geom = regions.geometry();
 		if (kind === 'landcover' && state.areaChangeOn) return landcoverChanges();
@@ -5093,6 +5177,7 @@
 			w.push(ui.Label(state.recoveryControl ? fmt(t('recControlIs'), state.recoveryName) : t('recControlNone'),
 				SMALL));
 			var use = button(t('recControlUse'), function () {
+				if (regionWaits()) return;
 				if (!state.region) return message(t('noRegion'), true);
 				state.recoveryControl = state.region;
 				state.recoveryName = state.regionName;
@@ -5321,6 +5406,7 @@
 	function perimeterWidget(value, index, scale, e, name, before, after) {
 		var panel = ui.Panel();
 		var out = ui.Panel();
+		var region = state.region, info = state.info, regionName = state.regionName;  // those of the severity, whatever is chosen later
 		var classes = mo.CLASSES[index];
 		// the value of the classes as fire.CLASSES writes it (dNBR 0.1, not 0.1000), with the decimal comma in Spanish
 		var hint = classes ? String(classes.burned).replace('.', state.lang === 'es' ? ',' : '.') : '';
@@ -5355,8 +5441,7 @@
 				return out.add(ui.Label(t('keepPoint'), {color: '#b00020'}));
 			}
 			out.add(ui.Label(t('computing'), SMALL));
-			var regionName = state.regionName;  // that of the severity, whatever the region is when it is used
-			mo.burnPerimeter(value, threshold, state.region, scale, state.info.crs, minHa, keep).evaluate(function (fc,
+			mo.burnPerimeter(value, threshold, region, scale, info.crs, minHa, keep).evaluate(function (fc,
 				error) {
 				out.clear();
 				if (error) return out.add(ui.Label(t('error') + error, {color: '#b00020'}));
@@ -5585,6 +5670,7 @@
 		// the offset region (offset_region): the region chosen when its button is pressed
 		w.push(ui.Label(state.offsetRegion ? fmt(t('offsetIs'), state.offsetName) : t('offsetNone'), SMALL));
 		var use = button(t('offsetUse'), function () {
+			if (regionWaits()) return;
 			if (!state.region) return message(t('noRegion'), true);
 			state.offsetRegion = state.region;
 			state.offsetName = state.regionName;
@@ -5848,7 +5934,8 @@
 	function parametersOf(analysis) {
 		var p = {}, notes = [];
 		if (ANALYSES[analysis].takes.indexOf('region') >= 0) {
-			if (state.regionSpec) p.region = copyOf(state.regionSpec);
+			if (regionLoad) notes.push(t('loadingRegion'));  // not the region before, which is still in the panel
+			else if (state.regionSpec) p.region = copyOf(state.regionSpec);
 			else notes.push(t('paramsNoRegion'));
 		}
 		if (analysis === 'transect') {
@@ -6050,7 +6137,7 @@
 
 	// What Show writes for the analysis NAME: its parameters in the box (state.paramsText) and the report of Show
 	function parametersReport(name) {
-		var report = {shown: name, notes: [], skipped: []};
+		var report = {shown: name, notes: [], skipped: [], loading: Boolean(regionLoad || infoOf)};
 		try {
 			var out = parametersOf(name);
 			report.json = {monitoreo: mo.CATALOG.about.version, analysis: name, parameters: out.parameters};
@@ -6158,9 +6245,9 @@
 				}
 				state.mode = 'wdpa';
 				state.wdpaItems = null;
-				state.regionNotice = {text: t('loadingRegion'), error: false};  // the panel is drawn after applying
+				var load = loadRegion();
 				mo.wdpaGeometries(ids).evaluate(function (info, error) {
-					state.regionNotice = null;
+					if (!regionCame(load)) return;
 					if (error) {
 						refuse(String(error));
 						render();
