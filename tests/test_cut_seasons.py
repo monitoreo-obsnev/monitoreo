@@ -163,3 +163,34 @@ def test_the_snow_melt_out_day_of_a_season_without_its_end():
 	for temporal in ('annual', 'period'):
 		with pytest.warns(coverage.DataDatesWarning, match='it is left out'):
 			assert list(services._whole(spec, temporal)['period']) == ['2000-10-01', '2024-08-31']
+
+
+def test_the_image_of_a_month_has_all_of_it():
+	"""ERA5-Land and TerraClimate have an image a month, of its day 1: until 15 May, May is whole."""
+	for sensor in ('ERA5-Land', 'TerraClimate'):
+		rain = _spec('PRECIP', sensor, 'sum', ['2000-10-01', '2024-05-15'])
+		assert _both(rain, 'sum') == ([], [])
+		assert _both(_spec('PRECIP', sensor, 'sum', ['2000-01-01', '2024-06-10'], None), 'sum', 'monthly') == ([], [])
+	out, texts = _both(_spec('PRECIP', 'ERA5-Land', 'sum', ['2000-10-15', '2024-04-15']), 'sum')
+	assert len(out) == 2 and 'start the period on 2000-10-01 and end the period on 2024-05-31' in texts[0]
+
+
+def test_the_16_days_from_january_end_with_the_year_and_the_season():
+	def cut(spec):
+		bins = [(a, b) for _, _, a, b in trends.seasonal_bins(spec, '16-day')]
+		with coverage.collect() as notes, warnings.catch_warnings():
+			warnings.simplefilter('ignore')
+			return coverage.partial_sums(spec, bins, 'sum', True, step='16-day'), notes.warnings
+	rain = lambda a, b, season=None: _spec('PRECIP', 'CHIRPS', 'sum', [a, b], season)
+	assert cut(rain('2000-10-01', '2024-12-31', SEASON)) == ([], [])
+	assert cut(rain('2001-01-01', '2024-06-08', ['06-01', '08-31'])) == ([], [])  # days 153 to 160 of a leap year
+	out, texts = cut(rain('2005-12-25', '2024-12-31'))
+	assert out == [('2005-12-25', '2006-01-01')] and 'start the period on 2005-12-19' in texts[0]
+	assert cut(rain('2005-12-19', '2024-12-31')) == ([], [])
+
+
+def test_the_z_of_a_reference_without_enough_whole_seasons(monkeypatch):
+	monkeypatch.setattr(services.areas, 'region', lambda r: None)
+	with pytest.warns(coverage.DataDatesWarning), pytest.raises(ValueError, match='at least 3 whole seasons, and .+ has 2'):
+		services._comparison(None, 'SCD', 'Modis', '2001-01-01', '2003-12-31', '2015-10-01', '2020-05-31', 'days', 'period', 'mean',
+		                     SEASON, None, None, {}, z=True)

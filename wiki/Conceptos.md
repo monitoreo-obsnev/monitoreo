@@ -1118,7 +1118,8 @@ no de una parcela. No tienen filtros por píxel.
   su suma tiene solo una parte de sus días y parece la de un año seco: un aviso la nombra, y las tendencias, las
   comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
   mayo de 2025 tiene 3 de sus 8 meses. Lo mismo con la primera y la última temporada, mes o 16 días cuando el periodo
-  empieza o acaba dentro: el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
+  empieza o acaba dentro (no con una imagen por año, ni si solo falta el final del mes de una imagen mensual: su valor está
+  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
   último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
   temporada.
   En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra

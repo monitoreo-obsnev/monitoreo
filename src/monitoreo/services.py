@@ -4747,6 +4747,11 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	                   interannual='count', season=season, quality=quality, **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
 	ref, sd_spec, n_spec, oth, k_spec = (_whole(s, 'annual') for s in (ref, sd_spec, n_spec, oth, k_spec))
+	whole = len(composite.windows(ref['period'], ref.get('season')))
+	least = max(anomaly.MIN_YEARS, trends.DETREND_MIN_YEARS if detrend else 0)
+	if whole < least:  # without the seasons cut: the map would have no pixel
+		raise ValueError(f"z needs a reference period of at least {least} whole {'seasons' if ref.get('season') else 'years'}, "
+		                 f'and {start} to {end} has {whole}: choose a longer one')
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
 	geom = regions.geometry()
@@ -4755,7 +4760,7 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	n = variables.image(n_spec, geom, res or native)
 	b = variables.image(oth, geom, res or native)
 	k = variables.image(k_spec, geom, res or native)
-	left = _compared_gaps((ref, oth), geom, 'annual', max(anomaly.MIN_YEARS, trends.DETREND_MIN_YEARS if detrend else 0))
+	left = _compared_gaps((ref, oth), geom, 'annual', least)
 	ref = dict(ref, gap_years=left)  # for _z_star
 	years = composite.windows(ref['period'], ref.get('season'))  # at most the years of the reference
 	if detrend:  # the years of each period, from their line (trends.yearly_collection: the same values as image)

@@ -1097,7 +1097,8 @@ region, not of a plot. They have no pixel filters.
 - **Incomplete sums**: when the data start or end inside a year (or season, or month), or it is not over yet, its sum has
   only a part of its days and looks like a dry one: a warning names it, and the trends, the comparisons of periods,
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
-  The same with the first and the last season, month or 16 days when the period starts or ends inside them: the warning
+  The same with the first and the last season, month or 16 days when the period starts or ends inside them (not with one
+  image a year, nor when only the end of the month of a monthly image is missing: its value is whole): the warning
   says which day to start or end it on.
   The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
   an annual series without a season, only have a warning: choose whole years, or a season.

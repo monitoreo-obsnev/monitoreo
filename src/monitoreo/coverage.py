@@ -774,9 +774,11 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 	if not start:
 		return []
 	seen = [(a, b) for a, b in steps if a <= stop and b > start]
-	yearly = composite.is_yearly(entry)  # the GPP and the NPP: the value of 1 January is that of the whole year
+	yearly = composite.is_yearly(_calendar_entry(spec))  # the GPP and the NPP: the value of 1 January is that of the whole year
 	whole = {s: (s[0] if yearly or melt else whole_start(spec, steps, step, s), whole_end(spec, steps, step, s)) for s in seen}
 	short = [s for s in seen if whole[s][0] < start and not melt or _day_before(whole[s][1]) > stop]  # by the data
+	if str((_calendar_entry(spec) or {}).get('tr') or '').strip().lower() == 'monthly':  # the image of a month, of its day 1
+		whole.update({s: _with_its_months(s, whole[s]) for s in seen if s not in short})
 	parts_ = [] if yearly else [s for s in seen if s not in short and whole[s] != s]  # by the period: the first or the last
 	out = [s for s in seen if s in short or s in parts_]
 	if short:
@@ -807,6 +809,15 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 
 def _day_before(day):
 	return (dt.date.fromisoformat(day) - dt.timedelta(days=1)).isoformat()
+
+
+def _with_its_months(bounds, whole):
+	"""WHOLE (first day, day after the last) of the step BOUNDS of data with an image a month, of its day 1 and with the value of
+	the whole month, or that of BOUNDS on the side where the period leaves no day 1 out: until 15 May, May is whole."""
+	def months(a, b):
+		a, b = dt.date.fromisoformat(a), dt.date.fromisoformat(b)
+		return any((a + dt.timedelta(days=k)).day == 1 for k in range((b - a).days))
+	return (whole[0] if months(whole[0], bounds[0]) else bounds[0]), (whole[1] if months(bounds[1], whole[1]) else bounds[1])
 
 
 def _cut_text(spec, metric, steps, whole, left_out):
@@ -1471,10 +1482,30 @@ def whole_end(spec, steps, step, bounds):
 	season, first = spec.get('season'), dt.date.fromisoformat(a)
 	if b != _after(spec) or not season and (step == 'annual' or len(steps) < 2):
 		return b
+	if step == '16-day' and _from_january(spec, steps):
+		return max(b, _part_of_16(a, season)[1])
 	# the window of the year or of the season with the first day, not cut by the period
 	window = composite.windows([a, (first + dt.timedelta(days=366)).isoformat()], season)[0]
 	end = window[2] if step == 'annual' else composite.bins(window, step)[0][2]
 	return max(b, end.isoformat())
+
+
+def _from_january(spec, steps):
+	"""Whether the 16 days of STEPS of SPEC count from 1 January (trends.seasonal_bins), and not from the first day of the
+	period, or of the season of each year (timeseries.bins)."""
+	from . import trends
+	spec = dict(spec, season=spec.get('season'))
+	return {tuple(s) for s in steps} <= {(a, b) for _, _, a, b in trends.seasonal_bins(spec, '16-day')}
+
+
+def _part_of_16(day, season):
+	"""(first day, day after the last) of the 16 days of the year (trends.seasonal_bins) with DAY, within its year and SEASON."""
+	from . import composite, trends
+	first = dt.date.fromisoformat(day)
+	begin = composite.windows([(first - dt.timedelta(days=366)).isoformat(), day], season)[-1][1]
+	end = composite.windows([day, (first + dt.timedelta(days=366)).isoformat()], season)[0][2]
+	a, b = trends._part_span('16-day', trends.part_of('16-day', first), first.year)
+	return max(a, begin).isoformat(), min(b, end).isoformat()
 
 
 def whole_start(spec, steps, step, bounds):
@@ -1482,19 +1513,16 @@ def whole_start(spec, steps, step, bounds):
 	SPEC starts inside it, as whole_end for its last day: that of its season, its month or, in the trends (whose 16 days
 	count from 1 January: trends.seasonal_bins), its 16 days; else that of BOUNDS."""
 	from . import composite
-	a, b = bounds
+	a, _ = bounds
 	if not step or not spec.get('period') or a != str(spec['period'][0])[:10]:
 		return a
 	season, first = spec.get('season'), dt.date.fromisoformat(a)
 	if not season and (step == 'annual' or len(steps) < 2):
 		return a
-	begin = composite.windows([(first - dt.timedelta(days=366)).isoformat(), a], season)[-1][1]  # its season or its year
 	if step == '16-day':
-		window = composite.windows([a, (first + dt.timedelta(days=366)).isoformat()], season)[0]
-		if b == _after(spec) or b >= composite.bins(window, step)[0][2].isoformat():  # 16 days from the first one
-			return a
-		begin = max(begin, dt.date.fromisoformat(b) - dt.timedelta(days=16))
-	elif step == 'monthly':
+		return _part_of_16(a, season)[0] if _from_january(spec, steps) else a
+	begin = composite.windows([(first - dt.timedelta(days=366)).isoformat(), a], season)[-1][1]  # its season or its year
+	if step == 'monthly':
 		begin = max(begin, first.replace(day=1))
 	return begin.isoformat()
 
@@ -1513,7 +1541,7 @@ def whole_period(spec, steps, step, today=None):
 		cut = any(whole_start(spec, steps, step, s) != s[0] or whole_end(spec, steps, step, s) != s[1] for s in left)
 		raise ValueError(f"the period {spec['period'][0]} to {spec['period'][1]} of {_name_of(spec)} has no "
 		                 f"{'season' if spec.get('season') else 'year' if step == 'annual' else 'step'} with data in all its days"
-		                 + (': choose a period of whole seasons, or a season with only the days that you want to compare'
+		                 + (f" ({' to '.join(spec['season'])}): choose a period of whole seasons, or a season with only the days that you want to compare"
 		                    if cut and spec.get('season') else ''))
 	return [kept[0][0], (dt.date.fromisoformat(kept[-1][1]) - dt.timedelta(days=1)).isoformat()]
 

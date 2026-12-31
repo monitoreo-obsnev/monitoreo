@@ -2689,8 +2689,10 @@ var MonitorEO = (function () {
 		var names = stepNames;
 		var seen = steps.filter(function (st) { return st[0] <= stop && st[1] > first; });
 		var short = seen.filter(function (st) { return (whole(st)[0] < first && !melt) || lastDay(whole(st)) > stop; });  // by the data
+		var monthly = String(e.tr || '').trim().toLowerCase() === 'monthly';  // the image of a month, of its day 1
+		var ofPeriod = function (st) { return monthly ? withItsMonths(st, whole(st)) : whole(st); };
 		var parts = yearly ? [] : seen.filter(function (st) {  // by the period: the first or the last one
-			var w = whole(st);
+			var w = ofPeriod(st);
 			return short.indexOf(st) < 0 && (w[0] !== st[0] || w[1] !== st[1]);
 		});
 		var out = seen.filter(function (st) { return short.indexOf(st) >= 0 || parts.indexOf(st) >= 0; });
@@ -2710,7 +2712,7 @@ var MonitorEO = (function () {
 					(leftOut ? ': it is left out.' : ': do not read it as a change.'));
 			}
 		}
-		if (parts.length) noteWarning(cutText(name, total, metric, parts, whole, leftOut));
+		if (parts.length) noteWarning(cutText(name, total, metric, parts, ofPeriod, leftOut));
 		var cut = (yearly ? [] : cutYears(s, steps, step)).filter(function (st) { return seen.indexOf(st) >= 0 && out.indexOf(st) < 0; });
 		if (cut.length) {
 			noteWarning('The period cuts the first or the last year of ' + (total && !days ? 'the sum of ' : '') + name +
@@ -2719,6 +2721,16 @@ var MonitorEO = (function () {
 		}
 		if (named) out.concat(cut).forEach(function (st) { named.push(st); });
 		return total || melt ? out : [];
+	}
+
+	// coverage._with_its_months: WHOLE of the step ST of data with an image a month, of its day 1 and with the value of the
+	// whole month, or that of ST on the side where the period leaves no day 1 out: until 15 May, May is whole
+	function withItsMonths(st, whole) {
+		function months(a, b) {
+			for (var d = date(a); iso(d) < b; d = addDays(d, 1)) if (d.getUTCDate() === 1) return true;
+			return false;
+		}
+		return [months(whole[0], st[0]) ? whole[0] : st[0], months(st[1], whole[1]) ? whole[1] : st[1]];
 	}
 
 	// coverage._cut_text: the warning of the STEPS (one or two: the first and the last) of the variable NAME that the period
@@ -2774,9 +2786,29 @@ var MonitorEO = (function () {
 		var season = s.season && s.season.length ? s.season : null;
 		if (!step || st[1] !== iso(addDays(date(s.period[1]), 1)) ||
 			(!season && (step === 'annual' || steps.length < 2))) return st[1];
+		if (step === '16-day' && fromJanuary(s, steps)) {
+			var last = partOf16(st[0], season)[1];
+			return last > st[1] ? last : st[1];
+		}
 		var win = windows([st[0], iso(addDays(date(st[0]), 366))], season)[0];
 		var end = iso(step === 'annual' ? win[2] : bins(win, step)[0][2]);
 		return end > st[1] ? end : st[1];
+	}
+
+	// coverage._from_january: whether the 16 days of STEPS count from 1 January (seasonalBins), and not from the first day of
+	// the period, or of the season of each year (seriesBins)
+	function fromJanuary(s, steps) {
+		var has = {};
+		seasonalBins(s, '16-day').forEach(function (b) { has[b[2] + ',' + b[3]] = true; });
+		return steps.every(function (st) { return has[st[0] + ',' + st[1]]; });
+	}
+
+	// coverage._part_of_16: the 16 days of the year (seasonalBins) with DAY, within its year and SEASON
+	function partOf16(day, season) {
+		var d = date(day), before = windows([iso(addDays(d, -366)), day], season), y = d.getUTCFullYear();
+		var end = windows([day, iso(addDays(d, 366))], season)[0][2];
+		var sp = partSpan('16-day', Math.floor(Math.round((d - ymd(y, 1, 1)) / 86400000) / 16) + 1, y);
+		return [iso(maxDate(sp[0], before[before.length - 1][1])), iso(minDate(sp[1], end))];
 	}
 
 	// coverage.whole_start: the first day of the whole step ST of STEPS, when the period of the spec S starts inside it: that
@@ -2785,14 +2817,9 @@ var MonitorEO = (function () {
 		var season = s.season && s.season.length ? s.season : null, a = st[0];
 		if (!step || !s.period || a !== String(s.period[0]).slice(0, 10) ||
 			(!season && (step === 'annual' || steps.length < 2))) return a;
-		var wins = windows([iso(addDays(date(a), -366)), a], season), begin = iso(wins[wins.length - 1][1]), other = begin;
-		if (step === '16-day') {
-			var win = windows([a, iso(addDays(date(a), 366))], season)[0];
-			if (st[1] === iso(addDays(date(s.period[1]), 1)) || st[1] >= iso(bins(win, step)[0][2])) return a;  // from the first one
-			other = iso(addDays(date(st[1]), -16));
-		} else if (step === 'monthly') {
-			other = a.slice(0, 8) + '01';
-		}
+		if (step === '16-day') return fromJanuary(s, steps) ? partOf16(a, season)[0] : a;
+		var wins = windows([iso(addDays(date(a), -366)), a], season), begin = iso(wins[wins.length - 1][1]);
+		var other = step === 'monthly' ? a.slice(0, 8) + '01' : begin;
 		return other > begin ? other : begin;
 	}
 
@@ -2829,7 +2856,7 @@ var MonitorEO = (function () {
 			});
 			throw new Error('the period ' + s.period[0] + ' to ' + s.period[1] + ' of ' + e.index + ' (' + e.sensor +
 				') has no ' + (season ? 'season' : step === 'annual' ? 'year' : 'step') + ' with data in all its days' + (cut ?
-				': choose a period of whole seasons, or a season with only the days that you want to compare' : ''));
+				' (' + season.join(' to ') + '): choose a period of whole seasons, or a season with only the days that you want to compare' : ''));
 		}
 		var out = {};
 		for (var k in s) out[k] = s[k];
@@ -7289,9 +7316,16 @@ var MonitorEO = (function () {
 	function zComparisonImage(ref, other, region, detrend) {
 		checkZ(ref, detrend, other.period);
 		checkDates(ref, 'comparisons of periods');
+		var asked = ref.period;
 		ref = wholePeriod(ref, 'annual');  // without the incomplete totals
+		var least = detrend ? Math.max(ZMIN_YEARS, DETREND_MIN_YEARS) : ZMIN_YEARS;
 		other = wholePeriod(other, 'annual');
 		var years = windows(ref.period, ref.season);
+		if (years.length < least) {  // without the seasons cut: the map would have no pixel
+			throw new Error('z needs a reference period of at least ' + least + ' whole ' +
+				(ref.season && ref.season.length ? 'seasons' : 'years') + ', and ' + asked[0] + ' to ' + asked[1] + ' has ' +
+				years.length + ': choose a longer one');
+		}
 		if (detrend) {  // the line of the years of the reference (trends.detrended_z)
 			return detrendedZ(yearlyCollection(ref, region, 'annual', 0, ref.metric),
 				yearlyCollection(other, region, 'annual', 0, ref.metric), years[0][0], years.length - 2).rename(Z_BANDS);
