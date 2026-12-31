@@ -1582,9 +1582,9 @@
 
 	// A region chosen that Earth Engine has to answer before setRegion (the outline of a protected area, the name of what
 	// is at a point): until then the panel still has the region before, and nothing is computed (regionWaits). Returns
-	// what its answer gives to regionCame
-	function loadRegion() {
-		regionLoad = {};
+	// what its answer gives to regionCame. SPEC: the region, if it is one of a list of the panel (chosenIn)
+	function loadRegion(spec) {
+		regionLoad = {spec: spec || {}};
 		state.regionNotice = null;  // that of a search or of an error before; the panel says that it is loading
 		render();
 		return regionLoad;
@@ -1899,12 +1899,21 @@
 	function chooseWdpa(id) {
 		state.wdpaId = id;
 		var label = state.wdpaNames[id];
-		var load = loadRegion();
+		var load = loadRegion({wdpa_id: id});
 		mo.wdpaGeometries([id]).evaluate(function (info, error) {
 			if (!regionCame(load)) return;
 			if (error) return regionFailed(error);
 			setRegion(mo.wdpaRegion(info), label, {wdpa_id: id});
 		});
+	}
+
+	// The value that a list of areas (ITEMS) shows chosen: ID, if the region of the panel is that one (KEY: its name in
+	// areas.region) or it is loading; else null, the hint. With another region, a list that still showed it would not
+	// tell when it is chosen again
+	function chosenIn(items, key, id) {
+		var spec = regionLoad && regionLoad.spec[key] !== undefined ? regionLoad.spec : state.regionSpec || {};
+		return id !== null && spec[key] !== undefined && String(spec[key]) === String(id) &&
+			items.some(function (i) { return i.value === id; }) ? id : null;
 	}
 
 	function regionWidgets() {
@@ -1930,7 +1939,8 @@
 			w.push(ui.Checkbox({label: t('ramsar'), value: state.ramsar, style: SMALL,
 				onChange: function (v) { state.ramsar = v; }}));
 			if (state.wdpaItems && state.wdpaItems.length) {
-				w.push(ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'), value: state.wdpaId,
+				w.push(ui.Select({items: state.wdpaItems, placeholder: t('chooseArea'),
+					value: chosenIn(state.wdpaItems, 'wdpa_id', state.wdpaId),
 					onChange: chooseWdpa, style: {width: '320px'}}));
 			}
 		} else if (state.mode === 'admin') {
@@ -1954,7 +1964,8 @@
 				searchAdmin();
 			}));
 			if (state.adminItems && state.adminItems.length) {
-				w.push(ui.Select({items: state.adminItems, placeholder: t('chooseUnit'), value: state.adminCode,
+				w.push(ui.Select({items: state.adminItems, placeholder: t('chooseUnit'),
+					value: chosenIn(state.adminItems, 'admin' + state.adminLevel, state.adminCode),
 					onChange: chooseAdmin, style: {width: '320px'}}));
 			}
 		} else if (state.mode === 'island') {
@@ -1968,7 +1979,8 @@
 				searchSeas();
 			})));
 			if (state.seaItems && state.seaItems.length) {
-				w.push(ui.Select({items: state.seaItems, placeholder: t('chooseSea'), value: state.seaId,
+				w.push(ui.Select({items: state.seaItems, placeholder: t('chooseSea'),
+					value: chosenIn(state.seaItems, 'sea', state.seaId),
 					onChange: chooseSea, style: {width: '320px'}}));
 			}
 		} else if (state.mode === 'ecoregion') {
