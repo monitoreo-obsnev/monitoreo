@@ -237,6 +237,12 @@ CASES = [
 	('trend_table', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'LST', 'sensor': 'Modis',
 	                 'start': '2010-01-01', 'end': '2020-12-31',
 	                 'step': 'monthly', 'metric': 'mean', 'stat': 'mean', 'test': 'hamed-rao', 'quality': QUALITY}),
+	('trend_table', {'region': {'wdpa_id': 196014}, 'variable': 'SMOD', 'sensor': 'Modis', 'start': '2000-10-01',
+	                 'end': '2026-06-30', 'season': ['10-01', '06-30'], 'metric': 'melt', 'stat': 'mean', 'step': 'annual',
+	                 'zones': {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000, 2400]}}),
+	('trend_table', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'LST', 'sensor': 'Modis',
+	                 'start': '2010-01-01', 'end': '2020-12-31', 'step': 'monthly', 'metric': 'mean', 'stat': 'mean',
+	                 'quality': QUALITY, 'zones': {'landcover': 'CORINE', 'year': 2012}}),
 	('trend_map', {'region': {'bbox': [-3.62, 36.86, -3.5, 36.93]}, 'variable': 'NDVI', 'sensor': 'Sentinel-2',
 	               'start': '2017-01-01', 'end': '2024-12-31', 'step': '16-day', 'part': 5, 'output': 'p_value',
 	               'metric': 'mean', 'alpha': 0.05, 'test': 'tfpw', 'season': ['03-01', '09-30'],
@@ -685,6 +691,26 @@ def test_the_condition_of_a_fire_and_the_part_of_annual_trends():
 		assert not _not_applied(case['applied']), (analysis, case['applied'])
 		shown = case['shown']['json']['parameters']
 		assert shown['step'] == 'annual' and 'part' not in shown, analysis
+
+
+ONE_METRIC = r"""
+out.said = input.cases.map(function (c) {
+	apply({analysis: c[0], parameters: c[1]});
+	button(c[2]).opts.onClick();
+	return texts(results);
+});
+"""
+
+
+def test_the_app_computes_the_variables_with_a_single_metric():
+	"""The snow cover days and the melt-out day (only the metrics days and melt): their analyses start, instead of the
+	error «only takes the metric 'days'»."""
+	cases = [[analysis, dict(region=BBOX, variable=v, sensor='Modis', start='2010-10-01', end='2020-09-30', step='annual',
+	                         metric=m, season=['10-01', '06-30']), label]
+	         for v, m in (('SCD', 'days'), ('SMOD', 'melt'))
+	         for analysis, label in (('trend_table', 'Trend table'), ('time_series', 'Compute the time series'))]
+	for said in _app(ONE_METRIC, cases=cases)['said']:
+		assert said and not any('only takes the metric' in t for t in said), said
 
 
 def test_the_app_takes_only_parameters_of_the_services():

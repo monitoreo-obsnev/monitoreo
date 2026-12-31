@@ -36,7 +36,8 @@ from qgis.core import (QgsApplication, QgsCoordinateReferenceSystem, QgsFeature,
                        QgsPointXY, QgsProject, QgsRectangle, QgsSettings, QgsVectorLayer)
 from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtCore import QDate, Qt  # noqa: E402
-from qgis.PyQt.QtWidgets import QApplication, QMainWindow, QPushButton, QTextBrowser, QToolButton  # noqa: E402
+from qgis.PyQt.QtWidgets import (QApplication, QLabel, QMainWindow, QPushButton, QTableWidget,  # noqa: E402
+                                 QTextBrowser, QToolButton)
 
 from qgis_prefix import set_prefix  # noqa: E402
 
@@ -392,6 +393,18 @@ assert dock.trend_deseasonalize.isEnabled()
 dock.trend_deseasonalize.setChecked(True)
 call = roundtrip('trend_table', lambda: dock.trend_deseasonalize.setChecked(False))
 assert call[1]['deseasonalize'] is True
+# the table by zones: the bands of Gradients, which the box of the trends switches on by itself
+dock.zones_on.setChecked(False)
+assert not dock.zone_variable.isEnabled() and 'zones' not in dock.call_of('trend_table')[1]
+dock.trend_zones.setChecked(True)
+assert dock.zone_variable.isEnabled()
+pick(dock.zone_variable, text='ELEVATION · Copernicus')
+dock.zone_breaks.setText('2000, 2400')
+call = roundtrip('trend_table', lambda: (dock.trend_zones.setChecked(False), dock.zone_breaks.setText('1')))
+assert call[1]['zones'] == {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000.0, 2400.0]}
+assert not dock.zones_on.isChecked()  # the statistics of the region stay as they were
+dock.trend_zones.setChecked(False)
+dock.zones_on.setChecked(True)
 # the smallest coverage of the steps, the common pixels, and Landsat 7 only in the steps with few images or in the gap
 i = [v for _, v in sys.modules[type(dock).__module__].MIN_COVERAGE].index(0)
 dock.min_coverage.setCurrentIndex(i)
@@ -705,6 +718,42 @@ def area_by_class(region, csv=None, **opts):
 	return {'rows': rows, 'mode': 'trend', 'scale': 30.0, 'unit': '', 'title': 'Areas', 'csv': csv, 'references': [],
 	        'credits': [], 'classes': [{'class': 0, 'label': 'no significant trend', 'colour': 'bdbdbd'}]}
 
+
+# the trends by zones: under the trend of each one, whether they differ, with its own CSV
+def trend_table(region, csv=None, **opts):
+	import random
+	rng = random.Random(1)
+	winter = {y: rng.gauss(0, 8) for y in range(2000, 2026)}
+	yearly = [{'region': f'ESP: {label}', 'feature': 'ESP', 'zone': z, 'zone_label': label, 'zone_from': None,
+	           'zone_to': None, 'part': 0, 'year': y, 'date': f'{y}-01-01', 'n_pixels': 9,
+	           'value': 100 + s * (y - 2000) + winter[y] + rng.gauss(0, 1)}
+	          for z, (label, s) in enumerate((('below 2000 m', -0.5), ('2000 m or more', 0.5))) for y in winter]
+	of = {r['region']: r for r in yearly}
+	rows = [dict(r, **{k: of[r['region']][k] for k in ('feature', 'zone', 'zone_label', 'zone_from', 'zone_to')})
+	        for r in trends.trend_rows(yearly, 'annual', 2000)]
+	differences = trends.zone_differences(yearly, 'annual', 2000)
+	with open(csv, 'w') as f:
+		f.write('region\n')
+	return {'rows': rows, 'yearly': yearly, 'zone_differences': differences, 'zones_note': trends.zones_note(differences),
+	        'differences_csv': csv, 'scale': 500.0, 'unit': 'day', 'ylabel': 'days', 'title': 'Trends', 'csv': csv,
+	        'chart': None, 'references': [], 'credits': [], 'seasonal': [], 'regional': []}
+
+
+from monitoreo import trends  # noqa: E402
+kept = services.trend_table
+services.trend_table = trend_table
+dock.trend_zones.setChecked(True)
+dock.run_trend_table()
+wait()
+dlg = dock.series_dialogs[len(dock.series) - 1]
+assert any(b.text().startswith('Save differences') for b in dlg.findChildren(QPushButton)), [
+	b.text() for b in dlg.findChildren(QPushButton)]
+said = [w.text() for w in dlg.findChildren(QLabel) if 'The trend differs in 1 of 1 pair' in w.text()]
+assert said and dlg.findChild(QTableWidget, 'zone_differences').rowCount() == 1
+dlg.grab().save(os.path.join(tempfile.gettempdir(), 'trend_zones.png'))
+services.trend_table = kept
+dock.trend_zones.setChecked(False)
+print('trends by zones: a table of their differences, and what it says')
 
 services.area_by_class = area_by_class
 call = dock.call_of('areas')

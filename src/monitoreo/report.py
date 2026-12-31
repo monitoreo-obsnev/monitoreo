@@ -67,6 +67,13 @@ METHODS = {
 	               "and the trend of those values over the years: Mann-Kendall test (τ, Z and p-value; Trend test "
 	               "says if it is corrected for the autocorrelation of the yearly values) and Sen's slope (change per "
 	               'year).',
+	'trend_table_zones': 'For each part of the year, the value of each zone of each feature in each year (the spatial '
+	                     'statistic of the temporal metric over the pixels of the zone, the same ones every year) and its '
+	                     "trend over the years: Mann-Kendall test (τ, Z and p-value; Trend test says if it is corrected for "
+	                     "the autocorrelation of the yearly values) and Sen's slope (change per year). Whether the trend "
+	                     'differs between zones: the same test and slope of the difference between each pair of zones in '
+	                     'each year, with the p-values corrected for the number of pairs (Holm 1979). A significant trend '
+	                     'in one zone and not in another is not evidence of a difference (Gelman & Stern 2006).',
 	'trend_map': "The trend computed on each pixel: Mann-Kendall test (see Trend test) and Sen's slope (change per "
 	             'year).',
 	'compare_series': 'For each part of the year, the mean of its values in the years of each period, their standard '
@@ -208,6 +215,15 @@ TABLES = {
 	'trend_table': (('trends', 'rows'), [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Years'),
 	                                     ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
 	                                     ('p_value', 'p-value'), ('significant', 'Significant')]),
+	# trend_table with zones: the trend of each zone, and of the difference between each pair of them
+	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('label', 'Part of the year'),
+	                                           ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
+	                                           ('p_value', 'p-value'), ('significant', 'Significant')]),
+	'zone_differences': (('zone_differences',), [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
+	                                             ('other_zone_label', 'Other zone'), ('n', 'Years'),
+	                                             ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
+	                                             ('p_adjusted', 'Holm-corrected p-value'),
+	                                             ('significant', 'Significant difference')]),
 	'compare_series': (('comparison', 'profile'), [('region', 'Region'), ('label', 'Part of the year'),
 	                                               ('reference', 'Reference period{u}'), ('other', 'Other period{u}'),
 	                                               ('difference', 'Difference{u}'),
@@ -956,7 +972,7 @@ def item_facts(tool, args, result=None, names=None):
 	if categorical and tool == 'region_stats':
 		facts.append(('Statistic', 'the majority class (mode) of the pixels of each feature'
 		                           + (' and zone' if args.get('zones') else '')))
-	if tool == 'region_stats' and isinstance(args.get('zones'), dict):
+	if tool in ('region_stats', 'trend_table') and isinstance(args.get('zones'), dict):
 		from .services import zone_name
 		z = args['zones']
 		zentry = _entry(z.get('variable') or z.get('index'), z.get('sensor'))
@@ -1002,6 +1018,7 @@ def item_facts(tool, args, result=None, names=None):
 		                 'region_stats_landcover_zones' if zones and zones.get('landcover') else
 		                 'region_stats_class_zones' if class_zones else
 		                 'region_stats_zones' if tool == 'region_stats' and args.get('zones') else
+		                 'trend_table_zones' if tool == 'trend_table' and args.get('zones') else
 		                 'time_series_profile' if tool == 'time_series' and is_profile(args) else tool]
 		if tool == 'burn_severity' and index in ('NBR', 'RdNBR') and (args.get('sensor') or 'Sentinel-2') == 'Sentinel-2':
 			# its values changed with the NBR of B8A (catalog.NBR_S2_CHANGE): not those of Landsat and MODIS
@@ -1126,6 +1143,10 @@ def item_table(tool, result, args=None):
 		return _profile_table(result)
 	if tool not in TABLES:
 		return None
+	if tool == 'trend_table' and isinstance(result, dict) and result.get('zone_differences') is not None:
+		tool = 'trend_table_zones'  # the feature and its zone, each in its column
+		found = next((result[k] for k in TABLES[tool][0] if result.get(k)), None) or []
+		result = dict(result, trends=[dict(r, region=r.get('feature')) for r in found])
 	if tool == 'breaks_map' and isinstance(result, dict):  # the years when the changes started, of its summary
 		result = result.get('summary') if isinstance(result.get('summary'), dict) else {}
 	keys, cols = TABLES[tool]
@@ -1150,7 +1171,8 @@ def item_table(tool, result, args=None):
 		cols = [(k, 'Season' if k == 'date' else label) for k, label in cols]
 		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
-	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
+	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label',
+	                           'other_zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
 	         for k, _ in cols] for r in rows]
 	return labels, body
@@ -1170,6 +1192,16 @@ def episodes_table(result, args=None):
 	if labels[0] != 'Region' and len(result.get('summary') or {}) > 1:  # of several regions, the only one with episodes
 		labels, rows = ['Region'] + labels, [[e.get('region')] + r for e, r in zip(episodes, rows)]
 	return f'Episodes (consecutive steps with {at} of the same sign), the latest first', labels, rows
+
+
+def differences_table(result):
+	"""The trends of the differences between the zones of a result of trend_table with zones: (caption, columns, rows),
+	with no rows if there is no pair of zones; None without zones."""
+	found = result.get('zone_differences') if isinstance(result, dict) else None
+	if not isinstance(found, list):
+		return None
+	table = item_table('zone_differences', result)
+	return (result.get('zones_note') or 'The trend of the difference between the zones', *(table or ([], [])))
 
 
 def latest_first(rows, key='date'):
@@ -1477,7 +1509,20 @@ def _item(item, n, names, annex, refs=(), es=None):
 			part = f" ({t(result['rows_note'])})" if tool == 'anomalies' and result.get('rows_note') else ''
 			out.append(f'<p class="note">{t("Table of {} rows: in the annex (table {}).").format(len(rows), n)}{_e(part)}</p>')
 			annex.append(f'<h3>{t("Table {}.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
-	files = [result.get(k) for k in ('csv', 'file') if isinstance(result, dict) and result.get(k)]
+	differences = differences_table(result) if tool == 'trend_table' and item.get('table', True) else None
+	if differences:  # whether the trend differs between the zones: under the trend of each one
+		caption, labels, rows = differences
+		if es:
+			from .trends import zones_note
+			caption = zones_note(result['zone_differences'], float(args.get('alpha') or 0.05), 'es')
+			labels, rows = es.table((labels, rows))
+		note = f'<p class="note">{_e(caption)}</p>'
+		if len(rows) <= MAX_ROWS:
+			out.append(note + (_table(labels, rows) if rows else ''))
+		else:
+			out.append(note + f'<p class="note">{t("Table of {} differences between zones: in the annex (table {}, differences).").format(len(rows), n)}</p>')
+			annex.append(f'<h3>{t("Table {}, differences.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
+	files = [result.get(k) for k in ('csv', 'differences_csv', 'file') if isinstance(result, dict) and result.get(k)]
 	if files:
 		out.append(f'<p class="note">{t("Files:")} ' + ' · '.join(_e(f) for f in files) + '</p>')
 	links = manual_links(args, result)

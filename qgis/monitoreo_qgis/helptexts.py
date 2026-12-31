@@ -721,6 +721,16 @@ HELP = {
 		'weighs the same, so the months with more clear images (the summer, for the land surface temperature) do not '
 		'weigh more, and a missing month does not move the year by its usual value. A year needs half of the months '
 		'with a value. For the trend table and the trend map.</p>' + manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
+	'trend_zones':
+		'<p>For «does the trend depend on the elevation, or on the land cover?». Checked, <b>Trend table of the region</b> '
+		'gives the trend of each zone of <b>Gradients → Bands of</b> (the elevation bands cut at its values, the classes of '
+		'ECOREGION or BIOME, or the land covers of a map) and, under it, <b>the trend of the yearly difference between each '
+		'pair of zones</b>, which is what answers the question: the trends of two zones differ only if that one is '
+		'significant (its p-value corrected for the number of pairs, Holm 1979).</p>'
+		'<p>A significant trend in one zone and not in another is <b>not</b> evidence that they differ (Gelman &amp; Stern '
+		'2006): with the same trend in every band it happens often, by chance. Nor does a difference that is not '
+		'significant prove that they are equal. The trend map is the same with or without it.</p>'
+		+ manual('Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation'),
 	'trend_min_years':
 		'<p>The years with data that each pixel of the trend map needs: those with fewer are left out, and a warning says '
 		'how many. The slope of 2 or 3 years is mostly their noise, and a few such pixels (a coast, an island) stretch the '

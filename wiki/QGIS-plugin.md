@@ -420,6 +420,11 @@ With **Parts of the year** `The year`, **Deseasonalize** computes each year from
 weighing the same, in the table and on each pixel of the map, so that a year with gaps in winter or summer is not
 biased (`deseasonalize` in the parameters).
 
+**Table by zones** (**by the bands of Gradients**) gives the trend of each elevation band, class or land cover chosen in **Bands
+of**, in the group **Gradients**, and a second table with the trend of the difference between each pair (**Save
+differences...** saves it). Only that table says whether the zones differ, not which of them are significant: see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation).
+
 How they are computed and how to read them: [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen).
 
 ### 7. Compare two periods
