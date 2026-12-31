@@ -30092,7 +30092,7 @@ var MonitorEO = (function () {
 		rdnbr: rdnbr, rdnbrSeverity: rdnbrSeverity, rdnbrTable: rdnbrTable, burnedHa: burnedHa,
 		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter, checkKeep: checkKeep,
 		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
-		ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
+		stepCounts: stepCounts, ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
 		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
@@ -33552,7 +33552,7 @@ var MonitorEO = (function () {
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
 				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart(table, 'BarChart', {legend: {position: 'none'}, hAxis: {title: t('hectares')}}),
+				ui.Chart(table, 'BarChart', barRows(shown.length, {legend: {position: 'none'}, hAxis: {title: t('hectares')}})),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
@@ -33566,6 +33566,16 @@ var MonitorEO = (function () {
 					})), 'Table')] : []));
 		}));
 		}
+	}
+
+	// The OPTIONS of a chart of horizontal bars with a height for its N rows: with the usual one, the bars of many classes and
+	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name
+	function barRows(n, options) {
+		if (n <= 10) return options;
+		options.height = 16 * n + 60;
+		options.chartArea = {top: 10, bottom: 45};
+		options.vAxis = {textStyle: {fontSize: 11}};
+		return options;
 	}
 
 	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of

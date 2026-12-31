@@ -7,6 +7,7 @@ it in Earth Engine."""
 import csv
 import datetime as dt
 import json
+import re
 import shutil
 import subprocess
 import warnings
@@ -52,6 +53,7 @@ def reservoir(monkeypatch):
 	monkeypatch.setattr(classes, 'classify_breaks', lambda img, cuts: img)
 	monkeypatch.setattr(classes, 'with_no_data', lambda img, kept: img)
 	monkeypatch.setattr(services.timeseries, 'region_crs', lambda regions: 'EPSG:32630')
+	monkeypatch.setattr(services.variables, 'satellites', lambda *a, **k: None)
 	for name, fake in (('filled', lambda *a, **k: None), ('collection', lambda *a, **k: 'images'), ('mask', lambda *a, **k: None),
 	                   ('step_image', lambda spec, col, a, b: (a, b)), ('step_counts', lambda spec, geom, steps: {a: 6 for a, _ in steps})):
 		monkeypatch.setattr(services.variables, name, fake)
@@ -160,7 +162,7 @@ def test_the_chart_has_a_panel_per_class_from_0(reservoir, monkeypatch, tmp_path
 
 def test_the_command_line_and_the_mcp_server_pass_the_step(reservoir, monkeypatch, tmp_path, capsys):
 	monkeypatch.setattr(services, 'init', lambda *a, **k: 'project')
-	line = ['areas', '--region', json.dumps(REGION), '--variable', 'NDWI', '--sensor', 'Sentinel-2', '--start', '2018-01-01',
+	line = ['areas', 'NDWI', '--region', json.dumps(REGION), '--sensor', 'Sentinel-2', '--start', '2018-01-01',
 	        '--end', '2023-12-31', '--season', *SEPTEMBER, '--breaks', '0', '--step', 'annual']
 	cli.main(line)
 	out = capsys.readouterr().out
@@ -284,6 +286,11 @@ selectWith('view').opts.onChange('view');
 button('Use the map view').opts.onClick();
 selectWith('water').opts.onChange('water');
 selectWith(input.ref).opts.onChange(input.ref);
+textbox(function (w) { return w.opts.value === '2025-01-01'; }).opts.onChange('2018-01-01');
+textbox(function (w) { return w.opts.value === '2025-12-31'; }).opts.onChange('2023-12-31');
+check(input.season).opts.onChange(true);
+textbox(function (w) { return w.opts.value === '06-01'; }).opts.onChange('09-01');
+textbox(function (w) { return w.opts.value === '08-31'; }).opts.onChange('09-30');
 selectWith('breaks').opts.onChange('breaks');
 var steps = selectWith('none');
 out.steps = steps.opts.items.map(function (i) { return i.value; });
@@ -310,6 +317,12 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
+def _season():  # the English label of the checkbox of the season
+	with open(f'{GEE}/ui.js', encoding='utf-8') as f:
+		ui = f.read()
+	return re.findall(r"[ \t{]season: '([^']+)'", ui)[1]
+
+
 @node
 def test_the_panel_of_the_app():
 	from test_themes import GEE as FOLDER, PANEL, _build
@@ -317,14 +330,30 @@ def test_the_panel_of_the_app():
 	ref = catalog.find('NDWI', 'Sentinel-2')['ref']
 	script = PANEL[:PANEL.index('var out = {};')].replace("} : answer;\n", "} : typeof answer === 'function' ? answer() : answer;\n") \
 		+ PANEL_STEPS
-	import re
-	with open(f'{FOLDER}/ui.js', encoding='utf-8') as f:
-		ui = f.read()
-	start, end = (re.search(rf"\n\tvar state = .*?{k}: ([^\n]+?),", ui, re.S) for k in ('start', 'end'))
 	data = {'community': _build().community_index(), 'other_themes': catalog.OTHER_THEMES, 'assets': {}, 'ref': ref,
-	        'water': list(WATER.values()), 'placeholder': 'PLACEHOLDER'}
+	        'water': list(WATER.values()), 'placeholder': 'e.g. 1500, 2000 or 0,1; 0,2', 'season': _season()}
 	run = subprocess.run(['node', '-e', script, FOLDER], input=json.dumps(data), capture_output=True, text=True, timeout=120)
 	assert run.returncode == 0, run.stderr[-3000:]
 	out = json.loads(run.stdout)
 	assert out['steps'] == ['none', 'annual', 'monthly', '16-day']
-	print(out, start, end)
+	charted = [c for c in out['charts'] if c['type'] == 'AreaChart']
+	assert [(c['options']['title'], c['rows'], c['options']['vAxis']['viewWindow']['min']) for c in charted] == [
+		('below 0', 6, 0), ('0 or more', 6, 0)]  # a chart per class, every step, from 0
+	assert [c['options']['colors'][0] for c in charted] == [f'#{c}' for c in classes.break_colours([0], catalog.find('NDWI', 'Sentinel-2'))]
+	key = next(t for t in out['texts'] if t.startswith('0 or more'))
+	assert '120 ha (2023) [-60 %' in key and '300 ha (2018)' in key and '90' not in key  # not the September half seen
+	assert any('Hollow' in t or 'hollow' in t for t in out['texts']), out['texts']
+	table = next(c for c in out['charts'] if c['type'] == 'Table')
+	assert table['rows'] == 13  # its header and the two classes of the six years
+
+
+@node
+def test_the_bars_of_many_classes_have_room():
+	"""The bar chart of the areas of the app grows with its rows: with a fixed height, those of 8 regions of 11 classes were not
+	seen (issue #523)."""
+	with open(f'{GEE}/ui.js', encoding='utf-8') as f:
+		ui = f.read()
+	code = ui[ui.index('	function barRows('):]
+	code = code[:code.index('\n	}\n') + 4] + 'process.stdout.write(JSON.stringify([barRows(4, {}), barRows(88, {})]));'
+	few, many = json.loads(subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60).stdout)
+	assert few == {} and many['height'] >= 88 * 16 and "'BarChart', barRows(" in ui

@@ -37,7 +37,7 @@ def test_the_colour_of_each_class_is_that_of_python():
 
 def test_the_classes_have_the_colours_of_the_map():
 	ndvi = catalog.find('NDVI', 'Modis')
-	low, high = float(ndvi['min']), float(ndvi['max'])
+	low, high = float(ndvi['minp']), float(ndvi['maxp'])
 	ramp = services.maps.ramp(ndvi)
 	four = classes.break_colours([low + (high - low) * f for f in (0.25, 0.5, 0.75)], ndvi)
 	assert four[0] == ramp[0].lower().lstrip('#') and four[-1] == ramp[-1].lower().lstrip('#')  # open: the ends of the ramp
