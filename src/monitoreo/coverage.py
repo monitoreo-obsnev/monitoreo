@@ -781,7 +781,7 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 	if not start:
 		return []
 	seen = [(a, b) for a, b in steps if a <= stop and b > start]
-	yearly = composite.is_yearly(_calendar_entry(spec))  # the GPP and the NPP: the value of 1 January is that of the whole year
+	yearly = _image_a_year(spec)  # e.g. the GPP and the NPP: the value of 1 January is that of the whole year
 	whole = {s: (s[0] if yearly or melt else whole_start(spec, steps, step, s), whole_end(spec, steps, step, s)) for s in seen}
 	cut = [] if yearly else cut_years(spec, seen if len(steps) > 1 else [], step, metric, (start, stop), today)
 	short = [s for s in seen if seasonal and (total or melt or s not in cut) and (
@@ -818,6 +818,19 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 	if named is not None:
 		named += out + cut
 	return [s for s in seen if s in cut or s in out and (total or melt)]
+
+
+def _image_a_year(spec):
+	"""Whether the data of SPEC have one image per year (composite.is_yearly), also those by their ID that the index of the
+	Earth Engine data catalog tags so ('yearly', without another cadence, or 'Annual' or 'Yearly' in their title)."""
+	from . import composite, variable
+	entry = _calendar_entry(spec)
+	if entry is not None or variable.kind(spec) == 'catalog':
+		return composite.is_yearly(entry)
+	rec = _records().get(spec.get('collection')) or {}
+	tags = set(rec.get('keywords') or [])
+	return bool(re.search(r'\b(?:annual|yearly)\b', str(rec.get('title') or ''), re.I)) or (
+		bool(tags & {'annual', 'yearly'}) and not tags & {'daily', 'monthly', 'weekly', 'hourly', '8-day', '16-day'})
 
 
 def _day_before(day):
@@ -1576,7 +1589,8 @@ def cut_years(spec, steps, step, metric, data, today=None):
 	"""The annual STEPS ([(first day, day after the last)], those with some day of the DATA: their first and last day) of
 	SPEC without a season that are only a part of a year, as its period cuts it or as it is not over yet: in the METRICS that
 	add up (is_sum) or look for the end of the snow, any day less; in the others, from CUT_DAYS days less, as in a monthly
-	mean of WMO-No. 1203 (4.4.1), whose year has no value either without one of its months (4.3.3). The days before the
+	mean of WMO-No. 1203 (4.4.1), whose year has no value either without one of its months (4.3.3), as those of the data
+	with an image a month. The days before the
 	first image, or after the last one of data that ended, are not of the period: a mean has them in the rule of the gaps
 	(thin), and here only when the period cuts the year too, so that a period from the first image and another from that 1
 	January keep the same years. None for another STEP or with a season."""
@@ -1591,9 +1605,16 @@ def cut_years(spec, steps, step, metric, data, today=None):
 	for s in steps:
 		a = dt.date.fromisoformat(s[0])
 		year = (f'{a.year}-01-01', f'{a.year + 1}-01-01')
-		first, after = (dt.date.fromisoformat(d) for d in (_with_its_months(s, year) if monthly else year))
+		first, after = (dt.date.fromisoformat(d) for d in year)
 		end = dt.date.fromisoformat(s[1])
 		over = min(end, today + dt.timedelta(days=1))
+		if monthly:  # an image a month, of its day 1 and of the whole month: any of them less, or a December that is not over
+			months = [dt.date(a.year, m, 1) for m in range(1, 13)]
+			lost = [d for d in months if not a <= d < over and (total or start <= d and (stop >= today or d <= stop))]
+			days = sum(max(a, start) <= d < over and d <= stop for d in months)
+			if lost or after > today + dt.timedelta(days=1) and stop >= today or not total and s != year and days / 12 < WHOLE_IMAGES:
+				out.append(s)
+			continue
 		if total or melt:
 			lost = (0 if melt else (a - first).days) + (after - over).days
 			if lost > 0:

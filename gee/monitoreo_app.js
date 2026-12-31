@@ -22426,7 +22426,7 @@ var MonitorEO = (function () {
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
 	// names them, noted for the results panel (LEFT_OUT: they are left out of the anomalies, the recovery, the trends and
 	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
-	// the first and the last year that the period cuts (cutYears), which are not in the answer. Nothing for the data by
+	// the years that the period cuts or that are not over (cutYears), in the answer in every metric. Nothing for the data by
 	// their ID, whose dates it does not have
 	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
 	function partialSums(s, steps, metric, leftOut, today, step, named) {
@@ -22645,7 +22645,17 @@ var MonitorEO = (function () {
 		function high(a, b) { return a > b ? a : b; }
 		return steps.filter(function (st) {
 			var y = +st[0].slice(0, 4), year = [y + '-01-01', (y + 1) + '-01-01'];
-			var whole = monthly ? withItsMonths(st, year) : year, over = low(st[1], next(today));
+			var whole = year, over = low(st[1], next(today));
+			if (monthly) {  // an image a month, of its day 1 and of the whole month: any of them less, or a December not over
+				var lostMonth = false, months = 0;
+				for (var m = 1; m <= 12; m++) {
+					var d = y + '-' + (m < 10 ? '0' : '') + m + '-01', has = st[0] <= d && d < over;
+					if (!has && (total || (first <= d && (stop >= today || d <= stop)))) lostMonth = true;
+					if (has && first <= d && d <= stop) months++;
+				}
+				return lostMonth || (year[1] > next(today) && stop >= today) ||
+					(!total && (st[0] !== year[0] || st[1] !== year[1]) && months / 12 < WHOLE_IMAGES);
+			}
 			if (total || melt) return (melt ? 0 : between(whole[0], st[0])) + between(over, whole[1]) > 0;
 			var last = stop >= today ? whole[1] : low(whole[1], next(stop));  // of the data
 			var lost = Math.max(0, between(high(whole[0], first), st[0])) + Math.max(0, between(over, last));

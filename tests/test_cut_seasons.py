@@ -128,6 +128,19 @@ def test_the_monthly_products_have_whole_months():
 	assert _years('PRECIP', 'ERA5-Land', 'sum', ['2001-01-01', '2024-11-30'])[0] == [('2024-01-01', '2024-12-01')]
 
 
+def test_a_mean_of_monthly_images_needs_the_twelve():
+	for first in ('2001-01-02', '2001-01-05'):  # without the image of January
+		assert _years('TMEAN', 'ERA5-Land', 'mean', [first, '2024-12-31'])[0] == [(first, '2002-01-01')]
+	for last in ('2026-12-27', '2026-12-31'):  # a December that is not over (TODAY)
+		assert [a for a, _ in _years('TMEAN', 'ERA5-Land', 'mean', ['2001-01-01', last])[0]] == ['2026-01-01']
+
+
+@pytest.mark.parametrize('col, band', [('MODIS/061/MCD12Q1', 'LC_Type1'), ('BNU/FGS/CCNL/v1', 'b1'), ('AAFC/ACI', 'landcover')])
+def test_the_data_with_an_image_a_year_have_whole_years(col, band):
+	spec = {'collection': col, 'band': band, 'metric': 'mean', 'season': None, 'period': ['2010-01-01', '2012-06-30']}
+	assert coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2026, 12, 27), 'annual') == []
+
+
 def test_the_first_year_of_the_data_does_not_depend_on_the_first_day_asked_for():
 	for first in ('2000-01-01', '2000-02-18'):  # MODIS: 87 % of the days of 2000
 		assert _years('NDVI', 'Modis', 'mean', [first, '2024-12-31']) == ([], [])
