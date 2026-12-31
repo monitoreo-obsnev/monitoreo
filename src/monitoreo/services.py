@@ -2568,7 +2568,7 @@ def accuracy_sample(map_path, points=None, band=None, path=None, seed=0, min_per
 def _read_points(path, fields):
 	"""[{field: value}] of the FIELDS of the features of the vector file PATH (its first layer)."""
 	from osgeo import ogr
-	ds = ogr.Open(str(path))
+	ds = ogr.Open(os.path.expanduser(str(path)))
 	if ds is None:
 		raise ValueError(f'cannot read the vector file {path}')
 	lyr = ds.GetLayer(0)
@@ -4041,6 +4041,37 @@ def _landcover_used(m, year):
 	"""Note that the values of the call come from the land cover map M of YEAR (its dataset of that year, see
 	landcover.dataset): its data_source and the line «Data: ...» of its chart (see monitoreo.coverage)."""
 	coverage.used({'image': landcover.dataset(m, year)})
+
+
+@_cited
+def class_map(region, variable=None, sensor=None, start=None, end=None, metric=None, temporal='period',
+              interannual='mean', season=None, quality=None, landcover=None, year=None, breaks=None, trend=False,
+              step=None, part=None, alpha=0.05, test='mk', scale=None, min_years=None, clip=True, thumbnail=None,
+              **source):
+	"""Map of the classes whose hectares area_by_class gives over REGION, with its arguments and its colours (of one
+	period: not by steps, nor the changes of a land cover map, which are the maps of its two years), to check that the
+	hectares are those of what they should be: the water of a reservoir and not the shadows of its hills.
+	Returns {'url' (its Earth Engine tiles, as map_layer), 'classes' ([{'value', 'label', 'color'}]: its legend, every
+	class of the breaks, of the trend or of the land cover map), 'bounds', 'mode', 'name', 'unit', 'scale' (the pixel of
+	the hectares), 'thumbnail' (its PNG preview, written to THUMBNAIL if given)}. From afar, Earth Engine draws the map
+	with bigger pixels than those of the hectares: zoom in to see each one. A categorical layer without breaks nor
+	trend (ECOREGION, BIOME) is the map of map_layer."""
+	c = _class_image(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover, year,
+	                 breaks, trend, step, part, alpha, test, scale, min_years, **source)
+	if c['mode'] == 'classes':
+		return map_layer(region, variable, sensor, start, end, metric or 'mode', temporal, interannual, season, quality,
+		                 clip=clip, thumbnail=thumbnail, **source)
+	codes = [code for code, _, _ in c['legend']]
+	palette = [str(c['colours'].get(label) or '9e9e9e').lstrip('#') for _, label, _ in c['legend']]
+	img = c['image'].remap(codes, list(range(len(codes)))).rename('class')  # the codes of a land cover map have gaps
+	vis = {'min': 0, 'max': max(1, len(codes) - 1), 'palette': palette if len(palette) > 1 else palette * 2}
+	regions = c['regions']
+	shown = img.clipToCollection(regions) if clip else img
+	out = {'url': maps.tile_url(shown, vis), 'classes': [
+		{'value': code, 'label': label, 'color': f'#{colour}'} for (code, label, _), colour in zip(c['legend'], palette)],
+		'bounds': _bounds(regions), 'mode': c['mode'], 'name': c['title'], 'unit': c['unit'], 'scale': c['scale'],
+		'thumbnail': None}
+	return _preview(out, img, vis, regions, c['scale'], thumbnail, clip)
 
 
 # Exports -----------------------------------------------------------------------------------------------------------

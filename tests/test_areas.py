@@ -410,7 +410,7 @@ def test_the_app_refuses_the_mask_and_where_for_a_land_cover_map():
 
 def test_the_assistant_knows_the_areas():
 	from monitoreo import assistant
-	assert 'area_by_class' in assistant.RESULTS and 'area_by_class' in assistant.PROMPT
+	assert 'area_by_class' in assistant.TOLD and 'area_by_class' in assistant.PROMPT
 
 
 APP = r"""

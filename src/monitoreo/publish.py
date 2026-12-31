@@ -139,7 +139,7 @@ LICENSES_ES = {
 # the year: profile; see _analysis), and its name in the viewer
 ANALYSES = {'time_series': 'series', 'trend_table': 'trend', 'download_trend': 'trend', 'compare_series': 'comparison',
             'download_comparison': 'comparison', 'burn_severity': 'burn_severity', 'download_image': 'map',
-            'timelapse': 'animation', 'area_by_class': 'areas', 'map_figure': 'map', 'transect': 'gradients',
+            'timelapse': 'animation', 'area_by_class': 'areas', 'map_figure': 'map', 'transect': 'gradients', 'class_map': 'map',
             'anomalies': 'anomalies', 'recovery_metrics': 'recovery', 'recovery_map': 'recovery', 'breaks_map': 'map',
             'image_count': 'images', 'region_stats': 'statistics'}
 ANALYSIS_NAMES = {'series': 'Time series', 'trend': 'Trend', 'comparison': 'Comparison of periods',
@@ -677,13 +677,15 @@ def period_text(start, end, lang='en'):
 
 def season_text(season, lang='en'):
 	"""' (June to August)' or ' (15 May to 14 August)' of a season ['MM-DD', 'MM-DD'] (in Spanish ' (junio a agosto)',
-	' (15 de mayo a 14 de agosto)')."""
+	' (15 de mayo a 14 de agosto)'); that of a whole month is its name: ' (September)'."""
 	if not season:
 		return ''
 	(m1, d1), (m2, d2) = [map(int, str(s).split('-')) for s in season]
 	last = (dt.date(2001 + (m2 == 12), m2 % 12 + 1, 1) - dt.timedelta(days=1)).day
 	months = _months(lang)
 	whole = d1 == 1 and (d2 == last or (m2 == 2 and d2 >= 28))
+	if whole and m1 == m2:
+		return f' ({months[m1 - 1]})'
 	if _es(lang):
 		return f' ({months[m1 - 1]} a {months[m2 - 1]})' if whole else \
 			f' ({d1} de {months[m1 - 1]} a {d2} de {months[m2 - 1]})'
@@ -892,6 +894,10 @@ def default_title(tool, args, lang='en'):
 
 def _default_title(tool, args, lang='en'):
 	"""The title of default_title, without the conditions of the call."""
+	if tool == 'class_map':  # the map of the classes of area_by_class
+		title = _default_title('area_by_class', args, lang)
+		return title.replace('Superficie de cada clase de', 'Mapa de las clases de', 1) if _es(lang) else \
+			title.replace('Area of each class of', 'Map of the classes of', 1)
 	if _es(lang):
 		return _title_es(tool, args)
 	var, season = _var(args), season_text(args.get('season'))

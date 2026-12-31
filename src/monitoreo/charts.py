@@ -2,8 +2,11 @@
 says under it where its values come from, with a line «Data: SOURCE» (the data_source of the answers of the services,
 see monitoreo.coverage), when it is given."""
 
+import contextlib
+import contextvars
 import datetime as dt
 import io
+import re
 import textwrap
 
 from . import composite, timeseries
@@ -12,9 +15,42 @@ SOURCE_SIZE = 7  # points of the line «Data: ...» under a chart
 SOURCE_COLOUR = '#555555'
 
 
+# the words of the charts of the areas by class in Spanish, for the page and the report of the assistant (language)
+SPANISH = {'Data': 'Datos', 'classes': 'clases', 'regions': 'regiones', ' and ': ' y ', 'in the table': 'en la tabla',
+           'less of the region seen than in the other steps: too few hectares, do not compare':
+           'se ve menos región que en los demás pasos: hectáreas de menos, no comparar',
+           'only a part of the days or images of the step: do not compare':
+           'solo una parte de los días o imágenes del paso: no comparar',
+           'data on less than 50 % of the region': 'datos en menos del 50 % de la región'}
+_lang = contextvars.ContextVar('monitoreo_charts_language', default='en')
+
+
+@contextlib.contextmanager
+def language(lang):
+	"""The charts of the areas by class drawn inside it have their own words and numbers in LANG ('en' or 'es'); their title
+	and the names of their classes are those given (report_es.areas_chart)."""
+	token = _lang.set(lang)
+	try:
+		yield
+	finally:
+		_lang.reset(token)
+
+
+def _words(text):
+	return SPANISH.get(text, text) if _lang.get() == 'es' else text
+
+
+def _figures(text):
+	"""The numbers of TEXT (12,345.6) as the language of the chart writes them (report.number_es: 12 345,6)."""
+	if _lang.get() != 'es':
+		return text
+	from .report import number_es
+	return re.sub(r'\d[\d,]*(\.\d+)?', lambda m: number_es(m[0]), text)
+
+
 def source_line(source):
 	"""The line under a chart that says where its values come from: 'Data: SOURCE', or None without SOURCE."""
-	return f'Data: {source}' if source else None
+	return f"{_words('Data')}: {source}" if source else None
 
 
 def _with_source(fig, source):
@@ -66,7 +102,7 @@ def _hollow_keys(drawn):
 	"""The handles of the legend that say what the hollow points DRAWN (labels: see _hollow) are."""
 	from matplotlib.lines import Line2D
 	return [Line2D([], [], linestyle='none', marker=marker, markersize=4, markerfacecolor='white',
-	               markeredgecolor='#555555', markeredgewidth=0.9, label=label)
+	               markeredgecolor='#555555', markeredgewidth=0.9, label=_words(label))
 	        for label, marker in ((HOLLOW_LABEL, 'o'), (LOW_AREA_LABEL, 'o'), (PARTIAL_LABEL, 'D')) if label in drawn]
 
 
@@ -353,7 +389,7 @@ def areas_png(rows, colours=None, path=None, title=None, dpi=120, max_regions=6,
 		        color=[f"#{(colours or {}).get(r['label'], '6baed6')}" for r in rs], edgecolor='#555', linewidth=0.4)
 		for y, r in enumerate(rs):
 			if r.get('percent') is not None:
-				ax.text(r['ha'], y, f" {r['percent']:.1f} %", va='center', fontsize=8)
+				ax.text(r['ha'], y, _figures(f" {r['percent']:.1f} %"), va='center', fontsize=8)
 		ax.set_xlabel('ha' if i == len(features) - 1 else '')
 		ax.tick_params(labelsize=8)
 		ax.grid(axis='x', alpha=0.3)
@@ -411,10 +447,11 @@ def area_steps_png(rows, colours=None, path=None, title=None, dpi=120, source=No
 	most = {'annual': 12 if composite.crosses_year(season) else 18, 'monthly': 12}.get(step, 10)
 	ticks = dates[::max(1, -(-len(dates) // most))]
 	first.set_xticks(ticks, [composite.step_name(d, step, season) for d in ticks])
-	left = [f'{len(v) - len(s)} more {what}' for v, s, what in ((labels, shown, 'classes'), (regions, drawn, 'regions'))
+	more = '{0} {1} más' if _lang.get() == 'es' else '{0} more {1}'
+	left = [more.format(len(v) - len(s), _words(what)) for v, s, what in ((labels, shown, 'classes'), (regions, drawn, 'regions'))
 	        if len(v) > len(s)]
 	if title:
-		fig.suptitle(textwrap.fill(title + (f" ({' and '.join(left)} in the table)" if left else ''), 100), fontsize=10)
+		fig.suptitle(textwrap.fill(title + (f" ({_words(' and ').join(left)} {_words('in the table')})" if left else ''), 100), fontsize=10)
 	handles = (first.get_legend_handles_labels()[0] if len(regions) > 1 else []) + _hollow_keys(low)
 	if handles:
 		_legend_below(fig, handles, source)
@@ -470,7 +507,7 @@ def sankey_png(flows, colours=None, path=None, title=None, names=('', ''), dpi=1
 			ax.add_patch(Rectangle((0.08 if x < 0.5 else 0.9, lo), 0.02, hi - lo, facecolor=colour(n), edgecolor='#444',
 			                       linewidth=0.4))
 			ha_ = sum(f[2] for f in flows if f[0 if x < 0.5 else 1] == n)
-			ax.text(x - 0.005 if x < 0.5 else x + 0.005, (lo + hi) / 2, f'{n} ({ha_:,.0f} ha)', ha=align, va='center',
+			ax.text(x - 0.005 if x < 0.5 else x + 0.005, (lo + hi) / 2, f"{n} ({_figures(f'{ha_:,.0f}')} ha)", ha=align, va='center',
 			        fontsize=8)
 	ax.text(0.09, 1.03, names[0], ha='center', fontsize=10, fontweight='bold')
 	ax.text(0.91, 1.03, names[1], ha='center', fontsize=10, fontweight='bold')

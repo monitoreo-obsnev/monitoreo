@@ -1022,6 +1022,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `composite_image(...)` | The Earth Engine image of the map | `(ee.Image, ee.FeatureCollection)` |
 | `region_stats(..., stats, zones)` | Statistics of the map by polygon (`stats`: any of `mean`, `median`, `min`, `max`, `std`, `cv`, `pN`; of a categorical layer, `mode` and `count`), or of each band or class of another layer (`zones`) | `rows`, `stats`, `scale`, `unit` |
 | `area_by_class(region, variable, sensor, ..., landcover, year, breaks, trend)` | Hectares and % of each class: of a land cover map, of a variable cut at some values, of its trend or of a categorical layer | `rows`, `mode`, `classes`, `csv`, `chart`; `by_landcover` or `by_group` |
+| `class_map(region, variable, sensor, ..., landcover, year, breaks, trend)` | Map tiles of the classes of `area_by_class`, with its colours | `url`, `classes` (the legend), `bounds`, `mode`, `scale`, `thumbnail` |
 | `download_image(..., path, vmin, vmax, percentiles)` | Map as GeoTIFF | `file`, `grid`, `resolution`, `min`, `max` (its colours), `stretch`, ... (of a categorical layer, `classes`) |
 | `download_rgb(..., path)` | True colour as GeoTIFF (bands `red`, `green`, `blue`), on the grid of `download_image` | `file`, `grid`, `bands`, `min`, `max`, ... |
 | `trend_table(..., step, alpha, zones)` | Trends of the region, or of each band or land cover (`zones`) | `rows`, `yearly`, `csv`, `chart`; with `zones`, `zone_differences`, `zones_note`, `differences_csv` |

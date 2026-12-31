@@ -1030,6 +1030,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # calcularlo (res['not_applied
 | `composite_image(...)` | La imagen de Earth Engine del mapa | `(ee.Image, ee.FeatureCollection)` |
 | `region_stats(..., stats, zones)` | Estadísticas del mapa por polígono (`stats`: cualquiera de `mean`, `median`, `min`, `max`, `std`, `cv`, `pN`; de una capa categórica, `mode` y `count`), o de cada franja o clase de otra capa (`zones`) | `rows`, `stats`, `scale`, `unit` |
 | `area_by_class(region, variable, sensor, ..., landcover, year, breaks, trend)` | Hectáreas y % de cada clase: de un mapa de usos del suelo, de una variable cortada, de su tendencia o de una capa categórica | `rows`, `mode`, `classes`, `csv`, `chart`; `by_landcover` o `by_group` |
+| `class_map(region, variable, sensor, ..., landcover, year, breaks, trend)` | Teselas del mapa de las clases de `area_by_class`, con sus colores | `url`, `classes` (la leyenda), `bounds`, `mode`, `scale`, `thumbnail` |
 | `download_image(..., path, vmin, vmax, percentiles)` | Mapa en GeoTIFF | `file`, `grid`, `resolution`, `min`, `max` (sus colores), `stretch`, ... (de una capa categórica, `classes`) |
 | `download_rgb(..., path)` | Color verdadero en GeoTIFF (bandas `red`, `green`, `blue`), en la rejilla de `download_image` | `file`, `grid`, `bands`, `min`, `max`, ... |
 | `trend_table(..., step, alpha, zones)` | Tendencias de la región, o de cada franja o uso del suelo (`zones`) | `rows`, `yearly`, `csv`, `chart`; con `zones`, `zone_differences`, `zones_note`, `differences_csv` |
