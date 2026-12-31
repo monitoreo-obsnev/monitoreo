@@ -1,5 +1,5 @@
 """The warning of the scenes of Landsat 5 left out for their shutter (coverage.faulty_warning, issue 523) and the axis of
-dates of the anomalies of the Earth Engine app, which stopped in 2011 for the months of 2001-2023."""
+dates of the anomalies of the Earth Engine app, whose bars ended in 2011 for the months of 2001-2023."""
 
 import json
 import os

@@ -4409,7 +4409,7 @@
 					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
-		// an axis of dates: that of texts, with hundreds of steps, stopped halfway (2011 of 2001-2023, by months)
+		// an axis of dates: that of texts gives each step a least width, so the last ones did not fit (2001-2023 by months ended in 2011)
 		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', bar: {groupWidth: '80%'}, legend: {position: 'none'},
 			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
 				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'},
