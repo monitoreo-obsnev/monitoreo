@@ -96,6 +96,12 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
+### Unreleased
+- **Assistant** (fix): A question «since 2000», with no end, about a season reaches the last complete one also with the model of MonitorEO in the cloud. A trend of the snow cover days could leave out the season 2025-26, over in May 2026, without saying so. The results of one answer cover the same years, or it says why not.
+- **Assistant** (fix): The titles in Spanish, on the page and in the report, write the thousands as in Spanish: «ELEVATION ≥ 2400 m», not «2,400 m», which reads as 2.4 m.
+- **Assistant**: A note over the map says that Google Earth Engine is still computing it, until its last part is there. It was an empty box.
+- **Assistant** (fix): No empty line between the list Map and its buttons when a result has no dates.
+
 ### [v0.3.163](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.163) · 2026-12-31 · package 0.3.173
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The results of the **NDVI, EVI, LSWI, RdNBR and LAI of MODIS change**: their water filter no longer removes dry land. The product calls shoreline or shallow water half of Monfragüe and Doñana and two thirds of El Teide; now a pixel is removed if Landsat saw water in 50 % or more of its observations (10 % where the product says shallow water; JRC Global Surface Water), or if it is deep water or ocean. In 14 protected areas of Spain it keeps 99 % of the land (66 % before), and also 21 % of the pixels that are mostly water (8 % before). In spring 2023 the mean NDVI goes from 0.20 to 0.16 in El Teide, from 0.39 to 0.37 in Doñana and from 0.53 to 0.54 in Monfragüe. Compute old series again: do not mix them with the new ones.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The permanent water (`--water permanent`) of the variables of MODIS is that of the whole pixel. Pixels with a narrow river or a channel, mostly land, were removed: 12 % of Monfragüe instead of 4 %.

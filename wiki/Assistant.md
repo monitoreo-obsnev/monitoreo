@@ -377,6 +377,12 @@ table; the language model does not see those figures. Sen's slope is the median 
 Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
 those years, not that there is none.
 
+If you ask for a trend «since 2000», without an end, it covers up to the **last complete season**: the snow cover days from
+October to May end, in December 2026, with the season of October 2025 to May 2026, not with the first months of the one in
+progress. Without a season, at least up to the last whole year. For another end, give it: «from 2000 to 2020», «without the last season». A season that crosses the new
+year counts in the year in which it starts, so the snow cover days of 2025 and the melt-out day of 2026 are of the same
+winter.
+
 A comparison of two periods has its key line too, with the mean of each period, their difference and the years of each:
 *"Result 2: 0.460 (2018-2020, 3 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)"*. The percentage is of
 the first period, and is left out in units without a true zero (°C, days of the year). The line describes the change; it
@@ -646,7 +652,8 @@ Earth Engine always come, as soon as they happen.
 The maps served by Earth Engine are shown large at the top of the results, with zoom and pan: that of a map you asked
 for (of a variable, of a trend or of the comparison of two periods) and, with each series, statistics or comparison on a
 region, the map of the variable in its period (its **median**, or the metric of the series: see below), which the assistant asks Earth Engine for when the
-result is finished (it takes a few seconds). If the period is longer than a year, this map is that of its **last year**
+result is finished (it takes a few seconds). While a note over the map says **Computing the map in Google Earth Engine…**, parts of it are
+missing; zooming in or out asks for new ones. If the period is longer than a year, this map is that of its **last year**
 (the median of several years of images takes minutes to draw), with its colours between the percentiles 1 and 99 of its
 values over the region (or the range of the variable in the catalog, if Earth Engine cannot compute them: see [The
 colours of the maps](#the-colours-of-the-maps)); that of some statistics is the map they were computed from. With a
