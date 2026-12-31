@@ -288,8 +288,8 @@ def _polygons(g, ogr):
 def read(path, layer=None, where=None, name_field=None, dissolve=False, name=None):
 	"""The polygons of the vector file PATH (also a zip, through /vsizip/), in EPSG:4326 and simplified by
 	MAX_ERROR m: [{'name', 'geometry' (GeoJSON)}]; LAYER (its name, or a part of it), WHERE (an OGR SQL condition on
-	its fields), NAME_FIELD (the field that names them; else NAME and their number), DISSOLVE (all of them as one
-	feature, named NAME). ValueError without polygons."""
+	its fields), NAME_FIELD (the field that names them; by default their field name, see areas.names_field;
+	without it, NAME and their number), DISSOLVE (all of them as one feature, named NAME). ValueError without polygons."""
 	from . import areas
 	ogr, osr = areas._ogr(), areas._osr()
 	from osgeo import gdal
@@ -320,6 +320,9 @@ def read(path, layer=None, where=None, name_field=None, dissolve=False, name=Non
 	srs = lyr.GetSpatialRef()
 	srs = srs.Clone() if srs is not None else areas.wgs84()
 	srs.SetAxisMappingStrategy(osr.OAMS_TRADITIONAL_GIS_ORDER)
+	defn = lyr.GetLayerDefn()
+	if not name_field:
+		name_field = areas.names_field(defn.GetFieldDefn(i).GetName() for i in range(defn.GetFieldCount()))
 	out = []
 	for i, feat in enumerate(lyr, 1):
 		g = feat.GetGeometryRef()

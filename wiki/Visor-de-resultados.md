@@ -306,7 +306,7 @@ informe: si falta un fichero o un dato, no publica nada. Volver a publicar el mi
 ese informe; el otro idioma del mismo `id` y sus ficheros se quedan.
 
 ```bash
-monitoreo serve ~/visor          # el visor en este ordenador: http://127.0.0.1:8000/
+monitoreo serve ~/visor          # el visor en este ordenador: http://127.0.0.1:8000/ (o bien: serve --site ~/visor)
 ```
 
 ### 4. Publicarlo en internet
