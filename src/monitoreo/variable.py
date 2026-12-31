@@ -1169,6 +1169,10 @@ def describe(spec, rgb=False):
 			w = sensors.PERMANENT_WATER
 			d['water_filter'] = (f"permanent water of the JRC Global Surface Water ({w['image']}, band {w['band']} >= "
 			                     f"{w['min']} %), not the water flagged in each image")
+		elif sensors.flagged_water_of(e, spec['quality']):
+			d['water_filter'] = (f"the class of land and water of the product, with the water of the JRC Global Surface Water "
+			                     f"({sensors.PERMANENT_WATER['image']}): without the deep water, the land and the shores with water in "
+			                     f'{sensors.WATER_SEEN} % or more of the observations, and the shallow water in {sensors.WATER_DOUBTFUL} % or more')
 		if e['ref'] in catalog.FIXES:
 			d['fixed'] = catalog.FIXES[e['ref']]
 		if e.get('notes', {}).get('ft'):

@@ -97,6 +97,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): **The results of the NDVI, EVI, LSWI, RdNBR and LAI of MODIS change**: their water filter no longer removes dry land. The product calls shoreline or shallow water half of Monfragüe and Doñana and two thirds of El Teide; now those pixels are removed only if Landsat saw water there (JRC Global Surface Water). In spring 2023 the mean NDVI goes from 0.20 to 0.16 in El Teide, from 0.39 to 0.37 in Doñana and from 0.53 to 0.54 in Monfragüe. Compute old series again: do not mix them with the new ones.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The permanent water (`--water permanent`) of the variables of MODIS is that of the whole pixel. Pixels with a narrow river or a channel, mostly land, were removed: in the delta of the Ebro, 73 % of the pixels instead of 44 %.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The warning of a region with data only on a part says which pixel filter removes most of it, how much would have data without it and how to turn it off, or that the filters are not the cause.
+- **Field app**: Version 0.5.18, with the changes above.
 - **Earth Engine app** (fix): A protected area, administrative unit or sea chosen before can be chosen again in its list after another kind of region, or after its loading failed: the list kept it chosen and nothing happened.
 
 ### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172

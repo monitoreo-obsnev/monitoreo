@@ -20318,9 +20318,21 @@ var MonitorEO = (function () {
 		return v === false || v === null || v === 0 || ['off', 'false', 'no', '0', ''].indexOf(String(v).toLowerCase()) >= 0;
 	}
 
+	// sensors.water_occurrence: the % of the observations of the JRC with water; COARSE (MODIS), its mean over the pixel
+	function waterOccurrence(coarse) {
+		var img = ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0);
+		return coarse ? img.reduceResolution({reducer: ee.Reducer.mean(), bestEffort: true, maxPixels: 1024}) : img;
+	}
+	// sensors._modis_land: LAND_WATER, LAND_WATER_LAI: [classes, the occurrence from which each one is water]; not the others
+	var LAND_WATER = [[0, 1, 2, 3, 4], [10, 50, 50, 10, 10]];
+	var LAND_WATER_LAI = [[0, 1, 2], [50, 50, 10]];
+	function modisLand(flag, limits) {
+		return waterOccurrence(true).lt(flag.remap(limits[0], limits[1], 0));
+	}
+
 	// sensors.permanent_land
-	function permanentLand() {
-		return ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0).lt(PERMANENT_WATER.min);
+	function permanentLand(coarse) {
+		return waterOccurrence(coarse).lt(PERMANENT_WATER.min);
 	}
 
 	// fire.burn_quality
@@ -20751,7 +20763,7 @@ var MonitorEO = (function () {
 
 	var VI = {
 		clouds: viClouds,
-		water: function (i) { return bits(i.select('DetailedQA'), 11, 13).eq(1); },
+		water: function (i) { return modisLand(bits(i.select('DetailedQA'), 11, 13), LAND_WATER); },
 		snow: function (i) { return i.select('SummaryQA').neq(2).and(bits(i.select('DetailedQA'), 14).eq(0)); },
 		aerosols: function (i) { return bits(i.select('DetailedQA'), 6, 7).neq(3); }
 	};
@@ -20794,12 +20806,12 @@ var MonitorEO = (function () {
 	};
 	// sensors._surface_reflectance: the pixel filters of the surface reflectance of MODIS from its state flags BAND
 	// (state_1km of the daily MOD09GA and MYD09GA, the RdNBR of MODIS; StateQA of the 8-day MOD09A1 and MYD09A1, the NDWI
-	// and the LSWI of MODIS): bits 0-1 cloud state (0 clear, 3 assumed clear), 2 cloud shadow, 3-5 land/water (1 land),
+	// and the LSWI of MODIS): bits 0-1 cloud state (0 clear, 3 assumed clear), 2 cloud shadow, 3-5 land/water,
 	// 6-7 aerosols (3 high), 10 internal cloud flag, 15 internal snow mask
 	function surfaceReflectance(band) {
 		return {
 			clouds: function (i) { return modis09Clouds(i.select(band)); },
-			water: function (i) { return bits(i.select(band), 3, 5).eq(1); },
+			water: function (i) { return modisLand(bits(i.select(band), 3, 5), LAND_WATER); },
 			snow: function (i) { return bits(i.select(band), 15).eq(0); },
 			aerosols: function (i) { return bits(i.select(band), 6, 7).neq(3); }
 		};
@@ -20839,7 +20851,7 @@ var MonitorEO = (function () {
 			clouds: function (i) {
 				return modisCloudState(i.select('FparLai_QC')).and(bits(i.select('FparExtra_QC'), 4, 6).eq(0));
 			},
-			water: function (i) { return bits(i.select('FparExtra_QC'), 0, 1).eq(0); },
+			water: function (i) { return modisLand(bits(i.select('FparExtra_QC'), 0, 1), LAND_WATER_LAI); },
 			snow: function (i) { return bits(i.select('FparExtra_QC'), 2).eq(0); },
 			aerosols: function (i) { return bits(i.select('FparExtra_QC'), 3).eq(0); }
 		},
@@ -20958,7 +20970,7 @@ var MonitorEO = (function () {
 				if (on[f] && !(f === 'water' && permanent)) masks.push(product[f](img));
 			});
 		}
-		if (permanent) masks.push(permanentLand());
+		if (permanent) masks.push(permanentLand(entry.m >= 100));
 		if (!masks.length) return null;
 		var mask = masks[0];
 		for (var i = 1; i < masks.length; i++) mask = mask.and(masks[i]);
@@ -23506,9 +23518,100 @@ var MonitorEO = (function () {
 			'clear sky if their quality flag is not good enough, or they have no data in the images (e.g. water, or their edge): ' +
 			'compare with the result without the filters.';
 	}
+	// coverage.FILTER_LOSS, FILTER_OFF, removable, lost_text and _lost_text. The losses of the regions of S (filterLosses) come
+	// before, with a request to Earth Engine (withLosses), in s.lost: {name: {now, none, each filter}}
+	var FILTER_LOSS = 0.05;
+	function removable(s) {
+		var e = entryOf(s);
+		if (e.custom || fixedFilters(e)) return [];
+		var on = filters(e, s.quality);
+		return FILTERS.filter(function (f) { return on[f]; }).concat(viewZenithOf(e, s.quality) !== null ? ['view_zenith'] : []);
+	}
+	function lostText(s, name, lost) {
+		var on = removable(s), many = on.length > 1, now = lost.now, none = lost.none;
+		function text(f) { return f.replace('_', ' '); }
+		function of(f) { return lost[f] === undefined ? now : lost[f]; }
+		function pct(x) { return pyRound(100 * x, 0) + '%'; }
+		var names = on.map(text).join(', ');
+		if (none - now < FILTER_LOSS) {
+			return 'Its pixel filter' + (many ? 's' : '') + ' (' + names + ') ' + (many ? 'do' : 'does') + ' not explain it: without ' +
+				(many ? 'them' : 'it') + ', ' + pct(none) + ' of ' + name + ' has data. The rest has none in the images (e.g. water, or ' +
+				'their edge).';
+		}
+		var main = on.reduce(function (a, f) { return of(f) > of(a) ? f : a; });
+		var gain = of(main) - now;
+		if (gain < FILTER_LOSS) {
+			return 'Its pixel filters (' + names + ') remove ' + pct(none - now) + ' of ' + name + ' (' + pct(none) + ' has data without ' +
+				'them), but several of them the same pixels: turning off only one changes little. Compare with the result without them.';
+		}
+		var zenith = main === 'view_zenith';
+		return 'The ' + text(main) + ' filter removes ' + pct(gain) + ' of ' + name + (many ? ', the most of its filters' : '') +
+			': without it, ' + pct(of(main)) + " has data. To turn it off: quality {'" + main + "': false} (command line: " +
+			(zenith ? '--view-zenith off' : '--no-' + main) + '; QGIS plugin and Earth Engine app: uncheck ' + (zenith ?
+			'the view zenith angle' : "'" + main + "' in 'Remove pixels with'") + ').' + (main !== 'water' ? ' But that brings back the ' +
+			'pixels that it flags as bad: a longer step or another season is safer.' : waterPermanent(s.quality) ? '' :
+			" Or remove only the permanent water: quality {'water': 'permanent'} (command line: --water permanent).");
+	}
+	function whyLow(s, low) {
+		var name = low.slice().sort(byCoverage)[0][0], lost = (s.lost || {})[name];
+		return lost && lost.now !== undefined && lost.none !== undefined && removable(s).length ? lostText(s, name, lost) : whyNoData(s);
+	}
+	// timeseries.filter_losses: a feature per region with the fraction of its pixels with data in the images of STEPS, as one:
+	// 'now', without any of the filters that can be turned off ('none') and without each one
+	function filterLosses(s, regions, steps, scale, crs, area) {
+		var on = removable(s), geom = regions.geometry(), sets = {now: [], none: on};
+		on.forEach(function (f) { sets[f] = [f]; });
+		var first = steps.map(function (st) { return st[0]; }).sort()[0], end = steps.map(function (st) { return st[1]; }).sort().pop();
+		var base = {};
+		for (var k in s) base[k] = s[k];
+		base.metric = 'count';
+		base.season = null;
+		base.period = [first, iso(addDays(date(end), -1))];
+		var dates = steps.length === 1 ? ee.Filter.date(steps[0][0], steps[0][1]) : ee.Filter.or.apply(null, steps.map(function (st) {
+			return ee.Filter.date(st[0], st[1]);
+		}));
+		var img = ee.Image.cat(Object.keys(sets).map(function (name) {
+			var out = {}, quality = {}, q;
+			for (var k in base) out[k] = base[k];
+			for (q in s.quality || {}) quality[q] = s.quality[q];
+			sets[name].forEach(function (f) { quality[f] = false; });
+			out.quality = quality;
+			return collection(out, geom, scale).filter(dates).select('value').count().gt(0).unmask(0).rename(name);
+		}));
+		var kept = whereMask(s, geom, scale);
+		return (kept ? img.updateMask(kept) : img).reduceRegions(withGrid({collection: regions, reducer: ee.Reducer.mean(),
+			tileScale: 4}, gridArgs(entryOf(s), scale, crs, area)));
+	}
+	// Puts in s.lost the losses (filterLosses) of the region of COVERS ([[name, coverage, steps]], the names as in namesOf) of the
+	// smallest coverage, under LEAST, and calls DONE; without them if none is under it or Earth Engine cannot compute them
+	function withLosses(s, covers, least, regions, scale, crs, area, done) {
+		var low = covers.filter(function (x) { return x[1] > 0 && x[1] < least; }).sort(byCoverage)[0];
+		s.lost = null;
+		if (!low || isStatic(s) || masksAreData(s, s.metric) || !removable(s).length) return done();
+		var losses;
+		try {
+			losses = withNotes(noNotes(), function () { return filterLosses(s, regions, low[2], scale, crs, area); });  // its warnings are already given
+		} catch (e) {
+			return done();
+		}
+		losses.evaluate(function (fc, error) {
+			if (!error && fc) {
+				var names = namesOf(fc.features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
+				s.lost = {};
+				fc.features.forEach(function (f, i) { s.lost[names[i]] = f.properties; });
+			}
+			done();
+		});
+	}
+	// withLosses for the ROWS of regionStats of S: the images of its whole period
+	function statsLosses(s, rows, regions, scale, crs, area, done) {
+		var days = s.period ? windows(s.period, s.season).map(function (w) { return [iso(w[1]), iso(w[2])]; }) : [];
+		withLosses(s, rows.map(function (r) { return [r.region, r.coverage, days]; }), days.length ? LOW_COVERAGE : 0, regions, scale, crs, area, done);
+	}
+	function byCoverage(a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); }
 	function lowNames(low) {
 		var more = low.length - PART_NAMED;
-		low.sort(function (a, b) { return a[1] - b[1] || (a[0] < b[0] ? -1 : 1); });
+		low.sort(byCoverage);
 		return low.slice(0, PART_NAMED).map(function (x) { return pyRound(100 * x[1], 0) + '% of ' + x[0]; }).join(', ') +
 			(more > 0 ? ' and ' + more + ' more region' + (more > 1 ? 's' : '') : '');
 	}
@@ -23519,7 +23622,7 @@ var MonitorEO = (function () {
 		if (low.length) {
 			noteWarning('No step of ' + dataName(entryOf(s)) + ' has data on more than ' + lowNames(low) + ': the values are those ' +
 				'of that part, and may not be those of the whole region' + (byDefault ? ', and the coverage of each step is compared ' +
-				'with it' : '') + '. ' + whyNoData(s));
+				'with it' : '') + '. ' + whyLow(s, low));
 		}
 	}
 	function lowCoverageOf(s, rows) {
@@ -23528,7 +23631,7 @@ var MonitorEO = (function () {
 		});
 		if (low.length && !isStatic(s) && !masksAreData(s)) {
 			noteWarning(dataName(entryOf(s)) + ' has data only on ' + lowNames(low) + ': the statistics are those of that part, and ' +
-				'may not be those of the whole region. ' + whyNoData(s));
+				'may not be those of the whole region. ' + whyLow(s, low));
 		}
 	}
 
@@ -25352,7 +25455,15 @@ var MonitorEO = (function () {
 					withArea ? dustWarning(rows, entryOf(s)) : null].forEach(function (text) {
 					if (text) withNotes(noted, function () { noteWarning(text); });
 				});
-				return done(null, rows);
+				if (!coverage || metric === 'count') return done(null, rows);
+				var best = {}, names = namesOf(rows);  // which filter removes most of the region of the smallest coverage (neverWhole)
+				rows.forEach(function (r, i) {
+					var c = r.coverage || 0;
+					if (!best[names[i]] || c > best[names[i]][1]) best[names[i]] = [names[i], c, String(r.date).slice(0, 10)];
+				});
+				return withLosses(s, Object.keys(best).map(function (n) {
+					return [n, best[n][1], steps.filter(function (st) { return st[0] === best[n][2]; })];
+				}), MIN_COVERAGE, regions, scale, crs, area, function () { done(null, rows); });
 			}
 			fetch(blocks[k], 0, function () {
 				count += blocks[k].length;
@@ -29245,7 +29356,8 @@ var MonitorEO = (function () {
 		checkMinYears: checkMinYears, fewYears: fewYears, fewYearsInfo: fewYearsInfo, fewYearsText: fewYearsText, shortTrendText: shortTrendText,
 		MIN_YEARS_MAP: MIN_YEARS_MAP, deseasonalizedImages: deseasonalizedImages,
 		deseasonalizedYears: deseasonalizedYears, checkDeseasonalize: checkDeseasonalize, deseasonalize: deseasonalize,
-		regionStats: regionStats, regionStatsRows: regionStatsRows, lowCoverageOf: lowCoverageOf,
+		regionStats: regionStats, regionStatsRows: regionStatsRows, lowCoverageOf: lowCoverageOf, statsLosses: statsLosses, lostText: lostText,
+		removable: removable, PRODUCTS: PRODUCTS, LAND_WATER: LAND_WATER, LAND_WATER_LAI: LAND_WATER_LAI, modisLand: modisLand, qualityMask: qualityMask,
 		anomalyCheck: anomalyCheck, anomalyOfSeries: anomalyOfSeries, anomalyWarnings: anomalyWarnings, episodeMap: episodeMap,
 		anomalyStart: anomalyStart, anomalyExtended: anomalyExtended, strongestFirst: strongestFirst, ANOMALY_COLUMNS: ANOMALY_COLUMNS,
 		EPISODE_COLUMNS: EPISODE_COLUMNS, ANOMALY_THRESHOLD: ANOMALY_THRESHOLD, trendVis: trendVis, erfc: erfc, mannKendall: mannKendall,
@@ -29280,7 +29392,7 @@ var MonitorEO = (function () {
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
 		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
 		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER, colLabel: colLabel,
-		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
+		waterPermanent: waterPermanent, WATER_MODES: WATER_MODES, waterMode: waterMode, isOff: isOff, permanentLand: permanentLand, waterOccurrence: waterOccurrence, burnQuality: burnQuality, checkMetric: checkMetric, checkRgbMetric: checkRgbMetric, checkRgb: checkRgb,
 		mosaic: mosaic, rgbPercentiles: rgbPercentiles, rgbVis: rgbVis,
 		stl: stl, STEPS_PER_YEAR: STEPS_PER_YEAR, REFERENCE_YEARS: REFERENCE_YEARS, EQUILIBRIUM: EQUILIBRIUM,
 		RECOVERY_COLUMNS: RECOVERY_COLUMNS, pyRound: pyRound, recoveryCheck: recoveryCheck, addYears: addYears,
@@ -32916,16 +33028,20 @@ var MonitorEO = (function () {
 		var id = start();
 		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area, m.s).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
-			if (!counted) {
-				noteFewPixels(rows, e, scale);
-				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
+			function shown() {
+				show([ui.Label(name, {fontWeight: 'bold'}),
+					ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {
+						return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels, r.coverage === undefined ? null : num(r.coverage)]);
+					})), 'Table'),
+					ui.Label(fmt(t('regionStatsNote'), num(scale)), SMALL),
+					csvWidget(rows, ['region'].concat(REGION_STATS, ['n_pixels', 'coverage']), name, e)]);
 			}
-			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {
-					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels, r.coverage === undefined ? null : num(r.coverage)]);
-				})), 'Table'),
-				ui.Label(fmt(t('regionStatsNote'), num(scale)), SMALL),
-				csvWidget(rows, ['region'].concat(REGION_STATS, ['n_pixels', 'coverage']), name, e)]);
+			if (counted) return shown();
+			noteFewPixels(rows, e, scale);
+			mo.statsLosses(m.s, rows, state.region, scale, state.info.crs, state.info.area, guardedAsync(id, function () {
+				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
+				shown();
+			}));
 		}));
 	}
 

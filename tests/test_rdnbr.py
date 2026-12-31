@@ -341,6 +341,12 @@ class _QA:
 	def neq(self, n):
 		return _QA((self.v != n).astype(int))
 
+	def remap(self, classes, values, other):
+		return _QA([dict(zip(classes, values)).get(int(v), other) for v in self.v])
+
+	def lt(self, other):
+		return _QA((self.v < other.v).astype(int))
+
 	def Or(self, other):  # noqa: N802
 		return _QA(self.v | other.v)
 
@@ -348,9 +354,10 @@ class _QA:
 		return _QA(self.v & other.v)
 
 
-def test_the_pixel_filters_of_modis():
+def test_the_pixel_filters_of_modis(monkeypatch):
 	"""The four filters of MonitorEO with the band state_1km of MOD09GA and MYD09GA: clear or assumed clear (bits 0-1),
-	without cloud shadow (bit 2) nor cloud of the internal algorithm (bit 10); land (bits 3-5 = 1); no snow (bit 15);
+	without cloud shadow (bit 2) nor cloud of the internal algorithm (bit 10); land (bits 3-5, with the water of the JRC: see
+	test_modis_water); no snow (bit 15);
 	aerosols not high (bits 6-7)."""
 	assert sensors.PRODUCTS[TERRA] is sensors.PRODUCTS[AQUA]
 	assert set(sensors.PRODUCTS[TERRA]) == {'clouds', 'water', 'snow', 'aerosols'}
@@ -365,6 +372,7 @@ def test_the_pixel_filters_of_modis():
 	          0, 3 << 3, land | 1 << 15, land | 1 << 6, land | 2 << 6, land | 3 << 6])  # shadow, internal cloud...
 	p = sensors.PRODUCTS[TERRA]
 	assert p['clouds'](qa).v.tolist() == [1, 0, 0, 1, 0, 0, 1, 1, 1, 1, 1, 1]
+	monkeypatch.setattr(sensors, 'water_occurrence', lambda coarse: _QA([10] * 12))  # water in 10 % of the observations
 	assert p['water'](qa).v.tolist() == [1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1]  # shallow ocean, shallow inland water
 	assert p['snow'](qa).v.tolist() == [1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1]
 	assert p['aerosols'](qa).v.tolist() == [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0]  # low, average pass; high does not

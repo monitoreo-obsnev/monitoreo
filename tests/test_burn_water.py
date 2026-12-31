@@ -68,7 +68,7 @@ def test_the_app_has_it_too():
 	ui = open(os.path.join(ROOT, 'gee', 'ui.js'), encoding='utf-8').read()
 	w = sensors.PERMANENT_WATER
 	assert f"var PERMANENT_WATER = {{image: '{w['image']}', band: '{w['band']}', min: {w['min']}}};" in core
-	assert 'burnQuality: burnQuality' in core and 'if (permanent) masks.push(permanentLand());' in core
+	assert 'burnQuality: burnQuality' in core and 'if (permanent) masks.push(permanentLand(entry.m >= 100));' in core
 	# every NBR of a fire (before and after, of the three indices) by fireSpec, with the pixel filters of the fires
 	assert len(re.findall(r"var q = mo\.burnQuality\(qualityFor\(ref\)\);\s+delete q\.view_zenith;", ui)) == 1
 	assert "quality: q, where: whereArgs(state.fireBefore)" in ui  # the RdNBR of MODIS: 40°, as QGIS

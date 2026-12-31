@@ -3615,16 +3615,20 @@
 		var id = start();
 		mo.regionStats(m.image, state.region, scale, state.info.crs, e, state.info.area, m.s).evaluate(guardedAsync(id, function (fc) {
 			var rows = mo.withDataPixels(mo.regionStatsRows(fc.features), e, scale, state.info.area);
-			if (!counted) {
-				noteFewPixels(rows, e, scale);
-				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
+			function shown() {
+				show([ui.Label(name, {fontWeight: 'bold'}),
+					ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {
+						return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels, r.coverage === undefined ? null : num(r.coverage)]);
+					})), 'Table'),
+					ui.Label(fmt(t('regionStatsNote'), num(scale)), SMALL),
+					csvWidget(rows, ['region'].concat(REGION_STATS, ['n_pixels', 'coverage']), name, e)]);
 			}
-			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart([[t('region')].concat(REGION_STATS, ['n_pixels', 'coverage'])].concat(rows.map(function (r) {
-					return [r.region].concat(REGION_STATS.map(function (k) { return num(r[k]); }), [r.n_pixels, r.coverage === undefined ? null : num(r.coverage)]);
-				})), 'Table'),
-				ui.Label(fmt(t('regionStatsNote'), num(scale)), SMALL),
-				csvWidget(rows, ['region'].concat(REGION_STATS, ['n_pixels', 'coverage']), name, e)]);
+			if (counted) return shown();
+			noteFewPixels(rows, e, scale);
+			mo.statsLosses(m.s, rows, state.region, scale, state.info.crs, state.info.area, guardedAsync(id, function () {
+				mo.withNotes(runNotes, function () { mo.lowCoverageOf(m.s, rows); });
+				shown();
+			}));
 		}));
 	}
 

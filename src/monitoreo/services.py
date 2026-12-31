@@ -3460,7 +3460,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row['coverage'] = min(p['count'] / p['total_count'], 1)
 			rows.append(row)
 		if metric != 'count':  # (not of the images counted)
-			coverage.low_coverage_warning(spec, [(r['region'], r.get('coverage')) for r in rows])
+			coverage.low_coverage_warning(spec, [(r['region'], r.get('coverage')) for r in rows], regions, scale)
 	if pixel != scale:  # their area in pixels of the data
 		for row in rows:
 			row['n_pixels'] = timeseries.data_pixels(row['n_pixels'], scale, pixel)

@@ -359,6 +359,41 @@ def table(spec, regions, step='monthly', metric='mean', stat='mean', scale=None,
 	return stats.map(rows).flatten()
 
 
+def filter_losses(spec, regions, steps, scale=None):
+	"""What each pixel filter takes from the coverage of REGIONS (an ee.FeatureCollection with 'name') in the images of SPEC of
+	STEPS ([(first day, day after the last)], as one), in one request: {region: {'now': the fraction of its pixels (those that where
+	and exclude_landcover keep) with data, 'none': without any of its filters, filter (coverage.removable): without that one}};
+	{} if none of its filters can be turned off."""
+	on = _coverage.removable(spec)
+	if not on:
+		return {}
+	geom = regions.geometry()
+	scale = scale or auto_scale(spec, regions)
+	native = native_grid(spec, scale)
+	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {
+		'scale': fine_pixel(scale, areas.max_area(regions)) if is_coarse(spec, scale) else scale, 'crs': region_crs(regions)}
+	kept = variable.mask(spec, geom, scale)
+	dates = composite.date_filter([(0, dt.date.fromisoformat(a), dt.date.fromisoformat(b)) for a, b in steps])
+	last = dt.date.fromisoformat(max(b for _, b in steps)) - dt.timedelta(days=1)
+	spec = dict(spec, metric='count', season=None, period=[min(a for a, _ in steps), last.isoformat()])  # those of the steps
+
+	def seen(off):
+		quality = dict(spec.get('quality') or {}, **{f: False for f in off})
+		col = variable.collection(dict(spec, quality=quality), geom, scale).filter(dates)
+		return col.select('value').count().gt(0).unmask(0)
+	images = {'now': [], 'none': on, **{f: [f] for f in on}}
+	img = ee.Image.cat([seen(off).rename(name) for name, off in images.items()])
+	found = get_info((img if kept is None else img.updateMask(kept)).reduceRegions(
+		collection=regions, reducer=ee.Reducer.mean(), **grid, tileScale=4))
+	out, times = {}, {}
+	for f in found['features']:
+		p = f['properties']
+		name = str(p.get('name'))
+		times[name] = times.get(name, 0) + 1  # those of the same name, numbered as in coverage._names_of
+		out[name if times[name] == 1 else f'{name} ({times[name]})'] = {k: p[k] for k in images if p.get(k) is not None}
+	return out
+
+
 def common_reference(spec, steps, reference, part_of):
 	"""What table and series need to compare the steps on common pixels (common): each pixel minus its own mean of the
 	METRIC of the steps of the REFERENCE ([(first day, day after the last)], of the period of SPEC) of the same part of
