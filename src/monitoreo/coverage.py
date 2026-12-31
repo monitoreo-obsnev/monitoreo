@@ -137,6 +137,12 @@ class CombinedKendallWarning(DataDatesWarning):
 	trends.combined_warning), or combines series that do not share the trend (trends.homogeneity_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class AutocorrelationWarning(DataDatesWarning):
+	"""A trend is not significant when the test takes into account that each year depends on the one before (see
+	trends.ar1_warning), or the test chosen does not mend that with few years (trends.test_warning): a DataDatesWarning, so
+	that the tools show it with the warnings of the periods."""
+
+
 class FewPixelsWarning(DataDatesWarning):
 	"""A region covers few pixels of coarse data, as those of the climate (see timeseries.few_pixels): a
 	DataDatesWarning, so that the tools show it with the warnings of the periods."""

@@ -3681,7 +3681,7 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	               'Anomalía estandarizada (2022-2024 frente a 2001-2020)', 'Pendiente de Sen (mm/año)', 'Diferencia (mm)',
 	               'Valor (día del año)', 'Pendiente de Sen (días/año)', 'Media (kg/m²/8 días)', 'Pendiente de Sen (por año)',
 	               'Superficie que cambió (RdNBR ≥ 0.069)']
-	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'GeoTIFF', 'NBR', 'RBR',
+	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'φ', 'GeoTIFF', 'NBR', 'RBR',
 	                        'Landsat 7', 'S95 (mm)'}, missing
 	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
@@ -3765,8 +3765,8 @@ def test_the_other_tools_are_named_in_spanish_too():
 def test_page_says_which_figures_the_model_gets():
 	"""The page said that the model does not see the results, but it gets the figures of those of TOLD: a tool added to
 	TOLD must be named in the sentence of the page, in English and in Spanish."""
-	assert set(assistant.TOLD) == {'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map'}
+	assert set(assistant.TOLD) == {'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map', 'area_by_class'}
 	page = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
 	assert 'it does not see the results' not in page and 'no ve los resultados' not in page
-	assert page.count('it only gets the figures of the anomalies, the recovery and the change maps') == 2  # and its key
-	assert 'solo recibe las cifras de las anomalías, la recuperación y los mapas de cambios' in page
+	assert page.count('it only gets the figures of the anomalies, the recovery, the change maps and the areas by class') == 2  # and its key
+	assert 'solo recibe las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase' in page

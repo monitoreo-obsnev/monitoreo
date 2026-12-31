@@ -178,9 +178,11 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   the RBR and the RdNBR also gives their standard deviation and coefficient of variation.
 - **Trends (Mann-Kendall and Sen)**: **Trend table** of the region and **Trend map** of a part of the year (**Part of the year of the map**; Sen's
   slope, τ, Z, p-value, initial value or years with data), with the **Colour range** of **Map**: the slope and Z,
-  symmetric around 0; τ (−1 to 1) and the p-value (0 to 0.1), with fixed colours. **Test**: Mann-Kendall, or
-  corrected for the autocorrelation of the yearly values, Hamed-Rao or TFPW (see
-  [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)). **Only pixels with a significant trend
+  symmetric around 0; τ (−1 to 1) and the p-value (0 to 0.1), with fixed colours. The table also gives p (MK-AR1),
+  the p-value corrected if each year depends on the one before, and φ, how much it does, with a warning if a trend stops being
+  significant. **Test**: Mann-Kendall, or corrected for the autocorrelation of the yearly values, MK-AR1 (the one we recommend),
+  Hamed-Rao or TFPW (see
+  [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)). **Only pixels with a significant trend
   (p < 0.05)**, or **Or those significant at a false discovery rate q =** (0.1 by default): Earth Engine first computes
   the threshold p\* of Benjamini-Hochberg from the p-values of the region, and the name of the layer gives it with the
   pixels kept (see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)); the parameters keep it as `fdr`.

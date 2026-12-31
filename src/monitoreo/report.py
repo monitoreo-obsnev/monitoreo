@@ -220,16 +220,19 @@ TABLES = {
 	                                       ('n_years', 'Years')]),
 	'trend_table': (('trends', 'rows'), [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Years'),
 	                                     ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
-	                                     ('p_value', 'p-value'), ('significant', 'Significant')]),
+	                                     ('p_value', 'p-value'), ('significant', 'Significant'),
+	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ')]),
 	# trend_table with zones: the trend of each zone, and of the difference between each pair of them
 	'trend_table_zones': (('trends', 'rows'), [('region', 'Region'), ('zone_label', 'Zone'), ('label', 'Part of the year'),
 	                                           ('n', 'Years'), ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
-	                                           ('p_value', 'p-value'), ('significant', 'Significant')]),
+	                                           ('p_value', 'p-value'), ('significant', 'Significant'),
+	                                           ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ')]),
 	'zone_differences': (('zone_differences',), [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
 	                                             ('other_zone_label', 'Other zone'), ('n', 'Years'),
 	                                             ('slope', "Sen's slope of the difference{uy}"), ('p_value', 'p-value'),
 	                                             ('p_adjusted', 'Holm-corrected p-value'),
-	                                             ('significant', 'Significant difference')]),
+	                                             ('significant', 'Significant difference'),
+	                                             ('p_ar1_adjusted', 'Holm-corrected p-value (MK-AR1)')]),
 	'compare_series': (('comparison', 'profile'), [('region', 'Region'), ('label', 'Part of the year'),
 	                                               ('reference', 'Reference period{u}'), ('other', 'Other period{u}'),
 	                                               ('difference', 'Difference{u}'),
@@ -577,7 +580,7 @@ def _item_title(tool, args, result=None, lang='en'):
 	if tool == 'time_series' and is_profile(args) and not es:
 		return profile_title(args)
 	if tool in ('time_series', 'trend_table', 'compare_series', 'burn_severity', 'download_image', 'download_trend',
-	            'download_comparison', 'area_by_class', 'transect') or (tool == 'region_stats' and args.get('zones')):
+	            'download_comparison', 'area_by_class', 'class_map', 'transect') or (tool == 'region_stats' and args.get('zones')):
 		return _default_title(tool, args, lang) + (' (GeoTIFF)' if tool == 'download_image' else '')
 	if tool == 'download_variables' and es:
 		return f"Variables en GeoTIFF: {args.get('name', '')}" + (' (plan, sin descargar)' if args.get('dry_run') else '')
@@ -700,7 +703,7 @@ def _test_of(args):
 
 
 def _test_short(args):
-	"""The short name of the trend test of ARGS (Mann-Kendall, Hamed-Rao, TFPW)."""
+	"""The short name of the trend test of ARGS (Mann-Kendall, MK-AR1, Hamed-Rao, TFPW)."""
 	from .trends import TEST_SHORT
 	return TEST_SHORT[_test_of(args)]
 
@@ -710,7 +713,9 @@ def _trend_test(args):
 	from .trends import TEST_NAMES
 	test = _test_of(args)
 	return TEST_NAMES[test] + {
-		'mk': '', 'hamed-rao': ': the variance of S corrected for the autocorrelation of the ranks of the yearly values '
+		'mk': '', 'mk-ar1': ': its Z divided by the square root of n/n*, of the lag-1 autocorrelation of the yearly values without '
+		                    'their trend',
+		'hamed-rao': ': the variance of S corrected for the autocorrelation of the ranks of the yearly values '
 		                       'without their trend (significant lags)',
 		'tfpw': ': on the yearly values without the lag-1 autocorrelation of their values without trend, with the '
 		        "trend added back (one year less); Sen's slope of the yearly values"}[test]
@@ -728,6 +733,7 @@ def warnings_line(warned, translate=None):
 def item_facts(tool, args, result=None, names=None):
 	"""How a result was computed: [(label, text)] in English."""
 	result = result if isinstance(result, dict) else {}
+	tool = 'area_by_class' if tool == 'class_map' else tool  # the map of its classes: the same pixels and classes
 	args = used_args(tool, args, result)
 	if tool == 'download_variables':
 		return _recipe_facts(args, result, names)
@@ -1485,7 +1491,7 @@ def _item(item, n, names, annex, refs=(), es=None):
 		facts = [es.fact(k, v, args, result, names) for k, v in facts]
 	out += [f'<dt>{_e(k)}</dt><dd>{_e(v)}</dd>' for k, v in facts]
 	out.append('</dl>')
-	image = item.get('image') or (result.get('chart') or result.get('thumbnail') if isinstance(result, dict) else None)
+	image = es and item.get('image_es') or item.get('image') or (result.get('chart') or result.get('thumbnail') if isinstance(result, dict) else None)
 	gif = result.get('gif') if tool == 'timelapse' and isinstance(result, dict) else None
 	if isinstance(gif, str) and os.path.isfile(gif) and os.path.getsize(gif) <= MAX_GIF:
 		image = gif  # the animation itself, not its last frame (that of the card of the MCP server)
@@ -1501,6 +1507,7 @@ def _item(item, n, names, annex, refs=(), es=None):
 			if isinstance(item.get('under'), dict):  # a view of the map over the true colour of its images
 				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}, es))
 			out.append('</figure>')
+	out += [_class_figure(m, es) for m in item.get('class_maps') or []]  # where the hectares are: to check them
 	table = item_table(tool, result, args) if item.get('table', True) else None
 	episodes = episodes_table(result, args) if tool == 'anomalies' and item.get('table', True) else None
 	if es:
@@ -1536,7 +1543,9 @@ def _item(item, n, names, annex, refs=(), es=None):
 			annex.append(f'<h3>{t("Table {}, differences.").format(n)} {_e(title)}</h3>' + _table(labels, rows))
 	files = [result.get(k) for k in ('csv', 'differences_csv', 'file') if isinstance(result, dict) and result.get(k)]
 	if files:
-		out.append(f'<p class="note">{t("Files:")} ' + ' · '.join(_e(f) for f in files) + '</p>')
+		# their names: the folder may have the name of the user, and the report goes to others
+		names_of = [re.split(r'[\\/]', str(f))[-1] for f in files]
+		out.append(f'<p class="note">{t("Files:")} ' + ' · '.join(_e(f) for f in names_of) + '</p>')
 	links = manual_links(args, result)
 	if links:  # what each variable is: its section of the manual (the wiki)
 		out.append(f'<p class="note">{t("What it is (manual of MonitorEO):")} ' + ' · '.join(
@@ -1546,6 +1555,14 @@ def _item(item, n, names, annex, refs=(), es=None):
 		out.append(f'<h3>{t("To reproduce it in Python")}</h3><code>import monitoreo.services as mo<br>{_e(call)}</code>')
 	out.append('</section>')
 	return ''.join(out)
+
+
+def _class_figure(m, es=None):
+	"""The figure of the map M of the classes of an area by class ({'image', 'title', 'title_es', 'classes'}): what it is and
+	its legend, with the breaks."""
+	title = (es and m.get('title_es')) or m['title']
+	return (f'<figure class="classes"><figcaption>{_e(title)}</figcaption><img src="{m["image"]}" alt="{_e(title)}">'
+	        f'{_class_legend(m["classes"], es)}</figure>')
 
 
 def manual_links(args, result=None):
@@ -1962,4 +1979,14 @@ def _data_url(path):
 
 
 def _e(x):
-	return html.escape(str(x), quote=True)
+	return html.escape(_no_home(str(x)), quote=True)
+
+
+def _no_home(text):
+	"""TEXT with ~ instead of the home folder of the user (the path of a layer in the call that reproduces a result, the
+	folder of a download): the report is given to others, and that folder has the name of the user."""
+	home = os.path.expanduser('~')
+	if len(home) > 3:
+		for h in sorted({home, home.replace('\\', '/'), home.replace('\\', '\\\\')}, key=len, reverse=True):
+			text = re.sub(r'(?<![\w.\-/\\~:])' + re.escape(h) + r'(?=[\\/]|$)', '~', text)
+	return text

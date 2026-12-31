@@ -118,15 +118,22 @@ COLUMNS = {
 	'first_year': 'first year with a value (of a season that crosses the new year, the one in which it starts: 2000 is the '
 	              'season 2000-01)',
 	'last_year': 'last year with a value (of such a season, the one in which it starts)',
+	'n_ratio': 'tests hamed-rao and mk-ar1: n/n*, the factor of the variance of the Mann-Kendall S for the autocorrelation of '
+	           'the yearly values without their trend (1: not corrected; empty with the other tests)',
+	'p_ar1': 'two-sided p-value of the Mann-Kendall test corrected for years that depend on the one before (test mk-ar1), '
+	         'whatever the test chosen: a trend with p_value below alpha and p_ar1 above it rests on taking the years as '
+	         'independent, or is an abrupt change; empty with fewer than 8 years',
+	'phi': 'how much each year depends on the one before (0: nothing; 0.99: the most it can be): the lag-1 autocorrelation of the yearly '
+	       'values without their trend, corrected for its bias, of p_ar1. With few years it is a rough estimate; if the real one is 0.6 or more, p_ar1 is too low too',
 	'feature': 'feature of the region',
 	'other_zone': 'zone subtracted from the zone (its number or code, as zone)',
 	'other_zone_label': 'name of the zone subtracted',
 	'p_adjusted': 'p_value corrected with Holm (1979) for the number of pairs of zones of its feature and part of the year',
-	'n_ratio': 'test hamed-rao: n/n*, the factor of the variance of the Mann-Kendall S for the autocorrelation of the '
-	           'ranks of the yearly values without their trend (1: not corrected; empty with the other tests)',
+	'p_ar1_adjusted': 'p_ar1 corrected with Holm (1979), as p_adjusted: a difference with p_adjusted below alpha and this above it rests on '
+	                  'taking the years as independent',
 	'r1': 'test tfpw: lag-1 autocorrelation of the yearly values without their trend, removed before the test (empty '
 	      'with the other tests)',
-	'test': 'trend test: mk (Mann-Kendall), hamed-rao (Mann-Kendall modified by Hamed and Rao, 1998) or tfpw '
+	'test': 'trend test: mk (Mann-Kendall), mk-ar1 (Mann-Kendall corrected for the first-order autocorrelation of the years), hamed-rao (Mann-Kendall modified by Hamed and Rao, 1998) or tfpw '
 	        '(Mann-Kendall with trend-free pre-whitening, Yue et al., 2002)',
 	'reference': 'mean of the part of the year over the years of the reference period{u}',
 	'other': 'mean of the part of the year over the years of the other period{u}',

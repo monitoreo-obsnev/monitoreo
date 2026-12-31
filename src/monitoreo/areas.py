@@ -214,7 +214,7 @@ def crs_name(crs):
 def read_vector(path, layer=None):
 	"""Union of the polygons of a vector file (OGR geometry, in the CRS of the file) and that CRS."""
 	ogr, osr = _ogr(), _osr()
-	ds = ogr.Open(path)
+	ds = ogr.Open(os.path.expanduser(str(path)))
 	lyr = ds.GetLayerByName(layer) if layer else ds.GetLayer(0)
 	srs = lyr.GetSpatialRef()
 	if srs is None:
@@ -350,7 +350,7 @@ def describe_file(path, layer=None):
 	'bounds' ([w, s, e, n] in EPSG:4326), 'crs', 'fields', 'name_field' (a field with a different value in each
 	feature that can name them, or None), 'layers' (of the file)}."""
 	ogr = _ogr()
-	ds = ogr.Open(path)
+	ds = ogr.Open(os.path.expanduser(str(path)))
 	if ds is None:
 		raise ValueError(f'cannot open {path}')
 	layers = [ds.GetLayer(i).GetName() for i in range(ds.GetLayerCount())]
@@ -381,7 +381,7 @@ def describe_file(path, layer=None):
 
 def _features_from_file(path, layer=None, name_field=None, simplify=None):
 	ogr = _ogr()
-	ds = ogr.Open(path)
+	ds = ogr.Open(os.path.expanduser(str(path)))  # ~: as the reports write the home folder
 	if ds is None:
 		raise ValueError(f'cannot open {path}')
 	lyr = ds.GetLayerByName(layer) if layer else ds.GetLayer(0)

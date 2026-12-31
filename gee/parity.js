@@ -238,7 +238,7 @@ var CASES = {
 	},
 	trend_image: function (c, regions, done) {
 		var s = mo.spec(c.spec), geom = regions.geometry();
-		mo.trendImage(s, geom, c.step, c.part, c.metric, c.min_years).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom,
+		mo.trendImage(s, geom, c.step, c.part, c.metric, c.min_years, c.test).reduceRegion({reducer: ee.Reducer.mean(), geometry: geom,
 			scale: Number(mo.entryOf(s).m), bestEffort: true}).evaluate(function (st, error) { done(error, st); });
 	},
 	// the change map of LandTrendr (services.breaks_map): the mean of its bands, and the hectares of its summary

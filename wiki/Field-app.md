@@ -99,8 +99,8 @@ In **Settings → Earth Engine account**:
     precipitation of ERA5-Land of the last year, elevation and slope. It removes the water of the list **Water
     removed** (that flagged in each image, the permanent water of the JRC or none), as the other analyses; with other
     than that of each image, it is a card of its own, which says it.
-  - **Value of the period**, **time series** (monthly, 16 days or yearly) and **yearly trend** (Mann-Kendall, Hamed-Rao
-    or TFPW, with the slope of Sen and the optional season), as in the other tools (see [Concepts](Concepts)).
+  - **Value of the period**, **time series** (monthly, 16 days or yearly) and **yearly trend** (Mann-Kendall, MK-AR1,
+    Hamed-Rao or TFPW, with the p-value corrected if each year depends on the one before, with the slope of Sen and the optional season), as in the other tools (see [Concepts](Concepts)).
   - **Layer on the map**: the variable in a circle of 3 km, kept as an image. It can be seen without coverage too, and
     its legend changes its opacity or hides it.
   - A variable with a single metric shows it, fixed: the days with snow of SCD, the melt-out day of SMOD, the mean of SCF

@@ -195,7 +195,8 @@ def test_the_recovery_table_has_no_english_words():
 	assert not {'affected', 'difference', 'decrease', 'affected - control'} & {v for r in es[1] for v in r}
 	words = report_es.words(table)
 	assert {k: v for d in words.values() for k, v in d.items()} == {
-		'affected': 'afectada', 'affected - control': 'afectada - control', 'difference': 'diferencia', 'decrease': 'descenso'}
+		'affected': 'afectada', 'affected - control': 'afectada - control', 'difference': 'diferencia', 'decrease': 'descenso',
+		'0.1234': '0,1234'}
 
 
 # The page (in node, with a document of its own: only the parts that these functions use) ----------------------------
@@ -261,7 +262,7 @@ def test_the_table_of_the_page_translates_the_words_of_monitoreo_only():
 	const cells = all(table(JSON.parse(require('fs').readFileSync(0, 'utf8'))), 'td');
 	console.log(JSON.stringify([cells.filter(c => !c.attrs.translate).map(text), [...TITLES]]));"""
 	free, titles = _node(code, {'labels': labels, 'rows': rows, 'more': 0, 'words_es': report_es.words((labels, rows))})
-	assert set(free) == {'affected', 'difference', 'decrease', 'affected - control'}
+	assert set(free) == {'affected', 'difference', 'decrease', 'affected - control', '0.1234'}  # and the numbers
 	assert dict(titles)['affected'] == 'afectada' and dict(titles)['decrease'] == 'descenso'
 
 
