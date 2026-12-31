@@ -542,6 +542,14 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'OLI (Landsat 8 y 9; Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).' + (
 	            f" En {m['y']} pasaba unos {m['min']} minutos antes que Landsat 8, cuando la superficie se ha calentado menos, así "
 	            'que su LST es más baja.' if m['y'] else '')),
+	(r'(?P<n>Some|Many) images of Landsat 5 of (?P<days>.+?) are faulty, .+',
+	 lambda m: f"{'Algunas' if m['n'] == 'Some' else 'Muchas'} imágenes de Landsat 5 de {m['days'].replace(' to ', ' a ').replace(' and ', ' y ')} son defectuosas: el "
+	           'obturador de su calibración sale en ellas, como dos franjas de rayas oscuras '
+	           '(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies). ' + (
+	            'Se dejan fuera las que marca el USGS y las de 2002-04-05. Otras de esa primavera, y de agosto a octubre de 2001, '
+	            'pueden tener aún las rayas: toma esos meses con cautela.' if m['n'] == 'Some' else
+	            'Se dejan fuera todas las de esos días, en los que solo quedan las de Landsat 7: un paso que los incluya tiene menos '
+	            'imágenes y puede tener menos datos. Mira su número de imágenes y su cobertura.')),
 	(r'The satellites of Landsat did not always pass at the same hour: the images of (?P<a>\S+) are about (?P<min>\d+) minutes '
 	 r'earlier than those of (?P<b>\S+) \(the orbit of Landsat (?P<sat>\d) .+?\)\. .+? so part of the change(?:, a false (?P<what>warming|cooling) over the years,)? '
 	 r'comes from the hour, .+',

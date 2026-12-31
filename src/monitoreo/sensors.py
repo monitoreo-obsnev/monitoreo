@@ -351,6 +351,7 @@ KEEP_SATURATED = {'NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'}
 FAULTY = {'LANDSAT/LT05/C02/T1_L2': [('2001-08-21', '2001-10-19'), ('2002-01-29', '2002-05-01')]}
 FAULTY_SNOW = {'LANDSAT/LT05/C02/T1_L2': [('2002-04-05', '2002-04-06')]}
 FAULTY_FLAG = ('SENSOR_ANOMALIES', 'SHUTTER_INTRUSION')
+FAULTY_FLAGGED = [('2002-03-01', '2002-05-17')]  # the days of the scenes with the flag (the end, excluded; 9 of them in May), for the warning
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
 # of the scene; they add images to every year from 2003 to 2024 and fill the gap between Landsat 5 (until 2012-05-05)

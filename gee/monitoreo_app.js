@@ -20302,6 +20302,7 @@ var MonitorEO = (function () {
 	var FAULTY = {'LANDSAT/LT05/C02/T1_L2': [['2001-08-21', '2001-10-19'], ['2002-01-29', '2002-05-01']]};
 	var FAULTY_SNOW = {'LANDSAT/LT05/C02/T1_L2': [['2002-04-05', '2002-04-06']]};
 	var FAULTY_FLAG = ['SENSOR_ANOMALIES', 'SHUTTER_INTRUSION'];
+	var FAULTY_FLAGGED = [['2002-03-01', '2002-05-17']];  // the days of the scenes with the flag, for faultyWarning
 	var KEEP_SATURATED = ['NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'];
 	var LANDSAT = [  // collection, bands, last date
 		['LANDSAT/LT05/C02/T1_L2', LANDSAT_57, null],
@@ -21960,10 +21961,11 @@ var MonitorEO = (function () {
 	// begins before the first image, or ends, or even begins, after the last image of data that ended, and the days it
 	// covers), [texts], each also noted for the results panel (notes). Nothing for the fixed layers and the data by
 	// their ID. With them, the warning of a variable of Landsat that is not harmonized, if the computation takes its
-	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning)
+	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning), and that of the scenes of Landsat 5 left
+	// out (faultyWarning)
 	function checkPeriod(s, today) {
 		var out = periodDates(s, today), crossed = sensorsWarning(s), stripes = landsat7Warning(s);
-		return out.concat([crossed, stripes, notFilledWarning(s)].filter(Boolean));
+		return out.concat([crossed, stripes, faultyWarning(s), notFilledWarning(s)].filter(Boolean));
 	}
 
 	// coverage.not_filled_warning: the warning that a part of the period of the spec S has images whose gaps are not filled
@@ -22007,6 +22009,26 @@ var MonitorEO = (function () {
 			'towards the edges of the scene, so a step with few images may have no value in those stripes, or show them. ' +
 			'Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, ' +
 			'https://doi.org/10.1016/j.rse.2015.12.024).' + hour);
+	}
+
+	// coverage.faulty_warning: the warning that the period of the spec S of a variable of Landsat has days whose scenes of
+	// Landsat 5 are left out, as its shutter is in the images (FAULTY; of the snow and the albedo, only some); or null
+	function faultyWarning(s) {
+		var e = entryOf(s);
+		if (e.custom || e.col !== 'LANDSAT' || e.static || !s.period) return null;
+		var some = KEEP_SATURATED.indexOf(e.index) >= 0, wins = windows(s.period, s.season);
+		var days = (some ? FAULTY_FLAGGED : FAULTY['LANDSAT/LT05/C02/T1_L2']).filter(function (d) {
+			return wins.some(function (w) { return iso(w[1]) < d[1] && iso(w[2]) > d[0]; });
+		});
+		if (!days.length) return null;
+		return noteWarning((some ? 'Some' : 'Many') + ' images of Landsat 5 of ' + days.map(function (d) {
+			return d[0] + ' to ' + iso(addDays(date(d[1]), -1));
+		}).join(' and ') + ' are faulty, with the shutter of its calibration in them as two bands of dark stripes ' +
+			'(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies): ' + (some ?
+			'those that USGS flags and those of 2002-04-05 are left out. Others of that spring, and of August to October 2001, ' +
+			'may still have the stripes: take those months with care.' :
+			'they are all left out. Those days only have the images of Landsat 7, so a step with them has fewer images and may ' +
+			'have less data: look at its number of images and its coverage.'));
 	}
 
 	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
@@ -29531,7 +29553,7 @@ var MonitorEO = (function () {
 		HARMONIZE: HARMONIZE, HARMONIZE_OF: HARMONIZE_OF,
 		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, landsat7Mode: landsat7Mode, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
-		landsat7Warning: landsat7Warning,
+		landsat7Warning: landsat7Warning, faultyWarning: faultyWarning,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
 		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
 		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER, colLabel: colLabel,
@@ -33956,18 +33978,20 @@ var MonitorEO = (function () {
 	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
 	// those of mo.hollow, with the lines of \u00b1 the threshold (as charts.anomalies_png)
 	function anomalyChart(rows, region, threshold, colours, season) {
-		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
+		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'date'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '\u2212' + num(threshold), type: 'number'}],
 			rows: rows.map(function (r) {
 				var colour = '#' + colours[r.z !== null && r.z < 0 ? 0 : 1];
-				return {c: [{v: stepText(r.date, season)}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
+				return {c: [stepCell(r.date, season), {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
 					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
-		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', legend: {position: 'none'},
+		// an axis of dates: that of texts, with hundreds of steps, stopped halfway (2011 of 2001-2023, by months)
+		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', bar: {groupWidth: '80%'}, legend: {position: 'none'},
 			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
-				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'}, hAxis: {slantedText: true}});
+				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'},
+			hAxis: dateAxis(rows.map(function (r) { return r.date; }), data.rows, season)});
 	}
 
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of

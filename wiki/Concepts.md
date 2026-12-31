@@ -2274,7 +2274,8 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   thermal band gives temperatures of −100 or 80 °C, and the cloud mask, which uses it
   ([Zhu and Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028)), fails too: on 5 April 2002 a cloud covered the whole of
   Monfragüe and `QA_PIXEL` took it for clear. So the scenes of Landsat 5 of both periods are not used, nor those that USGS flags
-  (`SENSOR_ANOMALIES` = `SHUTTER_INTRUSION`); those of Landsat 7 are left, so these months have fewer images.
+  (`SENSOR_ANOMALIES` = `SHUTTER_INTRUSION`); those of Landsat 7 are left, so these months have fewer images. A period with any of
+  those days gives a warning, in every tool.
   - In the **NDSI, the SCF, the SCD, the SMOD and the albedo**, which need every date they can get, only the flagged ones and those of
     5 April 2002 are left out: in Sierra Nevada the last day of snow of 2002 is 117 like this, and it would be 76 without both
     periods (114 with MODIS). Some of their scenes of those months may have the stripes: take those years with care.

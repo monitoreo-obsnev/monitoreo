@@ -241,7 +241,7 @@ def test_landsat7_only_in_the_gap():
 	                                                   'pixels without data')
 	assert 'Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024' in stripes[0]
 	assert _check('2015-01-01', '2020-12-31', {'landsat7': 'gap'}) == []  # Landsat 8 and 9 alone
-	assert _check('2000-01-01', '2002-12-31', {'landsat7': 'gap'}) == []  # Landsat 7 before its failure
+	assert _check('2002-06-01', '2003-05-31', {'landsat7': 'gap'}) == []  # Landsat 7 before its failure
 	everything = _check('2015-01-01', '2020-12-31', {'landsat7': True})
 	assert any('its images of 2015-01-01 to 2020-12-31 have about 22 %' in w for w in everything)
 	assert _check('2015-01-01', '2020-12-31') == []
