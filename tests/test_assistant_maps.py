@@ -400,6 +400,27 @@ def test_the_pictures_of_the_classes_come_after_their_map(model):
 	assert kinds(events)[-4:] == ['map_pending', 'map', 'map_pending', 'class_maps'] and a.calls.count('class_map') == 1
 
 
+def test_the_pictures_alone_are_tried_again(model):
+	"""Their map was shown already: it does not come again, which would take away the date that the user chose."""
+	model[0][:] = ['area_by_class', 'Hecho.']
+
+	async def run():
+		a = Slow()
+		pictures, tries = a.class_pictures, []
+
+		async def fails_once(item):
+			tries.append(1)
+			return None if len(tries) == 1 else await pictures(item)
+		a.class_pictures = fails_once
+		a.start('Hectáreas de arroz')
+		first = await until(a, 'map_failed')
+		a.retry_map(1)
+		return first, await until(a, 'class_maps')
+	first, events = asyncio.run(run())
+	assert 'pictures of the maps' in first[-1]['text']
+	assert kinds(events).count('map') == 1 and kinds(events)[-1] == 'class_maps'
+
+
 def test_the_report_says_which_maps_it_does_not_have_yet():
 	async def run():
 		a = Slow(60)
