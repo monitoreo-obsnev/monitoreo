@@ -643,6 +643,12 @@ mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure 
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
+- The results of one answer cover the same years, so that they can be read together: «since 2000», with no end, is up to \
+the last complete season in all of them (by years; up to today by months), also when that season began the year before. If \
+one cannot (its data begin later, or have ended), say which years it covers and why. A season that crosses the new year \
+counts in the year in which it starts: the snow cover days of 2025 (October 2025 to May 2026) and the melt-out day of 2026 are of \
+the same winter. By years with a season, end on the last day of a season, never inside one: the snow cover days of the seasons \
+2000 to 2024 end on 2025-05-31, not on 2024-12-31, which would count its first three months as a whole season.
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
 the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
 comparison of two periods of its series: the page writes the mean of each period and their difference.
@@ -862,6 +868,13 @@ SINCE = re.compile(r'\b(?:desde\s+(?:el\s+)?(?:año\s+)?(?:(?:\d{1,2}\s+de\s+)?[
                    r'|\bfrom\s+(?:[a-z]+\s+)?((?:19|20)\d{2})\s+on(?:wards?)?\b', re.I)  # «desde 2018», «since 2018»
 YEAR = re.compile(r'\b(?:19|20)\d{2}\b')
 UNTIL = re.compile(r'\b(?:hasta|until|till|through)\b', re.I)
+# an end in other words, or years left out, which the big models understand: «since 2000 up to last year», «sin la última temporada»
+OWN_END = re.compile(r'\b(?:up to|before (?:the|last)|except|excluding|without (?:the|counting|including)|leaving out|leave out|'
+                     r'last (?:\w+ )?(?:seasons?|winters?|summers?|years?|springs?|autumns?)|'
+                     r'salvo|excepto|excluyendo|antes del?|sin (?:el|la|los|las|contar|incluir)|quitando|'
+                     r'últim[oa]s? (?:\w+ )?(?:temporadas?|inviernos?|veranos?|años?|primaveras?|otoños?)|'
+                     r'(?:temporada|invierno|verano|año) pasad[oa])\b', re.I)
+CHOICE = re.compile(r'^(?:Calcula lo que he pedido|Compute what I asked for)\b')  # the message of a click on an area of a search
 
 
 def last_image(args):
@@ -875,19 +888,75 @@ def last_image(args):
 		return None
 
 
-def open_end(args, said, today=None):
-	"""ARGS up to today, or up to the last image of its data if they have ended, when the last message of the user that
-	gives a year (SAID, all of them) asks «desde 2018» («since 2018») with no end, and the model ends before: small
-	models end it at the end of a year, or at today's day of the year asked for. Only for them: the big models of the
-	cloud give the end that they want (see Assistant.run_tool)."""
-	today = min((today or dt.date.today()).isoformat(), last_image(args) or '9999')
-	if not isinstance(args.get('end'), str) or args['end'] >= today:
-		return args
+# the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period, a summer
+# against another, nor the anomalies, which go up to today and warn of a last year that is not over: see unfinished)
+OPEN_SERIES = ('time_series', 'trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map',
+               'export_time_series_to_drive')
+YEARLY = ('trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map')  # those by years without a step
+FORGOTTEN = 3  # years: a big model that ends a series earlier than this chose that end (the first half of a record)
+
+
+def last_whole(args, season=None, today=None):
+	"""The last day (ISO) of the last season (or of the last year, without a SEASON) of the period of ARGS, open to TODAY,
+	that is over and that the data have whole; None without one, or with a season or a date that the tool will refuse."""
+	today = today or dt.date.today()
+	try:
+		last = coverage.record(catalog.find(args['variable'], args.get('sensor'), args.get('collection')))
+		until = min(today - dt.timedelta(days=1), dt.date.fromisoformat((last and last[1]) or '9999-12-31'))
+		ends = [b - dt.timedelta(days=1) for _, _, b in
+		        composite.windows((args['start'], dt.date(today.year + 2, 12, 31)), season)]
+	except (KeyError, ValueError, TypeError):
+		return None
+	return max((d.isoformat() for d in ends if d <= until), default=None)
+
+
+def open_end(args, said, today=None, tool=None, cloud=False):
+	"""ARGS of a call of TOOL with the end of its data, when the last message of the user that gives a year (SAID, all of
+	them) asks «desde 2018» («since 2018») with no end and the model gives another one: up to today, or up to the last
+	image of data that have ended. A series by years with a season (or of the snow melt-out day, which has its own) ends
+	with its last complete season: without it, «since 2000» lost the snow of 2025-26, over in May; with the one in progress, its
+	first months count as a whole one. The small models end it at the end of a year, or at today's day of the year asked for.
+	The big ones of the cloud (CLOUD) mostly give the end that they want, so theirs changes only in the series that start in that year
+	(OPEN_SERIES), not by days, that end at most FORGOTTEN years ago, if that message is the last one and gives no end in other
+	words (OWN_END); by years without a season, only up to the last whole year."""
+	now = today or dt.date.today()
+	today = min(now.isoformat(), last_image(args) or '9999')
+	end, start = args.get('end'), args.get('start')
 	text = next((t for t in reversed(said) if YEAR.search(t)), '')
 	since = SINCE.search(text)
-	if since and len(YEAR.findall(text)) == 1 and not UNTIL.search(text):
-		return {**args, 'end': today}
-	return args
+	if not isinstance(end, str) or not since or len(YEAR.findall(text)) != 1 or UNTIL.search(text):
+		return args
+	step = args.get('step') or ('annual' if tool in YEARLY else 'monthly')
+	if cloud:
+		asked = [t for t in said if not CHOICE.match(t)]  # a later message may ask for other years, without giving them
+		if OWN_END.search(text) or (asked and asked[-1] != text):
+			return args
+		try:
+			first = max(int(since[1] or since[2]), int((coverage.record(catalog.find(
+				args['variable'], args.get('sensor'), args.get('collection'))) or '0')[0][:4]))
+			chosen = not int(since[1] or since[2]) - 1 <= int(start[:4]) <= first + 1 or int(end[:4]) < now.year - FORGOTTEN
+		except (KeyError, ValueError, TypeError):  # unknown data, or a date that the tool will refuse
+			return args
+		if tool not in OPEN_SERIES or step == 'daily' or chosen:
+			return args
+	if tool in OPEN_SERIES and step == 'annual':
+		season = services.season_used(args.get('variable'), args.get('sensor'), args.get('season'))
+		whole = last_whole(args, season, now) if season or cloud else None
+		if whole and season:
+			begun = [a for _, a, _ in composite.windows((start, max(end, whole)), season) if a.isoformat() > whole]
+			return {**args, 'end': whole} if end < whole or begun else args
+		if cloud:
+			return {**args, 'end': whole} if whole and end < whole else args
+	if cloud and end >= (now.replace(day=1) - dt.timedelta(days=1)).isoformat():  # its months are whole
+		return args
+	return {**args, 'end': today} if end < today else args
+
+
+def end_note(args, asked):
+	"""What the model gets when open_end gives its call (ARGS) another end than it ASKED for: it would tell its own."""
+	return (f" Its period ends on {args['end']}, not on {asked} as you asked: MonitorEO takes a period without an end up to the last "
+	        'complete season or year, or up to today. Say the years that it covers and, if the user did ask for another end, '
+	        'say that this one is not theirs.')
 
 
 def metric_of(a, default):
@@ -2551,6 +2620,7 @@ class Assistant:
 		self.interrupted = False  # whether the user stopped the last answer (the model is told with the next message)
 		self.quota_warned = set()  # the warnings of restricted mode of Earth Engine shown in this conversation (run_tool)
 		self.quota_note = None  # one of them for the model, with the answer of the tool that brought it (_tool_message)
+		self.end_note = ''  # and the end that open_end gave to the call (run_tool)
 		self.report_choice = None  # what the user asked in the chat for the report (report_contents); None: everything
 		self.held, self.holding, self.round = [], False, 0  # the errors that the model may correct (see chat and run_tool)
 
@@ -2941,8 +3011,10 @@ class Assistant:
 			if name == 'find_protected_areas' and args.get('text'):
 				args['text'] = search_name(args['text'])
 			args = self.with_layer(args)
-			if name in RESULTS + TOLD + TASKS and not self.cloud():
-				args = open_end(args, self.said())
+			if name in RESULTS + TOLD + TASKS:
+				asked = args.get('end')
+				args = open_end(args, self.said(), tool=name, cloud=self.cloud())
+				self.end_note = end_note(args, asked) if args.get('end') != asked else ''
 			region = args.get('region', args.get('area'))  # area: download_variables
 			if region is not None and name in RESULTS + TOLD + TASKS:  # badly written ({"boxes": null}): the model corrects
 				try:  # it, before its title is made and before the user sees «Computing»
@@ -4320,9 +4392,11 @@ class Assistant:
 
 	def _tool_message(self, name, text):
 		"""Give the model the answer TEXT of its call of the tool NAME, with the warning of restricted mode of Earth
-		Engine that the call brought (quota_note, see run_tool), and keep it in the log."""
+		Engine that the call brought (quota_note, see run_tool) and the end that its period got (end_note), and keep it in
+		the log."""
 		quota, self.quota_note = self.quota_note, None
-		text += quota_text(quota) if quota else ''
+		ended, self.end_note = getattr(self, 'end_note', ''), ''
+		text += ('' if str(text).startswith('Error') else ended) + (quota_text(quota) if quota else '')
 		if name not in ('manual', 'read_document'):  # texts of others, as they are
 			text = in_page(text, self.page_lang(), quoted=True)
 		self.messages.append({'role': 'tool', 'tool_name': name, 'content': text,

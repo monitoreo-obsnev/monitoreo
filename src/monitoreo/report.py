@@ -1259,6 +1259,7 @@ def short_where(where, exclude_landcover=None, lang='en'):
 	where_text for the whole of them); '' without conditions. The two ends of a variable given apart are one range."""
 	from . import categorical, control, landcover
 	es = lang == 'es'
+	number = number_es if es else str  # in Spanish, 2,400 m would be 2.4 m
 	parts, ranges = [], {}
 	for c in [where] if isinstance(where, dict) else where or []:
 		if not isinstance(c, dict):
@@ -1295,9 +1296,8 @@ def short_where(where, exclude_landcover=None, lang='en'):
 		how = [] if metric in (None, 'mean', e.get('metric')) else [str(metric)]
 		how += [f"{c['period'][0]} / {c['period'][1]}"] if c.get('period') and not e.get('static') else []
 		name = f"{c.get('variable')}" + (f" ({', '.join(how)})" if how else '')
-		lo, hi = c.get('min'), c.get('max')
-		limits = f"{_num(lo)} {'a' if es else 'to'} {_num(hi)}" if None not in (lo, hi) else \
-			f'≥ {_num(lo)}' if lo is not None else f'≤ {_num(hi)}'
+		lo, hi = (v if v is None else number(_num(v)) for v in (c.get('min'), c.get('max')))
+		limits = f"{lo} {'a' if es else 'to'} {hi}" if None not in (lo, hi) else f'≥ {lo}' if lo is not None else f'≤ {hi}'
 		out.append(f'{name} {limits}' + (f' {unit}' if unit else ''))
 	if exclude_landcover:
 		out.append(f"{'sin' if es else 'without'} ESA WorldCover {', '.join(map(str, _codes(exclude_landcover)))}")
@@ -1873,6 +1873,15 @@ def _num(v, digits=4):
 	if isinstance(v, float):
 		return '0' if v == 0 else f'{v:.{digits}g}'
 	return str(v)
+
+
+def number_es(text):
+	"""A number of _num (1,234 or 0.1234) as written in Spanish: 1234 with a thin space from 10 000 on, 0,1234."""
+	whole, point, decimals = text.replace(',', '').partition('.')
+	digits = whole.lstrip('+-−')
+	if len(digits) > 4 and digits.isdigit():
+		whole = whole[:len(whole) - len(digits)] + f'{int(digits):,}'.replace(',', '\u202f')
+	return whole + (',' + decimals if point else '')
 
 
 def _coord(v):
