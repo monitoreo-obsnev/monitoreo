@@ -415,6 +415,9 @@ def share(col, every, start, end, days=None):
 	return seen.updateMask(seen.gt(0)).divide(of).toFloat().rename('value')
 
 
+_snow_days = days  # by this name in reduce_span, whose argument days hides the function
+
+
 def reduce_span(col, metric, start, end, bands=('value',), mosaic=None, days=None):
 	"""Image of the images of COL between START and END (dates or 'YYYY-MM-DD', END excluded) reduced with METRIC (see
 	_reduce), or, for the snow cover days ('days'), their days (see days), and for the snow melt-out day ('melt'),
@@ -425,7 +428,7 @@ def reduce_span(col, metric, start, end, bands=('value',), mosaic=None, days=Non
 	if is_days(metric) or is_melt(metric):
 		if len(tuple(bands)) > 1:
 			raise ValueError(f"the snow {'cover days have' if is_days(metric) else 'melt-out day has'} no true colour")
-		return days(col, start, end) if is_days(metric) else melt(col, start, end)
+		return _snow_days(col, start, end) if is_days(metric) else melt(col, start, end)
 	return _reduce(col.filterDate(_iso(_day(start)), _iso(_day(end))), metric, bands, mosaic)
 
 

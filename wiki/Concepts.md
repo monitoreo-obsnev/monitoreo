@@ -472,7 +472,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
     has no data: snow is rare there and the threshold could not be checked. In shadow, the water flag is ignored: there
     it marks shadow, not water.
   - **Clouds**: the pixels flagged as cloud or with a medium or high cloud confidence (bits 3 and 9 of `QA_PIXEL`) are
-    removed; cloud shadows are kept. Only scenes with less than 80 % of clouds are used.
+    removed, and so are the clouds missed whose visible bands are saturated (see [Per-pixel filters](#per-pixel-filters)); cloud
+    shadows are kept. Only scenes with less than 80 % of clouds are used.
   - **With MODIS** (Terra MOD10A1 since 2000, Aqua MYD10A1 since July 2002; 500 m, an image a day), from the daily snow
     product: snow if `NDSI_Snow_Cover` ≥ 35 (an NDSI of 0.35, the same threshold) and no snow from 0 to 34; clouds,
     water, night and the other fill values (200 to 255) have no data. It has no rule of the shadow: its NDSI comes from
@@ -2231,6 +2232,22 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   four; in Picos, because of the pixels lost, as on the same pixels both gave 0.009. With `landsat7: true` the steps with images
   of both groups do not count for the warning, so it has fewer to compare. The maps have no such warning, as they do not compute the
   coverage of each step.
+- **Saturated pixels** (Landsat, always): over a very bright target a detector reaches its maximum and its value is no longer that of
+  the target. It happens above all in Landsat 5 and 7, whose detectors have 8 bits, and the band `QA_RADSAT` of the product says
+  it, band by band. The quality band of the clouds, `QA_PIXEL`, does not, and it takes for clear some thick clouds. For example, on 5 April
+  2002 it says that the whole of Monfragüe is clear, with an NDVI of −0.16: the mean NDVI of that spring was 0.415 (0.54
+  without them). MonitorEO removes:
+  - **the clouds missed**, with the filter of clouds and for every variable: a visible band saturated, bright in the green and the
+    near infrared (a mean above 0.55), and without the NDSI of the snow (below 0.35). Snow saturates the visible bands too, but it is
+    dark in the shortwave infrared, and clouds are not ([Dozier, 1989](https://doi.org/10.1016/0034-4257(89)90101-6)), so it stays;
+  - **the values without a meaning**, whatever the filters: a band of the formula saturated, or with a reflectance above 1. Not in the
+    NDSI, the SCF, the SCD, the SMOD and the albedo, where the saturated pixels are the snow itself: over 2,000 m in Sierra
+    Nevada it would lower the mean albedo of the winters from 0.66 to 0.31.
+
+  The value 0.55 is of MonitorEO, chosen on six cloudy scenes of Spain and the greenhouses of El Ejido, whose plastic also saturates
+  the blue band; it has not been validated elsewhere. It has a cost over surfaces as bright as clouds (greenhouses, bright sand, salt), which lose some
+  of their observations of Landsat 5 and 7, and it does not see thin clouds or those that do not saturate. The `README` of the
+  results says it among the discarded pixels.
 - **Snow by its NDSI** (`snow_ndsi`, off by default): with the snow filter on, each image of Sentinel-2 and Landsat
   also loses the pixels whose NDSI (green and shortwave infrared,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) is that number or more, e.g. 0.4: the patches and

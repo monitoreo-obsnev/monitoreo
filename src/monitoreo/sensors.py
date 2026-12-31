@@ -53,6 +53,11 @@ LANDSAT_57 = {'SR_B1': 'blue', 'SR_B2': 'green', 'SR_B3': 'red', 'SR_B4': 'nir',
               'ST_B6': 'st', 'QA_PIXEL': 'QA_PIXEL'}
 LANDSAT_89 = {'SR_B2': 'blue', 'SR_B3': 'green', 'SR_B4': 'red', 'SR_B5': 'nir', 'SR_B6': 'swir1', 'SR_B7': 'swir2',
               'ST_B10': 'st', 'QA_PIXEL': 'QA_PIXEL', 'SR_QA_AEROSOL': 'SR_QA_AEROSOL'}
+# The bit of QA_RADSAT of each band (1: the detector reached its maximum): Landsat 5 and 7 (the surface temperature of
+# Landsat 7 comes from the low gain of its band 6, bit 5, not from the high one, bit 8), and Landsat 8 and 9 (no bit for
+# their thermal band)
+RADSAT_57 = {'blue': 0, 'green': 1, 'red': 2, 'nir': 3, 'swir1': 4, 'st': 5, 'swir2': 6}
+RADSAT_89 = {'blue': 1, 'green': 2, 'red': 3, 'nir': 4, 'swir1': 5, 'swir2': 6}
 LANDSAT = [  # collection, bands, last date
 	('LANDSAT/LT05/C02/T1_L2', LANDSAT_57, None),
 	('LANDSAT/LE07/C02/T1_L2', LANDSAT_57, '2003-06-01'),
@@ -319,6 +324,24 @@ DUPLICATED = [('2003-04', '2003-12'), ('2004-02', '2004-02'), ('2008-01', '2008-
               ('2023-08', '2023-08')]
 POLAR_TILES = {'v00_': (80, 90), 'v17_': (-90, -80)}  # {the tiles, in the system:index: their latitudes}
 LANDSAT_SR = (2.75e-05, -0.2)  # scale and offset of the surface reflectance of Landsat Collection 2 Level-2
+# The saturated pixels of Landsat (see saturated). A detector of TM and ETM+ (8 bits) that reaches its maximum over a bright
+# target gives a value that is not that of the target, and the surface reflectance of many of them is 1.6, the end of its
+# range. QA_PIXEL does not say it, and it takes for clear some thick clouds whose visible bands are saturated: in
+# LT05_202032_20020405 all of Monfragüe was clear, with an NDVI of -0.16 and 44 °C (20 °C the day before, Landsat 7), and
+# the NDVI of that spring was 0.415 (0.494 without the scene). Two rules, checked in Google Earth Engine on 2026-12-31:
+#   - missed clouds, for every variable, with the filter of clouds: a visible band saturated, a mean of the green and the
+#     NIR above 'bright', and an NDSI below that of the snow (SCF['ndsi']). Snow also saturates the visible bands, but it
+#     is dark in the SWIR1, and clouds are not (Dozier 1989, https://doi.org/10.1016/0034-4257(89)90101-6), so it stays;
+#   - values without a meaning, always: a band of the formula saturated, or a surface reflectance above 1 ('max', raw,
+#     the end of the valid range of USGS). Not for the variables of KEEP_SATURATED, the snow and the albedo: there the
+#     saturated pixels are the snow itself. Over 2,000 m in Sierra Nevada, December to April of 2004 to 2009, this rule
+#     would lower the mean albedo from 0.66 to 0.31 and the share of snow from 80 to 76 %.
+# 'bright' is of MonitorEO, chosen among a few values on six cloudy scenes and one area, not fitted nor validated apart: it
+# takes 54 to 96 % of the saturated pixels of those scenes (86 % of LT05_202032_20020405) and 3 to 16 % of those of the
+# greenhouses of El Ejido, whose plastic also saturates the blue or the red band. Without it (0), the mean albedo of El Ejido in 2005 to 2007
+# went from 0.282 to 0.266; with it, to 0.279. Clouds with less than that stay, as those that do not saturate.
+SATURATED = {'visible': ('blue', 'green', 'red'), 'max': 43636, 'bright': 0.55}
+KEEP_SATURATED = {'NDSI', 'SCF', 'SCD', 'SMOD', 'ALBEDO'}
 # Landsat 7 after the failure of its scan line corrector (2003-05-31; quality {'landsat7': True}): its images until
 # the end of its collection, each with about 22 % of its pixels without data, in stripes that widen towards the edges
 # of the scene; they add images to every year from 2003 to 2024 and fill the gap between Landsat 5 (until 2012-05-05)
@@ -1037,6 +1060,7 @@ def quality_mask(img, entry, quality):
 				masks.append(scl.remap(classes, [0] * len(classes), 1))
 	elif sensor == 'Landsat':
 		qa = img.select('QA_PIXEL')
+		masks.append(img.select('saturated').eq(0))  # see saturated
 		if on['clouds']:
 			masks.append(bits(qa, 1, 4).eq(0))  # dilated cloud, cirrus, cloud, cloud shadow
 		if on['snow']:
@@ -1186,6 +1210,36 @@ def water_only_mask(entry, img):
 	return img.select(green).gt(img.select(nir))
 
 
+def saturated(img, aliases, entry, quality):
+	"""IMG (an image of a Landsat collection, with its own band names; ALIASES, {band: name in the formulas}) with the band
+	saturated: 1 in the pixels that the variable of ENTRY cannot use with QUALITY because a detector was saturated (see
+	SATURATED), 0 in the others. From the values of the product, before harmonize changes them."""
+	bit = RADSAT_57 if aliases is LANDSAT_57 else RADSAT_89
+	band = {name: b for b, name in aliases.items()}
+	radsat = img.select('QA_RADSAT')
+
+	def any_of(names):
+		return radsat.bitwiseAnd(sum(1 << bit[n] for n in names if n in bit)).neq(0)
+
+	out = ee.Image(0)
+	if filters(entry, quality)['clouds']:  # the clouds that QA_PIXEL misses: bright in the visible and in the SWIR1
+		scale, offset = LANDSAT_SR
+		green, swir1 = (img.select(band[n]).multiply(scale).add(offset) for n in ('green', 'swir1'))
+		# NDSI < SCF['ndsi'], without a division nor the pixels that normalizedDifference masks (a reflectance below 0)
+		not_snow = green.multiply(1 - SCF['ndsi']).lt(swir1.multiply(1 + SCF['ndsi']))
+		nir = img.select(band['nir']).multiply(scale).add(offset)
+		bright = green.add(nir).gt(2 * SATURATED['bright'])
+		out = out.Or(any_of(SATURATED['visible']).And(not_snow).And(bright))
+	if entry.get('index') not in KEEP_SATURATED:
+		kind, bands = parse_formula(entry)
+		used = sorted(set(bands if kind == 'nd' else bands.values()))
+		out = out.Or(any_of(used))
+		for n in used:
+			if n in REFLECTANCE['Landsat']:
+				out = out.Or(img.select(band[n]).gt(SATURATED['max']))
+	return img.addBands(out.toUint8().rename('saturated'))
+
+
 def raw_collection(entry, region, start, end, quality):
 	"""Images of the collection of ENTRY over REGION between START and END (excluded), with the band names of the
 	formulas, filtered by the scene cloud cover if asked (and, for the SCF, with its scene filter and the TOA
@@ -1219,7 +1273,10 @@ def raw_collection(entry, region, start, end, quality):
 				c = c.filter(ee.Filter.Or(*[ee.Filter.date(a, z) for a, z in spans]))
 			if scf:
 				c = c.filter(ee.Filter.lt('CLOUD_COVER', SCF['scene_clouds']))
-			c = c.select(list(aliases), list(aliases.values()))
+			own = [] if is_cf(entry) else ['saturated']  # the cloud frequency reads only QA_PIXEL
+			if own:
+				c = c.map(lambda i: saturated(ee.Image(i), aliases, entry, quality))
+			c = c.select(list(aliases) + own, list(aliases.values()) + own)
 			if harm and col_id in HARMONIZE_OF:  # Landsat 5 and 7 as Landsat 8 and 9
 				c = _harmonized(c, HARMONIZE_OF[col_id])
 			if 'SR_QA_AEROSOL' not in aliases:  # Landsat 5 and 7 have no aerosol QA: nothing is removed
@@ -1343,7 +1400,7 @@ def scf_collection(entry, region, start, end, quality, resample=None, rgb=False)
 			azimuth = ee.Number(img.get('SUN_AZIMUTH'))
 			zenith = ee.Number(90).subtract(ee.Number(img.get('SUN_ELEVATION')))
 			qa = img.select('QA_PIXEL')
-			clear = bits(qa, 3).eq(0).And(bits(qa, 9).eq(0))
+			clear = bits(qa, 3).eq(0).And(bits(qa, 9).eq(0)).And(img.select('saturated').eq(0))
 			dry = bits(qa, 7).eq(0)
 		lit = ee.Terrain.hillShadow(dem, azimuth, zenith, SCF['shadow_reach'], True)
 		shade = lit.Not()

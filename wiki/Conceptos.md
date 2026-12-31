@@ -484,7 +484,8 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
     de 1500 m**, un píxel en sombra queda sin dato: allí casi nunca hay nieve y el umbral no se pudo comprobar. En
     sombra no se hace caso de la marca de agua: allí marca sombra, no agua.
   - **Nubes**: se quitan los píxeles marcados como nube o con confianza de nube media o alta (bits 3 y 9 de
-    `QA_PIXEL`); las sombras de las nubes no se quitan. Solo se usan las escenas con menos de un 80 % de nubes.
+    `QA_PIXEL`), y las nubes no detectadas cuyas bandas visibles están saturadas (ver [Filtros por píxel](#filtros-por-píxel)); las
+    sombras de las nubes no se quitan. Solo se usan las escenas con menos de un 80 % de nubes.
   - **Con MODIS** (Terra MOD10A1 desde 2000, Aqua MYD10A1 desde julio de 2002; 500 m, una imagen al día), del producto
     diario de nieve: nieve si `NDSI_Snow_Cover` ≥ 35 (un NDSI de 0,35, el mismo umbral) y sin nieve de 0 a 34; las
     nubes, el agua, la noche y los demás valores de relleno (200 a 255) quedan sin dato. No tiene regla de sombra: su
@@ -2274,6 +2275,23 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   cuatro; en Picos, por los píxeles perdidos, porque en los mismos píxeles los dos daban 0,009. Con `landsat7: true` los pasos con
   imágenes de los dos grupos no cuentan para el aviso, así que tiene menos que comparar. Los mapas no tienen este aviso, porque no
   calculan la cobertura de cada paso.
+- **Píxeles saturados** (Landsat, siempre): sobre una superficie muy brillante un detector llega a su máximo y su valor deja de ser el
+  de la superficie. Pasa sobre todo en Landsat 5 y 7, cuyos detectores son de 8 bits, y la banda `QA_RADSAT` del producto lo
+  dice, banda a banda. La banda de calidad de las nubes, `QA_PIXEL`, no lo dice, y da por despejadas algunas nubes espesas. Por ejemplo,
+  el 5 de abril de 2002 dice que todo Monfragüe está despejado, con un NDVI de −0,16: el NDVI medio de esa primavera era 0,415
+  (0,54 sin ellas). MonitorEO quita:
+  - **las nubes no detectadas**, con el filtro de nubes y en todas las variables: una banda visible saturada, brillante en el verde y el
+    infrarrojo cercano (una media mayor que 0,55) y sin el NDSI de la nieve (menor que 0,35). La nieve también satura las bandas visibles,
+    pero es oscura en el infrarrojo de onda corta, y las nubes no ([Dozier, 1989](https://doi.org/10.1016/0034-4257(89)90101-6)), así
+    que se conserva;
+  - **los valores sin sentido**, sean cuales sean los filtros: una banda de la fórmula saturada o con una reflectancia mayor que 1. No en
+    el NDSI, la SCF, el SCD, el SMOD ni el albedo, donde los píxeles saturados son la propia nieve: por encima de 2000 m en Sierra
+    Nevada bajaría el albedo medio de los inviernos de 0,66 a 0,31.
+
+  El valor 0,55 es de MonitorEO, elegido con seis escenas nubosas de España y los invernaderos de El Ejido, cuyo plástico también satura la
+  banda azul; no se ha validado en otros sitios. Tiene un coste en las superficies tan brillantes como las nubes (invernaderos, arena clara, sal),
+  que pierden algunas de sus observaciones de Landsat 5 y 7, y no ve las nubes finas ni las que no saturan. El `README` de los
+  resultados lo dice entre los píxeles descartados.
 - **Nieve por su NDSI** (`snow_ndsi`, desactivado por defecto): con el filtro de nieve activado, cada imagen de
   Sentinel-2 y Landsat pierde además los píxeles cuyo NDSI (verde e infrarrojo de onda corta,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) es ese número o más, p. ej. 0,4: los restos y

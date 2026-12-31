@@ -1815,6 +1815,9 @@ def _discarded(entry, quality):
 	zenith = sensors.view_zenith_of(e, q)
 	if zenith is not None:  # the daily surface reflectance of MODIS: the pixels seen far from the nadir
 		names.append(f'view zenith angle over {zenith:g}°')
+	if e['sensor'] == 'Landsat' and not sensors.is_cf(e) and (on['clouds'] or e['index'] not in sensors.KEEP_SATURATED):
+		names.append('saturated pixels (QA_RADSAT)' if e['index'] not in sensors.KEEP_SATURATED else
+		             'saturated pixels that are not snow (QA_RADSAT)')
 	if sensors.permanent_water_of(e, q):  # the permanent water instead of the flags of each image
 		w = sensors.PERMANENT_WATER
 		names = [f"permanent water (JRC Global Surface Water, water in at least {w['min']} % of the observations)"

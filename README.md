@@ -97,7 +97,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The variables of Landsat no longer use saturated pixels, some of them thick clouds that the quality band takes for clear. **It changes results**, above all with Landsat 5 and 7: the NDVI of the spring of 2002 in Monfragüe was 0.415, the strongest negative anomaly (z = -2.8), and is 0.54 (z = -0.8). As the reference changes too, so do the z of the other years. Bright snow, which also saturates, stays in the NDSI, the SCF, the SCD, the SMOD and the albedo. The cloud frequency does not change.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin** (fix): The time series, the trends and the animations of the snow cover days (SCD) no longer fail with "'NoneType' object is not callable".
 - **Earth Engine app** (fix): A protected area, administrative unit or sea chosen before can be chosen again in its list after another kind of region, or after its loading failed: the list kept it chosen and nothing happened.
+- **Field app**: Version 0.5.18, with the changes above.
 
 ### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.
