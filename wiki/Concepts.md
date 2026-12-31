@@ -1679,7 +1679,8 @@ With any of them, `within` keeps only its part inside another region
 ([A region within another](#a-region-within-another-within)).
 
 - **Several polygons give several time series**: one per protected area, ecoregion, biome or feature, with its name
-  (from `name_field`, or from the field `name` or `NAME`).
+  (from `name_field`, or from the field `name` or `NAME`, the same for a GeoJSON, a vector file, a WFS, a file on the
+  web and a layer of QGIS or R). Without that field, or without a value in it, their number.
 - **The name of a rectangle or a point** is `bbox` or `point` in the tables, the charts and the files. Give it its own
   with `name`: `{'bbox': [-3.77, 40.405, -3.72, 40.435], 'name': 'Casa de Campo'}` (in R, `mo_bbox(..., name = "Casa de
   Campo")`).

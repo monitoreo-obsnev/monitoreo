@@ -36,6 +36,9 @@ Regions are written as JSON between single quotes (see [Concepts](Concepts#regio
 `'{"wdpa_id": 389012}'`, `'{"bbox": [-6.6, 36.8, -6.2, 37.2], "name": "Doñana"}'`, `'{"file": "zonas.gpkg", "name_field": "nombre"}'`. Several
 rectangles, with their names, are `'{"boxes": {"Casa de Campo": [-3.77, 40.405, -3.72, 40.435], "Coca": [-4.55, 41.2,
 -4.5, 41.24]}}'`: the tables have a row or a series for each one.
+A vector file can also be given by its path, without JSON: `--region lava.geojson` is `'{"file": "lava.geojson"}'`, and
+so in `--within`, `--exclude`, `--offset-region` and the options of the control ring. Its polygons have the names of their
+field `name` (or `NAME`); for another field, write the JSON with `"name_field"`.
 A biome of RESOLVE 2017 is `'{"biome_id": 12}'` (from 1 to 14, or 99, Rock and Ice; `monitoreo classes BIOME` lists
 them) or `'{"biome_at": [-3.3, 37.1]}'`, that of a point ([Concepts](Concepts#biomes)), and any region takes
 `"within"`, another region, to keep only its part inside it ([Concepts](Concepts#a-region-within-another-within)): the

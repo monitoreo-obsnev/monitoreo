@@ -1075,7 +1075,7 @@ mo_recipes <- function(name = NULL) {
 #' @param name the name of the box or of the point in the tables, the charts and the files (default "bbox", "point").
 #' @param ... for \code{mo_boxes()}: the boxes, each \code{c(west, south, east, north)} in degrees with its name.
 #' @param geojson a GeoJSON geometry, Feature or FeatureCollection (text or a list).
-#' @param name_field property of the GeoJSON features with their names.
+#' @param name_field property of the GeoJSON features with their names (default: \code{name}, or \code{NAME}).
 #' @param within another region (e.g. \code{mo_country("ESP")}): only the part of the biome inside it.
 #' @param upstream for \code{mo_basin()}: each watershed with every basin upstream of it (the whole watershed). Its
 #'   outlet is that of the basin of HydroBASINS, not the point: for the watershed of a gauge, use level 12 or a
@@ -1246,7 +1246,7 @@ mo_geojson <- function(geojson, name_field = NULL) {
 #' @param layer name of the layer (the typeName of the WFS, as its GetCapabilities lists them).
 #' @param cql_filter condition sent to the WFS (CQL, as GeoServer understands it), e.g. \code{"AreaHaSIG > 10000"}.
 #' @param filter condition on the fields of the features (OGR SQL), applied after downloading them.
-#' @param name_field the field that names the features.
+#' @param name_field the field that names the features (default: their field \code{name}, or \code{NAME}).
 #' @param dissolve all the features as one.
 #' @return A region (a list) for the other functions.
 #' @references San-Miguel-Ayanz, J., Schulte, E., Schmuck, G., Camia, A., Strobl, P., Liberta, G., et al. (2012).
@@ -1319,10 +1319,18 @@ mo_burnt_areas <- function(region = NULL, country = NULL, start = NULL, end = NU
   cited(rows_df(rows), refs)
 }
 
+# The column that names the features when none is given: name, or NAME, or the same word in another case (as
+# areas.names_field of Python); NULL without one.
+names_column <- function(columns) {
+  found <- c(intersect(c("name", "NAME"), columns), columns[tolower(columns) == "name"])
+  if (length(found)) found[[1]] else NULL
+}
+
 #' A region from an sf object
 #'
 #' @param x an sf object of polygons, in any CRS.
-#' @param name the column with the names of its features (default: their numbers).
+#' @param name the column with the names of its features (default: their column \code{name}, or \code{NAME}; without it,
+#'   their numbers).
 #' @return A region (see \link{regions}).
 #' @examples
 #' \dontrun{
@@ -1332,6 +1340,7 @@ mo_burnt_areas <- function(region = NULL, country = NULL, start = NULL, end = NU
 #' @export
 mo_sf <- function(x, name = NULL) {
   x <- sf::st_transform(sf::st_zm(x), 4326)
+  if (is.null(name)) name <- names_column(names(x))
   x$name <- if (is.null(name)) as.character(seq_len(nrow(x))) else as.character(x[[name]])
   path <- tempfile(fileext = ".geojson")
   sf::st_write(x["name"], path, quiet = TRUE)

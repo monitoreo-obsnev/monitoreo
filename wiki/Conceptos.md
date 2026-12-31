@@ -1706,7 +1706,8 @@ Con cualquiera de ellas, `within` deja solo su parte dentro de otra región
 ([Una región dentro de otra](#una-región-dentro-de-otra-within)).
 
 - **Varios polígonos dan varias series**: una por área protegida, ecorregión, bioma o entidad, con su nombre (de
-  `name_field`, o del campo `name` o `NAME`).
+  `name_field`, o del campo `name` o `NAME`, igual en un GeoJSON, un fichero vectorial, un WFS, un fichero de la web y
+  una capa de QGIS o de R). Sin ese campo, o sin valor en él, su número.
 - **El nombre de un rectángulo o de un punto** es `bbox` o `point` en las tablas, las gráficas y los ficheros. Dale el
   suyo con `name`: `{'bbox': [-3.77, 40.405, -3.72, 40.435], 'name': 'Casa de Campo'}` (en R, `mo_bbox(..., name =
   "Casa de Campo")`).

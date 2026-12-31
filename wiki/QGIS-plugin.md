@@ -113,7 +113,7 @@ In **Region** there are these options:
 
 | Option | What it uses |
 |---|---|
-| **Layer (selected features or all)** | A polygon layer of the project: the selected features or, if there are none, all of them. **Name** is the field with the name of each polygon; each one gives its own series. |
+| **Layer (selected features or all)** | A polygon layer of the project: the selected features or, if there are none, all of them. **Name** is the field with the name of each polygon (the field `name`, or `NAME`, is chosen by itself; empty, their numbers); each one gives its own series. |
 | **Map extent** | The rectangle you see on the map |
 | **Protected area (WDPA)** | Type part of the name, click **Search** and choose the area in **Area**, with or without accents (when no name has the text, the closest ones come, after some seconds); with **Ramsar only**, only the Ramsar sites |
 | **Administrative unit** | Type part of the name, choose **Level 1** (regions, states...) or **Level 2** (provinces, districts, municipalities...) of FAO GAUL 2025 and, if you like, the country (ISO3), or **Level 3 · Municipalities (Spain)** (the [municipalities of Spain](Concepts#municipalities-of-spain) of the IGN: their name, with or without accents, or their code of the INE; found at once, without Earth Engine), click **Search** and choose it in **Unit**. With several units (e.g. to compare two municipalities), click **Add** with each one chosen, searching again between them: the region is those listed under **Unit**, all of one level, each with its row in the tables and its line in the charts; **Clear** empties the list. The Earth Engine app opens the parameters of one unit only |
