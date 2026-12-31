@@ -148,11 +148,49 @@ def test_the_steps_that_are_not_whole():
 
 def test_a_change_that_the_clouds_could_turn_round():
 	row = lambda ha, hidden: {'ha': ha, 'no_data_ha': hidden}  # noqa: E731
-	assert classes.change(row(300, 0), row(200, 20)) == {'ha': -100, 'percent': pytest.approx(-100 / 3), 'unsure': False}
+	assert classes.change(row(300, 0), row(200, 20)) == {'ha': -100, 'percent': pytest.approx(-100 / 3), 'unsure': False,
+	                                                     'small_base': False}
 	assert classes.change(row(300, 0), row(200, 150))['unsure']  # the 150 ha not seen could all be water
 	assert classes.change(row(300, 160), row(200, 150))['unsure']  # also where every step lacks the same: it may be the clouds
 	assert classes.change(row(200, 150), row(300, 0))['unsure'] and not classes.change(row(200, 0), row(300, 150))['unsure']
 	assert classes.change(row(0, 0), row(5, 0))['percent'] is None  # from 0: the hectares, not a percent
+
+
+def test_no_percent_from_a_base_close_to_zero():
+	"""«+57654.0% from the lowest», from 16.1 to 9,324.8 ha: the hectares instead, and the raw percent stays in the answer."""
+	def row(ha, day='2020', area=11472.0, hidden=0.0):
+		return {'region': 'a', 'class': 1, 'label': '0.6 or more', 'date': f'{day}-07-15', 'ha': ha, 'percent': 100 * ha / (area - hidden),
+		        'coverage': 1 - hidden / area, 'no_data_ha': hidden}
+	c = classes.change(row(16.1), row(9324.8))
+	assert c['small_base'] and c['percent'] == pytest.approx(57818, abs=1) and classes.change_text(c) == '+9,308.7 ha'
+	assert classes.change(row(114), row(100))['small_base'] and not classes.change(row(116), row(100))['small_base']  # 1 % of 11,472
+	assert classes.change(row(60, hidden=6000.0), row(100))['small_base']  # 1.1 % of what is seen, 0.5 % of the region
+	assert classes.change(row(800), row(9000))['small_base'] and not classes.change(row(900), row(9000))['small_base']  # 1,025 and 900 %
+	assert classes.change(row(0), row(5))['small_base'] and classes.change(row(0), row(5))['percent'] is None
+	text = classes.summary_text(classes.summary([row(9102.0, '2010'), row(16.1, '2012'), row(9324.8, '2014')], 'annual')[0])
+	assert '[-99.8% from the first]' in text and '[+9,308.7 ha from the lowest]' in text and '57' not in text.split('last')[1]
+
+
+def test_why_a_step_is_empty():
+	legend = [(c, label, {}) for c, label, _, _ in classes.break_classes([0])]
+	steps = [(f'{y}-07-15', f'{y}-09-01') for y in (2011, 2012, 2013)]
+	none, some = {0: 0.0, 1: 0.0, classes.NO_DATA: 10.0}, {0: 6.0, 1: 4.0}
+	season = ['07-15', '08-31']
+	rows = classes.step_rows(steps, [[('a', some), ('b', none)], [('a', none), ('b', none)], [('a', some), ('b', some)]], legend,
+	                         {'2011-07-15': 5, '2012-07-15': 0, '2013-07-15': 4})
+	items = classes.empty_steps(rows, 'annual', season, {'2012-07-15'})
+	assert [(i['region'], i['name'], i['n_images'], i['fill']) for i in items] == [
+		('a', '2012', 0, True), ('b', '2011', 5, False), ('b', '2012', 0, True)]
+	assert classes.empty_text(items, 2, season, '--landsat7-fill') == [
+		'b, 2011: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',  # counted over a and b
+		'2012: no images in the season; --landsat7-fill may fill it']
+	many = [dict(items[0], date=f'{y}-07-15', name=str(y), fill=False) for y in range(1990, 1998)]
+	assert classes.empty_text(many) == ['1990, 1991, 1992, 1993, 1994, 1995 and 2 more: no images']
+	assert classes.empty_text([dict(items[1], region='a')]) == [
+		'2011: no valid pixel in its images (clouds, the pixel filters or the mask)']
+	scene = classes.empty_steps(rows, 'annual', season, (), True)
+	assert classes.empty_text(scene, 2, season)[-1] == '2012: no images in the season that pass the filter of the clouds of the scene'
+	assert classes.empty_steps(rows[:2], 'annual') == [] and classes.empty_text([]) == []
 
 
 def test_a_step_without_data_has_no_hectares():
@@ -172,6 +210,29 @@ def test_the_chart_has_a_panel_per_class_from_0(reservoir, monkeypatch, tmp_path
 	assert res['chart'] and [ax.get_ylim()[0] for ax in figs[0].axes] == [0, 0]
 	words = ' '.join(t.get_text() for t in figs[0].findobj(lambda o: hasattr(o, 'get_text')))
 	assert charts.LOW_AREA_LABEL in ' '.join(words.split())
+
+
+def test_the_empty_year_of_landsat_is_said_under_the_table(reservoir, monkeypatch, capsys):
+	"""2012 has no images of Landsat 5 nor 8: its row was empty, and only a warning far above the table said it."""
+	fake = classes.hectares_steps
+
+	def hectares(*a, **k):
+		out = fake(*a, **k)
+		out[2] = [('extent', {**{c: 0.0 for c in out[2][0][1]}, classes.NO_DATA: 1000.0})]
+		return out
+	monkeypatch.setattr(classes, 'hectares_steps', hectares)
+	monkeypatch.setattr(services.variables, 'step_counts', lambda spec, geom, steps: {a: 0 if a[:4] == '2012' else 6 for a, _ in steps})
+	monkeypatch.setattr(services, 'init', lambda *a, **k: 'project')
+	call = dict(CALL, variable='NDVI', sensor='Landsat', start='2010-01-01', end='2014-12-31')
+	with warnings.catch_warnings():
+		warnings.simplefilter('ignore')
+		assert [(i['name'], i['n_images'], i['fill']) for i in services.area_by_class(**call)['empty_steps']] == [('2012', 0, True)]
+		filled = services.area_by_class(**call, quality={'landsat7': 'fill'})
+		assert not filled['empty_steps'][0]['fill']  # already asked for: not offered again
+		cli.main(['areas', 'NDVI', '--region', json.dumps(REGION), '--sensor', 'Landsat', '--start', '2010-01-01', '--end', '2014-12-31',
+		          '--season', *CALL['season'], '--breaks', '0', '--step', 'annual'])
+	out = capsys.readouterr().out
+	assert out.index('2012  0') < out.index('2012: no images in the season; --landsat7-fill may fill it') < out.index('first ')
 
 
 # the tools ----------------------------------------------------------------------------------------------------------
@@ -278,6 +339,7 @@ process.stdout.write(JSON.stringify({
 	cut: input.cuts.map(function (c) { return mo.cutSteps(c[0], c[1], c[2], c[3], c[4]); }),
 	rows: input.rows.map(function (c) { return mo.stepAreaRows(c.steps, c.by, c.legend, c.images); }),
 	summary: input.rows.map(function (c) { return mo.areaSummary(c.marked, 'annual', c.season); }),
+	empty: input.rows.map(function (c) { return mo.emptySteps(c.marked, c.steps, 'annual', {ref: input.landsat, season: c.season}); }),
 	old: input.versions.map(mo.unusedAreaStep)}));
 """
 
@@ -312,15 +374,21 @@ def test_the_app_has_the_same_rows_and_key_figures():
 		marked = [dict(r, **({'partial': 1} if r['date'] == '2000-10-01' else {}),
 		               **({'low_coverage': 1} if r['date'] == '2004-10-01' else {})) for r in rows]
 		cases.append({'steps': when, 'by': by, 'legend': legend, 'images': images, 'marked': marked, 'season': SNOW, 'want': rows})
+	from monitoreo import catalog
 	versions = ['0.3.173', '0.3.52', '0.4.0', 'dev']
 	run = subprocess.run(['node', '-e', SCRIPT, GEE], capture_output=True, text=True, timeout=60,
-	                     input=json.dumps({'cuts': cuts, 'rows': cases, 'versions': versions}))
+	                     input=json.dumps({'cuts': cuts, 'rows': cases, 'versions': versions,
+	                                       'landsat': catalog.find('NDVI', 'Landsat')['ref']}))
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
 	want = [classes.cut_steps(*c[:4], today=dt.date.fromisoformat(c[4])) for c in cuts]
 	assert _same(want, out['cut']) and any(want)
 	assert _same([c['want'] for c in cases], out['rows'])
 	assert _same([classes.summary(c['marked'], 'annual', SNOW) for c in cases], out['summary'])
+	for c, got in zip(cases, out['empty']):
+		items = classes.empty_steps(c['marked'], 'annual', SNOW)
+		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'],
+		                'several': len({r['region'] for r in c['marked']}) > 1, 'scene': False}]
 	assert out['old'][1] and not out['old'][2] and not out['old'][3]
 
 
@@ -368,6 +436,21 @@ out.texts = last().texts;
 out.charts = find(results, 'Chart').map(function (c) {
 	return {type: c.opts.type, rows: (c.opts.table.rows || c.opts.table).length, options: c.opts.options};
 });
+asked = 0;
+answer = function () {  // from 5 ha of water in the first year to 300; the third one without images
+	asked += 1;
+	if (asked === 1) return water.map(function (w, i) { return i === 2 ? 0 : 6; });
+	var p = {name: 'Map view'};
+	water.forEach(function (w, i) {
+		var h = i === 2 ? 0 : i ? 300 : 5;
+		p['s' + i + 'c0'] = i === 2 ? 0 : 1000 - h;
+		p['s' + i + 'c1'] = h;
+		p['s' + i + 'c2'] = i === 2 ? 1000 : 0;
+	});
+	return {features: [{properties: p}]};
+};
+button('Compute the areas').opts.onClick();
+out.again = last().texts;
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -400,6 +483,9 @@ def test_the_panel_of_the_app():
 	key = next(t for t in out['texts'] if t.startswith('0 or more'))
 	assert '120 ha (2023) [-60 %' in key and '300 ha (2018)' in key and '90' not in key  # not the September half seen
 	assert any('Hollow' in t or 'hollow' in t for t in out['texts']), out['texts']
+	key = next(t for t in out['again'] if t.startswith('0 or more'))
+	assert '[+295 ha from the first]' in key and '%' not in key  # 5 ha of 1000: no percent of them
+	assert '2020: no images in the season' in out['again'], out['again']  # Sentinel-2: nothing about Landsat 7
 	table = next(c for c in out['charts'] if c['type'] == 'Table')
 	assert table['rows'] == 13  # its header and the two classes of the six years
 
@@ -424,7 +510,7 @@ def test_a_white_bar_has_an_edge():
 	from monitoreo import catalog
 	with open(f'{GEE}/ui.js', encoding='utf-8') as f:
 		ui = f.read()
-	assert 'ffffff' in classes.break_colours([500, 1000, 2000, 3000, 4000], catalog.find('ELEVATION', 'Copernicus'))
+	assert 'ffffff' in classes.break_colours([1000, 3500], catalog.find('ELEVATION', 'Copernicus'))
 	code = ui[ui.index('	function barStyle('):]
 	code = code[:code.index('\n	}\n') + 4] + "process.stdout.write(barStyle('#ffffff'));"
 	style = subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60).stdout

@@ -783,7 +783,8 @@ table, a chart and the maps of the first year, the lowest and the last. Below th
 computed by MonitorEO from the table and not by the model: the hectares of those three years and their differences, in
 hectares and in %. A year with few data, or not complete, is not used in that line, which says how many there are.
 
-The hectares depend on the break. For the open water of the NDWI it is 0; ask for the same with 0.1 and with -0.1 to see how
+The hectares depend on the break. For the open water of a reservoir or a lake, with the NDWI, it is 0 (not for flooded crops:
+see [the flooding of the paddies](Concepts#the-flooding-of-the-paddies)); ask for the same with 0.1 and with -0.1 to see how
 much they change. A difference between two years is not a trend, and it does not say its cause.
 
 ### Gradients

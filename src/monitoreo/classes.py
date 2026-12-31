@@ -118,17 +118,34 @@ MIN_CONTRAST = 0.1  # of the ramp, between two neighbouring classes placed by th
 
 
 def _ramp_places(breaks, entry=None):
-	"""The place (0 to 1) of each class of BREAKS on the colour ramp of the catalog ENTRY: the open classes (below the first
-	break, from the last one) at its ends and the others at the middle of their values between the lowest and the highest of
-	the variable (minp and maxp). Where that would leave two classes with almost the same colour (MIN_CONTRAST), as for a
-	range much wider than the breaks (the LST, -90 to 90 °C), or without a range, all of them evenly."""
+	"""The place (0 to 1) of each class of BREAKS on the colour ramp of the catalog ENTRY: the middle of its values between the
+	lowest and the highest of the variable (minp and maxp), which close the open classes (below the first break, from the last
+	one). Not the ends of the ramp for these: an NDVI below 0.3 was the blue of the water, and it is mostly bare soil. Two classes
+	that would have almost the same colour are moved apart to MIN_CONTRAST, all as little as possible (_apart), so that the others
+	keep the colour of their values. Without a range, or with too many classes for it, the middles of as many equal parts."""
 	n = len(breaks) + 1
-	even = [i / (n - 1) for i in range(n)]
+	even = [(i + 0.5) / n for i in range(n)]
 	lo, hi = ((entry or {}).get(k) for k in ('minp', 'maxp'))
 	if not all(isinstance(v, (int, float)) for v in (lo, hi)) or hi <= lo:
 		return even
-	places = [0.0] + [((a + b) / 2 - lo) / (hi - lo) for a, b in zip(breaks, breaks[1:])] + [1.0]
-	return places if all(b - a >= MIN_CONTRAST - 1e-9 for a, b in zip(places, places[1:])) else even
+	ends = [min(lo, breaks[0]), *breaks, max(hi, breaks[-1])]
+	places = [max(0.0, min(1.0, ((a + b) / 2 - lo) / (hi - lo))) for a, b in zip(ends, ends[1:])]
+	return even if (n - 1) * MIN_CONTRAST > 1 else _apart(places)
+
+
+def _apart(places, gap=MIN_CONTRAST):
+	"""The increasing PLACES (0 to 1), each at least GAP over the one before, with the least sum of squares of the moves: an
+	isotonic regression of place - i * GAP (pool adjacent violators), kept from 0 to 1."""
+	blocks = []  # [sum, number] of the classes that move together
+	for i, p in enumerate(places):
+		blocks.append([p - i * gap, 1])
+		while len(blocks) > 1 and blocks[-2][0] / blocks[-2][1] > blocks[-1][0] / blocks[-1][1]:
+			total, k = blocks.pop()
+			blocks[-1][0] += total
+			blocks[-1][1] += k
+	top = 1 - (len(places) - 1) * gap
+	flat = [max(0.0, min(top, total / k)) for total, k in blocks for _ in range(k)]
+	return [f + i * gap for i, f in enumerate(flat)]
 
 
 def break_colours(breaks, entry=None, palette=None):
@@ -300,15 +317,69 @@ def step_rows(steps, by_step, classes, images=None):
 	return sorted(out, key=lambda r: (order[r['region']], r['date']))  # (stable: the classes in their order)
 
 
+SMALL_BASE = 0.01  # of the area of the region: a % of fewer hectares says nothing (0.1 ha to 9,000 ha: +9,000,000 %), a convention
+MAX_PERCENT = 1000  # nor does a bigger change in %
+
+
 def change(a, b):
 	"""The change of the hectares of a class from the step A to B (rows): {ha, percent (of those of A; None if they are 0),
-	unsure}. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
+	unsure, small_base}. Small_base: the hectares of A are less than SMALL_BASE of the area of the region (with data or without),
+	or the change is over MAX_PERCENT, so the texts give it in hectares (change_text); percent is there all the same. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
 	never have data (the sea in a variable of the land) count too, since the hectares do not tell them from the clouds: the region
 	should leave them out."""
 	d = b['ha'] - a['ha']
 	hidden = {k: r.get('no_data_ha') or 0.0 for k, r in (('a', a), ('b', b))}
 	unsure = hidden['a'] >= d if d > 0 else hidden['b'] >= -d if d < 0 else max(hidden.values()) > 0
-	return {'ha': d, 'percent': 100 * d / a['ha'] if a['ha'] else None, 'unsure': bool(unsure)}
+	percent = 100 * d / a['ha'] if a['ha'] else None
+	# the area of the region: the hectares with data (those of the class are PERCENT of them) and those without
+	area = 100 * a['ha'] / a['percent'] + hidden['a'] if a['ha'] and a.get('percent') else None
+	small = percent is None or abs(percent) > MAX_PERCENT or (area is not None and a['ha'] < SMALL_BASE * area)
+	return {'ha': d, 'percent': percent, 'unsure': bool(unsure), 'small_base': bool(small)}
+
+
+def change_text(c):
+	"""The size of the change C (change) in words: «-59.0%», or in hectares from a base close to zero («+9,308.6 ha»)."""
+	return f"{c['ha']:+,.1f} ha" if c['percent'] is None or c.get('small_base') else f"{c['percent']:+.1f}%"
+
+
+def empty_steps(rows, step=None, season=None, fillable=(), scene=False):
+	"""The steps of ROWS (step_rows) without any data: [{region, date, name (composite.step_name), n_images, fill}]. Fill: one of
+	FILLABLE (first days), those that the images of Landsat 7 may fill (coverage.fillable). SCENE: the images are counted after a
+	filter of the clouds of the scene (quality scene_clouds), and the steps say it (scene_clouds: True)."""
+	out = {}
+	for r in rows:
+		if r['ha'] is None:
+			out.setdefault((r['region'], r['date']), {
+				'region': r['region'], 'date': r['date'], 'name': composite.step_name(r['date'], step, season),
+				'n_images': r.get('n_images'), 'fill': r['date'] in fillable, **({'scene_clouds': True} if scene else {})})
+	return list(out.values())
+
+
+MAX_NAMED = 6  # the steps that a line of empty_text names
+
+
+def empty_text(items, n_regions=1, season=None, fill='quality landsat7 "fill"'):
+	"""Why the steps ITEMS (empty_steps) have no hectares, for the lines under the table: [«2012: no images in the season;
+	--landsat7-fill may fill it»], a line for the steps of the same cause and region (without its name if they are N_REGIONS, all
+	of them). FILL: how the tool names the option of Landsat 7. The images are counted over all the regions together, so with
+	several it does not say that one of them has images."""
+	where = {}
+	for i in items:
+		where.setdefault((i['date'], i['name'], not i['n_images'], i['fill']), []).append(i['region'])
+	scene = ' that pass the filter of the clouds of the scene' if any(i.get('scene_clouds') for i in items) else ''
+	groups = {}
+	for (_, name, none, may), regions in sorted(where.items()):
+		groups.setdefault((None if len(regions) >= n_regions else ', '.join(regions), none, may), []).append(name)
+	out = []
+	for (regions, none, may), names in groups.items():
+		more = len(names) - MAX_NAMED
+		why = f"no images{' in the season' if season else ''}{scene}" if none else \
+			'no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)' if n_regions > 1 else \
+			'no valid pixel in its images (clouds, the pixel filters or the mask)' if len(names) == 1 else \
+			'no valid pixel in their images (clouds, the pixel filters or the mask)'
+		out.append((f'{regions}, ' if regions else '') + ', '.join(names[:MAX_NAMED]) + (f' and {more} more' if more > 0 else '')
+		           + f': {why}' + (f"; {fill} may fill {'it' if len(names) == 1 else 'them'}" if may else ''))
+	return out
 
 
 def summary(rows, step=None, season=None):
@@ -342,7 +413,7 @@ def summary(rows, step=None, season=None):
 
 def summary_text(item):
 	"""A line with the key figures of a region and class (ITEM of summary): the first, lowest, highest and last step with their
-	hectares, and the changes in %, those that the pixels without data could turn round said so."""
+	hectares, and the changes in % (in hectares from a base close to zero: change_text), those that the pixels without data could turn round said so."""
 	if not item['first']:
 		return f"{item['region']}, {item['label']}: no step with enough data"
 	of = lambda k: f"{item[k]['ha']:,.1f} ha ({item[k]['name']})"  # noqa: E731
@@ -351,8 +422,7 @@ def summary_text(item):
 		c = (item['changes'] or {}).get(k)
 		if not c or not c['ha']:
 			return ''
-		size = f"{c['percent']:+.1f}%" if c['percent'] is not None else f"{c['ha']:+,.1f} ha"
-		return f' [{size} from the {since}' + (', not sure: the pixels without data could turn it round' if c['unsure'] else '') + ']'
+		return f' [{change_text(c)} from the {since}' + (', not sure: the pixels without data could turn it round' if c['unsure'] else '') + ']'
 	return (f"{item['region']}, {item['label']}: first {of('first')}, lowest {of('lowest')}{by('first_lowest', 'first')}, highest "
 	        f"{of('highest')}, last {of('last')}{by('first_last', 'first')}{by('lowest_last', 'lowest')}")
 

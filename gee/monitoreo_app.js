@@ -24780,8 +24780,10 @@ var MonitorEO = (function () {
 		stat = {mean: 'mean', median: 'median', p50: 'median'}[String(stat || 'mean').trim().toLowerCase()];
 		if (!entry || !darkWater(entry) || !stat || ['std', 'cv', 'count'].indexOf(String(metric)) >= 0) return null;
 		return 'Over a region with water and land, the ' + stat + ' NDWI depends on both: it also changes with the land around the ' +
-			'water, so it does not say how much water there is. For the hectares of water of each period, use Area by class ' +
-			'(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).';
+			'water, so it does not say how much water there is. For the hectares of the open water of a reservoir or a lake in each ' +
+			'period, use Area by class (area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more). Turbid or ' +
+			'very shallow water and flooded crops can stay below 0: for the paddies, use the LSWI in the weeks of the flooding, ' +
+			'without the water filter, together with the NDVI, since green vegetation also has a high LSWI.';
 	}
 
 	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
@@ -25227,15 +25229,34 @@ var MonitorEO = (function () {
 		return false;
 	}
 
-	// classes._ramp_places: the place (0 to 1) of each class of BREAKS on the ramp of the entry E: the open classes at its ends
-	// and the others at the middle of their values between minp and maxp; all of them evenly where two would be almost the same
-	// colour (AREA_CONTRAST), or without a range
+	// classes._ramp_places: the place (0 to 1) of each class of BREAKS on the ramp of the entry E: the middle of its values
+	// between minp and maxp, which close the open classes; those with almost the same colour are moved apart to AREA_CONTRAST
+	// (apart); without a range, or with too many classes, the middles of as many equal parts of the ramp
 	function rampPlaces(breaks, e) {
 		var n = breaks.length + 1, even = [], lo = (e || {}).minp, hi = (e || {}).maxp;
-		for (var i = 0; i < n; i++) even.push(i / (n - 1));
+		for (var i = 0; i < n; i++) even.push((i + 0.5) / n);
 		if (typeof lo !== 'number' || typeof hi !== 'number' || hi <= lo) return even;
-		var places = [0].concat(breaks.slice(1).map(function (b, j) { return ((breaks[j] + b) / 2 - lo) / (hi - lo); }), [1]);
-		return places.slice(1).every(function (p, j) { return p - places[j] >= AREA_CONTRAST - 1e-9; }) ? places : even;
+		var ends = [Math.min(lo, breaks[0])].concat(breaks, [Math.max(hi, breaks[n - 2])]);
+		var places = ends.slice(1).map(function (b, j) {
+			return Math.max(0, Math.min(1, ((ends[j] + b) / 2 - lo) / (hi - lo)));
+		});
+		return (n - 1) * AREA_CONTRAST > 1 ? even : apart(places, AREA_CONTRAST);
+	}
+	// classes._apart: the increasing PLACES, each at least GAP over the one before, moved as little as possible (isotonic regression)
+	function apart(places, gap) {
+		var blocks = [], flat = [], top = 1 - (places.length - 1) * gap;
+		places.forEach(function (p, i) {
+			blocks.push([p - i * gap, 1]);
+			for (var k = blocks.length - 1; k > 0 && blocks[k - 1][0] / blocks[k - 1][1] > blocks[k][0] / blocks[k][1]; k--) {
+				var last = blocks.pop();
+				blocks[k - 1][0] += last[0];
+				blocks[k - 1][1] += last[1];
+			}
+		});
+		blocks.forEach(function (b) {
+			for (var j = 0; j < b[1]; j++) flat.push(Math.max(0, Math.min(top, b[0] / b[1])));
+		});
+		return flat.map(function (f, i) { return f + i * gap; });
 	}
 
 	// classes.break_colours: the colour (hex, without #) of each class of BREAKS of the entry E (rampEntry), as its map has them,
@@ -25377,9 +25398,12 @@ var MonitorEO = (function () {
 
 	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
 	// changes between them, without those marked partial or low_coverage
+	// small_base: the hectares of the first one are less than 1 % of the area of the region, or the change is over 1000 %: said in ha
 	function areaChange(a, b) {
 		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return r.no_data_ha || 0; });
-		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
+		var percent = a.ha ? 100 * d / a.ha : null, area = a.ha && a.percent ? 100 * a.ha / a.percent + hidden[0] : null;
+		return {ha: d, percent: percent,
+			small_base: percent === null || Math.abs(percent) > 1000 || (area !== null && a.ha < 0.01 * area),
 			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
 	}
 	function areaSummary(rows, step, season) {
@@ -25411,6 +25435,35 @@ var MonitorEO = (function () {
 					lowest_last: areaChange(low, last)};
 			}
 			return item;
+		});
+	}
+
+	// classes.empty_steps and empty_text: why some STEPS of the spec S have no hectares in ROWS (stepAreaRows), those of the same
+	// cause and regions together: [{regions (null: all of them), names, none (no images), fill (Landsat 7 may fill them),
+	// several (regions: the images are counted over all of them together), scene (counted after the filter of clouds of the scene)}]
+	function emptySteps(rows, steps, step, s) {
+		var e = entryOf(s), may = {}, where = {}, dates = [], all = [], groups = {}, order = [];
+		if (!e.custom && e.col === 'LANDSAT' && !landsat7(s.quality)) fillable(e, steps).forEach(function (st) { may[st[0]] = true; });
+		rows.forEach(function (r) {
+			if (all.indexOf(r.region) < 0) all.push(r.region);
+			if (r.ha !== null) return;
+			if (!where[r.date]) {
+				dates.push(r.date);
+				where[r.date] = {none: !r.n_images, regions: []};
+			}
+			if (where[r.date].regions.indexOf(r.region) < 0) where[r.date].regions.push(r.region);
+		});
+		dates.sort().forEach(function (d) {
+			var w = where[d], regions = w.regions.length >= all.length ? null : w.regions;
+			var k = JSON.stringify([regions, w.none, !!may[d]]);
+			if (!groups[k]) order.push(k);
+			(groups[k] = groups[k] || {regions: regions, names: [], none: w.none, fill: !!may[d]}).names.push(stepName(d, step, s.season));
+		});
+		var scene = !e.custom && (s.quality || {}).scene_clouds;
+		return order.map(function (k) {
+			groups[k].several = all.length > 1;
+			groups[k].scene = scene !== undefined && scene !== null && scene !== false;
+			return groups[k];
 		});
 	}
 
@@ -30353,7 +30406,7 @@ var MonitorEO = (function () {
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
-		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSummary: areaSummary,
+		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSummary: areaSummary, emptySteps: emptySteps,
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
@@ -30612,7 +30665,13 @@ var MonitorEO = (function () {
 			areaMap: 'Mapa y a\u00f1o', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
 			areaStep: 'Una tabla de', ac_none: 'Todo el periodo', ac_annual: 'Cada a\u00f1o (o estaci\u00f3n)', ac_monthly: 'Cada mes',
 			'ac_16-day': 'Cada 16 d\u00edas', areaStepNote: 'Las hect\u00e1reas de cada clase en cada paso del periodo (y de la estaci\u00f3n), con la ' +
-				'm\u00e9trica de Mapa en cada paso; p. ej. el agua de un embalse cada septiembre: NDWI, corte 0.',
+				'm\u00e9trica de Mapa en cada paso; p. ej. el agua abierta de un embalse cada septiembre: NDWI, corte 0. En los cultivos ' +
+				'inundados puede quedar por debajo de 0: usa el LSWI en las semanas de la inundaci\u00f3n, sin el filtro de agua, junto con el NDVI.',
+			areaEmpty: '%s: sin im\u00e1genes', areaEmptySeason: '%s: sin im\u00e1genes en la temporada',
+			areaEmptyPixels: '%s: ning\u00fan p\u00edxel v\u00e1lido en sus im\u00e1genes (nubes, filtros de p\u00edxeles o m\u00e1scara)', areaEmptyMore: ' y %s m\u00e1s',
+			areaEmptyAny: '%s: ninguna imagen sobre la regi\u00f3n, o ning\u00fan p\u00edxel v\u00e1lido en ellas (nubes, filtros de p\u00edxeles o m\u00e1scara)',
+			areaEmptyScene: ' que pasen el filtro de nubes de la escena',
+			areaEmptyFill: '; la opci\u00f3n de Landsat 7 de los filtros de p\u00edxeles puede rellenarlo',
 			areaKey: '%s: primero %s, m\u00e1s bajo %s, m\u00e1s alto %s, \u00faltimo %s', areaKeyNone: '%s: ning\u00fan paso con datos suficientes',
 			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el m\u00e1s bajo', areaUnsure: 'inseguro: los p\u00edxeles sin datos podr\u00edan darle la vuelta',
 			areaHollow: 'Puntos huecos: el paso ve menos regi\u00f3n que los dem\u00e1s, as\u00ed que sus hect\u00e1reas son demasiado bajas; no las compares.',
@@ -31123,7 +31182,13 @@ var MonitorEO = (function () {
 			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
 			areaStep: 'A table of', ac_none: 'The whole period', ac_annual: 'Each year (or season)', ac_monthly: 'Each month',
 			'ac_16-day': 'Each 16 days', areaStepNote: 'The hectares of each class in each step of the period (and season), with the metric ' +
-				'of Map in each step; e.g. the water of a reservoir each September: NDWI, break 0.',
+				'of Map in each step; e.g. the open water of a reservoir each September: NDWI, break 0. In flooded crops it ' +
+				'can stay below 0: use the LSWI in the weeks of the flooding, without the water filter, together with the NDVI.',
+			areaEmpty: '%s: no images', areaEmptySeason: '%s: no images in the season',
+			areaEmptyPixels: '%s: no valid pixel in its images (clouds, the pixel filters or the mask)', areaEmptyMore: ' and %s more',
+			areaEmptyAny: '%s: no image over the region, or no valid pixel in it (clouds, the pixel filters or the mask)',
+			areaEmptyScene: ' that pass the filter of the clouds of the scene',
+			areaEmptyFill: '; the option Landsat 7 of the pixel filters may fill it',
 			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
 			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
 			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
@@ -33913,6 +33978,7 @@ var MonitorEO = (function () {
 
 	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of
 	// each class through time (a chart per class, with its own axis from 0), their key figures, a table and the CSV
+	var AREA_NAMED = 6;  // the steps that a line of the empty ones names (classes.MAX_NAMED)
 	var AREA_CHARTS = 8;  // the classes with a chart, the first ones (charts.area_steps_png)
 	function areasByStep(e) {
 		var step = state.areaStep, metric = state.mapMetric, regions = state.region, geom = regions.geometry();
@@ -33956,12 +34022,18 @@ var MonitorEO = (function () {
 				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
 				var by = function (c, key) {
 					if (!k.changes || !k.changes[c].ha) return '';
-					var ch = k.changes[c], v = ch.percent === null ? ch.ha : ch.percent;
-					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, 3) + (ch.percent === null ? ' ha' : ' %')) +
+					var ch = k.changes[c], v = ch.small_base ? ch.ha : ch.percent;  // in hectares from a base close to zero
+					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, ch.small_base ? 4 : 3) + (ch.small_base ? ' ha' : ' %')) +
 						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
 				};
 				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
 					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+			});
+			var empty = mo.emptySteps(rows, steps, step, s).map(function (g) {  // why some rows are empty
+				var more = g.names.length - AREA_NAMED;
+				return ui.Label(fmt(t(!g.none ? g.several ? 'areaEmptyAny' : 'areaEmptyPixels' : s.season && s.season.length ? 'areaEmptySeason' : 'areaEmpty'),
+					(g.regions ? g.regions.join(', ') + ', ' : '') + g.names.slice(0, AREA_NAMED).join(', ') +
+					(more > 0 ? fmt(t('areaEmptyMore'), more) : '')) + (g.none && g.scene ? t('areaEmptyScene') : '') + (g.fill ? t('areaEmptyFill') : ''), SMALL);
 			});
 			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
 				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
@@ -33971,7 +34043,7 @@ var MonitorEO = (function () {
 					.concat(rows.map(function (r) {
 					return [mo.stepName(r.date, step, s.season), named(r), r.ha === null ? '' : num(r.ha, 4), r.percent === null ? '' :
 						num(r.percent, 3), r.coverage === null ? '' : num(r.coverage, 3), num(r.no_data_ha, 4)];
-				})), 'Table'),
+				})), 'Table')], empty, [
 				ui.Label(fmt(t('areaNote'), num(scale)), SMALL), csvWidget(rows, cols, name, e)]));
 		}
 	}

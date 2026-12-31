@@ -669,9 +669,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'NDCI (Sentinel-2), un índice y no una concentración.'),
 	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
 	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
-	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua de cada '
-	           'periodo, usa la superficie por clase (Area by class, area_by_class; línea de comandos: areas) con el corte 0 '
-	           '(agua: un NDWI de 0 o más).'),
+	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua abierta de un '
+	           'embalse o un lago en cada periodo, usa la superficie por clase (Area by class, area_by_class; línea de comandos: areas) '
+	           'con el corte 0 (agua: un NDWI de 0 o más). El agua turbia o muy somera y los cultivos inundados pueden quedar por debajo '
+	           'de 0: para los arrozales, usa el LSWI en las semanas de la inundación, sin el filtro de agua, junto con el NDVI, porque '
+	           'la vegetación verde también tiene un LSWI alto.'),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),
