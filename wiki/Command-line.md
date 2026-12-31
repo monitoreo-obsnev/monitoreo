@@ -475,6 +475,15 @@ The table also gives `p_ar1`, the p-value corrected if each year depends on the 
 warning says which trends stop being significant. `--test mk-ar1` (also in `areas --trend`) makes that correction the test.
 `--test hamed-rao` and `--test tfpw` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 
+Does the trend depend on the elevation, or on the land cover? With `--zones` (as in `monitoreo stats`), a trend per zone and a
+second table with the trend of the yearly difference between each pair, also in `melt_differences.csv` (see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)):
+
+```bash
+monitoreo trend SMOD --sensor Modis --region '{"wdpa_id": 196014}' --start 2000-10-01 --end 2026-06-30 --season 10-01 06-30 \
+    --metric melt --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}' --csv melt.csv
+```
+
 Compare 2020-2024 with 2005-2009, month by month:
 
 `monitoreo anomalies` gives the [standardized anomalies](Concepts#standardized-anomalies) of each step and their

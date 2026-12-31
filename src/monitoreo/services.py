@@ -38,7 +38,8 @@ that begins before the first image (or ends, or even begins, after the last one 
 Earth Engine data catalog) gives a warning, as a Python warning (coverage.DataDatesWarning) and in 'warnings' of the
 answer ([texts]); those of a condition of where begin with 'where, the condition on ...'. So does a variable of
 Landsat that is not harmonized whose values in the call come from Landsat 5 or 7 and from Landsat 8 or 9, in a period
-that crosses 2013 or in two periods of a comparison (coverage.LandsatSensorsWarning, see coverage.sensors_warning). The
+that crosses 2013 or in two periods of a comparison (coverage.LandsatSensorsWarning, see coverage.sensors_warning), and
+a period of Landsat with days whose scenes of Landsat 5 are left out (coverage.FaultyScenesWarning). The
 answers say which data their values come from, 'data_source' (e.g. 'COPERNICUS/S2_SR_HARMONIZED (Harmonized
 Sentinel-2 MSI, Level-2A (SR))'), and their charts in a line «Data: ...».
 
@@ -4209,14 +4210,80 @@ def _part(step, part):
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
                  'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi']
+TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] + TREND_COLUMNS[1:]
+ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
+                           'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
+                           'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted']
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
                       'n_reference', 'n_other', 'coverage_reference', 'coverage_other']
+
+
+def _renamed(regions, names):
+	"""REGIONS with the NAMES, in their order."""
+	features = regions.toList(len(names))
+	return ee.FeatureCollection(ee.List.sequence(0, len(names) - 1).map(
+		lambda i: ee.Feature(features.get(i)).set('name', ee.List(names).get(i))))
+
+
+def _trend_zones(zones, spec, regions, scale):
+	"""The ZONES (see region_stats) of a trend of SPEC over the features of REGIONS on pixels of SCALE metres:
+	([(zone, label, from, to, its condition of where)], {feature: the zones with pixels in it}, the regions, with the names
+	of those features: those of the same name numbered from the second one, 'Baza (2)'), the same zones as those of
+	region_stats, on its grid, of the pixels that the conditions of SPEC keep. Those of a variable with dates are of the whole period, the
+	same pixels every year."""
+	cuts, cover, geom = zones_of(zones), None, regions.geometry()
+	if isinstance(cuts, dict) and cuts.get('landcover'):
+		cover, year, keys = cuts['landcover']
+		_landcover_used(cover, year)
+		legend = [(i, landcover.label(k), None, None) for i, k in landcover.zone_codes(keys).items()]
+
+		def image(region, res):
+			return landcover.zone(cover, year, keys, region, res)
+	else:
+		zspec = _zone_spec(zones, spec)
+		legend = None if isinstance(cuts, dict) else classes.break_classes(cuts, unit_text_of(_unit(zspec)))
+
+		def image(region, res):
+			return _class_zone(zspec, region, res, cuts['classes']) if isinstance(cuts, dict) else \
+				classes.classify_breaks(variables.image(zspec, region, res), cuts).rename('zone')
+	zone, kept = image(geom, scale), variables.mask(spec, geom, scale)
+	native = timeseries.native_grid(spec, scale)  # the grid of the values (region_stats): a band of a few pixels of the
+	grid = {'crs': native[0], 'crsTransform': native[1]} if native else {  # climate is only seen on the finer ones
+		'scale': timeseries.fine_pixel(scale, areas.max_area(regions)) if timeseries.is_coarse(spec, scale) else scale,
+		'crs': timeseries.region_crs(regions)}
+	fc = (zone if kept is None else zone.updateMask(kept)).reduceRegions(
+		collection=regions, reducer=ee.Reducer.frequencyHistogram().setOutputs(['zones']),
+		tileScale=landcover.zone_tiles(cover, scale) if cover else 4, **grid)
+	try:
+		features = fc.getInfo()['features']
+	except ee.EEException as e:
+		text = landcover.zone_error(e, cover, scale) if cover else None
+		if text:
+			raise ValueError(text) from e
+		raise
+	found = {}
+	for f in features:
+		name = own = str(f['properties'].get('name'))
+		k = 1
+		while name in found:
+			k += 1
+			name = f'{own} ({k})'
+		found[name] = {int(round(float(z))) for z in f['properties'].get('zones') or {}}
+	if [f['properties'].get('name') for f in features] != list(found):  # repeated, or numbers
+		regions = _renamed(regions, list(found))
+	codes = sorted(set().union(*found.values()))
+	if legend is None:  # a categorical layer: its classes with pixels
+		legend = [(z, categorical.label(variables.entry_of(zspec), z), None, None) for z in codes]
+
+	def condition(code):
+		return {'zone_mask': lambda region, res: image(region, res).eq(code)}
+	return [(*z, condition(z[0])) for z in legend if z[0] in codes], found, regions
 
 
 @_cited
 def trend_table(region, variable=None, sensor=None, start=None, end=None, step='annual', metric='mean', stat='mean',
                 season=None, quality=None, scale=None, alpha=0.05, test='mk', csv=None, chart=None, progress=None,
-                min_coverage=None, deseasonalize=False, common_pixels=False, **source):
+                min_coverage=None, deseasonalize=False, common_pixels=False, zones=None, **source):
 	"""Seasonal trends of a variable over each feature of REGION (see monitoreo.trends): the spatial STAT of the
 	METRIC of each part of the year of STEP ('monthly': 12 months, '16-day': 23 parts of 16 days, 'annual': the
 	year) in each year, and the trend of each part over the years (Mann-Kendall tau, Z and p-value, Sen's slope per
@@ -4241,7 +4308,16 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
 	the features of REGION (Helsel & Frans 2006) (see trends.combined_rows: whatever TEST, the Mann-Kendall test of
 	each series combined; homogeneous False, with a warning, when the series do not share the trend, by the homogeneity
-	test of van Belle & Hughes 1984), 'csv', 'chart', 'scale', 'unit', 'title'}."""
+	test of van Belle & Hughes 1984), 'csv', 'chart', 'scale', 'unit', 'title'}.
+	ZONES (as region_stats: the bands of a variable, {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000,
+	2400]}, the classes of a categorical layer or the land covers of a map, {'landcover': 'CORINE', 'year': 2018}): the
+	trend of each zone of each feature instead, to know whether it depends on the zone. A row per zone with pixels (region:
+	the feature and its zone; feature, zone, zone_label, zone_from, zone_to; also in yearly) and, instead of the regional
+	test, 'zone_differences': the trend of the yearly difference between each pair of zones (region: the feature; zone,
+	zone_label, other_zone, other_zone_label; the slope is that of zone minus other_zone; p_adjusted, corrected for the
+	number of pairs with Holm 1979; significant, p_adjusted < ALPHA; see trends.zone_differences), 'zones_note', what they
+	let say, and 'differences_csv'. The trends of two zones are different only if their difference is significant: one
+	significant and the other not is not evidence of it (Gelman & Stern 2006)."""
 	check_stat(stat)  # before Earth Engine
 	test = trends.check_test(test)  # before computing
 	trends.check_deseasonalize(deseasonalize, step)
@@ -4250,26 +4326,66 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	spec = make_spec(variable, sensor, start, end, metric=metric, season=season, quality=quality, **source)
 	variables.check_step(spec, 'monthly' if deseasonalize else step, metric)  # the melt-out day: one per year, as the GPP
 	variables.check_dates(spec, 'trends')
+	zone_cuts = zones_of(zones)
+	if zone_cuts and not (isinstance(zone_cuts, dict) and zone_cuts.get('landcover')):
+		_zone_spec(zones, spec)  # refused before Earth Engine too
 	regions = areas.region(region)
 	unit_step = 'monthly' if deseasonalize else step
-	yearly, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
-	yearly, partial_steps = _seen_in_part(spec, yearly, unit_step, min_coverage, stat, regions, scale=used,
-	                                      steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
-	if deseasonalize:
-		yearly = trends.deseasonalized_years(yearly)
+
+	def values(spec, regions, scale, progress, keep=None):
+		rows, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
+		rows, partial = _seen_in_part(spec, [r for r in rows if keep is None or r['region'] in keep], unit_step, min_coverage,
+		                              stat, regions, scale=used,
+		                              steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
+		return rows, partial, used
+	of_zone = {}  # {the name of a zone of a feature: its columns}
+	if zone_cuts:
+		used, yearly, partial_steps = scale or timeseries.auto_scale(spec, regions), [], []
+		legend, found, regions = _trend_zones(zones, spec, regions, used)
+		if not legend:
+			raise ValueError(f'no pixel of the region is in the zones ({zone_name(zones)}): give other zones or another region')
+		# quality landsat7 'fill': the same steps in every zone, those of the whole region
+		variables.filled(spec, regions, [(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)], unit_step)
+		where = spec.get('where') or []
+		for i, (z, label, lo, hi, condition) in enumerate(legend):
+			names = {f'{feature}: {label}': feature for feature in found if z in found[feature]}
+			of_zone.update({k: {'feature': v, 'zone': z, 'zone_label': label, 'zone_from': lo, 'zone_to': hi}
+			                for k, v in names.items()})
+			mine = regions.map(lambda f, label=label: f.set('name', ee.Algorithms.String(f.get('name')).cat(f': {label}')))
+			rows, partial, _ = values(dict(spec, where=([where] if isinstance(where, dict) else list(where)) + [condition]),
+			                          mine, used, progress and (lambda d, t, i=i: progress(i * t + d, len(legend) * t)), names)
+			yearly += rows
+			partial_steps += partial
+		yearly = [dict(r, **of_zone[r['region']]) for r in yearly]
+		units = yearly  # (deseasonalize: the months)
+		if deseasonalize:
+			yearly = [dict(r, **of_zone[r['region']]) for r in trends.deseasonalized_years(units)]
+		yearly.sort(key=lambda r: (r['feature'], r['zone'], r['year'], r['part']))
+	else:
+		yearly, partial_steps, used = values(spec, regions, scale, progress)
+		if deseasonalize:
+			yearly = trends.deseasonalized_years(yearly)
 	first = composite.windows(spec['period'], spec['season'])[0][0]
 	rows = trends.trend_rows(yearly, step, first, alpha=alpha, test=test)
+	if zone_cuts:
+		rows = sorted((dict(r, **of_zone[r['region']]) for r in rows), key=lambda r: (r['feature'], r['zone'], r['part']))
 	_test_warning(test)
 	depend = trends.ar1_warning(rows, alpha, test)
 	if depend:
 		coverage._warn(depend, coverage.AutocorrelationWarning)
 	unit = _unit(spec, stat)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
-	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}")
+	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
+	         f"{f' by {zone_name(zones)}' if zone_cuts else ''}")
 	out = {'rows': rows, 'yearly': yearly, 'csv': None, 'chart': None, 'scale': used, 'unit': unit,
 	       'ylabel': _ylabel(spec, stat), 'title': title, **_own_season(spec),
 	       **({'partial_steps': partial_steps} if partial_steps else {})}
 	out.update(trends.combined_rows(yearly, step, alpha=alpha))  # the seasonal and the regional Kendall tests
+	if zone_cuts:  # the difference between the zones, instead of their common trend
+		out['regional'] = []
+		out['zone_differences'] = trends.zone_differences(units, step, first, alpha=alpha, test=test,
+		                                                 deseasonalize=deseasonalize)
+		out['zones_note'] = trends.zones_note(out['zone_differences'], alpha)
 	few = trends.combined_warning(out)
 	if few and app() not in ('qgis', 'assistant'):  # they do not show these tests
 		coverage._warn(few, coverage.CombinedKendallWarning)
@@ -4279,13 +4395,21 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	depend = trends.combined_ar1_warning(out, alpha)
 	if depend and app() not in ('qgis', 'assistant'):
 		coverage._warn(depend, coverage.AutocorrelationWarning)
-	out['_methods'] = ['trends_mk-ar1'] + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional')) if out[k]]
+	depend = trends.zones_ar1_warning(out.get('zone_differences') or [], alpha)
+	if depend:
+		coverage._warn(depend, coverage.AutocorrelationWarning)
+	out['_methods'] = ['trends_mk-ar1'] + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
+	                               ('trends_zones', 'zone_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
 		        'step': step, 'metric': metric, 'stat': stat, 'test': test, 'unit': catalog.udunits(unit),
 		        'slope_unit': catalog.udunits(unit, per_year=True),
 		        'scale_m': used, **({'deseasonalize': 'yes (the year from its monthly anomalies)'} if deseasonalize else {})}
-		out['csv'] = timeseries.write_csv(rows, csv, meta, TREND_COLUMNS)
+		out['csv'] = timeseries.write_csv(rows, csv, meta, TREND_ZONE_COLUMNS if zone_cuts else TREND_COLUMNS)
+		if zone_cuts:
+			base, ext = os.path.splitext(csv)
+			out['differences_csv'] = timeseries.write_csv(out['zone_differences'], f'{base}_differences{ext or ".csv"}', meta,
+			                                              ZONE_DIFFERENCE_COLUMNS)
 	if chart and any(r['slope'] is not None for r in rows):
 		try:
 			charts.trends_png(yearly, rows, chart, title=title, ylabel=out['ylabel'] or None, source=coverage.source(),

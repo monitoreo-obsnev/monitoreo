@@ -30,7 +30,8 @@ mo_trend_table(
   unit = NULL,
   min_coverage = NULL,
   deseasonalize = FALSE,
-  common_pixels = FALSE
+  common_pixels = FALSE,
+  zones = NULL
 )
 }
 \arguments{
@@ -183,6 +184,16 @@ same (not the mean of its images, which weighs more the months with more clear i
 trends, of all the years) is subtracted before the region is averaged, and the mean of the region is added back, so
 that a step that sees only part of the region is compared with that same part. Only with \code{stat = "mean"}, not
 with daily steps.}
+
+\item{zones}{the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
+cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
+\code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
+layer or the land covers of a map, \code{list(landcover = "CORINE", year = 2018)}. A row per zone (with the columns
+feature, zone, zone_label, zone_from and zone_to; region: the feature and its zone), and the attribute
+zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
+p-value corrected for the number of pairs (p_adjusted, Holm 1979; p_ar1_adjusted, the same of p_ar1). Only there can be read whether the trends differ
+(significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
+it (Gelman & Stern 2006).}
 }
 \value{
 A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
@@ -196,6 +207,8 @@ A data.frame (region, part (the part of the year as a number: the month, the 16-
   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
+  With \code{zones}, also zone_differences (instead of regional), zones_note (what they let say) and
+  differences_csv (with \code{csv}, their file).
 }
 \description{
 For each part of the year (step \code{"monthly"}: the months; \code{"16-day"}: 23 parts of 16 days from 1
@@ -219,9 +232,24 @@ mo_trend_table(mo_wdpa(389011), "EVI", "Modis", "2001-01-01", "2024-12-31", step
 # any collection of images of Earth Engine by its ID: the annual precipitation of TerraClimate
 mo_trend_table(mo_wdpa(389011), collection = "IDAHO_EPSCOR/TERRACLIMATE", band = "pr", unit = "mm month-1",
                start = "1991-01-01", end = "2024-12-31", metric = "sum")
+# does the trend of the snow cover days depend on the elevation? The trend of each band, and of their differences
+x <- mo_trend_table(mo_wdpa(196014), "SCD", "Modis", "2000-10-01", "2026-06-30", season = c("10-01", "06-30"),
+                    zones = list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400)))
+attr(x, "zone_differences")
+attr(x, "zones_note")
 }
 }
 \references{
+Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
+  statistically significant. The American Statistician, 60(4), 328--331. \doi{10.1198/000313006X152649}
+
+Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2),
+  65--70. \url{https://www.jstor.org/stable/4615733}
+
+Santer, B. D., Wigley, T. M. L., Boyle, J. S., Gaffen, D. J., Hnilo, J. J., Nychka, D., Parker, D. E., & Taylor, K. E.
+  (2000). Statistical significance of trends and trend differences in layer-average atmospheric temperature time
+  series. Journal of Geophysical Research: Atmospheres, 105(D6), 7337--7356. \doi{10.1029/1999JD901105}
+
 Mann, H. B. (1945). Nonparametric tests against trend. Econometrica, 13(3), 245--259.
   \doi{10.2307/1907187}
 

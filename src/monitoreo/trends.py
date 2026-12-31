@@ -105,6 +105,21 @@ per series, when R is badly estimated, or where it cannot be inverted), with a w
 a region with fewer years or more noise has a lower Z with the same slope. Yearly values that depend on those before
 make it, as the Mann-Kendall test, find differences too often.
 
+Trends by zones (trend_table with zones: the elevation bands or the land covers of each feature): whether the trend
+differs between two zones is not read from their own tests. A significant trend beside one that is not is not a significant
+difference (Gelman & Stern 2006): in simulations of three zones with the same trend over 26 years, some were significant
+and others not in 25 to 73 % of the cases (trend of 0.05 standard deviations a year, correlation of 0.9 to 0 between the
+zones). zone_differences tests it on the difference of the values of both zones in each year (the zone minus the other
+one), with TEST and Sen's slope: the variability that they share (a snowy winter in every band) cancels out, as in the
+paired trends of Santer et al. (2000), who fit a line instead of Mann-Kendall. Only the years with a value in both zones
+count. With k zones there are k (k - 1) / 2 pairs in each part of the year and feature, so p_adjusted corrects their
+p-values with Holm (1979), and significant is p_adjusted < ALPHA: in the same simulations some pair of equal trends was
+significant in 3 to 4 % of the cases (12 % without the correction). Its limits: years that depend on those before make it
+find differences too often (15 % with a lag-1 autocorrelation of 0.3 and 38 % with 0.6; hamed-rao and tfpw do not solve it with 26 years: 17 to
+22 % and 37 to 48 %, and hamed-rao gives 12 % without any; with p_ar1_adjusted, the p_ar1 of mk-ar1 corrected with Holm, 7 and 10 %); a difference
+that is not significant is not a proof of equal trends; and it is in the units of the variable, so a zone with little snow
+can only lose few days. The slope of the difference is near the difference of the slopes, but not equal to it (medians).
+
 The comparison of periods aligns the values of a reference period and of another one by part (the same month or
 16 days, or the year): the mean of the part over the years of each period and their difference (other - reference).
 
@@ -136,6 +151,14 @@ References (monitoreo.references gives them, with those of the data, with each r
     Dietz, E. J., & Killeen, T. J. (1981). A nonparametric multivariate test for monotone trend with pharmaceutical
       applications. Journal of the American Statistical Association, 76(373), 169–174.
       https://doi.org/10.1080/01621459.1981.10477624
+    Gelman, A., & Stern, H. (2006). The difference between "significant" and "not significant" is not itself
+      statistically significant. The American Statistician, 60(4), 328–331. https://doi.org/10.1198/000313006X152649
+    Santer, B. D., Wigley, T. M. L., Boyle, J. S., Gaffen, D. J., Hnilo, J. J., Nychka, D., Parker, D. E., & Taylor,
+      K. E. (2000). Statistical significance of trends and trend differences in layer-average atmospheric temperature
+      time series. Journal of Geophysical Research: Atmospheres, 105(D6), 7337–7356.
+      https://doi.org/10.1029/1999JD901105
+    Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2),
+      65–70. https://www.jstor.org/stable/4615733
     Benjamini, Y., & Hochberg, Y. (1995). Controlling the false discovery rate: A practical and powerful approach to
       multiple testing. Journal of the Royal Statistical Society: Series B (Methodological), 57(1), 289–300.
       https://doi.org/10.1111/j.2517-6161.1995.tb02031.x
@@ -146,6 +169,7 @@ References (monitoreo.references gives them, with those of the data, with each r
 
 import calendar
 import datetime as dt
+import importlib
 import math
 
 import ee
@@ -1351,6 +1375,138 @@ def combined_ar1_warning(combined, alpha=0.05):
 		return None
 	return (' and '.join(out) + f' {"is" if len(out) == 1 else "are"} not significant when each year depends on the one before '
 	        f'(p_ar1 >= {alpha:g}): {"it rests" if len(out) == 1 else "they rest"} on taking the years as independent')
+
+
+# Trends by zones -----------------------------------------------------------------------------------------------------
+
+def holm(ps):
+	"""The p-values PS (None: not tested, not counted) corrected for their number with Holm (1979): the i-th lowest of m
+	times m - i + 1, never lower than the one before it, at most 1."""
+	order = sorted((i for i, p in enumerate(ps) if p is not None), key=lambda i: ps[i])
+	out, last = [None] * len(ps), 0.0
+	for k, i in enumerate(order):
+		last = max(last, min(1.0, ps[i] * (len(order) - k)))
+		out[i] = last
+	return out
+
+
+def zone_differences(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='mk', deseasonalize=False):
+	"""The trend of the difference between each pair of zones of each feature and part of the year (see the module), of
+	YEARLY ([{feature, zone, zone_label, part, year, value}], the values of trend_table with zones): [{region (the feature),
+	part, key, label, zone, zone_label, other_zone, other_zone_label, n (years with both), tau, z, p_value, p_adjusted
+	(Holm, over the pairs of its feature and part), significant (p_adjusted < ALPHA), slope (of zone minus other_zone, per
+	year), intercept, first_year, last_year, n_ratio, r1, p_ar1, phi, p_ar1_adjusted (Holm, of p_ar1)}], the zones in their order. DESEASONALIZE: YEARLY has the months
+	of each year (part, 1-12); the difference of a year is that of the months with a value in both zones, each against its
+	own mean (deseasonalized_years), so that a month that only one of them has does not look like a difference. Values that
+	differ by the rounding only (TIE) are equal."""
+	groups = {}
+	for r in yearly:
+		if r['value'] is not None:
+			zones = groups.setdefault((r['feature'], 0 if deseasonalize else r['part']), {})
+			zones.setdefault((r['zone'], r['zone_label']), {})[r['year'], r['part']] = r['value']
+	out = []
+	for (feature, part), zones in sorted(groups.items()):
+		names = sorted(zones)
+		rows = []
+		for i, a in enumerate(names):
+			for b in names[i + 1:]:
+				pair = [{'region': feature, 'part': p, 'year': y,
+				         'value': 0.0 if _tied(zones[a][y, p], zones[b][y, p]) else zones[a][y, p] - zones[b][y, p]}
+				        for y, p in sorted(set(zones[a]) & set(zones[b]))]
+				if deseasonalize:
+					pair = deseasonalized_years(pair)
+				for t in trend_rows(pair, step, first, min_years, alpha, test):
+					rows.append({**{k: t[k] for k in ('region', 'part', 'key', 'label')}, 'zone': a[0], 'zone_label': a[1],
+					             'other_zone': b[0], 'other_zone_label': b[1],
+					             **{k: v for k, v in t.items() if k not in ('region', 'part', 'key', 'label')}})
+		for r, p in zip(rows, holm([r['p_value'] for r in rows])):
+			r['p_adjusted'] = p
+			r['significant'] = bool(p is not None and p < alpha)
+		for r, p in zip(rows, holm([r['p_ar1'] for r in rows])):
+			r['p_ar1_adjusted'] = p
+		out += rows
+	return out
+
+
+def zones_ar1_warning(differences, alpha=0.05):
+	"""The warning of the DIFFERENCES between zones (zone_differences) significant at ALPHA that are not with mk-ar1, or None."""
+	found = [r for r in differences if r['significant']]
+	lost = [r for r in found if r['p_ar1_adjusted'] is not None and r['p_ar1_adjusted'] >= alpha]
+	if not lost:
+		return None
+	return (f"{len(lost)} of the {len(found)} differences between the trends of the zones {'does' if len(lost) == 1 else 'do'} not resist MK-AR1 "
+	        f'(p_ar1_adjusted >= {alpha:g}), which takes into account that each year depends on the one before')
+
+
+MAX_PAIRS = 4  # pairs of zones that the note names
+
+
+def _too_few_years(tested, alpha):
+	"""Whether no pair of TESTED (rows of zone_differences) could be significant with the Mann-Kendall test, even if its
+	differences always rose: the lowest p-value of their years, times the pairs of their feature and part, is ALPHA or more."""
+	pairs = {}
+	for r in tested:
+		if any(r.get(k) not in (None, '') for k in ('n_ratio', 'r1')):  # another test
+			return False
+		pairs.setdefault((r['region'], r['part']), []).append(int(float(r['n'])))
+
+	def lowest(n):
+		return mann_kendall(list(range(n)), list(range(n)))[3]
+	return all((lowest(max(n)) or 0) * len(n) >= alpha for n in pairs.values())
+
+
+def zones_note(differences, alpha=0.05, lang='en'):
+	"""What the trends of the zones let say of their DIFFERENCES (zone_differences), in LANG ('en' or 'es')."""
+	es = lang == 'es'
+	tested = [r for r in differences if r['p_adjusted'] is not None]
+	level = f'{alpha:g}'.replace('.', ',') if es else f'{alpha:g}'
+	if not differences:
+		return ('No hay dos zonas con valores en una misma región: no hay nada que comparar.' if es else
+		        'No region has two zones with values: there is nothing to compare.')
+	if not tested:
+		return ('Las tendencias de las zonas no se pueden comparar: no hay dos zonas con bastantes años en común.' if es else
+		        'The trends of the zones cannot be compared: no two zones have enough years in common.')
+	found = [r for r in tested if r['significant']]
+	how = (f'prueba de la tendencia de su diferencia cada año, p corregida de Holm < {level}' if es else
+	       f'test of the trend of their yearly difference, Holm-corrected p < {level}')
+	groups = len({(r['region'], r['part']) for r in tested})  # each feature and part of the year, tested apart
+	of = (f"{len(found)} de {len(tested)} {'par' if len(tested) == 1 else 'pares'} de zonas" if es else
+	      f"{len(found)} of {len(tested)} pair{'' if len(tested) == 1 else 's'} of zones")
+	if groups > 1:  # the correction is of the pairs of each one
+		of = (f'{len(found)} de {len(tested)} comparaciones' if es else f'{len(found)} of {len(tested)} comparisons')
+	if not found and _too_few_years(tested, alpha):
+		return (f'Hay pocos años para saber si la tendencia cambia entre zonas ({of}): ni la diferencia más clara saldría '
+		        'significativa. Que una zona tenga una tendencia significativa y otra no, no es prueba de una diferencia.' if es else
+		        f'There are too few years to know whether the trend differs between zones ({of}): not even the clearest '
+		        'difference would be significant. A significant trend in one zone and not in another is not evidence of a '
+		        'difference.')
+	if not found:
+		return (f'No se demuestra que la tendencia cambie entre zonas ({of}; {how}). Que una zona tenga una tendencia '
+		        'significativa y otra no, no es prueba de una diferencia; tampoco esto prueba que sean iguales.' if es else
+		        f'The trend is not shown to differ between zones ({of}; {how}). A significant trend in one zone and not in '
+		        'another is not evidence of a difference; nor does this prove that they are equal.')
+	if es:  # the names of the zones and of the parts of the year, as in the reports
+		cell = importlib.import_module(f'{__package__}.report_es').cell  # by its name: the QGIS plugin does not have it
+	else:
+		cell = str
+
+	def name(r):  # of a pair: its feature and part of the year, if there are several
+		where = [r['region']] if len({x['region'] for x in tested}) > 1 else []
+		where += [cell(r['label'])] if len({x['part'] for x in tested}) > 1 else []
+		pair = f"{cell(r['zone_label'])} {'y' if es else 'and'} {cell(r['other_zone_label'])}"
+		return f"{', '.join(where)}: {pair}" if where else pair
+	pairs = '; '.join(name(r) for r in found[:MAX_PAIRS]) + (
+		'' if len(found) <= MAX_PAIRS else f"; {'y' if es else 'and'} {len(found) - MAX_PAIRS} {'más' if es else 'more'}")
+	rest = '' if len(found) == len(tested) else ' De los demás pares no se demuestra, aunque una zona tenga una tendencia ' \
+		'significativa y la otra no.' if es else ' In the other pairs it is not shown, even if the trend of one zone is ' \
+		'significant and that of the other is not.'
+	if groups > 1:
+		chance = f"{float(f'{alpha * groups:.2g}'):g}"
+		rest += (f" Cada polígono y parte del año se prueba aparte: de {groups}, en hasta unos {chance.replace('.', ',')} saldría "
+		         'alguna diferencia solo por azar.' if es else f' Each feature and part of the year is tested apart: of {groups}, up '
+		         f'to about {chance} would show some difference by chance alone.')
+	return (f'La tendencia es distinta en {of} ({how}): {pairs}.' if es else
+	        f'The trend differs in {of} ({how}): {pairs}.') + rest
 
 
 # Comparison of periods ----------------------------------------------------------------------------------------------

@@ -504,7 +504,7 @@ def cite(tool, args=None, date=None, datasets=()):
 		more, cred = of_spec({'index': 'ELEVATION', 'sensor': 'Copernicus'}, period)
 		ids += more + _methods('transect')
 		credits += [c for c in cred if c not in credits]
-	if tool == 'region_stats' and isinstance(args.get('zones'), dict):  # the variable of the zones
+	if tool in ('region_stats', 'trend_table') and isinstance(args.get('zones'), dict):  # the variable of the zones
 		z = args['zones']
 		if landcover.is_landcover(z):  # a land cover map and the table of correspondences of its classes
 			maps, crosswalk = landcover.citations(z)

@@ -597,6 +597,17 @@ t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthl
 pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
+**Does it depend on the elevation?** With `zones` (as in `region_stats`), a trend per elevation band or land cover and, for each pair, the trend of
+their yearly difference. Do not compare which zones are significant: see [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation).
+
+```python
+z = mo.trend_table({'wdpa_id': 196014}, 'SMOD', 'Modis', '2000-10-01', '2026-06-30', metric='melt', season=['10-01', '06-30'],
+                   zones={'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000, 2400]}, csv='melt.csv')
+z['rows']               # the trend of each band
+z['zone_differences']   # whether each pair differs (p_adjusted, significant)
+print(z['zones_note'])  # what they let say
+```
+
 **In each pixel.** The map of Sen's slope of the annual NDVI, only where the trend is significant:
 
 ```python
@@ -1009,7 +1020,7 @@ res = parameters.run(p, csv='ndvi_landsat.csv')   # compute it (res['not_applied
 | `area_by_class(region, variable, sensor, ..., landcover, year, breaks, trend)` | Hectares and % of each class: of a land cover map, of a variable cut at some values, of its trend or of a categorical layer | `rows`, `mode`, `classes`, `csv`, `chart`; `by_landcover` or `by_group` |
 | `download_image(..., path, vmin, vmax, percentiles)` | Map as GeoTIFF | `file`, `grid`, `resolution`, `min`, `max` (its colours), `stretch`, ... (of a categorical layer, `classes`) |
 | `download_rgb(..., path)` | True colour as GeoTIFF (bands `red`, `green`, `blue`), on the grid of `download_image` | `file`, `grid`, `bands`, `min`, `max`, ... |
-| `trend_table(..., step, alpha)` | Trends of the region | `rows`, `yearly`, `csv`, `chart` |
+| `trend_table(..., step, alpha, zones)` | Trends of the region, or of each band or land cover (`zones`) | `rows`, `yearly`, `csv`, `chart`; with `zones`, `zone_differences`, `zones_note`, `differences_csv` |
 | `trend_map(..., step, part, output, alpha)` | Tiles of the trend map | like `map_layer` |
 | `download_trend(..., step, part, path)` | Trends by pixel as GeoTIFF | `file`, `bands`, ... |
 | `anomalies(region, variable, sensor, start, end, step, reference, threshold, min_years)` | [Standardized anomalies](Concepts#standardized-anomalies) and their episodes | `rows`, `episodes`, `summary`, `csv`, `episodes_csv`, `chart` |

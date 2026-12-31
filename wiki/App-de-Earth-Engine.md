@@ -199,6 +199,9 @@ CSV). Con
   anomalía media de los meses de ese año; un año necesita la mitad de los meses con valor), en la tabla y en cada píxel
   del mapa, para que un año con huecos en invierno o en verano no quede sesgado (`deseasonalize` en los parámetros; ver
   [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)).
+  **por las franjas de Gradientes** da la **Trend table** de cada franja o uso del suelo elegido en **Franjas de**, en
+  **Gradientes**, y debajo si son distintas entre sí: la tendencia de la diferencia de cada año entre cada par (ver
+  [Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)).
 - **Change map (LandTrendr)** (Mapa de cambios): cuándo y cuánto cambió cada píxel, a partir de un valor por año del
   periodo y la temporada (15 años o más; al menos 6). **Dirección** (descenso o aumento), **Cambio mínimo** (en la unidad
   de la variable: elígelo mirando un área sin perturbar, porque todo píxel tiene algún cambio), **De varios cambios** (el

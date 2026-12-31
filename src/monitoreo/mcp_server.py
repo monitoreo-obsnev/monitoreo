@@ -194,7 +194,9 @@ pixel size, over its ecoregions: the input variables of a model). Seasonal trend
 of each month, 16 days or year over the years): trend_table (over regions), trend_map and download_trend (on each
 pixel); with test 'mk-ar1', corrected for the
 autocorrelation of the yearly values, which makes the plain test find significant trends too often (p_ar1 of every table;
-'hamed-rao' and 'tfpw' do not mend it with few years); on a map, fdr
+'hamed-rao' and 'tfpw' do not mend it with few years); whether a trend
+depends on the elevation or the land cover: trend_table with zones, read only in its zone_differences (one significant
+trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); on a map, fdr
 (e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
 of alpha (with many pixels, about alpha of those without a trend come out significant). By day of the year: time_series with doy, a line per year (phenology, snow seasons), or the seasonal profile of
 one or two variables on two y axes with interannual (the metric between the years of each month, 16 days or day,
@@ -1460,26 +1462,27 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 band: Optional[Union[str, List[str]]] = None, band_reducer: Optional[str] = None,
                 band_scale: Optional[float] = None, band_offset: Optional[float] = None, unit: Optional[str] = None,
                 where: Optional[list] = None, min_coverage: Optional[float] = None,
-                common_pixels: Optional[bool] = None, deseasonalize: bool = False):
+                common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None):
 	"""Seasonal trends of a variable over each feature of a region:
-	for each part of the year (step 'monthly', '16-day' or 'annual'), the spatial STAT of the METRIC of its images in
-	each year, and their trend: Mann-Kendall tau, Z and p-value (significant if p < alpha) and Sen's slope (per year).
-	Use 8 or more years. test: 'mk', 'mk-ar1' (autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from
-	its monthly anomalies, so the months with more clear images (summer) do not weigh more. CSV and chart. Required:
-	region, start and end, and variable and sensor or collection and band."""
+	the spatial STAT of the METRIC of each part of the year (step 'monthly', '16-day' or 'annual') in each year, and its
+	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'mk-ar1'
+	(autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
+	(summer) do not weigh more. zones (as region_stats): the trend of each elevation band or land cover and
+	zone_differences, whether they differ. CSV and chart. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,
 	                 band_reducer=band_reducer)
 	_dates(variable, sensor, source, 'trends', start=start, end=end)
 	_ready()
 	stem = _stem('trend', _data(variable, sensor, source), step, start, end, _test_stem(test),
-	             'deseasonalized' if deseasonalize else None)
+	             'deseasonalized' if deseasonalize else None, 'zones' if zones else None)
 	res = services.trend_table(region, variable, sensor, start, end, step, metric, stat, season=season,
 	                           quality=quality, scale=scale, alpha=alpha, test=test, csv=_out(stem, 'csv'),
 	                           chart=_out(stem, 'png'), where=where, min_coverage=min_coverage, common_pixels=common_pixels,
-	                           deseasonalize=deseasonalize, **source)
+	                           deseasonalize=deseasonalize, zones=zones, **source)
 	summary = {k: res.get(k) for k in ('title', 'unit', 'ylabel', 'scale', 'csv', 'chart')}
 	summary['slope_unit'] = f"{res['unit']} / year" if res.get('unit') else 'per year'  # data without a unit
 	summary['trends'] = res['rows']
+	summary.update({k: res[k] for k in ('zone_differences', 'zones_note', 'differences_csv') if k in res})
 	summary.update({k: res[k] for k in ('seasonal', 'regional') if res.get(k)})  # seasonal and regional Kendall
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
@@ -1655,7 +1658,7 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
                   largest: bool = False) -> str:
 	"""Burn severity of a fire with the dNBR and the official classes of the USGS (Key & Benson 2006): dNBR = NBR of
 	a period before the fire (start to end) minus NBR of a period after it (other_start to other_end), with
-	Sentinel-2 (20 m, since 2017; NBR of B8A and B12: its dNBR and RdNBR differ from those of v0.3.127 and before) or
+	Sentinel-2 (20 m, since 2017; NBR of B8A and B12) or
 	Landsat (30 m, since 1984). Returns the hectares of each class over each feature
 	of the region (unburned, low, moderate-low, moderate-high and high severity, and enhanced regrowth) and the burned
 	area (dNBR >= 0.1), writes them to a CSV and downloads a GeoTIFF with the bands dnbr, severity (class -2 to 4),
@@ -1670,12 +1673,12 @@ def burn_severity(region: dict, start: str, end: str, other_start: str, other_en
 	vegetation, e.g. shrubs and forest, or to compare fires): the relative dNBR of Miller & Thode 2007, dNBR /
 	sqrt(|NBR before|) with |NBR before| at least 0.001 (Howe et al. 2022), the change relative to the vegetation
 	before the fire, with the classes of the article (unchanged < 0.069, low 0.069 to 0.316, moderate 0.316 to 0.641,
-	high >= 0.641), on the scale of the dNBR, without the factor 1000 of the article (0.641 here is 641 there) and
-	without its offset (the dNBR of an unburned area outside the fire) unless offset_region gives it. Sensors: Sentinel-2 (20 m),
+	high >= 0.641), on the scale of the dNBR, without the factor 1000 of the
+	article (0.641 here is 641 there) and without its offset unless offset_region gives it. Sensors: Sentinel-2 (20 m),
 	Landsat (30 m) or "Modis" (500 m, only with this index: the daily surface reflectance of Terra, since 2000, or of
 	Aqua, since 2002-07-04, with collection "MODIS/061/MYD09GA"; its classes are approximate, as a pixel of 500 m
 	mixes burned and unburned land, and small fires are missed). Its classes were calibrated with Landsat TM (30 m)
-	and field plots of 14 fires of the Sierra Nevada of California, mostly conifer and oak forests, with field data one year after the fire: give a period after about
+	and plots of 14 fires of California (conifer and oak forests) one year after the fire: give a period after about
 	one year after the fire, in the season of the period before. Returns the hectares of each class (classes),
 	the changed area (burned_ha, RdNBR >= 0.069; unchanged is not unburned) and the mean, median, std, cv (%), p10,
 	p90, min and max of the RdNBR (stats) over each feature, a CSV of the classes and a GeoTIFF with the bands rdnbr, severity (class 0

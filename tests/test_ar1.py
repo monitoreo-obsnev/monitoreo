@@ -145,6 +145,21 @@ def test_the_common_trend():
 	assert trends.combined_ar1_warning({'seasonal': [], 'regional': []}) is None
 
 
+def test_the_differences_between_zones():
+	"""p_ar1 of the difference of each pair of zones, corrected with Holm, and the warning of those that do not resist it."""
+	weak, strong = dependent()
+	zones = {1: [0.0] * 26, 2: weak, 3: strong}
+	yearly = [{'feature': 'A', 'zone': z, 'zone_label': str(z), 'part': 0, 'year': 2001 + i, 'value': v}
+	          for z, s in zones.items() for i, v in enumerate(s)]
+	rows = trends.zone_differences(yearly, 'annual')
+	assert [r['p_ar1_adjusted'] for r in rows] == trends.holm([r['p_ar1'] for r in rows])
+	assert trends.zones_ar1_warning([dict(r, significant=True, p_ar1_adjusted=0.01) for r in rows]) is None
+	text = trends.zones_ar1_warning([dict(r, significant=True, p_ar1_adjusted=p) for r, p in zip(rows, (0.01, 0.2, 0.3))])
+	assert text.startswith('2 of the 3 differences between the trends of the zones do not resist MK-AR1 (p_ar1_adjusted >= 0.05)')
+	assert warnings_es.spanish(text).startswith('2 de las 3 diferencias entre las tendencias de las zonas no resisten MK-AR1 '
+	                                            '(p_ar1_adjusted >= 0,05), que tiene')
+
+
 def test_a_map_of_a_short_period_is_refused():
 	spec = services.make_spec('NDVI', 'Modis', '2015-01-01', '2021-12-31', metric='mean')
 	with pytest.raises(ValueError, match='needs 8 years with data, and the period has 7'):

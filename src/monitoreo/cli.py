@@ -51,8 +51,10 @@
                                                      variation, %) and percentiles; also the fixed layers; of a
                                                      categorical layer (ECOREGION, BIOME), the majority class (mode)
     monitoreo trend VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day]
-                    [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--csv F]
-                                                     seasonal trends (Mann-Kendall and Sen) of each part of the year
+                    [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--zones JSON] [--csv F]
+                                                     seasonal trends (Mann-Kendall and Sen) of each part of the year;
+                                                     with --zones (as stats), of each elevation band or land cover, and
+                                                     whether they differ (the trend of their yearly difference)
     monitoreo anomalies VARIABLE --sensor S --region JSON --start D --end D [--reference D D] [--threshold Z]
                                                      standardized anomalies (z) and their episodes
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
@@ -1246,6 +1248,11 @@ def _main(argv):
 		if name == 'trend':
 			p.add_argument('--test', default='mk', choices=TREND_TESTS, help=TEST_HELP)
 			p.add_argument('--deseasonalize', action='store_true', help=DESEASONALIZE_HELP)
+			p.add_argument('--zones', help='the trend of each zone instead, a JSON dictionary as that of monitoreo stats '
+			                               '(the bands of a variable, the classes of a categorical layer or the land '
+			                               'covers of a map), e.g. \'{"variable": "ELEVATION", "sensor": "Copernicus", '
+			                               '"breaks": [2000, 2400]}\', and the trend of the yearly difference between each '
+			                               'pair of zones: the test of whether the trend depends on the zone')
 		p.add_argument('--min-coverage', type=float, metavar='FRACTION', help=MIN_COVERAGE_LEFT_HELP)
 		p.add_argument('--common-pixels', action='store_true', help=COMMON_PIXELS_HELP)
 		p.add_argument('--scale', type=float)
@@ -1779,7 +1786,7 @@ def _run(args, checked, services):
 	if isinstance(res, dict) and isinstance(res.get('rows'), list):
 		shown['rows'] = len(res['rows'])
 	print(json.dumps(shown, ensure_ascii=False, indent=1, default=str))
-	for key in ('rows', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
+	for key in ('rows', 'zone_differences', 'profile', 'episodes', 'classes', 'stats') if JSON_TABLES is not None else ():
 		table = (res or {}).get(key)
 		if isinstance(table, list) and table and all(isinstance(r, dict) for r in table):
 			_table(table, list(dict.fromkeys(c for r in table for c in r)), key)
@@ -2491,14 +2498,16 @@ def _trend_or_compare(args, services):
 		            scale=args.scale, csv=args.csv, chart=args.png, progress=progress, where=_where(args),
 		            min_coverage=args.min_coverage, common_pixels=args.common_pixels)
 		if args.cmd == 'trend':
-			res = services.trend_table(region, test=args.test, deseasonalize=args.deseasonalize, **same)
+			res = services.trend_table(region, test=args.test, deseasonalize=args.deseasonalize,
+			                           zones=json.loads(args.zones) if args.zones else None, **same)
 		else:
 			res = services.compare_series(region, other_start=args.other_start, other_end=args.other_end, **same)
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
 	if args.cmd == 'trend':
-		_table(_fmt(res['rows']), ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'p_ar1', 'phi',
-		                           'slope', 'intercept'])
+		zoned = ['feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] if args.zones and JSON_TABLES is not None else []
+		_table(_fmt(res['rows']), ['region'] + zoned + ['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant',
+		                                                'p_ar1', 'phi', 'slope', 'intercept'])
 		extra = f" | slope in {res['unit']} / year" if res['unit'] else ' | slope per year'  # no unit given
 		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'p_ar1', 'phi',
 		        'slope', 'p_homogeneity', 'p_homogeneity_corrected', 'homogeneous']
@@ -2510,6 +2519,15 @@ def _trend_or_compare(args, services):
 			print('\nRegional Kendall test of each part of the year over the regions (Helsel & Frans 2006; corrected: '
 			      'with the covariance of the regions):')
 			_table(_fmt(res['regional']), ['key', 'label'] + cols, name='regional')
+		if res.get('zone_differences'):
+			print('\nTrend of the yearly difference between the zones (zone minus other_zone; p_adjusted: Holm 1979; '
+			      'significant: p_adjusted < alpha):')
+			_table(_fmt(res['zone_differences']), ['region', 'key', 'label', 'zone_label', 'other_zone_label', 'n', 'tau', 'z',
+			                                       'p_value', 'p_adjusted', 'significant', 'p_ar1_adjusted', 'slope'], name='zone_differences')
+		if res.get('zones_note') and JSON_TABLES is None:
+			print(f"\n{res['zones_note']}")
+		elif res.get('zones_note'):
+			JSON_TABLES['zones_note'] = res['zones_note']
 		if res.get('seasonal') or res.get('regional'):
 			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')
@@ -2519,8 +2537,9 @@ def _trend_or_compare(args, services):
 		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])
 		extra = ''
 	print(f"\n{res['title']} | scale {res['scale']:g} m{extra}"
-	      + (f" | CSV {res['csv']}" if res['csv'] else '') + (f" | chart {res['chart']}" if res['chart'] else '')
-	      + _documented(res))
+	      + (f" | CSV {res['csv']}" if res['csv'] else '') + (
+		      f" and {res['differences_csv']}" if res.get('differences_csv') else '')
+	      + (f" | chart {res['chart']}" if res['chart'] else '') + _documented(res))
 
 
 def _burn(args, services):

@@ -476,6 +476,15 @@ La tabla da también `p_ar1`, el valor p corregido si cada año depende del ante
 qué tendencias dejan de ser significativas. `--test mk-ar1` (también en `areas --trend`) hace de esa corrección el test.
 `--test hamed-rao` y `--test tfpw` (columnas `n_ratio` o `r1`) dan más tendencias falsas con pocos años (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)).
 
+¿Depende la tendencia de la altitud, o del uso del suelo? Con `--zones` (como en `monitoreo stats`), una tendencia por zona y una
+segunda tabla con la tendencia de la diferencia de cada año entre cada par, también en `fusion_differences.csv` (ver
+[Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)):
+
+```bash
+monitoreo trend SMOD --sensor Modis --region '{"wdpa_id": 196014}' --start 2000-10-01 --end 2026-06-30 --season 10-01 06-30 \
+    --metric melt --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}' --csv fusion.csv
+```
+
 Comparar 2020-2024 con 2005-2009, mes a mes:
 
 `monitoreo anomalies` da las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) de cada paso y sus
