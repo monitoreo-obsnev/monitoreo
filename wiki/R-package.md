@@ -441,6 +441,17 @@ Only August and September have a significant trend (p < 0.05): about +0.002 NDVI
 has the values of each year and `mo_trend_table(..., chart = "trends.png")` draws the chart of each month with its Sen
 line.
 
+With `zones`, a trend per elevation band or land cover and, in `attr(tr, "zone_differences")`, whether each pair differs (see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)):
+
+```r
+tr <- mo_trend_table(list(wdpa_id = 196014), "SMOD", "Modis", "2000-10-01", "2026-06-30", metric = "melt",
+                     season = c("10-01", "06-30"),
+                     zones = list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400)))
+attr(tr, "zone_differences")  # the trend of the yearly difference of each pair
+attr(tr, "zones_note")        # what they let say
+```
+
 With `test = "hamed-rao"` or `test = "tfpw"`, the test is corrected for the autocorrelation of the yearly values
 (columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)); also in
 `mo_trend_map()`, `mo_download_trend()` and `mo_area_by_class(trend = TRUE)`. In `mo_trend_map()` and

@@ -380,6 +380,11 @@ años)"*. La escribe MonitorEO a partir de la tabla; el modelo de lenguaje no ve
 mediana del cambio por año, y p es el de la prueba de Mann-Kendall (ver [Conceptos](Conceptos#tendencias-estacionales-mann-kendall-y-sen)). «No
 significativa» quiere decir que la prueba no detecta una tendencia con esos años, no que no la haya.
 
+**¿Depende la tendencia de la altitud, o del uso del suelo?** Pregúntalo con esas palabras: el asistente calcula la tendencia de
+cada franja y la de la diferencia de cada año entre ellas, y la página escribe debajo de la respuesta si son distintas. Que
+una franja sea significativa y otra no, no lo demuestra, y la página lo dice también bajo las tendencias de varias áreas (ver
+[Conceptos](Conceptos#tendencias-por-zonas-depende-la-tendencia-de-la-altitud)).
+
 Si pides una tendencia «desde 2000», sin un final, llega hasta la **última temporada completa**: los días de nieve de octubre
 a mayo acaban, en diciembre de 2026, con la temporada de octubre de 2025 a mayo de 2026, no con los primeros meses de la que
 está en curso. Sin temporada, al menos hasta el último año entero. Si quieres otro final, dilo: «de 2000 a 2020», «sin la última temporada». Una

@@ -989,7 +989,9 @@ MO.chart = (() => {
 		const allYears = kind === 'doy' ? [...new Set(rows.map(yearOf))].sort() : null;
 		let shownYears = allYears && allYears.length > 1 ? new Set(allYears) : null;
 		// what the hollow points of the chart are, under it, if it has any
-		const note = el('p', {class: 'hint'}, HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL);
+		const note = el('p', {class: 'hint'}, HOLLOW), partialNote = el('p', {class: 'hint'}, PARTIAL),
+			// by zones: whether their trends differ is not read from the test of each one
+			zonesNote = result.zones_note ? [el('p', {class: 'hint'}, result.zones_note)] : [];
 		const draw = async (subset) => {
 			box.replaceChildren();
 			note.hidden = !(['series', 'doy', 'anomalies'].includes(kind) && !result.bars && subset.some(hollow) ||
@@ -1065,7 +1067,7 @@ MO.chart = (() => {
 				el('button', {type: 'button', class: 'button small', onclick: () => every(true)}, L('All', 'Todos')),
 				el('button', {type: 'button', class: 'button small', onclick: () => every(false)}, L('None', 'Ninguno'))));
 		}
-		container.append(box, note, partialNote);
+		container.append(box, note, partialNote, ...zonesNote);
 		await draw(current);
 		views.push(() => draw(current));
 		return {rows, table: () => table(rows, kind, result)};

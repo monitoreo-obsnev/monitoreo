@@ -2951,6 +2951,94 @@ the test of every trend (table, map, GeoTIFF and areas by trend class):
   years or more. On each pixel, Hamed-Rao compares every pair of years: over large areas and long periods it takes
   longer than the other tests.
 
+### Trends by zones: does the trend depend on the elevation?
+
+A trend that is significant below 2400 m and not above **does not show** that only the lower areas change: a p-value of 0.03
+and another of 0.09 can come from the same slope with a little more noise ("the difference between *significant* and *not
+significant* is not itself statistically significant", [Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)).
+In 4,000 simulations of three zones with **the same** trend over 26 years, some zones were significant and others not in 25
+to 73 % of the cases. What answers the question is the trend of the **difference** between the zones.
+
+With `zones`, the trend table gives both: a row per zone, and the trend of the yearly difference between each pair of zones
+(`zone_differences`). The zones are those of the [gradients](#gradients-elevation-bands-and-profiles): the bands of a variable
+(`{'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000, 2400]}`), the classes of a categorical layer or the land
+covers of a map (`{'landcover': 'CORINE', 'year': 2018}`).
+
+| Tool | How |
+|---|---|
+| Python, MCP server | `trend_table(..., zones={...})` |
+| Command line | `monitoreo trend ... --zones '{...}'` |
+| R | `mo_trend_table(..., zones = list(...))` |
+| QGIS | **Trends**, **Table by zones**, with the bands of **Gradients** |
+| Earth Engine app | **Trends**, **by the bands of Gradients** |
+| Assistant | ask it: "does the change depend on the elevation?" |
+
+How it is computed:
+
+1. The value of each year in each zone (the mean of its pixels, or another `stat`), as a table of the zone alone.
+2. For each pair of zones, the difference of each year: the value of the first one (`zone`) minus that of the second
+   (`other_zone`), only in the years with a value in both (`n`).
+3. The trend of those differences, with the same test (`test`) and Sen's slope. It is a **paired** test, the idea of
+   [Santer et al. (2000)](https://doi.org/10.1029/1999JD901105) for series of temperature: what the zones share (a
+   snowy winter in every band) cancels out, so it sees smaller differences than comparing the two slopes with their errors.
+4. With several pairs, some difference would come out significant by chance: in the same simulations, in 12 % of the cases
+   with three zones. `p_adjusted` corrects the p-values of the pairs of each region and part of the year with
+   [Holm (1979)](https://www.jstor.org/stable/4615733), and `significant` is `p_adjusted < alpha` (3 to 4 % of the cases).
+   Each region and part of the year is tested apart: with twelve months, expect some difference by chance in about one table
+   in three, and the note under the table says it.
+5. With `deseasonalize`, the difference of a year is that of the months with a value in both zones: a month that only one of
+   them has does not look like a difference.
+
+**An example.** The snow season of the Aigüestortes National Park (WDPA 196014) with MODIS, October to May, 2000-2001 to
+2025-2026 (`SCD`, the days with snow, in the bands below 2000 m, 2000 to 2400 m and above):
+
+| Zone | Sen's slope (days/year) | p |
+|---|---|---|
+| below 2000 m | −1.23 | 0.034 |
+| 2000 to 2400 m | −1.31 | 0.028 |
+| 2400 m or more | −0.74 | 0.086 |
+
+| Difference | p | corrected p (Holm) |
+|---|---|---|
+| below 2000 m − 2000 to 2400 m | 0.57 | 1.0 |
+| below 2000 m − 2400 m or more | 0.86 | 1.0 |
+| 2000 to 2400 m − 2400 m or more | 0.31 | 0.93 |
+
+Reading only the first table, the snow season would be shorter "only below 2400 m". The second one does not show that the
+zones differ: the data are compatible with a shorter season in the whole park.
+
+Check that the answer does not hang on one year or on the dates of the season. With the melt-out day (`SMOD`) from October to
+June, the corrected p of 2000 to 2400 m against 2400 m or more is 0.066 with the 26 seasons, 0.043 without the last one and
+0.37 with a season until July: a result like that is not a finding. The season must also end after the melt of every zone.
+
+**How to read it**
+
+- `significant` true: there is evidence that the trends of those two zones differ. Its `slope` is by how much, in the units of the variable per
+  year (negative: the first zone goes down more, or up less, than the second).
+- `significant` false: it is **not shown** that they differ. It does not prove that they are equal: with few years the test
+  only sees big differences.
+- The slope of the difference is near the difference of the two slopes, but not equal (they are medians).
+
+**Its limits**
+
+- Years that depend on those before give too many differences, as in any Mann-Kendall test: 15 % instead of 5 % with an
+  autocorrelation of 0.3, 38 % with 0.6. With so few years the corrected tests do not solve it: `'hamed-rao'` gave 22 and
+  37 %, and 12 % without autocorrelation, and `'tfpw'` 17 and 48 % (simulations of 26 years and three zones). If the
+  differences come in runs of years, take the result as a hint, not as a proof.
+- With fewer than six years and three zones, not even the clearest difference would be significant; the note says so.
+- Without `deseasonalize`, the value of a year is that of the images each zone has. If the clouds or the snow leave different
+  dates in the high zones and that changes over the years, part of the difference is that of the dates.
+- The difference is in absolute units: a zone with 30 days of snow cannot lose as many as one with 200. A different trend
+  in days can be the same in percentage.
+- Two zones differ in more than their elevation (aspect, vegetation, slope): the test says that their trends differ, not why.
+- Choose the breaks before seeing the trends: trying several until one is significant finds differences that are not there.
+- The zones of a variable with dates are those of its map of the whole period, the same pixels every year.
+- `seasonal` (the seasonal Kendall test) is given for each zone; the regional one is not, as the zones are parts of one area.
+
+For the classroom: compute the three trends of a mountain by bands, ask which bands change, and then show the table of the
+differences. It works as an exercise on what a p-value does not say, with [elevation-dependent
+warming](https://doi.org/10.1038/nclimate2563) (Pepin et al., 2015) as its background.
+
 ### A common trend of several series: seasonal and regional Kendall
 
 The trend tables (`trend_table`, `monitoreo trend`, `mo_trend_table()`) add two tests that combine the Mann-Kendall

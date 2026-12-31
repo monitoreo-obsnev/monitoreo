@@ -474,6 +474,15 @@ monitoreo trend NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-
 `--test hamed-rao` or `--test tfpw` (also in `areas --trend`) corrects the test for the autocorrelation of the yearly
 values (columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)).
 
+Does the trend depend on the elevation, or on the land cover? With `--zones` (as in `monitoreo stats`), a trend per zone and a
+second table with the trend of the yearly difference between each pair, also in `melt_differences.csv` (see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)):
+
+```bash
+monitoreo trend SMOD --sensor Modis --region '{"wdpa_id": 196014}' --start 2000-10-01 --end 2026-06-30 --season 10-01 06-30 \
+    --metric melt --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}' --csv melt.csv
+```
+
 Compare 2020-2024 with 2005-2009, month by month:
 
 `monitoreo anomalies` gives the [standardized anomalies](Concepts#standardized-anomalies) of each step and their
