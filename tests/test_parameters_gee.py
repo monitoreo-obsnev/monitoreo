@@ -693,6 +693,26 @@ def test_the_condition_of_a_fire_and_the_part_of_annual_trends():
 		assert shown['step'] == 'annual' and 'part' not in shown, analysis
 
 
+ONE_METRIC = r"""
+out.said = input.cases.map(function (c) {
+	apply({analysis: c[0], parameters: c[1]});
+	button(c[2]).opts.onClick();
+	return texts(results);
+});
+"""
+
+
+def test_the_app_computes_the_variables_with_a_single_metric():
+	"""The snow cover days and the melt-out day (only the metrics days and melt): their analyses start, instead of the
+	error «only takes the metric 'days'»."""
+	cases = [[analysis, dict(region=BBOX, variable=v, sensor='Modis', start='2010-10-01', end='2020-09-30', step='annual',
+	                         metric=m, season=['10-01', '06-30']), label]
+	         for v, m in (('SCD', 'days'), ('SMOD', 'melt'))
+	         for analysis, label in (('trend_table', 'Trend table'), ('time_series', 'Compute the time series'))]
+	for said in _app(ONE_METRIC, cases=cases)['said']:
+		assert said and not any('only takes the metric' in t for t in said), said
+
+
 def test_the_app_takes_only_parameters_of_the_services():
 	"""For each analysis, the parameters the app takes (those it does not list as not parameters of that analysis in
 	the app, nor as outputs) are parameters of its function of monitoreo.services, given any name of any of them; the

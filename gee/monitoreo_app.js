@@ -32498,7 +32498,8 @@ var MonitorEO = (function () {
 		if (e && e.problem) throw new Error(e.problem);
 		var what = e && e.custom ? {entry: e, quality: {}} : {ref: ref || state.ref, quality: qualityFor(ref || state.ref)};
 		var s = mo.spec({ref: what.ref, entry: what.entry, period: period.slice(), season: season, quality: what.quality,
-			metric: metric || 'mean', where: ref ? null : where ? (whereArgs() || []).concat(where) : whereArgs()});
+			metric: metric || (e && e.metric) || 'mean',  // that of a variable with only one (the days of the SCD)
+			where: ref ? null : where ? (whereArgs() || []).concat(where) : whereArgs()});
 		mo.windows(s.period, s.season);
 		if (!ref) mo.used(s);  // the data of the values of the result, under it
 		return s;
