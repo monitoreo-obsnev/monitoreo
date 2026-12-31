@@ -4302,7 +4302,7 @@
 				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], step, wins, s.season); });
 				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, steps.filter(function (st) {
 					return st[0] >= ref[0] && st[0] <= ref[1];
-				}), partOf);
+				}), partOf, step);
 			}
 			fetchSeries(s, state.stepMetric, steps, id, function (series, scale) {
 				series = markedRows(s, series, steps, left, true);  // the incomplete totals, without a value
@@ -5240,7 +5240,7 @@
 				var before = steps.filter(function (st) { return st[1] <= c[1]; }), first = mo.referenceStart(c[1], c[2], s.season);
 				steps.forEach(function (st) { partOf[st[0]] = mo.anomalyPart(st[0], c[0], wins); });
 				common = mo.commonOf(mo.withMetric(s, state.stepMetric), steps, c[0] === 'annual' ? before.slice(-c[2]) :
-					before.filter(function (st) { return st[0] >= first; }), partOf);
+					before.filter(function (st) { return st[0] >= first; }), partOf, c[0]);
 			}
 			mo.series(s, regions, ring || control ? 2 : 1, state.stepMetric, state.stat, scale, state.info.crs, steps,
 				function (error, rows) {
