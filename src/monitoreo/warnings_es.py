@@ -349,8 +349,8 @@ def _seen_part(m):
 	where = 'la región' if m['where'] == 'the region' else 'alguna de las regiones'
 	best = ' (de lo que ve su mejor paso)' if m['best'] else ''
 	more = f", y {m['more']} más con una cobertura mayor" if m['more'] else ''
-	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en menos del {m['p'][:-1]} % de "
-	        f"{where}{best}: {re.sub(r'([0-9])%', r'\1 %', m['steps'])}{more}. ")
+	text = (f"{m['n']} de los {m['m']} pasos de {m['v']} {'tiene' if one else 'tienen'} datos en menos del {_comma(m['p'][:-1])} % de "
+	        f"{where}{best}: {_comma(re.sub(r'([0-9])%', r'\1 %', m['steps']))}{more}. ")
 	its = f"{'Su valor es el' if one else 'Sus valores son los'} de los píxeles vistos, que pueden ser los más secos o los más verdes"
 	if m['end'].startswith(('It is not', 'They are not')):
 		return text + (f"No se {'deja' if one else 'dejan'} fuera, porque aquí un píxel sin datos puede ser un resultado, no un hueco: "
@@ -364,7 +364,7 @@ def _seen_part(m):
 
 
 def _filled(m):
-	steps = re.sub(r'\((\d+)% to (\d+)%\)', r'(del \1 % al \2 %)', m['steps'])
+	steps = _comma(re.sub(r'\((\d+(?:\.\d)?)% to (\d+)%\)', r'(del \1 % al \2 %)', m['steps']))
 	steps = re.sub(r'\((\d+) of its (\d+) days\)', r'(\1 de sus \2 días)', steps).replace(
 		'(0 images over the region)', '(0 imágenes de la región)')
 	return (f"{m['v']} toma también las imágenes de Landsat 7 posteriores al {m['d']} (quality landsat7: fill) en {m['n']} "
@@ -470,7 +470,7 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(rf'(?P<v>.+?) has no images over the region in (?P<n>\d+) steps?, which ha(?:s|ve) no value: (?P<steps>.+?)\.{_FILL}', _no_images),
 	(r'(?P<v>.+?) has no data over (?P<where>the region|some of the regions) in (?P<n>\d+) steps?, which ha(?:s|ve) no value: '
 	 rf'(?P<steps>.+?)\. There are no images of it, or the pixel filters removed all their pixels\.{_FILL}', _no_data),
-	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) (?:has|have) data on less than (?P<p>\d+%) of (?P<where>the region|some of '
+	(r'(?P<n>\d+) of the (?P<m>\d+) steps of (?P<v>.+?) (?:has|have) data on less than (?P<p>\d+(?:\.\d)?%) of (?P<where>the region|some of '
 	 r'the regions)(?P<best> \(of what its best step sees\))?: (?P<steps>.+?)(?:, and (?P<more>\d+) more with a greater coverage)?\. '
 	 rf'(?P<end>(?:It is|They are|Its value|Their values) .+?\.){_HALF}{_FILL}', _seen_part),
 	(rf'(?P<v>.+?) also takes the images of Landsat 7 after (?P<d>{_DAY}) \(quality landsat7: fill\) in (?P<n>\d+) steps?, which '

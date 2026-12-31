@@ -133,6 +133,29 @@ def other_ylabel(res):
 	return res.get('other_ylabel') or ((res.get('units') or {}).get(names[1]) if len(names) > 1 else None) or None
 
 
+def season_of(res):
+	"""The season of the annual steps of RES when it crosses the new year (from October to June), whose steps are named
+	'2022-23' (monitoreo.composite.season_of), or None: the others are named by their date."""
+	from monitoreo import composite
+	args = res.get('args') or {}
+	return composite.season_of(res.get('step') or args.get('step'), res.get('season') or args.get('season'))
+
+
+def named_steps(res, rows, columns):
+	"""The ROWS and the COLUMNS of a table of RES with the names of its steps ('2022-23', see season_of) instead of their
+	dates or of the year in which they start; as they are, without such a season. The CSV keeps the dates."""
+	from monitoreo import composite
+	season = res.get('season') or (res.get('args') or {}).get('season')
+	years = ('first_year', 'last_year') if composite.crosses_year(season) else ()  # of the trends, of any step
+	days = ('date', 'start', 'end') if season_of(res) else ()
+	if not years and not days:
+		return rows, columns
+	rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in days if r.get(k)},
+	         **{k: composite.year_name(r[k], season) for k in years if r.get(k) is not None}} for r in rows]
+	titles = {**({'date': 'Season'} if days else {}), 'first_year': 'First season', 'last_year': 'Last season'}
+	return rows, [(k, titles.get(k, title)) for k, title in columns]
+
+
 def chart_png(res, path):
 	"""PNG of the chart of the time series RES made by monitoreo with matplotlib (a line per year over the days of the
 	year, or its seasonal profile with a y axis for each variable; the snow cover days with a bar per step, RES['bars']),
@@ -149,7 +172,7 @@ def chart_png(res, path):
 			               source=source)
 		else:
 			charts.time_series_png(res['rows'], path, title=res['title'], ylabel=ylabel(res), source=source,
-			                       bars=bool(res.get('bars')))
+			                       bars=bool(res.get('bars')), season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -162,7 +185,7 @@ def images_png(res, path):
 		from monitoreo import charts
 		drawn = [dict(r, value=r['observations']) for r in res['rows']]
 		charts.time_series_png(drawn, path, title=res['title'], ylabel='Valid observations per pixel with data',
-		                       source=res.get('data_source'), bars=True)
+		                       source=res.get('data_source'), bars=True, season=season_of(res))
 		return path
 	except Exception:
 		return None
@@ -193,7 +216,7 @@ def trends_png(res, path):
 	try:
 		from monitoreo import charts
 		charts.trends_png(res['yearly'], res['rows'], path, title=res['title'], ylabel=ylabel(res),
-		                  source=res.get('data_source'))
+		                  source=res.get('data_source'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -205,7 +228,7 @@ def comparison_png(res, step, path):
 		from monitoreo import charts
 		labels = {r['part']: (r['key'] if step == '16-day' else r['label'][:3]) for r in res['profile']}
 		charts.comparison_png(res['profile'], labels, path, title=res['title'], ylabel=ylabel(res), names=res['names'],
-		                      source=res.get('data_source'), rows=res.get('rows'))
+		                      source=res.get('data_source'), rows=res.get('rows'), season=res.get('season'))
 		return path
 	except Exception:
 		return None
@@ -553,7 +576,7 @@ def recovery_chart(res, path):
 	"""The chart of the recovery RES (services.recovery_metrics, without its chart: drawn here, in the main thread of
 	QGIS) at PATH, from the rows of its series: the metrics of the affected area and, with a control, of the control and
 	of their difference (as services.recovery_metrics); None without matplotlib or without values."""
-	from monitoreo import charts, recovery
+	from monitoreo import charts, composite, recovery
 	try:
 		of = {}
 		for r in res.get('series') or []:
@@ -572,7 +595,8 @@ def recovery_chart(res, path):
 			d = recovery.of_series(recovery.difference(of[affected], of[control], step), step, event, years, eq,
 			                       relative=False, **given)
 		charts.recovery_png(a, d, event, path, res['title'], None, (affected, control or ''), c,
-		                    source=res.get('data_source'), annual=step == 'annual')
+		                    source=res.get('data_source'), annual=step == 'annual',
+		                    season=composite.season_of(step, given['season']))
 		return path
 	except (ImportError, ValueError):
 		return None
@@ -679,7 +703,7 @@ class ResultDialog(QDialog):
 		chart, self.chart = Picture(res['chart'], 940) if res.get('chart') else None, None
 		if kind == 'anomalies' and chart is None:  # without matplotlib, drawn with Qt
 			chart = self.chart = AnomaliesWidget(rows, res['threshold'], res['title'], res.get('data_source') or '',
-			                                     res.get('colours') or ('8c510a', '01665e'))
+			                                     res.get('colours') or ('8c510a', '01665e'), season=season_of(res))
 		why = without_chart(res)
 		if why:
 			missing = QLabel(why)
@@ -698,10 +722,10 @@ class ResultDialog(QDialog):
 			summary.setMaximumHeight(min(160, summary.horizontalHeader().sizeHint().height() + 2 * summary.frameWidth()
 			                             + 2 + summary.verticalHeader().defaultSectionSize() * len(res['summary'])))
 			lay.addWidget(summary)
-		lay.addWidget(panes(chart, table_of(rows, columns, colours)), 1)
+		lay.addWidget(panes(chart, table_of(*named_steps(res, rows, columns), colours)), 1)
 		if kind == 'anomalies' and res.get('episodes'):  # under the steps, the episodes
 			lay.addWidget(QLabel(tr('Episodes: runs of consecutive steps with |z| at or beyond the threshold')))
-			episodes = table_of(res['episodes'], EPISODE_COLUMNS)
+			episodes = table_of(*named_steps(res, res['episodes'], EPISODE_COLUMNS))
 			episodes.setObjectName('episodes')
 			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
@@ -832,12 +856,16 @@ def value_range(values, lim=None):
 	return v0 - pad, v1 + pad
 
 
-def date_ticks(dates, months=False):
+def date_ticks(dates, months=False, season=None):
 	"""The marks of the axis of the DATES (dt.date, sorted) of a chart: [(date, label)]. Of an annual series (a date in
 	each year, always the same day, but the first if the period cuts its year: 2000-02-24 of MODIS), one at the date of
 	each year, with the year alone; of the others, the first day of each year or, up to 3 years, of each quarter, with
 	its month (or, if none is between the dates, the first and the last date); with MONTHS (a line per year over the days
-	of one year), that of each month. Those whose label does not fit are left out by draw_dates."""
+	of one year), that of each month. Those whose label does not fit are left out by draw_dates. SEASON: that of an
+	annual series that crosses the new year (season_of), whose steps are marked each at its date and named by it, '2022-23'."""
+	if season:
+		from monitoreo import composite
+		return [(d, composite.step_name(d, 'annual', season)) for d in dates]
 	first, last = dates[0], dates[-1]
 	years = range(first.year, last.year + 1)
 	whole = dates if len(dates) < 3 else dates[1:]  # without the first, that may be cut
@@ -905,11 +933,12 @@ class ChartWidget(QWidget):
 	gives bars), a bar per step from 0 instead of the lines, those of the regions side by side, as
 	charts.time_series_png. The points of the rows with data on less than half of the region (their coverage:
 	timeseries.hollow) are hollow, and those of the steps with only a part of their days (timeseries.partial), hollow
-	diamonds or hollow bars, which a line under the title says."""
+	diamonds or hollow bars, which a line under the title says. SEASON: as date_ticks."""
 
 	def __init__(self, rows, title='', unit='', parent=None, profile=None, other_unit='', ylim=None, other_ylim=None,
-	             source='', bars=False):
+	             source='', bars=False, season=None):
 		super().__init__(parent)
+		self.season = season
 		self.title, self.unit, self.other_unit = title, unit, other_unit or ''
 		self.source = source or ''
 		self.bars = bool(bars) and not profile and not (bool(rows) and 'doy' in rows[0])
@@ -1014,7 +1043,7 @@ class ChartWidget(QWidget):
 			p.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
 			p.setPen(QColor('black'))
 			p.drawText(QRectF(0, y - 8, left - 6, 16), Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter, f'{t:.4g}')
-		draw_dates(p, plot, date_ticks(sorted({d for d, _ in pts}), self.doy), lambda d: xy(d, v0).x(), self.width())
+		draw_dates(p, plot, date_ticks(sorted({d for d, _ in pts}), self.doy, self.season), lambda d: xy(d, v0).x(), self.width())
 		p.setPen(QColor('black'))
 		p.drawRect(plot)
 		if self.unit:
@@ -1171,12 +1200,13 @@ class AnomaliesWidget(QWidget):
 	"""The chart of the standardized anomalies ROWS ([{region, date, z}], services.anomalies) drawn with QPainter, when QGIS
 	has no matplotlib, as charts.anomalies_png: the z of each step as a bar from 0 of COLOURS ('rrggbb': those below 0
 	and those above), a panel per region (at most PANELS) on the same dates, with dashed lines at ± THRESHOLD; hollow,
-	the bars of the steps with data on less than half of the region. SOURCE: the line «Data: ...» under it."""
+	the bars of the steps with data on less than half of the region. SOURCE: the line «Data: ...» under it. SEASON: as date_ticks."""
 
 	PANELS = 4
 
-	def __init__(self, rows, threshold, title='', source='', colours=('8c510a', '01665e'), parent=None):
+	def __init__(self, rows, threshold, title='', source='', colours=('8c510a', '01665e'), parent=None, season=None):
 		super().__init__(parent)
+		self.season = season
 		from monitoreo import timeseries
 		self.title, self.source, self.threshold = title, source or '', abs(threshold)
 		self.colours = [QColor(f'#{c}') for c in colours]
@@ -1207,7 +1237,7 @@ class AnomaliesWidget(QWidget):
 			p.drawText(QRectF(0, 22, self.width() - 24, 14), Qt.AlignmentFlag.AlignRight, ' · '.join(notes))
 		top, bottom, left, right = 40 if notes else 26, 40, 50, 20
 		each = (self.height() - top - bottom) / len(self.panels)
-		ticks = date_ticks(dates)
+		ticks = date_ticks(dates, season=self.season)
 		for i, (name, bars) in enumerate(self.panels.items()):
 			plot = QRectF(left, top + i * each + 18, self.width() - left - right, each - 24)
 			width = charts.bar_width([d for d, _, _ in bars]) if bars else 1
@@ -1289,7 +1319,7 @@ class SeriesDialog(QDialog):
 			self.chart = ChartWidget(res['rows'], res['title'], ylabel(res) or '', profile=profile,
 			                         other_unit=other_ylabel(res) or '', ylim=res.get('ylim'),
 			                         other_ylim=res.get('other_ylim'), source=res.get('data_source') or '',
-			                         bars=res.get('bars'))
+			                         bars=res.get('bars'), season=season_of(res))
 			chart = self.chart
 		if profile is not None:  # the table of the profile (what the chart and the CSV have), with the unit of each row
 			units = res.get('units') or {}
@@ -1300,9 +1330,10 @@ class SeriesDialog(QDialog):
 			columns = COLUMNS + ([('coverage', 'Coverage')] if any('coverage' in r for r in res['rows']) else [])
 			if any(r.get('partial') for r in res['rows']):  # 1 in the steps with only a part of their days
 				columns = columns + [('partial', 'Incomplete step')]
-			table = QTableWidget(len(res['rows']), len(columns))
+			rows, columns = named_steps(res, res['rows'], columns)
+			table = QTableWidget(len(rows), len(columns))
 			table.setHorizontalHeaderLabels([c[1] for c in columns])
-			for i, r in enumerate(res['rows']):
+			for i, r in enumerate(rows):
 				for j, (key, _) in enumerate(columns):
 					v = r.get(key)
 					table.setItem(i, j, QTableWidgetItem('' if v is None else

@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, areas, assets, catalog, coverage, fire, maps, perimeters, references, sensors, services
+from . import __version__, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
@@ -1109,6 +1109,15 @@ def _recipe_facts(args, result, names):
 	return facts
 
 
+def named_season(result, args=None):
+	"""The season whose name, '2022-23', the steps of RESULT (or of its ARGS) have (composite.season_of), or None: those of
+	other steps, or in a season inside a year, have their date."""
+	for given in (result, args):
+		if isinstance(given, dict) and given.get('step') and given.get('season'):
+			return composite.season_of(given['step'], given['season'])
+	return None
+
+
 def item_table(tool, result, args=None):
 	"""The table of a result: (columns, rows) with the values already formatted, or None."""
 	if tool == 'area_by_class' and isinstance(result, dict) and result.get('mode') == 'transitions':
@@ -1136,6 +1145,10 @@ def item_table(tool, result, args=None):
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
+	season = named_season(result, args) if tool in ('time_series', 'image_count', 'anomalies', 'anomalies_episodes') else None
+	if season:  # «2022-23», not the day it starts
+		cols = [(k, 'Season' if k == 'date' else label) for k, label in cols]
+		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
 	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
@@ -1143,8 +1156,8 @@ def item_table(tool, result, args=None):
 	return labels, body
 
 
-def episodes_table(result):
-	"""The episodes of a result of anomalies, the latest first: (caption, columns, rows), with no rows if there is none;
+def episodes_table(result, args=None):
+	"""The episodes of a result of anomalies (of ARGS), the latest first: (caption, columns, rows), with no rows if there is none;
 	None if RESULT does not have its episodes."""
 	episodes = result.get('episodes') if isinstance(result, dict) else None
 	if not isinstance(episodes, list):
@@ -1153,7 +1166,7 @@ def episodes_table(result):
 	if not episodes:
 		return f'No episode: no step with {at}', [], []
 	episodes = latest_first(episodes, 'start')
-	labels, rows = item_table('anomalies_episodes', {'episodes': episodes})
+	labels, rows = item_table('anomalies_episodes', {**{k: result.get(k) for k in ('step', 'season')}, 'episodes': episodes}, args)
 	if labels[0] != 'Region' and len(result.get('summary') or {}) > 1:  # of several regions, the only one with episodes
 		labels, rows = ['Region'] + labels, [[e.get('region')] + r for e, r in zip(episodes, rows)]
 	return f'Episodes (consecutive steps with {at} of the same sign), the latest first', labels, rows
@@ -1445,7 +1458,7 @@ def _item(item, n, names, annex, refs=(), es=None):
 				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}, es))
 			out.append('</figure>')
 	table = item_table(tool, result, args) if item.get('table', True) else None
-	episodes = episodes_table(result) if tool == 'anomalies' and item.get('table', True) else None
+	episodes = episodes_table(result, args) if tool == 'anomalies' and item.get('table', True) else None
 	if es:
 		table = es.table(table)
 		episodes = episodes and (es.episodes(episodes[0]), *es.table(episodes[1:]))

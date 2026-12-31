@@ -1610,6 +1610,7 @@ def key_figures(item, lang='en'):
 	if not rows:
 		return None
 	es = lang == 'es'
+	season = result.get('season') or args.get('season')
 	table_alpha = float(args.get('alpha') or ALPHA)
 	alpha = float(item.get('alpha') or table_alpha)  # that of its map, if the user asked for another one later
 	unit = report.unit_text(result.get('unit'), lang=lang)
@@ -1639,8 +1640,11 @@ def key_figures(item, lang='en'):
 		text = (f"{slope} {change}{per_year}, "
 		        f"{p_text(r['p_value'])}{test}, {word} {'al' if es else 'at'} {number(alpha, 'g')}")
 		if r.get('n'):
-			years = f"{r['first_year']}-{r['last_year']}, " if r.get('first_year') and r.get('last_year') else ''
-			text += f" ({years}{r['n']} {'años' if es else 'years'})"
+			crosses = composite.crosses_year(season)  # «2000-01 to 2024-25, 25 seasons»
+			years = [composite.year_name(r[k], season) for k in ('first_year', 'last_year')] \
+				if r.get('first_year') and r.get('last_year') else None
+			years = f"{((' a ' if es else ' to ') if crosses else '-').join(years)}, " if years else ''
+			text += f" ({years}{r['n']} {('temporadas' if es else 'seasons') if crosses else 'años' if es else 'years'})"
 		return text
 
 	def label(r):
@@ -1715,7 +1719,12 @@ def comparison_figures(item, lang='en'):
 	unit = report.unit_text(result.get('unit'), lang=lang)
 	percent = not NO_PERCENT.search(report.unit_text(result.get('unit')) or '')
 
+	season = result.get('season') or args.get('season')
+	crosses = composite.crosses_year(season)  # its years are seasons: 2022-23
+
 	def years(a, b):
+		if crosses and args.get(a) and args.get(b):
+			return composite.years_name((args[a], args[b]), season, ' a ' if es else ' to ')
 		a, b = str(args.get(a) or '')[:4], str(args.get(b) or '')[:4]
 		return a if a == b else f'{a}-{b}'
 	spans = years('start', 'end'), years('other_start', 'other_end')
@@ -1735,7 +1744,7 @@ def comparison_figures(item, lang='en'):
 		found = sorted((x['year'], x['value']) for x in each if x.get('period') == period and x.get('region') == r.get('region')
 		               and x.get('part', r.get('part')) == r.get('part') and x.get('year') is not None
 		               and isinstance(x.get('value'), (int, float)) and math.isfinite(x['value']))
-		return ': ' + ', '.join(f'{year} {number(v, decimals)}' for year, v in found) if len(found) > 1 else ''
+		return ': ' + ', '.join(f'{composite.year_name(year, season)} {number(v, decimals)}' for year, v in found) if len(found) > 1 else ''
 
 	def deviation(r, decimals):  # of the values of the years of the reference, with two figures at least
 		sd = r.get('std_reference')
@@ -1752,7 +1761,7 @@ def comparison_figures(item, lang='en'):
 
 		def n(k):  # the years with a value in that period
 			count = r.get(k)
-			word = ('año' if es else 'year') + ('' if count == 1 else 's')
+			word = (('temporada' if es else 'season') if crosses else 'año' if es else 'year') + ('' if count == 1 else 's')
 			return f', {count} {word}' if count else ''
 		short = short_period(r, args, 'other')
 		first = n('n_reference') + deviation(r, decimals) + (
@@ -1879,8 +1888,11 @@ def told_values(tool, result, limit):
 	if rest.get('step') == 'annual':  # one reference for all the years of a region
 		keys = ('reference_mean', 'reference_std', 'reference_n')
 		rest['reference_values'] = {str(r.get('region')): {k: r.get(k) for k in keys} for r in rows}
+	season = report.named_season(result)
+	name = (lambda day: composite.step_name(day, 'annual', season)) if season else (lambda day: str(day)[:10])  # «2022-23»
 	if isinstance(rest.get('episodes'), list):
-		rest['episodes'] = report.latest_first(rest['episodes'], 'start')
+		rest['episodes'] = [{**e, **{k: name(e[k]) for k in ('start', 'end') if season and e.get(k)}}
+		                    for e in report.latest_first(rest['episodes'], 'start')]
 	end = '\nThe rest of the result: '
 	sized = ['summary', 'reference_values', 'episodes']
 	while sized and len(dump(rest)) > limit // 3:  # many regions or episodes: they leave room for the steps, the longest first
@@ -1895,7 +1907,7 @@ def told_values(tool, result, limit):
 			rest['episodes_note'] = 'too long: they are in the table of the result'
 	tail = end + dump(rest)
 	head = f"Its steps, the latest first ({', '.join(columns)}):\n"
-	lines = [dump([str(r[k])[:10] if k == 'date' else _rounded(r.get(k), 4) for k in columns]) for r in report.latest_first(rows)]
+	lines = [dump([name(r[k]) if k == 'date' else _rounded(r.get(k), 4) for k in columns]) for r in report.latest_first(rows)]
 	note = (' The oldest {} steps do not fit here, from {} back: you do not have them, so say that they are in the table '
 	        'of the result.')
 	room, shown = limit - len(head) - len(tail) - len(note) - 20, 0
@@ -1904,7 +1916,7 @@ def told_values(tool, result, limit):
 		shown += 1
 	missing = report.latest_first(rows)[shown:]
 	return head + '\n'.join(lines[:shown]) + (
-		note.format(len(missing), str(missing[0]['date'])[:10]) if missing else '') + tail
+		note.format(len(missing), name(missing[0]['date'])) if missing else '') + tail
 
 
 def episode_steps(result, args):
@@ -1923,7 +1935,9 @@ def episode_steps(result, args):
 		if season and (args.get('step') or 'monthly') != 'annual':  # the days of the episode, of one year
 			first, last = f'{first[:4]}-{season[0]}', f'{last[:4]}-{season[1]}'
 		where = f", {e['region']}" if several else ''
-		out.append({'key': f'episode:{i}', 'label': f"Episode {report.period_text(first, last)} (z {e['peak']:+.2f}{where})",
+		named = report.named_season(result, args)
+		when = composite.years_name((first, last), named) if named else report.period_text(first, last)
+		out.append({'key': f'episode:{i}', 'label': f"Episode {when} (z {e['peak']:+.2f}{where})",
 		            'start': first, 'end': last, 'episode': m})
 	return out
 
@@ -3546,7 +3560,7 @@ class Assistant:
 		except Exception:
 			pass
 		if tool == 'anomalies' and isinstance(result, dict):  # its episodes, and the latest steps first
-			episodes = report.episodes_table(result)
+			episodes = report.episodes_table(result, args)
 			if episodes:
 				caption, labels, rows = episodes
 				card['episodes'] = {'caption': caption, 'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN],

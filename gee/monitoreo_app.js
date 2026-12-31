@@ -19978,6 +19978,29 @@ var MonitorEO = (function () {
 		return ymd(year, month, Math.min(Number(p[1]), daysInMonth(year, month)));
 	}
 
+	// The names of the steps in every chart, table and text (the CSV keep the date), those of composite.crosses_year, season_of,
+	// year_name, step_name and years_name: a season that crosses the new year, from October 2022 to June 2023, is '2022-23'
+	function crossesYear(season) { return Boolean(season && season.length === 2 && season[1] < season[0]); }
+	function seasonOf(step, season) { return step === 'annual' && crossesYear(season) ? season : null; }
+	function yearName(year, season) {
+		return crossesYear(season) ? year + '-' + ('0' + (Number(year) + 1) % 100).slice(-2) : String(year);
+	}
+	function stepName(day, step, season) {
+		day = String(day).slice(0, 10);
+		if (step === 'annual') {
+			var year = Number(day.slice(0, 4));
+			return yearName(crossesYear(season) && day.slice(5) < season[0] ? year - 1 : year, season);
+		}
+		return step === 'monthly' && day.slice(8) === '01' ? day.slice(0, 7) : day;
+	}
+	// TO: the word between the first and the last season (' to ')
+	function yearsName(period, season, to) {
+		var years = crossesYear(season) ? windows(period, season).map(function (w) { return w[0]; }) :
+			period.map(function (d) { return String(d).slice(0, 4); });
+		var first = yearName(years[0], season), last = yearName(years[years.length - 1], season);
+		return first === last ? first : first + (crossesYear(season) ? to || ' to ' : '-') + last;
+	}
+
 	// composite.windows: [year, first day, day after the last] of each year of PERIOD, or of each season of each year
 	function windows(period, season) {
 		[period[0], period[1]].forEach(function (d) {
@@ -23482,7 +23505,7 @@ var MonitorEO = (function () {
 			' (quality landsat7: fill) in ' + found.length + ' step' + (found.length > 1 ? 's' : '') + ', which Landsat 5, 8 and 9 ' +
 			'see on less than ' + percent(LANDSAT7_FILL) + ' of the region (in brackets, the region seen without it and with it): ' +
 			found.slice(0, MANY_STEPS).map(function (x) {
-				return stepLabel(x[0], x[1], step) + ' (' + (typeof x[2] === 'string' ? x[2] : percent(x[2][0]) + ' to ' +
+				return stepLabel(x[0], x[1], step, s.season) + ' (' + (typeof x[2] === 'string' ? x[2] : shareText(x[2][0], LANDSAT7_FILL) + ' to ' +
 					percent(x[2][1])) + ')';
 			}).join(', ') + (found.length > MANY_STEPS ? ' and ' + (found.length - MANY_STEPS) + ' more' : '') + '. About ' +
 			Math.round(100 * LANDSAT7.no_data) + ' % of the pixels of each of its images have no data, in stripes, and its ' +
@@ -23520,10 +23543,18 @@ var MonitorEO = (function () {
 		return [checkMinCoverage(minCoverage), false];
 	}
 
-	// coverage.step_label
-	function stepLabel(a, b, step) {
-		return step === 'annual' ? a.slice(0, 4) : step === 'monthly' && a.slice(8) === '01' ? a.slice(0, 7) : a;
+	// coverage.share_text: the SHARE of a region, under LEAST: '64%', or with a decimal where the whole number would be that of
+	// LEAST ('less than 80%: 2017 (79.7%)', not (80%))
+	function shareText(share, least) {
+		for (var digits = 0; digits < 2; digits++) {
+			var text = pyRound(100 * share, digits).toFixed(digits);
+			if (share >= least || Number(text) < 100 * least - 1e-9) return text + '%';
+		}
+		return (Math.ceil(1000 * least - 1e-6) / 10 - 0.1).toFixed(1) + '%';
 	}
+
+	// coverage.step_label
+	function stepLabel(a, b, step, season) { return stepName(a, step, season); }
 
 	// coverage._names_of: the name of the feature of each of ROWS, those of the same name numbered from the second one
 	function namesOf(rows) {
@@ -23548,7 +23579,7 @@ var MonitorEO = (function () {
 			' step' + (many ? 's' : '') + ', which ' + (many ? 'have' : 'has') + ' no value: ' + days.slice(0, MANY_STEPS).map(
 			function (d) {
 				var names = of[d].sort();
-				return stepLabel(bounds[d][0], bounds[d][1], step) + (one ? '' : ' (' + names.slice(0, 3).join(', ') +
+				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + (one ? '' : ' (' + names.slice(0, 3).join(', ') +
 					(names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') + ')');
 			}).join(', ') + (days.length > MANY_STEPS ? ' and ' + (days.length - MANY_STEPS) + ' more' : '') +
 			'. There are no images of it, or the pixel filters removed all their pixels.' +
@@ -23732,7 +23763,7 @@ var MonitorEO = (function () {
 				return o;
 			}),
 			partial: found.map(function (r) {
-				var b = bounds[day(r)], p = {region: name(r), step: b[0], label: stepLabel(b[0], b[1], step),
+				var b = bounds[day(r)], p = {region: name(r), step: b[0], label: stepLabel(b[0], b[1], step, s.season),
 					coverage: pyRound(r.coverage, 4), n_images: none(r.n_images) ? null : r.n_images, left_out: !keep || none(r.value)};
 				if (r.period) p.period = r.period;
 				return p;
@@ -23786,10 +23817,10 @@ var MonitorEO = (function () {
 		var first = days.sort(function (a, b) { return by[a] - by[b] || (a < b ? -1 : 1); }).slice(0, PART_NAMED).sort();
 		var its = one ? 'Its value is that' : 'Their values are those';
 		var text = days.length + ' of the ' + Object.keys(all).length + ' steps of ' + dataName(entryOf(s)) + ' ' +
-			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 0) + '% of ' +
+			(one ? 'has' : 'have') + ' data on less than ' + pyRound(100 * least, 1) + '% of ' +
 			(Object.keys(regions).length === 1 ? 'the region' : 'some of the regions') +
 			(byDefault ? ' (of what its best step sees)' : '') + ': ' + first.map(function (d) {
-				return stepLabel(bounds[d][0], bounds[d][1], step) + ' (' + pyRound(100 * by[d], 0) + '%)';
+				return stepLabel(bounds[d][0], bounds[d][1], step, s.season) + ' (' + shareText(by[d], least) + ')';
 			}).join(', ') + (days.length > PART_NAMED ? ', and ' + (days.length - PART_NAMED) + ' more with a greater coverage' : '') +
 			'. ';
 		if (!keep) {
@@ -24637,10 +24668,12 @@ var MonitorEO = (function () {
 	var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
 		'noviembre', 'diciembre'];
 
-	// animation.label: the date of a frame of STEP from FIRST to the day before AFTER
-	function frameLabel(step, first, after, lang) {
+	// animation.label: the date of a frame of STEP from FIRST to the day before AFTER (in a SEASON that crosses the new year,
+	// '2022-23')
+	function frameLabel(step, first, after, lang, season) {
 		var a = date(first), last = addDays(date(after), -1);
 		if (step === 'annual') {
+			if (crossesYear(season)) return stepName(first, step, season);
 			return a.getUTCFullYear() === last.getUTCFullYear() ? String(a.getUTCFullYear()) :
 				a.getUTCFullYear() + '-' + last.getUTCFullYear();
 		}
@@ -29449,6 +29482,7 @@ var MonitorEO = (function () {
 		transectCuts: transectCuts, transectStats: transectStats, transectRows: transectRows, flatAtSeaLevel: flatAtSeaLevel,
 		searchCatalog: searchCatalog,
 		ANIMATION_STEPS: ANIMATION_STEPS, MAX_FRAMES: MAX_FRAMES, FRAME_COLOURS: FRAME_COLOURS, frameLabel: frameLabel,
+		crossesYear: crossesYear, seasonOf: seasonOf, yearName: yearName, stepName: stepName, yearsName: yearsName, shareText: shareText,
 		animationSteps: animationSteps, animationFrames: animationFrames, TOTALS: TOTALS,
 		animationRange: animationRange,
 		STEPS: STEPS, seriesBins: seriesBins, dailyDays: dailyDays, dailyBins: dailyBins, regionInfo: regionInfo,
@@ -29923,7 +29957,7 @@ var MonitorEO = (function () {
 			querySeries: 'Su serie temporal, la calculada (%s), en este p\u00edxel:', querySeriesWait: 'Calculando su serie ' +
 				'temporal en este p\u00edxel\u2026',
 			chartHelp: 'El bot\u00f3n \u2922 de la gr\u00e1fica la abre en otra pesta\u00f1a, desde donde se descarga como imagen.',
-			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', value: 'Valor', reference: 'Referencia',
+			scaleNote: 'Calculado con p\u00edxeles de %s m.', dataSource: 'Datos:', manualOf: 'Qu\u00e9 es (manual):', date: 'Fecha', season_: 'Temporada', to_: ' a ', value: 'Valor', reference: 'Referencia',
 			yearAxis: 'A\u00f1o', periodMean: 'media', senLine: 'recta de Sen', part: 'Parte del a\u00f1o', significantShort: 'signif.',
 			yes: 's\u00ed', no: 'no', klass: 'Clase', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'La regi\u00f3n es demasiado grande para esta app (%s km\u00b2; m\u00e1ximo %s km\u00b2).',
@@ -30419,7 +30453,7 @@ var MonitorEO = (function () {
 			querySeries: 'Its time series, the one computed (%s), at this pixel:', querySeriesWait: 'Computing its time ' +
 				'series at this pixel\u2026',
 			chartHelp: 'The \u2922 button of the chart opens it in another tab, where it can be downloaded as an image.',
-			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', value: 'Value', reference: 'Reference',
+			scaleNote: 'Computed on pixels of %s m.', dataSource: 'Data:', manualOf: 'What it is (manual):', date: 'Date', season_: 'Season', to_: ' to ', value: 'Value', reference: 'Reference',
 			yearAxis: 'Year', periodMean: 'mean', senLine: 'Sen line', part: 'Part of the year', significantShort: 'signif.',
 			yes: 'yes', no: 'no', klass: 'Class', hectares: 'ha', dnbr: 'dNBR',
 			tooBig: 'The region is too big for this app (%s km\u00b2; at most %s km\u00b2).',
@@ -31306,7 +31340,7 @@ var MonitorEO = (function () {
 				rows = markedRows(ls.spec, rows, ls.steps, ls.left, false);
 				out.add(ui.Label(fmt(t('querySeries'), ls.name), SMALL));
 				if (!rows.some(function (r) { return r.value !== null; })) return out.add(ui.Label(t('queryNoData'), SMALL));
-				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean'));
+				out.add(seriesChart(rows, ls.entry, ls.name, ls.metric, 'mean', ls.season));
 				hollowNote(rows, mo.isDays(ls.metric)).forEach(function (w) { out.add(w); });
 				out.add(ui.Label(fmt(t('scaleNote'), num(ls.scale)), SMALL));
 			}, function () {}, null);
@@ -33281,7 +33315,7 @@ var MonitorEO = (function () {
 		function play(vises, stretch, over) {
 			var frames = mo.animationFrames(s, region, steps, state.animMetric, same ? vises[0] : vises);
 			var params = {dimensions: 600, region: geom.bounds(1000), framesPerSecond: 1, crs: 'EPSG:3857'};
-			var labels = steps.map(function (b) { return mo.frameLabel(step, b[0], b[1], state.lang); });
+			var labels = steps.map(function (b) { return mo.frameLabel(step, b[0], b[1], state.lang, s.season); });
 			function logOf(i) { return mo.isLog(ramped, vises[i].min, vises[i].max); }
 			function noteOf(i) {
 				stretch.log = logOf(i);
@@ -33354,21 +33388,33 @@ var MonitorEO = (function () {
 	// nothing is drawn (a line) or half a bar without its date. The axis is then the whole period, with half a step (of
 	// one date, 16 days) at each side so that a bar at its ends is not cut, and the date of the value as its label. The
 	// ends are texts, which Earth Engine leaves as they are and the chart reads (a number is an error); the label is in
-	// milliseconds, of which Earth Engine makes a Date: of a text it makes an invalid one, and the chart fails (v0.3.144)
-	function dateAxis(dates, data) {
+	// milliseconds, of which Earth Engine makes a Date: of a text it makes an invalid one, and the chart fails (v0.3.144).
+	// With SEASON (mo.seasonOf: annual steps of a season that crosses the new year), the labels are the names of the seasons
+	// ('2022-23'), of one in every few, and not the years of the calendar, whose first of January is inside each season
+	var MOST_SEASONS = 12;
+	function dateAxis(dates, data, season) {
+		function tick(d) { return {v: Date.parse(d + 'T12:00:00Z'), f: stepText(d, season)}; }
 		var valued = [];
 		data.forEach(function (r, i) {
 			if (r.c.slice(1).some(function (c) { return typeof c.v === 'number' && isFinite(c.v); })) valued.push(dates[i]);
 		});
-		if (valued.length !== 1) return {};
+		if (valued.length !== 1) {
+			return season ? {ticks: dates.filter(function (d, i) {
+				return i % Math.ceil(dates.length / MOST_SEASONS) === 0;
+			}).map(tick)} : {};
+		}
 		var days = dates.map(function (d) { return Date.parse(d + 'T00:00:00Z') / 864e5; });
 		var step = 32;
 		days.forEach(function (d, i) { if (i) step = i === 1 ? d - days[0] : Math.min(step, d - days[i - 1]); });
 		var side = Math.ceil(step / 2);
 		function cell(day) { return dateCell(new Date(day * 864e5).toISOString().slice(0, 10)); }
 		return {viewWindow: {min: cell(days[0] - side), max: cell(days[days.length - 1] + side)},
-			ticks: [{v: Date.parse(valued[0] + 'T12:00:00Z'), f: valued[0]}]};
+			ticks: [tick(valued[0])]};
 	}
+	// The name of the step that starts on the day D: '2022-23' with SEASON (mo.seasonOf), else its date; and the cell of D in
+	// a chart, whose tooltip says it
+	function stepText(d, season) { return season ? mo.stepName(d, 'annual', season) : d; }
+	function stepCell(d, season) { return season ? {v: dateCell(d), f: stepText(d, season)} : {v: dateCell(d)}; }
 
 	function regionsOf(rows) {
 		var out = [];
@@ -33378,7 +33424,7 @@ var MonitorEO = (function () {
 
 	// The chart of the time series ROWS of the entry E: a line per region or, for the snow cover days (metric days, as
 	// services.time_series gives bars), a bar per step from 0, those of the regions side by side
-	function seriesChart(rows, e, name, metric, stat) {  // METRIC, STAT: those of the panel unless given
+	function seriesChart(rows, e, name, metric, stat, season) {  // METRIC, STAT: those of the panel unless given; SEASON: dateAxis
 		metric = metric || state.stepMetric;
 		stat = stat || state.stat;
 		var bars = mo.isDays(metric);
@@ -33398,7 +33444,7 @@ var MonitorEO = (function () {
 			if (low) cols.push({id: 'h' + i, type: 'string', role: 'style'});
 		});
 		var data = dates.map(function (d) {
-			var c = [{v: dateCell(d)}];
+			var c = [stepCell(d, season)];
 			regions.forEach(function (g, i) {
 				var r = values[g + '|' + d];
 				c.push({v: !r || r.value === undefined ? null : r.value});
@@ -33407,7 +33453,7 @@ var MonitorEO = (function () {
 			return {c: c};
 		});
 		var legend = {position: regions.length > 1 ? 'right' : 'none'};
-		var hAxis = dateAxis(dates, data);
+		var hAxis = dateAxis(dates, data, season);
 		if (bars) {
 			return ui.Chart({cols: cols, rows: data}, 'ColumnChart', coloured({title: name,
 				vAxis: {title: axisTitle(e, metric, stat), viewWindow: {min: 0}}, legend: legend,
@@ -33444,11 +33490,11 @@ var MonitorEO = (function () {
 
 	// The table of the time series ROWS (that of the snow cover days, under their bars): region, date, value, images
 	// and valid pixels of each step, as the CSV
-	function seriesTable(rows) {
+	function seriesTable(rows, season) {
 		var cover = rows.some(function (r) { return r.coverage !== undefined; });
-		return ui.Chart([[t('region'), t('date'), t('value'), t('nImages'), t('validPixels')].concat(
+		return ui.Chart([[t('region'), t(season ? 'season_' : 'date'), t('value'), t('nImages'), t('validPixels')].concat(
 			cover ? [t('coverage')] : [])].concat(rows.map(function (r) {
-			return [r.region, r.date, r.value === null ? '' : num(r.value, 4), r.n_images, r.n_pixels].concat(
+			return [r.region, stepText(r.date, season), r.value === null ? '' : num(r.value, 4), r.n_images, r.n_pixels].concat(
 				cover ? [r.coverage === undefined || r.coverage === null ? '' : num(r.coverage, 3)] : []);
 		})), 'Table');
 	}
@@ -33765,7 +33811,7 @@ var MonitorEO = (function () {
 						observations_all: overAll(r.value, r.coverage),
 						coverage: r.coverage === undefined ? null : r.coverage, n_pixels: r.n_pixels};
 				});
-				var w = [countChart(rows, name)];
+				var season = mo.seasonOf(state.step, s.season), w = [countChart(rows, name, season)];
 				regionsOf(rows).forEach(function (g) {
 					var part = rows.filter(function (r) { return r.region === g; });
 					var obs = part.map(function (r) { return r.observations || 0; }).sort(function (a, b) { return a - b; });
@@ -33775,9 +33821,9 @@ var MonitorEO = (function () {
 					}, 0), part.filter(function (r) { return !r.observations; }).length, num(obs[0], 3),
 						num(obs[Math.floor(obs.length / 2)], 3), num(Math.min.apply(null, covers), 3)), SMALL));
 				});
-				w.push(ui.Chart([[t('region'), t('date'), t('nImages'), t('countAxis'), t('countAll'), t('coverage'), t('validPixels')]]
+				w.push(ui.Chart([[t('region'), t(season ? 'season_' : 'date'), t('nImages'), t('countAxis'), t('countAll'), t('coverage'), t('validPixels')]]
 					.concat(rows.map(function (r) {
-						return [r.region, r.date, r.n_images, r.observations === null ? '' : num(r.observations, 3),
+						return [r.region, stepText(r.date, season), r.n_images, r.observations === null ? '' : num(r.observations, 3),
 							r.observations_all === null ? '' : num(r.observations_all, 3), r.coverage === null ? '' : num(r.coverage, 3), r.n_pixels];
 					})), 'Table'));
 				show(w.concat([ui.Label(t('countHelp') + ' ' + fmt(t('scaleNote'), num(scale)), SMALL),
@@ -33847,7 +33893,7 @@ var MonitorEO = (function () {
 					out.rows.forEach(function (r) { r.region = g; rows.push(r); });
 					out.episodes.forEach(function (x) { x.region = g; episodes.push(x); });
 					var m = out.summary;
-					w.push(anomalyChart(out.rows, g, threshold, mo.signs(e)));
+					w.push(anomalyChart(out.rows, g, threshold, mo.signs(e), mo.seasonOf(step, s.season)));
 					w.push(ui.Label(fmt(t('anomalySummary'), g, m.steps_with_z, m.negative_steps, num(threshold),
 						m.positive_steps, num(threshold), m.episodes, m.negative_episodes, m.positive_episodes), SMALL));
 				});
@@ -33859,7 +33905,8 @@ var MonitorEO = (function () {
 				if (episodes.length) {
 					w.push(ui.Label(t('episodes'), {fontWeight: 'bold'}));
 					w.push(ui.Chart([t('episodeCols')].concat(episodes.map(function (x) {
-						return [x.region, t('e_' + x.sign), x.start, x.end, x.steps, num(x.peak, 3), num(x.intensity, 3),
+						return [x.region, t('e_' + x.sign), stepText(x.start, mo.seasonOf(step, s.season)),
+							stepText(x.end, mo.seasonOf(step, s.season)), x.steps, num(x.peak, 3), num(x.intensity, 3),
 							num(x.mean_z, 3)];
 					})), 'Table'));
 					w = w.concat(episodeMapWidgets(episodes, step, ref, s.season));
@@ -33886,7 +33933,8 @@ var MonitorEO = (function () {
 		if (!items.length) return [];
 		var chosen = 0;
 		var choice = select(items.map(function (p, i) {
-			return {value: i, label: p.x.start + ' \u2013 ' + p.x.end + ' \u00b7 ' + p.x.region + ' \u00b7 z ' + num(p.x.peak, 2) + ' \u00b7 \u03a3z ' +
+			var named = mo.seasonOf(step, season);
+			return {value: i, label: stepText(p.x.start, named) + ' \u2013 ' + stepText(p.x.end, named) + ' \u00b7 ' + p.x.region + ' \u00b7 z ' + num(p.x.peak, 2) + ' \u00b7 \u03a3z ' +
 				num(p.x.intensity, 3)};
 		}), 0, function (v) { chosen = v; }, '250px');
 		return [row(choice, button(t('episodeMap'), function () {
@@ -33907,13 +33955,13 @@ var MonitorEO = (function () {
 
 	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
 	// those of mo.hollow, with the lines of \u00b1 the threshold (as charts.anomalies_png)
-	function anomalyChart(rows, region, threshold, colours) {
-		var data = {cols: [{id: 'd', label: t('date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
+	function anomalyChart(rows, region, threshold, colours, season) {
+		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '\u2212' + num(threshold), type: 'number'}],
 			rows: rows.map(function (r) {
 				var colour = '#' + colours[r.z !== null && r.z < 0 ? 0 : 1];
-				return {c: [{v: r.date}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
+				return {c: [{v: stepText(r.date, season)}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
 					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
@@ -33924,7 +33972,7 @@ var MonitorEO = (function () {
 
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of
 	// one region, its coverage as a line on the right axis (0 to 1)
-	function countChart(rows, name) {
+	function countChart(rows, name, season) {
 		var regions = regionsOf(rows);
 		// composites (16 days, monthly of MODIS...): one observation per pixel at most, so the bars are the coverage
 		var composite = rows.every(function (r) { return r.observations === null || r.observations <= 1; });
@@ -33939,13 +33987,13 @@ var MonitorEO = (function () {
 			return {id: 'r' + i, label: regions.length === 1 ? axis : g, type: 'number'};
 		}), one ? [{id: 'c', label: t('coverage'), type: 'number'}] : []);
 		var data = dates.map(function (d) {
-			return {c: [{v: dateCell(d)}].concat(regions.map(function (g) {
+			return {c: [stepCell(d, season)].concat(regions.map(function (g) {
 				var r = values[g + '|' + d];
 				var v = r ? (composite ? r.coverage : r.observations) : null;
 				return {v: v === undefined ? null : v};
 			}), one ? [{v: (values[regions[0] + '|' + d] || {}).coverage}] : [])};
 		});
-		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'}, hAxis: dateAxis(dates, data),
+		var options = {title: name, seriesType: 'bars', bar: {groupWidth: '80%'}, hAxis: dateAxis(dates, data, season),
 			vAxes: {0: {title: axis, viewWindow: composite ? {min: 0, max: 1} : {min: 0}}},
 			legend: {position: regions.length === 1 ? 'bottom' : 'right'}};
 		if (one) {
@@ -33985,13 +34033,13 @@ var MonitorEO = (function () {
 				if (doy) mo.withDoy(rows);  // the year and the day of the year of each step
 				var columns = ['region', 'date', 'value', 'n_pixels', 'n_images', 'coverage'].concat(doy ? ['year', 'doy'] : [],
 					rows.some(function (r) { return r.partial; }) ? ['partial'] : []);
-				var bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
+				var season = mo.seasonOf(state.step, s.season), bars = !doy && mo.isDays(state.stepMetric);  // the snow cover days: bars, and their table
 				// the series of the region, for Query pixel at a pixel (not a line per year nor that of a ring)
 				lastSeries = doy || ring ? null : {spec: s, steps: steps, metric: state.stepMetric, scale: scale, entry: e,
-					left: left, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
+					left: left, season: season, name: title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase()]) + ', ' +
 						steps[0][0] + '/' + steps[steps.length - 1][1]};
 				show((doy ? regionsOf(rows).map(function (g) { return doyChart(rows, e, name, g); }) :  // each feature
-					[seriesChart(rows, e, name)]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows)] : [],
+					[seriesChart(rows, e, name, null, null, season)]).concat(hollowNote(rows, bars), bars ? [seriesTable(rows, season)] : [],
 					bars && state.step === 'daily' ? [ui.Label(t('scdDailyNote'), SMALL)] : [], ring ? [ring] : [], warnings, [
 					ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
 					csvWidget(rows, columns, name, e)]));
@@ -34119,7 +34167,7 @@ var MonitorEO = (function () {
 
 	// The values of each year of both periods (RA and RB, the rows of seasonalSeries) of the region G as points, and the
 	// mean of each period (of its row R of mo.profile) as a line over its years: as charts.comparison_png with one part
-	function yearsChart(g, ra, rb, r, names, name, e) {
+	function yearsChart(g, ra, rb, r, names, name, e, season) {
 		var years = {};
 		[ra, rb].forEach(function (rows, i) {
 			rows.forEach(function (x) {
@@ -34129,7 +34177,7 @@ var MonitorEO = (function () {
 				y[i + 2] = i ? r.other : r.reference;
 			});
 		});
-		var cols = [{id: 'year', label: t('yearAxis'), type: 'string'}].concat([names[0], names[1],
+		var cols = [{id: 'year', label: t(mo.crossesYear(season) ? 'season_' : 'yearAxis'), type: 'string'}].concat([names[0], names[1],
 			names[0] + ', ' + t('periodMean'), names[1] + ', ' + t('periodMean')].map(function (x, i) {
 			return {id: 'c' + i, label: x, type: 'number'};
 		}));
@@ -34140,7 +34188,7 @@ var MonitorEO = (function () {
 			if (v[0] !== null && v[1] !== null) shared = true;
 		}
 		var data = all.map(function (y) {
-			return {c: [{v: String(y)}].concat((years[y] || [null, null, null, null]).map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
+			return {c: [{v: mo.yearName(y, season)}].concat((years[y] || [null, null, null, null]).map(function (v) { return {v: typeof v === 'number' ? v : null}; }))};
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 			vAxis: {title: axisTitle(e, state.stepMetric, state.stat)}, legend: {position: 'bottom'},
@@ -34156,7 +34204,7 @@ var MonitorEO = (function () {
 		noteDrift(e, [state.period, state.other]);
 		var step = state.step;
 		var names = [a.period, b.period].map(function (p) {
-			return p[0].slice(0, 4) === p[1].slice(0, 4) ? p[0].slice(0, 4) : p[0].slice(0, 4) + '-' + p[1].slice(0, 4);
+			return mo.yearsName(p, a.season, t('to_'));
 		});
 		var name = title(e, [names[0] + ' / ' + names[1], metricName(state.stepMetric).toLowerCase()]);
 		var id = start();
@@ -34204,7 +34252,7 @@ var MonitorEO = (function () {
 				var own = prof.map(function (r) { return r.part; }).filter(function (p, i, ps) { return ps.indexOf(p) === i; });
 				var charts = own.length === 1 ? regions.map(function (g) {
 					return yearsChart(g, ra, rb, byKey[g + '|' + own[0]], names, regions.length > 1 ? g + ' \u00b7 ' + name : name,
-						e);
+						e, a.season);
 				}) : [ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name,
 					vAxis: {title: axisTitle(e, state.stepMetric, state.stat)},
 					pointSize: 4, lineWidth: 1.5, series: series})];
@@ -34278,13 +34326,14 @@ var MonitorEO = (function () {
 		if (mo.windows(s.period, s.season).length < 2) throw new Error(t('fewYears'));
 	}
 
-	function trendChart(yearly, rows, step, part, e) {
+	function trendChart(yearly, rows, step, part, e, season) {
 		var regions = regionsOf(rows);
 		var years = [];
 		yearly.forEach(function (r) { if (r.part === part && years.indexOf(r.year) < 0) years.push(r.year); });
 		years.sort();
 		var low = yearly.some(function (r) { return r.part === part && mo.hollow(r); });
-		var cols = [{id: 'year', label: t('yearAxis'), type: 'number'}];
+		var named = mo.crossesYear(season);  // '2022-23'
+		var cols = [{id: 'year', label: t(named ? 'season_' : 'yearAxis'), type: 'number'}];
 		var series = {};
 		regions.forEach(function (g, i) {
 			cols.push({id: 'v' + i, label: g, type: 'number'});
@@ -34298,7 +34347,7 @@ var MonitorEO = (function () {
 		rows.forEach(function (r) { if (r.part === part) trend[r.region] = r; });
 		var first = years.length ? years[0] : 0;
 		var data = years.map(function (y) {
-			var c = [{v: y}];
+			var c = [named ? {v: y, f: mo.yearName(y, season)} : {v: y}];
 			regions.forEach(function (g, i) {
 				var r = value[g + '|' + y], tr = trend[g];
 				c.push({v: !r || r.value === undefined ? null : r.value});
@@ -34309,7 +34358,8 @@ var MonitorEO = (function () {
 		});
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', coloured({title: t('seeChart') + ' ' +
 			mo.partLabel(step, part, state.lang), vAxis: {title: axisTitle(e, state.trendMetric, state.stat)},
-			hAxis: {format: '####'}, series: series,
+			hAxis: named ? {ticks: years.filter(function (y, i) { return i % Math.ceil(years.length / MOST_SEASONS) === 0; }).map(
+				function (y) { return {v: y, f: mo.yearName(y, season)}; })} : {format: '####'}, series: series,
 			legend: {position: regions.length > 1 ? 'right' : 'none'}}, low));
 	}
 
@@ -34346,7 +34396,7 @@ var MonitorEO = (function () {
 			var parts = mo.parts(step);
 			function showPart(p) {
 				chartPanel.clear();
-				chartPanel.add(trendChart(yearly, rows, step, p, e));
+				chartPanel.add(trendChart(yearly, rows, step, p, e, s.season));
 				hollowNote(yearly.filter(function (r) { return r.part === p; })).forEach(function (w) { chartPanel.add(w); });
 			}
 			var widgets = [ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table', {allowHtml: false})];
@@ -34776,7 +34826,7 @@ var MonitorEO = (function () {
 					function shown(warnings) {
 						try {
 							showRecovery(mo.recoveryOf(of.affected, ring || control ? of.control : null, names, c[0], c[1], c[2],
-								c[3], s.season, direction), e, name, scale, c[1], c[0] === 'annual', label, warnings.concat(short ?
+								c[3], s.season, direction), e, name, scale, c[1], c[0] === 'annual', mo.seasonOf(c[0], s.season), label, warnings.concat(short ?
 								[ui.Label('\u26a0 ' + short, WARNING)] : []));
 						} catch (err) {
 							message(err.message || String(err), true);
@@ -34797,7 +34847,7 @@ var MonitorEO = (function () {
 	// The chart of the series S (_series of recovery.of_series) of the metrics M, with those of OTHER (the values of
 	// the control) as a thin line: as charts.recovery_png, without the lines of the times (they are in the table);
 	// ANNUAL, a single line of the area, the value of each year
-	function recoveryChart(m, other, label, e, name, annual) {
+	function recoveryChart(m, other, label, e, name, annual, season) {
 		var s = m._series, ref = m.reference ? m.reference.interval : [null, null];
 		var cols = [{id: 'date', label: t('date'), type: 'date'}], series = {};
 		function level(v) { return s.dates.map(function () { return v; }); }
@@ -34819,12 +34869,12 @@ var MonitorEO = (function () {
 			series[i] = l[2];
 		});
 		var data = s.dates.map(function (d, j) {
-			return {c: [{v: dateCell(d)}].concat(lines.map(function (l) {
+			return {c: [stepCell(d, season)].concat(lines.map(function (l) {
 				var v = l[0] ? l[0][j] : null;
 				return {v: typeof v === 'number' && isFinite(v) ? v : null};
 			}))};
 		});
-		var hAxis = dateAxis(s.dates, data);  // a series too short may have a single value
+		var hAxis = dateAxis(s.dates, data, season);  // a series too short may have a single value
 		return ui.Chart({cols: cols, rows: data}, 'LineChart', {title: name, series: series, hAxis: hAxis,
 			pointSize: hAxis.viewWindow ? 6 : 0,
 			vAxis: {title: label === t('recDifference') ? t('recDifference') : axisTitle(e, state.stepMetric, state.stat)},
@@ -34832,10 +34882,10 @@ var MonitorEO = (function () {
 	}
 
 	// The table (the main columns of services.RECOVERY_COLUMNS, all of them in the CSV), the notes, the charts of the
-	// affected area and of the difference affected - control (ANNUAL: of a value per year), and the references of the
+	// affected area and of the difference affected - control (ANNUAL: of a value per year; SEASON: see dateAxis), and the references of the
 	// method; RING, the label of the
 	// control ring; WARNINGS, the labels of those of the ring and of the reference
-	function showRecovery(r, e, name, scale, ev, annual, ring, warnings) {
+	function showRecovery(r, e, name, scale, ev, annual, season, ring, warnings) {
 		var shown = ['direction', 'S95', 'minimum_effect', 'impact_pct', 'impact_mad', 'DIT_years', 'RRT_years',
 			'RET_years', 'recovered_pct'];
 		var label = {affected: t('recAffected'), control: t('recControl'), difference: t('recDifference')};
@@ -34855,10 +34905,10 @@ var MonitorEO = (function () {
 		function n3(x) { return x === null || x === undefined ? '\u2013' : num(x, 3); }
 		var fitLabel = fit ? [ui.Label(fmt(t('recPreFit'), r.rows[0].region + ' | ' + r.rows[1].region, n3(fit.r),
 			n3(fit.difference_sd), n3(tr.sen_per_year), n3(tr.p_value)), SMALL)] : [];
-		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual)];
+		var m = r.metrics, charts = [recoveryChart(m.affected, m.control, label.affected, e, name, annual, season)];
 		if (m.difference && m.difference._series) {
 			charts.push(recoveryChart(m.difference, null, label.difference, e, label.difference + ' \u00b7 ' +
-				fmt(t('recEventIs'), ev), annual));
+				fmt(t('recEventIs'), ev), annual, season));
 		}
 		show([ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table')].concat(ring ? [ring] : [], warnings || [], fitLabel, notes.map(function (n) { return ui.Label(n, WARNING); }), charts, [
 			ui.Label(t('recMethod'), SMALL), ui.Label(fmt(t('scaleNote'), num(scale)) + ' ' + t('chartHelp'), SMALL),
