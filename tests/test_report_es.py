@@ -252,3 +252,22 @@ def test_the_names_of_the_classes_of_the_maps_stay_whole():
 			assert f'{code} {name}' in out and spanish in out and 'solo donde' in out and '\x00' not in out, (text, out)
 	text = 'only where ' + landcover.text({'landcover': 'CORINE', 'year': 2018, 'classes': [312, 222]})
 	assert '312 Coniferous forest o 222 Fruit trees and berry plantations' in report_es.fact('Pixels of the region', text)[1]
+
+
+def test_the_thousands_of_the_titles():
+	"""2,400 m is 2.4 m in Spanish: the titles have the numbers of the rest of the report (2400, and a thin space from 10 000)."""
+	high = {**NDVI, 'region': {'point': [-3.3, 37.05], 'buffer': 2500},
+	        'where': {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'min': 2400}}
+	a = assistant.Assistant.__new__(assistant.Assistant)
+	a.names, a.layers = {}, {}
+	title = a.titled_es('trend_table', high)  # of the page and of the report
+	assert 'ELEVATION ≥ 2400 m' in title and 'Círculo de 2500 m de radio' in title and '2,' not in title
+	assert 'ELEVATION ≥ 2400 m' in a.heading_es({'tool': 'map_layer', 'args': high})  # over the map
+	assert 'ELEVATION ≥ 2,400 m' in a.titled('trend_table', high) and '2,500 m' in a.titled('trend_table', high)
+	item = {'tool': 'trend_table', 'args': high}
+	assert 'ELEVATION ≥ 2400 m' in report_es.title(item, 'x') and report_es.title({**item, 'title_es': title}, 'x') == title
+	assert dict(report_es.fact(*f, high) for f in report.item_facts('trend_table', high))['Región'].startswith('Círculo de 2500 m')
+	for where, spanish in (({'min': 2000, 'max': 2400}, 'ELEVATION 2000 a 2400 m'), ({'max': 12000}, 'ELEVATION ≤ 12\u202f000 m'),
+	                       ({'min': 1234.5}, 'ELEVATION ≥ 1234 m')):
+		assert report.short_where({'variable': 'ELEVATION', 'sensor': 'Copernicus', **where}, lang='es') == spanish
+	assert report.short_where({'variable': 'NDVI', 'sensor': 'Sentinel-2', 'max': 0.35}, lang='es') == 'NDVI ≤ 0,35'

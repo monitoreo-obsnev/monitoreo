@@ -489,14 +489,14 @@ def test_the_title_of_a_trend_map_says_its_significance():
 	assert publish.default_title('download_trend', {**args, 'fdr': 0.1}) == \
 		title + ', significant pixels only (FDR q = 0.1, Benjamini-Hochberg)'
 	assert publish.default_title('download_trend', {**args, 'fdr': 0.1}, 'es').endswith(
-		', solo píxeles significativos (FDR q = 0.1, Benjamini-Hochberg)')
+		', solo píxeles significativos (FDR q = 0,1, Benjamini-Hochberg)')
 	assert publish.default_title('download_trend', {**args, 'alpha': 0.01}, 'es').endswith(
-		', solo píxeles significativos (p < 0.01)')
+		', solo píxeles significativos (p < 0,01)')
 	a = assistant.Assistant.__new__(assistant.Assistant)
 	a.names, a.layers = {}, {}
 	for tool in ('trend_map', 'download_trend'):  # once in the titles of the assistant
-		for title in (a.titled(tool, {**args, 'fdr': 0.1}), a.titled_es(tool, {**args, 'fdr': 0.1})):
-			assert title.count('FDR q = 0.1') == 1, title
+		for title, q in ((a.titled(tool, {**args, 'fdr': 0.1}), '0.1'), (a.titled_es(tool, {**args, 'fdr': 0.1}), '0,1')):
+			assert title.count(f'FDR q = {q}') == 1, title
 
 
 # what the review of these changes found

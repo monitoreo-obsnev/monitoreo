@@ -3494,6 +3494,7 @@ def test_the_settings_of_the_map_are_in_a_menu():
 	for part in ('id="mapsel"', 'id="steplabel"', 'id="query"', 'id="snapshot"'):  # at hand, out of the menu
 		assert part not in menu and part in page, part
 	assert '.mapmenu { position: absolute; z-index: 1100;' in page and '#steplabel[hidden] { display: inline; visibility: hidden; }' in page
+	assert '#steplabel[hidden].ownline { display: none; }' in page  # but not a line of their own, empty
 	assert '.mapmenu { position: absolute;' in page and '#maptitle {' in page and 'min-height: 1.35em' in page
 	assert "if ($('mapmenu').open && !$('mapmenu').contains(e.target)) $('mapmenu').open = false;" in page
 	assert "'Map settings': 'Ajustes del mapa'" in page
