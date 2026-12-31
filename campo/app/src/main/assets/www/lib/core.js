@@ -5152,6 +5152,209 @@ var MonitorEO = (function () {
 			'data (image_count, count in the command line, tells how many images there are).');
 	}
 
+	// The classes of the breaks through time (services.area_by_class with breaks and a step): AREA_STEPS, its steps
+	var AREA_STEPS = ['annual', 'monthly', '16-day'], AREA_BANDS = 150, AREA_CONTRAST = 0.1;
+
+	// parameters.check: whether the VERSION that saved some parameters is older than the first one whose area_by_class takes step
+	// with breaks (parameters.AREA_STEPS), and is not this one: it saved the step of the trends, annual, without using it
+	function unusedAreaStep(version) {
+		if (!version || version === CATALOG.about.version) return false;
+		var v = String(version).split('.').slice(0, 3).map(Number), first = [0, 3, 174];
+		for (var i = 0; i < 3; i++) {
+			if (isNaN(v[i])) return false;
+			if (v[i] !== first[i]) return v[i] < first[i];
+		}
+		return false;
+	}
+
+	// classes._ramp_places: the place (0 to 1) of each class of BREAKS on the ramp of the entry E: the open classes at its ends
+	// and the others at the middle of their values between minp and maxp; all of them evenly where two would be almost the same
+	// colour (AREA_CONTRAST), or without a range
+	function rampPlaces(breaks, e) {
+		var n = breaks.length + 1, even = [], lo = (e || {}).minp, hi = (e || {}).maxp;
+		for (var i = 0; i < n; i++) even.push(i / (n - 1));
+		if (typeof lo !== 'number' || typeof hi !== 'number' || hi <= lo) return even;
+		var places = [0].concat(breaks.slice(1).map(function (b, j) { return ((breaks[j] + b) / 2 - lo) / (hi - lo); }), [1]);
+		return places.slice(1).every(function (p, j) { return p - places[j] >= AREA_CONTRAST - 1e-9; }) ? places : even;
+	}
+
+	// classes.break_colours: the colour (hex, without #) of each class of BREAKS of the entry E (rampEntry), as its map has them,
+	// or those of its class_colours (the open-water NDWI: blue from 0 up, the water, and neutral below)
+	function breakColours(breaks, e) {
+		var own = (e || {}).class_colours;
+		if (own) {
+			var above = Math.max(1, breaks.filter(function (b) { return b >= own.value; }).length);
+			var along = function (colours, n) {
+				var out = [];
+				for (var i = 0; i < n; i++) out.push(rampColour(colours, n > 1 ? i / (n - 1) : 1));
+				return out;
+			};
+			return along(own.below, breaks.length + 1 - above).concat(along(own.above, above));
+		}
+		return rampPlaces(breaks, e).map(function (t) { return rampColour(ramp(e), t); });
+	}
+
+	// services._areas_by_step: the image of the classes of BREAKS of the spec S (its metric, that of each step) in each of STEPS,
+	// with the class NO_DATA where it has none (KEPT: whereMask, or null)
+	function classImages(s, region, steps, breaks, kept) {
+		knownFill(s, region, steps);
+		var col = collection(s, region);
+		filteredWarning(s);
+		return steps.map(function (st) { return withNoData(classifyBreaks(stepImage(s, col, st[0], st[1]), breaks), kept); });
+	}
+
+	// classes.hectares_steps: the hectares of the classes CODES (and NO_DATA) of each of the images IMAGES over each feature of
+	// REGIONS: DONE(error, [[[region, {class: ha}]] of each image]), PROGRESS(done, total) after each request
+	function classSteps(images, codes, regions, scale, crs, done, progress) {
+		codes = codes.concat([NO_DATA]);
+		var area = ee.Image.pixelArea().divide(1e4), out = [], block = Math.max(1, Math.floor(AREA_BANDS / codes.length));
+		function fetch(first, last, attempt, next) {  // the images from FIRST to the one before LAST
+			var bands = [];
+			for (var i = first; i < last; i++) {
+				codes.forEach(function (c, k) { bands.push(area.multiply(ee.Image(images[i]).eq(c)).rename('s' + i + 'c' + k)); });
+			}
+			ee.Image.cat(bands).reduceRegions({collection: regions, reducer: ee.Reducer.sum(), scale: scale, crs: crs, tileScale: 4})
+				.evaluate(function (fc, error) {
+				if (!error) {
+					for (var i = first; i < last; i++) {
+						out[i] = fc.features.map(function (f) {
+							var ha = {};
+							codes.forEach(function (c, k) { ha[c] = f.properties['s' + i + 'c' + k] || 0; });
+							return [String(f.properties.name), ha];
+						});
+					}
+					return next();
+				}
+				var msg = String(error).toLowerCase(), has = function (e) { return msg.indexOf(e) >= 0; };
+				if (SPLIT_ERRORS.some(has) && last - first > 1) {
+					var half = Math.floor((first + last) / 2);
+					return fetch(first, half, 0, function () { fetch(half, last, 0, next); });
+				}
+				if (attempt >= 3 || !(SPLIT_ERRORS.some(has) || RETRY_ERRORS.some(has))) return done(error);
+				setTimeout(function () { fetch(first, last, attempt + 1, next); }, Math.pow(2, attempt) * 5000);
+			});
+		}
+		function run(i) {
+			if (i >= images.length) return done(null, out);
+			var last = Math.min(i + block, images.length);
+			fetch(i, last, 0, function () {
+				if (progress) progress(last, images.length);
+				run(last);
+			});
+		}
+		run(0);
+	}
+
+	// classes.cut_steps: the STEPS of STEP that are not whole: the PERIOD cuts them, or they are not over TODAY
+	function cutSteps(steps, step, period, season, today) {
+		if (steps.length < 2) return [];
+		var over = iso(addDays(date(today || iso(new Date())), 1)), whole = null;
+		if (season && !season.length) season = null;
+		if (step === 'annual' || step === 'monthly') {
+			whole = {};
+			windows([iso(addDays(date(period[0]), -366)), iso(addDays(date(period[1]), 366))], season).forEach(function (w) {
+				(step === 'annual' ? [w] : bins(w, step)).forEach(function (b) { whole[iso(b[1]) + iso(b[2])] = true; });
+			});
+		}
+		return steps.filter(function (st) { return st[1] > over || (whole && !whole[st[0] + st[1]]); });
+	}
+
+	// classes.cut_text: the warning of the STEPS that are not whole (cutSteps), noted for the results panel, or null
+	function cutAreas(steps, step, season) {
+		if (!steps.length) return null;
+		return noteWarning('The areas by class of ' + steps.slice(0, 4).map(function (st) { return stepName(st[0], step, season); })
+			.join(', ') + (steps.length > 4 ? ' and others' : '') + ' are those of a part of the step only (the period cuts it, or it ' +
+			'is not over yet): they are left out of the key figures. Do not compare them with those of the whole steps; a period of ' +
+			'whole years, or a season, avoids it.');
+	}
+
+	// classes.step_rows: the rows of the classes LEGEND ([class, label, {value_from, value_to}]) in each of STEPS, by region, date
+	// and class, of BYSTEP (classSteps) and IMAGES ({first day: images over the region}); the features of the same name numbered
+	function stepAreaRows(steps, byStep, legend, images) {
+		var out = [];
+		(byStep[0] || []).forEach(function (first, i) {
+			var same = byStep[0].slice(0, i).filter(function (r) { return r[0] === first[0]; }).length;
+			var region = first[0] + (same ? ' (' + (same + 1) + ')' : '');
+			steps.forEach(function (st, k) {
+				var ha = byStep[k][i][1], none = ha[NO_DATA] || 0;
+				var total = legend.reduce(function (a, c) { return a + (ha[c[0]] || 0); }, 0);
+				legend.forEach(function (c) {
+					var h = total ? ha[c[0]] || 0 : null;
+					out.push({region: region, date: st[0], 'class': c[0], label: c[1], value_from: c[2].value_from,
+						value_to: c[2].value_to, ha: h, percent: total ? 100 * h / total : null,
+						coverage: total + none ? total / (total + none) : null, no_data_ha: none,
+						n_images: images && images[st[0]] !== undefined ? images[st[0]] : null});
+				});
+			});
+		});
+		return out;
+	}
+
+	// services._areas_by_step: marks in ROWS (stepAreaRows, of the spec S and N classes) the steps that are not whole (partial) and
+	// those that see less of their region than the others (low_coverage), with their warnings; LEFT: those of partialSums. Returns
+	// the rows of a series, one per region and step ({region, date, value: the hectares with data, coverage, n_images})
+	function markAreas(s, rows, n, steps, step, left) {
+		var series = [], key = function (r) { return r.region + '|' + (r.date || r.step); };
+		for (var i = 0; i < rows.length; i += n) {
+			var g = rows.slice(i, i + n);
+			series.push({region: g[0].region, date: g[0].date, coverage: g[0].coverage || 0, n_images: g[0].n_images,
+				value: g[0].ha === null ? null : g.reduce(function (a, r) { return a + r.ha; }, 0)});
+		}
+		var marked = markPartial(s, series, steps, left), low = {}, cut = {}, valued = {};
+		seenInPart(s, marked, steps, step, null, null, false).partial.forEach(function (p) { low[key(p)] = true; });
+		series.forEach(function (r) { if (r.value !== null) valued[key(r)] = valued[r.date] = true; });
+		var names = (left || []).map(function (st) { return st[0]; });
+		var ends = cutSteps(steps, step, s.period, s.season).filter(function (st) { return names.indexOf(st[0]) < 0; });
+		cutAreas(ends.filter(function (st) { return valued[st[0]]; }), step, s.season);
+		marked.forEach(function (r) { if (r.partial) cut[key(r)] = true; });
+		ends.forEach(function (st) { series.forEach(function (r) { if (r.date === st[0]) cut[key(r)] = true; }); });
+		rows.forEach(function (r) {
+			if (cut[key(r)] && valued[key(r)]) r.partial = 1;
+			if (low[key(r)] && valued[key(r)]) r.low_coverage = 1;
+		});
+		return series;
+	}
+
+	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
+	// changes between them, without those marked partial or low_coverage
+	function areaChange(a, b, least) {
+		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return Math.max(0, (r.no_data_ha || 0) - (least || 0)); });
+		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
+			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
+	}
+	function areaSummary(rows, step, season) {
+		var groups = {}, order = [];
+		rows.forEach(function (r) {
+			var k = JSON.stringify([r.region, r['class']]);
+			if (!groups[k]) order.push(k);
+			(groups[k] = groups[k] || []).push(r);
+		});
+		return order.map(function (k) {
+			var every = groups[k], used = every.filter(function (r) { return r.ha !== null && !r.partial && !r.low_coverage; });
+			function one(r) {
+				return {date: r.date, name: stepName(r.date, step, season), ha: r.ha, coverage: r.coverage, no_data_ha: r.no_data_ha};
+			}
+			var item = {region: every[0].region, 'class': every[0]['class'], label: every[0].label, first: null, lowest: null,
+				highest: null, last: null, changes: null, n_steps: used.length,
+				left_out: every.filter(function (r) { return used.indexOf(r) < 0; }).map(function (r) { return r.date; })};
+			if (!used.length) return item;
+			var first = used[0], last = used[used.length - 1];
+			var low = used.reduce(function (a, r) { return r.ha < a.ha ? r : a; }), high = used.reduce(function (a, r) {
+				return r.ha > a.ha ? r : a;
+			});
+			item.first = one(first);
+			item.lowest = one(low);
+			item.highest = one(high);
+			item.last = one(last);
+			if (used.length > 1) {
+				var least = Math.min.apply(null, used.map(function (r) { return r.no_data_ha || 0; }));
+				item.changes = {first_last: areaChange(first, last, least), first_lowest: areaChange(first, low, least),
+					lowest_last: areaChange(low, last, least)};
+			}
+			return item;
+		});
+	}
+
 	// classes.rows: [{region, class, label, ..., ha, percent}] of the evaluated FEATURES of classHectares, for CLASSES
 	// ([class, label, {more columns}]) and the columns of EXTRA
 	function areaRows(features, classes, extra) {
@@ -5436,8 +5639,8 @@ var MonitorEO = (function () {
 		return {table: table, colours: tos.map(function (k) { return '#' + (LANDCOVER_COLOURS[k] || '9e9e9e'); })};
 	}
 
-	// services._ramp_colour: the colour (hex, without #) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates
-	// it (animation.ramp of 101 colours): the colour of each class of breaks, at the middle of its interval
+	// The colour (hex, without #) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates it (animation.ramp of 101
+	// colours, as classes.break_colours): see breakColours
 	function rampColour(palette, t) {
 		var cols = palette.map(function (c) {
 			c = String(c).replace(/^#/, '');
@@ -9521,9 +9724,13 @@ var MonitorEO = (function () {
 	// and 0 to half the range of the variable for the standard deviation; the data of Earth Engine outside the catalog
 	// (e.custom) as they are, without a range in the catalog (0 to 1, as rangeNoteData says)
 	function rampEntry(e, metric, temporal, interannual) {
-		if (!e || e.custom || !spread(metric, temporal, interannual)) return e;
+		if (!e || e.custom) return e;
+		var wide = spread(metric, temporal, interannual);
+		if (!wide && !(metric === 'count' && e.class_colours)) return e;
 		var out = {};
 		for (var k in e) out[k] = e[k];
+		out.class_colours = null;  // of the variable (classes.break_colours), not of its spread nor of its images
+		if (!wide) return out;
 		out.log_ramp = false;  // a spread is not the variable (maps.is_log)
 		if (isCv(metric) || (temporal && temporal !== 'period' && isCv(interannual))) {
 			out.minp = 0;
@@ -9766,6 +9973,8 @@ var MonitorEO = (function () {
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
+		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
+		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSummary: areaSummary,
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
