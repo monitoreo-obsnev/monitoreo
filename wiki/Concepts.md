@@ -1119,7 +1119,7 @@ region, not of a plot. They have no pixel filters.
   The same with the first and the last season, month or 16 days when the period starts or ends inside them (not with one
   image a year, nor when only the end of the month of a monthly image is missing: its value is whole): the warning
   says which day to start or end it on.
-  The [snow cover days](#scd-snow-cover-days) follow the same rule. 
+  The [snow cover days](#scd-snow-cover-days) follow the same rule.
 - <a id="incomplete-years"></a>**Incomplete years**: without a season, a period that ends on 31 March makes a "year" of January to March. It is another
   season, not another climate: in Aigüestortes the mean air temperature of 2025 until March is -2.0 °C, and that of the whole year
   5.0 °C. That year, and one that is not over, is left out of the trends, the anomalies, the recovery, the changes of LandTrendr and the
