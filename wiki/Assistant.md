@@ -803,7 +803,8 @@ fields outside the class are not counted, CORINE 2018 has neither the later chan
 change with the break of the NDVI. For an official area, use the declarations of the CAP (Common Agricultural Policy) or the
 agricultural statistics.
 
-The hectares depend on the break. For the open water of the NDWI it is 0; ask for the same with 0.1 and with -0.1 to see how
+The hectares depend on the break. For the open water of a reservoir or a lake, with the NDWI, it is 0 (not for flooded crops:
+see [the flooding of the paddies](Concepts#the-flooding-of-the-paddies)); ask for the same with 0.1 and with -0.1 to see how
 much they change. A difference between two years is not a trend, and it does not say its cause.
 
 ### Gradients

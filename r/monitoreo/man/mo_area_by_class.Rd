@@ -211,7 +211,8 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
   season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
   step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
-  ..., \code{TRUE} if the pixels without data could turn the change round, and n_steps, without the steps marked);
+  ..., \code{TRUE} if the pixels without data could turn the change round, first_last_ha, ..., the changes in hectares,
+  to read instead of a percent of a base close to 0, and n_steps, without the steps marked);
   \code{mo_plot()} then draws the hectares over time, a panel per class.
 }
 \description{

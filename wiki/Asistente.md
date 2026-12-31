@@ -809,8 +809,9 @@ El resultado es el **cultivo verde en los campos de esa clase**, no un censo de 
 no cuentan los campos de fuera de la clase, CORINE 2018 no recoge los cambios posteriores ni las manchas de menos de 25 ha, y las
 hectáreas cambian con el corte del NDVI. Para una superficie oficial, usa las declaraciones de la PAC o las estadísticas agrarias.
 
-Las hectáreas dependen del corte. Para el agua libre del NDWI es 0; pide lo mismo con 0,1 y con -0,1 para ver cuánto
-cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
+Las hectáreas dependen del corte. Para el agua abierta de un embalse o un lago, con el NDWI, es 0 (no para los cultivos
+inundados: mira [la inundación de los arrozales](Conceptos#la-inundación-de-los-arrozales)); pide lo mismo con 0,1 y con -0,1
+para ver cuánto cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
 
 ### Gradientes
 

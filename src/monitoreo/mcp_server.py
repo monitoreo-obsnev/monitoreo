@@ -49,6 +49,10 @@ INSTRUCTIONS = about_.DESCRIPTION['en'] + ' ' + about_.ACKNOWLEDGEMENTS['en'] + 
 when results of MonitorEO go into a report, a paper or a map, or the user asks how to cite it (the tool about gives
 both with the logos). MonitorEO computes in Google Earth Engine, so cite it too: """ + about_.EARTH_ENGINE + """.
 
+Disclaimer of MonitorEO: """ + about_.DISCLAIMER['en'] + """ Say it, briefly and in the language of the user, when
+results go into a report, a paper or a map, or when the user draws conclusions or decides something from them (""" + \
+	about_.LIMITATIONS['en'] + """).
+
 Every result that writes files has also readme: the path of a README next to them (what each column or band is,
 with its unit in UDUNITS, how it was computed, how to reproduce it and how to cite it); give it with the files. Every
 result has references and credits: the references (with DOI) of the formula or algorithm of the variable, of
@@ -624,11 +628,12 @@ def _profile_answer(summary, res):
 @tool
 def about(lang: str = 'en'):
 	"""What MonitorEO-OBSNEV is, who funds it and how to cite it (description, acknowledgements, citation and DOI, and
-	the citation of Google Earth Engine, where it computes, in 'en' or 'es'), with the logos of the institutions and
-	projects."""
+	the citation of Google Earth Engine, where it computes, in 'en' or 'es') and its disclaimer
+	(errors of the data and the algorithms, false positives and negatives of the tests), with the logos of the
+	institutions and projects."""
 	a = services.about(lang)
-	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'manual',
-	        'repository')
+	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'disclaimer',
+	        'limitations', 'manual', 'repository')
 	return [_text({k: a[k] for k in keys})] + \
 	       [Image(path=p) for p in a['logos']]
 
@@ -1020,7 +1025,8 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	(landcover_maps; e.g. "CORINE", 2018), with the broad land cover of each class, without variable (with other_year, its
 	changes: each pair of classes and a Sankey diagram); breaks, the map of a variable (as map_layer, also the fixed layers) cut
 	at those values, e.g. [1500, 2000, 2500] for the ELEVATION, and with step ("annual", "monthly", "16-day") in each step, e.g.
-	the water of a reservoir each year: NDWI, breaks [0] (summary: first, lowest, highest, last); or trend true, the trend on
+	the open water of a reservoir each year: NDWI, breaks [0] (flooded crops can stay below 0: LSWI in the weeks of the flooding,
+	quality {"water": false}, with the NDVI); or trend true, the trend on
 	each pixel (as trend_map: step, part, min_years, metric of each year, default mean): significant decrease, increase or none
 	(p < alpha). The % is of the area with a class. Writes a CSV and a chart."""
 	_ready()
@@ -1041,7 +1047,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
 	                             min_years=min_years, **source)
 	summary = {k: res.get(k) for k in ('title', 'mode', 'step', 'season', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
-	                                    'unchanged_ha', 'summary', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
+	                                    'unchanged_ha', 'summary', 'empty_steps', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
 	_notes(summary, res)
 	if len(summary.get('rows') or []) > MAX_ROWS_SHOWN:

@@ -1,6 +1,6 @@
 """The colour of each class of breaks of the Earth Engine app (gee/core.js breakColours, in Node) is that of the package
 (classes.break_colours): the one that the map of the variable has at the values of the class (its ramp or its log scale; the
-ends of the ramp for the open classes), or that of class_colours of the catalog. The same hex, the halves rounded to the even
+open classes up to its range), or that of class_colours of the catalog. The same hex, the halves rounded to the even
 as Python does. Without Earth Engine."""
 
 import json
@@ -40,10 +40,40 @@ def test_the_classes_have_the_colours_of_the_map():
 	low, high = float(ndvi['minp']), float(ndvi['maxp'])
 	ramp = services.maps.ramp(ndvi)
 	four = classes.break_colours([low + (high - low) * f for f in (0.25, 0.5, 0.75)], ndvi)
-	assert four[0] == ramp[0].lower().lstrip('#') and four[-1] == ramp[-1].lower().lstrip('#')  # open: the ends of the ramp
-	fine = animation.ramp(ramp, 1001)  # those between: the colour of the map in the middle of the class
+	fine = animation.ramp(ramp, 1001)  # the colour of the map in the middle of the class, that of the open ones up to the range
 	near = lambda c, rgb: max(abs(int(c[i:i + 2], 16) - v) for i, v in zip((0, 2, 4), rgb))  # noqa: E731
-	assert near(four[1], fine[375]) <= 3 and near(four[2], fine[625]) <= 3 and len(set(four)) == 4
+	assert all(near(c, fine[i]) <= 3 for c, i in zip(four, (125, 375, 625, 875))) and len(set(four)) == 4
+
+
+@pytest.mark.parametrize('index', ['NDVI', 'EVI'])
+def test_little_vegetation_is_not_the_blue_of_the_water(index):
+	"""An NDVI below 0.3 was 0000ff, and it is dry bare soil: the orange of the map."""
+	for entry in (e for e in catalog.variables() if e['index'] == index):
+		for cuts in ([0.3], [0.3, 0.6], [0.2, 0.4, 0.6]):
+			first, *_, last = classes.break_colours(cuts, entry)
+			red, green, blue = (int(first[i:i + 2], 16) for i in (0, 2, 4))
+			assert red > 200 and green > 140 and blue < 110, (entry['sensor'], cuts, first)  # orange
+			assert int(last[2:4], 16) > max(int(last[:2], 16), int(last[4:], 16)) + 30, (cuts, last)  # green, not almost black
+
+
+def test_the_colours_of_breaks_out_of_the_range_or_without_it():
+	assert classes._ramp_places([0.3], {}) == [0.25, 0.75] and classes._ramp_places([0.3], None) == [0.25, 0.75]
+	unit = {'minp': 0, 'maxp': 1}
+	assert classes._ramp_places([0], unit) == [0, 0.5]  # below the range: its lower end, the water of the NDVI
+	assert classes._ramp_places([0.5, 1.5], unit) == pytest.approx([0.25, 0.9, 1])  # two at the upper end: apart
+	assert classes._ramp_places([10, 20, 30], {'minp': -90, 'maxp': 90}) == pytest.approx(
+		[0.2778, 0.5611, 0.6611, 0.8333], abs=1e-4)  # only those of 15 and 25 °C, too near, move, half each
+	assert classes._ramp_places(list(range(10)), {'minp': 0, 'maxp': 9}) == pytest.approx([i / 10 for i in range(11)])
+	many = classes._ramp_places([i / 20 for i in range(1, 20)], unit)
+	assert many == [(i + 0.5) / 20 for i in range(20)]  # they do not fit
+
+
+def test_breaks_near_each_other_keep_the_colours_of_their_values():
+	"""The breaks of water, soil and vegetation gave an orange water and a green soil."""
+	ndvi = catalog.find('NDVI', 'Sentinel-2')
+	water, soil, green = classes.break_colours([-0.1, 0.1], ndvi)
+	rgb = lambda c: [int(c[i:i + 2], 16) for i in (0, 2, 4)]  # noqa: E731
+	assert water == '0000ff' and rgb(soil)[0] > 200 and rgb(green)[1] > max(rgb(green)[0], rgb(green)[2])
 
 
 @pytest.mark.parametrize('sensor', ['Sentinel-2', 'Landsat'])

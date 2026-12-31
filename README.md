@@ -31,6 +31,10 @@ responde en el idioma de la pregunta.
 | Visor de resultados | cualquiera, en el navegador (publican los administradores) | [Visor de resultados](https://github.com/monitoreo-obsnev/monitoreo/wiki/Visor-de-resultados) | `src/monitoreo/viewer`, `monitoreo publish` |
 | App de campo **MonitorEO Campo** para Android (APK) e iPhone (.ipa) | trabajo de campo: puntos por GPS, valor, serie y tendencia de cada variable en el punto, resultados y mapas sin cobertura, asistente | [App de campo](https://github.com/monitoreo-obsnev/monitoreo/wiki/App-de-campo) | `campo` |
 
+## Aviso
+
+Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos. Más en [Limitaciones y errores](https://github.com/monitoreo-obsnev/monitoreo/wiki/Conceptos#limitaciones-y-errores).
+
 ## Cómo citar
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -72,6 +76,10 @@ or in English and answers in the language of the question.
 | Results viewer | anyone, in the browser (administrators publish) | [Results viewer](https://github.com/monitoreo-obsnev/monitoreo/wiki/Results-viewer) | `src/monitoreo/viewer`, `monitoreo publish` |
 | Field app **MonitorEO Campo** for Android (APK) and iPhone (.ipa) | field work: points by GPS, the value, series and trend of each variable at the point, results and maps without coverage, assistant | [Field app](https://github.com/monitoreo-obsnev/monitoreo/wiki/Field-app) | `campo` |
 
+### Disclaimer
+
+The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them. More in [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
+
 ### How to cite
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -108,11 +116,16 @@ Earth Engine app, which gives it its version and date.
 - **Assistant** (fix): In Spanish, the page writes the numbers as in Spanish (9160 ha, not 9,160, which reads as 9.16), and so are the classes of an area («menos de 0», «0 o más»). The report no longer mixes both languages in the pixels discarded.
 - **Assistant, Python package** (fix): The season of one month is «(September)», not «(September to September)».
 - **Assistant, MCP server** (fix): The report names the files of a result without their folder, and writes ~ for the home folder of the user, which has their name.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The warning of the mean NDWI, and the help of the area by class, say that the break 0 gives the hectares of open water (reservoirs, lakes): turbid or very shallow water and flooded crops can stay below 0. For the paddies they send to the LSWI in the weeks of the flooding, without the water filter, together with the NDVI. The manual has an example, Isla Mayor from 2018 to 2025.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The key figures of the area by class give the change in hectares, not in %, from a base close to zero (less than 1 % of the region) or over 1,000 %: «+9,308.7 ha from the lowest» instead of «+57654.0%». The percent stays in the answer, and R has the hectares of each change too (`first_last_ha`...).
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The first and the last class of the breaks have the colour of the middle of their values, not that of the end of the ramp: an NDVI below 0.3 is orange, as in its map, and not the blue of the water.
+- **Python package, Command line, MCP server, QGIS plugin, Earth Engine app**: The area by class through time says why a step has no hectares, under its table: «2012: no images in the season; --landsat7-fill may fill it» (`empty_steps` in the answer).
 - **Python package, MCP server**: `class_map`, the map of the classes whose hectares `area_by_class` gives, with their colours.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The trends say if they hold when each year depends on the one before. The tables have, next to the p-value of Mann-Kendall, that of **MK-AR1** (`p_ar1`), corrected for that dependence (`phi`), and a warning names the trends that stop being significant. The results of before do not change. It is also a test to choose (`mk-ar1`), in the maps too. In simulated series of 26 years without a trend, with a dependence of 0.3, Mann-Kendall finds 13 % of false trends and MK-AR1 6 %; it also sees fewer real ones. The differences between zones have it too (`p_ar1_adjusted`, corrected with Holm).
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning with the tests Hamed-Rao and TFPW: with the few years of the satellites they find more false trends than Mann-Kendall (16 % and 14 % in the same simulations).
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): In the analyses without a season, a year that the period cuts, or that is not over, is left out of the trends, the anomalies, the recovery, LandTrendr and the comparisons by years in every metric, also in the means (temperature, NDVI, SCF), with a warning. The sums and the snow only had the warning, and the means nothing: a period until 31 March gave the mean temperature of January to March as that of a year (in Aigüestortes, -2.0 °C, not 5.0 °C). The time series keep it, marked.
-- **Field app**: Version 0.5.21, with the changes above.
+- **All tools**: A **disclaimer**: the input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives and false negatives. It is in the README of the files, the reports of the assistant and its window, the results and the About of the QGIS plugin, the Earth Engine app and the field app, the footer of the results viewer, `monitoreo about`, `mo_about()` and the MCP server, with a new section of the manual, [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
+- **Field app**: Version 0.5.22, with the changes above.
 
 ### [v0.3.164](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.164) · 2026-12-31 · package 0.3.174
 - **Python package, Command line, MCP server, R package, QGIS plugin, Earth Engine app**: The area of each class of the **breaks through time** (`area_by_class` with `breaks` and `step`: each year, month or 16 days, with a season): e.g. the hectares of water of a reservoir each September. A row per region, step and class, a chart over time and the first, lowest, highest and last step with their changes; the steps that see less of the region, or that are not whole, are marked and left out of the key figures. In QGIS and in the Earth Engine app, the field **A table of**. The results viewer draws them too.

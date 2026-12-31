@@ -369,8 +369,9 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
 
 - **Sentinel-2 y Landsat: el NDWI de agua libre** ([McFeeters, 1996](https://doi.org/10.1080/01431169608948714)),
   (verde − NIR) / (verde + NIR), con B3 y B8 en Sentinel-2. El agua da valores positivos y la vegetación y el suelo,
-  negativos: sirve para delimitar láminas de agua (lagunas, embalses, zonas encharcadas). El umbral que separa el agua
-  cambia de un sitio a otro: 0 es solo un punto de partida.
+  negativos: sirve para delimitar **agua abierta** (embalses, lagos, lagunas). El umbral que separa el agua
+  cambia de un sitio a otro: 0 es solo un punto de partida. **El agua turbia o muy somera, y la que tiene plantas dentro, puede
+  quedar por debajo de 0**: para los cultivos inundados, mira [la inundación de los arrozales](#la-inundación-de-los-arrozales).
 - **MODIS: el NDWI de agua de la vegetación**
   ([Gao, 1996](https://doi.org/10.1016/S0034-4257(96)00067-3)), con el NIR (banda 2) y un infrarrojo de ~1,24 µm
   (banda 5): sube con el agua de las hojas. **No es comparable** con el de Sentinel-2 y Landsat. Sin `collection`, el
@@ -390,7 +391,7 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   *f* · W + (1 − *f*) · L, con W la media del NDWI del agua y L la de la tierra. Cambia con *f*, pero también con la turbidez o
   la profundidad del agua (W) y con la vegetación y el suelo que la rodean (L), que son la mayoría de los píxeles cuando la
   región es mucho mayor que el agua. Para saber cuánta agua hay, usa la [superficie por clase](#superficie-por-clase) con el
-  corte 0, que da las hectáreas de agua (0 o más) de cada periodo. Las series, las tendencias, las comparaciones de periodos,
+  corte 0, que da las hectáreas de agua abierta (0 o más) de cada periodo. Las series, las tendencias, las comparaciones de periodos,
   las anomalías y la recuperación lo avisan cuando el estadístico de la región es la media o la mediana de este NDWI (no del
   de MODIS, que es de la vegetación). Los mapas son de cada píxel y no tienen este problema.
   - **Un ejemplo**: un rectángulo de 80 km² con el embalse de La Viñuela (Málaga), Sentinel-2, septiembres de 2022 a 2025,
@@ -436,6 +437,80 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   libre**; el NDWI de MODIS es el de [Gao (1996)](https://doi.org/10.1016/S0034-4257(96)00067-3), del agua de la
   vegetación, con otro infrarrojo (1,24 µm).
 - **Cuidado**: suma la señal de las hojas y la del suelo, y no las separa.
+
+#### La inundación de los arrozales
+
+¿Cuántas hectáreas de arrozal están inundadas? El NDWI con el corte 0 no lo dice: su agua tiene pocos centímetros y es turbia,
+así que el suelo del fondo y el sedimento suben el infrarrojo cercano, y pronto también las plántulas. El infrarrojo de onda
+corta del LSWI lo absorbe una lámina fina de agua, aunque sea turbia.
+
+- **La base**: en las semanas de la inundación y el trasplante, el LSWI se acerca al NDVI o lo supera, lo que no pasa con el
+  cultivo crecido. [Xiao et al. (2005)](https://doi.org/10.1016/j.rse.2004.12.009) cartografían así los arrozales del sur de
+  China, y [Xiao et al. (2006)](https://doi.org/10.1016/j.rse.2005.10.004) los del sur y sudeste de Asia, con imágenes de 8 días
+  de MODIS; su regla es LSWI + 0,05 ≥ NDVI o EVI (según la describen
+  [Teluguntla et al., 2015](https://doi.org/10.3390/rs70708858)). En las marismas y arrozales de Doñana,
+  [Kordelas et al. (2018)](https://doi.org/10.3390/rs10060910) usan también el infrarrojo de onda corta de Sentinel-2, y en la
+  Albufera de Valencia [Cavallo et al. (2021)](https://doi.org/10.3390/rs13173525) dejan el NDWI para el agua abierta y añaden
+  otros índices para la somera.
+- **En MonitorEO**: la [superficie por clase](#superficie-por-clase) del LSWI con un corte, solo en las semanas de la inundación
+  (**Season**), y el NDVI de esas mismas semanas, para ver que el cultivo aún no está verde: **un cultivo verde también tiene un
+  LSWI alto**. No es la regla de Xiao et al., que compara los dos índices en cada píxel, sino una versión más simple.
+  **Desactiva el filtro de agua** (`{'water': False}`): en el LSWI y el NDVI está activado por defecto, y quita los campos que la
+  imagen marca como agua.
+- **Un ejemplo**: Isla Mayor (Sevilla, 11.472 ha, la mayoría arrozales), Sentinel-2, medianas de cada junio, cuando están
+  inundados, y de cada agosto, cuando el arroz está verde. Hectáreas calculadas con MonitorEO el 31 de diciembre de 2026:
+
+  | Año | Junio: NDWI de 0 o más | Junio: LSWI de 0,1 o más | Agosto: NDVI de 0,5 o más |
+  |---|---|---|---|
+  | 2018 | 3195 | 10.051 | 9420 |
+  | 2019 | 154 | 9720 | 8947 |
+  | 2020 | 3260 | 9641 | 9048 |
+  | 2021 | 360 | 4820 | 4565 |
+  | 2022 | 62 | 2437 | 2234 |
+  | 2023 | 19 | 83 | 49 |
+  | 2024 | 569 | 6755 | 6506 |
+  | 2025 | 201 | 9758 | 9273 |
+
+  El LSWI de junio sigue al cultivo verde de agosto en los ocho años, también en la sequía de 2021 a 2023; el NDWI no: vio 154 ha
+  de agua en 2019 y 201 en 2025, con unas 9000 ha de cultivo después. En junio el NDVI es menor de 0,3 en el 95 % del municipio o
+  más, salvo en 2019 (75 %). En agosto el LSWI es de 0,1 o más en casi las mismas hectáreas (9915 en 2025): entonces
+  el cultivo verde basta para dar un LSWI alto, así que ya no dice si hay agua debajo (puede haberla). Con el filtro de agua por defecto, junio de 2024 perdía 915 ha de LSWI de 0,1 o más.
+- **Los límites**: es un solo sitio, y la comparación es entre dos índices del mismo satélite, no con datos de campo ni con el
+  cultivo declarado. El corte 0,1 se eligió aquí con 2024 y 2025: comprueba el tuyo con otros (0 y 0,2) y con el color real. **Las
+  hectáreas son de suelo inundado o saturado**: un suelo mojado y otro bajo unos centímetros de agua reflejan un infrarrojo de
+  onda corta parecido, y no los distingue (Cavallo et al., 2021, en la inundación invernal de la Albufera), así que también
+  cuentan la lluvia sobre el suelo desnudo y otros riegos. Las semanas de la inundación cambian con el sitio y el año:
+  mira antes el LSWI y el NDVI mensuales.
+
+```python
+import monitoreo.services as mo
+arrozal, junio, con_agua = {'admin3': '41902'}, ['06-01', '06-30'], {'water': False}
+f = mo.area_by_class(arrozal, 'LSWI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=junio, breaks=[0.1],
+                     step='annual', quality=con_agua)
+v = mo.area_by_class(arrozal, 'NDVI', 'Sentinel-2', '2018-01-01', '2025-12-31', season=junio, breaks=[0.3],
+                     step='annual', quality=con_agua)      # ¿aún no está verde el cultivo en esas semanas?
+# de un solo año, solo los píxeles que aún no están verdes
+sin_verde = [{'variable': 'NDVI', 'sensor': 'Sentinel-2', 'metric': 'median', 'max': 0.3, 'quality': con_agua}]
+o = mo.area_by_class(arrozal, 'LSWI', 'Sentinel-2', '2025-06-01', '2025-06-30', breaks=[0.1], quality=con_agua,
+                     where=sin_verde)
+```
+
+Con un paso, la condición (`where`) tomaría el NDVI de todo el periodo, no el de cada año: por eso es para un solo año.
+
+Cavallo, C., Papa, M. N., Gargiulo, M., et al. (2021). Continuous monitoring of the flooding dynamics in the Albufera Wetland
+(Spain) by Landsat-8 and Sentinel-2 datasets. *Remote Sensing*, 13(17), 3525. https://doi.org/10.3390/rs13173525
+
+Kordelas, G. A., Manakos, I., Aragonés, D., et al. (2018). Fast and automatic data-driven thresholding for inundation mapping
+with Sentinel-2 data. *Remote Sensing*, 10(6), 910. https://doi.org/10.3390/rs10060910
+
+Teluguntla, P. G., Ryu, D., George, B., et al. (2015). Mapping flooded rice paddies using time series of MODIS imagery in the
+Krishna River Basin, India. *Remote Sensing*, 7(7), 8858-8882. https://doi.org/10.3390/rs70708858
+
+Xiao, X., Boles, S., Liu, J., et al. (2005). Mapping paddy rice agriculture in southern China using multi-temporal MODIS
+images. *Remote Sensing of Environment*, 95(4), 480-492. https://doi.org/10.1016/j.rse.2004.12.009
+
+Xiao, X., Boles, S., Frolking, S., et al. (2006). Mapping paddy rice agriculture in South and Southeast Asia using
+multi-temporal MODIS images. *Remote Sensing of Environment*, 100(1), 95-113. https://doi.org/10.1016/j.rse.2005.10.004
 
 ### NDWI y LSWI diarios de MODIS
 
@@ -2840,7 +2915,9 @@ su CSV con el README.
 
 Con **cortes** y un **paso** (cada año, mes o 16 días), las hectáreas de cada clase en **cada paso** en vez de las de todo el
 periodo: una fila por región, paso y clase, un gráfico en el tiempo (un panel por clase, con su propio eje desde 0) y las
-**cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos. Cada
+**cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos, en %. Desde
+una base casi cero (menos del 1 % de la superficie de la región) o si pasa del 1000 %, los textos dan el cambio en hectáreas: de
+16,1 a 9324,8 ha es «+9308,7 ha», no «+57.818 %». El `percent` sigue en la respuesta (vacío desde 0 ha, donde no lo hay). Cada
 paso es la métrica temporal de sus propias imágenes (por defecto, la mediana) cortada en esos valores, solo de los días de la
 **temporada**, si se da; la agregación temporal y la métrica entre años son las de un solo mapa, así que no van con un paso. En
 la tendencia, el paso es el de la tendencia; un mapa de usos del suelo o una capa categórica no tienen pasos, y las
@@ -2855,11 +2932,14 @@ Qué mirar antes de comparar dos pasos:
 - **Cobertura baja** (`low_coverage`: 1): el paso ve menos del 80 % de lo que ve el mejor paso de la región. Sus hectáreas son
   demasiado bajas; se dibuja hueco y queda fuera de las cifras clave.
 - **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
-- Un paso sin ningún dato no tiene hectáreas, no 0.
+- Un paso sin ningún dato no tiene hectáreas, no 0. Una línea bajo la tabla dice por qué: no hay imágenes en él, o ninguno de
+  sus píxeles es válido (nubes, filtros de píxeles o máscara); con varias regiones no distingue estas dos causas, porque las imágenes se
+  cuentan sobre todas juntas. Con Landsat dice también si Landsat 7 puede rellenarlo: p. ej. el verano de 2012, entre
+  Landsat 5 y Landsat 8 (`--landsat7-fill`, o `{'landsat7': 'fill'}`).
 
-Los colores de las clases son los del mapa de la variable en esos valores: los extremos de la escala de colores para la primera
-y la última clase, que son abiertas, y el centro de cada intervalo para las demás (repartidos por igual si dos se vieran
-iguales). El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
+Los colores de las clases son los del mapa de la variable en el centro de cada clase; la primera y la última, que son
+abiertas, llegan hasta los extremos del rango de la variable (si dos se vieran iguales, se separan un poco). Así, un NDVI menor de
+0,3 es naranja, no el azul del extremo de la escala, que es el del agua. El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
 por debajo.
 
 #### Ejemplo: la superficie de agua de un embalse, año a año
@@ -4123,6 +4203,68 @@ En Lanjarón, el anillo está equilibrado (|SMD| de 0,04 en la altitud, 0,05 en 
 norte) y el NDVI de MODIS de 2001 a 2004 del área quemada y del anillo va junto (r de sus anomalías 0,88, sin tendencia
 de la diferencia). No es un emparejamiento píxel a píxel (Mahalanobis, *propensity score*) ni un control sintético:
 el diagnóstico dice si el anillo sirve; si no sirve, la solución es cambiar el control.
+
+## Limitaciones y errores
+
+Todas las herramientas de MonitorEO muestran este aviso:
+
+> Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a
+> errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests
+> estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se
+> detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con
+> ellos.
+
+### Errores de los datos de entrada
+
+- **Nubes, sombras, nieve y aerosoles.** Se descartan con las máscaras de cada producto, que se equivocan: dejan pasar
+  nubes y quitan píxeles buenos ([Foga et al., 2017](https://doi.org/10.1016/j.rse.2017.03.026), las comparan en
+  Landsat). Ver [Filtros por píxel](#filtros-por-píxel).
+- **Sensores y satélites.** Cambian de calibración, de órbita y de bandas, y pueden dejar huecos o saltos en una serie
+  que no son del ecosistema.
+- **Índices y modelos.** Un índice no mide directamente lo que se quiere saber (el NDVI no es biomasa), y el clima, la
+  producción primaria o la evapotranspiración son modelos, con sus propios errores y un píxel a veces mucho mayor que
+  la zona de estudio.
+- **Mapas de clases.** Los de usos del suelo, y los de severidad de un incendio, tienen píxeles mal clasificados:
+  contar píxeles puede dar superficies sesgadas ([Olofsson et al., 2014](https://doi.org/10.1016/j.rse.2014.02.015)). Ver
+  [Exactitud de un mapa de clases y áreas ajustadas](#exactitud-de-un-mapa-de-clases-y-áreas-ajustadas).
+
+### Errores de los algoritmos
+
+El código y los métodos de MonitorEO se revisan continuamente, y los proveedores reprocesan sus datos. Por eso el
+mismo análisis puede dar otro resultado con otra versión. El [registro de
+cambios](https://github.com/monitoreo-obsnev/monitoreo#changelog) dice qué se corrigió en cada una, y el README de los
+ficheros guarda la versión con la que se calcularon: cítala. Si algo no cuadra, avísanos con el botón **Suggest a
+change or report an error** de las herramientas o en los
+[issues](https://github.com/monitoreo-obsnev/monitoreo/issues).
+
+### Falsos positivos y falsos negativos
+
+| | Hay un cambio real | No hay un cambio real |
+|---|---|---|
+| **El test da significativo** | acierto | **falso positivo** (error de tipo I) |
+| **El test no da significativo** | **falso negativo** (error de tipo II) | acierto |
+
+- **Falso positivo.** Con α = 0,05 y sin ningún cambio, unos 5 de cada 100 tests salen significativos por azar. Son
+  más si se hacen muchos tests (uno por píxel, zona, mes o variable) y se destacan solo los significativos ([Wilks,
+  2016](https://doi.org/10.1175/BAMS-D-15-00267.1)), o si cada año depende del anterior. En los mapas, la [tasa de
+  falsos descubrimientos](#tasa-de-falsos-descubrimientos-de-los-mapas-de-tendencia) los limita, no los elimina. En las
+  series, el p-valor de MK-AR1 tiene en cuenta que los [años
+  dependan entre sí](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw), pero también tiene límites, y con
+  pocos años Hamed-Rao y TFPW pueden dar más falsos positivos que Mann-Kendall.
+- **Falso negativo.** Con pocos años, mucha variación entre años o un cambio pequeño, el test no ve cambios reales.
+  **No significativo no quiere decir que no haya cambio**, sino que estos datos no lo demuestran.
+- **El p-valor no es la probabilidad de que el cambio sea real**, ni mide si es grande o importa en el ecosistema
+  ([Wasserstein y Lazar, 2016](https://doi.org/10.1080/00031305.2016.1154108)). Mira también su tamaño (la pendiente
+  de Sen, la diferencia) y sus unidades.
+
+### Qué hacer antes de usar un resultado
+
+- Lee los avisos del resultado, y cuántas imágenes, años y píxeles válidos tiene.
+- Decide la variable, el periodo, la región y el umbral antes de ver el resultado, y di cuántos análisis has probado.
+- Mira si se repite con otro sensor, otro índice u otro periodo parecido. Si comparten datos, no son pruebas
+  independientes.
+- Contrástalo con datos de campo, ortofotos u otras fuentes independientes, sobre todo si de él depende una decisión
+  de gestión.
 
 ## Ficheros que se generan
 

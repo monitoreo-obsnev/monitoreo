@@ -40,6 +40,14 @@ def cite_html(refs, credits=(), title='References'):
 	return f'<p><b>{title}</b></p><ul>{items}</ul>' + (f"<p>{esc(' · '.join(credits))}</p>" if credits else '')
 
 
+def disclaimer_html():
+	"""The disclaimer of every tool of MonitorEO (monitoreo.about.DISCLAIMER) as rich text, in the language of the
+	plugin, with the link to its section of the manual."""
+	from .i18n import lang
+	return f'<b>{esc(about.DISCLAIMER_TITLE[lang()])}:</b> {esc(about.DISCLAIMER[lang()])} ' \
+	       f'<a href="{esc(about.LIMITATIONS[lang()])}">Manual</a>'
+
+
 def method_references(name):
 	"""The references of a method of the catalog (trends, burn_severity, rbr)."""
 	from monitoreo import catalog
@@ -617,8 +625,10 @@ HELP = {
 		'the broad land covers (of the first feature of the region, named in its title, when it has several).</li>'
 		'<li><b>Classes of the variable</b>: its map (with the options of the group <b>Map</b>) cut at the '
 		'<b>Breaks</b>, e.g. <code>1500, 2000, 2500</code> for the elevation bands (below 1500, 1500 to 2000, ...). '
-		'<b>A table of</b> each year, month or 16 days gives them through time, e.g. the hectares of water of a reservoir each '
-		'September: NDWI, break 0, each year, and the <b>Season</b> from 09-01 to 09-30. Each step is then the metric of its '
+		'<b>A table of</b> each year, month or 16 days gives them through time, e.g. the hectares of open water of a reservoir '
+		'each September: NDWI, break 0, each year, and the <b>Season</b> from 09-01 to 09-30. Turbid or very shallow water and '
+		'flooded crops can stay below 0: for the paddies, the LSWI in the weeks of the flooding, without the water filter, '
+		'together with the NDVI (see the manual). Each step is then the metric of its '
 		'images (without the temporal aggregation of the group Map), with a chart over time; the steps that see less of '
 		'the region than the others (clouds), or that are not whole, are marked: do not compare their hectares.</li>'
 		'<li><b>Trend of the variable</b>: its trend on each pixel (with the options of the group <b>Trends</b>) in '

@@ -10,12 +10,15 @@ mo_about(lang = "en")
 \item{lang}{language of the texts: \code{"en"} or \code{"es"}.}
 }
 \value{
-A list (description, acknowledgements, citation, doi, earth_engine, manual, repository and logos: the paths
-  of the logos when the Python package monitoreo is available), invisibly.
+A list (description, acknowledgements, citation, doi, earth_engine, disclaimer, limitations (the section of
+  the manual that explains it), manual, repository and logos: the paths of the logos when the Python package
+  monitoreo is available), invisibly.
 }
 \description{
 Prints the description, the acknowledgements, the citation of MonitorEO (with its DOI) and that of Google Earth
-Engine, where it computes, and returns them invisibly. The citation is also that of \code{citation("monitoreo")}.
+Engine, where it computes, and the disclaimer (the data and the algorithms have errors, and the statistical tests give
+false positives and false negatives), and returns them invisibly. The citation is also that of
+\code{citation("monitoreo")}.
 }
 \examples{
 mo_about()
