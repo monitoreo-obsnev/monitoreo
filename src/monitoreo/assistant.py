@@ -553,8 +553,8 @@ of a difference. A figure of a map for a report (grid, scale bar, north arrow): 
 map_layer with figure true. Animation, a frame per year (or month) with its date: timelapse (step "annual" or \
 "monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
 - Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
-result share the colours of the map of the whole period (sums and counts in the page: each date its own), and the \
-frames of an animation those of all the frames, so that they compare. Other percentiles: percentiles (e.g. [2, 98]); each frame its own: \
+result share the range of the map of the period (sums and counts in the page: each its own), and the frames of an \
+animation, that of all of them. Other percentiles: percentiles (e.g. [2, 98]); each frame its own: \
 timelapse with same_colours false; an exact range: the box «‹Colours›» over the map.
 - True colour (red, green, blue) of the images of a map, to interpret the map of an index (burned areas, bare soil, \
 snow, water, clouds): rgb_map, with the arguments of map_layer, and download_rgb, with those of download_image, for \
