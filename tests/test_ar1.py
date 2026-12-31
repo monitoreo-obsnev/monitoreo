@@ -155,8 +155,8 @@ def test_the_differences_between_zones():
 	assert [r['p_ar1_adjusted'] for r in rows] == trends.holm([r['p_ar1'] for r in rows])
 	assert trends.zones_ar1_warning([dict(r, significant=True, p_ar1_adjusted=0.01) for r in rows]) is None
 	text = trends.zones_ar1_warning([dict(r, significant=True, p_ar1_adjusted=p) for r, p in zip(rows, (0.01, 0.2, 0.3))])
-	assert text.startswith('2 of the 3 differences between the trends of the zones do not resist MK-AR1 (p_ar1_adjusted >= 0.05)')
-	assert warnings_es.spanish(text).startswith('2 de las 3 diferencias entre las tendencias de las zonas no resisten MK-AR1 '
+	assert text.startswith('2 of the 3 significant differences between the trends of the zones do not resist MK-AR1 (p_ar1_adjusted >= 0.05)')
+	assert warnings_es.spanish(text).startswith('2 de las 3 diferencias significativas entre las tendencias de las zonas no resisten MK-AR1 '
 	                                            '(p_ar1_adjusted >= 0,05), que tiene')
 
 

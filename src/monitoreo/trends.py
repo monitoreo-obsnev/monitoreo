@@ -1434,7 +1434,8 @@ def zones_ar1_warning(differences, alpha=0.05):
 	lost = [r for r in found if r['p_ar1_adjusted'] is not None and r['p_ar1_adjusted'] >= alpha]
 	if not lost:
 		return None
-	return (f"{len(lost)} of the {len(found)} differences between the trends of the zones {'does' if len(lost) == 1 else 'do'} not resist MK-AR1 "
+	which = 'the only significant difference' if len(found) == 1 else f'{len(lost)} of the {len(found)} significant differences'
+	return (f"{which} between the trends of the zones {'does' if len(lost) == 1 else 'do'} not resist MK-AR1 "
 	        f'(p_ar1_adjusted >= {alpha:g}), which takes into account that each year depends on the one before')
 
 

@@ -27058,9 +27058,9 @@ var MonitorEO = (function () {
 		var found = differences.filter(function (r) { return r.significant; });
 		var k = found.filter(function (r) { return r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; }).length;
 		if (!k) return null;
-		return lang === 'es' ? k + ' de las ' + found.length + ' diferencias entre las tendencias de las zonas no resiste' + (k === 1 ? '' : 'n') +
+		return lang === 'es' ? (found.length === 1 ? 'la \u00fanica diferencia significativa' : k + ' de las ' + found.length + ' diferencias significativas') + ' entre las tendencias de las zonas no resiste' + (k === 1 ? '' : 'n') +
 			' MK-AR1 (p_ar1_adjusted >= ' + String(alpha).replace('.', ',') + '), que tiene en cuenta que cada a\u00f1o depende del anterior' :
-			k + ' of the ' + found.length + ' differences between the trends of the zones ' + (k === 1 ? 'does' : 'do') + ' not resist MK-AR1 ' +
+			(found.length === 1 ? 'the only significant difference' : k + ' of the ' + found.length + ' significant differences') + ' between the trends of the zones ' + (k === 1 ? 'does' : 'do') + ' not resist MK-AR1 ' +
 			'(p_ar1_adjusted >= ' + alpha + '), which takes into account that each year depends on the one before';
 	}
 

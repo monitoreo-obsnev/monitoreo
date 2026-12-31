@@ -654,8 +654,9 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	(r'(?:(?:(?P<only>the only significant trend)(?: \((?P<name>.+?)\))?|(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))?) (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
 	 r'.+?: (?P<t>\S+) may see .+? before ruling it out)?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
 	 r'before \(phi above (?P<f>[^),]+), estimated from few years\): .+)?', _depend),
-	(r'(?P<k>\d+) of the (?P<n>\d+) differences between the trends of the zones (?:does|do) not resist MK-AR1 \(p_ar1_adjusted >= (?P<a>[^)]+)\), .+',
-	 lambda m: (f"{m['k']} de las {m['n']} diferencias entre las tendencias de las zonas no resiste{'' if m['k'] == '1' else 'n'} MK-AR1 "
+	(r'(?:the only significant difference|(?P<k>\d+) of the (?P<n>\d+) significant differences) between the trends of the zones (?:does|do) not resist MK-AR1 \(p_ar1_adjusted >= (?P<a>[^)]+)\), .+',
+	 lambda m: ((f"{m['k']} de las {m['n']} diferencias significativas" if m['k'] else 'la única diferencia significativa')
+	            + f" entre las tendencias de las zonas no resiste{'n' if (m['k'] or '1') != '1' else ''} MK-AR1 "
 	            f"(p_ar1_adjusted >= {_comma(m['a'])}), que tiene en cuenta que cada año depende del anterior")),
 	(r'(?P<tests>the common trend of the (?:seasonal|regional) Kendall test.*? (?:is|are)) not significant when each year .+?\(p_ar1 >= (?P<a>[^)]+)\): .+',
 	 _depend_common),
