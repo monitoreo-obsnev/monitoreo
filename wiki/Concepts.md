@@ -576,8 +576,8 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     -0.83 (p = 0.20) instead of -1.10 (p = 0.05) without that season. If the period has no whole season, a map of a
     comparison says so: to compare only some months, give a season with those months.
   - **The first and the last year cut by the period**: without a season, an annual series from 2000-10-01 to 2025-05-31
-    has 3 months of 2000 and 5 of 2025, and one that ends today has only a part of this year. A warning names those
-    years, also with the SCF and the sums, but they are not left out: choose whole years, or a season.
+    has 3 months of 2000 and 5 of 2025, and one that ends today has only a part of this year. They are left
+    out of the analyses in every metric: see [Incomplete years](#incomplete-years).
   - The same warnings as the SCF of its sensor: thresholds set in Sierra Nevada and, with Landsat and Sentinel-2, the
     shadow with the SRTM.
 - **References**: [Macander et al. (2015)](https://doi.org/10.1016/j.rse.2015.02.028), with Landsat;
@@ -1100,8 +1100,16 @@ region, not of a plot. They have no pixel filters.
   The same with the first and the last season, month or 16 days when the period starts or ends inside them (not with one
   image a year, nor when only the end of the month of a monthly image is missing: its value is whole): the warning
   says which day to start or end it on.
-  The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
-  an annual series without a season, only have a warning: choose whole years, or a season.
+  The [snow cover days](#scd-snow-cover-days) follow the same rule. 
+- <a id="incomplete-years"></a>**Incomplete years**: without a season, a period that ends on 31 March makes a "year" of January to March. It is another
+  season, not another climate: in Aigüestortes the mean air temperature of 2025 until March is -2.0 °C, and that of the whole year
+  5.0 °C. That year, and one that is not over, is left out of the trends, the anomalies, the recovery, the changes of LandTrendr and the
+  comparisons by years **in every metric**, also in the means (temperature, NDVI, SCF), with a warning. A sum or the snow cover days do
+  not allow a day less; a mean keeps the year without fewer than 5 of its days, as in the monthly means of WMO
+  ([WMO-No. 1203](https://www.ncei.noaa.gov/pub/data/normals/WMO/Guidelines%20for%20the%20Calculation%20of%20Climate%20Normals.WMO%20No1203_en.pdf), 4.4.1; a year
+  without one of its months has no value either, 4.3.3). The first year of the data (MODIS starts in February 2000) has the rule of [the
+  gaps](#the-gaps-inside-a-collection): a mean keeps it with 80 % of its days or more. A single year does not change: its days are
+  chosen on purpose. To use the months of this year that there are, give a season with those months, which compares the same ones of each year.
   In a **time series** the value stays, marked: the charts draw it as a **hollow diamond** (or a hollow bar) with a note
   that says not to compare it, and its row of the CSV has `partial` 1 (the column is there only if a step has it; the CSV exported to Google Drive does not have it: its warning names
   the steps). E.g.
