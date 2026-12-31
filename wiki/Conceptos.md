@@ -2985,6 +2985,98 @@ clase de tendencia):
   o más. En cada píxel, Hamed-Rao compara cada par de años: en áreas grandes y periodos largos tarda más que los otros
   tests.
 
+### Tendencias por zonas: ¿depende la tendencia de la altitud?
+
+Que una tendencia sea significativa por debajo de 2400 m y no por encima **no demuestra** que solo cambien las zonas bajas: un
+p-valor de 0,03 y otro de 0,09 pueden venir de la misma pendiente con un poco más de ruido («la diferencia entre
+*significativo* y *no significativo* no es en sí misma estadísticamente significativa», [Gelman y Stern,
+2006](https://doi.org/10.1198/000313006X152649)). En 4000 simulaciones de tres zonas con **la misma** tendencia durante 26
+años, unas zonas salieron significativas y otras no en el 25 a 73 % de los casos. Lo que responde a la pregunta es la
+tendencia de la **diferencia** entre las zonas.
+
+Con `zones`, la tabla de tendencias da las dos cosas: una fila por zona, y la tendencia de la diferencia de cada año entre
+cada par de zonas (`zone_differences`). Las zonas son las de los [gradientes](#gradientes-franjas-de-altitud-y-perfiles): las
+franjas de una variable (`{'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [2000, 2400]}`), las clases de una capa
+categórica o los usos del suelo de un mapa (`{'landcover': 'CORINE', 'year': 2018}`).
+
+| Herramienta | Cómo |
+|---|---|
+| Python, servidor MCP | `trend_table(..., zones={...})` |
+| Línea de comandos | `monitoreo trend ... --zones '{...}'` |
+| R | `mo_trend_table(..., zones = list(...))` |
+| QGIS | **Trends**, **Table by zones** (Tabla por zonas), con las franjas de **Gradients** |
+| App de Earth Engine | **Tendencias**, **por las franjas de Gradientes** |
+| Asistente | pregúntale: «¿depende el cambio de la altitud?» |
+
+Cómo se calcula:
+
+1. El valor de cada año en cada zona (la media de sus píxeles, u otro `stat`), como en una tabla de esa zona sola.
+2. Para cada par de zonas, la diferencia de cada año: el valor de la primera (`zone`) menos el de la segunda (`other_zone`),
+   solo en los años con valor en las dos (`n`).
+3. La tendencia de esas diferencias, con la misma prueba (`test`) y la pendiente de Sen. Es una prueba **pareada**, la idea de
+   [Santer et al. (2000)](https://doi.org/10.1029/1999JD901105) para series de temperatura: lo que las zonas comparten (un
+   invierno nivoso en todas las franjas) se cancela, así que ve diferencias más pequeñas que comparar las dos pendientes con
+   sus errores.
+4. Con varios pares, alguna diferencia saldría significativa por azar: en las mismas simulaciones, en el 12 % de los casos con
+   tres zonas. `p_adjusted` corrige los p-valores de los pares de cada región y parte del año con
+   [Holm (1979)](https://www.jstor.org/stable/4615733), y `significant` es `p_adjusted < alpha` (del 3 al 4 % de los casos).
+   Cada región y parte del año se prueba aparte: con doce meses, espera alguna diferencia por azar en una de cada tres tablas,
+   más o menos, y la nota de debajo de la tabla lo dice.
+5. Con `deseasonalize`, la diferencia de un año es la de los meses con valor en las dos zonas: un mes que solo tiene una de
+   ellas no parece una diferencia.
+
+**Un ejemplo.** La temporada de nieve del Parque Nacional de Aigüestortes (WDPA 196014) con MODIS, de octubre a mayo, de
+2000-2001 a 2025-2026 (`SCD`, los días con nieve, en las franjas por debajo de 2000 m, de 2000 a 2400 m y por encima):
+
+| Zona | Pendiente de Sen (días/año) | p |
+|---|---|---|
+| menos de 2000 m | −1,23 | 0,034 |
+| 2000 a 2400 m | −1,31 | 0,028 |
+| 2400 m o más | −0,74 | 0,086 |
+
+| Diferencia | p | p corregida (Holm) |
+|---|---|---|
+| menos de 2000 m − 2000 a 2400 m | 0,57 | 1,0 |
+| menos de 2000 m − 2400 m o más | 0,86 | 1,0 |
+| 2000 a 2400 m − 2400 m o más | 0,31 | 0,93 |
+
+Leyendo solo la primera tabla, la temporada de nieve se acortaría «solo por debajo de 2400 m». La segunda no demuestra que las
+zonas sean distintas: los datos son compatibles con una temporada más corta en todo el parque.
+
+Comprueba que la respuesta no depende de un año ni de las fechas de la temporada. Con el día de fusión (`SMOD`) de octubre a
+junio, la p corregida de 2000 a 2400 m frente a 2400 m o más es 0,066 con las 26 temporadas, 0,043 sin la última y 0,37 con una
+temporada hasta julio: un resultado así no es un hallazgo. La temporada debe acabar, además, después de la fusión en todas las
+zonas.
+
+**Cómo leerlo**
+
+- `significant` verdadero: hay indicios de que las tendencias de esas dos zonas son distintas. Su `slope` dice cuánto, en las unidades de la
+  variable por año (negativa: la primera zona baja más, o sube menos, que la segunda).
+- `significant` falso: **no se demuestra** que sean distintas. No prueba que sean iguales: con pocos años la prueba solo ve
+  diferencias grandes.
+- La pendiente de la diferencia se parece a la diferencia de las dos pendientes, pero no es igual (son medianas).
+
+**Sus límites**
+
+- Los años que dependen de los anteriores dan diferencias de más, como en cualquier Mann-Kendall: el 15 % en vez del 5 % con
+  una autocorrelación de 0,3 y el 38 % con 0,6. Con tan pocos años las pruebas corregidas no lo resuelven: `'hamed-rao'` dio el
+  22 y el 37 %, y el 12 % sin autocorrelación, y `'tfpw'` el 17 y el 48 % (simulaciones de 26 años y tres zonas). Si las
+  diferencias vienen en rachas de años, toma el resultado como un indicio, no como una prueba.
+- Con menos de seis años y tres zonas, ni la diferencia más clara saldría significativa; la nota lo dice.
+- Sin `deseasonalize`, el valor de un año es el de las imágenes que tiene cada zona. Si las nubes o la nieve dejan fechas
+  distintas en las zonas altas y eso cambia con los años, parte de la diferencia es la de las fechas.
+- La diferencia está en unidades absolutas: una zona con 30 días de nieve no puede perder tantos como una con 200. Una
+  tendencia distinta en días puede ser la misma en porcentaje.
+- Dos zonas se diferencian en más que la altitud (orientación, vegetación, pendiente): la prueba dice que sus tendencias son
+  distintas, no por qué.
+- Elige los cortes antes de ver las tendencias: probar varios hasta que uno sea significativo encuentra diferencias que no hay.
+- Las zonas de una variable con fechas son las de su mapa de todo el periodo, los mismos píxeles todos los años.
+- `seasonal` (el Kendall estacional) se da para cada zona; el regional no, porque las zonas son partes de una misma área.
+
+Para el aula: calcula las tres tendencias de una montaña por franjas, pregunta qué franjas cambian y enseña después la tabla de
+las diferencias. Sirve de ejercicio sobre lo que un p-valor no dice, con el [calentamiento dependiente de la
+altitud](https://doi.org/10.1038/nclimate2563) (Pepin et al., 2015) de fondo.
+
 ### Tendencia común de varias series: Kendall estacional y regional
 
 Las tablas de tendencias (`trend_table`, `monitoreo trend`, `mo_trend_table()`) añaden dos pruebas que combinan los

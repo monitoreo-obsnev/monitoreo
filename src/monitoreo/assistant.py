@@ -60,7 +60,7 @@ import webbrowser
 import zipfile
 
 from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, composite, countries, documents, engine
-from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, warnings_es
+from . import logs, manual, placenames, report, coverage, report_es, services, timeseries, trends, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
 from .report_es import region_text_es
@@ -460,9 +460,8 @@ the north): variables "ELEVATION", "SLOPE" and "ASPECT", sensor "Copernicus". In
 than max goes across the north (the north faces: {{"variable": "ASPECT", "sensor": "Copernicus", "min": 315, "max": \
 45}}). They are fixed layers, without dates: map_layer, region_stats or download_image without start and end; they \
 have no time series, trends or comparisons.
-- Topographic wetness index (how wet the soil tends to be because of the relief alone: high in the valley bottoms and \
-flats where the water of the slopes converges, low on the ridges and steep slopes; ln(a / tan β) of MERIT Hydro, \
-90 m, unitless, most land between 5 and 15, rivers and lakes the highest): variable "TWI", sensor "MERIT Hydro". A \
+- Topographic wetness index (how wet the soil tends to be because of the relief alone: high in the valley bottoms, \
+low on the ridges; ln(a / tan β) of MERIT Hydro, 90 m, unitless, most land between 5 and 15): variable "TWI", sensor "MERIT Hydro". A \
 fixed layer, without dates, like the elevation; also in where (the wet bottoms: {{"variable": "TWI", "sensor": \
 "MERIT Hydro", "min": 10}}) and as the zones of region_stats.
 - Canopy, fixed layers like the elevation: height of 2020 (m): "CANOPY_HEIGHT", sensor "ETH"; tree cover of 2000 (%): \
@@ -536,11 +535,13 @@ years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthl
 "hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation of the yearly values; \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
-the page), so trend_map is not needed. Compare a period with a reference one: compare_series and compare_map. \
+the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
 Hectares of each class: area_by_class, of a land cover map (landcover, year), of a variable cut at some values \
 (breaks, e.g. elevation bands) or of its trend (trend true); the changes of a land cover map between two years (year \
 and other_year). Gradients of altitude: region_stats with zones and \
-transect (a profile along a line with the elevation). A figure of a map for a report (grid, scale bar, north arrow): \
+transect (a profile along a line with the elevation). Whether a trend depends on the elevation or the land cover: one \
+trend_table with zones, never several trends compared: one significant and another not is no evidence \
+of a difference. A figure of a map for a report (grid, scale bar, north arrow): \
 map_layer with figure true. Animation, a frame per year (or month) with its date: timelapse (step "annual" or \
 "monthly", at most 120 frames; it takes some minutes). Fire: burn_severity.
 - Colours of the maps: each map is stretched between the percentiles 1 and 99 of its own values; the dates of a \
@@ -561,9 +562,8 @@ account, tell them to sign in with their Google account and put their project in
 Other tools of MonitorEO (the same functions and the same results):
 - Earth Engine app: in the browser, without installing anything nor an Earth Engine account; maps, series, trends, \
 comparisons and fires, also over a drawn polygon. {wiki}Earth-Engine-app
-- QGIS plugin: the same without programming, next to the user's layers, with values to query on the map and print \
-layouts of QGIS. {wiki}QGIS-plugin
-- Python package and command line: automate computations (scripts, notebooks, many regions or dates). \
+- QGIS plugin: the same without programming, next to the user's layers, in print layouts too. {wiki}QGIS-plugin
+- Python package and command line: scripts, notebooks, many regions or dates. \
 {wiki}Python-package and {wiki}Command-line
 - R package: analysis in R with sf, terra or ggplot2. {wiki}R-package
 - MCP server: the same computations with Claude or another AI assistant. {wiki}MCP-server
@@ -692,6 +692,13 @@ give every call the same scale (metres). In recovery_metrics, an affected area a
 two boxes, and affected and control are their names; never give a ring instead of a control that the user names.
 - Name a rectangle or a point as the user calls it: {"bbox": [west, south, east, north], "name": "Casa de Campo"}.
 - trend_map with fdr or alpha, after a trend, opens the map of that same result with only its significant pixels.
+- «Does the change depend on the elevation?», «is the forest changing more than the grassland?»: one trend_table with zones \
+(the elevation bands, {"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [2000, 2400]}, or the land covers, \
+{"landcover": "CORINE", "year": 2018}), never a trend for each band. It tests the trend of the yearly difference between each \
+pair of zones, and the page writes under your answer whether their trends differ: refer the user to it. That a trend is \
+significant in some zones, areas or periods and not in others is no evidence that they differ (Gelman & Stern 2006): \
+never conclude it, nor let the user do so, from separate trends; and no significant difference does not prove that they \
+are equal.
 - On a map of many pixels some come out significant by chance: for the pixels where the change is real, give fdr \
 (0.1; the false discovery rate of Benjamini-Hochberg) to trend_map, download_trend, and compare_map and \
 download_comparison with z true (its p-value: Student's t of the difference of the means of the years).
@@ -1591,7 +1598,38 @@ FEW_YEARS = 5  # years of a period of a comparison whose values are written one 
 SHORT_PERIOD = (' It is the mean of a few years: if the user asked about a drought, a heat wave, another event or a '
                 'recovery, it can hide a year above the usual and one below it: compute the anomalies of each year too '
                 '(anomalies, step "annual", the same season and reference, up to today) and answer with them.')
+# and of a trend by zones: whether the zones differ is not read from the trend of each one
+ZONE_FIGURES = (' Under it, the page also writes whether the trends of the zones differ (the test of their yearly difference): '
+                'refer the user to that for «does it depend on the zone?», never to a zone being significant and another not.')
+# under the figures of the trends of several areas, when only some are significant
+NOT_A_DIFFERENCE = {'en': 'That one trend is significant and another is not does not show that they differ.',
+                    'es': 'Que una tendencia sea significativa y otra no, no demuestra que sean distintas.'}
 MAX_FIGURES = 4  # rows of a trend table (regions, parts of the year) whose figures are written under the answer
+
+
+def disagree(items):
+	"""Whether, in the trends of ITEMS (results of trend_table), one is significant and another one is not that differ only in
+	their area or only in their part of the year or season, those of the same variable: what reads as «it changes here and
+	not there» (NOT_A_DIFFERENCE). Not those of the zones of a table, whose difference is tested."""
+	rows = []
+	for item in items:
+		result, args = item.get('result'), item.get('args') or {}
+		if item.get('tool') != 'trend_table' or not isinstance(result, dict) or result.get('zone_differences') is not None:
+			continue
+		alpha = float(item.get('alpha') or args.get('alpha') or ALPHA)
+		what = json.dumps([args.get(k) for k in ('variable', 'sensor', 'collection', 'image', 'band', 'metric', 'stat', 'test',
+		                                          'deseasonalize')], default=str)
+		where = json.dumps([args.get('region'), args.get('where')], sort_keys=True, default=str)
+		for r in result.get('trends') or result.get('rows') or []:
+			if isinstance(r, dict) and isinstance(r.get('p_value'), (int, float)) and math.isfinite(r['p_value']):
+				yes = r['p_value'] < alpha and not (r.get('significant') is False and r['p_value'] < float(args.get('alpha') or ALPHA))
+				rows.append((what, (where, r.get('region')), json.dumps([args.get('season'), args.get('step') or 'annual', r.get('part'),
+				                                                         r.get('label')]), yes))
+	seen = {}
+	for what, area, part, yes in rows:
+		seen.setdefault((what, 'area', area), set()).add(yes)
+		seen.setdefault((what, 'part', part), set()).add(yes)
+	return any(len(v) > 1 for v in seen.values())
 
 
 def key_figures(item, lang='en'):
@@ -1649,14 +1687,22 @@ def key_figures(item, lang='en'):
 
 	def label(r):
 		names = [str(r['region'])] if len({x.get('region') for x in rows}) > 1 else []
+		if r.get('zone_label') and names:  # a zone, with its feature if there are several
+			zone = report_es.cell(r['zone_label']) if es else str(r['zone_label'])
+			names = [f"{r['feature']}: {zone}" if len({x.get('feature') for x in rows}) > 1 else zone]
 		if len({x.get('part') or x.get('label') for x in rows}) > 1:
 			name = str(r.get('label') or r.get('part'))
 			names.append(report_es.cell(name) if es else name)
 		return ', '.join(names)
 
+	end = ''  # whether the zones differ, or that these figures do not say whether the areas do
+	if result.get('zone_differences') is not None:
+		end = ' ' + trends.zones_note(result['zone_differences'], table_alpha, lang)
+	elif disagree([item]):
+		end = ' ' + NOT_A_DIFFERENCE[lang]
 	if len(rows) == 1:
 		text = one(rows[0])
-		return text[0].upper() + text[1:] + '.'
+		return text[0].upper() + text[1:] + '.' + end
 	chosen = rows
 	head = ''
 	if len(rows) > MAX_FIGURES:
@@ -1664,11 +1710,11 @@ def key_figures(item, lang='en'):
 		head = (f'{len(chosen)} de {len(rows)} tendencias significativas al {number(alpha, "g")}' if es else
 		        f'{len(chosen)} of {len(rows)} trends significant at {number(alpha, "g")}')
 		if not chosen:
-			return head + '.'
+			return head + '.' + end
 	text = '; '.join(f'{label(r)}: {one(r)}' for r in chosen[:MAX_FIGURES])
 	if len(chosen) > MAX_FIGURES:
 		text += f"; {'y' if es else 'and'} {len(chosen) - MAX_FIGURES} {'más, en la tabla' if es else 'more, in the table'}"
-	return (f'{head}. ' if head else '') + text + '.'
+	return (f'{head}. ' if head else '') + text + '.' + end
 
 
 # units whose zero is a convention (a temperature, a day of the year) or that are a percentage already: the change of a
@@ -3300,7 +3346,7 @@ class Assistant:
 		self.figures.append(n)
 		self._tool_message(name, text + trend_text(shown, kept or trend_filter(item)) + (
 			f' It opens at the trend of its part of the year ({part.split(":")[1]}).' if (event or {}).get('open', {}).get('key')
-			else '') + FIGURES + warnings_text([*warned, *new]))
+			else '') + FIGURES + (ZONE_FIGURES if item['args'].get('zones') else '') + warnings_text([*warned, *new]))
 
 	def map_event(self, item):
 		"""The event for the page of the map of the period of the result ITEM (see period_map)."""
@@ -3312,12 +3358,18 @@ class Assistant:
 		message: those of the trends and comparisons computed or shown for it, and of those that it names («result 1»)."""
 		ids = [n for n in dict.fromkeys([*self.figures, *sorted(named_results(answer))])]
 		self.figures = []
+		events = []
 		for n in ids:
 			item = next((r for r in self.results if r['id'] == n), None)
 			text = item and key_figures(item)
 			if text:
-				yield {'type': 'figures', 'id': n, 'text': f'Result {n}: {text}',
-				       'text_es': f"Resultado {n}: {key_figures(item, 'es')}"}
+				events.append({'type': 'figures', 'id': n, 'text': f'Result {n}: {text}',
+				               'text_es': f"Resultado {n}: {key_figures(item, 'es')}"})
+		mine = [r for r in self.results if r['id'] in {e['id'] for e in events}]
+		if disagree(mine) and not any(NOT_A_DIFFERENCE['en'] in e['text'] for e in events):  # each one in its result
+			events[-1]['text'] += ' ' + NOT_A_DIFFERENCE['en']
+			events[-1]['text_es'] += ' ' + NOT_A_DIFFERENCE['es']
+		yield from events
 
 	async def period_map(self, item):
 		"""The map of the variable over the period of a result over regions, for the map of the page: the area, and
@@ -3568,6 +3620,13 @@ class Assistant:
 			table = report.item_table(tool, {**result, 'rows': report.latest_first(result.get('rows') or [])}, args)
 			if not episode_steps(result, args):
 				card['no_map'] = no_episode_map(result)
+		differences = report.differences_table(result) if tool == 'trend_table' else None
+		if differences:  # by zones: under the trend of each one, whether they differ
+			caption, labels, rows = differences
+			card['differences'] = {'caption': caption, 'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN],
+			                       'more': max(0, len(rows) - MAX_ROWS_SHOWN),
+			                       'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN])) if rows else {},
+			                       'caption_es': trends.zones_note(result['zone_differences'], float(args.get('alpha') or ALPHA), 'es')}
 		if table:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),
@@ -3601,13 +3660,15 @@ class Assistant:
 				card['image'] = _file_url(result['gif']) or card['image']
 			shown = set()
 			# perimeter: the burned area; episodes_csv: those of the anomalies; yearly: the years of the recovery map
-			for k in ('csv', 'episodes_csv', 'file', 'yearly', 'gif', 'perimeter', 'readme', 'parameters'):
+			for k in ('csv', 'episodes_csv', 'differences_csv', 'file', 'yearly', 'gif', 'perimeter', 'readme', 'parameters'):
 				if isinstance(result.get(k), str) and result[k] not in shown:
 					shown.add(result[k])
 					card['files'].append({'name': os.path.basename(result[k]), 'url': _file_url(result[k]),
 					                      'path': result[k]})
 					if tool == 'anomalies' and k in ANOMALY_FILES and result.get('csv') and result.get('episodes_csv'):
 						card['files'][-1]['what'] = ANOMALY_FILES[k]  # two CSV: which one each button downloads
+					if tool == 'trend_table' and k in ZONE_FILES and result.get('differences_csv'):
+						card['files'][-1]['what'] = ZONE_FILES[k]
 			if result.get('url') and result.get('bounds') and not item.get('view'):  # tiles: the interactive map
 				shown = self.map_card(item)
 				card.update({k: shown[k] for k in ('map', 'heading', 'heading_es', 'rgb', 'range')})
@@ -4499,6 +4560,7 @@ def _title(name, args):
 
 
 ANOMALY_FILES = {'csv': 'steps', 'episodes_csv': 'episodes'}  # the two CSV of the anomalies, in the buttons of the page
+ZONE_FILES = {'csv': 'zones', 'differences_csv': 'differences'}  # and those of a trend by zones
 
 
 def stretch_text(result, lang='en'):

@@ -377,6 +377,11 @@ table; the language model does not see those figures. Sen's slope is the median 
 Mann-Kendall test (see [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)). "Not significant" means that the test does not detect a trend with
 those years, not that there is none.
 
+**Does the trend depend on the elevation, or on the land cover?** Ask it in those words: the assistant computes the trend of
+each band and the trend of the yearly difference between them, and the page writes under the answer whether they differ. That
+one band is significant and another is not does not show it, and the page also says so under the trends of several areas (see
+[Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)).
+
 If you ask for a trend «since 2000», without an end, it covers up to the **last complete season**: the snow cover days from
 October to May end, in December 2026, with the season of October 2025 to May 2026, not with the first months of the one in
 progress. Without a season, at least up to the last whole year. For another end, give it: «from 2000 to 2020», «without the last season». A season that crosses the new

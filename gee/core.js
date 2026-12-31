@@ -3566,8 +3566,14 @@ var MonitorEO = (function () {
 	// variable.class_conditions: [[entry, codes, keep]] of the conditions of S.where on a categorical layer
 	function classConditions(s) {
 		return (s.where || []).filter(function (c) {
-			return !isLandcover(c) && !isStrata(c) && isCategorical(byRef(c.ref));
+			return !isLandcover(c) && !isStrata(c) && !isZone(c) && isCategorical(byRef(c.ref));
 		}).map(function (c) { return classCondition(c); });
+	}
+
+	// variable.is_zone: whether the condition C of where is a zone of the trend table (trendZones): {zoneMask: a function
+	// of the region and the pixel (m) that gives its image, 1 in the zone; zone: its code}
+	function isZone(c) {
+		return !!c && typeof c.zoneMask === 'function';
 	}
 
 	// variable.pin_where: the conditions WHERE with the period START to END for those without a period of their own
@@ -3576,7 +3582,7 @@ var MonitorEO = (function () {
 		return (where || []).map(function (c) {
 			var out = {};
 			for (var k in c) out[k] = c[k];
-			if (!out.period && start && !isLandcover(c) && !isStrata(c)) out.period = [start, end];
+			if (!out.period && start && !isLandcover(c) && !isStrata(c) && !isZone(c)) out.period = [start, end];
 			return out;
 		});
 	}
@@ -3586,7 +3592,7 @@ var MonitorEO = (function () {
 	// S, or its own; the fixed layers have no period
 	function whereSpecs(s) {
 		return (s.where || []).filter(function (c) {
-			if (isLandcover(c) || isStrata(c)) return false;  // the strata of a control ring: strataMask
+			if (isLandcover(c) || isStrata(c) || isZone(c)) return false;  // the strata of a control ring: strataMask
 			var e = byRef(c.ref);
 			if (isCategorical(e) || (c.classes !== undefined && c.classes !== null) ||
 				(c.exclude !== undefined && c.exclude !== null)) {
@@ -3638,6 +3644,8 @@ var MonitorEO = (function () {
 			return strataMask(c, function (name) {
 				return image(spec({ref: findEntry(name, 'Copernicus').ref}), region, res);
 			});
+		})).concat((s.where || []).filter(isZone).map(function (c) {
+			return c.zoneMask(region, res);
 		})).concat(whereSpecs(s).map(function (w) {
 			var value, outer = LABEL, of = entryOf(w[0]);
 			LABEL = outer + 'where, the condition on ' + of.index + ' (' + of.sensor + '): ';  // e.g. what Landsat 7 fills
@@ -7160,6 +7168,191 @@ var MonitorEO = (function () {
 		return out.sort(compareRegionPart);
 	}
 
+	// trends.holm: the p-values PS (null: not tested, not counted) corrected for their number with Holm (1979)
+	function holm(ps) {
+		function none(p) { return p === null || p === undefined; }
+		var order = ps.map(function (p, i) { return i; }).filter(function (i) { return !none(ps[i]); });
+		order.sort(function (a, b) { return ps[a] - ps[b] || a - b; });
+		var out = ps.map(function () { return null; }), last = 0;
+		order.forEach(function (i, k) {
+			last = Math.max(last, Math.min(1, ps[i] * (order.length - k)));
+			out[i] = last;
+		});
+		return out;
+	}
+
+	// trends.zone_differences: the trend of the yearly difference between each pair of zones of each feature and part of
+	// YEARLY ([{feature, zone, zone_label, part, year, value}]); p_adjusted: that of Holm over the pairs of its feature and
+	// part, and significant, p_adjusted < ALPHA (a zone significant and another not are no evidence of a difference)
+	function zoneDifferences(yearly, step, first, lang, minYears, alpha, test, deseasonalize) {
+		alpha = alpha || 0.05;
+		var g = groupBy(yearly.filter(function (r) { return r.value !== null && r.value !== undefined; }), function (r) {
+			return JSON.stringify([r.feature, deseasonalize ? 0 : r.part]);
+		});
+		var groups = g.order.map(function (k) { return g.groups[k]; }).sort(function (a, b) {
+			return a[0].feature < b[0].feature ? -1 : a[0].feature > b[0].feature ? 1 : a[0].part - b[0].part;
+		});
+		function tied(a, b) { return Math.abs(a - b) <= TIE * (Math.abs(a) + Math.abs(b)); }
+		var out = [];
+		groups.forEach(function (rows) {
+			var zones = {}, labels = {};
+			rows.forEach(function (r) {
+				(zones[r.zone] = zones[r.zone] || {})[r.year * 100 + r.part] = r.value;  // (parts: 23 at most)
+				labels[r.zone] = r.zone_label;
+			});
+			var codes = Object.keys(zones).map(Number).sort(function (a, b) { return a - b; }), mine = [];
+			codes.forEach(function (a, i) {
+				codes.slice(i + 1).forEach(function (b) {
+					var pair = Object.keys(zones[a]).filter(function (y) { return zones[b][y] !== undefined; }).map(Number)
+						.sort(function (x, y) { return x - y; }).map(function (y) {
+							return {region: rows[0].feature, part: y % 100, year: Math.floor(y / 100),
+								value: tied(zones[a][y], zones[b][y]) ? 0 : zones[a][y] - zones[b][y]};
+						});
+					if (deseasonalize) pair = deseasonalizedYears(pair);
+					trendRows(pair, step, first, lang, minYears, alpha, test).forEach(function (t) {
+						t.zone = a;
+						t.zone_label = labels[a];
+						t.other_zone = b;
+						t.other_zone_label = labels[b];
+						mine.push(t);
+					});
+				});
+			});
+			holm(mine.map(function (r) { return r.p_value; })).forEach(function (p, i) {
+				mine[i].p_adjusted = p;
+				mine[i].significant = Boolean(p !== null && p < alpha);
+			});
+			out = out.concat(mine);
+		});
+		return out;
+	}
+
+	// trends._too_few_years
+	function tooFewYears(tested, alpha) {
+		if (tested.some(function (r) { return typeof r.n_ratio === 'number' || typeof r.r1 === 'number'; })) return false;
+		var g = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); });
+		return g.order.every(function (k) {
+			var years = [], n = Math.max.apply(null, g.groups[k].map(function (r) { return r.n; }));
+			for (var i = 0; i < n; i++) years.push(i);
+			return (mannKendall(years, years)[3] || 0) * g.groups[k].length >= alpha;
+		});
+	}
+
+	// trends.zones_note: what the trends of the zones let say of their DIFFERENCES (zoneDifferences), in LANG
+	var MAX_PAIRS = 4;  // pairs of zones that the note names
+	function zonesNote(differences, alpha, lang) {
+		var es = lang === 'es';
+		alpha = alpha || 0.05;
+		var tested = differences.filter(function (r) { return r.p_adjusted !== null; });
+		var level = es ? String(alpha).replace('.', ',') : String(alpha);
+		if (!differences.length) {
+			return es ? 'No hay dos zonas con valores en una misma región: no hay nada que comparar.' :
+				'No region has two zones with values: there is nothing to compare.';
+		}
+		if (!tested.length) {
+			return es ? 'Las tendencias de las zonas no se pueden comparar: no hay dos zonas con bastantes años en común.' :
+				'The trends of the zones cannot be compared: no two zones have enough years in common.';
+		}
+		var found = tested.filter(function (r) { return r.significant; }), one = tested.length === 1;
+		var how = es ? 'prueba de la tendencia de su diferencia cada año, p corregida de Holm < ' + level :
+			'test of the trend of their yearly difference, Holm-corrected p < ' + level;
+		var of = es ? found.length + ' de ' + tested.length + (one ? ' par' : ' pares') + ' de zonas' :
+			found.length + ' of ' + tested.length + ' pair' + (one ? '' : 's') + ' of zones';
+		var groups = groupBy(tested, function (r) { return JSON.stringify([r.region, r.part]); }).order.length;
+		if (groups > 1) {  // each feature and part of the year, tested apart: the correction is of the pairs of each one
+			of = es ? found.length + ' de ' + tested.length + ' comparaciones' : found.length + ' of ' + tested.length + ' comparisons';
+		}
+		if (!found.length && tooFewYears(tested, alpha)) {
+			return es ? 'Hay pocos años para saber si la tendencia cambia entre zonas (' + of + '): ni la diferencia más clara ' +
+				'saldría significativa. Que una zona tenga una tendencia significativa y otra no, no es prueba de una diferencia.' :
+				'There are too few years to know whether the trend differs between zones (' + of + '): not even the clearest ' +
+				'difference would be significant. A significant trend in one zone and not in another is not evidence of a ' +
+				'difference.';
+		}
+		if (!found.length) {
+			return es ? 'No se demuestra que la tendencia cambie entre zonas (' + of + '; ' + how + '). Que una zona tenga una ' +
+				'tendencia significativa y otra no, no es prueba de una diferencia; tampoco esto prueba que sean iguales.' :
+				'The trend is not shown to differ between zones (' + of + '; ' + how + '). A significant trend in one zone and ' +
+				'not in another is not evidence of a difference; nor does this prove that they are equal.';
+		}
+		function several(k) { return tested.some(function (r) { return r[k] !== tested[0][k]; }); }
+		function name(r) {  // of a pair: its feature and part of the year, if there are several
+			var where = (several('region') ? [r.region] : []).concat(several('part') ? [r.label] : []);
+			return (where.length ? where.join(', ') + ': ' : '') + r.zone_label + (es ? ' y ' : ' and ') + r.other_zone_label;
+		}
+		var pairs = found.slice(0, MAX_PAIRS).map(name).join('; ') + (found.length <= MAX_PAIRS ? '' :
+			(es ? '; y ' : '; and ') + (found.length - MAX_PAIRS) + (es ? ' más' : ' more'));
+		var rest = found.length === tested.length ? '' : es ? ' De los demás pares no se demuestra, aunque una zona tenga una ' +
+			'tendencia significativa y la otra no.' : ' In the other pairs it is not shown, even if the trend of one zone is ' +
+			'significant and that of the other is not.';
+		if (groups > 1) {
+			var chance = String(Number((alpha * groups).toPrecision(2)));
+			rest += es ? ' Cada polígono y parte del año se prueba aparte: de ' + groups + ', en hasta unos ' + chance.replace('.', ',') +
+				' saldría alguna diferencia solo por azar.' : ' Each feature and part of the year is tested apart: of ' + groups +
+				', up to about ' + chance + ' would show some difference by chance alone.';
+		}
+		return (es ? 'La tendencia es distinta en ' : 'The trend differs in ') + of + ' (' + how + '): ' + pairs + '.' + rest;
+	}
+
+	// services._trend_zones: the zones of the trend table. OF: {cover: [the land cover map, the year]}, {spec: that of a
+	// categorical layer} or {spec: that of a fixed layer, breaks, unit}. image(region, res): the code of the zone of each
+	// pixel (band 'zone'); legend(codes): [[code, label, from, to]] of those of CODES, in LANG
+	function trendZones(of, lang) {
+		var e = of.spec && entryOf(of.spec);
+		function image_(region, res) {
+			if (of.cover) return landcoverZone(of.cover[0], of.cover[1], region, res);
+			if (isCategorical(e)) return classZone(of.spec, region, res);
+			return classifyBreaks(image(of.spec, region, res), of.breaks).rename('zone');
+		}
+		return {image: image_, tiles: of.cover ? function (res) { return zoneTiles(of.cover[0], res); } : null,
+			legend: function (codes) {
+				if (of.cover) {
+					return codes.map(function (z) { return [z, landcoverName(landcoverClasses()[z - 1].key, lang), null, null]; });
+				}
+				if (isCategorical(e)) return codes.map(function (z) { return [z, categoryLabel(e, z, lang), null, null]; });
+				return breakClasses(of.breaks, of.unit, lang).filter(function (c) { return codes.indexOf(c[0]) >= 0; });
+			},
+			// the condition of where of the zone of CODE
+			condition: function (code) {
+				return {zone: code, zoneMask: function (region, res) { return image_(region, res).eq(code); }};
+			}};
+	}
+
+	// The zones of ZONES (trendZones) with pixels in each feature of REGIONS, of those that the conditions of S keep: an
+	// ee.FeatureCollection with their pixels in zones (zonesFound reads it)
+	// (AREA: that of its biggest feature: on the grid of the values, gridArgs, as those of coarse data on finer pixels)
+	function zonesIn(zones, s, regions, scale, crs, area) {
+		var geom = regions.geometry(), kept = whereMask(s, geom, scale), zone = zones.image(geom, scale);
+		return (kept ? zone.updateMask(kept) : zone).reduceRegions(withGrid({collection: regions,
+			reducer: ee.Reducer.frequencyHistogram().setOutputs(['zones']), tileScale: zones.tiles ? zones.tiles(scale) : 4},
+			gridArgs(entryOf(s), scale, crs, area)))
+			.map(function (f) { return ee.Feature(null, {name: ee.Algorithms.String(f.get('name')), zones: f.get('zones')}); });
+	}
+
+	// {feature: [its zones]} of the evaluated FEATURES of zonesIn (those of the same name numbered from the second one, as
+	// numbered), codes, those of any feature, and names, those of the features in their order if some was numbered, or null
+	function zonesFound(features) {
+		var found = {}, codes = [], names = [], again = false;
+		features.forEach(function (f) {
+			var mine = Object.keys(f.properties.zones || {}).map(function (z) { return Math.round(Number(z)); });
+			var name = String(f.properties.name), k = 1;
+			while (found[name]) name = String(f.properties.name) + ' (' + (++k) + ')';
+			again = again || k > 1;
+			names.push(name);
+			found[name] = mine;
+			codes = codes.concat(mine);
+		});
+		return {found: found, codes: uniqueSorted(codes), names: again ? names : null};
+	}
+
+	// services._named: REGIONS with the NAMES, in their order
+	function renamed(regions, names) {
+		var all = regions.toList(names.length);
+		return ee.FeatureCollection(ee.List.sequence(0, names.length - 1).map(function (i) {
+			return ee.Feature(all.get(i)).set('name', ee.List(names).get(i));
+		}));
+	}
+
 	// Rows of seriesBins of seasonalBins with their part and year (services._seasonal_rows)
 	// (LEFT: partialStarts, the steps without a value; with their spec S, nor those whose sum has not all its images:
 	// markPartial)
@@ -9819,7 +10012,8 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, withParts: withParts, numbered: numbered, profile: profile,
+		sen: sen, trendRows: trendRows, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
+		trendZones: trendZones, zonesIn: zonesIn, zonesFound: zonesFound, renamed: renamed, isZone: isZone, withParts: withParts, numbered: numbered, profile: profile,
 		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,
 		detrendLever: detrendLever, DETREND_MIN_YEARS: DETREND_MIN_YEARS, ZMIN_YEARS: ZMIN_YEARS, noNotes: noNotes, inDates: inDates,
