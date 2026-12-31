@@ -404,7 +404,7 @@ assistant computes the [standardized anomalies](Concepts#standardized-anomalies)
 drought years, and answers with the value and the z of each of those years and of each later one. The z is how many standard
 deviations of the reference years a year is above or below their mean. A year with a low z is not proof of a drought, nor
 that the drought caused it: ask also for the SPEI or the precipitation of those years. A last year that is not
-over is left out, with a warning. The mean of a season that is not over stays, with a warning: its z compares its first months with whole seasons, and says nothing of a recovery.
+over is left out, with a warning, and so is a season that is not over: its first months against whole seasons say nothing of a recovery.
 
 Over the results, the page shows the map of the z of each pixel in the **strongest episode** (a run of years or months at or
 beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about, and it may be of values above the usual: its

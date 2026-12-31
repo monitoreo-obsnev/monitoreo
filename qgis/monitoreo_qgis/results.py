@@ -402,9 +402,9 @@ def notes_label(res):
 
 
 def references_box(res):
-	"""A box with the references and credits of the result RES (with the links of their DOIs) and the parameters of
-	its analysis, or None if it has neither."""
-	from .helptexts import cite_html, esc
+	"""A box with the disclaimer of MonitorEO, the references and credits of the result RES (with the links of their
+	DOIs) and the parameters of its analysis, or None if it has neither of them."""
+	from .helptexts import cite_html, disclaimer_html, esc
 	links = [m for m in res.get('manual') or [] if isinstance(m, dict) and m.get('url')]  # what each variable is
 	text = ('<p><b>What it is (manual of MonitorEO):</b> ' + ' · '.join(
 		f'<a href="{esc(m["url"])}">{esc(m["title"])}</a>' for m in links) + '</p>' if links else '') + \
@@ -417,7 +417,7 @@ def references_box(res):
 	box = QTextBrowser()
 	box.setObjectName('details')
 	box.setOpenExternalLinks(True)
-	box.setHtml(text)
+	box.setHtml(f'<p>{disclaimer_html()}</p>' + text)
 	box.setMinimumHeight(60)
 	box.setMaximumHeight(130)
 	return box

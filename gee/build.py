@@ -160,6 +160,7 @@ def about_texts(logos=True):
 	the logos as data URLs (they need PIL)."""
 	texts = {'name': 'MonitorEO-OBSNEV', 'description': about.DESCRIPTION, 'acknowledgements': about.ACKNOWLEDGEMENTS,
 	         'citation': about.CITATION, 'doi': about.DOI, 'manual': about.MANUAL, 'repository': about.REPOSITORY,
+	         'disclaimer': about.DISCLAIMER, 'limitations': about.LIMITATIONS,
 	         'feedback': dict(about.FEEDBACK, links=about.feedback('gee', __version__)),
 	         'version': __version__, 'released': __released__}  # shown under the subtitle
 	if logos:

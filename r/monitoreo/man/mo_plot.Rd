@@ -47,7 +47,7 @@ largest changes of each region, from one class to another, in the colour of the 
 the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 
 The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-data (coverage below 0.5), and the points of the incomplete steps (partial 1: a sum, or snow cover days, of a year that
+data (coverage below 0.5), and the points of the incomplete steps (partial 1: a year or a season that
 is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 a line under the chart says.
 

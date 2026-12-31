@@ -17,6 +17,13 @@
   earth_engine = "Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth Engine: Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18\u201327. https://doi.org/10.1016/j.rse.2017.06.031",
   cite_also = c(en = "MonitorEO computes with Google Earth Engine; cite it too, and the references of each result (of its variables, data and methods)",
                 es = "MonitorEO calcula con Google Earth Engine; c\u00edtalo tambi\u00e9n, y las referencias de cada resultado (de sus variables, datos y m\u00e9todos)"),
+  # the disclaimer of every tool (monitoreo.about.DISCLAIMER) and its section of the manual
+  disclaimer = c(en = "The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.",
+                 es = "Tanto los datos de entrada (im\u00e1genes de sat\u00e9lite, modelos y mapas) como los algoritmos de MonitorEO est\u00e1n sujetos a errores y en continua revisi\u00f3n, por lo que los resultados pueden cambiar de una versi\u00f3n a otra. Los tests estad\u00edsticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos."),
+  disclaimer_short = "The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.",  # when the package is attached
+  disclaimer_title = c(en = "Disclaimer", es = "Aviso"),
+  limitations = c(en = "https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors",
+                  es = "https://github.com/monitoreo-obsnev/monitoreo/wiki/Conceptos#limitaciones-y-errores"),
   how_to_cite = c(en = "How to cite", es = "C\u00f3mo citar"),
   # the message when the package is attached: the projects of the acknowledgements, each with its code
   short = c(en = paste("MonitorEO-OBSNEV (University of Granada), an output of the projects EVEREST (PID2023-151939OB-I00,",
@@ -26,18 +33,22 @@
   repository = "https://github.com/monitoreo-obsnev/monitoreo")
 
 .onAttach <- function(libname, pkgname) {
-  # two lines: the projects that fund it (its acknowledgements in full, the citation of Google Earth Engine and the
-  # description: mo_about()) and how to cite it
-  packageStartupMessage(.about$short[["en"]], "\n", .about$how_to_cite[["en"]], ": ", .about$citation)
+  # three lines: the projects that fund it (its acknowledgements in full, the citation of Google Earth Engine and the
+  # description: mo_about()), how to cite it and the disclaimer
+  packageStartupMessage(.about$short[["en"]], "\n", .about$how_to_cite[["en"]], ": ", .about$citation, "\n",
+                        .about$disclaimer_title[["en"]], ": ", .about$disclaimer_short)
 }
 
 #' What MonitorEO-OBSNEV is, who funds it and how to cite it
 #'
 #' Prints the description, the acknowledgements, the citation of MonitorEO (with its DOI) and that of Google Earth
-#' Engine, where it computes, and returns them invisibly. The citation is also that of \code{citation("monitoreo")}.
+#' Engine, where it computes, and the disclaimer (the data and the algorithms have errors, and the statistical tests give
+#' false positives and false negatives), and returns them invisibly. The citation is also that of
+#' \code{citation("monitoreo")}.
 #' @param lang language of the texts: \code{"en"} or \code{"es"}.
-#' @return A list (description, acknowledgements, citation, doi, earth_engine, manual, repository and logos: the paths
-#'   of the logos when the Python package monitoreo is available), invisibly.
+#' @return A list (description, acknowledgements, citation, doi, earth_engine, disclaimer, limitations (the section of
+#'   the manual that explains it), manual, repository and logos: the paths of the logos when the Python package
+#'   monitoreo is available), invisibly.
 #' @references Gorelick, N., Hancher, M., Dixon, M., Ilyushchenko, S., Thau, D., & Moore, R. (2017). Google Earth
 #'   Engine: Planetary-scale geospatial analysis for everyone. Remote Sensing of Environment, 202, 18--27.
 #'   \doi{10.1016/j.rse.2017.06.031}
@@ -50,12 +61,14 @@ mo_about <- function(lang = "en") {
   lang <- if (lang %in% c("en", "es")) lang else "en"
   out <- list(description = .about$description[[lang]], acknowledgements = .about$acknowledgements[[lang]],
               citation = .about$citation, doi = .about$doi, earth_engine = .about$earth_engine,
+              disclaimer = .about$disclaimer[[lang]], limitations = .about$limitations[[lang]],
               manual = .about$manual, repository = .about$repository, logos = character())
   if (reticulate::py_module_available("monitoreo")) {
     out$logos <- unlist(reticulate::import("monitoreo.about", convert = TRUE)$about(lang)$logos)
   }
   cat("MonitorEO-OBSNEV\n\n", out$description, "\n\n", out$acknowledgements, "\n\n", .about$how_to_cite[[lang]],
-      ": ", out$citation, "\n", .about$cite_also[[lang]], ": ", out$earth_engine, "\n\n", out$manual, "\n",
+      ": ", out$citation, "\n", .about$cite_also[[lang]], ": ", out$earth_engine, "\n\n", .about$disclaimer_title[[lang]], ": ",
+      out$disclaimer, "\n", out$limitations, "\n\n", out$manual, "\n",
       sep = "")
   invisible(out)
 }
@@ -1937,7 +1950,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #' the RBR, the range of the index in each region (minimum to maximum, thin; p10 to p90, thick; the median, a point).
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
-#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a sum, or snow cover days, of a year that
+#' data (coverage below 0.5), and the points of the incomplete steps (partial 1: a year or a season that
 #' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 #' a line under the chart says.
 #'

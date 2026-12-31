@@ -608,9 +608,8 @@ multi-temporal MODIS images. *Remote Sensing of Environment*, 100(1), 95-113. ht
   - The SRTM covers from 60° N to 56° S: outside, there is no shadow and no data.
   - **A season that is not over**: its SCF is the mean of the images there are, and those of autumn have less snow than
     the whole season. In the Sierra Nevada National Park, on 27 December 2026, the season 2026-27 had an SCF of 0.7 %
-    (z = -3.47), with only its first 3 months. It **is not left out** of the anomalies, the recovery, the trends nor the
-    comparisons: a warning names it. End the period in the last whole season. The same with a past season that the period
-    cuts.
+    (z = -3.47), with only its first 3 months. It **is left out** of the anomalies, the recovery, the trends and the
+    comparisons, with a warning, and so is a past season that the period cuts: see [Incomplete seasons](#incomplete-seasons).
   - Like the other Landsat variables, a series of decades mixes Landsat 5 and 7 with 8 and 9, and between May 2012 and
     March 2013 there are no images.
 
@@ -1209,6 +1208,11 @@ region, not of a plot. They have no pixel filters.
   the steps). E.g.
   the annual total of the evapotranspiration of the current year, which looks like a fall because its last months are
   missing.
+- <a id="incomplete-seasons"></a>**Incomplete seasons**: the same for the first and the last season when the period cuts them, or when the season is not
+  over: with a season from May to September, a period that ends on 31 May has only the May of that year, whose NDVI or temperature is
+  not that of the season. It is left out **in every metric**, with a warning that says which day to start or end the period on. A mean
+  keeps a season without fewer than 5 of its days, if it has 80 % of them or more, and with an image a month (ERA5-Land, TerraClimate) it needs those of all its months; a sum, the snow cover days and the [melt-out day](#smod-snow-melt-out-day)
+  have their own rule, above. A single season does not change. The months and the 16 days of a mean do not have this rule.
 - **Sums with pixel filters**: the sum of a variable with [pixel filters](#per-pixel-filters) (e.g. the NDVI of MODIS)
   adds only the images that they leave on each pixel, so a cloudy year looks like a low one. In a time series, a step whose
   pixels keep on average less than 95 % of their images has a warning, a hollow diamond in the charts and `partial` 1 in its row and in the CSV; the
@@ -4131,6 +4135,68 @@ In Lanjarón, the ring is balanced (|SMD| of 0.04 in the elevation, 0.05 in the 
 NDVI of MODIS of 2001 to 2004 of the burned area and of the ring go together (r of their anomalies 0.88, no trend of
 the difference). It is not a pixel-to-pixel matching (Mahalanobis, propensity score) nor a synthetic control: the
 diagnostic says whether the ring serves; if it does not, the remedy is to change the control.
+
+## Limitations and errors
+
+Every tool of MonitorEO shows this disclaimer:
+
+> The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under
+> continuous revision, so the results may change from one version to another. The statistical tests can give false
+> positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results
+> with field data or other independent sources before making decisions with them.
+
+### Errors of the input data
+
+- **Clouds, shadows, snow and aerosols.** They are discarded with the masks of each product, which make mistakes: they
+  let clouds through and remove good pixels ([Foga et al., 2017](https://doi.org/10.1016/j.rse.2017.03.026), compare
+  them in Landsat). See [Pixel filters](#pixel-filters).
+- **Sensors and satellites.** Their calibration, orbit and bands change, and they can leave gaps or jumps in a series
+  that do not come from the ecosystem.
+- **Indices and models.** An index does not directly measure what one wants to know (the NDVI is not biomass), and
+  climate, primary production or evapotranspiration are models, with errors of their own and a pixel sometimes much
+  larger than the study area.
+- **Maps of classes.** Those of land cover, and those of the severity of a fire, have misclassified pixels: counting
+  pixels can give biased areas ([Olofsson et al., 2014](https://doi.org/10.1016/j.rse.2014.02.015)). See [Accuracy of a
+  map of classes and adjusted areas](#accuracy-of-a-map-of-classes-and-adjusted-areas).
+
+### Errors of the algorithms
+
+The code and the methods of MonitorEO are under continuous revision, and the providers reprocess their data. So the
+same analysis can give another result with another version. The
+[changelog](https://github.com/monitoreo-obsnev/monitoreo#changelog) says what was fixed in each one, and the README
+of the files keeps the version they were computed with: cite it. If something looks wrong, tell us with the button
+**Suggest a change or report an error** of the tools or in the
+[issues](https://github.com/monitoreo-obsnev/monitoreo/issues).
+
+### False positives and false negatives
+
+| | There is a real change | There is no real change |
+|---|---|---|
+| **The test is significant** | right | **false positive** (type I error) |
+| **The test is not significant** | **false negative** (type II error) | right |
+
+- **False positive.** With α = 0.05 and no change at all, about 5 of every 100 tests come out significant by chance.
+  There are more if many tests are done (one per pixel, zone, month or variable) and only the significant ones are
+  highlighted ([Wilks, 2016](https://doi.org/10.1175/BAMS-D-15-00267.1)), or if each year depends on the one before.
+  In maps, the [false discovery rate](#false-discovery-rate-of-the-trend-maps) limits them, it does not remove them.
+  In the series, the p-value of MK-AR1 allows for [years that depend on each
+  other](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw), but it has limits too, and with few years Hamed-Rao
+  and TFPW can give more false positives than Mann-Kendall.
+- **False negative.** With few years, much variation between years or a small change, the test does not see real
+  changes. **Not significant does not mean that there is no change**, but that these data do not show it.
+- **The p-value is not the probability that the change is real**, nor does it measure whether it is large or matters
+  in the ecosystem ([Wasserstein and Lazar, 2016](https://doi.org/10.1080/00031305.2016.1154108)). Look also at its
+  size (Sen's slope, the difference) and its units.
+
+### What to do before using a result
+
+- Read the warnings of the result, and how many images, years and valid pixels it has.
+- Decide the variable, the period, the region and the threshold before seeing the result, and say how many analyses
+  you tried.
+- See whether it repeats with another sensor, another index or a similar period. If they share data, they are not
+  independent evidence.
+- Check it with field data, orthophotos or other independent sources, above all if a management decision depends on
+  it.
 
 ## Files that are generated
 

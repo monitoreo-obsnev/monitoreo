@@ -31,6 +31,10 @@ responde en el idioma de la pregunta.
 | Visor de resultados | cualquiera, en el navegador (publican los administradores) | [Visor de resultados](https://github.com/monitoreo-obsnev/monitoreo/wiki/Visor-de-resultados) | `src/monitoreo/viewer`, `monitoreo publish` |
 | App de campo **MonitorEO Campo** para Android (APK) e iPhone (.ipa) | trabajo de campo: puntos por GPS, valor, serie y tendencia de cada variable en el punto, resultados y mapas sin cobertura, asistente | [App de campo](https://github.com/monitoreo-obsnev/monitoreo/wiki/App-de-campo) | `campo` |
 
+## Aviso
+
+Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos. Más en [Limitaciones y errores](https://github.com/monitoreo-obsnev/monitoreo/wiki/Conceptos#limitaciones-y-errores).
+
 ## Cómo citar
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -72,6 +76,10 @@ or in English and answers in the language of the question.
 | Results viewer | anyone, in the browser (administrators publish) | [Results viewer](https://github.com/monitoreo-obsnev/monitoreo/wiki/Results-viewer) | `src/monitoreo/viewer`, `monitoreo publish` |
 | Field app **MonitorEO Campo** for Android (APK) and iPhone (.ipa) | field work: points by GPS, the value, series and trend of each variable at the point, results and maps without coverage, assistant | [Field app](https://github.com/monitoreo-obsnev/monitoreo/wiki/Field-app) | `campo` |
 
+### Disclaimer
+
+The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them. More in [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
+
 ### How to cite
 
 > Observatorio de Cambio Global de Sierra Nevada (2026). *MonitorEO* [Software]. Zenodo. https://doi.org/10.5281/zenodo.23814894
@@ -97,6 +105,7 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The first and the last season that the period cuts, or the one that is not over, are left out of the trends, the anomalies, the recovery, LandTrendr and the comparisons by years also in the means (NDVI, temperature, SCF), with a warning that says which day to start or end the period on, when 5 or more of their days are missing. Before, they were left out only of the sums, the snow cover days and the melt-out day: e.g. the NDVI of May alone counted as that of May to September. The time series keep them, marked, and a single season does not change.
 - **Assistant**: The hectares of each class have the map of their classes, with the breaks in its legend, in the card and in the report, to check that they are those of the reservoir. Its true colour is in Layer.
 - **Assistant** (fix): «How many hectares of water were lost between two years, and has it recovered?» is answered with one result that has every year between, its table, its chart and the maps of the first year, the lowest and the last. It gave a card per year, and left out the lowest.
 - **Assistant**: A key line under the answer has the hectares of the first year, the lowest and the last, and their differences in ha and in %, written by the program from the table. The model gets the hectares too, so that it no longer says that it cannot see them.
@@ -111,6 +120,7 @@ Earth Engine app, which gives it its version and date.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: The trends say if they hold when each year depends on the one before. The tables have, next to the p-value of Mann-Kendall, that of **MK-AR1** (`p_ar1`), corrected for that dependence (`phi`), and a warning names the trends that stop being significant. The results of before do not change. It is also a test to choose (`mk-ar1`), in the maps too. In simulated series of 26 years without a trend, with a dependence of 0.3, Mann-Kendall finds 13 % of false trends and MK-AR1 6 %; it also sees fewer real ones. The differences between zones have it too (`p_ar1_adjusted`, corrected with Holm).
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app**: A warning with the tests Hamed-Rao and TFPW: with the few years of the satellites they find more false trends than Mann-Kendall (16 % and 14 % in the same simulations).
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): In the analyses without a season, a year that the period cuts, or that is not over, is left out of the trends, the anomalies, the recovery, LandTrendr and the comparisons by years in every metric, also in the means (temperature, NDVI, SCF), with a warning. The sums and the snow only had the warning, and the means nothing: a period until 31 March gave the mean temperature of January to March as that of a year (in Aigüestortes, -2.0 °C, not 5.0 °C). The time series keep it, marked.
+- **All tools**: A **disclaimer**: the input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives and false negatives. It is in the README of the files, the reports of the assistant and its window, the results and the About of the QGIS plugin, the Earth Engine app and the field app, the footer of the results viewer, `monitoreo about`, `mo_about()` and the MCP server, with a new section of the manual, [Limitations and errors](https://github.com/monitoreo-obsnev/monitoreo/wiki/Concepts#limitations-and-errors).
 - **Field app**: Version 0.5.22, with the changes above.
 
 ### [v0.3.164](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.164) · 2026-12-31 · package 0.3.174

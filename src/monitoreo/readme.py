@@ -50,7 +50,8 @@ COLUMNS = {
 	            'under 0.8 of the best step of the feature',
 	'partial': '1 in the incomplete steps: those whose total (a sum, or the snow cover days) has data in only a part of their days '
 	           '(also a year that the period cuts), or whose pixel filters leave less than 95 % of the images of each pixel, '
-	           'which is lower than that of the whole step; or any metric of a step with a gap of the collection (less than '
+	           'which is lower than that of the whole step; or any metric of a year or season that is not over or that the '
+	           'period cuts, whose value is that of the other days; or of a step with a gap of the collection (less than '
 	           '80 % of its images, 95 % for a sum), whose value is that of the other days. Do not compare it with the '
 	           'others: the charts draw it as a hollow diamond (or a hollow bar)',
 	'observed': 'fraction (0 to 1) of the images of each pixel that the sum of the step adds, those left by the pixel '
@@ -605,8 +606,14 @@ def text(tool, args, result, computed=None):
 	out += [_wrap(f'- {r}', '  ', '    ') for r in references.texts({'references': cited['references']})]
 	if cited.get('credits'):
 		out.append(_wrap('Credits of the data: ' + '; '.join(cited['credits']) + '.'))
+	out += disclaimer_lines()
 	out += ['', _wrap(f'Manual of MonitorEO: {about.MANUAL}/English', '', '')] + manual_lines(args, result)
 	return '\n'.join(out) + '\n'
+
+
+def disclaimer_lines():
+	"""The section of a README with the disclaimer of MonitorEO and the page of the manual that explains it."""
+	return _section(about.DISCLAIMER_TITLE['en']) + [_wrap(about.DISCLAIMER['en']), _wrap(about.LIMITATIONS['en'])]
 
 
 def manual_lines(args, result=None):
@@ -771,6 +778,7 @@ def recipe_folder(folder, result=None, record='monitoreo.json'):
 		out += [_wrap(f'- {r}', '  ', '    ') for r in references.texts({'references': result['references']})]
 		if result.get('credits'):
 			out.append(_wrap('Credits of the data: ' + '; '.join(result['credits']) + '.'))
+	out += disclaimer_lines()
 	out += ['', _wrap(f'Manual of MonitorEO: {about.MANUAL}/English', '', '')] + manual_lines({}, result)
 	path = os.path.join(folder, 'README.txt')
 	with open(path, 'w', encoding='utf-8') as fh:

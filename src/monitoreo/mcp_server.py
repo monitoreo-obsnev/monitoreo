@@ -49,6 +49,10 @@ INSTRUCTIONS = about_.DESCRIPTION['en'] + ' ' + about_.ACKNOWLEDGEMENTS['en'] + 
 when results of MonitorEO go into a report, a paper or a map, or the user asks how to cite it (the tool about gives
 both with the logos). MonitorEO computes in Google Earth Engine, so cite it too: """ + about_.EARTH_ENGINE + """.
 
+Disclaimer of MonitorEO: """ + about_.DISCLAIMER['en'] + """ Say it, briefly and in the language of the user, when
+results go into a report, a paper or a map, or when the user draws conclusions or decides something from them (""" + \
+	about_.LIMITATIONS['en'] + """).
+
 Every result that writes files has also readme: the path of a README next to them (what each column or band is,
 with its unit in UDUNITS, how it was computed, how to reproduce it and how to cite it); give it with the files. Every
 result has references and credits: the references (with DOI) of the formula or algorithm of the variable, of
@@ -624,11 +628,12 @@ def _profile_answer(summary, res):
 @tool
 def about(lang: str = 'en'):
 	"""What MonitorEO-OBSNEV is, who funds it and how to cite it (description, acknowledgements, citation and DOI, and
-	the citation of Google Earth Engine, where it computes, in 'en' or 'es'), with the logos of the institutions and
-	projects."""
+	the citation of Google Earth Engine, where it computes, in 'en' or 'es') and its disclaimer
+	(errors of the data and the algorithms, false positives and negatives of the tests), with the logos of the
+	institutions and projects."""
 	a = services.about(lang)
-	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'manual',
-	        'repository')
+	keys = ('name', 'description', 'acknowledgements', 'citation', 'doi', 'earth_engine', 'cite_also', 'disclaimer',
+	        'limitations', 'manual', 'repository')
 	return [_text({k: a[k] for k in keys})] + \
 	       [Image(path=p) for p in a['logos']]
 

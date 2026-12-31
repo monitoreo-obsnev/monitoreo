@@ -180,6 +180,8 @@ body.dragging main { outline: 3px dashed var(--accent); outline-offset: -6px; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 footer { padding-top: 6px; padding-bottom: 12px; }
 .status { font-size: .88em; color: var(--muted); margin-bottom: 6px; }
+.disclaimer { font-size: .78em; color: var(--muted); margin: 8px 0 0; }
+.disclaimer summary { cursor: pointer; }
 form#ask { display: flex; gap: 8px; align-items: flex-end; }
 form#ask textarea { flex: 1; resize: vertical; min-height: 44px; max-height: 30vh; }
 .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -308,6 +310,7 @@ dialog textarea { width: 100%; margin-top: 4px; resize: vertical; box-sizing: bo
     <button id="report" type="button">Create report (<span id="nres">0</span>)</button>
     <button id="reset" type="button">New request</button>
   </div>
+  <details id="disclaimer" class="disclaimer"><summary>The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.</summary>The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.</details>
 </footer>
 </section>
 
@@ -487,6 +490,11 @@ const ES = {
   'Ask which variable or sensor suits you, or ask for a computation over a protected area or a zone. The results appear here and you can gather them in a report to print or save as PDF. To compute over your own polygons, upload your study area (GeoPackage, GeoJSON, KML or shapefile in a .zip) with the button or by dragging it here. To explain your question, upload documents: a report to replicate, a table of your plots, notes (PDF, Word, Excel, CSV, text; 10 MB in all). You can write in English or in Spanish.':
     'Pregunta qué variable o sensor te conviene, o pide un cálculo sobre un espacio protegido o una zona. Los resultados aparecen aquí y puedes reunirlos en un informe para imprimirlo o guardarlo en PDF. Para calcular sobre tus propios polígonos, sube tu zona de estudio (GeoPackage, GeoJSON, KML o shapefile en un .zip) con el botón o arrastrándola aquí. Para explicar tu pregunta, sube documentos: un informe que replicar, una tabla de tus parcelas, notas (PDF, Word, Excel, CSV, texto; 10 MB en total). Puedes escribir en español o en inglés.',
   'The assistant does not interpret the results.': 'El asistente no interpreta los resultados.',
+  // the disclaimer of every tool (monitoreo.about.DISCLAIMER; tests/test_disclaimer.py checks that it is the same)
+  'The input data and the algorithms are subject to errors and under continuous revision, and the statistical tests can give false positives or negatives.':
+    'Los datos de entrada y los algoritmos están sujetos a errores y en continua revisión, y los tests estadísticos pueden dar falsos positivos o negativos.',
+  'The input data (satellite images, models and maps) and the algorithms of MonitorEO are subject to errors and under continuous revision, so the results may change from one version to another. The statistical tests can give false positives (a change that is not real) and false negatives (a real change that goes undetected). Check the results with field data or other independent sources before making decisions with them.':
+    'Tanto los datos de entrada (imágenes de satélite, modelos y mapas) como los algoritmos de MonitorEO están sujetos a errores y en continua revisión, por lo que los resultados pueden cambiar de una versión a otra. Los tests estadísticos pueden dar falsos positivos (un cambio que no es real) y falsos negativos (un cambio real que no se detecta). Contrasta los resultados con datos de campo u otras fuentes independientes antes de tomar decisiones con ellos.',
   'Which sensor suits me to follow the vegetation of a small farm since 2015?':
     '¿Qué sensor me conviene para seguir la vegetación de una finca pequeña desde 2015?',
   'Monthly evolution of the NDVI in the Sierra Nevada National Park since 2018':
