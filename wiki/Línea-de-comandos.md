@@ -513,6 +513,10 @@ monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2
     --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_diferencia.tif
 ```
 
+`compare` y `compare-map` admiten también cada periodo en una sola opción, como la referencia de `anomalies`:
+`--reference` (en vez de `--start` y `--end`) y `--other` (en vez de `--other-start` y `--other-end`), con dos fechas o dos
+años: `--reference 2005 2009 --other 2020 2024`, y `--other 2024 2024` para un solo año.
+
 `compare-map` admite `--step annual` como `compare`: la métrica de cada año y después la media de los años (lo mismo que
 `--temporal annual`). Los pasos `monthly` y `16-day` dan en `compare` una fila por cada parte del año, que un solo mapa no
 puede tener: el error dice qué poner en su lugar (`--temporal monthly`, o una `--season`).

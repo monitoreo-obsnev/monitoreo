@@ -386,6 +386,25 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   hasta el 96 % de los píxeles de agua de una fecha; con él, las hectáreas inundadas cada primavera se separaban de las de
   Sentinel-2 149 ha de media (2018 a 2026), y 18 ha sin él. El complemento de QGIS, la app de Earth Engine y la app de campo
   lo desactivan solos; las demás herramientas avisan.
+- **El NDWI medio de una región no es la superficie de su agua**. Si una fracción *f* de la región es agua, su media es
+  *f* · W + (1 − *f*) · L, con W la media del NDWI del agua y L la de la tierra. Cambia con *f*, pero también con la turbidez o
+  la profundidad del agua (W) y con la vegetación y el suelo que la rodean (L), que son la mayoría de los píxeles cuando la
+  región es mucho mayor que el agua. Para saber cuánta agua hay, usa la [superficie por clase](#superficie-por-clase) con el
+  corte 0, que da las hectáreas de agua (0 o más) de cada periodo. Las series, las tendencias, las comparaciones de periodos,
+  las anomalías y la recuperación lo avisan cuando el estadístico de la región es la media o la mediana de este NDWI (no del
+  de MODIS, que es de la vegetación). Los mapas son de cada píxel y no tienen este problema.
+  - **Un ejemplo**: un rectángulo de 80 km² con el embalse de La Viñuela (Málaga), Sentinel-2, septiembres de 2022 a 2025,
+    calculado con MonitorEO. El año con menos agua fue 2023, pero la media más baja fue la de 2024, porque bajó el NDWI de la
+    tierra; y de 2022 a 2023 la media subió mientras el agua bajaba:
+
+    | Septiembre | Agua (NDWI de 0 o más) | Media de la región | Media del agua (W) | Media de la tierra (L) |
+    |---|---|---|---|---|
+    | 2022 | 150 ha | −0,382 | 0,76 | −0,403 |
+    | 2023 | 128 ha | −0,373 | 0,82 | −0,393 |
+    | 2024 | 180 ha | −0,410 | 0,90 | −0,440 |
+    | 2025 | 338 ha | −0,369 | 0,77 | −0,419 |
+
+    Las hectáreas también dependen del umbral: compruébalas con otros cortes (p. ej. −0,1 y 0,1) antes de comparar años.
 - **Reflectancia por debajo de 0**: la corrección atmosférica deja el infrarrojo cercano del agua clara algo por debajo
   de 0. En Sentinel-2 y Landsat cuenta como 0 (un NDWI de 1, agua), en vez de dejar el píxel sin dato.
 - **Comprobado en 14 masas de agua** (primaveras y veranos de 2018, 2021 y 2024, la superficie con un NDWI mayor que 0 de

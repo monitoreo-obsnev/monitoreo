@@ -24433,6 +24433,16 @@ var MonitorEO = (function () {
 			'(Sentinel-2 and Landsat see the coastal waters only). Over a sea, use ' + marine.join(', ') + '.';
 	}
 
+	// coverage.open_water_warning: the warning that the statistic STAT of the pixels of a region (the mean or the median) of
+	// the open-water NDWI (darkWater) is not the surface of its water, or null
+	function openWaterWarning(entry, stat) {
+		stat = String(stat || 'mean').trim().toLowerCase();
+		if (!entry || !darkWater(entry) || (stat !== 'mean' && stat !== 'median')) return null;
+		return 'Over a region with water and land, the ' + stat + ' NDWI depends on both: it also changes with the land around the ' +
+			'water, so it does not say how much water there is. For the hectares of water of each period, use Area by class ' +
+			'(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).';
+	}
+
 	// services.valid_area_warning: the warning of the variable of the catalog ENTRY when its formula is calibrated only
 	// for some waters (valid_area: the Chl-a of Sentinel-2) and the region is not INSIDE them, or null
 	function validAreaWarning(entry, inside) {
@@ -29466,7 +29476,7 @@ var MonitorEO = (function () {
 		findMunicipalities: findMunicipalities, municipalityCodes: municipalityCodes,
 		municipalityRegion: municipalityRegion, adminCredits: adminCredits, SEAS: SEAS, SEA_GROUPS: SEA_GROUPS, SEA_GROUP_MAX_ERROR: SEA_GROUP_MAX_ERROR, CITED_REGIONS: CITED_REGIONS,
 		seaPlain: seaPlain, findSeas: findSeas, seaCodes: seaCodes, seaRegion: seaRegion, seaAt: seaAt, isSea: isSea,
-		seaWarning: seaWarning, validAreaWarning: validAreaWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
+		seaWarning: seaWarning, validAreaWarning: validAreaWarning, openWaterWarning: openWaterWarning, pointInValidArea: pointInValidArea, waterOnlyMask: waterOnlyMask, inValidAreas: inValidAreas, driftWarning: driftWarning, aerosolsWarning: aerosolsWarning, LANDSAT_HOUR: LANDSAT_HOUR, AEROSOLS_LOST: AEROSOLS_LOST, HOUR_LIMITS: [HOUR_OF_PERIODS, HOUR_OF_YEARS], fillable: fillable, LARGE_AREA_KM2: LARGE_AREA_KM2, LARGE_PIXEL: LARGE_PIXEL, isLarge: isLarge,
 		defaultScale: defaultScale, TARGET_PIXELS: TARGET_PIXELS,
 		islandAt: islandAt, BIOME_MAX_ERROR: BIOME_MAX_ERROR, WITHIN_MAX_ERROR: WITHIN_MAX_ERROR,
 		GLOBAL_CRS: GLOBAL_CRS, WIDE_DEGREES: WIDE_DEGREES, regionCrs: regionCrs, biomes: biomes, biomeName: biomeName,
@@ -32358,6 +32368,13 @@ var MonitorEO = (function () {
 		if (text) mo.noteWarning(text);
 	}
 
+	// The warning that the mean or the median of the open-water NDWI over the region (that of the entry E, or of the right axis
+	// OTHER) is not the surface of its water (mo.openWaterWarning), with those of the computation that is starting
+	function noteOpenWater(e, other) {
+		var text = mo.openWaterWarning(e, state.stat) || mo.openWaterWarning(other, state.stat);
+		if (text) mo.noteWarning(text);
+	}
+
 	function guarded(f) {
 		return function again() {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
@@ -33689,6 +33706,7 @@ var MonitorEO = (function () {
 		var entries = [e].concat(oe ? [oe] : []);
 		var names = entries.map(mo.entryName);
 		if (oe && names[0] === names[1]) throw new Error(fmt(t('sameOther'), names[1]));
+		noteOpenWater(e, oe);
 		var between = state.doyBetween === 'years' ? 'median' : state.doyBetween;  // a right axis: the median by default
 		var step = state.step, metric = state.stepMetric, stat = state.stat;
 		var name = title(e, [metricName(metric) + ' ' + t('s_' + step).toLowerCase(), metricName(stat).toLowerCase(),
@@ -33859,6 +33877,7 @@ var MonitorEO = (function () {
 		}
 		mo.checkDates(s, 'anomalies');
 		noteDrift(e, [s.period]);
+		noteOpenWater(e);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -34017,6 +34036,7 @@ var MonitorEO = (function () {
 			var opts = ringOptions();
 		}
 		if (isProfile()) return computeProfile(e, s);
+		noteOpenWater(e);
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
 		var id = start(), left = [];  // the steps with data in only a part of their days, and the years cut
@@ -34202,6 +34222,7 @@ var MonitorEO = (function () {
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
 		noteDrift(e, [state.period, state.other]);
+		noteOpenWater(e);
 		var step = state.step;
 		var names = [a.period, b.period].map(function (p) {
 			return mo.yearsName(p, a.season, t('to_'));
@@ -34370,6 +34391,7 @@ var MonitorEO = (function () {
 		var s = specOf();
 		enoughYears(s);
 		noteDrift(e);
+		noteOpenWater(e);
 		var step = state.trendStep;
 		var des = deseasonalizing();
 		var first = mo.windows(s.period, s.season)[0][0];
@@ -34793,6 +34815,7 @@ var MonitorEO = (function () {
 		var direction = state.recoveryDirection === 'auto' ? null : state.recoveryDirection;
 		mo.checkDates(s, 'recovery metrics');
 		noteDrift(e);
+		noteOpenWater(e);
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
 		var opts = ring ? ringOptions() : null;  // its errors before Earth Engine
 		var control = ring ? null : state.recoveryControl;

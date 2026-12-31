@@ -97,6 +97,9 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: A warning when the values of a region are the mean or the median of the NDWI of Sentinel-2 or Landsat (series, trends, comparisons of periods, anomalies and recovery): they change with the land around the water too, so they do not say how much water there is. Area by class with the break 0 gives the hectares of water.
+- **Assistant**: For how much water a reservoir or a wetland has, its instructions ask for the hectares of water, not the mean NDWI of the region.
+- **Command line**: `compare` and `compare-map` take each period in one option too, `--reference 2005 2009 --other 2020 2024` (two dates or two years), as `anomalies` takes its reference.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The charts, tables, warnings and key lines name an annual season that crosses the new year by its two years: the snow from October 2022 to June 2023 is «2022-23», not «2022» nor «2022-10-01», and a trend is of «2000-01 to 2024-25». The CSV keep the date on which each season starts.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The warning of the steps with data on part of the region no longer contradicts itself by rounding («less than 80%: 2017 (80%)»): it gives a decimal there (79.7%).
 - **Python package, Command line, MCP server** (fix): `monitoreo publish` reads the answer of an MCP tool whose `text` is JSON text, as the MCP clients save it, instead of «has no GeoTIFF, CSV nor animation to publish»; if it holds no result, the error says so.
