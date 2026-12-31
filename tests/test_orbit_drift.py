@@ -112,4 +112,4 @@ def test_the_app_gives_the_same_warning():
 def test_every_change_of_the_app_notes_it():
 	with open(os.path.join(GEE, 'ui.js'), encoding='utf-8') as f:
 		ui = f.read()
-	assert ui.count('noteDrift(e') == 9  # its definition, trends (table, map, areas), change map, comparisons (2), anomalies, recovery
+	assert ui.count('noteDrift(e') == 10  # its definition, trends (table, map, areas), areas by step, change map, comparisons (2), anomalies, recovery

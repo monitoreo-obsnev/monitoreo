@@ -320,6 +320,18 @@
             <translation>Clases de una capa categórica (la variable)</translation>
         </message>
         <message>
+            <source>Each year</source>
+            <translation>Cada año</translation>
+        </message>
+        <message>
+            <source>Each month</source>
+            <translation>Cada mes</translation>
+        </message>
+        <message>
+            <source>Each 16 days</source>
+            <translation>Cada 16 días</translation>
+        </message>
+        <message>
             <source>Gradients (elevation bands and profiles)</source>
             <translation>Gradientes (franjas de altitud y perfiles)</translation>
         </message>
@@ -1042,6 +1054,14 @@
         <message>
             <source>Breaks</source>
             <translation>Cortes</translation>
+        </message>
+        <message>
+            <source>The hectares of each class over the whole period (the map of the group Map), or in each year, month or 16 days of it (and of the season), with a chart over time</source>
+            <translation>Las hectáreas de cada clase en todo el periodo (el mapa del grupo Mapa), o en cada año, mes o 16 días de él (y de la temporada), con un gráfico en el tiempo</translation>
+        </message>
+        <message>
+            <source>A table of</source>
+            <translation>Una tabla de</translation>
         </message>
         <message>
             <source>Compute the areas</source>

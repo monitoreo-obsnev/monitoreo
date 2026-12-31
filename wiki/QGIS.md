@@ -532,6 +532,11 @@ que no y un diagrama de Sankey (ver [Conceptos](Conceptos#cambios-de-un-mapa-de-
 variable)** da sus propias clases con superficie en la región, cada una con su color: las ecorregiones con su bioma, o
 los biomas (sin **Breaks**). Ver [Conceptos](Conceptos#superficie-por-clase).
 
+Con los **Breaks**, **A table of** (una tabla de) da las hectáreas de cada clase en todo el periodo o en **cada año**, **mes** o
+**16 días** (solo de la **Season**, si está marcada), con un gráfico en el tiempo y, encima, el primer paso, el menor, el mayor
+y el último de cada clase: p. ej. el agua de un embalse cada septiembre con NDWI, corte `0` y *Each year*. Ver
+[Conceptos](Conceptos#superficie-por-clase-en-el-tiempo).
+
 ### 11. Gradientes: franjas de altitud y perfiles
 
 El grupo **Gradients**: **Bands of** (franjas de) una capa fija (ELEVATION por defecto) cortada en los valores escritos, y

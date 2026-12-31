@@ -80,6 +80,8 @@ TREND_TESTS = [('Mann-Kendall', 'mk'), ('Hamed-Rao (autocorrelation)', 'hamed-ra
 ANIMATION_STEPS = [('Year', 'annual'), ('Month', 'monthly'), ('16 days', '16-day'), ('Day with images', 'daily')]
 AREA_KINDS = [('Land cover map', 'landcover'), ('Classes of the variable (breaks)', 'breaks'),
               ('Trend of the variable', 'trend'), ('Classes of a categorical layer (the variable)', 'classes')]
+# with the breaks: a table of the whole period, or of each year, month or 16 days (step of services.area_by_class)
+AREA_STEPS = [('Whole period', None), ('Each year', 'annual'), ('Each month', 'monthly'), ('Each 16 days', '16-day')]
 # a condition of «Only the pixels where» on a categorical layer (ECOREGION, BIOME): its classes to keep or to leave out
 CLASS_CONDITIONS = [('is one of the classes', 'classes'), ('is none of the classes', 'exclude')]
 # what the land cover mask does with the land covers checked (see monitoreo.landcover)
@@ -218,13 +220,13 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'change_years', 'change_segments', 'change_recovery', 'change_pval', 'quality', 'trend_step',
           'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize', 'trend_zones', 'trend_min_years',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
-          'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
+          'stats', 'area_kind', 'area_map', 'area_breaks', 'area_step', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
           'fire_before', 'fire_after', 'fire_season', 'fire_perimeter')
 COMBOS = ('step', 'ts_metric', 'stat', 'doy_interannual', 'recovery_step', 'recovery_direction', 'change_metric',
           'change_direction', 'change_sort', 'trend_step', 'trend_part', 'trend_metric', 'trend_test',
           'map_metric',
-          'temporal', 'interannual', 'area_kind', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
+          'temporal', 'interannual', 'area_kind', 'area_step', 'anim_step', 'anim_metric', 'fire_index', 'fire_sensor', 'fire_metric')
 REGION_LAYER = 'Region of the parameters'  # the temporary layers of a region or a line of some parameters
 LINE_LAYER = 'Line of the parameters'
 _MISSING = object()
@@ -1463,9 +1465,11 @@ def panel_fields(analysis, params):
 		elif p.get('breaks') is not None:
 			field('area_kind', 'breaks')
 			field('area_breaks', breaks_text(p['breaks']), True, 'breaks')
+			take('area_step', 'step', AREA_STEPS)
 			take('map_metric', 'metric', metrics, 'median' if p.get('metric') is None else _MISSING)
-			take('temporal', choices=TEMPORAL)
-			take('interannual', choices=METRICS)
+			if p.get('step') is None:  # through time, the metric of each step: no temporal aggregation
+				take('temporal', choices=TEMPORAL)
+				take('interannual', choices=METRICS)
 		elif p.get('trend'):
 			field('area_kind', 'trend')
 			take('trend_step', 'step', TREND_STEPS)
@@ -2659,6 +2663,11 @@ class MonitorEODock(QDockWidget):
 		self.area_breaks.setPlaceholderText(tr('values separated by commas, e.g. 1500, 2000, 2500; or 0,1; 0,2'))
 		f.addRow(tr('Breaks'), self.area_breaks)
 		self.area_breaks_label = f.labelForField(self.area_breaks)
+		self.area_step = combo(AREA_STEPS, s.value(SETTINGS + 'area_step') or None)
+		self.area_step.setToolTip(tr('The hectares of each class over the whole period (the map of the group Map), or in each '
+		                          'year, month or 16 days of it (and of the season), with a chart over time'))
+		f.addRow(tr('A table of'), self.area_step)
+		self.area_step_label = f.labelForField(self.area_step)
 		self.fill_area_years()
 		self.area_map.currentIndexChanged.connect(lambda i: self.fill_area_years())
 		self.area_kind.currentIndexChanged.connect(lambda i: self.area_kind_changed())
@@ -4082,6 +4091,7 @@ class MonitorEODock(QDockWidget):
 		s.setValue(SETTINGS + 'area_kind', self.area_kind.currentData())
 		s.setValue(SETTINGS + 'area_map', self.area_map.currentData())
 		s.setValue(SETTINGS + 'area_breaks', self.area_breaks.text().strip())
+		s.setValue(SETTINGS + 'area_step', self.area_step.currentData() or '')
 		s.setValue(SETTINGS + 'zone_breaks', self.zone_breaks.text().strip())
 		s.setValue(SETTINGS + 'fire_sensor', self.fire_sensor.currentData())
 		s.setValue(SETTINGS + 'fire_perimeter', 'true' if self.fire_perimeter.isChecked() else 'false')
@@ -5458,6 +5468,8 @@ class MonitorEODock(QDockWidget):
 		# the temporal aggregation: each month greyed out (one value per year), not only moved to the whole period
 		enable_items(self.temporal, lambda t: temporal_ok(t, yearly))
 		self.temporal.setToolTip(f"{v['variable']} has one value per year: the whole period or each year" if yearly else '')
+		# the table of the areas: the whole period of a fixed layer, or that or each year of one with one value per year
+		enable_items(self.area_step, lambda t: t is None or not static and temporal_ok(t, yearly))
 		for w in (self.compare_on, self.season_on, self.season_start, self.season_end,
 		          self.temporal, self.interannual, self.series_box, self.trends_box, self.changes_box,
 		          self.animation_box,
@@ -5727,12 +5739,13 @@ class MonitorEODock(QDockWidget):
 		kind = self.area_kind.currentData()
 		for w in (self.area_map_row, self.area_map_label):
 			w.setVisible(kind == 'landcover')
-		for w in (self.area_breaks, self.area_breaks_label):
+		for w in (self.area_breaks, self.area_breaks_label, self.area_step, self.area_step_label):
 			w.setVisible(kind == 'breaks')
 
 	def areas_call(self):
 		"""The area by class ('area_by_class', its arguments): of a land cover map of a year (refused with the land
-		cover mask or «Only the pixels where», as services), of the variable cut at the breaks, of its trend (with the
+		cover mask or «Only the pixels where», as services), of the variable cut at the breaks (over the whole period or in each
+		of its steps), of its trend (with the
 		options of the group Trends) or of the classes of a categorical layer; ValueError if the fields are not
 		valid."""
 		kind = self.area_kind.currentData()
@@ -5753,7 +5766,9 @@ class MonitorEODock(QDockWidget):
 			opts = dict(var)
 		elif kind == 'breaks':  # the map of the variable, as the group Map (a fixed layer has no metric); its numbers
 			opts = dict(var, breaks=classes.check_breaks(self.area_breaks.text()))
-			if not (self.variable.currentData() or {}).get('static'):
+			if self.area_step.currentData():  # the classes of each step: the metric of its images, without aggregation
+				opts.update(metric=self.map_metric.currentData(), step=self.area_step.currentData())
+			elif not (self.variable.currentData() or {}).get('static'):
 				opts.update(metric=self.map_metric.currentData(), temporal=self.temporal.currentData(),
 				            interannual=self.interannual.currentData())
 		else:
@@ -5790,6 +5805,9 @@ class MonitorEODock(QDockWidget):
 					                   if r['region'] == first], colours, path,
 					                  res['title'] + (f' ({first})' if len(res['changed_ha']) > 1 else ''),
 					                  (str(res['year']), str(res['other_year'])), source=res.get('data_source'))
+				elif any('date' in r for r in res['rows']):  # through time: the hectares of each class in each step
+					charts.area_steps_png(res['rows'], colours, path, res['title'], source=res.get('data_source'),
+					                      step=res.get('step'), season=res.get('season'))
 				else:
 					charts.areas_png(res['rows'], colours, path, res['title'], source=res.get('data_source'))
 				res['chart'] = path

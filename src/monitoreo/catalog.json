@@ -25,6 +25,7 @@
   "minp": "minimum of the colour ramp",
   "maxp": "maximum of the colour ramp",
   "pm": "colour ramp",
+  "class_colours": "the colours of its classes when its map is cut at some values (area_by_class with breaks), if they have a meaning that the colour ramp does not give: from the value value up, the colours above, and below it, the colours below (classes.break_colours); the open-water NDWI, whose values above 0 are water (McFeeters 1996, doi 10.1080/01431169608948714)",
   "log_ramp": "the colours on a logarithmic scale in the maps whose maximum is at least 10 times their minimum, both above 0 (maps.is_log): the chlorophyll of the ocean colour, whose values in the sea spread over several orders of magnitude and are about log-normal (Campbell 1995, doi 10.1029/95JC00458)",
   "large_areas": "offered for large areas",
   "sea": "with data over the open sea (the regions sea and sea_at, the oceans and seas of the IHO): the others are of the land, with no data offshore (Sentinel-2 and Landsat see the coastal waters only); the tools warn when one of them is computed over a sea",
@@ -1860,6 +1861,17 @@
     "#DF923D",
     "#0000ff"
    ],
+   "class_colours": {
+    "value": 0,
+    "below": [
+     "8c8474",
+     "cfc8b8"
+    ],
+    "above": [
+     "9ecae1",
+     "08519c"
+    ]
+   },
    "enlace": "pag2.obsnev.es",
    "aux": 16,
    "vname_en": "Normalized Difference Water Index",
@@ -1929,6 +1941,17 @@
     "#DF923D",
     "#0000ff"
    ],
+   "class_colours": {
+    "value": 0,
+    "below": [
+     "8c8474",
+     "cfc8b8"
+    ],
+    "above": [
+     "9ecae1",
+     "08519c"
+    ]
+   },
    "enlace": "pag2.obsnev.es",
    "aux": 5,
    "vname_en": "Normalized Difference Water Index",

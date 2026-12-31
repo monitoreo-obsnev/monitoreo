@@ -78,10 +78,12 @@
     or none; burn: permanent by default)
     monitoreo areas --region JSON --landcover MAP [--year Y] [--other-year Y2] [--csv F] [--png F]
     monitoreo areas VARIABLE --sensor S --region JSON [--start D --end D] --breaks 0.2,0.4,0.6 | --trend
+                    [--step annual|monthly|16-day] [--season MM-DD MM-DD]
     monitoreo areas ECOREGION --sensor RESOLVE --region JSON
                                                      hectares and % of each class of a land cover map, of the map of a
-                                                     variable cut at some values, of the trend on each pixel, or of the
-                                                     classes of a categorical layer (ECOREGION, BIOME)
+                                                     variable cut at some values (with --step, in each year, month or
+                                                     16 days), of the trend on each pixel, or of the classes of a
+                                                     categorical layer (ECOREGION, BIOME)
     monitoreo stats VARIABLE ... --zones '{"variable": "ELEVATION", "sensor": "Copernicus", "breaks": [1500, 2000]}'
                                                      the statistics of each band of another variable (elevation), or
                                                      of each class of a categorical layer: --zones '{"variable":
@@ -1383,7 +1385,10 @@ def _main(argv):
 	                                + ONLY_METRIC_HELP + ')')
 	p.add_argument('--temporal', default='period', choices=('period', 'annual', 'monthly', '16-day'))
 	p.add_argument('--interannual', default='mean', help=INTERANNUAL_HELP)
-	p.add_argument('--step', default='annual', choices=('monthly', '16-day', 'annual'), help='with --trend')
+	p.add_argument('--step', choices=('annual', 'monthly', '16-day'),
+	               help='with --breaks, the classes in each year (or season), month or 16 days of the period, with their first, '
+	                    'lowest, highest and last step (default: one table of the whole period); with --trend, the step of the '
+	                    'trend (default annual)')
 	p.add_argument('--part', type=int, help='with --trend and --step monthly or 16-day: the month (1-12) or 16 days')
 	p.add_argument('--alpha', type=float, default=0.05, help='with --trend: significant if p < alpha (default 0.05)')
 	p.add_argument('--test', default='mk', choices=TREND_TESTS, help='with --trend: ' + TEST_HELP)
@@ -2465,9 +2470,13 @@ def _areas(args, services):
 		                             temporal=args.temporal, interannual=args.interannual, landcover=args.landcover,
 		                             year=args.year, breaks=args.breaks, trend=args.trend, step=args.step,
 		                             part=args.part, alpha=args.alpha, test=args.test, scale=args.scale, csv=args.csv, chart=args.png,
-		                             where=_where(args), other_year=args.other_year, min_years=args.min_years, **args.source)
+		                             where=_where(args), other_year=args.other_year, min_years=args.min_years,
+		                             progress=lambda d, t: print(f'  {d}/{t} steps', file=sys.stderr), **args.source)
 	except ValueError as e:
 		sys.exit(_error(e, args))
+	if res.get('step') and res['mode'] == 'breaks':
+		_area_steps(res)
+		return
 	if res['mode'] == 'transitions':
 		_table([{k: (f'{v:.1f}' if k in ('ha', 'percent') and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
 		        for r in res['by_landcover']], ['region', 'from_label', 'to_label', 'ha', 'percent'])
@@ -2485,6 +2494,28 @@ def _areas(args, services):
 	digits = {'ha': 1, 'percent': 1, 'coverage': 2}
 	_table([{k: (f'{v:.{digits[k]}f}' if k in digits and isinstance(v, float) and JSON_TABLES is None else v) for k, v in r.items()}
 	        for r in res['rows'] if r.get('ha') or r.get('coverage') == 0], cols)
+	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
+	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
+	      + _documented(res))
+
+
+def _area_steps(res):
+	"""Print the classes of the breaks in each step (RES of services.area_by_class with breaks and a step): every class of each
+	step, also those of 0 ha, and their key figures."""
+	from . import classes, composite
+	digits = {'ha': 1, 'percent': 1, 'coverage': 2, 'no_data_ha': 1}
+	named = JSON_TABLES is None  # the steps by their name (the season 2022-23); in the JSON, their first day
+	marks = [k for k in ('partial', 'low_coverage') if any(k in r for r in res['rows'])]
+	_table([{**{k: (f'{v:.{digits[k]}f}' if named and k in digits and v is not None else '' if named and v is None else v)
+	            for k, v in r.items()}, 'step': composite.step_name(r['date'], res['step'], res.get('season'))} for r in res['rows']],
+	       ['region', 'step' if named else 'date', 'class', 'label', 'ha', 'percent', 'coverage', 'no_data_ha'] + marks)
+	if named:
+		print()
+		for item in res['summary']:
+			print(classes.summary_text(item))
+	else:
+		_table(res['summary'], ['region', 'class', 'label', 'first', 'lowest', 'highest', 'last', 'changes', 'n_steps', 'left_out'],
+		       name='summary')
 	print(f"\n{res['title']} | pixels of {res['scale']:g} m | % of the area with classes"
 	      + (f" | CSV {res['csv']}" if res.get('csv') else '') + (f" | chart {res['chart']}" if res.get('chart') else '')
 	      + _documented(res))

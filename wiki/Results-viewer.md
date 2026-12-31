@@ -63,6 +63,9 @@ the PNOA orthophoto.
   change detected** in the legend and in the click (with `min_magnitude`, *No change of at least 0.1 detected*: the
   smaller ones have no value either). In any map, a pixel without a value in the layer shown is not painted, e.g. the
   recovery time of a pixel that has not recovered.
+- **Lines over time for an area by class in steps** (`area_by_class` with `breaks` and `step`): the hectares of each class in
+  each step, a panel per class (the first 8; the table has them all), with hollow points in the steps not to compare; of a
+  region with several features, one at a time, chosen in **Region**.
 - **One bar chart per area by class** (`area_by_class`): the hectares of each class with its colour and its %, and a
   legend with the colour of each class (the burn severity too, that of its classes); of a region
   with several features, one at a time, chosen in **Region** (those with the same name numbered: “Sierra Nevada (2)”);

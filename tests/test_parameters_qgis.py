@@ -290,6 +290,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.trend_colours, p.map_colours, p.anim_colours = _Colours(d), _Colours(d), _Colours(d)
 	p.map_same, p.anim_same = _Check(False), _Check(False)
 	p.area_kind, p.area_breaks = _Combo(d.AREA_KINDS, 'landcover'), _Text('0.2, 0.4')
+	p.area_step = _Combo(d.AREA_STEPS)
 	p.area_map, p.area_change = _Combo([('CORINE Land Cover · 100 m · Europe', 'CORINE')]), _Check(False)
 	p.area_year, p.area_other_year = _Combo([('2018', 2018), ('2012', 2012)]), _Combo([('2018', 2018)])
 	p.zones_on = _Check(True)  # by bands (unchecked: the whole region)
@@ -629,6 +630,11 @@ def test_the_areas_the_gradients_and_the_animation(plugin, monkeypatch, tmp_path
 	assert args['breaks'] == [0.2, 0.4] and args['metric'] == 'median' and fields['area_breaks']['value'] == '0.2, 0.4'
 	assert parameters.make(analysis, args)['parameters']['breaks'] == [0.2, 0.4]  # numbers, as the app and the MCP
 	assert plugin.dock.panel_fields(analysis, dict(args, breaks='0.2; 0.4'))[1]['area_breaks']['value'] == '0.2; 0.4'
+	assert 'step' not in args and args['temporal'] == 'period' and fields['area_step']['value'] is None
+	panel.area_step.setCurrentIndex(1)  # each year: the metric of its images, without aggregation of the years
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'areas')
+	assert args['step'] == 'annual' == fields['area_step']['value'] and not {'temporal', 'interannual'} & set(args)
+	panel.area_step.setCurrentIndex(0)
 	panel.area_breaks.setText('0.4, abc')  # refused, as services
 	assert panel.call_of('areas') is None and 'breaks are numbers' in panel.messages.pop()[1]
 	panel.area_breaks.setText('0.2, 0.4')

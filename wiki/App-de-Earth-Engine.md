@@ -120,8 +120,10 @@ De arriba abajo:
   map**.
 - **Area by class**: **Classes of** (clases de) un mapa de usos del suelo (**Map and year**), de la variable cortada en
   unos valores (**Breaks**, con las opciones de **Map**) o de su tendencia (con las de **Trends**); **Compute the
-  areas** da un gráfico de barras, las hectáreas y el % de cada clase (las de los cortes con el color del centro de
-  cada intervalo a lo largo de la rampa de colores, como las otras herramientas), y su CSV; con un mapa de usos del
+  areas** da un gráfico de barras, las hectáreas y el % de cada clase (las de los cortes con el color que
+  tiene el mapa en sus valores, como las otras herramientas), y su CSV; con **Breaks**, **A table of** (una tabla de) cada
+  año, mes o 16 días las da en el tiempo, con un gráfico por clase y su primer paso, el menor, el mayor y el último (ver
+  [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo)); con un mapa de usos del
   suelo, **Its
 changes to** (sus cambios hasta) otro año (dos años distintos: al marcarlo, el primero es el año anterior al otro) da
 un gráfico de cada región (una barra apilada por cada uso general del primer año, dividida según su uso en el otro año,
