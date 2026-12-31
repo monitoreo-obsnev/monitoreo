@@ -96,7 +96,7 @@ get it only with a release: the assistant and the MCP server update themselves f
 Python and R packages installed from `main` have it too. It goes away with the next release of the QGIS plugin and the
 Earth Engine app, which gives it its version and date.
 
-### Unreleased
+### [v0.3.162](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.162) · 2026-12-31 · package 0.3.172
 - **Assistant** (fix): The page says which figures the language model gets: those of the anomalies, the recovery and the change maps, to answer about them. It said that the model does not see the results.
 - **Earth Engine app** (fix): It no longer computes over the region before while the one chosen is loading (a large protected area takes over 15 seconds): the buttons say that it is still loading. With two regions chosen in a row, the last one stays. A computation that is running when the region changes stops and says so, instead of mixing both, and the GeoTIFF and the burnt perimeter of a result keep its region.
 
