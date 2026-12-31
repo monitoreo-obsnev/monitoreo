@@ -12,8 +12,8 @@ mo_landcover_maps(lang = "en")
 \value{
 A list: \code{classes} (a data.frame: key, for \code{exclude} or \code{classes}; name, in \code{lang}; help, what it
   includes), \code{maps} (a list of the maps: key, for \code{landcover}; name; resolution_m; coverage; years;
-  default_year, without \code{year}; dataset; how; classes, the classes of the map in each land cover), \code{rule}
-  and \code{references} (of the maps and of the table of correspondences).
+  default_year, without \code{year}; dataset; how; classes, the classes of the map in each land cover), \code{rule},
+  \code{caution} and \code{references} (of the maps and of the table of correspondences).
 }
 \description{
 The land cover maps with which a condition of \code{where} leaves out the pixels of some land covers (e.g. the water
@@ -23,7 +23,9 @@ out when the land covers of \code{exclude} cover half of it or more, or kept whe
 left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
 use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
 The conditions also take the codes of the classes of the map (e.g. \code{classes = 312}, the coniferous forest of
-CORINE), alone or with broad land covers.
+CORINE), alone or with broad land covers. The maps can take bare dark surfaces (e.g. recent lava) for
+water, trees or built-up areas: check the changes of land cover with the NDVI or the true colour of the
+same dates (\code{caution}).
 }
 \examples{
 \dontshow{if (reticulate::py_module_available("monitoreo")) withAutoprint(\{ # examplesIf}

@@ -341,8 +341,8 @@ nada (ver [Problemas frecuentes](Problemas-frecuentes#datos)).
 ## Animación (timelapse)
 
 Un GIF (o, con ffmpeg, un MP4; sin él, el GIF) de un fotograma por segundo (`--fps`) con un fotograma por año, mes, 16 días o día con imágenes (`--step`), cada uno con su
-fecha, los mismos colores en todos (los del mapa del periodo, entre sus percentiles 1 y 99, `--percentiles`; con
-`--metric sum` o `count`, los de la mediana de los fotogramas; con `--vmin` y `--vmax`, ese rango) y su README (ver
+fecha, los mismos colores en todos (del menor de los percentiles 1 al mayor de los percentiles 99 de los
+fotogramas, `--percentiles`; con `--vmin` y `--vmax`, ese rango) y su README (ver
 [Conceptos](Conceptos#animaciones-timelapses)). Con `--own-colours`, cada fotograma con sus propios colores (entre los
 percentiles de sus propios valores; su rango, en la columna `colours` de la tabla de fotogramas):
 
@@ -368,7 +368,7 @@ Earth Engine tarda entre unos segundos y varios minutos en dibujar el mapa: una 
 ## Los colores de los mapas
 
 La rampa de colores de `image`, `figure` y `timelapse` se estira entre los percentiles 1 y 99 de los valores del mapa
-en la región (en una animación, del mapa de todo el periodo, una sola rampa para todos los fotogramas; ver
+en la región (en una animación, del menor al mayor de los de todos los fotogramas, una sola rampa; ver
 [Conceptos](Conceptos#colores-de-los-mapas)), y la línea que se imprime dice el rango y cómo se calculó. `--percentiles
 BAJO ALTO` da otros, y `--vmin` y `--vmax`, los valores del primer y del último color (con uno solo, el otro extremo
 sale de su percentil); `--own-colours`, cada fotograma de `timelapse` con su propia rampa:

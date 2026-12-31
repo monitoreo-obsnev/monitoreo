@@ -105,6 +105,10 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app** (fix): The frames of an animation before and after a disturbance (a lava flow, a fire) both show: with the same colours in every frame, the range goes from the lowest to the highest of the percentiles of all the frames. It was that of the map of the whole period, which left almost black the frames before an eruption with more years after it.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): In the maps of the NDVI, EVI, MSAVI2, LAI, CLre and CLreB7, blue is only for the values below 0. The lowest values of a map were always blue, and lava or bare rock near 0 looked like a lake.
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The help of the land cover maps warns that they can take bare dark surfaces, such as recent lava, for water, trees or built-up areas: check their changes with the NDVI or the true colour.
+- **Field app**: Version 0.5.23, with the changes above.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The key figures of the area by class give every change in hectares and in %, «-50.0 ha (-50.0%) from the first», for losses and increases. Before, a class of less than 1 % of the region, or a change over 1,000 %, had only its hectares. From 0 ha there is no percent.
 
 ### [v0.3.165](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.165) · 2026-12-31 · package 0.3.175

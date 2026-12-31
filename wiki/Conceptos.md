@@ -2230,8 +2230,13 @@ mantiene por defecto sus percentiles 2 y 98, de las tres bandas juntas
 
 - **Todas las fechas, el mismo rango**: el mapa de cada paso de una serie (las fechas del mapa del
   [asistente](Asistente#mapas), el deslizador de tiempo de geemap) y cada fotograma de una animación (también en la app y
-  en QGIS) toman por defecto una sola rampa para todos, la del mapa de todo el periodo (con la suma y el recuento, la de
-  la mediana de los fotogramas), para que un mismo color sea el mismo valor en todas las fechas y se puedan comparar.
+  en QGIS) toman por defecto una sola rampa para todos, para que un mismo color sea el mismo valor en todas las fechas y se
+  puedan comparar. La de una animación y la del deslizador van **del menor de los percentiles 1 al mayor de los percentiles
+  99 de todos los fotogramas**, así que un cambio brusco (una colada de lava, un incendio, una tala) se ve antes y después.
+  Hasta la versión 0.3.175 era la del mapa de todo el periodo, que con más años después del cambio que antes dejaba casi
+  todos los fotogramas de antes en el último color. La de las fechas del asistente sigue siendo la del mapa de todo el
+  periodo. El límite de esta regla: un solo fotograma con nubes sin quitar, o con pocos píxeles, puede ensanchar el rango de
+  todos; en ese caso da `vmin` y `vmax`, o unos `percentiles` más cerrados (`[5, 95]`).
   Para dar a cada fotograma su propio rango, de sus propios valores y escrito en su etiqueta o en el fotograma (se ven
   mejor los patrones de cada fecha, pero un mismo color ya no es el mismo valor en dos fechas): `same_colours=False`
   (`--own-colours` en la línea de órdenes, la casilla **Same colours in every frame** sin marcar en la app y en QGIS).
@@ -2253,6 +2258,14 @@ mantiene por defecto sus percentiles 2 y 98, de las tres bandas juntas
   La paleta que da el resultado tiene entre 50 y 256 colores, separados por igual en valor, para que cualquier programa la pinte
   bien; por encima de unas 500 veces el mínimo, los valores más bajos tienen menos contraste del que les daría una escala
   logarítmica exacta (la barra de la leyenda lo muestra tal como es).
+- **El azul de los índices de vegetación es solo para los valores por debajo de 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre` y
+  `CLreB7`): el azul del comienzo de su rampa va del mínimo del mapa a 0, y de 0 (o del mínimo, si es mayor) al máximo la
+  rampa va del marrón al verde oscuro. Un mapa sin valores negativos no tiene azul. Antes el azul era el color del valor más bajo
+  de cada mapa, fuera cual fuera, y una colada de lava con un NDVI de 0,02 parecía un lago. El azul **no es una máscara de
+  agua**: el agua suele tener un NDVI negativo, pero también lo tienen la nieve, las nubes que quedaron y algunas
+  superficies oscuras, y el agua turbia o con algas puede tenerlo positivo. Para el agua están el `NDWI` y la
+  [superficie por clase](#superficie-por-clase). La desviación típica y el coeficiente de variación de estos índices no
+  tienen azul.
 - **La rampa de la clorofila** (`Chl-a`) es *algae* de cmocean, de verde claro a verde muy oscuro ([Thyng et al.,
   2016](https://doi.org/10.5670/oceanog.2016.66)): su claridad baja siempre y a pasos parecidos, así que el orden se lee
   también sin distinguir el rojo del verde, o impreso en gris. La anterior iba de azul a naranja y a verde.
@@ -2334,10 +2347,9 @@ publicar en el [visor de resultados](Visor-de-resultados#1-calcular-los-resultad
 Una animación muestra cómo cambia una variable a lo largo del periodo: **un fotograma por año, mes o 16 días** (en
 Python, la línea de órdenes, el servidor MCP, QGIS y R, también por día con imágenes), cada uno la métrica de las
 imágenes de su paso en cada píxel, como el mapa de ese paso. Por defecto todos los fotogramas tienen **los mismos
-colores**, para poder compararlos: los del mapa de todo el periodo, estirados entre sus percentiles 1 y 99 (o los
-`percentiles` que indiques), o del mínimo al máximo (`vmin` y `vmax`) o, con las métricas suma (sum) y recuento (count),
-que crecen con las imágenes, los de la mediana de los fotogramas (la suma de todo el periodo sería la de todos los
-fotogramas, y todos tendrían el primer color). Con `same_colours=False` (salvo que se den `vmin` y `vmax` a la vez),
+colores**, para poder compararlos: del menor de los percentiles 1 al mayor de los percentiles 99 de todos los
+fotogramas (o los `percentiles` que indiques), o del mínimo al máximo (`vmin` y `vmax`). Así se ven los fotogramas de antes y
+de después de una perturbación; si unas nubes sin quitar en un fotograma ensanchan el rango de todos, da `vmin` y `vmax`. Con `same_colours=False` (salvo que se den `vmin` y `vmax` a la vez),
 cada fotograma tiene **sus propios colores**, estirados entre los percentiles de sus propios valores, con su rango
 escrito en él y en el README ([Colores de los mapas](#colores-de-los-mapas)). Los píxeles de la región
 sin datos en un paso (sin imágenes, o todos quitados por los filtros) quedan en **gris claro**, y los de fuera de la
@@ -2795,6 +2807,9 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
   incendio). **Para estudiar un incendio, una tala u otra perturbación, usa un mapa de un año anterior a ella**: en uno
   posterior, el bosque quemado puede ser suelo desnudo (la clase 334 de CORINE) o matorral, y `'classes': ['trees']`
   quitaría justo los píxeles que estudias.
+- **Cuidado con las superficies oscuras sin vegetación** (p. ej. la lava reciente): los mapas pueden tomarlas por agua, árboles o
+  zonas construidas (ver [Cambios de un mapa de usos del suelo](#cambios-de-un-mapa-de-usos-del-suelo)). Comprueba el mapa
+  con el NDVI o el [color verdadero](#color-verdadero-rgb-de-las-imágenes) antes de usarlo como máscara.
 - `exclude` (los usos que quitar) o `classes` (los únicos que conservar), uno de los dos: una lista de `water`, `trees`,
   `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` y `snow`.
 - Con `exclude`, un píxel del resultado queda fuera cuando los usos excluidos, sumados, cubren **la mitad o más de él**;
@@ -2941,7 +2956,7 @@ Qué mirar antes de comparar dos pasos:
 
 Los colores de las clases son los del mapa de la variable en el centro de cada clase; la primera y la última, que son
 abiertas, llegan hasta los extremos del rango de la variable (si dos se vieran iguales, se separan un poco). Así, un NDVI menor de
-0,3 es naranja, no el azul del extremo de la escala, que es el del agua. El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
+0,3 es naranja, y el azul es solo el de las clases por debajo de 0 ([Colores de los mapas](#colores-de-los-mapas)). El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
 por debajo.
 
 #### Ejemplo: la superficie de agua de un embalse, año a año
@@ -3015,6 +3030,13 @@ Earth Engine dibujan en su lugar un gráfico de cada región: una barra por cada
 según el uso que tiene en el otro año, cada uno en su color. Compara años del mismo
 mapa: cada mapa tiene sus clases y sus errores, y algunos cambios entre años son cambios en cómo se hizo el mapa, no del
 terreno (CORINE 2006 y 2018 clasifican de forma distinta algunos matorrales).
+
+**Comprueba los cambios de las superficies oscuras sin vegetación** con el NDVI o el
+[color verdadero](#color-verdadero-rgb-de-las-imágenes) de las mismas fechas: la lava refleja poca luz en todas las bandas,
+como el agua. En la colada de 2021 de La Palma (dentro de un contorno aproximado, dibujado a mano), 568 ha pasaron de un NDVI
+de Sentinel-2 de 0,1 o más en 2020 a menos de 0,1 en 2025; Dynamic World 2025 llama a la mitad suelo desnudo (281 ha), y al
+resto agua (161 ha, el 28 %), árboles (86 ha, el 15 %) o zonas construidas (35 ha, el 6 %), entre otras clases. Es un solo caso: no da la tasa de
+error del mapa en otros lugares.
 
 ## Gradientes: franjas de altitud y perfiles
 

@@ -549,9 +549,8 @@ The group **Animation (timelapse)** makes a GIF of the variable over the region 
 year, month, 16 days or day with images, the **Metric of each frame** and its **Speed** (frames per second, 1 by
 default): **Make the animation** opens a window that plays it, with the date, the first day and the images of each
 frame, and **Save GIF…** saves it with its README. With **Same colours in every frame** checked (by default) or with
-**min** and **max**, every frame has the same colours, so that they can be compared: those of the map of the whole
-period, between the percentiles of **Colour range** (1 and 99 by default) of its values (with the sum and the count,
-those of the median of the frames). Unchecked, each frame has its own colours, between the percentiles of its own
+**min** and **max**, every frame has the same colours, so that they can be compared: from the lowest to the highest
+of the percentiles of **Colour range** (1 and 99 by default) of all the frames. Unchecked, each frame has its own colours, between the percentiles of its own
 values, and the table of the window gives its range (**Colours from**, **Colours to**). On each one are written its date, title, colour ramp and credits; the pixels without data in a frame are light
 grey. It takes some minutes (Earth Engine computes each frame), at most 120 frames. The fixed layers (elevation, slope,
 TWI, WorldClim, ecoregions and biomes) have no animation. See [Concepts](Concepts#animations-timelapses).

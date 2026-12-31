@@ -148,7 +148,8 @@ def test_the_colour_ramp_of_a_spread():
 	ndvi = catalog.find('NDVI', 'Modis')
 	spec = services.make_spec('NDVI', 'Modis', '2021-01-01', '2021-12-31', metric='cv')
 	assert services.spread(spec) and services.ramp_entry(spec)['maxp'] == 100
-	assert services.ramp_entry(spec)['pm'] == ndvi['pm']  # its palette
+	assert services.ramp_entry(spec)['pm'] == [c.lstrip('#') for c in ndvi['pm'][1:]]  # its palette, without the water
+	assert services.ramp_entry(spec)['blue_below'] is None
 	spec = services.make_spec('NDVI', 'Modis', '2021-01-01', '2021-12-31', metric='std')
 	assert services.ramp_entry(spec)['maxp'] == pytest.approx((ndvi['maxp'] - ndvi['minp']) / 2)
 	spec = services.make_spec('NDVI', 'Modis', '2021-01-01', '2021-12-31', metric='mean', temporal='annual',

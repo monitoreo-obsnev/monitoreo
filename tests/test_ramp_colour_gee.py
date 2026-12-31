@@ -16,8 +16,10 @@ from test_doy_profile_app import CORE, GEE
 SCRIPT = CORE[:CORE.index('var mo = MonitorEO;')] + r"""
 var mo = MonitorEO;
 process.stdout.write(JSON.stringify({breaks: input.breaks.map(function (c) { return mo.breakColours(c[0], mo.byRef(c[1])); }),
-	spread: mo.breakColours([0.1], mo.rampEntry(mo.byRef(input.water), 'std'))}));
+	spread: mo.breakColours([0.1], mo.rampEntry(mo.byRef(input.water), 'std')),
+	maps: input.maps.map(function (m) { return mo.visParams(null, mo.rampEntry(mo.byRef(m[0]), m[3]), null, m[1], m[2]).palette; })}));
 """
+RANGES = ((0.01, 0.6), (-0.004, 0.56), (-0.0371, 0.77), (-0.5, 0.5), (-0.4, -0.1), (-0.9, 0.001), (0, 1))
 CUTS = ([0], [-0.1, 0, 0.1], [0.2, 0.4, 0.6], [-1000, -10, 1, 5, 20, 300, 4000], [10], [0.5, 2])
 
 
@@ -26,11 +28,16 @@ def test_the_colour_of_each_class_is_that_of_python():
 	entries = {v['ref']: v for v in catalog.variables() if not v.get('categorical')}
 	breaks = [(list(b), ref) for ref in entries for b in CUTS]
 	water = catalog.find('NDWI', 'Sentinel-2')
+	drawn = [(ref, lo, hi, metric) for ref in entries for lo, hi in RANGES for metric in ('median', 'std', 'count')]
 	run = subprocess.run(['node', '-e', SCRIPT, GEE], capture_output=True, text=True, timeout=60,
-	                     input=json.dumps({'breaks': breaks, 'water': water['ref']}))
+	                     input=json.dumps({'breaks': breaks, 'water': water['ref'], 'maps': drawn}))
 	assert run.returncode == 0, run.stderr
 	got = json.loads(run.stdout)
 	assert got['breaks'] == [classes.break_colours(b, entries[ref]) for b, ref in breaks]
+	for (ref, lo, hi, metric), palette in zip(drawn, got['maps']):  # and the ramp of the map, with its blue below 0
+		entry = entries[ref] if metric == 'median' else services.maps.neutral(entries[ref])
+		if entries[ref].get('blue_below') is not None or metric == 'median':
+			assert palette == services.maps.ramp_between(entry, lo, hi)[0], (entries[ref]['index'], lo, hi, metric)
 	spec = services.make_spec('NDWI', 'Sentinel-2', '2020-01-01', '2020-12-31', metric='std')
 	assert got['spread'] == classes.break_colours([0.1], services.ramp_entry(spec))
 
@@ -38,9 +45,9 @@ def test_the_colour_of_each_class_is_that_of_python():
 def test_the_classes_have_the_colours_of_the_map():
 	ndvi = catalog.find('NDVI', 'Modis')
 	low, high = float(ndvi['minp']), float(ndvi['maxp'])
-	ramp = services.maps.ramp(ndvi)
-	four = classes.break_colours([low + (high - low) * f for f in (0.25, 0.5, 0.75)], ndvi)
-	fine = animation.ramp(ramp, 1001)  # the colour of the map in the middle of the class, that of the open ones up to the range
+	four = classes.break_colours([0.25, 0.5, 0.75], ndvi)
+	ramp, _ = services.maps.ramp_between(ndvi, low, high)  # its blue only below 0
+	fine = animation.ramp(ramp[ramp.index('df923d'):], 1001)  # from 0 up: the colour of the map in the middle of the class
 	near = lambda c, rgb: max(abs(int(c[i:i + 2], 16) - v) for i, v in zip((0, 2, 4), rgb))  # noqa: E731
 	assert all(near(c, fine[i]) <= 3 for c, i in zip(four, (125, 375, 625, 875))) and len(set(four)) == 4
 
@@ -86,3 +93,62 @@ def test_the_water_is_blue_and_the_rest_neutral(sensor):
 	# the standard deviation of the NDWI is no water: the colours of its own map
 	spread = services.ramp_entry(services.make_spec('NDWI', sensor, '2020-01-01', '2020-12-31', metric='std'))
 	assert not spread.get('class_colours')
+
+
+GREEN = ('NDVI', 'EVI', 'MSAVI2', 'LAI', 'CLre', 'CLreB7')
+
+
+def blueness(c):
+	"""Above 0 if C is a blue: more blue than red and than green."""
+	red, green, blue = (int(c[i:i + 2], 16) for i in (0, 2, 4))
+	return blue - max(red, green)
+
+
+@pytest.mark.parametrize('index', GREEN)
+def test_the_blue_of_the_map_is_only_for_the_values_below_0(index):
+	"""The lava of La Palma, with an NDVI a little above 0, was blue as a lake: the ramp gave the blue of the water to the
+	lowest values of any map."""
+	maps = services.maps
+	for entry in (e for e in catalog.variables() if e['index'] == index):
+		assert entry['blue_below'] == 0
+		for lo, hi in ((0.006, 0.24), (0, 1), (-0.003, 0.6)):  # no water (or less than 1 % of the range below 0)
+			colours, log = maps.ramp_between(entry, lo, hi)
+			assert colours[0] == 'DF923D' and all(blueness(c) <= 0 for c in colours) and not log
+		for lo, hi in ((-0.0371, 0.77), (-0.2, 1), (-0.5, 0.5), (-0.9, 0.05)):
+			colours, _ = maps.ramp_between(entry, lo, hi)
+			at = lambda v: maps._colour_at(colours, (v - lo) / (hi - lo))  # noqa: E731,B023
+			step = (hi - lo) / 100
+			assert colours[0] == '0000ff' and blueness(at(-2.1 * step)) > 0 and at(0) != '0000ff'
+			assert all(blueness(at(k * hi / 50)) <= 0 for k in range(51)), (lo, hi)  # nothing from 0 up is blue
+		assert all(blueness(c) > 0 for c in maps.ramp_between(entry, -0.6, -0.1)[0])  # all of it is water
+		assert maps.ramp_between(entry, -0.6, 0.5, ['ffffff', '000000'])[0] == ['ffffff', '000000']  # that of the user
+
+
+def test_the_other_indices_keep_their_ramp():
+	"""Below 0 the NDCI is water with little chlorophyll, and the NDWI of Gao dry vegetation: not a threshold of water."""
+	for entry in catalog.variables():
+		if entry['index'] not in GREEN and not entry.get('log_ramp'):
+			assert entry.get('blue_below') is None
+			assert services.maps.ramp_between(entry, -0.2, 0.8)[0] == services.maps.ramp(entry)
+
+
+def test_the_classes_below_0_are_the_blue_of_the_map():
+	ndvi = catalog.find('NDVI', 'Landsat')
+	deep, shallow, soil, green = classes.break_colours([-0.1, 0, 0.3], ndvi)
+	assert deep == services.maps.WATER[0] and shallow == services.maps.WATER[1] and blueness(soil) < 0 and blueness(green) < 0
+	below, above = classes.break_colours([0], ndvi)
+	assert below == '0000ff' and blueness(above) < 0
+	near, _ = classes.break_colours([0.1], ndvi)  # from below 0 to 0.1: lava and bare soil more than water
+	assert blueness(near) < 0
+
+
+def test_other_ends_given_in_qgis_keep_the_blue_below_0():
+	maps, ndvi = services.maps, catalog.find('NDVI', 'Sentinel-2')
+	for ends in ((-0.2, 0.8), (0.05, 0.8)):
+		painted, _ = maps.ramp_between(ndvi, *ends)
+		for new in ((-0.4, 0.6), (0.1, 0.5)):
+			got, want = maps.other_ends(painted, ends, new), maps.ramp_between(ndvi, *new)[0]
+			assert len(got) == len(want) or new[0] > 0
+			for t in (0, 0.2, 0.5, 0.9, 1):
+				a, b = maps._colour_at(got, t), maps._colour_at(want, t)
+				assert max(abs(int(a[i:i + 2], 16) - int(b[i:i + 2], 16)) for i in (0, 2, 4)) <= 12, (ends, new, t)

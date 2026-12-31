@@ -374,7 +374,7 @@ mo_timelapse(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", "ndvi
 ```
 
 Un fotograma por año (`step = "monthly"`, `"16-day"` o `"daily"` para los demás), con su fecha y los mismos colores en
-todos, los del mapa de todo el periodo (entre sus percentiles 1 y 99, `percentiles`, o de `vmin` a `vmax`); con
+todos, del menor de los percentiles 1 al mayor de los percentiles 99 de los fotogramas (`percentiles`, o de `vmin` a `vmax`); con
 `same_colours = FALSE`, cada fotograma con sus propios colores, entre los percentiles de sus propios valores (ver
 [Conceptos](Conceptos#animaciones-timelapses)); una ruta que acaba en `.mp4` escribe también un vídeo (con ffmpeg).
 

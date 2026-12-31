@@ -372,7 +372,7 @@ mo_timelapse(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", "ndvi
 ```
 
 A frame per year (`step = "monthly"`, `"16-day"` or `"daily"` for the others), with its date and the same colours in
-every frame, those of the map of the whole period (between its percentiles 1 and 99, `percentiles`, or from `vmin` to
+every frame, from the lowest of the percentiles 1 to the highest of the percentiles 99 of the frames (`percentiles`, or from `vmin` to
 `vmax`); with `same_colours = FALSE`, each frame with its own colours, between the percentiles of its own values (see
 [Concepts](Concepts#animations-timelapses)); a path ending in `.mp4` also writes a video (with ffmpeg).
 

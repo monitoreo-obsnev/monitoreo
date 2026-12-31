@@ -2192,8 +2192,13 @@ and 98 by default, of the three bands together ([True colour](#true-colour-rgb-o
 
 - **Every date, the same range**: the map of each step of a series (the dates of the map of the
   [assistant](Assistant#maps), the time slider of geemap) and each frame of an animation (also in the app and in QGIS)
-  take by default one ramp for all of them, that of the map of the whole period (with the sum and the count, that of
-  the median of the frames), so that the same colour is the same value on every date and they can be compared. To give
+  take by default one ramp for all of them, so that the same colour is the same value on every date and they can be
+  compared. That of an animation and of the time slider goes **from the lowest of the percentiles 1 to the highest of the
+  percentiles 99 of all the frames**, so an abrupt change (a lava flow, a fire, a felling) shows before and after. Until the
+  version 0.3.175 it was that of the map of the whole period, which, with more years after the change than before, left almost
+  every frame of before in the last colour. That of the dates of the assistant is still that of the map of the whole period.
+  The limit of this rule: a single frame with clouds left, or with few pixels, can widen the range of all of them; then give
+  `vmin` and `vmax`, or narrower `percentiles` (`[5, 95]`). To give
   each frame its own range, from its own values and written in its label or on the frame (the patterns of each date
   show better, but the same colour is no longer the same value on two dates): `same_colours=False` (`--own-colours` in
   the command line, the checkbox **Same colours in every frame** unchecked in the app and in QGIS). `vmin` and `vmax`
@@ -2214,6 +2219,13 @@ and 98 by default, of the three bands together ([True colour](#true-colour-rgb-o
   result has 50 to 256 colours, evenly spaced in value, so that any program paints it right; beyond about 500 times the
   minimum, the lowest values have less contrast than an exact logarithmic scale would give them (the bar of the legend
   shows it as it is).
+- **The blue of the vegetation indices is only for the values below 0** (`NDVI`, `EVI`, `MSAVI2`, `LAI`, `CLre` and `CLreB7`):
+  the blue at the start of their ramp goes from the minimum of the map to 0, and from 0 (or from the minimum, if higher) to the
+  maximum the ramp goes from brown to dark green. A map without negative values has no blue. Before, blue was the colour of the
+  lowest value of each map, whatever it was, and a lava flow with an NDVI of 0.02 looked like a lake. The blue is **not a water
+  mask**: water usually has a negative NDVI, but so do snow, clouds left and some dark surfaces, and turbid water or water with
+  algae can have a positive one. For the water there are the `NDWI` and the [area by class](#area-by-class). The standard
+  deviation and the coefficient of variation of these indices have no blue.
 - **The ramp of the chlorophyll** (`Chl-a`) is *algae* of cmocean, from light green to a very dark green ([Thyng et al.,
   2016](https://doi.org/10.5670/oceanog.2016.66)): its lightness always goes down, in similar steps, so that its order is
   read also without telling red from green, or printed in grey. The former one went from blue to orange and to green.
@@ -2293,11 +2305,10 @@ It is `rgb_map` (tiles) and `download_rgb` (GeoTIFF) in [Python](Python-package#
 
 An animation shows how a variable changes over the period: **a frame per year, month or 16 days** (in Python, the
 command line, the MCP server, QGIS and R, also per day with images), each the metric of the images of its step on each
-pixel, as the map of that step. By default every frame has **the same colours**, so that they can be compared: those
-of the map of the whole period, stretched between its percentiles 1 and 99 (or the `percentiles` you give), or from
-the minimum to the maximum (`vmin` and `vmax`) or, with the metrics sum and count, which grow with the images, those of
-the median of the frames (the sum of the whole period would be that of all the frames, and every frame would get the
-first colour). With `same_colours=False` (unless `vmin` and `vmax` are both given), each frame has **its own colours**,
+pixel, as the map of that step. By default every frame has **the same colours**, so that they can be compared: from
+the lowest of the percentiles 1 to the highest of the percentiles 99 of all the frames (or the `percentiles` you give), or
+from the minimum to the maximum (`vmin` and `vmax`). So the frames before and after a disturbance both show; if clouds left in
+a frame widen the range of all of them, give `vmin` and `vmax`. With `same_colours=False` (unless `vmin` and `vmax` are both given), each frame has **its own colours**,
 stretched between the percentiles of its own values, with its range written on it and in the README
 ([Map colours](#map-colours)). The pixels of the region without data in a step (no
 images, or all of them left out by the filters) are **light grey**, and those outside the region white, with its
@@ -2750,6 +2761,9 @@ mo.time_series({'wdpa_id': 389011}, 'NDVI', 'Sentinel-2', '2018-01-01', '2024-12
   neighbourhood, a fire). **To study a fire, a felling or another disturbance, use a map of a year before it**: in a
   later one, the burned forest may be bare ground (the class 334 of CORINE) or shrubland, and `'classes': ['trees']`
   would leave out the very pixels you study.
+- **Beware of bare dark surfaces** (e.g. recent lava): the maps can take them for water, trees or built-up areas (see
+  [Changes of a land cover map](#changes-of-a-land-cover-map)). Check the map with the NDVI or the
+  [true colour](#true-colour-rgb-of-the-images) before using it as a mask.
 - `exclude` (the land covers to leave out) or `classes` (the only ones to keep), one of the two: a list of `water`,
   `trees`, `grassland`, `wetland`, `cropland`, `shrubland`, `built`, `bare` and `snow`.
 - With `exclude`, a pixel of the result is left out when the land covers excluded, together, cover **half of it or
@@ -2892,7 +2906,7 @@ What to look at before comparing two steps:
 
 The colours of the classes are those of the map of the variable at the middle of each class; the first and the last
 one, which are open, reach the ends of the range of the variable (two that would look the same are moved a little apart). So an NDVI
-below 0.3 is orange, not the blue of the end of the ramp, which is that of the water. The
+below 0.3 is orange, and the blue is only that of the classes below 0 ([Map colours](#map-colours)). The
 open-water NDWI of Sentinel-2 and Landsat has colours with a meaning: blue from 0 up, the water, and a neutral tone below.
 
 #### Example: the water surface of a reservoir, year by year
@@ -2964,6 +2978,12 @@ it has several). The [results viewer](Results-viewer) and the Earth Engine app d
 bar per broad land cover of the first year, split by the land cover it has in the other year, each in its colour. Compare years of the same map: each map has its own classes
 and its own errors, and some changes between years are changes of how the map was made, not of the land (CORINE 2006
 and 2018 classify some shrublands differently).
+
+**Check the changes of bare dark surfaces** with the NDVI or the [true colour](#true-colour-rgb-of-the-images) of the same
+dates: lava reflects little light in every band, as water does. On the lava flow of 2021 of La Palma (within an approximate
+outline, drawn by hand), 568 ha went from a Sentinel-2 NDVI of 0.1 or more in 2020 to less than 0.1 in 2025; Dynamic World 2025
+calls half of them bare ground (281 ha), and the rest water (161 ha, 28 %), trees (86 ha, 15 %) or built-up areas (35 ha,
+6 %), among other classes. It is a single case: it does not give the error rate of the map elsewhere.
 
 ## Gradients: elevation bands and profiles
 

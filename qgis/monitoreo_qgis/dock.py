@@ -454,6 +454,9 @@ def restretch(res, percentiles=None, given=None, over='the values of the file', 
 	if vmin is not None or vmax is not None:
 		res['min'], res['max'] = given_colours(given, res['min'], res['max'])
 		res['stretch'] = maps.stretch_of(over, pct, vmin is not None, vmax is not None)
+	if had.get('blue_below') is not None and res.get('palette'):  # the blue of the water, below that value with any ends
+		res['palette'] = maps.other_ends(res['palette'], ends, (res['min'], res['max']), had['blue_below'])
+		res['stretch'] = dict(res['stretch'], blue_below=had['blue_below'])
 	if had.get('log') and (res['min'], res['max']) != ends:
 		res['palette'], log = maps.ramp_between({'pm': maps.legend_colours(res['palette'], *ends), 'log_ramp': True},
 		                                        res['min'], res['max'])

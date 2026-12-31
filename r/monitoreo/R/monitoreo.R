@@ -826,12 +826,14 @@ mo_community_themes <- function(lang = "en") {
 #' left out where the map has no data (CORINE outside Europe). The zones of \code{mo_region_stats()} by a land cover map
 #' use another rule: the most frequent land cover of each pixel. After a fire or a felling, use a map from before it.
 #' The conditions also take the codes of the classes of the map (e.g. \code{classes = 312}, the coniferous forest of
-#' CORINE), alone or with broad land covers.
+#' CORINE), alone or with broad land covers. The maps can take bare dark surfaces (e.g. recent lava) for
+#' water, trees or built-up areas: check the changes of land cover with the NDVI or the true colour of the
+#' same dates (\code{caution}).
 #' @param lang language of the names of the land covers: \code{"en"} or \code{"es"}.
 #' @return A list: \code{classes} (a data.frame: key, for \code{exclude} or \code{classes}; name, in \code{lang}; help, what it
 #'   includes), \code{maps} (a list of the maps: key, for \code{landcover}; name; resolution_m; coverage; years;
-#'   default_year, without \code{year}; dataset; how; classes, the classes of the map in each land cover), \code{rule}
-#'   and \code{references} (of the maps and of the table of correspondences).
+#'   default_year, without \code{year}; dataset; how; classes, the classes of the map in each land cover), \code{rule},
+#'   \code{caution} and \code{references} (of the maps and of the table of correspondences).
 #' @references Brown, C. F., Brumby, S. P., Guzder-Williams, B., et al. (2022). Dynamic World, Near real-time global 10 m
 #'   land use land cover mapping. Scientific Data, 9, 251. \doi{10.1038/s41597-022-01307-4}
 #'
@@ -2695,9 +2697,8 @@ mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, e
 #'
 #' A frame per time step of the period (and season): a year, a month, 16 days or a day with images, each the
 #' temporal metric of the images of the step on each pixel, coloured by default with one colour ramp for every frame,
-#' so that they can be compared (from \code{vmin} to \code{vmax}, or from the \code{percentiles}, 1 and 99, of the
-#' map of the whole period or, for the metrics \code{"sum"} and \code{"count"}, which grow with the images, of the
-#' median of the frames) or, with \code{same_colours = FALSE}, each frame with its own colour range (from its
+#' so that they can be compared (from \code{vmin} to \code{vmax}, or from the lowest to the highest of the
+#' \code{percentiles}, 1 and 99, of all the frames; a frame with few pixels left by the clouds can widen that range) or, with \code{same_colours = FALSE}, each frame with its own colour range (from its
 #' \code{percentiles} over the region, written on it) and, written on it, its date, the title, the colour ramp with its unit and the credits of the data and of the region, in as many
 #' lines as they need; the pixels of the region without data in a step are light grey. Earth Engine computes the
 #' colours of each frame on the same grid of web Mercator (\code{ee.data.computePixels}, several frames at a time),
@@ -2711,8 +2712,8 @@ mo_map_layer <- function(region, variable = NULL, sensor = NULL, start = NULL, e
 #' @param step \code{"annual"} (a frame per year), \code{"monthly"}, \code{"16-day"} or \code{"daily"}.
 #' @param fps frames per second (1: each frame for a second).
 #' @param dimensions width or height of the map in pixels (64 to 1200).
-#' @param percentiles two numbers, the percentiles of the values of the map of the whole period over the region
-#'   between which the colour ramp of every frame is stretched (default \code{NULL}: \code{c(1, 99)}); with
+#' @param percentiles two numbers, the percentiles of the values of each frame over the region: the colour ramp of
+#'   every frame goes from the lowest of the first ones to the highest of the second ones (default \code{NULL}: \code{c(1, 99)}); with
 #'   \code{same_colours = FALSE}, those of each frame.
 #' @param same_colours \code{TRUE} (default): one colour ramp for every frame, so that they can be compared;
 #'   \code{FALSE}: each frame with its own (from its \code{percentiles}, or from \code{vmin} or \code{vmax} if

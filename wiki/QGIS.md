@@ -563,9 +563,8 @@ El grupo **Animation (timelapse)** hace un GIF de la variable sobre la región y
 fotograma por) año, mes, 16 días o día con imágenes, la **Metric of each frame** (métrica de cada fotograma) y su
 **Speed** (fotogramas por segundo, 1 por defecto): **Make the animation** abre una ventana que lo reproduce, con la fecha, el primer
 día y las imágenes de cada fotograma, y **Save GIF…** lo guarda con su README. Con **Same colours in every frame** marcada
-(por defecto) o con **min** y **max**, todos los fotogramas tienen los mismos colores, para poder compararlos: los del
-mapa de todo el periodo, entre los percentiles de **Colour range** (1 y 99 por defecto) de sus valores (con la suma y el
-recuento, los de la mediana de los fotogramas). Sin marcar, cada fotograma tiene sus propios colores, entre los
+(por defecto) o con **min** y **max**, todos los fotogramas tienen los mismos colores, para poder compararlos: del
+menor al mayor de los percentiles de **Colour range** (1 y 99 por defecto) de todos los fotogramas. Sin marcar, cada fotograma tiene sus propios colores, entre los
 percentiles de sus propios valores, y la tabla de la ventana da su rango (**Colours from**, **Colours to**). En cada uno van escritos su fecha, título, escala de colores y créditos; los píxeles sin
 datos en un fotograma quedan en gris claro. Tarda unos minutos (Earth Engine calcula cada fotograma), como mucho 120
 fotogramas. Las capas fijas (elevación, pendiente, TWI, WorldClim, ecorregiones y biomas) no tienen animación. Ver

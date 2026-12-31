@@ -374,10 +374,20 @@ def citations(condition):
 	return [dataset(m, year)], list(m.get('crosswalk_references') or [])
 
 
+# bare dark surfaces in the land cover maps: Dynamic World over the lava of 2021 of La Palma (services.landcover_maps, wiki)
+CAUTION = {
+	'en': 'The land cover maps can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: '
+	      'check the changes of land cover with the NDVI or the true colour of the same dates.',
+	'es': 'Los mapas de usos del suelo pueden tomar las superficies oscuras sin vegetación (p. ej. lava reciente) '
+	      'por agua, árboles o zonas construidas: comprueba los cambios de uso con el NDVI o el color verdadero '
+	      'de las mismas fechas.'}
+
+
 def describe(lang='en'):
 	"""The land cover maps and the broad land covers of the masks, for the tools that list them: {'classes': [{key,
 	name, help}], 'maps': [{key, name, resolution_m, coverage, years, default_year, dataset, how, crosswalk (how its
-	classes go to the broad land covers), classes: {broad land cover: ['code name', ...]}}], 'rule'}."""
+	classes go to the broad land covers), classes: {broad land cover: ['code name', ...]}}], 'rule', 'caution' (the bare dark
+	surfaces that they take for water or trees, in LANG)}."""
 	out = {'classes': [{'key': c['key'], 'name': c.get(lang) or c['en'], 'help': c.get('help_' + lang) or c['help']}
 	                   for c in classes()], 'maps': []}
 	for m in maps():
@@ -392,4 +402,5 @@ def describe(lang='en'):
 	out['rule'] = ('A pixel of the result is left out when the land covers of exclude cover half of it or more, or kept '
 	               'when those of classes cover half of it or more; it is left out where the map has no data. The zones of region_stats '
 	               'are different: each pixel is of its most frequent land cover.')
+	out['caution'] = CAUTION.get(lang) or CAUTION['en']
 	return out

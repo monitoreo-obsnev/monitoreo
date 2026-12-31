@@ -354,7 +354,8 @@ HELP = {
 		'<b>ESA WorldCover</b> (10 m, the world, 2020 and 2021), <b>Dynamic World</b> (10 m, the world, the most '
 		'frequent class of each year since 2016), <b>CORINE Land Cover</b> (100 m, Europe, 1990 to 2018) or '
 		'<b>MODIS MCD12Q1</b> (500 m, the world, every year since 2001). Choose the map of the year closest to the '
-		'period of the results.</p>'
+		'period of the results. They can take bare dark surfaces (e.g. recent lava) for water, trees '
+		'or built-up areas: check them with the NDVI or the true colour.</p>'
 		'<p>Each map has its own classes, so the mask takes a few broad land covers, and a table says which classes '
 		'of each map are each one (the ⓘ of <b>Land covers</b> lists them for the map chosen). A pixel of a result is '
 		'left out (<b>Leave out these land covers</b>) or kept (<b>Keep only these land covers</b>) when they cover, '
@@ -622,7 +623,9 @@ HELP = {
 		'Land Cover, MODIS), each with its broad land cover. No variable, nor <b>Land cover mask</b> or <b>Only the '
 		'pixels where</b> (they are for the classes of a variable: uncheck them). With <b>changes to</b> another year, '
 		'its changes: the hectares of each pair of classes (from the first year to the other) and a Sankey diagram of '
-		'the broad land covers (of the first feature of the region, named in its title, when it has several).</li>'
+		'the broad land covers (of the first feature of the region, named in its title, when it has several). The maps '
+		'can take bare dark surfaces (e.g. recent lava) for water, trees or built-up areas: check the '
+		'changes with the NDVI or the true colour of the same dates.</li>'
 		'<li><b>Classes of the variable</b>: its map (with the options of the group <b>Map</b>) cut at the '
 		'<b>Breaks</b>, e.g. <code>1500, 2000, 2500</code> for the elevation bands (below 1500, 1500 to 2000, ...). '
 		'<b>A table of</b> each year, month or 16 days gives them through time, e.g. the hectares of open water of a reservoir '
@@ -827,10 +830,10 @@ HELP = {
 		COLOUR_RANGE.replace('each map with its own', 'each frame with its own (the window shows the range of each '
 		                     'frame)') + manual('QGIS-plugin#12-animation-timelapse'),
 	'anim_same':
-		'<p>Checked, every frame has the same colours, so that they can be compared: from the percentiles of the '
-		'<b>Colour range</b> (by default 1 and 99) of the map of the whole period (for the sum and the count, which '
-		'grow with the images, of the median of the frames), or from its <b>min</b> to its <b>max</b>. It is checked '
-		'by default. Unchecked, each frame is stretched between its own percentiles, which shows the patterns of each date better '
+		'<p>Checked, every frame has the same colours, so that they can be compared: from the lowest '
+		'to the highest of the percentiles of the <b>Colour range</b> (by default 1 and 99) of all the frames, or from '
+		'its <b>min</b> to its <b>max</b>. If the clouds left few pixels in a frame, it can widen the range: write the '
+		'<b>min</b> and the <b>max</b>. It is checked by default. Unchecked, each frame is stretched between its own percentiles, which shows the patterns of each date better '
 		'but not the changes between them. With both <b>min</b> and <b>max</b> written, always the same colours.</p>'
 		+ manual('QGIS-plugin#12-animation-timelapse'),
 	'map_metric':
