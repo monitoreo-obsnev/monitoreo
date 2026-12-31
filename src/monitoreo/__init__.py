@@ -41,6 +41,7 @@ its users, not for other applications built on this package).
 
 import os as _os
 import sys as _sys
+from importlib.util import find_spec as _find_spec
 
 # numpy of conda-forge on Windows (the environment of the installers of the assistant) multiplies matrices with MKL,
 # whose threads, there with the OpenMP of LLVM (llvm-openmp) instead of that of Intel, end the process at the first
@@ -73,12 +74,31 @@ def _gdal_data(environ, prefix):
 	return env
 
 
+def _conda_prefix(prefix, base):
+	"""The environment of conda whose GDAL this Python uses: that at PREFIX (sys.prefix) or, in a virtual environment (venv)
+	made from the Python of an environment of conda at BASE (sys.base_prefix) that sees its packages, that one; else None.
+	A venv with a GDAL of its own (or none) is left as it is: its PROJ can be of another version than the data of BASE."""
+	if _os.path.isdir(_os.path.join(prefix, 'conda-meta')):
+		return prefix
+	if prefix != base and _os.path.isdir(_os.path.join(base, 'conda-meta')):
+		try:
+			found = _find_spec('osgeo')  # without importing it
+		except (ImportError, ValueError):  # a module made by hand, without its spec
+			return None
+		origin = _os.path.realpath(found.origin) if found and found.origin else ''
+		inside = lambda folder: origin.startswith(_os.path.join(_os.path.realpath(folder), ''))
+		if inside(base) and not inside(prefix):  # the venv can be in a folder of the base
+			return base
+	return None
+
+
 # The Python of an environment of conda that is not activated (its monitoreo called by its full path, as the scheduled
 # tasks do) does not find proj.db, and every GeoTIFF failed ("PROJ: proj_create_from_database: Open of ... failed"). Set
-# here, before any module uses osgeo, and only in an environment of conda (conda-meta), as its activation would: with
+# here, before any module uses osgeo, and only in an environment of conda (_conda_prefix), as its activation would: with
 # another Python, the data of the system could be of another version than its PROJ.
-if _os.path.isdir(_os.path.join(_sys.prefix, 'conda-meta')):
-	_os.environ.update(_gdal_data(_os.environ, _sys.prefix))
+_CONDA = _conda_prefix(_sys.prefix, _sys.base_prefix)
+if _CONDA:
+	_os.environ.update(_gdal_data(_os.environ, _CONDA))
 
 __version__ = "0.3.173"
 __released__ = "2026-12-31"

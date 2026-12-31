@@ -337,7 +337,11 @@ EE_PROJECT=mi-proyecto pytest -m ee                  # con Earth Engine (la app 
 
 GitHub pasa las pruebas sin conexión en cada pull request y en cada subida a `main` (flujo **Tests**,
 `.github/workflows/tests.yml`), con los paquetes de `environment.yml` de conda-forge y sin la wiki: allí se saltan las
-pruebas que necesitan su clon.
+pruebas que necesitan su clon. Su trabajo **R tests** pasa las del paquete de R, sin Earth Engine. A mano:
+
+```bash
+RETICULATE_PYTHON=$(which python) PYTHONPATH=$PWD/src Rscript -e 'pkgload::load_all("r/monitoreo"); testthat::test_dir("r/monitoreo/tests/testthat")'
+```
 
 Las pruebas usan el código de `src/` del clon aunque el entorno tenga instalada la versión de GitHub. Si hay paquetes
 instalados con `pip install --user`, añade `PYTHONNOUSERSITE=1` (ver [Problemas frecuentes](Problemas-frecuentes)).
@@ -463,9 +467,9 @@ GeoTIFF) con los servicios de mapas simulados, sin pantalla, en unos segundos (`
 PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python qgis/test_rgb_offline.py
 ```
 
-En Linux también funcionan con el QGIS 4 de conda-forge: `QGIS_APP` es una carpeta con `Contents/MacOS` (un enlace al
-entorno), `Contents/Resources/python` y `Contents/Resources/proj` (enlaces a sus `share/qgis/python` y `share/proj`). Acaban
-con `os._exit(0)` tras `OK`, porque allí QGIS puede fallar mientras Python desmonta sus ventanas.
+En Linux también funcionan con el QGIS 4 de conda-forge, con el `python` de su entorno (activado) y
+`PYTHONPATH=src:$CONDA_PREFIX/share/qgis/python`. QGIS encuentra su propio prefijo (sus proveedores, como WMS); para otro,
+define `QGIS_PREFIX_PATH` (`qgis/qgis_prefix.py`). Acaban con `os._exit(0)` tras `OK`, porque allí QGIS puede fallar mientras Python desmonta sus ventanas.
 
 `qgis/test_landcover_offline.py`, igual, comprueba el grupo **Land cover mask** (antes de **Variable**, los años de cada
 mapa, los usos que se quitan o se conservan y la condición de `where` que manda cada cálculo). La tabla de las máscaras de usos del

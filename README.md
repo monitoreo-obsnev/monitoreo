@@ -97,6 +97,9 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **QGIS plugin** (fix): In a QGIS without matplotlib (that of conda-forge), the dates under the chart of a time series no longer overlap: an annual series has only its years, each under its value, and the labels that do not fit are left out.
+- **QGIS plugin**: In a QGIS without matplotlib, the anomalies have their chart too, with **Save chart…**, and the windows of the other results (trends, comparison, recovery, areas...) say that their chart needs matplotlib.
+- **Python package, Command line, MCP server, Assistant** (fix): The GeoTIFFs no longer fail with "PROJ: proj_create_from_database" in a virtual environment (venv) made from the Python of conda with `--system-site-packages`.
 - **Assistant** (fix): A question «since 2000», with no end, about a season reaches the last complete one also with the model of MonitorEO in the cloud. A trend of the snow cover days could leave out the season 2025-26, over in May 2026, without saying so. The results of one answer cover the same years, or it says why not.
 - **Assistant** (fix): The titles in Spanish, on the page and in the report, write the thousands as in Spanish: «ELEVATION ≥ 2400 m», not «2,400 m», which reads as 2.4 m.
 - **Assistant**: A note over the map says that Google Earth Engine is still computing it, until its last part is there. It was an empty box.

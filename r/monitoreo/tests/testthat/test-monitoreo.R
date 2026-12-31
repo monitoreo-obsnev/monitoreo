@@ -871,7 +871,7 @@ test_that("the seasonal profile of two indices from Python, without Earth Engine
     "import datetime as _mo_dt, math as _mo_math",
     "from monitoreo import services as _mo_services, timeseries as _mo_timeseries",
     "_mo_saved = (_mo_services.areas.region, _mo_timeseries.series)",
-    "def _mo_series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):",
+    "def _mo_series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kwargs):",
     "    rows = []",
     "    for a, _ in _mo_timeseries.bins(spec, step):",
     "        d = _mo_dt.date.fromisoformat(a)",
@@ -1302,7 +1302,7 @@ test_that("mo_plot of the anomalies: the z of each step, not the value, with the
   expect_equal(rlang::as_label(p$mapping$y), "z")
   expect_false("value" %in% names(p$data))
   expect_equal(p$data$z, c(-2, 0.5, 1.8, -0.3, 2.5))  # without the step without z
-  expect_equal(p$data$below, c(TRUE, FALSE, FALSE, TRUE, FALSE))  # brown below 0, green above
+  expect_equal(p$data$ink, c("#8c510a", "#01665e", "#01665e", "#8c510a", "#01665e"))  # brown below 0, green above
   h <- p$layers[geoms(p) == "GeomHline"]
   expect_equal(sort(h[[1]]$data$yintercept), c(-1.5, 1.5))
   expect_s3_class(p$facet, "FacetWrap")  # a panel per region

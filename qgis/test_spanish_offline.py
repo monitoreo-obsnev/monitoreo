@@ -26,8 +26,10 @@ from qgis.core import QgsApplication  # noqa: E402
 from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtWidgets import QCheckBox, QGroupBox, QLabel, QMainWindow, QPushButton  # noqa: E402
 
+from qgis_prefix import set_prefix  # noqa: E402
+
 app = QgsApplication([], True)
-QgsApplication.setPrefixPath(os.path.join(APP, 'Contents', 'MacOS'), True)
+set_prefix(QgsApplication, APP)
 app.initQgis()
 
 
