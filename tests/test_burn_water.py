@@ -90,7 +90,7 @@ def test_the_burned_pixels_are_kept():
 	area = ee.Image.pixelArea().divide(1e4)
 
 	def kept(quality):
-		m = sensors.quality_mask(sensors.saturated(img, sensors.LANDSAT_57, e, quality), e, quality)
+		m = sensors.quality_mask(sensors.saturated(img, sensors.LANDSAT_57, e), e, quality)
 		return area.updateMask(m).reduceRegion(ee.Reducer.sum(), region, 30).getInfo()['area']
 
 	flags, permanent = kept({'water': True, 'aerosols': False}), kept({'water': 'permanent', 'aerosols': False})

@@ -316,7 +316,6 @@ _FILTERS = [
 	 'ninguno (los datos conservan solo su propia máscara: los filtros de píxel de MonitorEO son para las variables de su catálogo)'),
 	(r'^none$', 'ninguno'), (r'\bsnow by its NDSI \(green, SWIR1\) of (\S+) or more', r'nieve por su NDSI (verde, SWIR1) de \1 o más'),
 	(r'\bview zenith angle over', 'ángulo cenital de observación de más de'),
-	(r'\bsaturated pixels that are not snow\b', 'píxeles saturados que no son nieve'),
 	(r'\bsaturated pixels\b', 'píxeles saturados'),
 	(r'permanent water \(JRC Global Surface Water, water in at least (\S+) % of the observations\)',
 	 r'agua permanente (JRC Global Surface Water, agua en al menos el \1 % de las observaciones)'),

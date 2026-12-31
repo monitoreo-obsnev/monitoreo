@@ -1,8 +1,8 @@
-"""The saturated pixels of Landsat (sensors.saturated; the daily check of 31 December 2026, issue 508): QA_PIXEL took for
-clear a scene with thick clouds over all of Monfragüe (LT05_202032_20020405), whose NDVI of -0.16 made the spring of 2002
-the strongest negative episode. With images of one pixel, in the package and in gee/core.js (in Node), without Earth
-Engine; with it (EE_PROJECT), that scene. And the snow cover days of a step, which composite.reduce_span could not
-compute."""
+"""The saturated pixels of Landsat (sensors.saturated) and the faulty scenes of Landsat 5
+(sensors.FAULTY; the daily check of 31 December 2026, issue 508): a cloud over all of Monfragüe was clear in
+LT05_202032_20020405, and its NDVI made the spring of 2002 the strongest negative episode. With images of one pixel, in the
+package and in gee/core.js (in Node), without Earth Engine; with it (EE_PROJECT), that spring. And the snow cover days of a
+step, which composite.reduce_span could not compute."""
 
 import json
 import os
@@ -18,14 +18,12 @@ CLEAR = 5440  # QA_PIXEL of a clear pixel of land of Landsat 5 and 7 (21824, of 
 BLUE, GREEN, RED, NIR, SWIR1, THERMAL, SWIR2 = (1 << n for n in range(7))  # QA_RADSAT of Landsat 5 and 7
 L5, L8 = 'LANDSAT/LT05/C02/T1_L2', 'LANDSAT/LC08/C02/T1_L2'
 LAND = (0.05, 0.08, 0.08, 0.30, 0.20, 0.12)  # surface reflectance: blue, green, red, NIR, SWIR1, SWIR2
-CLOUD = (1.60, 0.71, 0.73, 0.75, 0.56, 0.38)  # the medians of the saturated pixels of that scene
 SNOW = (1.60, 0.95, 0.90, 0.80, 0.10, 0.08)
-PLASTIC = (1.60, 0.46, 0.49, 0.50, 0.44, 0.36)  # those of the greenhouses of El Ejido
+PLASTIC = (1.60, 0.46, 0.49, 0.50, 0.44, 0.36)  # greenhouses of El Ejido
 
 # name: (collection, reflectance, QA_RADSAT, {variable: whether it has a value})
 PIXELS = {
 	'land': (L5, LAND, 0, {'NDVI': True, 'NDSI': True, 'ALBEDO': True, 'LST': True}),
-	'a cloud with the blue band saturated': (L5, CLOUD, BLUE, {'NDVI': False, 'NDSI': False, 'ALBEDO': False, 'LST': False}),
 	'snow with the visible bands saturated': (L5, SNOW, BLUE | GREEN | RED,
 	                                          {'NDVI': False, 'NBR': True, 'NDSI': True, 'ALBEDO': True, 'LST': True}),
 	'greenhouses with the blue band saturated': (L5, PLASTIC, BLUE,
@@ -39,6 +37,12 @@ PIXELS = {
 	'Landsat 8, its aerosol band (bit 0)': (L8, LAND, 1, {'NDVI': True, 'EVI': True}),
 	'Landsat 8, the relief hides it (bit 11)': (L8, LAND, 1 << 11, {'NDVI': True, 'LST': True}),
 }
+for _col, _bits in ((L5, sensors.RADSAT_57), (L8, sensors.RADSAT_89)):  # a variable with the band and one without it
+	for _band, _in, _out in (('blue', 'EVI', 'NDVI'), ('green', 'TCB', 'NDVI'), ('red', 'NDVI', 'NBR'), ('nir', 'NDVI', 'LST'),
+	                         ('swir1', 'LSWI', 'NDVI'), ('swir2', 'NBR', 'NDVI')):
+		PIXELS[f'{_col}, the bit of the {_band}'] = (_col, LAND, 1 << _bits[_band], {_in: False, _out: True})
+for _index in ('SCF', 'SCD', 'SMOD'):  # read apart, by sensors.scf_collection
+	assert not sensors.reads_saturated(catalog.find(_index, 'Landsat'))
 CASES = [(name, index) for name, (_, _, _, has) in PIXELS.items() for index in has]
 
 
@@ -131,9 +135,10 @@ class FakeEE:
 	def __init__(self, col, raw):
 		self.ImageCollection = lambda c: Pixels([Pixel(raw)] if c == col else [])
 		self.Filter = self
+		self.left_out = []  # the periods of the filters ee.Filter.date(start, end).Not()
 
 	def __getattr__(self, name):
-		return lambda *a: None
+		return lambda *a: type('Filter', (), {'Not': lambda me: self.left_out.append(a)})()
 
 	class Image(Pixel):
 		def __new__(cls, x):
@@ -157,12 +162,30 @@ def test_the_pixels_that_each_variable_uses(monkeypatch, name, index):
 	assert (_value(monkeypatch, name, index, quality) is not None) == PIXELS[name][3][index]
 
 
-def test_the_filter_of_clouds_only_takes_the_missed_clouds(monkeypatch):
-	"""Off, the cloud stays, as any other; a band of the formula without a value never does."""
-	name = 'a cloud with the blue band saturated'
-	assert _value(monkeypatch, name, 'NDVI', {'clouds': False}) == pytest.approx(0.02, abs=0.05)
-	assert _value(monkeypatch, name, 'EVI', {'clouds': False}) is None
+def test_the_saturated_pixels_go_whatever_the_filters(monkeypatch):
 	assert _value(monkeypatch, 'a band of the formula saturated', 'NDVI', {'clouds': False}) is None
+
+
+@pytest.mark.parametrize('col, start, end, want, snow', [
+	(L5, '2001-01-01', '2003-01-01', 2, 1), (L5, '2001-09-01', '2001-09-05', 1, 0), (L5, '2002-05-01', '2003-01-01', 0, 0),
+	(L5, '2001-10-19', '2002-01-29', 0, 0), (L5, '2001-10-18', '2002-01-30', 2, 0), (L5, '1984-01-01', '2001-01-01', 0, 0),
+	('LANDSAT/LE07/C02/T1_L2', '2001-01-01', '2003-01-01', None, None)])
+def test_the_faulty_scenes_of_landsat_5(monkeypatch, col, start, end, want, snow):
+	"""Every variable, the cloud frequency too, leaves out the scenes with the flag of USGS and those of both periods, and the
+	snow and the albedo, those of 2002-04-05 instead; a filter of dates is only there when the dates asked for reach it.
+	Landsat 7 keeps its own."""
+	for index in ('NDVI', 'LST', 'CF', 'ALBEDO', 'NDSI', 'SCF', 'SCD', 'SMOD'):
+		fake, entry = FakeEE(col, _raw(L5, LAND, 0)), catalog.find(index, 'Landsat')
+		with monkeypatch.context() as m:
+			m.setattr(sensors, 'ee', fake)
+			m.setattr(sensors, 'LANDSAT', [x for x in sensors.LANDSAT if x[0] == col])
+			m.setattr(sensors, '_with_toa', lambda c, *a: c)
+			sensors.raw_collection(entry, None, start, end, sensors.defaults(entry))
+		if want is None:
+			assert not fake.left_out, index
+			continue
+		days = sensors.FAULTY[col][:want] if index in ('NDVI', 'LST', 'CF') else sensors.FAULTY_SNOW[col][:snow]
+		assert fake.left_out == [sensors.FAULTY_FLAG] + days, index
 
 
 def test_the_rule_reads_the_values_before_the_harmonization(monkeypatch):
@@ -205,14 +228,17 @@ def test_the_rules_of_the_apps_are_the_same(monkeypatch):
 	C.prototype = {map: function (f) { return new C(this.i.map(f)); }, merge: function (o) { return new C(this.i.concat(o.i)); },
 		select: function (n, m) { return this.map(function (i) { return i.select(n, m); }); }};
 	['filterBounds', 'filterDate', 'filter'].forEach(function (n) { C.prototype[n] = function () { return this; }; });
-	var here, filter = new Proxy({}, {get: function () { return function () { return null; }; }});
+	var here, out = [], filter = new Proxy({}, {get: function () { return function (a, b) {
+		return {not: function () { out.push([a, b]); }}; }; }});
 	function image(x) { return x instanceof P ? x : new P({constant: x}); }
 	image.constant = image;
 	global.ee = {Image: image, Filter: filter, ImageCollection: function (c) { return new C(c === here.col ? [new P(here.raw)] : []); }};
 	['catalog.js', 'core.js'].forEach(function (f) { vm.runInThisContext(fs.readFileSync(f, 'utf8')); });
 	process.stdout.write(JSON.stringify(given.map(function (g) {
 		here = g;
-		return global.MonitorEO.sensorCollection(global.MonitorEO.entryOf({ref: g.ref}), null, '1999-01-01', '2020-01-01', g.quality).i[0].b.value;
+		out = [];
+		var v = global.MonitorEO.sensorCollection(global.MonitorEO.entryOf({ref: g.ref}), null, '1999-01-01', '2020-01-01', g.quality).i[0].b.value;
+		return [v, out];
 	})));"""
 	given, want = [], []
 	for name, index in CASES:
@@ -226,6 +252,10 @@ def test_the_rules_of_the_apps_are_the_same(monkeypatch):
 		run = subprocess.run(['node', '-e', code], input=json.dumps(given), capture_output=True, text=True, cwd=folder, timeout=60)
 		assert run.returncode == 0, run.stderr[-2000:]
 		got = json.loads(run.stdout)
+		for (_, out), g in zip(got, given):
+			days = sensors.FAULTY_SNOW if catalog.find(None, ref=g['ref'])['index'] in sensors.KEEP_SATURATED else sensors.FAULTY
+			assert [tuple(p) for p in out] == ([sensors.FAULTY_FLAG] + days[L5]), g
+		got = [v for v, _ in got]
 		assert [g is None for g in got] == [w is None for w in want]
 		assert [g for g in got if g is not None] == pytest.approx([w for w in want if w is not None])
 
@@ -239,16 +269,12 @@ def test_the_snow_days_of_a_step(monkeypatch):
 
 @pytest.mark.ee
 @pytest.mark.skipif(not os.environ.get('EE_PROJECT'), reason='EE_PROJECT not set')
-def test_the_scene_of_monfrague():
-	"""In Earth Engine: over a part of Monfragüe, all clear for QA_PIXEL that day, almost nothing is left."""
-	import ee
+def test_the_spring_of_2002_in_monfrague():
+	"""In Earth Engine: no pixel of the scene is left, and the NDVI of that spring is that of Landsat 7 (0.415 before)."""
 	from monitoreo import services
 	services.init()
+	region = {'bbox': [-6.05, 39.78, -5.90, 39.88]}
 
-	def pixels(index, box, day, after, quality=None):
-		region = ee.Geometry.Rectangle(box)
-		col = sensors.collection(catalog.find(index, 'Landsat'), region, day, after, quality)
-		return col.count().unmask(0).reduceRegion(ee.Reducer.mean(), region, 120).getInfo()['value']
-	box = [-6.05, 39.78, -5.90, 39.88]
-	assert pixels('NDVI', box, '2002-04-05', '2002-04-06', {'water': False}) < 0.05
-	assert pixels('LST', box, '2002-04-05', '2002-04-06', {'water': False}) < 0.25
+	def ndvi(start, end):
+		return services.time_series(region, 'NDVI', 'Landsat', start, end, step='annual', scale=120)['rows'][0]['value']
+	assert ndvi('2002-03-01', '2002-05-31') > 0.45  # 0.415 over the park before

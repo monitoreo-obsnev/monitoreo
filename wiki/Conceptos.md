@@ -484,8 +484,7 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
     de 1500 m**, un píxel en sombra queda sin dato: allí casi nunca hay nieve y el umbral no se pudo comprobar. En
     sombra no se hace caso de la marca de agua: allí marca sombra, no agua.
   - **Nubes**: se quitan los píxeles marcados como nube o con confianza de nube media o alta (bits 3 y 9 de
-    `QA_PIXEL`), y las nubes no detectadas cuyas bandas visibles están saturadas (ver [Filtros por píxel](#filtros-por-píxel)); las
-    sombras de las nubes no se quitan. Solo se usan las escenas con menos de un 80 % de nubes.
+    `QA_PIXEL`); las sombras de las nubes no se quitan. Solo se usan las escenas con menos de un 80 % de nubes.
   - **Con MODIS** (Terra MOD10A1 desde 2000, Aqua MYD10A1 desde julio de 2002; 500 m, una imagen al día), del producto
     diario de nieve: nieve si `NDSI_Snow_Cover` ≥ 35 (un NDSI de 0,35, el mismo umbral) y sin nieve de 0 a 34; las
     nubes, el agua, la noche y los demás valores de relleno (200 a 255) quedan sin dato. No tiene regla de sombra: su
@@ -2276,22 +2275,28 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   imágenes de los dos grupos no cuentan para el aviso, así que tiene menos que comparar. Los mapas no tienen este aviso, porque no
   calculan la cobertura de cada paso.
 - **Píxeles saturados** (Landsat, siempre): sobre una superficie muy brillante un detector llega a su máximo y su valor deja de ser el
-  de la superficie. Pasa sobre todo en Landsat 5 y 7, cuyos detectores son de 8 bits, y la banda `QA_RADSAT` del producto lo
-  dice, banda a banda. La banda de calidad de las nubes, `QA_PIXEL`, no lo dice, y da por despejadas algunas nubes espesas. Por ejemplo,
-  el 5 de abril de 2002 dice que todo Monfragüe está despejado, con un NDVI de −0,16: el NDVI medio de esa primavera era 0,415
-  (0,54 sin ellas). MonitorEO quita:
-  - **las nubes no detectadas**, con el filtro de nubes y en todas las variables: una banda visible saturada, brillante en el verde y el
-    infrarrojo cercano (una media mayor que 0,55) y sin el NDSI de la nieve (menor que 0,35). La nieve también satura las bandas visibles,
-    pero es oscura en el infrarrojo de onda corta, y las nubes no ([Dozier, 1989](https://doi.org/10.1016/0034-4257(89)90101-6)), así
-    que se conserva;
-  - **los valores sin sentido**, sean cuales sean los filtros: una banda de la fórmula saturada o con una reflectancia mayor que 1. No en
-    el NDSI, la SCF, el SCD, el SMOD ni el albedo, donde los píxeles saturados son la propia nieve: por encima de 2000 m en Sierra
-    Nevada bajaría el albedo medio de los inviernos de 0,66 a 0,31.
-
-  El valor 0,55 es de MonitorEO, elegido con seis escenas nubosas de España y los invernaderos de El Ejido, cuyo plástico también satura la
-  banda azul; no se ha validado en otros sitios. Tiene un coste en las superficies tan brillantes como las nubes (invernaderos, arena clara, sal),
-  que pierden algunas de sus observaciones de Landsat 5 y 7, y no ve las nubes finas ni las que no saturan. El `README` de los
-  resultados lo dice entre los píxeles descartados.
+  de la superficie ([Karnieli et al., 2004](https://doi.org/10.1016/j.jag.2004.04.001)). Pasa sobre todo en Landsat 5 y 7, cuyos
+  detectores son de 8 bits, y la banda `QA_RADSAT` del producto lo dice, banda a banda. MonitorEO quita, sean cuales sean los filtros,
+  los píxeles con una banda de la fórmula saturada o con una reflectancia mayor que 1. No lo hace en el NDSI, la SCF, el SCD, el SMOD ni el
+  albedo, donde los píxeles saturados son la propia nieve: por encima de 2000 m en Sierra Nevada bajaría el albedo medio de los inviernos
+  de 0,66 a 0,31. A cambio, el albedo de Landsat 5 y 7 sobre superficies muy brillantes (nieve, yeso, plástico) puede ser demasiado
+  alto, incluso mayor que 1. Quitar píxeles brillantes tampoco es neutro: donde el suelo satura a menudo, como en las dunas de yeso o los
+  invernaderos, quedan las fechas y los píxeles menos brillantes.
+- **Escenas defectuosas de Landsat 5** (siempre): del **21 de agosto al 18 de octubre de 2001** y del **29 de enero al 30 de abril de
+  2002**, el obturador de calibración de Landsat 5 iba a menudo desacompasado con su espejo y se ve en las imágenes de todo el mundo: dos
+  franjas anchas de rayas oscuras, en todas las bandas
+  ([USGS](https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)). La banda térmica da temperaturas de −100 u 80 ºC, y
+  la máscara de nubes, que la usa ([Zhu y Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028)), también falla: el 5 de abril de 2002
+  una nube cubría todo Monfragüe y `QA_PIXEL` lo daba por despejado. Por eso no se usan las escenas de Landsat 5 de esos dos periodos ni
+  las que USGS marca (`SENSOR_ANOMALIES` = `SHUTTER_INTRUSION`); quedan las de Landsat 7, así que hay menos imágenes esos meses.
+  - En el **NDSI, la SCF, el SCD, el SMOD y el albedo**, que necesitan todas las fechas posibles, solo se quitan las marcadas y las del 5 de
+    abril de 2002: en Sierra Nevada el último día de nieve de 2002 es así el 117, y sería el 76 sin los dos periodos (114 con MODIS).
+    Alguna de sus escenas de esos meses puede tener las rayas: mira esos años con cautela.
+  - **Cómo se han fechado**: USGS marca solo escenas de marzo a mayo de 2002. MonitorEO comparó la temperatura de hasta 20 escenas al día de todo
+    el mundo, con menos de un 10 % de nubes, con la de ERA5-Land: fallaba el 28 % en el primer periodo y el 54 % en el segundo, frente al
+    0,3 % en Landsat 7. Se pierden, por tanto, también escenas buenas.
+  - **Lo que no cubre**: días sueltos de mayo de 2001 a enero de 2002 (el peor, el 19 de noviembre), en torno a un 6 % de las escenas de julio y
+    principios de agosto de 2001, un 3 % de las de 1992 y un 6 % de las de la primavera de 1984. Comprueba los valores extremos de Landsat 5 de esas fechas.
 - **Nieve por su NDSI** (`snow_ndsi`, desactivado por defecto): con el filtro de nieve activado, cada imagen de
   Sentinel-2 y Landsat pierde además los píxeles cuyo NDSI (verde e infrarrojo de onda corta,
   [Hall et al., 1995](https://doi.org/10.1016/0034-4257(95)00137-P)) es ese número o más, p. ej. 0,4: los restos y
