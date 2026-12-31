@@ -2910,8 +2910,8 @@ the test of every trend (table, map, GeoTIFF and areas by trend class):
 
 ### Trends by zones: does the trend depend on the elevation?
 
-A trend that is significant below 2400 m and not above **does not show** that only the lower areas change: a p-value of 0.04
-and another of 0.19 can come from the same slope with a little more noise ("the difference between *significant* and *not
+A trend that is significant below 2400 m and not above **does not show** that only the lower areas change: a p-value of 0.03
+and another of 0.09 can come from the same slope with a little more noise ("the difference between *significant* and *not
 significant* is not itself statistically significant", [Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)).
 In 4,000 simulations of three zones with **the same** trend over 26 years, some zones were significant and others not in 25
 to 73 % of the cases. What answers the question is the trend of the **difference** between the zones.
@@ -2946,23 +2946,27 @@ How it is computed:
 5. With `deseasonalize`, the difference of a year is that of the months with a value in both zones: a month that only one of
    them has does not look like a difference.
 
-**An example.** The snow season of the Aigüestortes National Park (WDPA 196014) with MODIS, October to June, 2000-2001 to
-2025-2026 (`SMOD`, the melt-out day, in the bands below 2000 m, 2000 to 2400 m and above):
+**An example.** The snow season of the Aigüestortes National Park (WDPA 196014) with MODIS, October to May, 2000-2001 to
+2025-2026 (`SCD`, the days with snow, in the bands below 2000 m, 2000 to 2400 m and above):
 
 | Zone | Sen's slope (days/year) | p |
 |---|---|---|
-| below 2000 m | −0.72 | 0.031 |
-| 2000 to 2400 m | −0.65 | 0.038 |
-| 2400 m or more | −0.44 | 0.19 |
+| below 2000 m | −1.23 | 0.034 |
+| 2000 to 2400 m | −1.31 | 0.028 |
+| 2400 m or more | −0.74 | 0.086 |
 
 | Difference | p | corrected p (Holm) |
 |---|---|---|
-| below 2000 m − 2000 to 2400 m | 0.76 | 0.76 |
-| below 2000 m − 2400 m or more | 0.15 | 0.29 |
-| 2000 to 2400 m − 2400 m or more | 0.022 | 0.066 |
+| below 2000 m − 2000 to 2400 m | 0.57 | 1.0 |
+| below 2000 m − 2400 m or more | 0.86 | 1.0 |
+| 2000 to 2400 m − 2400 m or more | 0.31 | 0.93 |
 
-Reading only the first table, the melt-out would be earlier "only below 2400 m". The second one does not show that the zones
-differ: the data are compatible with an earlier melt-out in the whole park.
+Reading only the first table, the snow season would be shorter "only below 2400 m". The second one does not show that the
+zones differ: the data are compatible with a shorter season in the whole park.
+
+Check that the answer does not hang on one year or on the dates of the season. With the melt-out day (`SMOD`) from October to
+June, the corrected p of 2000 to 2400 m against 2400 m or more is 0.066 with the 26 seasons, 0.043 without the last one and
+0.37 with a season until July: a result like that is not a finding. The season must also end after the melt of every zone.
 
 **How to read it**
 

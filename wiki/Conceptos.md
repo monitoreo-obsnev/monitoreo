@@ -2961,7 +2961,7 @@ clase de tendencia):
 ### Tendencias por zonas: ¿depende la tendencia de la altitud?
 
 Que una tendencia sea significativa por debajo de 2400 m y no por encima **no demuestra** que solo cambien las zonas bajas: un
-p-valor de 0,04 y otro de 0,19 pueden venir de la misma pendiente con un poco más de ruido («la diferencia entre
+p-valor de 0,03 y otro de 0,09 pueden venir de la misma pendiente con un poco más de ruido («la diferencia entre
 *significativo* y *no significativo* no es en sí misma estadísticamente significativa», [Gelman y Stern,
 2006](https://doi.org/10.1198/000313006X152649)). En 4000 simulaciones de tres zonas con **la misma** tendencia durante 26
 años, unas zonas salieron significativas y otras no en el 25 a 73 % de los casos. Lo que responde a la pregunta es la
@@ -2998,23 +2998,28 @@ Cómo se calcula:
 5. Con `deseasonalize`, la diferencia de un año es la de los meses con valor en las dos zonas: un mes que solo tiene una de
    ellas no parece una diferencia.
 
-**Un ejemplo.** La temporada de nieve del Parque Nacional de Aigüestortes (WDPA 196014) con MODIS, de octubre a junio, de
-2000-2001 a 2025-2026 (`SMOD`, el día de fusión, en las franjas por debajo de 2000 m, de 2000 a 2400 m y por encima):
+**Un ejemplo.** La temporada de nieve del Parque Nacional de Aigüestortes (WDPA 196014) con MODIS, de octubre a mayo, de
+2000-2001 a 2025-2026 (`SCD`, los días con nieve, en las franjas por debajo de 2000 m, de 2000 a 2400 m y por encima):
 
 | Zona | Pendiente de Sen (días/año) | p |
 |---|---|---|
-| menos de 2000 m | −0,72 | 0,031 |
-| 2000 a 2400 m | −0,65 | 0,038 |
-| 2400 m o más | −0,44 | 0,19 |
+| menos de 2000 m | −1,23 | 0,034 |
+| 2000 a 2400 m | −1,31 | 0,028 |
+| 2400 m o más | −0,74 | 0,086 |
 
 | Diferencia | p | p corregida (Holm) |
 |---|---|---|
-| menos de 2000 m − 2000 a 2400 m | 0,76 | 0,76 |
-| menos de 2000 m − 2400 m o más | 0,15 | 0,29 |
-| 2000 a 2400 m − 2400 m o más | 0,022 | 0,066 |
+| menos de 2000 m − 2000 a 2400 m | 0,57 | 1,0 |
+| menos de 2000 m − 2400 m o más | 0,86 | 1,0 |
+| 2000 a 2400 m − 2400 m o más | 0,31 | 0,93 |
 
-Leyendo solo la primera tabla, la fusión se adelantaría «solo por debajo de 2400 m». La segunda no demuestra que las zonas
-sean distintas: los datos son compatibles con un adelanto de la fusión en todo el parque.
+Leyendo solo la primera tabla, la temporada de nieve se acortaría «solo por debajo de 2400 m». La segunda no demuestra que las
+zonas sean distintas: los datos son compatibles con una temporada más corta en todo el parque.
+
+Comprueba que la respuesta no depende de un año ni de las fechas de la temporada. Con el día de fusión (`SMOD`) de octubre a
+junio, la p corregida de 2000 a 2400 m frente a 2400 m o más es 0,066 con las 26 temporadas, 0,043 sin la última y 0,37 con una
+temporada hasta julio: un resultado así no es un hallazgo. La temporada debe acabar, además, después de la fusión en todas las
+zonas.
 
 **Cómo leerlo**
 
