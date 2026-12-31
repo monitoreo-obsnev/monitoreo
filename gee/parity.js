@@ -130,9 +130,16 @@ var CASES = {
 					if (e2) return done(e2);
 					a.forEach(function (r) { r.period = 'reference'; });
 					b.forEach(function (r) { r.period = 'other'; });
-					var both = mo.seenInPart(mo.withMetric(mo.bothPeriods(ref, other), c.metric), a.concat(b), sa.concat(sb),
-						c.step, null, c.stat, true).rows;
-					done(null, {profile: mo.profile(both.slice(0, a.length), both.slice(a.length))});
+					var spec = mo.bothPeriods(ref, other), rows = a.concat(b), steps = sa.concat(sb), noted = mo.noNotes();
+					// as the app (ui.js compareSeries): the filter of the lowest step of both
+					mo.withLowest(spec, c.metric, rows, steps, {}, regions, g.scale, g.crs, g.area, function () {
+						mo.withNotes(noted, function () {
+							var both = mo.seenInPart(mo.withMetric(spec, c.metric), rows, steps, c.step, null, c.stat, true).rows;
+							var out = {profile: mo.profile(both.slice(0, a.length), both.slice(a.length))};
+							if (c.warned) out.warnings = noted.warnings;
+							done(null, out);
+						});
+					});
 				}, g.area, c.common ? ref : null);
 			}, g.area, c.common ? ref : null);
 		});
@@ -158,7 +165,7 @@ var CASES = {
 							return {region: p.region, step: p.step, label: p.label, coverage: p.coverage, left_out: p.left_out};
 						}), warnings: noted.warnings});
 					});
-				}, null, null, true, g.area, common);
+				}, null, null, true, g.area, common, {left: [], least: c.min_coverage});
 			});
 		});
 	},

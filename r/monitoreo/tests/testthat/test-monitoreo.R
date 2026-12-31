@@ -1033,6 +1033,47 @@ test_that("the dates of the data: the warnings of the period as R warnings, its 
   expect_equal(ggplot2::get_labs(mo_plot(ts))$caption, paste("Data:", src))
 })
 
+test_that("the chart of a series fits in 7 x 4 inches, with hollow points in the steps that the warning names", {
+  # the summers of the lava of La Palma of 2021: from 2022 the water filter takes a part of it (issue 555)
+  long <- paste("LST (Landsat) without snow, clouds and aerosols, season 06-01 to 09-30 | annual mean, spatial mean,",
+                "2018-06-01 / 2026-09-30")
+  src <- paste0("LANDSAT/LC0", 5:9, "/C02/T1_L2 (USGS Landsat ", 5:9, " Level 2, Collection 2, Tier 1)", collapse = ", ")
+  ts <- data.frame(region = "Lava", date = as.Date(paste0(2020:2024, "-06-01")), value = c(43, 44, 47, 49, 48),
+                   coverage = c(1, 1, .38, .54, 1), n_images = 6L, low_coverage = c(NA, NA, 1L, 1L, NA),
+                   partial = c(NA, NA, NA, NA, 1L))
+  attr(ts, "title") <- long
+  attr(ts, "data_source") <- src
+  expect_equal(monitoreo:::is_low(ts), c(FALSE, FALSE, TRUE, TRUE, FALSE))  # 54 % too: the warning names it
+  ts$low_coverage <- NULL  # a table of an older package: only under half of the region
+  expect_equal(monitoreo:::is_low(ts), c(FALSE, FALSE, TRUE, FALSE, FALSE))
+  ts$low_coverage <- c(NA, NA, 1L, 1L, NA)
+  # base graphics
+  base <- mo_plot
+  environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
+  grDevices::pdf(NULL, width = 7, height = 4)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  expect_identical(base(ts), ts)
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(ts)
+  labels <- ggplot2::get_labs(p)
+  for (text in labels[c("title", "caption")]) expect_true(all(nchar(strsplit(text, "\n")[[1]]) <= 90))
+  expect_equal(gsub("\n", " ", labels$title), long)  # nothing is left out
+  expect_match(gsub("\n", " ", labels$caption), src, fixed = TRUE)
+  # each line of both fits in the width of the chart
+  grob <- ggplot2::ggplotGrob(p)
+  for (part in c("title", "caption")) {
+    box <- grob$grobs[[which(grob$layout$name == part)]]
+    expect_lt(grid::convertWidth(grid::grobWidth(box$children[[1]]), "inches", valueOnly = TRUE), 7)
+  }
+  # and the legend has neither: a diamond in the key of a region said that all of it was cut
+  shapes <- vapply(p$layers, function(l) isTRUE(l$aes_params$shape %in% c(21, 23)), logical(1))
+  expect_equal(sum(shapes), 2)
+  expect_true(all(vapply(p$layers[shapes], function(l) identical(l$show.legend, FALSE), logical(1))))
+  # the circles of the low coverage are not the diamonds of the steps cut by the period, and each has its note
+  expect_match(gsub("\n", " ", labels$caption), "80 % of what", fixed = TRUE)
+  expect_match(gsub("\n", " ", labels$caption), "diamond", ignore.case = TRUE)
+})
+
 test_that("Earth Engine in restricted mode: a computation that fails says why with its error, without Earth Engine", {
   # the services of Python (monitoreo.services): Earth Engine warns of its restricted mode while it computes (see
   # services.quota_warning), and the computation fails with too many requests

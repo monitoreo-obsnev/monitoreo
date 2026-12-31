@@ -4125,6 +4125,28 @@ var MonitorEO = (function () {
 			'pixels that it flags as bad: a longer step or another season is safer.' : waterPermanent(s.quality) ? '' :
 			" Or remove only the permanent water: quality {'water': 'permanent'} (command line: --water permanent).");
 	}
+	// coverage._lowest_text: what the warning of the steps FOUND (rows) seen in part adds of the lowest one alone: the filter that
+	// removes most of its region (s.lostSteps, from series). '' without its losses, or when the filters are not what its coverage
+	// depends on
+	function lowestText(s, found, bounds, step, name) {
+		var x = lowestStep(found, name);
+		var lost = x && (s.lostSteps || []).filter(function (l) {
+			return l.name === x[0] && l.day === x[2] && Math.abs(l.lost.seen - x[1]) < 1e-9;
+		})[0];
+		if (!lost || Math.abs(lost.lost.now - x[1]) >= FILTER_LOSS || !removable(s).length) return '';
+		var one = found.every(function (r) { return String(r.date).slice(0, 10) === x[2]; });
+		var text = lostText(s, x[0], lost.lost);
+		return ' In ' + stepLabel(bounds[x[2]][0], bounds[x[2]][1], step, s.season) + (one ? '' : ', the lowest one') + ': ' +
+			text.charAt(0).toLowerCase() + text.slice(1);
+	}
+	// [name, coverage, first day] of the row of ROWS with the smallest coverage above 0 (NAME: a function of the row), or undefined
+	function lowestStep(rows, name) {
+		return rows.filter(function (r) { return r.coverage > 0; }).map(function (r) {
+			return [name(r), r.coverage, String(r.date).slice(0, 10)];
+		}).sort(function (a, b) {
+			return a[1] - b[1] || (a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+		})[0];
+	}
 	function whyLow(s, low) {  // (seen: the coverage of the region in the step of its losses)
 		var x = low.slice().sort(byCoverage)[0], lost = (s.lost || {})[x[0]];
 		return lost && lost.now !== undefined && lost.none !== undefined && Math.abs(lost.seen - x[1]) < 1e-9 && removable(s).length ?
@@ -4161,26 +4183,61 @@ var MonitorEO = (function () {
 	function withLosses(s, covers, least, regions, scale, crs, area, done) {
 		var low = covers.filter(function (x) { return x[1] > 0 && x[1] < least; }).sort(byCoverage)[0];
 		s.lost = null;
+		lossesOf(s, low, regions, scale, crs, area, function (lost) {
+			if (lost) {
+				s.lost = {};
+				s.lost[low[0]] = lost;
+			}
+			done();
+		});
+	}
+	// The losses (filterLosses) of the region of LOW ([name, coverage, steps]), with its coverage (seen), to DONE; null without LOW
+	// or when Earth Engine cannot compute them (coverage._losses)
+	function lossesOf(s, low, regions, scale, crs, area, done) {
 		var days = low ? low[2].reduce(function (n, st) { return n + (date(st[1]) - date(st[0])) / 864e5; }, 0) : 0;
-		if (!days || days > LOSS_DAYS || isStatic(s) || masksAreData(s, s.metric) || !removable(s).length) return done();
+		if (!days || days > LOSS_DAYS || isStatic(s) || masksAreData(s, s.metric) || !removable(s).length) return done(null);
 		var losses;
 		try {
 			losses = withNotes(noNotes(), function () { return filterLosses(s, regions, low[2], scale, crs, area); });  // its warnings are already given
 		} catch (e) {
-			return done();
+			return done(null);
 		}
 		losses.evaluate(function (fc, error) {
+			var found = null;
 			if (!error && fc) {
 				var names = namesOf(fc.features.map(function (f) { return {region: String(f.properties.name), date: ''}; }));
-				s.lost = {};
 				fc.features.forEach(function (f, i) {
 					if (names[i] !== low[0]) return;  // the step is that of this region
-					s.lost[low[0]] = f.properties;
-					s.lost[low[0]].seen = low[1];
+					found = f.properties;
+					found.seen = low[1];
 				});
 			}
-			done();
+			done(found);
 		});
+	}
+	// Puts in s.lostSteps the losses of the lowest step of ROWS (a series of the METRIC of S over STEPS) among those that the warning of seenInPart
+	// names, for lowestText: [{name, day, lost}], and calls DONE. PART: {left: the first days of the steps that lose their value
+	// afterwards (partialSums), least: min_coverage}
+	function withLowest(s, metric, rows, steps, part, regions, scale, crs, area, done) {
+		s.lostSteps = null;
+		var c, names = namesOf(rows), best = {}, left = part.left || [];
+		try {
+			c = checkLeast(part.least);
+		} catch (e) {
+			return done();  // its error comes with the warning
+		}
+		function name(r) { return names[rows.indexOf(r)]; }
+		rows.forEach(function (r, i) { best[names[i]] = Math.max(best[names[i]] || 0, r.coverage || 0); });
+		var low = c[0] === null ? null : lowestStep(rows.filter(function (r, i) {
+			return r.value !== null && r.value !== undefined && r.n_images !== 0 && left.indexOf(String(r.date).slice(0, 10)) < 0 &&
+				r.coverage < c[0] * (c[1] ? best[names[i]] : 1) - 1e-9;
+		}), name);
+		if (!low) return done();
+		lossesOf(withMetric(s, metric), [low[0], low[1], steps.filter(function (st) { return st[0] === low[2]; })], regions, scale, crs, area,
+			function (lost) {
+				if (lost) s.lostSteps = [{name: low[0], day: low[2], lost: lost}];
+				done();
+			});
 	}
 	// withLosses for the ROWS of regionStats of S: the images of its whole period
 	function statsLosses(s, rows, regions, scale, crs, area, done) {
@@ -4218,7 +4275,7 @@ var MonitorEO = (function () {
 
 	// coverage.seen_in_part: {rows, partial}: the steps of the ROWS of a series of the spec S (with coverage) over STEPS of
 	// STEP whose value is that of a part of their region, without their value (LEFT_OUT: the analyses that compare steps)
-	// or with it, and the warning that names them. partial: [{region, step, label, coverage, n_images, left_out}]
+	// or with it and low_coverage (1), and the warning that names them. partial: [{region, step, label, coverage, n_images, left_out}]
 	function seenInPart(s, rows, steps, step, minCoverage, stat, leftOut, today) {
 		var c = checkLeast(minCoverage), least = c[0], byDefault = c[1];
 		function day(r) { return String(r.date).slice(0, 10); }
@@ -4245,17 +4302,20 @@ var MonitorEO = (function () {
 			return empty[day(r)] || (images[day(r)] !== 0 && r.coverage < least * (byDefault ? best[name(r)] : 1) - 1e-9);
 		});
 		var some = found.filter(function (r) { return !none(r.value); });
-		if (some.length) noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name));
+		if (some.length) {
+			noteWarning(partText(s, some, covered, bounds, step, least, byDefault, keep, leftOut, name) +
+				lowestText(s, some, bounds, step, name));
+		}
 		var nothing = masksAreData(s, s.metric, stat) ? [] : found.filter(function (r) {
 			return !r.coverage && none(r.value) && !empty[day(r)];
 		});
 		if (nothing.length) noteWarning(emptyRegionsText(s, nothing, bounds, step, name, every));
 		return {
-			rows: keep ? rows : rows.map(function (r) {
-				if (found.indexOf(r) < 0) return r;
+			rows: rows.map(function (r) {
+				if ((keep ? some : found).indexOf(r) < 0) return r;
 				var o = {};
 				for (var k in r) o[k] = r[k];
-				o.value = null;
+				if (keep) o.low_coverage = 1; else o.value = null;  // kept: its point is hollow
 				return o;
 			}),
 			partial: found.map(function (r) {
@@ -6122,11 +6182,12 @@ var MonitorEO = (function () {
 			'area): compare them with field measurements before using their absolute values';
 	}
 	// timeseries.LOW_COVERAGE and hollow: whether ROW of a series has its value on less than half of the pixels of its
-	// region, whose point the charts draw hollow
+	// region, or is of a step that a warning names because it sees less of it than the others (low_coverage: seenInPart),
+	// whose point the charts draw hollow
 	var LOW_COVERAGE = 0.5;
 	function hollow(row) {
-		return row.value !== null && row.value !== undefined && row.coverage !== null && row.coverage !== undefined &&
-			row.coverage < LOW_COVERAGE;
+		return row.value !== null && row.value !== undefined && (Boolean(row.low_coverage) ||
+			(row.coverage !== null && row.coverage !== undefined && row.coverage < LOW_COVERAGE));
 	}
 	// timeseries.partial: whether the point of ROW is drawn as a hollow diamond, because its total is incomplete (markPartial)
 	function partial(row) { return row.value !== null && row.value !== undefined && Boolean(row.partial); }
@@ -6278,9 +6339,10 @@ var MonitorEO = (function () {
 	// no value in the steps below it (see seriesTable); with COVERAGE, coverage without a minimum. AREA: that of the
 	// biggest region (m²), for the pixels of coarse data (finePixel); with it, a region of few of them notes a warning
 	// (fewPixels; not the series of a click on the map, which gives no area), and so do the steps without data of the
-	// aerosols of MODIS (dustWarning). COMMON: see commonReference
+	// aerosols of MODIS (dustWarning). COMMON: see commonReference. PART: that of withLowest, for the series whose warning of the
+	// steps in part (seenInPart) comes next
 	function series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area,
-		common) {
+		common, part) {
 		onlyMetric(entryOf(s), metric);
 		if (needsFill(s)) {  // quality landsat7 'fill': its steps first, of all the series
 			var mine = NOTES;
@@ -6288,7 +6350,7 @@ var MonitorEO = (function () {
 				if (error) return done(error);
 				try {
 					withNotes(mine, function () {
-						series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area, common);
+						series(s, regions, nRegions, metric, stat, scale, crs, steps, done, progress, minCoverage, coverage, area, common, part);
 					});
 				} catch (e) {
 					done(e.message || String(e));
@@ -6350,7 +6412,10 @@ var MonitorEO = (function () {
 				});
 				return withLosses(s, Object.keys(best).map(function (n) {
 					return [n, best[n][1], steps.filter(function (st) { return st[0] === best[n][2]; })];
-				}), MIN_COVERAGE, regions, scale, crs, area, function () { done(null, rows); });
+				}), MIN_COVERAGE, regions, scale, crs, area, function () {
+					if (!part) return done(null, rows);
+					withLowest(s, metric, rows, steps, part, regions, scale, crs, area, function () { done(null, rows); });
+				});
 			}
 			fetch(blocks[k], 0, function () {
 				count += blocks[k].length;
@@ -8483,7 +8548,7 @@ var MonitorEO = (function () {
 		minYears = minYears || ANOMALY_MIN_YEARS;
 		var pts = rows.map(function (r) {
 			var d = date(String(r.date).slice(0, 10));
-			return [d, r.value, iso(d), r.coverage === undefined ? null : r.coverage];
+			return [d, r.value, iso(d), r.coverage === undefined ? null : r.coverage, r.low_coverage];
 		}).sort(function (a, b) { return a[0] - b[0]; });
 		var first = reference[0], last = reference[1], ref = {}, k;
 		if (step === 'daily') {
@@ -8522,8 +8587,10 @@ var MonitorEO = (function () {
 			var z = finite(p[1]) && st[0] !== null && st[1] > 0 ? (Number(p[1]) - st[0]) / st[1] : null;
 			var inside = p[2] >= first && p[2] <= last;
 			var pv = z !== null && step !== 'daily' ? anomalyPValue(Number(p[1]), values[part], inside) : null;
-			return {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
+			var row = {date: p[2], value: p[1], part: part, reference_mean: st[0], reference_std: st[1], reference_n: st[2],
 				z: z, p_value: pv, in_reference: inside, coverage: p[3]};
+			if (p[4]) row.low_coverage = 1;
+			return row;
 		});
 		var episodes = anomalyEpisodes(out, threshold, step);
 		var neg = episodes.filter(function (e) { return e.sign === 'negative'; });
@@ -9761,6 +9828,7 @@ var MonitorEO = (function () {
 				var cover = lower(a.coverage, c.coverage);
 				if (cover !== null) row.coverage = cover;
 				if (a.partial || c.partial) row.partial = 1;  // the total of one of them is incomplete
+				if (a.low_coverage || c.low_coverage) row.low_coverage = 1;  // a warning names the step of one of them
 				out.push(row);
 			}
 		});
@@ -10520,7 +10588,7 @@ var MonitorEO = (function () {
 		imageDays: imageDays, sumDays: sumDays, withMetric: withMetric, unfiltered: unfiltered, stepImage: stepImage,
 		partialStarts: partialStarts, wholePeriod: wholePeriod,
 		landsatSensors: landsatSensors, unharmonized: unharmonized, sensorsWarning: sensorsWarning, countsOnly: countsOnly,
-		filled: filled, filledSpans: filledSpans, filledWarning: filledWarning, seenInPart: seenInPart, checkLeast: checkLeast,
+		filled: filled, filledSpans: filledSpans, filledWarning: filledWarning, seenInPart: seenInPart, withLowest: withLowest, checkLeast: checkLeast,
 		masksAreData: masksAreData, MIN_COVERAGE: MIN_COVERAGE, LANDSAT7_FILL: LANDSAT7_FILL, commonOf: commonOf, bothPeriods: bothPeriods, anomalyPart: anomalyPart, referenceStart: referenceStart,
 		commonParts: commonParts, checkCommon: checkCommon, commonReference: commonReference,
 		checkMinCoverage: checkMinCoverage, MIN_COVERAGE_DEFAULT: MIN_COVERAGE_DEFAULT,

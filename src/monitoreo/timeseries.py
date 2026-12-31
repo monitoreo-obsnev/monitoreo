@@ -165,14 +165,17 @@ def few_pixels(rows, spec, scale):
 
 
 # A value on fewer of the pixels of the region than this fraction is that of a part of it: the charts draw its point
-# hollow (hollow). A convention, not a test: the half that the help of min_coverage suggests
+# hollow (hollow), as those of the steps that the warning of coverage.seen_in_part names. A convention, not a test: the half
+# that the help of min_coverage suggests
 LOW_COVERAGE = 0.5
 
 
 def hollow(row):
 	"""Whether the point of ROW (of series, with its coverage) is drawn hollow: its value is that of less than
-	LOW_COVERAGE of the pixels of its region."""
-	return row.get('value') is not None and row.get('coverage') is not None and row['coverage'] < LOW_COVERAGE
+	LOW_COVERAGE of the pixels of its region, or its step is one of those that a warning names because they see less of it
+	than the others (low_coverage: coverage.seen_in_part)."""
+	return row.get('value') is not None and (bool(row.get('low_coverage')) or
+	                                         row.get('coverage') is not None and row['coverage'] < LOW_COVERAGE)
 
 
 def partial(row):

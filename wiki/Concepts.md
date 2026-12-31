@@ -2512,7 +2512,15 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
     80 % of what the **best step** of each region sees, with a warning that names them and their coverage. They are
     compared with the best step, not with all the pixels, so that the sea, the water or the shadow, which never have
     data, do not count.
-  - `time_series` keeps them and **only warns**: do not compare their value with the others.
+  - `time_series` keeps them and **only warns**: do not compare their value with the others. Their rows (and the CSV) have
+    `low_coverage` 1, and the charts draw their points hollow.
+  - The warning **names the pixel filter** that removes most of the region in the lowest step, how much of it would have data
+    without that filter and how to turn it off. It is that of the lowest step only (one more request to Earth Engine): the
+    others may have another cause. Over the lava of La Palma of 2021, the summers of 2022 to 2026 keep 34 to 53 % of the
+    pixels of the LST of Landsat, because the water filter takes the dark rock for water (the test of water of
+    [Zhu & Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028), the source of the quality band of Landsat, looks for a low NDVI and a dark near infrared); with
+    `--water permanent`, which removes only the permanent water, they keep them all, and the summer of 2022 goes from 47.5 to
+    49.5 °C (31 December 2026). The warning only counts pixels: whether the filter is right in your region is your decision.
   - `partial_steps`, in the answer, has the list: region, step, coverage, images, satellites and whether it was left out.
   - A step **without any image over the region** is always named, also in the maps of the trend and of the comparison,
     even if the collection has images of other places on those days. With several regions, the warning says which one has
@@ -2546,8 +2554,10 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   more. If there are images, filling (`fill`) is better than correcting.
 - **Hollow points**: the rows (and the CSV) always have the coverage of each step (`coverage`, from 0 to 1), and the
   charts of the series, the days of the year, the trends and the anomalies draw **hollow** the points (or the bars) with
-  data on less than half of the region; it is a convention to look at those steps with care, and in a region with sea or
-  other pixels that never have a value all of them may be hollow.
+  data on less than half of the region, or that the warning of the steps in part names (`low_coverage`: less than 80 % of
+  what their best step sees); it is a convention to look at those steps with care, and in a region with sea or
+  other pixels that never have a value all of them may be hollow. They are **circles**: a hollow **diamond** is another case, a
+  step that the period cuts or with a part of its days or images (`partial`), whatever its coverage.
 - **Results of a small part of the region**: when no step sees more than 80 % of the region, or more than half of it if you
   give a `min_coverage` or 0, the series, trends, comparisons, anomalies and recovery warn with the coverage of the best step,
   and say which pixel filter removes most of the region of the lowest coverage, how much of it would have data without that filter, and how to turn it
@@ -3563,7 +3573,7 @@ the two-sided probability of a value so far from the mean without any change, wi
 (value − mean) / (sd·√(1 + 1/n)). A step inside the reference is part of its own mean and standard deviation, so its
 |z| cannot exceed (n − 1)/√n (1.15 with 3 years: never the threshold of 1.5); its `p_value` leaves it out of the
 reference (n − 1 values, n − 2 degrees of freedom). `in_reference` says whether the step is inside the reference,
-and `coverage`, the part of the region with data: the bars of the steps with less than half are hollow. A
+and `coverage`, the part of the region with data: the bars of the steps with less than half, or that a warning names, are hollow. A
 daily step has no `p_value`: its reference days mix days of the same year and of different years, which are not
 independent.
 

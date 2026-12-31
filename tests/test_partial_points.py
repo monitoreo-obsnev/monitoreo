@@ -174,7 +174,8 @@ def test_the_field_app_keeps_and_draws_them():
 	assert 'mo.markPartial(c.spec, rows, steps, incomplete, false)' in app_function(app, 'computeSeries')
 	chart = app_function(app, 'chartFor')
 	assert "mo.partial(x) ? 'rectRot' : 'circle'" in chart and 'rows.some(mo.partial)' in app_function(app, 'hollowText')
-	assert "',partial'" in app_function(app, 'csvOf')
+	assert "['partial', 'low_coverage'].filter" in app_function(app, 'csvOf')
+	assert 'x.low_coverage ? {low_coverage: 1}' in app_function(app, 'computeSeries')
 
 
 def test_the_hollow_marks_keep_the_colours_of_the_regions():

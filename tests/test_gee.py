@@ -42,6 +42,10 @@ RESERVOIR = {'bbox': [-4.21, 36.845, -4.13, 36.915]}  # the reservoir of La Viñ
 CHLA = {'ref': 17, 'period': ['2003-01-01', '2025-12-31'], 'season': ['02-01', '04-30']}
 
 NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
+LAVA = {'geojson': {'type': 'FeatureCollection', 'features': [{'type': 'Feature', 'properties': {'name': 'Lava 2021'}, 'geometry': {
+	'type': 'Polygon', 'coordinates': [[[-17.873, 28.616], [-17.885, 28.620], [-17.900, 28.618], [-17.912, 28.617], [-17.925, 28.614],
+	                                    [-17.920, 28.605], [-17.905, 28.603], [-17.890, 28.606], [-17.876, 28.610], [-17.873, 28.616]]]}}]}}
+LAVA_LST = {'ref': 14, 'period': ['2018-01-01', '2026-12-31'], 'season': ['06-01', '08-31'], 'metric': 'mean'}
 LSWI = {'ref': 3, 'period': ['2005-01-01', '2013-12-31'], 'season': ['07-01', '08-31'], 'metric': 'median'}
 CASES = {
 	# what measures water, without quality: its filter of water is off, and the Chl-a of Sentinel-2 has data only on water
@@ -280,6 +284,10 @@ CASES = {
 	                             'min_coverage': 0},
 	'seen_in_part_filled': {'kind': 'seen_in_part', 'region': BAZA, 'metric': 'median',
 	                        'spec': dict(LSWI, quality={'landsat7': 'fill'})},
+	# the summers of the lava of La Palma of 2021, whose dark rock the water filter takes for water: the filter that the warning names
+	'seen_in_part_lava': {'kind': 'seen_in_part', 'region': LAVA, 'metric': 'mean', 'spec': LAVA_LST},
+	'compare_lava': {'kind': 'compare', 'region': LAVA, 'step': 'annual', 'metric': 'mean', 'stat': 'mean', 'warned': True,
+	                 'other': ['2023-01-01', '2025-12-31'], 'spec': dict(LAVA_LST, period=['2018-01-01', '2020-12-31'])},
 	# the Julys, not the whole years: 2008 and 2012; and a region without data in a step
 	'trend_map_july_filled': {'kind': 'trend_image', 'region': BAZA, 'step': 'monthly', 'part': 7, 'metric': 'median',
 	                          'spec': dict(LSWI, quality={'landsat7': 'fill'}, season=None)},
@@ -415,6 +423,8 @@ def python(c):
 		                              other_end=c['other'][1], step=c['step'], stat=c['stat'],
 		                              common_pixels=c.get('common', False),
 		                              **dict(_spec_args(s), metric=c['metric']))
+		if c.get('warned'):  # those of the steps in part
+			return {'profile': out['profile'], 'warnings': [w for w in out['warnings'] if ' steps of ' in w]}
 		return {'profile': out['profile']}
 	if c['kind'] == 'burn':
 		out = services.burn_severity(region, 'Sentinel-2', start=start, end=end, other_start=c['after'][0],

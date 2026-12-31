@@ -439,7 +439,8 @@ HELP = {
 		'best step sees, with a warning that names them and their coverage; the time series keeps them, with the warning. '
 		'<b>50%</b> or <b>80% of the region</b>: no value in the steps with valid pixels in less than that part of all '
 		'its pixels, also in the series and its export. <b>Keep every step</b>: none is left out. The table always has the '
-		'coverage of each step, and the chart draws hollow the points under half of it.</p>'
+		'coverage of each step, and the chart draws hollow the points under half of the region and those '
+		'of the steps that the warning names.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'common_pixels':
 		'<p>For the anomalies, the trend table, the comparison of periods and the recovery. Checked, each pixel is taken '

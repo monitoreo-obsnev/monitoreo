@@ -303,11 +303,13 @@ MO.chart = (() => {
 	}
 
 	// Whether the point of the row R of a series is hollow: its value is that of less than half of the pixels of its
-	// region (timeseries.hollow); HOLLOW: what the chart says of them, under it
+	// region, or its step is one of those that a warning names because they see less of it than the others (low_coverage:
+	// timeseries.hollow); HOLLOW: what the chart says of them, under it
 	const LOW_COVERAGE = 0.5;
-	const hollow = (r) => Number.isFinite(r.value) && Number.isFinite(r.coverage) && r.coverage < LOW_COVERAGE;
-	const HOLLOW = L('Hollow points or bars: data on less than 50 % of the region.',
-		'Puntos o barras huecos: datos en menos del 50 % de la región.');
+	const hollow = (r) => Number.isFinite(r.value) &&
+		(Boolean(r.low_coverage) || Number.isFinite(r.coverage) && r.coverage < LOW_COVERAGE);
+	const HOLLOW = L('Hollow points or bars: data on less than 50 % of the region, or than 80 % of what its best step sees.',
+		'Puntos o barras huecos: datos en menos del 50 % de la región, o del 80 % de lo que ve su mejor paso.');
 	// Whether the step of the row R has only a part of its days (timeseries.partial): a hollow diamond, or a hollow bar;
 	// PARTIAL: what the chart says of them, under it
 	const partial = (r) => Number.isFinite(r.value) && Boolean(r.partial);
@@ -448,7 +450,7 @@ MO.chart = (() => {
 	}
 
 	// the standardized anomalies (z) of each step (services.anomalies): a bar each, coloured by its sign, and the
-	// threshold of the episodes (|z| at or above it) as dashed lines; the bars of the steps with data on less than half
+	// threshold of the episodes (|z| at or above it) as dashed lines; the bars of the steps with data on a part
 	// of the region (hollow), without their fill. Their colours: those of the result (colours: a temperature, the
 	// aerosols), or the same for the others
 	function anomaliesSpec(rows, result) {

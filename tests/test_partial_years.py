@@ -63,7 +63,10 @@ def test_the_other_coverages():
 	rows, part, _ = _seen(min_coverage=0.4)
 	assert _values(rows)['2008'] == .0806 and [p['label'] for p in part] == ['2011', '2012']
 	rows, part, text = _seen(left_out=False)  # the time series: only the warning
-	assert rows is ROWS and part[0]['left_out'] is False and 'do not compare it with the others' in text
+	assert part[0]['left_out'] is False and 'do not compare it with the others' in text
+	# only the point of the year named is hollow, whatever its coverage; the rows given stay as they were
+	assert [r['date'][:4] for r in rows if r.get('low_coverage')] == ['2008'] and not any('low_coverage' in r for r in ROWS)
+	assert _values(rows) == _values(ROWS) and [r['date'][:4] for r in rows if timeseries.hollow(r)] == ['2008']
 	with pytest.raises(ValueError, match='from 0 to 1'):
 		_seen(min_coverage=50)
 

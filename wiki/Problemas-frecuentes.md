@@ -134,7 +134,9 @@ anteriores, Landsat (desde 1984) o MODIS (desde 2000). El mensaje da las fechas 
 
 **Un mes tiene un valor raro.** Mira `n_images` y `n_pixels`: con una sola imagen o pocos píxeles válidos (nubes,
 nieve) el valor es poco representativo. Una métrica robusta (`median`) o un paso más largo ayudan. En las gráficas, los
-puntos y las barras **huecos** son los de los pasos con datos en menos de la mitad de la región (`coverage` < 0,5).
+puntos y las barras **huecos** son los de los pasos con datos en menos de la mitad de la región (`coverage` < 0,5), o en
+menos del 80 % de lo que ve el mejor paso (`low_coverage` 1): el aviso del resultado nombra el filtro que más quita en el más
+bajo, y cómo desactivarlo (p. ej. el de agua sobre lava oscura: `--water permanent`).
 
 **El último año de los totales anuales cae.** Seguramente no ha terminado: su suma solo tiene una parte de sus días. Las
 gráficas lo pintan como un rombo hueco (o una barra hueca) con una nota, y el CSV lleva 1 en su columna `partial`. No lo
