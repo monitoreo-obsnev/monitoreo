@@ -616,6 +616,11 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 lambda m: f"{m['v']} de {m['s']} solo está calibrada para las pequeñas lagunas de alta montaña de Sierra Nevada (España): en "
 	           'otros sitios sus valores no son clorofila. En el mar, usa Chl-a (Modis); en otros lagos, embalses y lagunas, '
 	           'NDCI (Sentinel-2), un índice y no una concentración.'),
+	(r'Over a region with water and land, the (?P<stat>mean|median) NDWI depends on both: .+',
+	 lambda m: f"En una región con agua y tierra, la {'media' if m['stat'] == 'mean' else 'mediana'} del NDWI depende de las dos: "
+	           'también cambia con la tierra que rodea el agua, así que no dice cuánta agua hay. Para las hectáreas de agua de cada '
+	           'periodo, usa la superficie por clase (Area by class, area_by_class; línea de comandos: areas) con el corte 0 '
+	           '(agua: un NDWI de 0 o más).'),
 	(r'(?P<v>.+?) of (?P<s>.+?) has no data over the open sea: .+ Over a sea, use (?P<m>.+)\.',
 	 lambda m: f"{m['v']} de {m['s']} no tiene datos sobre el mar abierto: sus datos son de la tierra (Sentinel-2 y Landsat solo "
 	           f"ven las aguas costeras). Sobre un mar, usa {m['m']}."),

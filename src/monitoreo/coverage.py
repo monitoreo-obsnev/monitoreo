@@ -122,6 +122,11 @@ class ValidAreaWarning(DataDatesWarning):
 	services.valid_area_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
 
 
+class OpenWaterMeanWarning(DataDatesWarning):
+	"""The values of a region are the mean or the median of the open-water NDWI, which is not the surface of its water (see
+	open_water_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class AnomalyReferenceWarning(DataDatesWarning):
 	"""The reference of the standardized anomalies is short, or bounds the z of its own steps (see
 	anomalies.warnings_of): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
@@ -526,6 +531,27 @@ def _warn(message, category=DataDatesWarning):
 	if notes is None or notes.warn(message):  # once in a call
 		warnings.warn(message, category, stacklevel=2)
 	return message
+
+
+# The mean of the open-water NDWI ------------------------------------------------------------------------------------
+
+REGION_STATS = {'mean': 'mean', 'median': 'median', 'p50': 'median'}  # the statistics of a region that depend on its water and its land
+NOT_VALUES = ('std', 'cv', 'count')  # the metrics of a step whose values are not those of the variable
+
+
+def open_water_warning(entry, stat='mean', metric=None):
+	"""The warning that the statistic STAT of the pixels of a region (the mean or the median) of the variable of the catalog
+	ENTRY, with METRIC in each step, is not the surface of its water, when it is the open-water NDWI (sensors.dark_water: Sentinel-2 and Landsat; that
+	of MODIS is of the vegetation); else None. The mean of a region with a fraction f of water is f W + (1 - f) L, with W
+	and L the means of its water and of its land: it changes with f, but also with the turbidity and the depth of the water
+	(W) and with the vegetation and the moisture of the land (L)."""
+	from . import sensors
+	stat = REGION_STATS.get(str(stat or 'mean').strip().lower())
+	if not entry or not sensors.dark_water(entry) or not stat or str(metric).strip().lower() in NOT_VALUES:
+		return None
+	return (f'Over a region with water and land, the {stat} NDWI depends on both: it also changes with the land around the water, so '
+	        'it does not say how much water there is. For the hectares of water of each period, use Area by class '
+	        '(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).')
 
 
 # The hour of the satellites of MODIS --------------------------------------------------------------------------------
