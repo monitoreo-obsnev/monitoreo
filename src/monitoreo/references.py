@@ -389,7 +389,7 @@ def _uses_cv(tool, args, recipe=None):
 
 
 def _test_methods(test):
-	"""The references of the trends with the trend test TEST ('mk', 'hamed-rao' or 'tfpw'; see monitoreo.trends)."""
+	"""The references of the trends with the trend test TEST ('mk', 'mk-ar1', 'hamed-rao' or 'tfpw'; see monitoreo.trends)."""
 	test = str(test or 'mk').lower()
 	return _methods('trends') + (_methods(f'trends_{test}') if test != 'mk' else [])
 

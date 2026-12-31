@@ -534,7 +534,7 @@ interannual "cv") or over the region (stat of time_series, stats of region_stats
 stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in %, only \
 for positive variables with a true zero (not °C): say so. Trend over the \
 years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
-"hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation of the yearly values; \
+"mk-ar1" if asked to correct for autocorrelation (p_ar1 of every table: say it if it is not significant); \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
@@ -1692,6 +1692,9 @@ def key_figures(item, lang='en'):
 		word = ('significativa' if yes else 'no significativa') if es else ('significant' if yes else 'not significant')
 		text = (f"{slope} {change}{per_year}, "
 		        f"{p_text(r['p_value'])}{test}, {word} {'al' if es else 'at'} {number(alpha, 'g')}")
+		if yes and (r.get('p_ar1') or 0) >= alpha:  # it rests on taking the years as independent (trends.ar1_warning)
+			text += (', pero no si cada año depende del anterior (MK-AR1, ' if es else ', but not if each year depends on the one before (MK-AR1, '
+			         ) + p_text(r['p_ar1']) + ')'
 		if r.get('n'):
 			crosses = composite.crosses_year(season)  # «2000-01 to 2024-25, 25 seasons»
 			years = [composite.year_name(r[k], season) for k in ('first_year', 'last_year')] \

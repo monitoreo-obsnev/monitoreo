@@ -210,9 +210,9 @@ LABELS = {
 	'Impact (MAD)': 'Impacto (MAD)', 'DIT (years)': 'DIT (años)', 'RRT (years)': 'RRT (años)',
 	'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)', 'Step of the year': 'Paso del año',
 	'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años', "Sen's slope": 'Pendiente de Sen',
-	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
+	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'p-value (MK-AR1)': 'Valor p (MK-AR1)', 'φ': 'φ', 'Significant': 'Significativa',
 	'Other zone': 'Otra zona', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
-	'Holm-corrected p-value': 'Valor p corregido de Holm', 'Significant difference': 'Diferencia significativa',
+	'Holm-corrected p-value': 'Valor p corregido de Holm', 'Holm-corrected p-value (MK-AR1)': 'Valor p corregido de Holm (MK-AR1)', 'Significant difference': 'Diferencia significativa',
 	'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
 	'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
 	'Std. dev. between years (other)': 'Desv. típica entre años (otro)',
@@ -496,6 +496,9 @@ RULES = {
 		(r' under random points of the region', ' en puntos aleatorios de la región'),
 		(r' have fewer and are left out$', ' tienen menos y quedan fuera')],
 	'Trend test': [
+		(r'corrected for the first-order autocorrelation of the years', 'corregida por la autocorrelación de primer orden de los años'),
+		(r': its Z divided .*$', ': su Z dividida por la raíz cuadrada de n/n*, de la autocorrelación de retardo 1 de los valores anuales sin su '
+		 'tendencia'),
 		(r'modified by Hamed and Rao \(1998\)', 'modificada por Hamed y Rao (1998)'),
 		(r'with trend-free pre-whitening \(Yue et al\. 2002\)', 'con preblanqueo sin tendencia (Yue et al. 2002)'),
 		(r': the variance of S corrected .*$', ': la varianza de S corregida por la autocorrelación de los rangos de los valores anuales sin su '

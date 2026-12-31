@@ -350,7 +350,10 @@ def test_the_panel_computes_the_anomalies_the_years_from_their_months_and_the_re
 	         for r in monthly if r['value'] is not None]
 	trend, = trends.trend_rows(trends.deseasonalized_years(parts), 'annual', 2015)
 	table = out['trends']
-	assert table[1][1] == trend['n'] and float(table[1][6]) == pytest.approx(trend['slope'], rel=5e-3)  # 3 digits
+	row = dict(zip(table[0], table[1]))
+	slope, = [v for k, v in row.items() if k.startswith('Sen (')]
+	assert table[1][1] == trend['n'] and float(slope) == pytest.approx(trend['slope'], rel=5e-3)  # 3 digits
+	assert float(row['p (MK-AR1)']) == pytest.approx(trend['p_ar1'], abs=6e-4) and float(row['φ']) == pytest.approx(trend['phi'], abs=6e-3)
 	assert out['stats'][0][:4] == ['Region', 'mean', 'std', 'cv'] and out['stats'][1][0] == 'Map view'
 	assert out['spanish'] == [True, True]
 

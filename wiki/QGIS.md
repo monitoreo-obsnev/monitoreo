@@ -410,9 +410,13 @@ pendiente de Sen por año y valor inicial.
 
 En el ejemplo, el EVI sube en casi todos los meses, pero solo de forma significativa en agosto y septiembre.
 
-**Test**: `Mann-Kendall`, o corregido por la autocorrelación de los valores anuales, `Hamed-Rao (autocorrelation)` o
-`TFPW (pre-whitening)` (la tabla añade entonces n/n\* o r1); para la tabla, el mapa y **Compute the areas** de la
-tendencia. Ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw).
+La tabla da además **p (MK-AR1)**, el valor p corregido si cada año depende del anterior, y **φ (MK-AR1)**, cuánto depende (de 0 a
+0,99); un aviso dice qué tendencias dejan de ser significativas.
+
+**Test**: `Mann-Kendall`, o corregido por la autocorrelación de los valores anuales, `MK-AR1 (dependent years)` (el
+recomendado), `Hamed-Rao (autocorrelation)` o `TFPW (pre-whitening)`, que con pocos años dan más tendencias falsas (la tabla
+añade n/n\* o r1); para la tabla, el mapa y **Compute the areas** de la
+tendencia. Ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw).
 
 **Trend map**: elige la **Part of the year of the map** (un mes, un bloque de 16 días o el año), marca si quieres
 **only pixels with a significant trend (p < 0.05)**, u **or significant with FDR q =** (0,1

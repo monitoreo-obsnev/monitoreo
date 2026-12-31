@@ -6541,7 +6541,10 @@ var MonitorEO = (function () {
 	var OUTPUTS = ['slope', 'tau', 'z', 'p_value', 'intercept', 'n'];
 	var MIN_YEARS = 2;
 	var MIN_YEARS_MAP = 8;  // trends.MIN_YEARS_MAP: those of each pixel of a map (defaultMinYears)
-	var TREND_TESTS = ['mk', 'hamed-rao', 'tfpw'];  // trends.TESTS
+	var TREND_TESTS = ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'];  // trends.TESTS
+	var AR1_YEARS = 8, AR1_MAX = 0.99, AR1_HIGH = 0.6;  // trends.AR1_YEARS, AR1_MAX, AR1_HIGH (mk-ar1)
+	var TEST_SHORT = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};  // trends.TEST_SHORT
+	var LIBERAL = {mk: 13, 'mk-ar1': 6, 'hamed-rao': 16, tfpw: 14};  // trends.LIBERAL
 	var Z_LAG = 1.96, TIE = 1e-6;
 	var MONTHS = {
 		es: ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre',
@@ -6845,6 +6848,27 @@ var MonitorEO = (function () {
 		return ratio.where(ratio.lte(0).or(n.lt(3)), 1);
 	}
 
+	// trends._ar1_image
+	function ar1Image(series, slope, n, first) {
+		var d = detrendImages(series, slope, first), years = yearsOf(d);
+		var mean = sumImages(years.map(function (t) { return d[t]; })).divide(n);
+		var den = sumImages(years.map(function (t) { return d[t].subtract(mean).pow(2); }));
+		var top = ee.ImageCollection.fromImages(years.map(function (t) { return series[t].abs().rename('value'); })).max();
+		var pairs = sumImages(years.filter(function (t) { return d[t + 1]; }).map(function (t) {
+			return d[t].mask().and(d[t + 1].mask());
+		}));
+		var r = lagRImage(d, 1, mean, den).multiply(n.subtract(1)).divide(pairs.max(1));
+		r = r.where(den.lte(top.multiply(TIE).pow(2).multiply(n)), 0);  // all on the line: what is left is rounding
+		var phi = r.multiply(n).add(2).divide(n.subtract(4).max(1)).max(0).min(AR1_MAX);
+		var total = ee.Image.constant(0).toDouble(), power = ee.Image.constant(1).toDouble();
+		for (var k = 1; k < years.length - 2; k++) {
+			power = power.multiply(phi);
+			total = total.add(n.subtract(k).multiply(n.subtract(k + 1)).multiply(n.subtract(k + 2)).multiply(n.gte(k + 3))
+				.multiply(power.divide(2).asin()));
+		}
+		return total.multiply(12 / Math.PI).divide(n.multiply(n.subtract(1)).multiply(n.subtract(2))).add(1);
+	}
+
 	// trends._tfpw_images
 	function tfpwImages(series, slope, n, first) {
 		var d = detrendImages(series, slope, first), years = yearsOf(d);
@@ -6952,6 +6976,11 @@ var MonitorEO = (function () {
 	function trendImage(s, region, step, part, metric, minYears, test, deseasonalize) {
 		test = checkTest(test);
 		checkDeseasonalize(deseasonalize, step);
+		var years = trendYears(s, step, part, null, deseasonalize);
+		if (test === 'mk-ar1' && years < AR1_YEARS) {
+			throw new Error('the test mk-ar1 needs ' + AR1_YEARS + ' years with data, and the period has ' + years +
+				': use the test mk or a longer period');
+		}
 		var images = deseasonalize ? deseasonalizedImages(s, region, metric) :
 			yearlyImages(s, region, step, part, metric);
 		var col = withYears(images);
@@ -6981,6 +7010,9 @@ var MonitorEO = (function () {
 			if (test === 'hamed-rao') {
 				z = z.divide(hamedRaoImage(series, slope, n, y0).sqrt()).updateMask(n.gte(3));
 				tau = tau.updateMask(n.gte(3));
+			} else if (test === 'mk-ar1') {
+				z = z.divide(ar1Image(series, slope, n, y0).sqrt()).updateMask(n.gte(AR1_YEARS));
+				tau = tau.updateMask(n.gte(AR1_YEARS));
 			}
 		}
 		var p = ee.Image.constant(1).subtract(z.abs().divide(Math.sqrt(2)).erf());
@@ -7474,6 +7506,84 @@ var MonitorEO = (function () {
 		return ratio > 0 ? ratio : 1;
 	}
 
+	// trends.ar1_ratio
+	function ar1Ratio(n, phi) {
+		var total = 0;
+		for (var k = 1; k < n - 2; k++) total += (n - k) * (n - k - 1) * (n - k - 2) * Math.asin(Math.pow(phi, k) / 2);
+		return 1 + 12 / Math.PI * total / (n * (n - 1) * (n - 2));
+	}
+
+	// trends.ar1_test (with trends.ar1_phi): {z, p_value, n_ratio, phi}
+	function ar1Test(years, values, slope) {
+		var pts = sortedPoints(years, values), n = pts.length, d = {}, m = 0, den = 0, pairs = 0, top = 0;
+		if (n < AR1_YEARS) return {z: null, p_value: null, n_ratio: null, phi: null};
+		pts.forEach(function (p) {
+			d[p[0]] = p[1] - slope * (p[0] - pts[0][0]);
+			top = Math.max(top, Math.abs(p[1]));
+		});
+		pts.forEach(function (p) {
+			m += d[p[0]] / n;
+			if (d[p[0] + 1] !== undefined) pairs += 1;
+		});
+		pts.forEach(function (p) { den += Math.pow(d[p[0]] - m, 2); });
+		var flat = den <= n * Math.pow(TIE * top, 2);
+		var r = flat || !pairs ? 0 : lagR(d, 1) * (n - 1) / pairs;
+		var phi = Math.min(Math.max((n * r + 2) / (n - 4), 0), AR1_MAX), ratio = ar1Ratio(n, phi);
+		var z = mannKendall(years, values)[2] / Math.sqrt(ratio);
+		return {z: z, p_value: erfc(Math.abs(z) / Math.SQRT2), n_ratio: ratio, phi: phi};
+	}
+
+	// trends.test_warning (in Spanish, as monitoreo.warnings_es): that of Hamed-Rao and TFPW, or null
+	function testWarning(test, lang) {
+		test = checkTest(test);
+		if (test !== 'hamed-rao' && test !== 'tfpw') return null;
+		var name = TEST_SHORT[test], p = LIBERAL[test];
+		return lang === 'es' ? name + ' encuentra más tendencias falsas que Mann-Kendall en series tan cortas como las de los ' +
+			'satélites: en simulaciones de 26 años que dependen del anterior (phi 0,3), un ' + p + ' % en vez de un 5 % (Mann-Kendall, un ' +
+			LIBERAL.mk + ' %; MK-AR1, un ' + LIBERAL['mk-ar1'] + ' %). Mejor la prueba mk-ar1' :
+			name + ' finds more false trends than Mann-Kendall in series as short as those of the satellites: in simulations of 26 ' +
+			'years that depend on the one before (phi 0.3), ' + p + ' % instead of 5 % (Mann-Kendall ' + LIBERAL.mk + ' %, MK-AR1 ' +
+			LIBERAL['mk-ar1'] + ' %). Better test mk-ar1';
+	}
+
+	// trends.ar1_warning (in Spanish, as monitoreo.warnings_es), or null
+	function ar1Warning(rows, alpha, test, lang) {
+		alpha = alpha || 0.05;
+		var es = lang === 'es', name = TEST_SHORT[checkTest(test)], out = [];
+		var several = rows.some(function (r) { return r.region !== rows[0].region; });
+		function names(found) {
+			var each = found.map(function (r) { return (several ? [r.region] : []).concat(r.part ? [r.label] : []).join(' '); });
+			if (!each.some(Boolean)) return '';
+			return ' (' + each.slice(0, 3).join(', ') + (each.length > 3 ? (es ? ' y ' : ' and ') + (each.length - 3) +
+				(es ? ' más' : ' more') : '') + ')';
+		}
+		function dec(x) { return es ? String(x).replace('.', ',') : String(x); }
+		var all = rows.filter(function (r) { return r.significant; });
+		var yes = all.filter(function (r) { return r.p_ar1 !== null && r.p_ar1 !== undefined; });
+		var lost = yes.filter(function (r) { return r.p_ar1 >= alpha; });
+		var high = yes.filter(function (r) { return r.p_ar1 < alpha && r.phi > AR1_HIGH; });
+		if (lost.length) {
+			out.push(es ? (all.length === 1 ? 'la única tendencia significativa' : lost.length + ' de las ' + all.length + ' tendencias significativas') +
+				names(lost) + ' no lo ' +
+				(lost.length === 1 ? 'es' : 'son') + ' con MK-AR1 (p_ar1 >= ' + dec(alpha) + '), que tiene en cuenta que cada año depende del ' +
+				'anterior: ' + name + ' puede ver una tendencia en unos pocos años buenos o malos seguidos. Un cambio brusco (un ' +
+				'incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada año antes de descartarla' :
+				(all.length === 1 ? 'the only significant trend' : lost.length + ' of the ' + all.length + ' significant trends') + names(lost) + ' ' + (lost.length === 1 ? 'is' : 'are') +
+				' not significant with MK-AR1 (p_ar1 >= ' + alpha + '), which takes into account that each year depends on the one before: ' +
+				name + ' may see a trend in a few good or bad years in a row. An abrupt change (a fire, a felling) looks the same to ' +
+				'MK-AR1: see the yearly values before ruling it out');
+		}
+		if (high.length) {
+			out.push(es ? 'los años de ' + high.length + ' tendencia' + (high.length === 1 ? ' significativa' : 's significativas') +
+				names(high) + ' dependen mucho del anterior (phi por encima de ' + dec(AR1_HIGH) + ', estimada con pocos años): si de verdad es así, ' +
+				'MK-AR1 también encuentra demasiadas tendencias falsas (en simulaciones de 26 años, el 9 % con phi 0,6 y el 12 % con 0,8, en vez del 5 %)' :
+				'the years of ' + high.length + ' significant trend' + (high.length === 1 ? '' : 's') + names(high) + ' depend much on the ' +
+				'one before (phi above ' + AR1_HIGH + ', estimated from few years): if it is really so, MK-AR1 finds false trends too often too ' +
+				'(in simulations of 26 years, 9 % with phi 0.6 and 12 % with 0.8, instead of 5 %)');
+		}
+		return out.length ? out.join('; ') : null;
+	}
+
 	// trends.tfpw_series: [years, blended values, r1]
 	function tfpwSeries(years, values, slope) {
 		var pts = sortedPoints(years, values), d = {}, x0 = pts.length ? pts[0][0] : 0, by = [], bv = [];
@@ -7496,6 +7606,10 @@ var MonitorEO = (function () {
 		if (test === 'mk' || mk[1] === null) return out;
 		if (mk[0] < 3) return {n: mk[0], tau: null, z: null, p_value: null, n_ratio: null, r1: null};
 		var slope = sen(years, values)[0];
+		if (test === 'mk-ar1') {
+			var a = ar1Test(years, values, slope);
+			return {n: mk[0], tau: a.z === null ? null : mk[1], z: a.z, p_value: a.p_value, n_ratio: a.n_ratio, r1: null};
+		}
 		if (test === 'hamed-rao') {
 			var ratio = hamedRaoRatio(years, values, slope), z = mk[2] / Math.sqrt(ratio);
 			return {n: mk[0], tau: mk[1], z: z, p_value: erfc(Math.abs(z) / Math.SQRT2), n_ratio: ratio, r1: null};
@@ -7556,13 +7670,14 @@ var MonitorEO = (function () {
 			var ok = mk[0] >= minYears && mk[1] !== null;
 			var sl = mk[0] >= Math.max(minYears, 2) ? sen(years, values, first) : [null, null];
 			var valid = years.filter(function (x, i) { return values[i] !== null && values[i] !== undefined; });
+			var ar1 = sl[0] === null ? {p_value: null, phi: null} : ar1Test(years, values, sl[0]);
 			var r0 = rows[0];
 			return {region: r0.region, part: r0.part, key: partKey(step, r0.part), label: partLabel(step, r0.part, lang),
 				n: mk[0], tau: ok ? mk[1] : null, z: ok ? mk[2] : null, p_value: ok ? mk[3] : null,
 				significant: Boolean(ok && mk[3] < alpha), slope: sl[0], intercept: sl[1],
 				first_year: valid.length ? Math.min.apply(null, valid) : null,
 				last_year: valid.length ? Math.max.apply(null, valid) : null,
-				n_ratio: ok ? tt.n_ratio : null, r1: ok ? tt.r1 : null};
+				n_ratio: ok ? tt.n_ratio : null, r1: ok ? tt.r1 : null, p_ar1: ar1.p_value, phi: ar1.phi};
 		});
 		return out.sort(compareRegionPart);
 	}
@@ -7621,9 +7736,22 @@ var MonitorEO = (function () {
 				mine[i].p_adjusted = p;
 				mine[i].significant = Boolean(p !== null && p < alpha);
 			});
+			holm(mine.map(function (r) { return r.p_ar1; })).forEach(function (p, i) { mine[i].p_ar1_adjusted = p; });
 			out = out.concat(mine);
 		});
 		return out;
+	}
+
+	// trends.zones_ar1_warning (in Spanish, as monitoreo.warnings_es), or null
+	function zonesAr1Warning(differences, alpha, lang) {
+		alpha = alpha || 0.05;
+		var found = differences.filter(function (r) { return r.significant; });
+		var k = found.filter(function (r) { return r.p_ar1_adjusted !== null && r.p_ar1_adjusted >= alpha; }).length;
+		if (!k) return null;
+		return lang === 'es' ? (found.length === 1 ? 'la única diferencia significativa' : k + ' de las ' + found.length + ' diferencias significativas') + ' entre las tendencias de las zonas no resiste' + (k === 1 ? '' : 'n') +
+			' MK-AR1 (p_ar1_adjusted >= ' + String(alpha).replace('.', ',') + '), que tiene en cuenta que cada año depende del anterior' :
+			(found.length === 1 ? 'the only significant difference' : k + ' of the ' + found.length + ' significant differences') + ' between the trends of the zones ' + (k === 1 ? 'does' : 'do') + ' not resist MK-AR1 ' +
+			'(p_ar1_adjusted >= ' + alpha + '), which takes into account that each year depends on the one before';
 	}
 
 	// trends._too_few_years
@@ -10424,7 +10552,7 @@ var MonitorEO = (function () {
 		FDR_BINS: FDR_BINS, FDR_LOG_MIN: FDR_LOG_MIN, FDR_PIXELS: FDR_PIXELS, FDR_POINTS: FDR_POINTS, checkFdr: checkFdr, fdrEdges: fdrEdges, bhThreshold: bhThreshold,
 		fdrHistogram: fdrHistogram, fdrCounts: fdrCounts, fdrApply: fdrApply, fdrNote: fdrNote, roundUp: roundUp,
 		nothingHistogram: nothingHistogram, nothingSignificant: nothingSignificant, nothingText: nothingText,
-		sen: sen, trendRows: trendRows, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
+		sen: sen, trendRows: trendRows, ar1Warning: ar1Warning, zonesAr1Warning: zonesAr1Warning, testWarning: testWarning, TEST_SHORT: TEST_SHORT, holm: holm, zoneDifferences: zoneDifferences, zonesNote: zonesNote,
 		trendZones: trendZones, zonesIn: zonesIn, zonesFound: zonesFound, renamed: renamed, isZone: isZone, withParts: withParts, numbered: numbered, profile: profile,
 		comparisonImage: comparisonImage,
 		zComparisonImage: zComparisonImage, checkZ: checkZ, Z_BANDS: Z_BANDS, studentP: studentP, studentT: studentT, zThreshold: zThreshold, zStar: zStar,

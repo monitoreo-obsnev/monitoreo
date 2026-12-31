@@ -192,8 +192,9 @@ and vmax; timelapse with same_colours false gives each frame its own range. Maps
 region) and download_variables (several variables and metrics on aligned grids over a study area and, at a coarser
 pixel size, over its ecoregions: the input variables of a model). Seasonal trends (Mann-Kendall test and Sen's slope
 of each month, 16 days or year over the years): trend_table (over regions), trend_map and download_trend (on each
-pixel); with test 'hamed-rao' (Hamed & Rao 1998) or 'tfpw' (trend-free pre-whitening, Yue et al. 2002), corrected for
-the autocorrelation of the yearly values, which makes the plain test find significant trends too often; whether a trend
+pixel); with test 'mk-ar1', corrected for the
+autocorrelation of the yearly values, which makes the plain test find significant trends too often (p_ar1 of every table;
+'hamed-rao' and 'tfpw' do not mend it with few years); whether a trend
 depends on the elevation or the land cover: trend_table with zones, read only in its zone_differences (one significant
 trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); on a map, fdr
 (e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
@@ -1494,8 +1495,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None):
 	"""Seasonal trends of a variable over each feature of a region:
 	the spatial STAT of the METRIC of each part of the year (step 'monthly', '16-day' or 'annual') in each year, and its
-	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'hamed-rao' or 'tfpw'
-	(autocorrelated). deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
+	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'mk-ar1'
+	(autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
 	(summer) do not weigh more. zones (as region_stats): the trend of each elevation band or land cover and
 	zone_differences, whether they differ. CSV and chart. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,

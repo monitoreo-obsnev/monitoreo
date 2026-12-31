@@ -3906,7 +3906,7 @@ def area_by_class(region, variable=None, sensor=None, start=None, end=None, metr
 	or TREND, the trend of a variable on each pixel (as trend_map: STEP, by default annual, PART and METRIC of each year, by
 	default the mean), in significant
 	decrease, no significant trend and significant increase (p-value below ALPHA of the trend test TEST: 'mk',
-	'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
+	'mk-ar1', 'hamed-rao' or 'tfpw', see trend_table), the pixels with data in fewer than MIN_YEARS years (see trend_map) counted
 	as without data; or, for a categorical
 	layer (ECOREGION, BIOME, sensor RESOLVE) without breaks nor trend, its own classes (mode 'classes'): those with area
 	in some feature, the ecoregions with their biome (group, group_label) and the hectares of each biome
@@ -4406,11 +4406,11 @@ def _part(step, part):
 
 
 TREND_COLUMNS = ['region', 'part', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept',
-                 'first_year', 'last_year', 'n_ratio', 'r1']
+                 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi']
 TREND_ZONE_COLUMNS = ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] + TREND_COLUMNS[1:]
 ZONE_DIFFERENCE_COLUMNS = ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone', 'other_zone_label', 'n',
                            'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
-                           'last_year', 'n_ratio', 'r1']
+                           'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted']
 COMPARISON_COLUMNS = ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other',
                       'n_reference', 'n_other', 'coverage_reference', 'coverage_other']
 
@@ -4489,15 +4489,17 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	that names them, also in partial_steps ([{region, step, label, coverage, n_images, satellites, left_out}]).
 	COMMON_PIXELS: each pixel minus its own mean of the years of the period before the mean of the region
 	(timeseries.common_reference), so that a step that sees a part of the region is compared with that part; the
-	values keep the unit and the level of the variable. TEST: 'mk' (the Mann-Kendall test), 'hamed-rao' (its variance
+	values keep the unit and the level of the variable. TEST: 'mk' (the Mann-Kendall test), 'mk-ar1' (corrected
+	for years that depend on the one before, an AR(1)), 'hamed-rao' (its variance
 	corrected for the autocorrelation of the
 	yearly values, Hamed & Rao 1998) or 'tfpw' (on the yearly values pre-whitened without their trend, Yue et al.
-	2002): see monitoreo.trends. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
+	2002): see monitoreo.trends. Whatever TEST, each row has the p-value of mk-ar1 (p_ar1) and its phi, and a warning names the
+	trends significant with TEST that are not with mk-ar1. DESEASONALIZE (step 'annual' only): the value of each year is the mean of its monthly
 	values as anomalies of each month (see trends.deseasonalized_years), not that of all its images, which weighs more
 	the months with more clear images (summer, for the LST of a mountain) and turns a change of the clear days into a
 	trend. Writes the trends to CSV and the chart of the yearly values with their Sen lines to CHART if given.
 	Returns {'rows': [{region, part, key, label, n, tau, z, p_value, significant (p < ALPHA), slope, intercept,
-	first_year, last_year, n_ratio (hamed-rao), r1 (tfpw)}], 'yearly': [{region, part, year, value, n_pixels, n_images,
+	first_year, last_year, n_ratio (hamed-rao, mk-ar1), r1 (tfpw), p_ar1, phi}], 'yearly': [{region, part, year, value, n_pixels, n_images,
 	coverage}],
 	'seasonal': the seasonal Kendall test of each region over the parts of a monthly or 16-day STEP (Hirsch et al. 1982,
 	with the covariance of the parts of Hirsch & Slack 1984), 'regional': the regional Kendall test of each part over
@@ -4564,6 +4566,10 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	rows = trends.trend_rows(yearly, step, first, alpha=alpha, test=test)
 	if zone_cuts:
 		rows = sorted((dict(r, **of_zone[r['region']]) for r in rows), key=lambda r: (r['feature'], r['zone'], r['part']))
+	_test_warning(test)
+	depend = trends.ar1_warning(rows, alpha, test)
+	if depend:
+		coverage._warn(depend, coverage.AutocorrelationWarning)
 	unit = _unit(spec, stat)
 	title = (_title(spec) + f" | trends of the {step}{' (from the months)' if deseasonalize else ''} {metric}, "
 	         f"spatial {stat}{' on common pixels' if common_pixels else ''}{trends.test_note(test)}"
@@ -4583,7 +4589,13 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	differ = trends.homogeneity_warning(out)
 	if differ and app() not in ('qgis', 'assistant'):
 		coverage._warn(differ, coverage.CombinedKendallWarning)
-	out['_methods'] = [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
+	depend = trends.combined_ar1_warning(out, alpha)
+	if depend and app() not in ('qgis', 'assistant'):
+		coverage._warn(depend, coverage.AutocorrelationWarning)
+	depend = trends.zones_ar1_warning(out.get('zone_differences') or [], alpha)
+	if depend:
+		coverage._warn(depend, coverage.AutocorrelationWarning)
+	out['_methods'] = ['trends_mk-ar1'] + [m for m, k in (('trends_seasonal', 'seasonal'), ('trends_regional', 'regional'),
 	                               ('trends_zones', 'zone_differences')) if out.get(k)]
 	if csv:
 		meta = {'variable': _source_name(variable, source), 'sensor': sensor or '',
@@ -4603,6 +4615,13 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 		except ImportError:  # no matplotlib
 			pass
 	return out
+
+
+def _test_warning(test):
+	"""Warns of the trend TESTs that do not mend Mann-Kendall with few years (trends.test_warning)."""
+	text = trends.test_warning(test)
+	if text:
+		coverage._warn(text, coverage.AutocorrelationWarning)
 
 
 def _trend(region, variable, sensor, start, end, step, part, metric, season, quality, res, source, clip=True,
@@ -4632,6 +4651,7 @@ def _trend(region, variable, sensor, start, end, step, part, metric, season, qua
 	short = trends.short_text(years)
 	if short:
 		coverage._warn(short, coverage.FewYearsWarning)
+	_test_warning(test)
 	native = float(variables.native_scale(spec))
 	kw = {'test': test, 'deseasonalize': deseasonalize}
 	img = trends.trend_image(spec, regions.geometry(), res or native, step, part, metric, min_years, **kw)
@@ -4671,7 +4691,7 @@ def trend_map(region, variable=None, sensor=None, start=None, end=None, step='an
 	of the p-values first, on every pixel of the data, or in a region with more than trends.FDR_PIXELS of them
 	on those under trends.FDR_POINTS random points; Wilks 2016 recommends FDR = 2 alpha); the result says it in fdr: {q, p_star, m, significant, scale and,
 	with a sample, sampled};
-	TEST: the trend test, 'mk', 'hamed-rao' or 'tfpw' (see trend_table); DESEASONALIZE (STEP 'annual'): the value of
+	TEST: the trend test, 'mk', 'mk-ar1', 'hamed-rao' or 'tfpw' (see trend_table; mk-ar1 takes 4 to 8 times as long); DESEASONALIZE (STEP 'annual'): the value of
 	each year on each pixel from its monthly anomalies, every month weighing the same (as trend_table).
 	MIN_YEARS: the pixels with a value in fewer years are left out (default: 8, or half of the years of a period of fewer
 	than 16, at least 3: trends.default_min_years; for the output n, 2), and a warning says how many, also in few_years:

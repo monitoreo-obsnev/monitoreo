@@ -3134,7 +3134,7 @@ area_summary <- function(items) {
 #'   trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.
 #' @param part,alpha with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a
 #'   trend is significant.
-#' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
+#' @param test with \code{trend}: the trend test, \code{"mk"}, \code{"mk-ar1"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 #'   \code{mo_trend_table()}).
 #' @param min_years with \code{trend}: the years with data that each pixel needs (see \code{mo_trend_map()}).
 #' @param metric the temporal metric (default: the median; with \code{trend}, that of each year, the mean).
@@ -3459,27 +3459,29 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #' @param alpha significance level of the trend test.
 #' @param deseasonalize with \code{step = "annual"}: each year from its monthly anomalies, every month weighing the
 #'   same (not the mean of its images, which weighs more the months with more clear images, as the summer LST).
-#' @param test the trend test: \code{"mk"} (Mann-Kendall), \code{"hamed-rao"} (its variance corrected for the
-#'   autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
+#' @param test the trend test: \code{"mk"} (Mann-Kendall), \code{"mk-ar1"} (corrected for years that depend on the
+#'   one before), \code{"hamed-rao"} (its variance corrected for the autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
 #'   2002). Yearly values that depend on those of the years before make the Mann-Kendall test find significant trends
-#'   too often.
+#'   too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. \code{"mk-ar1"}
+#'   needs 8 years. The table of \code{mo_trend_table()} has its p-value (p_ar1) and phi, how much a year depends on the one
+#'   before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.
 #' @param zones the trend of each zone of each feature instead, to know whether it depends on the elevation, the land
 #'   cover..., as in \code{mo_region_stats()}: the bands of a variable, e.g.
 #'   \code{list(variable = "ELEVATION", sensor = "Copernicus", breaks = c(2000, 2400))}, the classes of a categorical
 #'   layer or the land covers of a map, \code{list(landcover = "CORINE", year = 2018)}. A row per zone (with the columns
 #'   feature, zone, zone_label, zone_from and zone_to; region: the feature and its zone), and the attribute
 #'   zone_differences: the trend of the yearly difference between each pair of zones (zone minus other_zone), with its
-#'   p-value corrected for the number of pairs (p_adjusted, Holm 1979). Only there can be read whether the trends differ
+#'   p-value corrected for the number of pairs (p_adjusted, Holm 1979; p_ar1_adjusted, the same of p_ar1). Only there can be read whether the trends differ
 #'   (significant: p_adjusted < \code{alpha}): a zone with a significant trend and another without one is no evidence of
 #'   it (Gelman & Stern 2006).
 #' @return A data.frame (region, part (the part of the year as a number: the month, the 16-day period or 0 for
 #'   the year; that of \code{part} of the trend maps), key, label, n, tau, z, p_value, significant, slope (per year), intercept, first_year,
-#'   last_year, n_ratio (n/n* of hamed-rao), r1 (the lag-1 autocorrelation removed by tfpw)) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
+#'   last_year, n_ratio (n/n* of hamed-rao and mk-ar1), r1 (the lag-1 autocorrelation removed by tfpw), p_ar1, phi) with the attributes yearly (the yearly values), chart and the attributes title, unit, ylabel (title of
 #'   the y axis of the chart), scale, csv, references and credits (see \code{mo_references()}), and seasonal and
 #'   regional: data.frames of the seasonal Kendall test of each region over the parts of a monthly or 16-day step
 #'   (Hirsch et al. 1982; z_corrected and p_corrected with the covariance of the parts, Hirsch & Slack 1984) and of the
 #'   regional Kendall test of each part over the regions (Helsel & Frans 2006), with series, n, years, S, tau, z,
-#'   p_independent, z_corrected, p_corrected, slope (the median of the slopes within each series), significant
+#'   p_independent, z_corrected, p_corrected, p_ar1 (p_corrected if each year depends on the one before), phi, slope (the median of the slopes within each series), significant
 #'   (p_corrected < alpha), and the homogeneity test of van Belle & Hughes (1984), whether the series share the trend:
 #'   chi2_homogeneity, p_homogeneity (independent series), p_homogeneity_corrected (with their covariance) and
 #'   homogeneous (FALSE, with a warning, if they differ at alpha: read the trend of each one, not the common one).
@@ -3511,6 +3513,12 @@ mo_download_variables <- function(recipe, area, folder, layer = NULL, only = NUL
 #'
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
+#'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
 #'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
@@ -3600,6 +3608,12 @@ mo_trend_table <- function(region, variable = NULL, sensor = NULL, start, end, s
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
 #'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
+#'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
 #'
@@ -3670,6 +3684,12 @@ mo_trend_map <- function(region, variable = NULL, sensor = NULL, start, end, ste
 #'
 #' Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
 #'   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
+#'
+#' Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+#'   390--402. \doi{10.1093/biomet/41.3-4.390}
+#'
+#' van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+#'   Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
 #'
 #' Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
 #'   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}
