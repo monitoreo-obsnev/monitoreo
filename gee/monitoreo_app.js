@@ -25450,16 +25450,21 @@ var MonitorEO = (function () {
 		return out;
 	}
 
-	// services._areas_by_step: marks in ROWS (stepAreaRows, of the spec S and N classes) the steps that are not whole (partial) and
-	// those that see less of their region than the others (low_coverage), with their warnings; LEFT: those of partialSums. Returns
-	// the rows of a series, one per region and step ({region, date, value: the hectares with data, coverage, n_images})
-	function markAreas(s, rows, n, steps, step, left) {
-		var series = [], key = function (r) { return r.region + '|' + (r.date || r.step); };
+	// The rows of a series of ROWS (stepAreaRows, of N classes): one per region and step, with its hectares with data as the value
+	function areaSeries(rows, n) {
+		var series = [];
 		for (var i = 0; i < rows.length; i += n) {
 			var g = rows.slice(i, i + n);
 			series.push({region: g[0].region, date: g[0].date, coverage: g[0].coverage || 0, n_images: g[0].n_images,
 				value: g[0].ha === null ? null : g.reduce(function (a, r) { return a + r.ha; }, 0)});
 		}
+		return series;
+	}
+	// services._areas_by_step: marks in ROWS (stepAreaRows, of the spec S and N classes) the steps that are not whole (partial) and
+	// those that see less of their region than the others (low_coverage), with their warnings; LEFT: those of partialSums. Returns
+	// the rows of a series, one per region and step ({region, date, value: the hectares with data, coverage, n_images})
+	function markAreas(s, rows, n, steps, step, left) {
+		var series = areaSeries(rows, n), key = function (r) { return r.region + '|' + (r.date || r.step); };
 		var marked = markPartial(s, series, steps, left), low = {}, cut = {}, valued = {};
 		seenInPart(s, marked, steps, step, null, null, false).partial.forEach(function (p) { low[key(p)] = true; });
 		series.forEach(function (r) { if (r.value !== null) valued[key(r)] = valued[r.date] = true; });
@@ -30490,7 +30495,7 @@ var MonitorEO = (function () {
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
 		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
-		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSummary: areaSummary, emptySteps: emptySteps,
+		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSeries: areaSeries, areaSummary: areaSummary, emptySteps: emptySteps,
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
@@ -34106,7 +34111,10 @@ var MonitorEO = (function () {
 			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
 				if (id !== run) return;
 				if (error) return fail(error);
-				shown(mo.stepAreaRows(steps, byStep, legend, n));
+				var rows = mo.stepAreaRows(steps, byStep, legend, n);
+				// the filter of the lowest step, for the warning of markAreas
+				mo.withLowest(s, metric, mo.areaSeries(rows, legend.length), steps, {}, regions, scale, state.info.crs, state.info.area,
+					guardedAsync(id, function () { shown(rows); }));
 			}, function (k, all) { if (id === run) message(fmt(t('progress'), k, all)); });
 		}));
 		function shown(rows) {

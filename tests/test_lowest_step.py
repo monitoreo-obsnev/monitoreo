@@ -68,6 +68,9 @@ def test_nothing_is_added_without_an_answer_or_a_cause(monkeypatch):
 		assert len(asked) == 1 and ' In 2022' not in text and '5 of the 9 steps' in text
 	_, texts, asked = _seen(monkeypatch, WATER, [dict(r, coverage=1) for r in ROWS])
 	assert not asked and not texts  # nothing is seen in part: no request
+	# the water of each image: a pixel without data is a result, not a gap that a filter explains
+	_, texts, asked = _seen(monkeypatch, WATER, spec=CHLA)
+	assert not asked and not any(' In 2022' in w for w in texts)
 	off = _spec(quality={f: False for f in ('clouds', 'water', 'snow', 'aerosols')})
 	assert not _seen(monkeypatch, WATER, spec=off)[2]
 
@@ -79,6 +82,7 @@ SPECS.append(('16-day', [('2022-07-01', '2022-07-17'), ('2022-07-17', '2022-08-0
               [dict(ROWS[0], date='2022-07-01'), dict(ROWS[0], date='2022-07-17', coverage=.38)]))
 WINTER = _spec(quality={'water': 'permanent'})
 WINTER['season'] = ['12-01', '02-28']
+CHLA = services.make_spec('Chl-a', 'Sentinel-2', '2018-01-01', '2026-12-31', metric='mean', season=['06-01', '08-31'])
 CASES = [(name, _spec(), SPECS[i]) for i in range(3) for name in ('WATER', 'CLOUDS', 'SEVERAL', 'NONE')] + [
 	('WATER', WINTER, ('annual', [(f'{y}-12-01', f'{y + 1}-03-01') for y in range(2018, 2021)],
 	                   [dict(ROWS[0], date=f'{y}-12-01', coverage=c) for y, c in ((2018, 1), (2019, .38), (2020, .6))]))]
@@ -123,7 +127,7 @@ console.log(JSON.stringify(input.cases.map(function (c) {
 def test_the_apps_say_the_same(monkeypatch):
 	"""The Earth Engine app and the field app share the core (gee/core.js)."""
 	given, want = [], []
-	for name, spec, (step, steps, rows) in CASES + [('OTHER', _spec(), SPECS[0]), (None, _spec(), SPECS[0])]:
+	for name, spec, (step, steps, rows) in CASES + [('OTHER', _spec(), SPECS[0]), ('WATER', CHLA, SPECS[0]), (None, _spec(), SPECS[0])]:
 		for left_out in (False, True):
 			lost = globals()[name] if name else None
 			out, texts, asked = _seen(monkeypatch, lost or ValueError('too big'), rows, steps, step, spec, left_out=left_out)
@@ -149,6 +153,7 @@ def test_the_callers_of_the_apps_ask_for_the_filter():
 	assert ui.count('{left: []})') == 2 and ui.count('{left: firstDays(left)') == 2  # the series and the profile; anomalies, recovery
 	assert 'reference ? null : {left: Object.keys(left)}' in ui and 'mo.withLowest(spec, state.stepMetric' in ui  # trends; compare
 	assert not re.search(r'^\t+seenRows\(', ui, re.M)  # its rows, those of the hollow points, are always taken
+	assert 'mo.withLowest(s, metric, mo.areaSeries(' in ui  # the area by class of each step
 	app = text('campo', 'app', 'src', 'main', 'assets', 'www', 'app.js')
 	assert '{left: []})' in app and '{left: Object.keys(partial.value)})' in app and 'mo.statsLosses(s, rows, fc' in app
 
@@ -182,3 +187,37 @@ def test_the_chart_draws_them_with_their_note(monkeypatch):
 	charts._hollow(ax, out, lambda r: int(r['date'][:4]), 'red', 4)
 	assert sum(len(line.get_xdata()) for line in ax.lines) == 5
 	plt.close(fig)
+
+
+FIELD = r"""
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var input = JSON.parse(fs.readFileSync(0, 'utf8')), asked = 0;
+var fc = {features: [{properties: Object.assign({name: 'the circle around the point'}, input.lost)}]};
+function nothing() {
+	return new Proxy(function () {}, {get: function (t, k) {
+		return k === 'evaluate' ? function (done) { asked += 1; done(fc, null); } : nothing();
+	}, apply: nothing});
+}
+global.ee = nothing();
+['catalog.js', 'core.js'].forEach(function (f) { vm.runInThisContext(fs.readFileSync(path.join(input.lib, f), 'utf8'), {filename: f}); });
+var mo = MonitorEO, s = mo.spec({ref: input.ref, period: ['2022-06-01', '2022-08-31'], metric: 'mean'});
+eval(input.functions + '; global.partWarnings = partWarnings;');
+Promise.all([[38, 100], [90, 100], [0, 100]].map(function (n) {
+	return partWarnings(s, {count: n[0], total_count: n[1]}, ee.FeatureCollection([]), 30, 'EPSG:32628');
+})).then(function (out) { console.log(JSON.stringify({out: out, asked: asked})); });
+"""
+
+
+@node
+def test_the_value_of_the_field_app_has_its_warning():
+	from test_campo import WWW, app_function, read
+	app = read(WWW, 'app.js')
+	run = subprocess.run(['node', '-e', FIELD], input=json.dumps({
+		'lib': os.path.join(WWW, 'lib'), 'lost': WATER, 'ref': variable.entry_of(_spec())['ref'],
+		'functions': app_function(app, 'noted') + app_function(app, 'partWarnings')}), capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	got = json.loads(run.stdout)
+	(text,), whole, none = got['out']
+	assert 'data only on 38% of the circle around the point' in text and 'The water filter removes 61%' in text
+	assert whole == none == [] and got['asked'] == 1  # another request only with a value of a part of the circle
+	assert "'the circle around the point'" in app_function(app, 'circleOf')

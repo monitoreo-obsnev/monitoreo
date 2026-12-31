@@ -1982,7 +1982,7 @@ axis_numbers <- function(x) if (length(x) == 2) as.numeric(unlist(x)) else NULL
 #'
 #' The points of a series and the bars of the anomalies are hollow where less than half of the pixels of the region have
 #' data (coverage below 0.5) and in the steps that the warning of the series names because they have data on less than
-#' 80 % of what the best step of the region sees (low_coverage 1), and the points of the incomplete steps (partial 1: a year or a season that
+#' 80 \% of what the best step of the region sees (low_coverage 1), and the points of the incomplete steps (partial 1: a year or a season that
 #' is not over or that the period cuts, or a step with a gap of the collection) are hollow diamonds (hollow bars), which
 #' a line under the chart says.
 #'
@@ -2037,7 +2037,7 @@ mo_plot <- function(ts) {
       ggplot2::geom_point(data = diamonds, shape = 23, fill = "white", size = 2, show.legend = FALSE) +
       ggplot2::scale_colour_viridis_d(begin = 0, end = 0.85, direction = -1) +  # the newest year the darkest
       ggplot2::scale_x_continuous(limits = c(1, 366), breaks = starts, labels = month.abb) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(c(note, src))) +
       chart_theme()
     if (!is.null(ylim)) p <- p + ggplot2::coord_cartesian(ylim = ylim, expand = FALSE)
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
@@ -2070,7 +2070,7 @@ mo_plot <- function(ts) {
       ggplot2::geom_line() + ggplot2::geom_point(size = 1) +
       ggplot2::geom_point(data = ts[low, ], shape = 21, fill = "white", size = 1.8, show.legend = FALSE) +
       ggplot2::geom_point(data = ts[cut, ], shape = 23, fill = "white", size = 2.2, show.legend = FALSE) +
-      ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(c(note, src))) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(c(note, src))) +
       chart_theme())
   }
   plot(ts$date, ts$value, type = "n", main = title, xlab = "", ylab = unit, xaxt = season_xaxt(season))
@@ -2125,7 +2125,7 @@ plot_bars <- function(ts, title, unit, gg, src) {
       ggplot2::geom_col(width = width, position = ggplot2::position_dodge(width = width, preserve = "single")) +
       season_scale(ts$date, season) +
       ggplot2::scale_alpha_manual(values = c("TRUE" = 1, "FALSE" = 0), guide = "none") +
-      ggplot2::labs(title = title, x = NULL, y = unit, fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), fill = NULL, colour = NULL, caption = wrapped(c(note, src))) +
       chart_theme()
     return(if (length(regions) > 1) p else p + ggplot2::theme(legend.position = "none"))
   }
@@ -2225,7 +2225,7 @@ plot_recovery <- function(ts, title, gg, src) {
         ggplot2::annotate("text", x = marks$date, y = Inf, label = marks$mark, colour = marks$colour, vjust = 1.3,
                           hjust = -0.1, size = 3)
     }
-    return(p + ggplot2::labs(title = title, x = NULL, y = unit, colour = NULL, caption = wrapped(src)) +
+    return(p + ggplot2::labs(title = title, x = NULL, y = wrapped(unit, 32), colour = NULL, caption = wrapped(src)) +
              chart_theme())
   }
   regions <- unique(s$region)
@@ -2305,7 +2305,7 @@ plot_image_count <- function(ts, title, gg, src) {
       ggplot2::geom_line(ggplot2::aes(y = coverage * k), colour = "#d62728", na.rm = TRUE) +
       ggplot2::geom_point(ggplot2::aes(y = coverage * k), colour = "#d62728", size = 0.8, na.rm = TRUE) +
       ggplot2::scale_y_continuous(sec.axis = ggplot2::sec_axis(~ . / k, name = "coverage (0 to 1)")) +
-      ggplot2::labs(title = title, x = NULL, y = label, caption = wrapped(src)) +
+      ggplot2::labs(title = title, x = NULL, y = wrapped(label, 32), caption = wrapped(src)) +
       chart_theme() +
       ggplot2::theme(axis.title.y.right = ggplot2::element_text(colour = "#d62728"))
     return(if (length(regions) > 1) p + ggplot2::facet_wrap(~region, ncol = 1) else p)
@@ -2544,7 +2544,7 @@ source_line <- function(ts) {
 
 # LINE (one or several) in lines of at most MOST characters, for the caption of a ggplot (NULL: none): 90 of its letters fit in
 # the 7 inches of a figure of R by default (6.2 points of 11 each on average, those of the title).
-wrapped <- function(line, most = 90) if (is.null(line)) NULL else paste(strwrap(line, most), collapse = "\n")
+wrapped <- function(line, most = 105) if (is.null(line)) NULL else paste(strwrap(line, most), collapse = "\n")
 
 # The TITLE of a chart in lines that fit in a figure 7 inches wide (textwrap.fill in charts.py), of a ggplot (GG) or of base
 # graphics, whose letters are bigger and bold.
@@ -2554,7 +2554,7 @@ heading <- function(title, gg = TRUE) wrapped(title, if (gg) 75 else 60)
 # its width (with a legend at the right, a line of the caption was cut).
 chart_theme <- function() {
   ggplot2::theme_minimal() + ggplot2::theme(plot.title.position = "plot", plot.caption.position = "plot",
-                                            plot.caption = ggplot2::element_text(hjust = 0))
+                                            plot.caption = ggplot2::element_text(hjust = 0, size = 7))
 }
 
 # LINE (see source_line), after the NOTE if there is one, at the bottom left of a chart of base graphics, in small grey

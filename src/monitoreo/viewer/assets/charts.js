@@ -83,7 +83,7 @@ MO.chart = (() => {
 	// the trend tests (monitoreo.trends.TEST_SHORT)
 	const TESTS = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
-		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
+		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial', 'low_coverage'],
 		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'p_ar1', 'phi', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
 			'n_ratio', 'r1'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
@@ -93,7 +93,7 @@ MO.chart = (() => {
 			'n_images', 'partial', 'low_coverage'],
 		transitions: ['region', 'from_label', 'to_label', 'ha', 'percent'],
 		transect: ['distance_m', 'value', 'elevation', 'lon', 'lat'],
-		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
+		doy: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial', 'low_coverage'],
 		doy_profile: ['region', 'variable', 'label', 'doy', 'value', 'n_years'],
 		images: ['region', 'date', 'n_images', 'observations', 'observations_all', 'coverage', 'n_pixels'],
 	};

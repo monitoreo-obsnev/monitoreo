@@ -1359,7 +1359,7 @@
             var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
               project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
-              years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
+              years: yearly.map(function (x) { return Object.assign({year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}, x.low_coverage ? {low_coverage: 1} : {}); })});
           } catch (err) { reject(err); }
         }, progress, null, true, undefined, null, {left: Object.keys(partial.value)});  // with the coverage of each year, and the filter of the lowest one
     }); });

@@ -3533,7 +3533,10 @@
 			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
 				if (id !== run) return;
 				if (error) return fail(error);
-				shown(mo.stepAreaRows(steps, byStep, legend, n));
+				var rows = mo.stepAreaRows(steps, byStep, legend, n);
+				// the filter of the lowest step, for the warning of markAreas
+				mo.withLowest(s, metric, mo.areaSeries(rows, legend.length), steps, {}, regions, scale, state.info.crs, state.info.area,
+					guardedAsync(id, function () { shown(rows); }));
 			}, function (k, all) { if (id === run) message(fmt(t('progress'), k, all)); });
 		}));
 		function shown(rows) {

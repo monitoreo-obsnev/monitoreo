@@ -218,7 +218,7 @@ var CASES = {
 		ee.Dictionary({info: mo.regionInfo(regions)}).evaluate(function (d, error) {
 			if (error) return done(error);
 			var scale = mo.areaScale(Number(e.m), d.info.area), steps = mo.seriesBins(s, c.step);
-			var legend = mo.breakClasses(c.breaks, '', 'en').map(function (k) { return [k[0], k[1], {value_from: k[2], value_to: k[3]}]; });
+			var legend = mo.breakClasses(c.breaks, c.unit || '', 'en').map(function (k) { return [k[0], k[1], {value_from: k[2], value_to: k[3]}]; });
 			var images = mo.classImages(s, geom, steps, c.breaks, mo.whereMask(s, geom, scale));
 			var left = mo.partialSums(s, steps, c.metric, false, null, c.step);
 			mo.stepCounts(s, geom, steps).evaluate(function (counts, err) {
@@ -229,8 +229,14 @@ var CASES = {
 					mo.regionCrs(d.info), function (fault, byStep) {
 						if (fault) return done(fault);
 						var rows = mo.stepAreaRows(steps, byStep, legend, n);
-						mo.markAreas(s, rows, legend.length, steps, c.step, left);
-						done(null, {rows: rows, summary: mo.areaSummary(rows, c.step, s.season), scale: scale});
+						var noted = {warnings: [], data: [], landsat: {}};
+						mo.withLowest(s, c.metric, mo.areaSeries(rows, legend.length), steps, {}, regions, scale, mo.regionCrs(d.info), d.info.area,
+							function () {
+								mo.withNotes(noted, function () { mo.markAreas(s, rows, legend.length, steps, c.step, left); });
+								var out = {rows: rows, summary: mo.areaSummary(rows, c.step, s.season), scale: scale};
+								if (c.warned) out.warnings = noted.warnings.filter(function (w) { return w.indexOf(' steps of ') > 0; });
+								done(null, out);
+							});
 					});
 			});
 		});

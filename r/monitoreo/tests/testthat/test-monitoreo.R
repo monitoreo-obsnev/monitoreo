@@ -1042,6 +1042,7 @@ test_that("the chart of a series fits in 7 x 4 inches, with hollow points in the
                    coverage = c(1, 1, .38, .54, 1), n_images = 6L, low_coverage = c(NA, NA, 1L, 1L, NA),
                    partial = c(NA, NA, NA, NA, 1L))
   attr(ts, "title") <- long
+  attr(ts, "ylabel") <- "Land Surface Temperature (LST) [\u00b0C]"
   attr(ts, "data_source") <- src
   expect_equal(monitoreo:::is_low(ts), c(FALSE, FALSE, TRUE, TRUE, FALSE))  # 54 % too: the warning names it
   ts$low_coverage <- NULL  # a table of an older package: only under half of the region
@@ -1056,7 +1057,7 @@ test_that("the chart of a series fits in 7 x 4 inches, with hollow points in the
   skip_if_not_installed("ggplot2")
   p <- mo_plot(ts)
   labels <- ggplot2::get_labs(p)
-  for (text in labels[c("title", "caption")]) expect_true(all(nchar(strsplit(text, "\n")[[1]]) <= 90))
+  for (text in labels[c("title", "caption")]) expect_true(all(nchar(strsplit(text, "\n")[[1]]) <= 105))
   expect_equal(gsub("\n", " ", labels$title), long)  # nothing is left out
   expect_match(gsub("\n", " ", labels$caption), src, fixed = TRUE)
   # each line of both fits in the width of the chart
@@ -1069,6 +1070,11 @@ test_that("the chart of a series fits in 7 x 4 inches, with hollow points in the
   shapes <- vapply(p$layers, function(l) isTRUE(l$aes_params$shape %in% c(21, 23)), logical(1))
   expect_equal(sum(shapes), 2)
   expect_true(all(vapply(p$layers[shapes], function(l) identical(l$show.legend, FALSE), logical(1))))
+  # the label of the y axis fits beside the panel, which keeps most of the height
+  height <- function(g) grid::convertHeight(grid::grobHeight(g), "inches", valueOnly = TRUE)
+  axis <- grob$grobs[[which(grob$layout$name == "ylab-l")]]
+  around <- sum(grid::convertHeight(grob$heights, "inches", valueOnly = TRUE))  # all but the panel (null units)
+  expect_lt(height(axis$children[[1]]), 4 - around)
   # the circles of the low coverage are not the diamonds of the steps cut by the period, and each has its note
   expect_match(gsub("\n", " ", labels$caption), "80 % of what", fixed = TRUE)
   expect_match(gsub("\n", " ", labels$caption), "diamond", ignore.case = TRUE)

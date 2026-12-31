@@ -286,6 +286,8 @@ CASES = {
 	                        'spec': dict(LSWI, quality={'landsat7': 'fill'})},
 	# the summers of the lava of La Palma of 2021, whose dark rock the water filter takes for water: the filter that the warning names
 	'seen_in_part_lava': {'kind': 'seen_in_part', 'region': LAVA, 'metric': 'mean', 'spec': LAVA_LST},
+	'areas_lava': {'kind': 'area_steps', 'region': LAVA, 'breaks': [45], 'unit': '°C', 'step': 'annual', 'metric': 'mean', 'warned': True,
+	               'spec': LAVA_LST},
 	'compare_lava': {'kind': 'compare', 'region': LAVA, 'step': 'annual', 'metric': 'mean', 'stat': 'mean', 'warned': True,
 	                 'other': ['2023-01-01', '2025-12-31'], 'spec': dict(LAVA_LST, period=['2018-01-01', '2020-12-31'])},
 	# the Julys, not the whole years: 2008 and 2012; and a region without data in a step
@@ -451,7 +453,8 @@ def python(c):
 	if c['kind'] == 'area_steps':  # the area of each class of the breaks in each step
 		out = services.area_by_class(region, start=start, end=end, breaks=c['breaks'], step=c['step'],
 		                             **dict(_spec_args(s), metric=c['metric']))
-		return {k: out[k] for k in ('rows', 'summary', 'scale')}
+		of = {k: out[k] for k in ('rows', 'summary', 'scale')}
+		return dict(of, warnings=[w for w in out['warnings'] if ' steps of ' in w]) if c.get('warned') else of
 	if c['kind'] == 'burn_rdnbr':
 		out = services.burn_severity(region, c['sensor'], start=start, end=end, other_start=c['after'][0],
 		                             other_end=c['after'][1], index='RdNBR', collection=c.get('collection'))

@@ -1417,7 +1417,9 @@ def _lowest_text(spec, found, bounds, step, name, region, scale=None):
 	"""What the warning of the steps FOUND (rows) seen in part adds of the lowest one alone, a request to Earth Engine: the pixel
 	filter that removes most of its region and how to turn it off (lost_text). '' without an answer (_losses), or when the
 	filters are not what its coverage depends on (another cause: the pixels without a mean of common_pixels, a sum without
-	enough images)."""
+	enough images, or a mask that is a result: masks_are_data)."""
+	if masks_are_data(spec):
+		return ''
 	seen = [r for r in found if r['coverage'] > 0]
 	if not seen:
 		return ''
