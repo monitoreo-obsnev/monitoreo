@@ -876,6 +876,18 @@
             <translation>Desestacionalizar</translation>
         </message>
         <message>
+            <source>by the bands of Gradients</source>
+            <translation>por las franjas de Gradientes</translation>
+        </message>
+        <message>
+            <source>the trend of each band or land cover chosen in Gradients (Bands of), and whether they differ</source>
+            <translation>la tendencia de cada franja o cobertura elegida en Gradientes (Franjas de), y si son distintas</translation>
+        </message>
+        <message>
+            <source>Table by zones</source>
+            <translation>Tabla por zonas</translation>
+        </message>
+        <message>
             <source>Trend table of the region</source>
             <translation>Tabla de tendencias de la región</translation>
         </message>

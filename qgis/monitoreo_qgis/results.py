@@ -42,6 +42,12 @@ TREND_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Yea
                  ('z', 'Z'), ('p_value', 'p-value'), ('significant', 'Significant'),
                  ('slope', "Sen's slope (per year)"), ('intercept', 'Initial value (Sen)'), ('first_year', 'First year'),
                  ('last_year', 'Last year')]
+# a trend by zones: the feature and its zone, and the trend of the difference between each pair of them
+TREND_ZONE_COLUMNS = [('feature', 'Region'), ('zone_label', 'Zone')] + TREND_COLUMNS[1:]
+DIFFERENCE_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
+                      ('other_zone_label', 'Other zone'), ('n', 'Years'),
+                      ('slope', "Sen's slope of zone − other zone (per year)"), ('p_value', 'p-value'),
+                      ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ')]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
 TEST_COLUMNS = [('n_ratio', 'n/n* (Hamed-Rao)'), ('r1', 'r1 (TFPW)')]
 TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
@@ -656,7 +662,8 @@ class ResultDialog(QDialog):
 			columns = [c for c in (ZONE_COLUMNS if kind == 'zones' else TRANSECT_COLUMNS) if any(c[0] in r for r in rows)]
 		else:
 			rows = res['rows'] if trends else res['profile']
-			columns = TREND_COLUMNS + [c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
+			columns = (TREND_ZONE_COLUMNS if res.get('zone_differences') is not None else TREND_COLUMNS) + [
+				c for c in TEST_COLUMNS if any(r.get(c[0]) is not None for r in res['rows'])] \
 				if trends else COMPARISON_COLUMNS
 		self.setWindowTitle(f"MonitorEO: {res['label']}")
 		open_size(self, 980, 860)
@@ -739,6 +746,16 @@ class ResultDialog(QDialog):
 			episodes.setObjectName('episodes')
 			episodes.setMaximumHeight(min(160, rows_height(episodes, episodes.rowCount())))
 			lay.addWidget(episodes)
+		if trends and res.get('zone_differences') is not None:  # under the trend of each zone, whether they differ
+			note = QLabel(res['zones_note'])
+			note.setObjectName('zones_note')
+			note.setWordWrap(True)
+			lay.addWidget(note)
+			if res['zone_differences']:
+				differences = table_of(res['zone_differences'], DIFFERENCE_COLUMNS)
+				differences.setObjectName('zone_differences')
+				differences.setMaximumHeight(min(160, rows_height(differences, differences.rowCount())))
+				lay.addWidget(differences)
 		if kind == 'burn' and index == 'RdNBR' and res.get('stats'):  # and under them, its statistics, as the RBR
 			lay.addWidget(QLabel(tr('RdNBR over each feature of the region')))
 			stats = table_of(res['stats'], RBR_COLUMNS)
@@ -756,6 +773,7 @@ class ResultDialog(QDialog):
 		row.addStretch()
 		for text, path, filt in (('Save CSV…', res.get('csv'), 'CSV (*.csv)'),
 		                         ('Save episodes…', res.get('episodes_csv'), 'CSV (*.csv)'),
+		                         ('Save differences…', res.get('differences_csv'), 'CSV (*.csv)'),
 		                         ('Save chart…', res.get('chart'), 'PNG (*.png)'),
 		                         ('Save GeoTIFF…', res.get('file'), 'GeoTIFF (*.tif)'),
 		                         ('Save perimeter…', res.get('perimeter'), 'GeoPackage (*.gpkg)')):

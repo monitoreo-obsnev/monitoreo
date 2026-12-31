@@ -37,6 +37,13 @@ METHODS = {
 	               'tendencia de esos valores a lo largo de los años: prueba de Mann-Kendall (τ, Z y valor p; Prueba de '
 	               'tendencia dice si está corregida por la autocorrelación de los valores anuales) y pendiente de Sen '
 	               '(cambio por año).',
+	'trend_table_zones': 'Para cada parte del año, el valor de cada zona de cada entidad en cada año (el estadístico espacial de '
+	                     'la métrica temporal en los píxeles de la zona, los mismos todos los años) y su tendencia a lo largo '
+	                     'de los años: prueba de Mann-Kendall (τ, Z y valor p; Prueba de tendencia dice si está corregida por '
+	                     'la autocorrelación de los valores anuales) y pendiente de Sen (cambio por año). Si la tendencia '
+	                     'cambia entre zonas: la misma prueba y pendiente de la diferencia entre cada par de zonas en cada '
+	                     'año, con los valores p corregidos por el número de pares (Holm 1979). Que la tendencia sea '
+	                     'significativa en una zona y no en otra no es prueba de una diferencia (Gelman y Stern 2006).',
 	'trend_map': 'La tendencia calculada en cada píxel: prueba de Mann-Kendall (véase Prueba de tendencia) y pendiente de '
 	             'Sen (cambio por año).',
 	'compare_series': 'Para cada parte del año, la media de sus valores en los años de cada periodo, su '
@@ -180,6 +187,9 @@ TEXTS = {  # the fixed texts of the report
 	'To reproduce it in Python': 'Para reproducirlo en Python',
 	'Table of {} episodes: in the annex (table {}, episodes).': 'Tabla de {} episodios: en el anexo (tabla {}, episodios).',
 	'Table {}, episodes.': 'Tabla {}, episodios.', 'Table {}.': 'Tabla {}.',
+	'Table of {} differences between zones: in the annex (table {}, differences).':
+		'Tabla de {} diferencias entre zonas: en el anexo (tabla {}, diferencias).',
+	'Table {}, differences.': 'Tabla {}, diferencias.',
 	'Table of {} rows: in the annex (table {}).': 'Tabla de {} filas: en el anexo (tabla {}).',
 	report.NO_CHANGE: 'Ningún píxel tiene un cambio así',
 	report.FIRST_YEAR: 'primer año del cambio de cada píxel (banda year); sin color, sin cambio',
@@ -200,6 +210,8 @@ LABELS = {
 	'RET (years)': 'RET (años)', 'Recovered (%)': 'Recuperado (%)', 'Step of the year': 'Paso del año',
 	'Day of the year': 'Día del año', 'Unit': 'Unidad', 'Years': 'Años', "Sen's slope": 'Pendiente de Sen',
 	"Kendall's τ": 'τ de Kendall', 'p-value': 'Valor p', 'Significant': 'Significativa',
+	'Other zone': 'Otra zona', "Sen's slope of the difference": 'Pendiente de Sen de la diferencia',
+	'Holm-corrected p-value': 'Valor p corregido de Holm', 'Significant difference': 'Diferencia significativa',
 	'Reference period': 'Periodo de referencia', 'Other period': 'Otro periodo', 'Difference': 'Diferencia',
 	'Std. dev. between years (reference)': 'Desv. típica entre años (referencia)',
 	'Std. dev. between years (other)': 'Desv. típica entre años (otro)',
@@ -765,7 +777,8 @@ def words(found):
 	Spanish}}, for the page of the assistant: not its numbers nor its dates, which it shows as they are, nor its names."""
 	out = {}
 	for name, *values in zip(found[0], *found[1]):
-		table = RING_NAMES if name in ('Region', 'File') else CELLS
+		table = {v: cell(v) for v in values if isinstance(v, str)} if name in ('Zone', 'Other zone') else \
+			RING_NAMES if name in ('Region', 'File') else CELLS  # a zone, also cut at breaks: «2000 to 2400 m»
 		known = {v: table[v] for v in values if isinstance(v, str) and table.get(v, v) != v}
 		if known:
 			out[name] = known

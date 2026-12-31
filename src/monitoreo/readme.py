@@ -31,6 +31,7 @@ NOT_ARGS = {'csv', 'chart', 'path', 'thumbnail', 'progress', 'log', 'folder', 't
 # reproduce it writes it again (the perimeter of the burned area of burn_severity)
 NAMED_OUTPUTS = {'perimeter'}
 
+ZONED = ('region_stats', 'trend_table')  # the analyses that take zones
 # the columns of the CSV files of the tools ({u}: the unit of the variable)
 COLUMNS = {
 	'region': 'name of the feature of the region (its name, or its number)',
@@ -116,6 +117,10 @@ COLUMNS = {
 	'first_year': 'first year with a value (of a season that crosses the new year, the one in which it starts: 2000 is the '
 	              'season 2000-01)',
 	'last_year': 'last year with a value (of such a season, the one in which it starts)',
+	'feature': 'feature of the region',
+	'other_zone': 'zone subtracted from the zone (its number or code, as zone)',
+	'other_zone_label': 'name of the zone subtracted',
+	'p_adjusted': 'p_value corrected with Holm (1979) for the number of pairs of zones of its feature and part of the year',
 	'n_ratio': 'test hamed-rao: n/n*, the factor of the variance of the Mann-Kendall S for the autocorrelation of the '
 	           'ranks of the yearly values without their trend (1: not corrected; empty with the other tests)',
 	'r1': 'test tfpw: lag-1 autocorrelation of the yearly values without their trend, removed before the test (empty '
@@ -199,6 +204,15 @@ COLUMNS_AREAS = {
 	           'key figures',
 	'low_coverage': '1: the step sees less than 0.8 of what the best step of the feature sees; its hectares are too low, do not '
 	                'compare them with those of the other steps; left out of the key figures',
+}
+# the columns of the CSV of the differences of trend_table with zones (the trend of the yearly difference of two zones)
+COLUMNS_DIFFERENCES = {
+	'region': 'feature of the region', 'n': 'years with data in both zones',
+	'tau': "Kendall's tau of the yearly differences (zone minus other_zone) against the years (-1 to 1)",
+	'significant': 'p_adjusted below alpha (True or False): only then the trends of the two zones are shown to differ',
+	'slope': "Sen's slope of the yearly difference, zone minus other_zone{uy}",
+	'intercept': 'value of the Sen line of the difference in the first year{u}',
+	'first_year': 'first year with data in both zones', 'last_year': 'last year with data in both zones',
 }
 # the columns of region_stats with the zones of a categorical layer (its classes) that differ
 COLUMNS_CLASS_ZONES = {
@@ -370,7 +384,7 @@ def classes_text(entry):
 
 
 def _zone_unit(args):
-	"""The unit of the variable of the zones of a call of region_stats (zone_from, zone_to), as shown and in UDUNITS,
+	"""The unit of the variable of the zones of a call of region_stats or trend_table (zone_from, zone_to), as shown and in UDUNITS,
 	e.g. ' (m; UDUNITS m)', or '' without zones."""
 	z = args.get('zones')
 	if not isinstance(z, dict) or z.get('landcover'):
@@ -467,7 +481,7 @@ def text(tool, args, result, computed=None):
 	from . import report
 	result = result if isinstance(result, dict) else {}
 	given = call_args(args)
-	files = _files(result, ('file', 'yearly', 'gif', 'csv', 'episodes_csv', 'chart', 'perimeter'))
+	files = _files(result, ('file', 'yearly', 'gif', 'csv', 'episodes_csv', 'differences_csv', 'chart', 'perimeter'))
 	name = os.path.basename(files[0]) if files else tool
 	title = report.item_title(tool, given, result)
 	out = [TITLE + name, '=' * min(WIDTH, len(TITLE + name)), '', title,
@@ -487,7 +501,7 @@ def text(tool, args, result, computed=None):
 	out += [_wrap(f'{k}: {v}') for k, v in report.item_facts(tool, given, result)]
 	unit, ud = _unit(result, args), _udunits(result, args)
 	u, uy = (f' ({unit})' if unit else ''), f" ({unit + '/year' if unit else 'per year'})"
-	zu = _zone_unit(given) if tool == 'region_stats' else ''
+	zu = _zone_unit(given) if tool in ZONED else ''
 	profile = tool == 'time_series' and report.is_profile(given)
 	between = report._interannual(given, result) if profile else None
 	units = dict(result.get('units') or {}) if profile else {}
@@ -525,13 +539,17 @@ def text(tool, args, result, computed=None):
 			header = _csv_header(f)
 			columns = dict(COLUMNS, **COLUMNS_PROFILE) if profile and 'n_years' in header else \
 				dict(COLUMNS, **COLUMNS_RDNBR) if 'rdnbr_min' in header else \
-				dict(COLUMNS, **COLUMNS_LANDCOVER_ZONES) if tool == 'region_stats' and \
+				dict(COLUMNS, **COLUMNS_LANDCOVER_ZONES) if tool in ZONED and \
 				isinstance(given.get('zones'), dict) and given['zones'].get('landcover') else \
-				dict(COLUMNS, **COLUMNS_CLASS_ZONES) if tool == 'region_stats' and _class_zones(given) else \
+				dict(COLUMNS, **COLUMNS_CLASS_ZONES) if tool in ZONED and _class_zones(given) else \
 				{**COLUMNS, **COLUMNS_AREAS, **(COLUMNS_TRANSITIONS if 'from_class' in header else {})} \
 				if tool == 'area_by_class' else \
 				dict(COLUMNS, value='mean of the map of the variable{u} over the pixels that the segment crosses') \
 				if tool == 'transect' else dict(COLUMNS, **COLUMNS_ANOMALIES) if tool == 'anomalies' else COLUMNS
+			if 'other_zone' in header:  # the differences between the zones of a trend
+				columns = {**columns, **COLUMNS_DIFFERENCES}
+			elif 'feature' in header:  # the trend of each zone
+				columns = dict(columns, region='the feature and its zone')
 			out += [_wrap(f'{c}: {columns.get(c, "")}'.rstrip(': ').format(u=u, uy=uy, zu=zu, i=_between_text(between)))
 			        for c in header]
 			out.append(_wrap('Empty cells: no data (no valid pixels or no images).'))
@@ -595,7 +613,7 @@ def manual_lines(args, result=None):
 
 
 def _class_zones(args):
-	"""Whether the zones of a call of region_stats are the classes of a categorical layer."""
+	"""Whether the zones of a call of region_stats or trend_table are the classes of a categorical layer."""
 	z = args.get('zones')
 	return isinstance(z, dict) and categorical_entry({'variable': z.get('variable') or z.get('index'),
 	                                                  'sensor': z.get('sensor'),
@@ -664,7 +682,7 @@ def document(tool, args, result, computed=None):
 		folders = result.get('folders') or {}
 		paths = [recipe_folder(d, result) for d in (folders.values() if isinstance(folders, dict) else folders)]
 		return [p for p in paths if p] or None
-	files = _files(result, ('file', 'yearly', 'gif', 'csv', 'episodes_csv', 'perimeter'))
+	files = _files(result, ('file', 'yearly', 'gif', 'csv', 'episodes_csv', 'differences_csv', 'perimeter'))
 	if not files:
 		return None
 	for f in files:

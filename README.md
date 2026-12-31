@@ -97,6 +97,9 @@ Python and R packages installed from `main` have it too. It goes away with the n
 Earth Engine app, which gives it its version and date.
 
 ### Unreleased
+- **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The trend table by **zones** (elevation bands, land covers or classes: `zones` in `trend_table`, `--zones` in `monitoreo trend`): a trend per zone and, for each pair, the Mann-Kendall and Sen trend of their yearly difference, corrected for the number of pairs (Holm, 1979). It answers "does the trend depend on the elevation?"
+- **Earth Engine app** (fix): The time series and the trends of the variables with a single metric (snow cover days SCD, melt-out day SMOD) no longer fail with «only takes the metric 'days'».
+- **Assistant, MCP server**: They no longer take a significant trend in one area and not in another as evidence that the areas differ (Gelman and Stern, 2006): they compute the difference, and the page says it under the trends of several areas.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The charts, tables, warnings and key lines name an annual season that crosses the new year by its two years: the snow from October 2022 to June 2023 is «2022-23», not «2022» nor «2022-10-01», and a trend is of «2000-01 to 2024-25». The CSV keep the date on which each season starts.
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app, Field app** (fix): The warning of the steps with data on part of the region no longer contradicts itself by rounding («less than 80%: 2017 (80%)»): it gives a decimal there (79.7%).
 - **Python package, Command line, MCP server** (fix): `monitoreo publish` reads the answer of an MCP tool whose `text` is JSON text, as the MCP clients save it, instead of «has no GeoTIFF, CSV nor animation to publish»; if it holds no result, the error says so.

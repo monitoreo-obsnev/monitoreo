@@ -507,6 +507,11 @@
    "vanbelle1984",
    "dietz1981"
   ],
+  "trends_zones": [
+   "gelman2006",
+   "santer2000",
+   "holm1979"
+  ],
   "trends_fdr": [
    "benjamini1995",
    "wilks2016"
@@ -868,6 +873,18 @@
   "helsel2006": {
    "citation": "Helsel, D. R., & Frans, L. M. (2006). Regional Kendall test for trend. Environmental Science & Technology, 40(13), 4066–4073.",
    "doi": "10.1021/es051650b"
+  },
+  "gelman2006": {
+   "citation": "Gelman, A., & Stern, H. (2006). The difference between \"significant\" and \"not significant\" is not itself statistically significant. The American Statistician, 60(4), 328–331.",
+   "doi": "10.1198/000313006X152649"
+  },
+  "santer2000": {
+   "citation": "Santer, B. D., Wigley, T. M. L., Boyle, J. S., Gaffen, D. J., Hnilo, J. J., Nychka, D., Parker, D. E., & Taylor, K. E. (2000). Statistical significance of trends and trend differences in layer-average atmospheric temperature time series. Journal of Geophysical Research: Atmospheres, 105(D6), 7337–7356.",
+   "doi": "10.1029/1999JD901105"
+  },
+  "holm1979": {
+   "citation": "Holm, S. (1979). A simple sequentially rejective multiple test procedure. Scandinavian Journal of Statistics, 6(2), 65–70.",
+   "url": "https://www.jstor.org/stable/4615733"
   },
   "vanbelle1984": {
    "citation": "van Belle, G., & Hughes, J. P. (1984). Nonparametric tests for trend in water quality. Water Resources Research, 20(1), 127–136.",
