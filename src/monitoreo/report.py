@@ -207,7 +207,8 @@ TABLES = {
 	                                       ('n_years', 'Years')]),
 	'trend_table': (('trends', 'rows'), [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Years'),
 	                                     ('slope', "Sen's slope{uy}"), ('tau', "Kendall's τ"),
-	                                     ('p_value', 'p-value'), ('significant', 'Significant')]),
+	                                     ('p_value', 'p-value'), ('significant', 'Significant'),
+	                                     ('p_ar1', 'p-value (MK-AR1)'), ('phi', 'φ')]),
 	'compare_series': (('comparison', 'profile'), [('region', 'Region'), ('label', 'Part of the year'),
 	                                               ('reference', 'Reference period{u}'), ('other', 'Other period{u}'),
 	                                               ('difference', 'Difference{u}'),
@@ -676,7 +677,7 @@ def _test_of(args):
 
 
 def _test_short(args):
-	"""The short name of the trend test of ARGS (Mann-Kendall, Hamed-Rao, TFPW)."""
+	"""The short name of the trend test of ARGS (Mann-Kendall, MK-AR1, Hamed-Rao, TFPW)."""
 	from .trends import TEST_SHORT
 	return TEST_SHORT[_test_of(args)]
 
@@ -686,7 +687,9 @@ def _trend_test(args):
 	from .trends import TEST_NAMES
 	test = _test_of(args)
 	return TEST_NAMES[test] + {
-		'mk': '', 'hamed-rao': ': the variance of S corrected for the autocorrelation of the ranks of the yearly values '
+		'mk': '', 'mk-ar1': ': its Z divided by the square root of n/n*, of the lag-1 autocorrelation of the yearly values without '
+		                    'their trend',
+		'hamed-rao': ': the variance of S corrected for the autocorrelation of the ranks of the yearly values '
 		                       'without their trend (significant lags)',
 		'tfpw': ': on the yearly values without the lag-1 autocorrelation of their values without trend, with the '
 		        "trend added back (one year less); Sen's slope of the yearly values"}[test]

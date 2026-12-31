@@ -2896,19 +2896,41 @@ Interpretation: a slope of +0.0019 NDVI/year with p = 0.005 in August from 2005 
 NDVI units in 19 years, unlikely by chance. A high p-value does not prove that there is no change: with few years or a
 lot of variability, the test has no power to see it.
 
-### Autocorrelated yearly values: Hamed-Rao and TFPW
+### Autocorrelated yearly values: MK-AR1, Hamed-Rao and TFPW
 
 Yearly values often depend on those of the years before: the vegetation recovers slowly after a fire, several dry
 years come in a row. That serial correlation (autocorrelation) makes the Mann-Kendall test find significant trends too
-often. The option `test` (`--test` in the command line, **Test** in the QGIS plugin and the Earth Engine app) chooses
-the test of every trend (table, map, GeoTIFF and areas by trend class):
+often.
+
+**The trend tables always give two p-values**: `p_value`, that of the test chosen (Mann-Kendall by default), and `p_ar1`, that of
+**MK-AR1**, the same test corrected for how much each year depends on the one before (`phi`, φ, from 0, not at all, to 0.99).
+Read them together:
+
+| `p_value` | `p_ar1` | How to read it |
+|---|---|---|
+| < 0.05 | < 0.05 | the trend resists the correction |
+| < 0.05 | ≥ 0.05 | **do not take it as shown**: similar years in a row can imitate it. A **warning** says which ones they are |
+| ≥ 0.05 | ≥ 0.05 | the data show no trend, which does not prove that there is none |
+
+`significant` is still that of `p_value`. The option `test` (`--test` in the command line, **Test** in the QGIS plugin and the
+Earth Engine app) chooses the test of every trend (table, map, GeoTIFF and areas by trend class). In the maps the correction is
+optional: it is applied only with `test='mk-ar1'`.
 
 | `test` | Test | What changes |
 |---|---|---|
 | `'mk'` (default) | Mann-Kendall | nothing: the test above |
+| `'mk-ar1'` | MK-AR1: Mann-Kendall with the variance of Hamed and Rao (1998) for years that depend on the one before | the variance of the test is multiplied by n/n\* (column `n_ratio`), computed from φ; `z` and `p_value` change, `tau` does not. **The one we recommend** to correct |
 | `'hamed-rao'` | Mann-Kendall modified by Hamed and Rao (1998) | the variance of the test is multiplied by n/n\* (column `n_ratio`), from the autocorrelation of the ranks of the values without their trend; `z` and `p_value` change, `tau` does not |
 | `'tfpw'` | trend-free pre-whitening (Yue et al., 2002) | the test is computed on the values without their lag-1 autocorrelation (column `r1`); `tau`, `z` and `p_value` change |
 
+- **MK-AR1**: Sen's trend is removed from the values and the autocorrelation of consecutive years, r, is computed. With few
+  years r comes out too low, so it is corrected: φ = (n·r + 2) / (n − 4), between 0 and 0.99 (the bias of
+  [Marriott and Pope, 1954](https://doi.org/10.1093/biomet/41.3-4.390), and of
+  [van Giersbergen, 2005](https://doi.org/10.1016/j.econlet.2005.05.013), with a trend). If each year depends only on the one
+  before (an autoregressive process of order 1, AR(1)), the autocorrelation of the ranks at k years is (6/π)·asin(φᵏ/2)
+  ([Hamed and Rao, 1998](https://doi.org/10.1016/S0022-1694(97)00125-X)), and
+  n/n\* = 1 + 2 / (n(n−1)(n−2)) · Σ (n−k)(n−k−1)(n−k−2) · (6/π)·asin(φᵏ/2). Z is that of Mann-Kendall divided by √(n/n\*): the
+  trend never comes out more significant than with Mann-Kendall. It needs 5 years with data.
 - **Hamed-Rao**: the values without their trend (value − Sen's slope × year) are ranked, and the autocorrelation r_k of
   those ranks is computed for each lag of k years; only the significant ones (|r_k| > 1.96/√n) count, for lags 1 to
   n − 3:
@@ -2920,17 +2942,42 @@ the test of every trend (table, map, GeoTIFF and areas by trend class):
   is computed on Y, which has one year less. It is always applied, whatever r1. With a high r1 it can make a trend
   more significant than Mann-Kendall does (e.g. Z from 1.8 to 4.8 with r1 = 0.72 in a pixel of 24 years of MODIS NDVI):
   part of the trend is taken as autocorrelation and given back as trend (Hamed, 2009,
-  [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). Hamed-Rao does not do that:
-  compare both before concluding.
+  [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). That is why it does not
+  serve to rule out false trends.
 - **Sen's slope and the intercept** are the same with every test (those of the values). `n` is always the years with
   data.
 - The autocorrelation is that of [pyMannKendall](https://doi.org/10.21105/joss.01556) (Hussain and Mahmud, 2019):
   Σ (a(t) − m)(a(t+k) − m) / Σ (a(t) − m)². The lags are calendar years: a year without data does not join the years
   before and after it. With every year, the results are those of pyMannKendall and of the R package modifiedmk, except
   that Z is computed as above (without the corrections for continuity and ties).
-- A correction needs at least 3 years with data, and with few years the autocorrelation is poorly estimated: better 10
-  years or more. On each pixel, Hamed-Rao compares every pair of years: over large areas and long periods it takes
-  longer than the other tests.
+- A correction needs at least 3 years with data (5 that of MK-AR1), and with few years the autocorrelation is poorly
+  estimated: better 10 years or more. The maps with a correction take longer: MK-AR1, 4 to 8 times as long as Mann-Kendall, and
+  Hamed-Rao, which compares every pair of years on each pixel, may not finish over large areas.
+
+**Why MK-AR1 and not the others.** Hamed-Rao and TFPW are programmed as in their papers, but with the short series of the
+satellites they find more false trends than Mann-Kendall while the years depend little on each other, and the program **warns**
+if you choose them. Share of simulated series of 26 years **without** a trend that come out significant (p < 0.05; 5 % is right):
+
+| Dependence between years (φ) | Mann-Kendall | Hamed-Rao | TFPW | MK-AR1 |
+|---|---|---|---|---|
+| 0 | 5 % | 9 % | 5 % | 4 % |
+| 0.3 | 13 % | 16 % | 14 % | 6 % |
+| 0.6 | 29 % | 27 % | 35 % | 9 % |
+
+**Limits of MK-AR1**, before you trust its p-value:
+
+- **It is our combination** of published pieces (the variance of Hamed and Rao and the correction of the bias of φ). We have not
+  found it published as such: cite it as "Mann-Kendall with the variance of Hamed and Rao (1998) for an AR(1)" and say how φ was
+  computed.
+- **It sees fewer real trends.** With 26 years, φ = 0.15 and a total change of 2 standard deviations, it finds 63 % and
+  Mann-Kendall 78 %. A high p_ar1 does not prove that there is no trend.
+- **It is not for abrupt changes** (a fire, a felling, a dam). A step towards the end of the series looks like dependence between
+  years: with one of 5 standard deviations it finds 12 % and Mann-Kendall 82 %. Look at the chart and use
+  [the greatest change of each pixel](#the-greatest-change-of-each-pixel-landtrendr).
+- **With φ over 0.6 it is not enough either**: it leaves about 9 % of false ones, and more if the dependence lasts several years
+  (up to 18 % in the simulations). The warning says it.
+- **It does not correct** the [homogeneity test](#a-common-trend-of-several-series-seasonal-and-regional-kendall) of the series, nor
+  the spatial autocorrelation of the pixels.
 
 ### A common trend of several series: seasonal and regional Kendall
 
@@ -2998,9 +3045,12 @@ the common trend nor its slope.
 - One significant region beside another that is not does not show by itself that they differ
   ([Gelman and Stern, 2006](https://doi.org/10.1198/000313006X152649)): that is what this test is for.
 
+**Years that depend on the one before.** `p_corrected` takes into account the correlation between the series, not that of a year
+with the next. `p_ar1` adds the second: the z of `p_corrected` divided by √(n/n\*) of MK-AR1, with the mean φ (`phi`) and the mean
+years of the series. It is an approximation of ours, and a **warning** says if the common trend stops being significant with it.
+
 Checked against pyMannKendall 1.4.3 (`seasonal_test`, and the variance of `correlated_seasonal_test`, which does not
-apply the continuity correction). Each series always uses the Mann-Kendall test, whatever `test` (Hamed-Rao or TFPW
-correct the autocorrelation of the years of one series, not that between the series). Not yet in the trend maps, the
+apply the continuity correction). Each series always uses the Mann-Kendall test, whatever `test`. Not yet in the trend maps, the
 QGIS plugin and the Earth Engine app.
 
 ### False discovery rate of the trend maps
@@ -3036,8 +3086,8 @@ give one of them.
 - **Spatial autocorrelation**: neighbouring pixels have similar values, so their tests are not independent. With that
   positive dependence the procedure stays valid, or a bit conservative, and Wilks (2016) recommends **q = 2·alpha**
   (e.g. q = 0.1 for alpha = 0.05) to keep the power of the test.
-- The test of each pixel is that of `test` (Mann-Kendall, Hamed-Rao or TFPW): with autocorrelated years, Hamed-Rao or
-  TFPW give better p-values to start with.
+- The test of each pixel is that of `test`: if the years depend on each other, `mk-ar1` gives better p-values to start with
+  (Hamed-Rao and TFPW do not: they give more false trends).
 - The FDR is that of the pixels of the region: the same pixel can be significant in a small region and not in a large
   one (or the other way round), as m and the share of pixels with a trend change.
 
@@ -3081,7 +3131,7 @@ recommends q = 2·alpha. MonitorEO shows p\* in the result.
 - **When it is not needed**: a single regional series (one test), a pixel or plot chosen beforehand, or exploring
   without claiming significance.
 - **Caution**: the FDR does not correct the temporal autocorrelation of each series; with autocorrelated residuals use
-  Hamed-Rao or TFPW too ([above](#autocorrelated-yearly-values-hamed-rao-and-tfpw); Hamed and Rao 1998,
+  MK-AR1 too ([above](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw); Hamed and Rao 1998,
   [doi:10.1016/S0022-1694(97)00125-X](https://doi.org/10.1016/S0022-1694(97)00125-X)).
 - **Interactive map**: in regions of more than 250 000 pixels p\* is estimated with 20 000 random points; if the
   significant pixels are very few (< 0.5 %) the threshold is unstable: for conclusions, use the GeoTIFF of
@@ -3166,7 +3216,7 @@ rarely prove, so it is off by default and is best read next to the map of z with
 - **New years only.** The other period must not overlap the reference (the tools refuse it): the p-value is that of
   years outside the line, not inside it.
 - **Independent years.** The test takes the years as independent and normal around the line, without a correction
-  for autocorrelation (that of [Hamed and Rao](#autocorrelated-yearly-values-hamed-rao-and-tfpw) in the trend maps): with
+  for autocorrelation (such as that of [MK-AR1](#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw) in the trend maps): with
   correlated years the p-values are too small.
 - **Seasons across the new year.** Each season is counted in the year in which it starts, and a period that starts
   or ends inside a season keeps part of it: the mean years move and with them the prediction. With a season such as
@@ -3852,8 +3902,8 @@ Every result says what to cite with it, with its DOI:
   Earth Engine data catalog or in the GEE Community Catalog says, with the credit lines of the Copernicus Sentinel data,
   the Copernicus DEM and Landsat ([Earth Engine data by its ID](#earth-engine-data-by-its-id));
 - the **pixel filters** (Cloud Score+ and the SCL of Sen2Cor for Sentinel-2, CFMask for Landsat);
-- the **method**: Mann (1945), Kendall (1938) and Sen (1968) for the trends, and Hamed and Rao (1998) or Yue et al.
-  (2002) for their corrections for autocorrelation; García and Caselles (1991) and Key and
+- the **method**: Mann (1945), Kendall (1938) and Sen (1968) for the trends, and Hamed and Rao (1998), Marriott and
+  Pope (1954) and van Giersbergen (2005), or Yue et al. (2002), for their corrections for autocorrelation; García and Caselles (1991) and Key and
   Benson (2006) for the dNBR; Parks et al. (2014) and Silva-Cardoza et al. (2022) for the RBR; Miller and Thode
   (2007) and Howe et al. (2022) for the RdNBR, Veraverbeke et al. (2010) for the NBR of MODIS, and Pearson (1896)
   for the coefficient of variation;

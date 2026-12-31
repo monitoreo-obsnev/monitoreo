@@ -51,14 +51,14 @@
                                                      variation, %) and percentiles; also the fixed layers; of a
                                                      categorical layer (ECOREGION, BIOME), the majority class (mode)
     monitoreo trend VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day]
-                    [--test mk|hamed-rao|tfpw] [--deseasonalize] [--csv F]
+                    [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--csv F]
                                                      seasonal trends (Mann-Kendall and Sen) of each part of the year
     monitoreo anomalies VARIABLE --sensor S --region JSON --start D --end D [--reference D D] [--threshold Z]
                                                      standardized anomalies (z) and their episodes
     monitoreo compare VARIABLE --sensor S --region JSON --start D --end D --other-start D --other-end D [--step]
                                                      a reference period against another, by part of the year
     monitoreo trend-map VARIABLE --sensor S --region JSON --start D --end D [--step annual|monthly|16-day] [--part N]
-                        [--test mk|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--min-years N] [--out F.tif]
+                        [--test mk|mk-ar1|hamed-rao|tfpw] [--deseasonalize] [--alpha A | --fdr Q] [--min-years N] [--out F.tif]
                                                      GeoTIFF of the trend on each pixel: slope, tau, z, p_value,
                                                      intercept and n (only the significant pixels: p < A, or the
                                                      false discovery rate Q of Benjamini-Hochberg)
@@ -247,13 +247,14 @@ INTERANNUAL_HELP = ('with --temporal annual, monthly or 16-day: how the years ar
 SOURCE_OPTIONS = {'image': '--image', 'band': '--band', 'band_reducer': '--band-reducer', 'band_scale': '--band-scale',
                   'band_offset': '--band-offset', 'unit': '--unit', 'terrain': '--terrain',
                   'categorical': '--categorical'}
-TREND_TESTS = ('mk', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
+TREND_TESTS = ('mk', 'mk-ar1', 'hamed-rao', 'tfpw')  # monitoreo.trends.TESTS (without importing Earth Engine for the help)
 DESEASONALIZE_HELP = ('with --step annual: each year from its monthly anomalies, every month weighing the same (not the '
                       'mean of its images, which weighs more the months with more clear images)')
 MIN_YEARS_HELP = ('the pixels with data in fewer than N years are left out of the map (default: 8, or half of the years of '
                   'the period if they are fewer than 16, at least 3): the slope of few years is mostly noise')
-TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), hamed-rao (its variance corrected for the autocorrelation '
-             'of the yearly values, Hamed & Rao 1998) or tfpw (trend-free pre-whitening, Yue et al. 2002)')
+TEST_HELP = ('the trend test: mk (Mann-Kendall, the default), mk-ar1 (corrected for years that depend on the one '
+             'before), hamed-rao (its variance corrected with every significant lag, Hamed & Rao 1998) or tfpw (trend-free '
+             'pre-whitening, Yue et al. 2002); the last two find more false trends than mk with the few years of the satellites')
 
 
 SEASON_HELP = ('only these days of each year, e.g. 06-01 09-30 (the summer) or 12-01 02-28 (a winter, across the '
@@ -2496,11 +2497,11 @@ def _trend_or_compare(args, services):
 	except ValueError as e:  # e.g. an image given as a collection, a unit that is not UDUNITS
 		sys.exit(_error(e, args))
 	if args.cmd == 'trend':
-		_table(_fmt(res['rows']), ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope',
-		                           'intercept'])
+		_table(_fmt(res['rows']), ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'p_ar1', 'phi',
+		                           'slope', 'intercept'])
 		extra = f" | slope in {res['unit']} / year" if res['unit'] else ' | slope per year'  # no unit given
-		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'slope',
-		        'p_homogeneity', 'p_homogeneity_corrected', 'homogeneous']
+		cols = ['series', 'n', 'years', 'tau', 'z', 'p_independent', 'z_corrected', 'p_corrected', 'significant', 'p_ar1', 'phi',
+		        'slope', 'p_homogeneity', 'p_homogeneity_corrected', 'homogeneous']
 		if res.get('seasonal'):
 			print('\nSeasonal Kendall test of each region over the parts of the year (Hirsch et al. 1982; corrected: with '
 			      'the covariance of the parts, Hirsch & Slack 1984; significant: p_corrected < alpha):')
@@ -2512,6 +2513,7 @@ def _trend_or_compare(args, services):
 		if res.get('seasonal') or res.get('regional'):
 			print('\nhomogeneous: whether the series combined share the trend (homogeneity test of van Belle & Hughes 1984; '
 			      'corrected: with their covariance); False: read the trend of each one, not the common one')
+		print('\np_ar1: the p-value if each year depends on the one before (test mk-ar1), phi: how much (0 to 1)')
 	else:
 		_table(_fmt(res['profile']), ['region', 'key', 'label', 'reference', 'other', 'difference', 'std_reference',
 		                              'std_other', 'n_reference', 'n_other', 'coverage_reference', 'coverage_other'])

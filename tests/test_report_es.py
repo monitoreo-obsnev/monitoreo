@@ -103,7 +103,7 @@ CALLS = [
 ENGLISH = re.compile(r'\b(the|of|and|with|without|each|from|to|only|where|is|are|between|years?|pixels|month|values?|period|by|at|'
                      r'or|images?|days?|scenes?|more|less|than|its|given|decrease|patches|points)\b')
 # facts whose text is a name, the same in both languages
-SAME = {'Variable', 'Variables', 'Sensor', 'z', 'p', 'CV (%)', 'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'GeoTIFF', 'Landsat 7', 'LandTrendr'}
+SAME = {'φ', 'Variable', 'Variables', 'Sensor', 'z', 'p', 'CV (%)', 'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'GeoTIFF', 'Landsat 7', 'LandTrendr'}
 
 
 @pytest.mark.parametrize('n', range(len(CALLS)), ids=[f'{t}-{i}' for i, (t, _, _) in enumerate(CALLS)])

@@ -244,6 +244,10 @@
             <translation>Mann-Kendall</translation>
         </message>
         <message>
+            <source>MK-AR1 (dependent years)</source>
+            <translation>MK-AR1 (años dependientes)</translation>
+        </message>
+        <message>
             <source>Hamed-Rao (autocorrelation)</source>
             <translation>Hamed-Rao (autocorrelación)</translation>
         </message>
@@ -824,8 +828,8 @@
             <translation>Las métricas de Marcos et al. (2023) de la serie de la región (la métrica y la estadística de Serie temporal) tras el evento: impacto y tiempos hasta el punto de inflexión, la referencia y el equilibrio; con Anillo de control, también las del anillo y de la diferencia</translation>
         </message>
         <message>
-            <source>Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and p-value (or corrected for autocorrelation: Hamed-Rao, TFPW), and Sen's slope (change per year). Better with 8 years or more</source>
-            <translation>Tendencia de cada parte del año a lo largo de los años del periodo: τ de Kendall, Z y p-valor de Mann-Kendall (o corregidos por la autocorrelación: Hamed-Rao, TFPW) y pendiente de Sen (cambio por año). Mejor con 8 años o más</translation>
+            <source>Trend of each part of the year over the years of the period: Kendall's τ, Mann-Kendall Z and p-value (or corrected for autocorrelation: MK-AR1, Hamed-Rao, TFPW), and Sen's slope (change per year). Better with 8 years or more</source>
+            <translation>Tendencia de cada parte del año a lo largo de los años del periodo: τ de Kendall, Z y p-valor de Mann-Kendall (o corregidos por la autocorrelación: MK-AR1, Hamed-Rao, TFPW) y pendiente de Sen (cambio por año). Mejor con 8 años o más</translation>
         </message>
         <message>
             <source>only pixels with a significant trend (p &lt; 0.05)</source>

@@ -14,7 +14,7 @@ MO.chart = (() => {
 		'class', 'dnbr_min', 'dnbr_max',
 		'rdnbr_min', 'rdnbr_max', 'ha', 'scale_m', 'mean', 'median', 'std', 'cv', 'p10', 'p90', 'min', 'max', 'percent',
 		'value_from', 'value_to', 'year', 'zone', 'zone_from', 'zone_to', 'p25', 'p50', 'p75', 'p5', 'p95', 'distance_m',
-		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'observations', 'observations_all',
+		'lon', 'lat', 'elevation', 'n_pixels', 'doy', 'n_years', 'mode', 'group', 'count', 'n_ratio', 'r1', 'p_ar1', 'phi', 'observations', 'observations_all',
 		'coverage', 'coverage_reference', 'coverage_other', 'partial', 'reference_median', 'reference_mad', 'S95', 'minimum_effect', 'impact', 'impact_pct', 'impact_mad',
 		'DIT_years', 'RRT_years', 'RET_years', 'recovered_pct', 'z_min_first_year', 'z_max_first_year',
 		'steps_abs_z_over_2_after', 'sen_before', 'p_before', 'sen_after', 'p_after', 'amplitude_before',
@@ -35,7 +35,7 @@ MO.chart = (() => {
 		p5: 'Percentil 5', p95: 'Percentil 95', distance_m: 'Distancia (m)', lon: 'Longitud', lat: 'Latitud',
 		elevation: 'Altitud (m)', variable: 'Variable', part: 'Paso del año', doy: 'Día del año',
 		n_years: 'Años', mode: 'Clase mayoritaria', mode_label: 'Clase mayoritaria (nombre)', group: 'Bioma (código)',
-		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
+		group_label: 'Bioma', count: 'Píxeles', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		observations: 'Observaciones válidas por píxel con datos', observations_all: 'Observaciones válidas por píxel de la región', coverage: 'Cobertura',
 		coverage_reference: 'Cobertura (ref.)', coverage_other: 'Cobertura (otro)', partial: 'Paso incompleto (1)',
 		series: 'Serie', direction: 'Cambio', reference_median: 'Mediana de referencia', reference_mad: 'MAD de referencia',
@@ -63,7 +63,7 @@ MO.chart = (() => {
 		p5: 'Percentile 5', p95: 'Percentile 95', distance_m: 'Distance (m)', lon: 'Longitude', lat: 'Latitude',
 		elevation: 'Elevation (m)', variable: 'Variable', part: 'Step of the year', doy: 'Day of the year',
 		n_years: 'Years', mode: 'Majority class', mode_label: 'Majority class (name)', group: 'Biome (code)',
-		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n* (Hamed-Rao)', r1: 'r1 (TFPW)',
+		group_label: 'Biome', count: 'Pixels', n_ratio: 'n/n*', r1: 'r1 (TFPW)', p_ar1: 'p (MK-AR1)', phi: 'φ',
 		observations: 'Valid observations per pixel with data', observations_all: 'Valid observations per pixel of the region', coverage: 'Coverage',
 		coverage_reference: 'Coverage (ref.)', coverage_other: 'Coverage (other)', partial: 'Incomplete step (1)',
 		series: 'Series', direction: 'Change', reference_median: 'Reference median', reference_mad: 'Reference MAD',
@@ -77,12 +77,12 @@ MO.chart = (() => {
 		direction_given: 'Change given', unit: 'Unit', scale_m: 'Pixel size (m)',
 	};
 	// columns of some trend tests only, and of the tables made since the coverage: left out when they are empty
-	const OPTIONAL = ['n_ratio', 'r1', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial'];
+	const OPTIONAL = ['n_ratio', 'r1', 'p_ar1', 'phi', 'observations_all', 'coverage', 'coverage_reference', 'coverage_other', 'partial'];
 	// the trend tests (monitoreo.trends.TEST_SHORT)
-	const TESTS = {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
+	const TESTS = {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'};
 	const TABLES = {
 		series: ['region', 'date', 'value', 'n_images', 'n_pixels', 'coverage', 'partial'],
-		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
+		trends: ['region', 'label', 'slope', 'p_value', 'significant', 'p_ar1', 'phi', 'tau', 'z', 'n', 'intercept', 'first_year', 'last_year',
 			'n_ratio', 'r1'],
 		comparison: ['region', 'label', 'reference', 'other', 'difference', 'std_reference', 'std_other', 'n_reference',
 			'n_other', 'coverage_reference', 'coverage_other'],

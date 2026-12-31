@@ -304,9 +304,11 @@
 			minYears: 'Años con datos de cada píxel (mapa)', minYearsNote: 'Los píxeles con valor en menos años quedan fuera ' +
 				'del mapa de la tendencia: la pendiente de pocos años es sobre todo ruido. Vacío: 8, o la mitad de los años de ' +
 				'un periodo más corto (al menos 3).',
-			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
-			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelación de los valores ' +
-				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de más.',
+			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (años dependientes)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
+			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Si cada año depende del anterior, Mann-Kendall encuentra ' +
+				'tendencias falsas de más. MK-AR1 lo corrige (la tabla da siempre su p y φ, cuánto depende un año del anterior; en el ' +
+				'mapa tarda más). Hamed-Rao y TFPW no lo arreglan con pocos años.',
 			trendMap: 'Mapa de tendencia', seeChart: 'Valores de cada año de',
 			changes: 'Mapa de cambios (LandTrendr)', changeMap: 'Mapa de cambios',
 			changesHelp: 'Cuándo cambió cada píxel, cuánto y en cuántos años (Kennedy et al. 2010, 2018): LandTrendr ajusta ' +
@@ -800,9 +802,11 @@
 			minYears: 'Years with data of each pixel (map)', minYearsNote: 'The pixels with a value in fewer years are left ' +
 				'out of the map of the trend: the slope of few years is mostly noise. Empty: 8, or half of the years of a ' +
 				'shorter period (at least 3).',
-			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
-			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
-				'yearly values, which makes Mann-Kendall find significant trends too often.',
+			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (dependent years)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
+			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'If each year depends on the one before, Mann-Kendall finds ' +
+				'false trends too often. MK-AR1 corrects it (the table always gives its p and φ, how much a year depends on the one ' +
+				'before; the map takes longer). Hamed-Rao and TFPW do not mend it with few years.',
 			trendMap: 'Trend map', seeChart: 'Values of each year of',
 			changes: 'Change map (LandTrendr)', changeMap: 'Change map',
 			changesHelp: 'When each pixel changed, how much and in how many years (Kennedy et al. 2010, 2018): LandTrendr fits ' +
@@ -4819,20 +4823,23 @@
 		var first = mo.windows(s.period, s.season)[0][0];
 		var name = title(e, [t('trends'), metricName(state.trendMetric).toLowerCase()].concat(testName()));
 		var id = start();
-		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
+		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], 'mk-ar1': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
 		// deseasonalize: the months of each year, then each year from them (services.trend_table)
 		seasonalSeries(s, des ? 'monthly' : step, state.trendMetric, id, function (yearly, scale, steps) {
 			yearly = seenRows(mo.withMetric(s, state.trendMetric), yearly, steps, des ? 'monthly' : step, true);
 			if (des) yearly = mo.deseasonalizedYears(yearly);
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
+			mo.withNotes(runNotes, function () {
+				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+			});
 			var unit = unitText(e, state.trendMetric, null, state.stat);
-			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), unit ? 'Sen (' + unit + '/' +
+			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
 				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
 			var regions = regionsOf(rows);
 			if (regions.length > 1) cols.unshift(t('region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
 				if (regions.length > 1) c.unshift(r.region);
 				return c;
 			}));
@@ -4852,7 +4859,7 @@
 			widgets.push(chartPanel);
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
 			widgets.push(csvWidget(rows, ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope',
-				'intercept', 'first_year', 'last_year', 'n_ratio', 'r1'], name, e));
+				'intercept', 'first_year', 'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi'], name, e));
 			show(widgets);
 			showPart(parts[0]);
 		});
@@ -4889,7 +4896,8 @@
 				return message(error.message, true);
 			}
 			var short = mo.shortTrendText(tm.years, state.lang);
-			if (short) mo.withNotes(runNotes, function () { mo.noteWarning(short); });
+			var liberal = mo.testWarning(state.trendTest, state.lang);
+			mo.withNotes(runNotes, function () { [short, liberal].forEach(function (w) { if (w) mo.noteWarning(w); }); });
 			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
 			if (tm.least <= 2) return guardedAsync(id, then)(tm.least);
 			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;

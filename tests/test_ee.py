@@ -234,7 +234,7 @@ def test_download_image(tmp_path):
 	assert small['resolution'] % 10 == 0 and small['resolution'] > 10 and g['width'] * g['height'] <= 10000
 
 
-@pytest.mark.parametrize('test', ['mk', 'hamed-rao', 'tfpw'])
+@pytest.mark.parametrize('test', ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'])
 def test_trend_on_a_pixel_as_in_python(test):
 	"""The trend of a pixel (Earth Engine) is that of its yearly values computed in Python, with each trend test."""
 	from monitoreo import trends

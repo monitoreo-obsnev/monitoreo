@@ -39,6 +39,19 @@ make the Mann-Kendall test find significant trends too often. TEST chooses the t
              with only the significant r_k (|r_k| > 1.96 / sqrt(n), 5 %), as in Yue et al. (2002, eq. 13) and the
              packages modifiedmk and pyMannKendall; z is that of mk divided by sqrt(n/n*), tau is that of mk. An
              estimate n/n* <= 0 (possible with few years) is not used: n/n* = 1 (the test is mk). n_ratio is n/n*.
+  mk-ar1     the Mann-Kendall test for years that depend on the one before, a first-order autoregressive process (AR(1)),
+             with the same n/n* of Hamed & Rao (1998) from its parameter phi (the correlation between a year and the
+             next) alone, instead of from every significant lag. phi comes from the lag-1 autocorrelation r of the
+             values (not of their ranks) without their Sen trend, corrected for its bias:
+               r = (sum of d(t) d(t + 1) / its m pairs) (n - 1) / sum of d(t)^2, d the values without trend minus their
+               mean, over the pairs of years that follow one another (the r_1 below when no year is missing);
+               phi = (n r + 2) / (n - 4), between 0 and 0.99, as r is too low by about (2 + 4 phi) / n in the residuals
+               of a line (Marriott & Pope 1954; van Giersbergen 2005);
+               n/n* as above over every lag, with r_k = (6 / pi) asin(phi^k / 2), the autocorrelation of the ranks of a
+               Gaussian AR(1) (Hamed & Rao 1998)
+             z is that of mk divided by sqrt(n/n*), tau is that of mk, n_ratio is n/n*. phi is never negative, so that
+             p is never below that of mk. It needs 5 years with data (AR1_YEARS), and better 10 or more. The parts are
+             published, their combination is of MonitorEO.
   tfpw       trend-free pre-whitening of Yue et al. (2002): the values without their Sen trend,
              X' = value - slope * year; their lag-1 autocorrelation r1; the pre-whitened values Y' = X'(year) - r1 X'(year - 1); the blended
              series Y = Y' + slope * year (one value less: a year needs the year before); tau, z and p_value are those
@@ -47,6 +60,13 @@ The autocorrelation of lag k is r_k = sum (a(t) - m) (a(t + k) - m) / sum (a(t) 
 with data (m: the mean of the years with data), the estimator of pyMannKendall; the lags are years of the calendar,
 so a year without data does not join the years before and after it (with every year, as those packages). The slope
 and the intercept are always Sen's, of the values. A correction needs 3 years with data (tfpw: and 2 blended values).
+Every row of a trend table gives, whatever TEST, the p-value of mk-ar1 (p_ar1) and phi, and a warning (ar1_warning) names
+the trends significant with TEST that are not with mk-ar1: they rest on taking the years as independent. In simulated AR(1)
+series of 26 years without a trend, the share significant at 0.05 is, with phi 0 / 0.3 / 0.6: mk 5 / 13 / 29 %, hamed-rao
+9 / 16 / 27 %, tfpw 5 / 14 / 35 %, mk-ar1 4 / 6 / 9 %. So hamed-rao and tfpw do not mend mk with the few years of the
+satellites (test_warning says it). mk-ar1 pays for it with power (a trend of 2 standard deviations in 26 years with phi
+0.15 is found in 63 % of the series instead of 78 %), it takes an abrupt step, whose residuals follow one another, for
+autocorrelation (a late step of 5 standard deviations: 12 % instead of 82 %), and with many tied values it is conservative.
 
 False discovery rate (FDR): a map of a trend tests one hypothesis on each pixel, so that with ALPHA = 0.05 about 5 %
 of the pixels without a trend come out significant. FDR = q (off by default) controls instead the expected share of
@@ -68,7 +88,9 @@ variance is given twice: the sum of the variances of the series (corrected for t
 (p_independent), and that plus their covariances (p_corrected, Hirsch & Slack 1984, with the estimator of Dietz & Killeen as
 they use it with missing years), because the months of a year, or neighbouring regions, are correlated (a dry year
 lowers them all) and then the first test finds a common trend too often. The covariances are estimated from the years
-themselves: with few years (fewer than about 10) they are noisy, and so is p_corrected. The slope is the median of
+themselves: with few years (fewer than about 10) they are noisy, and so is p_corrected. Neither takes into account that
+the years depend on the one before: p_ar1 does, p_corrected with its z divided by sqrt(n/n*) of mk-ar1 at the mean phi of
+the series (in simulations of 12 months or 4 regions with phi 0.3, 4 to 6 % of false trends instead of 11 to 15 %). The slope is the median of
 the slopes between the pairs of years within each series (the seasonal or regional Sen slope).
 A common trend can be significant because of one series alone (a region that rises beside another that does not), so
 each of those tests comes with the homogeneity test of van Belle & Hughes (1984), whose null hypothesis is that the
@@ -105,6 +127,10 @@ References (monitoreo.references gives them, with those of the data, with each r
       Resources Research, 20(6), 727–732. https://doi.org/10.1029/WR020i006p00727
     Helsel, D. R., & Frans, L. M. (2006). Regional Kendall test for trend. Environmental Science & Technology, 40(13),
       4066–4073. https://doi.org/10.1021/es051650b
+    Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3–4), 390–402.
+      https://doi.org/10.1093/biomet/41.3-4.390
+    van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+      Letters, 89(1), 75–82. https://doi.org/10.1016/j.econlet.2005.05.013
     van Belle, G., & Hughes, J. P. (1984). Nonparametric tests for trend in water quality. Water Resources Research,
       20(1), 127–136. https://doi.org/10.1029/WR020i001p00127
     Dietz, E. J., & Killeen, T. J. (1981). A nonparametric multivariate test for monotone trend with pharmaceutical
@@ -131,11 +157,16 @@ STEPS = ('monthly', '16-day', 'annual')
 OUTPUTS = ('slope', 'tau', 'z', 'p_value', 'intercept', 'n')
 MIN_YEARS = 2
 MIN_YEARS_MAP = 8  # those of each pixel of a map (see default_min_years): the normal approximation of Mann-Kendall needs them
-TESTS = ('mk', 'hamed-rao', 'tfpw')
-TEST_NAMES = {'mk': 'Mann-Kendall', 'hamed-rao': 'Mann-Kendall modified by Hamed and Rao (1998)',
+TESTS = ('mk', 'mk-ar1', 'hamed-rao', 'tfpw')
+TEST_NAMES = {'mk': 'Mann-Kendall', 'mk-ar1': 'Mann-Kendall corrected for the first-order autocorrelation of the years (MK-AR1)',
+              'hamed-rao': 'Mann-Kendall modified by Hamed and Rao (1998)',
               'tfpw': 'Mann-Kendall with trend-free pre-whitening (Yue et al. 2002)'}
-TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}
+TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}
 Z_LAG = 1.96  # the bound of a significant autocorrelation of the ranks (Hamed-Rao): 1.96 / sqrt(n), 5 %
+AR1_YEARS = 5  # years with data that mk-ar1 needs: its phi divides by n - 4
+AR1_MAX = 0.99  # the highest phi of mk-ar1
+LIBERAL = {'mk': 13, 'mk-ar1': 6, 'hamed-rao': 16, 'tfpw': 14}  # % of false trends at 0.05, 26 years of an AR(1) with phi 0.3 (test_warning)
+AR1_HIGH = 0.6  # phi from which mk-ar1 finds too many trends too (in simulations with 10 to 41 years, 7 to 10 % at 0.6, 10 to 15 % at 0.8)
 TIE = 1e-6  # values without their trend that differ by less than TIE (relative) are tied (rounding of the slope and
 # the float32 values of Earth Engine)
 FDR_BINS = 1200  # bins of log10 p for the threshold of Benjamini-Hochberg: 100 per decade, 2.3 % of p wide each
@@ -370,6 +401,25 @@ def _hamed_rao_image(series, slope, n, first):
 	return ratio.where(ratio.lte(0).Or(n.lt(3)), 1)
 
 
+def _ar1_image(series, slope, n, first):
+	"""Image n/n* of the test mk-ar1 of SERIES ({year: image of the value}), with the image SLOPE (Sen) and N (years with
+	data), the years counted from FIRST; see ar1_ratio, of which it is the twin on each pixel."""
+	detrended = {t: v.subtract(slope.multiply(t - first)) for t, v in series.items()}
+	mean = _sum(list(detrended.values())).divide(n)
+	den = _sum([d.subtract(mean).pow(2) for d in detrended.values()])
+	top = ee.ImageCollection.fromImages([v.abs().rename('value') for v in series.values()]).max()
+	pairs = _sum([d.mask().And(detrended[t + 1].mask()) for t, d in detrended.items() if t + 1 in detrended])
+	r = _lag_r(detrended, 1, mean, den).multiply(n.subtract(1)).divide(pairs.max(1))
+	r = r.where(den.lte(top.multiply(TIE).pow(2).multiply(n)), 0)  # all on the line: what is left is rounding
+	phi = r.multiply(n).add(2).divide(n.subtract(4).max(1)).max(0).min(AR1_MAX)
+	total, power = ee.Image.constant(0).toDouble(), ee.Image.constant(1).toDouble()
+	for k in range(1, len(series) - 2):
+		power = power.multiply(phi)
+		weight = n.subtract(k).multiply(n.subtract(k + 1)).multiply(n.subtract(k + 2)).multiply(n.gte(k + 3))
+		total = total.add(weight.multiply(power.divide(2).asin()))
+	return total.multiply(12 / math.pi).divide(n.multiply(n.subtract(1)).multiply(n.subtract(2))).add(1)
+
+
 def _tfpw_images(series, slope, n, first):
 	"""([(year, image of the blended value Y)], image r1) of the trend-free pre-whitening of Yue et al. (2002) of
 	SERIES ({year: image of the value}), with the image SLOPE (Sen) and N (years with data), the years counted from
@@ -504,6 +554,9 @@ def trend_image(spec, region, res, step='annual', part=0, metric='mean', min_yea
 		if test == 'hamed-rao':
 			z = z.divide(_hamed_rao_image(series, slope, n, y0).sqrt()).updateMask(n.gte(3))
 			tau = tau.updateMask(n.gte(3))
+		elif test == 'mk-ar1':
+			z = z.divide(_ar1_image(series, slope, n, y0).sqrt()).updateMask(n.gte(AR1_YEARS))
+			tau = tau.updateMask(n.gte(AR1_YEARS))
 	p = ee.Image.constant(1).subtract(z.abs().divide(math.sqrt(2)).erf())
 	intercept = sen.select('offset').add(slope.multiply(first))
 	out = ee.Image.cat([slope, tau, z, p, intercept, n.toFloat()]).rename(list(OUTPUTS))
@@ -879,6 +932,41 @@ def hamed_rao_ratio(years, values, slope):
 	return ratio if ratio > 0 else 1.0
 
 
+def ar1_phi(years, values, slope):
+	"""The phi of the test mk-ar1 of VALUES against YEARS, with Sen's SLOPE (see the docstring of the module): the lag-1
+	autocorrelation of the values without their trend, corrected for its bias and not cut to 0-AR1_MAX; None with fewer
+	than AR1_YEARS years. Values all on their line, whose differences are of rounding, have r = 0."""
+	pts = sorted((x, y) for x, y in zip(years, values) if y is not None)
+	n = len(pts)
+	if n < AR1_YEARS:
+		return None
+	d = {x: y - slope * (x - pts[0][0]) for x, y in pts}
+	m = sum(d.values()) / n
+	den = sum((v - m) ** 2 for v in d.values())
+	pairs = sum(x + 1 in d for x in d)
+	flat = den <= n * (TIE * max(abs(y) for _, y in pts)) ** 2
+	r = 0.0 if flat or not pairs else lag_r(d, 1) * (n - 1) / pairs
+	return (n * r + 2) / (n - 4)
+
+
+def ar1_ratio(n, phi):
+	"""n/n* of Hamed & Rao (1998) of N years of a Gaussian AR(1) of parameter PHI (see the docstring of the module)."""
+	total = sum((n - k) * (n - k - 1) * (n - k - 2) * math.asin(phi ** k / 2) for k in range(1, n - 2))
+	return 1 + 12 / math.pi * total / (n * (n - 1) * (n - 2))
+
+
+def ar1_test(years, values, slope=None):
+	"""{z, p_value, n_ratio, phi} of the test mk-ar1 of VALUES against YEARS, with Sen's SLOPE (computed if None); all
+	None with fewer than AR1_YEARS years."""
+	n, _, z, _ = mann_kendall(years, values)
+	if n < AR1_YEARS:
+		return {'z': None, 'p_value': None, 'n_ratio': None, 'phi': None}
+	phi = min(max(ar1_phi(years, values, sen(years, values)[0] if slope is None else slope), 0.0), AR1_MAX)
+	ratio = ar1_ratio(n, phi)
+	z /= math.sqrt(ratio)
+	return {'z': z, 'p_value': math.erfc(abs(z) / math.sqrt(2)), 'n_ratio': ratio, 'phi': phi}
+
+
 def tfpw_series(years, values, slope):
 	"""(years, blended values, r1) of the trend-free pre-whitening of Yue et al. (2002) of VALUES against YEARS,
 	with Sen's SLOPE (see the docstring of the module)."""
@@ -892,7 +980,7 @@ def tfpw_series(years, values, slope):
 
 def trend_test(years, values, test='mk'):
 	"""{n, tau, z, p_value, n_ratio, r1} of VALUES against YEARS with the trend test TEST (TESTS; see the
-	docstring of the module): n is the years with data; n_ratio (hamed-rao) and r1 (tfpw) None for the other tests;
+	docstring of the module): n is the years with data; n_ratio (hamed-rao and mk-ar1) and r1 (tfpw) None for the other tests;
 	tau, z and p_value None if the test needs more years."""
 	test = check_test(test)
 	n, tau, z, p = mann_kendall(years, values)
@@ -902,6 +990,9 @@ def trend_test(years, values, test='mk'):
 	if n < 3:
 		return dict(out, tau=None, z=None, p_value=None)
 	slope, _ = sen(years, values)
+	if test == 'mk-ar1':
+		a = ar1_test(years, values, slope)
+		return dict(out, tau=None if a['z'] is None else tau, z=a['z'], p_value=a['p_value'], n_ratio=a['n_ratio'])
 	if test == 'hamed-rao':
 		ratio = hamed_rao_ratio(years, values, slope)
 		z = z / math.sqrt(ratio)
@@ -966,7 +1057,8 @@ def deseasonalized_years(monthly, min_months=None):
 def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='mk'):
 	"""Trend of each region and part of YEARLY ([{region, part, year, value}]) with the trend test TEST (TESTS):
 	[{region, part, key, label, n, tau, z, p_value, significant, slope, intercept, first_year, last_year, n_ratio,
-	r1}], significant if p_value < ALPHA; n_ratio (n/n*, hamed-rao) and r1 (tfpw) None for the other tests."""
+	r1, p_ar1, phi}], significant if p_value < ALPHA; n_ratio (n/n*, hamed-rao and mk-ar1) and r1 (tfpw) None for the other
+	tests; p_ar1 and phi, whatever TEST, the p-value and the phi of the test mk-ar1 (None with fewer than AR1_YEARS years)."""
 	test = check_test(test)
 	groups = {}
 	for r in yearly:
@@ -980,13 +1072,48 @@ def trend_rows(yearly, step, first=None, min_years=MIN_YEARS, alpha=0.05, test='
 		ok = n >= min_years and tau is not None
 		# Sen's line with the years of the map (a correction that needs more years leaves only the test without values)
 		slope, intercept = sen(years, values, first) if n >= max(min_years, 2) else (None, None)
+		ar1 = ar1_test(years, values) if n >= max(min_years, 2) else {'p_value': None, 'phi': None}
 		valid = [x for x, y in zip(years, values) if y is not None]
 		out.append({'region': region, 'part': part, 'key': part_key(step, part), 'label': part_label(step, part),
 		            'n': n, 'tau': tau if ok else None, 'z': z if ok else None, 'p_value': p if ok else None,
 		            'significant': bool(ok and p < alpha), 'slope': slope, 'intercept': intercept,
 		            'first_year': min(valid) if valid else None, 'last_year': max(valid) if valid else None,
-		            'n_ratio': t['n_ratio'] if ok else None, 'r1': t['r1'] if ok else None})
+		            'n_ratio': t['n_ratio'] if ok else None, 'r1': t['r1'] if ok else None,
+		            'p_ar1': ar1['p_value'], 'phi': ar1['phi']})
 	return out
+
+
+def ar1_warning(rows, alpha=0.05, test='mk'):
+	"""The warning of the trends ROWS (trend_rows) significant with TEST at ALPHA that are not with mk-ar1, and of those
+	significant with both whose phi is above AR1_HIGH; or None."""
+	test, out = check_test(test), []
+	several = len({r['region'] for r in rows}) > 1
+
+	def names(found):
+		each = [' '.join(([r['region']] if several else []) + ([r['label']] if r['part'] else [])) for r in found]
+		return f' ({_list(each)})' if any(each) else ''
+	yes = [r for r in rows if r['significant'] and r['p_ar1'] is not None]
+	lost = [r for r in yes if r['p_ar1'] >= alpha]
+	if lost:
+		out.append(f"{len(lost)} of the {sum(r['significant'] for r in rows)} significant trends{names(lost)} "
+		           f"{'is' if len(lost) == 1 else 'are'} not significant with MK-AR1 (p_ar1 >= {alpha:g}), which takes into account that each "
+		           f'year depends on the one before: {TEST_SHORT[test]} may see a trend in a few good or bad years in a row. An abrupt change '
+		           '(a fire, a felling) looks the same to MK-AR1: see the yearly values, or when each pixel changed (breaks_map)')
+	high = [r for r in yes if r['p_ar1'] < alpha and r['phi'] > AR1_HIGH]
+	if high:
+		out.append(f"the years of {len(high)} significant trend{'' if len(high) == 1 else 's'}{names(high)} depend much on the one before "
+		           f'(phi above {AR1_HIGH:g}): MK-AR1 also finds false trends too often there (about 9 % instead of 5 %)')
+	return '; '.join(out) or None
+
+
+def test_warning(test):
+	"""The warning of the tests hamed-rao and tfpw, which do not mend Mann-Kendall with few years; None for the others."""
+	test = check_test(test)
+	if test not in ('hamed-rao', 'tfpw'):
+		return None
+	return (f'{TEST_SHORT[test]} finds more false trends than Mann-Kendall in series as short as those of the satellites: in simulations of 26 '
+	        f'years that depend on the one before (phi 0.3), {LIBERAL[test]} % instead of 5 % (Mann-Kendall {LIBERAL["mk"]} %, MK-AR1 '
+	        f'{LIBERAL["mk-ar1"]} %). Better test mk-ar1')
 
 
 # Seasonal and regional Kendall tests -------------------------------------------------------------------------------
@@ -1108,7 +1235,8 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	covariances (kendall_covariance, Hirsch & Slack 1984); z = (S - sgn S) / sqrt(variance) (with the correction for
 	continuity of Hirsch et al. 1982). The slope is the median of the slopes between the pairs of years of each series
 	(not between series: the seasonal or regional Sen slope). {series, n (values), years, S, tau (S / its pairs), z,
-	p_independent (independent series), z_corrected, p_corrected (with the covariances), slope, chi2_homogeneity,
+	p_independent (independent series), z_corrected, p_corrected (with the covariances), p_ar1 (p_corrected with its z
+	divided by sqrt(n/n*) of mk-ar1 at phi, the mean phi of the series), phi, slope, chi2_homogeneity,
 	p_homogeneity, p_homogeneity_corrected (whether the series share the trend, see homogeneity)}; None with fewer than
 	COMBINED_MIN series."""
 	used = {k: {y: v for y, v in s.items() if v is not None and math.isfinite(float(v))} for k, s in series.items()}
@@ -1132,10 +1260,15 @@ def combined_kendall(series, min_years=MIN_YEARS):
 	def z_of(v):
 		return None if v <= 0 else (big_s - (big_s > 0) + (big_s < 0)) / math.sqrt(v)
 	z, zc = z_of(var), z_of(cov)
+	phis = [p for p in (ar1_phi(list(s), list(s.values()), sen(list(s), list(s.values()))[0]) for s in used.values())
+	        if p is not None]
+	phi = min(max(sum(max(min(p, AR1_MAX), -AR1_MAX) for p in phis) / len(phis), 0.0), AR1_MAX) if phis else None
+	za = None if phi is None or zc is None else zc / math.sqrt(ar1_ratio(max(round(sum(map(len, used.values())) / len(used)), AR1_YEARS), phi))
 	return {'series': len(used), 'n': sum(len(s) for s in used.values()), 'years': len(years), 'S': big_s,
 	        'tau': big_s / pairs if pairs else None, 'z': z,
 	        'p_independent': None if z is None else math.erfc(abs(z) / math.sqrt(2)), 'z_corrected': zc,
 	        'p_corrected': None if zc is None else math.erfc(abs(zc) / math.sqrt(2)),
+	        'p_ar1': None if za is None else math.erfc(abs(za) / math.sqrt(2)), 'phi': phi,
 	        'slope': _median(slopes) if slopes else None,
 	        **homogeneity(scores, variances, lambda i, j: covariances[(i, j)], len(years))}
 
@@ -1196,6 +1329,21 @@ def homogeneity_warning(combined):
 		return None
 	return ('; '.join(out) + ': the homogeneity test of van Belle and Hughes finds that they differ, so the common trend and '
 	        'its slope do not describe all of them; read the trend of each one in its own row')
+
+
+def combined_ar1_warning(combined, alpha=0.05):
+	"""The warning of the tests COMBINED (combined_rows) significant at ALPHA with p_corrected and not with p_ar1, or
+	None."""
+	out = []
+	for kind, each in (('seasonal', lambda r: r['region']), ('regional', lambda r: r['label'])):
+		rows = [r for r in combined[kind] if r['significant'] and r['p_ar1'] is not None and r['p_ar1'] >= alpha]
+		if rows:
+			which = f' ({_list([each(r) for r in rows])})' if len(combined[kind]) > 1 else ''
+			out.append(f'the common trend of the {kind} Kendall test{which}')
+	if not out:
+		return None
+	return (' and '.join(out) + f' {"is" if len(out) == 1 else "are"} not significant when each year depends on the one before '
+	        f'(p_ar1 >= {alpha:g}): it rests on taking the years as independent')
 
 
 # Comparison of periods ----------------------------------------------------------------------------------------------

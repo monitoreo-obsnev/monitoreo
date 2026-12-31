@@ -43,8 +43,8 @@ TREND_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('n', 'Yea
                  ('slope', "Sen's slope (per year)"), ('intercept', 'Initial value (Sen)'), ('first_year', 'First year'),
                  ('last_year', 'Last year')]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
-TEST_COLUMNS = [('n_ratio', 'n/n* (Hamed-Rao)'), ('r1', 'r1 (TFPW)')]
-TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
+TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)')]
+TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
                       ('std_reference', 'SD between years (reference)'), ('std_other', 'SD between years (other)'),

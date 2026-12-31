@@ -238,6 +238,38 @@ def _differ(m):
 	        'tendencia común y su pendiente no las describen a todas; lee la tendencia de cada una en su propia fila')
 
 
+def _names(text):
+	"""The parts of the year and regions NAMES of a warning, in Spanish."""
+	text = re.sub(r' and (\d+) more$', r' y \1 más', re.sub(r'\bdays (\d+-\d+)', r'días \1', text))
+	return re.sub(r'\b(?:' + '|'.join(MONTHS) + r')\b', lambda x: MONTHS_ES[MONTHS.index(x[0])], text)
+
+
+def _depend(m):
+	out = []
+	if m['k']:
+		one = m['k'] == '1'
+		names = f" ({_names(m['names'])})" if m['names'] else ''
+		out.append(f"{m['k']} de las {m['n']} tendencias significativas{names} no lo {'es' if one else 'son'} con MK-AR1 (p_ar1 >= {_comma(m['a'])}), que "
+		           f"tiene en cuenta que cada año depende del anterior: {m['t']} puede ver una tendencia en unos pocos años buenos o malos "
+		           'seguidos. Un cambio brusco (un incendio, una corta) le parece lo mismo a MK-AR1: mira los valores de cada año, o cuándo '
+		           'cambió cada píxel (breaks_map)')
+	if m['h']:
+		names = f" ({_names(m['high'])})" if m['high'] else ''
+		out.append(f"los años de {m['h']} tendencia{' significativa' if m['h'] == '1' else 's significativas'}{names} dependen mucho del anterior (phi por encima de "
+		           f"{_comma(m['f'])}): ahí MK-AR1 también encuentra demasiadas tendencias falsas (alrededor del 9 % en vez del 5 %)")
+	return '; '.join(out)
+
+
+def _depend_common(m):
+	out = []
+	for kind, names in re.findall(r'the common trend of the (seasonal|regional) Kendall test(?: \((.+?)\)(?= and the| is| are))?', m['tests']):
+		out.append(f"la tendencia común de la prueba de Kendall {'estacional' if kind == 'seasonal' else 'regional'}"
+		           + (f' ({_names(names)})' if names else ''))
+	many = len(out) > 1
+	return (' y '.join(out) + f" no {'son significativas' if many else 'es significativa'} si cada año depende del anterior (p_ar1 >= {_comma(m['a'])}): "
+	        f"{'se apoyan' if many else 'se apoya'} en tomar los años como independientes")
+
+
 def _balance(m):
 	k = re.sub(r': mean (\S+) against (\S+)\)', r': media \1 frente a \2)', m['k'])
 	return (f'los píxeles del anillo de control difieren de los de la zona afectada en {k}: un |SMD| por encima de '
@@ -606,6 +638,16 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	 r'(?P<min>\d+)\): .+', _tests),
 	(r'(?P<tests>the (?:regions|parts of the year) do not share the trend that the .+ Kendall test combines.*?): the homogeneity '
 	 r'test .+', _differ),
+	(r'(?:(?P<k>\d+) of the (?P<n>\d+) significant trends(?: \((?P<names>.+?)\))? (?:is|are) not significant with MK-AR1 \(p_ar1 >= (?P<a>[^)]+)\), which '
+	 r'.+?: (?P<t>\S+) may see .+? \(breaks_map\))?(?:; )?(?:the years of (?P<h>\d+) significant trends?(?: \((?P<high>.+)\))? depend much on the one '
+	 r'before \(phi above (?P<f>[^)]+)\): .+)?', _depend),
+	(r'(?P<tests>the common trend of the (?:seasonal|regional) Kendall test.*? (?:is|are)) not significant when each year .+?\(p_ar1 >= (?P<a>[^)]+)\): .+',
+	 _depend_common),
+	(r'(?P<t>Hamed-Rao|TFPW) finds more false trends than Mann-Kendall .+ of (?P<y>\d+) years .+ \(phi (?P<f>\S+)\), (?P<p>\d+) % instead of 5 % '
+	 r'\(Mann-Kendall (?P<mk>\d+) %, MK-AR1 (?P<a>\d+) %\)\. Better test mk-ar1',
+	 lambda m: (f"{m['t']} encuentra más tendencias falsas que Mann-Kendall en series tan cortas como las de los satélites: en simulaciones de "
+	            f"{m['y']} años que dependen del anterior (phi {_comma(m['f'])}), un {m['p']} % en vez de un 5 % (Mann-Kendall, un {m['mk']} %; MK-AR1, un "
+	            f"{m['a']} %). Mejor la prueba mk-ar1")),
 	# the control ring, the recovery and the placebos
 	(r'the pixels of the control ring differ from those of the affected area in (?P<k>.+): an \|SMD\| above (?P<lim>\S+) is an '
 	 r'imbalance .+', _balance),

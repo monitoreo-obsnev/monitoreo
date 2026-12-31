@@ -164,7 +164,7 @@
       ['ref', 'inicio', 'fin']),
     fn('tendencia', 'Tendencia de los valores anuales (pendiente de Sen y test), con temporada opcional.',
       {punto: P_PUNTO, ref: P_REF, inicio: P_INI, fin: P_FIN, metrica: P_MET, temporada: P_TEMP,
-        test: {type: 'string', enum: ['mk', 'hamed-rao', 'tfpw'], description: 'mk (Mann-Kendall, por omisión), hamed-rao o tfpw (corrigen la autocorrelación)'},
+        test: {type: 'string', enum: ['mk', 'mk-ar1', 'hamed-rao', 'tfpw'], description: 'mk (Mann-Kendall, por omisión), mk-ar1 (corrige que cada año dependa del anterior), hamed-rao o tfpw (con pocos años no lo corrigen bien)'},
         radio: P_RAD, correccion_topografica: P_TOPO, nieve_ndsi: P_NIEVE,
         armonizar: P_ARM, landsat7: P_L7}, ['ref', 'inicio', 'fin']),
     fn('capa', 'Mapa de la variable en un círculo de 3 km alrededor del punto (se muestra en el mapa de la app).',
@@ -241,7 +241,7 @@
       var t = r.trend || {};
       Object.assign(o, {test: p(r.params.test), anos: r.years.map(function (x) { return [x.year, round(x.value)]; }),
         n: t.n, pendiente_sen_por_ano: round(t.slope), tau_kendall: round(t.tau), p: round(t.p_value),
-        significativa_p_005: Boolean(t.significant)});
+        significativa_p_005: Boolean(t.significant), p_mk_ar1: round(t.p_ar1), phi: round(t.phi)});
     } else if (r.kind === 'ficha') {
       o.radio_m = r.params.radius;
       o.variables = r.items.map(function (x) {
@@ -255,7 +255,7 @@
         nota: 'el mapa se muestra en la app; tú no lo ves'});
     }
     return o;
-    function p(test) { return {mk: 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'}[test || 'mk']; }
+    function p(test) { return {mk: 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', tfpw: 'TFPW'}[test || 'mk']; }
   }
 
   var RUNNERS = {

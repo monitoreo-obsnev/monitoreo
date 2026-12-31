@@ -471,8 +471,9 @@ monitoreo trend NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2005-
     --step monthly --csv trends.csv --png trends.png
 ```
 
-`--test hamed-rao` or `--test tfpw` (also in `areas --trend`) corrects the test for the autocorrelation of the yearly
-values (columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)).
+The table also gives `p_ar1`, the p-value corrected if each year depends on the one before (MK-AR1), and `phi`, how much it does; a
+warning says which trends stop being significant. `--test mk-ar1` (also in `areas --trend`) makes that correction the test.
+`--test hamed-rao` and `--test tfpw` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)).
 
 Compare 2020-2024 with 2005-2009, month by month:
 

@@ -34,7 +34,7 @@ pull requests como las demás herramientas de MonitorEO (página Desarrollo del 
   precipitación ERA5-Land del último año, elevación y pendiente), valor del periodo, serie temporal (mensual, 16 días o
   anual), tendencia anual (Mann-Kendall + Sen, con temporada opcional) y capa en el mapa (3 km alrededor del punto).
 - Opciones de MonitorEO: corrección topográfica SCS+C de la reflectancia de Landsat (Sentinel-2 ya viene corregido),
-  nieve también por su NDSI ≥ 0,4 (Sentinel-2 y Landsat) y test de la tendencia (Mann-Kendall, Hamed-Rao o TFPW, estos
+  nieve también por su NDSI ≥ 0,4 (Sentinel-2 y Landsat) y test de la tendencia (Mann-Kendall, MK-AR1, Hamed-Rao o TFPW, estos
   dos corrigen la autocorrelación de los valores anuales). Cada resultado dice qué datos usó, y ? abre la sección del
   manual de la variable.
 - Radio: píxel del punto o círculo de 30–500 m. Si el píxel de la variable es mayor que el círculo (MODIS, clima), se

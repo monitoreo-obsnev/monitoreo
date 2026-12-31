@@ -585,13 +585,16 @@ month:
 ![Monthly trends of the MODIS NDVI from 2005 to 2024 in the Sierra Nevada National Park](images/tendencias_ndvi.png)
 
 **Autocorrelated years.** If the value of a year depends on those of the years before (a slow recovery, dry years in a
-row), the Mann-Kendall test finds significant trends too often. `test='hamed-rao'` (Hamed and Rao, 1998) or
-`test='tfpw'` (trend-free pre-whitening, Yue et al., 2002) correct for it, in `trend_table`, `trend_map`,
-`download_trend` and `area_by_class(trend=True)`; the rows then have `n_ratio` (n/n\*) or `r1`. See
-[Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw).
+row), the Mann-Kendall test finds significant trends too often. So each row also has
+`p_ar1`, the corrected p-value (MK-AR1), and `phi` (how much a year depends on the one before, from 0 to 0.99), with a warning if a
+trend stops being significant. `test='mk-ar1'` makes that correction the test of `trend_table`, `trend_map`, `download_trend`
+and `area_by_class(trend=True)`. `test='hamed-rao'` and `test='tfpw'` (columns `n_ratio` or `r1`) are still there, but with few
+years they give more false trends. See
+[Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw).
 
 ```python
-t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthly', test='hamed-rao')
+t = mo.trend_table(sn, 'NDVI', 'Modis', '2005-01-01', '2024-12-31', step='monthly')
+pd.DataFrame(t['rows'])[['label', 'p_value', 'p_ar1', 'phi']]
 ```
 
 **In each pixel.** The map of Sen's slope of the annual NDVI, only where the trend is significant:

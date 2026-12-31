@@ -89,7 +89,7 @@ Engine may have added images since), gives an R warning, as those days may have 
 \item{step, part, alpha}{with \code{trend}: the parts of the year (\code{"annual"}, \code{"monthly"} or
 \code{"16-day"}), the part (month 1-12 or 16 days 1-23) and the p-value below which a trend is significant.}
 
-\item{test}{with \code{trend}: the trend test, \code{"mk"}, \code{"hamed-rao"} or \code{"tfpw"} (see
+\item{test}{with \code{trend}: the trend test, \code{"mk"}, \code{"mk-ar1"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 \code{mo_trend_table()}).}
 
 \item{season}{optional \code{c("MM-DD", "MM-DD")}: only those days of each year (e.g. the summer).}
