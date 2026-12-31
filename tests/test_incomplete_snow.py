@@ -75,11 +75,11 @@ def test_the_months_and_the_first_images_of_the_snow_cover_days():
 	assert _both(landsat, 'days')[0] == [('2016-10-01', '2017-06-01')]
 
 
-def test_the_scf_of_a_season_that_is_not_over_only_has_a_warning():
-	out, texts = _both(_spec('SCF', metric='mean'), 'mean')
-	assert out == [] and len(texts) == 1
-	assert texts[0].startswith('SCF (Modis) over 2026-10-01 to 2027-05-31 has only') and 'left out' not in texts[0]
-	assert _both(_spec('NDSI', metric='mean'), 'mean') == ([], [])  # the other variables, as before
+def test_the_means_of_a_season_that_is_not_over_are_left_out():
+	for index in ('SCF', 'NDSI'):
+		out, texts = _both(_spec(index, metric='mean'), 'mean')
+		assert [a for a, _ in out] == ['2026-10-01'] and len(texts) == 1
+		assert texts[0].startswith(f'{index} (Modis) over 2026-10-01 to 2027-05-31 has only') and texts[0].endswith('it is left out.')
 	assert _both(_spec('SCF', metric='mean', period=['2000-10-01', '2026-05-31']), 'mean') == ([], [])
 
 
@@ -167,7 +167,7 @@ def test_a_season_that_is_not_over_when_the_period_ends_today(end):
 	out, texts = _both(_spec(period=['2000-10-01', end]), 'days')
 	assert [a for a, _ in out] == ['2026-10-01'] and len(texts) == 1 and '2026-10-01 to 2027-05-31' in texts[0]
 	out, texts = _both(_spec('SCF', metric='mean', period=['2000-10-01', end]), 'mean')
-	assert out == [] and '2026-10-01 to 2027-05-31' in texts[0]
+	assert [a for a, _ in out] == ['2026-10-01'] and '2026-10-01 to 2027-05-31' in texts[0]
 	assert [a for a, _ in _both(_spec(period=['2000-10-01', end]), 'days', 'monthly')[0]] == ['2026-12-01']
 	assert _both(_spec(period=['2000-10-01', '2026-05-31']), 'days') == ([], [])  # over
 

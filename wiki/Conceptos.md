@@ -546,9 +546,9 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   - El SRTM cubre de 60° N a 56° S: fuera no hay sombra ni dato.
   - **Una temporada que no ha terminado**: su SCF es la media de las imágenes que hay, y las de otoño tienen menos nieve
     que la temporada completa. En el Parque Nacional de Sierra Nevada, el 27 de diciembre de 2026, la temporada 2026-27
-    tenía una SCF del 0,7 % (z = -3,47), con solo sus 3 primeros meses. **No se deja fuera** de las anomalías, la
-    recuperación, las tendencias ni las comparaciones: un aviso la nombra. Acaba el periodo en la última temporada
-    completa. Lo mismo con una temporada pasada que corta el periodo.
+    tenía una SCF del 0,7 % (z = -3,47), con solo sus 3 primeros meses. **Se deja fuera** de las anomalías, la
+    recuperación, las tendencias y las comparaciones, con un aviso, igual que una temporada pasada que corta el periodo: ver
+    [Temporadas incompletas](#temporadas-incompletas).
   - Como las demás variables de Landsat, una serie de décadas mezcla Landsat 5 y 7 con 8 y 9, y entre mayo de 2012 y
     marzo de 2013 no hay imágenes.
 
@@ -1153,6 +1153,11 @@ no de una parcela. No tienen filtros por píxel.
   hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
   algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan
   los últimos meses.
+- <a id="temporadas-incompletas"></a>**Temporadas incompletas**: lo mismo con la primera y la última temporada cuando el periodo las corta, o cuando la
+  temporada no ha terminado: con una temporada de mayo a septiembre, un periodo que acaba el 31 de mayo solo tiene el mayo de ese año, cuyo NDVI o
+  temperatura no es el de la temporada. Se deja fuera **en todas las métricas**, con un aviso que dice en qué día empezar o acabar el periodo.
+  Una media conserva la temporada si le faltan menos de 5 días y tiene al menos el 80 % de ellos, y con una imagen al mes (ERA5-Land, TerraClimate) necesita las de todos sus meses; una suma, los días de nieve y el [día de
+  deshielo](#smod-día-de-deshielo) tienen su propia regla, más arriba. Una sola temporada no cambia. Los meses y los 16 días de una media no tienen esta regla.
 - **Sumas con filtros por píxel**: la suma de una variable con [filtros por píxel](#filtros-por-píxel) (p. ej. el NDVI de
   MODIS) solo suma las imágenes que dejan en cada píxel, así que un año nublado parece un año bajo. En una serie temporal,
   un paso cuyos píxeles conservan de media menos del 95 % de sus imágenes tiene un aviso, un rombo hueco en las gráficas y `partial` 1 en su fila
