@@ -755,14 +755,34 @@ def image_days(entry):
 	return (days, bool(unit.group(1))) if days > 1 else None
 
 
+# The land/water flag of the products of MODIS is a coarse map of the water, with shorelines much wider than the shore, and not
+# what each image sees: in spring 2023 it gave as land, class 1, 46 % of Monfragüe and 34 % of El Teide, a volcano without
+# lakes with 41 % of «shorelines» and 25 % of «shallow inland water» (dark lava), and the islands of Cíes and Ons as ocean. So
+# the class only says how much water a pixel needs to be removed, as seen by Landsat (the occurrence of the JRC Global Surface
+# Water, PERMANENT_WATER, mean of the pixel): {class: the occurrence (%) from which it is water}. The classes not named (deep
+# water) are always removed. In 14 protected areas of Spain, against the ESA WorldCover (10 m), it keeps over 99 % of the pixels of
+# land (66 % with the class land alone) and 21 % of those with half or more of water, the ones of the shore that the JRC does not see so often
+WATER_SEEN = PERMANENT_WATER['min']  # land and shorelines: half or more of the observations, as the filter permanent
+WATER_DOUBTFUL = 10  # shallow or ephemeral water: from 1 to 25 % the results are almost the same (our choice)
+LAND_WATER = {0: WATER_DOUBTFUL, 1: WATER_SEEN, 2: WATER_SEEN, 3: WATER_DOUBTFUL, 4: WATER_DOUBTFUL}  # shallow ocean, land,
+# shorelines, shallow inland water, ephemeral water; not 5 deep inland water, 6 moderate or continental ocean, 7 deep ocean
+LAND_WATER_LAI = {0: WATER_SEEN, 1: WATER_SEEN, 2: WATER_DOUBTFUL}  # land, shore, fresh water; not 3 ocean
+
+
+def _modis_land(flag, limits=LAND_WATER):
+	"""Mask of the pixels that are not water by the land/water class FLAG of a product of MODIS and the water seen by Landsat:
+	those whose occurrence of water is under the one of their class in LIMITS (LAND_WATER)."""
+	return water_occurrence(True).lt(flag.remap(list(limits), list(limits.values()), 0))
+
+
 def _surface_reflectance(band):
 	"""The pixel filters of the surface reflectance of MODIS from its state flags BAND (state_1km of the daily MOD09GA
 	and MYD09GA, StateQA of the 8-day MOD09A1 and MYD09A1, with the same bits): bits 0-1 cloud state (0 clear, 3 assumed
-	clear), 2 cloud shadow, 3-5 land/water (1 land), 6-7 aerosols (3 high), 10 internal cloud flag, 15 internal snow
+	clear), 2 cloud shadow, 3-5 land/water (see LAND_WATER), 6-7 aerosols (3 high), 10 internal cloud flag, 15 internal snow
 	mask."""
 	return {
 		'clouds': lambda i: _modis_09_clouds(i.select(band)),
-		'water': lambda i: bits(i.select(band), 3, 5).eq(1),
+		'water': lambda i: _modis_land(bits(i.select(band), 3, 5)),
 		'snow': lambda i: bits(i.select(band), 15).eq(0),
 		'aerosols': lambda i: bits(i.select(band), 6, 7).neq(3),
 	}
@@ -801,9 +821,9 @@ def _modis_lst_quality(qa):
 # MODIS (and other) products: the valid raw values of their bands (flags outside them) and the mask of each pixel
 # filter {collection: {'valid': (band, max raw value[, min raw value]) or a list of them, filter: f(img) -> 1 = keep}}
 PRODUCTS = {
-	'MODIS/061/MOD13Q1': {  # DetailedQA: bits 6-7 aerosols (3 high), 11-13 land/water (1 land), 14 snow/ice
+	'MODIS/061/MOD13Q1': {  # DetailedQA: bits 6-7 aerosols (3 high), 11-13 land/water (see LAND_WATER), 14 snow/ice
 		'clouds': _vi_clouds,
-		'water': lambda i: bits(i.select('DetailedQA'), 11, 13).eq(1),
+		'water': lambda i: _modis_land(bits(i.select('DetailedQA'), 11, 13)),
 		'snow': lambda i: i.select('SummaryQA').neq(2).And(bits(i.select('DetailedQA'), 14).eq(0)),
 		'aerosols': lambda i: bits(i.select('DetailedQA'), 6, 7).neq(3),
 	},
@@ -818,10 +838,10 @@ PRODUCTS = {
 	'NASA/ECOSTRESS/L2T_LSTE/V2': {'valid': ('LST', 400, 150), 'clouds': lambda i: i.select('cloud').eq(0),
 	                               'water': lambda i: i.select('water').eq(0)},
 	'MODIS/061/MOD16A2': {'valid': ('ET', 32700)},  # no filter of clouds: see GAP_FILLED
-	'MODIS/061/MCD15A3H': {  # FparExtra_QC: bits 0-1 land/sea (0 land), 2 snow, 3 aerosol, 4 cirrus, 5 cloud, 6 shadow
+	'MODIS/061/MCD15A3H': {  # FparExtra_QC: bits 0-1 land/sea (see LAND_WATER_LAI), 2 snow, 3 aerosol, 4 cirrus, 5 cloud, 6 shadow
 		'valid': ('Lai', 100),
 		'clouds': lambda i: _modis_cloud_state(i.select('FparLai_QC')).And(bits(i.select('FparExtra_QC'), 4, 6).eq(0)),
-		'water': lambda i: bits(i.select('FparExtra_QC'), 0, 1).eq(0),
+		'water': lambda i: _modis_land(bits(i.select('FparExtra_QC'), 0, 1), LAND_WATER_LAI),
 		'snow': lambda i: bits(i.select('FparExtra_QC'), 2).eq(0),
 		'aerosols': lambda i: bits(i.select('FparExtra_QC'), 3).eq(0),
 	},
@@ -938,11 +958,42 @@ def permanent_water_of(entry, quality):
 	return fixed_filters(entry) is None and filters(entry, quality)['water'] and water_permanent(quality)
 
 
-def permanent_land():
-	"""Mask of the pixels that are not permanent water (PERMANENT_WATER): 1 where water was seen in less than its
-	'min' % of the observations of the JRC Global Surface Water, or never observed as water."""
+# the products of MODIS whose water filter combines their flag of land and water with the water seen by Landsat (LAND_WATER)
+WATER_FLAGGED = tuple(f'MODIS/061/{p}' for p in ('MOD13Q1', 'MYD13Q1', 'MOD09A1', 'MYD09A1', 'MOD09GA', 'MYD09GA', 'MCD15A3H'))
+
+
+def flagged_water_of(entry, quality):
+	"""Whether the water filter of ENTRY with QUALITY is that of a product of MODIS (WATER_FLAGGED), by its class of land and water
+	and the water of the JRC, and not the permanent water alone (permanent_water_of)."""
+	return product_of(entry) in WATER_FLAGGED and filters(entry, quality)['water'] and not water_permanent(quality)
+
+
+# the ocean of the water body mask of the Copernicus DEM (no tile: open ocean)
+OCEAN = {'image': 'COPERNICUS/DEM/GLO30_2024_1', 'band': 'WBM', 'value': 1}
+COARSE = 100  # m: from this pixel on, the water of the JRC (30 m) is its mean over the pixel (water_occurrence)
+
+
+def water_occurrence(coarse=False):
+	"""Image of the occurrence of water of the JRC Global Surface Water (PERMANENT_WATER): the % of its observations with water, 0
+	where it was never seen. COARSE, for the pixels of MODIS: its mean over all the pixel, with the ocean of OCEAN as 100, since the
+	JRC gives 0 to the shallow sea far from the coast. The reduced versions of the image that Earth Engine keeps leave out the land
+	without water, so a pixel with a narrow river had the occurrence of the river. updateMask(1): some pixels of the JRC have a mask of
+	1/255, their weight in the mean. The mean is over the pixel of the result: on a map drawn finer than the data, over a smaller one."""
 	w = PERMANENT_WATER
-	return ee.Image(w['image']).select(w['band']).unmask(0).lt(w['min'])
+	img = ee.Image(w['image']).select(w['band']).unmask(0)
+	if not coarse:
+		return img
+	ocean = ee.ImageCollection(OCEAN['image']).select(OCEAN['band']).mosaic().unmask(OCEAN['value']).eq(OCEAN['value'])
+	# 128: all the pixels of 30 m of one of 250 m; bigger ones, from a reduced version (up to 1.7 points of a region at 500 m),
+	# as with more the maps of a country take 10 times longer
+	img = img.updateMask(ee.Image(1)).reduceResolution(ee.Reducer.mean(), bestEffort=True, maxPixels=128)
+	return img.where(ocean, 100)  # after the mean: before it, the DEM is read at 30 m, 15 times slower
+
+
+def permanent_land(coarse=False):
+	"""Mask of the pixels that are not permanent water (PERMANENT_WATER): 1 where water was seen in less than its
+	'min' % of the observations of the JRC Global Surface Water, or never observed as water (COARSE: see water_occurrence)."""
+	return water_occurrence(coarse).lt(PERMANENT_WATER['min'])
 
 
 def defaults(entry):
@@ -1087,7 +1138,7 @@ def quality_mask(img, entry, quality):
 				masks.append(img.select(b).gte(vmin))
 		masks += [product[f](img) for f in FILTERS if on[f] and not (f == 'water' and permanent)]
 	if permanent:
-		masks.append(permanent_land())
+		masks.append(permanent_land(number(entry.get('m'), 0) >= COARSE))
 	if not masks:
 		return None
 	mask = masks[0]

@@ -663,7 +663,7 @@ EXTRA.update({
 DAILY_MODIS_F = (' MODIS daily surface reflectance at 500 m (Terra MOD09GA since 2000-02-24, Aqua MYD09GA since '
                  '2002-07-04, v6.1): every observation of each day, not the best of 8 days, so more images and more '
                  'noise. Pixel filters of its band state_1km: clouds (cloud state cloudy or mixed, cloud shadow, '
-                 'internal cloud flag), water (land/water flag other than land), snow (internal snow mask) and high '
+                 'internal cloud flag), water (land/water flag, with the water seen by Landsat), snow (internal snow mask) and high '
                  'aerosols; and the view zenith angle of its band SensorZenith (quality view_zenith, 40° by default): '
                  'the pixels seen far from the nadir are larger (up to about 2 x 4.8 km at the edge of the swath) and '
                  'look through more atmosphere.')

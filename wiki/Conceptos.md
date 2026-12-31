@@ -2324,6 +2324,24 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   primer elemento es el estado por defecto de cada análisis); en la app de Earth Engine, la lista **agua:** junto a
   ellas; en la app de campo, **Agua que se quita**. `{'water': 'qa'}` da a la severidad de incendios las marcas de
   cada imagen, como antes de la v0.3.77; los parámetros de un análisis (`.parameters.json`) guardan el estado.
+- **El agua de MODIS** (NDVI, EVI, LSWI, RdNBR y LAI): estos productos no dicen dónde vio agua cada imagen, sino una clase de
+  tierra y agua de un mapa tosco, que llama *orilla* o *agua somera* a mucha tierra seca: en la primavera de 2023, al 54 % de
+  Monfragüe, al 57 % de Doñana y al 66 % de El Teide, un volcán sin lagos ([guía de MOD13](https://lpdaac.usgs.gov/documents/621/MOD13_User_Guide_V61.pdf)).
+  Por eso el filtro mira además cuántas veces vio agua Landsat en cada píxel de MODIS (la ocurrencia media del JRC Global Surface Water, y 100 % en el océano de la máscara de agua del DEM de Copernicus, porque el JRC da 0 % a mares someros como el Gran Banco de las Bahamas):
+
+  | Clase del producto | Se quita si el JRC vio agua en |
+  |---|---|
+  | Tierra; orillas | el 50 % o más de las observaciones |
+  | Océano somero, agua interior somera, agua efímera (en el LAI, agua dulce) | el 10 % o más |
+  | Agua interior profunda, océano moderado o profundo (en el LAI, océano) | siempre |
+
+  En 14 espacios protegidos de España (primavera de 2023), frente a la tierra de [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221),
+  conserva el 99 % de los píxeles de tierra, y el 21 % de los que tienen la mitad o más de agua (se queda más agua que antes). Antes (hasta el paquete 0.3.172) solo se quedaba la
+  clase tierra: el 66 % de la tierra y el 8 % del agua. El NDVI medio cambia más donde la tierra quitada era distinta: de 0,20 a
+  0,16 en El Teide, de 0,39 a 0,37 en Doñana y de 0,53 a 0,54 en Monfragüe. **No mezcles valores de las dos versiones en una serie.**
+  Límites: el 10 % es una elección nuestra (del 1 al 25 % los resultados son casi iguales); en las Islas Atlánticas aún pierde una quinta parte de la tierra, estrecha frente al píxel; la ocurrencia es la de 1984 a 2021, no la de
+  cada fecha, así que la marisma de Doñana se queda también cuando está inundada, y su NDVI es entonces el de plantas y agua juntas. La nieve de MODIS (SCF) tiene
+  su propia máscara de agua, ya en el producto, que aquí no se puede corregir.
 - **Landsat 5 y 7 armonizados** (`{'harmonize': True}`, activado por defecto): los sensores de Landsat 5 (TM) y 7
   (ETM+) ven la misma superficie con otras reflectancias que el de Landsat 8 y 9 (OLI), de bandas más estrechas: su
   NDVI es más alto, también en la Collection 2 (de media en tierra, el de OLI supera en 0,031 al de ETM+, y el de ETM+
@@ -2429,7 +2447,10 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   píxeles que nunca tienen dato pueden salir huecos todos.
 - **Resultados de una parte pequeña de la región**: cuando ningún paso ve más del 80 % de la región, o más de la mitad si das un
   `min_coverage` o 0, las series, tendencias, comparaciones, anomalías y la recuperación avisan con la cobertura del mejor paso,
-  y dicen qué filtros de píxeles pueden ser la causa, también con cielo despejado. Los estadísticos de un mapa (`region_stats`)
+  y dicen qué filtro de píxeles quita más de la región con menos cobertura, cuánta tendría datos sin él y cómo desactivarlo (p. ej.
+  `--no-water`), o que los filtros no son la causa. Para eso cuentan otra vez los píxeles del mejor paso sin cada filtro, con una petición más a Earth Engine; si
+  falla, o con más de 5 años, el aviso solo nombra los filtros activados. Quitar el filtro de nubes o el de nieve devuelve píxeles malos: es mejor
+  un paso más largo u otra estación. Los estadísticos de un mapa (`region_stats`)
   sin zonas tienen la columna `coverage`, con un aviso por debajo de la mitad. La tabla de `compare_series` tiene la cobertura
   media de cada periodo (`coverage_reference`, `coverage_other`): si son distintas, parte de la diferencia puede venir de los
   píxeles que se ven. Los estadísticos por zonas y los mapas todavía no tienen este aviso.

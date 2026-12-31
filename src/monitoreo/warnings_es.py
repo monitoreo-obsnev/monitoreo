@@ -380,32 +380,66 @@ def _low_names(text):
 	return re.sub(r'(^|, )(\d+)% of ', r'\1\2 % de ', text)
 
 
-def _why_no_data(on):
-	"""coverage._why_no_data in Spanish, ON the pixel filters that are on, or None."""
-	if not on:
-		return 'Los demás no tienen datos en las imágenes (p. ej. el agua, o el borde de las imágenes).'
-	many = ',' in on
+_LOST = [  # the texts of coverage.lost_text, with those of coverage._why_no_data
+	(r'The others have no data in the images \(e\.g\. water, or the edge of the images\)\.',
+	 lambda m: 'Los demás no tienen datos en las imágenes (p. ej. el agua, o el borde de las imágenes).'),
+	(r'The pixel filters? \((?P<on>.+?)\) may have removed the others.+',
+	 lambda m: (f"{_the_filters(m['on'])} {'pueden' if ',' in m['on'] else 'puede'} haber quitado los "
+	            'demás, también con cielo despejado si su indicador de calidad no es lo bastante bueno, o no tienen datos en las '
+	            'imágenes (p. ej. el agua, o su borde): compáralo con el resultado sin los filtros.')),
+	(r'Its pixel filters? \((?P<on>.+?)\) do(?:es)? not explain it: without (?:them|it), (?P<p>\d+)% of (?P<n>.+) has data\. The '
+	 r'rest .+',
+	 lambda m: (f"{_the_filters(m['on'])} no {'lo explican: sin ellos' if ',' in m['on'] else 'lo explica: sin él'}, el "
+	            f"{m['p']} % de {m['n']} tiene datos. El resto no los tiene en las imágenes (p. ej. el agua, o su borde).")),
+	(r'Its pixel filters \((?P<on>.+?)\) remove (?P<p>\d+)% of (?P<n>.+) \((?P<q>\d+)% has data without them\), but several '
+	 r'of them the same pixels: .+',
+	 lambda m: (f"{_the_filters(m['on'])} quitan el {m['p']} % de {m['n']} (el {m['q']} % tiene datos sin ellos), pero varios de ellos los "
+	            'mismos píxeles: quitar solo uno cambia poco. Compáralo con el resultado sin ellos.')),
+	(r"The (?P<f>[a-z ]+) filter removes (?P<p>\d+)% of (?P<n>.+?)(?P<most>, the most of its filters)?: without it, (?P<q>\d+)% has "
+	 r"data\. To turn it off: quality (?P<o>\{.+?\}) \(command line: (?P<c>[^;]+); QGIS plugin and Earth Engine app: [^)]+\)\."
+	 r"(?P<end> .+)?", lambda m: _main_filter(m)),
+]
+
+
+def _the_filters(on):
 	names = ', '.join(_FILTER_NAMES.get(f, f) for f in on.split(', '))
-	return (f"{'Los filtros' if many else 'El filtro'} de píxeles ({names}) {'pueden' if many else 'puede'} haber quitado los "
-	        'demás, también con cielo despejado si su indicador de calidad no es lo bastante bueno, o no tienen datos en las imágenes '
-	        '(p. ej. el agua, o su borde): compáralo con el resultado sin los filtros.')
+	return f"{'Los filtros' if ',' in on else 'El filtro'} de píxeles ({names})"
+
+
+def _main_filter(m):
+	name = _FILTER_NAMES[m['f']]
+	box = 'desmarca el ángulo cenital de visión' if m['f'] == 'view zenith' else f"desmarca {name} en 'Quitar píxeles con'"
+	end = m['end'] or ''
+	if 'permanent' in end:
+		end = " O quita solo el agua permanente: quality {'water': 'permanent'} (línea de comandos: --water permanent)."
+	elif end:
+		end = ' Pero así vuelven los píxeles que marca como malos: es más seguro un paso más largo u otra estación.'
+	return (f"El filtro de {name} quita el {m['p']} % de {m['n']}{', el que más quita' if m['most'] else ''}: sin él, el {m['q']} % "
+	        f"tiene datos. Para desactivarlo: quality {m['o']} (línea de comandos: {m['c']}; complemento de QGIS y app de Earth "
+	        f'Engine: {box}).{end}')
+
+
+def _why(text):
+	"""Why a region has data only on a part (coverage._why_no_data or lost_text), in Spanish."""
+	return next((es(m) for m, es in ((re.fullmatch(en, text, re.S), es) for en, es in _LOST) if m), text)
 
 
 def _never_whole(m):
 	return (f"Ningún paso de {m['v']} tiene datos en más del {_low_names(m['low'])}: los valores son los de esa parte, y pueden no ser "
-	        f"los de toda la región{', y la cobertura de cada paso se compara con ella' if m['default'] else ''}. {_why_no_data(m['on'])}")
+	        f"los de toda la región{', y la cobertura de cada paso se compara con ella' if m['default'] else ''}. {_why(m['why'])}")
 
 
 def _low_stats(m):
 	return (f"{m['v']} solo tiene datos en el {_low_names(m['low'])}: los estadísticos son los de esa parte, y pueden no ser los de "
-	        f"toda la región. {_why_no_data(m['on'])}")
+	        f"toda la región. {_why(m['why'])}")
 
 
-_WHY = r'(?:The pixel filters? \((?P<on>.+?)\) may have removed the others.+|The others have no data in the images.+)'
+_WHY = f"(?P<why>{'|'.join(re.sub(r'[(][?]P<[a-z]+>', '(?:', en) for en, _ in _LOST)})"  # (one group: _why)
 _ADVICE = r' Use the mean, or turn the filters off if the images are good without them\.'
 _ADVICE_ES = ' Usa la media, o quita los filtros si las imágenes son buenas sin ellos.'
 _FILTER_NAMES = {'clouds': 'nubes', 'water': 'agua', 'snow': 'nieve', 'aerosols': 'aerosoles',
-                 'view zenith angle': 'ángulo cenital de visión', 'clouds of the scene': 'nubes de la escena'}
+                 'view zenith': 'ángulo cenital de visión', 'view zenith angle': 'ángulo cenital de visión',
+                 'clouds of the scene': 'nubes de la escena'}
 
 
 def _filters(text):

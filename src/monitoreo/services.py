@@ -1359,13 +1359,13 @@ def _gaps(spec, region, steps, metric, left_out=True):
 	return {a for a, _ in found}
 
 
-def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None):
+def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, steps=None, scale=None):
 	"""(ROWS of a series of SPEC, partial_steps) without the value of the steps that see less than MIN_COVERAGE of their region
 	(coverage.seen_in_part), or with it and only the warning (LEFT_OUT false: the time series). It also warns of the aerosols
 	filter that only Landsat 8 and 9 have (coverage.aerosols_warning)."""
 	steps = _steps_of(spec, step) if steps is None else steps
 	coverage.aerosols_warning(spec, rows, steps)  # before it takes any step out
-	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions)
+	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale)
 
 
 def _common(spec, steps, reference, part_of):
@@ -1503,9 +1503,9 @@ def time_series(region, variable=None, sensor=None, start=None, end=None, step='
 	rows = coverage.mark_partial(spec, rows, _steps_of(spec, step), part)  # partial: an incomplete total
 	if other:
 		other_rows = coverage.mark_partial(other, other_rows, _steps_of(other, step), other_part)
-	_, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False)
+	_, partial_steps = _seen_in_part(spec, rows, step, warned, stat, regions, left_out=False, scale=used_scale)
 	if other:
-		more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False)[1]
+		more = _seen_in_part(other, other_rows, step, warned, stat, regions, left_out=False, scale=other_scale)[1]
 		partial_steps = [dict(p, variable=names[0]) for p in partial_steps] + [dict(p, variable=names[1]) for p in more]
 	if ring_info:  # the difference affected - control, a series more
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
@@ -2723,7 +2723,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps})
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	rows = _without(rows, left, spec, step)
-	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions)
+	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions, scale=used_scale)
 	names = sorted({r['region'] for r in rows})
 	if ring_info:
 		_check_ring(ring_info, ring, burnt, rows, spec, own_where, (start, end), step, metric, used_scale)
@@ -2862,7 +2862,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of)
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	series = _without(series, left, spec, step)
-	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions)
+	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions, scale=used_scale)
 	rows, episodes, summary = [], [], {}
 	seen, named = {}, {}  # the features of the same name, numbered from the second one (as timeseries.doy_profile)
 	for r in series:
@@ -3465,7 +3465,7 @@ def region_stats(region, variable=None, sensor=None, start=None, end=None, metri
 				row['coverage'] = min(p['count'] / p['total_count'], 1)
 			rows.append(row)
 		if metric != 'count':  # (not of the images counted)
-			coverage.low_coverage_warning(spec, [(r['region'], r.get('coverage')) for r in rows])
+			coverage.low_coverage_warning(spec, [(r['region'], r.get('coverage')) for r in rows], regions, scale)
 	if pixel != scale:  # their area in pixels of the data
 		for row in rows:
 			row['n_pixels'] = timeseries.data_pixels(row['n_pixels'], scale, pixel)
@@ -4239,7 +4239,7 @@ def trend_table(region, variable=None, sensor=None, start=None, end=None, step='
 	regions = areas.region(region)
 	unit_step = 'monthly' if deseasonalize else step
 	yearly, used = _seasonal_rows(spec, regions, unit_step, metric, stat, scale, progress, spec if common_pixels else None)
-	yearly, partial_steps = _seen_in_part(spec, yearly, unit_step, min_coverage, stat, regions,
+	yearly, partial_steps = _seen_in_part(spec, yearly, unit_step, min_coverage, stat, regions, scale=used,
 	                                      steps=[(a, b) for _, _, a, b in trends.seasonal_bins(spec, unit_step)])
 	if deseasonalize:
 		yearly = trends.deseasonalized_years(yearly)
@@ -4543,7 +4543,7 @@ def compare_series(region, variable=None, sensor=None, start=None, end=None, oth
 	# both periods at once: the best step of the region may be of the other one
 	taken = [tuple(x) for s in (ref, oth) for x in s['quality'].get(sensors.LANDSAT7_STEPS) or []] if ref.get('quality') else []
 	either = dict(ref, quality=dict(ref['quality'], **{sensors.LANDSAT7_STEPS: taken})) if taken else ref
-	both, partial_steps = _seen_in_part(either, ref_rows + oth_rows, step, min_coverage, stat, regions, steps=[
+	both, partial_steps = _seen_in_part(either, ref_rows + oth_rows, step, min_coverage, stat, regions, scale=scale, steps=[
 		(a, b) for s in (ref, oth) for _, _, a, b in trends.seasonal_bins(s, step)])
 	ref_rows, oth_rows = both[:len(ref_rows)], both[len(ref_rows):]
 	for rows in (ref_rows, oth_rows):

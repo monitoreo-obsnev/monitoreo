@@ -374,7 +374,8 @@ HELP = {
 		'where the JRC Global Surface Water saw water in at least half of the observations of 1984-2021 (Pekel et al. '
 		'2016, <a href="https://doi.org/10.1038/nature20584">doi:10.1038/nature20584</a>), the same in every image. The '
 		'flags of each image take dark surfaces, such as the ash of a fire, for water: after a fire, use the '
-		'permanent water. The default is that of each analysis: the flags, and the permanent water in the burn '
+		'permanent water. The flags of MODIS (NDVI, EVI, LSWI, RdNBR, LAI) call shoreline a lot of dry land, so there the '
+		'filter also reads how often the JRC saw water. The default is that of each analysis: the flags, and the permanent water in the burn '
 		'severity.</p>'
 		+ manual('Concepts#per-pixel-filters'),
 	'cloud_score':
