@@ -406,8 +406,8 @@ Pregunta por un evento de unos años con esos años, la estación y los años co
 asistente calcula las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) (z) de cada año hasta hoy, no la media de los años
 de la sequía, y responde con el valor y la z de cada uno de esos años y de cada año posterior. La z es cuántas desviaciones
 típicas de los años de referencia está un año por encima o por debajo de su media. Un año con una z baja no prueba que hubiera
-sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Si el último año, o su
-estación, no ha terminado, un aviso lo dice: su z compara sus primeros meses con años completos, y no dice nada de una recuperación.
+sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Un último año que no ha
+terminado se deja fuera, con un aviso. La media de una estación que no ha terminado se queda, con un aviso: su z compara sus primeros meses con estaciones completas, y no dice nada de una recuperación.
 
 Sobre los resultados, la página muestra el mapa de la z de cada píxel en el **episodio más fuerte** (una racha de años o meses
 que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas, y puede ser de valores por
@@ -837,8 +837,7 @@ se abre con los dos periodos lado a lado: el de referencia a la izquierda de la 
 los mismos colores (los del comparado). Cada uno es la media de los valores de sus años (la métrica del resultado en la
 temporada de cada año), para que todos los años pesen lo mismo y se puedan comparar periodos con distinto número de años.
 Las temporadas que el periodo corta quedan fuera del mapa: de 2018 a 2022 hay cuatro inviernos completos (de diciembre a
-febrero), y el título del mapa dice sus fechas. Sin temporada, los años cortados quedan fuera solo de las sumas y de los
-recuentos de días.
+febrero), y el título del mapa dice sus fechas. Sin temporada, los años cortados también quedan fuera.
 **Date** tiene los dos periodos y los meses, periodos de 16 días o años de ambos. La gráfica del resultado promedia en la
 región los valores de cada mes, y el mapa los de toda la temporada: no tienen por qué dar el mismo número. En un mapa de
 la diferencia (`compare_map`), **Period** (periodo) muestra la diferencia o cada uno de sus dos periodos. Dos mapas lado

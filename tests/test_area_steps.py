@@ -388,7 +388,7 @@ def test_the_app_has_the_same_rows_and_key_figures():
 	for c, got in zip(cases, out['empty']):
 		items = classes.empty_steps(c['marked'], 'annual', SNOW)
 		assert got == [{'regions': None, 'names': [items[0]['name']], 'none': False, 'fill': got[0]['fill'],
-		                'several': False, 'scene': False}]
+		                'several': len({r['region'] for r in c['marked']}) > 1, 'scene': False}]
 	assert out['old'][1] and not out['old'][2] and not out['old'][3]
 
 

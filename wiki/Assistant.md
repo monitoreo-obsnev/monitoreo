@@ -403,8 +403,8 @@ Ask about an event of some years with those years, the season and the years to c
 assistant computes the [standardized anomalies](Concepts#standardized-anomalies) (z) of each year up to today, not the mean of the
 drought years, and answers with the value and the z of each of those years and of each later one. The z is how many standard
 deviations of the reference years a year is above or below their mean. A year with a low z is not proof of a drought, nor
-that the drought caused it: ask also for the SPEI or the precipitation of those years. If the last year, or its season, is not
-over, a warning says so: its z compares its first months with whole years, and says nothing of a recovery.
+that the drought caused it: ask also for the SPEI or the precipitation of those years. A last year that is not
+over is left out, with a warning. The mean of a season that is not over stays, with a warning: its z compares its first months with whole seasons, and says nothing of a recovery.
 
 Over the results, the page shows the map of the z of each pixel in the **strongest episode** (a run of years or months at or
 beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about, and it may be of values above the usual: its
@@ -832,8 +832,7 @@ NDVI») opens with the two periods side by side: the reference one on the left o
 right, with the same colours (those of the compared one). Each is the mean of the values of its years (the metric of the
 result in the season of each year), so that every year weighs the same and periods of a different number of years
 compare. The seasons that the period cuts are left out of the map: from 2018 to 2022 there are four complete winters
-(December to February), and the title of the map says its dates. Without a season, the years cut are left out only of
-the sums and the counts of days. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
+(December to February), and the title of the map says its dates. Without a season, the years cut are left out too. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
 over the region the values of each month, and the map those of the whole season: they do not have to give the same
 number. In a map of the difference (`compare_map`), **Period** shows the difference or each of its two periods. Two maps
 side by side do not say whether a change is larger than the variation between years: for that, ask for the comparison in
