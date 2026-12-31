@@ -540,7 +540,7 @@ const ES = {
   'OpenDocument spreadsheet': 'Hoja de cálculo OpenDocument',
   'How it is computed': 'Cómo se calcula', 'How to cite it': 'Cómo citarlo', 'See on the map': 'Ver en el mapa',
   'Variable': 'Variable', 'Sensor': 'Sensor', 'Region': 'Región', 'Step': 'Paso', 'Data': 'Datos',
-  'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Pixels of the region': 'Píxeles de la región',
+  'Data source': 'Fuente de los datos', 'Part of the year': 'Parte del año', 'Period': 'Periodo', 'Episode': 'Episodio', 'Pixels of the region': 'Píxeles de la región',
   'Classes of the land cover map': 'Clases del mapa de usos del suelo',
   'Warnings': 'Avisos', 'Earth Engine': 'Earth Engine',
   'No significant pixel': 'Ningún píxel significativo', 'No valid pixel': 'Ningún píxel válido',
@@ -565,6 +565,7 @@ const ES = {
   'Preparing the true colour of the images in Google Earth Engine…': 'Preparando el color verdadero de las imágenes en Google Earth Engine…',
   'Preparing the map with those colours in Google Earth Engine…': 'Preparando el mapa con esos colores en Google Earth Engine…',
   'Preparing the map of the period in Google Earth Engine…': 'Preparando el mapa del periodo en Google Earth Engine…',
+  'Preparing the map of the strongest episode in Google Earth Engine…': 'Preparando el mapa del episodio más fuerte en Google Earth Engine…',
   'Preparing the map of the trend of each pixel in Google Earth Engine…': 'Preparando el mapa de la tendencia de cada píxel en Google Earth Engine…',
   'Preparing the map of the significant pixels in Google Earth Engine…': 'Preparando el mapa de los píxeles significativos en Google Earth Engine…',
   'Fixed layer, without dates': 'Capa fija, sin fechas',
@@ -727,6 +728,12 @@ const PATTERNS = [
     ].reduce((t, [re, to]) => t.replace(re, to), what) + '.'],
   [/^Episodes \(consecutive steps with \|z\| ≥ (\S+) of the same sign\), the latest first$/,
    'Episodios (pasos seguidos con |z| ≥ $1 del mismo signo), los más recientes primero'],
+  [/^Episode (.+) \(z ([+-][\d.]+)(, .+)?\)$/, (m, p, z, where) => `Episodio ${datesEs(p)} (z ${z.replace('.', ',')}${where || ''})`],
+  [/^This result has no map: it has no episode \(no step(?: with \|z\| ≥ (\S+))?\)\.$/, (m, z) =>
+    'Este resultado no tiene mapa: no tiene ningún episodio' + (z ? ` (ningún paso con |z| ≥ ${z.replace('.', ',')}).` : '.')],
+  [/^This result has no map: that of an episode needs 3 reference years, and an episode within one year\.$/,
+   'Este resultado no tiene mapa: el de un episodio necesita 3 años de referencia, y un episodio dentro de un mismo año.'],
+  [/^The map of result (\d+) could not be prepared\.$/, 'No se ha podido preparar el mapa del resultado $1.'],
   [/^No episode: no step with \|z\| ≥ (\S+)$/, 'Ningún episodio: ningún paso con |z| ≥ $1'],
   [/^Steps, the latest first( \(the latest (\d+) of (\d+) steps: all of them in the CSV\))?$/, (m, some, k, n) =>
     'Pasos, los más recientes primero' + (some ? ` (los ${k} últimos de ${n}: todos están en el CSV)` : '')],
@@ -1597,6 +1604,7 @@ function resultCard(e) {
   if (e.episodes) card.append(table(e.episodes));  // of the anomalies: before their steps
   if (e.table) card.append(table(e.table));
   if (e.map) card.append(mapButton(e.id));
+  if (e.no_map) card.append(el('p', {class: 'muted', text: e.no_map}));  // the map box still shows that of another result
   card.append(facts(e.facts, false));
   if (e.manual && e.manual.length) card.append(manualLinks(e.manual));  // what each variable is, in the wiki
   if (e.references && e.references.length) card.append(citations(e.references, e.credits));
@@ -2049,7 +2057,7 @@ function stepName(id, key) {  // the name (in English: the page translates it) o
   const e = maps[id], step = (e.steps || []).find(s => s.key === key);
   return step ? step.label : e.main || 'Whole period';
 }
-const PERIOD = /^(Reference|Compared) period |^(Difference|Standardized anomaly) \(/;  // they say what they are
+const PERIOD = /^(Reference|Compared) period |^Episode |^(Difference|Standardized anomaly) \(/;  // they say what they are
 const dateName = (id, key) => { const name = stepName(id, key); return PERIOD.test(name) ? name : 'Date: ' + name; };
 function swipeOptions() {
   const keep = $('swipesel').value;

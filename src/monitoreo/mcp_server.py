@@ -540,6 +540,7 @@ def _text(obj):
 
 
 PARTIAL_LIMIT = 40  # of partial_steps in an answer
+SHORT_PERIOD = 5  # years of a period of compare_series whose values are in its answer year by year
 
 
 def _notes(summary, res):
@@ -582,6 +583,18 @@ def _yearly_answer(summary, res):
 			summary['note'] = f'the values of each year (rows) are only those of the first {n} of {len(by)} regions'
 			break
 		summary['rows'] += rows
+
+
+def _short_periods(summary, res):
+	"""Put in SUMMARY, the answer of compare_series with several parts of the year, the values of each year (each_year) of
+	the periods of SHORT_PERIOD years or fewer of its result RES, if they fit in MAX_ROWS_SHOWN."""
+	years = {}
+	for r in res['rows']:
+		years.setdefault(r['period'], set()).add(r['year'])
+	rows = [{k: r.get(k) for k in ('region', 'period', 'part', 'year', 'value')} for r in res['rows']
+	        if r.get('value') is not None and len(years[r['period']]) <= SHORT_PERIOD]
+	if rows and len(rows) <= MAX_ROWS_SHOWN:
+		summary['each_year'] = rows
 
 
 def _profile_answer(summary, res):
@@ -1563,6 +1576,8 @@ def compare_series(region: dict, variable: Optional[str] = None, sensor: Optiona
 	summary['comparison'] = res['profile']
 	if len({r['part'] for r in res['profile']}) == 1:  # a single part (annual): the years, which the chart shows
 		_yearly_answer(summary, res)
+	else:  # the years of a period of few of them, which its mean hides (a wet spring and a dry one)
+		_short_periods(summary, res)
 	summary.update({k: res.get(k) for k in ('readme', 'parameters', 'references', 'credits', 'manual')})
 	_notes(summary, res)
 	out = [_text(summary)]
