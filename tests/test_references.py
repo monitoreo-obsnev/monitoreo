@@ -250,7 +250,9 @@ def test_services_cite(monkeypatch, tmp_path):
 	out = services._cited(download_trend)({'wdpa_id': 1}, 'NDVI', 'Modis', '2001-01-01', '2020-12-31', path=path)
 	assert {'mann1945', 'sen1968', 'mod13q1', 'wdpa', 'gorelick2017', 'monitoreo'} <= set(_ids(out))
 	tag = gdal.Open(path).GetMetadataItem('references')
-	assert 'https://doi.org/10.2307/1907187' in tag and tag.count('\n') == len(out['references']) - 1
+	# a line for each reference, then for each credit: those of the water filter of MODIS (JRC and the Copernicus DEM)
+	assert 'https://doi.org/10.2307/1907187' in tag
+	assert tag.split('\n')[len(out['references']):] == out['credits'] and len(out['credits']) == 2
 	# a source of Earth Engine given by collection (**source)
 	src = services._cited(download_trend)({'bbox': [0, 0, 1, 1]}, path=str(tmp_path / 'b.tif'),
 	                                       collection='MODIS/061/MOD13Q1', band='NDVI')
