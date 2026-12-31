@@ -460,8 +460,9 @@ attr(tr, "zone_differences")  # the trend of the yearly difference of each pair
 attr(tr, "zones_note")        # what they let say
 ```
 
-With `test = "hamed-rao"` or `test = "tfpw"`, the test is corrected for the autocorrelation of the yearly values
-(columns `n_ratio` or `r1`; see [Concepts](Concepts#autocorrelated-yearly-values-hamed-rao-and-tfpw)); also in
+The columns `p_ar1` and `phi` give the p-value corrected if each year depends on the one before (MK-AR1) and how much it does,
+with a warning if a trend stops being significant. With `test = "mk-ar1"` that correction is the test; `"hamed-rao"` and
+`"tfpw"` (columns `n_ratio` or `r1`) give more false trends with few years (see [Concepts](Concepts#autocorrelated-yearly-values-mk-ar1-hamed-rao-and-tfpw)); also in
 `mo_trend_map()`, `mo_download_trend()` and `mo_area_by_class(trend = TRUE)`. In `mo_trend_map()` and
 `mo_download_trend()`, `fdr = 0.1` keeps only the pixels significant at that false discovery rate over the pixels of the
 region, instead of `alpha` (see [Concepts](Concepts#false-discovery-rate-of-the-trend-maps)). `min_years` is the years with

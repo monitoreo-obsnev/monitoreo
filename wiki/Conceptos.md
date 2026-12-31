@@ -609,8 +609,8 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     tiene ninguna temporada completa, el mapa de una comparación lo dice: para comparar solo unos meses, da una temporada
     con esos meses.
   - **El primer y el último año cortados por el periodo**: sin temporada, una serie anual de 2000-10-01 a 2025-05-31
-    tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Un aviso nombra esos años,
-    también con la SCF y las sumas, pero no se dejan fuera: elige años completos, o una temporada.
+    tiene 3 meses de 2000 y 5 de 2025, y una que acaba hoy tiene solo una parte de este año. Se dejan fuera de los
+    análisis en todas las métricas: ver [Años incompletos](#años-incompletos).
   - Los mismos avisos que la SCF de su sensor: umbrales fijados en Sierra Nevada y, en Landsat y Sentinel-2, la sombra
     con el SRTM.
 - **Referencias**: [Macander et al. (2015)](https://doi.org/10.1016/j.rse.2015.02.028), con Landsat;
@@ -1139,9 +1139,16 @@ no de una parcela. No tienen filtros por píxel.
   comparaciones de periodos, las anomalías estandarizadas y la recuperación la dejan fuera. Con TerraClimate, que acaba en diciembre de 2024, la suma de octubre de 2024 a
   mayo de 2025 tiene 3 de sus 8 meses. Lo mismo con la primera y la última temporada, mes o 16 días cuando el periodo
   empieza o acaba dentro (no con una imagen por año, ni si solo falta el final del mes de una imagen mensual: su valor está
-  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla. El primer y el
-  último año que corta el periodo, en una serie anual sin temporada, solo tienen un aviso: elige años completos, o una
-  temporada.
+  completo): el aviso dice en qué día empezarlo o acabarlo. Los [días de nieve](#scd-días-de-nieve) siguen la misma regla.
+- <a id="años-incompletos"></a>**Años incompletos**: sin temporada, un periodo que acaba el 31 de marzo hace un «año» de enero a marzo. Es otra
+  estación, no otro clima: en Aigüestortes la temperatura media del aire de 2025 hasta marzo es de -2,0 °C, y la del año entero de
+  5,0 °C. Ese año, y el que no ha terminado, se deja fuera de las tendencias, las anomalías, la recuperación, los cambios de LandTrendr y las
+  comparaciones por años **en todas las métricas**, también en las medias (temperatura, NDVI, SCF), con un aviso. Una suma o los días de nieve no
+  admiten ni un día menos; una media conserva el año si le faltan menos de 5 días, como en las medias mensuales de la OMM
+  ([WMO-No. 1203](https://www.ncei.noaa.gov/pub/data/normals/WMO/Guidelines%20for%20the%20Calculation%20of%20Climate%20Normals.WMO%20No1203_en.pdf), 4.4.1; el valor de un
+  año al que le falta un mes tampoco se calcula, 4.3.3). El primer año de los datos (MODIS empieza en febrero de 2000) sigue la regla de [los
+  huecos](#los-huecos-dentro-de-una-colección): una media lo conserva si tiene al menos el 80 % de sus días. Un solo año no cambia: sus
+  días se eligen a propósito. Para usar los meses que ya hay de este año, da una temporada con esos meses, que compara los mismos de cada año.
   En una **serie temporal** el valor se queda, marcado: las gráficas lo pintan como un **rombo hueco** (o una barra
   hueca) con una nota que dice que no se compare, y su fila del CSV lleva `partial` 1 (la columna solo sale si la tiene
   algún paso; el CSV exportado a Google Drive no la lleva: su aviso nombra los pasos). P. ej. el total anual de la evapotranspiración del año en curso, que parece una caída porque le faltan
@@ -3066,20 +3073,42 @@ Interpretación: una pendiente de +0,0019 NDVI/año con p = 0,005 en agosto de 2
 0,036 unidades de NDVI en 19 años, poco probable por azar. Un p-valor alto no prueba que no haya cambio: con pocos
 años o mucha variabilidad, el test no tiene potencia para verlo.
 
-### Valores anuales autocorrelacionados: Hamed-Rao y TFPW
+### Valores anuales autocorrelacionados: MK-AR1, Hamed-Rao y TFPW
 
 Los valores anuales dependen a menudo de los de los años anteriores: la vegetación se recupera despacio después de un
 incendio, varios años secos vienen seguidos. Esa correlación serial (autocorrelación) hace que el test de Mann-Kendall
-encuentre tendencias significativas de más. La opción `test` (`--test` en la línea de comandos, **Test** en el
+encuentre tendencias significativas de más.
+
+**Las tablas de tendencias dan siempre dos valores p**: `p_value`, el del test elegido (Mann-Kendall por defecto), y `p_ar1`,
+el de **MK-AR1**, el mismo test corregido por cuánto depende cada año del anterior (`phi`, φ, de 0, nada, a 0,99). Léelos
+juntos:
+
+| `p_value` | `p_ar1` | Cómo leerlo |
+|---|---|---|
+| < 0,05 | < 0,05 | la tendencia resiste la corrección |
+| < 0,05 | ≥ 0,05 | **no la des por demostrada**: años parecidos seguidos pueden imitarla. Un **aviso** dice cuáles son |
+| ≥ 0,05 | ≥ 0,05 | los datos no muestran una tendencia, lo que no prueba que no la haya |
+| ≥ 0,05 | < 0,05 | con Mann-Kendall no ocurre; con TFPW o Hamed-Rao, los dos tests no coinciden y la tendencia es dudosa |
+
+`significant` sigue siendo el de `p_value`. La opción `test` (`--test` en la línea de comandos, **Test** en el
 complemento de QGIS y la app de Earth Engine) elige el test de todas las tendencias (tabla, mapa, GeoTIFF y áreas por
-clase de tendencia):
+clase de tendencia). En los mapas la corrección es opcional: solo se aplica con `test='mk-ar1'`.
 
 | `test` | Test | Qué cambia |
 |---|---|---|
 | `'mk'` (por defecto) | Mann-Kendall | nada: el test de arriba |
+| `'mk-ar1'` | MK-AR1: Mann-Kendall con la varianza de Hamed y Rao (1998) para años que dependen del anterior | la varianza del test se multiplica por n/n\* (columna `n_ratio`), calculado de φ; cambian `z` y `p_value`, no `tau`. **La recomendada** si quieres corregir |
 | `'hamed-rao'` | Mann-Kendall modificado por Hamed y Rao (1998) | la varianza del test se multiplica por n/n\* (columna `n_ratio`), de la autocorrelación de los rangos de los valores sin su tendencia; cambian `z` y `p_value`, no `tau` |
 | `'tfpw'` | preblanqueo sin tendencia (*trend-free pre-whitening*, Yue et al., 2002) | el test se calcula sobre los valores sin su autocorrelación de retardo 1 (columna `r1`); cambian `tau`, `z` y `p_value` |
 
+- **MK-AR1**: se quita a los valores la tendencia de Sen y se calcula la autocorrelación de los años seguidos, r. Con pocos años
+  r sale demasiado baja, así que se corrige: φ = (n·r + 2) / (n − 4), entre 0 y 0,99 (el sesgo de
+  [Marriott y Pope, 1954](https://doi.org/10.1093/biomet/41.3-4.390), y de
+  [van Giersbergen, 2005](https://doi.org/10.1016/j.econlet.2005.05.013), con tendencia). Si cada año depende solo del
+  anterior (un proceso autorregresivo de orden 1, AR(1)), la autocorrelación de los rangos a k años es (6/π)·asen(φᵏ/2)
+  ([Hamed y Rao, 1998](https://doi.org/10.1016/S0022-1694(97)00125-X)), y
+  n/n\* = 1 + 2 / (n(n−1)(n−2)) · Σ (n−k)(n−k−1)(n−k−2) · (6/π)·asen(φᵏ/2). Z es el de Mann-Kendall dividido por √(n/n\*):
+  la tendencia nunca sale más significativa que con Mann-Kendall. Necesita 8 años con datos: con menos, φ no se puede estimar.
 - **Hamed-Rao**: se ordenan los valores sin su tendencia (valor − pendiente de Sen × año) y se calcula la
   autocorrelación r_k de esos rangos para cada retardo de k años; solo cuentan los significativos (|r_k| > 1,96/√n),
   de los retardos 1 a n − 3:
@@ -3091,17 +3120,45 @@ clase de tendencia):
   calcula el test de Mann-Kendall sobre Y, que tiene un año menos. Se aplica siempre, sea cual sea r1. Con un r1 alto
   puede hacer una tendencia más significativa de lo que la hace Mann-Kendall (p. ej., Z de 1,8 a 4,8 con r1 = 0,72 en
   un píxel de 24 años de NDVI de MODIS): parte de la tendencia se toma por autocorrelación y se devuelve como tendencia
-  (Hamed, 2009, [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). Hamed-Rao no
-  lo hace: compara ambos antes de concluir.
+  (Hamed, 2009, [doi:10.1016/j.jhydrol.2009.01.040](https://doi.org/10.1016/j.jhydrol.2009.01.040)). Por eso no
+  sirve para descartar tendencias falsas.
 - **La pendiente de Sen y el valor inicial** son los mismos con todos los tests (los de los valores). `n` es siempre
   los años con datos.
 - La autocorrelación es la de [pyMannKendall](https://doi.org/10.21105/joss.01556) (Hussain y Mahmud, 2019):
   Σ (a(t) − m)(a(t+k) − m) / Σ (a(t) − m)². Los retardos son años del calendario: un año sin datos no une los años de
   antes y de después. Con todos los años, los resultados son los de pyMannKendall y del paquete de R modifiedmk, salvo
   que Z se calcula como arriba (sin las correcciones de continuidad y de empates).
-- Una corrección necesita al menos 3 años con datos, y con pocos años la autocorrelación se estima mal: mejor 10 años
-  o más. En cada píxel, Hamed-Rao compara cada par de años: en áreas grandes y periodos largos tarda más que los otros
-  tests.
+- Una corrección necesita al menos 3 años con datos (8 la de MK-AR1), y con pocos años la autocorrelación se estima mal: mejor
+  10 años o más. Los mapas con una corrección tardan más: MK-AR1, de 4 a 8 veces lo que Mann-Kendall, y Hamed-Rao, que
+  compara cada par de años en cada píxel, puede no terminar en áreas grandes.
+
+**Por qué MK-AR1 y no las otras.** Hamed-Rao y TFPW están programados como en sus artículos, pero con las series cortas de los
+satélites encuentran más tendencias falsas que Mann-Kendall mientras los años dependan poco entre sí, y el programa **avisa**
+si los eliges. Porcentaje de series simuladas de 26 años **sin** tendencia que salen significativas (p < 0,05; lo correcto es
+5 %):
+
+| Dependencia entre años (φ) | Mann-Kendall | Hamed-Rao | TFPW | MK-AR1 |
+|---|---|---|---|---|
+| 0 | 5 % | 8 % | 5 % | 4 % |
+| 0,3 | 13 % | 16 % | 14 % | 6 % |
+| 0,6 | 29 % | 26 % | 35 % | 9 % |
+
+**Límites de MK-AR1**, antes de fiarte de su p:
+
+- **Es una combinación nuestra** de piezas publicadas (la varianza de Hamed y Rao y la corrección del sesgo de φ). No la
+  hemos encontrado publicada así: cítala como «Mann-Kendall con la varianza de Hamed y Rao (1998) para un AR(1)» y di cómo
+  se calculó φ.
+- **Ve menos tendencias verdaderas.** Con 26 años, φ = 0,15 y un cambio total de 2 desviaciones típicas, encuentra el 63 % y
+  Mann-Kendall el 78 %. Una p_ar1 alta no prueba que no haya tendencia.
+- **No sirve para cambios bruscos** (un incendio, una tala, una presa). Un escalón hacia el final de la serie parece
+  dependencia entre años: con uno de 5 desviaciones típicas en los últimos 6 de 26 años encuentra el 12 % y Mann-Kendall el 82 %. Mira la gráfica y usa
+  [el mayor cambio de cada píxel](#el-mayor-cambio-de-cada-píxel-landtrendr).
+- **Con mucha dependencia tampoco basta**: deja un 9 % de falsas con un φ real de 0,6 y un 12 % con 0,8. Si cada año depende
+  también del de dos años antes, un 17 % (autorregresivo de orden 2 con coeficientes 0,3 y 0,3) o un 28 % (0,4 y 0,4). Un aviso
+  dice qué tendencias tienen un φ estimado de más de 0,6, pero con pocos años φ se estima mal y sale casi siempre menor: **que no
+  avise no lo descarta**.
+- **No corrige** la [prueba de homogeneidad](#tendencia-común-de-varias-series-kendall-estacional-y-regional) de las series, ni la
+  autocorrelación espacial de los píxeles.
 
 ### Tendencias por zonas: ¿depende la tendencia de la altitud?
 
@@ -3177,8 +3234,11 @@ zonas.
 **Sus límites**
 
 - Los años que dependen de los anteriores dan diferencias de más, como en cualquier Mann-Kendall: el 15 % en vez del 5 % con
-  una autocorrelación de 0,3 y el 38 % con 0,6. Con tan pocos años las pruebas corregidas no lo resuelven: `'hamed-rao'` dio el
-  22 y el 37 %, y el 12 % sin autocorrelación, y `'tfpw'` el 17 y el 48 % (simulaciones de 26 años y tres zonas). Si las
+  una autocorrelación de 0,3 y el 38 % con 0,6. Por eso
+  `zone_differences` trae también `p_ar1` (MK-AR1, ver [más arriba](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)) y
+  `p_ar1_adjusted`, corregido con Holm: con él, el 7 y el 10 %. Un **aviso** dice cuántas diferencias no la resisten.
+  `'hamed-rao'` (el 22 y el 37 %, y el 12 % sin autocorrelación) y `'tfpw'` (el 17 y el 48 %) no lo resuelven (simulaciones de
+  26 años y tres zonas). Si las
   diferencias vienen en rachas de años, toma el resultado como un indicio, no como una prueba.
 - Con menos de seis años y tres zonas, ni la diferencia más clara saldría significativa; la nota lo dice.
 - Sin `deseasonalize`, el valor de un año es el de las imágenes que tiene cada zona. Si las nubes o la nieve dejan fechas
@@ -3260,9 +3320,12 @@ fila, no la tendencia común ni su pendiente.
 - Que una región sea significativa y otra no, no demuestra por sí solo que sean distintas
   ([Gelman y Stern, 2006](https://doi.org/10.1198/000313006X152649)): para eso está esta prueba.
 
+**Años que dependen del anterior.** `p_corrected` tiene en cuenta la correlación entre las series, no la de un año con el
+siguiente. `p_ar1` añade la segunda: la z de `p_corrected` dividida por √(n/n\*) de MK-AR1, con la media de φ (`phi`) y de los
+años de las series. Es una aproximación nuestra, y un **aviso** dice si la tendencia común deja de ser significativa con ella.
+
 Comprobado con pyMannKendall 1.4.3 (`seasonal_test` y la varianza de `correlated_seasonal_test`, que no aplica la
-corrección por continuidad). Cada serie usa siempre la prueba de Mann-Kendall, sea cual sea `test` (Hamed-Rao o TFPW
-corrigen la autocorrelación de los años de una serie, no la de las series entre sí). Aún no está en los mapas de
+corrección por continuidad). Cada serie usa siempre la prueba de Mann-Kendall, sea cual sea `test`. Aún no está en los mapas de
 tendencia, el plugin de QGIS ni la app de Earth Engine.
 
 ### Tasa de falsos descubrimientos de los mapas de tendencia
@@ -3300,8 +3363,8 @@ uno de los dos.
 - **Autocorrelación espacial**: los píxeles vecinos tienen valores parecidos, así que sus pruebas no son
   independientes. Con esa dependencia positiva el procedimiento sigue siendo válido, o algo conservador, y Wilks (2016)
   recomienda **q = 2·alfa** (p. ej. q = 0,1 para alfa = 0,05) para no perder potencia.
-- La prueba de cada píxel es la de `test` (Mann-Kendall, Hamed-Rao o TFPW): con años autocorrelacionados, Hamed-Rao o
-  TFPW dan de partida mejores p-valores.
+- La prueba de cada píxel es la de `test`: si los años dependen unos de otros, `mk-ar1` da de partida mejores valores p
+  (Hamed-Rao y TFPW, no: dan más tendencias falsas).
 - La tasa es la de los píxeles de la región: un mismo píxel puede ser significativo en una región pequeña y no en una
   grande (o al revés), porque cambian m y la fracción de píxeles con tendencia.
 
@@ -3346,7 +3409,7 @@ q = 2·alfa. MonitorEO muestra p\* en el resultado.
 - **Cuándo no hace falta**: una sola serie regional (un único test), un píxel o parcela elegidos de antemano, o la
   exploración sin afirmar significancia.
 - **Cautela**: el FDR no corrige la autocorrelación temporal de cada serie; con residuos autocorrelacionados usar
-  también Hamed-Rao o TFPW ([más arriba](#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw); Hamed y Rao 1998,
+  también MK-AR1 ([más arriba](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw); Hamed y Rao 1998,
   [doi:10.1016/S0022-1694(97)00125-X](https://doi.org/10.1016/S0022-1694(97)00125-X)).
 - **Mapa interactivo**: en regiones de más de 250 000 píxeles p\* se estima con 20 000 puntos aleatorios; si los
   píxeles significativos son muy pocos (< 0,5 %) el umbral es inestable: para conclusiones, usar el GeoTIFF de
@@ -3433,7 +3496,7 @@ vez prueban, así que está desactivado por defecto y conviene leerlo junto al m
 - **Solo años nuevos.** El otro periodo no debe solaparse con la referencia (las herramientas lo rechazan): la p es
   la de años fuera de la recta, no dentro de ella.
 - **Años independientes.** La prueba toma los años como independientes y normales alrededor de la recta, sin
-  corrección por autocorrelación (la de [Hamed y Rao](#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw) en los mapas de
+  corrección por autocorrelación (como la de [MK-AR1](#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw) en los mapas de
   tendencia): con años correlacionados las p salen demasiado pequeñas.
 - **Temporadas que cruzan el año nuevo.** Cada temporada cuenta en el año en que empieza, y un periodo que empieza o
   acaba dentro de una temporada se queda con parte de ella: los años medios se mueven y con ellos la predicción. Con
@@ -4131,8 +4194,8 @@ Cada resultado dice qué citar con él, con su DOI:
   Copernicus Sentinel, el Copernicus DEM y Landsat
   ([Datos de Earth Engine por su ID](#datos-de-earth-engine-por-su-id));
 - los **filtros por píxel** (Cloud Score+ y la SCL de Sen2Cor en Sentinel-2, CFMask en Landsat);
-- el **método**: Mann (1945), Kendall (1938) y Sen (1968) en las tendencias, y Hamed y Rao (1998) o Yue et al.
-  (2002) en sus correcciones por autocorrelación; García y Caselles (1991) y Key y Benson
+- el **método**: Mann (1945), Kendall (1938) y Sen (1968) en las tendencias, y Hamed y Rao (1998), Marriott y Pope (1954) y
+  van Giersbergen (2005), o Yue et al. (2002), en sus correcciones por autocorrelación; García y Caselles (1991) y Key y Benson
   (2006) en el dNBR; Parks et al. (2014) y Silva-Cardoza et al. (2022) en el RBR; Miller y Thode (2007) y Howe et
   al. (2022) en el RdNBR, Veraverbeke et al. (2010) en el NBR de MODIS, y Pearson (1896) en el coeficiente de
   variación;

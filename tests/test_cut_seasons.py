@@ -1,5 +1,6 @@
 """The seasons that the period cuts (coverage.whole_start, whole_end), left out of the analyses of the snow cover days and
 of the sums, in the package and in the Earth Engine app, without Earth Engine."""
+import datetime as dt
 import json
 import shutil
 import subprocess
@@ -97,9 +98,69 @@ def test_the_16_days_that_the_period_cuts():
 	assert coverage.partial_sums(summer, bins, 'sum', True, step='16-day') == []  # that of every year
 
 
-def test_the_years_without_a_season_stay():
-	out, texts = _both(_spec(period=['2000-10-01', '2024-12-31'], season=None), 'days')
-	assert out == [] and len(texts) == 1 and '(it is not left out)' in texts[0]
+MEANS = [('TMEAN', 'ERA5-Land'), ('NDVI', 'Modis'), ('LST', 'Modis'), ('SCF', 'Modis')]
+
+
+def _years(index, sensor, metric, period):
+	return _both(dict(_spec(period=period, season=None), index=index, sensor=sensor, metric=metric), metric)
+
+
+@pytest.mark.parametrize('index, sensor', MEANS)
+def test_the_years_cut_without_a_season_are_left_out_of_the_means(index, sensor):
+	out, texts = _years(index, sensor, 'mean', ['2001-10-01', '2025-03-31'])
+	assert out == [('2001-10-01', '2002-01-01'), ('2025-01-01', '2025-04-01')]
+	assert texts == [f'The period has only a part of some years of {index} ({sensor}) (2001-10-01 to 2001-12-31, 2025-01-01 to '
+	                 '2025-03-31): they are left out. Choose a period of whole years, or a season with the same months of every year.']
+	assert _years(index, sensor, 'mean', ['2001-01-01', '2024-12-31']) == ([], [])
+	assert _years(index, sensor, 'mean', ['2020-03-01', '2020-05-31']) == ([], [])  # a part of a year, on purpose
+
+
+def test_a_mean_keeps_a_year_without_a_few_days_and_a_sum_does_not():
+	assert _years('NDVI', 'Modis', 'mean', ['2001-01-05', '2024-12-27'])[0] == []  # 4 days less
+	assert len(_years('NDVI', 'Modis', 'mean', ['2001-01-06', '2024-12-26'])[0]) == 2
+	assert len(_years('SCD', 'Modis', 'days', ['2001-01-02', '2024-12-30'])[0]) == 2
+	assert len(_years('PRECIP', 'CHIRPS', 'sum', ['2001-01-02', '2024-12-30'])[0]) == 2
+
+
+def test_the_monthly_products_have_whole_months():
+	assert _years('TMEAN', 'ERA5-Land', 'mean', ['2001-01-01', '2024-12-15'])[0] == []
+	assert _years('PRECIP', 'ERA5-Land', 'sum', ['2001-01-01', '2024-12-15'])[0] == []
+	assert _years('PRECIP', 'ERA5-Land', 'sum', ['2001-01-01', '2024-11-30'])[0] == [('2024-01-01', '2024-12-01')]
+
+
+def test_a_mean_of_monthly_images_needs_the_twelve():
+	for first in ('2001-01-02', '2001-01-05'):  # without the image of January
+		assert _years('TMEAN', 'ERA5-Land', 'mean', [first, '2024-12-31'])[0] == [(first, '2002-01-01')]
+	for last in ('2026-12-27', '2026-12-31'):  # a December that is not over (TODAY)
+		assert [a for a, _ in _years('TMEAN', 'ERA5-Land', 'mean', ['2001-01-01', last])[0]] == ['2026-01-01']
+
+
+@pytest.mark.parametrize('col, band', [('MODIS/061/MCD12Q1', 'LC_Type1'), ('BNU/FGS/CCNL/v1', 'b1'), ('AAFC/ACI', 'landcover')])
+def test_the_data_with_an_image_a_year_have_whole_years(col, band):
+	spec = {'collection': col, 'band': band, 'metric': 'mean', 'season': None, 'period': ['2010-01-01', '2012-06-30']}
+	assert coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2026, 12, 27), 'annual') == []
+
+
+def test_the_first_year_of_the_data_does_not_depend_on_the_first_day_asked_for():
+	for first in ('2000-01-01', '2000-02-18'):  # MODIS: 87 % of the days of 2000
+		assert _years('NDVI', 'Modis', 'mean', [first, '2024-12-31']) == ([], [])
+	assert _years('NDVI', 'Sentinel-2', 'mean', ['2017-03-28', '2024-12-31'])[0] == [('2017-03-28', '2018-01-01')]  # 76 %
+	assert _years('NDVI', 'Modis', 'mean', ['2000-03-10', '2024-12-31'])[0] == [('2000-03-10', '2001-01-01')]
+
+
+def test_a_year_that_is_not_over_does_not_depend_on_the_last_day_asked_for():
+	for last in ('2027-05-31', '2027-12-31'):
+		with coverage.collect() as notes:
+			spec = dict(_spec(period=['2001-01-01', last], season=None), index='NDVI', metric='mean')
+			out = coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2027, 5, 31), 'annual')
+		assert [a for a, _ in out] == ['2027-01-01'] and '2027-01-01 to 2027-05-31' in notes.warnings[0]
+
+
+def test_no_whole_year_is_an_error():
+	spec = dict(_spec(period=['2022-10-01', '2023-09-30'], season=None), index='NDVI', metric='mean')
+	with pytest.raises(ValueError, match='has no year with data in all its days: choose a period of whole years, or a season'):
+		services._whole(spec, 'annual')
+	assert services._whole(spec, 'period') is spec  # the mean of all its images
 
 
 def test_the_trends_the_reference_on_common_pixels_and_the_maps(monkeypatch):

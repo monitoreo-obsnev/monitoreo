@@ -139,6 +139,10 @@ draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in 
 with the other years: end the period in the last whole year, or choose a season that is over. See **Incomplete sums**
 in [Concepts](Concepts#climate-precipitation-temperature-and-water-balance).
 
+**The first or the last year is missing in the trend or in the anomalies.** The period cuts it, or it is not over: its months are
+not those of a year. End the period on 31 December, or give a season with the months that there are. See **Incomplete years** in
+[Concepts](Concepts#incomplete-years).
+
 **The first or the last season is missing in the trend.** The period cuts it: one from October to May that ends on 31
 December has only its first three months, which would look like a season with little snow. It is left out of the snow cover
 days and of the sums, and the warning says which day to end (or start) the period on.

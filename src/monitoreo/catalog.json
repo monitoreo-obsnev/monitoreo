@@ -490,6 +490,11 @@
    "sen1968",
    "hussain2019"
   ],
+  "trends_mk-ar1": [
+   "hamed1998",
+   "marriott1954",
+   "vangiersbergen2005"
+  ],
   "trends_hamed-rao": [
    "hamed1998"
   ],
@@ -905,6 +910,14 @@
   "hamed1998": {
    "citation": "Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of Hydrology, 204(1–4), 182–196.",
    "doi": "10.1016/S0022-1694(97)00125-X"
+  },
+  "marriott1954": {
+   "citation": "Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3–4), 390–402.",
+   "doi": "10.1093/biomet/41.3-4.390"
+  },
+  "vangiersbergen2005": {
+   "citation": "van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics Letters, 89(1), 75–82.",
+   "doi": "10.1016/j.econlet.2005.05.013"
   },
   "yue2002": {
    "citation": "Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect trend in hydrological series. Hydrological Processes, 16(9), 1807–1829.",
