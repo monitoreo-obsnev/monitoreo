@@ -13,7 +13,7 @@ import subprocess
 
 import pytest
 
-from monitoreo import areas, catalog, parameters, readme, sensors, services
+from monitoreo import __version__, areas, catalog, parameters, readme, sensors, services
 
 GEE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'gee')
 pytestmark = pytest.mark.skipif(not shutil.which('node'), reason='no Node')
@@ -1070,3 +1070,24 @@ def test_the_boxes_with_their_names():
 	assert out['shownNamed']['parameters']['region'] == named
 	areas.check(out['shown']['parameters']['region'])
 	assert all('region' in _not_applied(r) for r in out['bad']), out['bad']
+
+
+AREA_STEP = r"""
+out.cases = input.cases.map(function (p) { var got = apply(p); return {report: got.report, shown: show().json}; });
+"""
+
+
+def test_the_area_by_class_in_steps_is_applied():
+	"""Apply takes an area by class with breaks and a step of any version (it failed: «p is not defined», without loading the
+	region of the parameters): this version, one without its version, and an older one, whose step was not used and is said."""
+	args = {'region': {'bbox': [-4.23, 36.84, -4.14, 36.93]}, 'variable': 'NDWI', 'sensor': 'Sentinel-2', 'start': '2018-01-01',
+	        'end': '2026-12-31', 'season': ['09-01', '09-30'], 'metric': 'mean', 'breaks': [0], 'step': 'annual'}
+	case = {'analysis': 'area_by_class', 'parameters': args}
+	out = _app(AREA_STEP, cases=[dict(case, monitoreo=__version__), case, dict(case, monitoreo='0.3.173')])['cases']
+	for got in out:
+		assert got['shown']['analysis'] == 'area_by_class'
+		assert got['shown']['parameters']['region'] == args['region'] and got['shown']['parameters']['breaks'] == [0]
+	assert [got['shown']['parameters'].get('step') for got in out] == ['annual', 'annual', None]
+	assert ['step' in _not_applied(got['report']) for got in out] == [False, False, True]
+	assert '0.3.173' in _not_applied(out[2]['report'])['step']
+
