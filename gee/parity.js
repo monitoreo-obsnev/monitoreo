@@ -205,6 +205,29 @@ var CASES = {
 				});
 		});
 	},
+	// the area of each class of the breaks in each step (services.area_by_class with breaks and step, areasByStep of ui.js)
+	area_steps: function (c, regions, done) {
+		var s = mo.withMetric(mo.spec(c.spec), c.metric), e = mo.entryOf(s), geom = regions.geometry();
+		ee.Dictionary({info: mo.regionInfo(regions)}).evaluate(function (d, error) {
+			if (error) return done(error);
+			var scale = mo.areaScale(Number(e.m), d.info.area), steps = mo.seriesBins(s, c.step);
+			var legend = mo.breakClasses(c.breaks, '', 'en').map(function (k) { return [k[0], k[1], {value_from: k[2], value_to: k[3]}]; });
+			var images = mo.classImages(s, geom, steps, c.breaks, mo.whereMask(s, geom, scale));
+			var left = mo.partialSums(s, steps, c.metric, false, null, c.step);
+			mo.stepCounts(s, geom, steps).evaluate(function (counts, err) {
+				if (err) return done(err);
+				var n = {};
+				steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
+				mo.classSteps(images, legend.map(function (k) { return k[0]; }), regions, mo.reductionPixel(e, scale, d.info.area),
+					mo.regionCrs(d.info), function (fault, byStep) {
+						if (fault) return done(fault);
+						var rows = mo.stepAreaRows(steps, byStep, legend, n);
+						mo.markAreas(s, rows, legend.length, steps, c.step, left);
+						done(null, {rows: rows, summary: mo.areaSummary(rows, c.step, s.season), scale: scale});
+					});
+			});
+		});
+	},
 	// the true colour of the images of a variable (services.rgb_map): the percentiles 2 and 98 of its bands
 	rgb_percentiles: function (c, regions, done) {
 		var s = mo.spec(c.spec), geom = regions.geometry();
