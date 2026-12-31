@@ -12746,6 +12746,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD16A2",
    "denominator": null,
@@ -12798,6 +12799,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD16A2",
    "denominator": null,
@@ -12850,6 +12852,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -12910,6 +12913,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -12970,6 +12974,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -13025,6 +13030,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD10A1",
    "denominator": null,
@@ -13079,6 +13085,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD10A1",
    "denominator": null,
@@ -13133,6 +13140,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -13188,6 +13196,17 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": {
+    "above": [
+     "9ecae1",
+     "08519c"
+    ],
+    "below": [
+     "8c8474",
+     "cfc8b8"
+    ],
+    "value": 0
+   },
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -13247,6 +13266,17 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": {
+    "above": [
+     "9ecae1",
+     "08519c"
+    ],
+    "below": [
+     "8c8474",
+     "cfc8b8"
+    ],
+    "value": 0
+   },
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -13306,6 +13336,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -13378,6 +13409,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MCD43A3",
    "denominator": null,
@@ -13447,6 +13479,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -13520,6 +13553,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -13573,6 +13607,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD11A1",
    "denominator": null,
@@ -13626,6 +13661,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD11A1",
    "denominator": null,
@@ -13679,6 +13715,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Aqua/L3SMI",
    "denominator": null,
@@ -13732,6 +13769,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "NASA/OCEANDATA/MODIS-Terra/L3SMI",
    "denominator": null,
@@ -13785,6 +13823,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -13913,6 +13952,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": "nir + 6 * red - 7.5 * blue + 1",
@@ -13973,6 +14013,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD13Q1",
    "denominator": null,
@@ -14031,6 +14072,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD13Q1",
    "denominator": null,
@@ -14089,6 +14131,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": "B8 + 6 * B4 - 7.5 * B2 + 1",
@@ -14149,6 +14192,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -14208,6 +14252,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD13Q1",
    "denominator": null,
@@ -14266,6 +14311,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD13Q1",
    "denominator": null,
@@ -14324,6 +14370,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -14383,6 +14430,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MCD19A2_GRANULES",
    "denominator": null,
@@ -14445,6 +14493,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/MOD09GA_006_NDWI",
    "denominator": null,
@@ -14503,6 +14552,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": "B5 + B4",
@@ -14562,6 +14612,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MCD15A3H",
    "denominator": null,
@@ -14620,6 +14671,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": "B5",
@@ -14679,6 +14731,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -14738,6 +14791,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": "B5",
@@ -14797,6 +14851,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": "nir",
@@ -14857,6 +14912,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": "B8",
@@ -14917,6 +14973,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -14976,6 +15033,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -15035,6 +15093,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09A1",
    "denominator": null,
@@ -15094,6 +15153,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09A1",
    "denominator": null,
@@ -15153,6 +15213,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09A1",
    "denominator": null,
@@ -15213,6 +15274,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09A1",
    "denominator": null,
@@ -15273,6 +15335,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD17A3HGF",
    "denominator": null,
@@ -15324,6 +15387,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD17A3HGF",
    "denominator": null,
@@ -15375,6 +15439,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD17A3HGF",
    "denominator": null,
@@ -15426,6 +15491,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD17A3HGF",
    "denominator": null,
@@ -15477,6 +15543,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15541,6 +15608,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15605,6 +15673,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15669,6 +15738,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15721,6 +15791,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -15773,6 +15844,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -15825,6 +15897,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15877,6 +15950,7 @@ var CATALOG = {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -15930,6 +16004,7 @@ var CATALOG = {
    "axis": null,
    "band": "DEM",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/DEM/GLO30_2024_1",
    "denominator": null,
@@ -15981,6 +16056,7 @@ var CATALOG = {
    "axis": null,
    "band": "DEM",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/DEM/GLO30_2024_1",
    "denominator": null,
@@ -16032,6 +16108,7 @@ var CATALOG = {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD10A1",
    "denominator": null,
@@ -16083,6 +16160,7 @@ var CATALOG = {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD10A1",
    "denominator": null,
@@ -16134,6 +16212,7 @@ var CATALOG = {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -16187,6 +16266,7 @@ var CATALOG = {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD10A1",
    "denominator": null,
@@ -16238,6 +16318,7 @@ var CATALOG = {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD10A1",
    "denominator": null,
@@ -16289,6 +16370,7 @@ var CATALOG = {
    "axis": "Snow Cover Frequency (SCF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -16342,6 +16424,7 @@ var CATALOG = {
    "axis": "Snow Cover Days (SCD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -16395,6 +16478,7 @@ var CATALOG = {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -16448,6 +16532,7 @@ var CATALOG = {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD10A1",
    "denominator": null,
@@ -16499,6 +16584,7 @@ var CATALOG = {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD10A1",
    "denominator": null,
@@ -16550,6 +16636,7 @@ var CATALOG = {
    "axis": "Snow Melt-Out Day (SMOD)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -16603,6 +16690,7 @@ var CATALOG = {
    "axis": null,
    "band": "DEM",
    "circular": true,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/DEM/GLO30_2024_1",
    "denominator": null,
@@ -16654,6 +16742,7 @@ var CATALOG = {
    "axis": "Cloud Frequency (CF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09GA",
    "denominator": null,
@@ -16705,6 +16794,7 @@ var CATALOG = {
    "axis": "Cloud Frequency (CF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09GA",
    "denominator": null,
@@ -16756,6 +16846,7 @@ var CATALOG = {
    "axis": "Cloud Frequency (CF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -16807,6 +16898,7 @@ var CATALOG = {
    "axis": "Cloud Frequency (CF)",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -16858,6 +16950,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "ECMWF/ERA5_LAND/MONTHLY_AGGR",
    "denominator": null,
@@ -16909,6 +17002,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "ECMWF/ERA5_LAND/MONTHLY_AGGR",
    "denominator": null,
@@ -16961,6 +17055,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "ECMWF/ERA5_LAND/MONTHLY_AGGR",
    "denominator": null,
@@ -17013,6 +17108,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "ECMWF/ERA5_LAND/MONTHLY_AGGR",
    "denominator": null,
@@ -17065,6 +17161,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17116,6 +17213,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17168,6 +17266,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17220,6 +17319,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17271,6 +17371,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17322,6 +17423,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17373,6 +17475,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17424,6 +17527,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -17475,6 +17579,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "UCSB-CHC/CHIRPS/V3/DAILY_SAT",
    "denominator": null,
@@ -17526,6 +17631,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio01",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17578,6 +17684,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio02",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17630,6 +17737,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio03",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17682,6 +17790,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio04",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17734,6 +17843,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio05",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17786,6 +17896,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio06",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17838,6 +17949,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio07",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17890,6 +18002,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio08",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17942,6 +18055,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio09",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -17994,6 +18108,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio10",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18046,6 +18161,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio11",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18098,6 +18214,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio12",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18149,6 +18266,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio13",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18200,6 +18318,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio14",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18251,6 +18370,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio15",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18303,6 +18423,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio16",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18354,6 +18475,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio17",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18405,6 +18527,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio18",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18456,6 +18579,7 @@ var CATALOG = {
    "axis": null,
    "band": "bio19",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "WORLDCLIM/V1/BIO",
    "denominator": null,
@@ -18507,6 +18631,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "IDAHO_EPSCOR/TERRACLIMATE",
    "denominator": null,
@@ -18558,6 +18683,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "CSIC/SPEI/2_11",
    "denominator": null,
@@ -18609,6 +18735,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "CSIC/SPEI/2_11",
    "denominator": null,
@@ -18660,6 +18787,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "CSIC/SPEI/2_11",
    "denominator": null,
@@ -18711,6 +18839,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "CSIC/SPEI/2_11",
    "denominator": null,
@@ -18762,6 +18891,7 @@ var CATALOG = {
    "axis": "Burn date",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MCD64A1",
    "denominator": null,
@@ -18813,6 +18943,7 @@ var CATALOG = {
    "axis": "Burn date",
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "ESA/CCI/FireCCI/5_1",
    "denominator": null,
@@ -18864,6 +18995,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "COPERNICUS/S2_SR_HARMONIZED",
    "denominator": null,
@@ -18916,6 +19048,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "LANDSAT",
    "denominator": null,
@@ -18968,6 +19101,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09GA",
    "denominator": null,
@@ -19020,6 +19154,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09GA",
    "denominator": null,
@@ -19072,6 +19207,7 @@ var CATALOG = {
    "axis": null,
    "band": "elv",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MERIT/Hydro/v1_0_1",
    "denominator": null,
@@ -19124,6 +19260,7 @@ var CATALOG = {
    "axis": null,
    "band": "ECO_ID",
    "circular": null,
+   "class_colours": null,
    "classes": "ecoregions",
    "col": "RESOLVE/ECOREGIONS/2017",
    "denominator": null,
@@ -19165,6 +19302,7 @@ var CATALOG = {
    "axis": null,
    "band": "BIOME_NUM",
    "circular": null,
+   "class_colours": null,
    "classes": "biomes",
    "col": "RESOLVE/ECOREGIONS/2017",
    "denominator": null,
@@ -19206,6 +19344,7 @@ var CATALOG = {
    "axis": null,
    "band": "b1",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "users/nlang/ETH_GlobalCanopyHeight_2020_10m_v1",
    "denominator": null,
@@ -19257,6 +19396,7 @@ var CATALOG = {
    "axis": null,
    "band": "treecover2000",
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "UMD/hansen/global_forest_change_2025_v1_13",
    "denominator": null,
@@ -19308,6 +19448,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD11A1",
    "denominator": null,
@@ -19361,6 +19502,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD11A1",
    "denominator": null,
@@ -19414,6 +19556,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "NASA/ECOSTRESS/L2T_LSTE/V2",
    "denominator": null,
@@ -19470,6 +19613,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09GA",
    "denominator": null,
@@ -19529,6 +19673,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09GA",
    "denominator": null,
@@ -19588,6 +19733,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MOD09GA",
    "denominator": null,
@@ -19648,6 +19794,7 @@ var CATALOG = {
    "axis": null,
    "band": null,
    "circular": null,
+   "class_colours": null,
    "classes": null,
    "col": "MODIS/061/MYD09GA",
    "denominator": null,
@@ -24994,6 +25141,208 @@ var MonitorEO = (function () {
 			'data (image_count, count in the command line, tells how many images there are).');
 	}
 
+	// The classes of the breaks through time (services.area_by_class with breaks and a step): AREA_STEPS, its steps
+	var AREA_STEPS = ['annual', 'monthly', '16-day'], AREA_BANDS = 150, AREA_CONTRAST = 0.1;
+
+	// parameters.check: whether the VERSION that saved some parameters is older than the first one whose area_by_class takes step
+	// with breaks (parameters.AREA_STEPS), and is not this one: it saved the step of the trends, annual, without using it
+	function unusedAreaStep(version) {
+		if (!version || version === CATALOG.about.version) return false;
+		var v = String(version).split('.').slice(0, 3).map(Number), first = [0, 3, 174];
+		for (var i = 0; i < 3; i++) {
+			if (isNaN(v[i])) return false;
+			if (v[i] !== first[i]) return v[i] < first[i];
+		}
+		return false;
+	}
+
+	// classes._ramp_places: the place (0 to 1) of each class of BREAKS on the ramp of the entry E: the open classes at its ends
+	// and the others at the middle of their values between minp and maxp; all of them evenly where two would be almost the same
+	// colour (AREA_CONTRAST), or without a range
+	function rampPlaces(breaks, e) {
+		var n = breaks.length + 1, even = [], lo = (e || {}).minp, hi = (e || {}).maxp;
+		for (var i = 0; i < n; i++) even.push(i / (n - 1));
+		if (typeof lo !== 'number' || typeof hi !== 'number' || hi <= lo) return even;
+		var places = [0].concat(breaks.slice(1).map(function (b, j) { return ((breaks[j] + b) / 2 - lo) / (hi - lo); }), [1]);
+		return places.slice(1).every(function (p, j) { return p - places[j] >= AREA_CONTRAST - 1e-9; }) ? places : even;
+	}
+
+	// classes.break_colours: the colour (hex, without #) of each class of BREAKS of the entry E (rampEntry), as its map has them,
+	// or those of its class_colours (the open-water NDWI: blue from 0 up, the water, and neutral below)
+	function breakColours(breaks, e) {
+		var own = (e || {}).class_colours;
+		if (own) {
+			var above = Math.max(1, breaks.filter(function (b) { return b >= own.value; }).length);
+			var along = function (colours, n) {
+				var out = [];
+				for (var i = 0; i < n; i++) out.push(rampColour(colours, n > 1 ? i / (n - 1) : 1));
+				return out;
+			};
+			return along(own.below, breaks.length + 1 - above).concat(along(own.above, above));
+		}
+		return rampPlaces(breaks, e).map(function (t) { return rampColour(ramp(e), t); });
+	}
+
+	// services._areas_by_step: the image of the classes of BREAKS of the spec S (its metric, that of each step) in each of STEPS,
+	// with the class NO_DATA where it has none (KEPT: whereMask, or null)
+	function classImages(s, region, steps, breaks, kept) {
+		knownFill(s, region, steps);
+		var col = collection(s, region);
+		filteredWarning(s);
+		return steps.map(function (st) { return withNoData(classifyBreaks(stepImage(s, col, st[0], st[1]), breaks), kept); });
+	}
+
+	// classes.hectares_steps: the hectares of the classes CODES (and NO_DATA) of each of the images IMAGES over each feature of
+	// REGIONS: DONE(error, [[[region, {class: ha}]] of each image]), PROGRESS(done, total) after each request
+	function classSteps(images, codes, regions, scale, crs, done, progress) {
+		codes = codes.concat([NO_DATA]);
+		var area = ee.Image.pixelArea().divide(1e4), out = [], block = Math.max(1, Math.floor(AREA_BANDS / codes.length));
+		function fetch(first, last, attempt, next) {  // the images from FIRST to the one before LAST
+			var bands = [];
+			for (var i = first; i < last; i++) {
+				codes.forEach(function (c, k) { bands.push(area.multiply(ee.Image(images[i]).eq(c)).rename('s' + i + 'c' + k)); });
+			}
+			ee.Image.cat(bands).reduceRegions({collection: regions, reducer: ee.Reducer.sum(), scale: scale, crs: crs, tileScale: 4})
+				.evaluate(function (fc, error) {
+				if (!error) {
+					for (var i = first; i < last; i++) {
+						out[i] = fc.features.map(function (f) {
+							var ha = {};
+							codes.forEach(function (c, k) { ha[c] = f.properties['s' + i + 'c' + k] || 0; });
+							return [String(f.properties.name), ha];
+						});
+					}
+					return next();
+				}
+				var msg = String(error).toLowerCase(), has = function (e) { return msg.indexOf(e) >= 0; };
+				if (SPLIT_ERRORS.some(has) && last - first > 1) {
+					var half = Math.floor((first + last) / 2);
+					return fetch(first, half, 0, function () { fetch(half, last, 0, next); });
+				}
+				if (attempt >= 3 || !(SPLIT_ERRORS.some(has) || RETRY_ERRORS.some(has))) return done(error);
+				setTimeout(function () { fetch(first, last, attempt + 1, next); }, Math.pow(2, attempt) * 5000);
+			});
+		}
+		function run(i) {
+			if (i >= images.length) return done(null, out);
+			var last = Math.min(i + block, images.length);
+			fetch(i, last, 0, function () {
+				if (progress) progress(last, images.length);
+				run(last);
+			});
+		}
+		run(0);
+	}
+
+	// classes.cut_steps: the STEPS of STEP that are not whole: the PERIOD cuts them, or they are not over TODAY
+	function cutSteps(steps, step, period, season, today) {
+		if (steps.length < 2) return [];
+		var over = iso(addDays(date(today || iso(new Date())), 1)), whole = null;
+		if (season && !season.length) season = null;
+		if (step === 'annual' || step === 'monthly') {
+			whole = {};
+			windows([iso(addDays(date(period[0]), -366)), iso(addDays(date(period[1]), 366))], season).forEach(function (w) {
+				(step === 'annual' ? [w] : bins(w, step)).forEach(function (b) { whole[iso(b[1]) + iso(b[2])] = true; });
+			});
+		}
+		return steps.filter(function (st) { return st[1] > over || (whole && !whole[st[0] + st[1]]); });
+	}
+
+	// classes.cut_text: the warning of the STEPS that are not whole (cutSteps), noted for the results panel, or null
+	function cutAreas(steps, step, season) {
+		if (!steps.length) return null;
+		return noteWarning('The areas by class of ' + steps.slice(0, 4).map(function (st) { return stepName(st[0], step, season); })
+			.join(', ') + (steps.length > 4 ? ' and others' : '') + ' are those of a part of the step only (the period cuts it, or it ' +
+			'is not over yet): they are left out of the key figures. Do not compare them with those of the whole steps; a period of ' +
+			'whole years, or a season, avoids it.');
+	}
+
+	// classes.step_rows: the rows of the classes LEGEND ([class, label, {value_from, value_to}]) in each of STEPS, by region, date
+	// and class, of BYSTEP (classSteps) and IMAGES ({first day: images over the region}); the features of the same name numbered
+	function stepAreaRows(steps, byStep, legend, images) {
+		var out = [];
+		(byStep[0] || []).forEach(function (first, i) {
+			var same = byStep[0].slice(0, i).filter(function (r) { return r[0] === first[0]; }).length;
+			var region = first[0] + (same ? ' (' + (same + 1) + ')' : '');
+			steps.forEach(function (st, k) {
+				var ha = byStep[k][i][1], none = ha[NO_DATA] || 0;
+				var total = legend.reduce(function (a, c) { return a + (ha[c[0]] || 0); }, 0);
+				legend.forEach(function (c) {
+					var h = total ? ha[c[0]] || 0 : null;
+					out.push({region: region, date: st[0], 'class': c[0], label: c[1], value_from: c[2].value_from,
+						value_to: c[2].value_to, ha: h, percent: total ? 100 * h / total : null,
+						coverage: total + none ? total / (total + none) : null, no_data_ha: none,
+						n_images: images && images[st[0]] !== undefined ? images[st[0]] : null});
+				});
+			});
+		});
+		return out;
+	}
+
+	// services._areas_by_step: marks in ROWS (stepAreaRows, of the spec S and N classes) the steps that are not whole (partial) and
+	// those that see less of their region than the others (low_coverage), with their warnings; LEFT: those of partialSums. Returns
+	// the rows of a series, one per region and step ({region, date, value: the hectares with data, coverage, n_images})
+	function markAreas(s, rows, n, steps, step, left) {
+		var series = [], key = function (r) { return r.region + '|' + (r.date || r.step); };
+		for (var i = 0; i < rows.length; i += n) {
+			var g = rows.slice(i, i + n);
+			series.push({region: g[0].region, date: g[0].date, coverage: g[0].coverage || 0, n_images: g[0].n_images,
+				value: g[0].ha === null ? null : g.reduce(function (a, r) { return a + r.ha; }, 0)});
+		}
+		var marked = markPartial(s, series, steps, left), low = {}, cut = {}, valued = {};
+		seenInPart(s, marked, steps, step, null, null, false).partial.forEach(function (p) { low[key(p)] = true; });
+		series.forEach(function (r) { if (r.value !== null) valued[key(r)] = valued[r.date] = true; });
+		var names = (left || []).map(function (st) { return st[0]; });
+		var ends = cutSteps(steps, step, s.period, s.season).filter(function (st) { return names.indexOf(st[0]) < 0; });
+		cutAreas(ends.filter(function (st) { return valued[st[0]]; }), step, s.season);
+		marked.forEach(function (r) { if (r.partial) cut[key(r)] = true; });
+		ends.forEach(function (st) { series.forEach(function (r) { if (r.date === st[0]) cut[key(r)] = true; }); });
+		rows.forEach(function (r) {
+			if (cut[key(r)] && valued[key(r)]) r.partial = 1;
+			if (low[key(r)] && valued[key(r)]) r.low_coverage = 1;
+		});
+		return series;
+	}
+
+	// classes.change and classes.summary: the first, lowest, highest and last step of each region and class of ROWS, and the
+	// changes between them, without those marked partial or low_coverage
+	function areaChange(a, b) {
+		var d = b.ha - a.ha, hidden = [a, b].map(function (r) { return r.no_data_ha || 0; });
+		return {ha: d, percent: a.ha ? 100 * d / a.ha : null,
+			unsure: d > 0 ? hidden[0] >= d : d < 0 ? hidden[1] >= -d : Math.max(hidden[0], hidden[1]) > 0};
+	}
+	function areaSummary(rows, step, season) {
+		var groups = {}, order = [];
+		rows.forEach(function (r) {
+			var k = JSON.stringify([r.region, r['class']]);
+			if (!groups[k]) order.push(k);
+			(groups[k] = groups[k] || []).push(r);
+		});
+		return order.map(function (k) {
+			var every = groups[k], used = every.filter(function (r) { return r.ha !== null && !r.partial && !r.low_coverage; });
+			function one(r) {
+				return {date: r.date, name: stepName(r.date, step, season), ha: r.ha, coverage: r.coverage, no_data_ha: r.no_data_ha};
+			}
+			var item = {region: every[0].region, 'class': every[0]['class'], label: every[0].label, first: null, lowest: null,
+				highest: null, last: null, changes: null, n_steps: used.length,
+				left_out: every.filter(function (r) { return used.indexOf(r) < 0; }).map(function (r) { return r.date; })};
+			if (!used.length) return item;
+			var first = used[0], last = used[used.length - 1];
+			var low = used.reduce(function (a, r) { return r.ha < a.ha ? r : a; }), high = used.reduce(function (a, r) {
+				return r.ha > a.ha ? r : a;
+			});
+			item.first = one(first);
+			item.lowest = one(low);
+			item.highest = one(high);
+			item.last = one(last);
+			if (used.length > 1) {
+				item.changes = {first_last: areaChange(first, last), first_lowest: areaChange(first, low),
+					lowest_last: areaChange(low, last)};
+			}
+			return item;
+		});
+	}
+
 	// classes.rows: [{region, class, label, ..., ha, percent}] of the evaluated FEATURES of classHectares, for CLASSES
 	// ([class, label, {more columns}]) and the columns of EXTRA
 	function areaRows(features, classes, extra) {
@@ -25278,8 +25627,8 @@ var MonitorEO = (function () {
 		return {table: table, colours: tos.map(function (k) { return '#' + (LANDCOVER_COLOURS[k] || '9e9e9e'); })};
 	}
 
-	// services._ramp_colour: the colour (hex, without #) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates
-	// it (animation.ramp of 101 colours): the colour of each class of breaks, at the middle of its interval
+	// The colour (hex, without #) at T (0 to 1) of the ramp PALETTE, as Earth Engine interpolates it (animation.ramp of 101
+	// colours, as classes.break_colours): see breakColours
 	function rampColour(palette, t) {
 		var cols = palette.map(function (c) {
 			c = String(c).replace(/^#/, '');
@@ -29683,9 +30032,13 @@ var MonitorEO = (function () {
 	// and 0 to half the range of the variable for the standard deviation; the data of Earth Engine outside the catalog
 	// (e.custom) as they are, without a range in the catalog (0 to 1, as rangeNoteData says)
 	function rampEntry(e, metric, temporal, interannual) {
-		if (!e || e.custom || !spread(metric, temporal, interannual)) return e;
+		if (!e || e.custom) return e;
+		var wide = spread(metric, temporal, interannual);
+		if (!wide && !(metric === 'count' && e.class_colours)) return e;
 		var out = {};
 		for (var k in e) out[k] = e[k];
+		out.class_colours = null;  // of the variable (classes.break_colours), not of its spread nor of its images
+		if (!wide) return out;
 		out.log_ramp = false;  // a spread is not the variable (maps.is_log)
 		if (isCv(metric) || (temporal && temporal !== 'period' && isCv(interannual))) {
 			out.minp = 0;
@@ -29928,6 +30281,8 @@ var MonitorEO = (function () {
 		TREND_CLASSES: TREND_CLASSES, LANDCOVER_COLOURS: LANDCOVER_COLOURS, checkBreaks: checkBreaks,
 		breakClasses: breakClasses, classifyBreaks: classifyBreaks, classifyTrend: classifyTrend, areaScale: areaScale,
 		classHectares: classHectares, areaRows: areaRows, withNoData: withNoData,
+		AREA_STEPS: AREA_STEPS, unusedAreaStep: unusedAreaStep, breakColours: breakColours, classImages: classImages, classSteps: classSteps, cutSteps: cutSteps,
+		cutAreas: cutAreas, stepAreaRows: stepAreaRows, markAreas: markAreas, areaSummary: areaSummary,
 		splitNoData: splitNoData, lowCoverage: lowCoverage, pairs: pairs, transitionRows: transitionRows,
 		broadTransitions: broadTransitions, ZONE_STATS: ZONE_STATS, zoneStats: zoneStats, zoneRows: zoneRows, nativeGrid: nativeGrid,
 		isCoarse: isCoarse, finePixel: finePixel, reductionPixel: reductionPixel, dataPixels: dataPixels, withDataPixels: withDataPixels, fewPixels: fewPixels,
@@ -29975,7 +30330,7 @@ var MonitorEO = (function () {
 		rdnbr: rdnbr, rdnbrSeverity: rdnbrSeverity, rdnbrTable: rdnbrTable, burnedHa: burnedHa,
 		PERIMETER_MIN_HA: PERIMETER_MIN_HA, burnedMin: burnedMin, burnPerimeter: burnPerimeter, checkKeep: checkKeep,
 		burnOffset: burnOffset, lessOffset: lessOffset, OFFSET_NONE: OFFSET_NONE,
-		ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
+		stepCounts: stepCounts, ramp: ramp, rampColour: rampColour, transitionChart: transitionChart, STRETCH: STRETCH, checkPercentiles: checkPercentiles, checkRange: checkRange,
 		stretchReducer: stretchReducer, stretchOf: stretchOf, frameImages: frameImages, frameRanges: frameRanges,
 		ordered: ordered, frameVis: frameVis, percentiles: percentiles, visParams: visParams, spread: spread,
 		rampEntry: rampEntry, linearEntry: linearEntry, isLog: isLog, logColours: logColours, legendColours: legendColours,
@@ -30184,6 +30539,14 @@ var MonitorEO = (function () {
 			k_breaks: 'La variable, cortada en unos valores', k_trend: 'La tendencia de la variable',
 			k_classes: 'Las clases de una capa categ\u00f3rica',
 			areaMap: 'Mapa y a\u00f1o', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
+			areaStep: 'Una tabla de', ac_none: 'Todo el periodo', ac_annual: 'Cada a\u00f1o (o estaci\u00f3n)', ac_monthly: 'Cada mes',
+			'ac_16-day': 'Cada 16 d\u00edas', areaStepNote: 'Las hect\u00e1reas de cada clase en cada paso del periodo (y de la estaci\u00f3n), con la ' +
+				'm\u00e9trica de Mapa en cada paso; p. ej. el agua de un embalse cada septiembre: NDWI, corte 0.',
+			areaKey: '%s: primero %s, m\u00e1s bajo %s, m\u00e1s alto %s, \u00faltimo %s', areaKeyNone: '%s: ning\u00fan paso con datos suficientes',
+			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el m\u00e1s bajo', areaUnsure: 'inseguro: los p\u00edxeles sin datos podr\u00edan darle la vuelta',
+			areaHollow: 'Puntos huecos: el paso ve menos regi\u00f3n que los dem\u00e1s, as\u00ed que sus hect\u00e1reas son demasiado bajas; no las compares.',
+			noDataHa: 'Hect\u00e1reas sin datos', oldAreaStep: 'MonitorEO %s lo guardaba, pero solo lo usaba con la tendencia: sin \u00e9l, la misma tabla ' +
+				'de todo el periodo', areaNoStep: 'solo con la variable cortada en unos valores (breaks) o su tendencia (trend)',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
 			areaNote: 'P\u00edxeles de %s m. El % es de la superficie con una clase (no cuentan los p\u00edxeles sin datos).',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del a\u00f1o y m\u00e9trica de cada a\u00f1o); significativa si p < 0,05.',
@@ -30687,6 +31050,14 @@ var MonitorEO = (function () {
 			k_breaks: 'The variable, cut at some values', k_trend: 'The trend of the variable',
 			k_classes: 'The classes of a categorical layer',
 			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
+			areaStep: 'A table of', ac_none: 'The whole period', ac_annual: 'Each year (or season)', ac_monthly: 'Each month',
+			'ac_16-day': 'Each 16 days', areaStepNote: 'The hectares of each class in each step of the period (and season), with the metric ' +
+				'of Map in each step; e.g. the water of a reservoir each September: NDWI, break 0.',
+			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
+			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
+			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
+			noDataHa: 'Hectares without data', oldAreaStep: 'MonitorEO %s saved it but used it only with the trend: without it, the same table ' +
+				'of the whole period', areaNoStep: 'only with the variable cut at some values (breaks) or its trend (trend)',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
@@ -31094,7 +31465,7 @@ var MonitorEO = (function () {
 		// or, by day of the year, its seasonal profile: the metric between the years ('years': a line per year) and the
 		// variable of the right axis ('none', or its ref)
 		doyBetween: 'years', doyOther: 'none',
-		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '',  // area by class
+		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '', areaStep: 'none',  // area by class
 		areaChangeOn: false, areaOther: null,  // the changes of the land cover map to another year
 		zoneRef: null, zoneCover: null, zoneYear: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
 		trendZones: false,  // the trend table by the bands of Gradients (zones)
@@ -32334,8 +32705,10 @@ var MonitorEO = (function () {
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
 		if (e.metric) state.mapMetric = state.stepMetric = state.trendMetric = state.animMetric = e.metric;
+		if (e.static) state.areaStep = 'none';  // a fixed layer: a table of the whole period, without its select
 		if (oneAYear(e)) {  // the snow melt-out day, the GPP and the NPP: one value per year (composite.check_step)
 			state.step = state.trendStep = state.animStep = state.recoveryStep = 'annual';
+			if (state.areaStep !== 'none') state.areaStep = 'annual';
 			if (state.temporal !== 'period' && state.temporal !== 'annual') state.temporal = 'period';
 		}
 		render();
@@ -33360,6 +33733,7 @@ var MonitorEO = (function () {
 					return message('the classes of ' + e.index + ' (' + e.sensor + ') are its own (a categorical layer, ' +
 						'of class codes): give no breaks', true);
 				}
+				if (state.areaStep !== 'none' && !e.static) return areasByStep(e);
 				var cuts = mo.checkBreaks(state.areaBreaks);
 				var s = specOf(null, state.mapMetric);
 				s.temporal = state.temporal;
@@ -33370,9 +33744,7 @@ var MonitorEO = (function () {
 				legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang).map(function (c) {
 					return [c[0], c[1], {value_from: c[2], value_to: c[3]}];
 				});
-				var ramp = mo.ramp(e);
-				// the colour at the middle of each interval, interpolated along the ramp (as services.area_by_class)
-				colours = legend.map(function (c, i) { return mo.rampColour(ramp, (i + 0.5) / legend.length); });
+				colours = mo.breakColours(cuts, mo.rampEntry(e, state.mapMetric, state.temporal, state.interannual));
 				name = title(e, [metricName(state.mapMetric)].concat(e.static ? [] : [s.period.join('/')]));
 			} else {
 				var ts = specOf(null, state.trendMetric);
@@ -33431,7 +33803,7 @@ var MonitorEO = (function () {
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
 				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart(table, 'BarChart', {legend: {position: 'none'}, hAxis: {title: t('hectares')}}),
+				ui.Chart(table, 'BarChart', barRows(shown.length, {legend: {position: 'none'}, hAxis: {title: t('hectares')}})),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
@@ -33445,6 +33817,114 @@ var MonitorEO = (function () {
 					})), 'Table')] : []));
 		}));
 		}
+	}
+
+	// The OPTIONS of a chart of horizontal bars with a height for its N rows: with the usual one, the bars of many classes and
+	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name
+	function barRows(n, options) {
+		if (n <= 10) return options;
+		options.height = 16 * n + 60;
+		options.chartArea = {top: 10, bottom: 45};
+		options.vAxis = {textStyle: {fontSize: 11}};
+		return options;
+	}
+
+	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of
+	// each class through time (a chart per class, with its own axis from 0), their key figures, a table and the CSV
+	var AREA_CHARTS = 8;  // the classes with a chart, the first ones (charts.area_steps_png)
+	function areasByStep(e) {
+		var step = state.areaStep, metric = state.mapMetric, regions = state.region, geom = regions.geometry();
+		mo.checkDates(specOf(null, metric), 'area by class in steps');
+		var cuts = mo.checkBreaks(state.areaBreaks), s = mo.withMetric(specOf(null, metric), metric);
+		noteDrift(e);
+		var steps = mo.seriesBins(s, step), unit = unitText(e, metric, null).replace(/^\[|\]$/g, '');
+		var legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang).map(function (c) {
+			return [c[0], c[1], {value_from: c[2], value_to: c[3]}];
+		});
+		var colours = mo.breakColours(cuts, mo.rampEntry(e, metric));
+		var scale = mo.areaScale(Number(e.m), state.info.area), pixel = mo.reductionPixel(e, scale, state.info.area);
+		var images = mo.classImages(s, geom, steps, cuts, mo.whereMask(s, geom, scale));
+		var left = mo.partialSums(s, steps, metric, false, null, step);  // the totals with a part of their days
+		var name = title(e, [metricName(metric) + ' \u00b7 ' + t('ac_' + step).toLowerCase(), s.period.join('/')]);
+		var id = start();
+		mo.stepCounts(s, geom, steps).evaluate(guardedAsync(id, function (counts) {
+			var n = {};
+			steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
+			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
+				if (id !== run) return;
+				if (error) return fail(error);
+				shown(mo.stepAreaRows(steps, byStep, legend, n));
+			}, function (k, all) { if (id === run) message(fmt(t('progress'), k, all)); });
+		}));
+		function shown(rows) {
+			var series;
+			mo.withNotes(runNotes, function () { series = mo.markAreas(s, rows, legend.length, steps, step, left); });
+			noteFewPixels(series.map(function (r) {
+				return {region: r.region, date: r.date, n_pixels: (r.value || 0) * 1e4 / (scale * scale)};
+			}), e, scale);
+			if (!rows.some(function (r) { return r.ha !== null; })) return noData();
+			var names = regionsOf(rows), one = names.length === 1, season = mo.seasonOf(step, s.season);
+			var has = function (k) { return rows.some(function (r) { return r[k] && (k === 'partial' || !r.partial); }); };
+			var named = function (r) { return (one ? '' : r.region + ': ') + r.label; };
+			var charts = legend.slice(0, AREA_CHARTS).map(function (c, i) {
+				return areaStepChart(rows.filter(function (r) { return r['class'] === c[0]; }), names, c[1], '#' + colours[i], season);
+			});
+			var keys = mo.areaSummary(rows, step, s.season).map(function (k) {
+				if (!k.first) return ui.Label(fmt(t('areaKeyNone'), named(k)));
+				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
+				var by = function (c, key) {
+					if (!k.changes || !k.changes[c].ha) return '';
+					var ch = k.changes[c], v = ch.percent === null ? ch.ha : ch.percent;
+					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, 3) + (ch.percent === null ? ' ha' : ' %')) +
+						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
+				};
+				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
+					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+			});
+			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
+				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
+			show([ui.Label(name, {fontWeight: 'bold'})].concat(charts, has('low_coverage') ? [ui.Label(t('areaHollow'), SMALL)] : [],
+				has('partial') ? [ui.Label(t('partialNote'), SMALL)] : [], keys, [
+				ui.Chart([[t(season ? 'season_' : 'date'), t('areaClass'), t('hectares'), t('areaPercent'), t('coverage'), t('noDataHa')]]
+					.concat(rows.map(function (r) {
+					return [mo.stepName(r.date, step, s.season), named(r), r.ha === null ? '' : num(r.ha, 4), r.percent === null ? '' :
+						num(r.percent, 3), r.coverage === null ? '' : num(r.coverage, 3), num(r.no_data_ha, 4)];
+				})), 'Table'),
+				ui.Label(fmt(t('areaNote'), num(scale)), SMALL), csvWidget(rows, cols, name, e)]));
+		}
+	}
+
+	// The hectares of a class (LABEL, with its COLOUR) through time, ROWS: a line per region of NAMES, or with a single one a dark
+	// line over the colour of the class, which may be almost white; hollow points in the steps marked low_coverage or partial
+	function areaStepChart(rows, names, label, colour, season) {
+		var one = names.length === 1, dates = [], at = {}, low = rows.some(function (r) { return r.partial || r.low_coverage; });
+		rows.forEach(function (r) {
+			if (dates.indexOf(r.date) < 0) dates.push(r.date);
+			at[r.region + '|' + r.date] = r;
+		});
+		dates.sort();
+		var cols = [{id: 'date', label: t('date'), type: 'date'}];
+		names.forEach(function (g, i) {
+			cols.push({id: 'r' + i, label: one ? label : g, type: 'number'});
+			if (low) cols.push({id: 'h' + i, type: 'string', role: 'style'});
+		});
+		var data = dates.map(function (d) {
+			var c = [stepCell(d, season)];
+			names.forEach(function (g, i) {
+				var r = at[g + '|' + d];
+				c.push({v: r ? r.ha : null});
+				if (low) {
+					c.push({v: r && r.ha !== null && (r.partial || r.low_coverage) ? 'point {' + (r.partial ? 'shape-type: diamond; size: 6; ' : '') +
+						'fill-color: #ffffff; stroke-color: ' + (one ? '#404040' : seriesColour(i)) + '; stroke-width: 1.5}' : null});
+				}
+			});
+			return {c: c};
+		});
+		var hAxis = dateAxis(dates, data, season);
+		return ui.Chart({cols: cols, rows: data}, one ? 'AreaChart' : 'LineChart', {title: label, height: 170,
+			vAxis: {title: 'ha', viewWindow: {min: 0}}, hAxis: hAxis, lineWidth: 1.5, pointSize: hAxis.viewWindow ? 6 : low ? 4 : 3,
+			interpolateNulls: false, legend: {position: one ? 'none' : 'right'}, colors: one ? [colour] : SERIES_COLOURS,
+			series: one ? {0: {color: colour, areaOpacity: 0.75}} : {}});
 	}
 
 	// The changes of the land cover map from its year to another: the hectares of each pair of broad land covers (each
@@ -33524,6 +34004,11 @@ var MonitorEO = (function () {
 		} else if (state.areaKind === 'breaks') {
 			w.push(row(ui.Label(t('areaBreaks')), ui.Textbox({placeholder: t('breaksHint'), value: state.areaBreaks,
 				onChange: function (v) { state.areaBreaks = v; }, style: {width: '190px'}})));
+			if (!entry().static) {  // a fixed layer has no steps
+				w.push(row(ui.Label(t('areaStep')), select(['none'].concat(stepsOf(mo.AREA_STEPS)).map(function (v) {
+					return {value: v, label: t('ac_' + v)};
+				}), state.areaStep, function (v) { state.areaStep = v; })), ui.Label(t('areaStepNote'), SMALL));
+			}
 		} else if (state.areaKind === 'classes') {
 			w.push(ui.Label(t('areaClassesNote'), SMALL));
 		} else {
@@ -36208,7 +36693,14 @@ var MonitorEO = (function () {
 				if (!mo.isCategorical(z)) p.zones.breaks = mo.checkBreaks(state.zoneBreaks);
 			}
 		}
-		if (kind === 'breaks') p.breaks = mo.checkBreaks(state.areaBreaks);
+		if (kind === 'breaks') {
+			p.breaks = mo.checkBreaks(state.areaBreaks);
+			if (state.areaStep !== 'none' && !e.static) {  // each step has its own map: no metric between the years
+				p.step = state.areaStep;
+				delete p.temporal;
+				delete p.interannual;
+			}
+		}
 		if (kind === 'trend') p.trend = true;
 		if (analysis === 'time_series' || analysis === 'compare_series' || analysis === 'anomalies') {
 			p.step = state.step;
@@ -37194,6 +37686,7 @@ var MonitorEO = (function () {
 				}
 				if (o.breaks !== undefined) skip('breaks', other);
 				if (o.trend) skip('trend', other);
+				if (o.step !== undefined) skip('step', t('areaNoStep'));
 				return;
 			}
 			['year', 'other_year'].forEach(function (k) {
@@ -37209,6 +37702,11 @@ var MonitorEO = (function () {
 				if (o.trend) skip('trend', other);
 				options.metric = o.metric !== undefined ? o.metric : 'median';  // that of its map, as map_layer
 				mapOptions();
+				state.areaStep = 'none';  // the whole period, unless a step is given
+				if (o.step !== undefined) {
+					if (mo.unusedAreaStep(p.monitoreo)) skip('step', fmt(t('oldAreaStep'), p.monitoreo));
+					else choose('step', o.step, mo.AREA_STEPS, function (v) { state.areaStep = v; }, skip);
+				}
 			} else if (o.trend) {
 				state.areaKind = 'trend';
 				step(mo.TREND_STEPS, function (v) { state.trendStep = v; });
@@ -37220,6 +37718,7 @@ var MonitorEO = (function () {
 				significance();
 			} else {
 				state.areaKind = 'classes';  // those of a categorical layer
+				if (o.step !== undefined) skip('step', t('areaNoStep'));
 			}
 		}
 	}

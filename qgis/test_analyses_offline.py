@@ -85,7 +85,7 @@ import monitoreo_qgis  # noqa: E402
 from monitoreo_qgis import deps  # noqa: E402
 
 deps.setup_path()  # earthengine-api from the ext/ of the plugin (build_plugin.py), or from PYTHONPATH
-from monitoreo import animation, catalog, charts, sensors, services  # noqa: E402
+from monitoreo import animation, catalog, charts, classes, sensors, services  # noqa: E402
 from qgis.PyQt.QtGui import QMovie  # noqa: E402
 
 # without Pillow: the texts with Qt, the GIF by monitoreo.animation
@@ -167,6 +167,19 @@ def area_by_class(region, csv=None, **opts):
 		        'unchanged_ha': {'Sierra Nevada': 0.0, 'Doñana': 30.0},
 		        'by_landcover': [{'region': 'Doñana', 'from_label': 'Water', 'to_label': 'Water', 'ha': 30.0},
 		                         {'region': 'Sierra Nevada', 'from_label': 'Trees', 'to_label': 'Trees', 'ha': 15.0}]}
+	if opts.get('step') and opts.get('breaks'):  # the classes through time: the real rows and key figures of the package
+		cuts = classes.break_classes(opts['breaks'])
+		legend = [(c, label, {'value_from': lo, 'value_to': hi}) for c, label, lo, hi in cuts]
+		steps = [(f'{y}-09-01', f'{y}-10-01') for y in (2021, 2022, 2023)]
+		water = (30.0, 10.0, 20.0)
+		rows = classes.step_rows(steps, [[('extent', {0: 100 - w, 1: w})] for w in water], legend,
+		                         {a: 6 for a, _ in steps})
+		with open(csv, 'w') as f:
+			f.write('region,date,class,label,ha\n')
+		return {'rows': rows, 'mode': 'breaks', 'step': opts['step'], 'season': opts.get('season'), 'scale': 10.0, 'unit': '',
+		        'title': 'Area of each class of NDVI', 'csv': csv, 'summary': classes.summary(rows, opts['step']),
+		        'classes': [{'class': c, 'label': label, 'colour': colour}
+		                    for (c, label, _, _), colour in zip(cuts, ('d9d9d9', '2171b5'))], 'references': [], 'credits': []}
 	rows = [{'region': 'extent', 'class': c, 'label': label, 'ha': ha, 'percent': p}
 	        for c, label, ha, p in ((-1, 'significant decrease', 10.0, 10.0), (0, 'no significant trend', 80.0, 80.0),
 	                                (1, 'significant increase', 10.0, 10.0))]
@@ -518,6 +531,25 @@ dock.run_areas()
 wait()
 assert calls[-1]['breaks'] == [0.2, 0.4] and calls[-1]['variable'] == 'NDVI', calls[-1]  # numbers (#85)
 assert calls[-1]['metric'] == dock.map_metric.currentData(), calls[-1]
+assert calls[-1]['temporal'] == dock.temporal.currentData() and 'step' not in calls[-1], calls[-1]  # the whole period
+# through time: a table of each year, without the temporal aggregation of the group Map, with its key figures
+assert [dock.area_step.itemData(i) for i in range(dock.area_step.count())] == [None, 'annual', 'monthly', '16-day']
+dock.area_breaks.setText('0')
+dock.area_step.setCurrentIndex(dock.area_step.findData('annual'))
+dock.run_areas()
+wait()
+assert calls[-1]['step'] == 'annual' and calls[-1]['breaks'] == [0.0], calls[-1]
+assert not {'temporal', 'interannual'} & set(calls[-1]), calls[-1]
+dlg = dock.series_dialogs[len(dock.series) - 1]
+table = dlg.findChild(QTableWidget)
+headers = [table.horizontalHeaderItem(i).text() for i in range(table.columnCount())]
+assert headers[:3] == ['Region', 'Date', 'Class'] and 'Hectares without data' in headers and table.rowCount() == 6, headers
+from qgis.PyQt.QtWidgets import QLabel  # noqa: E402
+key = dlg.findChild(QLabel, 'areas_summary').text()
+assert 'lowest 10.0 ha (2022) [-66.7% from the first]' in key and '[+100.0% from the lowest]' in key, key
+assert dock.series[-1]['call']['parameters']['step'] == 'annual', dock.series[-1]['call']
+print('areas through time:', key.splitlines()[-1])
+dock.area_step.setCurrentIndex(0)
 dock.area_kind.setCurrentIndex(dock.area_kind.findData('trend'))
 dock.run_areas()
 wait()

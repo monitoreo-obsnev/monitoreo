@@ -1435,6 +1435,57 @@ test_that("mo_plot of the area of each class: its classes keep their colours; th
   expect_s3_class(base_plot(x), "mo_result")
 })
 
+test_that("the area of each class through time: the step reaches the services, key figures and chart", {
+  sent <- NULL
+  row <- function(date, class, label, ha, ...) list(region = "lake", date = date, class = class, label = label, ha = ha,
+                                                    percent = 50, coverage = 1, no_data_ha = 0, n_images = 5L, ...)
+  key <- function(name, ha) list(date = paste0(name, "-09-01"), name = name, ha = ha, coverage = 1, no_data_ha = 0)
+  answer <- list(mode = "breaks", title = "Area of each class of NDWI", unit = "", scale = 10, step = "annual",
+                 season = list("09-01", "09-30"),
+                 rows = list(row("2018-09-01", 0L, "below 0", 100), row("2018-09-01", 1L, "0 or more", 300),
+                             row("2019-09-01", 0L, "below 0", NULL), row("2019-09-01", 1L, "0 or more", NULL),
+                             row("2020-09-01", 0L, "below 0", 250, low_coverage = 1L),
+                             row("2020-09-01", 1L, "0 or more", 90, low_coverage = 1L),
+                             row("2021-09-01", 0L, "below 0", 280, partial = 1L),
+                             row("2021-09-01", 1L, "0 or more", 120, partial = 1L)),
+                 summary = list(list(region = "lake", class = 0L, label = "below 0", first = NULL, lowest = NULL,
+                                     highest = NULL, last = NULL, changes = NULL, n_steps = 0L, left_out = list()),
+                                list(region = "lake", class = 1L, label = "0 or more", first = key("2018", 300),
+                                     lowest = key("2018", 300), highest = key("2018", 300), last = key("2022", 150),
+                                     changes = list(first_last = list(ha = -150, percent = -50, unsure = FALSE),
+                                                    first_lowest = NULL, lowest_last = NULL),
+                                     n_steps = 2L, left_out = list())),
+                 classes = list(list(class = 0L, label = "below 0", colour = "d9d9d9"),
+                                list(class = 1L, label = "0 or more", colour = "2171b5")),
+                 references = list(), credits = list())
+  local_mocked_bindings(services = function() list(area_by_class = function(...) {
+    sent <<- list(...)
+    answer
+  }), .package = "monitoreo")
+  box <- mo_bbox(-4.21, 36.845, -4.13, 36.915)
+  x <- mo_area_by_class(box, "NDWI", "Sentinel-2", "2018-01-01", "2022-12-31", breaks = 0, step = "annual",
+                        season = c("09-01", "09-30"))
+  expect_identical(sent[[15]], "annual")  # step
+  expect_equal(attr(x, "step"), "annual")
+  key <- attr(x, "summary")
+  expect_equal(nrow(key), 2)
+  expect_equal(key$first_last_percent, c(NA, -50))
+  expect_equal(key$last_step, c(NA, "2022"))
+  expect_equal(key$first_date, as.Date(c(NA, "2018-09-01")))
+  skip_if_not_installed("ggplot2")
+  p <- mo_plot(x)
+  expect_equal(nrow(p$data), 6)  # no row for the year without data
+  expect_equal(length(unique(p$data$run)), 4)  # and no line across it
+  expect_match(p$labels$caption, "less of the region seen")
+  expect_match(gsub("\n", " ", p$labels$caption), "only a part of the days")
+  expect_silent(ggplot2::ggplot_build(p))
+  expect_s3_class(base_plot(x), "mo_result")
+  # without a step nothing is sent: Python takes the whole period, or a year for the trend
+  answer$rows <- answer$rows[1:2]
+  mo_area_by_class(box, "ELEVATION", "Copernicus", breaks = c(1500, 2000))
+  expect_null(sent[[15]])
+})
+
 test_that("mo_plot of the burn severity: the hectares of each class in its colour; the range of the RBR", {
   cls <- function(c, label, ha) list(region = "fire", class = c, label = label, dnbr_min = NULL, dnbr_max = NULL,
                                      ha = ha)

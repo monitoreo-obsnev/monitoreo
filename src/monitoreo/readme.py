@@ -203,6 +203,14 @@ COLUMNS_AREAS = {
 	'ha': 'hectares of the class in the feature (true area of its pixels); empty if the feature has no data',
 	'coverage': 'fraction of the area of the feature (what where and exclude_landcover keep) with data, 0 to 1: the '
 	            'hectares are only those of that part',
+	'date': 'first day of the step (of the year, the season, the month or the 16 days) whose map is cut at the breaks',
+	'no_data_ha': 'hectares of the feature without data in the step (clouds, filters): they may be of any class, so ha may be '
+	              'up to that much more',
+	'n_images': 'images of the step over the region',
+	'partial': '1: the step is not whole (the period cuts it, it is not over yet, or its data are incomplete); left out of the '
+	           'key figures',
+	'low_coverage': '1: the step sees less than 0.8 of what the best step of the feature sees; its hectares are too low, do not '
+	                'compare them with those of the other steps; left out of the key figures',
 }
 # the columns of the CSV of the differences of trend_table with zones (the trend of the yearly difference of two zones)
 COLUMNS_DIFFERENCES = {

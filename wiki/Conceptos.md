@@ -2824,6 +2824,90 @@ barras (cada clase con su color: los de Dynamic World para los usos del suelo, l
 clases de una variable, rojo y verde para la tendencia (azul y rojo para la de una temperatura), los de RESOLVE para las ecorregiones y los biomas), la tabla y
 su CSV con el README.
 
+### Superficie por clase en el tiempo
+
+Con **cortes** y un **paso** (cada año, mes o 16 días), las hectáreas de cada clase en **cada paso** en vez de las de todo el
+periodo: una fila por región, paso y clase, un gráfico en el tiempo (un panel por clase, con su propio eje desde 0) y las
+**cifras clave** de cada clase: su primer paso, el menor, el mayor y el último, con sus fechas y los cambios entre ellos. Cada
+paso es la métrica temporal de sus propias imágenes (por defecto, la mediana) cortada en esos valores, solo de los días de la
+**temporada**, si se da; la agregación temporal y la métrica entre años son las de un solo mapa, así que no van con un paso. En
+la tendencia, el paso es el de la tendencia; un mapa de usos del suelo o una capa categórica no tienen pasos, y las
+herramientas lo dicen.
+
+Qué mirar antes de comparar dos pasos:
+
+- **Hectáreas sin datos** (`no_data_ha`): las nubes, sombras y bandas quitadas en ese paso. Pueden ser de cualquier clase. Un
+  cambio al que podrían dar la vuelta, si todas fueran de esa clase, se marca como *no seguro*. También cuentan los
+  píxeles que nunca tienen datos (el mar, en una variable de tierra), porque la tabla no los distingue de las nubes: dibuja la
+  región sin ellos o todos los cambios podrán salir como *no seguros*.
+- **Cobertura baja** (`low_coverage`: 1): el paso ve menos del 80 % de lo que ve el mejor paso de la región. Sus hectáreas son
+  demasiado bajas; se dibuja hueco y queda fuera de las cifras clave.
+- **Pasos incompletos** (`partial`: 1): el periodo corta el año o el mes, o aún no ha terminado; también quedan fuera.
+- Un paso sin ningún dato no tiene hectáreas, no 0.
+
+Los colores de las clases son los del mapa de la variable en esos valores: los extremos de la escala de colores para la primera
+y la última clase, que son abiertas, y el centro de cada intervalo para las demás (repartidos por igual si dos se vieran
+iguales). El NDWI de agua libre de Sentinel-2 y Landsat tiene colores con significado: azul desde 0, el agua, y un tono neutro
+por debajo.
+
+#### Ejemplo: la superficie de agua de un embalse, año a año
+
+Las hectáreas de agua del embalse de La Viñuela (Málaga) cada septiembre, cerca del mínimo del año: el
+[NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada) de agua libre de Sentinel-2 (McFeeters, 1996), corte `0`, paso *cada
+año*, temporada del 09-01 al 09-30.
+
+1. **La región**: un rectángulo alrededor del embalse, mayor que él cuando está lleno y casi sin otra agua dentro. Es el del
+   ejemplo del [NDWI](#ndwi-índice-de-agua-de-diferencia-normalizada), con la misma métrica, así que los dos dan las mismas
+   hectáreas.
+2. **La temporada**: las mismas semanas cada año, para no mezclar meses húmedos y secos; un mes tiene varias imágenes, y
+   su media depende menos que una sola de las nubes y los reflejos del sol que queden. Con la mediana (la de por defecto), a la
+   que una imagen mala cambia menos, estas hectáreas difieren en 2 como mucho.
+3. **El corte**: 0 es el umbral de McFeeters (1996). Es una convención: el mejor cambia con la imagen y con lo que se mezcla en
+   los píxeles de la orilla (Ji et al., 2009).
+4. **Compruébalo con 0,1 y -0,1**: si la conclusión cambia con ellos, no es un resultado.
+
+```python
+import monitoreo.services as mo
+caja = {'bbox': [-4.23, 36.84, -4.14, 36.93]}
+for corte in (0, 0.1, -0.1):
+    w = mo.area_by_class(caja, 'NDWI', 'Sentinel-2', '2018-01-01', '2026-12-31', metric='mean',
+                         season=['09-01', '09-30'], breaks=[corte], step='annual',
+                         csv=f'agua_{corte}.csv', chart=f'agua_{corte}.png')
+    print(w['summary'][1])   # la clase por encima del corte
+```
+
+Hectáreas por encima de cada corte (calculadas el 31 de diciembre de 2026; cobertura 1 y de 6 a 9 imágenes cada septiembre):
+
+| Septiembre | 0,1 | **0** | -0,1 |
+|---|---|---|---|
+| 2018 | 305,1 | 311,7 | 334,9 |
+| 2019 | 287,7 | 294,2 | 319,1 |
+| 2020 | 266,3 | 272,2 | 288,1 |
+| 2021 | 223,5 | 230,0 | 256,5 |
+| 2022 | 146,1 | 150,4 | 165,9 |
+| 2023 | 123,8 | 127,7 | 150,1 |
+| 2024 | 175,9 | 180,4 | 201,1 |
+| 2025 | 332,5 | 337,8 | 356,6 |
+| 2026 | 525,5 | 532,6 | 552,7 |
+
+- **Lo que se mantiene**: con los tres cortes, el año menor es 2023 y el mayor 2026, y la bajada de 2018 a 2023 es del -59,4 %,
+  -59,0 % y -55,2 %.
+- **Lo que no**: las hectáreas en sí. Con -0,1 son entre un 4 y un 18 % más que con 0, sobre todo en 2023, cuando la orilla de
+  agua somera y barro húmedo es una parte mayor del embalse. Da el intervalo, no solo un número.
+- **Es una superficie, no un volumen**: las hectáreas y el agua embalsada no son proporcionales (depende de la forma del
+  vaso). Tampoco es una tendencia: son nueve valores que bajan y vuelven a subir; para eso, ver
+  [Mann-Kendall y Sen](#tendencias-estacionales-mann-kendall-y-sen).
+- **Los pasos más cortos tienen más ruido**: en pasos de 16 días, el del 18 de febrero de 2019 dejó casi todo el embalse por
+  debajo de 0,1, con pocas imágenes. No leas el cambio de un solo paso corto como un cambio del embalse.
+- Estas hectáreas no se han comprobado con datos de campo ni con los niveles de la presa. Para validarlas, compáralas con la
+  superficie o el volumen oficial de las mismas fechas, o con una ortofoto.
+
+Ji, L., Zhang, L., & Wylie, B. (2009). Analysis of dynamic thresholds for the Normalized Difference Water Index.
+*Photogrammetric Engineering & Remote Sensing*, 75(11), 1307-1317. https://doi.org/10.14358/PERS.75.11.1307
+
+McFeeters, S. K. (1996). The use of the Normalized Difference Water Index (NDWI) in the delineation of open water features.
+*International Journal of Remote Sensing*, 17(7), 1425-1432. https://doi.org/10.1080/01431169608948714
+
 ### Cambios de un mapa de usos del suelo
 
 Con **dos años** de un mapa de usos del suelo (p. ej. CORINE Land Cover 2006 y 2018), la superficie de **cada par de

@@ -433,6 +433,19 @@ def test_area_by_class(tmp_path):
 	assert {r['class'] for r in trend['rows']} == {-1, 0, 1} and os.path.exists(lc['readme'])
 
 
+def test_the_water_of_a_reservoir_each_september():
+	"""The hectares above the break in each year are those of a call for that year alone, with its key figures; a drought
+	(2023) after a wetter year (2018)."""
+	box, season = {'bbox': [-4.21, 36.845, -4.13, 36.915]}, ['09-01', '09-30']
+	res = services.area_by_class(box, 'NDWI', 'Sentinel-2', '2021-01-01', '2023-12-31', season=season, breaks=[0], step='annual')
+	water = {r['date'][:4]: r['ha'] for r in res['rows'] if r['class'] == 1}
+	assert list(water) == ['2021', '2022', '2023'] and 100 < water['2023'] < 150 < water['2021'] < 260
+	one = services.area_by_class(box, 'NDWI', 'Sentinel-2', '2023-09-01', '2023-09-30', breaks=[0])['rows']
+	assert abs(next(r['ha'] for r in one if r['class'] == 1) - water['2023']) < 0.01
+	key = next(s for s in res['summary'] if s['class'] == 1)
+	assert key['lowest']['name'] == '2023' and key['highest']['name'] == '2021'
+
+
 def test_changes_of_a_land_cover_map(tmp_path):
 	"""The changes of CORINE from 2006 to 2018 over the box: the pairs of classes sum its area, and the changed and
 	unchanged area too, with the Sankey diagram."""

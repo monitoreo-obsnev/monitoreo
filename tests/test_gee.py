@@ -38,6 +38,7 @@ MEDITERRANEAN = {'variable': 'BIOME', 'sensor': 'RESOLVE', 'ref': 150, 'classes'
 NORTH_FACES = {'variable': 'ASPECT', 'sensor': 'Copernicus', 'ref': 184, 'min': 315, 'max': 45}  # across the north
 COIN = {'bbox': [-4.9, 36.5, -4.6, 36.75]}  # the fire of Coín and Mijas, 30 August 2012
 COAST = {'bbox': [-4.6, 36.2, -4.0, 36.75]}  # the coast of Málaga, in the sea of Alborán
+RESERVOIR = {'bbox': [-4.21, 36.845, -4.13, 36.915]}  # the reservoir of La Viñuela (Málaga)
 CHLA = {'ref': 17, 'period': ['2003-01-01', '2025-12-31'], 'season': ['02-01', '04-30']}
 
 NDWI_S2 = catalog.find('NDWI', 'Sentinel-2')['ref']
@@ -150,6 +151,11 @@ CASES = {
 	'map_biome_categorical': {'kind': 'percentiles', 'region': GUAJARES, 'spec': {'ref': 150}},
 	'areas_ecoregion_sierra_nevada': {'kind': 'class_areas', 'region': {'wdpa_id': 389011}, 'variable': 'ECOREGION',
 	                                  'sensor': 'RESOLVE', 'spec': {'ref': 149}},
+	# the hectares of water of a reservoir each September (NDWI above 0), and a 16-day series with steps that see less of it
+	'areas_water_september': {'kind': 'area_steps', 'region': RESERVOIR, 'breaks': [0], 'step': 'annual', 'metric': 'median',
+	                          'spec': {'ref': NDWI_S2, 'period': ['2021-01-01', '2023-12-31'], 'season': ['09-01', '09-30']}},
+	'areas_water_16day': {'kind': 'area_steps', 'region': RESERVOIR, 'breaks': [-0.1, 0.1], 'step': '16-day', 'metric': 'median',
+	                      'spec': {'ref': NDWI_S2, 'period': ['2018-01-01', '2018-05-08']}},
 	'map_s2_where_biome': {'kind': 'percentiles', 'region': GUAJARES,
 	                       'spec': {'ref': 27, 'period': ['2021-01-01', '2021-12-31'], 'metric': 'median',
 	                                'where': [MEDITERRANEAN]}},
@@ -432,6 +438,10 @@ def python(c):
 	if c['kind'] == 'class_areas':  # the area of each class of a categorical layer
 		out = services.area_by_class(region, c['variable'], c['sensor'])
 		return {'rows': out['rows'], 'scale': out['scale']}
+	if c['kind'] == 'area_steps':  # the area of each class of the breaks in each step
+		out = services.area_by_class(region, start=start, end=end, breaks=c['breaks'], step=c['step'],
+		                             **dict(_spec_args(s), metric=c['metric']))
+		return {k: out[k] for k in ('rows', 'summary', 'scale')}
 	if c['kind'] == 'burn_rdnbr':
 		out = services.burn_severity(region, c['sensor'], start=start, end=end, other_start=c['after'][0],
 		                             other_end=c['after'][1], index='RdNBR', collection=c.get('collection'))

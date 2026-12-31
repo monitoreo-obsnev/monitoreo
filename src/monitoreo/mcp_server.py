@@ -981,7 +981,7 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   start: Optional[str] = None, end: Optional[str] = None, landcover: Optional[str] = None,
                   year: Optional[int] = None, other_year: Optional[int] = None, breaks: Optional[List[float]] = None,
                   trend: bool = False, metric: Optional[str] = None, temporal: str = 'period',
-                  interannual: str = 'mean', step: str = 'annual', part: Optional[int] = None, alpha: float = 0.05,
+                  interannual: str = 'mean', step: Optional[str] = None, part: Optional[int] = None, alpha: float = 0.05,
                   test: str = 'mk', season: Optional[List[str]] = None, quality: Optional[dict] = None,
                   scale: Optional[float] = None, collection: Optional[str] = None,
                   image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
@@ -990,12 +990,12 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
                   categorical: bool = False, min_years: Optional[int] = None,
                   where: Optional[list] = None):
 	"""Hectares and % of each class over each feature of a region, of one of: landcover, a land cover map of a year
-	(landcover_maps; e.g. "CORINE", 2018): each class of the map with its broad land cover, without variable (with
-	other_year, its changes between the two years: each pair of classes and a Sankey diagram); breaks,
-	the map of a variable (as map_layer, also the fixed layers) cut at those values, e.g. [1500, 2000, 2500] for the
-	ELEVATION; or trend true, the trend of a variable on each pixel (as trend_map: step, part, min_years, metric of each year,
-	the mean by default; start and end) in significant decrease, no significant trend and significant increase
-	(p < alpha). The % is of the area with a class. Writes a CSV and returns a bar chart."""
+	(landcover_maps; e.g. "CORINE", 2018), with the broad land cover of each class, without variable (with other_year, its
+	changes: each pair of classes and a Sankey diagram); breaks, the map of a variable (as map_layer, also the fixed layers) cut
+	at those values, e.g. [1500, 2000, 2500] for the ELEVATION, and with step ("annual", "monthly", "16-day") in each step, e.g.
+	the water of a reservoir each year: NDWI, breaks [0] (summary: first, lowest, highest, last); or trend true, the trend on
+	each pixel (as trend_map: step, part, min_years, metric of each year, default mean): significant decrease, increase or none
+	(p < alpha). The % is of the area with a class. Writes a CSV and a chart."""
 	_ready()
 	if landcover:
 		source, what = {}, f"landcover_{landcover}_{year or ''}" + (f'_{other_year}' if other_year else '')
@@ -1005,14 +1005,16 @@ def area_by_class(region: dict, variable: Optional[str] = None, sensor: Optional
 		if trend:
 			_dates(variable, sensor, source, 'trends', start=start, end=end)
 		what = _data(variable, sensor, source)
-	stem = _stem('areas', what, 'trend' if trend else 'breaks' if breaks else '', start, end)
+	if breaks and step and not trend:
+		_dates(variable, sensor, source, 'area by class in steps', start=start, end=end)
+	stem = _stem('areas', what, 'trend' if trend else 'breaks' if breaks else '', step if breaks and not trend else '', start, end)
 	res = services.area_by_class(region, variable, sensor, start, end, metric, temporal, interannual, season, quality,
 	                             landcover, year, breaks, trend, step, part, alpha, test=test, scale=scale,
 	                             csv=_out(stem, 'csv'),
 	                             chart=_out(stem, 'png'), where=where, other_year=other_year,
 	                             min_years=min_years, **source)
-	summary = {k: res.get(k) for k in ('title', 'mode', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
-	                                    'unchanged_ha', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
+	summary = {k: res.get(k) for k in ('title', 'mode', 'step', 'season', 'unit', 'scale', 'by_landcover', 'by_group', 'changed_ha',
+	                                    'unchanged_ha', 'summary', 'n_steps', 'rows', 'csv', 'chart', 'readme', 'parameters', 'references', 'credits', 'manual')
 	           if res.get(k) is not None}
 	_notes(summary, res)
 	if len(summary.get('rows') or []) > MAX_ROWS_SHOWN:

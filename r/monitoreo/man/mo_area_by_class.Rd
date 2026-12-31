@@ -17,7 +17,7 @@ mo_area_by_class(
   metric = NULL,
   temporal = "period",
   interannual = "mean",
-  step = "annual",
+  step = NULL,
   part = NULL,
   alpha = 0.05,
   test = "mk",
@@ -86,8 +86,13 @@ Engine may have added images since), gives an R warning, as those days may have 
 \item{interannual}{statistic between the years when \code{temporal} is not \code{"period"}: any of those of
 \code{metric} (e.g. \code{"cv"}, how much the values change from year to year, in \%).}
 
-\item{step, part, alpha}{with \code{trend}: the parts of the year (\code{"annual"}, \code{"monthly"} or
-\code{"16-day"}), the part (month 1-12 or 16 days 1-23) and the p-value below which a trend is significant.}
+\item{step}{with \code{breaks}, the classes through time instead of those of the whole period: \code{"annual"},
+\code{"monthly"} or \code{"16-day"}, a row per region, step and class (with \code{season}, only its dates, e.g. each
+September); \code{temporal} and \code{interannual} cannot be given with it. With \code{trend}, the parts of the year of the
+trend (default: \code{"annual"}). With a land cover map or the classes of a categorical layer it is an error.}
+
+\item{part, alpha}{with \code{trend}: the part of the year (month 1-12 or 16 days 1-23) and the p-value below which a
+trend is significant.}
 
 \item{test}{with \code{trend}: the trend test, \code{"mk"}, \code{"mk-ar1"}, \code{"hamed-rao"} or \code{"tfpw"} (see
 \code{mo_trend_table()}).}
@@ -200,7 +205,14 @@ A data.frame (region, class, label and, for a land cover map, map, year and land
   warning below 0.9 and no ha without data) with the attributes title, mode, unit, scale, by_landcover (the hectares of
   each broad land cover), classes (class, label and colour of each class: the palette of its chart and maps), csv,
   chart, references and credits (see \code{mo_references()}). \code{mo_plot()} draws the hectares of each class
-  with its colour (with \code{other_year}, the largest changes).
+  with its colour (with \code{other_year}, the largest changes). With \code{breaks} and \code{step}, also the columns
+  date (the first day of the step), no_data_ha (the hectares of the region without data in it, which may be of any
+  class), n_images, and, when there are any, partial (1: only a part of the step, do not compare) and low_coverage
+  (1: the step sees less than 0.8 of what the best step of the region sees, too few hectares); and the attributes step,
+  season and summary (a row per region and class: the date, name and hectares of the first, lowest, highest and last
+  step, first_last_percent, first_lowest_percent and lowest_last_percent, the changes in \%, with first_last_unsure,
+  ..., \code{TRUE} if the pixels without data could turn the change round, and n_steps, without the steps marked);
+  \code{mo_plot()} then draws the hectares over time, a panel per class.
 }
 \description{
 The area of each class of one of: a land cover map of a year (\code{landcover}, see \code{mo_landcover_maps()}),
@@ -229,6 +241,11 @@ x <- mo_area_by_class(mo_wdpa(389011), landcover = "CORINE", year = 2006, other_
 attr(x, "changed_ha")
 # elevation bands
 mo_area_by_class(mo_wdpa(389011), "ELEVATION", "Copernicus", breaks = c(1500, 2000, 2500, 3000))
+# the water surface of a reservoir each September (NDWI above 0), and its lowest and highest years
+x <- mo_area_by_class(mo_bbox(-4.21, 36.845, -4.13, 36.915), "NDWI", "Sentinel-2", "2018-01-01", "2024-12-31",
+                      breaks = 0, step = "annual", season = c("09-01", "09-30"))
+attr(x, "summary")
+mo_plot(x)
 # where the NDVI goes up or down
 mo_area_by_class(mo_wdpa(389011), "NDVI", "Modis", "2001-01-01", "2024-12-31", trend = TRUE)
 # the ecoregions of a protected area, and the hectares of each biome

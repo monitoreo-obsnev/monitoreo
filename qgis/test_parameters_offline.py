@@ -679,6 +679,18 @@ reports = dock.apply_parameters({'analysis': 'area_by_class', 'parameters': {
 	'region': {'country': 'ESP'}, 'landcover': 'corine land cover', 'year': 2018}})
 assert reports == [] and dock.area_map.currentData() == 'CORINE' and dock.area_kind.currentData() == 'landcover', \
 	reports
+# the classes through time: the field «A table of»; without a step, the whole period, also after a table of each year
+water = {'region': {'country': 'ESP'}, 'variable': 'NDWI', 'sensor': 'Sentinel-2', 'start': '2018-01-01',
+         'end': '2023-12-31', 'season': ['09-01', '09-30'], 'breaks': [0]}
+reports = dock.apply_parameters({'analysis': 'area_by_class', 'parameters': dict(water, step='annual')})
+assert reports == [] and dock.area_step.currentData() == 'annual' and dock.area_kind.currentData() == 'breaks', reports
+call = dock.call_of('areas')[1]
+assert (call['step'], call['breaks'], call['metric']) == ('annual', [0.0], 'median') and 'temporal' not in call, call
+reports = dock.apply_parameters({'analysis': 'area_by_class', 'parameters': dict(water, temporal='monthly')})
+assert reports == [] and dock.area_step.currentData() is None and dock.temporal.currentData() == 'monthly', reports
+assert 'step' not in dock.call_of('areas')[1]
+pick(dock.variable, text='ELEVATION')  # a fixed layer has no steps
+assert dock.area_step.currentData() is None and not dock.area_step.model().item(1).isEnabled()
 pick(dock.zone_variable, text='ELEVATION')
 reports = dock.apply_parameters({'analysis': 'region_stats', 'parameters': {
 	'region': {'country': 'ESP'}, 'variable': 'NDVI', 'sensor': 'Landsat', 'start': '2020-01-01', 'end': '2020-12-31',

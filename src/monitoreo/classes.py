@@ -16,6 +16,10 @@ pixel in the first year and in the other), as the Sankey diagrams of land cover 
 of the map and each broad land cover, the unchanged area (the same class in both years) and a Sankey diagram of the
 broad land covers.
 
+The classes of the breaks also through time (steps): the map of each year, season, month or 16 days of the period cut at
+the same values, the hectares of each class in each of them (e.g. the water surface of a reservoir each September), and
+their key figures (summary): the first, lowest, highest and last step, and the changes between them.
+
 The area of each pixel is its true area on the ground (ee.Image.pixelArea), summed by class over each feature on a
 grid of the pixel of the data (bigger over big regions, see scale_for). The pixels without data (no class, or masked
 by the pixel filters, the land cover mask or where) are not counted: the % is of the area with a class.
@@ -24,12 +28,13 @@ by the pixel filters, the land cover mask or where) are not counted: the % is of
       Software, 5(51), 2305. https://doi.org/10.21105/joss.02305
 """
 
+import datetime as dt
 import math
 import re
 
 import ee
 
-from . import landcover
+from . import composite, landcover
 
 MODES = ('landcover', 'breaks', 'trend', 'classes')
 TREND = [(-1, 'significant decrease', 'd7191c'), (0, 'no significant trend', 'bdbdbd'),
@@ -39,6 +44,9 @@ COLUMNS = {'landcover': ['region', 'map', 'year', 'class', 'label', 'landcover',
            'transitions': ['region', 'map', 'year', 'other_year', 'from_class', 'from_label', 'from_landcover',
                            'to_class', 'to_label', 'to_landcover', 'ha', 'percent'],
            'breaks': ['region', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage'],
+           # the breaks in each step (its first day, date)
+           'steps': ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage',
+                     'no_data_ha', 'n_images'],
            'trend': ['region', 'class', 'label', 'ha', 'percent', 'coverage'],
            # the classes of a categorical layer (the ecoregions with their biome, group; the biomes without it)
            'classes': ['region', 'class', 'label', 'group', 'group_label', 'ha', 'percent']}
@@ -104,6 +112,40 @@ def classify_breaks(value, breaks):
 	for b in breaks:
 		out = out.add(ee.Image(value).gte(b))
 	return out.toInt().rename('class')
+
+
+MIN_CONTRAST = 0.1  # of the ramp, between two neighbouring classes placed by their values (break_colours): a convention
+
+
+def _ramp_places(breaks, entry=None):
+	"""The place (0 to 1) of each class of BREAKS on the colour ramp of the catalog ENTRY: the open classes (below the first
+	break, from the last one) at its ends and the others at the middle of their values between the lowest and the highest of
+	the variable (minp and maxp). Where that would leave two classes with almost the same colour (MIN_CONTRAST), as for a
+	range much wider than the breaks (the LST, -90 to 90 °C), or without a range, all of them evenly."""
+	n = len(breaks) + 1
+	even = [i / (n - 1) for i in range(n)]
+	lo, hi = ((entry or {}).get(k) for k in ('minp', 'maxp'))
+	if not all(isinstance(v, (int, float)) for v in (lo, hi)) or hi <= lo:
+		return even
+	places = [0.0] + [((a + b) / 2 - lo) / (hi - lo) for a, b in zip(breaks, breaks[1:])] + [1.0]
+	return places if all(b - a >= MIN_CONTRAST - 1e-9 for a, b in zip(places, places[1:])) else even
+
+
+def break_colours(breaks, entry=None, palette=None):
+	"""The colour (hex, without #) of each class of BREAKS (break_classes) of the variable of the catalog ENTRY (None: other
+	data), as its map has them: those of its ramp, or PALETTE, at the values of the class (_ramp_places). A variable with
+	class_colours in the catalog has its own, with a meaning: the open-water NDWI (McFeeters 1996), blue from 0 up, the
+	water, and a neutral colour below; a class across that value is of the side of its lowest one, but the first class is
+	always below and the last one always above, the threshold that the user chose."""
+	from . import animation, maps
+	places = lambda n: [i / (n - 1) if n > 1 else 1.0 for i in range(n)]  # noqa: E731
+	at = lambda ramp, t: '%02x%02x%02x' % animation.ramp(ramp, 101)[int(round(max(0.0, min(1.0, t)) * 100))]  # noqa: E731
+	own = (entry or {}).get('class_colours')
+	if own and not palette:
+		n = len(breaks) + 1
+		above = max(1, sum(b >= own['value'] for b in breaks))  # the classes from a break of that value or more
+		return [at(own['below'], t) for t in places(n - above)] + [at(own['above'], t) for t in places(above)]
+	return [at(palette or maps.ramp(entry), t) for t in _ramp_places(breaks, entry)]
 
 
 def trend_classes(ramp=None):
@@ -182,6 +224,137 @@ def split_no_data(ha):
 		out.append((region, valid))
 		cover.append(sum(valid.values()) / total if total else None)
 	return out, cover
+
+
+MAX_BANDS = 150  # the classes of the steps in a request to Earth Engine (hectares_steps), each a band
+
+
+def hectares_steps(images, codes, regions, scale, crs, progress=None):
+	"""[hectares of each of IMAGES] (the images of classes of each step, with the class NO_DATA: with_no_data), each as
+	hectares gives them, of the classes CODES. Each class of each step is a band with its area, so that Earth Engine goes over
+	the regions once for many steps (MAX_BANDS), not once for each: a request that is too big is split in two.
+	PROGRESS(done, total) is called after each one."""
+	codes = list(codes) + [NO_DATA]
+	area = ee.Image.pixelArea().divide(1e4)
+
+	def ask(steps):
+		bands = [area.multiply(ee.Image(images[i]).eq(c)).rename(f's{i}c{k}') for i in steps for k, c in enumerate(codes)]
+		try:
+			found = timeseries.get_info(ee.Image.cat(bands).reduceRegions(
+				collection=regions, reducer=ee.Reducer.sum(), scale=scale, crs=crs, tileScale=4))['features']
+		except ee.EEException as e:
+			if len(steps) < 2 or not any(t in str(e).lower() for t in timeseries.SPLIT_ERRORS):
+				raise
+			half = len(steps) // 2
+			return ask(steps[:half]) + ask(steps[half:])
+		return [[(str(f['properties'].get('name')), {c: f['properties'].get(f's{i}c{k}') or 0.0 for k, c in enumerate(codes)})
+		         for f in found] for i in steps]
+	from . import timeseries
+	out, block = [], max(1, MAX_BANDS // len(codes))
+	for i in range(0, len(images), block):
+		out += ask(list(range(i, min(i + block, len(images)))))
+		if progress:
+			progress(len(out), len(images))
+	return out
+
+
+def cut_steps(steps, step, period, season=None, today=None):
+	"""The STEPS ([(first day, day after the last)]) of STEP that are not whole: those that the PERIOD cuts (the year 2018 of a
+	period from 1 September 2018: its water is that of the autumn, not that of the year) or that are not over TODAY. Only years
+	(or seasons) and months, which have fixed ends; none for a single step, some days chosen on purpose."""
+	if len(steps) < 2:
+		return []
+	over = ((today or dt.date.today()) + dt.timedelta(days=1)).isoformat()
+	whole = None
+	if step in ('annual', 'monthly'):
+		first, last = (dt.date.fromisoformat(str(d)[:10]) for d in period)
+		wins = composite.windows([(first - dt.timedelta(days=366)).isoformat(), (last + dt.timedelta(days=366)).isoformat()], season)
+		whole = {(a.isoformat(), b.isoformat()) for w in wins for _, a, b in (
+			[w] if step == 'annual' else composite.bins(w, step))}
+	return [(a, b) for a, b in steps if b > over or (whole is not None and (a, b) not in whole)]
+
+
+def cut_text(steps, step, season=None):
+	"""The warning of the STEPS that are not whole (cut_steps), or None."""
+	if not steps:
+		return None
+	names = ', '.join(composite.step_name(a, step, season) for a, _ in steps[:4]) + (' and others' if len(steps) > 4 else '')
+	return (f'The areas by class of {names} are those of a part of the step only (the period cuts it, or it is not over yet): '
+	        'they are left out of the key figures. Do not compare them with those of the whole steps; a period of whole years, '
+	        'or a season, avoids it.')
+
+
+def step_rows(steps, by_step, classes, images=None):
+	"""Rows of the classes of the breaks in each step: [{region, date, class, label, value_from, value_to, ha, percent,
+	coverage, no_data_ha, n_images}], by region, date and class. STEPS: [(first day, day after the last)]; BY_STEP: the
+	hectares of each one (hectares_steps); IMAGES: {first day: the images over the region}. The features of the same name are
+	numbered. No_data_ha: the hectares of the region without data in the step, which may be of any class; ha None in a step
+	without any data."""
+	out = []
+	for (day, _), ha in zip(steps, by_step):
+		ha = numbered(ha)
+		valid, cover = split_no_data(ha)
+		for i, r in enumerate(rows(valid, classes, {'date': day}, cover)):
+			out.append(dict(r, no_data_ha=ha[i // len(classes)][1].get(NO_DATA, 0.0), n_images=(images or {}).get(day)))
+	order = {name: i for i, (name, _) in enumerate(numbered(by_step[0]) if by_step else [])}
+	return sorted(out, key=lambda r: (order[r['region']], r['date']))  # (stable: the classes in their order)
+
+
+def change(a, b):
+	"""The change of the hectares of a class from the step A to B (rows): {ha, percent (of those of A; None if they are 0),
+	unsure}. Unsure: the pixels without data in one of them could turn its sign round if they were all of that class. Those that
+	never have data (the sea in a variable of the land) count too, since the hectares do not tell them from the clouds: the region
+	should leave them out."""
+	d = b['ha'] - a['ha']
+	hidden = {k: r.get('no_data_ha') or 0.0 for k, r in (('a', a), ('b', b))}
+	unsure = hidden['a'] >= d if d > 0 else hidden['b'] >= -d if d < 0 else max(hidden.values()) > 0
+	return {'ha': d, 'percent': 100 * d / a['ha'] if a['ha'] else None, 'unsure': bool(unsure)}
+
+
+def summary(rows, step=None, season=None):
+	"""The key figures of ROWS (step_rows) for each region and class: [{region, class, label, first, lowest, highest, last,
+	changes, n_steps, left_out}]. First, lowest, highest and last (the earliest one of equal ones): {date, name (of the step:
+	composite.step_name), ha, coverage, no_data_ha}, or None; changes: first_last, first_lowest and lowest_last, each as
+	change gives it, or None with fewer than two steps. Only of the steps with data whose rows have neither
+	low_coverage (they see less of the region than the others) nor partial (they are not whole); the first days of the others are
+	in left_out."""
+	groups = {}
+	for r in rows:
+		groups.setdefault((r['region'], r['class']), []).append(r)
+	out = []
+	for (region, code), every in groups.items():
+		used = [r for r in every if r['ha'] is not None and not r.get('partial') and not r.get('low_coverage')]
+		one = lambda r: {'date': r['date'], 'name': composite.step_name(r['date'], step, season),  # noqa: E731
+		                 **{k: r[k] for k in ('ha', 'coverage', 'no_data_ha')}}
+		item = {'region': region, 'class': code, 'label': every[0]['label'], 'first': None, 'lowest': None, 'highest': None,
+		        'last': None, 'changes': None, 'n_steps': len(used),
+		        'left_out': [r['date'] for r in every if r not in used]}
+		if used:
+			first, last = used[0], used[-1]
+			low, high = min(used, key=lambda r: r['ha']), max(used, key=lambda r: r['ha'])
+			item.update(first=one(first), lowest=one(low), highest=one(high), last=one(last))
+			if len(used) > 1:
+				item['changes'] = {'first_last': change(first, last), 'first_lowest': change(first, low),
+				                   'lowest_last': change(low, last)}
+		out.append(item)
+	return out
+
+
+def summary_text(item):
+	"""A line with the key figures of a region and class (ITEM of summary): the first, lowest, highest and last step with their
+	hectares, and the changes in %, those that the pixels without data could turn round said so."""
+	if not item['first']:
+		return f"{item['region']}, {item['label']}: no step with enough data"
+	of = lambda k: f"{item[k]['ha']:,.1f} ha ({item[k]['name']})"  # noqa: E731
+
+	def by(k, since):
+		c = (item['changes'] or {}).get(k)
+		if not c or not c['ha']:
+			return ''
+		size = f"{c['percent']:+.1f}%" if c['percent'] is not None else f"{c['ha']:+,.1f} ha"
+		return f' [{size} from the {since}' + (', not sure: the pixels without data could turn it round' if c['unsure'] else '') + ']'
+	return (f"{item['region']}, {item['label']}: first {of('first')}, lowest {of('lowest')}{by('first_lowest', 'first')}, highest "
+	        f"{of('highest')}, last {of('last')}{by('first_last', 'first')}{by('lowest_last', 'lowest')}")
 
 
 def low_coverage(cover):

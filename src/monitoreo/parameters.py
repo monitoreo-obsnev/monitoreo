@@ -29,6 +29,7 @@ ANALYSES = ('time_series', 'time_series_to_drive', 'map_layer', 'map_figure', 'r
 NOT_IN_PANELS = ('recovery_map', 'control_ring')
 SUFFIX = '.parameters.json'  # next to the files of a result: <file without extension>.parameters.json
 META = ('monitoreo', 'analysis', 'parameters')
+AREA_STEPS = (0, 3, 174)  # the first version of the package whose area_by_class takes step with breaks
 
 
 def _outputs():
@@ -122,6 +123,14 @@ def accepted(analysis):
 	return names - _outputs()
 
 
+def _before(version, first):
+	"""Whether VERSION (text; None: unknown), that saved some parameters, is older than FIRST (a tuple) and is not this one."""
+	try:
+		return version != __version__ and tuple(int(n) for n in str(version).split('.')[:3]) < first
+	except ValueError:
+		return False
+
+
 def check(source):
 	"""What of the parameters SOURCE (see read) can be applied in this version of MonitorEO: {'analysis',
 	'parameters' (those that can), 'not_applied' ([{'name', 'value', 'reason'}]: not parameters of the analysis, its
@@ -141,6 +150,10 @@ def check(source):
 		else:
 			skipped.append({'name': name, 'value': value, 'reason': 'an output: each tool writes its own files'
 			                if name in outputs else f'not a parameter of {analysis} in MonitorEO {__version__}'})
+	if analysis == 'area_by_class' and ok.get('step') and not ok.get('trend') and _before(p['monitoreo'], AREA_STEPS):
+		# the older versions saved the default step, annual, of the trends with every area by class, and did not use it
+		skipped.append({'name': 'step', 'value': ok.pop('step'), 'reason': f"MonitorEO {p['monitoreo']} saved it but used it only "
+		                'with trend: without it, the same table of the whole period; add step again for one of each step'})
 	variable = ok.get('variable')
 	if variable and not ok.get('image'):  # a variable of the catalog (with its collection, or its ref, if given)
 		try:

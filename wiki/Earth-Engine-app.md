@@ -117,8 +117,10 @@ From top to bottom:
   **Min** and **Max** (see [The colours of the maps](#the-colours-of-the-maps)) and **Add to the map**.
 - **Area by class**: **Classes of** a land cover map (**Map and year**), of the variable cut at some values (**Breaks**,
   with the options of **Map**) or of its trend (with the options of **Trends**); **Compute the areas** gives a bar
-  chart, the hectares and % of each class (those of breaks with the colours of the middle of each interval along the
-  colour ramp, as the other tools), and its CSV; with a land cover map, **Its changes to** another year (two
+  chart, the hectares and % of each class (those of breaks with the colours that the map has at
+  their values, as the other tools), and its CSV; with **Breaks**, **A table of** each year, month or 16 days gives them
+  through time, with a chart per class and its first, lowest, highest and last step (see
+  [Concepts](Concepts#area-by-class-through-time)); with a land cover map, **Its changes to** another year (two
 different years: when it is ticked, the first one is the year before the other) gives a chart of each region (a stacked
 bar per broad land cover of the first year, split by its land cover in the other year, each in its colour), the
 hectares of each pair of broad land covers and the changed area (each pair of classes in the CSV). With `ECOREGION` or `BIOME` as the

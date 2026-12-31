@@ -410,7 +410,14 @@ monitoreo areas --region '{"wdpa_id": 389011}' --landcover CORINE --year 2006 --
 monitoreo areas ELEVATION --sensor Copernicus --region '{"wdpa_id": 389011}' --breaks 1500,2000,2500,3000
 monitoreo areas NDVI --sensor Modis --region '{"wdpa_id": 389011}' --start 2001-01-01 --end 2024-12-31 --trend
 monitoreo areas ECOREGION --sensor RESOLVE --region '{"wdpa_id": 389011}' --csv ecoregions.csv --png ecoregions.png
+monitoreo areas NDWI --sensor Sentinel-2 --region '{"bbox": [-4.23, 36.84, -4.14, 36.93]}' --start 2018-01-01 \
+  --end 2026-12-31 --season 09-01 09-30 --breaks 0 --step annual --csv water.csv --png water.png
 ```
+
+The last one is through time: with `--breaks` and `--step` (`annual`, `monthly` or `16-day`), the hectares of each class in
+each step, here the water of a reservoir each September, and its first, lowest, highest and last step (see
+[Concepts](Concepts#area-by-class-through-time)). Without `--step`, those of the whole period. `--step` with a land cover map or
+a categorical layer is an error.
 
 With a categorical layer (`ECOREGION` or `BIOME`, sensor `RESOLVE`) and without `--breaks` or `--trend`, its own
 classes with area in the region, each with its colour in the chart: the ecoregions with their biome (`group_label` in

@@ -65,10 +65,12 @@ RBR_COLUMNS = [('region', 'Region'), ('mean', 'Mean'), ('median', 'Median'), ('s
 # the RdNBR: the hectares of the classes of Miller & Thode 2007 and, under them, its statistics (those of the RBR)
 RDNBR_COLUMNS = [('region', 'Region'), ('label', 'Class (Miller & Thode 2007)'), ('rdnbr_min', 'RdNBR from'),
                  ('rdnbr_max', 'RdNBR to'), ('ha', 'Hectares')]
-AREA_COLUMNS = [('region', 'Region'), ('label', 'Class'), ('group_label', 'Biome'), ('from_label', 'From (first year)'),
+AREA_COLUMNS = [('region', 'Region'), ('date', 'Date'), ('label', 'Class'), ('group_label', 'Biome'), ('from_label', 'From (first year)'),
                 ('to_label', 'To (other year)'), ('landcover', 'Land cover'), ('value_from', 'From'),
                 ('value_to', 'To'), ('ha', 'Hectares'), ('percent', '% of the area with classes'),
-                ('coverage', 'Coverage')]
+                ('coverage', 'Coverage'), ('no_data_ha', 'Hectares without data'), ('n_images', 'Images'),
+                ('partial', 'Incomplete step'), ('low_coverage', 'Sees less of the region')]
+SUMMARY_LINES = 8  # the key figures of the areas through time in their window, at most (the table has every step)
 # the zones: the bands of a fixed layer, or the classes of a categorical layer; of a categorical variable, its majority
 # class in each zone (mode_label)
 ZONE_COLUMNS = [('region', 'Region'), ('zone_label', 'Zone'), ('p25', 'Percentile 25'), ('p50', 'Median'),
@@ -705,6 +707,14 @@ class ResultDialog(QDialog):
 		info = QLabel(text)
 		info.setWordWrap(True)
 		lay.addWidget(info)
+		if kind == 'areas' and res.get('summary'):  # through time: the first, lowest, highest and last step of each class
+			from monitoreo import classes
+			key = QLabel('\n'.join([classes.summary_text(i) for i in res['summary'][:SUMMARY_LINES]] + (
+				[f"… {len(res['summary']) - SUMMARY_LINES} more"] if len(res['summary']) > SUMMARY_LINES else [])))
+			key.setObjectName('areas_summary')
+			key.setWordWrap(True)
+			key.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+			lay.addWidget(key)
 		notes = notes_label(res)
 		if notes:
 			lay.addWidget(notes)

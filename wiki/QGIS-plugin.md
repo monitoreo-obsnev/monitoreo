@@ -522,6 +522,11 @@ hectares of each pair of classes, the changed and unchanged area and a Sankey di
 each with its colour: the ecoregions with their biome, or the biomes (no **Breaks**). See
 [Concepts](Concepts#area-by-class).
 
+With the **Breaks**, **A table of** gives the hectares of each class over the whole period or in **each year**, **month** or
+**16 days** (only of the **Season**, if checked), with a chart over time and, above it, the first, lowest, highest and last
+step of each class: e.g. the water of a reservoir each September with NDWI, break `0` and *Each year*. See
+[Concepts](Concepts#area-by-class-through-time).
+
 ### 11. Gradients: elevation bands and profiles
 
 The group **Gradients**: **Bands of** a fixed layer (ELEVATION by default) cut at the values written, and **Statistics

@@ -174,6 +174,14 @@
 			k_breaks: 'La variable, cortada en unos valores', k_trend: 'La tendencia de la variable',
 			k_classes: 'Las clases de una capa categórica',
 			areaMap: 'Mapa y año', areaBreaks: 'Cortes', breaksHint: 'p. ej. 1500, 2000 o 0,1; 0,2',
+			areaStep: 'Una tabla de', ac_none: 'Todo el periodo', ac_annual: 'Cada año (o estación)', ac_monthly: 'Cada mes',
+			'ac_16-day': 'Cada 16 días', areaStepNote: 'Las hectáreas de cada clase en cada paso del periodo (y de la estación), con la ' +
+				'métrica de Mapa en cada paso; p. ej. el agua de un embalse cada septiembre: NDWI, corte 0.',
+			areaKey: '%s: primero %s, más bajo %s, más alto %s, último %s', areaKeyNone: '%s: ningún paso con datos suficientes',
+			areaFrom1: '%s desde el primero', areaFromLow: '%s desde el más bajo', areaUnsure: 'inseguro: los píxeles sin datos podrían darle la vuelta',
+			areaHollow: 'Puntos huecos: el paso ve menos región que los demás, así que sus hectáreas son demasiado bajas; no las compares.',
+			noDataHa: 'Hectáreas sin datos', oldAreaStep: 'MonitorEO %s lo guardaba, pero solo lo usaba con la tendencia: sin él, la misma tabla ' +
+				'de todo el periodo', areaNoStep: 'solo con la variable cortada en unos valores (breaks) o su tendencia (trend)',
 			computeAreas: 'Calcular las superficies', areaClass: 'Clase', areaPercent: '% de la superficie con clases',
 			areaNote: 'Píxeles de %s m. El % es de la superficie con una clase (no cuentan los píxeles sin datos).',
 			areaTrendNote: 'Con las opciones de Tendencias (partes del año y métrica de cada año); significativa si p < 0,05.',
@@ -677,6 +685,14 @@
 			k_breaks: 'The variable, cut at some values', k_trend: 'The trend of the variable',
 			k_classes: 'The classes of a categorical layer',
 			areaMap: 'Map and year', areaBreaks: 'Breaks', breaksHint: 'e.g. 1500, 2000 or 0,1; 0,2',
+			areaStep: 'A table of', ac_none: 'The whole period', ac_annual: 'Each year (or season)', ac_monthly: 'Each month',
+			'ac_16-day': 'Each 16 days', areaStepNote: 'The hectares of each class in each step of the period (and season), with the metric ' +
+				'of Map in each step; e.g. the water of a reservoir each September: NDWI, break 0.',
+			areaKey: '%s: first %s, lowest %s, highest %s, last %s', areaKeyNone: '%s: no step with enough data',
+			areaFrom1: '%s from the first', areaFromLow: '%s from the lowest', areaUnsure: 'not sure: the pixels without data could turn it round',
+			areaHollow: 'Hollow points: the step sees less of the region than the others, so its hectares are too low; do not compare them.',
+			noDataHa: 'Hectares without data', oldAreaStep: 'MonitorEO %s saved it but used it only with the trend: without it, the same table ' +
+				'of the whole period', areaNoStep: 'only with the variable cut at some values (breaks) or its trend (trend)',
 			computeAreas: 'Compute the areas', areaClass: 'Class', areaPercent: '% of the area with classes',
 			areaNote: 'Pixels of %s m. The % is of the area with a class (the pixels without data are not counted).',
 			areaTrendNote: 'With the options of Trends (parts of the year and metric of each year); significant if p < 0.05.',
@@ -1084,7 +1100,7 @@
 		// or, by day of the year, its seasonal profile: the metric between the years ('years': a line per year) and the
 		// variable of the right axis ('none', or its ref)
 		doyBetween: 'years', doyOther: 'none',
-		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '',  // area by class
+		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '', areaStep: 'none',  // area by class
 		areaChangeOn: false, areaOther: null,  // the changes of the land cover map to another year
 		zoneRef: null, zoneCover: null, zoneYear: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
 		trendZones: false,  // the trend table by the bands of Gradients (zones)
@@ -2324,8 +2340,10 @@
 		if (mode && state.quality.water === true) state.quality.water = mode;  // the water chosen stays
 		// its only metric (SCF), also of each frame of the animation
 		if (e.metric) state.mapMetric = state.stepMetric = state.trendMetric = state.animMetric = e.metric;
+		if (e.static) state.areaStep = 'none';  // a fixed layer: a table of the whole period, without its select
 		if (oneAYear(e)) {  // the snow melt-out day, the GPP and the NPP: one value per year (composite.check_step)
 			state.step = state.trendStep = state.animStep = state.recoveryStep = 'annual';
+			if (state.areaStep !== 'none') state.areaStep = 'annual';
 			if (state.temporal !== 'period' && state.temporal !== 'annual') state.temporal = 'period';
 		}
 		render();
@@ -3350,6 +3368,7 @@
 					return message('the classes of ' + e.index + ' (' + e.sensor + ') are its own (a categorical layer, ' +
 						'of class codes): give no breaks', true);
 				}
+				if (state.areaStep !== 'none' && !e.static) return areasByStep(e);
 				var cuts = mo.checkBreaks(state.areaBreaks);
 				var s = specOf(null, state.mapMetric);
 				s.temporal = state.temporal;
@@ -3360,9 +3379,7 @@
 				legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang).map(function (c) {
 					return [c[0], c[1], {value_from: c[2], value_to: c[3]}];
 				});
-				var ramp = mo.ramp(e);
-				// the colour at the middle of each interval, interpolated along the ramp (as services.area_by_class)
-				colours = legend.map(function (c, i) { return mo.rampColour(ramp, (i + 0.5) / legend.length); });
+				colours = mo.breakColours(cuts, mo.rampEntry(e, state.mapMetric, state.temporal, state.interannual));
 				name = title(e, [metricName(state.mapMetric)].concat(e.static ? [] : [s.period.join('/')]));
 			} else {
 				var ts = specOf(null, state.trendMetric);
@@ -3421,7 +3438,7 @@
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
 				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart(table, 'BarChart', {legend: {position: 'none'}, hAxis: {title: t('hectares')}}),
+				ui.Chart(table, 'BarChart', barRows(shown.length, {legend: {position: 'none'}, hAxis: {title: t('hectares')}})),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
@@ -3435,6 +3452,114 @@
 					})), 'Table')] : []));
 		}));
 		}
+	}
+
+	// The OPTIONS of a chart of horizontal bars with a height for its N rows: with the usual one, the bars of many classes and
+	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name
+	function barRows(n, options) {
+		if (n <= 10) return options;
+		options.height = 16 * n + 60;
+		options.chartArea = {top: 10, bottom: 45};
+		options.vAxis = {textStyle: {fontSize: 11}};
+		return options;
+	}
+
+	// The variable cut at the breaks in each step of the period (services.area_by_class with breaks and a step): the hectares of
+	// each class through time (a chart per class, with its own axis from 0), their key figures, a table and the CSV
+	var AREA_CHARTS = 8;  // the classes with a chart, the first ones (charts.area_steps_png)
+	function areasByStep(e) {
+		var step = state.areaStep, metric = state.mapMetric, regions = state.region, geom = regions.geometry();
+		mo.checkDates(specOf(null, metric), 'area by class in steps');
+		var cuts = mo.checkBreaks(state.areaBreaks), s = mo.withMetric(specOf(null, metric), metric);
+		noteDrift(e);
+		var steps = mo.seriesBins(s, step), unit = unitText(e, metric, null).replace(/^\[|\]$/g, '');
+		var legend = mo.breakClasses(cuts, unit === 'unitless' ? '' : unit, state.lang).map(function (c) {
+			return [c[0], c[1], {value_from: c[2], value_to: c[3]}];
+		});
+		var colours = mo.breakColours(cuts, mo.rampEntry(e, metric));
+		var scale = mo.areaScale(Number(e.m), state.info.area), pixel = mo.reductionPixel(e, scale, state.info.area);
+		var images = mo.classImages(s, geom, steps, cuts, mo.whereMask(s, geom, scale));
+		var left = mo.partialSums(s, steps, metric, false, null, step);  // the totals with a part of their days
+		var name = title(e, [metricName(metric) + ' · ' + t('ac_' + step).toLowerCase(), s.period.join('/')]);
+		var id = start();
+		mo.stepCounts(s, geom, steps).evaluate(guardedAsync(id, function (counts) {
+			var n = {};
+			steps.forEach(function (st, i) { n[st[0]] = counts[i]; });
+			mo.classSteps(images, legend.map(function (c) { return c[0]; }), regions, pixel, state.info.crs, function (error, byStep) {
+				if (id !== run) return;
+				if (error) return fail(error);
+				shown(mo.stepAreaRows(steps, byStep, legend, n));
+			}, function (k, all) { if (id === run) message(fmt(t('progress'), k, all)); });
+		}));
+		function shown(rows) {
+			var series;
+			mo.withNotes(runNotes, function () { series = mo.markAreas(s, rows, legend.length, steps, step, left); });
+			noteFewPixels(series.map(function (r) {
+				return {region: r.region, date: r.date, n_pixels: (r.value || 0) * 1e4 / (scale * scale)};
+			}), e, scale);
+			if (!rows.some(function (r) { return r.ha !== null; })) return noData();
+			var names = regionsOf(rows), one = names.length === 1, season = mo.seasonOf(step, s.season);
+			var has = function (k) { return rows.some(function (r) { return r[k] && (k === 'partial' || !r.partial); }); };
+			var named = function (r) { return (one ? '' : r.region + ': ') + r.label; };
+			var charts = legend.slice(0, AREA_CHARTS).map(function (c, i) {
+				return areaStepChart(rows.filter(function (r) { return r['class'] === c[0]; }), names, c[1], '#' + colours[i], season);
+			});
+			var keys = mo.areaSummary(rows, step, s.season).map(function (k) {
+				if (!k.first) return ui.Label(fmt(t('areaKeyNone'), named(k)));
+				var of = function (r) { return num(r.ha, 4) + ' ha (' + r.name + ')'; };
+				var by = function (c, key) {
+					if (!k.changes || !k.changes[c].ha) return '';
+					var ch = k.changes[c], v = ch.percent === null ? ch.ha : ch.percent;
+					return ' [' + fmt(t(key), (v > 0 ? '+' : '') + num(v, 3) + (ch.percent === null ? ' ha' : ' %')) +
+						(ch.unsure ? '; ' + t('areaUnsure') : '') + ']';
+				};
+				return ui.Label(fmt(t('areaKey'), named(k), of(k.first), of(k.lowest) + by('first_lowest', 'areaFrom1'), of(k.highest),
+					of(k.last) + by('first_last', 'areaFrom1') + by('lowest_last', 'areaFromLow')));
+			});
+			var cols = ['region', 'date', 'class', 'label', 'value_from', 'value_to', 'ha', 'percent', 'coverage', 'no_data_ha',
+				'n_images'].concat(['partial', 'low_coverage'].filter(function (k) { return rows.some(function (r) { return r[k]; }); }));
+			show([ui.Label(name, {fontWeight: 'bold'})].concat(charts, has('low_coverage') ? [ui.Label(t('areaHollow'), SMALL)] : [],
+				has('partial') ? [ui.Label(t('partialNote'), SMALL)] : [], keys, [
+				ui.Chart([[t(season ? 'season_' : 'date'), t('areaClass'), t('hectares'), t('areaPercent'), t('coverage'), t('noDataHa')]]
+					.concat(rows.map(function (r) {
+					return [mo.stepName(r.date, step, s.season), named(r), r.ha === null ? '' : num(r.ha, 4), r.percent === null ? '' :
+						num(r.percent, 3), r.coverage === null ? '' : num(r.coverage, 3), num(r.no_data_ha, 4)];
+				})), 'Table'),
+				ui.Label(fmt(t('areaNote'), num(scale)), SMALL), csvWidget(rows, cols, name, e)]));
+		}
+	}
+
+	// The hectares of a class (LABEL, with its COLOUR) through time, ROWS: a line per region of NAMES, or with a single one a dark
+	// line over the colour of the class, which may be almost white; hollow points in the steps marked low_coverage or partial
+	function areaStepChart(rows, names, label, colour, season) {
+		var one = names.length === 1, dates = [], at = {}, low = rows.some(function (r) { return r.partial || r.low_coverage; });
+		rows.forEach(function (r) {
+			if (dates.indexOf(r.date) < 0) dates.push(r.date);
+			at[r.region + '|' + r.date] = r;
+		});
+		dates.sort();
+		var cols = [{id: 'date', label: t('date'), type: 'date'}];
+		names.forEach(function (g, i) {
+			cols.push({id: 'r' + i, label: one ? label : g, type: 'number'});
+			if (low) cols.push({id: 'h' + i, type: 'string', role: 'style'});
+		});
+		var data = dates.map(function (d) {
+			var c = [stepCell(d, season)];
+			names.forEach(function (g, i) {
+				var r = at[g + '|' + d];
+				c.push({v: r ? r.ha : null});
+				if (low) {
+					c.push({v: r && r.ha !== null && (r.partial || r.low_coverage) ? 'point {' + (r.partial ? 'shape-type: diamond; size: 6; ' : '') +
+						'fill-color: #ffffff; stroke-color: ' + (one ? '#404040' : seriesColour(i)) + '; stroke-width: 1.5}' : null});
+				}
+			});
+			return {c: c};
+		});
+		var hAxis = dateAxis(dates, data, season);
+		return ui.Chart({cols: cols, rows: data}, one ? 'AreaChart' : 'LineChart', {title: label, height: 170,
+			vAxis: {title: 'ha', viewWindow: {min: 0}}, hAxis: hAxis, lineWidth: 1.5, pointSize: hAxis.viewWindow ? 6 : low ? 4 : 3,
+			interpolateNulls: false, legend: {position: one ? 'none' : 'right'}, colors: one ? [colour] : SERIES_COLOURS,
+			series: one ? {0: {color: colour, areaOpacity: 0.75}} : {}});
 	}
 
 	// The changes of the land cover map from its year to another: the hectares of each pair of broad land covers (each
@@ -3514,6 +3639,11 @@
 		} else if (state.areaKind === 'breaks') {
 			w.push(row(ui.Label(t('areaBreaks')), ui.Textbox({placeholder: t('breaksHint'), value: state.areaBreaks,
 				onChange: function (v) { state.areaBreaks = v; }, style: {width: '190px'}})));
+			if (!entry().static) {  // a fixed layer has no steps
+				w.push(row(ui.Label(t('areaStep')), select(['none'].concat(stepsOf(mo.AREA_STEPS)).map(function (v) {
+					return {value: v, label: t('ac_' + v)};
+				}), state.areaStep, function (v) { state.areaStep = v; })), ui.Label(t('areaStepNote'), SMALL));
+			}
 		} else if (state.areaKind === 'classes') {
 			w.push(ui.Label(t('areaClassesNote'), SMALL));
 		} else {
@@ -6198,7 +6328,14 @@
 				if (!mo.isCategorical(z)) p.zones.breaks = mo.checkBreaks(state.zoneBreaks);
 			}
 		}
-		if (kind === 'breaks') p.breaks = mo.checkBreaks(state.areaBreaks);
+		if (kind === 'breaks') {
+			p.breaks = mo.checkBreaks(state.areaBreaks);
+			if (state.areaStep !== 'none' && !e.static) {  // each step has its own map: no metric between the years
+				p.step = state.areaStep;
+				delete p.temporal;
+				delete p.interannual;
+			}
+		}
 		if (kind === 'trend') p.trend = true;
 		if (analysis === 'time_series' || analysis === 'compare_series' || analysis === 'anomalies') {
 			p.step = state.step;
@@ -7184,6 +7321,7 @@
 				}
 				if (o.breaks !== undefined) skip('breaks', other);
 				if (o.trend) skip('trend', other);
+				if (o.step !== undefined) skip('step', t('areaNoStep'));
 				return;
 			}
 			['year', 'other_year'].forEach(function (k) {
@@ -7199,6 +7337,11 @@
 				if (o.trend) skip('trend', other);
 				options.metric = o.metric !== undefined ? o.metric : 'median';  // that of its map, as map_layer
 				mapOptions();
+				state.areaStep = 'none';  // the whole period, unless a step is given
+				if (o.step !== undefined) {
+					if (mo.unusedAreaStep(p.monitoreo)) skip('step', fmt(t('oldAreaStep'), p.monitoreo));
+					else choose('step', o.step, mo.AREA_STEPS, function (v) { state.areaStep = v; }, skip);
+				}
 			} else if (o.trend) {
 				state.areaKind = 'trend';
 				step(mo.TREND_STEPS, function (v) { state.trendStep = v; });
@@ -7210,6 +7353,7 @@
 				significance();
 			} else {
 				state.areaKind = 'classes';  // those of a categorical layer
+				if (o.step !== undefined) skip('step', t('areaNoStep'));
 			}
 		}
 	}

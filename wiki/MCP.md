@@ -464,6 +464,8 @@ subido. Puede seguir: *"¿Y por meses?"* (`step` mensual) o *"Hazme el mapa de l
 - *"Hectáreas de cada ecorregión del Parque Nacional de Sierra Nevada."* (`area_by_class` con `variable: "ECOREGION"`,
   `sensor: "RESOLVE"`, sin `breaks` ni `trend`: cada ecorregión con su bioma, y en `by_group` las hectáreas de cada
   bioma)
+- *"Hectáreas de agua del embalse de La Viñuela cada septiembre desde 2018."* (`area_by_class` con `variable: "NDWI"`,
+  `sensor: "Sentinel-2"`, `breaks: [0]`, `step: "annual"` y `season: ["09-01", "09-30"]`: [Conceptos](Conceptos#superficie-por-clase-en-el-tiempo))
 - *"NDVI de cada bioma de España con MODIS en el verano de 2023."* (`region_stats` con `zones`
   `{"variable": "BIOME", "sensor": "RESOLVE"}`, sin `breaks`)
 - *"LST del verano de 2021 en Granada y en los cultivos de alrededor."* (`region_stats` con `zones`
