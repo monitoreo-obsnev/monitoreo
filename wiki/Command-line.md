@@ -174,12 +174,12 @@ monitoreo series NDVI --sensor Modis --region '{"wdpa_id": 389012}' --start 2023
 
 ```
 region  date        value   n_pixels  n_images
-Doñana  2023-01-01  0.491   9419      2
-Doñana  2023-02-01  0.4606  9317      2
+Doñana  2023-01-01  0.4912  9416      2
+Doñana  2023-02-01  0.4606  9316      2
 ...
 Doñana  2023-10-01  0.3187  8525      1
-Doñana  2023-11-01  0.3703  9327      2
-Doñana  2023-12-01  0.4569  9454      2
+Doñana  2023-11-01  0.3703  9325      2
+Doñana  2023-12-01  0.457   9453      2
 
 NDVI Modis | 2023-01-01 / 2023-12-31 | monthly mean, spatial mean | scale 250 m | unit [unitless] | CSV ndvi_donana.csv | chart ndvi_donana.png
 ```

@@ -2308,10 +2308,10 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   | Agua interior profunda, océano moderado o profundo (en el LAI, océano) | siempre |
 
   En 14 espacios protegidos de España (primavera de 2023), frente a la tierra de [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221),
-  conserva el 99 % de los píxeles de tierra, y el 20 % de los que tienen la mitad o más de agua (se queda más agua que antes). Antes (hasta el paquete 0.3.172) solo se quedaba la
+  conserva el 99 % de los píxeles de tierra, y el 21 % de los que tienen la mitad o más de agua (se queda más agua que antes). Antes (hasta el paquete 0.3.172) solo se quedaba la
   clase tierra: el 66 % de la tierra y el 8 % del agua. El NDVI medio cambia más donde la tierra quitada era distinta: de 0,20 a
   0,16 en El Teide, de 0,39 a 0,37 en Doñana y de 0,53 a 0,54 en Monfragüe. **No mezcles valores de las dos versiones en una serie.**
-  Límites: el 10 % es una elección nuestra (del 1 al 25 % los resultados son casi iguales); en las Islas Atlánticas aún pierde el 24 % de la tierra, estrecha frente al píxel; la ocurrencia es la de 1984 a 2021, no la de
+  Límites: el 10 % es una elección nuestra (del 1 al 25 % los resultados son casi iguales); en las Islas Atlánticas aún pierde una quinta parte de la tierra, estrecha frente al píxel; la ocurrencia es la de 1984 a 2021, no la de
   cada fecha, así que la marisma de Doñana se queda también cuando está inundada, y su NDVI es entonces el de plantas y agua juntas. La nieve de MODIS (SCF) tiene
   su propia máscara de agua, ya en el producto, que aquí no se puede corregir.
 - **Landsat 5 y 7 armonizados** (`{'harmonize': True}`, activado por defecto): los sensores de Landsat 5 (TM) y 7

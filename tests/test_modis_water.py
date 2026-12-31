@@ -71,8 +71,9 @@ function pixel(v, band) { return {
 var seen;
 ee.Reducer = {mean: function () { return 'mean'; }};
 ['ImageCollection', 'Image'].forEach(function (k) { ee[k] = function () { var o = {};
-	['select', 'unmask', 'mosaic', 'eq', 'updateMask', 'where'].forEach(function (f) { o[f] = function () { return o; }; });
-	o.reduceResolution = function (a) { if (a.reducer !== 'mean') throw new Error(a.reducer); return {lt: function (n) { return seen < n; }}; };
+	['select', 'unmask', 'mosaic', 'eq', 'updateMask'].forEach(function (f) { o[f] = function () { return o; }; });
+	o.reduceResolution = function (a) { if (a.reducer !== 'mean') throw new Error(a.reducer); return {where: function (sea, n) {
+		if (n !== 100) throw new Error(n); return {lt: function (n) { return seen < n; }}; }}; };  // the ocean, after the mean
 	return o; }; });
 '''
 

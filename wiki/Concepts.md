@@ -2265,10 +2265,10 @@ quality={'landsat7': 'fill'}                  # only in the steps that the other
   | Deep inland water, moderate or deep ocean (in the LAI, ocean) | always |
 
   In 14 protected areas of Spain (spring of 2023), against the land of [ESA WorldCover](https://doi.org/10.5281/zenodo.7254221) it
-  keeps 99 % of the pixels of land, and 20 % of those with half or more of water (more water stays in than before). Before (up to package 0.3.172) only the class of land was kept:
+  keeps 99 % of the pixels of land, and 21 % of those with half or more of water (more water stays in than before). Before (up to package 0.3.172) only the class of land was kept:
   66 % of the land and 8 % of the water. The mean NDVI changes most where the land removed was different: from 0.20 to 0.16 in
   El Teide, from 0.39 to 0.37 in Doñana and from 0.53 to 0.54 in Monfragüe. **Do not mix values of both versions in one series.**
-  Limits: the 10 % is our choice (from 1 to 25 % the results are almost the same); in the Atlantic Islands of Galicia it still loses 24 % of the land, narrow against the pixel; the occurrence is that of 1984 to 2021,
+  Limits: the 10 % is our choice (from 1 to 25 % the results are almost the same); in the Atlantic Islands of Galicia it still loses a fifth of the land, narrow against the pixel; the occurrence is that of 1984 to 2021,
   not that of each date, so the marsh of Doñana stays in also when it is flooded, and its NDVI is then that of plants and water together. The snow cover of MODIS (SCF)
   has a mask of water of its own, already in the product, which cannot be corrected here.
 - **Landsat 5 and 7 harmonized** (`{'harmonize': True}`, on by default): the sensors of Landsat 5 (TM) and 7 (ETM+)

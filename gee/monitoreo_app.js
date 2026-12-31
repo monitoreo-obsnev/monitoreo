@@ -20325,8 +20325,8 @@ var MonitorEO = (function () {
 		var img = ee.Image(PERMANENT_WATER.image).select(PERMANENT_WATER.band).unmask(0);
 		if (!coarse) return img;
 		var ocean = ee.ImageCollection(OCEAN.image).select(OCEAN.band).mosaic().unmask(OCEAN.value).eq(OCEAN.value);
-		return img.updateMask(ee.Image(1)).where(ocean, 100).reduceResolution({reducer: ee.Reducer.mean(), bestEffort: true,
-			maxPixels: 128});
+		return img.updateMask(ee.Image(1)).reduceResolution({reducer: ee.Reducer.mean(), bestEffort: true,
+			maxPixels: 128}).where(ocean, 100);
 	}
 	// sensors._modis_land: LAND_WATER, LAND_WATER_LAI: [classes, the occurrence from which each one is water]; not the others
 	var LAND_WATER = [[0, 1, 2, 3, 4], [10, 50, 50, 10, 10]];
