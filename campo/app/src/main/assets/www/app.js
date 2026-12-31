@@ -1222,6 +1222,13 @@
     return w ? [w] : [];
   }
 
+  // The warning that the mean of the open-water NDWI in a circle around the point (not in a single pixel, without radius) is
+  // not the surface of its water, in the series and the trend
+  function meanWarnings(e, r, metric) {
+    var w = r > 0 && mo.openWaterWarning(e, 'mean', metric);
+    return w ? [w] : [];
+  }
+
   // quality landsat7 'fill': the steps of the computation C that take Landsat 7 over REGION (a geometry, or the features of
   // regionOf), of STEPS or its years, which mo.filled asks Earth Engine for; their warning, among those of C
   function filledFirst(c, region, steps, scale, crs) {
@@ -1284,7 +1291,7 @@
           return out;
         });
         resolve({id: resultId('series', p.id, params), kind: 'series', params: params, scale: scale, crs: crs,
-          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p])),
+          project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)),
           rows: marked.value.map(function (x) {
             return Object.assign({date: x.date, value: x.value, n_pixels: x.n_pixels, n_images: x.n_images, coverage: x.coverage},
               x.partial ? {partial: 1} : {});  // an incomplete total
@@ -1329,7 +1336,7 @@
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p])), first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year

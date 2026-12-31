@@ -24,6 +24,9 @@ def test_only_the_open_water_ndwi_and_its_mean_or_median():
 	assert 'the mean NDWI' in coverage.open_water_warning(entry, None)
 	assert 'the median NDWI' in coverage.open_water_warning(entry, 'Median')
 	assert not any(coverage.open_water_warning(entry, s) for s in ('min', 'max', 'std', 'cv', 'p25'))
+	assert coverage.open_water_warning(entry, 'p50') == coverage.open_water_warning(entry, 'median')
+	assert coverage.open_water_warning(entry, 'mean', 'p90')
+	assert not any(coverage.open_water_warning(entry, 'mean', m) for m in ('std', 'cv', 'count'))  # not values of NDWI
 	assert coverage.open_water_warning(None) is None
 	assert issubclass(coverage.OpenWaterMeanWarning, coverage.DataDatesWarning)  # shown by the command line
 
@@ -41,6 +44,10 @@ def test_only_the_tools_whose_values_are_of_the_region():
 	# a point is a single pixel; with a buffer, a region
 	assert services.open_water_warning('time_series', dict(S2, region={'point': [-4.18, 36.88]})) is None
 	assert services.open_water_warning('time_series', dict(S2, region={'point': [-4.18, 36.88], 'buffer': 500}))
+	point = {'geojson': {'type': 'Point', 'coordinates': [-4.18, 36.88]}}
+	assert services.open_water_warning('time_series', dict(S2, region=point)) is None
+	assert services.open_water_warning('time_series', dict(S2, region=dict(point, buffer=500)))
+	assert services.open_water_warning('time_series', dict(S2, metric='std')) is None
 	# the right axis of a seasonal profile, of the sensor of the left one by default
 	other = {'region': BOX, 'variable': 'NDVI', 'sensor': 'Sentinel-2', 'other_variable': 'NDWI'}
 	assert services.open_water_warning('time_series', other)
@@ -78,17 +85,17 @@ global.ee = nothing();
 ['catalog.js', 'core.js'].forEach(function (f) {
 	vm.runInThisContext(fs.readFileSync(path.join(process.argv[process.argv.length - 1], f), 'utf8'), {filename: f});
 });
-process.stdout.write(JSON.stringify(input.map(function (c) { return MonitorEO.openWaterWarning(MonitorEO.byRef(c[0]), c[1]); })));
+process.stdout.write(JSON.stringify(input.map(function (c) { return MonitorEO.openWaterWarning(MonitorEO.byRef(c[0]), c[1], c[2]); })));
 """
 
 
 @pytest.mark.skipif(not shutil.which('node'), reason='no Node')
 def test_the_app_gives_the_same_warning():
-	data = [(e['ref'], s) for e in catalog.variables() for s in ('mean', 'median', 'max', None)]
+	how = [('mean', None), ('median', 'max'), ('p50', 'mean'), ('max', 'mean'), (None, 'p90'), ('mean', 'std'), ('mean', 'count')]
+	data = [(e['ref'], *h) for e in catalog.variables() for h in how]
 	run = subprocess.run(['node', '-e', NODE, GEE], input=json.dumps(data), capture_output=True, text=True, timeout=60)
 	assert run.returncode == 0, run.stderr
-	assert json.loads(run.stdout) == [coverage.open_water_warning(e, s) for e in catalog.variables()
-	                                  for s in ('mean', 'median', 'max', None)]
+	assert json.loads(run.stdout) == [coverage.open_water_warning(e, *h) for e in catalog.variables() for h in how]
 
 
 def test_every_result_of_the_app_with_a_statistic_of_the_region_notes_it():
@@ -99,3 +106,11 @@ def test_every_result_of_the_app_with_a_statistic_of_the_region_notes_it():
 		assert body.count('noteOpenWater(e') == 1, name
 		assert 'start()' not in body.split('noteOpenWater(e')[0], name  # before start, which takes the notes
 	assert ui.count('noteOpenWater(') == 7
+
+
+def test_the_field_app_notes_it_around_a_point():
+	path = os.path.join(os.path.dirname(GEE), 'campo', 'app', 'src', 'main', 'assets', 'www', 'app.js')
+	with open(path, encoding='utf-8') as f:
+		app = f.read()
+	assert app.count('meanWarnings(e, r, c.params.metric)') == 2  # the series and the trend
+	assert "r > 0 && mo.openWaterWarning(e, 'mean', metric)" in app  # not in a single pixel

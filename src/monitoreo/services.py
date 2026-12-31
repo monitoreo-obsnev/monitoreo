@@ -255,13 +255,17 @@ def open_water_warning(tool, args):
 	(coverage.open_water_warning) for the call of TOOL with the arguments ARGS, if its values are of the region
 	(OF_THE_REGION): of its variable or, in a series, that of the right axis; None for a point, a single pixel."""
 	region = args.get('region')
-	if tool not in OF_THE_REGION or (isinstance(region, dict) and 'point' in region and not region.get('buffer')):
+	if isinstance(region, dict) and not region.get('buffer') and (
+			'point' in region or isinstance(region.get('geojson'), dict) and region['geojson'].get('type') == 'Point'):
 		return None
-	for name, sensor, collection, ref in (
-			(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref')),
-			(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'), args.get('other_collection'), None)):
+	if tool not in OF_THE_REGION:
+		return None
+	for name, sensor, collection, ref, metric in (
+			(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), args.get('metric')),
+			(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'), args.get('other_collection'), None,
+			 args.get('other_metric') or args.get('metric'))):
 		entry = references._entry(name, sensor, collection, ref) if name or ref else None
-		text = coverage.open_water_warning(entry, args.get('stat'))
+		text = coverage.open_water_warning(entry, args.get('stat'), metric)
 		if text:
 			return text
 	return None

@@ -4725,10 +4725,10 @@ var MonitorEO = (function () {
 	}
 
 	// coverage.open_water_warning: the warning that the statistic STAT of the pixels of a region (the mean or the median) of
-	// the open-water NDWI (darkWater) is not the surface of its water, or null
-	function openWaterWarning(entry, stat) {
-		stat = String(stat || 'mean').trim().toLowerCase();
-		if (!entry || !darkWater(entry) || (stat !== 'mean' && stat !== 'median')) return null;
+	// the open-water NDWI (darkWater), with METRIC in each step, is not the surface of its water, or null
+	function openWaterWarning(entry, stat, metric) {
+		stat = {mean: 'mean', median: 'median', p50: 'median'}[String(stat || 'mean').trim().toLowerCase()];
+		if (!entry || !darkWater(entry) || !stat || ['std', 'cv', 'count'].indexOf(String(metric)) >= 0) return null;
 		return 'Over a region with water and land, the ' + stat + ' NDWI depends on both: it also changes with the land around the ' +
 			'water, so it does not say how much water there is. For the hectares of water of each period, use Area by class ' +
 			'(area_by_class; command line: areas) with the break 0 (water: an NDWI of 0 or more).';
