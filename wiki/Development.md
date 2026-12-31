@@ -459,6 +459,10 @@ downloaded) with the map services faked, offscreen, in a few seconds (`earthengi
 PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python qgis/test_rgb_offline.py
 ```
 
+On Linux, QGIS 4 of conda-forge runs them too: set `QGIS_APP` to a folder with `Contents/MacOS` (a link to the environment)
+and `Contents/Resources/python` and `Contents/Resources/proj` (links to its `share/qgis/python` and `share/proj`). They end
+with `os._exit(0)` after `OK`, because QGIS may crash there while Python takes its windows apart.
+
 `qgis/test_landcover_offline.py`, the same way, checks the group **Land cover mask** (before **Variable**, the years of
 each map, the land covers left out or kept and the condition of `where` that every computation sends). The table of the land
 cover masks is the section `landcover` of `catalog.json` (`src/monitoreo/landcover.py`, `landcoverKeep` and the others

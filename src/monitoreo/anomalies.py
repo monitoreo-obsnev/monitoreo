@@ -57,10 +57,32 @@ def _date(x):
 	return dt.date.fromisoformat(str(x)[:10])
 
 
+def _year(x):
+	"""The year that X is (2001, '2001', or 2001.0 as R writes it), or None if it is something else."""
+	if isinstance(x, float) and x.is_integer():
+		x = int(x)
+	text = '' if isinstance(x, bool) else str(x).strip()
+	return int(text) if len(text) == 4 and text.isascii() and text.isdigit() and int(text) else None
+
+
+def reference_days(reference):
+	"""The first and the last day (dates) of the REFERENCE period, two dates or two years ([2001, 2020] is from
+	2001-01-01 to 2020-12-31); ValueError, with what was given, if it is neither."""
+	given = list(reference) if isinstance(reference, (list, tuple)) else [reference]
+	try:
+		first, last = given
+		years = _year(first), _year(last)
+		return (dt.date(years[0], 1, 1) if years[0] else _date(first),
+		        dt.date(years[1], 12, 31) if years[1] else _date(last))
+	except (TypeError, ValueError):
+		raise ValueError('reference is the reference period, [first day, last day] (YYYY-MM-DD) or two years, not '
+		                 + ', '.join(f'"{x}"' for x in given)) from None
+
+
 def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_YEARS):
 	"""(step, reference (first, last day as dates), threshold, min_years) after checking them without Earth Engine;
-	REFERENCE None is the whole period START to END, and one that begins before START needs the series from its first
-	day (extended). ValueError otherwise."""
+	REFERENCE (two dates or two years, see reference_days) None is the whole period START to END, and one that begins
+	before START needs the series from its first day (extended). ValueError otherwise."""
 	if step not in STEPS:
 		raise ValueError(f"step of the anomalies: {', '.join(STEPS)}, not {step!r}")
 	try:
@@ -70,12 +92,7 @@ def check(step, start, end, reference=None, threshold=THRESHOLD, min_years=MIN_Y
 	if reference is None:
 		ref = (first, last)
 	else:
-		if not isinstance(reference, (list, tuple)) or len(reference) != 2:
-			raise ValueError('reference is the reference period, [first day, last day] (YYYY-MM-DD)')
-		try:
-			ref = (_date(reference[0]), _date(reference[1]))
-		except (TypeError, ValueError):
-			raise ValueError('reference is the reference period, [first day, last day] (YYYY-MM-DD)') from None
+		ref = reference_days(reference)
 		if ref[0] > ref[1]:
 			raise ValueError('reference: its first day is after its last day')
 		if ref[1] > last:

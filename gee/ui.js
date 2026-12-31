@@ -33,7 +33,7 @@
 			level3Help: 'Los municipios de España del Instituto Geográfico Nacional (sus unidades administrativas ' +
 				'INSPIRE, CC BY 4.0 ign.es). Busca por el nombre, sin importar mayúsculas ni tildes, o por el código del ' +
 				'INE (5 dígitos, p. ej. 18134).',
-			countryHint: 'País (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad con ese nombre.',
+			countryHint: 'País (ISO3, opcional)', chooseUnit: 'Elige la unidad', noUnit: 'Ninguna unidad tiene ese texto en su nombre (las tildes no importan): prueba con otra grafía o con el otro nivel.',
 			islandHelp: 'Pulsa en el mapa sobre la isla (de más de 1 km²).', ramsar: 'Solo sitios Ramsar',
 			mode_sea: 'Mar u océano (IHO)', seaHint: 'Nombre en inglés, p. ej. Alboran', chooseSea: 'Elige el mar',
 			noSea: 'Ningún mar con ese nombre: escríbelo en inglés (Alboran, Biscay, Mediterranean...).',
@@ -46,7 +46,7 @@
 			firstSteps: 'Primeros pasos: 1) Región: busca un área y elígela en la lista (u otro tipo de región). ' +
 				'2) Variable y periodo. 3) Abre Mapa, Serie temporal u otro análisis más abajo y pulsa su botón.',
 			navMap: 'Mapa', navControls: '☰ Opciones', navResults: 'Resultados', searchHint: 'Nombre, p. ej. Sierra Nevada',
-			chooseArea: 'Elige el área', none: 'Ninguna área protegida con ese nombre.',
+			chooseArea: 'Elige el área', none: 'Ningún área protegida tiene ese texto en su nombre (las tildes no importan): prueba con otra grafía o con una parte del nombre.',
 			clickHelp: 'Pulsa en el mapa sobre la ecorregión.', useView: 'Usar la vista del mapa', mode_biome: 'Bioma',
 			biomeHelp: 'Pulsa en el mapa sobre el bioma: su parte en la vista del mapa (un bioma entero abarca ' +
 				'continentes).', noBiome: 'Ningún bioma en ese punto (¿el mar?).',
@@ -222,7 +222,7 @@
 			anomalyNone: 'Ningún paso tiene z: la referencia necesita al menos 3 años con valor de cada parte del año.',
 			episodes: 'Episodios', e_negative: 'negativo', e_positive: 'positivo',
 			episodeCols: ['Región', 'Signo', 'Inicio', 'Fin', 'Pasos', 'Pico', 'Intensidad', 'z media'],
-			anomalyRefNote: 'la app toma la referencia como dos fechas, sin pasar del final del periodo',
+			anomalyRefNote: 'la app toma la referencia como dos fechas o dos años, sin pasar del final del periodo',
 			episodeMap: 'Mapa del episodio',
 			episodeMapNote: 'Dónde fue: la anomalía estandarizada de cada píxel en los días del episodio frente a los ' +
 				'años de referencia (Comparar con, en z). El panel toma sus fechas, su temporada y Comparar con.',
@@ -528,7 +528,7 @@
 			level3Help: 'The municipalities of Spain of the Instituto Geográfico Nacional (its INSPIRE administrative ' +
 				'units, CC BY 4.0 ign.es). Search by name, whatever the case and accents, or by the code of the INE (5 ' +
 				'digits, e.g. 18134).',
-			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit with that name.',
+			countryHint: 'Country (ISO3, optional)', chooseUnit: 'Choose the unit', noUnit: 'No unit has that text in its name (accents do not matter): try another spelling or the other level.',
 			islandHelp: 'Click on the map over the island (of more than 1 km²).', ramsar: 'Ramsar sites only',
 			mode_sea: 'Sea or ocean (IHO)', seaHint: 'Name in English, e.g. Alboran', chooseSea: 'Choose the sea',
 			noSea: 'No sea with that name: write it in English (Alboran, Biscay, Mediterranean...).',
@@ -541,7 +541,7 @@
 			firstSteps: 'First steps: 1) Region: search an area and choose it in the list (or another kind of region). ' +
 				'2) Variable and period. 3) Open Map, Time series or another analysis below and click its button.',
 			navMap: 'Map', navControls: '☰ Options', navResults: 'Results', searchHint: 'Name, e.g. Sierra Nevada',
-			chooseArea: 'Choose the area', none: 'No protected area with that name.',
+			chooseArea: 'Choose the area', none: 'No protected area has that text in its name (accents do not matter): try another spelling or a part of the name.',
 			clickHelp: 'Click on the map over the ecoregion.', useView: 'Use the map view', mode_biome: 'Biome',
 			biomeHelp: 'Click on the map over the biome: its part in the map view (a whole biome spans continents).',
 			noBiome: 'No biome at that point (the sea?).',
@@ -718,7 +718,7 @@
 			anomalyNone: 'No step has a z: the reference needs at least 3 years with a value of each part of the year.',
 			episodes: 'Episodes', e_negative: 'negative', e_positive: 'positive',
 			episodeCols: ['Region', 'Sign', 'Start', 'End', 'Steps', 'Peak', 'Intensity', 'Mean z'],
-			anomalyRefNote: 'the app takes the reference as two dates, not after the end of the period',
+			anomalyRefNote: 'the app takes the reference as two dates or two years, not after the end of the period',
 			episodeMap: 'Map of the episode',
 			episodeMapNote: 'Where it was: the standardized anomaly of each pixel in the days of the episode against the ' +
 				'reference years (Compare with, in z). The panel takes its dates, its season and Compare with.',
@@ -6875,10 +6875,11 @@
 			var ref = o.reference;
 			state.anomalyStart = state.anomalyEnd = '';
 			if (ref !== undefined && ref !== null) {
-				if (Array.isArray(ref) && ref.length === 2 && mo.isDate(String(ref[0])) && mo.isDate(String(ref[1]))) {
-					state.anomalyStart = String(ref[0]);
-					state.anomalyEnd = String(ref[1]);
-				} else {
+				try {
+					var days = mo.referenceDays(ref);
+					state.anomalyStart = days[0];
+					state.anomalyEnd = days[1];
+				} catch (err) {
 					skip('reference', t('anomalyRefNote'));
 				}
 			}

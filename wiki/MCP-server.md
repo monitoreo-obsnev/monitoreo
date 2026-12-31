@@ -632,8 +632,8 @@ regions and periods, the results to expect with the file of each number, the pit
 | `describe_asset` | What an image or collection of Earth Engine is, by its ID: image or collection (`collection` or `image`), its bands with their unit, scale and pixel, its dates, its licence and how to cite it |
 | `find_datasets` | Search of the Earth Engine data catalog by words in English, dates and area (from the copy of its index: without Earth Engine) |
 | `community_themes`, `community_datasets` | Themes and datasets of the GEE Community Catalog, with their ID (from the copy of its index: without Earth Engine) |
-| `find_protected_areas` | WDPA protected areas by name, with their ID (`designation` `ramsar`: only Ramsar sites) |
-| `find_admin_units` | Administrative units of FAO GAUL 2025 by name, with their code; level 3, the municipalities of Spain (IGN) |
+| `find_protected_areas` | WDPA protected areas by name, with or without accents, with their ID (`designation` `ramsar`: only Ramsar sites) |
+| `find_admin_units` | Administrative units of FAO GAUL 2025 by name, with or without accents, with their code; level 3, the municipalities of Spain (IGN) |
 | `find_seas` | [Oceans and seas](Concepts#oceans-and-seas) (the sea areas of the IHO, Marine Regions) by their English name, with their MRGID, area and bounds (without Earth Engine) |
 | `find_burnt_areas` | Burnt areas of EFFIS that touch a region (from 2016) or in a country (from 2000), the largest first, with their date, hectares and place, and the region of the perimeter of each, `{"effis_id": ID}` ([official perimeters](Concepts#official-perimeters)) |
 | `time_series` | Time series (table, CSV and chart); with `doy`, a line per year over the days of the year or, with `interannual` (the metric between the years) or `other_variable` (a second variable of the catalog on the right axis, with `other_sensor` and `other_metric`), the seasonal profile of one or two variables; `ylim` and `other_ylim`, the y axes, e.g. `[-1, 1]` |

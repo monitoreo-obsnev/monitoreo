@@ -641,8 +641,8 @@ los problemas y las fuentes.
 | `describe_asset` | Qué es una imagen o colección de Earth Engine, por su ID: imagen o colección (`collection` o `image`), sus bandas con su unidad, escala y píxel, sus fechas, su licencia y cómo citarla |
 | `find_datasets` | Búsqueda en el catálogo de datos de Earth Engine por palabras en inglés, fechas y zona (de la copia de su índice: sin Earth Engine) |
 | `community_themes`, `community_datasets` | Temas y conjuntos de datos del catálogo de la comunidad de GEE, con su ID (de la copia de su índice: sin Earth Engine) |
-| `find_protected_areas` | Áreas protegidas de WDPA por nombre, con su ID (`designation` `ramsar`: solo sitios Ramsar) |
-| `find_admin_units` | Unidades administrativas de FAO GAUL 2025 por nombre, con su código; nivel 3, los municipios de España (IGN) |
+| `find_protected_areas` | Áreas protegidas de WDPA por nombre, con o sin tildes, con su ID (`designation` `ramsar`: solo sitios Ramsar) |
+| `find_admin_units` | Unidades administrativas de FAO GAUL 2025 por nombre, con o sin tildes, con su código; nivel 3, los municipios de España (IGN) |
 | `find_seas` | [Océanos y mares](Conceptos#océanos-y-mares) (las áreas marinas de la OHI, Marine Regions) por su nombre en inglés, con su MRGID, área y límites (sin Earth Engine) |
 | `find_burnt_areas` | Áreas quemadas de EFFIS que tocan una región (desde 2016) o en un país (desde 2000), de mayor a menor, con su fecha, hectáreas y lugar, y la región del perímetro de cada una, `{"effis_id": ID}` ([perímetros oficiales](Conceptos#perímetros-oficiales)) |
 | `time_series` | Serie temporal (tabla, CSV y gráfica); con `doy`, una línea por año sobre los días del año o, con `interannual` (la métrica entre años) u `other_variable` (una segunda variable del catálogo en el eje derecho, con `other_sensor` y `other_metric`), el perfil estacional de una o dos variables; `ylim` y `other_ylim`, los ejes y, p. ej. `[-1, 1]` |
