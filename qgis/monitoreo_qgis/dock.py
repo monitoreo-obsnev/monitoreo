@@ -216,7 +216,7 @@ FIELDS = ('variable', 'region', 'line', 'where', 'period', 'compare', 'season', 
           'recovery_affected',
           'recovery_control', 'change_metric', 'change_direction', 'change_sort', 'change_min', 'change_duration',
           'change_years', 'change_segments', 'change_recovery', 'change_pval', 'quality', 'trend_step',
-          'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize', 'trend_min_years',
+          'trend_part', 'trend_metric', 'trend_test', 'trend_deseasonalize', 'trend_zones', 'trend_min_years',
           'trend_alpha', 'trend_fdr', 'trend_colours', 'map_metric', 'map_z', 'map_detrend', 'map_fdr', 'temporal', 'interannual', 'map_kind', 'map_colours', 'resolution', 'zones',
           'stats', 'area_kind', 'area_map', 'area_breaks', 'anim_step', 'anim_metric', 'anim_fps', 'anim_colours',
           'anim_same', 'fire_index', 'fire_sensor', 'fire_metric',
@@ -1373,8 +1373,14 @@ def panel_fields(analysis, params):
 		take('trend_metric', 'metric', metrics)
 		take('trend_test', 'test', TREND_TESTS)
 		take('stat', choices=STATS)
-		used.add('deseasonalize')
+		used.update(('deseasonalize', 'zones'))
 		field('trend_deseasonalize', bool(p.get('deseasonalize')), 'deseasonalize' in p, 'deseasonalize')
+		zones = p.get('zones')
+		if zones is None or (isinstance(zones, dict) and (zones.get('variable') or zones.get('landcover'))):
+			field('trend_zones', zones, 'zones' in p, 'zones')
+		else:
+			reports.append(missing('zones', zones, 'the panel takes the bands of a fixed layer or the classes of a categorical '
+			                       'layer or land cover map (Gradients → Bands of)'))
 	elif analysis in ('trend_map', 'download_trend'):
 		take('trend_step', 'step', TREND_STEPS)
 		take('trend_part', 'part')
@@ -2461,6 +2467,10 @@ class MonitorEODock(QDockWidget):
 			lambda i: self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual'))
 		self.trend_deseasonalize.setEnabled(self.trend_step.currentData() == 'annual')
 		f.addRow(tr('Deseasonalize'), info(self.trend_deseasonalize, HELP['trend_deseasonalize']))
+		self.trend_zones = short_check(
+			tr('by the bands of Gradients'),
+			tr('the trend of each band or land cover chosen in Gradients (Bands of), and whether they differ'))
+		f.addRow(tr('Table by zones'), info(self.trend_zones, HELP['trend_zones']))
 		b = QPushButton(tr('Trend table of the region'))
 		b.setToolTip(tr('Trend of each part of the year of the statistic of the region (that of the time series)'))
 		b.clicked.connect(self.run_trend_table)
@@ -2675,8 +2685,8 @@ class MonitorEODock(QDockWidget):
 		self.zone_year = QComboBox()  # of the land cover map, in the place of the breaks
 		self.zones_on = QCheckBox(tr('by'))  # unchecked: the statistics of the whole region
 		self.zones_on.setChecked(True)
-		self.zones_on.toggled.connect(self.zone_variable.setEnabled)
 		self.zones_on.toggled.connect(lambda on: self.zone_variable_changed())
+		self.trend_zones.toggled.connect(lambda on: self.zone_variable_changed())  # the trend table takes them too
 		row = QHBoxLayout()
 		row.addWidget(self.zones_on)
 		row.addWidget(self.zone_variable, 1)
@@ -3829,8 +3839,15 @@ class MonitorEODock(QDockWidget):
 		"""The bands of a fixed layer or the classes of a categorical layer VALUE ({'variable', 'sensor', 'breaks'});
 		none: the statistics of the whole region (Bands of unchecked)."""
 		self.zones_on.setChecked(value is not None)
-		if value is None:
-			return []
+		return [] if value is None else self.put_bands(value, name)
+
+	def put_trend_zones(self, value, given, name):
+		"""The zones VALUE of the trend table: those of Bands of, in Gradients (none: the trend of each feature)."""
+		self.trend_zones.setChecked(value is not None)
+		return [] if value is None else self.put_bands(value, name)
+
+	def put_bands(self, value, name):
+		"""The zones VALUE in Bands of (see put_zones and put_trend_zones)."""
 		if value.get('landcover'):
 			key = cover_key(value['landcover'])
 			i = item_index(self.zone_variable, test=lambda v: bool(v) and v.get('landcover') == key)
@@ -5520,7 +5537,8 @@ class MonitorEODock(QDockWidget):
 		region, var = self.region(), self.variable_args()
 		return 'trend_table', dict(region=region, **var, step=self.trend_step.currentData(),
 		                           metric=self.trend_metric.currentData(), test=self.trend_test.currentData(),
-		                           stat=self.stat.currentData(), **self.coverage_args(common=True), **self.deseasonalize_args())
+		                           stat=self.stat.currentData(), **self.coverage_args(common=True), **self.deseasonalize_args(),
+		                           **({'zones': self.zones_args()} if self.trend_zones.isChecked() else {}))
 
 	def deseasonalize_args(self):
 		"""{'deseasonalize': True} for the annual step with Deseasonalize checked (each year from its months), else {}."""
@@ -5538,7 +5556,7 @@ class MonitorEODock(QDockWidget):
 			return
 		analysis, args = call
 		tmp = tempfile.mkdtemp(prefix='monitoreo_')
-		var = {k: v for k, v in args.items() if k != 'stat'}  # what its maps keep (add_result_map)
+		var = {k: v for k, v in args.items() if k not in ('stat', 'zones')}  # what its maps keep (add_result_map)
 
 		def work():
 			return services.trend_table(csv=os.path.join(tmp, 'trends.csv'), **args)
@@ -5685,7 +5703,8 @@ class MonitorEODock(QDockWidget):
 		are the zones; for a land cover map, its year instead."""
 		data = self.zone_variable.currentData() or {}
 		klass = bool(data.get('categorical'))
-		on = self.zones_on.isChecked() if hasattr(self, 'zones_on') else True  # unchecked: the whole region
+		on = self.zones_on.isChecked() or self.trend_zones.isChecked()  # neither: the whole region
+		self.zone_variable.setEnabled(on)
 		cover = data.get('landcover')
 		self.zone_breaks.setVisible(not cover)
 		self.zone_year.setVisible(bool(cover))
@@ -5798,6 +5817,16 @@ class MonitorEODock(QDockWidget):
 		return dict(var, metric=self.map_metric.currentData(), temporal=self.temporal.currentData(),
 		            interannual=self.interannual.currentData())
 
+	def zones_args(self):
+		"""The zones of Bands of (Gradients), as the services take them; ValueError if its breaks are not valid."""
+		z = self.zone_variable.currentData() or {}
+		if z.get('landcover'):
+			return {'landcover': z['landcover'], 'year': self.zone_year.currentData()}
+		zones = {'variable': z.get('variable'), 'sensor': z.get('sensor')}
+		if not z.get('categorical'):  # the bands of a fixed layer; those of a categorical layer are its classes
+			zones['breaks'] = classes.check_breaks(self.zone_breaks.text())  # numbers, as every tool writes them
+		return zones
+
 	def zones_call(self):
 		"""The statistics of the map of the variable in each band of a fixed layer or class of a categorical layer
 		('region_stats' with zones, its arguments); ValueError if the fields are not valid."""
@@ -5806,11 +5835,7 @@ class MonitorEODock(QDockWidget):
 		if not self.zones_on.isChecked():  # the statistics of the whole region (services.region_stats without zones)
 			return 'region_stats', dict(region=region, **self.map_options(var),
 			                            stats=['mode'] if klass else list(REGION_STATS))
-		z = self.zone_variable.currentData() or {}
-		zones = {'landcover': z['landcover'], 'year': self.zone_year.currentData()} if z.get('landcover') else \
-			{'variable': z.get('variable'), 'sensor': z.get('sensor')}
-		if not z.get('categorical') and not z.get('landcover'):  # the bands of a fixed layer; those of a categorical layer are its classes
-			zones['breaks'] = classes.check_breaks(self.zone_breaks.text())  # numbers, as every tool writes them
+		zones = self.zones_args()
 		klass = bool((self.variable.currentData() or {}).get('categorical'))
 		stats = ['mode'] if klass else list(ZONE_STATS)  # class codes: the majority class of each zone
 		return 'region_stats', dict(region=region, **self.map_options(var), stats=stats, zones=zones)

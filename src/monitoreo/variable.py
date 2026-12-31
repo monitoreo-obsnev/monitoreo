@@ -492,7 +492,7 @@ def where_specs(spec):
 	from .control import is_strata
 	out = []
 	for c in _conditions(spec):
-		if landcover.is_landcover(c) or is_strata(c):  # the strata of a control ring: strata_conditions
+		if landcover.is_landcover(c) or is_strata(c) or is_zone(c):  # the strata of a control ring: strata_conditions
 			continue
 		if not isinstance(c, dict) or not c.get('variable'):
 			raise ValueError('each condition of where is a dictionary with variable (and sensor), and min and/or max (or, '
@@ -559,6 +559,12 @@ def class_conditions(spec):
 	return out
 
 
+def is_zone(condition):
+	"""Whether CONDITION of where is a zone of trend_table (services._zone_mask): {'zone_mask': a function of the region
+	and the pixel (m) that gives its image, 1 in the zone}. Only inside a computation, never in a call or a file."""
+	return isinstance(condition, dict) and callable(condition.get('zone_mask'))
+
+
 def strata_conditions(spec):
 	"""The conditions of SPEC['where'] of the strata of a control ring (monitoreo.control.strata_mask), checked."""
 	from .control import is_strata
@@ -586,6 +592,7 @@ def mask(spec, region, res):
 		for c in strata:
 			masks.append(control.strata_mask(c, lambda name: image(specs({'index': name, 'sensor': 'Copernicus'})[0],
 			                                                       region, res), areas.region))
+	masks += [c['zone_mask'](region, res) for c in _conditions(spec) if is_zone(c)]
 	for cs, lo, hi in where_specs(spec):
 		with coverage.labelled(_condition_label(entry_of(cs))):  # e.g. the steps that Landsat 7 fills
 			value = image(cs, region, res)

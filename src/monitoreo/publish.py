@@ -516,7 +516,7 @@ def _result_of(tool, args, path):
 	columns = _columns(path) if table else set()
 	if tool == 'area_by_class' and {'from_label', 'to_label'} <= columns:
 		out['mode'] = 'transitions'
-	if 'zone_label' in columns:
+	if 'zone_label' in columns and tool != 'trend_table':
 		out['stats'] = [s for s in _list(args.get('stats')) or services.REGION_STATS if s in columns]
 	if not (args.get('variable') or args.get('collection') or args.get('image')):
 		return out  # the severity of a fire, the area of a land cover: they say their own
@@ -786,7 +786,8 @@ def _title_es(tool, args):
 			', por día del año' if args.get('doy') else '')
 	if tool == 'trend_table':
 		what = 'Tendencia anual' if step == 'annual' else f'Tendencia {PARTS_ES.get(step, step)}'
-		return f'{what} de {var}, {period}{season}'
+		by = f" por {_zone_name_es(args['zones'])}" if isinstance(args.get('zones'), dict) else ''
+		return f'{what} de {var}{by}, {period}{season}'
 	if tool == 'download_trend':
 		part = args.get('part')
 		if step == 'annual' or not part:
@@ -883,6 +884,9 @@ def _default_title(tool, args, lang='en'):
 			', by day of the year' if args.get('doy') else '')
 	if tool == 'trend_table':
 		what = 'Annual trend' if step == 'annual' else f'Trend {PARTS.get(step, step)}'
+		if isinstance(args.get('zones'), dict):
+			from .services import zone_name
+			return f"{what} of {var} by {zone_name(args['zones'])}, {period}{season}"
 		return f'{what} of {var}, {period}{season}'
 	if tool == 'download_trend':
 		part = args.get('part')
@@ -1622,13 +1626,27 @@ def _columns(path):
 		return set(next(csv.reader(f), []))
 
 
+def _zone_differences(res):
+	"""The trends of the differences between the zones of a result of trend_table with zones (its zone_differences, or
+	the CSV <csv>_differences.csv beside its own); None without zones."""
+	if isinstance(res.get('zone_differences'), list):
+		return res['zone_differences']
+	base, ext = os.path.splitext(res.get('csv') or '')
+	path = res.get('differences_csv') or f'{base}_differences{ext}'
+	if not base or not os.path.isfile(path) or 'other_zone' not in _columns(path):
+		return None
+	with open(path, newline='', encoding='utf-8') as f:
+		return [dict(r, p_adjusted=_num(r.get('p_adjusted')), significant=r.get('significant') == 'True')
+		        for r in csv.DictReader(f)]
+
+
 def _chart_type(tool, path):
 	cols = _columns(path)
 	if set(timeseries.PROFILE_COLUMNS) <= cols:  # a seasonal profile by day of the year, also without its call
 		return 'doy_profile'
 	if tool in CHARTS:
 		return CHARTS[tool]
-	return ('zones' if 'zone_label' in cols else 'series' if {'date', 'value'} <= cols else 'trends' if 'slope' in cols else
+	return ('zones' if 'zone_label' in cols and 'slope' not in cols else 'series' if {'date', 'value'} <= cols else 'trends' if 'slope' in cols else
 	        'comparison' if 'difference' in cols else 'burn_severity' if {'class', 'ha'} <= cols else 'table')
 
 
@@ -1943,6 +1961,9 @@ def _results(item, files, n, lang='en'):
 			entry['slope_unit'] = unit_text(unit, per_year=True, lang=lang)
 			entry['alpha'] = float(args.get('alpha') or 0.05)
 			entry['test'] = str(args.get('test') or 'mk').lower()  # the trend test (see monitoreo.trends)
+			differences = _zone_differences(res)
+			if differences is not None:  # by zones: what can be said of their differences, under the trend of each one
+				entry['zones_note'] = trends.zones_note(differences, entry['alpha'], lang)
 		if chart == 'comparison':
 			entry['names'] = [period_text(args.get('start'), args.get('end'), lang),
 			                  period_text(args.get('other_start'), args.get('other_end'), lang)] \
@@ -2017,7 +2038,7 @@ def _link_trends(results, folder, lang='en'):
 		lines = []
 		for t in results:
 			b = (t.get('call') or {}).get('args') or {}
-			if t.get('chart') != 'trends' or any(a.get(k) != b.get(k) for k in SAME_SERIES if k != 'step'):
+			if t.get('chart') != 'trends' or b.get('zones') or any(a.get(k) != b.get(k) for k in SAME_SERIES if k != 'step'):
 				continue
 			if (b.get('step') or 'annual') != 'annual' or not (a['start'] <= b.get('start', '') <= b.get('end', '') <= a['end']):
 				continue

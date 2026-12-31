@@ -189,6 +189,9 @@ and with the ecoregions also a table of the hectares of each biome. See [Concept
   that year; a year needs half of the months with values), in the table and on each pixel of the map, so that a year
   with gaps in winter or summer is not biased (`deseasonalize` in the parameters; see
   [Concepts](Concepts#seasonal-trends-mann-kendall-and-sen)).
+  **by the bands of Gradients** gives the **Trend table** of each band or land cover chosen in **Bands of**, in
+  **Gradients**, and under it whether they differ: the trend of the yearly difference between each pair (see
+  [Concepts](Concepts#trends-by-zones-does-the-trend-depend-on-the-elevation)).
 - **Change map (LandTrendr)**: when each pixel changed and how much, from one value a year of the period and the season
   (15 years or more; 6 at least). **Direction** (a decrease or an increase), **Smallest change** (in the unit of the
   variable: choose it from an undisturbed area, as every pixel has some change), **Of several changes** (the greatest, the

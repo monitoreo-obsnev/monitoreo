@@ -293,6 +293,7 @@ def _panel(plugin, monkeypatch, tmp_path):
 	p.area_map, p.area_change = _Combo([('CORINE Land Cover · 100 m · Europe', 'CORINE')]), _Check(False)
 	p.area_year, p.area_other_year = _Combo([('2018', 2018), ('2012', 2012)]), _Combo([('2018', 2018)])
 	p.zones_on = _Check(True)  # by bands (unchecked: the whole region)
+	p.trend_zones = _Check(False)  # the trend table by those bands
 	p.zone_variable, p.zone_breaks = _Combo([('ELEVATION · Copernicus', _row('ELEVATION', 'Copernicus'))]), \
 		_Text('1500, 2000')
 	p.anim_step, p.anim_metric, p.anim_fps = _Combo(d.ANIMATION_STEPS, 'annual'), _Combo(d.METRICS, 'median'), \
@@ -415,6 +416,12 @@ def test_the_trends_the_map_and_the_exports(plugin, monkeypatch, tmp_path, fake)
 	assert analysis == 'download_trend' and args['alpha'] == plugin.dock.ALPHA and args['part'] is None
 	assert 'max_pixels' not in args and fields['trend_alpha']['value'] is True  # always the pixels of the data (#86)
 	assert 'part' not in parameters.make(analysis, args)['parameters']  # annual: no part, as the area by class
+	assert 'zones' not in args and fields['trend_deseasonalize']['value'] in (False, None)
+	panel.trend_zones.setChecked(True)  # by the bands of Gradients
+	analysis, args, fields = _same_as_run(plugin, panel, fake, 'trend_table')
+	assert args['zones'] == {'variable': 'ELEVATION', 'sensor': 'Copernicus', 'breaks': [1500.0, 2000.0]}
+	assert fields['trend_zones']['value'] == args['zones']
+	panel.trend_zones.setChecked(False)
 	panel.trend_step.setCurrentIndex(1)  # months: that chosen
 	panel.trend_part = _Combo([('July', 7)])
 	analysis, args, fields = _same_as_run(plugin, panel, fake, 'trend_map')

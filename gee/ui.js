@@ -297,6 +297,12 @@
 				'tendencia salen significativos). Earth Engine calcula primero el umbral p* con un histograma de los ' +
 				'p. Wilks (2016) recomienda q = 2·alfa, p. ej. 0,1.',
 			deseasonalize: 'Cada año a partir de sus meses (paso anual)',
+			trendZones: 'por las franjas de Gradientes',
+			trendZonesNote: 'Una tendencia por cada franja o uso del suelo de «Franjas de», en Gradientes, y si son distintas entre ' +
+				'sí. Que una sea significativa y otra no, no prueba que sean distintas.',
+			trendZonesNone: 'Ningún píxel de la región está en esas franjas: elige otras en Gradientes.',
+			zoneDifferences: 'Diferencia entre las zonas (tendencia de la diferencia de cada año)', zonePair: 'Zonas (la primera menos la segunda)',
+			pAdjusted: 'p corregida (Holm)', zonesProgress: 'Zona %s de %s: ',
 			deseasonalizeNote: 'El valor de cada año es la media de los meses de la climatología más la anomalía media de ' +
 				'sus meses: cada mes pesa lo mismo (no pesan más los meses con más imágenes despejadas, como el verano de ' +
 				'la LST). Un año necesita la mitad de los meses con valor.',
@@ -793,6 +799,12 @@
 				'significant). Earth Engine computes the threshold p* first, from a histogram of the p-values. ' +
 				'Wilks (2016) recommends q = 2 alpha, e.g. 0.1.',
 			deseasonalize: 'Each year from its months (annual step)',
+			trendZones: 'by the bands of Gradients',
+			trendZonesNote: 'A trend for each band or land cover of «Bands of», in Gradients, and whether they differ. That one is ' +
+				'significant and another is not does not prove that they differ.',
+			trendZonesNone: 'No pixel of the region is in those bands: choose others in Gradients.',
+			zoneDifferences: 'Difference between the zones (trend of the yearly difference)', zonePair: 'Zones (the first minus the second)',
+			pAdjusted: 'corrected p (Holm)', zonesProgress: 'Zone %s of %s: ',
 			deseasonalizeNote: 'The value of each year is the mean of the months of the climatology plus the mean ' +
 				'anomaly of its months: every month weighs the same (the months with more clear images, as the summer of ' +
 				'the LST, do not weigh more). A year needs half of the months with a value.',
@@ -1071,6 +1083,7 @@
 		areaKind: 'landcover', areaMap: 'WorldCover', areaYear: null, areaBreaks: '',  // area by class
 		areaChangeOn: false, areaOther: null,  // the changes of the land cover map to another year
 		zoneRef: null, zoneCover: null, zoneYear: null, zoneBreaks: '1500, 2000, 2500, 3000', statsWhole: false, drawingLine: false,  // gradients: the bands and the line
+		trendZones: false,  // the trend table by the bands of Gradients (zones)
 		fireSensor: 'Sentinel-2', fireBefore: ['2025-06-01', '2025-07-31'], fireAfter: ['2025-09-01', '2025-10-31'],
 		fireIndex: 'dNBR',
 		// the metric of the images of each period of a fire and the season of each year of both (services.burn_severity)
@@ -1419,7 +1432,10 @@
 			if (state.analysis === 'time_series' && state.doyOther && state.doyOther !== 'none' && isProfile()) {
 				names.push(mo.byRef(state.doyOther).index);
 			}
-			if (state.analysis === 'region_stats' && !state.statsWhole && !state.zoneCover) names.push(zoneEntry().index);
+			if ((state.analysis === 'region_stats' ? !state.statsWhole : state.analysis === 'trend_table' && state.trendZones) &&
+				!state.zoneCover) {
+				names.push(zoneEntry().index);
+			}
 		}
 		var seen = {}, links = [];
 		names.forEach(function (n) {
@@ -2732,7 +2748,8 @@
 		if (e && e.problem) throw new Error(e.problem);
 		var what = e && e.custom ? {entry: e, quality: {}} : {ref: ref || state.ref, quality: qualityFor(ref || state.ref)};
 		var s = mo.spec({ref: what.ref, entry: what.entry, period: period.slice(), season: season, quality: what.quality,
-			metric: metric || 'mean', where: ref ? null : where ? (whereArgs() || []).concat(where) : whereArgs()});
+			metric: metric || (e && e.metric) || 'mean',  // that of a variable with only one (the days of the SCD)
+			where: ref ? null : where ? (whereArgs() || []).concat(where) : whereArgs()});
 		mo.windows(s.period, s.season);
 		if (!ref) mo.used(s);  // the data of the values of the result, under it
 		return s;
@@ -4201,13 +4218,13 @@
 	function fetchSeries(s, metric, steps, id, done, regions, count, analysis) {
 		if (steps.length > LIMITS.maxSteps) throw new Error(fmt(t('tooManySteps'), steps.length, LIMITS.maxSteps));
 		var scale = mo.autoScale(mo.entryOf(s), state.info.area);
-		mo.series(s, regions || state.region, regions ? 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
+		mo.series(s, regions || state.region, regions ? (analysis && analysis.n) || 2 : state.info.n, metric, count ? 'mean' : state.stat, scale,
 			state.info.crs, steps, function (error, rows) {
 			if (id !== run) return;
 			if (error) return fail(error);
 			done(rows, scale);
 		}, function (k, n) {
-			if (id === run) message(fmt(t('progress'), k, n));
+			if (id === run) message(((analysis && analysis.progress) || '') + fmt(t('progress'), k, n));
 		}, count || analysis ? null : state.minCoverage, true, state.info.area, analysis && analysis.common);  // with the coverage
 	}
 
@@ -4592,7 +4609,8 @@
 
 	// Values of each part of the year in each year of S: done(rows with part and year, scale)
 	// (REFERENCE: the spec whose years give the mean of each pixel on common pixels, S itself in a trend)
-	function seasonalSeries(s, step, metric, id, done, reference) {
+	// (ZONE: {regions, progress}, the features of a zone of the trend table, in place of those of the region, and its text)
+	function seasonalSeries(s, step, metric, id, done, reference, zone) {
 		if (step === 'daily') throw new Error(t('dailyCompare'));
 		var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);  // incomplete totals, left out
 		var steps = sbins.map(function (b) { return [b[2], b[3]]; });
@@ -4601,7 +4619,64 @@
 		fetchSeries(s, metric, steps, id, function (rows, scale) {
 			mo.withNotes(runNotes, function () { rows = mo.withParts(rows, sbins, left, s); });
 			done(rows, scale, steps);
-		}, null, false, {common: common});
+		}, zone ? zone.regions : null, false, {common: common, n: zone && state.info.n, progress: zone && zone.progress});
+	}
+
+	// seasonalSeries of S in each zone of Gradients of each feature (services.trend_table with zones): done(the rows with
+	// feature, zone, zone_label, zone_from and zone_to, the region named with both, scale). VALUES(spec, rows, steps): the
+	// rows of a zone that count
+	function zonedSeries(s, step, metric, id, values, done) {
+		var of, cover, scale = mo.autoScale(mo.entryOf(s), state.info.area);
+		if (state.zoneCover) {
+			cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
+			of = {cover: cover};
+		} else {
+			var z = zoneEntry(), fixed = mo.isCategorical(z);
+			var unit = (z.unit || '').replace(/^\[|\]$/g, '');
+			of = {spec: mo.spec({ref: z.ref, quality: fixed ? {} : qualityFor(null)}), unit: unit === 'unitless' ? '' : unit,
+				breaks: fixed ? null : mo.checkBreaks(state.zoneBreaks)};
+			mo.used(of.spec);  // the data of the zones, under the result (services._zone_spec)
+		}
+		var zones = mo.trendZones(of, state.lang), out = [];
+		var steps = mo.seasonalBins(s, step).map(function (b) { return [b[2], b[3]]; });
+		// quality landsat7 'fill': the same steps in every zone, those of the whole region
+		mo.filled(s, state.region, state.info.n, steps, {scale: scale, crs: state.info.crs, area: state.info.area},
+			guardedAsync(id, function (error) {
+			if (error) return fail(error);
+			mo.zonesIn(zones, s, state.region, scale, state.info.crs, state.info.area).evaluate(function (fc, error) {
+				if (error && cover) error = mo.zoneError(error, cover[0], scale) || error;
+				guardedAsync(id, function (value) {
+					var found = mo.zonesFound(value.features), legend = zones.legend(found.codes);
+					var features = found.names ? mo.renamed(state.region, found.names) : state.region;
+					if (!legend.length) return message(t('trendZonesNone'), true);
+					next(0);
+					function next(i) {
+						if (i === legend.length) return done(out, scale);
+						var l = legend[i], mine = {}, spec = {};
+						Object.keys(found.found).forEach(function (f) {
+							if (found.found[f].indexOf(l[0]) >= 0) mine[f + ': ' + l[1]] = f;
+						});
+						for (var k in s) spec[k] = s[k];
+						spec.where = (s.where || []).concat([zones.condition(l[0])]);
+						var regions = features.map(function (f) {
+							return f.set('name', ee.Algorithms.String(f.get('name')).cat(': ' + l[1]));
+						});
+						seasonalSeries(spec, step, metric, id, function (rows, used, st) {
+							rows = values(spec, rows.filter(function (r) { return mine[r.region] !== undefined; }), st);
+							rows.forEach(function (r) {
+								r.feature = mine[r.region];
+								r.zone = l[0];
+								r.zone_label = l[1];
+								r.zone_from = l[2];
+								r.zone_to = l[3];
+							});
+							out = out.concat(rows);
+							next(i + 1);
+						}, null, {regions: regions, progress: fmt(t('zonesProgress'), i + 1, legend.length)});
+					}
+				})(fc, error);
+			});
+		}));
 	}
 
 	function partName(step, part) {
@@ -4819,21 +4894,54 @@
 		var first = mo.windows(s.period, s.season)[0][0];
 		var name = title(e, [t('trends'), metricName(state.trendMetric).toLowerCase()].concat(testName()));
 		var id = start();
+		var zoned = state.trendZones;
+		if (zoned) {
+			name = state.zoneCover ? fmt(t('zoneCoverTitle'), name, mo.landcoverMap(state.zoneCover).name + ' ' + state.zoneYear) :
+				fmt(t(mo.isCategorical(zoneEntry()) ? 'zoneClassTitle' : 'zoneTitle'), name, zoneEntry().index);
+		}
 		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
 		// deseasonalize: the months of each year, then each year from them (services.trend_table)
-		seasonalSeries(s, des ? 'monthly' : step, state.trendMetric, id, function (yearly, scale, steps) {
-			yearly = seenRows(mo.withMetric(s, state.trendMetric), yearly, steps, des ? 'monthly' : step, true);
-			if (des) yearly = mo.deseasonalizedYears(yearly);
+		var unitStep = des ? 'monthly' : step;
+		function values(spec, yearly, steps) {
+			yearly = seenRows(mo.withMetric(spec, state.trendMetric), yearly, steps, unitStep, true);
+			return yearly;
+		}
+		if (zoned) zonedSeries(s, unitStep, state.trendMetric, id, values, shown);
+		else {
+			seasonalSeries(s, unitStep, state.trendMetric, id, function (yearly, scale, steps) {
+				shown(values(s, yearly, steps), scale);
+			});
+		}
+		function shown(yearly, scale) {
+			var differences = zoned ? mo.zoneDifferences(yearly, step, first, state.lang, null, null, test, des) : [], of = {};
+			yearly.forEach(function (r) { of[r.region] = r; });
+			if (des) {
+				yearly = mo.deseasonalizedYears(yearly);
+				if (zoned) yearly.forEach(function (r) { setZone(r); });
+			}
+			function setZone(r) {
+				['feature', 'zone', 'zone_label', 'zone_from', 'zone_to'].forEach(function (k) { r[k] = of[r.region][k]; });
+			}
 			var rows = mo.trendRows(yearly, step, first, state.lang, null, null, test);
+			var features = zoned ? yearly.map(function (r) { return r.feature; }).filter(function (f, i, all) {
+				return all.indexOf(f) === i;
+			}).sort() : [];
+			if (zoned) {  // the columns of the zones, in their order
+				rows.forEach(setZone);
+				rows.sort(function (a, b) {
+					return features.indexOf(a.feature) - features.indexOf(b.feature) || a.zone - b.zone || a.part - b.part;
+				});
+			}
 			var unit = unitText(e, state.trendMetric, null, state.stat);
 			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), unit ? 'Sen (' + unit + '/' +
 				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
 			var regions = regionsOf(rows);
-			if (regions.length > 1) cols.unshift(t('region'));
+			var named = zoned || regions.length > 1;
+			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
 					num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
-				if (regions.length > 1) c.unshift(r.region);
+				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
 			var chartPanel = ui.Panel();
@@ -4844,6 +4952,20 @@
 				hollowNote(yearly.filter(function (r) { return r.part === p; })).forEach(function (w) { chartPanel.add(w); });
 			}
 			var widgets = [ui.Label(name, {fontWeight: 'bold'}), ui.Chart(table, 'Table', {allowHtml: false})];
+			if (zoned) {  // whether the zones differ: not read from the trend of each one
+				widgets.push(ui.Label(mo.zonesNote(differences, null, state.lang), {fontSize: '13px'}));
+				if (differences.length) {
+					widgets.push(ui.Label(t('zoneDifferences'), {fontWeight: 'bold'}));
+					widgets.push(ui.Chart([(features.length > 1 ? [t('region')] : []).concat([t('zonePair'), t('part'), 'n', 'τ', 'p',
+						t('pAdjusted'), t('significantShort'), cols[named ? 7 : 6]])].concat(differences.map(function (r) {
+						return (features.length > 1 ? [r.region] : []).concat([r.zone_label + ' − ' + r.other_zone_label, r.label, r.n,
+							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.slope, 3)]);
+					})), 'Table', {allowHtml: false}));
+					widgets.push(csvWidget(differences, ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone',
+						'other_zone_label', 'n', 'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
+						'last_year', 'n_ratio', 'r1'], name + ' ' + t('zoneDifferences'), e));
+				}
+			}
 			if (parts.length > 1) {
 				widgets.push(row(ui.Label(t('seeChart')), select(parts.map(function (p) {
 					return {value: p, label: mo.partLabel(step, p, state.lang)};
@@ -4851,11 +4973,12 @@
 			}
 			widgets.push(chartPanel);
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
-			widgets.push(csvWidget(rows, ['region', 'key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope',
-				'intercept', 'first_year', 'last_year', 'n_ratio', 'r1'], name, e));
+			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
+				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
+					'n_ratio', 'r1']), name, e));
 			show(widgets);
 			showPart(parts[0]);
-		});
+		}
 	}
 
 	// The years that the reference of a z needs (services._compared_gaps)
@@ -5027,6 +5150,8 @@
 			w.push(ui.Label(t('deseasonalizeNote'), SMALL));
 		}
 		w = w.concat(minCoverageWidgets(), [commonPixelsBox()]);
+		w.push(check(t('trendZones'), state.trendZones, function (v) { state.trendZones = v; }));
+		w.push(ui.Label(t('trendZonesNote'), SMALL));
 		w.push(button(t('trendTable'), guarded(trendTable)));
 		if (state.trendStep !== 'annual') {
 			var parts = mo.parts(state.trendStep).map(function (p) {
@@ -5769,7 +5894,7 @@
 			defaults: {step: 'monthly', metric: 'mean', stat: 'mean', threshold: 1.5}},
 		trend_table: {group: 'trends', button: 'trendTable',
 			takes: ['region', 'step', 'metric', 'stat', 'alpha', 'test', 'deseasonalize', 'min_coverage',
-				'common_pixels'].concat(SOURCE, PIXELS),
+				'common_pixels', 'zones'].concat(SOURCE, PIXELS),
 			defaults: {step: 'annual', metric: 'mean', stat: 'mean', alpha: 0.05, test: 'mk'}},
 		trend_map: {group: 'trends', button: 'trendMap',
 			takes: ['region', 'step', 'part', 'output', 'metric', 'alpha', 'test', 'fdr', 'deseasonalize', 'min_years'].concat(SOURCE,
@@ -6037,8 +6162,8 @@
 			delete p.interannual;
 			if (state.zFdr) p.fdr = mo.checkFdr(state.zFdr);  // only its significant pixels
 		}
-		if (analysis === 'region_stats' && !state.statsWhole) {  // the zones of Gradients: a fixed layer cut at the
-			// breaks, or its classes
+		if (analysis === 'region_stats' ? !state.statsWhole : analysis === 'trend_table' && state.trendZones) {
+			// the zones of Gradients: a fixed layer cut at the breaks, or its classes
 			if (state.zoneCover) {
 				var cover = mo.landcoverMapOf({landcover: state.zoneCover, year: state.zoneYear});
 				p.zones = {landcover: cover[0].key, year: cover[1]};
@@ -6983,10 +7108,11 @@
 				}
 			}
 		}
-		if (analysis === 'region_stats') {  // the zones of Gradients
-			var zones = o.zones;
-			state.statsWhole = zones === undefined || zones === null;  // the statistics of the region
-			if (!state.statsWhole) {
+		if (analysis === 'region_stats' || analysis === 'trend_table') {  // the zones of Gradients
+			var zones = o.zones, whole = zones === undefined || zones === null;  // those of the region
+			if (analysis === 'region_stats') state.statsWhole = whole;
+			else state.trendZones = !whole;
+			if (!whole) {
 				try {
 					if (!zones || typeof zones !== 'object' || Array.isArray(zones)) throw new Error(t('zonesFixed'));
 					var known = ['variable', 'sensor', 'collection', 'ref', 'breaks'];
