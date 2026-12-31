@@ -106,6 +106,10 @@ Earth Engine app, which gives it its version and date.
 
 ### Unreleased
 - **Python package, Command line, MCP server, Assistant, R package, QGIS plugin, Earth Engine app**: The key figures of the area by class give every change in hectares and in %, «-50.0 ha (-50.0%) from the first», for losses and increases. Before, a class of less than 1 % of the region, or a change over 1,000 %, had only its hectares. From 0 ha there is no percent.
+- **Assistant, MCP server** (fix): The burn severity is only for fires. Asked how much vegetation a lava flow destroyed, the assistant gave the burned area of a dNBR, 120 ha of a field of some 1,200. With a cloud model, for lava, a landslide, a flood, a storm or a clearing it asks for the perimeter of the event, measures the hectares of the NDVI over a break each year inside it, and then its recovery.
+- **Assistant** (fix): The model gets the hectares of the burn severity, by class and of the perimeter, so that it no longer says that it cannot see them; the page names them among the figures that the model gets.
+- **Assistant** (fix): The model knows that the study area `burned_area_<n>` has just been made by its result, with its hectares. It took it for a layer that the user had uploaded.
+- **Assistant** (fix): In Spanish, the label of a study area is in Spanish: «1 polígono, 120,1 ha, nombres en el campo region».
 
 ### [v0.3.165](https://github.com/monitoreo-obsnev/monitoreo/releases/tag/v0.3.165) · 2026-12-31 · package 0.3.175
 - **Assistant** (fix): The answer no longer waits for the map of the result, which can take longer than the values: the map is prepared apart and comes when it is ready. After 3 minutes a notice says so, with the button **Try again**, and the map is still shown if it comes later; Stop and New request stop it too.
