@@ -196,8 +196,9 @@ and vmax; timelapse with same_colours false gives each frame its own range. Maps
 region) and download_variables (several variables and metrics on aligned grids over a study area and, at a coarser
 pixel size, over its ecoregions: the input variables of a model). Seasonal trends (Mann-Kendall test and Sen's slope
 of each month, 16 days or year over the years): trend_table (over regions), trend_map and download_trend (on each
-pixel); with test 'hamed-rao' (Hamed & Rao 1998) or 'tfpw' (trend-free pre-whitening, Yue et al. 2002), corrected for
-the autocorrelation of the yearly values, which makes the plain test find significant trends too often; whether a trend
+pixel); with test 'mk-ar1', corrected for the
+autocorrelation of the yearly values, which makes the plain test find significant trends too often (p_ar1 of every table;
+'hamed-rao' and 'tfpw' do not mend it with few years); whether a trend
 depends on the elevation or the land cover: trend_table with zones, read only in its zone_differences (one significant
 trend and another that is not are no evidence of a difference: never compare them so, nor separate calls); on a map, fdr
 (e.g. 0.1) keeps the pixels significant at that false discovery rate of Benjamini-Hochberg over the region, instead
@@ -900,6 +901,33 @@ def map_layer(region: dict, variable: Optional[str] = None, sensor: Optional[str
 
 
 @tool
+def class_map(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None,
+              start: Optional[str] = None, end: Optional[str] = None, landcover: Optional[str] = None,
+              year: Optional[int] = None, breaks: Optional[List[float]] = None, trend: bool = False,
+              metric: Optional[str] = None, temporal: str = 'period', interannual: str = 'mean', step: Optional[str] = None,
+              part: Optional[int] = None, alpha: float = 0.05, test: str = 'mk', season: Optional[List[str]] = None,
+              quality: Optional[dict] = None, scale: Optional[float] = None, collection: Optional[str] = None,
+              image: Optional[str] = None, band: Optional[Union[str, List[str]]] = None,
+              band_reducer: Optional[str] = None, band_scale: Optional[float] = None, band_offset: Optional[float] = None,
+              unit: Optional[str] = None, terrain: Optional[str] = None, categorical: bool = False,
+              min_years: Optional[int] = None, where: Optional[list] = None, preview: bool = True):
+	"""Map of the classes whose hectares area_by_class gives, with the same arguments and colours (one period: not by
+	steps): its Earth Engine tiles (XYZ, valid for some hours), the legend of its classes and a PNG preview with the
+	outline of the region. To check that the hectares are those of what they should be (the water of a reservoir, not
+	the shadows of its hills) and whether the breaks are good."""
+	_ready()
+	source = {} if landcover else _source(variable, sensor, collection, image, band, band_scale, band_offset, unit, terrain,
+	                                      band_reducer=band_reducer, categorical=categorical)
+	if trend:
+		_dates(variable, sensor, source, 'trends', start=start, end=end)
+	what = f"landcover_{landcover}_{year or ''}" if landcover else _data(variable, sensor, source)
+	png = _out(_stem('classes', what, 'trend' if trend else 'breaks' if breaks else '', start, end), 'png') if preview else None
+	res = services.class_map(region, variable, sensor, start, end, metric, temporal, interannual, season, quality, landcover,
+	                         year, breaks, trend, step, part, alpha, test, scale, min_years, thumbnail=png, where=where, **source)
+	return [_text(res)] + _preview(res)
+
+
+@tool
 def timelapse(region: dict, variable: Optional[str] = None, sensor: Optional[str] = None, *, start: str, end: str,
               step: str = 'annual', metric: str = 'median', season: Optional[List[str]] = None,
               quality: Optional[dict] = None, vmin: Optional[float] = None, vmax: Optional[float] = None,
@@ -1471,8 +1499,8 @@ def trend_table(region: dict, variable: Optional[str] = None, sensor: Optional[s
                 common_pixels: Optional[bool] = None, deseasonalize: bool = False, zones: Optional[dict] = None):
 	"""Seasonal trends of a variable over each feature of a region:
 	the spatial STAT of the METRIC of each part of the year (step 'monthly', '16-day' or 'annual') in each year, and its
-	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'hamed-rao' or 'tfpw'
-	(autocorrelated). deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
+	trend: Mann-Kendall (significant if p < alpha) and Sen's slope. Use 8 or more years. test: 'mk', 'mk-ar1'
+	(autocorrelated years), 'hamed-rao' or 'tfpw'. deseasonalize (annual): each year from its monthly anomalies, so the months with more clear images
 	(summer) do not weigh more. zones (as region_stats): the trend of each elevation band or land cover and
 	zone_differences, whether they differ. CSV and chart. Required: region, start and end, and variable and sensor or collection and band."""
 	source = _source(variable, sensor, collection, image, band, band_scale, band_offset, unit,

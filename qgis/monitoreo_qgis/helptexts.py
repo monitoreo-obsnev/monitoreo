@@ -575,13 +575,19 @@ HELP = {
 		'the autocorrelation of the yearly values. Values that depend on those of the years before (a slow recovery '
 		'of the vegetation after a fire, several dry years in a row) make the Mann-Kendall test find significant '
 		'trends too often.</p><ul>'
+		'<li><b>MK-AR1</b>: the test for years that depend on the one before: its Z divided by the square root of n/n*, '
+		'computed from φ, how much a year depends on the one before (0: nothing). The table gives its p and φ with every '
+		'test, and a warning when a significant trend is not so with it. It misses more real trends, and an abrupt change '
+		'(a fire) looks to it as dependent years; on the map it takes 4 to 8 times as long.</li>'
 		'<li><b>Hamed-Rao</b>: the variance of the test multiplied by n/n*, from the significant autocorrelations of '
 		'the ranks of the values without their trend (the table gives n/n*; 1, not corrected).</li>'
 		'<li><b>TFPW</b> (trend-free pre-whitening): the test on the values without their lag-1 autocorrelation (r1 in '
 		'the table), after removing their trend and adding it back; one year less.</li></ul>'
-		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data, and with few '
+		'<p>With the few years of the satellites, Hamed-Rao and TFPW find more false trends than Mann-Kendall: in simulated '
+		'series of 26 years with φ 0.3, 16 and 14 % instead of 5 % (Mann-Kendall 13 %, MK-AR1 6 %).</p>'
+		'<p>Sen\'s slope is the same with every test. A correction needs 3 years or more with data (MK-AR1, 8), and with few '
 		'years the autocorrelation is poorly estimated: better 10 years or more.</p>'
-		+ cite_html(method_references('trends_hamed-rao') + method_references('trends_tfpw'))
+		+ cite_html(method_references('trends_mk-ar1') + method_references('trends_tfpw'))
 		+ manual('Concepts#seasonal-trends-mann-kendall-and-sen'),
 	'trend_part':
 		'<p>The part of the year that the <b>Trend map</b> paints: a month or a block of 16 days (with <b>Year</b>, '

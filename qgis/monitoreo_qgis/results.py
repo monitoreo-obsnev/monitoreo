@@ -47,10 +47,11 @@ TREND_ZONE_COLUMNS = [('feature', 'Region'), ('zone_label', 'Zone')] + TREND_COL
 DIFFERENCE_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('zone_label', 'Zone'),
                       ('other_zone_label', 'Other zone'), ('n', 'Years'),
                       ('slope', "Sen's slope of zone − other zone (per year)"), ('p_value', 'p-value'),
-                      ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ')]
+                      ('p_adjusted', 'p-value corrected (Holm)'), ('significant', 'They differ'),
+                      ('p_ar1_adjusted', 'p (MK-AR1, Holm)')]
 # the columns of some trend tests (monitoreo.trends.TESTS), shown when they have values, and the names of the tests
-TEST_COLUMNS = [('n_ratio', 'n/n* (Hamed-Rao)'), ('r1', 'r1 (TFPW)')]
-TEST_SHORT = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
+TEST_COLUMNS = [('n_ratio', 'n/n*'), ('r1', 'r1 (TFPW)'), ('p_ar1', 'p (MK-AR1)'), ('phi', 'φ (MK-AR1)')]
+TEST_SHORT = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'}  # monitoreo.trends.TEST_SHORT
 COMPARISON_COLUMNS = [('region', 'Region'), ('label', 'Part of the year'), ('reference', 'Reference period'),
                       ('other', 'Other period'), ('difference', 'Difference'),
                       ('std_reference', 'SD between years (reference)'), ('std_other', 'SD between years (other)'),

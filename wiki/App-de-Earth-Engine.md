@@ -187,8 +187,9 @@ CSV). Con
 - **Trends (Mann-Kendall and Sen)**: **Trend table** de la región y **Trend map** de una parte del
   año (**Part of the year of the map**) (pendiente de Sen, τ, Z, p-valor, valor inicial o años con datos), con el
   **Colour range** de **Map**: la pendiente y la Z, simétricas en torno a 0; τ (de −1 a 1) y el p-valor (de 0 a 0,1),
-  con colores fijos. **Prueba** (*Test*): Mann-Kendall, o corregido por la autocorrelación de los valores anuales,
-  Hamed-Rao o TFPW (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-hamed-rao-y-tfpw)). **Solo píxeles
+  con colores fijos. La tabla da también p (MK-AR1), el valor p corregido si cada año depende del anterior, y φ,
+  cuánto depende, con un aviso si una tendencia deja de ser significativa. **Prueba** (*Test*): Mann-Kendall, o corregido por la
+  autocorrelación de los valores anuales, MK-AR1 (el recomendado), Hamed-Rao o TFPW (ver [Conceptos](Conceptos#valores-anuales-autocorrelacionados-mk-ar1-hamed-rao-y-tfpw)). **Solo píxeles
   con tendencia significativa (p < 0,05)**, u **O los significativos con una tasa de falsos descubrimientos q =** (0,1
   por defecto): Earth Engine calcula primero el umbral p\* de Benjamini-Hochberg con los p-valores de la región, y el
   nombre de la capa lo da con los píxeles que quedan (ver

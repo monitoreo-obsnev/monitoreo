@@ -141,9 +141,14 @@ gráficas lo pintan como un rombo hueco (o una barra hueca) con una nota, y el C
 compares con los demás años: acaba el periodo en el último año completo, o elige una temporada ya terminada. Ver **Sumas
 incompletas** en [Conceptos](Conceptos#clima-precipitación-temperatura-y-balance-de-agua).
 
+**El primer o el último año falta en la tendencia o en las anomalías.** El periodo lo corta, o no ha terminado: sus meses no son
+los de un año. Acaba el periodo el 31 de diciembre, o da una temporada con los meses que ya hay. Ver **Años incompletos** en
+[Conceptos](Conceptos#años-incompletos).
+
 **La primera o la última temporada falta en la tendencia.** La corta el periodo: una de octubre a mayo que acaba el 31 de
-diciembre solo tiene sus tres primeros meses, que parecerían una temporada con poca nieve. Se deja fuera en los días de nieve
-y en las sumas, y el aviso dice en qué día acabar (o empezar) el periodo.
+diciembre solo tiene sus tres primeros meses, que parecerían una temporada con poca nieve. Se deja fuera en todas las
+métricas, también en las medias (NDVI, temperatura, SCF) si le faltan 5 días o más, o una imagen de un producto mensual, y el aviso dice en qué día acabar (o empezar) el
+periodo. Ver **Temporadas incompletas** en [Conceptos](Conceptos#temporadas-incompletas).
 
 **Un año de en medio sale como un rombo hueco, o falta en la tendencia.** La colección no tiene imágenes en una parte de ese
 año, y el aviso dice cuántas (*275 of its 365 images*). Ver [Los huecos dentro de una

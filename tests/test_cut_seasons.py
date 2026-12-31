@@ -1,5 +1,6 @@
 """The seasons that the period cuts (coverage.whole_start, whole_end), left out of the analyses of the snow cover days and
 of the sums, in the package and in the Earth Engine app, without Earth Engine."""
+import datetime as dt
 import json
 import shutil
 import subprocess
@@ -63,10 +64,11 @@ def test_the_sums_and_the_scf():
 	assert 'la suma de PRECIP (CHIRPS) es menor' in _es(texts[0])
 	assert 'descenso' in _es(_both(rain, 'sum', left_out=False)[1][0])
 	for period in (CUT, ['2000-10-01', '2024-12-31']):
-		out, texts = _both(_spec('SCF', metric='mean', period=period), 'mean')  # only a warning
-		assert out == [] and len(texts) == 1 and 'do not compare the mean of SCF (Modis) over' in texts[0]
-		assert 'media de SCF (Modis)' in _es(texts[0])
-	assert _both(_spec('NDSI', metric='mean', period=CUT), 'mean') == ([], [])  # the other means, as before
+		for index in ('SCF', 'NDSI'):  # the means too
+			out, texts = _both(_spec(index, metric='mean', period=period), 'mean')
+			assert out == ([FIRST, LAST] if period is CUT else [LAST]) and len(texts) == 1
+			assert f'so the value of {index} (Modis) comes only from that part' in texts[0]
+			assert f'el valor de {index} (Modis) sale solo de esa parte' in _es(texts[0])
 	assert _both(_spec('GPP', metric='sum', period=CUT), 'sum') == ([], [])  # one image a year
 
 
@@ -97,9 +99,69 @@ def test_the_16_days_that_the_period_cuts():
 	assert coverage.partial_sums(summer, bins, 'sum', True, step='16-day') == []  # that of every year
 
 
-def test_the_years_without_a_season_stay():
-	out, texts = _both(_spec(period=['2000-10-01', '2024-12-31'], season=None), 'days')
-	assert out == [] and len(texts) == 1 and '(it is not left out)' in texts[0]
+MEANS = [('TMEAN', 'ERA5-Land'), ('NDVI', 'Modis'), ('LST', 'Modis'), ('SCF', 'Modis')]
+
+
+def _years(index, sensor, metric, period):
+	return _both(dict(_spec(period=period, season=None), index=index, sensor=sensor, metric=metric), metric)
+
+
+@pytest.mark.parametrize('index, sensor', MEANS)
+def test_the_years_cut_without_a_season_are_left_out_of_the_means(index, sensor):
+	out, texts = _years(index, sensor, 'mean', ['2001-10-01', '2025-03-31'])
+	assert out == [('2001-10-01', '2002-01-01'), ('2025-01-01', '2025-04-01')]
+	assert texts == [f'The period has only a part of some years of {index} ({sensor}) (2001-10-01 to 2001-12-31, 2025-01-01 to '
+	                 '2025-03-31): they are left out. Choose a period of whole years, or a season with the same months of every year.']
+	assert _years(index, sensor, 'mean', ['2001-01-01', '2024-12-31']) == ([], [])
+	assert _years(index, sensor, 'mean', ['2020-03-01', '2020-05-31']) == ([], [])  # a part of a year, on purpose
+
+
+def test_a_mean_keeps_a_year_without_a_few_days_and_a_sum_does_not():
+	assert _years('NDVI', 'Modis', 'mean', ['2001-01-05', '2024-12-27'])[0] == []  # 4 days less
+	assert len(_years('NDVI', 'Modis', 'mean', ['2001-01-06', '2024-12-26'])[0]) == 2
+	assert len(_years('SCD', 'Modis', 'days', ['2001-01-02', '2024-12-30'])[0]) == 2
+	assert len(_years('PRECIP', 'CHIRPS', 'sum', ['2001-01-02', '2024-12-30'])[0]) == 2
+
+
+def test_the_monthly_products_have_whole_months():
+	assert _years('TMEAN', 'ERA5-Land', 'mean', ['2001-01-01', '2024-12-15'])[0] == []
+	assert _years('PRECIP', 'ERA5-Land', 'sum', ['2001-01-01', '2024-12-15'])[0] == []
+	assert _years('PRECIP', 'ERA5-Land', 'sum', ['2001-01-01', '2024-11-30'])[0] == [('2024-01-01', '2024-12-01')]
+
+
+def test_a_mean_of_monthly_images_needs_the_twelve():
+	for first in ('2001-01-02', '2001-01-05'):  # without the image of January
+		assert _years('TMEAN', 'ERA5-Land', 'mean', [first, '2024-12-31'])[0] == [(first, '2002-01-01')]
+	for last in ('2026-12-27', '2026-12-31'):  # a December that is not over (TODAY)
+		assert [a for a, _ in _years('TMEAN', 'ERA5-Land', 'mean', ['2001-01-01', last])[0]] == ['2026-01-01']
+
+
+@pytest.mark.parametrize('col, band', [('MODIS/061/MCD12Q1', 'LC_Type1'), ('BNU/FGS/CCNL/v1', 'b1'), ('AAFC/ACI', 'landcover')])
+def test_the_data_with_an_image_a_year_have_whole_years(col, band):
+	spec = {'collection': col, 'band': band, 'metric': 'mean', 'season': None, 'period': ['2010-01-01', '2012-06-30']}
+	assert coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2026, 12, 27), 'annual') == []
+
+
+def test_the_first_year_of_the_data_does_not_depend_on_the_first_day_asked_for():
+	for first in ('2000-01-01', '2000-02-18'):  # MODIS: 87 % of the days of 2000
+		assert _years('NDVI', 'Modis', 'mean', [first, '2024-12-31']) == ([], [])
+	assert _years('NDVI', 'Sentinel-2', 'mean', ['2017-03-28', '2024-12-31'])[0] == [('2017-03-28', '2018-01-01')]  # 76 %
+	assert _years('NDVI', 'Modis', 'mean', ['2000-03-10', '2024-12-31'])[0] == [('2000-03-10', '2001-01-01')]
+
+
+def test_a_year_that_is_not_over_does_not_depend_on_the_last_day_asked_for():
+	for last in ('2027-05-31', '2027-12-31'):
+		with coverage.collect() as notes:
+			spec = dict(_spec(period=['2001-01-01', last], season=None), index='NDVI', metric='mean')
+			out = coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2027, 5, 31), 'annual')
+		assert [a for a, _ in out] == ['2027-01-01'] and '2027-01-01 to 2027-05-31' in notes.warnings[0]
+
+
+def test_no_whole_year_is_an_error():
+	spec = dict(_spec(period=['2022-10-01', '2023-09-30'], season=None), index='NDVI', metric='mean')
+	with pytest.raises(ValueError, match='has no year with data in all its days: choose a period of whole years, or a season'):
+		services._whole(spec, 'annual')
+	assert services._whole(spec, 'period') is spec  # the mean of all its images
 
 
 def test_the_trends_the_reference_on_common_pixels_and_the_maps(monkeypatch):
@@ -194,3 +256,62 @@ def test_the_z_of_a_reference_without_enough_whole_seasons(monkeypatch):
 	with pytest.warns(coverage.DataDatesWarning), pytest.raises(ValueError, match='at least 3 whole seasons, and .+ has 2'):
 		services._comparison(None, 'SCD', 'Modis', '2001-01-01', '2003-12-31', '2015-10-01', '2020-05-31', 'days', 'period', 'mean',
 		                     SEASON, None, None, {}, z=True)
+
+
+# The means of a season that the period cuts --------------------------------------------------------------------------
+
+SUMMER = ['05-01', '09-30']
+
+
+def _seasons(index, sensor, period, season=SUMMER, metric='mean', left_out=True):
+	return _both(dict(_spec(period=period, season=season), index=index, sensor=sensor, metric=metric), metric, left_out=left_out)
+
+
+@pytest.mark.parametrize('index, sensor', MEANS)
+def test_the_seasons_cut_are_left_out_of_the_means(index, sensor):
+	out, texts = _seasons(index, sensor, ['2001-07-01', '2025-05-31'])
+	assert out == [('2001-07-01', '2001-10-01'), ('2025-05-01', '2025-06-01')]
+	assert texts == ['The period has only a part of 2001-05-01 to 2001-09-30 (only from 2001-07-01) and of 2025-05-01 to 2025-09-30 '
+	                 f'(only until 2025-05-31), so the value of {index} ({sensor}) comes only from that part: they are left out. To '
+	                 'have them whole, start the period on 2001-05-01 and end the period on 2025-09-30.']
+	assert _es(texts[0]).endswith('se dejan fuera. Para tenerlos completos, empieza el periodo el 2001-05-01 y termina el periodo el '
+	                              '2025-09-30.')
+	assert 'do not compare them with a whole season' in _seasons(index, sensor, ['2001-07-01', '2025-05-31'], left_out=False)[1][0]
+	assert _seasons(index, sensor, ['2001-05-01', '2024-09-30']) == ([], [])
+	assert _seasons(index, sensor, ['2020-05-01', '2020-06-30'])[0] == []  # a single one, on purpose
+
+
+def test_a_season_that_is_not_over_is_left_out_of_the_means():
+	out, texts = _seasons('NDVI', 'Modis', ['2001-10-01', '2026-12-31'], ['10-01', '05-31'])
+	assert [a for a, _ in out] == ['2026-10-01'] and len(texts) == 1
+	assert texts[0].startswith('NDVI (Modis) over 2026-10-01 to 2027-05-31 has only a part of its days with data of ')
+	assert texts[0].endswith('and its value comes only from that part: it is left out.')
+	assert _es(texts[0]).endswith('y su valor sale solo de esa parte: se deja fuera.')
+
+
+def test_a_mean_keeps_a_season_without_a_few_days_if_it_is_not_short():
+	assert _seasons('NDVI', 'Modis', ['2001-05-05', '2024-09-26']) == ([], [])  # 4 days less
+	assert _seasons('SCF', 'Modis', ['2001-05-05', '2024-09-26']) == ([], [])
+	assert len(_seasons('NDVI', 'Modis', ['2001-05-06', '2024-09-25'])[0]) == 2
+	assert len(_seasons('NDVI', 'Modis', ['2001-05-01', '2024-05-07'], ['05-01', '05-10'])[0]) == 1  # 3 of its 10 days
+	assert len(_seasons('PRECIP', 'CHIRPS', ['2001-05-02', '2024-09-29'], metric='sum')[0]) == 2
+
+
+def test_a_mean_of_monthly_images_needs_the_months_of_its_season():
+	winter = ['10-01', '05-31']
+	assert _seasons('TMEAN', 'ERA5-Land', ['2001-10-01', '2025-05-15'], winter) == ([], [])  # the image of May, whole
+	assert _seasons('TMEAN', 'ERA5-Land', ['2001-10-01', '2025-04-30'], winter)[0] == [('2024-10-01', '2025-05-01')]
+	assert _seasons('TMEAN', 'ERA5-Land', ['2001-10-02', '2025-05-31'], winter)[0] == [('2001-10-02', '2002-06-01')]
+
+
+def test_the_months_and_the_data_with_an_image_a_year_do_not_change():
+	assert _both(dict(_spec(period=['2001-07-10', '2025-05-20'], season=SUMMER), index='NDVI', metric='mean'), 'mean', 'monthly') == ([], [])
+	spec = {'collection': 'MODIS/061/MCD12Q1', 'band': 'LC_Type1', 'metric': 'mean', 'season': SUMMER, 'period': ['2010-07-01', '2012-06-30']}
+	assert coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), 'mean', True, dt.date(2026, 12, 27), 'annual') == []
+
+
+def test_an_error_if_no_season_of_the_mean_is_whole():
+	spec = dict(_spec(period=['2023-07-01', '2024-06-30'], season=SUMMER), index='NDVI', metric='mean')
+	with coverage.collect(), warnings.catch_warnings(), pytest.raises(ValueError, match='choose a period of whole seasons'):
+		warnings.simplefilter('ignore')
+		coverage.whole_period(spec, timeseries.bins(spec, 'annual'), 'annual')

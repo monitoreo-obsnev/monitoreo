@@ -46,6 +46,7 @@ LONG_TITLE = 70  # characters: a longer title is shortened to the part before it
 STEP_DAYS = {'daily': 1, 'monthly': 31, 'yearly': 366, 'annual': 366}  # the days that an image of each 'tr' covers
 WHOLE_SUM = 0.95  # a sum with a smaller fraction of its images on each pixel is incomplete (see mark_partial): a convention
 WHOLE_IMAGES = 0.8  # another metric with a smaller fraction of the images of its step has a gap (see thin): a convention
+CUT_DAYS = 5  # the days that a period takes from a year to leave its mean out (WMO-No. 1203, 4.4.1: 5 consecutive ones)
 # the sensors, and the collection of swaths, whose number of images changes with the satellites in orbit, the latitude and
 # the clouds: a step with fewer of them has no gap for that (see dates_of_images)
 ALL_IMAGES = 10 ** 9  # more images than a step has: none is enough (least_of_map)
@@ -134,6 +135,12 @@ class AnomalyReferenceWarning(DataDatesWarning):
 class CombinedKendallWarning(DataDatesWarning):
 	"""The seasonal or regional Kendall test has few years, so its p corrected for the correlation is unsure (see
 	trends.combined_warning), or combines series that do not share the trend (trends.homogeneity_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
+class AutocorrelationWarning(DataDatesWarning):
+	"""A trend is not significant when the test takes into account that each year depends on the one before (see
+	trends.ar1_warning), or the test chosen does not mend that with few years (trends.test_warning): a DataDatesWarning, so
+	that the tools show it with the warnings of the periods."""
 
 
 class FewPixelsWarning(DataDatesWarning):
@@ -789,28 +796,38 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 	only from the days seen (composite.days spreads them over the days of the step in the period): in December, a season with the little snow of
 	autumn (2.5 days in Sierra Nevada, z = -3.58), and so has a past one in a period that ends on 31 December (2024-25 in
 	Aigüestortes: 33 days, not 156). A warning names them (LEFT_OUT: they are left out of the anomalies, the
-	recovery, the trends and the comparisons). The mean of the SCF has the same problem, but only a warning: its steps
-	are never in the answer. The snow melt-out day (composite.melt) of a season without its end is that of the snow seen until
+	recovery, the trends and the comparisons). The mean of the SCF of a month or 16 days has the same problem, but only a
+	warning. The seasons that the period cuts, or that are not over, are in the answer in every other METRIC too, with the
+	rule of the years (cut_years): the NDVI of May is not that of May to September. The snow melt-out day (composite.melt) of a season without its end is that of the snow seen until
 	then (at 31 December, day 364 in a season from October to August, not 145 as usual): left out too, but not that of one
-	without its start, as the last snow comes later. Nothing for another metric nor for the data without known dates.
-	With STEP 'annual' and no season, a warning also names the first and the last year of the same variables if the
-	period cuts them (cut_years); they are not in the answer either. NAMED: a list that gets every step that a warning
-	names, whose points the charts draw hollow (timeseries.partial)."""
+	without its start, as the last snow comes later. With STEP 'annual' and no season, the years that the period cuts, or
+	that are not over, are in the answer in every METRIC (cut_years): the mean temperature of January to March is not that
+	of a year. Nothing else for another metric, nor for the data without known dates. NAMED: a list that gets every step
+	that a warning names, whose points the charts draw hollow (timeseries.partial)."""
 	from . import composite, variable
 	total, melt = is_sum(metric), composite.is_melt(metric)
-	if not total and not melt and not _is_scf(spec, metric):
+	seasonal = total or melt or _is_scf(spec, metric)  # the metrics with the rules of the seasons
+	if not seasonal and step != 'annual':
 		return []
 	entry = variable.entry_of(spec) if variable.kind(spec) == 'catalog' else None
 	found, start, stop = _days_with_data(spec, entry, today)
 	if not start:
 		return []
 	seen = [(a, b) for a, b in steps if a <= stop and b > start]
-	yearly = composite.is_yearly(_calendar_entry(spec))  # the GPP and the NPP: the value of 1 January is that of the whole year
+	yearly = _image_a_year(spec)  # e.g. the GPP and the NPP: the value of 1 January is that of the whole year
 	whole = {s: (s[0] if yearly or melt else whole_start(spec, steps, step, s), whole_end(spec, steps, step, s)) for s in seen}
-	short = [s for s in seen if whole[s][0] < start and not melt or _day_before(whole[s][1]) > stop]  # by the data
+	cut = [] if yearly else cut_years(spec, seen if len(steps) > 1 else [], step, metric, (start, stop), today)
+	means, cut = (cut, []) if spec.get('season') else ([], cut)  # the seasons cut, whose mean is that of another season
+	by_data = [s for s in seen if whole[s][0] < start and not melt or _day_before(whole[s][1]) > stop]
+	short = [s for s in by_data if seasonal and (total or melt or s not in cut + means)]
+	cut = [s for s in cut if s not in short]
+	means_short = [s for s in means if s in by_data]
 	if str((_calendar_entry(spec) or {}).get('tr') or '').strip().lower() == 'monthly':  # the image of a month, of its day 1
-		whole.update({s: _with_its_months(s, whole[s]) for s in seen if s not in short})
-	parts_ = [] if yearly else [s for s in seen if s not in short and whole[s] != s]  # by the period: the first or the last
+		whole.update({s: _with_its_months(s, whole[s]) for s in seen if s not in short + means_short})
+	parts_ = [] if yearly or not seasonal else [s for s in seen if s not in short and whole[s] != s]  # by the period: the first or the last
+	if step == 'annual' and not (total or melt) and len(steps) > 1:  # of the SCF, nothing for a few days less
+		parts_ = []
+	means_cut = [s for s in means if s not in means_short]
 	out = [s for s in seen if s in short or s in parts_]
 	if short:
 		what = f'{_step_names([whole[s] for s in short])} has only a part of its days with data of {_text_of(found)}'
@@ -828,14 +845,36 @@ def partial_sums(spec, steps, metric, left_out=False, today=None, step=None, nam
 			      + (': it is left out.' if left_out else ': do not read it as a change.'))
 	if parts_:
 		_warn(_cut_text(spec, metric, parts_, whole, left_out))
-	cut = [] if yearly else [s for s in cut_years(spec, steps, step) if s in seen and s not in out]
+	if means_short:
+		_warn(f'{_name_of(spec)} over {_step_names([whole[s] for s in means_short])} has only a part of its days with data of '
+		      f'{_text_of(found)}, and its value comes only from that part: '
+		      + ('it is left out.' if left_out else 'do not compare it with that of a whole season.'))
+	if means_cut:
+		_warn(_cut_text(spec, metric, means_cut, whole, left_out, season=True))
 	if cut:
-		_warn(f"The period cuts the first or the last year of {'the sum of ' if total and not composite.is_days(metric) else ''}"
-		      f'{_name_of(spec)} ({_step_names(cut)}): do not compare its value with those of whole '
-		      f"years{' (it is not left out)' if left_out else ''}. Choose a period of whole years, or a season.")
+		many = len(cut) > 1
+		of = f"{'the sum of ' if total and not composite.is_days(metric) else ''}{_name_of(spec)}"
+		seen_ = [(a, min(b, (dt.date.fromisoformat(stop) + dt.timedelta(days=1)).isoformat())) for a, b in cut]
+		_warn(f"The period has only a part of {'some years' if many else 'a year'} of {of} ({_step_names(seen_)}): "
+		      + (f"{'they are' if many else 'it is'} left out" if left_out else
+		         f"do not compare {'their values' if many else 'its value'} with those of whole years")
+		      + '. Choose a period of whole years, or a season with the same months of every year.')
 	if named is not None:
-		named += out + cut
-	return out if total or melt else []
+		named += out + cut + means
+	return [s for s in seen if s in cut + means or s in out and (total or melt)]
+
+
+def _image_a_year(spec):
+	"""Whether the data of SPEC have one image per year (composite.is_yearly), also those by their ID that the index of the
+	Earth Engine data catalog tags so ('yearly', without another cadence, or 'Annual' or 'Yearly' in their title)."""
+	from . import composite, variable
+	entry = _calendar_entry(spec)
+	if entry is not None or variable.kind(spec) == 'catalog':
+		return composite.is_yearly(entry)
+	rec = _records().get(spec.get('collection')) or {}
+	tags = set(rec.get('keywords') or [])
+	return bool(re.search(r'\b(?:annual|yearly)\b', str(rec.get('title') or ''), re.I)) or (
+		bool(tags & {'annual', 'yearly'}) and not tags & {'daily', 'monthly', 'weekly', 'hourly', '8-day', '16-day'})
 
 
 def _day_before(day):
@@ -851,9 +890,10 @@ def _with_its_months(bounds, whole):
 	return (whole[0] if months(whole[0], bounds[0]) else bounds[0]), (whole[1] if months(bounds[1], whole[1]) else bounds[1])
 
 
-def _cut_text(spec, metric, steps, whole, left_out):
+def _cut_text(spec, metric, steps, whole, left_out, season=False):
 	"""The warning of the STEPS (one or two: the first and the last) of the total METRIC, or of the mean SCF, of SPEC that the
-	period cuts, WHOLE of their first day and the day after the last, with the period that has them whole."""
+	period cuts, WHOLE of their first day and the day after the last, with the period that has them whole. With SEASON, of
+	the seasons of any other METRIC (the mean of the NDVI)."""
 	from . import composite
 	names, advice = [], []
 	for a, b in steps:
@@ -866,6 +906,9 @@ def _cut_text(spec, metric, steps, whole, left_out):
 	if composite.is_melt(metric):
 		end = (f'so the snow melt-out day of {_name_of(spec)} is that of the snow seen until then: '
 		       + (f'{it} left out' if left_out else f'do not read {them} as a change'))
+	elif season:
+		end = (f'so the value of {_name_of(spec)} comes only from that part: '
+		       + (f'{it} left out' if left_out else f'do not compare {them} with a whole season'))
 	elif not is_sum(metric):
 		end = (f'and the snow changes along the year: do not compare the mean of {_name_of(spec)} over {them} with that of a '
 		       'whole step')
@@ -1585,17 +1628,56 @@ def whole_period(spec, steps, step, today=None):
 		raise ValueError(f"the period {spec['period'][0]} to {spec['period'][1]} of {_name_of(spec)} has no "
 		                 f"{'season' if spec.get('season') else 'year' if step == 'annual' else 'step'} with data in all its days"
 		                 + (f" ({' to '.join(spec['season'])}): choose a period of whole seasons, or a season with only the days that you want to compare"
-		                    if cut and spec.get('season') else ''))
+		                    if cut and spec.get('season') else ': choose a period of whole years, or a season with the same months of '
+		                    'every year' if step == 'annual' and not spec.get('season') else ''))
 	return [kept[0][0], (dt.date.fromisoformat(kept[-1][1]) - dt.timedelta(days=1)).isoformat()]
 
 
-def cut_years(spec, steps, step):
-	"""The first and the last of the annual STEPS ([(first day, day after the last)]) of SPEC without a season that its
-	period cuts: they do not begin on 1 January or do not end on 31 December. None for another STEP, with a season, or
-	with a single step (a part of a year chosen on purpose, e.g. to compare the spring of two years)."""
-	if step != 'annual' or spec.get('season') or len(steps) < 2:
+def cut_years(spec, steps, step, metric, data, today=None):
+	"""The annual STEPS ([(first day, day after the last)], those with some day of the DATA: their first and last day) of
+	SPEC that are only a part of a year, or of its season, as its period cuts it or as it is not over yet: in the METRICS that
+	add up (is_sum) or look for the end of the snow, any day less; in the others, from CUT_DAYS days less, as in a monthly
+	mean of WMO-No. 1203 (4.4.1), whose year has no value either without one of its months (4.3.3), as those of the data
+	with an image a month. The days before the
+	first image, or after the last one of data that ended, are not of the period: a mean has them in the rule of the gaps
+	(thin), and here only when the period cuts the year too, so that a period from the first image and another from that 1
+	January keep the same years. None for another STEP, nor for the total or the snow melt-out day of a season, with their own
+	rule (partial_sums)."""
+	from . import composite
+	total, melt = is_sum(metric), composite.is_melt(metric)
+	if step != 'annual' or spec.get('season') and (total or melt):
 		return []
-	return [(a, b) for a, b in steps if a[5:] != '01-01' or b[5:] != '01-01']
+	start, stop = (dt.date.fromisoformat(d) for d in data)
+	today = today or dt.date.today()
+	monthly = str((_calendar_entry(spec) or {}).get('tr') or '').strip().lower() == 'monthly'
+	out = []
+	for s in steps:
+		a = dt.date.fromisoformat(s[0])
+		year = ((whole_start(spec, steps, step, s), whole_end(spec, steps, step, s)) if spec.get('season') else
+		        (f'{a.year}-01-01', f'{a.year + 1}-01-01'))
+		first, after = (dt.date.fromisoformat(d) for d in year)
+		end = dt.date.fromisoformat(s[1])
+		over = min(end, today + dt.timedelta(days=1))
+		if monthly:  # an image a month, of its day 1 and of the whole month: any of them less, or a December that is not over
+			months = [d for d in (dt.date(first.year + k // 12, k % 12 + 1, 1) for k in range(24)) if first <= d < after]
+			if not months:  # a season of some days without a day 1: no image at all
+				continue
+			lost = [d for d in months if not a <= d < over and (total or start <= d and (stop >= today or d <= stop))]
+			days = sum(max(a, start) <= d < over and d <= stop for d in months)
+			if lost or after > today + dt.timedelta(days=1) and stop >= today or not total and s != year and days / len(months) < WHOLE_IMAGES:
+				out.append(s)
+			continue
+		if total or melt:
+			lost = (0 if melt else (a - first).days) + (after - over).days
+			if lost > 0:
+				out.append(s)
+			continue
+		last = after if stop >= today else min(after, stop + dt.timedelta(days=1))  # of the data
+		lost = max(0, (a - max(first, start)).days) + max(0, (last - over).days)
+		share = (min(last, over) - max(a, start)).days / (after - first).days
+		if lost >= CUT_DAYS or s != year and share < WHOLE_IMAGES:
+			out.append(s)
+	return out
 
 
 def _yearly(entry, wins, season):

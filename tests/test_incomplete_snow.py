@@ -75,11 +75,11 @@ def test_the_months_and_the_first_images_of_the_snow_cover_days():
 	assert _both(landsat, 'days')[0] == [('2016-10-01', '2017-06-01')]
 
 
-def test_the_scf_of_a_season_that_is_not_over_only_has_a_warning():
-	out, texts = _both(_spec('SCF', metric='mean'), 'mean')
-	assert out == [] and len(texts) == 1
-	assert texts[0].startswith('SCF (Modis) over 2026-10-01 to 2027-05-31 has only') and 'left out' not in texts[0]
-	assert _both(_spec('NDSI', metric='mean'), 'mean') == ([], [])  # the other variables, as before
+def test_the_means_of_a_season_that_is_not_over_are_left_out():
+	for index in ('SCF', 'NDSI'):
+		out, texts = _both(_spec(index, metric='mean'), 'mean')
+		assert [a for a, _ in out] == ['2026-10-01'] and len(texts) == 1
+		assert texts[0].startswith(f'{index} (Modis) over 2026-10-01 to 2027-05-31 has only') and texts[0].endswith('it is left out.')
 	assert _both(_spec('SCF', metric='mean', period=['2000-10-01', '2026-05-31']), 'mean') == ([], [])
 
 
@@ -89,10 +89,10 @@ def test_the_scf_of_a_season_that_is_not_over_only_has_a_warning():
 def test_the_years_cut_by_the_period_without_a_season(index, sensor, metric, name):
 	cut = _spec(index, sensor, metric, ['2000-10-01', '2025-05-31'], None)
 	out, texts = _both(cut, metric)
-	assert out == [] and texts == [
-		f'The period cuts the first or the last year of {name} (2000-10-01 to 2000-12-31, 2025-01-01 to 2025-05-31): do not '
-		'compare its value with those of whole years (it is not left out). Choose a period of whole years, or a season.']
-	assert '(it is not left out)' not in _both(cut, metric, left_out=False)[1][0]
+	assert out == [('2000-10-01', '2001-01-01'), ('2025-01-01', '2025-06-01')] and texts == [
+		f'The period has only a part of some years of {name} (2000-10-01 to 2000-12-31, 2025-01-01 to 2025-05-31): they are left '
+		'out. Choose a period of whole years, or a season with the same months of every year.']
+	assert 'do not compare their values with those of whole years' in _both(cut, metric, left_out=False)[1][0]
 	assert _both(_spec(index, sensor, metric, ['2001-01-01', '2024-12-31'], None), metric) == ([], [])
 	assert _both(cut, metric, 'monthly') == ([], [])
 	spring = _spec(index, sensor, metric, ['2020-03-01', '2020-05-31'], None)  # a part of a year, on purpose
@@ -167,7 +167,7 @@ def test_a_season_that_is_not_over_when_the_period_ends_today(end):
 	out, texts = _both(_spec(period=['2000-10-01', end]), 'days')
 	assert [a for a, _ in out] == ['2026-10-01'] and len(texts) == 1 and '2026-10-01 to 2027-05-31' in texts[0]
 	out, texts = _both(_spec('SCF', metric='mean', period=['2000-10-01', end]), 'mean')
-	assert out == [] and '2026-10-01 to 2027-05-31' in texts[0]
+	assert [a for a, _ in out] == ['2026-10-01'] and '2026-10-01 to 2027-05-31' in texts[0]
 	assert [a for a, _ in _both(_spec(period=['2000-10-01', end]), 'days', 'monthly')[0]] == ['2026-12-01']
 	assert _both(_spec(period=['2000-10-01', '2026-05-31']), 'days') == ([], [])  # over
 

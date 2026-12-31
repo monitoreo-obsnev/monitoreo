@@ -1335,8 +1335,9 @@
             });
             var yearly = marked.value;
             var t = mo.trendRows(yearly, 'annual', first, i18n.lang, undefined, undefined, params.test)[0];
+            var depend = [mo.testWarning(params.test, i18n.lang), t ? mo.ar1Warning([t], null, params.test, i18n.lang) : null].filter(Boolean);
             resolve({id: resultId('trend', p.id, params), kind: 'trend', params: params, scale: scale, crs: crs,
-              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
+              project: project, source: c.source, warnings: c.warnings.concat(partial.warnings, marked.warnings, dust ? [dust] : [], depend, placeWarnings(e, [p]), meanWarnings(e, r, c.params.metric)), first: first, trend: t,
               years: yearly.map(function (x) { return {year: x.year, value: x.value, n_images: x.n_images, coverage: x.coverage}; })});
           } catch (err) { reject(err); }
         }, progress, null, true);  // with the coverage of each year
@@ -1547,7 +1548,7 @@
   // Results ----------------------------------------------------------------------------------------------------------
 
   var charts = [];
-  var TEST_NAMES = {'mk': 'Mann-Kendall', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'};
+  var TEST_NAMES = {'mk': 'Mann-Kendall', 'mk-ar1': 'MK-AR1', 'hamed-rao': 'Hamed-Rao', 'tfpw': 'TFPW'};
   var KIND = {ficha: t('Ficha rápida'), value: t('Valor del periodo'), series: t('Serie temporal'), trend: t('Tendencia'), layer: t('Capa')};
 
   function meta(r) {
@@ -1660,7 +1661,9 @@
         '<tr><td>' + i18n.t('Pendiente de Sen') + '</td><td class="num"><b>' + num(t.slope) + '</b> ' + esc((ut || '') + i18n.t('/año')) + '</td></tr>' +
         '<tr><td>' + i18n.t('τ de Kendall') + '</td><td class="num">' + num(t.tau, 3) + '</td></tr>' +
         '<tr><td>p (' + esc(TEST_NAMES[r.params.test || 'mk']) + ')</td><td class="num">' + num(t.p_value, 3) + '</td></tr>' +
-        '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr></table>';
+        '<tr><td>' + esc(i18n.t('Significativa (p < {0})', dec('0.05'))) + '</td><td class="num">' + (t.significant ? i18n.t('sí') : i18n.t('no')) + '</td></tr>' +
+        (typeof t.p_ar1 === 'number' ? '<tr><td>p (MK-AR1)</td><td class="num">' + num(t.p_ar1, 3) + '</td></tr>' +
+          '<tr><td>' + i18n.t('φ (cuánto depende un año del anterior)') + '</td><td class="num">' + num(t.phi, 2) + '</td></tr>' : '') + '</table>';
     } else if (r.kind === 'layer') {
       var ul = unitText(e, r.params.metric || 'mean');
       body = '<img class="layer-img" data-img="' + i + '" alt="">' +

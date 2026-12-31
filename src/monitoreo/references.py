@@ -38,7 +38,7 @@ RGB = ('rgb_map', 'download_rgb')  # the true colour of the images of a variable
 EARTH_ENGINE = TRENDS + ('time_series', 'time_series_to_drive', 'export_time_series_to_drive', 'map_layer',
                          'region_stats', 'thumbnail', 'composite_image', 'export_image', 'export_image_to_drive',
                          'download_image', 'download_variables', 'compare_series', 'compare_map', 'download_comparison',
-                         'burn_severity', 'find_protected_areas', 'timelapse', 'area_by_class', 'transect',
+                         'burn_severity', 'find_protected_areas', 'timelapse', 'area_by_class', 'class_map', 'transect',
                          'map_figure', 'image_count', 'recovery_metrics', 'control_ring', 'recovery_map', 'anomalies',
                          'breaks_map') + RGB
 
@@ -389,7 +389,7 @@ def _uses_cv(tool, args, recipe=None):
 
 
 def _test_methods(test):
-	"""The references of the trends with the trend test TEST ('mk', 'hamed-rao' or 'tfpw'; see monitoreo.trends)."""
+	"""The references of the trends with the trend test TEST ('mk', 'mk-ar1', 'hamed-rao' or 'tfpw'; see monitoreo.trends)."""
 	test = str(test or 'mk').lower()
 	return _methods('trends') + (_methods(f'trends_{test}') if test != 'mk' else [])
 
@@ -400,6 +400,7 @@ def cite(tool, args=None, date=None, datasets=()):
 	order of a list of references. DATE (default: today) is that of the computation; DATASETS, other Earth Engine
 	datasets that it used."""
 	args = dict(args or {})
+	tool = 'area_by_class' if tool == 'class_map' else tool  # the map of its classes: the same data and methods
 	if tool == 'find_burnt_areas' and perimeters.effis_countries(args.get('region')):
 		args['region'] = None  # asked to EFFIS by its country, without the outline of GAUL
 	period = _period(args)

@@ -318,9 +318,11 @@
 			minYears: 'Años con datos de cada píxel (mapa)', minYearsNote: 'Los píxeles con valor en menos años quedan fuera ' +
 				'del mapa de la tendencia: la pendiente de pocos años es sobre todo ruido. Vacío: 8, o la mitad de los años de ' +
 				'un periodo más corto (al menos 3).',
-			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
-			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Hamed-Rao y TFPW corrigen la autocorrelación de los valores ' +
-				'anuales, que hace que Mann-Kendall encuentre tendencias significativas de más.',
+			trendTest: 'Prueba', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (años dependientes)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelación)',
+			tt_tfpw: 'TFPW (preblanqueo)', trendTestNote: 'Si cada año depende del anterior, Mann-Kendall encuentra ' +
+				'tendencias falsas de más. MK-AR1 lo corrige (la tabla da siempre su p y φ, cuánto depende un año del anterior; en el ' +
+				'mapa tarda más). Hamed-Rao y TFPW no lo arreglan con pocos años.',
 			trendMap: 'Mapa de tendencia', seeChart: 'Valores de cada año de',
 			changes: 'Mapa de cambios (LandTrendr)', changeMap: 'Mapa de cambios',
 			changesHelp: 'Cuándo cambió cada píxel, cuánto y en cuántos años (Kennedy et al. 2010, 2018): LandTrendr ajusta ' +
@@ -828,9 +830,11 @@
 			minYears: 'Years with data of each pixel (map)', minYearsNote: 'The pixels with a value in fewer years are left ' +
 				'out of the map of the trend: the slope of few years is mostly noise. Empty: 8, or half of the years of a ' +
 				'shorter period (at least 3).',
-			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
-			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'Hamed-Rao and TFPW correct for the autocorrelation of the ' +
-				'yearly values, which makes Mann-Kendall find significant trends too often.',
+			trendTest: 'Test', tt_mk: 'Mann-Kendall', 'tt_mk-ar1': 'MK-AR1 (dependent years)',
+			'tt_hamed-rao': 'Hamed-Rao (autocorrelation)',
+			tt_tfpw: 'TFPW (pre-whitening)', trendTestNote: 'If each year depends on the one before, Mann-Kendall finds ' +
+				'false trends too often. MK-AR1 corrects it (the table always gives its p and φ, how much a year depends on the one ' +
+				'before; the map takes longer). Hamed-Rao and TFPW do not mend it with few years.',
 			trendMap: 'Trend map', seeChart: 'Values of each year of',
 			changes: 'Change map (LandTrendr)', changeMap: 'Change map',
 			changesHelp: 'When each pixel changed, how much and in how many years (Kennedy et al. 2010, 2018): LandTrendr fits ' +
@@ -3428,14 +3432,16 @@
 			var colour = {};
 			legend.forEach(function (c, i) { colour[c[1]] = '#' + colours[i]; });
 			var table = [[t('areaClass'), t('hectares'), {role: 'style'}]].concat(shown.map(function (r) {
-				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, r.ha, colour[r.label]];
+				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, r.ha, barStyle(colour[r.label])];
 			}));
+			var longest = shown.reduce(function (a, r, i) { return Math.max(a, String(table[i + 1][0]).length); }, 0);
 			var group = kind === 'classes' ? mo.categoryGroupEntry(entry()) : null;  // the biome of each ecoregion
 			var cols = ['region', 'class', 'label'].concat(kind === 'landcover' ? ['landcover'] :
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
 				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart(table, 'BarChart', barRows(shown.length, {legend: {position: 'none'}, hAxis: {title: t('hectares')}})),
+				ui.Chart(table, 'BarChart', barRows(shown.length, longest, {legend: {position: 'none'},
+					hAxis: {title: t('hectares'), viewWindow: {min: 0}}})),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
@@ -3451,12 +3457,20 @@
 		}
 	}
 
+	// The style of a bar of the colour COLOUR, with an edge: the lightest class of a ramp (e.g. the highest elevations) is white
+	function barStyle(colour) {
+		return (colour ? 'color: ' + colour + '; ' : '') + 'stroke-color: #555555; stroke-width: 0.5';
+	}
+
 	// The OPTIONS of a chart of horizontal bars with a height for its N rows: with the usual one, the bars of many classes and
-	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name
-	function barRows(n, options) {
-		if (n <= 10) return options;
-		options.height = 16 * n + 60;
-		options.chartArea = {top: 10, bottom: 45};
+	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name.
+	// Google Charts folds the names that do not fit and then leaves out every other one: room for them (LONGEST, the characters of
+	// the longest, about 6 px each) at the left, up to 190 px, and for their lines beyond it
+	function barRows(n, longest, options) {
+		if (n <= 4) return options;
+		var left = Math.min(190, 6 * longest + 15), lines = Math.min(3, Math.ceil(6 * longest / 170));
+		options.height = Math.max(200, (lines > 1 ? 15 * lines : 16) * n + 60);
+		options.chartArea = {top: 10, bottom: 45, left: left, right: 15};
 		options.vAxis = {textStyle: {fontSize: 11}};
 		return options;
 	}
@@ -5044,7 +5058,7 @@
 			name = state.zoneCover ? fmt(t('zoneCoverTitle'), name, mo.landcoverMap(state.zoneCover).name + ' ' + state.zoneYear) :
 				fmt(t(mo.isCategorical(zoneEntry()) ? 'zoneClassTitle' : 'zoneTitle'), name, zoneEntry().index);
 		}
-		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
+		var test = state.trendTest, extra = {'hamed-rao': ['n/n*', 'n_ratio'], 'mk-ar1': ['n/n*', 'n_ratio'], tfpw: ['r1', 'r1']}[test];
 		// deseasonalize: the months of each year, then each year from them (services.trend_table)
 		var unitStep = des ? 'monthly' : step;
 		function values(spec, yearly, steps) {
@@ -5077,15 +5091,19 @@
 					return features.indexOf(a.feature) - features.indexOf(b.feature) || a.zone - b.zone || a.part - b.part;
 				});
 			}
+			mo.withNotes(runNotes, function () {
+				[mo.testWarning(test, state.lang), mo.ar1Warning(rows, null, test, state.lang),
+					mo.zonesAr1Warning(differences, null, state.lang)].forEach(function (w) { if (w) mo.noteWarning(w); });
+			});
 			var unit = unitText(e, state.trendMetric, null, state.stat);
-			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), unit ? 'Sen (' + unit + '/' +
+			var cols = [t('part'), 'n', 'τ', 'Z', 'p', t('significantShort'), 'p (MK-AR1)', 'φ', unit ? 'Sen (' + unit + '/' +
 				(state.lang === 'es' ? 'año' : 'year') + ')' : 'Sen'].concat(extra ? [extra[0]] : []);
 			var regions = regionsOf(rows);
 			var named = zoned || regions.length > 1;
 			if (named) cols.unshift(t(zoned && features.length < 2 ? 'zoneBand' : 'region'));
 			var table = [cols].concat(rows.map(function (r) {
 				var c = [r.label, r.n, num(r.tau, 3), num(r.z, 3), num(r.p_value, 3), r.significant ? t('yes') : t('no'),
-					num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
+					num(r.p_ar1, 3), num(r.phi, 2), num(r.slope, 3)].concat(extra ? [num(r[extra[1]], 3)] : []);
 				if (named) c.unshift(zoned && features.length < 2 ? r.zone_label : r.region);
 				return c;
 			}));
@@ -5102,13 +5120,14 @@
 				if (differences.length) {
 					widgets.push(ui.Label(t('zoneDifferences'), {fontWeight: 'bold'}));
 					widgets.push(ui.Chart([(features.length > 1 ? [t('region')] : []).concat([t('zonePair'), t('part'), 'n', 'τ', 'p',
-						t('pAdjusted'), t('significantShort'), cols[named ? 7 : 6]])].concat(differences.map(function (r) {
+						t('pAdjusted'), t('significantShort'), 'p (MK-AR1, Holm)', cols[named ? 9 : 8]])].concat(differences.map(function (r) {
 						return (features.length > 1 ? [r.region] : []).concat([r.zone_label + ' − ' + r.other_zone_label, r.label, r.n,
-							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.slope, 3)]);
+							num(r.tau, 3), num(r.p_value, 3), num(r.p_adjusted, 3), r.significant ? t('yes') : t('no'), num(r.p_ar1_adjusted, 3),
+							num(r.slope, 3)]);
 					})), 'Table', {allowHtml: false}));
 					widgets.push(csvWidget(differences, ['region', 'part', 'key', 'label', 'zone', 'zone_label', 'other_zone',
 						'other_zone_label', 'n', 'tau', 'z', 'p_value', 'p_adjusted', 'significant', 'slope', 'intercept', 'first_year',
-						'last_year', 'n_ratio', 'r1'], name + ' ' + t('zoneDifferences'), e));
+						'last_year', 'n_ratio', 'r1', 'p_ar1', 'phi', 'p_ar1_adjusted'], name + ' ' + t('zoneDifferences'), e));
 				}
 			}
 			if (parts.length > 1) {
@@ -5120,7 +5139,7 @@
 			widgets.push(ui.Label(fmt(t('scaleNote'), num(scale)), SMALL));
 			widgets.push(csvWidget(rows, (zoned ? ['region', 'feature', 'zone', 'zone_label', 'zone_from', 'zone_to'] : ['region'])
 				.concat(['key', 'label', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'first_year', 'last_year',
-					'n_ratio', 'r1']), name, e));
+					'n_ratio', 'r1', 'p_ar1', 'phi']), name, e));
 			show(widgets);
 			showPart(parts[0]);
 		}
@@ -5157,7 +5176,8 @@
 				return message(error.message, true);
 			}
 			var short = mo.shortTrendText(tm.years, state.lang);
-			if (short) mo.withNotes(runNotes, function () { mo.noteWarning(short); });
+			var liberal = mo.testWarning(state.trendTest, state.lang);
+			mo.withNotes(runNotes, function () { [short, liberal].forEach(function (w) { if (w) mo.noteWarning(w); }); });
 			if (all && !String(state.trendMinYears || '').trim()) tm.least = 2;
 			if (tm.least <= 2) return guardedAsync(id, then)(tm.least);
 			var scale = Number(e.m), sample = rangeScale(e) > scale ? mo.FDR_POINTS : null;
@@ -6975,7 +6995,7 @@
 
 	// The options of the analysis ANALYSIS of the parameters O (OPTIONS: with the defaults of the services) of the
 	// entry E, in the groups of the panel that compute it
-	function applyOptions(analysis, e, o, options, skip) {
+	function applyOptions(analysis, e, o, options, skip, version) {
 		function lower(v) {
 			return typeof v === 'string' ? v.trim().toLowerCase() : v;
 		}
@@ -7330,7 +7350,7 @@
 				mapOptions();
 				state.areaStep = 'none';  // the whole period, unless a step is given
 				if (o.step !== undefined) {
-					if (mo.unusedAreaStep(p.monitoreo)) skip('step', fmt(t('oldAreaStep'), p.monitoreo));
+					if (mo.unusedAreaStep(version)) skip('step', fmt(t('oldAreaStep'), version));
 					else choose('step', o.step, mo.AREA_STEPS, function (v) { state.areaStep = v; }, skip);
 				}
 			} else if (o.trend) {
@@ -7396,7 +7416,7 @@
 		if (!landcover) applyQuality(e, o.quality, skip, analysis === 'time_series' && o.other_variable !== undefined,
 			analysis === 'burn_severity');
 		applyDates(analysis, o, skip);
-		applyOptions(analysis, e, o, options, skip);
+		applyOptions(analysis, e, o, options, skip, p.monitoreo);
 		// a view zenith angle for a profile whose right axis cannot have it either: said, not ignored (sensors.view_zenith)
 		// (the right axis only with a line per year of a time series: else a right axis left by an earlier one is not)
 		var vz = state.quality.view_zenith;

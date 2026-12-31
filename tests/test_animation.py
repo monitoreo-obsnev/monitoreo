@@ -442,7 +442,7 @@ def test_the_assistant_shows_the_animation(tmp_path, monkeypatch):
 	assert got.status_code == 200 and got.headers['content-type'] == 'image/gif'
 	with open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8') as f:
 		page = f.read()
-	assert "src: e.image.startsWith('/files/') ? fileUrl(e.image) : e.image" in page
+	assert "src = e.image.startsWith('/files/') ? fileUrl(e.image) : e.image" in page
 
 
 def test_the_report_has_the_animation(tmp_path, monkeypatch):

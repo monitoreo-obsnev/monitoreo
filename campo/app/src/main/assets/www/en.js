@@ -75,6 +75,8 @@ window.CAMPO_EN = {
  "anual": "annual",
  "Temporada (opcional)": "Season (optional)",
  "Test de la tendencia": "Trend test",
+ "MK-AR1 (años dependientes)": "MK-AR1 (dependent years)",
+ "φ (cuánto depende un año del anterior)": "φ (how much a year depends on the one before)",
  "Hamed-Rao (autocorrelación)": "Hamed-Rao (autocorrelation)",
  "TFPW (preblanqueo)": "TFPW (prewhitening)",
  "Corrección topográfica SCS+C (reflectancia de Landsat)": "SCS+C topographic correction (Landsat reflectance)",

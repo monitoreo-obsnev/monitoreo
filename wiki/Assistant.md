@@ -17,8 +17,8 @@ Spanish answer). With the window in Spanish, the titles of the results and their
 
 **The assistant does not interpret the results.** The figures, charts and maps go straight to your screen and to the
 report. The model only receives an acknowledgement ("computed and shown"), without the values, so it cannot describe
-them or draw conclusions. The standardized anomalies, the recovery after a disturbance and the change maps (their
-episodes, S95, RRT, hectares by year...) are the exception: they are shown and go to the report like the others, and the
+them or draw conclusions. The standardized anomalies, the recovery after a disturbance, the change maps and the area by
+class (their episodes, S95, RRT, hectares of each class and year...) are the exception: they are shown and go to the report like the others, and the
 model also gets their values, to say which episodes, times or years there are (of the anomalies, the latest steps first: if a
 long series does not fit, the oldest ones are left out and the model knows it). Of the steps of a series that see only a
 part of the region, the model gets the number of images and the satellites, so that it can answer whether to trust a
@@ -49,7 +49,7 @@ It uses the same tools as the [MCP server](MCP-server), with the same results. T
   [Earth Engine account](Earth-Engine-account#non-commercial-and-commercial-use)).
 - **The language model**, by default that of MonitorEO: **Claude Sonnet 5.5**, by Anthropic, through the server of
   MonitorEO (no account or key needed). It receives the text of the conversation (with that of
-  your documents) and the figures of the anomalies, the recovery and the change maps, all of which goes to Anthropic, which
+  your documents) and the figures of the anomalies, the recovery, the change maps and the areas by class, all of which goes to Anthropic, which
   does not use it to train its models ([its terms](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   If the credits of MonitorEO at Anthropic run out, **Gemini 3.8 Flash**, by Google, answers; with the paid tier of its
   API, it does not use the conversation to improve its products either ([its terms](https://aistudio.google.com/docs/terms)).
@@ -403,8 +403,8 @@ Ask about an event of some years with those years, the season and the years to c
 assistant computes the [standardized anomalies](Concepts#standardized-anomalies) (z) of each year up to today, not the mean of the
 drought years, and answers with the value and the z of each of those years and of each later one. The z is how many standard
 deviations of the reference years a year is above or below their mean. A year with a low z is not proof of a drought, nor
-that the drought caused it: ask also for the SPEI or the precipitation of those years. If the last year, or its season, is not
-over, a warning says so: its z compares its first months with whole years, and says nothing of a recovery.
+that the drought caused it: ask also for the SPEI or the precipitation of those years. A last year that is not
+over is left out, with a warning, and so is a season that is not over: its first months against whole seasons say nothing of a recovery.
 
 Over the results, the page shows the map of the z of each pixel in the **strongest episode** (a run of years or months at or
 beyond the threshold, |z| ≥ 1.5 by default). It may not be of the years you asked about, and it may be of values above the usual: its
@@ -770,6 +770,22 @@ CORINE?» gives a Sankey diagram and the hectares of each change. «Hectares of 
 of each ecoregion with its biome and their colours, and those of each biome (see
 [Ecoregions and biomes](#ecoregions-and-biomes)).
 
+**The map of the classes.** Under its chart, the result has the map of the classes, with the breaks in its legend and the
+colours of the table; it is in the report too. It shows where the hectares are, so you can check that they are the water
+of the reservoir and not the shadows of its hills, and whether the break is good. On the interactive map, **Layer** shows
+the true colour of the same images, and **Query pixel** gives the value of the variable at a point.
+Seen from afar, the map has bigger pixels than those of the hectares: zoom in to see them.
+
+**A loss or a recovery, every year in one result.** Ask with the years, the month or the season: *"How many hectares of water did
+the reservoir of La Viñuela lose between 2019 and 2024, in September, and has it recovered?"*. The assistant makes a single
+request with every year, also those in between, because the lowest may be one that you did not name. The result has a
+table, a chart and the maps of the first year, the lowest and the last. Below the answer, the page writes the key line,
+computed by MonitorEO from the table and not by the model: the hectares of those three years and their differences, in
+hectares and in %. A year with few data, or not complete, is not used in that line, which says how many there are.
+
+The hectares depend on the break. For the open water of the NDWI it is 0; ask for the same with 0.1 and with -0.1 to see how
+much they change. A difference between two years is not a trend, and it does not say its cause.
+
 ### Gradients
 
 «The NDVI of each elevation band of 500 m in the park» gives the statistics of each band with a chart, and «the
@@ -815,8 +831,7 @@ NDVI») opens with the two periods side by side: the reference one on the left o
 right, with the same colours (those of the compared one). Each is the mean of the values of its years (the metric of the
 result in the season of each year), so that every year weighs the same and periods of a different number of years
 compare. The seasons that the period cuts are left out of the map: from 2018 to 2022 there are four complete winters
-(December to February), and the title of the map says its dates. Without a season, the years cut are left out only of
-the sums and the counts of days. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
+(December to February), and the title of the map says its dates. Without a season, the years cut are left out too. **Date** has the two periods and the months, 16-day periods or years of both. The chart of the result averages
 over the region the values of each month, and the map those of the whole season: they do not have to give the same
 number. In a map of the difference (`compare_map`), **Period** shows the difference or each of its two periods. Two maps
 side by side do not say whether a change is larger than the variation between years: for that, ask for the comparison in

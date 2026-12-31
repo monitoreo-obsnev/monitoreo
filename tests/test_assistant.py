@@ -1597,9 +1597,24 @@ def test_the_maps_of_a_period_have_only_its_complete_seasons():
 	assert years('2018-01-01', '2022-12-31', ['12-01', '02-28'], 'sum', today) == ('2018-12-01', '2022-02-28')
 	assert years('2018-01-01', '2022-12-31', ['06-01', '08-31'], 'mean', today) == ('2018-01-01', '2022-12-31')
 	assert years('2018-09-01', '2022-08-31', None, 'sum', today) == ('2019-01-01', '2021-12-31')
-	assert years('2018-09-01', '2022-08-31', None, 'mean', today) == ('2018-09-01', '2022-08-31')
+	assert years('2018-09-01', '2022-08-31', None, 'mean', today) == ('2019-01-01', '2021-12-31')
+	assert years('2018-01-03', '2022-12-29', None, 'mean', today) == ('2018-01-03', '2022-12-29')
+	assert years('2018-01-03', '2022-12-29', None, 'sum', today) == ('2019-01-01', '2021-12-31')
 	assert years('2024-01-01', '2026-12-31', None, 'sum', today) == ('2024-01-01', '2025-12-31')  # 2026 has not ended
 	assert years('2024-07-01', '2024-07-31', ['06-01', '08-31'], 'mean', today) == ('2024-07-01', '2024-07-31')
+
+
+@pytest.mark.parametrize('variable, sensor, season, first, last, whole', [
+	('TMEAN', 'ERA5-Land', ['10-01', '05-31'], '2001-10-02', '2024-05-31', ('2002-10-01', '2024-05-31')),  # without the image of October
+	('TMEAN', 'ERA5-Land', ['10-01', '05-31'], '2001-10-01', '2025-05-15', ('2001-10-01', '2025-05-15')),  # with that of May
+	('NDVI', 'Modis', ['05-10', '05-20'], '2018-05-13', '2022-05-20', ('2019-05-10', '2022-05-20')),  # 8 of its 11 days
+	('NDVI', 'Modis', ['05-01', '09-30'], '2001-05-04', '2024-05-31', ('2001-05-04', '2023-09-30')),
+	('NDVI', 'Modis', None, '2001-01-01', '2024-03-31', ('2001-01-01', '2023-12-31'))])
+def test_the_map_beside_a_comparison_has_the_seasons_of_its_table(variable, sensor, season, first, last, whole):
+	args = {'variable': variable, 'sensor': sensor, 'season': season}
+	assert assistant.whole_years(args, first, last, 'mean') == whole
+	spec = services.make_spec(variable, sensor, first, last, season=season, metric='mean')
+	assert tuple(services._whole(spec, 'annual')['period']) == whole
 
 
 def test_fixed_layers():
@@ -3666,7 +3681,7 @@ def test_the_page_in_spanish_does_not_mix_languages():
 	               'Anomalía estandarizada (2022-2024 frente a 2001-2020)', 'Pendiente de Sen (mm/año)', 'Diferencia (mm)',
 	               'Valor (día del año)', 'Pendiente de Sen (días/año)', 'Media (kg/m²/8 días)', 'Pendiente de Sen (por año)',
 	               'Superficie que cambió (RdNBR ≥ 0.069)']
-	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'GeoTIFF', 'NBR', 'RBR',
+	assert set(missing) <= {'P5', 'P10', 'P25', 'P75', 'P90', 'P95', 'CV (%)', 'z', 'p', 'φ', 'GeoTIFF', 'NBR', 'RBR',
 	                        'Landsat 7', 'S95 (mm)'}, missing
 	assert 'learnTitles(event);' in page and 'learnTitles(data);' in page
 	# the values (e.g. the names of the user's areas) are never translated, and the lists of maps start in English
@@ -3750,8 +3765,8 @@ def test_the_other_tools_are_named_in_spanish_too():
 def test_page_says_which_figures_the_model_gets():
 	"""The page said that the model does not see the results, but it gets the figures of those of TOLD: a tool added to
 	TOLD must be named in the sentence of the page, in English and in Spanish."""
-	assert set(assistant.TOLD) == {'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map'}
+	assert set(assistant.TOLD) == {'anomalies', 'recovery_metrics', 'recovery_map', 'breaks_map', 'area_by_class'}
 	page = open(os.path.join(os.path.dirname(assistant.__file__), 'ui', 'assistant.html'), encoding='utf-8').read()
 	assert 'it does not see the results' not in page and 'no ve los resultados' not in page
-	assert page.count('it only gets the figures of the anomalies, the recovery and the change maps') == 2  # and its key
-	assert 'solo recibe las cifras de las anomalías, la recuperación y los mapas de cambios' in page
+	assert page.count('it only gets the figures of the anomalies, the recovery, the change maps and the areas by class') == 2  # and its key
+	assert 'solo recibe las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase' in page

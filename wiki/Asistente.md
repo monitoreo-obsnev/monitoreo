@@ -12,8 +12,8 @@ informe para imprimir o guardar en PDF.
 
 **El asistente no interpreta los resultados.** Las cifras, gráficas y mapas van directamente a tu pantalla y al
 informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
-describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperación tras una perturbación y los mapas de
-cambios (sus episodios, S95, RRT, hectáreas por año...) son la excepción: se muestran y van al informe como los demás, y
+describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperación tras una perturbación, los mapas de
+cambios y la superficie por clase (sus episodios, S95, RRT, hectáreas de cada clase y año...) son la excepción: se muestran y van al informe como los demás, y
 al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay (de las anomalías, primero los pasos más
 recientes: si una serie larga no cabe, se quedan fuera los más antiguos y el modelo lo sabe). De los pasos de una serie que solo
 ven una parte de la región, al modelo le llegan el número de imágenes y los satélites, para que responda si un año es
@@ -45,7 +45,7 @@ pensado:
   [Cuenta de Earth Engine](Cuenta-de-Earth-Engine#uso-no-comercial-y-uso-comercial)).
 - **El modelo de lenguaje**, por defecto el de MonitorEO: **Claude Sonnet 5.5**, de Anthropic, a través del servidor
   de MonitorEO (no hace falta cuenta ni clave). Recibe el texto de la conversación (con el de
-  tus documentos) y las cifras de las anomalías, la recuperación y los mapas de cambios, y todo ello va a Anthropic, que no lo
+  tus documentos) y las cifras de las anomalías, la recuperación, los mapas de cambios y las superficies por clase, y todo ello va a Anthropic, que no lo
   usa para entrenar sus modelos ([sus condiciones](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)).
   Si se acaban los créditos de MonitorEO en Anthropic, responde **Gemini 3.8 Flash**, de Google, que con el nivel de
   pago de su API tampoco usa la conversación para mejorar sus productos ([sus condiciones](https://aistudio.google.com/docs/terms)).
@@ -406,8 +406,8 @@ Pregunta por un evento de unos años con esos años, la estación y los años co
 asistente calcula las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) (z) de cada año hasta hoy, no la media de los años
 de la sequía, y responde con el valor y la z de cada uno de esos años y de cada año posterior. La z es cuántas desviaciones
 típicas de los años de referencia está un año por encima o por debajo de su media. Un año con una z baja no prueba que hubiera
-sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Si el último año, o su
-estación, no ha terminado, un aviso lo dice: su z compara sus primeros meses con años completos, y no dice nada de una recuperación.
+sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años. Un último año que no ha
+terminado se deja fuera, con un aviso. Tampoco entra una estación que no ha terminado: sus primeros meses, frente a estaciones completas, no dicen nada de una recuperación.
 
 Sobre los resultados, la página muestra el mapa de la z de cada píxel en el **episodio más fuerte** (una racha de años o meses
 que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas, y puede ser de valores por
@@ -776,6 +776,22 @@ suelo del parque de 2006 a 2018 según CORINE?» da un diagrama de Sankey y las 
 cada ecorregión del parque» da las de cada ecorregión con su bioma y sus colores, y las de cada bioma (ver
 [Ecorregiones y biomas](#ecorregiones-y-biomas)).
 
+**El mapa de las clases.** Debajo de su gráfico, el resultado tiene el mapa de las clases, con los cortes en su leyenda y
+los colores de la tabla; también está en el informe. Enseña dónde están las hectáreas, y así puedes comprobar que son el
+agua del embalse y no las sombras de sus laderas, y si el corte es bueno. En el mapa interactivo, **Capa** enseña el color
+verdadero de las mismas imágenes, y **Consultar píxel** da el valor de la variable en un punto. Visto de lejos, el
+mapa tiene píxeles más grandes que los de las hectáreas: acércate para verlos.
+
+**Una pérdida o una recuperación, todos los años en un resultado.** Pregunta con los años y el mes o la estación: *"¿Cuántas
+hectáreas de agua perdió el embalse de La Viñuela entre 2019 y 2024, en septiembre, y se ha recuperado?"*. El asistente
+hace una sola petición con todos los años, también los intermedios, porque el mínimo puede ser uno que no has nombrado. El
+resultado tiene una tabla, un gráfico y los mapas del primer año, del mínimo y del último. Debajo de la respuesta, la página
+escribe la línea clave, que calcula MonitorEO a partir de la tabla y no el modelo: las hectáreas de esos tres años y sus
+diferencias, en hectáreas y en %. Un año con pocos datos, o incompleto, no se usa en esa línea, que dice cuántos hay.
+
+Las hectáreas dependen del corte. Para el agua libre del NDWI es 0; pide lo mismo con 0,1 y con -0,1 para ver cuánto
+cambian. Una diferencia entre dos años no es una tendencia, y no dice su causa.
+
 ### Gradientes
 
 «El NDVI de cada franja de altitud de 500 m del parque» da los estadísticos de cada franja con un gráfico, y «la
@@ -820,8 +836,7 @@ se abre con los dos periodos lado a lado: el de referencia a la izquierda de la 
 los mismos colores (los del comparado). Cada uno es la media de los valores de sus años (la métrica del resultado en la
 temporada de cada año), para que todos los años pesen lo mismo y se puedan comparar periodos con distinto número de años.
 Las temporadas que el periodo corta quedan fuera del mapa: de 2018 a 2022 hay cuatro inviernos completos (de diciembre a
-febrero), y el título del mapa dice sus fechas. Sin temporada, los años cortados quedan fuera solo de las sumas y de los
-recuentos de días.
+febrero), y el título del mapa dice sus fechas. Sin temporada, los años cortados también quedan fuera.
 **Date** tiene los dos periodos y los meses, periodos de 16 días o años de ambos. La gráfica del resultado promedia en la
 región los valores de cada mes, y el mapa los de toda la temporada: no tienen por qué dar el mismo número. En un mapa de
 la diferencia (`compare_map`), **Period** (periodo) muestra la diferencia o cada uno de sus dos periodos. Dos mapas lado
