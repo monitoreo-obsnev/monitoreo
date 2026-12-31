@@ -71,7 +71,7 @@ function setup(entry, regions, done) {
 
 // (REFERENCE: the spec whose years give the mean of each pixel on common pixels, or null)
 function seasonalRows(s, regions, step, metric, stat, scale, crs, n, done, area, reference) {
-	var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric);
+	var sbins = mo.seasonalBins(s, step), left = mo.partialStarts(s, sbins, metric, step);
 	var common = reference ? mo.commonParts(mo.withMetric(s, metric), mo.withMetric(reference, metric), step) : null;
 	mo.series(s, regions, n, metric, stat, scale, crs, sbins.map(function (b) { return [b[2], b[3]]; }),
 		function (error, rows) {
@@ -143,7 +143,7 @@ var CASES = {
 		mo.resetNotes();
 		var s = mo.withMetric(mo.spec(c.spec), c.metric), steps = mo.seriesBins(s, 'annual'), parts = {}, noted = mo.notes();
 		steps.forEach(function (st) { parts[st[0]] = 0; });
-		var common = c.common ? mo.commonOf(s, steps, steps, parts) : null;
+		var common = c.common ? mo.commonOf(s, steps, steps, parts, 'annual') : null;
 		setup(mo.entryOf(s), regions, function (error, g) {
 			if (error) return done(error);
 			mo.withNotes(noted, function () {

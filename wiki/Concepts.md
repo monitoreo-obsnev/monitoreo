@@ -515,7 +515,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   - **A season that is not over**: its SCF is the mean of the images there are, and those of autumn have less snow than
     the whole season. In the Sierra Nevada National Park, on 27 December 2026, the season 2026-27 had an SCF of 0.7 %
     (z = -3.47), with only its first 3 months. It **is not left out** of the anomalies, the recovery, the trends nor the
-    comparisons: a warning names it. End the period in the last whole season.
+    comparisons: a warning names it. End the period in the last whole season. The same with a past season that the period
+    cuts.
   - Like the other Landsat variables, a series of decades mixes Landsat 5 and 7 with 8 and 9, and between May 2012 and
     March 2013 there are no images.
 
@@ -567,6 +568,13 @@ mo.time_series({'wdpa_id': 389011}, 'SCF', 'Landsat', '1990-10-01', '2025-05-31'
     comparisons of periods (series and maps) **leave it out**. In the Sierra Nevada National Park (MODIS Terra, seasons
     from October to May since 2000-01), on 27 December 2026, the season 2026-27 gave 2.5 days and turned a trend of
     -1.36 days per year into one of -1.60.
+  - **A season that the period cuts**, though it is over: a period from 2000-10-01 to 2024-12-31 has only the first 3
+    months of the season 2024-25. It is left out in the same way, with a warning that says which day to end (or to start)
+    the period on. In the National Park of Aigüestortes i Estany de Sant Maurici (MODIS Terra, October to May) those months
+    have 33 snow cover days, against 156 of the whole season, and counted as a season they made a trend of -1.37 days per
+    year instead of -1.16 without them (-1.22 with the period up to 2025-05-31, which has the season whole). At the start, a period from 2001-01-01 has only 5 of the 8 months of 2000-01, and its trend was
+    -0.83 (p = 0.20) instead of -1.10 (p = 0.05) without that season. If the period has no whole season, a map of a
+    comparison says so: to compare only some months, give a season with those months.
   - **The first and the last year cut by the period**: without a season, an annual series from 2000-10-01 to 2025-05-31
     has 3 months of 2000 and 5 of 2025, and one that ends today has only a part of this year. A warning names those
     years, also with the SCF and the sums, but they are not left out: choose whole years, or a season.
@@ -614,6 +622,9 @@ mo.time_series({'wdpa_id': 389011}, 'SCD', 'Modis', '2022-02-01', '2022-02-28', 
   year (`['10-01', '07-31']`) counts the days from the 1 January of its spring (those before are 0 or negative) and
   belongs to the year in which it starts.
 - **Beware**:
+  - A season without its end (not over yet, or cut by the end of the period) has the day of the snow seen until then: with
+    the season from October to August, the period up to 2024-12-31 gave 2024-25 the day 364 in Aigüestortes, and 2023-24 had
+    the day 145. It is left out of the trends, the anomalies, the recovery and the comparisons, with a warning.
   - It is the day of an image: it can be up to the days between two clear images after the real melt-out (Sentinel-2,
     5; Landsat, 8 to 16; more with clouds). MODIS, with an image a day, follows it better, but with pixels of 500 m.
   - A late snowfall (May, June) delays the melt-out until that snow goes: that is what it measures.
@@ -1086,6 +1097,9 @@ region, not of a plot. They have no pixel filters.
 - **Incomplete sums**: when the data start or end inside a year (or season, or month), or it is not over yet, its sum has
   only a part of its days and looks like a dry one: a warning names it, and the trends, the comparisons of periods,
   the standardized anomalies and the recovery leave it out. With TerraClimate, which ends in December 2024, the sum of October 2024 to May 2025 has 3 of its 8 months.
+  The same with the first and the last season, month or 16 days when the period starts or ends inside them (not with one
+  image a year, nor when only the end of the month of a monthly image is missing: its value is whole): the warning
+  says which day to start or end it on.
   The [snow cover days](#scd-snow-cover-days) follow the same rule. The first and the last year that the period cuts, in
   an annual series without a season, only have a warning: choose whole years, or a season.
   In a **time series** the value stays, marked: the charts draw it as a **hollow diamond** (or a hollow bar) with a note

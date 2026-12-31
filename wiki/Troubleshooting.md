@@ -139,6 +139,10 @@ draw it as a hollow diamond (or a hollow bar) with a note, and the CSV has 1 in 
 with the other years: end the period in the last whole year, or choose a season that is over. See **Incomplete sums**
 in [Concepts](Concepts#climate-precipitation-temperature-and-water-balance).
 
+**The first or the last season is missing in the trend.** The period cuts it: one from October to May that ends on 31
+December has only its first three months, which would look like a season with little snow. It is left out of the snow cover
+days and of the sums, and the warning says which day to end (or start) the period on.
+
 **A year in the middle is a hollow diamond, or is missing in the trend.** The collection has no images in a part of that year,
 and the warning says how many (*275 of its 365 images*). See [The gaps inside a
 collection](Concepts#the-gaps-inside-a-collection).

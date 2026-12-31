@@ -1375,12 +1375,12 @@ def _seen_in_part(spec, rows, step, min_coverage, stat, regions, left_out=True, 
 	return coverage.seen_in_part(spec, rows, steps, step, min_coverage, stat, left_out, regions, scale=scale)
 
 
-def _common(spec, steps, reference, part_of):
-	"""{'common': timeseries.common_reference} of the STEPS against those of the REFERENCE, without its steps of a part of
-	their days (coverage.partial_sums), whose warning the analysis gives."""
+def _common(spec, steps, reference, part_of, step):
+	"""{'common': timeseries.common_reference} of the STEPS of STEP against those of the REFERENCE, without its steps of a part
+	of their days (coverage.partial_sums), whose warning the analysis gives."""
 	with coverage.collect(), warnings.catch_warnings():
 		warnings.simplefilter('ignore')
-		left = {a for a, _ in coverage.partial_sums(spec, reference, spec['metric'], left_out=True)}
+		left = {a for a, _ in coverage.partial_sums(spec, reference, spec['metric'], left_out=True, step=step)}
 	return {'common': timeseries.common_reference(spec, steps, [s for s in reference if s[0] not in left], part_of)}
 
 
@@ -2728,7 +2728,7 @@ def recovery_metrics(region, variable=None, sensor=None, start=None, end=None, e
 		before = [s for s in steps if s[1] <= ev.isoformat()]
 		first = recovery.reference_start(ev, reference_years, spec.get('season')).isoformat()
 		common = _common(spec, steps, before[-reference_years:] if step == 'annual' else [
-			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps})
+			s for s in before if s[0] >= first], {a: anomaly.part(dt.date.fromisoformat(a), step, wins) for a, _ in steps}, step)
 	rows, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	rows = _without(rows, left, spec, step)
 	rows, partial_steps = _seen_in_part(spec, rows, step, min_coverage, stat, regions, scale=used_scale)
@@ -2868,7 +2868,7 @@ def anomalies(region, variable=None, sensor=None, start=None, end=None, step='mo
 	if common_pixels:
 		steps = timeseries.bins(spec, step)
 		part_of = {a: anomaly.part(dt.date.fromisoformat(a), step, wins, spec.get('season')) for a, _ in steps}
-		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of)
+		common = _common(spec, steps, [s for s in steps if ref[0].isoformat() <= s[0] <= ref[1].isoformat()], part_of, step)
 	series, used_scale = timeseries.series(spec, regions, step, metric, stat, scale, progress, coverage=True, **common)
 	series = _without(series, left, spec, step)
 	series, partial_steps = _seen_in_part(spec, series, step, min_coverage, stat, regions, scale=used_scale)
@@ -4196,7 +4196,7 @@ def _common_parts(spec, reference, step):
 	"""_common of the steps of STEP of SPEC (trends.seasonal_bins) against those of the spec REFERENCE."""
 	bins, of = trends.seasonal_bins(spec, step), trends.seasonal_bins(reference, step)
 	return _common(reference, [(a, b) for _, _, a, b in bins], [(a, b) for _, _, a, b in of],
-	               {a: p for p, _, a, _ in bins + of})
+	               {a: p for p, _, a, _ in bins + of}, step)
 
 
 def _part(step, part):
@@ -4785,7 +4785,7 @@ def _whole(spec, temporal):
 		steps, step = timeseries.bins(spec, temporal), temporal
 	else:
 		step = 'annual' if season else None
-		if not composite.is_days(metric):
+		if not composite.is_days(metric) and not composite.is_melt(metric):
 			coverage.partial_sums(spec, timeseries.bins(spec, 'annual'), metric, step=step)
 			return spec
 		steps = [(a.isoformat(), b.isoformat()) for a, b in composite.spans(spec['period'], season)]
@@ -4902,6 +4902,11 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	                   interannual='count', season=season, quality=quality, **same_area(source, start, end))
 	variables.check_dates(ref, 'comparisons of periods')
 	ref, sd_spec, n_spec, oth, k_spec = (_whole(s, 'annual') for s in (ref, sd_spec, n_spec, oth, k_spec))
+	whole = len(composite.windows(ref['period'], ref.get('season')))
+	least = max(anomaly.MIN_YEARS, trends.DETREND_MIN_YEARS if detrend else 0)
+	if whole < least:  # without the seasons cut: the map would have no pixel
+		raise ValueError(f"z needs a reference period of at least {least} whole {'seasons' if ref.get('season') else 'years'}, "
+		                 f'and {start} to {end} has {whole}: choose a longer one')
 	regions = areas.region(region)
 	native = float(variables.native_scale(ref))
 	geom = regions.geometry()
@@ -4910,7 +4915,7 @@ def _z_comparison(region, variable, sensor, start, end, other_start, other_end, 
 	n = variables.image(n_spec, geom, res or native)
 	b = variables.image(oth, geom, res or native)
 	k = variables.image(k_spec, geom, res or native)
-	left = _compared_gaps((ref, oth), geom, 'annual', max(anomaly.MIN_YEARS, trends.DETREND_MIN_YEARS if detrend else 0))
+	left = _compared_gaps((ref, oth), geom, 'annual', least)
 	ref = dict(ref, gap_years=left)  # for _z_star
 	years = composite.windows(ref['period'], ref.get('season'))  # at most the years of the reference
 	if detrend:  # the years of each period, from their line (trends.yearly_collection: the same values as image)
