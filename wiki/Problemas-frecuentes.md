@@ -360,7 +360,8 @@ entorno de conda (`conda install -c conda-forge gdal`).
 
 **"PROJ: proj_create_from_database: Open of .../share/proj failed" (o "Cannot find proj.db") al escribir un GeoTIFF.**
 PROJ no encuentra sus datos. Hasta el paquete 0.3.170 pasaba si el entorno de conda no estaba activado (su `monitoreo`
-llamado por la ruta completa, como en las tareas programadas): actualiza el paquete o activa el entorno. Si sigue
+llamado por la ruta completa, como en las tareas programadas): actualiza el paquete o activa el entorno. Hasta el
+0.3.173, también en un venv creado con el Python de conda y `--system-site-packages`: actualízalo también. Si sigue
 pasando, la variable `PROJ_DATA` o `PROJ_LIB` de tu sistema apunta a otro PROJ, y MonitorEO la respeta: quítala.
 
 **"No executable file at .../envs/monitoreo/bin/monitoreo" en Claude Desktop, o "No module named 'monitoreo.cli'" en sus
@@ -512,6 +513,10 @@ UTF-8 (`Sys.getlocale()`). R 4.2 o posterior en Windows y RStudio usan UTF-8; en
 
 **El plugin no aparece tras instalar el zip.** Actívalo en **Complementos > Administrar e instalar complementos >
 Instalados**. Si da un error al cargar, desinstálalo, reinicia QGIS e instala el zip de nuevo.
+
+**"La gráfica de este resultado necesita matplotlib, que este QGIS no tiene."** El QGIS de conda-forge viene sin
+matplotlib. El plugin dibuja él mismo las series y las anomalías; los demás resultados tienen su tabla y su CSV. Para
+tener todas las gráficas, cierra QGIS e instálalo en el entorno de QGIS: `conda install -c conda-forge matplotlib-base`.
 
 **La capa se añade pero no se ve.** Comprueba que el mapa está centrado en la región (el plugin lo hace al añadirla)
 y que la capa está encendida en el panel de capas. Una región de más de 4 millones de píxeles no se calcula: un

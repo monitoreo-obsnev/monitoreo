@@ -48,12 +48,51 @@ def test_only_in_an_environment_of_conda(tmp_path):
 	"""monitoreo sets them when it is imported, only where the Python is that of an environment of conda: with that of
 	the system, a rasterio or a pyproj of pip would read the proj.db of another version of PROJ."""
 	proj, _ = _data(tmp_path, 'share')
-	code = (f"import os, sys; sys.prefix = {str(tmp_path)!r}; import monitoreo; "
+	code = (f"import os, sys; sys.prefix = sys.base_prefix = {str(tmp_path)!r}; import monitoreo; "
 	        "print([os.environ.get(k) for k in ('PROJ_DATA', 'GDAL_DATA')])")
 	assert _run(code) == '[None, None]'
 	(tmp_path / 'conda-meta').mkdir()
 	assert _run(code) == str([proj, str(tmp_path / 'share' / 'gdal')])
 	assert _run(code, PROJ_DATA='/mine', GDAL_DATA='/mine too') == "['/mine', '/mine too']"
+
+
+def test_in_a_venv_made_from_the_python_of_conda(tmp_path):
+	"""A venv has no conda-meta: the data are those of its base, if the GDAL that it uses is that of the base. With a GDAL
+	of its own, or without any, nothing is set."""
+	base, venv, own = tmp_path / 'conda', tmp_path / 'venv', tmp_path / 'venv' / 'own'
+	proj, gdal = _data(base, 'share')
+	for folder in (base / 'site', own):
+		(folder / 'osgeo').mkdir(parents=True)
+		(folder / 'osgeo' / '__init__.py').write_text('')
+	code = (f"import os, sys; sys.prefix, sys.base_prefix = {str(venv)!r}, {str(base)!r}; sys.path.insert(0, %r); "
+	        "import monitoreo; print([os.environ.get(k) for k in ('PROJ_DATA', 'GDAL_DATA')])")
+	seen, its_own = code % str(base / 'site'), code % str(own)
+	assert _run(seen) == '[None, None]'  # a base that is not of conda
+	(base / 'conda-meta').mkdir()
+	assert _run(seen) == str([proj, gdal])
+	assert _run(its_own) == '[None, None]'
+	inner = base / 'envs' / 'venv'  # a venv in a folder of conda
+	(inner / 'own' / 'osgeo').mkdir(parents=True)
+	(inner / 'own' / 'osgeo' / '__init__.py').write_text('')
+	assert _run((code % str(inner / 'own')).replace(repr(str(venv)), repr(str(inner)))) == '[None, None]'
+	assert _run((code % str(base / 'site')).replace(repr(str(venv)), repr(str(inner)))) == str([proj, gdal])
+	stub = seen.replace('import monitoreo;', "import types; sys.modules['osgeo'] = types.ModuleType('osgeo'); import monitoreo;")
+	assert _run(stub) == '[None, None]'
+	assert _run(seen, PROJ_DATA='/mine', GDAL_DATA='/mine too') == "['/mine', '/mine too']"
+
+
+@pytest.mark.skipif(not CONDA, reason='needs the GDAL of an environment of conda')
+def test_gdal_writes_a_geotiff_in_a_venv_of_conda(tmp_path):
+	"""The same error in a venv made with --system-site-packages from the Python of conda."""
+	pytest.importorskip('osgeo')
+	subprocess.run([sys.executable, '-m', 'venv', '--system-site-packages', '--without-pip', str(tmp_path / 'venv')],
+	               check=True)
+	python = tmp_path / 'venv' / ('Scripts' if os.name == 'nt' else 'bin') / ('python.exe' if os.name == 'nt' else 'python')
+	environ = {k: v for k, v in os.environ.items() if k not in DATA}
+	run = subprocess.run([str(python), '-c', "import monitoreo; from monitoreo import areas; "
+	                      "print(areas.srs_of('EPSG:25830').GetName())"], env={**environ, 'PYTHONPATH': SRC},
+	                     capture_output=True, text=True)
+	assert run.stdout.strip() == 'ETRS89 / UTM zone 30N', run.stderr
 
 
 @pytest.mark.skipif(not CONDA, reason='needs the GDAL of an environment of conda')

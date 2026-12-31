@@ -33,8 +33,10 @@ from qgis.gui import QgsMapCanvas, QgsMessageBar  # noqa: E402
 from qgis.PyQt.QtWidgets import QLabel, QMainWindow, QPushButton  # noqa: E402
 
 gdal.UseExceptions()
+from qgis_prefix import set_prefix  # noqa: E402
+
 app = QgsApplication([], True)
-QgsApplication.setPrefixPath(os.path.join(APP, 'Contents', 'MacOS'), True)
+set_prefix(QgsApplication, APP)
 if os.path.isdir(os.path.join(APP, 'Contents', 'PlugIns', 'qgis')):
 	QgsApplication.setPluginPath(os.path.join(APP, 'Contents', 'PlugIns', 'qgis'))
 app.initQgis()
