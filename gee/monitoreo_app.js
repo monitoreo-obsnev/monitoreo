@@ -22572,8 +22572,8 @@ var MonitorEO = (function () {
 	// cuts its season, month or 16 days: wholeStart, wholeEnd): a sum is
 	// lower than that of a whole step, and the snow cover days come only from that part. A warning
 	// names them, noted for the results panel (LEFT_OUT: they are left out of the anomalies, the recovery, the trends and
-	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF has only the warning. With STEP 'annual' and no season, a warning also names
-	// the years that the period cuts or that are not over (cutYears), in the answer in every metric. Nothing for the data by
+	// the comparisons), and the snow melt-out day of a season without its end. The mean of the SCF of a month or 16 days has only the warning. With STEP 'annual',
+	// the years or seasons that the period cuts or that are not over (cutYears) are in the answer in every metric. Nothing for the data by
 	// their ID, whose dates it does not have
 	// NAMED: a list that gets every step that a warning names, whose points the charts draw hollow (partial)
 	function partialSums(s, steps, metric, leftOut, today, step, named) {

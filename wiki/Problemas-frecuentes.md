@@ -147,7 +147,7 @@ los de un año. Acaba el periodo el 31 de diciembre, o da una temporada con los 
 
 **La primera o la última temporada falta en la tendencia.** La corta el periodo: una de octubre a mayo que acaba el 31 de
 diciembre solo tiene sus tres primeros meses, que parecerían una temporada con poca nieve. Se deja fuera en todas las
-métricas, también en las medias (NDVI, temperatura, SCF) si le faltan 5 días o más, y el aviso dice en qué día acabar (o empezar) el
+métricas, también en las medias (NDVI, temperatura, SCF) si le faltan 5 días o más, o una imagen de un producto mensual, y el aviso dice en qué día acabar (o empezar) el
 periodo. Ver **Temporadas incompletas** en [Conceptos](Conceptos#temporadas-incompletas).
 
 **Un año de en medio sale como un rombo hueco, o falta en la tendencia.** La colección no tiene imágenes en una parte de ese

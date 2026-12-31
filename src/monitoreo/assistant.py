@@ -1011,10 +1011,10 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	"""(FIRST, LAST) day of a period without the seasons that it cuts, for the mean of its years (period_statistic): from
 	2018 to 2022, the winter (December to February) of 2017-18 has only January and February, and that of 2022-23 only
 	December, and each would weigh as a whole winter (or add less in a sum). Without a SEASON, the years cut are left
-	out too, as in the results (coverage.cut_years); a METRIC that does not add up (animation.TOTALS) keeps a year, or a season, without fewer
+	out too, as in the results (coverage.cut_years); a METRIC that does not add up (animation.TOTALS) keeps a year without fewer
 	than coverage.CUT_DAYS days. The years that have not ended are cut too. The period as it is, if it has no complete one."""
 	from . import animation
-	few = dt.timedelta(days=0 if composite.is_melt(metric) or str(metric).strip().lower() in animation.TOTALS else coverage.CUT_DAYS - 1)
+	few = dt.timedelta(days=0 if season or str(metric).strip().lower() in animation.TOTALS else coverage.CUT_DAYS - 1)
 	today = today or dt.date.today()
 	start, end = dt.date.fromisoformat(first[:10]), dt.date.fromisoformat(last[:10])
 	wide = (dt.date(start.year - 1, 1, 1), dt.date(end.year + 1, 12, 31))
@@ -1023,6 +1023,20 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	if not whole or len(whole) == len(composite.windows((start, end), season)):  # none complete, or none cut
 		return first, last
 	return max(whole[0][0], start).isoformat(), min(whole[-1][1], end).isoformat()
+
+
+def whole_years(args, first, last, metric):
+	"""(FIRST, LAST) day of a period of ARGS without the years or seasons that its result leaves out by years in METRIC
+	(coverage.whole_period), so that its map has the same as its table: also the images by month and the short seasons;
+	complete_years if the variable has no known dates."""
+	try:
+		spec = services.make_spec(**{k: args[k] for k in ('variable', 'sensor', 'season', 'quality') + SOURCE
+		                             if args.get(k) is not None}, start=first, end=last, metric=metric)
+		with coverage.collect(), warnings.catch_warnings():  # its warnings are already those of the result
+			warnings.simplefilter('ignore')
+			return tuple(coverage.whole_period(spec, timeseries.bins(spec, 'annual'), 'annual'))
+	except (ValueError, KeyError, TypeError):
+		return complete_years(first, last, args.get('season'), metric)
 
 
 def _year_before(last):
@@ -3393,7 +3407,7 @@ class Assistant:
 			tool, args = 'trend_map', trend_map_args(a)
 		elif item['tool'] == 'compare_series' and period_steps(a):
 			args.update(period_statistic('compare_series', a))
-			first, last = complete_years(a['other_start'], a['other_end'], a.get('season'), args['metric'])
+			first, last = whole_years(a, a['other_start'], a['other_end'], args['metric'])
 			args.update(start=first, end=last)
 		elif item['tool'] == 'anomalies':  # the z of its strongest episode on each pixel; the others, in the list of its steps
 			item['steps'] = episode_steps(item['result'], a)
@@ -3481,7 +3495,7 @@ class Assistant:
 					if step.get('whole'):  # a period of a comparison, with the season of the result, as its map
 						args.update(period_statistic(item['tool'], a), **({'season': a['season']} if a.get('season') else {}))
 						if item['tool'] == 'compare_series':
-							first, last = complete_years(step['start'], step['end'], a.get('season'), args['metric'])
+							first, last = whole_years(a, step['start'], step['end'], args['metric'])
 							args.update(start=first, end=last)
 					elif item['tool'] in ('compare_series', 'time_series'):  # the default metric of those tools
 						args.update(metric=metric_of(a, 'mean'))
