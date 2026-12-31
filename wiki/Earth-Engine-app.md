@@ -47,7 +47,10 @@ From top to bottom:
   the IGN, by name or code of the INE, with the credit of its data under the region), the **Ecoregion** of RESOLVE 2017, the **Biome** or the **Island** where you click on
   the map, a **Sea or ocean (IHO)** (see below), the **Map view** or a **Drawn polygon** (one
   click per vertex and double-click to close it). Below, its area is shown; while a search or the region is loading,
-  it says so there (*Searching…*, *Loading the region…*), and the results beside the map stay as they are. The map
+  it says so there (*Searching…*, *Loading the region…*), and the results beside the map stay as they are. Until
+  the area of the region chosen appears, the buttons compute nothing and say so (*The region chosen is still loading,
+  and nothing was computed…*): press them again then. A
+  computation that is running when the region changes stops, and says so. The map
   frames the region when it is loaded, and again when the results open or close beside it (the map gets narrower or
   wider), unless you moved or zoomed the map in the meantime. A whole biome spans continents, so
   **Biome** keeps its part in the map view (*Click on the map over the biome: its part in the map view (a whole biome
