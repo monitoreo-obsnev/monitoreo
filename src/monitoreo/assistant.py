@@ -59,7 +59,7 @@ import warnings
 import webbrowser
 import zipfile
 
-from . import __released__, __version__, _gdal_data, about, areas, catalog, composite, countries, documents, engine
+from . import __released__, __version__, _gdal_data, about, anomalies, areas, catalog, composite, countries, documents, engine
 from . import logs, manual, report, coverage, report_es, services, timeseries, warnings_es
 from .variable import bands_of, check_rgb, pin_where
 from .publish import MONTHS, MONTHS_ES, STEPS_ES, _stat_es as stat_es, significant_text, stretch_text_es
@@ -304,7 +304,7 @@ PAGE_NAMES_ES = {
 	'Upload study area': 'Subir zona de estudio', 'Upload documents': 'Subir documentos',
 	'Create report': 'Crear informe', 'New request': 'Nueva petición', 'Send': 'Enviar', 'Stop': 'Parar',
 	'Use my Google account': 'Usar mi cuenta de Google', 'Another project…': 'Otro proyecto…',
-	'Map': 'Mapa', 'Date': 'Fecha', 'Period': 'Periodo', 'Base map': 'Mapa base', 'Opacity': 'Opacidad',
+	'Map': 'Mapa', 'Date': 'Fecha', 'Period': 'Periodo', 'Episode': 'Episodio', 'Base map': 'Mapa base', 'Opacity': 'Opacidad',
 	'Colours': 'Colores', 'Layer': 'Capa', 'Index': 'Índice', 'True colour (RGB)': 'Color verdadero (RGB)',
 	'Both': 'Ambos', 'Compare with': 'Comparar con', 'Query pixel': 'Consultar píxel',
 	'Keep the series as a result': 'Guardar la serie como resultado',
@@ -433,7 +433,7 @@ another index in the snow season, or asks for it: it also removes the patches of
 the NDSI, SCF, SCD or SMOD, MODIS, nor what measures water.
 - Long series of Landsat: Landsat 5 and 7 are harmonized with 8 and 9 by default (functions fitted by MonitorEO on Collection 2), so that the change of sensor in 2013 is not a trend; "harmonize": false only if the user asks for it. A period between 2012-05-05 and 2013-03-18 needs "landsat7": "gap" (Landsat 7 with its stripes); "fill" adds it to any step with few images. Anomalies, trends, comparisons and recovery leave out the steps that see little of the region (partial_steps): say which. If the images may be few (Landsat 5 in the 1990s, a short season), image_count tells the valid observations of each step.
 - Recovery after a disturbance (a fire, a frost, an avalanche): recovery_metrics, with the date of the event, a monthly series that starts at least 3 years before it and, better, the affected area and a control area as two features of the region: severity, DIT, RRT (recovery time), RET and the share recovered. Without a control area, ring true (the region: the affected area) builds a ring around it matched by elevation and aspect; time_series takes ring too. Say which other fires its warnings left out. A map of the recovery time: recovery_map, with a season (e.g. the summer) over a small area.
-- An unusual year or month (drought): anomalies (z and episodes); its map: compare_map with z true.
+- A drought, a heat wave, an unusual year or month, or its recovery: anomalies (z), step "annual" with the season, to today: each year, never the mean of the named years; a map of one: compare_map with z true.
 - Burn severity over a large region: with perimeter, seed [lon, lat] (a point in the fire) or largest true keeps only the patch of the fire; offset_region (unburned land near the fire, of the same vegetation) subtracts its median dNBR, the change that is not the fire (the drying of pastures and heath).
 - Snow cover frequency (how often there is snow: % of the clear observations with snow): variable "SCF", sensor \
 "Landsat" (30 m, since 1984), "Sentinel-2" (20 m, every 5 days, since 2017) or "Modis" (500 m, daily, since 2000), \
@@ -529,8 +529,8 @@ that between the years ("mean"). Statistics: mean, median, min, max, std, cv \
 (coefficient of variation: 100 × std / mean) and pN (percentile N, e.g. p90), of the images of each pixel (metric), \
 between the years (interannual: e.g. the changes of the annual precipitation, temporal "annual", metric "sum", \
 interannual "cv") or over the region (stat of time_series, stats of region_stats); \
-stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in % and only means \
-something for positive variables with a true zero, not around 0 (°C): say so. Trend over the \
+stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in %, only \
+for positive variables with a true zero (not °C): say so. Trend over the \
 years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
 "hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation of the yearly values; \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
@@ -569,11 +569,10 @@ layouts of QGIS. {wiki}QGIS-plugin
 - Results viewer: publish reports on a website for anyone to see (only its administrators). {wiki}Results-viewer
 
 Guide of sensors:
-- Sentinel-2: pixel of 10-20 m, an image every 5 days or so, since 2017. For small areas or areas with detail \
+- Sentinel-2: pixel of 10-20 m, an image every 5 days or so, since 2017. For small areas or detail \
 (plots, edges, ponds) and recent periods. It has no data before 2017: for a period that starts before, propose \
 Landsat, or Sentinel-2 only since 2017.
-- Landsat: pixel of 30 m, an image every 8-16 days, since 1984. For long series and trends of decades. Between May \
-2012 and March 2013 there are no Landsat images in the catalog.
+- Landsat: pixel of 30 m, an image every 8-16 days, since 1984. For long series and trends of decades.
 - MODIS: pixel of 250-1000 m, daily images or composites of 8-16 days, since 2000. For big regions, seasonality and \
 the variables that only MODIS gives (evapotranspiration, LAI, aerosols).
 - Climate (ERA5-Land, TerraClimate, CHIRPS, SPEIbase, WorldClim): models and interpolations, not images: pixels of 1 \
@@ -646,6 +645,14 @@ the snow cover days of Landsat are uncertain in seasons with few images.
 - When the user asks whether something rises or falls and a trend of it is computed, name its result («result 1»): \
 the page writes its slope and its p-value under your answer, so never say that they cannot be known. The same with a \
 comparison of two periods of its series: the page writes the mean of each period and their difference.
+- How much a drought, a heat wave or another event of some named years affected the vegetation, the water or the snow, \
+and whether it recovered («the drought of 2022-2023, compared with 2001-2020»): anomalies with step "annual", the season \
+asked for, reference the years to compare with, and an end of today, so that the years after are there too. Never \
+compare_series, nor compare_map over those years together, for it: the mean of a year above the usual and one below it is \
+the usual, and hides the event. Answer with the value and the z of each year named, and of each one after it, one by one: do not \
+average them, nor say that the event caused them. A |z| under the threshold is within the usual variation between years. \
+Whether those years were dry, and when, is another computation: offer the SPEI or the precipitation. After a fire, a frost \
+or an avalanche, with its date: recovery_metrics.
 - When did each place change («the year of the greatest fall», «when was each stand felled or burned», «a map of the \
 year of the change»): breaks_map (LandTrendr), with the metric of each year in a season (e.g. the summer), over 15 \
 years or more (Landsat; 6 at least) and a region of at most some hundreds of km². It is not a map of the trend, nor of \
@@ -1498,8 +1505,13 @@ FIGURES = (" Under your answer, the page writes the key figures of this trend (S
            'number of the result; do not write figures yourself.')
 # the same of a comparison of two periods (compare_series)
 COMPARISON_FIGURES = (' Under your answer, the page writes the key figures of this comparison (the mean of each period, their '
-                      'difference and the years of each): if the user asks how much it changed, refer them to those figures '
+                      'difference, the years of each and, of a period of few years, the value of each one): if the user asks how much it changed, refer them to those figures '
                       'and to the number of the result; do not write figures yourself.')
+# and of one whose compared period is short: the mean of an event of some years (a drought) hides them
+FEW_YEARS = 5  # years of a period of a comparison whose values are written one by one, with the deviation of the reference
+SHORT_PERIOD = (' It is the mean of a few years: if the user asked about a drought, a heat wave, another event or a '
+                'recovery, it can hide a year above the usual and one below it: compute the anomalies of each year too '
+                '(anomalies, step "annual", the same season and reference, up to today) and answer with them.')
 MAX_FIGURES = 4  # rows of a trend table (regions, parts of the year) whose figures are written under the answer
 
 
@@ -1582,12 +1594,23 @@ def key_figures(item, lang='en'):
 NO_PERCENT = re.compile(r'°C|°F|%|percent|day of (the )?year|\bdoy\b|°$|\bdeg|celsius|fahrenheit', re.I)
 
 
+def short_period(args, first, last):
+	"""Whether the period of ARGS from its argument FIRST to LAST has FEW_YEARS years or fewer."""
+	try:
+		return int(str(args[last])[:4]) - int(str(args[first])[:4]) < FEW_YEARS
+	except (KeyError, ValueError):
+		return False
+
+
 def comparison_figures(item, lang='en'):
 	"""The key line of the comparison of periods ITEM (compare_series), written by the program from its table, in LANG ('en'
 	or 'es'): «0.460 (2017-2020, 4 years) to 0.383 (2021-2025, 5 years), difference -0.077 (-16.7 %)»; with several rows
 	(regions, or parts of the year), each one with its name or, when they are more than MAX_FIGURES, how many rise and how
 	many fall and the largest change of each sign. The percentage, only of a positive reference in a unit with a true zero
-	(NO_PERCENT). None without a row with values in both periods."""
+	(NO_PERCENT). When the compared period has FEW_YEARS years or fewer, also the standard deviation between the years of the
+	reference and the value of each year of the short periods, which their mean can hide: «0.568 (2001-2020, 20 years,
+	standard deviation 0.026) to 0.566 (2022-2023, 2 years: 2022 0.598, 2023 0.534)». None without a row with values in
+	both periods."""
 	result, args = item.get('result'), item.get('args') or {}
 	if not isinstance(result, dict):
 		return None
@@ -1614,6 +1637,22 @@ def comparison_figures(item, lang='en'):
 	def decimals_of(r):  # three figures of the values and two of their difference
 		big, change = max(abs(r['reference']), abs(r['other'])), abs(r['difference'])
 		return min(6, max([0, *(n - 1 - math.floor(math.log10(v)) for v, n in ((big, 3), (change, 2)) if v > 0)]))
+	few = {k: short_period(args, a, b) for k, a, b in (('reference', 'start', 'end'), ('other', 'other_start', 'other_end'))}
+	each = [r for k in ('rows', 'each_year') for r in (result.get(k) or []) if isinstance(r, dict)]
+
+	def values(r, period, decimals):  # those of each year of a short period, if there are several
+		found = sorted((x['year'], x['value']) for x in each if x.get('period') == period and x.get('region') == r.get('region')
+		               and x.get('part', r.get('part')) == r.get('part') and x.get('year') is not None
+		               and isinstance(x.get('value'), (int, float)) and math.isfinite(x['value']))
+		return ': ' + ', '.join(f'{year} {number(v, decimals)}' for year, v in found) if len(found) > 1 else ''
+
+	def deviation(r, decimals):  # of the values of the years of the reference, with two figures at least
+		sd = r.get('std_reference')
+		if not few['other'] or not isinstance(sd, (int, float)) or not math.isfinite(sd) or sd <= 0 or \
+				(r.get('n_reference') or 0) < anomalies.MIN_YEARS:
+			return ''
+		text = number(sd, min(6, max(decimals, 1 - math.floor(math.log10(sd)))))
+		return f", {'desviación típica' if es else 'standard deviation'} {text}"
 	shared = max(map(decimals_of, rows)) if len(rows) <= MAX_FIGURES else None  # the rows written together have the same
 
 	def one(r):
@@ -1624,7 +1663,9 @@ def comparison_figures(item, lang='en'):
 			count = r.get(k)
 			word = ('año' if es else 'year') + ('' if count == 1 else 's')
 			return f', {count} {word}' if count else ''
-		text = (f"{a} ({spans[0]}{n('n_reference')}) {'a' if es else 'to'} {b} ({spans[1]}{n('n_other')}), "
+		first = n('n_reference') + deviation(r, decimals) + (values(r, 'reference', decimals) if few['other'] and few['reference'] else '')
+		second = n('n_other') + (values(r, 'other', decimals) if few['other'] else '')
+		text = (f"{a} ({spans[0]}{first}) {'a' if es else 'to'} {b} ({spans[1]}{second}), "
 		        f"{'diferencia' if es else 'difference'} {number(r['difference'], decimals, '+')}{' ' + unit if unit else ''}")
 		if percent and r['reference'] > 0:
 			text += f" ({number(100 * r['difference'] / r['reference'], 1, '+')} %)"
@@ -1708,6 +1749,111 @@ def told(n, title):
 	return (f'Result {n}: «{title}», computed in Google Earth Engine, is shown to the user with its table, its chart '
 	        'or its map (in ‹Results›, on the right) and goes to their report. Its values, which you may give when the '
 	        'user asks for them (rule 2 still holds: do not interpret them):\n')
+
+
+# what the model does not get of a result of TOLD: its references, manual and files (in its card), and its warnings and
+# partial steps, which it gets in words (warnings_text, partial_text)
+NOT_TOLD = ('title', 'references', 'credits', 'manual', 'readme', 'parameters', 'csv', 'episodes_csv', 'chart', 'file',
+            'yearly', 'url', 'thumbnail', 'episode_maps', 'colours', 'warnings', 'partial_steps', 'partial_steps_total')
+TOLD_COLUMNS = ('date', 'value', 'z', 'p_value', 'coverage')  # of each step of the anomalies
+
+
+def _rounded(x, digits=6):
+	"""X (a value of a JSON) with its numbers of DIGITS figures, and null where they are not finite."""
+	if isinstance(x, dict):
+		return {k: _rounded(v, digits) for k, v in x.items()}
+	if isinstance(x, (list, tuple)):
+		return [_rounded(v, digits) for v in x]
+	if isinstance(x, float):
+		return float(f'{x:.{digits}g}') if math.isfinite(x) else None
+	return x
+
+
+def told_values(tool, result, limit):
+	"""The values of a RESULT of TOLD for the model, in LIMIT characters: without what it does not need (NOT_TOLD), whose
+	3,000 characters of references came before the rows and left the last years of the anomalies out («the table was
+	cut», daily check of 2026-12-31). Of the anomalies, first their steps, from the latest one, a line each with
+	TOLD_COLUMNS; if they do not fit, the oldest are left out, and it says so."""
+	dump = lambda x: json.dumps(_rounded(x), ensure_ascii=False, separators=(',', ':'), default=str)  # noqa: E731
+	rest = {k: v for k, v in result.items() if k not in NOT_TOLD and v is not None}
+	rows = rest.get('rows')
+	if tool != 'anomalies' or not isinstance(rows, list) or not all(isinstance(r, dict) and r.get('date') for r in rows):
+		text, cut = dump(rest), ' [cut here: the rest is in the table of the result]'
+		return text if len(text) <= limit else text[:max(0, limit - len(cut))] + cut
+	del rest['rows']
+	names = list(dict.fromkeys(r.get('region') for r in rows))
+	columns = (('region',) if len(names) > 1 else ()) + TOLD_COLUMNS
+	if rest.get('step') == 'annual':  # one reference for all the years of a region
+		keys = ('reference_mean', 'reference_std', 'reference_n')
+		rest['reference_values'] = {str(r.get('region')): {k: r.get(k) for k in keys} for r in rows}
+	if isinstance(rest.get('episodes'), list):
+		rest['episodes'] = report.latest_first(rest['episodes'], 'start')
+	end = '\nThe rest of the result: '
+	for key in ('summary', 'reference_values', 'episodes'):  # many regions or episodes: they leave room for the steps
+		if len(dump(rest)) > limit // 3 and rest.get(key):
+			kept = list(rest[key]) if key == 'episodes' else []
+			while kept and len(dump({**rest, key: kept})) > limit // 3:
+				kept = kept[:len(kept) // 2]
+			rest[key] = kept or 'too long: in the table of the result'
+			if kept:
+				rest['episodes_note'] = f'the latest {len(kept)} of {len(result[key])}: the others, in the table'
+	tail = end + dump(rest)
+	head = f"Its steps, the latest first ({', '.join(columns)}):\n"
+	lines = [dump([str(r[k])[:10] if k == 'date' else _rounded(r.get(k), 4) for k in columns]) for r in report.latest_first(rows)]
+	note = (' The oldest {} steps do not fit here, from {} back: you do not have them, so say that they are in the table '
+	        'of the result.')
+	room, shown = limit - len(head) - len(tail) - len(note) - 20, 0
+	while shown < len(lines) and len(lines[shown]) + 1 <= room:
+		room -= len(lines[shown]) + 1
+		shown += 1
+	missing = report.latest_first(rows)[shown:]
+	return head + '\n'.join(lines[:shown]) + (
+		note.format(len(missing), str(missing[0]['date'])[:10]) if missing else '') + tail
+
+
+def episode_steps(result, args):
+	"""The maps of the episodes of the anomalies RESULT of ARGS, the strongest first (anomalies.strongest_first), for the
+	page: [{'key', 'label', 'episode': the arguments of compare_map (z)}]; [] without an episode that has one."""
+	episodes, given = (result.get(k) if isinstance(result, dict) else None for k in ('episodes', 'episode_maps'))
+	if not isinstance(episodes, list) or not isinstance(given, list) or len(episodes) != len(given):
+		return []
+	several = len({e.get('region') for e in episodes}) > 1 or len(result.get('summary') or {}) > 1
+	out = []
+	for i in anomalies.strongest_first(episodes):
+		e, m = episodes[i], (given[i] or {}).get('map')
+		if not m:
+			continue
+		first, last, season = m['other_start'], m['other_end'], m.get('season')
+		if season and (args.get('step') or 'monthly') != 'annual':  # the days of the episode, of one year
+			first, last = f'{first[:4]}-{season[0]}', f'{last[:4]}-{season[1]}'
+		where = f", {e['region']}" if several else ''
+		out.append({'key': f'episode:{i}', 'label': f"Episode {report.period_text(first, last)} (z {e['peak']:+.2f}{where})",
+		            'start': first, 'end': last, 'episode': m})
+	return out
+
+
+# what the model gets with the values of the anomalies: it said only that the years of the drought were in the table
+YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a heat wave) affected, or whether it recovered, '
+               'write in your answer the value and the z of each of those years and of each later one, one by one: they are '
+               'figures that you have, not an interpretation; do not only say that they are in the table.')
+
+
+def episodes_text(steps):
+	"""What the model gets of the maps of the episodes STEPS (episode_steps) of the anomalies, that the page makes after
+	them."""
+	if not steps:
+		return ' The page has no map of this result.'
+	return (f" If Earth Engine can make it, the page also shows the map of the z of each pixel in its strongest episode, "
+	        f"«{steps[0]['label']}», over the results, which may not be of the years the user asks for"
+	        + ('; the list ‹Episode› has those of the others' if len(steps) > 1 else '') + '.')
+
+
+def no_episode_map(result):
+	"""Why the anomalies RESULT have no map (episode_steps), for their card."""
+	if result.get('episodes'):
+		return ('This result has no map: that of an episode needs 3 reference years, and an episode within one year.')
+	at = f" with |z| ≥ {report._num(result['threshold'])}" if result.get('threshold') else ''
+	return f'This result has no map: it has no episode (no step{at}).'
 
 
 def recovery_reading(result, limit=4000):
@@ -2915,15 +3061,23 @@ class Assistant:
 		if name in TOLD:  # its values too, which the model needs to answer (cut as those of ADVICE)
 			text = told(item['id'], item['title']) + (recovery_reading(result, self.advice_limit() // 2)
 			                                          if tool == 'recovery_metrics' else '')
-			self._tool_message(name, text + (texts[0] if texts else '')[:max(0, self.advice_limit() - len(text))] +
-			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
+			episodes = episode_steps(result, args) if tool == 'anomalies' else []
+			last = YEARS_ASKED + episodes_text(episodes) if tool == 'anomalies' else ''
+			self._tool_message(name, text + told_values(tool, result, max(0, self.advice_limit() - len(text) - len(last))) +
+			                   partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned) + last)
+			if episodes:  # else its card says that it has no map
+				yield {'type': 'status', 'text': 'Preparing the map of the strongest episode in Google Earth Engine…'}
+				event = await self.period_map(item)
+				yield event or {'type': 'notice', 'text': f"The map of result {item['id']} could not be prepared."}
 			return
 		if tool == 'trend_table':  # the model is told what the map shows: after it
 			async for event in self.trend_result_map(name, item, kept, part, warned):
 				yield event
 			return
 		self._tool_message(name, receipt(item['id'], item['title']) + (COMPARED if tool in COMPARISONS else '') + (
-			COMPARISON_FIGURES if key_figures(item) else '') + (
+			COMPARISON_FIGURES + (SHORT_PERIOD if short_period(args, 'other_start', 'other_end') and
+			                      str(args['other_start'])[:4] != str(args['other_end'])[:4] else '')
+			if key_figures(item) else '') + (
 			f" The perimeter of its burned area is the study area «{area}»: region {{\"layer\": \"{area}\"}} for the "
 			'analyses inside it.' if area else '') + partial_text(result) + gaps_text(tool, args, result) + warnings_text(warned))
 		if tool in PERIOD_MAP:
@@ -3053,6 +3207,9 @@ class Assistant:
 			args.update(period_statistic('compare_series', a))
 			first, last = complete_years(a['other_start'], a['other_end'], a.get('season'), args['metric'])
 			args.update(start=first, end=last)
+		elif item['tool'] == 'anomalies':  # the z of its strongest episode on each pixel; the others, in the list of its steps
+			item['steps'] = episode_steps(item['result'], a)
+			tool, args = 'compare_map', self.episode_args(item, item['steps'][0])
 		elif item['tool'] == 'region_stats':
 			args.update({k: a[k] for k in ('metric', 'temporal', 'interannual') if a.get(k) is not None})
 		else:
@@ -3070,6 +3227,16 @@ class Assistant:
 		               **{k: item[k] for k in ('fdr', 'alpha') if item.get(k)}}  # «Significant pixels only» with it
 		return self.map_event(item)
 
+	@staticmethod
+	def episode_args(item, step):
+		"""The arguments of compare_map for the map of the z of the episode STEP (see episode_steps) of the anomalies
+		ITEM: over its region, its pixels and its data."""
+		a = item['args']
+		args = {k: a[k] for k in ('region', 'variable', 'sensor', 'quality') + SOURCE if a.get(k) is not None}
+		if a.get('where'):
+			args['where'] = pin_where(a['where'], a.get('start'), a.get('end'))
+		return {**args, **{k: v for k, v in step['episode'].items() if v is not None}}
+
 	def steps_card(self, item):
 		"""What the page offers of the maps of each step of the result ITEM (see map_steps): {'main', 'steps'}; in
 		'compare', the step that the page puts at once on the left of its swipe: the reference period of compare_series,
@@ -3077,6 +3244,9 @@ class Assistant:
 		_, m = self.map_of(item['id'])
 		static = report.is_static(item['args'])  # a fixed layer has none, even with the dates that the model gave it
 		item.setdefault('steps', [] if static else map_steps(item['tool'], item['args']))
+		if item['tool'] == 'anomalies':  # its episodes: the first one is the map of the result
+			first, *others = item['steps']
+			return {'main': first['label'], 'steps': [{k: s[k] for k in ('key', 'label')} for s in others], 'steps_label': 'Episode'}
 		return {'main': main_label(m, item['args']), 'steps': [{k: s[k] for k in ('key', 'label')} for s in item['steps']],
 		        'steps_label': 'Part of the year' if m['tool'] == 'trend_map' else
 		                       'Period' if item['tool'] == 'compare_map' else 'Date',
@@ -3109,9 +3279,11 @@ class Assistant:
 				if key and not step:
 					raise ValueError('that map does not exist')
 				a = item['args']
-				difference = bool(key) and main['tool'] == 'compare_map'  # its two periods: not the colours of the difference
+				difference = bool(key) and main['tool'] == 'compare_map' and 'episode' not in step  # its two periods: not the colours of the difference
 				if not key:  # the map of the result
 					tool, args = main['tool'], dict(main['args'])
+				elif 'episode' in step:  # the z of another episode of the anomalies
+					tool, args = 'compare_map', self.episode_args(item, step)
 				elif 'part' in step:  # the trend of a part of the year
 					tool, args = 'trend_map', {**main['args'], 'step': a.get('step'), 'part': step['part']}
 				else:  # that of the variable, or of the true colour of its images (a result of rgb_map)
@@ -3141,6 +3313,9 @@ class Assistant:
 					if key != 'reference':
 						await self.step_map(rid, 'reference')
 					common = common_range(self.map_of(rid, 'reference')[1], whole=True) if key != 'reference' else None
+				elif key and 'episode' in step:  # with the colours of the strongest one: they compare
+					ends = [main['result'].get(k) for k in ('min', 'max')]
+					common = ends if None not in ends else None
 				else:
 					common = None if rgb or not key or 'part' in step else common_range(main, args.get('metric'), whole)
 				if common:  # every date with the colours of the map of the result
@@ -3261,6 +3436,8 @@ class Assistant:
 			labels, rows = table
 			card['table'] = {'labels': labels, 'rows': rows[:MAX_ROWS_SHOWN], 'more': max(0, len(rows) - MAX_ROWS_SHOWN),
 			                 'words_es': report_es.words((labels, rows[:MAX_ROWS_SHOWN]))}
+			if tool == 'anomalies' and isinstance(result, dict) and not episode_steps(result, args):
+				card['no_map'] = no_episode_map(result)
 			if tool == 'anomalies':
 				note = result.get('rows_note') if isinstance(result, dict) else None  # those that the answer has not
 				card['table']['caption'] = 'Steps, the latest first' + (f' ({note})' if note else '')

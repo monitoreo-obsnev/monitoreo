@@ -14,7 +14,8 @@ informe para imprimir o guardar en PDF.
 informe. Al modelo solo le llega un acuse de recibo ("calculado y mostrado"), sin los valores, así que no puede
 describirlos ni sacar conclusiones. Las anomalías estandarizadas, la recuperación tras una perturbación y los mapas de
 cambios (sus episodios, S95, RRT, hectáreas por año...) son la excepción: se muestran y van al informe como los demás, y
-al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay. De los pasos de una serie que solo
+al modelo le llegan también sus valores, para decir qué episodios, tiempos o años hay (de las anomalías, primero los pasos más
+recientes: si una serie larga no cabe, se quedan fuera los más antiguos y el modelo lo sabe). De los pasos de una serie que solo
 ven una parte de la región, al modelo le llegan el número de imágenes y los satélites, para que responda si un año es
 fiable sin adivinarlos. Si el resultado tiene avisos o pasos así, le llegan también los filtros de píxel que se aplicaron
 y las notas de sus datos, para que explique los huecos con ellos y no con una suposición sobre el lugar. De un mapa de tendencia se le dice qué píxeles
@@ -382,7 +383,24 @@ significativa» quiere decir que la prueba no detecta una tendencia con esos añ
 Una comparación de dos periodos tiene también su línea clave, con la media de cada periodo, su diferencia y los años de
 cada uno: *"Resultado 2: 0,460 (2018-2020, 3 años) a 0,383 (2021-2025, 5 años), diferencia -0,077 (-16,7 %)"*. El
 porcentaje es respecto al primer periodo, y no aparece en unidades sin un cero verdadero (°C, días del año). La línea
-describe el cambio; no es una prueba de su significación.
+describe el cambio; no es una prueba de su significación. Si el segundo periodo tiene 5 años o menos, la línea da también
+el valor de cada uno de sus años y la desviación típica entre los años del primero: *"0,5685 (2001-2020, 20 años, desviación
+típica 0,0258) a 0,5659 (2022-2023, 2 años: 2022 0,5982, 2023 0,5336)"*. La media de pocos años puede ocultarlos: aquí un año está por
+encima de lo habitual y el otro por debajo.
+
+### Una sequía o una ola de calor, año por año
+
+Pregunta por un evento de unos años con esos años, la estación y los años con los que comparar: *"¿Cuánto afectó la sequía de
+2022-2023 a la vegetación del Parque Nacional de Monfragüe en primavera, comparada con 2001-2020, y se ha recuperado?"*. El
+asistente calcula las [anomalías estandarizadas](Conceptos#anomalías-estandarizadas) (z) de cada año hasta hoy, no la media de los años
+de la sequía, y responde con el valor y la z de cada uno de esos años y de cada año posterior. La z es cuántas desviaciones
+típicas de los años de referencia está un año por encima o por debajo de su media. Un año con una z baja no prueba que hubiera
+sequía, ni que la sequía la causara: pide también el SPEI o la precipitación de esos años.
+
+Sobre los resultados, la página muestra el mapa de la z de cada píxel en el **episodio más fuerte** (una racha de años o meses
+que alcanzan el umbral, |z| ≥ 1,5 por defecto). Puede no ser de los años por los que preguntas: sus fechas están en la lista
+**Episode** (**Episodio**), que tiene también los demás episodios, con los mismos colores. Un año que no llega al umbral no es un episodio: pide su mapa (*"el mapa de la z
+de 2023"*). Si no hay ningún episodio, la tarjeta dice que el resultado no tiene mapa.
 
 **Fechas finales.** El asistente mantiene la fecha final que pides. Con un modelo pequeño en tu ordenador, un periodo sin
 fecha final llega hasta la última imagen de los datos, no hasta hoy.
