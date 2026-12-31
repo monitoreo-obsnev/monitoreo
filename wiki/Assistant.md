@@ -658,9 +658,10 @@ The maps served by Earth Engine are shown large at the top of the results, with 
 for (of a variable, of a trend or of the comparison of two periods) and, with each series, statistics or comparison on a
 region, the map of the variable in its period (its **median**, or the metric of the series: see below), which the assistant asks Earth Engine for when the
 result is finished. **The answer does not wait for that map**: it is prepared apart (from some seconds to a couple of minutes,
-depending on the area, the period and how busy Earth Engine is), a line of the chat says so, and the map comes by itself when it is
-ready. If it is not ready in 3 minutes, the line says so and has a button, **Try again**; the values of the result are there anyway.
-While a note over the map says **Computing the map in Google Earth Engine…**, parts of it are
+depending on the area, the period and how busy Earth Engine is), a line in the card of the result says so, and the map comes by itself when it is
+ready. If it is not ready in 3 minutes, the card and the chat say so, with a button, **Try again**. The values of the result are there
+anyway, and if the map comes later, it is shown. There is one exception: the answer waits (3 minutes at most) for the map of a trend asked for
+with only its significant pixels, or of one month, because it has to say what it shows. While a note over the map says **Computing the map in Google Earth Engine…**, parts of it are
 missing; zooming in or out asks for new ones. If the period is longer than a year, this map is that of its **last year**
 (the median of several years of images takes minutes to draw), with its colours between the percentiles 1 and 99 of its
 values over the region (or the range of the variable in the catalog, if Earth Engine cannot compute them: see [The
@@ -789,9 +790,13 @@ hectares and in %. A year with few data, or not complete, is not used in that li
 **A crop.** Ask for it with the place and the years: *"How many hectares of green rice were there each year since 2021 in Isla
 Mayor?"*. The assistant looks first for the class of the crop in the land cover maps, and measures only inside it. In Europe, CORINE
 tells apart the arable land without irrigation (211), the irrigated land (212), the rice fields (213), the vineyards (221), the fruit
-trees (222) and the olive groves (223); the other maps have only cropland as a whole. Then it looks for the months when the crop is
-green, with the hectares of each month of a recent year above an NDVI of 0.5, and compares the years in those months. The rice of Isla
+trees (222) and the olive groves (223); the other maps have only cropland as a whole. For a dense crop (rice, cereals, maize), it then looks
+for the months when it is green, with the hectares of each month of a recent year above an NDVI of 0.5, and compares the years in those months. The rice of Isla
 Mayor is green from July to September, so a mean from June to August mixes it with the flooded fields without plants of June.
+
+In olive groves, vineyards and young fruit trees, the pixel mixes the crowns with the soil or the grass between the rows, and a break of
+0.5 does not tell them apart: ask for the hectares of the class and its NDVI. The cloud models have these instructions; tell those of your
+computer, which are smaller, the class and the months (*"only in the rice fields of CORINE 2018, class 213, in August"*).
 
 The result is the **green crop in the fields of that class**, not a crop census: another crop can be growing in those fields, the
 fields outside the class are not counted, CORINE 2018 has neither the later changes nor the patches under 25 ha, and the hectares

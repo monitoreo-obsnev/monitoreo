@@ -288,12 +288,17 @@ def test_a_stop_while_the_map_is_made(ready):
 			{'id': 'x', 'function': {'name': 'trend_map', 'arguments': ARGS}}]})
 		a.call_id = 'x'
 
-		async def stopped(item):
-			raise asyncio.CancelledError
-		a.period_map = stopped
-		with pytest.raises(asyncio.CancelledError):
+		async def slow(item):
+			await asyncio.sleep(60)
+		a.period_map = slow
+
+		async def answer():
 			async for _ in a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'fdr': 0.1}}):
 				pass
+		a.task = asyncio.create_task(answer())
+		await asyncio.sleep(0.05)
+		assert a.map_tasks and await a.stop()
+		assert a.task.cancelled()
 		a.stopped()
 	asyncio.run(go())
 	tools = [m for m in a.messages if m['role'] == 'tool']

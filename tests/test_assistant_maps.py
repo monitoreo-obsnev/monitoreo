@@ -124,7 +124,8 @@ def test_a_map_of_a_minute_does_not_delay_the_answer(model, tool):
 	shown = [k for k in kinds(events) if k != 'figures']
 	assert shown == ['user', 'running', 'result', 'map_pending', 'assistant', 'done']
 	told = next(m['content'] for m in model[1][-1] if m['role'] == 'tool')
-	assert 'the page shows it by itself when it is ready' in told and 'nor compute it again' in told
+	assert 'the page shows it by itself when it is ready' in told and 'nor compute this result again' in told
+	assert 'go on with the next computation that the request needs' in told  # e.g. the years, after the months of a crop
 
 
 def test_two_series_do_not_wait_for_their_maps(model):
@@ -144,23 +145,94 @@ def test_two_series_do_not_wait_for_their_maps(model):
 
 def test_a_map_that_is_late_and_tried_again(model, monkeypatch):
 	monkeypatch.setattr(assistant, 'MAP_LIMIT', 0.1)
-	model[0][:] = ['time_series', 'Hecho.']
+	model[0][:] = ['time_series', 'Hecho.', 'No ha llegado.']
 
 	async def run():
 		a = Slow(60, 0)
 		a.start('Serie')
 		first = await until(a, 'map_failed')
-		assert a.calling == 0  # its call is not waited for any more
+		assert a.calling == 1  # Earth Engine goes on with it: a stop has to start the server again
+		a.start('¿Y el mapa?')
+		await until(a, 'done', n=2)
 		a.retry_map(1)
 		a.retry_map(1)  # pressed twice: one map
-		second = await until(a, 'map', len(first))
+		second = await until(a, 'map')
 		with pytest.raises(ValueError, match='no map'):
 			a.retry_map(7)
 		return a, first, second
 	a, first, second = asyncio.run(run())
 	late = first[-1]
 	assert late['id'] == 1 and 'was not ready in' in late['text'] and 'no estaba listo en' in late['text_es'] and 'quiet' not in late
-	assert kinds(second) == ['map_pending', 'map'] and second[-1]['asked'] is True and a.calls.count('map_layer') == 2
+	assert kinds(second)[-2:] == ['map_pending', 'map'] and second[-1]['asked'] is True and a.calls.count('map_layer') == 2
+	assert a.restarts == [0] and a.calling == 0 and kinds(second).count('map_failed') == 1  # the late one stops first
+	assert 'result 1 is taking longer' in [m for m in model[1][-1] if m['role'] == 'user'][-1]['content']  # the model knows it
+	assert not a.map_notes
+
+
+def test_a_late_map_is_shown_if_it_comes(model, monkeypatch):
+	monkeypatch.setattr(assistant, 'MAP_LIMIT', 0.1)
+	model[0][:] = ['time_series', 'Hecho.']
+
+	async def run():
+		a = Slow(0.3)
+		a.start('Serie')
+		return a, await until(a, 'map')
+	a, events = asyncio.run(run())
+	assert kinds(events)[-2:] == ['map_failed', 'map'] and a.calls.count('map_layer') == 1 and not a.map_notes
+
+
+def test_new_request_stops_a_late_map(model, monkeypatch):
+	monkeypatch.setattr(assistant, 'MAP_LIMIT', 0.1)
+	model[0][:] = ['time_series', 'Hecho.']
+
+	async def run():
+		a = Slow(60)
+		a.start('Serie')
+		await until(a, 'map_failed')
+		assert await a.stop(reset=True) is True
+		return a
+	a = asyncio.run(run())
+	assert a.restarts == [0] and kinds(a.events) == ['reset']
+
+
+def test_a_map_stopped_before_it_begins_and_a_message_meanwhile():
+	async def run():
+		a = Slow(60)
+		a.results = [{'id': 1, 'tool': 'time_series', 'args': ARGS, 'result': {}, 'title': 'x'}]
+		a.prepare_map(a.results[0])
+		stop = asyncio.create_task(a.stop(reset=False))
+		await asyncio.sleep(0)
+		with pytest.raises(ValueError, match='wait until'):
+			a.start('Hola')
+		await stop
+		return a
+	assert kinds(asyncio.run(run()).events) == ['map_pending', 'map_failed']
+
+
+def test_the_calls_of_the_maps_are_counted_and_those_of_the_page_are_not():
+	"""The real Assistant.call, with a map tried again from the page (no answer in progress)."""
+	class Session:
+		async def call_tool(self, name, args):
+			await asyncio.sleep(60)
+
+	async def run():
+		a = assistant.Assistant({**assistant.DEFAULTS, 'project': ''})
+		a.session, a.session_closed, restarts = Session(), asyncio.Event(), []
+
+		async def restart():
+			restarts.append(1)
+		a.restart_server = restart
+		page = asyncio.create_task(a.call('pixel', {}))
+		await asyncio.sleep(0.02)
+		assert a.calling == 0 and await a.stop() is False
+		a.results = [{'id': 1, 'tool': 'time_series', 'args': ARGS, 'result': {}, 'title': 'x'}]
+		a.retry_map(1)
+		await asyncio.sleep(0.02)
+		assert a.calling == 1
+		await a.stop()
+		page.cancel()
+		return a.calling, restarts
+	assert asyncio.run(run()) == (0, [1])
 
 
 def test_a_map_that_fails_says_so(model):
@@ -267,9 +339,54 @@ def test_a_trend_map_that_is_late_ends_the_wait(monkeypatch):
 
 	async def run():
 		a = Slow(60)
-		return a, await with_maps(a, a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'fdr': 0.1}}))
-	a, events = asyncio.run(run())
-	assert 'could not make the map' in a.messages[-1]['content'] and kinds(events)[-1] == 'map_failed'
+		a.results, events = [], []
+		async for e in a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'fdr': 0.1}}):
+			events.append(e)
+		calling = a.calling
+		await a.stop()
+		return a, calling
+	a, calling = asyncio.run(run())
+	assert 'still being prepared' in a.messages[-1]['content'] and calling == 1 and a.restarts == [0]
+	assert [k for k in kinds(a.events)][:2] == ['map_pending', 'map_failed'] and a.calls.count('trend_map') == 1
+
+
+def test_the_significant_pixels_that_are_late_leave_the_map_of_all(monkeypatch):
+	monkeypatch.setattr(assistant, 'MAP_LIMIT', 0.1)
+
+	async def run():
+		assistant.OURS.set(True)  # as in an answer
+		a = Slow(0, 60)
+		events = [e async for e in a.run_tool({'name': 'trend_map', 'arguments': {**ARGS, 'fdr': 0.1}})]
+		calling = a.calling
+		await a.stop()
+		return a, events, calling
+	a, events, calling = asyncio.run(run())
+	assert calling == 1 and a.restarts == [0] and not a.loose
+	assert [e['open'] for e in events if e['type'] == 'map'] == [{'key': '', 'significant': False}]
+	assert 'significant pixels could not be computed' in a.messages[-1]['content']
+
+
+@needs_node
+def test_the_line_of_a_map_in_preparation():
+	"""In its card while it is prepared; with the button, and in the chat, if it fails; it goes away with the map."""
+	code = """
+	const nodes = [], calls = [];
+	const el = (tag, attrs = {}, ...kids) => ({tag, ...attrs, kids: kids.filter(Boolean), remove() { nodes.splice(nodes.indexOf(this), 1); }});
+	const place = where => x => { x.where = where; nodes.push(x); };
+	const card = {querySelector: () => ({before: place('card')})};
+	const $ = id => id === 'chat' ? {append: place('chat')} : {querySelector: () => card};
+	const document = {querySelectorAll: () => [...nodes]};
+	""" + PAGE[PAGE.index('function clearMapWait'):PAGE.index('function classMaps(')] + """
+	const now = () => nodes.map(n => [n.where, n.kids.some(k => k.tag === 'button')]);
+	const seen = [];
+	mapWait({type: 'map_pending', id: 1, text: 'x'}); seen.push(now());
+	mapWait({type: 'map_failed', id: 1, text: 'x'}); seen.push(now());
+	mapWait({type: 'map_failed', id: 1, text: 'x', quiet: true}); seen.push(now());
+	clearMapWait(1); seen.push(now());
+	console.log(JSON.stringify(seen));"""
+	run = subprocess.run(['node', '-e', code], capture_output=True, text=True, timeout=60)
+	assert run.returncode == 0, run.stderr
+	assert json.loads(run.stdout) == [[['card', False]], [['card', True], ['chat', True]], [['card', True]], []]
 
 
 def test_the_pictures_of_the_classes_come_after_their_map(model):
@@ -330,7 +447,7 @@ def test_every_text_of_the_events_has_its_spanish(monkeypatch):
 	texts = _events()
 	assert len(texts) > 10
 	labels = [v.format(**dict.fromkeys(assistant.LABEL_KEYS + ('document',), 'NDVI')) + '…' for v in assistant.LABELS.values()]
-	labels += ['The computation «NDVI» has failed: no images', 'The request find_seas has failed: no images']
+	labels += ['That map could not be prepared: it was not ready in 3 minutes', 'The computation «NDVI» has failed: no images', 'The request find_seas has failed: no images']
 	monkeypatch.setattr(assistant, 'signed_in', lambda: False)
 	problem = assistant.Assistant({**assistant.DEFAULTS, 'project': 'mine'}).not_ready()
 	labels.append(problem[0].upper() + problem[1:] + '.')
@@ -365,7 +482,7 @@ def test_the_events_of_a_computation_and_of_a_stop_have_their_spanish(model):
 def test_the_instructions_look_for_the_class_of_a_crop():
 	from monitoreo import catalog
 	text = ' '.join(assistant.instructions(big=True).split())
-	assert '"classes": [213]' in text and 'not a crop census' in text and 'rice: [213]' in assistant.instructions()
+	assert '"classes": [213]' in text and 'not a crop census' in text and 'rice is [213]' in assistant.instructions()
 	rule = text[text.index('- A crop («'):text.index('- Three analyses of MonitorEO')]
 	with open(os.path.join(os.path.dirname(catalog.__file__), 'catalog.json'), encoding='utf-8') as f:
 		names = f.read()
