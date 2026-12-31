@@ -304,7 +304,7 @@ report: if a file or a piece of data is missing, it publishes nothing. Publishin
 replaces that report; the other language of the same `id` and its files stay.
 
 ```bash
-monitoreo serve ~/visor          # the viewer on this computer: http://127.0.0.1:8000/
+monitoreo serve ~/visor          # the viewer on this computer: http://127.0.0.1:8000/ (or: serve --site ~/visor)
 ```
 
 ### 4. Publish it on the internet

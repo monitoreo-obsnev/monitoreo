@@ -251,7 +251,8 @@ by the MRGID or the name that find_seas gives, or a list of them), {"sea_at": [l
 up), {"bbox": [west, south, east, north]}, {"point": [lon, lat], "buffer": metres} (both take a "name"), several boxes
 by their names {"boxes": {"Casa de Campo": [west, south, east, north], "Coca": [...]}} (areas to compare in one call, with
 the same pixel; affected and control of recovery_metrics are two of those names),
-{"geojson": <GeoJSON geometry, Feature or FeatureCollection>} or {"file": "<path of a vector file>"}. Official
+{"geojson": <GeoJSON geometry, Feature or FeatureCollection>} or {"file": "<path of a vector file>"} (named by the field
+"name", or "name_field"). Official
 perimeters are regions too, downloaded once: {"ems": "EMSR375"} (the observed event, e.g. the burnt area, of each area
 of interest of a rapid mapping activation of Copernicus EMS, from its grading or its last delineation; "aoi", "product"
 ("delineation" or "grading") and "monitoring" choose others), {"effis_id": 17545} (a burnt area of EFFIS, 2000 to

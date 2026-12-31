@@ -174,10 +174,27 @@ for name, (x, y) in (('park', (-3.40, 37.05)), ('buffer', (-3.30, 37.10))):
 QgsProject.instance().addMapLayer(parks)
 pick(dock.region_kind, 'layer')
 dock.layer.setLayer(parks)
-dock.name_field.setField('name')
+assert dock.name_field.currentField() == 'name'  # chosen by itself, as the files of the other tools (issue 553)
 pick(dock.variable, text='NDVI · Landsat')
 day(dock.start, '2018-01-01')
 day(dock.end, '2022-12-31')
+# a feature without a value in the field keeps its number; a layer without that field, no field
+unnamed = QgsVectorLayer('Polygon?crs=EPSG:4326&field=NAME:string&field=code:string', 'unnamed', 'memory')
+f = QgsFeature(unnamed.fields())
+f.setGeometry(QgsGeometry.fromRect(QgsRectangle(-3.4, 37.05, -3.35, 37.09)))
+f['code'] = 'a'
+unnamed.dataProvider().addFeatures([f])
+codes = QgsVectorLayer('Polygon?crs=EPSG:4326&field=code:string', 'codes', 'memory')
+QgsProject.instance().addMapLayers([unnamed, codes])
+dock.layer.setLayer(unnamed)
+assert dock.name_field.currentField() == 'NAME'
+number = str(next(unnamed.getFeatures()).id())
+assert [x['properties']['name'] for x in dock.region()['geojson']['features']] == [number]
+dock.layer.setLayer(codes)
+assert dock.name_field.currentField() == ''
+dock.layer.setLayer(parks)
+assert dock.name_field.currentField() == 'name'
+QgsProject.instance().removeMapLayers([unnamed.id(), codes.id()])
 n_layers = len(QgsProject.instance().mapLayers())
 
 # the time series: its options, the season, the filters, a condition and the land cover mask

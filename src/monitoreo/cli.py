@@ -129,7 +129,7 @@
                                                      or check the site; with nothing else, update its viewer (after
                                                      updating monitoreo) and its catalogue
     monitoreo publish --tags ID [TAG ...] [--site S]   the tags of a published report, without publishing it again
-    monitoreo serve [SITE] [--port 8000]             the viewer of results on this computer
+    monitoreo serve [SITE | --site S] [--port 8000]  the viewer of results on this computer
     monitoreo [--project P] projects                 the Google Cloud projects of your Google account (of
                                                      `earthengine authenticate`) registered in Earth Engine, for
                                                      --project (P: one more to check)
@@ -140,7 +140,9 @@
                                                      the browser), with the language model of MonitorEO, GLM (Z.ai) or
                                                      one of Ollama and the MCP server, at the last version of GitHub
 
-The region is a JSON dictionary, e.g. '{"wdpa_id": 555513}', '{"admin2": 141938}', '{"country": "ESP"}',
+The region is a JSON dictionary, or the path of a vector file (--region zones.gpkg, the same as '{"file": "zones.gpkg"}';
+its features are named by their field name, or by another one with "name_field"),
+e.g. '{"wdpa_id": 555513}', '{"admin2": 141938}', '{"country": "ESP"}',
 '{"island_at": [2.9, 39.6]}', '{"sea": "Alboran Sea"}' or '{"sea": 3324}' (a sea area of the IHO, by its name or its
 MRGID: monitoreo seas finds them), '{"sea_at": [-2.5, 36]}' (the sea at a point), '{"biome_at": [-3.3, 37.1]}' (the
 biome of RESOLVE Ecoregions 2017 at a point; by its code, 1 to 14 or 99, '{"biome_id": 12}': monitoreo classes BIOME
@@ -771,13 +773,16 @@ def _list_args(argv):
 	return out
 
 
+# those of JSON_OPTIONS that are a region: they also take the path of a vector file
+REGION_OPTIONS = ('region', 'exclude', 'within', 'ring_exclude', 'ring_within', 'offset_region')
 JSON_OPTIONS = ('region', 'where', 'zones', 'pairs', 'exclude', 'within', 'ring_exclude', 'ring_within',
                 'offset_region', 'line')
 
 
 def _check_json(args):
 	"""Exit with an error that names the option when one of the JSON_OPTIONS given is not valid JSON, before Earth
-	Engine (a quote lost by the shell would fail later, after connecting, with an error of Python)."""
+	Engine (a quote lost by the shell would fail later, after connecting, with an error of Python). A region
+	(REGION_OPTIONS) that is the path of an existing file is left in ARGS as its JSON, {"file": path}."""
 	for name in JSON_OPTIONS:
 		value = getattr(args, name, None)
 		if name in ('exclude', 'ring_exclude') and str(value).strip().lower() == 'effis':
@@ -786,7 +791,15 @@ def _check_json(args):
 			try:
 				json.loads(value)
 			except ValueError as e:
-				sys.exit(f"ERROR: --{name.replace('_', '-')} is not valid JSON ({e})")
+				option, hint = '--' + name.replace('_', '-'), ''
+				if name in REGION_OPTIONS and '{' not in value:  # a path, not a JSON with an error
+					path = os.path.expanduser(value.strip())
+					if os.path.exists(path):  # (a folder too: a .gdb)
+						setattr(args, name, json.dumps({'file': path}, ensure_ascii=False))
+						continue
+					example = json.dumps({'file': value.strip()}, ensure_ascii=False)
+					hint = f", nor the path of a file: there is no {path}. For a vector file, use {option} FILE or '{example}'"
+				sys.exit(f'ERROR: {option} is not valid JSON ({e}){hint}')
 
 
 def main(argv=None):
@@ -1529,7 +1542,9 @@ def _main(argv):
 	                    'them if published again without tags), e.g. --tags 2026-10-teide-incendio Fire "National parks"')
 	p.add_argument('--check', action='store_true', help='check the catalogue and every report of the site')
 	p = sub.add_parser('serve', help='the viewer of results on this computer (with range requests, as the web servers)')
+	serve = p
 	p.add_argument('site', nargs='?', help='folder of the site (default: MONITOREO_SITE or ~/MonitorEO/visor)')
+	p.add_argument('--site', dest='site_option', metavar='SITE', help='the same folder, as in monitoreo publish')
 	p.add_argument('--port', type=int, default=8000)
 	p = sub.add_parser('projects', help='the Google Cloud projects of your Google account (that of `earthengine '
 	                                    'authenticate`) registered in Earth Engine, to give one with --project; Google '
@@ -1695,7 +1710,9 @@ def _main(argv):
 			_quota_notice(services)
 	if args.cmd == 'serve':
 		from . import publish
-		publish.serve(args.site, args.port)
+		if args.site and args.site_option:
+			serve.error('give the folder of the site once: SITE or --site SITE')
+		publish.serve(args.site_option or args.site, args.port)
 		return
 	if args.cmd == 'publish':
 		return _publish(args)
