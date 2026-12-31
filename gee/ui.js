@@ -3448,14 +3448,16 @@
 			var colour = {};
 			legend.forEach(function (c, i) { colour[c[1]] = '#' + colours[i]; });
 			var table = [[t('areaClass'), t('hectares'), {role: 'style'}]].concat(shown.map(function (r) {
-				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, r.ha, colour[r.label]];
+				return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, r.ha, barStyle(colour[r.label])];
 			}));
+			var longest = shown.reduce(function (a, r, i) { return Math.max(a, String(table[i + 1][0]).length); }, 0);
 			var group = kind === 'classes' ? mo.categoryGroupEntry(entry()) : null;  // the biome of each ecoregion
 			var cols = ['region', 'class', 'label'].concat(kind === 'landcover' ? ['landcover'] :
 				kind === 'breaks' ? ['value_from', 'value_to'] : group ? ['group', 'group_label'] : [])
 				.concat(['ha', 'percent'], covered ? ['coverage'] : []);
 			show([ui.Label(name, {fontWeight: 'bold'}),
-				ui.Chart(table, 'BarChart', barRows(shown.length, {legend: {position: 'none'}, hAxis: {title: t('hectares')}})),
+				ui.Chart(table, 'BarChart', barRows(shown.length, longest, {legend: {position: 'none'},
+					hAxis: {title: t('hectares'), viewWindow: {min: 0}}})),
 				ui.Chart([[t('areaClass'), t('hectares'), t('areaPercent')]].concat(shown.map(function (r) {
 					return [(regionNames.length > 1 ? r.region + ': ' : '') + r.label, num(r.ha, 4),
 						r.percent === null ? '' : num(r.percent, 3)];
@@ -3471,12 +3473,20 @@
 		}
 	}
 
+	// The style of a bar of the colour COLOUR, with an edge: the lightest class of a ramp (e.g. the highest elevations) is white
+	function barStyle(colour) {
+		return (colour ? 'color: ' + colour + '; ' : '') + 'stroke-color: #555555; stroke-width: 0.5';
+	}
+
 	// The OPTIONS of a chart of horizontal bars with a height for its N rows: with the usual one, the bars of many classes and
-	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name
-	function barRows(n, options) {
-		if (n <= 10) return options;
-		options.height = 16 * n + 60;
-		options.chartArea = {top: 10, bottom: 45};
+	// regions (from about 80) are too thin to be seen, or are not drawn, and most of them lose their name.
+	// Google Charts folds the names that do not fit and then leaves out every other one: room for them (LONGEST, the characters of
+	// the longest, about 6 px each) at the left, up to 190 px, and for their lines beyond it
+	function barRows(n, longest, options) {
+		if (n <= 4) return options;
+		var left = Math.min(190, 6 * longest + 15), lines = Math.min(3, Math.ceil(6 * longest / 170));
+		options.height = Math.max(200, (lines > 1 ? 15 * lines : 16) * n + 60);
+		options.chartArea = {top: 10, bottom: 45, left: left, right: 15};
 		options.vAxis = {textStyle: {fontSize: 11}};
 		return options;
 	}
@@ -6995,7 +7005,7 @@
 
 	// The options of the analysis ANALYSIS of the parameters O (OPTIONS: with the defaults of the services) of the
 	// entry E, in the groups of the panel that compute it
-	function applyOptions(analysis, e, o, options, skip) {
+	function applyOptions(analysis, e, o, options, skip, version) {
 		function lower(v) {
 			return typeof v === 'string' ? v.trim().toLowerCase() : v;
 		}
@@ -7350,7 +7360,7 @@
 				mapOptions();
 				state.areaStep = 'none';  // the whole period, unless a step is given
 				if (o.step !== undefined) {
-					if (mo.unusedAreaStep(p.monitoreo)) skip('step', fmt(t('oldAreaStep'), p.monitoreo));
+					if (mo.unusedAreaStep(version)) skip('step', fmt(t('oldAreaStep'), version));
 					else choose('step', o.step, mo.AREA_STEPS, function (v) { state.areaStep = v; }, skip);
 				}
 			} else if (o.trend) {
@@ -7416,7 +7426,7 @@
 		if (!landcover) applyQuality(e, o.quality, skip, analysis === 'time_series' && o.other_variable !== undefined,
 			analysis === 'burn_severity');
 		applyDates(analysis, o, skip);
-		applyOptions(analysis, e, o, options, skip);
+		applyOptions(analysis, e, o, options, skip, p.monitoreo);
 		// a view zenith angle for a profile whose right axis cannot have it either: said, not ignored (sensors.view_zenith)
 		// (the right axis only with a line per year of a time series: else a right axis left by an earlier one is not)
 		var vz = state.quality.view_zenith;
