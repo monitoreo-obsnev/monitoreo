@@ -2823,6 +2823,13 @@
 		if (text) mo.noteWarning(text);
 	}
 
+	// The warning that the mean or the median of the open-water NDWI over the region (that of the entry E, or of the right axis
+	// OTHER), with METRIC in each step, is not the surface of its water (mo.openWaterWarning), with those of the computation that is starting
+	function noteOpenWater(e, metric, other) {
+		var text = mo.openWaterWarning(e, state.stat, metric) || mo.openWaterWarning(other, state.stat, metric);
+		if (text) mo.noteWarning(text);
+	}
+
 	function guarded(f) {
 		return function again() {
 			mo.resetNotes();  // a new computation: the warnings and data of its own specs
@@ -4154,6 +4161,7 @@
 		var entries = [e].concat(oe ? [oe] : []);
 		var names = entries.map(mo.entryName);
 		if (oe && names[0] === names[1]) throw new Error(fmt(t('sameOther'), names[1]));
+		noteOpenWater(e, state.stepMetric, oe);
 		var between = state.doyBetween === 'years' ? 'median' : state.doyBetween;  // a right axis: the median by default
 		var step = state.step, metric = state.stepMetric, stat = state.stat;
 		var name = title(e, [metricName(metric) + ' ' + t('s_' + step).toLowerCase(), metricName(stat).toLowerCase(),
@@ -4324,6 +4332,7 @@
 		}
 		mo.checkDates(s, 'anomalies');
 		noteDrift(e, [s.period]);
+		noteOpenWater(e, state.stepMetric);
 		var name = fmt(t('anomalyTitle'), title(e, [metricName(state.stepMetric) + ' ' + t('s_' + step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]), ref[0] + ' / ' + ref[1], num(threshold));
 		var wins = step === '16-day' ? mo.windows(s.period, s.season) : [];
@@ -4484,6 +4493,7 @@
 			var opts = ringOptions();
 		}
 		if (isProfile()) return computeProfile(e, s);
+		noteOpenWater(e, state.stepMetric);
 		var name = title(e, [metricName(state.stepMetric) + ' ' + t('s_' + state.step).toLowerCase(),
 			metricName(state.stat).toLowerCase()]);
 		var id = start(), left = [];  // the steps with data in only a part of their days, and the years cut
@@ -4727,6 +4737,7 @@
 		var e = entry();
 		var a = specOf(), b = specOf(state.other);
 		noteDrift(e, [state.period, state.other]);
+		noteOpenWater(e, state.stepMetric);
 		var step = state.step;
 		var names = [a.period, b.period].map(function (p) {
 			return mo.yearsName(p, a.season, t('to_'));
@@ -4895,6 +4906,7 @@
 		var s = specOf();
 		enoughYears(s);
 		noteDrift(e);
+		noteOpenWater(e, state.trendMetric);
 		var step = state.trendStep;
 		var des = deseasonalizing();
 		var first = mo.windows(s.period, s.season)[0][0];
@@ -5374,6 +5386,7 @@
 		var direction = state.recoveryDirection === 'auto' ? null : state.recoveryDirection;
 		mo.checkDates(s, 'recovery metrics');
 		noteDrift(e);
+		noteOpenWater(e, state.stepMetric);
 		var ring = state.recoveryRing;  // the control: its ring (mo.RING_NAMES), or the region of its button
 		var opts = ring ? ringOptions() : null;  // its errors before Earth Engine
 		var control = ring ? null : state.recoveryControl;

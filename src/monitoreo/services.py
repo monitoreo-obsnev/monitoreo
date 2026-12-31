@@ -208,6 +208,10 @@ def _cited(fn):
 				landsat = 'Landsat' in drift
 				warnings.warn(drift, coverage.LandsatHourWarning if landsat else coverage.OrbitDriftWarning, stacklevel=2)
 				a['_methods'] = (a['_methods'] or []) + ['landsat_hour' if landsat else 'orbit_drift']
+			water = open_water_warning(fn.__name__, a)
+			if water and water not in (out.get('warnings') or []):
+				out['warnings'] = list(out.get('warnings') or []) + [water]
+				warnings.warn(water, coverage.OpenWaterMeanWarning, stacklevel=2)
 			out.update(references.cite(fn.__name__, a))
 			# the sections of the manual (the wiki) that explain its variables, to give next to the results
 			from . import wiki
@@ -241,6 +245,31 @@ def drift_warning(tool, args):
 	periods = [[str(a), str(b or dt.date.today())] for a, b in ((args.get('start'), args.get('end')),
 	           (args.get('other_start'), args.get('other_end'))) if a]
 	return coverage.drift_warning(collection, name, periods, args.get('season'), args.get('quality')) if periods else None
+
+
+# the tools whose values are a statistic of the pixels of the region (stat) in each step
+OF_THE_REGION = ('time_series', 'time_series_to_drive', 'trend_table', 'compare_series', 'anomalies', 'recovery_metrics')
+
+
+def open_water_warning(tool, args):
+	"""The warning that the mean or the median of the open-water NDWI over a region is not the surface of its water
+	(coverage.open_water_warning) for the call of TOOL with the arguments ARGS, if its values are of the region
+	(OF_THE_REGION): of its variable or, in a series, that of the right axis; None for a point, a single pixel."""
+	region = args.get('region')
+	if isinstance(region, dict) and not region.get('buffer') and (
+			'point' in region or isinstance(region.get('geojson'), dict) and region['geojson'].get('type') == 'Point'):
+		return None
+	if tool not in OF_THE_REGION:
+		return None
+	for name, sensor, collection, ref, metric in (
+			(args.get('variable'), args.get('sensor'), args.get('collection'), args.get('ref'), args.get('metric')),
+			(args.get('other_variable'), args.get('other_sensor') or args.get('sensor'), args.get('other_collection'), None,
+			 args.get('other_metric') or args.get('metric'))):
+		entry = references._entry(name, sensor, collection, ref) if name or ref else None
+		text = coverage.open_water_warning(entry, args.get('stat'), metric)
+		if text:
+			return text
+	return None
 
 
 def sea_warning(args):

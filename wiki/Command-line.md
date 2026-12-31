@@ -521,6 +521,10 @@ monitoreo compare-map ET --sensor Modis --region '{"effis_id": 55350}' --start 2
     --other-start 2022-01-01 --other-end 2025-12-31 --step annual --metric sum --out et_difference.tif
 ```
 
+`compare` and `compare-map` also take each period in one option, as `anomalies` takes its reference: `--reference` (instead
+of `--start` and `--end`) and `--other` (instead of `--other-start` and `--other-end`), with two dates or two years:
+`--reference 2005 2009 --other 2020 2024`, and `--other 2024 2024` for a single year.
+
 `compare-map` takes `--step annual` as `compare` does: the metric of each year and then the mean of the years (the same
 as `--temporal annual`). The steps `monthly` and `16-day` give a row for each part of the year in `compare`, which one
 map cannot have: the error says what to give instead (`--temporal monthly`, or a `--season`).

@@ -640,6 +640,8 @@ on the map, ‹How it is computed› in its card, ‹Create report›), never it
 - Warn about the usual pitfalls when they apply: in high mountains snow and clouds leave few valid pixels in winter; \
 an index of one sensor is not equal to that of another (do not mix sensors in a series or a trend); a MODIS pixel \
 mixes land covers; a trend needs 8 years or more; the NDSI and the NDWI measure what the snow and water filters remove; \
+how much water a reservoir, a lagoon or a wetland has is its hectares (area_by_class of the NDWI of Sentinel-2 or Landsat, breaks \
+[0]: water is 0 or more), never the mean NDWI of a region, which also changes with the land around the water; \
 the thresholds of the snow cover frequency (SCF) and the snow cover days (SCD) of Landsat and Sentinel-2 were set in \
 Sierra Nevada; \
 the snow cover days of Landsat are uncertain in seasons with few images.
