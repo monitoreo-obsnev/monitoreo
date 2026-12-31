@@ -228,8 +228,9 @@ ACROSS = 'is not harmonized between Landsat 5 and 7 (TM, ETM+) and Landsat 8 and
 
 
 def _periods(found):
-	"""The warnings FOUND without those of the pixel filters (the snow filter of the NDSI, see test_filter_warnings)."""
-	return [w for w in found if ' filter, on, removes the pixels of what ' not in w]
+	"""The warnings FOUND without those of the pixel filters (the snow filter of the NDSI, see test_filter_warnings)
+	and that of the scenes of Landsat 5 left out (see test_faulty_warning)."""
+	return [w for w in found if ' filter, on, removes the pixels of what ' not in w and ' images of Landsat 5 of ' not in w]
 
 
 def _spec_warnings(*args, **kwargs):
@@ -720,6 +721,7 @@ def test_the_app_warns_of_landsat_not_harmonized_as_the_package():
 			warnings.simplefilter('ignore', coverage.DataDatesWarning)
 			return _periods(coverage.noted(call)[1])
 
+	out = {name: _periods(found) for name, found in out.items()}
 	for name, specs in cases.items():
 		assert out[name] == package(specs), name
 	assert out['default'] == out['before'] == out['after'] == [] and len(out['two']) == 1

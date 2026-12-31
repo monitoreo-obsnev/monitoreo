@@ -2338,6 +2338,8 @@ quality={'landsat7': 'fill'}                  # solo en los pasos que los demás
   la máscara de nubes, que la usa ([Zhu y Woodcock, 2012](https://doi.org/10.1016/j.rse.2011.10.028)), también falla: el 5 de abril de 2002
   una nube cubría todo Monfragüe y `QA_PIXEL` lo daba por despejado. Por eso no se usan las escenas de Landsat 5 de esos dos periodos ni
   las que USGS marca (`SENSOR_ANOMALIES` = `SHUTTER_INTRUSION`); quedan las de Landsat 7, así que hay menos imágenes esos meses.
+  Un periodo con algún día de esos dos periodos da un aviso, en todas las herramientas; en la nieve y el albedo, dice que
+  algunas imágenes pueden tener las rayas.
   - En el **NDSI, la SCF, el SCD, el SMOD y el albedo**, que necesitan todas las fechas posibles, solo se quitan las marcadas y las del 5 de
     abril de 2002: en Sierra Nevada el último día de nieve de 2002 es así el 117, y sería el 76 sin los dos periodos (114 con MODIS).
     Alguna de sus escenas de esos meses puede tener las rayas: mira esos años con cautela.

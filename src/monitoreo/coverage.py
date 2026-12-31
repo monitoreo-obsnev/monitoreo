@@ -91,6 +91,11 @@ class Landsat7Warning(DataDatesWarning):
 	that the tools show it with the warnings of the periods."""
 
 
+class FaultyScenesWarning(DataDatesWarning):
+	"""The period of a variable of Landsat has days whose scenes of Landsat 5 are left out, as its shutter is in the images
+	(see faulty_warning): a DataDatesWarning, so that the tools show it with the warnings of the periods."""
+
+
 class GapWarning(DataDatesWarning):
 	"""Steps of a series, or years of a map, with a gap of the collection (see thin): a DataDatesWarning, so that the tools
 	show it with the warnings of the periods."""
@@ -1598,15 +1603,16 @@ def check(spec, entry=None, today=None):
 	that ended (and the days it covers, step_days), or begins after it (Earth Engine may have added images since the
 	copy of the index). Nothing for the fixed layers and the data without known dates. With them, the warning of a
 	variable of Landsat that is not harmonized, if the call takes its values from Landsat 5 or 7 and from Landsat 8 or 9
-	(see sensors_warning)."""
+	(see sensors_warning), and that of the scenes of Landsat 5 left out (see faulty_warning)."""
 	error, found = _verdict(spec, entry, today)
 	if error:
 		raise ValueError(error)
 	out = [_warn(w) for w in found]
 	crossed = sensors_warning(spec, entry)
 	stripes = landsat7_warning(spec, entry)
+	faulty = faulty_warning(spec, entry)
 	provisional = not_filled_warning(spec, entry)
-	return out + [w for w in (crossed, stripes, provisional) if w]
+	return out + [w for w in (crossed, stripes, faulty, provisional) if w]
 
 
 def not_filled_warning(spec, entry):
@@ -1661,6 +1667,30 @@ def landsat7_warning(spec, entry):
 	             'towards the edges of the scene, so a step with few images may have no value in those stripes, or show '
 	             'them. Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, '
 	             f'https://doi.org/10.1016/j.rse.2015.12.024).{hour}', Landsat7Warning)
+
+
+def faulty_warning(spec, entry):
+	"""The warning that the period of SPEC (with its season) of the variable of Landsat ENTRY has days of sensors.FAULTY,
+	whose scenes of Landsat 5 are left out, as its shutter is in the images; the snow and the albedo keep most of them
+	(all but those of sensors.FAULTY_SNOW and those that USGS flags), and their warning says so: noted for the answer of the call and given as a Python warning
+	(FaultyScenesWarning), once in a call; None if it has none of them."""
+	from . import composite, sensors
+	if entry is None or entry.get('col') != LANDSAT or entry.get('static') or not spec.get('period'):
+		return None
+	(days,) = sensors.FAULTY.values()
+	wins = composite.windows(spec['period'], spec.get('season'))
+	days = [d for d in days if any(a.isoformat() < d[1] and b.isoformat() > d[0] for _, a, b in wins)]
+	if not days:
+		return None
+	named = join([f'{a} to {(dt.date.fromisoformat(z) - dt.timedelta(days=1)).isoformat()}' for a, z in days])
+	stripes = ('the shutter of its calibration in them, as two bands of dark stripes '
+	           '(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)')
+	return _warn(f'Some images of Landsat 5 of {named} may have {stripes}. The variables of the snow and the albedo need every '
+	             'date, so they only leave out those that USGS flags (March to May 2002) and those of 2002-04-05: take the values '
+	             'of those days with care.' if entry['index'] in sensors.KEEP_SATURATED else
+	             f'All the images of Landsat 5 of {named} are left out, also the good ones (not in the variables of the snow nor in '
+	             f'the albedo): many of them have {stripes}. Those days only have the images of Landsat 7, so a step with them has '
+	             'fewer images and may have less data: look at its number of images and its coverage.', FaultyScenesWarning)
 
 
 def filled_warning(spec, found, step=None):
