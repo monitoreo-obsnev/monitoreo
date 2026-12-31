@@ -230,6 +230,8 @@ test_that("data of Earth Engine by its ID: the arguments reach the services by n
   expect_equal(calls$download_trend[[11]], 0.05)  # alpha, by position
   mo_trend_table(region, "NDVI", "Modis", "2001-01-01", "2020-12-31", test = "hamed-rao")
   expect_equal(calls$trend_table$test, "hamed-rao")
+  mo_trend_map(region, "NDVI", "Modis", "2001-01-01", "2020-12-31", test = "mk-ar1")
+  expect_equal(calls$trend_map$test, "mk-ar1")
   # the calls of the variables of the catalog, by position, as before
   mo_time_series(region, "NDVI", "Modis", "2020-01-01", "2020-12-31", "annual")
   expect_equal(unname(calls$time_series[1:6]), list(region, "NDVI", "Modis", "2020-01-01", "2020-12-31", "annual"))

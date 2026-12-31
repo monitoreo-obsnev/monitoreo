@@ -123,8 +123,8 @@ def test_the_warnings_of_the_snow_and_of_the_years_cut():
 			with coverage.collect() as notes:
 				coverage.partial_sums(spec, years, metric, out, today=today, step='annual')
 			text = es(notes.warnings[-1])
-			assert text.startswith('El periodo corta') and '2024-10-01 a 2024-12-31' in text
-			assert ('no se deja fuera' in text) == out and ('la suma de' in text) == (metric == 'sum')
+			assert text.startswith('El periodo solo tiene una parte de algunos años') and '2024-10-01 a 2024-12-31' in text
+			assert ('se dejan fuera' in text) == out and ('la suma de' in text) == (metric == 'sum')
 
 
 def test_the_warnings_of_the_analyses():

@@ -110,10 +110,12 @@ limit.}
 
 \item{alpha}{optional significance level: only the pixels with a significant trend.}
 
-\item{test}{the trend test: \code{"mk"} (Mann-Kendall), \code{"hamed-rao"} (its variance corrected for the
-autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
+\item{test}{the trend test: \code{"mk"} (Mann-Kendall), \code{"mk-ar1"} (corrected for years that depend on the
+one before), \code{"hamed-rao"} (its variance corrected for the autocorrelation of the yearly values, Hamed & Rao 1998) or \code{"tfpw"} (trend-free pre-whitening, Yue et al.
 2002). Yearly values that depend on those of the years before make the Mann-Kendall test find significant trends
-too often.}
+too often; with the few years of the satellites, \code{"hamed-rao"} and \code{"tfpw"} do not mend it. \code{"mk-ar1"}
+needs 8 years. The table of \code{mo_trend_table()} has its p-value (p_ar1) and phi, how much a year depends on the one
+before, whatever the test, with a warning when a significant trend is not so with it; the maps only have the test chosen. On a map, mk-ar1 takes 4 to 8 times as long as mk.}
 
 \item{thumbnail}{optional path of a PNG preview. If Earth Engine cannot make it in 5 minutes, the map comes without
 it: thumbnail \code{NULL} and the reason in thumbnail_error (the map tiles are the map).}
@@ -230,6 +232,12 @@ Sen, P. K. (1968). Estimates of the regression coefficient based on Kendall's ta
 
 Hamed, K. H., & Rao, A. R. (1998). A modified Mann-Kendall trend test for autocorrelated data. Journal of
   Hydrology, 204(1--4), 182--196. \doi{10.1016/S0022-1694(97)00125-X}
+
+Marriott, F. H. C., & Pope, J. A. (1954). Bias in the estimation of autocorrelations. Biometrika, 41(3--4),
+  390--402. \doi{10.1093/biomet/41.3-4.390}
+
+van Giersbergen, N. P. A. (2005). On the effect of deterministic terms on the bias in stable AR models. Economics
+  Letters, 89(1), 75--82. \doi{10.1016/j.econlet.2005.05.013}
 
 Yue, S., Pilon, P., Phinney, B., & Cavadias, G. (2002). The influence of autocorrelation on the ability to detect
   trend in hydrological series. Hydrological Processes, 16(9), 1807--1829. \doi{10.1002/hyp.1095}

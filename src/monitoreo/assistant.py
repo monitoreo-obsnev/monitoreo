@@ -534,7 +534,7 @@ interannual "cv") or over the region (stat of time_series, stats of region_stats
 stat is the mean of the pixels unless given: say so, and give "median" when asked. The cv is in %, only \
 for positive variables with a true zero (not °C): say so. Trend over the \
 years (Mann-Kendall and Sen's slope, 8 years or more): trend_table, step "monthly" for that of each month; test \
-"hamed-rao" or "tfpw" when the user asks for a correction for the autocorrelation of the yearly values; \
+"mk-ar1" if asked to correct for autocorrelation (p_ar1 of every table: say it if it is not significant); \
 deseasonalize true (annual): each year from its monthly anomalies, every month weighing the same (also trend_map, \
 download_trend); it gives the table and chart of the area and the map of the trend on each pixel (of each month, in \
 the page): no trend_map. Compare a period with a reference one: compare_series and compare_map. \
@@ -905,7 +905,7 @@ def last_image(args):
 
 
 # the tools whose period «since 2000» leaves open: a step after another up to the end (not the map of a period, a summer
-# against another, nor the anomalies, which go up to today and warn of a last year that is not over: see unfinished)
+# against another, nor the anomalies, which go up to today and leave out a last year that is not over, or warn of it: see unfinished)
 OPEN_SERIES = ('time_series', 'trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map',
                'export_time_series_to_drive')
 YEARLY = ('trend_table', 'trend_map', 'download_trend', 'timelapse', 'breaks_map')  # those by years without a step
@@ -1018,19 +1018,18 @@ def complete_years(first, last, season=None, metric=None, today=None):
 	"""(FIRST, LAST) day of a period without the seasons that it cuts, for the mean of its years (period_statistic): from
 	2018 to 2022, the winter (December to February) of 2017-18 has only January and February, and that of 2022-23 only
 	December, and each would weigh as a whole winter (or add less in a sum). Without a SEASON, the years cut are left
-	out only in the metrics that add up (animation.TOTALS). The years that have not ended are cut too. The period as it
-	is, if it has no complete one."""
+	out too, as in the results (coverage.cut_years); a METRIC that does not add up (animation.TOTALS) keeps a year without fewer
+	than coverage.CUT_DAYS days. The years that have not ended are cut too. The period as it is, if it has no complete one."""
 	from . import animation
-	if not season and str(metric).strip().lower() not in animation.TOTALS:
-		return first, last
+	few = dt.timedelta(days=0 if season or str(metric).strip().lower() in animation.TOTALS else coverage.CUT_DAYS - 1)
 	today = today or dt.date.today()
 	start, end = dt.date.fromisoformat(first[:10]), dt.date.fromisoformat(last[:10])
 	wide = (dt.date(start.year - 1, 1, 1), dt.date(end.year + 1, 12, 31))
 	whole = [(a, b - dt.timedelta(days=1)) for _, a, b in composite.windows(wide, season)
-	         if a >= start and b - dt.timedelta(days=1) <= min(end, today)]
+	         if a >= start - few and b - dt.timedelta(days=1) <= min(end, today) + few]
 	if not whole or len(whole) == len(composite.windows((start, end), season)):  # none complete, or none cut
 		return first, last
-	return whole[0][0].isoformat(), whole[-1][1].isoformat()
+	return max(whole[0][0], start).isoformat(), min(whole[-1][1], end).isoformat()
 
 
 def _year_before(last):
@@ -1689,6 +1688,9 @@ def key_figures(item, lang='en'):
 		word = ('significativa' if yes else 'no significativa') if es else ('significant' if yes else 'not significant')
 		text = (f"{slope} {change}{per_year}, "
 		        f"{p_text(r['p_value'])}{test}, {word} {'al' if es else 'at'} {number(alpha, 'g')}")
+		if yes and (r.get('p_ar1') or 0) >= alpha:  # it rests on taking the years as independent (trends.ar1_warning)
+			text += (', pero no si cada año depende del anterior (MK-AR1, ' if es else ', but not if each year depends on the one before (MK-AR1, '
+			         ) + p_text(r['p_ar1']) + ')'
 		if r.get('n'):
 			crosses = composite.crosses_year(season)  # «2000-01 to 2024-25, 25 seasons»
 			years = [composite.year_name(r[k], season) for k in ('first_year', 'last_year')] \
@@ -2134,7 +2136,8 @@ YEARS_ASKED = (' If the user asks how much an event of some years (a drought, a 
 def unfinished(result, args, today=None):
 	"""The warning of the last year of the anomalies RESULT of ARGS, by years, when it (or its season) had not ended at the end
 	of the period or TODAY: its value is the mean of its first months, against whole years (at the end of August, a usual
-	year of Monfragüe came out at z = -2.1), and says nothing of a recovery. None without one."""
+	year of Monfragüe came out at z = -2.1), and says nothing of a recovery. None without one, or without its z, as in the
+	years that are left out (coverage.cut_years)."""
 	rows = [r for r in result.get('rows') or [] if isinstance(r, dict) and r.get('date')] if isinstance(result, dict) else []
 	if (args.get('step') or 'monthly') != 'annual' or not rows or not args.get('end'):
 		return None

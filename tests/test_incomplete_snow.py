@@ -89,10 +89,10 @@ def test_the_scf_of_a_season_that_is_not_over_only_has_a_warning():
 def test_the_years_cut_by_the_period_without_a_season(index, sensor, metric, name):
 	cut = _spec(index, sensor, metric, ['2000-10-01', '2025-05-31'], None)
 	out, texts = _both(cut, metric)
-	assert out == [] and texts == [
-		f'The period cuts the first or the last year of {name} (2000-10-01 to 2000-12-31, 2025-01-01 to 2025-05-31): do not '
-		'compare its value with those of whole years (it is not left out). Choose a period of whole years, or a season.']
-	assert '(it is not left out)' not in _both(cut, metric, left_out=False)[1][0]
+	assert out == [('2000-10-01', '2001-01-01'), ('2025-01-01', '2025-06-01')] and texts == [
+		f'The period has only a part of some years of {name} (2000-10-01 to 2000-12-31, 2025-01-01 to 2025-05-31): they are left '
+		'out. Choose a period of whole years, or a season with the same months of every year.']
+	assert 'do not compare their values with those of whole years' in _both(cut, metric, left_out=False)[1][0]
 	assert _both(_spec(index, sensor, metric, ['2001-01-01', '2024-12-31'], None), metric) == ([], [])
 	assert _both(cut, metric, 'monthly') == ([], [])
 	spring = _spec(index, sensor, metric, ['2020-03-01', '2020-05-31'], None)  # a part of a year, on purpose

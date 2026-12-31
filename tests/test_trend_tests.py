@@ -131,7 +131,7 @@ def test_trend_rows_with_a_test():
 	assert mk['n_ratio'] is mk['r1'] is None and hr['r1'] is None and tf['n_ratio'] is None
 	assert hr['n_ratio'] > 1 and hr['p_value'] > mk['p_value'] and tf['r1'] == pytest.approx(0.852839920464742)
 	assert mk['slope'] == hr['slope'] == tf['slope'] and mk['intercept'] == tf['intercept']
-	with pytest.raises(ValueError, match='mk, hamed-rao, tfpw'):
+	with pytest.raises(ValueError, match='mk, mk-ar1, hamed-rao, tfpw'):
 		trends.trend_rows(yearly, 'annual', test='yue')
 	with pytest.raises(ValueError, match='unknown trend test'):  # before computing anything in Earth Engine
 		services.trend_table({'wdpa_id': 1}, 'NDVI', 'Modis', '2001-01-01', '2020-12-31', test='hamed_rao')
@@ -194,12 +194,12 @@ process.stdout.write(JSON.stringify(out));
 	                     capture_output=True, text=True, timeout=120)
 	assert run.returncode == 0, run.stderr
 	out = json.loads(run.stdout)
-	assert out['tests'] == list(trends.TESTS) and 'mk, hamed-rao, tfpw' in out['error']
+	assert out['tests'] == list(trends.TESTS) and 'mk, mk-ar1, hamed-rao, tfpw' in out['error']
 	for test in trends.TESTS:
 		expected = trends.trend_rows(yearly, 'annual', 2001, test=test)
 		assert len(out[test]) == len(expected)
 		for got, want in zip(out[test], expected):
-			for k in ('region', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'n_ratio', 'r1'):
+			for k in ('region', 'n', 'tau', 'z', 'p_value', 'significant', 'slope', 'intercept', 'n_ratio', 'r1', 'p_ar1', 'phi'):
 				if isinstance(want[k], float):
 					assert got[k] == pytest.approx(want[k], rel=1e-9, abs=1e-12), (test, want['region'], k)
 				else:

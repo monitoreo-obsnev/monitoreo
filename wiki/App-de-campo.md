@@ -97,8 +97,8 @@ En **Ajustes → Cuenta de Earth Engine**:
     precipitación de ERA5-Land del último año, elevación y pendiente. Quita el agua de la lista **Agua que se quita**
     (la marcada en cada imagen, el agua permanente del JRC o ninguna), como los demás análisis; con otra que la de
     cada imagen, es una ficha aparte, que lo dice.
-  - **Valor del periodo**, **serie temporal** (mensual, 16 días o anual) y **tendencia anual** (Mann-Kendall, Hamed-Rao
-    o TFPW, con la pendiente de Sen y la temporada opcional), como en las demás herramientas (ver
+  - **Valor del periodo**, **serie temporal** (mensual, 16 días o anual) y **tendencia anual** (Mann-Kendall, MK-AR1,
+    Hamed-Rao o TFPW, con la p corregida si cada año depende del anterior, con la pendiente de Sen y la temporada opcional), como en las demás herramientas (ver
     [Conceptos](Conceptos)).
   - **Capa en el mapa**: la variable en un círculo de 3 km, guardada como imagen. Se ve también sin cobertura, y su
     leyenda permite cambiar la opacidad u ocultarla.

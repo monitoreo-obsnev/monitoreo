@@ -252,6 +252,11 @@ CASES = {
 	'trend_map_chla': {'kind': 'trend_image', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean', 'spec': CHLA},
 	'trend_map_chla_2_years': {'kind': 'trend_image', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean',
 	                           'min_years': 2, 'spec': CHLA},
+	# the test for years that depend on the one before, without and with missing years
+	'trend_map_july_mk_ar1': {'kind': 'trend_image', 'region': GUAJARES, 'step': 'monthly', 'part': 7, 'metric': 'mean',
+	                          'test': 'mk-ar1', 'spec': {'ref': 25, 'period': ['2005-01-01', '2020-12-31']}},
+	'trend_map_chla_mk_ar1': {'kind': 'trend_image', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean',
+	                          'min_years': 2, 'test': 'mk-ar1', 'spec': CHLA},
 	'few_years_chla': {'kind': 'few_years', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean', 'spec': CHLA},
 	'few_years_chla_sample': {'kind': 'few_years', 'region': COAST, 'step': 'annual', 'part': 0, 'metric': 'mean',
 	                          'min_years': 20, 'sample': 500, 'spec': CHLA},
@@ -457,7 +462,8 @@ def python(c):
 		return {'steps': sorted(found), 'warnings': list(notes.warnings)}
 	if c['kind'] == 'trend_image':
 		variables.filled(spec, geom, [(a, b) for p, _, a, b in trends.seasonal_bins(spec, c['step']) if p == c['part']])  # _gaps
-		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], c.get('min_years'))
+		img = trends.trend_image(spec, geom, native, c['step'], c['part'], c['metric'], c.get('min_years'),
+		                         c.get('test', 'mk'))
 		return img.reduceRegion(ee.Reducer.mean(), geom, native, bestEffort=True).getInfo()
 	if c['kind'] == 'changes':
 		from monitoreo import breaks
