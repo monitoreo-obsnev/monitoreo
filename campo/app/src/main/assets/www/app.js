@@ -1616,6 +1616,9 @@
       (rows.some(mo.partial) ? ' ' + t('Rombos huecos: solo una parte de los días o de las imágenes del paso; no los compares con los demás.') : '');
   }
 
+  // The year Y of a result R, '2022-23' in a season that crosses the new year (mo.yearName), or — without it
+  function yearText(y, r) { return y ? mo.yearName(y, (r.params || {}).season) : '—'; }
+
   function cardHtml(r, i) {
     var e = r.params && r.params.ref ? mo.byRef(r.params.ref) : null;
     var title = KIND[r.kind] + (e ? ' · ' + varLabel(e) : '');
@@ -1646,7 +1649,7 @@
     } else if (r.kind === 'trend') {
       var t = r.trend || {}, ut = unitText(e, r.params.metric || 'mean');
       body = '<div class="chart-box"><canvas data-chart="' + i + '"></canvas></div><div class="small muted">' + hollowText(r.years) + '</div><table>' +
-        '<tr><td>' + i18n.t('Años con datos (n)') + '</td><td class="num">' + num(t.n, 0) + ' (' + (t.first_year || '—') + '–' + (t.last_year || '—') + ')</td></tr>' +
+        '<tr><td>' + i18n.t('Años con datos (n)') + '</td><td class="num">' + num(t.n, 0) + ' (' + yearText(t.first_year, r) + '–' + yearText(t.last_year, r) + ')</td></tr>' +
         '<tr><td>' + i18n.t('Pendiente de Sen') + '</td><td class="num"><b>' + num(t.slope) + '</b> ' + esc((ut || '') + i18n.t('/año')) + '</td></tr>' +
         '<tr><td>' + i18n.t('τ de Kendall') + '</td><td class="num">' + num(t.tau, 3) + '</td></tr>' +
         '<tr><td>p (' + esc(TEST_NAMES[r.params.test || 'mk']) + ')</td><td class="num">' + num(t.p_value, 3) + '</td></tr>' +
@@ -1693,12 +1696,13 @@
     function marked(x) { return mo.hollow(x) || mo.partial(x); }
     function fill(x) { return marked(x) ? paper : '#2f7d4f'; }  // hollow: data on less than half of the circle, or of the step
     if (r.kind === 'series') {
-      labels = r.rows.map(function (x) { return x.date; });
+      var season = mo.seasonOf(r.params.step, r.params.season);  // '2022-23', not the day it starts
+      labels = r.rows.map(function (x) { return season ? mo.stepName(x.date, 'annual', season) : x.date; });
       ds = [{data: r.rows.map(function (x) { return x.value; }), borderColor: '#2f7d4f', backgroundColor: '#2f7d4f',
         pointBackgroundColor: r.rows.map(fill), pointRadius: r.rows.map(function (x) { return mo.partial(x) ? 5 : marked(x) ? 3 : 2; }),
         pointStyle: r.rows.map(function (x) { return mo.partial(x) ? 'rectRot' : 'circle'; }), borderWidth: 1.5, spanGaps: true}];
     } else {
-      labels = r.years.map(function (x) { return x.year; });
+      labels = r.years.map(function (x) { return yearText(x.year, r); });
       var t = r.trend || {};
       ds = [{data: r.years.map(function (x) { return x.value; }), borderColor: '#2f7d4f', backgroundColor: '#2f7d4f',
         pointBackgroundColor: r.years.map(fill), pointRadius: 3, borderWidth: 1.5, spanGaps: true, label: i18n.t('valor anual')}];

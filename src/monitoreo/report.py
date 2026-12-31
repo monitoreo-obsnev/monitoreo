@@ -26,7 +26,7 @@ import os
 import re
 import urllib.request
 
-from . import __version__, areas, assets, catalog, coverage, fire, maps, perimeters, references, sensors, services
+from . import __version__, areas, assets, catalog, composite, coverage, fire, maps, perimeters, references, sensors, services
 from . import variable as variables
 from .publish import MONTHS, PARTS, SENSORS, STEPS, _colours, _var, burn_index, data_unit, _default_title, filtered, \
 	fire_variable, is_static, period_text, python_call, season_text, slug, unit_text
@@ -1109,6 +1109,15 @@ def _recipe_facts(args, result, names):
 	return facts
 
 
+def named_season(result, args=None):
+	"""The season whose name, '2022-23', the steps of RESULT (or of its ARGS) have (composite.season_of), or None: those of
+	other steps, or in a season inside a year, have their date."""
+	for given in (result, args):
+		if isinstance(given, dict) and given.get('step') and given.get('season'):
+			return composite.season_of(given['step'], given['season'])
+	return None
+
+
 def item_table(tool, result, args=None):
 	"""The table of a result: (columns, rows) with the values already formatted, or None."""
 	if tool == 'area_by_class' and isinstance(result, dict) and result.get('mode') == 'transitions':
@@ -1136,6 +1145,10 @@ def item_table(tool, result, args=None):
 	if len({str(r.get('region')) for r in rows}) <= 1:
 		cols = [c for c in cols if c[0] != 'region']
 	cols = [c for c in cols if any(c[0] in r for r in rows)]
+	season = named_season(result, args) if tool in ('time_series', 'image_count', 'anomalies', 'anomalies_episodes') else None
+	if season:  # «2022-23», not the day it starts
+		cols = [(k, 'Season' if k == 'date' else label) for k, label in cols]
+		rows = [{**r, **{k: composite.step_name(r[k], 'annual', season) for k in ('date', 'start', 'end') if r.get(k)}} for r in rows]
 	labels = [label.format(u=u, uy=uy) for _, label in cols]
 	body = [[r.get(k) if k in ('region', 'years', 'label', 'date', 'start', 'end', 'file', 'group_label', 'mode_label', 'zone_label') else
 	         ', '.join(FILTERS.get(x, x) for x in r[k]) if isinstance(r.get(k), list) else _num(r.get(k))
@@ -1143,8 +1156,8 @@ def item_table(tool, result, args=None):
 	return labels, body
 
 
-def episodes_table(result):
-	"""The episodes of a result of anomalies, the latest first: (caption, columns, rows), with no rows if there is none;
+def episodes_table(result, args=None):
+	"""The episodes of a result of anomalies (of ARGS), the latest first: (caption, columns, rows), with no rows if there is none;
 	None if RESULT does not have its episodes."""
 	episodes = result.get('episodes') if isinstance(result, dict) else None
 	if not isinstance(episodes, list):
@@ -1153,7 +1166,7 @@ def episodes_table(result):
 	if not episodes:
 		return f'No episode: no step with {at}', [], []
 	episodes = latest_first(episodes, 'start')
-	labels, rows = item_table('anomalies_episodes', {'episodes': episodes})
+	labels, rows = item_table('anomalies_episodes', {**{k: result.get(k) for k in ('step', 'season')}, 'episodes': episodes}, args)
 	if labels[0] != 'Region' and len(result.get('summary') or {}) > 1:  # of several regions, the only one with episodes
 		labels, rows = ['Region'] + labels, [[e.get('region')] + r for e, r in zip(episodes, rows)]
 	return f'Episodes (consecutive steps with {at} of the same sign), the latest first', labels, rows
@@ -1246,6 +1259,7 @@ def short_where(where, exclude_landcover=None, lang='en'):
 	where_text for the whole of them); '' without conditions. The two ends of a variable given apart are one range."""
 	from . import categorical, control, landcover
 	es = lang == 'es'
+	number = number_es if es else str  # in Spanish, 2,400 m would be 2.4 m
 	parts, ranges = [], {}
 	for c in [where] if isinstance(where, dict) else where or []:
 		if not isinstance(c, dict):
@@ -1282,9 +1296,8 @@ def short_where(where, exclude_landcover=None, lang='en'):
 		how = [] if metric in (None, 'mean', e.get('metric')) else [str(metric)]
 		how += [f"{c['period'][0]} / {c['period'][1]}"] if c.get('period') and not e.get('static') else []
 		name = f"{c.get('variable')}" + (f" ({', '.join(how)})" if how else '')
-		lo, hi = c.get('min'), c.get('max')
-		limits = f"{_num(lo)} {'a' if es else 'to'} {_num(hi)}" if None not in (lo, hi) else \
-			f'≥ {_num(lo)}' if lo is not None else f'≤ {_num(hi)}'
+		lo, hi = (v if v is None else number(_num(v)) for v in (c.get('min'), c.get('max')))
+		limits = f"{lo} {'a' if es else 'to'} {hi}" if None not in (lo, hi) else f'≥ {lo}' if lo is not None else f'≤ {hi}'
 		out.append(f'{name} {limits}' + (f' {unit}' if unit else ''))
 	if exclude_landcover:
 		out.append(f"{'sin' if es else 'without'} ESA WorldCover {', '.join(map(str, _codes(exclude_landcover)))}")
@@ -1445,7 +1458,7 @@ def _item(item, n, names, annex, refs=(), es=None):
 				out.append(_legend({**item['under'], **map_style('rgb_map', args, item['under'])}, es))
 			out.append('</figure>')
 	table = item_table(tool, result, args) if item.get('table', True) else None
-	episodes = episodes_table(result) if tool == 'anomalies' and item.get('table', True) else None
+	episodes = episodes_table(result, args) if tool == 'anomalies' and item.get('table', True) else None
 	if es:
 		table = es.table(table)
 		episodes = episodes and (es.episodes(episodes[0]), *es.table(episodes[1:]))
@@ -1860,6 +1873,15 @@ def _num(v, digits=4):
 	if isinstance(v, float):
 		return '0' if v == 0 else f'{v:.{digits}g}'
 	return str(v)
+
+
+def number_es(text):
+	"""A number of _num (1,234 or 0.1234) as written in Spanish: 1234 with a thin space from 10 000 on, 0,1234."""
+	whole, point, decimals = text.replace(',', '').partition('.')
+	digits = whole.lstrip('+-−')
+	if len(digits) > 4 and digits.isdigit():
+		whole = whole[:len(whole) - len(digits)] + f'{int(digits):,}'.replace(',', '\u202f')
+	return whole + (',' + decimals if point else '')
 
 
 def _coord(v):

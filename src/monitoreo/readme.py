@@ -34,10 +34,13 @@ NAMED_OUTPUTS = {'perimeter'}
 # the columns of the CSV files of the tools ({u}: the unit of the variable)
 COLUMNS = {
 	'region': 'name of the feature of the region (its name, or its number)',
-	'date': 'first day of the time step (YYYY-MM-DD)',
+	'date': 'first day of the time step (YYYY-MM-DD); of a year whose season crosses the new year, the day it starts: 2022-10-01 '
+	        'is the season 2022-23 of the charts',
 	'value': 'value of the variable{u}: the spatial statistic, over the feature, of the temporal metric of the images '
 	         'of the step on each pixel',
-	'n_pixels': 'valid pixels of the feature in the step (those left by the pixel filters); of coarse data (1 km or '
+	'n_pixels': 'valid pixels of the feature in the step (those left by the pixel filters), to see how much data the value has; '
+	            'the pixels of its edge, that the feature only touches, count as whole ones, so n_pixels times the area of a '
+	            'pixel is more than the area of the feature: for hectares, use area_by_class. Of coarse data (1 km or '
 	            'more, as the climate), about the area with data in pixels of the data, at least 1',
 	'n_images': 'images of the step',
 	'coverage': 'fraction of the pixels of the feature (those kept by where and exclude_landcover) with a valid value in '
@@ -110,8 +113,9 @@ COLUMNS = {
 	'significant': 'p_value below alpha (True or False)',
 	'slope': "Sen's slope: change of the variable per year{uy}",
 	'intercept': 'value of the Sen line in the first year{u}',
-	'first_year': 'first year of the period',
-	'last_year': 'last year of the period',
+	'first_year': 'first year with a value (of a season that crosses the new year, the one in which it starts: 2000 is the '
+	              'season 2000-01)',
+	'last_year': 'last year with a value (of such a season, the one in which it starts)',
 	'n_ratio': 'test hamed-rao: n/n*, the factor of the variance of the Mann-Kendall S for the autocorrelation of the '
 	           'ranks of the yearly values without their trend (1: not corrected; empty with the other tests)',
 	'r1': 'test tfpw: lag-1 autocorrelation of the yearly values without their trend, removed before the test (empty '
@@ -484,7 +488,7 @@ def text(tool, args, result, computed=None):
 		out += _section('Units')
 		out.append(_wrap('The columns n_images, observations, observations_all and n_pixels are counts and coverage a fraction (0 to 1): '
 		                 'in UDUNITS (the units of the CF conventions), 1. They count the images and the valid pixels '
-		                 'of the variable, not its values.'))
+		                 'of the variable, not its values nor its hectares (the pixels of the edge count as whole ones).'))
 	elif len(units) > 1:  # two variables, each in its unit, on its axis
 		each = '; '.join(f"{name}, {publish.unit_text(un) or 'dimensionless'} (UDUNITS "
 		                 f"{catalog.udunits(un) or 'unknown'})" for name, un in units.items())

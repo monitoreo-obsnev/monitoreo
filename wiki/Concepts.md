@@ -502,8 +502,8 @@ There are two indices with this name, and MonitorEO uses one or the other depend
   whose default is the median: the other metrics give an error, and QGIS and the Earth Engine app set it themselves.
   The SCF of a region (with the statistic `mean`) is the mean of the SCF of its pixels.
 - **How to read it**: 0 % is a pixel never seen with snow; 100 %, always. For the snow season of each year, use a season
-  such as `['10-01', '05-31']` with the annual step: each value counts in the year in which its season starts (2020 is
-  October 2020 to May 2021). `n_images` says how many images went into each value.
+  such as `['10-01', '05-31']` with the annual step: each value is that of a season, which the charts and tables name
+  2020-21 (October 2020 to May 2021; see [the names of the seasons](#the-names-of-the-seasons)). `n_images` says how many images went into each value.
 - **Beware**:
   - The thresholds (NDSI 0.35, green 0.1 and 0.08, 1500 m) were set and checked in **Sierra Nevada**, in the study of the
     snow of the massif and its glacial lakes of the OBSNEV (1985–2026). Elsewhere, and above all the limit of 1500 m of the
@@ -1797,6 +1797,18 @@ pixels, as before.
 - **Season** (optional, `season`): only those days of each year, as `['MM-DD', 'MM-DD']`. `['06-01', '09-30']` is the
   summer of each year; `['11-01', '02-28']` crosses the year and counts in the year in which it starts.
 
+### The names of the seasons
+
+A season that crosses the new year belongs to two years, and its name says both: with `['10-01', '06-30']` and the annual
+step, the value from October 2022 to June 2023 is **2022-23** in the charts, the tables, the warnings, the key lines of the
+assistant and the results viewer. The snow of 2022-23 is that of the winter of 2023, not that of 2022, which is 2021-22; and a
+trend of 25 years «2000-01 to 2024-25» has 25 seasons. If the period starts or ends inside a season, the part of it that is
+left has the name of the whole one (from 1 January 2000, the first one is 1999-00).
+
+The files keep numbers and dates, so that any program can read them: in the CSV, `date` is the day on which the season
+starts (`2022-10-01`), and the columns of years (`first_year`, `last_year`) have the year in which it starts (2022).
+The other steps (months, 16 days) and the seasons inside a year keep their dates.
+
 ### The dates of the data
 
 Each collection of images has its dates. The Sentinel-2 of MonitorEO is its surface reflectance
@@ -1877,12 +1889,24 @@ and `BIOME`): `mean`, `median`, `min`,
 `max`, `std` (standard deviation), `cv` (coefficient of variation, in %) and percentiles `pN` (`p5`, `p25`, `p75`,
 `p95`, `p2.5`...); as a metric, also `sum`, `count` and `mode`. Each row of the time series also carries `n_images`, the
 images of that step (of the sum of ET and LE, those with some of their 8 days in it), and `n_pixels`, the valid pixels that went into the value: a value with few pixels (almost all
-cloudy) is unreliable. The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
+cloudy) is unreliable. `n_pixels` is [not an area](#n_pixels-is-not-an-area). The snow cover frequency (SCF) and the cloud frequency (CF) only have the mean of their images
 as the metric, the snow cover days (SCD) the metric `days` and the snow melt-out day (SMOD) the metric `melt`, but any statistic over the region and between years; the fixed layers (elevation, slope, TWI,
 WorldClim) have no images nor metric, only the statistics of their map over the region (`region_stats`). The
 categorical layers (`ECOREGION`, `BIOME`) have class codes: their statistic over the region is the majority class
 (`mode`) or the number of pixels (`count`), and the area of each class is given by `area_by_class`
 ([ECOREGION and BIOME](#ecoregion-and-biome-ecoregions-and-biomes)).
+
+### n_pixels is not an area
+
+`n_pixels` tells how much data a value has. It counts each valid pixel that the region touches as a whole one, also those of
+its edge, of which only a part is inside. Do not multiply it by the area of a pixel: the result is larger than the region, the
+more so the coarser the pixel and the smaller or more irregular the region. In Aigüestortes National Park (Pyrenees),
+756 pixels of the snow of MODIS would be 18,900 ha at their nominal 500 m, or 16,200 ha at the 463 m they really measure, and
+the park has 13,900 ha: the parts of those pixels inside it add up to 646 whole ones.
+
+The mean of the region is not affected: there each pixel weighs by the part of it that is inside. For hectares, use
+[`area_by_class`](#area-by-class), which adds only the part of each pixel inside the region; for the part of the region
+with data, the column `coverage`.
 
 ### Standard deviation and coefficient of variation
 

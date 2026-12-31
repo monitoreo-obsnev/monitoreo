@@ -164,12 +164,72 @@ def test_the_end_of_the_period():
 	assert assistant.last_image({'variable': 'nothing'}) is None and assistant.last_image({}) is None
 
 
-@pytest.mark.parametrize('provider, end', [('monitoreo', '2024-12-31'), ('ollama', None)])
-def test_only_the_small_models_get_another_end(ready, provider, end):
+@pytest.mark.parametrize('provider', ['monitoreo', 'ollama'])
+def test_a_trend_ends_with_its_last_complete_season(ready, provider):
 	a = ready(provider=provider)
 	a.messages.append({'role': 'user', 'content': 'Trend of the Chl-a of the Alboran Sea since 2003'})
-	run(a, 'trend_table', end='2024-12-31')
-	assert a.results[0]['args']['end'] == (end or assistant.last_image(ARGS))
+	_, told = run(a, 'trend_table', end='2024-12-31')  # February to April; the data end in November 2025
+	assert a.results[0]['args']['end'] == '2025-04-30'
+	assert 'ends on 2025-04-30, not on 2024-12-31' in told and 'Say the years that it covers' in told
+	_, told = run(a, 'trend_table', end='2025-04-30', metric='median')
+	assert 'Its period ends on' not in told
+
+
+SNOW = {'variable': 'SCD', 'sensor': 'Modis', 'start': '2000-10-01', 'season': ['10-01', '05-31'], 'step': 'annual'}
+MELT = {'variable': 'SMOD', 'sensor': 'Modis', 'start': '2000-01-01', 'step': 'annual'}
+SAID = ['¿Se ha acortado la temporada de nieve del parque desde el año 2000, y se derrite antes?']
+TODAY = dt.date(2026, 12, 31)
+
+
+def ends(args, end, tool='trend_table', said=SAID, today=TODAY, cloud=True):
+	return assistant.open_end({**args, 'end': end}, said, today, tool, cloud)['end']
+
+
+@pytest.mark.parametrize('cloud', [True, False])
+def test_the_last_complete_season(cloud):
+	for end in ('2025-09-30', '2025-12-31', '2024-12-31', '2026-05-31', '2026-12-31'):  # too early, right, or with the first
+		assert ends(SNOW, end, cloud=cloud) == '2026-05-31', end  # months of the season in progress
+	assert ends(SNOW, '2026-09-30', cloud=cloud) == '2026-09-30'  # the same seasons: as the model gave it
+	assert ends(SNOW, '2025-09-30', today=dt.date(2026, 5, 31), cloud=cloud) == '2025-09-30'  # its last day is not over
+	assert ends(SNOW, '2025-09-30', today=dt.date(2026, 6, 1), cloud=cloud) == '2026-05-31'
+	assert ends(SNOW, '2026-03-01', today=dt.date(2026, 3, 1), cloud=cloud) == '2025-05-31'
+	# the melt-out day has its own season, January to August
+	assert ends(MELT, '2025-12-31', cloud=cloud) == '2026-08-31' and ends(MELT, '2026-12-31', cloud=cloud) == '2026-12-31'
+	assert ends(MELT, '2026-06-15', today=dt.date(2026, 6, 15), cloud=cloud) == '2025-08-31'
+	for said in (['Nieve desde 2000 hasta 2025'], ['Nieve de 2000 a 2025'], ['Nieve de 2000'], []):
+		assert ends(SNOW, '2025-09-30', said=said, cloud=cloud) == '2025-09-30', said
+
+
+def test_the_end_that_the_big_models_choose():
+	year = {'variable': 'NDVI', 'sensor': 'Modis', 'start': '2000-01-01'}
+	assert ends(year, '2024-12-31', today=dt.date(2026, 7, 1)) == '2025-12-31'  # by years: the last whole one
+	assert ends(year, '2026-06-30', today=dt.date(2026, 7, 1)) == '2026-06-30'
+	assert ends(year, '2026-06-30', 'time_series') == '2026-12-31'  # by months: today
+	assert ends(year, '2026-06-30', cloud=False, today=dt.date(2026, 7, 1)) == '2026-07-01'  # a small model, as before
+	for args, end, tool in ((year, '2012-12-31', 'trend_table'),  # the first half of the record
+	                        ({**year, 'start': '2025-06-01'}, '2025-08-31', 'time_series'),  # a later part
+	                        ({**year, 'step': 'daily'}, '2025-08-31', 'time_series'),
+	                        (year, '2025-08-31', 'map_layer'), (year, '2025-08-31', 'compare_series'),
+	                        (year, '2025-08-31', 'anomalies'), ({**year, 'start': 'x'}, '2025-08-31', 'trend_table'),
+	                        ({**year, 'variable': 'nothing'}, '2025-08-31', 'trend_table'),
+	                        ({**SNOW, 'season': ['a', 'b']}, '2025-09-30', 'trend_table')):
+		assert ends(args, end, tool) == end, (args, tool)
+	# an end in other words, or another message after it: as the model understood it
+	for said in (['Nieve desde 2000', 'Repítelo sin la última temporada'], ['Snow trend since 2000', 'Now without the last one'],
+	             ['Snow since 2000 up to last year'], ['Snow since 2000, leaving out the last winter'],
+	             ['Nieve desde 2000 sin contar el invierno pasado'], ['Nieve desde 2000, salvo la última temporada']):
+		assert ends(SNOW, '2025-05-31', said=said) == '2025-05-31', said
+	chosen = ['Nieve desde 2000 en Aigüestortes', 'Calcula lo que he pedido con el espacio Aigüestortes, WDPA 196014']
+	assert ends(SNOW, '2025-05-31', said=chosen) == '2026-05-31'  # an area chosen in the list of the search
+	assert ends(year, '2026-06-30', 'time_series', today=dt.date(2026, 7, 1)) == '2026-06-30'  # not a July of one day
+	# data that begin after the year asked for, and the data of a year in a single image
+	assert ends({**year, 'sensor': 'Sentinel-2', 'start': '2017-03-28', 'season': ['06-01', '08-31']}, '2025-08-31') == '2026-08-31'
+	assert ends({'variable': 'NPP', 'sensor': 'Modis', 'start': '2001-01-01'}, '2024-12-31') == '2025-12-31'
+
+
+def test_the_big_models_know_that_the_years_go_together():
+	assert 'The results of one answer cover the same years' in assistant.instructions(big=True)
+	assert 'The results of one answer cover the same years' not in assistant.instructions()  # no room (see test_assistant)
 
 
 def test_key_figures():

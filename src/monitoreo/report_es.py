@@ -183,7 +183,7 @@ TEXTS = {  # the fixed texts of the report
 
 # the names of the facts (report.item_facts) and the headers of the tables (report.TABLES): as in the page
 LABELS = {
-	'Date': 'Fecha', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
+	'Date': 'Fecha', 'Season': 'Temporada', 'Value': 'Valor', 'Images': 'Imágenes', 'Valid pixels': 'Píxeles válidos', 'Pixels': 'Píxeles',
 	'Start': 'Inicio', 'End': 'Fin', 'Steps': 'Pasos', 'Peak (z)': 'Pico (z)',
 	'Intensity (sum of z)': 'Intensidad (suma de z)', 'Mean z': 'z media',
 	'Valid observations per pixel with data': 'Observaciones válidas por píxel con datos',
@@ -528,8 +528,8 @@ REGION_ES = [(re.compile(a), b) for a, b in (
 	(r'^Rectangle of longitude (\S+) to (\S+) and latitude (\S+) to (\S+)$', r'Rectángulo de longitud \1 a \2 y latitud \3 a \4'),
 	# a box, or several, after their names: «Casa de Campo: rectangle of...»
 	(r': rectangle of longitude (\S+) to (\S+) and latitude (\S+) to ([-\d.]+)(?=; |$)', r': rectángulo de longitud \1 a \2 y latitud \3 a \4'),
-	(r'^Pixel at (.+)$', r'Píxel en \1'), (r'^Circle of (\S+) m radius at (.+)$', r'Círculo de \1 m de radio en \2'),
-	(r': pixel at (?=[-\d.]+, [-\d.]+ \(lat\.)', ': píxel en '), (r': circle of (\S+) m radius at ', r': círculo de \1 m de radio en '),
+	(r'^Pixel at (.+)$', r'Píxel en \1'), (r'^Circle of (\S+) m radius at (.+)$', lambda m: f'Círculo de {number(m[1])} m de radio en {m[2]}'),
+	(r': pixel at (?=[-\d.]+, [-\d.]+ \(lat\.)', ': píxel en '), (r': circle of (\S+) m radius at ', lambda m: f': círculo de {number(m[1])} m de radio en '),
 	(r'^Island at the point ', 'Isla del punto '), (r'^Sea at the point ', 'Mar del punto '),
 	(r'^Ecoregion of the point ', 'Ecorregión del punto '), (r'^Biome of the point ', 'Bioma del punto '),
 	(r'^Protected area “', 'Espacio protegido “'), (r'\(country, FAO GAUL', '(país, FAO GAUL'),
@@ -613,13 +613,7 @@ def unit(text):
 	return text
 
 
-def number(text):
-	"""A number of report._num (1,234 or 0.1234) as written in Spanish: 1234 with a thin space from 10 000 on, 0,1234."""
-	whole, point, decimals = text.replace(',', '').partition('.')
-	digits = whole.lstrip('+-−')
-	if len(digits) > 4 and digits.isdigit():
-		whole = whole[:len(whole) - len(digits)] + f'{int(digits):,}'.replace(',', '\u202f')
-	return whole + (',' + decimals if point else '')
+number = report.number_es
 
 
 def cell(text):

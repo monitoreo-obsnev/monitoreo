@@ -331,7 +331,11 @@ EE_PROJECT=my-project pytest -m ee                  # with Earth Engine (the gee
 
 GitHub runs the offline tests on every pull request and every push to `main` (workflow **Tests**,
 `.github/workflows/tests.yml`), with the packages of `environment.yml` from conda-forge and without the wiki: the tests
-that need its clone are skipped there.
+that need its clone are skipped there. Its job **R tests** runs those of the R package, without Earth Engine. By hand:
+
+```bash
+RETICULATE_PYTHON=$(which python) PYTHONPATH=$PWD/src Rscript -e 'pkgload::load_all("r/monitoreo"); testthat::test_dir("r/monitoreo/tests/testthat")'
+```
 
 The tests use the code of `src/` of the clone even if the environment has the GitHub version installed. If there are
 packages installed with `pip install --user`, add `PYTHONNOUSERSITE=1` (see [Troubleshooting](Troubleshooting)).
@@ -459,9 +463,9 @@ downloaded) with the map services faked, offscreen, in a few seconds (`earthengi
 PYTHONNOUSERSITE=1 PYTHONPATH=src /Applications/QGIS-final-4_0_3.app/Contents/MacOS/python qgis/test_rgb_offline.py
 ```
 
-On Linux, QGIS 4 of conda-forge runs them too: set `QGIS_APP` to a folder with `Contents/MacOS` (a link to the environment)
-and `Contents/Resources/python` and `Contents/Resources/proj` (links to its `share/qgis/python` and `share/proj`). They end
-with `os._exit(0)` after `OK`, because QGIS may crash there while Python takes its windows apart.
+On Linux, QGIS 4 of conda-forge runs them too, with the `python` of its environment (activated) and
+`PYTHONPATH=src:$CONDA_PREFIX/share/qgis/python`. QGIS finds its own prefix (its providers, such as WMS); for another one,
+set `QGIS_PREFIX_PATH` (`qgis/qgis_prefix.py`). They end with `os._exit(0)` after `OK`, because QGIS may crash there while Python takes its windows apart.
 
 `qgis/test_landcover_offline.py`, the same way, checks the group **Land cover mask** (before **Variable**, the years of
 each map, the land covers left out or kept and the condition of `where` that every computation sends). The table of the land

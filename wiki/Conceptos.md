@@ -514,8 +514,9 @@ Hay dos índices con este nombre, y MonitorEO usa uno u otro según el sensor:
   en los mapas, cuya métrica por defecto es la mediana: las demás métricas dan un error, y QGIS y la app de Earth Engine
   la ponen solos. La SCF de una región (con el estadístico `mean`) es la media de la SCF de sus píxeles.
 - **Cómo se lee**: 0 % es un píxel que nunca se vio con nieve; 100 %, siempre. Para la temporada de nieve de cada año,
-  usa una temporada como `['10-01', '05-31']` con el paso anual: cada valor cuenta en el año en que empieza su temporada
-  (2020 es de octubre de 2020 a mayo de 2021). `n_images` dice cuántas imágenes entraron en cada valor.
+  usa una temporada como `['10-01', '05-31']` con el paso anual: cada valor es el de una temporada, que los gráficos y
+  las tablas llaman 2020-21 (de octubre de 2020 a mayo de 2021; ver
+  [los nombres de las temporadas](#los-nombres-de-las-temporadas)). `n_images` dice cuántas imágenes entraron en cada valor.
 - **Cuidado**:
   - Los umbrales (NDSI 0,35, verde 0,1 y 0,08, 1500 m) se fijaron y comprobaron en **Sierra Nevada**, en el estudio de
     la nieve del macizo y de sus lagunas glaciares del OBSNEV (1985–2026). En otros lugares, y sobre todo el límite de
@@ -1829,6 +1830,18 @@ los datos, o uno mayor para cerca de un millón de píxeles, como antes.
 - **Temporada** (opcional, `season`): solo esos días de cada año, como `['MM-DD', 'MM-DD']`. `['06-01', '09-30']` es
   el verano de cada año; `['11-01', '02-28']` cruza el año y cuenta en el año en que empieza.
 
+### Los nombres de las temporadas
+
+Una temporada que cruza el año nuevo es de dos años, y su nombre dice los dos: con `['10-01', '06-30']` y el paso anual, el
+valor de octubre de 2022 a junio de 2023 es **2022-23** en los gráficos, las tablas, los avisos, las líneas de cifras del
+asistente y el visor de resultados. La nieve de 2022-23 es la del invierno de 2023, no la del de 2022, que es 2021-22; y una
+tendencia de «2000-01 a 2024-25» tiene 25 temporadas. Si el periodo empieza o acaba dentro de una temporada, la parte que
+queda lleva el nombre de la entera (desde el 1 de enero de 2000, la primera es 1999-00).
+
+Los archivos conservan números y fechas, para que cualquier programa los lea: en el CSV, `date` es el día en que empieza la
+temporada (`2022-10-01`), y las columnas de años (`first_year`, `last_year`) tienen el año en que empieza (2022). Los demás
+pasos (meses, 16 días) y las temporadas dentro de un año conservan sus fechas.
+
 ### Las fechas de los datos
 
 Cada colección de imágenes tiene sus fechas. El Sentinel-2 de MonitorEO es su reflectancia de superficie
@@ -1908,12 +1921,24 @@ Métricas y estadísticos, para **cualquier variable continua** del catálogo (t
 (mediana), `min`, `max`, `std` (desviación típica), `cv` (coeficiente de variación, en %) y percentiles `pN` (`p5`,
 `p25`, `p75`, `p95`, `p2.5`...); como métrica, también `sum`, `count` y `mode`. Cada fila de la serie lleva además
 `n_images`, las imágenes de ese paso (en la suma de la ET y el LE, las que tienen en él alguno de sus 8 días), y `n_pixels`, los píxeles válidos que entraron en el valor: un valor con pocos
-píxeles (casi todo nublado) es poco fiable. La frecuencia de nieve (SCF) y la de nubes (CF) solo tienen la media de sus
+píxeles (casi todo nublado) es poco fiable. `n_pixels` [no es una superficie](#n_pixels-no-es-una-superficie). La frecuencia de nieve (SCF) y la de nubes (CF) solo tienen la media de sus
 imágenes como métrica, los días de nieve (SCD) la métrica `days` y el día de deshielo (SMOD) la métrica `melt`, pero cualquier estadístico sobre la región y entre años; las capas fijas (elevación, pendiente,
 TWI, WorldClim) no tienen imágenes ni métrica, solo los estadísticos de su mapa en la región (`region_stats`). Las capas
 categóricas (`ECOREGION`, `BIOME`) tienen códigos de clases: su estadístico sobre la región es la clase mayoritaria
 (`mode`) o el número de píxeles (`count`), y la superficie de cada clase la da `area_by_class`
 ([ECOREGION y BIOME](#ecoregion-y-biome-ecorregiones-y-biomas)).
+
+### n_pixels no es una superficie
+
+`n_pixels` dice cuántos datos tiene un valor. Cuenta como entero cada píxel válido que toca la región, también los de su borde,
+de los que solo una parte está dentro. No lo multipliques por la superficie de un píxel: el resultado es mayor que la región,
+tanto más cuanto más grueso es el píxel y más pequeña o irregular la región. En el Parque Nacional de Aigüestortes
+(Pirineos), 756 píxeles de la nieve de MODIS serían 18.900 ha con sus 500 m nominales, o 16.200 ha con los 463 m que miden en realidad, y
+el parque tiene 13.900 ha: las partes de esos píxeles que quedan dentro suman 646 enteros.
+
+La media de la región no cambia por esto: en ella cada píxel pesa por la parte que está dentro. Para hectáreas, usa
+[`area_by_class`](#superficie-por-clase), que suma solo la parte de cada píxel dentro de la región; para la parte de la
+región con datos, la columna `coverage`.
 
 ### Desviación típica y coeficiente de variación
 

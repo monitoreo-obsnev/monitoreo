@@ -567,6 +567,27 @@ def _note_more_data(args, given, own):
 		                     given.get('quality'), given, collection)
 
 
+def _answer_result(ans):
+	"""The result of the answer ANS of a tool of the MCP server ({call, text}): the first object of its text, given as the
+	object itself, as its JSON in a string or as the blocks {type: text, text: JSON} that the MCP clients return. ValueError
+	if it has a text without any."""
+	texts = _list(ans.get('text'))
+	for t in texts:
+		if isinstance(t, dict) and t.get('type') == 'text' and isinstance(t.get('text'), str):
+			t = t['text']
+		if isinstance(t, str):
+			try:
+				t = json.loads(t)
+			except ValueError:  # words, not a result
+				continue
+		if isinstance(t, dict):
+			return t
+	if texts:
+		raise ValueError(f"the answer of {(ans.get('call') or {}).get('tool') or 'a tool'} has no result in its text, which must hold "
+		                 'the JSON object that the tool returned (as an object or as a string)')
+	return {}
+
+
 def _items(spec, base, folders, log):
 	"""The results of SPEC as {tool, args, result, title, caption, ...}, with the paths of their files resolved (the MP4
 	of an animation that is no longer there is left out: its GIF is the animation)."""
@@ -581,10 +602,10 @@ def _items(spec, base, folders, log):
 			call = ans.get('call') or {}
 			if ans.get('is_error'):
 				raise ValueError(f"the answer of {call.get('tool')} is an error: {ans.get('text')}")
-			text = [t for t in ans.get('text') or [] if isinstance(t, dict)]
 			item.setdefault('tool', call.get('tool'))
 			item.setdefault('args', call.get('args'))
-			item.setdefault('result', text[0] if text else {})
+			if 'result' not in item:
+				item['result'] = _answer_result(ans)
 		elif 'file' in item and 'result' not in item:
 			path = _find(item.pop('file'), base, folders)
 			c = _logged_call(path, log, same=True)
@@ -661,19 +682,12 @@ def comparison_periods(args, lang='en'):
 	In Spanish with «a» ('1984-85 a 1994-95', 'octubre a julio')."""
 	to = ' a ' if _es(lang) else ' to '
 	season = args.get('season')
-	cross = bool(season) and int(str(season[0])[:2]) > int(str(season[1])[:2])
 
 	def years(start, end):
 		start, end = str(start)[:10], str(end)[:10]
-		y1, y2 = int(start[:4]), int(end[:4])
 		if not season:
 			return period_text(start, end, lang).replace(' - ', to)
-		if cross:  # its seasons are named by their two years: 1984-85
-			first = y1 if int(start[5:7]) >= int(str(season[0])[:2]) else y1 - 1
-			last = (y2 if int(end[5:7]) <= int(str(season[1])[:2]) else y2 + 1) - 1
-			name = lambda y: f'{y}-{str(y + 1)[2:]}'
-			return name(first) if first == last else f'{name(first)}{to}{name(last)}'
-		return str(y1) if y1 == y2 else f'{y1}-{y2}'
+		return composite.years_name((start, end), season, to)  # 1984-85 to 1994-95, across the new year
 
 	ref = years(args['start'], args['end']) if args.get('start') and args.get('end') else ''
 	oth = years(args['other_start'], args['other_end']) if args.get('other_start') and args.get('other_end') else ''
@@ -833,8 +847,9 @@ def _title_es(tool, args):
 def significant_text(args, lang='en'):
 	"""The pixels that a trend map of the call ARGS has, if only the significant ones (its alpha or its fdr), for its
 	title in LANG ('en' or 'es'), e.g. ', significant pixels only (p < 0.05)'; '' with all of them."""
-	what = f"p < {float(args['alpha']):g}" if args.get('alpha') else \
-		f"FDR q = {float(args['fdr']):g}, Benjamini-Hochberg" if args.get('fdr') else ''
+	level = f"{float(args.get('alpha') or args.get('fdr') or 0):g}"
+	level = level.replace('.', ',') if _es(lang) else level
+	what = f'p < {level}' if args.get('alpha') else f'FDR q = {level}, Benjamini-Hochberg' if args.get('fdr') else ''
 	return f", {'solo píxeles significativos' if _es(lang) else 'significant pixels only'} ({what})" if what else ''
 
 

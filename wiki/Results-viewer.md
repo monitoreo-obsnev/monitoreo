@@ -203,7 +203,7 @@ The texts of a report are shown as written, in the language of the report (`lang
 
 | Form | For |
 |---|---|
-| `answer: data/x.json` | the answer of an MCP tool saved with its call (`{call: {tool, args}, text: [result]}`) |
+| `answer: data/x.json` | the answer of an MCP tool saved with its call (`{call: {tool, args}, text: [result]}`; the result as an object or as the JSON text that the MCP clients give) |
 | `tool:`, `args:` and `result:` | the call and what a function of `monitoreo.services` returned |
 | `file: path/of/the/file.tif` | a file written by the MCP server: its call is looked up in its `calls.jsonl` log |
 

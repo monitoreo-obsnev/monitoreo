@@ -206,7 +206,7 @@ Cada resultado puede ser:
 
 | Forma | Para |
 |---|---|
-| `answer: data/x.json` | la respuesta de una herramienta MCP guardada con su llamada (`{call: {tool, args}, text: [resultado]}`) |
+| `answer: data/x.json` | la respuesta de una herramienta MCP guardada con su llamada (`{call: {tool, args}, text: [resultado]}`; el resultado, como objeto o como el texto JSON que dan los clientes MCP) |
 | `tool:`, `args:` y `result:` | la llamada y lo que devolvió una función de `monitoreo.services` |
 | `file: ruta/del/fichero.tif` | un fichero que escribió el servidor MCP: su llamada se busca en su registro `calls.jsonl` |
 

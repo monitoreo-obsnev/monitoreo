@@ -736,6 +736,30 @@ test_that("the snow cover days: mo_plot draws a bar per day with images, those o
   expect_equal(nrow(base(ts)), 5)
 })
 
+test_that("a season that crosses the new year: mo_plot names it by its two years, the table keeps the date", {
+  answer <- function(season) list(
+    rows = lapply(1999:2003, function(y) list(region = "park", date = paste0(y, "-10-01"), value = 150 + y %% 7,
+                                              n_pixels = 756L, n_images = 270L)),
+    title = "SCD", unit = "[days]", ylabel = "SCD [days]", scale = 500, bars = TRUE, step = "annual", season = season,
+    references = list(), credits = list())
+  series <- function(season) {
+    local_mocked_bindings(services = function() list(time_series = function(...) answer(season)), .package = "monitoreo")
+    mo_time_series(mo_bbox(0.9, 42.5, 1.1, 42.6), "SCD", "Modis", "1999-10-01", "2004-06-30", step = "annual",
+                   season = season)
+  }
+  snow <- series(c("10-01", "06-30"))
+  expect_equal(format(snow$date[1]), "1999-10-01")
+  expect_null(attr(series(c("06-01", "09-30")), "season"))  # inside a year: as before
+  skip_if_not_installed("ggplot2")
+  axis <- ggplot2::ggplot_build(mo_plot(snow))$layout$panel_params[[1]]$x
+  expect_equal(axis$get_labels(), c("1999-00", "2000-01", "2001-02", "2002-03", "2003-04"))
+  base <- mo_plot
+  environment(base) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(mo_plot))
+  grDevices::pdf(NULL)
+  on.exit(grDevices::dev.off(), add = TRUE)
+  expect_equal(nrow(base(snow)), 5)
+})
+
 test_that("the seasonal profile by day of the year: its options reach the services, mo_plot draws two y axes", {
   sent <- NULL
   vars <- c("NDVI Landsat", "SCF Landsat")
@@ -871,7 +895,7 @@ test_that("the seasonal profile of two indices from Python, without Earth Engine
     "import datetime as _mo_dt, math as _mo_math",
     "from monitoreo import services as _mo_services, timeseries as _mo_timeseries",
     "_mo_saved = (_mo_services.areas.region, _mo_timeseries.series)",
-    "def _mo_series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None):",
+    "def _mo_series(spec, regions, step='monthly', metric='mean', stat='mean', scale=None, progress=None, steps=None, **kwargs):",
     "    rows = []",
     "    for a, _ in _mo_timeseries.bins(spec, step):",
     "        d = _mo_dt.date.fromisoformat(a)",
@@ -1302,7 +1326,7 @@ test_that("mo_plot of the anomalies: the z of each step, not the value, with the
   expect_equal(rlang::as_label(p$mapping$y), "z")
   expect_false("value" %in% names(p$data))
   expect_equal(p$data$z, c(-2, 0.5, 1.8, -0.3, 2.5))  # without the step without z
-  expect_equal(p$data$below, c(TRUE, FALSE, FALSE, TRUE, FALSE))  # brown below 0, green above
+  expect_equal(p$data$ink, c("#8c510a", "#01665e", "#01665e", "#8c510a", "#01665e"))  # brown below 0, green above
   h <- p$layers[geoms(p) == "GeomHline"]
   expect_equal(sort(h[[1]]$data$yintercept), c(-1.5, 1.5))
   expect_s3_class(p$facet, "FacetWrap")  # a panel per region

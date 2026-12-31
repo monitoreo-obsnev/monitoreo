@@ -307,7 +307,9 @@ In **Time series**: **Step** `Monthly`, **Metric of each step** `Mean` (of the i
 
 A window opens with the chart, the table (with the images and valid pixels of each value) and the buttons
 **Save CSV…** and **Save chart…**. Drag the line between the chart and the table to give more room to one or the other
-(in every window of results). Each computed series stays in the **Series** list: choose one and click
+(in every window of results). In a QGIS without matplotlib (that of conda-forge), the plugin draws the charts of the
+time series and of the anomalies itself, and the other windows say that their chart needs it
+(see [Troubleshooting](Troubleshooting#qgis)). Each computed series stays in the **Series** list: choose one and click
 **Show** to open its window again. The snow cover days (SCD) are drawn with a bar per step; with **Step**
 `Daily (days with images)`, a bar and a row of the table per day with images: the share of its clear pixels with snow,
 from 0 to 1 day.

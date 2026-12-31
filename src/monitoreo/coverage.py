@@ -1108,10 +1108,21 @@ def check_least(min_coverage):
 	return timeseries.check_min_coverage(min_coverage), False
 
 
+def share_text(share, least):
+	"""The SHARE of a region (0 to 1), under LEAST, in a warning that says it is: '64%', or with a decimal where the whole
+	number would be that of LEAST ('less than 80%: 2017 (79.7%)', not (80%))."""
+	for digits in (0, 1):
+		text = f'{100 * share:.{digits}f}'
+		if share >= least or float(text) < 100 * least - 1e-9:
+			return text + '%'
+	return f'{math.ceil(1000 * least - 1e-6) / 10 - 0.1:.1f}%'  # 79.96: 79.9
+
+
 def step_label(a, b, step=None, season=None):
-	"""The step from A to B (END excluded) in few words: '2008' (the year in which it starts, of an annual STEP), '2008-07' (a
-	month) or its first day."""
-	return a[:4] if step == 'annual' else a[:7] if step == 'monthly' and a[8:] == '01' else a
+	"""The step from A to B (END excluded) in few words (composite.step_name): '2008' (an annual STEP), '2008-09' (that of
+	a SEASON that crosses the new year), '2008-07' (a month) or its first day."""
+	from . import composite
+	return composite.step_name(a, step, season)
 
 
 def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out=True, region=None, today=None, scale=None):
@@ -1168,7 +1179,8 @@ def seen_in_part(spec, rows, steps, step, min_coverage=None, stat=None, left_out
 		_warn(_part_text(spec, some, covered, bounds, step, least, default, keep, left_out, name), PartialCoverageWarning)
 	if nothing:
 		_warn(_no_data_text(spec, nothing, bounds, step, name), PartialCoverageWarning)
-	out = [_partial_step(r, name[id(r)], bounds[str(r['date'])[:10]], step, not keep or r.get('value') is None) for r in found]
+	out = [_partial_step(r, name[id(r)], bounds[str(r['date'])[:10]], step, not keep or r.get('value') is None, spec.get('season'))
+	       for r in found]
 	_add_satellites(spec, out, bounds, region, {name[id(r)] for r in rows if name[id(r)] != r['region']})
 	if keep:
 		return rows, out
@@ -1357,8 +1369,8 @@ def _names_of(rows):
 	return out
 
 
-def _partial_step(row, name, bounds, step, left):
-	return {'region': name, 'step': bounds[0], 'label': step_label(*bounds, step),
+def _partial_step(row, name, bounds, step, left, season=None):
+	return {'region': name, 'step': bounds[0], 'label': step_label(*bounds, step, season),
 	        'coverage': round(row['coverage'], 4), 'n_images': row.get('n_images'), 'left_out': bool(left),
 	        **({'period': row['period']} if row.get('period') else {})}
 
@@ -1378,7 +1390,7 @@ def _no_data_text(spec, found, bounds, step, name):
 	many = len(days) > 1
 	return (f"{_name_of(spec)} has no data over {'the region' if len(every) == 1 else 'some of the regions'} in {len(days)} "
 	        f"step{'s' if many else ''}, which {'have' if many else 'has'} no value: "
-	        + ', '.join(step_label(*bounds[d], step) + where(of[d]) for d in days[:MANY_STEPS])
+	        + ', '.join(step_label(*bounds[d], step, spec.get('season')) + where(of[d]) for d in days[:MANY_STEPS])
 	        + (f' and {len(days) - MANY_STEPS} more' if len(days) > MANY_STEPS else '')
 	        + '. There are no images of it, or the pixel filters removed all their pixels.'
 	        + _fill_advice(spec, [bounds[d] for d in days]))
@@ -1391,13 +1403,13 @@ def _part_text(spec, found, covered, bounds, step, least, default, keep, left_ou
 		day = str(r['date'])[:10]
 		by[day] = min(by.get(day, 1), r['coverage'])
 	first = sorted(by, key=lambda d: (by[d], d))[:PART_NAMED]
-	named = ', '.join(f'{step_label(*bounds[d], step)} ({by[d]:.0%})' for d in sorted(first))
+	named = ', '.join(f"{step_label(*bounds[d], step, spec.get('season'))} ({share_text(by[d], least)})" for d in sorted(first))
 	more = f', and {len(by) - PART_NAMED} more with a greater coverage' if len(by) > PART_NAMED else ''
 	regions = {name[id(r)] for r in covered}
 	where = 'the region' if len(regions) == 1 else 'some of the regions'
 	one = len(by) == 1
 	total = len({str(r['date'])[:10] for r in covered})
-	text = (f'{len(by)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on less than {least:.0%} of '
+	text = (f'{len(by)} of the {total} steps of {_name_of(spec)} {"has" if one else "have"} data on less than {round(100 * least, 1):g}% of '
 	        f'{where}{" (of what its best step sees)" if default else ""}: {named}{more}. ')
 	its = 'Its value is that' if one else 'Their values are those'
 	if not keep:
@@ -1731,7 +1743,8 @@ def filled_warning(spec, found, step=None):
 
 	def text(s):
 		c = found[s]
-		return f'{step_label(*s, step)} ({c[0]:.0%} to {c[1]:.0%})' if isinstance(c, tuple) else f'{step_label(*s, step)} ({c})'
+		name = step_label(*s, step, spec.get('season'))
+		return f'{name} ({share_text(c[0], sensors.LANDSAT7_FILL)} to {c[1]:.0%})' if isinstance(c, tuple) else f'{name} ({c})'
 	steps = sorted(found)
 	named = ', '.join(text(s) for s in steps[:MANY_STEPS]) + (
 		f' and {len(steps) - MANY_STEPS} more' if len(steps) > MANY_STEPS else '')
