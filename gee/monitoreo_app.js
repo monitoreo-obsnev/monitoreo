@@ -22107,10 +22107,11 @@ var MonitorEO = (function () {
 	// begins before the first image, or ends, or even begins, after the last image of data that ended, and the days it
 	// covers), [texts], each also noted for the results panel (notes). Nothing for the fixed layers and the data by
 	// their ID. With them, the warning of a variable of Landsat that is not harmonized, if the computation takes its
-	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning)
+	// values from Landsat 5 or 7 and from Landsat 8 or 9 (see sensorsWarning), and that of the scenes of Landsat 5 left
+	// out (faultyWarning)
 	function checkPeriod(s, today) {
 		var out = periodDates(s, today), crossed = sensorsWarning(s), stripes = landsat7Warning(s);
-		return out.concat([crossed, stripes, notFilledWarning(s)].filter(Boolean));
+		return out.concat([crossed, stripes, faultyWarning(s), notFilledWarning(s)].filter(Boolean));
 	}
 
 	// coverage.not_filled_warning: the warning that a part of the period of the spec S has images whose gaps are not filled
@@ -22154,6 +22155,26 @@ var MonitorEO = (function () {
 			'towards the edges of the scene, so a step with few images may have no value in those stripes, or show them. ' +
 			'Its reflectance is that of ETM+, not that of OLI (Landsat 8 and 9; Roy et al. 2016, ' +
 			'https://doi.org/10.1016/j.rse.2015.12.024).' + hour);
+	}
+
+	// coverage.faulty_warning: the warning that the period of the spec S of a variable of Landsat has days whose scenes of
+	// Landsat 5 are left out, as its shutter is in the images (FAULTY; the snow and the albedo keep most of them); or null
+	function faultyWarning(s) {
+		var e = entryOf(s);
+		if (e.custom || e.col !== 'LANDSAT' || e.static || !s.period) return null;
+		var wins = windows(s.period, s.season), days = FAULTY['LANDSAT/LT05/C02/T1_L2'].filter(function (d) {
+			return wins.some(function (w) { return iso(w[1]) < d[1] && iso(w[2]) > d[0]; });
+		});
+		if (!days.length) return null;
+		var named = days.map(function (d) { return d[0] + ' to ' + iso(addDays(date(d[1]), -1)); }).join(' and ');
+		var stripes = 'the shutter of its calibration in them, as two bands of dark stripes ' +
+			'(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies)';
+		return noteWarning(KEEP_SATURATED.indexOf(e.index) >= 0 ? 'Some images of Landsat 5 of ' + named + ' may have ' + stripes +
+			'. The variables of the snow and the albedo need every date, so they only leave out those that USGS flags (March to ' +
+			'May 2002) and those of 2002-04-05: take the values of those days with care.' :
+			'All the images of Landsat 5 of ' + named + ' are left out, also the good ones (not in the variables of the snow nor in ' +
+			'the albedo): many of them have ' + stripes + '. Those days only have the images of Landsat 7, so a step with them has ' +
+			'fewer images and may have less data: look at its number of images and its coverage.');
 	}
 
 	// coverage.landsat_sensors: the sensors of Landsat whose images are read for the period of the spec S (with its
@@ -30081,7 +30102,7 @@ var MonitorEO = (function () {
 		HARMONIZE: HARMONIZE, HARMONIZE_OF: HARMONIZE_OF,
 		LANDSAT7: LANDSAT7, harmonize: harmonize, landsat7: landsat7, landsat7Mode: landsat7Mode, noHarmonize: noHarmonize,
 		checkHarmonize: checkHarmonize, checkLandsat7: checkLandsat7, landsatParts: landsatParts,
-		landsat7Warning: landsat7Warning,
+		landsat7Warning: landsat7Warning, faultyWarning: faultyWarning,
 		SNOW_NDSI_DEFAULT: SNOW_NDSI_DEFAULT, snowNdsi: snowNdsi, snowNdsiOf: snowNdsiOf, VIEW_ZENITH: VIEW_ZENITH,
 		VIEW_ZENITH_DEFAULT: VIEW_ZENITH_DEFAULT, viewZenith: viewZenith, viewZenithOf: viewZenithOf,
 		noViewZenith: noViewZenith, PERMANENT_WATER: PERMANENT_WATER, colLabel: colLabel,
@@ -34641,18 +34662,20 @@ var MonitorEO = (function () {
 	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
 	// those of mo.hollow, with the lines of \u00b1 the threshold (as charts.anomalies_png)
 	function anomalyChart(rows, region, threshold, colours, season) {
-		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
+		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'date'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '\u2212' + num(threshold), type: 'number'}],
 			rows: rows.map(function (r) {
 				var colour = '#' + colours[r.z !== null && r.z < 0 ? 0 : 1];
-				return {c: [{v: stepText(r.date, season)}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
+				return {c: [stepCell(r.date, season), {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
 					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
-		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', legend: {position: 'none'},
+		// an axis of dates: that of texts gives each step a least width, so the last ones did not fit (2001-2023 by months ended in 2011)
+		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', bar: {groupWidth: '80%'}, legend: {position: 'none'},
 			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
-				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'}, hAxis: {slantedText: true}});
+				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'},
+			hAxis: dateAxis(rows.map(function (r) { return r.date; }), data.rows, season)});
 	}
 
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of

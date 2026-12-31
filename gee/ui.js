@@ -4535,18 +4535,20 @@
 	// The chart of the anomalies of a feature: the z of each step as bars of COLOURS (below 0, above: mo.signs), hollow
 	// those of mo.hollow, with the lines of ± the threshold (as charts.anomalies_png)
 	function anomalyChart(rows, region, threshold, colours, season) {
-		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'string'}, {id: 'z', label: 'z', type: 'number'},
+		var data = {cols: [{id: 'd', label: t(season ? 'season_' : 'date'), type: 'date'}, {id: 'z', label: 'z', type: 'number'},
 			{id: 's', type: 'string', role: 'style'}, {id: 'p', label: '+' + num(threshold), type: 'number'},
 			{id: 'n', label: '−' + num(threshold), type: 'number'}],
 			rows: rows.map(function (r) {
 				var colour = '#' + colours[r.z !== null && r.z < 0 ? 0 : 1];
-				return {c: [{v: stepText(r.date, season)}, {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
+				return {c: [stepCell(r.date, season), {v: r.z}, {v: mo.hollow(r) ? 'fill-color: #ffffff; stroke-color: ' + colour +
 					'; stroke-width: 1' : 'color: ' + colour},
 					{v: threshold}, {v: -threshold}]};
 			})};
-		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', legend: {position: 'none'},
+		// an axis of dates: that of texts gives each step a least width, so the last ones did not fit (2001-2023 by months ended in 2011)
+		return ui.Chart(data, 'ComboChart', {title: region, seriesType: 'bars', bar: {groupWidth: '80%'}, legend: {position: 'none'},
 			series: {1: {type: 'line', color: '#777', lineDashStyle: [4, 4]}, 2: {type: 'line', color: '#777',
-				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'}, hAxis: {slantedText: true}});
+				lineDashStyle: [4, 4]}}, vAxis: {title: 'z'},
+			hAxis: dateAxis(rows.map(function (r) { return r.date; }), data.rows, season)});
 	}
 
 	// The chart of image_count: the valid observations of each step as bars (those of the regions side by side) and, of

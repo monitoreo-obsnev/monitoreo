@@ -548,6 +548,17 @@ RULES = [  # (the English text whole, a regular expression; the Spanish one, a t
 	           'OLI (Landsat 8 y 9; Roy et al. 2016, https://doi.org/10.1016/j.rse.2015.12.024).' + (
 	            f" En {m['y']} pasaba unos {m['min']} minutos antes que Landsat 8, cuando la superficie se ha calentado menos, así "
 	            'que su LST es más baja.' if m['y'] else '')),
+	(r'(?P<n>Some|All the) images of Landsat 5 of (?P<days>.+?) (?:may have|are left out, also) .+',
+	 lambda m: ('Algunas' if m['n'] == 'Some' else 'Todas las') + f" imágenes de Landsat 5 de {m['days'].replace(' to ', ' a ').replace(' and ', ' y ')} " + (
+	            'pueden tener el obturador de su calibración, como dos franjas de rayas oscuras '
+	            '(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies). Las variables de la nieve y el albedo '
+	            'necesitan todas las fechas, así que solo dejan fuera las que marca el USGS (marzo a mayo de 2002) y las de '
+	            '2002-04-05: toma los valores de esos días con cautela.' if m['n'] == 'Some' else
+	            'se dejan fuera, también las buenas (no en las variables de la nieve ni en el albedo): en muchas sale el obturador '
+	            'de su calibración, como dos franjas de rayas oscuras '
+	            '(https://www.usgs.gov/landsat-missions/shutter-synchronization-anomalies). Esos días solo quedan las de Landsat 7: '
+	            'un paso que los incluya tiene menos imágenes y puede tener menos datos. Mira su número de imágenes y su '
+	            'cobertura.')),
 	(r'The satellites of Landsat did not always pass at the same hour: the images of (?P<a>\S+) are about (?P<min>\d+) minutes '
 	 r'earlier than those of (?P<b>\S+) \(the orbit of Landsat (?P<sat>\d) .+?\)\. .+? so part of the change(?:, a false (?P<what>warming|cooling) over the years,)? '
 	 r'comes from the hour, .+',

@@ -38,7 +38,8 @@ that begins before the first image (or ends, or even begins, after the last one 
 Earth Engine data catalog) gives a warning, as a Python warning (coverage.DataDatesWarning) and in 'warnings' of the
 answer ([texts]); those of a condition of where begin with 'where, the condition on ...'. So does a variable of
 Landsat that is not harmonized whose values in the call come from Landsat 5 or 7 and from Landsat 8 or 9, in a period
-that crosses 2013 or in two periods of a comparison (coverage.LandsatSensorsWarning, see coverage.sensors_warning). The
+that crosses 2013 or in two periods of a comparison (coverage.LandsatSensorsWarning, see coverage.sensors_warning), and
+a period of Landsat with days whose scenes of Landsat 5 are left out (coverage.FaultyScenesWarning). The
 answers say which data their values come from, 'data_source' (e.g. 'COPERNICUS/S2_SR_HARMONIZED (Harmonized
 Sentinel-2 MSI, Level-2A (SR))'), and their charts in a line «Data: ...».
 
